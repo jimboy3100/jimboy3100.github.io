@@ -2191,6 +2191,48 @@ function lmGhostListExpired(lm, now) {
     var gc = lm.ghostCells;
     return lm.ghostCellsTime > 0 && !!gc && !!gc[0] && gc[0].rawX !== undefined && now - lm.ghostCellsTime > LM_GHOST_LIST_MAX_AGE;
 }
+/* Which leaderboard row is an opcode-69 ghost's. The list (x, y, mass and a byte per player, no name
+ * or id) and the board (opcode 53 / 49: nick, id, flag 8 / isMe for this connection's player) are two
+ * packets with no snapshot number. The ghost list is in board order (ghost i is row i: a server builds
+ * it from its leaderboard, LegendWorld server.c "Ghost cells from leaderboard", top players first; the
+ * board can be longer: Full Map reads the player count from it), but the two come at their own
+ * intervals (no agar.io capture of the pair is recorded; nothing pairs them), so the
+ * order may have changed between them (two players of about one mass swap ranks, the main player
+ * moves up). So a row is taken from the board in effect when the list came (_lmGhostRows) and is
+ * known only while nothing says it changed: until the next board comes it is the latest word (weak:
+ * 1), and when the next one shows the same row (nick and id) the order did not change across the
+ * list (bracketed: 2). A row that differs in that next board: the ghost is one of the two players
+ * (3: either name, the main player's mark only a hypothesis; the board order changed at some time
+ * between the two boards, the list may hold either). A list longer than the board, a board cut short
+ * in between (one we did not see may have changed it), a board of an older connection or none since
+ * this connection began: not known (0; the ghost is matched as another server's, by mass and place
+ * only, and never as the main player's). Close arrival times are not taken as one snapshot. */
+function lmGhostRowLevel(lm, i) {
+    var a = lm._lmGhostRows, gc = lm.ghostCells, n = gc ? gc.length : 0;
+    if (!a || lm._lmGhostRowsBad || (lm._lmGhostRowsSeq || 0) !== (lm._connectSeq || 0) || n > a.length || !a[i]) return 0;
+    var b = lm._lmGhostRowsNext;
+    if (!b) return 1;
+    var r = b[i];
+    if (n > b.length || !r) return 0;
+    return r.nick === a[i].nick && r.id === a[i].id ? 2 : 3;
+}
+/* a whole board came (53 / 49 / Sigmally 49): the first one after the ghost list closes its bracket */
+function lmGhostRowsBoard(lm) {
+    lm._lmLbConn = lm._connectSeq || 0;
+    if (lm._lmGhostRows && !lm._lmGhostRowsNext && lm._lmGhostRows !== lm.leaderboard) lm._lmGhostRowsNext = lm.leaderboard;
+}
+/* a board cut short (the previous one kept): the list's bracket is broken (that board may have moved its rows) */
+function lmGhostRowsBoardCut(lm) {
+    if (lm._lmGhostRows && !lm._lmGhostRowsNext) lm._lmGhostRowsBad = true;
+}
+/* a whole ghost list came: the board in effect now, if it is this connection's */
+function lmGhostRowsList(lm) {
+    var seq = lm._connectSeq || 0;
+    lm._lmGhostRows = lm._lmLbConn === seq && lm.leaderboard ? lm.leaderboard : null;
+    lm._lmGhostRowsNext = null;
+    lm._lmGhostRowsBad = false;
+    lm._lmGhostRowsSeq = seq;
+}
 /* A ghost is hidden by live cells only when they can be its player.
  * Own and unit cells: one player per connection; their mass summed per connection inside the
  * ghost, or within LM_GHOST_REACH times its radius with one of them inside (a split player's
@@ -2200,7 +2242,14 @@ function lmGhostListExpired(lm, now) {
  * twice. Owning a cell is not being that ghost's player: own and unit cells count only with the
  * ghost's name (none for an unnamed ghost), or, the main player's own cells, for the row the
  * leaderboard marks as his (opcode 53 flag 8 / opcode 49 isMe: id 'isPlayer'; that row's nick is
- * the client's, not the server's name). A ghost of another server's list (no row) as before.
+ * the client's, not the server's name). A ghost of another server's list (no row) as before. Only
+ * that mark, the next board showing his row at that rank too (lmGhostRowLevel 2), makes the ghost
+ * his for sure: his mass there hides it whoever else is near. A name, or the mark before the next
+ * board, is a hypothesis like the others: the own cells are one group per connection (all of them,
+ * never with a cell that is not own there), weighed in _lmGhostGroups against every other player
+ * there (a player of the nick of about his mass beside me may be him: drawn). The main connection's
+ * cells count only while its world updates are fresh (lmSrcMainFresh, drawGhostCells) and are of
+ * its current connection (_lmGen).
  * Other cells only by identity: a named ghost's name (within the reach), no name for an unnamed
  * ghost and any player cell for another server's (inside it only). A name or no name is not one
  * player (two players share a nick, unnamed players are many), so those cells are grouped into
@@ -2211,7 +2260,11 @@ function lmGhostListExpired(lm, now) {
  * pieces is one group, its mass that connection's sum. Copies on two connections are one player
  * only when the hide step matched them as one cell (the copy hidden behind the other, _lmMbTwin),
  * never by where they are (two players at one place seen by two connections; copies are not added
- * up). The ghost is hidden when the groups of about his mass are one player and one of them has
+ * up); two pieces one connection joins by colour whose copies another connection shows in two
+ * colours (it gives each player its own) are two players. One connection alone cannot tell two
+ * players of one nick and one colour touching from one split player (no owner id in the protocol;
+ * raw cell ids are per cell): they stay one group (hidden) rather than draw a ghost over every split
+ * player. The ghost is hidden when the groups of about his mass are one player and one of them has
  * its biggest piece inside the ghost, and no other player of about his mass may be there: pieces
  * near each other on one connection without one colour (maybe one player, maybe not) of about his
  * mass, none of them his, keep it drawn; a piece heavier than the ghost is no split piece of his
@@ -2241,20 +2294,34 @@ function lmGhostMassMax(age) {
  * next, -1 the end; _lmGhostCnt their number); _lmGhostHit[ghost] 1 when his cells are there. Kept
  * between frames. */
 var _lmGhostX = new Float64Array(16), _lmGhostY = new Float64Array(16), _lmGhostR2 = new Float64Array(16);
-var _lmGhostKind = new Int32Array(16), _lmGhostNames = [], _lmGhostAcc = new Float64Array(64);
+var _lmGhostKind = new Int32Array(16), _lmGhostNames = [], _lmGhostAlt = [], _lmGhostAcc = new Float64Array(64);
 var _lmGhostHead = new Int32Array(16), _lmGhostCnt = new Int32Array(16), _lmGhostHit = new Uint8Array(16);
 /* per ghost: its row is the one the leaderboard marks as the main player's (id 'isPlayer'); per
  * connection number: the socket generation of that spectator (NaN: not known) */
 var _lmGhostMe = new Uint8Array(16), _lmGhostGen = new Float64Array(16);
 var _lmGhostCC = [], _lmGhostCS = new Int32Array(64), _lmGhostCI = new Uint8Array(64), _lmGhostCN = new Int32Array(64);
-var _lmGhostPar = new Int32Array(LM_GHOST_GROUP_MAX), _lmGhostPar1 = new Int32Array(LM_GHOST_GROUP_MAX), _lmGhostIdx = new Int32Array(LM_GHOST_GROUP_MAX);
+/* The pieces judged per ghost (_lmGhostGroups): at most LM_GHOST_GROUP_MAX cells that are drawn, and
+ * the copies hidden behind them (one cell seen by several connections: not counted against it, a cell
+ * seen by three connections made three candidates), LM_GHOST_POOL_MAX in all */
+var LM_GHOST_POOL_MAX = 2 * LM_GHOST_GROUP_MAX;
+var _lmGhostPar = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostPar1 = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostIdx = new Int32Array(LM_GHOST_POOL_MAX);
 /* _lmGhostGroups: the possible players (pieces near each other on one connection), the mass of each
  * group and possible player, a group's biggest piece and whether it is inside, a possible player
  * with a piece of his */
-var _lmGhostPos = new Int32Array(LM_GHOST_GROUP_MAX), _lmGhostMO = new Float64Array(LM_GHOST_GROUP_MAX), _lmGhostMP = new Float64Array(LM_GHOST_GROUP_MAX);
-var _lmGhostBig = new Float64Array(LM_GHOST_GROUP_MAX), _lmGhostBigIn = new Uint8Array(LM_GHOST_GROUP_MAX), _lmGhostMark = new Uint8Array(LM_GHOST_GROUP_MAX);
-/* the candidates' x, sorted (_lmGhostGroups) */
-var _lmGhostXs = new Float64Array(LM_GHOST_GROUP_MAX);
+var _lmGhostPos = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostMO = new Float64Array(LM_GHOST_POOL_MAX), _lmGhostMP = new Float64Array(LM_GHOST_POOL_MAX);
+var _lmGhostBig = new Float64Array(LM_GHOST_POOL_MAX), _lmGhostBigIn = new Uint8Array(LM_GHOST_POOL_MAX), _lmGhostMark = new Uint8Array(LM_GHOST_POOL_MAX);
+/* the candidates' sort keys, connection-major (connection * LM_GHOST_CONN_KEY + x: one connection's
+ * pieces together, by x), sorted (_lmGhostGroups) */
+var _lmGhostXs = new Float64Array(LM_GHOST_POOL_MAX), LM_GHOST_CONN_KEY = 1e6;
+/* per group (_lmGhostGroups): an own group's mass inside the ghost; its flags (2 own cells); the
+ * twin pairs (hidden copy, drawn copy); per piece 1
+ * when it is a copy hidden behind a piece judged with it (the same cell); the pieces of all
+ * connections by x and the start of each connection's run (the seam pass) */
+var _lmGhostMI = new Float64Array(LM_GHOST_POOL_MAX), _lmGhostGF = new Uint8Array(LM_GHOST_POOL_MAX);
+var _lmGhostTA = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostTB = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostDup = new Uint8Array(LM_GHOST_POOL_MAX);
+var _lmGhostOrd = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostRun = new Int32Array(LM_GHOST_POOL_MAX + 1);
+/* per ghost: the square of its reach, the number of copies hidden behind another cell near it */
+var _lmGhostRR = new Float64Array(16), _lmGhostCntH = new Int32Array(16);
 /* The ghosts' reach boxes in a grid of at most LM_GHOST_GRID_N squares a side (each at least
  * LM_GHOST_GRID_MIN), filled per frame: _lmGhostGS[square] the start of its ghosts in _lmGhostGL,
  * _lmGhostGS[square + 1] the end. A cell looks only at the ghosts whose box holds its square (a
@@ -2304,20 +2371,23 @@ function _lmGhostGrid(n) {
  * cell per ghost took 3 ms a frame with 50 ghosts and 4000 cells). n ghosts, maxSz the largest
  * ghost's size (not used any more: each ghost's own reach), conn the connection slots per ghost,
  * hiR the upper bound of the mass (lmGhostMassMax). Fills _lmGhostHit. */
-function _lmGhostMatch(cells, n, maxSz, conn, hiR) {
-    var gX = _lmGhostX, gY = _lmGhostY, gR2 = _lmGhostR2, kind = _lmGhostKind, names = _lmGhostNames, me = _lmGhostMe, gen = _lmGhostGen;
+function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
+    var gX = _lmGhostX, gY = _lmGhostY, gR2 = _lmGhostR2, kind = _lmGhostKind, names = _lmGhostNames, alt = _lmGhostAlt, me = _lmGhostMe, gen = _lmGhostGen;
     var ns = conn * 3;
     var acc = _lmGhostAcc = _lmMbGrow(_lmGhostAcc, n * ns);
     var head = _lmGhostHead = _lmMbGrow(_lmGhostHead, n), cnt = _lmGhostCnt = _lmMbGrow(_lmGhostCnt, n);
+    var cntH = _lmGhostCntH = _lmMbGrow(_lmGhostCntH, n), rr = _lmGhostRR = _lmMbGrow(_lmGhostRR, n);
     var hit = _lmGhostHit = _lmMbGrow(_lmGhostHit, n);
     acc.fill(0, 0, n * ns);
     head.fill(-1, 0, n);
     cnt.fill(0, 0, n);
+    cntH.fill(0, 0, n);
     var m = 0, cc = _lmGhostCC;
-    var reach2 = LM_GHOST_REACH * LM_GHOST_REACH;
+    var reach2 = LM_GHOST_REACH * LM_GHOST_REACH, j, e;
+    for (j = 0; j < n; j++) rr[j] = gR2[j] * reach2;
     /* the grid of the ghosts' reach boxes */
     _lmGhostGrid(n);
-    var gb = _lmGhostGB, gs = _lmGhostGS, gl = _lmGhostGL, bx0 = gb[0], by0 = gb[1], inv = gb[2], nx = gb[3], ny = gb[4], j, e;
+    var gb = _lmGhostGB, gs = _lmGhostGS, gl = _lmGhostGL, bx0 = gb[0], by0 = gb[1], inv = gb[2], nx = gb[3], ny = gb[4];
     for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (!c || c.isFood || c.isVirus || !(c.size >= 40)) continue;
@@ -2328,42 +2398,60 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR) {
         var sq = (fy | 0) * nx + (fx | 0), e0 = gs[sq], e1 = gs[sq + 1];
         if (e0 === e1) continue;
         /* a copy the hide step hid: only behind a drawn copy (the same cell, there) */
-        if (c.invisible === true || c._lmMbPosDup) {
+        var hid = c.invisible === true || !!c._lmMbPosDup;
+        if (hid) {
             var tw = c._lmMbTwin;
             if (!tw || tw.removed || tw.invisible === true || tw._lmMbPosDup) continue;
         }
         var s = c.spectator > 0 ? c.spectator : 0;
         /* a connection not in window.spects any more: nothing says where its cells are */
         if (s >= conn) continue;
+        /* the main connection without fresh world updates (mainOk, drawGhostCells): its cells,
+         * own ones too, stay drawn where they were last seen, no evidence of a player there */
+        if (s === 0 && mainOk === false) continue;
         /* a connection that does not feed (not verified, stalled): where its cells are drawn says
          * nothing, a unit's own cells too (drawn and steered all the same) */
         if (!_lmMbFeeds(c)) continue;
-        /* a cell of an older socket of that connection, still listed */
-        if (s > 0 && c._lmGen !== undefined && s < gen.length && gen[s] === gen[s] && c._lmGen !== gen[s]) continue;
-        var own = !!(c.isPlayerCell || c.isPlayerCellMulti);
+        /* a cell of an older socket of that connection, still listed (the main one: _connectSeq) */
+        if (c._lmGen !== undefined && s < gen.length && gen[s] === gen[s] && c._lmGen !== gen[s]) continue;
+        var own = !!(c.isPlayerCell || c.isPlayerCellMulti), meOk = own && s === 0;
         var name = c._lmSrvName || '', r2 = c.size * c.size;
         for (e = e0; e < e1; e++) {
             j = gl[e];
+            /* his name (a named ghost: one of two when the board moved across the list, alt), none
+             * (an unnamed one), his name or none (3: a named row and an unnamed one), any (another
+             * server's); the name first, the distance only for a cell that can be his (most cells
+             * near a ghost are not) */
+            var k = kind[j], named = k === 1 ? name === names[j] || name !== '' && name === alt[j] : k === 3 ? name === names[j] || !name : k !== 2 || !name;
+            if (!named && !(meOk && me[j] !== 0)) continue;
             var dx = cx - gX[j], dy = cy - gY[j], d2 = dx * dx + dy * dy;
-            if (!(d2 < gR2[j] * reach2)) continue;
-            var k = kind[j], inside = d2 < gR2[j];
-            /* his name (a named ghost), none (an unnamed one), any (another server's) */
-            var named = k === 1 ? name === names[j] : k !== 2 || !name;
+            if (!(d2 < rr[j])) continue;
+            var inside = d2 < gR2[j];
             if (own) {
+                /* the main player's own cells under the row the board marks as his, the next board
+                 * showing it at that rank too (_lmGhostMe 2): his ghost for sure, his mass there
+                 * is enough, whoever else is near */
+                if (meOk && me[j] === 2) {
+                    var q = j * ns;
+                    if (inside) acc[q] += r2;
+                    acc[q + 1] += r2;
+                    continue;
+                }
                 /* owning a cell is not being his player: with his name, or the main player's own
-                 * cells for the row the leaderboard marks as his */
-                if (!named && !(s === 0 && me[j] === 1)) continue;
-                var q = j * ns + s * 3;
-                if (inside) acc[q] += r2;
-                acc[q + 1] += r2;
-                continue;
+                 * cells under that row before the next board (1), a hypothesis weighed against the
+                 * other players there (_lmGhostGroups), its cells within the reach, any size */
+            } else {
+                /* an unnamed ghost or another server's: the cells inside it only (unnamed ones also
+                 * for 3) */
+                if (!inside && k !== 1 && !(k === 3 && name)) continue;
+                /* heavier than the whole bound: another player */
+                if (r2 > hiR * gR2[j]) continue;
             }
-            if (!named) continue;
-            /* an unnamed ghost or another server's: the cells inside it only */
-            if (!inside && k !== 1) continue;
-            /* heavier than the whole bound: another player */
-            if (r2 > hiR * gR2[j]) continue;
-            if (++cnt[j] > LM_GHOST_GROUP_MAX) continue;
+            /* at most LM_GHOST_GROUP_MAX drawn cells and LM_GHOST_POOL_MAX pieces in all (a copy
+             * hidden behind another cell is that cell: not counted against the first) */
+            if (hid) {
+                if (++cntH[j] + cnt[j] > LM_GHOST_POOL_MAX) continue;
+            } else if (++cnt[j] > LM_GHOST_GROUP_MAX || cnt[j] + cntH[j] > LM_GHOST_POOL_MAX) continue;
             /* the mass of that connection's cells that can be his */
             acc[j * ns + s * 3 + 2] += r2;
             if (m >= _lmGhostCN.length) {
@@ -2373,7 +2461,8 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR) {
             }
             cc[m] = c;
             _lmGhostCS[m] = s;
-            _lmGhostCI[m] = inside ? 1 : 0;
+            /* 1 inside, 2 an own cell of that connection */
+            _lmGhostCI[m] = (inside ? 1 : 0) | (own ? 2 : 0);
             _lmGhostCN[m] = head[j];
             head[j] = m++;
         }
@@ -2385,59 +2474,90 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR) {
             /* a group is no heavier than its connection's cells: none of about his mass there */
             if (acc[q + 2] >= gLo) may = true;
         }
-        if (!h && may && cnt[j] <= LM_GHOST_GROUP_MAX) h = _lmGhostGroups(j, gLo, gHi) ? 1 : 0;
+        if (!h && may && cnt[j] <= LM_GHOST_GROUP_MAX && cnt[j] + cntH[j] <= LM_GHOST_POOL_MAX) {
+            /* (numbers to a call that is not inlined are boxed: in a typed array) */
+            _lmGhostNP[3] = gLo;
+            _lmGhostNP[4] = gHi;
+            h = _lmGhostGroups(j) ? 1 : 0;
+        }
         hit[j] = h;
     }
     /* the pool lets go of the cells (removed cells are not kept alive by it) */
     for (i = 0; i < m; i++) cc[i] = null;
 }
 /* The cells that can be ghost j's player (its list in the pool) grouped into players. A group is
- * one connection's chain of linked pieces: near each other and of one server colour (its mass that
- * connection's sum: copies are not added up); the groups of connections whose copies the hide step
- * matched are one player seen by several. A possible player is one connection's chain of pieces
- * near each other, whatever their colour. True when the groups between gLo and gHi are of one
- * player, one of them has its biggest piece inside the ghost, and no possible player between gLo
- * and gHi has none of his pieces. */
+ * one connection's chain of linked pieces: near each other and of one server colour, or all own
+ * cells of that connection (one player per connection; never with a cell that is not own there)
+ * (its mass that connection's sum: copies are not added up); the groups of connections whose copies
+ * the hide step matched are one player seen by several. A possible player is one connection's chain
+ * of pieces near each other, whatever their colour. True when the groups between gLo and gHi are of
+ * one player, one of them has its biggest piece inside the ghost (an own group: any piece, its mass
+ * within the reach or inside it between gLo and gHi), and no possible player between gLo and gHi
+ * has none of his pieces. A group whose drawn copies another connection shows in two server colours
+ * (that connection gives each player its own: two players there) is no player. Last (it can only
+ * keep the ghost drawn): possible players that are not his, joined across connections by being near
+ * each other (a player across a tile seam: part of him seen only by one tile, part only by another;
+ * colours say nothing across connections), each cell once (a hidden copy of a piece judged with it
+ * adds nothing): one of about his mass there may be him. */
 function _lmGhostJoin(u, a, b) {
     for (; u[a] !== a; a = u[a]) u[a] = u[u[a]];
     for (; u[b] !== b; b = u[b]) u[b] = u[u[b]];
     if (a !== b) u[a] = b;
 }
-function _lmGhostGroups(j, gLo, gHi) {
-    var cc = _lmGhostCC, cs = _lmGhostCS, idx = _lmGhostIdx, xs = _lmGhostXs, par = _lmGhostPar, one = _lmGhostPar1, pos = _lmGhostPos;
-    var mo = _lmGhostMO, mp = _lmGhostMP, big = _lmGhostBig, bigIn = _lmGhostBigIn, mark = _lmGhostMark, m = 0, a, b, x, p, maxR = 0;
-    /* sorted by x (at most LM_GHOST_GROUP_MAX): the pairs of one connection end where x is too far */
+function _lmGhostGroups(j) {
+    var gLo = _lmGhostNP[3], gHi = _lmGhostNP[4];
+    var cc = _lmGhostCC, cs = _lmGhostCS, ci = _lmGhostCI, idx = _lmGhostIdx, xs = _lmGhostXs, par = _lmGhostPar, one = _lmGhostPar1, pos = _lmGhostPos;
+    var mo = _lmGhostMO, mp = _lmGhostMP, big = _lmGhostBig, bigIn = _lmGhostBigIn, mark = _lmGhostMark, mi = _lmGhostMI, gf = _lmGhostGF, dup = _lmGhostDup;
+    var tA = _lmGhostTA, tB = _lmGhostTB, nt = 0, m = 0, a, b, x, p, maxR = 0, key, nc = 0, lastS = -1;
+    var gR2 = _lmGhostR2[j], gap = LM_GHOST_LINK * Math.sqrt(gR2), CK = LM_GHOST_CONN_KEY;
+    /* sorted by connection, then x (at most LM_GHOST_POOL_MAX): the pairs of one connection end where
+     * x is too far or the connection's run ends; maxR over the pieces that can be linked (none
+     * heavier than the ghost) */
     for (p = _lmGhostHead[j]; p >= 0; p = _lmGhostCN[p]) {
-        var px = cc[p].x;
-        if (cc[p].size > maxR) maxR = cc[p].size;
-        for (b = m++; b > 0 && xs[b - 1] > px; b--) {
+        var sz = cc[p].size;
+        if (sz > maxR && sz * sz <= gR2) maxR = sz;
+        key = cs[p] * CK + cc[p].x;
+        for (b = m++; b > 0 && xs[b - 1] > key; b--) {
             xs[b] = xs[b - 1];
             idx[b] = idx[b - 1];
         }
-        xs[b] = px;
+        xs[b] = key;
         idx[b] = p;
     }
-    var gR2 = _lmGhostR2[j], gap = LM_GHOST_LINK * Math.sqrt(gR2);
     for (a = 0; a < m; a++) {
         par[a] = one[a] = pos[a] = a;
-        mo[a] = mp[a] = big[a] = 0;
-        mark[a] = 0;
+        mo[a] = mp[a] = big[a] = mi[a] = 0;
+        mark[a] = gf[a] = dup[a] = 0;
+        if (cs[idx[a]] !== lastS) { lastS = cs[idx[a]]; nc++; }
     }
     /* two connections: one player only as the copies of one cell the hide step matched (the copy
-     * hidden behind the other: _lmMbTwin), not by where they are; its twin found by its x */
+     * hidden behind the other: _lmMbTwin), not by where they are; its twin found by its key; the
+     * pairs kept (hidden, drawn) */
     for (a = 0; a < m; a++) {
         var ca = cc[idx[a]];
         if (!(ca.invisible === true || ca._lmMbPosDup)) continue;
-        var tw = ca._lmMbTwin, tx = tw.x, lo = 0, hi = m;
+        var tw = ca._lmMbTwin, tk = (tw.spectator > 0 ? tw.spectator : 0) * CK + tw.x, lo = 0, hi = m;
         while (lo < hi) {
             x = (lo + hi) >> 1;
-            if (xs[x] < tx) lo = x + 1;
+            if (xs[x] < tk) lo = x + 1;
             else hi = x;
         }
-        for (; lo < m && xs[lo] === tx; lo++) {
+        for (; lo < m && xs[lo] === tk; lo++) {
             if (cc[idx[lo]] !== tw) continue;
-            if (cs[idx[lo]] !== cs[idx[a]]) _lmGhostJoin(par, a, lo);
+            if (cs[idx[lo]] !== cs[idx[a]]) {
+                _lmGhostJoin(par, a, lo);
+                tA[nt] = a;
+                tB[nt++] = lo;
+                dup[a] = 1;
+            }
             break;
+        }
+    }
+    /* one connection's own cells: its player's, all of them (its run: the nearest before) */
+    for (a = 1; a < m; a++) {
+        if (!(ci[idx[a]] & 2)) continue;
+        for (b = a - 1; b >= 0 && cs[idx[b]] === cs[idx[a]]; b--) {
+            if (ci[idx[b]] & 2) { _lmGhostJoin(one, a, b); break; }
         }
     }
     /* one connection: one player's pieces near each other and of one server colour of that
@@ -2457,20 +2577,29 @@ function _lmGhostGroups(j, gLo, gHi) {
         for (x = a; par[x] !== x; x = par[x]);
         par[a] = x;
         p = idx[a];
-        var r2 = cc[p].size * cc[p].size;
-        mo[one[a]] += r2;
-        if (r2 > big[one[a]]) {
-            big[one[a]] = r2;
-            bigIn[one[a]] = _lmGhostCI[p];
-        } else if (r2 === big[one[a]] && _lmGhostCI[p]) bigIn[one[a]] = 1;
+        var r2 = cc[p].size * cc[p].size, g = one[a];
+        mo[g] += r2;
+        /* an own group (2) and its mass inside the ghost */
+        if (ci[p] & 2) {
+            gf[g] |= 2;
+            if (ci[p] & 1) mi[g] += r2;
+        }
+        if (r2 > big[g]) {
+            big[g] = r2;
+            bigIn[g] = ci[p] & 1;
+        } else if (r2 === big[g] && (ci[p] & 1)) bigIn[g] = 1;
     }
     var player = -1, anchored = false;
     for (a = 0; a < m; a++) {
-        if (one[a] !== a || mo[a] < gLo || mo[a] > gHi) continue;
+        if (one[a] !== a) continue;
+        var ownG = (gf[a] & 2) !== 0;
+        if (!(mo[a] >= gLo && mo[a] <= gHi) && !(ownG && mi[a] >= gLo && mi[a] <= gHi)) continue;
+        /* pieces of about his mass that are two players: not known which one he is */
+        if (!ownG && nt > 1 && _lmGhostTwoCols(a, nt)) return false;
         /* two players of about his mass: not known which one he is */
         if (player >= 0 && par[a] !== player) return false;
         player = par[a];
-        if (bigIn[a]) anchored = true;
+        if (bigIn[a] || ownG && mi[a] > 0) anchored = true;
     }
     if (!anchored) return false;
     /* possible players: pieces near each other on one connection, whatever their colour (the
@@ -2485,30 +2614,126 @@ function _lmGhostGroups(j, gLo, gHi) {
     }
     for (a = 0; a < m; a++) if (par[a] === player) mark[pos[a]] = 1;
     for (a = 0; a < m; a++) if (pos[a] === a && !mark[a] && mp[a] >= gLo && mp[a] <= gHi) return false;
-    return true;
+    /* an own group not his with about his mass inside the ghost: another player there */
+    for (a = 0; a < m; a++) if (one[a] === a && (gf[a] & 2) && par[a] !== player && mi[a] >= gLo && mi[a] <= gHi) return false;
+    return nc < 2 || !_lmGhostSeam(m, nt, player);
 }
-/* _lmGhostGroups: the pairs (a, b < a) of pieces of one connection (sorted by x: at most maxR + its
- * radius + gap apart in x) within gap of each other's edge, neither heavier than the ghost (gR2: a
- * piece heavier than the ghost is no split piece of his, a player of its own), each pair once. col:
- * the pairs whose piece a has a server colour, those of one colour join the groups (_lmGhostPar1),
- * the others the possible players (_lmGhostPos); else the pairs whose piece a has none join the
- * possible players. (The groups are joined to the players and possible players after.) */
-var _lmGhostNP = new Float64Array(3);
-function _lmGhostNear(m, col) {
-    var cc = _lmGhostCC, cs = _lmGhostCS, idx = _lmGhostIdx, xs = _lmGhostXs, a, b;
-    var gR2 = _lmGhostNP[0], gap = _lmGhostNP[1], maxR = _lmGhostNP[2];
-    for (a = 1; a < m; a++) {
-        var ca = cc[idx[a]], aCol = ca._lmRawColor, ar = ca.size;
-        if (col !== !!aCol || ar * ar > gR2) continue;
-        var ax = xs[a], ay = ca.y, as = cs[idx[a]], farX = ar + maxR + gap;
-        for (b = a - 1; b >= 0; b--) {
-            var dx = ax - xs[b];
+/* _lmGhostGroups: group g (one connection's pieces joined by one server colour) is two players when
+ * another connection shows the copies of its pieces in two server colours (it gives each player its
+ * own), or when its copies hidden here lie behind pieces of two colours there. One pass over the twin
+ * pairs (tA hidden, tB drawn), the first colour per connection and side kept (_lmGhostColS, cleared
+ * after). */
+var _lmGhostColS = [], _lmGhostColT = new Int32Array(64);
+function _lmGhostTwoCols(g, nt) {
+    var cc = _lmGhostCC, cs = _lmGhostCS, idx = _lmGhostIdx, one = _lmGhostPar1, tA = _lmGhostTA, tB = _lmGhostTB;
+    var col = _lmGhostColS, used = 0, two = false, i, k, at, c;
+    for (i = 0; i < nt && !two; i++) {
+        var h = tA[i], d = tB[i];
+        if (one[d] === g) { at = cs[idx[h]] * 2; c = cc[idx[h]]._lmRawColor; }
+        else if (one[h] === g) { at = cs[idx[d]] * 2 + 1; c = cc[idx[d]]._lmRawColor; }
+        else continue;
+        if (!c) continue;
+        if (col[at] === undefined || col[at] === null) {
+            col[at] = c;
+            if (used >= _lmGhostColT.length) _lmGhostColT = _lmMbGrow(_lmGhostColT, used + 1);
+            _lmGhostColT[used++] = at;
+        } else if (col[at] !== c) two = true;
+    }
+    for (k = 0; k < used; k++) col[_lmGhostColT[k]] = null;
+    return two;
+}
+/* _lmGhostGroups, last: the groups that are not his (one connection's pieces of one server colour,
+ * not of the player decided: _lmGhostPar), joined across two connections by one server colour and
+ * being within gap of each other's edge (by x over all connections: each connection's run is sorted,
+ * merged here), and through the hide step's matched copies; each cell once (a copy hidden behind a piece judged with it adds 0). True when one of them
+ * spans two connections or more and is about his mass (another player there: the ghost stays drawn;
+ * one connection's possible players were judged before, as they were). Uses _lmGhostPar1 (u),
+ * _lmGhostMO (mass) and _lmGhostBig / _lmGhostBigIn (its first connection, two or more) once the
+ * groups are decided. */
+function _lmGhostSeam(m, nt, player) {
+    var gR2 = _lmGhostNP[0], gap = _lmGhostNP[1], maxR = _lmGhostNP[2], gLo = _lmGhostNP[3], gHi = _lmGhostNP[4];
+    var cc = _lmGhostCC, cs = _lmGhostCS, idx = _lmGhostIdx, par = _lmGhostPar, dup = _lmGhostDup;
+    var u = _lmGhostPar1, mass = _lmGhostMO, first = _lmGhostBig, multi = _lmGhostBigIn, ord = _lmGhostOrd, run = _lmGhostRun;
+    var tA = _lmGhostTA, tB = _lmGhostTB, a, b, i, k, nr = 0, any = false;
+    for (a = 0; a < m; a++) {
+        /* its one-connection group (one server colour: one player there), or not his */
+        u[a] = par[a] === player ? -1 : u[a];
+        if (u[a] >= 0) any = true;
+        if (a === 0 || cs[idx[a]] !== cs[idx[a - 1]]) run[nr++] = a;
+    }
+    if (!any) return false;
+    run[nr] = m;
+    /* the twins (both not his) are one cell */
+    for (i = 0; i < nt; i++) {
+        a = tA[i]; b = tB[i];
+        if (u[a] >= 0 && u[b] >= 0) _lmGhostJoin(u, a, b);
+    }
+    /* the runs merged by x (each one sorted): ord */
+    var n = 0;
+    for (k = 0; k < nr; k++) first[k] = run[k];
+    while (n < m) {
+        var best = -1, bx = Infinity;
+        for (k = 0; k < nr; k++) {
+            if (first[k] < run[k + 1] && cc[idx[first[k]]].x < bx) { bx = cc[idx[first[k]]].x; best = k; }
+        }
+        ord[n++] = first[best]++;
+    }
+    /* pairs of two connections near each other, both not his, of one server colour */
+    for (i = 1; i < m; i++) {
+        a = ord[i];
+        if (u[a] < 0) continue;
+        var ca = cc[idx[a]], ar = ca.size;
+        if (ar * ar > gR2) continue;
+        var ax = ca.x, ay = ca.y, as = cs[idx[a]], farX = ar + maxR + gap;
+        for (k = i - 1; k >= 0; k--) {
+            b = ord[k];
+            var cb = cc[idx[b]], dx = ax - cb.x;
             if (dx > farX) break;
-            var ib = idx[b];
-            if (cs[ib] !== as) continue;
-            var cb = cc[ib], br = cb.size;
+            if (u[b] < 0 || cs[idx[b]] === as || !ca._lmRawColor || ca._lmRawColor !== cb._lmRawColor) continue;
+            var br = cb.size;
             if (br * br > gR2) continue;
             var dy = ay - cb.y, lim = ar + br + gap;
+            if (dx * dx + dy * dy > lim * lim) continue;
+            _lmGhostJoin(u, a, b);
+        }
+    }
+    for (a = 0; a < m; a++) { mass[a] = 0; multi[a] = 0; first[a] = -1; }
+    for (a = 0; a < m; a++) {
+        if (u[a] < 0) continue;
+        for (b = a; u[b] !== b; b = u[b]);
+        /* a copy adds neither mass nor a connection (the cell is its twin's) */
+        if (dup[a]) continue;
+        mass[b] += cc[idx[a]].size * cc[idx[a]].size;
+        if (first[b] < 0) first[b] = cs[idx[a]];
+        else if (first[b] !== cs[idx[a]]) multi[b] = 1;
+    }
+    for (a = 0; a < m; a++) if (u[a] === a && multi[a] && mass[a] >= gLo && mass[a] <= gHi) return true;
+    return false;
+}
+/* _lmGhostGroups (gR2, gap, maxR, gLo, gHi: _lmGhostNP): the pairs (a, b < a) of pieces of one connection (its run of the sorted pieces: at
+ * most maxR + its radius + gap apart in x) within gap of each other's edge, neither heavier than the
+ * ghost (gR2: a piece heavier than the ghost is no split piece of his, a player of its own), each
+ * pair once; an own cell and one that is not own on that connection never (two players). col: the
+ * pairs whose piece a has a server colour, those of one colour join the groups (_lmGhostPar1), the
+ * others the possible players (_lmGhostPos); else the pairs whose piece a has none join the possible
+ * players. (The groups are joined to the players and possible players after.) */
+var _lmGhostNP = new Float64Array(5);
+function _lmGhostNear(m, col) {
+    var cc = _lmGhostCC, cs = _lmGhostCS, ci = _lmGhostCI, idx = _lmGhostIdx, xs = _lmGhostXs, a, b;
+    var gR2 = _lmGhostNP[0], gap = _lmGhostNP[1], maxR = _lmGhostNP[2];
+    for (a = 1; a < m; a++) {
+        var ia = idx[a], ca = cc[ia], aCol = ca._lmRawColor, ar = ca.size;
+        if (col !== !!aCol || ar * ar > gR2) continue;
+        var ax = ca.x, ak = xs[a], ay = ca.y, as = cs[ia], ao = ci[ia] & 2, farX = ar + maxR + gap;
+        for (b = a - 1; b >= 0; b--) {
+            /* the key (connection-major): past farX or into the run of another connection */
+            if (ak - xs[b] > farX) break;
+            var ib = idx[b];
+            if (cs[ib] !== as) break;
+            if ((ci[ib] & 2) !== ao) continue;
+            var cb = cc[ib], br = cb.size;
+            if (br * br > gR2) continue;
+            var dx = ax - cb.x, dy = ay - cb.y, lim = ar + br + gap;
             if (dx * dx + dy * dy > lim * lim) continue;
             /* one join per pair: the groups' links are added to the players and possible players after */
             if (col && cb._lmRawColor === aCol) _lmGhostJoin(_lmGhostPar1, a, b);
@@ -47744,6 +47969,7 @@ function thelegendmodproject() {
                         this.friends = _lbPrev.friends;
                         this.playerPosition = _lbPrev.playerPosition;
                         console.warn('[Protocol] Ignoring truncated leaderboard packet:', data.byteLength);
+                        lmGhostRowsBoardCut(this);
                         break;
                     }
                     /* when the whole list last arrived: the server list counts players from it */
@@ -47751,6 +47977,8 @@ function thelegendmodproject() {
                     /* and on which connection: a whole board with nobody in it is a count of 0 for
                      * Full Map (_lmFullMapCrowdCheck), an empty list before any board is no count */
                     this._lmLbSeq = this._connectSeq || 0;
+                    /* the ghost list's rows (lmGhostRowLevel) */
+                    lmGhostRowsBoard(this);
                     this.handleLeaderboard();
                     break;
                 case 49: //leaderboard for specific private servers
@@ -47776,6 +48004,7 @@ function thelegendmodproject() {
                             });
                         }
                         /* Ghost cells section (u16 count) is read past but not shown yet. */
+                        lmGhostRowsBoard(this);
                         this.handleLeaderboard();
                         break;
                     }
@@ -47784,17 +48013,17 @@ function thelegendmodproject() {
                      * and the board, its bot skins and the leaderboard update come only when the
                      * whole list was there (the board was emptied above). */
                     this.leaderboard = _lb49Prev || [];
-                    if (s + 4 > data.byteLength) break;
+                    if (s + 4 > data.byteLength) { lmGhostRowsBoardCut(this); break; }
                     var count = data.getUint32(s, true);
                     s += 4;
-                    if (count > 200) { break; }
+                    if (count > 200) { lmGhostRowsBoardCut(this); break; }
                     var _lb49Rows = [];
                     for (i = 0; i < count && s + 4 <= data.byteLength && !_lmStrCut; ++i) {
                         _lb49Rows.push(!!data.getUint32(s, true));
                         s += 4;
                         _lb49Rows.push(encode());
                     }
-                    if (i < count || _lmStrCut) break;
+                    if (i < count || _lmStrCut) { lmGhostRowsBoardCut(this); break; }
                     this.leaderboard = [];
                     {
                         for (i = 0; i < count; ++i) {
@@ -47827,6 +48056,7 @@ function thelegendmodproject() {
                             });
                         }
                     } // end non-garix
+                    lmGhostRowsBoard(this);
                     this.handleLeaderboard();
                     break;
                 /*    
@@ -47957,6 +48187,8 @@ function thelegendmodproject() {
                         window.legendmod.bgpi = 4;
                     }
                     this.ghostCellsTime = Date.now();
+                    /* the board rows of this list (lmGhostRowLevel) */
+                    lmGhostRowsList(this);
                     /* Bots on FFA/EXP find their own map orientation by comparing their ghost
                        cells with the player's (as multibox units do in spect.js): send the
                        player's ghost cells, centred like the mouse, about once a second. */
@@ -56999,9 +57231,9 @@ function thelegendmodproject() {
             this.leaderboard = [];
             this.playerPosition = 0;
 
-            if (offset + 4 > data.byteLength) return;
+            if (offset + 4 > data.byteLength) { lmGhostRowsBoardCut(this); return; }
             var count = data.getUint32(offset, true); offset += 4;
-            if (count > 200) return; // sanity
+            if (count > 200) { lmGhostRowsBoardCut(this); return; } // sanity
 
             for (var i = 0; i < count && offset + 4 <= data.byteLength; i++) {
                 var id = data.getUint32(offset, true); offset += 4;
@@ -57026,6 +57258,8 @@ function thelegendmodproject() {
                 });
             }
 
+            /* rows cut short end the loop early: a short board (lmGhostRowLevel: a list longer than it has no rows) */
+            lmGhostRowsBoard(this);
             this.handleLeaderboard();
         },
         /* mainPlayerDeadMbActive drops the dead main client's world updates while a multibox
@@ -87612,12 +87846,22 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     length = _gS[_gj];
                     _gSlot[length] = _gj;
                     /* The name of an opcode-69 ghost is the leaderboard's (its label): 1 named, 2
-                     * unnamed (an unnamed player's row); 0 not known (another server's list, or no
-                     * row for it). */
-                    var _gRow = ghostsCells[length].rawX !== undefined && LM.leaderboard ? LM.leaderboard[length] : null;
+                     * unnamed (an unnamed player's row), 3 named or unnamed (below); 0 not known
+                     * (another server's list, or no row for it). Its row is the one of the board in effect when the list came,
+                     * only while nothing says the order changed (lmGhostRowLevel: the current board
+                     * may have moved since); the main player's row (id 'isPlayer') is his ghost
+                     * for sure only when the next board showed it at that rank too (2), else it is
+                     * a hypothesis like a name (1). */
+                    var _gLv = ghostsCells[length].rawX !== undefined ? lmGhostRowLevel(LM, length) : 0;
+                    var _gRow = _gLv ? LM._lmGhostRows[length] : null, _gRow2 = _gLv === 3 ? LM._lmGhostRowsNext[length] : null;
+                    var _gN2 = _gRow2 && _gRow2.nick ? _gRow2.nick : '';
                     _gNames[_gj] = _gRow && _gRow.nick ? _gRow.nick : '';
-                    _gKind[_gj] = !_gRow ? 0 : _gNames[_gj] ? 1 : 2;
-                    _gMe[_gj] = _gRow && _gRow.id === 'isPlayer' ? 1 : 0;
+                    _lmGhostAlt[_gj] = _gN2;
+                    /* one of two rows (3): two names, or a named row and an unnamed one (kind 3:
+                     * that name or none) */
+                    if (_gRow2 && !_gNames[_gj] && _gN2) { _gNames[_gj] = _gN2; _lmGhostAlt[_gj] = ''; }
+                    _gKind[_gj] = !_gRow ? 0 : _gRow2 && !_gN2 !== !(_gRow.nick) ? 3 : _gNames[_gj] ? 1 : 2;
+                    _gMe[_gj] = !_gRow ? 0 : _gRow2 ? (_gRow.id === 'isPlayer' || _gRow2.id === 'isPlayer' ? 1 : 0) : _gRow.id === 'isPlayer' ? _gLv : 0;
                 }
                 /* Skip the ghost when the real player is on screen: his cells lie inside the ghost's
                  * radius (LM.cellsId never existed, so this never ran). Only cells that can be his
@@ -87630,7 +87874,9 @@ function pickPlayerCellBySize(players, selectBiggest) {
                  * two unnamed players are not added up; two of about his mass: drawn; pieces are one
                  * player's by one server colour on one connection, copies by the hide step's match,
                  * not by being near each other). Own and unit cells count only with the ghost's
-                 * name, or for the row the leaderboard marks as the main player's. A cell of a Full
+                 * name, or for the row the leaderboard marks as the main player's (for sure only
+                 * when the next board shows it there too; else weighed against the other players
+                 * there; the main connection's cells only while its updates are fresh). A cell of a Full
                  * Map spectator whose orientation is not verified, or that is stalled (_lmMbFeeds:
                  * not drawn, maybe mirrored or frozen; the frame's hide step test), hides nothing;
                  * an unverified or stalled unit's own cells neither (drawn where they may be wrong).
@@ -87654,8 +87900,17 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     var _gSn = _gSps[_gs] && _gSps[_gs].number;
                     if (_gSn > 0 && _gSn < _gConn && Number.isFinite(_gSps[_gs].connectionGeneration)) _gGen[_gSn] = _gSps[_gs].connectionGeneration;
                 }
+                /* the main connection's: its cells carry the connection number (_lmGen = _connectSeq) */
+                _gGen[0] = LM._connectSeq || 0;
+                /* The main connection's cells stand for a player under an opcode-69 ghost only while
+                 * its world updates are fresh (lmSrcMainFresh: the reconciliation's and the coverage's
+                 * test, the last whole, valid world update; 0 on a new connection until its first).
+                 * _lmMbFeeds takes the main connection as it is (its cells stay drawn and steered):
+                 * through a stall they are frozen where the player was, no evidence he is there.
+                 * Evaluated once per frame. Lists of other servers (no rawX) as before. */
+                var _gMainOk = !(ghostsCells[0] && ghostsCells[0].rawX !== undefined) || lmSrcMainFresh(_ghostNow);
                 /* the bound of his mass grows with the list's age (lmGhostMassMax) */
-                if (_gv) _lmGhostMatch(LM.cells, _gv, _gMaxSz, _gConn, lmGhostMassMax(LM.ghostCellsTime > 0 ? Math.max(0, _ghostNow - LM.ghostCellsTime) : NaN));
+                if (_gv) _lmGhostMatch(LM.cells, _gv, _gMaxSz, _gConn, lmGhostMassMax(LM.ghostCellsTime > 0 ? Math.max(0, _ghostNow - LM.ghostCellsTime) : NaN), _gMainOk);
 
                 this.ctx.beginPath();
                 /* Info (skin, nick) is drawn after the ghost fill: drawn inside this loop it

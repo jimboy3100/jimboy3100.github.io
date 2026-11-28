@@ -484,10 +484,15 @@ now = load(); G = groups();
     function drawn(ghosts, cells, setup) {
         LM.ghostCells = ghosts; LM.cells = cells; LM.leaderboard = [{ nick: 'Top' }];
         LM.ghostCellsTime = Date.now(); LM.srvViewMinX = LM.srvViewMinY = LM.srvViewMaxX = LM.srvViewMaxY = NaN;
-        LM.camMinX = LM.camMinY = LM.camMaxX = LM.camMaxY = NaN; LM._lmLastWorldUpdate = 0;
+        /* REVISED 2026-11-28: the main socket's world updates fresh (its cells stand for a player only
+         * then: lmSrcMainFresh) and the list paired with the board in effect when it came, no board
+         * since (lmGhostRowLevel 1), unless the setup says otherwise */
+        LM.camMinX = LM.camMinY = LM.camMaxX = LM.camMaxY = NaN; LM._lmLastWorldUpdate = Date.now();
+        LM._lmGhostRows = undefined; LM._lmGhostRowsNext = null; LM._lmGhostRowsBad = false; LM._lmGhostRowsSeq = 0; LM._connectSeq = 0;
         g.window.spects = [];
         g._lmMbFeed.length = 0;
         if (setup) setup();
+        if (LM._lmGhostRows === undefined) LM._lmGhostRows = LM.leaderboard;
         arcs.length = 0; R.drawGhostCells();
         return arcs.length;
     }
@@ -726,7 +731,87 @@ now = load(); G = groups();
         drawn(top(), [cell(1800, 1000, 500, P), cell(2300, 1000, 500, P)], unnamed) === 0);
     check('ghost without a name: two touching unnamed cells each about its mass, no server colour: drawn',
         drawn(top(), [cell(1800, 1000, 500), cell(2300, 1000, 500)], unnamed) === 1);
-    check('ghost of me: my own cells hide it with a same-nick player beside me', drawn(top(), [cell(2030, 1000, 700, { isPlayerCell: true, _lmSrvName: 'Top' }), cell(3400, 1000, 680, { _lmSrvName: 'Top' })]) === 0);
+    /* REVISED 2026-11-28 (owning a cell of his name is a hypothesis, weighed like the others): my own
+     * cell named Top hid his ghost whatever other player of the nick, of about its mass, was in the
+     * reach; that one may be him. Only the board's mark of my row, bracketed by the next board
+     * (lmGhostRowLevel 2), says the ghost is mine whoever else is there. */
+    const meTop = () => cell(2030, 1000, 700, { isPlayerCell: true, _lmSrvName: 'Top' }), nickBy = () => cell(3400, 1000, 680, { _lmSrvName: 'Top' });
+    const bracket = () => { mine(); LM._lmGhostRows = LM.leaderboard; LM._lmGhostRowsNext = [{ nick: 'Top', id: 'isPlayer' }]; };
+    check('ghost (name only) of me: my own cell of its name, a same-nick player of about its mass in the reach: drawn', drawn(top(), [meTop(), nickBy()]) === 1);
+    check('ghost of me, the next board shows my row there too (bracketed): my own cell hides it, that player beside me', drawn(top(), [meTop(), nickBy()], bracket) === 0);
+    check('ghost of me, my row before the next board (a hypothesis): my own unnamed cell, a same-nick player of about its mass beside me: drawn',
+        drawn(top(), [cell(2030, 1000, 700, { isPlayerCell: true }), nickBy()], mine) === 1);
+    check('ghost of me, bracketed: my own unnamed cell of another server name hides it', drawn(top(), [cell(2030, 1000, 700, { isPlayerCell: true, _lmSrvName: 'srv' })], bracket) === 0);
+    /* the next board moved my row: the ghost is mine or the next board's player of that rank (3) */
+    const moved = () => { bracket(); LM._lmGhostRowsNext = [{ nick: 'Other', id: 0 }]; };
+    check('ghost of a row the next board moved (mine or that of Other): my cell and Other of about its mass inside it: drawn',
+        drawn(top(), [cell(1900, 1000, 600, { isPlayerCell: true }), cell(2200, 1000, 600, { _lmSrvName: 'Other' })], moved) === 1);
+    check('ghost of a row the next board moved: my cell there, Other not: hidden', drawn(top(), [cell(1900, 1000, 600, { isPlayerCell: true }), cell(2200, 1000, 600, { _lmSrvName: 'x' })], moved) === 0);
+    check('ghost of a row the next board moved: Other there (split, his colour, pieces out of the ghost too), not me: hidden',
+        drawn(top(), [cell(2000, 1000, 458, { _lmSrvName: 'Other', _lmRawColor: '#0a0b0c' }), cell(2700, 1000, 450, { _lmSrvName: 'Other', _lmRawColor: '#0a0b0c' })], moved) === 0);
+    check('ghost of a row not known (a board cut short after the list): matched as a list of another server, my own cell of its mass alone inside it: hidden',
+        drawn(top(), [cell(2030, 1000, 700, { isPlayerCell: true, _lmSrvName: 'srv' })], () => { mine(); LM._lmGhostRowsBad = true; }) === 0);
+    /* an own cell and a cell that is not own on that connection are two players, whatever their colour */
+    check('ghost (name only) of me: a same-nick cell touching mine in my server colour, each half its mass: drawn (two players)',
+        drawn(top(), [cell(1800, 1000, 500, { isPlayerCell: true, _lmSrvName: 'Top', _lmRawColor: '#33aa11' }), cell(2300, 1000, 500, { _lmSrvName: 'Top', _lmRawColor: '#33aa11' })]) === 1);
+    /* copies are not added up: my cell and the tile's copy hidden behind it are one cell */
+    {
+        const pair = (r) => { const o = cell(2030, 1000, r, { isPlayerCell: true, _lmSrvName: 'Top' }); return [o, cell(2030, 1000, r, { spectator: 3, _lmSrvName: 'Top', invisible: true, _lmMbPosDup: true, _lmMbTwin: o })]; };
+        check('ghost of me: my cell (0.4 of its mass) and its tile copy hidden behind it: not 0.8, drawn', drawn(top(), pair(447), () => { g._lmMbFeed[3] = true; }) === 1);
+        check('ghost of me: my cell (0.7 of its mass) and its tile copy: hidden', drawn(top(), pair(592), () => { g._lmMbFeed[3] = true; }) === 0);
+    }
+    /* stale or older observations of the main connection establish nothing (lmSrcMainFresh, _lmGen) */
+    {
+        const stall = (ms) => () => { LM._lmLastWorldUpdate = ms === null ? 0 : Date.now() - ms; };
+        const his = () => cell(2050, 1000, 700, { _lmSrvName: 'Top' });
+        check('ghost: the main socket 350 ms after its last world update (fresh): his main cell hides it', drawn(top(), [his()], stall(350)) === 0);
+        check('ghost: the main socket stalled (no world update for 600 ms): his frozen main cell does not hide it', drawn(top(), [his()], stall(600)) === 1);
+        check('ghost of me (bracketed), the main socket stalled: my own frozen cells do not hide it', drawn(top(), [meTop()], () => { bracket(); stall(600)(); }) === 1);
+        check('ghost: the main socket stalled, a fresh tile still sees him: its cell hides it',
+            drawn(top(), [his(), cell(2060, 1000, 700, { spectator: 3, _lmSrvName: 'Top' })], () => { stall(600)(); g._lmMbFeed[3] = true; }) === 0);
+        check('ghost: a new main connection without a world update yet: its cells do not hide it', drawn(top(), [his()], stall(null)) === 1);
+        check('ghost: the main world update comes again: hidden again', drawn(top(), [his()], stall(10)) === 0);
+        const gen = (n) => () => { bracket(); LM._connectSeq = 4; LM._lmGhostRowsSeq = 4; };
+        check('ghost of me (bracketed): my own cells of the older main connection (_lmGen 3, now 4): drawn', drawn(top(), [cell(2030, 1000, 700, { isPlayerCell: true, _lmGen: 3 })], gen()) === 1);
+        check('ghost of me (bracketed): my own cells of this connection (_lmGen 4): hidden', drawn(top(), [cell(2030, 1000, 700, { isPlayerCell: true, _lmGen: 4 })], gen()) === 0);
+        check('ghost: a main cell of his of the older connection (_lmGen 3): drawn', drawn(top(), [cell(2050, 1000, 700, { _lmSrvName: 'Top', _lmGen: 3 })], gen()) === 1);
+    }
+    /* the board rows of the list (lmGhostRowLevel), in the order the handlers call them: the row
+     * of the board in effect when the list came, while nothing says the order changed */
+    {
+        const B = (...n) => n.map((x) => (x === 'me' ? { nick: 'Top', id: 'isPlayer' } : { nick: x, id: 0 }));
+        const seq = (...steps) => () => {
+            LM._lmGhostRows = null; LM._lmLbConn = undefined;
+            for (const st of steps) {
+                if (st === 'list') g.lmGhostRowsList(LM);
+                else if (st === 'cut') g.lmGhostRowsBoardCut(LM);
+                else if (typeof st === 'number') LM._connectSeq = st;
+                else { LM.leaderboard = st; g.lmGhostRowsBoard(LM); }
+            }
+        };
+        /* my unnamed cell and another player of about its mass inside the ghost: mine only by my row */
+        const me1 = () => [cell(1900, 1000, 600, { isPlayerCell: true }), cell(2200, 1000, 600, { _lmSrvName: 'x' })];
+        check('ghost rows: board, list, the next board alike: my row bracketed, my cells hide it beside another player of its mass', drawn(top(), me1(), seq(B('me'), 'list', B('me'))) === 0);
+        check('ghost rows: the next board puts b at my rank (my row moved): b of about its mass there too: drawn',
+            drawn(top(), [cell(1900, 1000, 600, { isPlayerCell: true }), cell(2200, 1000, 600, { _lmSrvName: 'b' })], seq(B('me', 'b'), 'list', B('b', 'me'))) === 1);
+        check('ghost rows: the list before any board of this connection: no row (my unnamed cell with a same-nick player there): drawn',
+            drawn(top(), [cell(2030, 1000, 700, { isPlayerCell: true }), cell(2300, 1000, 650, { _lmSrvName: 'Top' })], seq('list', B('me'))) === 1);
+        check('ghost rows: a row named Top before the next board: his named cell hides it', drawn(top(), [cell(2050, 1000, 700, { _lmSrvName: 'Top' })], seq(B('Top'), 'list')) === 0);
+        check('ghost rows: the next board reorders (Top or b): Top inside it (the list came just before that board): hidden',
+            drawn(top(), [cell(2050, 1000, 700, { _lmSrvName: 'Top' })], seq(B('b', 'Top'), 'list', B('Top', 'b'))) === 0);
+        check('ghost rows: the next board reorders: Top and b both there, each about its mass: drawn',
+            drawn(top(), [cell(2050, 1000, 600, { _lmSrvName: 'Top' }), cell(2400, 1000, 600, { _lmSrvName: 'b' })], seq(B('b', 'Top'), 'list', B('Top', 'b'))) === 1);
+        /* one row named, the other unnamed (3): that name or none */
+        const mix = seq(B(''), 'list', B('Top'));
+        check('ghost rows: an unnamed row, then Top at that rank: Top there (pieces out of it too, his colour): hidden',
+            drawn(top(), [cell(2000, 1000, 458, { _lmSrvName: 'Top', _lmRawColor: '#0a0b0c' }), cell(2700, 1000, 450, { _lmSrvName: 'Top', _lmRawColor: '#0a0b0c' })], mix) === 0);
+        check('ghost rows: an unnamed row, then Top: an unnamed player inside it: hidden', drawn(top(), [cell(2050, 1000, 700)], mix) === 0);
+        check('ghost rows: an unnamed row, then Top: a player of another name inside it: drawn', drawn(top(), [cell(2050, 1000, 700, { _lmSrvName: 'b' })], mix) === 1);
+        check('ghost rows: a board cut short after the list: my row not known (bracket broken): drawn', drawn(top(), me1(), seq(B('me'), 'list', 'cut', B('me'))) === 1);
+        check('ghost rows: an empty board: no row for the ghost: my row not known: drawn', drawn(top(), me1(), seq(B('me'), [], 'list')) === 1);
+        check('ghost rows: a board longer than the list (the player count): rows kept (bracketed)', drawn(top(), me1(), seq(B('me', 'b', 'c'), 'list', B('me', 'b', 'd'))) === 0);
+        check('ghost rows: reconnect after the list: its rows not known: drawn', drawn(top(), me1(), seq(B('me'), 'list', B('me'), 5)) === 1);
+    }
     check('ghost with a name: ejected mass of a lighter same-nick player at it does not make up his mass: drawn',
         drawn(top(), [cell(2000, 1000, 470, { _lmSrvName: 'Top' })].concat(Array.from({ length: 20 }, (_, i) => cell(1500 + 50 * i, 1300, 120, { isEjected: true, _lmSrvName: 'Top' })))) === 1);
     /* the list's age: what he ate since. 1.25 of the ghost's mass for a list just come, up to 1.5 */
@@ -786,6 +871,52 @@ now = load(); G = groups();
             /* a tile's copy of one cell says nothing of the cell beside it on that tile (no transitive link) */
             const n = c(150, 80, 2);
             check('ghost: a cell beside a matched copy on its tile is not linked through that copy: drawn', direct([a, b, n]) === 0);
+        }
+        /* 3.1 of the review: two players of one nick and ONE server colour touching on one connection
+         * are what that connection shows of a split player (it gives no owner id; raw cell ids are per
+         * cell): not told apart, they stay one player (hidden, as fixture 3 with one colour above; the
+         * alternative drew a ghost over every split player). Another connection that shows them in two
+         * server colours (it gives each player its own) says they are two: drawn. */
+        {
+            const a1 = c(-60, 60, 0, col('#123456')), b1 = c(60, 60, 0, col('#123456'));
+            const cp = (o, k) => c(o.x, 60, 2, { _lmRawColor: k, invisible: true, _lmMbPosDup: true, _lmMbTwin: o });
+            check('ghost 3.1: same nick and colour #123456 touching on one connection (a split, or two players: not told apart): hidden', direct([a1, b1]) === 1);
+            check('ghost 3.1: a tile shows their copies in two colours (two players): drawn', direct([a1, b1, cp(a1, '#aa0000'), cp(b1, '#00aa00')]) === 0);
+            check('ghost 3.1: a tile shows both copies in one colour (his split): hidden', direct([a1, b1, cp(a1, '#aa0000'), cp(b1, '#aa0000')]) === 1);
+            const a2 = c(-60, 60, 0, col('#111111')), b2 = c(60, 60, 0, col('#222222'));
+            check('ghost 3.1: a tile\'s two pieces of one colour behind two players of two colours here: drawn', direct([a2, b2, cp(a2, '#333333'), cp(b2, '#333333')]) === 0);
+        }
+        /* a player across a tile seam: part of him only one tile sees, part only another (no copy the
+         * hide step matched), 0.4 of the ghost's mass on each connection: of about his mass together,
+         * he may be the ghost's player (kept drawn; this never hides a ghost). Joined across the two
+         * by one server colour; agar.io gives each connection its own colour for a player, so with two
+         * colours the two parts are not told to be one player (residual: hidden) */
+        {
+            const me0 = () => c(0, 100, 0, col('#aa1100'));
+            const at = (o, y) => Object.assign(o, { y });
+            check('ghost seam: a same-nick player of 0.8 its mass split over two tiles (0.4 on each, one colour) beside him: drawn',
+                direct([me0(), at(c(180, 63, 1, col('#00aa11')), -40), at(c(180, 63, 2, col('#00aa11')), 40)]) === 0);
+            check('ghost seam: the same in two colours (not told to be one player; residual): hidden',
+                direct([me0(), at(c(180, 63, 1, col('#00aa11')), -40), at(c(180, 63, 2, col('#1100aa')), 40)]) === 1);
+            check('ghost seam: those two pieces far apart (two lighter players): hidden',
+                direct([me0(), at(c(160, 63, 1, col('#00aa11')), -150), at(c(160, 63, 2, col('#00aa11')), 150)]) === 1);
+            const t1 = at(c(180, 63, 1, col('#00aa11')), -40);
+            check('ghost seam: the second piece is the copy of the first (hidden behind it): one cell of 0.4: hidden',
+                direct([me0(), t1, at(c(180, 63, 2, { _lmRawColor: '#00aa11', invisible: true, _lmMbPosDup: true, _lmMbTwin: t1 }), -40)]) === 1);
+        }
+        /* the cap counts cells, not their copies: his player and 48 small pieces of the nick (one chain far
+         * heavier than him: no player of his mass), each seen by three connections (144 copies) */
+        {
+            const many = [c(0, 100, 0, col('#aa1100'))];
+            for (let i = 0; i < 48; i++) {
+                const d = Object.assign(c(-105 + (i % 8) * 30, 41, 0, col('#0000aa')), { y: 140 + ((i / 8) | 0) * 15 });
+                many.push(d);
+                for (const sp of [1, 2]) many.push(Object.assign(c(d.x, 41, sp, { _lmRawColor: '#00aa0' + sp, invisible: true, _lmMbPosDup: true, _lmMbTwin: d }), { y: d.y }));
+            }
+            check('ghost cap: his player and 48 pieces each seen by 3 connections (145 candidates, 49 cells): judged, hidden', direct(many) === 1);
+            const more = many.slice();
+            for (let i = 0; i < 80; i++) more.push(Object.assign(c(-110 + (i % 10) * 24, 41, 0, col('#0000aa')), { y: -130 - ((i / 10) | 0) * 10 }));
+            check('ghost cap: 129 cells near it: not judged, drawn (bounded)', direct(more) === 0);
         }
         check('ghost fixture 5 when the leaderboard marks the row as mine (isPlayer): hidden whatever the server name',
             direct([c(0, 100, 0, { isPlayerCell: true, _lmSrvName: 'Y' })], null, { nick: 'X', id: 'isPlayer' }) === 1);

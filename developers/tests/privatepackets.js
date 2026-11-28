@@ -69,6 +69,11 @@ function makeWorld(src) {
         };
         var LM = { fbOnline: [] };
     `, ctx);
+    /* the ghost list's board rows (lmGhostRowLevel), called by the leaderboard and ghost-list handlers */
+    {
+        const a = src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = a < 0 ? -1 : src.indexOf('\n}', src.indexOf('function lmGhostRowsList(', a));
+        if (a >= 0 && b > a) vm.runInContext(src.slice(a, b + 2), ctx);
+    }
     const app = vm.runInContext('({' + body + '})', ctx);
     Object.assign(app, {
         serverType: 'senpa', indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellIDs: [], _playerCellIDSet: new Set(),

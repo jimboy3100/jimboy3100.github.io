@@ -16,6 +16,9 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
+/* the ghost list's board rows (lmGhostRowLevel), called by the leaderboard and ghost-list handlers */
+const rowsA = src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), rowsB = rowsA < 0 ? -1 : src.indexOf('\n}', src.indexOf('function lmGhostRowsList(', rowsA));
+if (rowsA >= 0 && rowsB > rowsA) vm.runInContext(src.slice(rowsA, rowsB + 2), ctx);
 const h = vm.runInContext('({' + body + '})', ctx);
 Object.assign(h, {
     leaderboard: [], fbOnline: [], friends: 0, playerPosition: 0, serverType: '', playerNick: 'me',
@@ -72,6 +75,32 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     h.handleMessage(pkt([5]));
     h.handleMessage(pkt([53, 6, 97, 0, 7, 0, 0, 0]));
     check('FB friends list replaced: the old friend is not found', () => h.fbOnline.length === 0 && h.leaderboard[0].isFBFriend === false);
+}
+/* The ghost list (69) and the board (53 / 49) through the real handler: the rows of the list are the
+ * board's in effect when it came (lmGhostRowLevel: 1 no board since, 2 the next board shows the row
+ * there too, 0 not known), whatever order the two packets come in */
+{
+    ctx.legendmod = { vector: [[0, 0]], vnr: 0 };
+    Object.assign(h, { isInView: () => true, calculatebgpi: () => 4, translateX: (x) => x, translateY: (y) => y });
+    const lb = (...rows) => pkt([53].concat(...rows.map((r) => (r === 'me' ? [8] : [2].concat(Array.from(r, (ch) => ch.charCodeAt(0)), [0])))));
+    const g69 = (n) => { const b = [69, n & 255, n >> 8]; for (let i = 0; i < n; i++) b.push(i, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0); return pkt(b); };
+    const lv = () => [0, 1].map((i) => ctx.lmGhostRowLevel(h, i)).join('');
+    const run = (seq, ...steps) => { h._connectSeq = seq; h._lmLbConn = undefined; h._lmGhostRows = null; for (const p of steps) { if (typeof p === 'number') h._connectSeq = p; else h.handleMessage(p); } return lv(); };
+    check('ghost rows: board then list: the board\'s rows, no board since (1)', () => run(20, lb('a', 'b'), g69(2)) === '11' && h._lmGhostRows === h.leaderboard && h.ghostCells.length === 2);
+    check('ghost rows: the next board shows the same order: bracketed (2)', () => run(21, lb('a', 'b'), g69(2), lb('a', 'b')) === '22');
+    check('ghost rows: the next board reorders them: each ghost one of two players (3), the old rows kept for the list', () => run(22, lb('a', 'b'), g69(2), lb('b', 'a')) === '33' && h._lmGhostRows[0].nick === 'a' && h._lmGhostRowsNext[0].nick === 'b');
+    check('ghost rows: my row moves up in the next board: one of two (3: my mark a hypothesis only)', () => run(23, lb('b', 'me'), g69(2), lb('me', 'b')) === '33');
+    check('ghost rows: the list before any board of this connection: not known, a board after it neither', () => run(24, g69(2)) === '00' && lv() === '00' && (h.handleMessage(lb('a', 'b')), lv()) === '00');
+    check('ghost rows: a new list after that board: its rows (1)', () => (h.handleMessage(g69(2)), lv()) === '11');
+    check('ghost rows: a list longer than the board: not known', () => run(25, lb('a'), g69(2)) === '00');
+    check('ghost rows: an empty board, a list of one: not known; an empty list: no rows needed', () => run(26, lb(), g69(1)) === '00' && (h.handleMessage(g69(0)), h.ghostCells.length === 0));
+    check('ghost rows: a board longer than the list (the player count): the list\'s rows (1, then 2)', () => run(27, lb('a', 'b', 'c'), g69(2)) === '11' && (h.handleMessage(lb('a', 'b', 'x')), lv()) === '22');
+    check('ghost rows: a board cut short after the list (one we could not read): not known until the next list',
+        () => run(28, lb('a', 'b'), g69(2), pkt([53, 6, 98, 0, 7, 0])) === '00' && (h.handleMessage(lb('a', 'b')), lv()) === '00' && (h.handleMessage(g69(2)), lv()) === '11');
+    check('ghost rows: a cut list keeps the list and its rows', () => run(29, lb('a', 'b'), g69(2), pkt([69, 2, 0, 1])) === '11' && h.ghostCells.length === 2);
+    check('ghost rows: reconnect (a new connection number): the old list\'s rows not known', () => run(30, lb('a', 'b'), g69(2), 31) === '00');
+    check('ghost rows: the board of the old connection, a list of the new one: not known', () => run(32, lb('a', 'b'), 33, g69(2)) === '00');
+    check('ghost rows: private board (49) then list: its rows (1)', () => run(34, pkt([49, 2, 0, 0, 0, 0, 0, 0, 0, 97, 0, 1, 0, 0, 0, 98, 0]), g69(2)) === '11' && h.leaderboard[1].id === 'isPlayer');
 }
 console.log(failed ? failed + ' check(s) failed' : 'all packet checks passed');
 process.exit(failed ? 1 : 0);
