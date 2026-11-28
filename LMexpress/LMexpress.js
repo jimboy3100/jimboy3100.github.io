@@ -4545,6 +4545,49 @@ function SNEZOgarDownload() {
 
 
 
+/* Return a usable public skin asset URL; never transmit local/blob/data URLs. */
+function _lmPresenceSkinURL() {
+    var settings = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : window.defaultmapsettings;
+    if (!settings || settings.hideSkinUrl || settings.streamMode) return '';
+    var profile = typeof ogarcopythelb !== 'undefined' && ogarcopythelb
+        ? ogarcopythelb : window.ogarcopythelb;
+    var app = window.application;
+    var list = typeof profiles !== 'undefined' ? profiles : window.profiles;
+    if ((!profile || typeof profile.skinURL !== 'string') && app && list) profile = list[app.selectedProfile];
+    var input = document.getElementById('skin');
+    var raw = profile && typeof profile.skinURL === 'string'
+        ? (typeof profile.skinURLBefore === 'string' ? profile.skinURLBefore : profile.skinURL)
+        : input && input.value;
+    var resolver = window.LMSkinResolver;
+    function usable(value) {
+        if (typeof value !== 'string') return '';
+        value = value.trim();
+        if (!value || value.length > 500) return '';
+        try {
+            var url = new URL(value);
+            if (url.protocol !== 'https:' || url.username || url.password) return '';
+            return url.href.length <= 500 ? url.href : '';
+        } catch (e) { return ''; }
+    }
+    function resolved(value) {
+        var url = usable(value);
+        if (!url) return '';
+        var r = resolver && resolver.resolve(url);
+        return usable(r && r.cands && r.cands[0]) || url;
+    }
+    var skin = resolved(raw);
+    if (skin) return skin;
+    var m = window.master, lm = window.legendmod;
+    var id = window.serverEquippedSkinId;
+    if (!m || !m.accessToken || !lm || lm.loginConfirmed !== true || typeof id !== 'string' || !id || id === 'skin_empty') return '';
+    if (resolver) skin = resolved(resolver.idUrl(id));
+    if (!skin && typeof findSkinInConfig === 'function' && typeof resolveSkinAssetUrl === 'function') {
+        var info = findSkinInConfig(id);
+        if (info) skin = resolved(resolveSkinAssetUrl(id, info.image));
+    }
+    return skin;
+}
+
 function SNEZServers() {
     var onUILoaded = function (callback, params) {
         var timerID = setInterval(function () {
@@ -4568,7 +4611,8 @@ function SNEZServers() {
      * hash of it in `tag` ("h:" + FNV-1a 32 of the UTF-8 bytes, the same on every
      * client) and also gets the tag itself in `tagPlain` (owner's choice,
      * 2026-11-27), which the server serves only to the monitor key, like the
-     * agar.io account IDs. No real name is sent. */
+     * agar.io account IDs. Social profile names require explicit per-account,
+     * per-page permission via the Player Monitor checkbox. */
     function _lmTagHash(tag) {
         tag = String(tag || "");
         if (!tag) return "";
@@ -4589,8 +4633,45 @@ function SNEZServers() {
         hidecountry: false,
         isPlaying: false,
         AID: null,
-        agarioUID: null
+        agarioUID: null,
+        userfirstname: '',
+        userlastname: '',
+        skinURL: ''
     };
+    /* Permission is deliberately not restored from storage or transferred to another login. */
+    var nameConsent = null, nameCheckbox = null;
+    function currentNameProfile() {
+        var m = window.master, p = m && m._lmMonitorProfile;
+        return p && m.accessToken && p.token === m.accessToken && p.provider === m.context && (p.first || p.last) ? p : null;
+    }
+    function syncNamePermission() {
+        var p = currentNameProfile();
+        if (nameConsent !== p) nameConsent = null;
+        if (nameCheckbox) {
+            nameCheckbox.disabled = !p;
+            nameCheckbox.checked = !!p && nameConsent === p;
+        }
+        return p && nameConsent === p ? p : null;
+    }
+    function installNamePermission() {
+        var anchor = document.getElementById('UserProfileName');
+        if (!anchor || nameCheckbox) return;
+        var label = document.createElement('label');
+        label.style.display = 'block';
+        label.style.fontSize = '11px';
+        label.style.fontWeight = 'normal';
+        nameCheckbox = document.createElement('input');
+        nameCheckbox.type = 'checkbox';
+        nameCheckbox.id = 'lmMonitorShareName';
+        label.appendChild(nameCheckbox);
+        label.appendChild(document.createTextNode(' Share my Google/Facebook name with the private Player Monitor (may be retained in player history).'));
+        nameCheckbox.addEventListener('change', function () {
+            nameConsent = nameCheckbox.checked ? currentNameProfile() : null;
+            socket.updateDetails();
+        });
+        anchor.appendChild(label);
+        syncNamePermission();
+    }
     var elements = {
         nickname: "nick",
         server: "server-token",
@@ -4610,7 +4691,7 @@ function SNEZServers() {
             }
             socket.client.onopen = function () {
                 socket._retryDelay = 5000;
-                socket.updateServerDetails();
+                socket.updateDetails(true);
             };
             socket.client.onclose = socket.reconnect;
             socket.client.onmessage = socket.onMessage;
@@ -4636,7 +4717,7 @@ function SNEZServers() {
                 data: state
             });
         },
-        updateDetails: function () {
+        updateDetails: function (force) {
             var nick = document.getElementById(elements.nickname);
             //		var server = $("#server-ws").val().replace("wss://", "").replace("ws://", "").replace(":80", "")+"&r=" + $('#region').val() + "&m=" + realmode;		
             //        var server = document.getElementById(elements.server);
@@ -4658,8 +4739,14 @@ function SNEZServers() {
             //state.nickname = nick.value;
             //state.server = server;
             //state.tag = tag.value;
+            if (!nick || !tag) return;
+            installNamePermission();
+            var name = syncNamePermission();
+            var first = name ? name.first : '';
+            var last = name ? name.last : '';
+            var skin = _lmPresenceSkinURL();
             var tagHash = _lmTagHash(tag.value);
-            if (state.nickname != nick.value ||
+            if (force === true || state.nickname != nick.value ||
                 state.server != servertemp ||
                 state.tag != tagHash ||
                 state.tagPlain != tag.value ||
@@ -4667,7 +4754,10 @@ function SNEZServers() {
                 state.agarioLEVEL != window.agarioLEVEL ||
                 state.agarioUID != (window.agarioUID || null) ||
                 state.AID != (window.agarioID || null) ||
-                state.skinURL != (window.ogarcopythelb ? (window.ogarcopythelb.skinURL || '') : ''))
+                state.hidecountry != defaultmapsettings.hidecountry ||
+                state.userfirstname !== first ||
+                state.userlastname !== last ||
+                state.skinURL !== skin)
 
             /*if (state.nickname != nick.value ||
                 state.server != servertemp)			no1: I stoped this*/ {
@@ -4681,7 +4771,9 @@ function SNEZServers() {
                 state.agarioUID = window.agarioUID || null;
                 state.AID = window.agarioID || null;
                 state.isPlaying = !!(window.ogario && window.ogario.play);
-                state.skinURL = window.ogarcopythelb ? (window.ogarcopythelb.skinURL || '') : '';
+                state.userfirstname = first;
+                state.userlastname = last;
+                state.skinURL = skin;
                 //state.tag="RespectPrivacy"; no2: I stoped this
                 socket.updateServerDetails();
             }

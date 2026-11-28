@@ -577,7 +577,7 @@ function updateUI() {
             return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
                 <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span></td>
-                <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<span class="skin-none">—</span>'}</td>
+                <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '<span class="skin-none">—</span>'}</td>
                 <td>${lmMonTagCell(p)}</td>
                 <td class="name-text">${esc(name)}</td>
                 <td><span style="font-size:11px; font-family:monospace; color:#636e72; max-width:120px; overflow:hidden; text-overflow:ellipsis; display:inline-block;">${esc(uid)}</span></td>

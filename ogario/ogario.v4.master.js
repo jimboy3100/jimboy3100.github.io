@@ -14,6 +14,31 @@ function _lmMTag(which) {
 }
 /* The profile name: the player's name, or "Guest" in the chosen language (data-i18n keeps that one
  * following a language change; a real name must not be replaced by it) */
+/* Fresh authenticated social profile for optional Player Monitor name reporting.
+ * Never restore this record from localStorage; the token is only checked in memory. */
+function _lmRememberMonitorProfile(provider, id, first, last, token) {
+    var m = window.master;
+    if (!m || !id || !token || m.context !== provider || m.accessToken !== token) return;
+    var p = m._lmMonitorProfile;
+    if (!p || p.provider !== provider || p.id !== String(id)) {
+        p = m._lmMonitorProfile = { provider: provider, id: String(id) };
+    }
+    p.token = token;
+    p.first = String(first || '');
+    p.last = String(last || '');
+}
+function _lmRefreshMonitorProfile(m, provider, token, id) {
+    var p = m._lmMonitorProfile;
+    if (!p || p.provider !== provider) return;
+    if (provider === 'google' && !id) {
+        try {
+            var part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            id = JSON.parse(atob(part + '==='.slice((part.length + 3) % 4))).sub;
+        } catch (e) { id = null; }
+    }
+    if (id && p.id === String(id)) p.token = token;
+    else m._lmMonitorProfile = null;
+}
 function _lmSetProfileName(name) {
     var el = $("#UserProfileName1");
     if (name) el.removeAttr("data-i18n").text(name);
@@ -1959,6 +1984,7 @@ function legendmaster(self) {
         },
         doLoginWithFB(session) {
             var prevContext = this.context;
+            if (this.context !== "facebook" || this.accessToken !== session) this._lmMonitorProfile = null;
             this.context = "facebook";
             /* A new token may be sent while this connection is not logged in yet
              * (an earlier attempt got no login response). */
@@ -1970,6 +1996,7 @@ function legendmaster(self) {
         },
         doLoginWithGPlus(value) {
             var prevContext = this.context;
+            if (this.context !== "google" || this.accessToken !== value) this._lmMonitorProfile = null;
             this.context = "google";
             /* A new token may be sent while this connection is not logged in yet
              * (an earlier attempt got no login response). */
@@ -2028,6 +2055,7 @@ function legendmaster(self) {
                     if (googleUser && typeof googleUser.reloadAuthResponse === "function") {
                         googleUser.reloadAuthResponse().then(function (auth) {
                             if (auth && auth.id_token && m.context === "google") {
+                                _lmRefreshMonitorProfile(m, "google", auth.id_token);
                                 m.accessToken = auth.id_token;
                                 m._tokenTime = Date.now();
                                 done(true);
@@ -2045,6 +2073,7 @@ function legendmaster(self) {
                     /* our domains (Google Identity Services): silent re-sign-in of a returning user */
                     window._lmGisRefresh(function (idToken) {
                         if (idToken && m.context === "google") {
+                            _lmRefreshMonitorProfile(m, "google", idToken);
                             m.accessToken = idToken;
                             m._tokenTime = Date.now();
                             done(true);
@@ -2055,6 +2084,7 @@ function legendmaster(self) {
                 } else if (this.context === "facebook" && self.FB && typeof self.FB.getLoginStatus === "function") {
                     self.FB.getLoginStatus(function (res) {
                         if (res && res.status === "connected" && res.authResponse && res.authResponse.accessToken && m.context === "facebook") {
+                            _lmRefreshMonitorProfile(m, "facebook", res.authResponse.accessToken, res.authResponse.userID);
                             m.accessToken = res.authResponse.accessToken;
                             m._tokenTime = Date.now();
                             done(true);
@@ -2081,6 +2111,7 @@ function legendmaster(self) {
             }
         },
         logout() {
+            this._lmMonitorProfile = null;
             this.accessToken = null;
             /* Multibox tokens belong to the session that is ending too. */
             this.accessTokenGPlus = null;
@@ -2287,6 +2318,7 @@ function continuelogout(){
 		
 }
 function doFB() {
+    var monitorToken = window.master && window.master.accessToken;
 
     FB.api('/me', {
         fields: 'first_name, last_name, gender, id'
@@ -2295,6 +2327,7 @@ function doFB() {
         var lastName = fbresponse && fbresponse.last_name || "";
         var facebookID = fbresponse && fbresponse.id || "";
         var gender = fbresponse && fbresponse.gender || "";
+        _lmRememberMonitorProfile("facebook", facebookID, firstName, lastName, monitorToken);
 
         /* without an access token Graph returns a grey silhouette for app-scoped ids; the
          * tokened /me/picture result (stored in options) is the real one, so keep it */
@@ -2338,6 +2371,7 @@ function _lmApplyGoogleProfile(p) {
     var GgProfileName = p.given_name || p.name || "";
     var GgProfileSurName = p.family_name || "";
     var GgUID = p.sub || "";
+    _lmRememberMonitorProfile("google", GgUID, p.given_name || "", GgProfileSurName, window.master && window.master.accessToken);
     if (GgImg) $(".agario-profile-picture").attr('src', GgImg);
     _lmSetProfileName(GgProfileName);
     $("#UserProfileUID1").val(GgUID);
@@ -2358,6 +2392,7 @@ function doGl() {
 	var GgProfileName = window.gapi.auth2.getAuthInstance().currentUser.get().getBasicProfile().getGivenName(); //First Name
 	var GgProfileSurName = window.gapi.auth2.getAuthInstance().currentUser.get().getBasicProfile().getFamilyName(); //Last Name
 	var GgUID = window.gapi.auth2.getAuthInstance().currentUser.get().getId();
+    _lmRememberMonitorProfile("google", GgUID, GgProfileName, GgProfileSurName, window.master && window.master.accessToken);
 
 	$(".agario-profile-picture").attr('src', GgImg);	
 	_lmSetProfileName(GgProfileName);
