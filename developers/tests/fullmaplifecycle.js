@@ -886,6 +886,71 @@ now = load(); G = groups();
             const a2 = c(-60, 60, 0, col('#111111')), b2 = c(60, 60, 0, col('#222222'));
             check('ghost 3.1: a tile\'s two pieces of one colour behind two players of two colours here: drawn', direct([a2, b2, cp(a2, '#333333'), cp(b2, '#333333')]) === 0);
         }
+        /* FM-01 (2026-11-28 final recheck): mixed-direction twins. Two touching cells of radius 60 of
+         * the nick, each seen by connections A and B (four observations of two cells). Which copy of
+         * each cell is drawn (the hide step's choice) is no evidence of who the cell is: for one set of
+         * observations the verdict must not change with it, nor with the order of the cells, nor with
+         * the connection numbers. The colours were kept per connection and side, so with one cell
+         * drawn from A and the other from B the two colours of B fell in two buckets: hidden. */
+        {
+            const perms = (a) => a.length < 2 ? [a] : a.flatMap((x, i) => perms(a.slice(0, i).concat(a.slice(i + 1))).map((p) => [x].concat(p)));
+            /* colours: [A piece 1, A piece 2], [B piece 1, B piece 2]; via: per cell the connection whose
+             * copy is drawn (the other hidden behind it) */
+            const pair = (cA, cB, conns, via, extra) => {
+                const out = [];
+                for (let i = 0; i < 2; i++) {
+                    const x = i ? 60 : -60;
+                    const a = c(x, 60, conns[0], col(cA[i])), b = c(x, 60, conns[1], col(cB[i]));
+                    const [dr, hd] = via[i] === 0 ? [a, b] : [b, a];
+                    Object.assign(hd, { invisible: true, _lmMbPosDup: true, _lmMbTwin: dr });
+                    out.push(a, b);
+                    if (extra) {
+                        const e = c(x, 60, extra[0], col(extra[1][i]));
+                        Object.assign(e, { invisible: true, _lmMbPosDup: true, _lmMbTwin: dr });
+                        out.push(e);
+                    }
+                }
+                return out;
+            };
+            const VIAS = [[0, 0], [0, 1], [1, 0], [1, 1]];
+            const rows = [
+                ['A one colour, B two colours (two players)', ['#aa0000', '#aa0000'], ['#0000aa', '#00aa00'], 0],
+                ['A one colour, B one colour (one player split)', ['#aa0000', '#aa0000'], ['#0000aa', '#0000aa'], 1],
+                ['A two colours, B one colour (two players)', ['#aa0000', '#00aa00'], ['#0000aa', '#0000aa'], 0],
+                ['A two colours, B two colours (two players)', ['#aa0000', '#00aa00'], ['#0000aa', '#aa00aa'], 0]
+            ];
+            const table = [];
+            for (const [name, cA, cB, want] of rows) {
+                for (const conns of [[1, 2], [2, 1], [0, 3]]) {
+                    const seen = {};
+                    let bad = 0, runs = 0;
+                    for (const via of VIAS) {
+                        for (const order of perms([0, 1, 2, 3])) {
+                            const cells = pair(cA, cB, conns, via), d = direct(order.map((k) => cells[k]));
+                            seen[via.join('')] = (seen[via.join('')] || '') + d;
+                            runs++;
+                            if (d !== want) bad++;
+                        }
+                    }
+                    const same = VIAS.every((v) => seen[v.join('')] === seen['00']);
+                    check('ghost FM-01 ' + name + ', connections ' + conns.join('/') + ': ' + (want ? 'hidden' : 'drawn') + ' for every drawn copy (same / mixed direction) and input order (' + runs + ')',
+                        bad === 0 && same, bad + ' wrong; ' + VIAS.map((v) => v.join('') + ':' + seen[v.join('')].slice(0, 4)).join(' '));
+                    if (conns[0] === 1) table.push(name.split(' (')[0] + ': same ' + direct(pair(cA, cB, conns, [0, 0])) + '/' + direct(pair(cA, cB, conns, [1, 1])) + ' mixed ' + direct(pair(cA, cB, conns, [0, 1])) + '/' + direct(pair(cA, cB, conns, [1, 0])));
+                }
+                /* the same through the real drawGhostCells (1 drawn), the mixed direction */
+                const r = drawn(X(), pair(cA, cB, [1, 2], [0, 1]), () => slots());
+                check('ghost FM-01 ' + name + ', mixed direction (drawGhostCells): ' + (want ? 'hidden' : 'drawn'), r === 1 - want, r + ' drawn');
+            }
+            console.log('      ghost FM-01 (_lmGhostHit; 1 hidden): ' + table.join(' | '));
+            /* a third connection C behind the drawn copy of each cell (one colour on C): B's two colours
+             * still say two players, whichever of A and B draws each cell */
+            for (const via of VIAS) {
+                check('ghost FM-01 three connections, B two colours, C one colour, drawn via ' + via.join('') + ': drawn',
+                    direct(pair(['#aa0000', '#aa0000'], ['#0000aa', '#00aa00'], [1, 2], via, [3, ['#550055', '#550055']])) === 0);
+                check('ghost FM-01 three connections, one colour on each, drawn via ' + via.join('') + ': hidden',
+                    direct(pair(['#aa0000', '#aa0000'], ['#0000aa', '#0000aa'], [1, 2], via, [3, ['#550055', '#550055']])) === 1);
+            }
+        }
         /* a player across a tile seam: part of him only one tile sees, part only another (no copy the
          * hide step matched), 0.4 of the ghost's mass on each connection: of about his mass together,
          * he may be the ghost's player (kept drawn; this never hides a ghost). Joined across the two

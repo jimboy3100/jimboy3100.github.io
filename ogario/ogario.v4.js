@@ -2498,8 +2498,9 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
  * of pieces near each other, whatever their colour. True when the groups between gLo and gHi are of
  * one player, one of them has its biggest piece inside the ghost (an own group: any piece, its mass
  * within the reach or inside it between gLo and gHi), and no possible player between gLo and gHi
- * has none of his pieces. A group whose drawn copies another connection shows in two server colours
- * (that connection gives each player its own: two players there) is no player. Last (it can only
+ * has none of his pieces. A group whose pieces another connection shows in two server colours (its
+ * copies there hidden or drawn; that connection gives each player its own: two players there) is no
+ * player. Last (it can only
  * keep the ghost drawn): possible players that are not his, joined across connections by being near
  * each other (a player across a tile seam: part of him seen only by one tile, part only by another;
  * colours say nothing across connections), each cell once (a hidden copy of a piece judged with it
@@ -2625,17 +2626,23 @@ function _lmGhostGroups(j) {
 }
 /* _lmGhostGroups: group g (one connection's pieces joined by one server colour) is two players when
  * another connection shows the copies of its pieces in two server colours (it gives each player its
- * own), or when its copies hidden here lie behind pieces of two colours there. One pass over the twin
- * pairs (tA hidden, tB drawn), the first colour per connection and side kept (_lmGhostColS, cleared
- * after). */
+ * own), whichever copy of each pair is the drawn one. One pass over the twin pairs (tA hidden, tB
+ * drawn): per other connection one colour kept (_lmGhostColS, cleared after), the colour that
+ * connection gives the cell a piece of g is, whether its copy there is hidden behind the piece or the
+ * piece behind it.
+ * REVISED 2026-11-28 (FM-01): the colours were kept per connection and side (hidden here / drawn
+ * here), so two players of one nick and one colour here that another connection shows in two
+ * colours were told apart only while both copies there were hidden (or both drawn): with one copy
+ * drawn on each connection (which copy is drawn is the hide step's choice, no evidence of who the
+ * cell is) each side had one colour and the ghost was hidden over them. */
 var _lmGhostColS = [], _lmGhostColT = new Int32Array(64);
 function _lmGhostTwoCols(g, nt) {
     var cc = _lmGhostCC, cs = _lmGhostCS, idx = _lmGhostIdx, one = _lmGhostPar1, tA = _lmGhostTA, tB = _lmGhostTB;
     var col = _lmGhostColS, used = 0, two = false, i, k, at, c;
     for (i = 0; i < nt && !two; i++) {
         var h = tA[i], d = tB[i];
-        if (one[d] === g) { at = cs[idx[h]] * 2; c = cc[idx[h]]._lmRawColor; }
-        else if (one[h] === g) { at = cs[idx[d]] * 2 + 1; c = cc[idx[d]]._lmRawColor; }
+        if (one[d] === g) { at = cs[idx[h]]; c = cc[idx[h]]._lmRawColor; }
+        else if (one[h] === g) { at = cs[idx[d]]; c = cc[idx[d]]._lmRawColor; }
         else continue;
         if (!c) continue;
         if (col[at] === undefined || col[at] === null) {
