@@ -1,5 +1,5 @@
-/* Hotkeys brought back as they were: Multibox middle view (hk-middleMultiView), enlarge the
- * minimap (hk-bigMinimap), precision zoom (hk-precisionZoom, hold), all without default keys.
+/* Hotkeys brought back as they were: Multibox middle view (hk-middleMultiView) without a default key.
+ * hk-bigMinimap and hk-precisionZoom were removed (the functions stay in ogario.v4.js).
  * The next / previous / Undo settings profile hotkeys stay gone with the settings profiles, the
  * conflict list of the Hotkeys window stays removed (owner 2026-11-28). The real ogario/hotkeysCommand.js and the
  * real Settings.lmToggleBigMinimap / saveThemeSettings / setMiniMapWidth of ogario/ogario.v4.js
@@ -22,22 +22,16 @@ const v4 = read('ogario/ogario.v4.js');
     ctx.$ = () => ({ toggle() { }, trigger() { }, val() { return ''; } });
     ctx.defaultmapsettings = { middleMultiView: false };
     ctx.application = { syncHotkeyOption(k) { calls.push(['sync', k]); } };
-    ctx.Settings = { lmToggleBigMinimap() { calls.push(['big']); } };
-    ctx.LMHudHelpers = { precisionZoom(d) { calls.push(['precision', d]); } };
     vm.createContext(ctx);
     vm.runInContext(hkSrc, ctx);
     const hc = ctx.hotkeysCommand;
-    ['hk-middleMultiView', 'hk-bigMinimap', 'hk-precisionZoom'].forEach(id =>
+    ['hk-middleMultiView'].forEach(id =>
         check(id + ': a command without a default key, with its label', !!hc[id] && hc[id].defaultKey === '' && hc[id].label === 'settings.' + id && typeof hc[id].keyDown === 'function'));
     hc['hk-middleMultiView'].keyDown();
     check('middle view: the key turns Multibox middle view on and syncs its switch', ctx.defaultmapsettings.middleMultiView === true && JSON.stringify(calls) === JSON.stringify([['sync', 'middleMultiView']]));
     hc['hk-middleMultiView'].keyDown();
     check('middle view: again turns it off', ctx.defaultmapsettings.middleMultiView === false);
-    calls.length = 0;
-    hc['hk-bigMinimap'].keyDown();
-    hc['hk-precisionZoom'].keyDown();
-    hc['hk-precisionZoom'].keyUp();
-    check('enlarge minimap and precision zoom (hold) call their code', JSON.stringify(calls) === JSON.stringify([['big'], ['precision', true], ['precision', false]]));
+    check('deleted hotkeys are gone', !hc['hk-bigMinimap'] && !hc['hk-precisionZoom'] && !hc['hk-screenshotCapture'] && !hc['hk-screenshotTool'] && !hc['hk-pingHelp'] && !hc['hk-director'] && !hc['hk-comm31'] && !hc['hk-comm50']);
     check('the settings profile next / previous / Undo hotkeys stay gone', !hc['hk-lmProfileNext'] && !hc['hk-lmProfilePrev'] && !hc['hk-lmProfileUndo']);
 }
 
@@ -82,7 +76,7 @@ const v4 = read('ogario/ogario.v4.js');
  * translations); the conflict list's are not */
 {
     const en = read('languages/lm-en.js'), el = read('languages/lm-el.js');
-    ['settings.hk-middleMultiView', 'settings.hk-bigMinimap', 'settings.hk-precisionZoom']
+    ['settings.hk-middleMultiView']
         .forEach(k => check(k + ': text shipped', en.indexOf('"' + k + '"') >= 0 && el.indexOf('"' + k + '"') >= 0));
     ['settings.hk-lmProfileNext', 'settings.hk-hotkeyConflicts', 'pkg.pt.hkCheck', 'pkg.pt.hkLoading', 'modules.smalltools.noConflicts', 'modules.smalltools.cDup', 'pkg.mb.cMoved', 'pkg.mb.migratedNotes']
         .forEach(k => check(k + ': no text', en.indexOf('"' + k + '"') < 0 && el.indexOf('"' + k + '"') < 0));
