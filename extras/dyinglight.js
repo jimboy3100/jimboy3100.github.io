@@ -227,7 +227,10 @@
                 'html.lm-dl-go #lm-gameover-modal .lm-go-card{background:#090c0d!important;border-color:#171d20!important;border-top-color:#a12b30!important;' + /* i18n-ok: CSS */
                 'box-shadow:0 8px 32px rgba(0,0,0,.75),inset 0 0 48px rgba(161,43,48,.14)!important;}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child{background:linear-gradient(180deg,#171d20 0%,#090c0d 100%)!important;border-bottom-color:#3b1215!important;}' +
-                'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child>div:last-child{color:#c4383d!important;text-shadow:0 0 8px rgba(161,43,48,.5);}' +
+                /* readable crimson (4.6:1 on the header, #c4383d was 3.2:1); the killer button's text
+                 * dark on the theme's main colour (white was 3.7:1) */
+                'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child>div:last-child{color:#db5a5f!important;text-shadow:0 0 8px rgba(161,43,48,.5);}' +
+                'html.lm-dl-go #lm-gameover-modal #lm-go-watch{color:#090c0d!important;}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-label{color:#d4d8d5!important;}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-row:hover{background:rgba(161,43,48,.12)!important;}' +
                 /* the titles in a horror type (system serif, no download): weight, spacing, small
@@ -911,11 +914,16 @@
         impact: { cooldownMs: 180000, made: true, jolt: true, w: {}, nw: { night: 1, deepNight: 2 } }
     };
     var NIGHTFALL_MS = 300000, SPAWN_QUIET_MS = 8000, DEATH_GAP_MS = 10000, SIGNAL_GAP_MS = 30000, MAX_SOUNDS = 2;
-    /* the handoff's palette over the player's menu / HUD colours */
+    /* the handoff's palette over the player's menu / HUD colours, readable (WCAG AA, 4.5:1): the
+     * main colour is a text colour too (active tabs, titles, quick buttons) and the handoff's
+     * crimson #a12b30 was 2.4:1 on the panels, so a lighter crimson (4.6:1 on #171d20, 5.3:1 on
+     * #090c0d; the panel colours as text on it 4.6:1 and more); the HUD over the game is dense
+     * enough that its texts stay 4.6:1 and more over anything, even a white cell (at 0.55 the
+     * amber was 1.8:1 there) */
     var COLORS = {
-        menuMainColor: '#a12b30', menuPanelColor: '#090c0d', menuPanelColor2: '#171d20',
+        menuMainColor: '#db5a5f', menuPanelColor: '#090c0d', menuPanelColor2: '#171d20',
         menuTextColor: '#d4d8d5', menuTextColor2: '#c5a365',
-        hudMainColor: '#c5a365', hudColor: 'rgba(9,12,13,0.55)', hudTextColor: '#d4d8d5'
+        hudMainColor: '#c5a365', hudColor: 'rgba(9,12,13,0.8)', hudTextColor: '#d4d8d5'
     };
     var CSS = /* i18n-ok: CSS */
         '#toast-container>.lm-dl-toast{background-color:#171d20;background-image:none;border-left:3px solid #a12b30;color:#d4d8d5;' +

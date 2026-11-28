@@ -107,8 +107,21 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
     check('on: the director runs with one timer (and the threat look its own)', L.isEnabled() && info().running && timers.size === 2 && info().listeners === 6 &&
         info().threat.timer && info().threat.listeners === 6);
     check('theme: its colours painted over the player\'s, the player\'s theme unchanged',
-        painted.length === 1 && painted[0].menuMainColor === '#a12b30' && painted[0].hudColor === 'rgba(9,12,13,0.55)' && painted[0].chatColor === '#abc' &&
+        painted.length === 1 && painted[0].menuMainColor === '#db5a5f' && painted[0].hudColor === 'rgba(9,12,13,0.8)' && painted[0].chatColor === '#abc' &&
         ctx.defaultSettings.menuMainColor === '#01d9cc' && !Object.prototype.hasOwnProperty.call(ctx.defaultSettings, 'hudColor') === false);
+    /* readable (WCAG AA, 4.5:1): the menu texts and the main colour (a text colour too: tabs,
+     * titles) on both panel colours, the panel colour on the main colour (quick buttons), the HUD
+     * texts on the HUD colour over anything (a white or a black cell under it) */
+    {
+        const rgb = h => /^#/.test(h) ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : h.match(/[\d.]+/g).map(Number);
+        const lum = c => { const l = c.slice(0, 3).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+        const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        const over = (c, under) => c.slice(0, 3).map((v, i) => v * c[3] + under[i] * (1 - c[3]));
+        const P = painted[0], panels = [rgb(P.menuPanelColor), rgb(P.menuPanelColor2)], hud = rgb(P.hudColor);
+        const menu = ['menuTextColor', 'menuTextColor2', 'menuMainColor'].every(k => panels.every(p => cr(rgb(P[k]), p) >= 4.5)) && cr(rgb(P.menuPanelColor2), rgb(P.menuMainColor)) >= 4.5;
+        const hudOk = ['hudTextColor', 'hudMainColor'].every(k => [[255, 255, 255], [0, 0, 0]].every(u => cr(rgb(P[k]), over(hud, u)) >= 4.5));
+        check('theme: its menu and HUD texts readable on its colours (4.5:1)', menu && hudOk);
+    }
     const fixed = L.getBackground();
     check('the fixed scene until the first phase scene is there', fixed && /back0-1920\.webp$/.test(fixed.url));
 

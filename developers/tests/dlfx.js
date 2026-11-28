@@ -141,6 +141,14 @@ async function theme() {
     const css = head.kids.find(n => n.id === 'lm-dl-style');
     check('Game Over card: class on, scoped style for the existing modal (no new modal)',
         cls.has('lm-dl-go') && /html\.lm-dl-go #lm-gameover-modal \.lm-go-card\{/.test(css.textContent) && !/lm-go-value/.test(css.textContent));
+    /* its texts readable (WCAG AA 4.5:1): the title on the header, the killer button's text on the
+     * theme's main colour (white on it was 3.7:1) */
+    {
+        const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+        const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        const title = (/div:last-child\{color:(#[0-9a-f]{6})!important/.exec(css.textContent) || [])[1], watch = (/#lm-go-watch\{color:(#[0-9a-f]{6})!important/.exec(css.textContent) || [])[1];
+        check('Game Over card: the title and the killer button readable (4.5:1)', title && watch && cr(title, '#171d20') >= 4.5 && cr(title, '#090c0d') >= 4.5 && cr(watch, '#db5a5f') >= 4.5, title + ' ' + watch);
+    }
     L.setEffect('gameOver', false);
     check('Game Over card suppressed: class off at once', !cls.has('lm-dl-go') && cls.has('lm-dl'));
     L.setEffect('gameOver', true);
