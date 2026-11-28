@@ -7,6 +7,9 @@ site and Delta may load any of them by that URL.
 
 ## What lives where
 
+See [LIFECYCLE.md](LIFECYCLE.md) for the current folder map, maintenance responsibilities and
+retirement candidates. See [tools/README.md](tools/README.md) for canonical build locations.
+
 | Path | What it is |
 | --- | --- |
 | `play.html`, `index.html` and the other root pages | The game page, the home page and the site pages in `sitemap.xml`. Root files such as `CNAME`, `.nojekyll`, `google*.html`, `7e0ef7e8...txt` and `a1b2c3...indexnow.txt` (site verification and IndexNow keys), `robots.txt`, `opensearch.xml`, `rss.xml`, `manifest.json`, `llms.txt`, `llms-full.txt`, `LICENSE`, `MITlicence.txt` and `VERSION.txt` (asked for by old installed userscripts) stay. |
@@ -46,8 +49,9 @@ site and Delta may load any of them by that URL.
    `approvedForDeletion`). A file leaves the tree only when its record is approved and nothing still points
    at it (`node developers/tests/repo-integrity.js`). Archived and deleted pages are also listed in
    `developers/i18n/scan-config.json`.
-5. The git history is the archive. Do not keep historical copies, snapshots of other clients or scratch code
-   in the tree "for reference", and do not create new repositories for them.
+5. The git history is the archive for genuinely retired material. Do not add redundant historical
+   copies or scratch code. Maintained upstream client references documented in agario/README.md are
+   an exception while they support protocol research or existing tests; they are not abandoned files.
 6. Never delete: `agario/live/`, the generated language packs and their sources, `languages/LanguagePack*.js`,
    the redirect pages (`skins/skins.html`, `skins/skins3.html`, `skins/skinsworking.html`, `extras/website/index.html`),
    the extension zips, `LMexpress/mobileApp/`, `knowledge/`, `llms*.txt`, `.well-known/`, `CNAME` and the
@@ -144,3 +148,12 @@ The legacy game page LMexpress/LMexpress.html remains a supported public entry p
 Its skin registry/resolver load before the game engine, and its single reCAPTCHA API script
 invokes both existing callbacks in the same order as play.html, retaining blocking loading
 for the legacy page. The lightweight loader-contract.js CI check protects these invariants.
+
+### Development layout
+
+Packaging implementations are now under developers/tools/packaging/, the bootstrap generator
+is beside its shared source in developers/loader/, and local knowledge and manual site tools
+are in developers/tools/knowledge/ and developers/tools/site/. Original CLI and import entry
+points remain functional compatibility adapters; edit the canonical implementation only.
+No runtime or generated download URL has moved. The existing handoff paths are indexed in
+temp/README.md; new explicitly public handoffs belong in developers/handoffs/ by feature/date.
