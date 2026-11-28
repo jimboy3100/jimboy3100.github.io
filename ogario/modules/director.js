@@ -478,14 +478,46 @@
         var f = W.lmGhostIsRow;
         return typeof f === 'function' && !!(LM && LM.leaderboard) && f(LM, i, LM.leaderboard[i]);
     }
+    /* the ghost of `row`'s player now (lmGhostOfRow in ogario.v4.js): its index, -1 none of the list
+     * is his, -2 maybe one (a ghost nobody is known for, or two ghosts of that row). No index hint:
+     * every record is looked at, so two of one client are never taken for one (an older core
+     * returned a matching hint before looking further). An older core without it: the same rule
+     * from lmGhostIsRow / lmGhostName. */
+    function ghostOfRow(LM, row) {
+        var f = W.lmGhostOfRow;
+        if (typeof f === 'function') return LM && row ? f(LM, row, -1) : -1;
+        var is = W.lmGhostIsRow, gc = LM && LM.ghostCells, n = gc ? gc.length : 0, at = -1, open = false;
+        if (typeof is !== 'function' || !row) return -1;
+        for (var i = 0; i < n; i++) {
+            if (!gc[i]) continue;
+            if (is(LM, i, row)) { if (at >= 0) return -2; at = i; }
+            else if (gc[i].rawX !== undefined ? ghostName(LM, i) === null : gc[i].cid == null) open = true;
+        }
+        return at >= 0 ? at : open ? -2 : -1;
+    }
+    /* the ghost of the current board's row i's player, null not known. A list whose records name
+     * their player's client (Senpa: cid, no rawX) by that identity at any index (its records need not
+     * keep the board's order); the rank-ordered opcode-69 list only by its own ghost of that rank. */
+    function rowGhost(LM, i) {
+        var gc = LM && LM.ghostCells, row = LM && LM.leaderboard && LM.leaderboard[i], k;
+        if (!gc || !row) return null;
+        for (k = 0; k < gc.length && !gc[k]; k++);
+        if (k < gc.length && gc[k].rawX === undefined) { k = ghostOfRow(LM, row); return k >= 0 ? gc[k] : null; }
+        return ghostIsRow(LM, i) ? gc[i] : null;
+    }
+    function placed(g) { return g && fin(g.x) && fin(g.y) ? g : null; }
+    /* the ghost of the player with this nick: only while exactly one ghost is known as him (two
+     * players of one nick are not told apart by it; the camera keeps its last spot: held) */
     function ghostOf(LM, nick) {
-        var gc = LM && LM.ghostCells;
+        var gc = LM && LM.ghostCells, found = null;
         if (!nick || !gc) return null;
         for (var i = 0; i < gc.length; i++) {
             var g = gc[i];
-            if (g && fin(g.x) && fin(g.y) && ghostName(LM, i) === nick) return g;
+            if (!g || !fin(g.x) || !fin(g.y) || ghostName(LM, i) !== nick) continue;
+            if (found) return null;
+            found = g;
         }
-        return null;
+        return found;
     }
     /* centre and mass of one group (nick + colour) or, with color === undefined, of the biggest group
      * with that nick (prefer: the colour followed last). Fresh every frame: no stale positions. */
@@ -564,7 +596,7 @@
         if (!st.auto) return null;
         if (!st.sel.key) {
             /* nothing worth watching in view: the leaderboard #1 (its ghost cell, when the server sends them) */
-            var top = lbNick(LM, 0), gt = top ? ghostOf(LM, top) : null;
+            var top = lbNick(LM, 0), gt = top ? placed(rowGhost(LM, 0)) : null;
             if (!gt) return null;
             _tgt.id = 'g:' + top;
             return hold(gt.x, gt.y, tm);
@@ -933,7 +965,7 @@
     function followed(LM) {
         if (st.manual && st.manual.type === 'player') return st.manual.nick;
         if (st.auto && st.sel.key && !st.manual && camMode(LM) === 'cam') return st.sel.key.slice(0, st.sel.key.indexOf('\u0001'));
-        if (st.auto && !st.sel.key && !st.manual && camMode(LM) === 'cam' && ghostOf(LM, lbNick(LM, 0))) return lbNick(LM, 0);
+        if (st.auto && !st.sel.key && !st.manual && camMode(LM) === 'cam' && lbNick(LM, 0) && placed(rowGhost(LM, 0))) return lbNick(LM, 0);
         if (LM && LM._lmSpecCell) return LM._lmSpecCell.nick || '';
         /* a clicked row: that row's player; the hotkey's (a rank of the list): its ghost's player, if known */
         if (LM && LM._lmSpecLb != null) return LM._lmSpecLbRow ? String(LM._lmSpecLbRow.nick || '') : ghostName(LM, LM._lmSpecLb);
@@ -1386,10 +1418,11 @@
                 var L = (LM && LM.leaderboard) || [];
                 for (i = 0; i < L.length && i < LB_DEPTH; i++) {
                     var ln = lbNick(LM, i);
-                    lbSig += ln + '\u0002' + (watch.indexOf(ln) >= 0 ? 1 : 0);
-                    /* the mass of this row's player's ghost only (ghostIsRow), not of the list's ghost of its rank */
-                    var g = ghostIsRow(LM, i) ? LM.ghostCells[i] : null;
-                    lb.push(this.row((i + 1) + '. ' + nickText(ln), g && g.mass ? shortMass(g.mass) : '',
+                    /* the mass of this row's player's ghost only (rowGhost), not of the list's ghost of its
+                     * rank; the text shown is in the signature, so a new or lost mass rebuilds the list */
+                    var g = rowGhost(LM, i), mt = g && g.mass ? shortMass(g.mass) : '';
+                    lbSig += ln + '\u0002' + (watch.indexOf(ln) >= 0 ? 1 : 0) + '\u0002' + mt + '\u0003';
+                    lb.push(this.row((i + 1) + '. ' + nickText(ln), mt,
                         watch.indexOf(ln) >= 0 || !validNick(ln) ? [] : [this.ibtn('+', 'lbadd', i, ln)], false));
                 }
                 this.list('lb', lb, lbSig);
@@ -1520,7 +1553,7 @@
         bc.el.style.setProperty('--lmd-mc', mainColor());
         var LM = LMo(), f = followed(LM), parts = [], sig;
         if (f != null) {
-            var p = f ? playerPos(LM, f, undefined, st.manual && st.manual.color) : null, g = p ? null : ghostOf(LM, f);
+            var p = f ? playerPos(LM, f, undefined, st.manual && st.manual.color) : null, g = p ? null : (!st.manual && f === lbNick(LM, 0) ? placed(rowGhost(LM, 0)) : null) || ghostOf(LM, f);
             var mass = p ? p.mass : (g && g.mass) || 0, rank = lbRank(LM, f);
             if (cfg.bcName) parts.push(nickText(f));
             if (cfg.bcMass && mass) parts.push(shortMass(mass));

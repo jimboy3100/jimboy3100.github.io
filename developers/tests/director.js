@@ -399,6 +399,42 @@ const sizeOf = m => Math.sqrt(m * 100);
   check('auto: the board reordered after the list: the new #1 (B) is not followed to the old #1\'s ghost', D.followed() !== 'B');
   LM.leaderboard = lbA; LM._lmGhostRowsNext = null;
 
+  /* FM-R04: a nick known for two ghosts names neither; the camera keeps the last spot (held), it
+   * never follows the first of them (that changed with the list's order) */
+  {
+    D.setAuto(false);
+    const X = { nick: 'X', id: 0 };
+    LM.cells = [];
+    LM.leaderboard = LM._lmGhostRows = [X, { nick: 'Z', id: 0 }]; LM._lmGhostRowsNext = null;
+    LM.ghostCells = [{ x: 1000, y: 0, rawX: 1000, mass: 500 }, { x: -3000, y: 0, rawX: -3000, mass: 400 }];
+    D.addWatch('X'); D.watchNext();
+    for (let i = 0; i < 150; i++) { frame(16); D.camPoint(LM); }
+    const a = D.camPoint(LM);
+    check('watch: out of view, the one ghost known as X', a && Math.abs(a.x - 1000) < 2 && D.followed() === 'X');
+    LM.leaderboard = LM._lmGhostRows = [X, { nick: 'X', id: 0 }];
+    for (let i = 0; i < 30; i++) { frame(16); D.camPoint(LM); }
+    const b = D.camPoint(LM);
+    LM.ghostCells.reverse();
+    for (let i = 0; i < 30; i++) { frame(16); D.camPoint(LM); }
+    const c = D.camPoint(LM);
+    check('watch: two ghosts known as X: the last spot is kept whatever the list order (' + Math.round(b && b.x) + ', ' + Math.round(c && c.x) + ')',
+      b && c && Math.abs(b.x - 1000) < 2 && Math.abs(c.x - 1000) < 2);
+    frame(4500);
+    check('watch: two ghosts known as X: after the hold the camera is left alone, never the other X', D.camPoint(LM) === null);
+    D.removeWatch('X');
+    /* the #1 by his row: Senpa's records name their client (cid = the row's id), in any order */
+    LM.leaderboard = [{ nick: 'X', id: 5 }, { nick: 'X', id: 9 }]; LM._lmGhostRows = null;
+    LM.ghostCells = [{ x: -7000, y: 0, name: 'X', cid: 9, mass: 100 }, { x: 7000, y: 0, name: 'X', cid: 5, mass: 900 }];
+    D.setAuto(true);
+    for (let i = 0; i < 200; i++) { frame(16); D.camPoint(LM); }
+    const s = D.camPoint(LM);
+    check('auto: the #1 by his client id, not the first ghost of his nick (' + Math.round(s && s.x) + ')', s && Math.abs(s.x - 7000) < 2 && D.followed() === 'X');
+    LM.ghostCells[0].cid = 5;
+    frame(16); D.camPoint(LM);
+    check('auto: two records of the #1\'s client: not followed to either', D.followed() === null);
+    LM.leaderboard = lbA; LM.ghostCells = []; LM._lmGhostRows = lbA;
+  }
+
   D.setAuto(false);
   check('status: idle', D.status() === T('stIdle'));
   ctx.LMi18n.setLang('el');
@@ -442,9 +478,11 @@ const sizeOf = m => Math.sqrt(m * 100);
     getElementById: (id) => [head, body].map(r => [r].concat(r.querySelectorAll('div'), r.querySelectorAll('style'))).flat().find(n => n.id === id) || null,
     querySelectorAll: () => []
   };
+  let clock = 0;
+  const rafs = [];
   const ctx = {
     Date, Math, Number, JSON, String, Array, Object, console, document: doc, localStorage: makeStorage(),
-    performance: { now: () => 0 }, requestAnimationFrame: () => 1, setTimeout: () => 0,
+    performance: { now: () => clock }, requestAnimationFrame: (f) => { rafs.push(f); return rafs.length; }, setTimeout: () => 0,
     addEventListener() { }, removeEventListener() { }, getComputedStyle: () => ({}), innerWidth: 915, innerHeight: 412
   };
   ctx.window = ctx;
@@ -488,6 +526,50 @@ const sizeOf = m => Math.sqrt(m * 100);
   const fb = find(panel(), n => n.attrs['data-act'] === 'freespec');
   if (fb) panel()._h.click({ target: { closest: () => fb }, preventDefault() { } });
   check('free spectate button from World Spectate: Spectate, then free spectate', fb && sent.join(',') === '1,18' && ctx.legendmod.isFreeSpectate && !ctx.legendmod._isWorldSpectating);
+
+  /* FM-R05 / FM-R03: the Watch tab's leaderboard shows the mass of each row's player's ghost; the
+   * shown text is in the list's signature (a new or lost mass rebuilds it, a jitter that leaves the
+   * text alone does not), and Senpa's records (cid) are found by their client at any index */
+  {
+    const main = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const a = main.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = main.indexOf('/* A ghost is hidden by live cells only', a);
+    vm.runInContext(main.slice(a, b), ctx);
+    const rows0 = [{ nick: 'Alpha', id: 0 }, { nick: 'Beta', id: 0 }];
+    const lm = ctx.legendmod = {
+      play: false, isFreeSpectate: true, isSpectateEnabled: true, playerCellsMulti: [], cells: [], viewX: 0, viewY: 0, zoomValue: 1,
+      leaderboard: rows0, ghostCells: [{ x: 0, y: 0, rawX: 0, mass: 5000 }, { x: 9, y: 9, rawX: 9, mass: 3000 }],
+      _lmGhostRows: rows0, _lmGhostRowsNext: null, _lmGhostRowsBad: false, _lmGhostRowsSeq: 0, _connectSeq: 0
+    };
+    D.setAuto(true); D.setAuto(false);
+    const tick = () => { clock += 600; const q = rafs.splice(0); q.forEach(f => f()); };
+    const tb = find(panel(), n => n.attrs['data-act'] === 'tab' && n.attrs['data-tab'] === 'watch');
+    if (tb) panel()._h.click({ target: { closest: () => tb }, preventDefault() { } });
+    const lbLis = () => all(panel(), n => n.tagName === 'LI' && n.children[0] && /^\d+\. /.test(n.children[0].textContent));
+    const masses = () => lbLis().map(li => { const m = li.children.find(c => c.className === 'lmd-m'); return m ? m.textContent : ''; }).join('|');
+    tick();
+    check('director lb: each row the mass of its player\'s ghost', tb && masses() === '5000|3000');
+    lm.ghostCells[0].mass = 8000; tick();
+    check('director lb: a mass that grew is shown (it kept 5000)', masses() === '8000|3000');
+    const before = lbLis();
+    lm.ghostCells[0].mass = 8000.3; tick();
+    check('director lb: a mass change that leaves the text alone does not rebuild the list', masses() === '8000|3000' && lbLis().every((li, i) => li === before[i]));
+    lm._lmGhostRowsBad = true; tick();
+    check('director lb: the ghosts no longer known (same names): their masses go away', masses() === '|');
+    lm._lmGhostRowsBad = false; tick();
+    lm.leaderboard = [{ nick: 'Alpha', id: 5 }, { nick: 'Beta', id: 9 }]; lm._lmGhostRows = null;
+    lm.ghostCells = [{ x: 1, y: 1, name: 'Beta', cid: 9, mass: 3300 }, { x: 2, y: 2, name: 'Alpha', cid: 5, mass: 5200 }];
+    tick();
+    check('director lb: Senpa records out of board order: each row its client\'s mass (they were blank)', masses() === '5200|3300');
+    const core = ctx.lmGhostOfRow;
+    ctx.lmGhostOfRow = undefined;
+    lm.ghostCells = lm.ghostCells.slice().reverse(); tick();
+    lm.ghostCells = lm.ghostCells.slice().reverse(); lm.ghostCells[0].mass = 3400; tick();
+    check('director lb: an older core without lmGhostOfRow: the same by lmGhostIsRow', masses() === '5200|3400');
+    ctx.lmGhostOfRow = core;
+    lm.ghostCells[0].cid = 5; tick();
+    check('director lb: two records of one client: that row shows no mass', masses() === '|');
+    D.disable();
+  }
 }
 
 /* the director's mass texts (rows, its leaderboard, the broadcast HUD) follow Settings > Mass >
