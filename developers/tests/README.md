@@ -132,6 +132,27 @@ e.g. an older version from `git show`), `--json`. Without `--bench` it runs a qu
 `jelly.js` checks the collision index against a direct scan and whole frames against the
 previous code.
 
+## Full Map ghost-matcher benchmark
+
+```
+node developers/tests/ghostbench.js                  # quick correctness check (also run with --node)
+node developers/tests/ghostbench.js --bench          # timing table
+git show <commit>:ogario/ogario.v4.js > old.js
+node developers/tests/ghostbench.js --bench --src old.js [--spect old-spect.js]
+```
+
+Loads the real drawGhostCells, the multibox / Full Map block, the cell class and spect.js into
+Node and runs seeded scenes: `dist` (distributed ghosts), `overlap` (many overlapping large reach
+boxes), `split` (split-heavy same-name crowds round the 128 / 256 caps), `conc` (concentrated
+candidates seen by overlapping tiles), `twins` (mixed-direction twins, FM-01), plus small probes
+round the cap. Per scene: median / p95 / p99 / max ms per drawGhostCells call, the harness's
+candidate counts and cap hits, and the `_lmGhostHit` verdicts against a ground-truth reference
+(WP = hidden while another plausible player or none is there, FR = drawn while only his player
+is). With `--src` the other version runs interleaved and the verdict differences are listed.
+The quick check (no flag, a few seconds) asserts no wrong positive on the probes and the same
+verdicts in two fresh runs. Options: `--runs N`, `--warm N`, `--frames N`, `--check N`,
+`--scenes a,b`, `--json file`.
+
 ## Dense-world acceptance benchmark (whole client)
 
 ```
