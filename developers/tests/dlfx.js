@@ -146,6 +146,22 @@ async function theme() {
     L.setEffect('gameOver', true);
     check('...and back', cls.has('lm-dl-go'));
     check('unknown effect: refused', L.setEffect('nope', false) === false);
+    /* the titles' horror type: every rule scoped to the theme's classes, system fonts only (no
+     * @font-face / @import / font file), only titles and the clock's phase line (no mass, nick,
+     * board position or stat value), body text keeps its size */
+    {
+        const t = css.textContent, rules = t.split('}').filter(r => r.indexOf('{') > 0).map(r => r.split('{'));
+        const typed = rules.filter(r => /font-family|font-variant-caps|letter-spacing/.test(r[1])).map(r => r[0]);
+        check('type: every rule scoped to html.lm-dl / html.lm-dl-go', rules.every(r => r[0].split(',').every(s => /^html\.lm-dl(-go)? /.test(s.trim()))));
+        check('type: system fonts only, nothing downloaded', !/@font-face|@import|\.woff|\.ttf|\.otf|fonts\.g/.test(t) && /font-family:Georgia,"Times New Roman",Times,serif/.test(t));
+        check('type: the titles (Game Over, leaderboard, top 5, the theme\'s toasts) get it, with a crimson rule',
+            typed.some(s => /\.lm-go-card>div:first-child>div:last-child$/.test(s)) && typed.some(s => /#leaderboard-hud>h5/.test(s) && /#top5-hud>h5/.test(s)) &&
+            typed.some(s => /\.lm-dl-toast \.toast-title$/.test(s)) && /lm-go-card>div:first-child>div:last-child::after\{content:"";[^}]*#c4383d/.test(t) &&
+            /#top5-hud>h5\{[^}]*background-size:100% 1px/.test(t));
+        check('type: nothing on masses, nicks, positions, stat values or rows; body text keeps its size',
+            !typed.some(s => /mass|nick|positions|lm-go-value|lm-go-label|lm-go-row|#top5-pos|toast-message.*font-size/.test(s)) &&
+            !/toast-message\{[^}]*font-size/.test(t) && /#time-hud\[data-lm-dl-phase\]::after\{content:attr\(data-lm-dl-phase\)/.test(t));
+    }
 
     /* spawn burst */
     E.emit('spawn', { time: 2 });
@@ -184,6 +200,7 @@ async function theme() {
     check('off: our burst ended, the pending try cancelled, no listener, no class, no palette, no design',
         ours && !fx.active && !E._has('spawn') && !cls.has('lm-dl-go') && L.particlePalette() === null && L.getFallbackSkinKey(cell('alpha')) === null &&
         L.virusTexture() === null);
+    check('off: the theme\'s style (its type with it) and its classes gone', !head.kids.some(n => n.id === 'lm-dl-style') && !cls.has('lm-dl') && !css.parentNode);
     fx.active = true; fx.color = '#00ccff'; fx.startTime = 99;
     E.emit('spawn', { time: 7 });
     check('off: another burst is left alone, a spawn does nothing', fx.active && fx.color === '#00ccff' && fx.startTime === 99);

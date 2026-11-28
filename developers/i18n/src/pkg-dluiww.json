@@ -1,0 +1,17 @@
+{
+  "pkg.dluiww.day": {
+    "en": "Day"
+  },
+  "pkg.dluiww.dusk": {
+    "en": "Dusk"
+  },
+  "pkg.dluiww.night": {
+    "en": "Night"
+  },
+  "pkg.dluiww.deepNight": {
+    "en": "Deep night"
+  },
+  "pkg.dluiww.dawn": {
+    "en": "Dawn"
+  }
+}

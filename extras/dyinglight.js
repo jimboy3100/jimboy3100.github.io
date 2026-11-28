@@ -208,6 +208,11 @@
         }
     }
 
+    /* the titles' type while on: system fonts only (i18n-ok: CSS) */
+    var HEAD_FONT = 'font-family:Georgia,"Times New Roman",Times,serif;';
+    var HEAD_TYPE = HEAD_FONT + 'font-weight:700;font-variant-caps:all-small-caps;';
+    var HEAD_RULE = 'background-image:linear-gradient(90deg,rgba(161,43,48,0),#c4383d 50%,rgba(161,43,48,0));' + // i18n-ok: CSS
+        'background-size:100% 1px;background-position:center bottom;background-repeat:no-repeat;';
     function addStyle() {
         var d = W.document;
         if (!d || !d.documentElement) return;
@@ -224,7 +229,20 @@
                 'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child{background:linear-gradient(180deg,#171d20 0%,#090c0d 100%)!important;border-bottom-color:#3b1215!important;}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child>div:last-child{color:#c4383d!important;text-shadow:0 0 8px rgba(161,43,48,.5);}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-label{color:#d4d8d5!important;}' +
-                'html.lm-dl-go #lm-gameover-modal .lm-go-row:hover{background:rgba(161,43,48,.12)!important;}';
+                'html.lm-dl-go #lm-gameover-modal .lm-go-row:hover{background:rgba(161,43,48,.12)!important;}' +
+                /* the titles in a horror type (system serif, no download): weight, spacing, small
+                 * capitals and a thin crimson rule under them (a background line: no size change);
+                 * the stat rows, masses, nicks and the board positions keep their own type */
+                'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child>div:last-child{' + HEAD_TYPE + 'letter-spacing:.16em!important;}' + // i18n-ok: CSS
+                'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child>div:last-child::after{content:"";display:block;width:72px;height:1px;margin:6px auto 0;' + // i18n-ok: CSS
+                'background:linear-gradient(90deg,rgba(161,43,48,0),#c4383d 50%,rgba(161,43,48,0));}' + // i18n-ok: CSS
+                'html.lm-dl #leaderboard-hud>h5,html.lm-dl #top5-hud>h5{' + HEAD_TYPE + 'letter-spacing:.12em;' + HEAD_RULE + '}' + // i18n-ok: CSS
+                'html.lm-dl #toast-container>.lm-dl-toast .toast-title{' + HEAD_TYPE + 'letter-spacing:.1em;}' + // i18n-ok: CSS
+                'html.lm-dl #toast-container>.lm-dl-toast .toast-message{' + HEAD_FONT + 'letter-spacing:.02em;}' + // i18n-ok: CSS
+                /* the phase of the day and night cycle on its own line under the clock (the
+                 * director sets it on the time HUD while the cycle runs) */
+                'html.lm-dl #time-hud[data-lm-dl-phase]::after{content:attr(data-lm-dl-phase);display:block;margin-top:2px;' + HEAD_TYPE + // i18n-ok: CSS
+                'font-size:.9em;letter-spacing:.14em;color:#d65257;}'; // i18n-ok: CSS
         }
         if (!styleEl.parentNode) (d.head || d.documentElement).appendChild(styleEl);
         d.documentElement.classList.add('lm-dl');
@@ -465,8 +483,9 @@
             ov.setAttribute('aria-labelledby', 'lm-dl-ask-title');
             /* i18n-ok: CSS */
             var box = mk('div', 'lm-modal-container', null, 'width:440px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;background:var(--lm-w-surface,var(--lm-pc,#00243e));color:var(--lm-tc,#fff)');
-            var head = mk('div', 'lm-modal-header');
-            var title = mk('div', 'lm-modal-title', 'Dying Light'); // i18n-ok: name
+            /* its title in the theme's type with the crimson rule (the theme's style is not on yet) */
+            var head = mk('div', 'lm-modal-header', null, 'border-bottom:1px solid rgba(161,43,48,.7)'); // i18n-ok: CSS
+            var title = mk('div', 'lm-modal-title', 'Dying Light', HEAD_TYPE + 'letter-spacing:.14em'); // i18n-ok: name, CSS
             title.id = 'lm-dl-ask-title';
             head.appendChild(title);
             var main = mk('div', 'lm-modal-body', null, 'padding:14px 18px;font-size:13px;line-height:1.45'); // i18n-ok: CSS
@@ -1010,6 +1029,7 @@
             phase = rc ? phaseAt(r.ck) : NIGHT;
             scenes(rc ? r.ck : E, rc, phase, constrained);
             light(rc ? r.ck : E, rc);
+            phaseHud(rc ? phase : null);
             hideGhost();
             return;
         }
@@ -1024,11 +1044,30 @@
         }
         scenes(E, cyc, ph, constrained);
         light(E, cyc);
+        phaseHud(cyc ? ph : null);
         if (ghostEl && E > ghostUntil) hideGhost();
         if (p.events && E >= nextRollAt) {
             nextRollAt = E + p.rollMs * (0.7 + 0.6 * rnd());
             roll(E, p, ph, constrained);
         }
+    }
+
+    /* The phase word on the clock: a data attribute on the time HUD (its own 1 s update writes
+     * only its text, so the word stays), shown by the theme's style; set by this tick only when
+     * it changes. None in Competitive, on the fixed scene and in Stream mode; gone at the turn-off.
+     * A clock that is off is hidden, and the word with it. */
+    var hudPh = null;
+    function phaseHud(ph) {
+        var w = ph && !setting('streamMode') ? tx('pkg.dluiww.' + ph.id) : null;
+        if (w === hudPh) return;
+        var d = W.document, el = d && typeof d.getElementById === 'function' ? d.getElementById('time-hud') : null;
+        hudPh = null;
+        if (!el) return;
+        try {
+            if (w) el.setAttribute('data-lm-dl-phase', w);
+            else el.removeAttribute('data-lm-dl-phase');
+            hudPh = w;
+        } catch (e) { }
     }
 
     /* -- scenes -- */
@@ -1983,6 +2022,7 @@
         safe('audio', acClose);
         safe('figure', hideGhost);
         safe('toasts', dismissToasts);
+        safe('phase word', function () { phaseHud(null); });
         var st = styleEl;
         styleEl = null;
         safe('style', function () { if (st && st.parentNode) st.parentNode.removeChild(st); });

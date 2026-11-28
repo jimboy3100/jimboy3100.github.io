@@ -1175,6 +1175,37 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         delete ctx.isMobile; delete ctx.screen; delete ctx.devicePixelRatio;
     }
 
+    /* ═══ the phase word on the clock: a data attribute of the time HUD set by the 1 s tick ═══ */
+    {
+        D.dyingLightIntensity = 'immersive'; L.setIntensity('immersive'); D.streamMode = false; D.dyingLightCycle = true;
+        p = L.enable(); flushPics(true); await p;
+        let sets = 0;
+        const th = { attrs: {}, setAttribute(k, v) { sets++; this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
+        document.getElementById = id => id === 'time-hud' ? th : null;
+        const word = () => th.attrs['data-lm-dl-phase'], seen = new Set();
+        let follows = true;
+        for (let i = 0; i < 600; i++) {
+            endSounds(); advance(1000); flushPics(true);
+            if (word() !== 'pkg.dluiww.' + info().phase) follows = false;
+            seen.add(word());
+        }
+        check('phase word: follows the clock through the whole cycle', follows && seen.size === 5);
+        check('phase word: written only when the phase changes (no work in between)', sets >= 5 && sets <= 7);
+        L.setIntensity('competitive'); advance(1000);
+        check('phase word: none in Competitive', word() === undefined);
+        L.setIntensity('immersive'); advance(1000); flushPics(true);
+        check('...back with Immersive', word() === 'pkg.dluiww.' + info().phase);
+        D.dyingLightCycle = false; advance(1000);
+        check('phase word: none on the fixed scene (Day and night off)', word() === undefined);
+        D.dyingLightCycle = true; advance(1000); flushPics(true);
+        D.streamMode = true; advance(1000);
+        check('phase word: none in Stream mode', word() === undefined);
+        D.streamMode = false; advance(1000);
+        check('...back without Stream mode', word() === 'pkg.dluiww.' + info().phase);
+        await L.disable();
+        check('phase word: gone at the turn-off', word() === undefined && !('data-lm-dl-phase' in th.attrs));
+        document.getElementById = () => null;
+    }
     if (fail) { console.log(fail + ' failure(s)'); process.exit(1); }
     console.log('all Dying Light director checks passed');
 })().catch(e => { console.log('FAIL threw: ' + (e && e.stack)); process.exit(1); });

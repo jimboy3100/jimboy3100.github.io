@@ -608,7 +608,8 @@ async function dyingLightLifecycle() {
         /* keys put together from a part and a name: every name it can take */
         for (const m of s.matchAll(/(?:\btx|_lmxE|_lmxT|lmT)\(\s*(['"])([A-Za-z0-9_.]+)\1\s*\+/g)) used.add(m[2] + '*');
     }
-    const expand = { 'pkg.dlv3dir.*': ['competitive', 'immersive', 'nightmare'], 'pkg.dlv3dir.radio*': ['1', '2', '3'] };
+    const expand = { 'pkg.dlv3dir.*': ['competitive', 'immersive', 'nightmare'], 'pkg.dlv3dir.radio*': ['1', '2', '3'],
+        'pkg.dluiww.*': ['day', 'dusk', 'night', 'deepNight', 'dawn'] };
     const keys = [];
     used.forEach(k => {
         if (!k.endsWith('*')) { keys.push(k); return; }
