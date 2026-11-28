@@ -861,6 +861,41 @@ now = load(); G = groups();
         check('ghost rows: a board longer than the list (the player count): rows kept (bracketed)', drawn(top(), me1(), seq(B('me', 'b', 'c'), 'list', B('me', 'b', 'd'))) === 0);
         check('ghost rows: reconnect after the list: its rows not known: drawn', drawn(top(), me1(), seq(B('me'), 'list', B('me'), 5)) === 1);
     }
+    /* REVISED 2026-11-28 (FM-02): the label and skin of a drawn ghost are its player's by the
+     * matcher's evidence (lmGhostName: the list's own row at level 1 or 2), not the current board's
+     * row of its rank (Beta's skin was drawn at Alpha's ghost after they swapped ranks); not known:
+     * the generic label (lmT 'game2.ghostCell'), no skin looked up. Ghosts are drawn on the 2D
+     * canvas in both renderers (drawGhostCells: the WebGL layer draws none). */
+    {
+        const texts = [], skins = [];
+        let imgs = 0;
+        const saved = { arc: R.drawTextAlongArc, img: fctx.drawImage, shown: g.lmSkinsShown, app: g.application };
+        R.drawTextAlongArc = (ctx, t) => { texts.push(t); };
+        fctx.drawImage = () => { imgs++; };
+        g.lmSkinsShown = () => true;
+        g.application = { getCustomSkin: (n) => { skins.push(n); return {}; } };
+        const info = (ghosts, setup) => { texts.length = 0; skins.length = 0; imgs = 0; const n = drawn(ghosts, [], setup); return n + ' ' + texts.join('|') + ' ' + skins.join('|') + ' ' + imgs; };
+        const G = 'game2.ghostCell';
+        check('ghost label: the list\'s row, no board since (1): its name and skin', info(top()) === '1 Top Top 1', info(top()));
+        check('ghost label: the next board shows the same row (2): its name and skin',
+            info(top(), () => { LM._lmGhostRows = LM.leaderboard; LM._lmGhostRowsNext = [{ nick: 'Top' }]; }) === '1 Top Top 1');
+        check('ghost label: bracketed, a later board puts Other at that rank: still Top (no flip with the current board)',
+            info(top(), () => { LM._lmGhostRows = LM.leaderboard; LM._lmGhostRowsNext = [{ nick: 'Top' }]; LM.leaderboard = [{ nick: 'Other' }]; }) === '1 Top Top 1');
+        check('ghost label: the next board puts Other at that rank (3: Top or Other): the generic ghost, no skin looked up, still drawn',
+            info(top(), () => { LM._lmGhostRows = LM.leaderboard; LM._lmGhostRowsNext = [{ nick: 'Other' }]; LM.leaderboard = LM._lmGhostRowsNext; }) === '1 ' + G + '  0');
+        check('ghost label: a board cut short after the list: generic', info(top(), () => { LM._lmGhostRowsBad = true; }) === '1 ' + G + '  0');
+        check('ghost label: the list before any board of this connection (no rows), a board now: generic, not the board\'s row 1',
+            info(top(), () => { LM._lmGhostRows = null; }) === '1 ' + G + '  0');
+        check('ghost label: the rows of an older connection (3, now 4): generic', info(top(), () => { LM._lmGhostRowsSeq = 3; LM._connectSeq = 4; }) === '1 ' + G + '  0');
+        check('ghost label: a list longer than the board: generic for both', info([gh(2000, 1000, 5000), gh(-2000, 1000, 5000)]) === '2 ' + G + '|' + G + '  0');
+        check('ghost label: an unnamed player\'s row: no name, no skin', info(top(), () => { LM.leaderboard = [{ nick: '' }]; }) === '1   0');
+        check('ghost label: a nick field on an opcode-69 record is no identity (generic when its row is not known)',
+            info([Object.assign(gh(2000, 1000, 5000), { nick: 'Stale' })], () => { LM._lmGhostRowsBad = true; }) === '1 ' + G + '  0');
+        check('ghost label: another server\'s list naming its records (Senpa: name): that name and skin',
+            info([{ x: 2000, y: 1000, size: 700, mass: 0, name: 'Sen', cid: 4 }], () => { LM._lmGhostRows = null; }) === '1 Sen Sen 1');
+        check('ghost label: skins off: the name, no skin looked up', info(top(), () => { g.lmSkinsShown = () => false; }) === '1 Top  0');
+        R.drawTextAlongArc = saved.arc; fctx.drawImage = saved.img; g.lmSkinsShown = saved.shown; g.application = saved.app;
+    }
     check('ghost with a name: ejected mass of a lighter same-nick player at it does not make up his mass: drawn',
         drawn(top(), [cell(2000, 1000, 470, { _lmSrvName: 'Top' })].concat(Array.from({ length: 20 }, (_, i) => cell(1500 + 50 * i, 1300, 120, { isEjected: true, _lmSrvName: 'Top' })))) === 1);
     /* the list's age: what he ate since. 1.25 of the ghost's mass for a list just come, up to 1.5 */

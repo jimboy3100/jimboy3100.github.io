@@ -2205,8 +2205,12 @@ function lmGhostListExpired(lm, now) {
  * order may have changed between them (two players of about one mass swap ranks, the main player
  * moves up). So a row is taken from the board in effect when the list came (_lmGhostRows) and is
  * known only while nothing says it changed: until the next board comes it is the latest word (weak:
- * 1), and when the next one shows the same row (nick and id) the order did not change across the
- * list (bracketed: 2). A row that differs in that next board: the ghost is one of the two players
+ * 1), and when the next one shows the same row (nick and id) the two boards around the list agree
+ * on it (bracketed: 2). That is observed agreement of two snapshots, stronger evidence than one
+ * board, not proof that the order stayed the same across the list: it may have changed and changed
+ * back between the two boards (a then b then a at that rank, the list made while b was there), and
+ * no packet carries a snapshot id that would show it. A row that differs in that next board: the
+ * ghost is one of the two players
  * (3: either name, the main player's mark only a hypothesis; the board order changed at some time
  * between the two boards, the list may hold either). A list longer than the board, a board cut short
  * in between (one we did not see may have changed it), a board of an older connection or none since
@@ -2221,6 +2225,55 @@ function lmGhostRowLevel(lm, i) {
     if (n > b.length || !r) return 0;
     return r.nick === a[i].nick && r.id === a[i].id ? 2 : 3;
 }
+/* Who a ghost is shown as: its label and skin (drawGhostCells), the mass and sector of a leaderboard
+ * row, a click on them (targetingLead) and its follow, the teamboard's sector, the spectator
+ * director. The same evidence as the matcher's: an opcode-69 ghost is the player of its list's row
+ * (the board in effect when the list came) while nothing says the order changed (lmGhostRowLevel 1
+ * or 2), else nobody known (one of two players (3) or not known (0): the generic ghost, no name, no
+ * skin, no mass or sector on a row). Never the current board's row of its rank: the board moves
+ * between lists (rank changes, a player who left), and that row is then another player's. A level
+ * is of this connection's list and board only (lmGhostRowLevel), so nothing resolved on one
+ * connection is reused on the next. Senpa's minimap list (no rawX) names each record's player
+ * itself (name, and cid: his client, the board row's id). */
+function lmGhostRowOf(lm, i) {
+    var gh = lm.ghostCells && lm.ghostCells[i];
+    if (!gh || gh.rawX === undefined) return null;
+    var lv = lmGhostRowLevel(lm, i);
+    return lv === 1 || lv === 2 ? lm._lmGhostRows[i] : null;
+}
+/* the name ghost i is shown with ('' an unnamed player's row), null: not known (the generic ghost) */
+function lmGhostName(lm, i) {
+    var gh = lm.ghostCells && lm.ghostCells[i];
+    if (!gh) return null;
+    if (gh.rawX === undefined) return typeof gh.name === 'string' && gh.name ? gh.name : null;
+    var r = lmGhostRowOf(lm, i);
+    return r ? String(r.nick || '') : null;
+}
+/* ghost i is the player of `row` (a row of a board: nick and id; agar.io gives most rows id 0, so
+ * two players of one nick at swapped ranks are not told apart, a limit of the protocol) */
+function lmGhostIsRow(lm, i, row) {
+    var gh = lm.ghostCells && lm.ghostCells[i];
+    if (!gh || !row) return false;
+    if (gh.rawX === undefined) return gh.cid != null && gh.cid === row.id;
+    var r = lmGhostRowOf(lm, i);
+    return !!r && r.nick === row.nick && r.id === row.id;
+}
+/* the ghost of `row`'s player now: its index (hint first), -1 none of the list is his, -2 maybe one
+ * (a ghost nobody is known for, or two ghosts of that row) */
+function lmGhostOfRow(lm, row, hint) {
+    var gc = lm.ghostCells, n = gc ? gc.length : 0, at = -1, open = false;
+    if (!row) return -1;
+    if (hint >= 0 && hint < n && lmGhostIsRow(lm, hint, row)) return hint;
+    for (var i = 0; i < n; i++) {
+        if (!gc[i]) continue;
+        if (lmGhostIsRow(lm, i, row)) { if (at >= 0) return -2; at = i; }
+        else if (gc[i].rawX !== undefined ? !lmGhostRowOf(lm, i) : gc[i].cid == null) open = true;
+    }
+    return at >= 0 ? at : open ? -2 : -1;
+}
+/* for the spectator director (ogario/modules/director.js) */
+window.lmGhostName = lmGhostName;
+window.lmGhostIsRow = lmGhostIsRow;
 /* a whole board came (53 / 49 / Sigmally 49): the first one after the ghost list closes its bracket */
 function lmGhostRowsBoard(lm) {
     lm._lmLbConn = lm._connectSeq || 0;
@@ -2248,8 +2301,9 @@ function lmGhostRowsList(lm) {
  * ghost's name (none for an unnamed ghost), or, the main player's own cells, for the row the
  * leaderboard marks as his (opcode 53 flag 8 / opcode 49 isMe: id 'isPlayer'; that row's nick is
  * the client's, not the server's name). A ghost of another server's list (no row) as before. Only
- * that mark, the next board showing his row at that rank too (lmGhostRowLevel 2), makes the ghost
- * his for sure: his mass there hides it whoever else is near. A name, or the mark before the next
+ * that mark, the next board showing his row at that rank too (lmGhostRowLevel 2: both boards around
+ * the list agree, the strongest evidence there is, not proof), makes the ghost taken as his: his
+ * mass there hides it whoever else is near. A name, or the mark before the next
  * board, is a hypothesis like the others: the own cells are one group per connection (all of them,
  * never with a cell that is not own there), weighed in _lmGhostGroups against every other player
  * there (a player of the nick of about his mass beside me may be him: drawn). The main connection's
@@ -2434,8 +2488,8 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
             var inside = d2 < gR2[j];
             if (own) {
                 /* the main player's own cells under the row the board marks as his, the next board
-                 * showing it at that rank too (_lmGhostMe 2): his ghost for sure, his mass there
-                 * is enough, whoever else is near */
+                 * showing it at that rank too (_lmGhostMe 2: the two boards agree, not proof): taken
+                 * as his ghost, his mass there is enough, whoever else is near */
                 if (meOk && me[j] === 2) {
                     var q = j * ns;
                     if (inside) acc[q] += r2;
@@ -27818,7 +27872,8 @@ function thelegendmodproject() {
                             //
                             var flag = false;
                             for (var et = 0; et < legendmod.ghostCells.length; et++) {
-                                if (legendmod.leaderboard[et] && this.top5[o].nick === legendmod.leaderboard[et].nick) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
                                     if (flag === false && window.predictedGhostCells[et]) {
                                         //
                                         var w = window.predictedGhostCells[et].x;
@@ -27904,7 +27959,8 @@ function thelegendmodproject() {
                             } */
                             var flag = false;
                             for (var et = 0; et < legendmod.ghostCells.length; et++) {
-                                if (legendmod.leaderboard[et] && this.top5[o].nick === legendmod.leaderboard[et].nick) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
                                     if (flag === false && window.predictedGhostCells[et]) {
                                         //
                                         var w = window.predictedGhostCells[et].x;
@@ -45800,6 +45856,8 @@ function thelegendmodproject() {
                                 x: mx, y: my,
                                 rx: mx, ry: my,
                                 name: pName,
+                                /* his client: the id of his leaderboard row (case 21), the record's own identity (lmGhostIsRow) */
+                                cid: pInfo ? pInfo.clientID : null,
                                 size: mSize,
                                 mass: 0,
                                 inView: false
@@ -47049,7 +47107,8 @@ function thelegendmodproject() {
                         /* free spectate following a leaderboard player: ghost cells are local
                          * (rotated) coordinates like targetX/Y, so translate the same way */
                         else if (this._lmSpecLb != null) {
-                            var _lmSpG = !this.play && this.isFreeSpectate && this.ghostCells ? this.ghostCells[this._lmSpecLb] : null;
+                            /* the ghost of the followed row's player, or his last place (_lmSpecLbGhost) */
+                            var _lmSpG = this._lmSpecLbGhost();
                             if (_lmSpG) {
                                 cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmSpG.x) : _lmSpG.x;
                                 cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmSpG.y) : _lmSpG.y;
@@ -55689,6 +55748,12 @@ function thelegendmodproject() {
             if (defaultmapsettings.showLbData) {
                 for (var l2ngth = 0; l2ngth < this.ghostCells.length && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
                     if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
+                    /* the mass and sector of this row are its player's ghost only when the list says
+                     * that ghost is his (lmGhostIsRow: the list's own row of that rank, while nothing
+                     * says the board order changed); else the line stays blank (kept, so the lines
+                     * below stay beside their rows) and has no click: the ghost of that rank was
+                     * shown, and targeted, as this row's player after ranks moved */
+                    if (!lmGhostIsRow(this, l2ngth, this.leaderboard[l2ngth])) { text += '<span class=\"lb-data\">&nbsp;</span>'; continue; }
                     //
                     var w = this.ghostCells[l2ngth].x;
                     var u = this.ghostCells[l2ngth].y;
@@ -55732,12 +55797,19 @@ function thelegendmodproject() {
             //if ($("#ao2t-capture").length && $("#ao2t-capture").hasClass("connected")) { //if existed and connected and visible
             /* Copy instead of aliasing: the map-rotation handler flips ghostCells and
              * predictedGhostCells separately, so shared objects were flipped twice. */
+            /* Each copy names the ghost's player only as the list's rows do (lmGhostRowOf /
+             * lmGhostName): the current board's row of its rank was another player's once ranks
+             * moved (the teamboard showed a teammate's sector from it). Not known: no nick. */
             for (var e = 0; e < legendmod.ghostCells.length; e++) {
-                window.predictedGhostCells[e] = Object.assign({}, legendmod.ghostCells[e]);
-                if (legendmod.leaderboard[e]) {
-                    window.predictedGhostCells[e].id = legendmod.leaderboard[e].id;
-                    window.predictedGhostCells[e].nick = legendmod.leaderboard[e].nick;
-                    window.predictedGhostCells[e].isFriend = legendmod.leaderboard[e].isFriend;
+                var _lmPg = window.predictedGhostCells[e] = Object.assign({}, legendmod.ghostCells[e]);
+                var _lmPgRow = lmGhostRowOf(legendmod, e), _lmPgName = lmGhostName(legendmod, e);
+                if (_lmPgRow) {
+                    _lmPg.id = _lmPgRow.id;
+                    _lmPg.nick = _lmPgRow.nick;
+                    _lmPg.isFriend = _lmPgRow.isFriend;
+                } else if (_lmPgName !== null) {
+                    _lmPg.id = _lmPg.cid;
+                    _lmPg.nick = _lmPgName;
                 }
             }
             /* Drop entries beyond the current ghost count (or from the previous server). */
@@ -55745,17 +55817,45 @@ function thelegendmodproject() {
             if (window.clientProfiler) window.clientProfiler.recordLeaderboard(performance.now() - _tLb);
         },
         targetingLead(o) {
-            var _lmG = legendmod.ghostCells && legendmod.ghostCells[o];
+            /* the click is on row o's mass and sector: the ghost of that row's player (lmGhostIsRow,
+             * checked again now: a list may have come since the line was written), never the list's
+             * ghost of that rank when it is not known to be his (another player was targeted) */
+            var _lmRow = legendmod.leaderboard && legendmod.leaderboard[o];
+            var _lmG = _lmRow && lmGhostIsRow(legendmod, o, _lmRow) ? legendmod.ghostCells[o] : null;
             if (!_lmG) return;
             window.targetingLeadX = _lmG.x;
             window.targetingLeadY = _lmG.y;
             legendmod.drawCommander2 = true;
-            /* while spectating the camera follows that player (a second click stops) */
+            /* while spectating the camera follows that player (a second click stops): his row, of
+             * this connection (_lmSpecLbRow / _lmSpecLbSeq; the follow looks his ghost up by it) */
             if (!legendmod.play && legendmod._lmSpecFree()) {
                 legendmod._lmSpecLb = legendmod._lmSpecLb === o ? null : o;
+                legendmod._lmSpecLbRow = legendmod._lmSpecLb != null ? _lmRow : null;
+                legendmod._lmSpecLbSeq = legendmod._connectSeq || 0;
+                legendmod._lmSpecLbPt = legendmod._lmSpecLb != null ? { x: _lmG.x, y: _lmG.y } : null;
                 if (legendmod._lmSpecLb != null) legendmod._lmSpecCell = null; /* one follow at a time */
                 legendmod._lmSpecLbCheck();
             }
+        },
+        /* The ghost the leaderboard follow steers to this frame, or null. A follow of a clicked row
+         * (_lmSpecLbRow) goes to the ghost of that row's player (lmGhostOfRow: his rank may have
+         * moved) and holds his last place while no ghost is known to be his but one may be (the board
+         * moved since the list: until the next list); it ends when none of the list can be his, or
+         * on another connection. The hotkey's follow (no row: "the next leaderboard player") is of
+         * the list's rank, as before. */
+        _lmSpecLbGhost() {
+            var i = this._lmSpecLb, gc = this.ghostCells;
+            if (i == null || this.play || !this.isFreeSpectate || !gc) return null;
+            var row = this._lmSpecLbRow;
+            if (!row) return gc[i] || null;
+            var at = (this._lmSpecLbSeq || 0) === (this._connectSeq || 0) ? lmGhostOfRow(this, row, i) : -1;
+            if (at >= 0) {
+                this._lmSpecLb = at;
+                var p = this._lmSpecLbPt || (this._lmSpecLbPt = { x: 0, y: 0 });
+                p.x = gc[at].x; p.y = gc[at].y;
+                return gc[at];
+            }
+            return at === -2 && this._lmSpecLbPt ? this._lmSpecLbPt : null;
         },
         /* The follows steer the free spectate camera (the cursor sent is the followed player). A follow
          * picked in the follow camera (Spectate) or in Expanding Land World Spectate switches to free
@@ -55772,10 +55872,11 @@ function thelegendmodproject() {
             return !!this.isFreeSpectate;
         },
         /* the leaderboard follow (_lmSpecLb = ghostCells index) ends when free spectate ends or the
-         * entry is gone */
+         * entry is gone (_lmSpecLbGhost: for a clicked row, no ghost of the list can be his) */
         _lmSpecLbCheck() {
             var i = this._lmSpecLb;
-            if (i != null && !(!this.play && this.isFreeSpectate && this.ghostCells && this.ghostCells[i])) this._lmSpecLb = null;
+            if (i != null && !this._lmSpecLbGhost()) this._lmSpecLb = null;
+            if (this._lmSpecLb == null) this._lmSpecLbRow = this._lmSpecLbPt = null;
         },
         /* Free spectate following a clicked player: _lmSpecCell = {nick, color} plus the last centre,
          * mass and time it was seen. Clicking empty space stops. */
@@ -55840,11 +55941,12 @@ function thelegendmodproject() {
             if (ws > 0) {
                 t.x = wx / ws; t.y = wy / ws; t.mass = ~~(ws / 100); t.at = now; t.vd = null;
             } else {
-                /* out of view: the leaderboard ghost with the same nick, else hold the last spot for 2 s */
+                /* out of view: the leaderboard ghost with the same nick (lmGhostName: the list's own
+                 * row, not the current board's row of its rank), else hold the last spot for 2 s */
                 var g = null;
-                if (t.nick && this.leaderboard && this.ghostCells) {
+                if (t.nick && this.ghostCells) {
                     for (var j = 0; j < this.ghostCells.length; j++) {
-                        if (this.leaderboard[j] && this.leaderboard[j].nick === t.nick && this.ghostCells[j]) { g = this.ghostCells[j]; break; }
+                        if (this.ghostCells[j] && lmGhostName(this, j) === t.nick) { g = this.ghostCells[j]; break; }
                     }
                 }
                 /* a free camera still on its way there holds the spot too: free spectate starts
@@ -87942,9 +88044,9 @@ function pickPlayerCellBySize(players, selectBiggest) {
                      * unnamed (an unnamed player's row), 3 named or unnamed (below); 0 not known
                      * (another server's list, or no row for it). Its row is the one of the board in effect when the list came,
                      * only while nothing says the order changed (lmGhostRowLevel: the current board
-                     * may have moved since); the main player's row (id 'isPlayer') is his ghost
-                     * for sure only when the next board showed it at that rank too (2), else it is
-                     * a hypothesis like a name (1). */
+                     * may have moved since); the main player's row (id 'isPlayer') is taken as his
+                     * ghost only when the next board showed it at that rank too (2: the two boards
+                     * agree, stronger evidence, not proof), else it is a hypothesis like a name (1). */
                     var _gLv = ghostsCells[length].rawX !== undefined ? lmGhostRowLevel(LM, length) : 0;
                     var _gRow = _gLv ? LM._lmGhostRows[length] : null, _gRow2 = _gLv === 3 ? LM._lmGhostRowsNext[length] : null;
                     var _gN2 = _gRow2 && _gRow2.nick ? _gRow2.nick : '';
@@ -87967,7 +88069,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
                  * two unnamed players are not added up; two of about his mass: drawn; pieces are one
                  * player's by one server colour on one connection, copies by the hide step's match,
                  * not by being near each other). Own and unit cells count only with the ghost's
-                 * name, or for the row the leaderboard marks as the main player's (for sure only
+                 * name, or for the row the leaderboard marks as the main player's (taken as his only
                  * when the next board shows it there too; else weighed against the other players
                  * there; the main connection's cells only while its updates are fresh). A cell of a Full
                  * Map spectator whose orientation is not verified, or that is stalled (_lmMbFeeds:
@@ -88117,15 +88219,21 @@ function pickPlayerCellBySize(players, selectBiggest) {
                         this.ctx.font = defaultSettings.namesFontWeight + " " + this.nickSize + "px " + defaultSettings.namesFontFamily;
                         var angle = Math.PI * 0.8;
 
-                        var ghostNick = ghost.nick || (LM.leaderboard && LM.leaderboard[length] ? LM.leaderboard[length].nick : lmT('game2.ghostCell'));
+                        /* Its player by the matcher's evidence (lmGhostName: the list's own row while
+                         * nothing says the board order changed), never the current board's row of its
+                         * rank: that row is another player's once ranks move (Beta's skin was drawn at
+                         * Alpha's ghost). Not known: the generic label, no skin. No record field
+                         * names an opcode-69 ghost (ghost.nick was never set). */
+                        var _gName = lmGhostName(LM, length);
+                        var ghostNick = _gName !== null ? _gName : lmT('game2.ghostCell');
                         /* Cache cleaned text on ghost cell — only recompute when nick changes */
                         if (!ghost._cleanedText || ghost._cleanedNick !== ghostNick) {
                             ghost._cleanedNick = ghostNick;
                             ghost._cleanedText = removeEmojis(ghostNick); // canvas text: no HTML escaping
                         }
                         this.ghostcellstext = ghost._cleanedText;
-                        /* skin first, nick on top of it */
-                        if (_showSkins && ghostNick) {
+                        /* skin first, nick on top of it (a player's name only, never the generic label) */
+                        if (_showSkins && _gName) {
                             var node = application.getCustomSkin(ghostNick, "#000000", undefined, true);
                             if (node) {
                                 this.ctx.drawImage(node, x - sz, y - sz, sz * 2, sz * 2);
@@ -92711,6 +92819,9 @@ function lmReplayResetWorld() {
     legendmod.playerCellsMulti = []
     /* the cells come again from the first packet: none is known any more (as a ClearAll does) */
     if (legendmod._lmCellIdentity) legendmod._lmCellIdentity.clear();
+    /* the ghost list's board rows were of the world before (a seek puts back an older board and
+     * list): no ghost is anybody's until the next list (lmGhostRowLevel 0) */
+    legendmod._lmGhostRows = null;
 }
 window.lmReplayResetWorld = lmReplayResetWorld;
 /* Replay Studio (ogario/modules/replaystudio.js seekTo) rebuilds a seek or a step backwards by

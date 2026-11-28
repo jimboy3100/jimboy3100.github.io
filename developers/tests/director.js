@@ -284,6 +284,13 @@ const sizeOf = m => Math.sqrt(m * 100);
   ctx.window = ctx;
   vm.createContext(ctx);
   i18n(ctx);
+  /* who a ghost is (window.lmGhostName / lmGhostIsRow): the real code of ogario.v4.js */
+  {
+    const main = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const a = main.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = main.indexOf('/* A ghost is hidden by live cells only', a);
+    check('ghost row helpers found in ogario.v4.js', a > 0 && b > a);
+    vm.runInContext(main.slice(a, b), ctx);
+  }
   vm.runInContext(src, ctx);
   const D = ctx.LMDirector;
   const LM = {
@@ -376,12 +383,21 @@ const sizeOf = m => Math.sqrt(m * 100);
   check('history: not recorded while playing', D.history().length === 2);
   LM.play = false;
 
-  /* nothing in view: the leaderboard #1 through its ghost cell */
-  LM.cells = []; LM.ghostCells = [{ x: 7000, y: 300, mass: 9000 }];
+  /* nothing in view: the leaderboard #1 through its ghost cell (an opcode-69 list of the board A B,
+   * no board since: lmGhostRowLevel 1) */
+  LM.cells = []; LM.ghostCells = [{ x: 7000, y: 300, rawX: 7000, mass: 9000 }];
+  Object.assign(LM, { _lmGhostRows: LM.leaderboard, _lmGhostRowsNext: null, _lmGhostRowsBad: false, _lmGhostRowsSeq: 0, _connectSeq: 0 });
   D.setAuto(true);
   for (let i = 0; i < 200; i++) { frame(16); D.camPoint(LM); }
   const gp = D.camPoint(LM);
   check('auto: nothing in view goes to the leaderboard #1', gp && Math.abs(gp.x - 7000) < 2 && D.followed() === 'A');
+  /* REVISED 2026-11-28 (FM-02): the next board shows B A: the list's ghost 0 is A or B, so B (the new
+   * #1) is not taken to be at it; the board A B again: A's ghost is at it */
+  const lbA = LM.leaderboard;
+  LM.leaderboard = LM._lmGhostRowsNext = [{ nick: 'B' }, { nick: 'A' }];
+  frame(16); D.camPoint(LM);
+  check('auto: the board reordered after the list: the new #1 (B) is not followed to the old #1\'s ghost', D.followed() !== 'B');
+  LM.leaderboard = lbA; LM._lmGhostRowsNext = null;
 
   D.setAuto(false);
   check('status: idle', D.status() === T('stIdle'));

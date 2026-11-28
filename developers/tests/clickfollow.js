@@ -88,9 +88,11 @@ check('fold: a set without them is left as it is', vm.runInContext('lmFoldLegacy
 
 // ── the follows on the real LM methods
 const NAMES = ['sendAction', 'createView', 'sendSpectate', '_lmSpawnEndsSpectate', 'sendFreeSpectate', 'sendPosition', 'translateX', 'translateY',
-  'targetingLead', '_lmSpecFree', '_lmSpecLbCheck', '_lmSpecLbHud', '_lmSpecCellPick', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellHud', '_lmSpecFollowTop',
+  'targetingLead', '_lmSpecLbGhost', '_lmSpecFree', '_lmSpecLbCheck', '_lmSpecLbHud', '_lmSpecCellPick', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellHud', '_lmSpecFollowTop',
   '_lmSpecClickAt', 'getCursorPosition'];
 const lmSrc = '({' + NAMES.filter(n => main.indexOf('\n        ' + n + '(', main.indexOf('    var LM = {')) > 0).map(n => method(n, '    var LM = {')).join(',\n') + '})';
+/* who a ghost is (lmGhostRowLevel, lmGhostRowOf, lmGhostIsRow, lmGhostOfRow): the list's own rows */
+vm.runInContext(cut('/* Which leaderboard row is an opcode-69 ghost', '/* A ghost is hidden by live cells only'), ctx);
 function makeLM(opts) {
   const lm = vm.runInContext(lmSrc, ctx);
   const sent = [];
@@ -101,11 +103,13 @@ function makeLM(opts) {
     play: false, isSpectateEnabled: false, isFreeSpectate: false, _isWorldSpectating: false, isLegendWorld: false,
     vector: [[0, 0], [1, 0]], vnr: 0, mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000,
     viewX: 0, viewY: 0, viewXTrue: 0, viewYTrue: 0, cursorX: 111, cursorY: 222,
-    ghostCells: [{ x: 1000, y: 2000, mass: 900 }, { x: -3000, y: 500, mass: 800 }, { x: 4000, y: -4000, mass: 700 }],
-    leaderboard: [{ nick: 'a' }, { nick: 'b' }, { nick: 'c' }],
+    /* an opcode-69 list (rawX) with the board in effect when it came, no board since (lmGhostRowLevel 1) */
+    ghostCells: [{ x: 1000, y: 2000, rawX: 1000, mass: 900 }, { x: -3000, y: 500, rawX: -3000, mass: 800 }, { x: 4000, y: -4000, rawX: 4000, mass: 700 }],
+    leaderboard: [{ nick: 'a', id: 0 }, { nick: 'b', id: 0 }, { nick: 'c', id: 0 }],
     cells: [{ x: 300, y: 400, size: 100, nick: 'bob', color: '#f00' }, { x: 500, y: 400, size: 50, nick: 'bob', color: '#f00' }, { x: -900, y: -900, size: 80, nick: 'eve', color: '#0f0' }],
-    indexedCells: {}
+    indexedCells: {}, _connectSeq: 0, _lmGhostRowsSeq: 0, _lmGhostRowsNext: null, _lmGhostRowsBad: false
   }, opts || {});
+  if (lm._lmGhostRows === undefined) lm._lmGhostRows = lm.leaderboard;
   lm.sent = sent;
   ctx.legendmod = lm; ctx.LM = lm;
   ctx.userBots = {};
@@ -134,6 +138,51 @@ const cursorOut = lm => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendPos
   cursorOut(lm);
   check('the followed leaderboard entry gone: the follow ends', lm._lmSpecLb === null);
   check('no "Following" label element is created', created === 0, created);
+}
+{ // REVISED 2026-11-28 (FM-02): a row's mass click and its follow are that row's player's ghost
+  /* the list came with the board a b c, the next board shows b a c: ghosts 0 and 1 are each a or b
+   * (lmGhostRowLevel 3), ghost 2 is c (2) */
+  const R = (n) => ({ nick: n, id: 0 });
+  const lm = makeLM({ isSpectateEnabled: true });
+  lm.leaderboard = lm._lmGhostRowsNext = [R('b'), R('a'), R('c')];
+  ctx.targetingLeadX = 'none';
+  lm.targetingLead(0);
+  check('the board moved since the list: a click on row 1 (b) targets nothing and follows nothing (ghost 0 may be a)',
+    ctx.targetingLeadX === 'none' && lm._lmSpecLb == null && lm.isFreeSpectate === false, JSON.stringify([ctx.targetingLeadX, lm._lmSpecLb]));
+  lm.targetingLead(2);
+  check('the board moved since the list: row 3 (c, the same in both boards) is targeted and followed', ctx.targetingLeadX === 4000 && lm._lmSpecLb === 2);
+  /* follow a (row 1 of a board a b c, the list of that board) */
+  const lm2 = makeLM({ isSpectateEnabled: true });
+  lm2.targetingLead(0);
+  check('a followed (ghost 0)', lm2._lmSpecLb === 0 && (cursorOut(lm2) || {}).x === 1000);
+  /* a new list of the board b a c: a is ghost 1 now */
+  lm2.leaderboard = lm2._lmGhostRows = [R('b'), R('a'), R('c')];
+  lm2.ghostCells = [{ x: 5, y: 6, rawX: 5, mass: 950 }, { x: 1100, y: 2100, rawX: 1100, mass: 940 }, { x: 4000, y: -4000, rawX: 4000, mass: 700 }];
+  const c1 = cursorOut(lm2);
+  check('a new list with a at rank 2: the follow goes to his ghost (1), not to the rank-1 ghost of b', lm2._lmSpecLb === 1 && c1 && c1.x === 1100 && c1.y === 2100, JSON.stringify([lm2._lmSpecLb, c1]));
+  /* the next board shows a b c again: ghosts 0 and 1 each a or b (3): a's last place is held */
+  lm2.leaderboard = lm2._lmGhostRowsNext = [R('a'), R('b'), R('c')];
+  const c2 = cursorOut(lm2);
+  check('the board reorders after that list (his ghost not known): his last place is held, the follow goes on',
+    lm2._lmSpecLb != null && c2 && c2.x === 1100 && c2.y === 2100, JSON.stringify([lm2._lmSpecLb, c2]));
+  /* a new connection: nothing of the old one is his */
+  lm2._connectSeq = 1; lm2._lmGhostRowsSeq = 1; lm2._lmGhostRows = lm2.leaderboard; lm2._lmGhostRowsNext = null;
+  cursorOut(lm2);
+  check('another connection (a new list, rows a b c): the old follow is not carried over (it ends)', lm2._lmSpecLb === null && lm2._lmSpecLbRow === null);
+  /* the hotkey (a rank of the list, no row) after a click follow: the rank, not the old row */
+  const lm3 = makeLM({ isSpectateEnabled: true });
+  lm3.targetingLead(1);
+  lm3._lmSpecLb = 2; lm3._lmSpecLbRow = null;
+  check('a rank follow (the hotkey, no row) follows that ghost', (cursorOut(lm3) || {}).x === 4000 && lm3._lmSpecLb === 2);
+  /* the cell follow out of view: the ghost the list's rows name so, not the current board's row of its rank */
+  const lm4 = makeLM({ isSpectateEnabled: true, isFreeSpectate: true, cells: [] });
+  lm4._lmSpecCell = { nick: 'b', color: '#0f0', x: 0, y: 0, at: Date.now() };
+  lm4.leaderboard = lm4._lmGhostRowsNext = [R('a'), R('c'), R('b')];
+  lm4._lmSpecCellPos();
+  check('cell follow out of view: the board moved (b now at rank 3): not ghost 2 (c\'s), b\'s ghost not known: holds', lm4._lmSpecCell && lm4._lmSpecCell.x === 0);
+  lm4._lmGhostRowsNext = null; lm4.leaderboard = lm4._lmGhostRows;
+  lm4._lmSpecCellPos();
+  check('cell follow out of view: no board since the list: b\'s ghost (1)', lm4._lmSpecCell && lm4._lmSpecCell.x === -3000);
 }
 { // a player cell click
   const lm = makeLM({ isSpectateEnabled: true });
@@ -181,7 +230,9 @@ const cursorOut = lm => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendPos
   const sig = makeLM({ isSpectateEnabled: true, serverType: 'sigmally', sigOpcodeMap: { 1: 101, 18: 118, 19: 119 } });
   sig.targetingLead(1);
   check('Sigmally: the click ends in free spectate (18 + 19 sent once) and follows', sig.isFreeSpectate === true && sig._lmSpecLb === 1 && JSON.stringify(sig.sent) === '[118,119]', JSON.stringify(sig.sent));
-  const sen = makeLM({ isSpectateEnabled: true, serverType: 'senpa' });
+  /* Senpa's minimap list: each record names its player's client (cid: his board row's id) */
+  const sen = makeLM({ isSpectateEnabled: true, serverType: 'senpa', leaderboard: [{ nick: 'a', id: 5 }, { nick: 'b', id: 6 }],
+    ghostCells: [{ x: 10, y: 20, name: 'a', cid: 5, mass: 0 }, { x: 30, y: 40, name: 'b', cid: 6, mass: 0 }] });
   sen.targetingLead(1);
   check('Senpa: free roam mode (1) and the follow', sen.isFreeSpectate === true && sen._senpaSpecMode === 1 && sen._lmSpecLb === 1);
 }

@@ -199,7 +199,10 @@ function ghostSession(src, extra) {
 const ghostSnap = (w) => snap(w) + JSON.stringify(w.app.cells.map(c => c.name));
 
 /* ---------- 1. golden: the same world as before the checks ---------- */
-/* Each step's snapshot hashed (FNV-1a) with the handlers before the checks (6c9f13cf). */
+/* Each step's snapshot hashed (FNV-1a) with the handlers before the checks (6c9f13cf).
+ * REVISED 2026-11-28 (FM-02): each Senpa minimap ghost also carries cid (its player's client, the id
+ * of his leaderboard row): from 'minimap' on the hashes are of that one added field (the same
+ * world as 6f6513a8 / 5b2dfb59 / f4635dbc with the line taken out). */
 const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 function goldenTrace(src) {
     const w = makeWorld(src), out = [];
@@ -209,7 +212,7 @@ function goldenTrace(src) {
     return out;
 }
 const GOLDEN = ['init:cf611d7e', 'resize:da587e2d', 'clients:f65ce955', 'players:481982e2', 'world add:4302a5e3', 'world eat/move/remove:feef68de',
-    'world own death:5bccba3a', 'leaderboard:6e0618e', 'minimap:6f6513a8', 'spectate point:5b2dfb59', 'captcha:f4635dbc', 'time left:f4635dbc', 'ghosts:6cc3260b'];
+    'world own death:5bccba3a', 'leaderboard:6e0618e', 'minimap:79a2ec9b', 'spectate point:cb72f86a', 'captcha:4a4bccff', 'time left:4a4bccff', 'ghosts:6cc3260b'];
 const trace = goldenTrace(SRC);
 if (args.includes('--print-golden')) console.log(JSON.stringify(trace));
 check('golden: every valid Senpa and ghost-cell packet leaves the same world as before (' + trace.length + ' steps)', JSON.stringify(trace) === JSON.stringify(GOLDEN));

@@ -225,6 +225,8 @@
 					var n = lm.ghostCells ? lm.ghostCells.length : 0;
 					if (!n || !lm._lmSpecFree()) return;
 					lm._lmSpecLb = lm._lmSpecLb == null ? 0 : (lm._lmSpecLb + 1) % n;
+					/* a rank of the list, not a clicked row's player (_lmSpecLbGhost) */
+					lm._lmSpecLbRow = lm._lmSpecLbPt = null;
 					lm._lmSpecCell = null; /* one follow at a time */
 				},
 				keyUp: null,

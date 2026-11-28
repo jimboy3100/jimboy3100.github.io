@@ -466,9 +466,26 @@
         for (var i = 0; i < LM.leaderboard.length; i++) if (lbNick(LM, i) === nick) return i + 1;
         return 0;
     }
+    /* Who ghost cell i is: the name the list's own rows give it (lmGhostName in ogario.v4.js: the
+     * board in effect when the list came, while nothing says the order changed), null not known.
+     * Never the current board's row of its rank: once ranks move that row is another player's. */
+    function ghostName(LM, i) {
+        var f = W.lmGhostName;
+        return typeof f === 'function' && LM ? f(LM, i) : null;
+    }
+    /* ghost cell i is the player of the current board's row i (its mass may be shown on that row) */
+    function ghostIsRow(LM, i) {
+        var f = W.lmGhostIsRow;
+        return typeof f === 'function' && !!(LM && LM.leaderboard) && f(LM, i, LM.leaderboard[i]);
+    }
     function ghostOf(LM, nick) {
-        var r = lbRank(LM, nick), g = r && LM.ghostCells ? LM.ghostCells[r - 1] : null;
-        return g && fin(g.x) && fin(g.y) ? g : null;
+        var gc = LM && LM.ghostCells;
+        if (!nick || !gc) return null;
+        for (var i = 0; i < gc.length; i++) {
+            var g = gc[i];
+            if (g && fin(g.x) && fin(g.y) && ghostName(LM, i) === nick) return g;
+        }
+        return null;
     }
     /* centre and mass of one group (nick + colour) or, with color === undefined, of the biggest group
      * with that nick (prefer: the colour followed last). Fresh every frame: no stale positions. */
@@ -918,7 +935,8 @@
         if (st.auto && st.sel.key && !st.manual && camMode(LM) === 'cam') return st.sel.key.slice(0, st.sel.key.indexOf('\u0001'));
         if (st.auto && !st.sel.key && !st.manual && camMode(LM) === 'cam' && ghostOf(LM, lbNick(LM, 0))) return lbNick(LM, 0);
         if (LM && LM._lmSpecCell) return LM._lmSpecCell.nick || '';
-        if (LM && LM._lmSpecLb != null) return lbNick(LM, LM._lmSpecLb);
+        /* a clicked row: that row's player; the hotkey's (a rank of the list): its ghost's player, if known */
+        if (LM && LM._lmSpecLb != null) return LM._lmSpecLbRow ? String(LM._lmSpecLbRow.nick || '') : ghostName(LM, LM._lmSpecLb);
         return null;
     }
 
@@ -1369,7 +1387,8 @@
                 for (i = 0; i < L.length && i < LB_DEPTH; i++) {
                     var ln = lbNick(LM, i);
                     lbSig += ln + '\u0002' + (watch.indexOf(ln) >= 0 ? 1 : 0);
-                    var g = LM.ghostCells && LM.ghostCells[i];
+                    /* the mass of this row's player's ghost only (ghostIsRow), not of the list's ghost of its rank */
+                    var g = ghostIsRow(LM, i) ? LM.ghostCells[i] : null;
                     lb.push(this.row((i + 1) + '. ' + nickText(ln), g && g.mass ? shortMass(g.mass) : '',
                         watch.indexOf(ln) >= 0 || !validNick(ln) ? [] : [this.ibtn('+', 'lbadd', i, ln)], false));
                 }

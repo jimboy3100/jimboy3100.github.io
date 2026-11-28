@@ -96,5 +96,46 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     g.LM.multiBoxPlayerExists = false;
 }
 
+/* REVISED 2026-11-28 (FM-02): the mass and sector beside a row (showLbData) and the teamboard's copy
+ * of the list (predictedGhostCells) are a ghost's only when the list's own rows say it is that row's
+ * player (lmGhostIsRow), never the list's ghost of that rank after the board moved */
+{
+    vm.runInContext(src.slice(src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), src.indexOf('/* A ghost is hidden by live cells only')), g);
+    let data = null;
+    g.application.displayLeaderboard = (t, d) => { data = d; };
+    g.application.shortMassFormat = (m) => String(m);
+    g.application.calculateMapSector = (x) => 'S' + x;
+    g.predictedGhostCells = [];
+    const R = (n) => ({ nick: n, id: 0 });
+    const gh = () => [{ x: 1, y: 0, rawX: 1, mass: 900 }, { x: 2, y: 0, rawX: 2, mass: 800 }, { x: 3, y: 0, rawX: 3, mass: 700 }];
+    /* the board the list came with (rows), the next board (next), the current board (cur), connection numbers */
+    const ann = (rows, next, cur, seqList, seqNow) => {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        const o = Object.assign(Object.create(lb), { leaderboard: cur || next || rows, ghostCells: gh(), playerPosition: 0, playerNick: 'me',
+            _lmGhostRows: rows, _lmGhostRowsNext: next || null, _lmGhostRowsBad: false, _lmGhostRowsSeq: seqList || 0, _connectSeq: seqNow || 0 });
+        g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        data = null;
+        o.handleLeaderboard();
+        /* the mass of each line ('' a blank line) */
+        return (data.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => (s.match(/\[(\d+)\]/) || ['', ''])[1]).join(',');
+    };
+    const abc = [R('a'), R('b'), R('c')];
+    check('lb data: no board since the list: each row its ghost\'s mass and sector', ann(abc) === '900,800,700', ann(abc));
+    check('lb data: the next board shows the same order: kept', ann(abc, [R('a'), R('b'), R('c')]) === '900,800,700');
+    const sw = ann(abc, [R('b'), R('a'), R('c')]);
+    check('lb data: the next board swaps a and b: rows 1 and 2 blank (another player\'s mass was shown), row 3 kept', sw === ',,700', sw);
+    check('lb data: a blank line has no click (targetingLead) and keeps its place', (data.match(/onclick/g) || []).length === 1 && data.indexOf('targetingLead(2)') > 0);
+    const later = ann(abc, [R('a'), R('b'), R('c')], [R('b'), R('a'), R('c')]);
+    check('lb data: bracketed list, a later board swaps a and b: the list\'s ghost 0 (a) is not shown on b\'s row', later === ',,700', later);
+    check('lb data: the list of an older connection: no row gets a mass', ann(abc, null, null, 3, 4) === ',,', ann(abc, null, null, 3, 4));
+    check('lb data: a list longer than the board: not known, blank', ann([R('a'), R('b')]) === ',,');
+    /* the teamboard's copies of the list name a ghost only as the list's rows do */
+    ann(abc, [R('b'), R('a'), R('c')]);
+    const pg = g.predictedGhostCells.map((p) => p.nick === undefined ? '-' : p.nick).join(',');
+    check('predicted ghosts: the next board swaps a and b: ghosts 1 and 2 unnamed (not b and a), ghost 3 c', pg === '-,-,c', pg);
+    ann(abc);
+    check('predicted ghosts: no board since the list: a, b, c', g.predictedGhostCells.map((p) => p.nick).join(',') === 'a,b,c');
+}
+
 console.log(fail ? fail + ' check(s) failed' : 'all leaderboard bot checks passed');
 process.exit(fail ? 1 : 0);

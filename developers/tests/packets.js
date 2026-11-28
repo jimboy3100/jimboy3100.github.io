@@ -101,6 +101,24 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     check('ghost rows: reconnect (a new connection number): the old list\'s rows not known', () => run(30, lb('a', 'b'), g69(2), 31) === '00');
     check('ghost rows: the board of the old connection, a list of the new one: not known', () => run(32, lb('a', 'b'), 33, g69(2)) === '00');
     check('ghost rows: private board (49) then list: its rows (1)', () => run(34, pkt([49, 2, 0, 0, 0, 0, 0, 0, 0, 97, 0, 1, 0, 0, 0, 98, 0]), g69(2)) === '11' && h.leaderboard[1].id === 'isPlayer');
+    /* REVISED 2026-11-28 (FM-02): who a ghost is shown as (label, skin, a row's mass, a click on it):
+     * lmGhostName / lmGhostIsRow, the list's own rows at the levels the matcher trusts (1, 2), never
+     * the current board's row of its rank; '-' not known (the generic ghost) */
+    const names = () => [0, 1].map((i) => { const n = ctx.lmGhostName(h, i); return n === null ? '-' : n; }).join('');
+    const isRow = () => [0, 1].map((i) => (ctx.lmGhostIsRow(h, i, h.leaderboard[i]) ? 1 : 0)).join('');
+    check('ghost names: board a b then list: a, b; each the current board\'s row', () => (run(40, lb('a', 'b'), g69(2)), names() === 'ab' && isRow() === '11'));
+    check('ghost names: the next board alike (bracketed): a, b kept', () => (run(41, lb('a', 'b'), g69(2), lb('a', 'b')), names() === 'ab' && isRow() === '11'));
+    check('ghost names: the next board swaps them: neither ghost named (not b at ghost 0), neither row given another\'s ghost',
+        () => (run(42, lb('a', 'b'), g69(2), lb('b', 'a')), names() === '--' && isRow() === '00'));
+    check('ghost names: bracketed, then a later board swaps them: names stay a, b (not flipped to the new order), the rows are not theirs',
+        () => (run(43, lb('a', 'b'), g69(2), lb('a', 'b'), lb('b', 'a')), names() === 'ab' && isRow() === '00'));
+    check('ghost names: an unnamed row: \'\' (no label, no skin), not the generic ghost', () => (run(44, pkt([53, 2, 97, 0, 0]), g69(2)), names() === 'a'));
+    check('ghost names: a board cut short after the list: not known', () => (run(45, lb('a', 'b'), g69(2), pkt([53, 6, 98, 0, 7, 0])), names() === '--' && isRow() === '00'));
+    check('ghost names: a list longer than the board: not known', () => (run(46, lb('a'), g69(2)), names() === '--'));
+    check('ghost names: reconnect: the old list\'s names not reused', () => (run(47, lb('a', 'b'), g69(2), 48), names() === '--' && isRow() === '00'));
+    check('ghost names: the old connection\'s board, a list of the new one: not known', () => (run(49, lb('a', 'b'), 50, g69(2)), names() === '--'));
+    check('ghost of a row: the swapped board\'s rows are not found in the list (-2: maybe, held), the bracketed one\'s are',
+        () => (run(51, lb('a', 'b'), g69(2), lb('b', 'a')), ctx.lmGhostOfRow(h, h.leaderboard[0], 0) === -2) && (run(52, lb('a', 'b'), g69(2), lb('a', 'b')), ctx.lmGhostOfRow(h, { nick: 'b', id: 0 }, 0) === 1 && ctx.lmGhostOfRow(h, { nick: 'z', id: 0 }, 0) === -1));
 }
 console.log(failed ? failed + ' check(s) failed' : 'all packet checks passed');
 process.exit(failed ? 1 : 0);
