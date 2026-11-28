@@ -1077,20 +1077,26 @@ class Spect {
      * the 226 answer is a new createView): data.buffer is exactly its bytes and goes as it is, no
      * copy. A view on a part of a bigger buffer (byteOffset / byteLength) sends only its own bytes
      * (the whole backing buffer put the bytes before and after it on the wire). sendMessage has
-     * already enciphered the view in place and stepped the key once: the slice is of those bytes.
-     * true when the bytes were handed to the open socket (queued there: no proof the server took
-     * them), false when nothing went out. */
+     * already enciphered the view in place (it steps the key once this returns true): the slice is
+     * of those bytes. true when the bytes were handed to the open socket (queued there: no proof
+     * the server took them), false when nothing went out: a socket not open, no view, or a send
+     * that threw (WebSocket.send throws when it takes nothing). */
     sendBuffer(data) {
         if (!this.isSocketOpen()) return false;
         const buf = data && data.buffer;
         if (!buf) return false;
-        this.socket.send(data.byteOffset === 0 && data.byteLength === buf.byteLength ? buf : buf.slice(data.byteOffset, data.byteOffset + data.byteLength));
+        try {
+            this.socket.send(data.byteOffset === 0 && data.byteLength === buf.byteLength ? buf : buf.slice(data.byteOffset, data.byteOffset + data.byteLength));
+        } catch (e) {
+            return false;
+        }
         return true;
     }
 
     /* true when the message was queued on the open socket (sendBuffer). Nothing goes out on a
      * socket that is not open, or before the client key on a socket with the cipher: then the key
-     * is not stepped either (it steps once per message that goes out, as the server's does). */
+     * is not stepped either (it steps once per message that goes out, as the server's does): it
+     * steps only after sendBuffer took the message (a send that threw stepped it for nothing). */
     sendMessage(message) {
         if (!this.isSocketOpen()) return false;
         if (this.connectionOpened && this.integrity) {
@@ -1098,7 +1104,9 @@ class Spect {
                 return false;
             }
             message = this.shiftMessage(message, this.clientKey);
+            if (!this.sendBuffer(message)) return false;
             this.clientKey = this.shiftKey(this.clientKey);
+            return true;
         }
         return this.sendBuffer(message);
 
@@ -1162,6 +1170,17 @@ class Spect {
     _lmSpawnReady() {
         return this.isSocketOpen() && this.connectionOpened === true && (!this.integrity || (!!this.clientKey && this._lmHello === true));
     }
+    /* The one eligibility test of every spawn kind (_lmSpawn, so also the game over _lm102, the
+     * death's recovery _lmArmAutoResp and respawn): its socket takes a spawn (_lmSpawnReady: on
+     * agar.io only after its hello), and a background or asked-for respawn ('auto', 'manual') not
+     * while this socket's login popup is open (_lmPendBound): the login answer, or the guest
+     * fallback when the popup ends (_lmLoginEnd), is that spawn, also for a respawn asked for
+     * meanwhile (_lmDeadIdle false). The socket's own spawns ('hello', 'login': the hello, a
+     * private server's border, the login answer, the guest fallback) end that wait and go. */
+    _lmSpawnOk(kind) {
+        if (!this._lmSpawnReady()) return false;
+        return !((kind === 'auto' || kind === 'manual') && window.MultiPending === this && this._lmPendBound());
+    }
     /*
      * One spawn request (handleSendNick: opcode 0 with the nick) of this unit, by kind:
      *   'hello'  the first spawn on a socket: the server's hello (242, private servers the border),
@@ -1170,28 +1189,45 @@ class Spect {
      *            off stays dead (it came back alive on every reconnect); a living one comes back.
      *   'login'  the server's answer to this socket's login (opcode 102 after the token): the
      *            same rule as 'hello'.
-     *   'auto'   the server's game over (102 type 62): Background auto-respawn (mbAutoRespawn).
+     *   'auto'   the server's game over (102 type 62) or the death's fallback: Background
+     *            auto-respawn (mbAutoRespawn).
      *   'manual' respawn() (Tab, roster, Respawn): always, the setting is for background deaths.
-     * At most one every 2 s (_lmSpawnWait), except the socket's first ('hello': the last request
-     * may be the old socket's). Never while it lives (sendNick sends none then). Returns true only
-     * when the request was queued on the socket (handleSendNick: a socket not open, or before its
-     * client key, sends none): only that one takes the 2 s limit, ends the dead wait and the death's
-     * fallback and marks the death respawned; a request that did not go out changes nothing.
+     * Only when its socket takes it (_lmSpawnOk). At most one every 2 s (_lmSpawnWait), except the
+     * socket's first ('hello': the last request may be the old socket's). Never while it lives
+     * (sendNick sends none then). Returns true only when the request was queued on the socket
+     * (handleSendNick: a socket not open, before its client key or a send that threw sends none):
+     * only that one takes the 2 s limit, ends the dead wait and the death's pending recovery (the
+     * fallback, a deferred game over or respawn) and marks the death recovered (_lmRecovered); a
+     * request that did not go out changes nothing.
      */
     _lmSpawn(kind) {
         if (!this.player || this.active) return false;
         var now = Date.now(), ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
         if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
         if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn === false) return false;
+        if (!this._lmSpawnOk(kind)) return false;
         if (kind !== 'hello' && this._lmSpawnWait(now) > 0) return false;
         if (!this.handleSendNick()) return false;
         this._lmLastSpawnReq = now;
         this._lmDeadIdle = false;
-        /* a spawn went out: the death's fallback has nothing left to do; one auto-respawn per
-         * death (the game over and the fallback do not both spawn it) */
+        /* a spawn went out: the death's fallback (or a respawn waiting for the limit) has nothing
+         * left to do; one automatic recovery per death (the game over and the fallback do not both
+         * spawn it, nor do they after the player's own respawn) */
         this._lmCancelAutoResp();
-        this._lmAutoRespFor = kind === 'auto' ? this._lmLife || 0 : undefined;
+        /* the death this request recovers: the life that ended, on this socket (_lmRecovered). The
+         * first spawn of a unit that never lived (a socket's hello or login answer) recovers none. */
+        this._lmAutoRespFor = (kind === 'hello' || kind === 'login') && !(this._lmLife > 0) ? undefined : this._lmLife || 0;
+        this._lmAutoRespGen = this.connectionGeneration;
         return true;
+    }
+    /* The unit's current death (dead after life _lmLife) already got a spawn request that went out
+     * on this socket (_lmSpawn, any kind): its automatic recovery is done, a later or repeated game
+     * over asks for nothing (_lm102Kind). Queued on the socket is no proof the server spawns it: the
+     * player may ask again (respawn) once the 2 s limit allows, never an automatic retry. A new life
+     * or another socket (connectionGeneration) starts clean. The protocol carries no id of a death
+     * or of a request: a game over is matched to this life by the client's own life count only. */
+    _lmRecovered() {
+        return this._lmAutoRespFor !== undefined && this._lmAutoRespFor === (this._lmLife || 0) && this._lmAutoRespGen === this.connectionGeneration;
     }
     /* ms until a spawn request other than a socket's first may go (0: now): one every
      * LM_MB_SPAWN_GAP_MS, the one rule of _lmSpawn and of the death's fallback (_lmArmAutoResp) */
@@ -1209,11 +1245,22 @@ class Spect {
      * A spawn request that went out, a new socket, a close or removal (clearAsyncState), a slot
      * given to another unit, a new life, Background auto-respawn off or a login popup open for
      * this socket: nothing.
+     * kind 'manual': the player's respawn asked for inside the 2 s limit (respawn), on the same one
+     * timer: sent at the first ms the limit allows, also with Background auto-respawn off. It takes
+     * the place of the death's automatic recovery (its request satisfies that one) and is never
+     * replaced by it. Refused when it runs (the send failed, the limit moved twice) it ends the
+     * focus it was to take (_lmFocusDrop); the login popup open for this socket: the login answer
+     * spawns it. A new life, socket, close or removal ends it as above (a respawn asked for still
+     * spawns at the next socket's hello: _lmDeadIdle false).
      */
-    _lmArmAutoResp(delay) {
+    _lmArmAutoResp(delay, kind) {
+        var manual = kind === 'manual';
+        /* the player's pending respawn is this death's recovery too */
+        if (!manual && this._lmManualPend()) return true;
         this._lmCancelAutoResp();
         var ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
-        if (!this.player || this.active || this.closedByUser || !this.socket || ms.mbAutoRespawn === false) return false;
+        if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && ms.mbAutoRespawn === false)) return false;
+        kind = manual ? 'manual' : 'auto';
         var sock = this.socket, gen = this.connectionGeneration, life = this._lmLife, epoch = this.slotEpoch, again = true, id = 0;
         var run = () => {
             /* obsolete: a timer cancelled or replaced since (its own id no longer armed), another
@@ -1222,20 +1269,35 @@ class Spect {
             this._lmAutoRespTimer = null;
             if (this.closedByUser || this.socket !== sock || this.connectionGeneration !== gen || this.slotEpoch !== epoch || this.active || this._lmLife !== life) return;
             if (this.slotId && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(this)) return;
-            if (!this._lmSpawnReady() || (window.MultiPending === this && this._lmPendBound())) return;
+            if (!this._lmSpawnOk(kind)) return;
             var wait = this._lmSpawnWait(Date.now());
             if (wait > 0) {
-                if (again) { again = false; id = this._lmAutoRespTimer = setTimeout(run, wait); }
-                return;
-            }
-            this._lmSpawn('auto');
+                if (again) { again = false; id = this._lmAutoRespTimer = setTimeout(run, wait); return; }
+            } else if (this._lmSpawn(kind)) return;
+            /* the respawn asked for went nowhere: the focus it was to take ends with it */
+            if (manual) this._lmFocusDrop();
         };
         id = this._lmAutoRespTimer = setTimeout(run, Math.max(delay === undefined ? LM_MB_AUTORESP_FALLBACK_MS : delay, this._lmSpawnWait(Date.now())));
+        this._lmRespKind = kind;
         return true;
     }
     _lmCancelAutoResp() {
         if (this._lmAutoRespTimer) clearTimeout(this._lmAutoRespTimer);
         this._lmAutoRespTimer = null;
+        this._lmRespKind = '';
+    }
+    /* the player's respawn waits for the 2 s limit (_lmArmAutoResp 'manual') */
+    _lmManualPend() {
+        return !!this._lmAutoRespTimer && this._lmRespKind === 'manual';
+    }
+    /* The focus this unit's spawn was to take (respawn, application._lmMbFocus: lmMbPendingUnit)
+     * ends: the respawn asked for ended without a request (refused at once or when it ran), so it
+     * holds no later choice back. The unit in focus keeps its grace (_lmWantFocusAt, 25 s:
+     * beforecalculation), as at its death (terminate). */
+    _lmFocusDrop() {
+        this._lmFocusOnSpawn = false;
+        this._lmFocusWait = 0;
+        if (window.multiboxPlayerEnabled !== this.number) this._lmWantFocusAt = 0;
     }
     /* Opcode 102 (protobuf): which spawn it asks for, by its type ('' none). The game over (62) is
      * a death: Background auto-respawn; the login answer (11) spawns; before the first life any
@@ -1244,24 +1306,36 @@ class Spect {
     _lm102Kind(type) {
         if (!this.player || typeof type !== 'number' || !(type >= 0)) return '';
         /* living (the game over came before the update that took its last cell): not for this
-         * life, its death then has its own (the fallback); dead: this death already got its
-         * auto-respawn (the fallback came first) */
-        if (type === 62) return this.active || (this._lmAutoRespFor !== undefined && this._lmAutoRespFor === (this._lmLife || 0)) ? '' : 'auto';
+         * life, its death then has its own (the fallback); dead: this death already got a spawn
+         * request on this socket (the fallback, an earlier game over, the player's respawn, the
+         * hello: _lmRecovered), a late or repeated game over */
+        if (type === 62) return this.active || this._lmRecovered() ? '' : 'auto';
         if (type === 11) return 'login';
         if (type === 20 || type === 31 || type === 34) return '';
         return !this._lmHasSpawned && this.accessTokenSent ? 'login' : '';
     }
-    _lm102(type) {
-        /* the server ended this life: it waits dead (a reconnect does not bring it back with
-         * Background auto-respawn off) */
-        if (type === 62 && this.player && !this.active) this._lmDeadIdle = true;
+    /* A 102 of this socket, by its type (_lm102Kind). at: the unit when a compressed one came (case
+     * 102: its life, whether it lived), for the decision made once it is inflated: a game over read
+     * while the unit lived, or before a life that began since, is not the death found now (as a
+     * game over read while it lives, above). Other types (the login answer) go as they are. The
+     * dead wait, the 2 s limit, the recovery mark and its timer change only for a game over that is
+     * this death's and whose spawn the socket takes (_lmSpawnOk: before the hello, or while this
+     * socket's login popup is open, the hello / login answer spawns it): a repeated or late one
+     * leaves them as they are. */
+    _lm102(type, at) {
         var kind = this._lm102Kind(type);
         if (!kind) return false;
+        if (type === 62 && at && (at.active || at.life !== (this._lmLife || 0))) return false;
+        if (!this._lmSpawnOk(kind)) return false;
+        /* the server ended this life: it waits dead (a reconnect does not bring it back with
+         * Background auto-respawn off), unless the player asked for its respawn, which waits for
+         * the 2 s limit */
+        if (type === 62 && !this._lmManualPend()) this._lmDeadIdle = true;
         /* the spawn that went out ends the death's fallback (_lmSpawn) */
         if (this._lmSpawn(kind)) return true;
         /* a game over inside the 2 s limit: the death's one auto-respawn is kept, moved to the first
-         * ms the limit allows; the new life of a spawn asked for meanwhile (a manual respawn) ends
-         * it (refused for another reason: an armed fallback stays as it is) */
+         * ms the limit allows; the new life of a spawn asked for meanwhile ends it (refused for
+         * another reason: an armed fallback stays as it is; a respawn waiting stays the one) */
         if (kind === 'auto' && this._lmSpawnWait(Date.now()) > 0) this._lmArmAutoResp(0);
         return false;
     }
@@ -2293,11 +2367,14 @@ class Spect {
                 if (this.player && _lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
                     typeof window.decodeCompressedMobileData === 'function') {
                     /* a compressed envelope (the main client inflates it too): decided once inflated,
-                     * only for the socket it came on */
-                    var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration;
+                     * only for the socket and slot it came on, a game over only for the unit's life
+                     * as it was when it came (_lm102: not one read while it lived, nor before a life
+                     * that began since; the login answer whatever the life) */
+                    var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
+                    var _lm102At = { life: this._lmLife || 0, active: this.active === true };
                     window.decodeCompressedMobileData(_lm102.compressedData).then((u) => {
-                        if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.closedByUser) return;
-                        this._lm102(u ? u.type : -1);
+                        if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) return;
+                        this._lm102(u ? u.type : -1, _lm102At);
                     }, () => { });
                 } else this._lm102(_lm102Type);
                 console.log('[SPECT] case 102');
@@ -3181,8 +3258,18 @@ class Spect {
             /* its login popup is open for this socket: the login answer (or the guest fallback
              * when it ends) spawns it, not a guest spawn under the login */
             if (window.MultiPending === this && this._lmPendBound()) return;
-            /* Repeated Tab presses must not start a captcha + spawn each. */
-            this._lmSpawn('manual');
+            if (this.active) return;
+            /* Inside the 2 s limit (_lmSpawnWait) the respawn is kept: one request, sent at the
+             * first ms the limit allows (_lmArmAutoResp 'manual', also with Background auto-respawn
+             * off; it was dropped and its focus waited for ever). Repeated presses (Tab) join that
+             * one and never start a captcha + spawn each; a press inside the limit of a request
+             * this death already got (_lmRecovered: queued, no life yet) is that request. Once the
+             * limit allows the player may ask again. A respawn refused (the send failed) ends the
+             * focus it was to take (_lmFocusDrop). */
+            var wait = this._lmSpawnWait(Date.now());
+            if (wait > 0) {
+                if (!this._lmManualPend() && !this._lmRecovered() && !this._lmArmAutoResp(wait, 'manual')) this._lmFocusDrop();
+            } else if (!this._lmSpawn('manual')) this._lmFocusDrop();
         } else if (this.socket && this.socket.readyState === WebSocket.CONNECTING) {
             /* already connecting: the server's hello (242) or login reply (opcode 102) spawns it */
             return;

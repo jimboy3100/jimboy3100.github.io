@@ -471,5 +471,70 @@ for (const how of ['terminate', 'beforecalculation']) {
         set.indexOf(16) < 0 && !ctx.multiboxPlayerEnabled && target._lmFocusWait === 1 && !!target._lmWantFocusAt && !target.respawns, set.join() + ' / ' + ctx.multiboxPlayerEnabled);
 }
 
+/* Handoff 2026-11-28 (multibox spawn lifecycle) MB-03, the focus around a respawn inside the 2 s
+ * limit, with the real respawn / _lmSpawn / _lmArmAutoResp of spect.js (a fake clock and timers;
+ * P2 dead, its last spawn request 200 ms ago; P3 alive): the dead P2 chosen while P1 plays waits with
+ * its respawn; P3 chosen afterwards wins, and P2's respawn, still sent at the first ms the limit
+ * allows, takes no focus at its spawn. A respawn that fails when it runs ends its choice, so no
+ * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
+{
+    const names = ['respawn() {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {',
+        '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
+    const real = names.map((m) => block(sp, '    ' + m));
+    const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (sp.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [])[0]);
+    if (real.some((m) => !m) || consts.some((m) => !m)) check('spect.js respawn / _lmSpawn / _lmArmAutoResp found', false);
+    else {
+        const scene = (o) => {
+            const e = env({ focus: o.focus || null, mainAlive: o.mainAlive !== false, units: 2, slots: true });
+            const c = e.ctx, timers = new Map();
+            let tid = 0;
+            e.clock = 1e6;
+            c.Date = class extends Date { static now() { return e.clock; } };
+            c.setTimeout = (fn, ms) => { timers.set(++tid, { fn, ms }); return tid; };
+            c.clearTimeout = (id) => { timers.delete(id); };
+            vm.runInContext(consts.join('\n') + '\nvar defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false };\n' +
+                'var _lmR = (class { ' + real.join('\n') + ' }).prototype;\n' +
+                'Object.getOwnPropertyNames(_lmR).forEach(function (k) { if (k !== "constructor") Unit.prototype[k] = _lmR[k]; });\n' +
+                'Object.assign(Unit.prototype, { isSocketOpen() { return true; }, connectionOpened: true, integrity: false, connectionGeneration: 1, sends: 0, sendOk: true,\n' +
+                ' handleSendNick() { if (!this.sendOk) return false; this.sends++; return true; } });', c);
+            const p2 = e.unit(1), p3 = e.unit(2);
+            Object.assign(p2, { active: false, cells: 0, openSecond: false, _lmSpawnedOnce: true, _lmHasSpawned: true, _lmLife: 1, _lmLastSpawnReq: e.clock - 200 });
+            Object.assign(p3, { cells: 3, openSecond: true, _lmSpawnedOnce: true });
+            e.timers = timers;
+            e.run = () => { const id = p2._lmAutoRespTimer, t = timers.get(id); if (!t) return false; timers.delete(id); t.fn(); return true; };
+            e.spawn = (u) => { u.active = true; u.cells = 3; u.openSecond = false; u.beforecalculation(); };
+            return Object.assign(e, { c, p2, p3 });
+        };
+        let e = scene({});
+        e.c.application.mbSelectPlayer(2);
+        const waits = pendOf(e.c) === e.p2 && e.p2._lmManualPend() && e.timers.size === 1 && e.p2.sends === 0 && e.got.length === 0;
+        e.c.application.mbSelectPlayer(3);
+        const later = pendOf(e.c) === null && e.p2._lmFocusOnSpawn === false && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0';
+        e.clock += 1801; e.run(); e.spawn(e.p2);
+        check('MB-03: dead P2 chosen while P1 plays, its respawn inside the 2 s limit: the choice waits; P3 chosen afterwards wins; P2\'s respawn still goes at the first ms allowed and its spawn takes no focus',
+            waits && later && e.p2.sends === 1 && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' && pendOf(e.c) === null, [waits, later, e.p2.sends, e.got.join()].join(' / '));
+        e = scene({});
+        e.c.application.mbSelectPlayer(2);
+        const blocked = pendOf(e.c) === e.p2 && e.c.lmMbAutoFocusOk(e.p3) === false;
+        e.p2.sendOk = false;
+        e.clock += 1801; e.run();
+        const freed = pendOf(e.c) === null && e.p2._lmFocusOnSpawn === false && !e.p2._lmWantFocusAt && e.c.lmMbAutoFocusOk(e.p3) === true && e.p2.sends === 0;
+        e.c.legendmod.play = false;
+        e.p3.active = false; e.p3.cells = 0; e.p3.beforecalculation(); e.spawn(e.p3);
+        check('    ... P2\'s respawn fails when it runs (nothing sent): its choice ends, and P1 dead, P3\'s spawn takes the focus (the stale choice held it back)',
+            blocked && freed && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0', [blocked, freed, e.got.join()].join(' / '));
+        e = scene({ focus: 1, mainAlive: false });
+        e.c.application.mbSelectPlayer(2);
+        const pendIn = e.p2._lmManualPend() && e.c.multiboxPlayerEnabled === 1;
+        e.p2.sendOk = false;
+        e.clock += 1801; e.run();
+        e.p2.beforecalculation();
+        const kept = e.c.multiboxPlayerEnabled === 1 && e.got.length === 0 && e.p2._lmFocusOnSpawn === false && !!e.p2._lmWantFocusAt;
+        e.clock += 25000; e.p2.beforecalculation();
+        check('    ... the dead P2 in focus (P1 dead), its respawn failing the same way: it keeps the focus for its 25 s grace, then hands it to the living P3',
+            pendIn && kept && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<1', [pendIn, kept, e.got.join()].join(' / '));
+    }
+}
+
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);
