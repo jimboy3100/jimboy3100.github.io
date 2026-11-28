@@ -77056,38 +77056,82 @@ function pickPlayerCellBySize(players, selectBiggest) {
          * banks made before stay as they are: growing never copies pages (copying every page in
          * use into a bigger texture array took 0.2 to 4.4 s of the main thread on an Intel UHD in
          * developers/tests/bench.js scenes). False when the GPU could not make it.
+         * Whether it could is asked once the GPU has got that far (_lmTextAtlasCheck): asked
+         * here, the question waited for the GPU, 0.3 to 0.5 s per bank on an Intel UHD.
          */
         _lmTextAtlasBank(a, layers) {
             var gl = this.gl, n = layers - a.layers;
             if (n <= 0) return true;
             if (a.banks.length >= (this.glTextAtlasBanks || 1)) return false;
-            gl.getError();
             var tex = gl.createTexture();
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
             gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, a.w, a.h, n);
-            if (gl.getError() !== gl.NO_ERROR) {
-                gl.deleteTexture(tex);
-                gl.activeTexture(gl.TEXTURE0);
-                return false;
-            }
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
             gl.activeTexture(gl.TEXTURE0);
             var b = a.banks.length;
-            a.banks.push({ tex: tex, start: a.layers, n: n, idle: 0 });
+            /* sync: signalled once the GPU has made it; without fences, checked 3 frames on */
+            var sync = typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+            a.banks.push({ tex: tex, start: a.layers, n: n, idle: 0, sync: sync, due: (this._lmTextFrame || 0) + 3 });
+            a.unsure = true;
             for (var l = 0; l < n; l++) a.code[a.layers + l] = b * 4096 + l;
             a.layers = layers;
             return true;
+        },
+        /*
+         * Once per frame while a bank is not known good: when the GPU has made it, one getError.
+         * Out of memory: that bank and the later ones go, with the labels in them (drawn again
+         * next time, in the pages left or their own textures), and the atlas keeps the pages it
+         * has, as when a bank could not be made. Nothing else in the client asks getError.
+         */
+        _lmTextAtlasCheck(a) {
+            var gl = this.gl, frame = this._lmTextFrame || 0, bad = -1;
+            if (gl.isContextLost && gl.isContextLost()) return;
+            a.unsure = false;
+            for (var b = 0; b < a.banks.length; b++) {
+                var bk = a.banks[b];
+                if (bk.due < 0) continue;
+                if (bk.sync ? gl.getSyncParameter(bk.sync, gl.SYNC_STATUS) !== gl.SIGNALED : frame < bk.due) {
+                    a.unsure = true;
+                    continue;
+                }
+                if (bk.sync) gl.deleteSync(bk.sync);
+                bk.sync = null;
+                bk.due = -1;
+                for (var k = 0, err; k < 4 && (err = gl.getError()) !== gl.NO_ERROR; k++) {
+                    if (err === gl.OUT_OF_MEMORY && bad < 0) bad = b;
+                }
+            }
+            if (bad < 0) return;
+            var start = a.banks[bad].start, maps = [this.glTextCache, this._lmMassTex], bytesKey = ['_lmTextBytes', '_lmMassBytes'];
+            for (var m = 0; m < 2; m++) {
+                var map = maps[m];
+                if (!map) continue;
+                map.forEach(function (e, key) {
+                    if (e.atlas !== a || !e.slot || e.slot.page < start) return;
+                    this._lmTextRelease(e);
+                    this[bytesKey[m]] -= e.bytes || 0;
+                    map.delete(key);
+                }, this);
+            }
+            while (a.banks.length > bad) this._lmTextAtlasDrop(a);
+            a.alloc.maxPages = a.alloc.pages.length = a.layers;
+            if (!a.layers) this._lmTextAtlasOff = true;
+            this._lmTextBatchN = 0;
+            console.warn('[LegendMod WebGL] no GPU memory for more label atlas pages; keeping ' + a.layers);
         },
         /* gives the last bank back (it holds no label): its pages leave the allocator */
         _lmTextAtlasDrop(a) {
             var bank = a.banks.pop();
             if (!bank) return;
             var gl = this.gl;
-            if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(bank.tex);
+            if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                if (bank.sync) gl.deleteSync(bank.sync);
+                gl.deleteTexture(bank.tex);
+            }
             a.layers = bank.start;
             a.code.length = bank.start;
             if (a.alloc.pages.length > bank.start) a.alloc.pages.length = bank.start;
@@ -77239,7 +77283,8 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 return;
             }
             if (!a.upFb) a.upFb = gl.createFramebuffer();
-            var prev = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+            /* back to no read framebuffer after: nothing else in the renderer binds one (the skin
+             * put binds DRAW_FRAMEBUFFER only), and asking for the binding waited for the GPU */
             gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
             gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0);
             gl.activeTexture(gl.TEXTURE1);
@@ -77247,7 +77292,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
             gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, e.w, e.h);
             gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prev);
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
             gl.activeTexture(gl.TEXTURE0);
             gl.deleteTexture(e.tex);
             e.tex = null;
@@ -77277,13 +77322,13 @@ function pickPlayerCellBySize(players, selectBiggest) {
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
             if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             gl.bindTexture(gl.TEXTURE_2D, null);
-            var prev = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+            /* (no read framebuffer after, as in _lmTextAdopt) */
             gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
             gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a.upTex, 0);
             var bank = this._lmTextAtlasBankOf(a, slot.page);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
             gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, w, h);
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prev);
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
             gl.activeTexture(gl.TEXTURE0);
         },
         /* frees what holds a text entry's pixels (atlas slot or own texture) */
@@ -77525,6 +77570,9 @@ function pickPlayerCellBySize(players, selectBiggest) {
             this._lmMassTouched = 0;
             var gl = this.gl;
             if (!gl) return;
+            var atl = this._lmTextAtlas;
+            /* a new bank's memory, once the GPU has made it (_lmTextAtlasBank) */
+            if (atl && atl.unsure && atl.gl === gl) this._lmTextAtlasCheck(atl);
             var budget = this._lmTextBudget || (this._lmTextBudget = lmTextTexBudget(window.navigator && Number(window.navigator.deviceMemory)));
             var i;
             var cache = this.glTextCache;
@@ -77565,7 +77613,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
              * label for 10 s (one bank per check), so a scene that keeps changing does not make
              * and delete the same bank again and again (a monotonic clock: setting the system clock
              * back does not keep them) */
-            var atl = this._lmTextAtlas;
+            atl = this._lmTextAtlas;
             if (atl && atl.gl === gl && atl.banks.length && frame % 60 === 0) {
                 var used = lmTextAtlasLayers(atl.alloc), at = this._lmTextPassAt;
                 for (i = 0; i < atl.banks.length; i++) {
@@ -77623,7 +77671,10 @@ function pickPlayerCellBySize(players, selectBiggest) {
             if (!this._lmTextIdleDraining && atl) {
                 /* nothing left in it: the atlas texture goes too */
                 if (live && atl.gl === gl) {
-                    for (var b = 0; b < atl.banks.length; b++) gl.deleteTexture(atl.banks[b].tex);
+                    for (var b = 0; b < atl.banks.length; b++) {
+                        if (atl.banks[b].sync) gl.deleteSync(atl.banks[b].sync);
+                        gl.deleteTexture(atl.banks[b].tex);
+                    }
                     if (atl.upTex) gl.deleteTexture(atl.upTex);
                     if (atl.upFb) gl.deleteFramebuffer(atl.upFb);
                 }

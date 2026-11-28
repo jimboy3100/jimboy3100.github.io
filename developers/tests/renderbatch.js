@@ -483,6 +483,70 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     } finally { Date.now = realNow; performance.now = realPerf; }
 }
 
+/* ---- label atlas banks: whether a new bank's memory could be had is asked once the GPU has made
+ * it (its fence signalled), not when it is made (getError waited for the GPU); out of memory: that
+ * bank and the later ones go with their labels, made again in the pages left ---- */
+{
+    const tg = stubGL();
+    let texN = 0, errs = [], getErrors = 0, signalled = new Set();
+    const log = [];
+    Object.assign(tg, {
+        TEXTURE_2D: 0xde1, TEXTURE1: 0x84c1, RGBA: 0x1908, RGBA8: 0x8058, UNSIGNED_BYTE: 0x1401, NO_ERROR: 0, OUT_OF_MEMORY: 0x505, MAX_ARRAY_TEXTURE_LAYERS: 0x88ff,
+        READ_FRAMEBUFFER: 0x8ca8, READ_FRAMEBUFFER_BINDING: 0x8caa, COLOR_ATTACHMENT0: 0x8ce0, TRIANGLE_STRIP: 5, LESS: 0x201,
+        TEXTURE_MIN_FILTER: 1, TEXTURE_MAG_FILTER: 2, TEXTURE_WRAP_S: 3, TEXTURE_WRAP_T: 4, LINEAR: 5, CLAMP_TO_EDGE: 6,
+        SYNC_GPU_COMMANDS_COMPLETE: 0x9117, SYNC_STATUS: 0x9114, SIGNALED: 0x9119, UNSIGNALED: 0x9118,
+        getError() { getErrors++; return errs.length ? errs.shift() : 0; },
+        getParameter(p) { if (p === this.READ_FRAMEBUFFER_BINDING) log.push('getParameter'); return p === this.MAX_ARRAY_TEXTURE_LAYERS ? 2048 : null; }, isContextLost() { return false; },
+        fenceSync() { const s = { id: 's' + texN }; log.push('fence ' + s.id); return s; }, getSyncParameter(s) { return signalled.has(s.id) ? this.SIGNALED : this.UNSIGNALED; }, deleteSync(s) { log.push('delsync ' + s.id); },
+        createTexture() { return { id: 't' + (++texN) }; }, deleteTexture(t) { log.push('del ' + (t && t.id)); },
+        activeTexture() { }, bindTexture() { },
+        texStorage3D(t, l, f, w, h, d) { log.push('storage ' + d); }, texParameteri() { }, texSubImage3D() { },
+        texImage2D() { }, texSubImage2D() { },
+        createFramebuffer() { return {}; }, bindFramebuffer(t, fb) { log.push('bindfb ' + (fb ? 'up' : 'null')); }, deleteFramebuffer() { }, framebufferTextureLayer() { }, framebufferTexture2D() { },
+        copyTexSubImage3D() { }, vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { }, drawArraysInstanced() { }, drawArrays() { }
+    });
+    const env5 = Object.assign({}, env, { defaultSettings: Object.assign({}, env.defaultSettings), defaultmapsettings: Object.assign({}, env.defaultmapsettings) });
+    const T = new Function('return (' + F.factory + ')')()(env5);
+    Object.assign(T, { gl: tg, glTextProgram: {}, glTextVAO: {} });
+    T.initWebGLTextAtlas(tg, () => ({}), {});
+    const realWarn = console.warn;
+    console.warn = () => { };
+    try {
+        Object.assign(T, { glTextCache: new Map(), glTextCacheMaxSize: 100000, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0, _lmTextFrame: 0, _lmTextIdleTimer: 1,
+            _lmTextBudget: 1 << 30, _textCanvas: { width: 0, height: 0 }, scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
+            _textCtx: { font: '', measureText: (t) => ({ width: t.length * 50 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } },
+            getLegendWorldAttachedRenderPoint: (x, y) => ({ x, y }) });
+        const F3 = 'bold 360px Ubuntu', txt = (i) => 'x'.repeat(39) + String.fromCharCode(65 + i);
+        const big = (i) => T.getOrCreateTextTexture(txt(i), F3, '#fff', '#000', 10);
+        T._lmTextFrameBegin();
+        const a = T._lmTextAtlasGet();
+        /* 8 labels: pages 0..3, banks 0 (1 page), 1 (1 page), 2 (2 pages) */
+        const es = [];
+        for (let i = 0; i < 8; i++) es.push(big(i));
+        check('atlas check: banks made without asking getError or the read framebuffer, one fence each; the copies leave no read framebuffer bound',
+            getErrors === 0 && a.banks.length === 3 && log.filter((l) => /^fence/.test(l)).length === 3 && !log.includes('getParameter') && log.filter((l) => /^bindfb/.test(l)).slice(-1)[0] === 'bindfb null');
+        T._lmTextFrameBegin(); T._lmTextFrameBegin();
+        check('atlas check: nothing asked while the GPU has not got there', getErrors === 0 && a.unsure === true);
+        /* banks 0 and 1 made, bank 2 out of memory */
+        signalled.add(a.banks[0].sync.id); signalled.add(a.banks[1].sync.id);
+        T._lmTextFrameBegin();
+        check('atlas check: one getError per bank once made, its fence deleted', getErrors === 2 && a.banks[0].sync === null && a.banks[1].sync === null && a.unsure === true);
+        const bytesBefore = T._lmTextBytes, lost = es.filter((e) => e.slot.page >= 2);
+        signalled.add(a.banks[2].sync.id);
+        errs = [0x505];
+        T._lmTextFrameBegin();
+        const sum = () => { let b = 0; T.glTextCache.forEach((e) => { b += e.bytes; }); return b; };
+        check('atlas check: out of memory: the bank goes, with its labels (' + lost.length + '), the atlas keeps 2 pages, bytes right',
+            a.banks.length === 2 && a.layers === 2 && a.alloc.maxPages === 2 && lost.length === 4 && T.glTextCache.size === 4 && lost.every((e) => !e.slot) &&
+            T._lmTextBytes === bytesBefore - lost.reduce((s, e) => s + e.bytes, 0) && T._lmTextBytes === sum() && a.unsure === false && !T._lmTextAtlasOff);
+        const again = big(5);
+        check('atlas check: a label of the lost bank made again: no new bank, in the pages left (a slot of a label not drawn lately) or its own texture', a.banks.length === 2 && (again.slot ? again.slot.page < 2 : !!again.tex));
+        getErrors = 0;
+        for (let k = 0; k < 5; k++) T._lmTextFrameBegin();
+        check('atlas check: nothing asked once every bank is known', getErrors === 0);
+    } finally { console.warn = realWarn; }
+}
+
 /* ---- full atlas, every label on screen: the reclaim search looks at a bounded number of entries
  * per frame (it walked the whole mass pool in every frame), and goes on in the next frame where it
  * stopped, so a label not drawn lately far into the pool still gives its slot ---- */
