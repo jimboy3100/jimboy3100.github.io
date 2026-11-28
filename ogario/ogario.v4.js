@@ -5312,10 +5312,68 @@ function lmMbCameraCollect(p, slot, f) {
  * camera places them), in its slot colour; the player you control full size with the own dot's
  * stroke and drawn last, the others smaller. false (nothing drawn) while no multibox unit plays
  * or none of our players is placed: the own dot is drawn as before. ctx: the minimap canvas,
- * r / l: map offsets, n: scale, th: defaultSettings. Nothing allocated.
+ * r / l: map offsets, n: scale, th: defaultSettings, trail: Settings > Minimap showMiniMapTrail
+ * (each unit's trail, under all the dots; P1's is drawn by the minimap draw). Nothing allocated
+ * per frame (the dots' places and the trails are reused).
  */
-var _lmMbMm = { ctx: null, r: 0, l: 0, n: 0, th: null, active: null, drawn: 0, aSlot: 0,
-    box: { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 }, at: { x: 0, y: 0 } };
+var _lmMbMm = { ctx: null, r: 0, l: 0, n: 0, th: null, active: null, drawn: 0, aIdx: -1,
+    trail: false, seen: 0, map: 0, now: 0, dots: [],
+    box: { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 } };
+/*
+ * Minimap trail of one of our players (Settings > Minimap, showMiniMapTrail): its points tr (a
+ * reused array of at most LM_MINIMAP_TRAIL_MAX, about a minute at a point every
+ * LM_MINIMAP_TRAIL_MS); when tick (the player's own clock, kept by the caller) a point at x / y,
+ * the oldest one reused once full; a jump of over a quarter of the map (respawn, multibox swap)
+ * starts it again. Drawn half transparent in col from the oldest point to x / y. One rule for
+ * P1's (application._lmTrail, the minimap draw) and each unit's (_lmMbTrails, lmMbMiniMapMarkers).
+ */
+var LM_MINIMAP_TRAIL_MS = 500, LM_MINIMAP_TRAIL_MAX = 120;
+function lmMiniMapTrail(ctx, tr, x, y, tick, mapSize, r, l, n, col) {
+    if (tick) {
+        var last = tr[tr.length - 1], pt = null;
+        if (last && Math.abs(last.x - x) + Math.abs(last.y - y) > (mapSize || 14000) / 4) tr.length = 0;
+        if (tr.length >= LM_MINIMAP_TRAIL_MAX) pt = tr.shift();
+        if (pt) { pt.x = x; pt.y = y; } else pt = { x: x, y: y };
+        tr.push(pt);
+    }
+    if (tr.length < 2) return;
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = col;
+    ctx.beginPath();
+    ctx.moveTo((tr[0].x + r) * n, (tr[0].y + l) * n);
+    for (var i = 1; i < tr.length; i++) ctx.lineTo((tr[i].x + r) * n, (tr[i].y + l) * n);
+    ctx.lineTo((x + r) * n, (y + l) * n);
+    ctx.stroke();
+    ctx.restore();
+}
+/* The units' minimap trails by slot (2..6, made once per slot): pts (drawn coordinates, flipped by
+ * _retranslateAllOnFlip), p / epoch: the unit they belong to (another unit or slotEpoch in the slot
+ * starts them again), map: the map size, t: the time of the last point. */
+var _lmMbTrails = [null, null, null, null, null, null, null];
+/* empties the unit trails of every slot not in the bit mask keep (0: all of them) */
+function lmMbTrailsClear(keep) {
+    for (var i = 2; i < _lmMbTrails.length; i++) {
+        var e = _lmMbTrails[i];
+        if (e && !(keep & (1 << i))) { e.pts.length = 0; e.p = null; }
+    }
+}
+/* one unit's trail, sampled at its dot (b: its camera box, null while not placed). Cleared as
+ * P1's: not playing (a death), a map size change, a jump; and when its slot has another unit. */
+function lmMbMiniMapTrailStep(p, slot, b, m) {
+    if (slot < 2 || slot >= _lmMbTrails.length) return;
+    var e = _lmMbTrails[slot] || (_lmMbTrails[slot] = { pts: [], p: null, epoch: 0, map: 0, t: 0 });
+    var live = !!b && p.active === true, epoch = +p.slotEpoch || 0;
+    m.seen |= 1 << slot;
+    if (!live || e.p !== p || e.epoch !== epoch || e.map !== m.map) {
+        e.pts.length = 0; e.p = p; e.epoch = epoch; e.map = m.map;
+        if (!live) return;
+    }
+    var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS;
+    if (tick) e.t = m.now;
+    lmMiniMapTrail(m.ctx, e.pts, b.x, b.y, tick, m.map, m.r, m.l, m.n, LM_MB_RING_DEFAULT_COLORS[slot] || m.th.miniMapMyCellColor);
+}
 /* one dot at b.x / b.y (b: a box, so no coordinate is passed as a number) */
 function lmMbMiniMapDot(m, b, slot, active) {
     var ctx = m.ctx, th = m.th, size = th.miniMapMyCellSize;
@@ -5332,21 +5390,27 @@ function lmMbMiniMapDot(m, b, slot, active) {
 }
 function lmMbMiniMapStep(p, slot, m) {
     var b = lmMbCameraBox(p, m.box);
+    if (m.trail && slot >= 2) lmMbMiniMapTrailStep(p, slot, b, m);
     if (!b) return;
+    var d = m.dots[m.drawn] || (m.dots[m.drawn] = { x: 0, y: 0, slot: 0 });
+    d.x = b.x; d.y = b.y; d.slot = slot;
+    if (p === m.active) m.aIdx = m.drawn;
     m.drawn++;
-    if (p === m.active) {
-        m.at.x = b.x; m.at.y = b.y; m.aSlot = slot;
-        return;
-    }
-    lmMbMiniMapDot(m, b, slot, false);
 }
-function lmMbMiniMapMarkers(ctx, r, l, n, th) {
-    var LM = window.legendmod;
-    if (!LM || !LM.multiBoxPlayerExists || !ctx || !th) return false;
+function lmMbMiniMapMarkers(ctx, r, l, n, th, trail) {
+    var LM = window.legendmod, i;
+    if (!LM || !LM.multiBoxPlayerExists || !ctx || !th) {
+        lmMbTrailsClear(0);
+        return false;
+    }
     var m = _lmMbMm, focus = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
-    m.ctx = ctx; m.r = r; m.l = l; m.n = n; m.th = th; m.active = focus || LM; m.drawn = 0; m.aSlot = 0;
+    m.ctx = ctx; m.r = r; m.l = l; m.n = n; m.th = th; m.active = focus || LM; m.drawn = 0; m.aIdx = -1;
+    m.trail = !!trail; m.seen = 0; m.map = LM.mapSize; m.now = m.trail ? Date.now() : 0;
     lmMbEachPlayer(lmMbMiniMapStep, m);
-    if (m.aSlot) lmMbMiniMapDot(m, m.at, m.aSlot, true);
+    /* the trail of a slot not visited (its unit removed, multibox ended) or with the setting off */
+    lmMbTrailsClear(m.seen);
+    for (i = 0; i < m.drawn; i++) if (i !== m.aIdx) lmMbMiniMapDot(m, m.dots[i], m.dots[i].slot, false);
+    if (m.aIdx >= 0) lmMbMiniMapDot(m, m.dots[m.aIdx], m.dots[m.aIdx].slot, true);
     m.ctx = m.th = m.active = null;
     return m.drawn > 0;
 }
@@ -28782,6 +28846,7 @@ function thelegendmodproject() {
                     /* Issue #19: clear trail data when the minimap trail is turned off */
                     case 'showMiniMapTrail':
                         if (!checked && this._lmTrail) this._lmTrail.length = 0;
+                        if (!checked && typeof lmMbTrailsClear === 'function') lmMbTrailsClear(0);
                         break;
                     case 'disableChat':
                         this.setDisableChat();
@@ -33973,7 +34038,8 @@ function thelegendmodproject() {
                     /* optional own trail: a point every 500 ms, last 120 (~60 s); cleared when not
                      * playing, on a map size change and on a jump (respawn, multibox swap). While
                      * multibox units play it is P1's own path in P1's colour (the camera may be on a
-                     * unit or between the players) */
+                     * unit or between the players); each unit's own trail, in its slot colour, comes
+                     * with its dot (lmMbMiniMapMarkers). One rule for all: lmMiniMapTrail */
                     if (defaultmapsettings.showMiniMapTrail) {
                         var _lmTr = this._lmTrail || (this._lmTrail = []);
                         var _lmTrX = ogario.playerX, _lmTrY = ogario.playerY, _lmTrMb = !!LM.multiBoxPlayerExists;
@@ -33985,31 +34051,16 @@ function thelegendmodproject() {
                             _lmTr.length = 0;
                             this._lmTrailMap = LM.mapSize;
                         } else {
-                            var _lmTrNow = Date.now();
-                            if (_lmTrNow - (this._lmTrailT || 0) >= 500) {
-                                this._lmTrailT = _lmTrNow;
-                                var _lmTrLast = _lmTr[_lmTr.length - 1];
-                                if (_lmTrLast && Math.abs(_lmTrLast.x - _lmTrX) + Math.abs(_lmTrLast.y - _lmTrY) > (LM.mapSize || 14000) / 4) _lmTr.length = 0;
-                                _lmTr.push({ x: _lmTrX, y: _lmTrY });
-                                if (_lmTr.length > 120) _lmTr.shift();
-                            }
-                            if (_lmTr.length > 1) {
-                                this.miniMapCtx.save();
-                                this.miniMapCtx.globalAlpha = 0.45;
-                                this.miniMapCtx.lineWidth = 1.5;
-                                this.miniMapCtx.strokeStyle = _lmTrMb ? LM_MB_RING_DEFAULT_COLORS[1] : defaultSettings.miniMapMyCellColor;
-                                this.miniMapCtx.beginPath();
-                                this.miniMapCtx.moveTo((_lmTr[0].x + r) * n, (_lmTr[0].y + l) * n);
-                                for (var _lmTi2 = 1; _lmTi2 < _lmTr.length; _lmTi2++) this.miniMapCtx.lineTo((_lmTr[_lmTi2].x + r) * n, (_lmTr[_lmTi2].y + l) * n);
-                                this.miniMapCtx.lineTo((_lmTrX + r) * n, (_lmTrY + l) * n);
-                                this.miniMapCtx.stroke();
-                                this.miniMapCtx.restore();
-                            }
+                            var _lmTrNow = Date.now(), _lmTrTick = _lmTrNow - (this._lmTrailT || 0) >= LM_MINIMAP_TRAIL_MS;
+                            if (_lmTrTick) this._lmTrailT = _lmTrNow;
+                            lmMiniMapTrail(this.miniMapCtx, _lmTr, _lmTrX, _lmTrY, _lmTrTick, LM.mapSize, r, l, n,
+                                _lmTrMb ? LM_MB_RING_DEFAULT_COLORS[1] : defaultSettings.miniMapMyCellColor);
                         }
                     }
-                    /* multibox: a dot for each of our players in its slot colour (lmMbMiniMapMarkers);
-                     * else (or none placed) the own dot on the camera centre as before */
-                    if (!lmMbMiniMapMarkers(this.miniMapCtx, r, l, n, defaultSettings)) {
+                    /* multibox: a dot for each of our players in its slot colour, with the setting each
+                     * unit's trail too (lmMbMiniMapMarkers); else (or none placed) the own dot on the
+                     * camera centre as before */
+                    if (!lmMbMiniMapMarkers(this.miniMapCtx, r, l, n, defaultSettings, defaultmapsettings.showMiniMapTrail)) {
                         this.miniMapCtx.beginPath();
                         this.miniMapCtx.arc((ogario.playerX + r) * n, (ogario.playerY + l) * n,
                             defaultSettings.miniMapMyCellSize, 0, this.pi2, false);
@@ -37001,13 +37052,17 @@ function thelegendmodproject() {
             };
             flipDir(legendmod);
             for (si = 0; sps && si < sps.length; si++) flipDir(sps[si]);
-            /* 5c. the minimap trail (drawn positions of the last minute) */
-            var trail = this._lmTrail;
-            for (var ti = 0; trail && ti < trail.length; ti++) {
-                if (!trail[ti]) continue;
-                if (xFlipped && Number.isFinite(trail[ti].x)) trail[ti].x = legendmod.translateX(trail[ti].x);
-                if (yFlipped && Number.isFinite(trail[ti].y)) trail[ti].y = legendmod.translateY(trail[ti].y);
-            }
+            /* 5c. the minimap trails (drawn positions of the last minute): P1's and each unit's */
+            var flipTrail = function (trail) {
+                for (var ti = 0; trail && ti < trail.length; ti++) {
+                    if (!trail[ti]) continue;
+                    if (xFlipped && Number.isFinite(trail[ti].x)) trail[ti].x = legendmod.translateX(trail[ti].x);
+                    if (yFlipped && Number.isFinite(trail[ti].y)) trail[ti].y = legendmod.translateY(trail[ti].y);
+                }
+            };
+            flipTrail(this._lmTrail);
+            var mbTrails = typeof _lmMbTrails !== 'undefined' ? _lmMbTrails : null;
+            for (var tj = 2; mbTrails && tj < mbTrails.length; tj++) if (mbTrails[tj]) flipTrail(mbTrails[tj].pts);
             /* 6. the reconciled food list: its pellets are placed again where they are now */
             if (typeof lmFoodReplaceAll === 'function') lmFoodReplaceAll();
         },

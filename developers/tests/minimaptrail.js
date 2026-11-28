@@ -2,7 +2,9 @@
  * the setting (off by default, a boolean, in the Minimap group under Show minimap), the drawing of
  * the last ~60 s of the own path on the minimap and its reset (not playing, map size change, jump,
  * switched off); with multibox units: the trail is P1's path in P1's colour, and a dot for P1 and
- * each placed unit in its slot colour (lmMbMiniMapMarkers), the controlled one marked.
+ * each placed unit in its slot colour (lmMbMiniMapMarkers), the controlled one marked; with the
+ * setting each unit's own trail by the same rule in its slot colour, kept by slot (death, jump,
+ * slot removal, flip, setting off).
  * node developers/tests/minimaptrail.js */
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
@@ -28,7 +30,11 @@ check('it depends on Show minimap', /showMiniMap: \[[^\]]*'showMiniMapTrail'/.te
 
 /* the drawing block of the minimap draw (r, l: map offset, n: scale) */
 const drawSrc = cut('/* optional own trail: a point every 500 ms', '/* multibox: a dot for each of our players');
-const draw = new Function('defaultmapsettings', 'defaultSettings', 'ogario', 'LM', 'Date', 'r', 'l', 'n', 'LM_MB_RING_DEFAULT_COLORS', drawSrc);
+const drawRaw = new Function('defaultmapsettings', 'defaultSettings', 'ogario', 'LM', 'Date', 'r', 'l', 'n', 'LM_MB_RING_DEFAULT_COLORS', 'lmMiniMapTrail', 'LM_MINIMAP_TRAIL_MS', drawSrc);
+/* the one trail rule (lmMiniMapTrail) the minimap draw shares with the units' trails */
+const H = vm.runInNewContext(cut('var LM_MINIMAP_TRAIL_MS', "/* The units' minimap trails") + '; ({ lmMiniMapTrail, LM_MINIMAP_TRAIL_MS, LM_MINIMAP_TRAIL_MAX })', { Math });
+function draw(s, t, o, lm, d, r, l, n, c) { return drawRaw.call(this, s, t, o, lm, d, r, l, n, c, H.lmMiniMapTrail, H.LM_MINIMAP_TRAIL_MS); }
+check('the trail rule: a point every 500 ms, at most 120', H.LM_MINIMAP_TRAIL_MS === 500 && H.LM_MINIMAP_TRAIL_MAX === 120);
 const COLORS = vm.runInNewContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE') + '; LM_MB_RING_DEFAULT_COLORS');
 function makeCtx() {
   const ops = [];
@@ -72,7 +78,7 @@ check('off: nothing stored or drawn', app._lmTrail.length === 0 && app.miniMapCt
 
 /* switching it off empties the stored path (the case of setSettings) */
 const caseSrc = cut("case 'showMiniMapTrail':", 'break;');
-const onSet = new Function('id', 'checked', 'switch (id) { ' + caseSrc + 'break; }');
+const onSet = new Function('id', 'checked', 'lmMbTrailsClear', 'switch (id) { ' + caseSrc + 'break; }');
 const app2 = { _lmTrail: [{ x: 1, y: 1 }, { x: 2, y: 2 }] };
 onSet.call(app2, 'showMiniMapTrail', true);
 const keptOn = app2._lmTrail.length === 2;
@@ -143,7 +149,111 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     d = dots();
     check('no multibox: nothing drawn here (the own dot as before)', !d.drawn && d.ops.length === 0);
     const dotSrc = cut('/* multibox: a dot for each of our players', 'if (this.teamPlayers.length) {');
-    check('the minimap draws the own dot only when no multibox dot was drawn', /if \(!lmMbMiniMapMarkers\(this\.miniMapCtx, r, l, n, defaultSettings\)\) \{/.test(dotSrc));
+    check('the minimap draws the own dot only when no multibox dot was drawn (the trail setting passed for the units)', /if \(!lmMbMiniMapMarkers\(this\.miniMapCtx, r, l, n, defaultSettings, defaultmapsettings\.showMiniMapTrail\)\) \{/.test(dotSrc));
+}
+
+/* multibox: a trail for each of our players (spec §9.18 / §10.8), sampled where its dot is
+ * (lmMbMiniMapMarkers, lmMbCameraBox) by the same rule as P1's (lmMiniMapTrail), in its slot
+ * colour, kept by slot (lmMbPlayers: P4 stays P4 without P3), under all the dots */
+{
+    let tnow = 500000;
+    const tctx = { console, Math, Number, Infinity, NaN, isFinite, Date: { now: () => tnow } };
+    tctx.window = tctx;
+    vm.createContext(tctx);
+    vm.runInContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE'), tctx);
+    vm.runInContext(cut('var LM_MB_CAMERA_NEAR = ', '/* OgVer set above'), tctx);
+    vm.runInContext('var lmMbPlayers = { ordered: [] }; function getActiveSpect(n) { for (var i = 0; i < lmMbPlayers.ordered.length; i++) if (lmMbPlayers.ordered[i].number === n) return lmMbPlayers.ordered[i]; return null; }', tctx);
+    const lm = { multiBoxPlayerExists: true, play: true, mapSize: 14142, playerCells: [{ x: 10, y: 20, size: 40 }], viewXTrue: 10, viewYTrue: 20 };
+    tctx.legendmod = lm;
+    const mk = (number, slotId, x, y) => ({ number, slotId, slotEpoch: 10 + slotId, player: true, active: true, playerCellIDs: [1], playerX: x, playerY: y, playerSize: 30,
+        transformReady: () => true, getOwnPlayerCells() { return this.playerCellIDs.length ? [{ x: this.playerX, y: this.playerY, size: 30 }] : []; } });
+    const u2 = mk(3, 2, 200, 300), u3 = mk(4, 3, 500, 600), u4 = mk(9, 4, -900, 900);
+    tctx.lmMbPlayers.ordered.push(u2, u3, u4);
+    const th = { miniMapMyCellSize: 5, miniMapMyCellStrokeSize: 2, miniMapMyCellStrokeColor: '#ffffff', miniMapMyCellColor: '#abcdef' };
+    const T = tctx._lmMbTrails, at = (x) => (x + 7071) * 0.01;
+    let ops;
+    const run = (trail) => {
+        ops = [];
+        let saved = 0, mv = null;
+        const c = {
+            save() { saved++; }, restore() { saved--; }, beginPath() { }, closePath() { }, arc(x) { ops.push({ dot: x, fill: null }); },
+            moveTo(x) { mv = x; }, lineTo() { }, fill() { ops[ops.length - 1].fill = this.fillStyle; },
+            stroke() { if (saved) ops.push({ trail: this.strokeStyle, alpha: this.globalAlpha, from: mv }); }
+        };
+        return tctx.lmMbMiniMapMarkers(c, 7071, 7071, 0.01, th, trail);
+    };
+    const step = (k) => { for (let i = 0; i < k; i++) { tnow += 500; run(true); } };
+    const len = (s) => (T[s] ? T[s].pts.length : 0);
+    run(true);
+    check('per slot: the first frame stores a point for each placed unit, P1 not here (its own trail)', T[1] === null && len(2) === 1 && len(3) === 1 && len(4) === 1);
+    tnow += 100; u2.playerX = 210; run(true);
+    check('per slot: no point between the 500 ms steps', len(2) === 1);
+    for (let i = 0; i < 4; i++) { tnow += 500; u2.playerX = 220 + i * 10; u3.playerY = 610 + i * 10; run(true); }
+    check('per slot: a point every 500 ms for each unit', len(2) === 5 && len(3) === 5 && len(4) === 5 && T[2].pts[4].x === 250 && T[3].pts[4].y === 640);
+    const strokes = ops.filter((o) => o.trail), dotsAt = ops.findIndex((o) => o.dot !== undefined);
+    check('per slot: each unit\'s trail in its slot colour, half transparent (P2 #00E5FF, P3 #A855F7, P4 #10B981)',
+        strokes.length === 3 && strokes.every((o) => o.alpha === 0.45) && strokes.find((o) => o.from === at(200)).trail === COLORS[2] &&
+        strokes.find((o) => o.from === at(500)).trail === COLORS[3] && strokes.find((o) => o.from === at(-900)).trail === COLORS[4]);
+    check('per slot: the trails are drawn under all the dots, the dots as before (slot order, controlled last)',
+        dotsAt === 3 && ops.slice(3).every((o) => o.dot !== undefined) && ops.length === 7 && ops[6].fill === COLORS[1]);
+    tctx.multiboxPlayerEnabled = 4; run(true);
+    check('per slot: the controlled unit keeps its trail colour; its dot drawn last', ops.filter((o) => o.trail).length === 3 && ops[ops.length - 1].fill === COLORS[3]);
+    tctx.multiboxPlayerEnabled = null;
+    const arr2 = T[2].pts, e2 = T[2], d0 = tctx._lmMbMm.dots[0];
+    step(200);
+    check('per slot: at most 120 points', len(2) === 120 && len(3) === 120);
+    const was = new Set(T[2].pts);
+    tnow += 500; u2.playerX += 1; run(true);
+    check('no allocation per frame: same arrays, the oldest point reused once full, the dot places reused',
+        T[2] === e2 && T[2].pts === arr2 && T[2].pts.every((p) => was.has(p)) && len(2) === 120 && tctx._lmMbMm.dots[0] === d0);
+    /* death (no own cells / no life) and a jump (respawn) as P1's rule */
+    u3.playerCellIDs = []; tnow += 500; run(true);
+    check('death: that unit\'s trail is emptied, the others keep theirs', len(3) === 0 && len(2) === 120 && len(4) === 120);
+    u3.playerCellIDs = [1]; tnow += 500; run(true); tnow += 500; run(true);
+    check('a new life starts a new trail', len(3) === 2);
+    u3.active = false; run(true);
+    check('a unit without a life (active false) has no trail', len(3) === 0);
+    u3.active = true; tnow += 500; run(true); tnow += 500; run(true);
+    u2.playerX += 6000; tnow += 500; run(true);
+    check('a jump over a quarter of the map (respawn) starts that trail again', len(2) === 1 && len(3) === 3);
+    /* stable identity: the slot keeps its unit's trail; another unit or epoch in it starts again */
+    tctx.lmMbPlayers.ordered.splice(1, 1); run(true);
+    check('slot removed (P3): its trail emptied and dropped, P4 keeps its slot and trail', len(3) === 0 && T[3].p === null && len(4) === 120 && len(2) === 1);
+    const u3b = mk(11, 3, 700, 700); u3b.slotEpoch = 99;
+    tctx.lmMbPlayers.ordered.splice(1, 0, u3b); tnow += 500; run(true); tnow += 500; u3b.playerX = 710; run(true);
+    check('a new unit in the slot: a trail of its own from its first point', len(3) === 2 && T[3].p === u3b && T[3].pts[0].x === 700);
+    u3b.slotEpoch = 100; tnow += 500; run(true);
+    check('a new slotEpoch in the slot starts the trail again', len(3) === 1);
+    lm.mapSize = 7000; tnow += 500; run(true);
+    check('a map size change empties every unit trail', len(2) === 1 && len(3) === 1 && len(4) === 1);
+    lm.mapSize = 14142; tnow += 500; run(true); tnow += 500; run(true);
+    /* P1 dead: the units keep their trails */
+    lm.play = false; lm.playerCells = []; tnow += 500; run(true);
+    check('P1 dead: the units keep their trails and dots', len(2) > 1 && ops.filter((o) => o.trail).length === 3 && ops.every((o) => o.fill !== COLORS[1]));
+    lm.play = true; lm.playerCells = [{ x: 10, y: 20, size: 40 }];
+    /* the display flip moves the units' trails with P1's (_retranslateAllOnFlip step 5c) */
+    const flipSrc = cut('/* 5c. the minimap trails', '/* 6. the reconciled food list');
+    const flip = new Function('xFlipped', 'yFlipped', 'legendmod', '_lmMbTrails', flipSrc);
+    const fl = { _lmTrail: [{ x: 100, y: 10 }] }, tl = { translateX: (x) => -x, translateY: (y) => -y };
+    const bx = T[2].pts.map((p) => p.x), by = T[4].pts.map((p) => p.y);
+    flip.call(fl, true, false, tl, T);
+    check('flip: P1\'s and every unit\'s trail move with the map (x only)', fl._lmTrail[0].x === -100 && fl._lmTrail[0].y === 10 &&
+        T[2].pts.every((p, i) => p.x === -bx[i]) && T[4].pts.every((p, i) => p.y === by[i]));
+    flip.call(fl, false, true, tl, T);
+    check('flip: y too', T[4].pts.every((p, i) => p.y === -by[i]) && fl._lmTrail[0].y === -10);
+    flip.call(fl, true, false, tl, undefined);
+    check('flip: without the unit store, P1\'s trail still moves', fl._lmTrail[0].x === 100);
+    /* the setting off: every unit trail emptied, nothing sampled or drawn; dots kept */
+    tnow += 500; run(false);
+    check('setting off: no unit trail stored or drawn, the dots drawn as before', len(2) === 0 && len(3) === 0 && len(4) === 0 && !ops.some((o) => o.trail) && ops.length === 4);
+    step(3);
+    const app4 = { _lmTrail: [{ x: 1, y: 1 }, { x: 2, y: 2 }] };
+    onSet.call(app4, 'showMiniMapTrail', false, tctx.lmMbTrailsClear);
+    check('switched off in Settings: P1\'s and the units\' stored paths are emptied', app4._lmTrail.length === 0 && len(2) === 0 && len(3) === 0 && len(4) === 0);
+    /* multibox ends: nothing drawn here, the unit trails emptied; P1's own trail as without multibox */
+    step(3);
+    lm.multiBoxPlayerExists = false; run(true);
+    check('no multibox: nothing drawn here, every unit trail emptied (single-player as before)', ops.length === 0 && len(2) === 0 && len(3) === 0 && len(4) === 0 && T[2].p === null);
 }
 
 console.log(fail ? fail + ' minimap trail check(s) FAILED' : 'all minimap trail checks passed');
