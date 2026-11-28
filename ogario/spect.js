@@ -812,7 +812,6 @@ class Spect {
         this.foodCalibrated = false
         this.openFirst = false
         this.openSecond = false
-        this.openThird = false
         this.annoucementTold = false
         this.friends = 0
         this.leaderboard = []
@@ -4082,12 +4081,6 @@ class Spect {
         /* the centre of this life (_lmCentreOk): the cursor loop does not aim from the last one's */
         this._lmCentreLife = this._lmLife;
 
-        if (!this.openThird) {
-            this.openThird = true
-            window.targetingLeadX = this.playerX
-            window.targetingLeadY = this.playerY
-            //legendmod.drawCommander2 = true; // disabled — spawn effects unwanted
-        }
         this.playerSize = size;
         this.playerMass = ~~(targetSize / 100);
         this.recalculatePlayerMass(ownCells);
