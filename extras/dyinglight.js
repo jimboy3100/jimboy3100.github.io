@@ -983,7 +983,7 @@
     var on = false, live = false, gen = 0, timer = 0, acc = 0, runAt = 0, lastTick = 0, late = 0, okTicks = 0, busy = false;
     var phase = null, nextRollAt = 0, lastEventAt = -Infinity, lastAt = {}, lastMajorAt = -Infinity;
     var quietUntil = 0, lastDeathAt = -Infinity, lastSignalAt = -Infinity, deathN = 0, radioN = 0;
-    var shown = null, look = null, pend = null, failed = {}, wasRec = false, shownAt = -Infinity, gradeAt = 0;
+    var shown = null, look = null, pend = null, failed = {}, wasRec = false, shownAt = -Infinity, gradeAt = 0, fogEaseAt = 0;
     var audios = [], subs = [], onVis = null, styleEl = null, ghostEl = null, ghostUntil = 0, toastEls = [], topEl = null;
 
     function now() { return W.performance.now(); }
@@ -1208,8 +1208,8 @@
     }
     /* the scene shown with its light and fog (no cycle: none, the fixed scene as it is) */
     function light(E, cyc) {
-        var t = clock(now()), dt = t - gradeAt;
-        gradeAt = t;
+        var t = clock(now()), dt = t - gradeAt, dtf = t - fogEaseAt;
+        gradeAt = fogEaseAt = t;
         if (!shown) { look = null; return; }
         var c = null, a = 0;
         if (cyc) { lightAt(E); if (lightA > 0) { c = lightC; a = lightA; } }
@@ -1217,18 +1217,22 @@
         if (!fg) fa = 0;
         /* eased towards the light and the fog of the clock (a jump: a replay sought), in steps of
          * their rounding, never more than GRADE_RATE a second; the colour / texture stays while
-         * it lifts */
+         * it lifts; a step too small for the rounding (calls closer than 50 / 100 ms: seeks held
+         * or dragged) keeps its time, so the light still follows instead of freezing */
         if (look) {
             var max = GRADE_RATE * Math.max(0, dt) / 1000, was = look.grade ? look.gradeA : 0;
             if (Math.abs(a - was) > max) {
                 var m = Math.floor(max * 200) / 200;
+                if (!(m > 0)) gradeAt = t - dt;
                 a = Math.round((a > was ? was + m : was - m) * 200) / 200;
                 if (!c) c = a > 0 ? look.grade : null;
                 if (!(a > 0)) { a = 0; c = null; }
             }
             was = look.fog ? look.fogA : 0;
+            max = GRADE_RATE * Math.max(0, dtf) / 1000;
             if (Math.abs(fa - was) > max) {
                 var mf = Math.floor(max * 100) / 100;
+                if (!(mf > 0)) fogEaseAt = t - dtf;
                 fa = Math.round((fa > was ? was + mf : was - mf) * 100) / 100;
                 if (!fg) fg = fa > 0 ? look.fog : null;
                 if (!(fa > 0) || !fg) { fa = 0; fg = null; }
@@ -2011,7 +2015,7 @@
         timer = 0; acc = 0; runAt = 0; live = false; lastTick = 0; late = 0; okTicks = 0; busy = false;
         phase = null; wasRec = false; nextRollAt = 0; lastEventAt = -Infinity; lastAt = {}; lastMajorAt = -Infinity;
         quietUntil = 0; lastDeathAt = -Infinity; lastSignalAt = -Infinity; deathN = 0; radioN = 0;
-        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false; fogCv = null; fogNo = false; shownAt = -Infinity; gradeAt = 0;
+        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false; fogCv = null; fogNo = false; shownAt = -Infinity; gradeAt = 0; fogEaseAt = 0;
     }
     var TOUCH_EVS = ['touchend', 'pointerup', 'mousedown', 'keydown'];
     function start(g) {

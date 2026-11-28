@@ -114,6 +114,16 @@ ctx.LMEvents.on('dyingLightChange', d => states.push(d.state));
             lights.some(x => x.f > 0) && lights.some(x => x.a > 0.05));
     }
     L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 31000 }); flushPics(); advance(4000);
+    /* from day, deep night given 30 times a second for 3 s (a held seek key, a dragged bar): the
+     * light and the fog still follow (a step under the rounding once froze them), eased */
+    {
+        const lk = () => { const b = L.getBackground(); return { a: b && b.grade ? b.gradeA : 0, f: b && b.fog ? b.fogA : 0 }; };
+        const s0 = lk(), ls = [];
+        for (let i = 0; i < 90; i++) { L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 500000 + i * 33 }); flushPics(); advance(33); ls.push(lk()); }
+        const s1 = lk(), fast = ['a', 'f'].some(k => ls.slice(30).some((x, i) => x[k] - ls[i][k] > 0.1 + 1e-9));
+        check('seeks 30 times a second: the light and the fog follow, at most 0.1 a second', s1.a - s0.a >= 0.2 && s1.f - s0.f >= 0.15 && !fast, JSON.stringify([s0, s1]));
+        L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 31000 }); flushPics(); advance(6000);
+    }
     L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 500000 });
     check('seek: deep night at 8:20', info().phase === 'deepNight');
     L.replayLook({ on: 1, i: 'nightmare', cy: 0, ck: 500000 });
