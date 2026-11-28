@@ -1,0 +1,14 @@
+{
+  "name": "lm-server",
+  "version": "1.0.0",
+  "description": "Legend Mod settings KV store + player tracker (replaces SNEZ)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "geoip-lite": "^2.0.3",
+    "ws": "^8.18.0"
+  }
+}

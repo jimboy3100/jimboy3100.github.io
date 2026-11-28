@@ -1,0 +1,1096 @@
+/**
+ * Legend Mod Server — replaces both SNEZ services:
+ *
+ *   1. Settings KV Store  (HTTP on port 63052)
+ *      - POST /  with headers username + password → save JSON body
+ *      - GET  /  with headers username + password → read JSON body
+ *      Drop-in replacement for the PHP lmsettings endpoint.
+ *
+ *   2. Player Tracker  (WebSocket on port 63051)
+ *      JSON protocol compatible with the SNEZ client in LMexpress.js:
+ *        Client → Server:
+ *          { type: "update_details", id: "...", data: { nickname, server, tag, ... } }
+ *          { type: "pong" }
+ *          { type: "search", data: "searchString" }      ← from getSNEZServers()
+ *        Server → Client:
+ *          { type: "ping" }
+ *          { type: "players_list", data: [ ...players ] } ← response to search
+ *
+ * Database: SQLite via better-sqlite3
+ *   - kv_store:  username/password-hashed key-value pairs
+ *   - players:   currently connected players with their state
+ *
+ * Ports:
+ *   63051 — WebSocket player tracker
+ *   63052 — HTTP settings KV store
+ */
+
+'use strict';
+
+const http = require('http');
+const crypto = require('crypto');
+const { WebSocketServer, WebSocket } = require('ws');
+const Database = require('better-sqlite3');
+const path = require('path');
+const geoip = require('geoip-lite');
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+
+const WS_PORT = 63051;
+const HTTP_PORT = 63052;
+const DB_PATH = path.join(__dirname, 'lm.db');
+const SALT = 'legendmod_kv_salt_2024';  // replaces "someSecretSalt"
+const PING_INTERVAL_MS = 30000;
+const PLAYER_STALE_MS = 60000;  // remove players not seen for 60s
+const MAX_BODY_SIZE = 1 * 1024 * 1024;  // 1MB
+const RATE_LIMIT_WINDOW_MS = 600000;  // 10 minutes
+const RATE_LIMIT_MAX = 60;
+
+// /stats and /history return names, agar.io IDs and IP history: only for the
+// monitor pages, which send this key (systemd EnvironmentFile, never in the repo).
+const MONITOR_KEY = process.env.MONITOR_KEY || '';
+function monitorAuthorized(req) {
+  if (!MONITOR_KEY) return false;
+  const given = Buffer.from(String(req.headers['x-monitor-key'] || ''));
+  const want = Buffer.from(MONITOR_KEY);
+  return given.length === want.length && crypto.timingSafeEqual(given, want);
+}
+
+// The clan tag is the team password. Legend Mod sends "h:" + FNV-1a 32 of its
+// UTF-8 bytes; older clients still send it raw, so hash those the same way.
+function tagHash(raw) {
+  const tag = String(raw == null ? '' : raw).substring(0, 200);
+  if (!tag || tag.startsWith('h:')) return sanitize(tag, 50);
+  const bytes = Buffer.from(tag, 'utf8');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= bytes[i];
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return 'h:' + ('0000000' + h.toString(16)).slice(-8);
+}
+
+// The tag itself (owner's choice, 2026-11-27): Legend Mod sends it in tagPlain
+// next to the hash; older clients send it raw in tag. Stored in tag_plain and
+// returned only by /stats and /history (monitor key), never in players_list.
+function tagPlain(data) {
+  if (typeof data.tagPlain === 'string') return sanitize(data.tagPlain, 50);
+  const raw = String(data.tag == null ? '' : data.tag);
+  return raw.startsWith('h:') ? '' : sanitize(raw, 50);
+}
+
+// ---------------------------------------------------------------------------
+// Database Setup
+// ---------------------------------------------------------------------------
+
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS kv_store (
+    key_hash TEXT PRIMARY KEY,
+    data     TEXT NOT NULL,
+    updated  INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+
+  CREATE TABLE IF NOT EXISTS players (
+    session_id TEXT PRIMARY KEY,
+    nickname   TEXT,
+    server     TEXT,
+    tag        TEXT,
+    aid        TEXT,
+    hidecountry INTEGER DEFAULT 0,
+    userfirstname TEXT,
+    userlastname  TEXT,
+    agario_uid TEXT,
+    agario_level TEXT,
+    ip_address TEXT,
+    country    TEXT DEFAULT 'un',
+    is_playing INTEGER DEFAULT 0,
+    skin_url   TEXT DEFAULT '',
+    updated    INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_players_updated ON players(updated);
+  CREATE INDEX IF NOT EXISTS idx_players_nickname ON players(nickname);
+  CREATE INDEX IF NOT EXISTS idx_players_server ON players(server);
+
+  -- ===== HISTORY TABLES =====
+
+  -- One row per unique player (identified by agarioUID or fallback localStorage ID)
+  CREATE TABLE IF NOT EXISTS player_profiles (
+    player_id      TEXT PRIMARY KEY,
+    agario_uid     TEXT,
+    aid            TEXT,
+    first_name     TEXT,
+    last_name      TEXT,
+    first_nickname TEXT,
+    first_seen     INTEGER NOT NULL DEFAULT (unixepoch()),
+    last_seen      INTEGER NOT NULL DEFAULT (unixepoch()),
+    total_play_secs INTEGER DEFAULT 0,
+    total_sessions  INTEGER DEFAULT 0
+  );
+
+  -- One row per WebSocket connection
+  CREATE TABLE IF NOT EXISTS player_sessions (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id      TEXT,
+    ws_session_id  TEXT,
+    connected_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+    disconnected_at INTEGER,
+    ip_address     TEXT,
+    country        TEXT,
+    last_nickname  TEXT,
+    last_server    TEXT,
+    play_seconds   INTEGER DEFAULT 0
+  );
+
+  -- One row per state change (the main history log)
+  CREATE TABLE IF NOT EXISTS player_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id   TEXT,
+    session_id  INTEGER,
+    event_type  TEXT,
+    timestamp   INTEGER NOT NULL DEFAULT (unixepoch()),
+    nickname    TEXT,
+    tag         TEXT,
+    server      TEXT,
+    region      TEXT,
+    mode        TEXT,
+    is_playing  INTEGER,
+    agario_level TEXT,
+    country     TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_profiles_uid ON player_profiles(agario_uid);
+  CREATE INDEX IF NOT EXISTS idx_profiles_last_seen ON player_profiles(last_seen);
+  CREATE INDEX IF NOT EXISTS idx_sessions_player ON player_sessions(player_id);
+  CREATE INDEX IF NOT EXISTS idx_sessions_connected ON player_sessions(connected_at);
+  CREATE INDEX IF NOT EXISTS idx_events_player ON player_events(player_id);
+  CREATE INDEX IF NOT EXISTS idx_events_timestamp ON player_events(timestamp);
+  CREATE INDEX IF NOT EXISTS idx_events_nickname ON player_events(nickname);
+  CREATE INDEX IF NOT EXISTS idx_events_region ON player_events(region);
+  CREATE INDEX IF NOT EXISTS idx_events_type ON player_events(event_type);
+`);
+
+for (const table of ['players', 'player_events']) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === 'tag_plain')) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN tag_plain TEXT`);
+  }
+}
+
+// Add skin_url column to existing players table (2026-11-28)
+if (!db.prepare(`PRAGMA table_info(players)`).all().some(c => c.name === 'skin_url')) {
+  db.exec(`ALTER TABLE players ADD COLUMN skin_url TEXT DEFAULT ''`);
+}
+
+// Clients without tagPlain (older Legend Mod builds still cached in a browser)
+// send only the hash. Everyone with the same clan tag has the same hash, so the
+// tag is learned from any row that sent both and filled in for the others, both
+// when a row is written and when /stats or /history return it.
+const tagKnown = new Map();
+for (const table of ['players', 'player_events']) {
+  for (const r of db.prepare(`SELECT tag, tag_plain FROM ${table} WHERE tag LIKE 'h:%' AND tag_plain IS NOT NULL AND tag_plain != '' GROUP BY tag`).all()) {
+    if (tagHash(r.tag_plain) === r.tag) tagKnown.set(r.tag, r.tag_plain);
+  }
+}
+function tagPlainFor(data, hash) {
+  const plain = tagPlain(data);
+  if (plain && hash && hash.startsWith('h:') && tagHash(plain) === hash) tagKnown.set(hash, plain);
+  return plain || (hash && tagKnown.get(hash)) || '';
+}
+function tagFill(v, depth) {
+  if (!v || typeof v !== 'object' || (depth | 0) > 3) return v;
+  if (Array.isArray(v)) { for (const x of v) tagFill(x, (depth | 0) + 1); return v; }
+  if (typeof v.tag === 'string' && v.tag.startsWith('h:')) {
+    const known = tagKnown.get(v.tag);
+    if (known) {
+      if ('tagPlain' in v && !v.tagPlain) v.tagPlain = known;
+      if ('tag_plain' in v && !v.tag_plain) v.tag_plain = known;
+    }
+  }
+  for (const k in v) if (v[k] && typeof v[k] === 'object') tagFill(v[k], (depth | 0) + 1);
+  return v;
+}
+// /history/ip-info looks sessions up by IP (monitor flag popover)
+db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_ip ON player_sessions(ip_address)');
+
+// (KV store is now handled by PHP — see /opt/lm-settings/index.php)
+
+const stmtUpsertPlayer = db.prepare(`
+  INSERT INTO players (session_id, nickname, server, tag, tag_plain, aid, hidecountry,
+                       userfirstname, userlastname, agario_uid, agario_level,
+                       ip_address, country, is_playing, skin_url, updated)
+  VALUES (@session_id, @nickname, @server, @tag, @tag_plain, @aid, @hidecountry,
+          @userfirstname, @userlastname, @agario_uid, @agario_level,
+          @ip_address, @country, @is_playing, @skin_url, unixepoch())
+  ON CONFLICT(session_id) DO UPDATE SET
+    nickname = excluded.nickname,
+    server = excluded.server,
+    tag = excluded.tag,
+    tag_plain = excluded.tag_plain,
+    aid = excluded.aid,
+    hidecountry = excluded.hidecountry,
+    userfirstname = excluded.userfirstname,
+    userlastname = excluded.userlastname,
+    agario_uid = excluded.agario_uid,
+    agario_level = excluded.agario_level,
+    ip_address = excluded.ip_address,
+    country = excluded.country,
+    is_playing = excluded.is_playing,
+    skin_url = excluded.skin_url,
+    updated = unixepoch()
+`);
+
+const stmtDeletePlayer = db.prepare(`
+  DELETE FROM players WHERE session_id = ?
+`);
+
+const stmtSearchPlayers = db.prepare(`
+  SELECT * FROM players
+  WHERE updated > unixepoch() - 120
+  ORDER BY updated DESC
+  LIMIT 500
+`);
+
+const stmtCleanStale = db.prepare(`
+  DELETE FROM players WHERE updated < unixepoch() - ?
+`);
+
+// ---------------------------------------------------------------------------
+// History Prepared Statements
+// ---------------------------------------------------------------------------
+
+const stmtUpsertProfile = db.prepare(`
+  INSERT INTO player_profiles (player_id, agario_uid, aid, first_name, last_name, first_nickname, first_seen, last_seen, total_sessions)
+  VALUES (@player_id, @agario_uid, @aid, @first_name, @last_name, @first_nickname, unixepoch(), unixepoch(), 1)
+  ON CONFLICT(player_id) DO UPDATE SET
+    agario_uid = COALESCE(NULLIF(excluded.agario_uid, ''), player_profiles.agario_uid),
+    aid = COALESCE(NULLIF(excluded.aid, ''), player_profiles.aid),
+    first_name = COALESCE(NULLIF(excluded.first_name, ''), player_profiles.first_name),
+    last_name = COALESCE(NULLIF(excluded.last_name, ''), player_profiles.last_name),
+    last_seen = unixepoch()
+`);
+
+const stmtCreateSession = db.prepare(`
+  INSERT INTO player_sessions (player_id, ws_session_id, connected_at, ip_address, country)
+  VALUES (@player_id, @ws_session_id, unixepoch(), @ip_address, @country)
+`);
+
+const stmtCloseSession = db.prepare(`
+  UPDATE player_sessions
+  SET disconnected_at = unixepoch(),
+      last_nickname = @last_nickname,
+      last_server = @last_server,
+      play_seconds = @play_seconds
+  WHERE id = @id
+`);
+
+const stmtInsertEvent = db.prepare(`
+  INSERT INTO player_events (player_id, session_id, event_type, timestamp, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country)
+  VALUES (@player_id, @session_id, @event_type, unixepoch(), @nickname, @tag, @tag_plain, @server, @region, @mode, @is_playing, @agario_level, @country)
+`);
+
+const stmtAddPlayTime = db.prepare(`
+  UPDATE player_profiles SET total_play_secs = total_play_secs + ? WHERE player_id = ?
+`);
+
+const stmtIncrementSessions = db.prepare(`
+  UPDATE player_profiles SET total_sessions = total_sessions + 1 WHERE player_id = ?
+`);
+
+// History query statements
+const stmtSearchProfiles = db.prepare(`
+  SELECT * FROM player_profiles
+  WHERE agario_uid LIKE @q OR aid LIKE @q OR first_name LIKE @q OR last_name LIKE @q OR first_nickname LIKE @q
+  ORDER BY last_seen DESC LIMIT 50
+`);
+
+const stmtPlayerEvents = db.prepare(`
+  SELECT * FROM player_events WHERE player_id = @pid ORDER BY timestamp DESC LIMIT @limit OFFSET @offset
+`);
+
+const stmtPlayerSessions = db.prepare(`
+  SELECT * FROM player_sessions WHERE player_id = @pid ORDER BY connected_at DESC LIMIT 50
+`);
+
+const stmtTimelineQuery = db.prepare(`
+  SELECT DISTINCT player_id, nickname, tag, tag_plain AS tagPlain, server, region, mode, is_playing, agario_level, country, timestamp
+  FROM player_events
+  WHERE timestamp >= @from AND timestamp <= @to
+    AND (@region = '' OR region LIKE @region)
+    AND (@playing = -1 OR is_playing = @playing)
+  ORDER BY timestamp DESC LIMIT 500
+`);
+
+const stmtNicknameSearch = db.prepare(`
+  SELECT e.player_id, e.nickname, e.tag, e.tag_plain AS tagPlain, e.country, e.agario_level,
+         MAX(e.timestamp) as last_seen,
+         p.agario_uid, p.aid, p.first_name, p.last_name,
+         p.total_play_secs, p.first_seen as profile_first_seen, p.total_sessions
+  FROM player_events e
+  LEFT JOIN player_profiles p ON e.player_id = p.player_id
+  WHERE e.nickname LIKE @q OR p.agario_uid LIKE @q OR p.aid LIKE @q
+  GROUP BY e.player_id
+  ORDER BY last_seen DESC LIMIT 50
+`);
+
+const stmtHistoryStats = db.prepare(`
+  SELECT
+    (SELECT COUNT(*) FROM player_profiles) as total_players,
+    (SELECT COUNT(*) FROM player_sessions) as total_sessions,
+    (SELECT COUNT(*) FROM player_events) as total_events,
+    (SELECT SUM(total_play_secs) FROM player_profiles) as total_play_secs
+`);
+
+// Helper: parse server string to extract region and mode
+function parseServerString(raw) {
+  if (!raw || raw.length < 5) return { region: '', mode: '' };
+  let region = '', mode = '';
+  const rMatch = raw.match(/[&?]r=([^&]+)/);
+  if (rMatch) region = rMatch[1];
+  const mMatch = raw.match(/[&?]m=:?([^&]+)/);
+  if (mMatch) mode = mMatch[1];
+  return { region, mode };
+}
+
+// Build play sessions from events: pairs play_start with next play_stop/disconnect
+function getPlaySessions(playerIdFilter, fromTs, toTs, regionFilter, limit) {
+  limit = limit || 200;
+  let query = `
+    SELECT e.*, p.aid, p.first_name, p.last_name, p.first_nickname
+    FROM player_events e
+    LEFT JOIN player_profiles p ON e.player_id = p.player_id
+    WHERE e.event_type IN ('play_start', 'play_stop', 'disconnect', 'connect', 'server_change')
+  `;
+  const params = {};
+  if (playerIdFilter) {
+    query += ' AND e.player_id = @pid';
+    params.pid = playerIdFilter;
+  }
+  if (fromTs) {
+    query += ' AND e.timestamp >= @from';
+    params.from = fromTs;
+  }
+  if (toTs) {
+    query += ' AND e.timestamp <= @to';
+    params.to = toTs;
+  }
+  if (regionFilter) {
+    query += ' AND e.region LIKE @region';
+    params.region = '%' + regionFilter + '%';
+  }
+  query += ' ORDER BY e.timestamp ASC LIMIT 5000';
+
+  const events = db.prepare(query).all(params);
+
+  // Group events by player_id, then pair play_start with play_stop
+  const byPlayer = {};
+  for (const ev of events) {
+    if (!byPlayer[ev.player_id]) byPlayer[ev.player_id] = [];
+    byPlayer[ev.player_id].push(ev);
+  }
+
+  const sessions = [];
+  for (const [pid, evts] of Object.entries(byPlayer)) {
+    let currentStart = null;
+    for (const ev of evts) {
+      if (ev.event_type === 'play_start') {
+        currentStart = ev;
+      } else if ((ev.event_type === 'play_stop' || ev.event_type === 'disconnect') && currentStart) {
+        const duration = ev.timestamp - currentStart.timestamp;
+        sessions.push({
+          player_id: pid,
+          nickname: currentStart.nickname || ev.nickname,
+          aid: ev.aid || '',
+          name: [ev.first_name, ev.last_name].filter(Boolean).join(' '),
+          server: currentStart.server,
+          region: currentStart.region,
+          mode: currentStart.mode,
+          country: currentStart.country,
+          agario_level: currentStart.agario_level,
+          session_id: currentStart.session_id,
+          started_at: currentStart.timestamp,
+          ended_at: ev.timestamp,
+          duration_secs: duration
+        });
+        currentStart = null;
+      }
+    }
+    // If still playing (no stop yet), show as ongoing
+    if (currentStart) {
+      const now = Math.floor(Date.now() / 1000);
+      sessions.push({
+        player_id: pid,
+        nickname: currentStart.nickname,
+        aid: currentStart.aid || '',
+        name: [currentStart.first_name, currentStart.last_name].filter(Boolean).join(' '),
+        server: currentStart.server,
+        region: currentStart.region,
+        mode: currentStart.mode,
+        country: currentStart.country,
+        agario_level: currentStart.agario_level,
+        session_id: currentStart.session_id,
+        started_at: currentStart.timestamp,
+        ended_at: null,
+        duration_secs: now - currentStart.timestamp,
+        ongoing: true
+      });
+    }
+  }
+
+  // Sort by start time descending and limit
+  sessions.sort((a, b) => b.started_at - a.started_at);
+  return sessions.slice(0, limit);
+}
+
+// Helper: determine a stable player_id from available data
+function resolvePlayerId(data, wsSessionId) {
+  // Prefer agarioUID (agar.io account), fall back to client session ID, then WS session
+  if (data.agarioUID && data.agarioUID.length > 0) return data.agarioUID;
+  if (data.AID && data.AID.length > 0) return 'aid:' + data.AID;
+  return 'ws:' + wsSessionId;
+}
+
+// ---------------------------------------------------------------------------
+// Rate Limiter (in-memory, per IP)
+// ---------------------------------------------------------------------------
+
+const rateLimitMap = new Map();
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  let entry = rateLimitMap.get(ip);
+  if (!entry || now - entry.start > RATE_LIMIT_WINDOW_MS) {
+    entry = { start: now, count: 0 };
+    rateLimitMap.set(ip, entry);
+  }
+  entry.count++;
+  return entry.count <= RATE_LIMIT_MAX;
+}
+
+// Periodic cleanup of stale rate limit entries
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of rateLimitMap) {
+    if (now - entry.start > RATE_LIMIT_WINDOW_MS) {
+      rateLimitMap.delete(ip);
+    }
+  }
+}, 60000);
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+// hashKey not needed — KV store handled by PHP
+
+function sanitize(val, maxLen = 200) {
+  if (val == null) return '';
+  return String(val).replace(/[\x00-\x1f\x7f]/g, '').trim().substring(0, maxLen);
+}
+
+function getClientIP(req) {
+  // Support Cloudflare, nginx proxy, or direct
+  return req.headers['cf-connecting-ip']
+    || req.headers['x-real-ip']
+    || req.headers['x-forwarded-for']?.split(',')[0]?.trim()
+    || req.socket.remoteAddress;
+}
+
+function geolocateCountry(ip) {
+  try {
+    // Strip IPv6 prefix if present
+    const cleanIP = ip.replace(/^::ffff:/, '');
+    const geo = geoip.lookup(cleanIP);
+    return geo && geo.country ? geo.country.toLowerCase() : 'un';
+  } catch (e) {
+    return 'un';
+  }
+}
+
+// Local geoip-lite data only (no outside service): country, region, city, timezone.
+function geolocateDetails(ip) {
+  try {
+    const geo = geoip.lookup(String(ip || '').replace(/^::ffff:/, ''));
+    if (!geo) return null;
+    return {
+      country: (geo.country || '').toLowerCase(),
+      region: geo.region || '',
+      city: geo.city || '',
+      timezone: geo.timezone || '',
+      eu: geo.eu === '1',
+      accuracy_km: geo.area || 0
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HTTP Server — Settings KV Store (replaces lmsettings.snez.org PHP)
+// ---------------------------------------------------------------------------
+
+const stmtAllPlayers = db.prepare(`
+  SELECT session_id, nickname, server, tag, tag_plain, aid, hidecountry, userfirstname, userlastname,
+         agario_uid, agario_level, ip_address, country, is_playing, skin_url, updated
+  FROM players
+  WHERE updated > unixepoch() - 120
+  ORDER BY updated DESC
+  LIMIT 500
+`);
+
+const stmtPlayerCount = db.prepare(`
+  SELECT COUNT(*) as count FROM players WHERE updated > unixepoch() - 120
+`);
+
+const httpServer = http.createServer((req, res) => {
+  // CORS headers for cross-origin requests from agar.io
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'username, password, content-type, x-monitor-key');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const clientIP = getClientIP(req);
+  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = parsedUrl.pathname;
+
+  if ((pathname === '/stats' || pathname.startsWith('/history')) && !monitorAuthorized(req)) {
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'unauthorized' }));
+    return;
+  }
+
+  // --- /stats endpoint (JSON) ---
+  if (pathname === '/stats') {
+    try {
+      const players = stmtAllPlayers.all().map(p => ({
+        nickname: p.nickname,
+        server: p.server,
+        tag: p.tag,
+        tagPlain: p.tag_plain || tagKnown.get(p.tag) || '',
+        aid: p.aid || '',
+        name: [p.userfirstname, p.userlastname].filter(Boolean).join(' '),
+        agario_uid: p.agario_uid || '',
+        agario_level: p.agario_level || '',
+        country: (p.hidecountry ? 'un' : p.country) || 'un',
+        hidecountry: p.hidecountry === 1,
+        ip: p.ip_address || '',
+        playerId: resolvePlayerId({ agarioUID: p.agario_uid, AID: p.aid }, p.session_id),
+        isPlaying: p.is_playing === 1,
+        skinURL: p.skin_url || '',
+        updated: p.updated
+      }));
+      const count = stmtPlayerCount.get().count;
+      const wsClients = wss ? wss.clients.size : 0;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ online: count, ws_connections: wsClients, players }));
+    } catch (err) {
+      console.error('[Stats] error:', err.message);
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Internal error');
+    }
+    return;
+  }
+
+  // --- /history/* endpoints (JSON) ---
+  if (pathname.startsWith('/history')) {
+    const histPath = pathname.replace('/history', '') || '/';
+    const params = parsedUrl.searchParams;
+
+    try {
+      let result;
+
+      if (histPath === '/search' || histPath === '/search/') {
+        // Search by nickname: GET /history/search?q=DZIEBRY
+        const q = params.get('q') || '';
+        result = stmtNicknameSearch.all({ q: '%' + q + '%' });
+
+      } else if (histPath === '/player' || histPath === '/player/') {
+        // Player profile + events: GET /history/player?id=PLAYER_ID&limit=100&offset=0
+        const id = params.get('id') || '';
+        const limit = Math.min(parseInt(params.get('limit')) || 100, 500);
+        const offset = parseInt(params.get('offset')) || 0;
+        if (!id) { result = { error: 'Missing ?id= parameter' }; }
+        else {
+          const profile = db.prepare('SELECT * FROM player_profiles WHERE player_id = ? OR agario_uid = ?').get(id, id);
+          const events = stmtPlayerEvents.all({ pid: id, limit, offset });
+          const sessions = stmtPlayerSessions.all({ pid: id });
+          const nicknames = db.prepare(
+            "SELECT DISTINCT nickname FROM player_events WHERE player_id = @pid AND nickname != '' ORDER BY timestamp DESC"
+          ).all({ pid: id }).map(r => r.nickname);
+          result = { profile, nicknames, sessions, events };
+        }
+
+      } else if (histPath === '/timeline' || histPath === '/timeline/') {
+        // Who was online during a time window: GET /history/timeline?from=UNIX&to=UNIX&region=EU&playing=1
+        const from = parseInt(params.get('from')) || (Math.floor(Date.now()/1000) - 86400);
+        const to = parseInt(params.get('to')) || Math.floor(Date.now()/1000);
+        const region = params.get('region') || '';
+        const playing = params.has('playing') ? parseInt(params.get('playing')) : -1;
+        result = stmtTimelineQuery.all({
+          from, to,
+          region: region ? '%' + region + '%' : '',
+          playing
+        });
+
+      } else if (histPath === '/profiles' || histPath === '/profiles/') {
+        // Search profiles: GET /history/profiles?q=SEARCH
+        const q = params.get('q') || '';
+        result = stmtSearchProfiles.all({ q: '%' + q + '%' });
+
+      } else if (histPath === '/play-sessions' || histPath === '/play-sessions/') {
+        // Play sessions: GET /history/play-sessions?player=ID&from=UNIX&to=UNIX&region=EU
+        const playerId = params.get('player') || null;
+        const from = parseInt(params.get('from')) || null;
+        const to = parseInt(params.get('to')) || null;
+        const region = params.get('region') || null;
+        result = getPlaySessions(playerId, from, to, region, 200);
+
+      } else if (histPath === '/ip-info' || histPath === '/ip-info/') {
+        // Connection facts for the monitor flag popover:
+        // GET /history/ip-info?ip=IP&player=PLAYER_ID&session=SESSION_ROW_ID (each optional, one needed)
+        const pid = params.get('player') || '';
+        const sid = parseInt(params.get('session')) || 0;
+        let ip = sanitize(params.get('ip'), 64);
+        if (!ip && sid) {
+          const row = db.prepare('SELECT ip_address FROM player_sessions WHERE id = ?').get(sid);
+          ip = (row && row.ip_address) || '';
+        }
+        if (!ip && pid) {
+          const row = db.prepare('SELECT ip_address FROM player_sessions WHERE player_id = ? ORDER BY connected_at DESC LIMIT 1').get(pid);
+          ip = (row && row.ip_address) || '';
+        }
+        result = { ip, geo: ip ? geolocateDetails(ip) : null, ip_summary: null, ip_players: [], player: null, player_ips: [] };
+        if (ip) {
+          result.ip_summary = db.prepare(
+            'SELECT COUNT(*) AS sessions, COUNT(DISTINCT player_id) AS players, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen FROM player_sessions WHERE ip_address = ?'
+          ).get(ip);
+          result.ip_players = db.prepare(`
+            SELECT s.player_id, p.first_nickname AS nickname, COUNT(*) AS sessions, MAX(s.connected_at) AS last_seen
+            FROM player_sessions s LEFT JOIN player_profiles p ON p.player_id = s.player_id
+            WHERE s.ip_address = ? GROUP BY s.player_id ORDER BY last_seen DESC LIMIT 20
+          `).all(ip);
+        }
+        if (pid) {
+          result.player = db.prepare(
+            // total_sessions in player_profiles is never incremented: count the session rows
+            'SELECT player_id, first_nickname, first_seen, last_seen, total_play_secs, (SELECT COUNT(*) FROM player_sessions WHERE player_id = @pid) AS total_sessions FROM player_profiles WHERE player_id = @pid'
+          ).get({ pid }) || null;
+          result.player_ips = db.prepare(`
+            SELECT ip_address AS ip, MAX(country) AS country, COUNT(*) AS sessions, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen
+            FROM player_sessions WHERE player_id = ? AND ip_address IS NOT NULL AND ip_address != ''
+            GROUP BY ip_address ORDER BY last_seen DESC LIMIT 20
+          `).all(pid);
+        }
+
+      } else if (histPath === '/stats' || histPath === '/stats/') {
+        // Aggregate stats
+        result = stmtHistoryStats.get();
+        const topPlayers = db.prepare(
+          'SELECT player_id, first_nickname, first_name, last_name, total_play_secs, total_sessions, last_seen FROM player_profiles ORDER BY total_play_secs DESC LIMIT 20'
+        ).all();
+        result.top_players = topPlayers;
+
+      } else {
+        result = {
+          endpoints: [
+            'GET /history/search?q=NICKNAME',
+            'GET /history/player?id=PLAYER_ID_OR_UID',
+            'GET /history/timeline?from=UNIX&to=UNIX&region=EU&playing=1',
+            'GET /history/profiles?q=SEARCH',
+            'GET /history/ip-info?ip=IP&player=PLAYER_ID&session=SESSION_ID',
+            'GET /history/stats'
+          ]
+        };
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(tagFill(result), null, 2));
+    } catch (err) {
+      console.error('[History API] error:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+
+  // All other requests → 404 (KV store is now handled by PHP)
+  res.writeHead(404, { 'Content-Type': 'text/plain' });
+  res.end('Not Found');
+});
+
+// ---------------------------------------------------------------------------
+// WebSocket Server — Player Tracker (replaces agar.snez.org:63051)
+// ---------------------------------------------------------------------------
+
+const wss = new WebSocketServer({ port: WS_PORT });
+
+// Map of ws → session info
+const clients = new Map();
+
+wss.on('connection', (ws, req) => {
+  const clientIP = getClientIP(req);
+  const country = geolocateCountry(clientIP);
+  const sessionId = crypto.randomUUID();
+
+  clients.set(ws, {
+    sessionId,
+    ip: clientIP,
+    country,
+    alive: true,
+    lastUpdate: Date.now(),
+    historySessionId: null,  // set when we know the player_id
+    playerId: null,
+    playStartTime: null,     // track when isPlaying became true
+    accumulatedPlaySecs: 0,
+    lastNickname: '',
+    lastServer: '',
+    lastIsPlaying: false
+  });
+
+  ws.on('message', (rawData) => {
+    try {
+      const msg = JSON.parse(rawData.toString());
+      if (!msg || typeof msg.type !== 'string') return;
+
+      switch (msg.type) {
+        case 'update_details':
+          handleUpdateDetails(ws, msg, clientIP, country);
+          break;
+
+        case 'pong':
+          // Mark as alive for heartbeat AND refresh DB timestamp
+          const info = clients.get(ws);
+          if (info) {
+            info.alive = true;
+            // Keep the player alive in the DB
+            try {
+              db.prepare('UPDATE players SET updated = unixepoch() WHERE session_id = ?').run(info.sessionId);
+            } catch (e) {}
+          }
+          break;
+
+        case 'search':
+          handleSearch(ws, msg);
+          break;
+
+        default:
+          break;
+      }
+    } catch (err) {
+      // Silently ignore malformed messages
+    }
+  });
+
+  ws.on('close', () => {
+    const info = clients.get(ws);
+    if (info) {
+      try { stmtDeletePlayer.run(info.sessionId); } catch (e) {}
+
+      // --- History: close session ---
+      try {
+        // If still playing, accumulate remaining play time
+        if (info.playStartTime) {
+          info.accumulatedPlaySecs += Math.floor((Date.now() - info.playStartTime) / 1000);
+          info.playStartTime = null;
+        }
+
+        // Close the history session
+        if (info.historySessionId) {
+          stmtCloseSession.run({
+            id: info.historySessionId,
+            last_nickname: info.lastNickname || '',
+            last_server: info.lastServer || '',
+            play_seconds: info.accumulatedPlaySecs
+          });
+
+          // Log disconnect event
+          const { region, mode } = parseServerString(info.lastServer || '');
+          stmtInsertEvent.run({
+            player_id: info.playerId,
+            session_id: info.historySessionId,
+            event_type: 'disconnect',
+            nickname: info.lastNickname || '',
+            tag: '', tag_plain: '', server: info.lastServer || '', region, mode,
+            is_playing: 0,
+            agario_level: '',
+            country: info.country
+          });
+
+          // Add accumulated play time to profile
+          if (info.accumulatedPlaySecs > 0 && info.playerId) {
+            stmtAddPlayTime.run(info.accumulatedPlaySecs, info.playerId);
+          }
+        }
+      } catch (e) {
+        console.error('[History] close error:', e.message);
+      }
+    }
+    clients.delete(ws);
+  });
+
+  ws.on('error', () => {
+    clients.delete(ws);
+  });
+});
+
+function handleUpdateDetails(ws, msg, clientIP, country) {
+  const info = clients.get(ws);
+  if (!info) return;
+
+  const data = msg.data;
+  if (!data || typeof data !== 'object') return;
+
+  // Use the client-provided session ID if available, else our generated one
+  const sid = sanitize(msg.id, 100) || info.sessionId;
+  info.sessionId = sid;
+  info.lastUpdate = Date.now();
+
+  try {
+    stmtUpsertPlayer.run({
+      session_id: sid,
+      nickname: sanitize(data.nickname, 100),
+      server: sanitize(data.server, 500),
+      tag: tagHash(data.tag),
+      tag_plain: tagPlainFor(data, tagHash(data.tag)),
+      aid: sanitize(data.AID, 200),
+      hidecountry: data.hidecountry ? 1 : 0,
+      userfirstname: sanitize(data.userfirstname, 100),
+      userlastname: sanitize(data.userlastname, 100),
+      agario_uid: sanitize(data.agarioUID, 200),
+      agario_level: sanitize(data.agarioLEVEL, 20),
+      ip_address: clientIP,
+      country: country,
+      is_playing: data.isPlaying ? 1 : 0,
+      skin_url: sanitize(data.skinURL, 500)
+    });
+  } catch (err) {
+    console.error('[WS] upsert error:', err.message);
+  }
+
+  // --- History tracking ---
+  try {
+    const nickname = sanitize(data.nickname, 100);
+    const server = sanitize(data.server, 500);
+    const tag = tagHash(data.tag);
+    const tag_plain = tagPlainFor(data, tag);
+    const isPlaying = !!data.isPlaying;
+    const agarioLevel = sanitize(data.agarioLEVEL, 20);
+    const { region, mode } = parseServerString(server);
+    const playerId = resolvePlayerId({
+      agarioUID: sanitize(data.agarioUID, 200),
+      AID: sanitize(data.AID, 200)
+    }, sid);
+
+    // First time we see this player on this connection?
+    if (!info.playerId) {
+      info.playerId = playerId;
+      info.lastNickname = nickname;
+      info.lastServer = server;
+      info.lastIsPlaying = isPlaying;
+
+      // Upsert player profile
+      stmtUpsertProfile.run({
+        player_id: playerId,
+        agario_uid: sanitize(data.agarioUID, 200),
+        aid: sanitize(data.AID, 200),
+        first_name: sanitize(data.userfirstname, 100),
+        last_name: sanitize(data.userlastname, 100),
+        first_nickname: nickname
+      });
+
+      // Create history session
+      const result = stmtCreateSession.run({
+        player_id: playerId,
+        ws_session_id: sid,
+        ip_address: clientIP,
+        country: country
+      });
+      info.historySessionId = result.lastInsertRowid;
+
+      // Log connect event
+      stmtInsertEvent.run({
+        player_id: playerId,
+        session_id: info.historySessionId,
+        event_type: 'connect',
+        nickname, tag, tag_plain, server, region, mode,
+        is_playing: isPlaying ? 1 : 0,
+        agario_level: agarioLevel,
+        country
+      });
+
+      if (isPlaying) info.playStartTime = Date.now();
+    } else {
+      // Detect what changed and log appropriate events
+      const events = [];
+
+      if (info.lastIsPlaying !== isPlaying) {
+        if (isPlaying) {
+          events.push('play_start');
+          info.playStartTime = Date.now();
+        } else {
+          events.push('play_stop');
+          // Accumulate play time
+          if (info.playStartTime) {
+            info.accumulatedPlaySecs += Math.floor((Date.now() - info.playStartTime) / 1000);
+            info.playStartTime = null;
+          }
+        }
+      }
+
+      if (info.lastServer !== server && server.length > 5) {
+        events.push('server_change');
+      }
+
+      if (info.lastNickname !== nickname && nickname) {
+        events.push('nick_change');
+      }
+
+      // Log each event
+      for (const evType of events) {
+        stmtInsertEvent.run({
+          player_id: playerId,
+          session_id: info.historySessionId,
+          event_type: evType,
+          nickname, tag, tag_plain, server, region, mode,
+          is_playing: isPlaying ? 1 : 0,
+          agario_level: agarioLevel,
+          country
+        });
+      }
+
+      // Update profile last_seen
+      if (events.length > 0) {
+        stmtUpsertProfile.run({
+          player_id: playerId,
+          agario_uid: sanitize(data.agarioUID, 200),
+          aid: sanitize(data.AID, 200),
+          first_name: sanitize(data.userfirstname, 100),
+          last_name: sanitize(data.userlastname, 100),
+          first_nickname: nickname
+        });
+      }
+
+      info.lastNickname = nickname;
+      info.lastServer = server;
+      info.lastIsPlaying = isPlaying;
+    }
+  } catch (err) {
+    console.error('[History] event log error:', err.message);
+  }
+}
+
+function handleSearch(ws, msg) {
+  try {
+    // The original SNEZ sends ALL players back — the client filters locally
+    // (see getSNEZServers() → updatePlayers() in LMexpress.js)
+    const rows = stmtSearchPlayers.all();
+
+    const players = rows.map(row => ({
+      nickname: row.nickname,
+      server: row.server,
+      tag: tagHash(row.tag),
+      agario_level: row.agario_level || '',
+      country: (row.hidecountry ? 'un' : row.country) || 'un',
+      isPlaying: row.is_playing === 1,
+      updated: row.updated,
+      hidecountry: row.hidecountry === 1,
+      extra: {
+        ip_info: {
+          country: row.country || 'un'
+        }
+      }
+    }));
+
+    ws.send(JSON.stringify({
+      type: 'players_list',
+      data: players
+    }));
+  } catch (err) {
+    console.error('[WS] search error:', err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ping / Heartbeat
+// ---------------------------------------------------------------------------
+
+const pingInterval = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    const info = clients.get(ws);
+    if (!info) return;
+
+    if (!info.alive) {
+      // Didn't respond to last ping — terminate
+      try { stmtDeletePlayer.run(info.sessionId); } catch (e) {}
+      clients.delete(ws);
+      ws.terminate();
+      return;
+    }
+
+    info.alive = false;
+    try {
+      ws.send(JSON.stringify({ type: 'ping' }));
+    } catch (e) {
+      // Dead socket, will be cleaned on next cycle
+    }
+  });
+}, PING_INTERVAL_MS);
+
+// ---------------------------------------------------------------------------
+// Stale player cleanup (every 2 minutes)
+// ---------------------------------------------------------------------------
+
+setInterval(() => {
+  try {
+    const deleted = stmtCleanStale.run(Math.floor(PLAYER_STALE_MS / 1000));
+    if (deleted.changes > 0) {
+      console.log(`[Cleanup] Removed ${deleted.changes} stale players`);
+    }
+  } catch (err) {
+    console.error('[Cleanup] error:', err.message);
+  }
+}, 120000);
+
+// ---------------------------------------------------------------------------
+// Startup
+// ---------------------------------------------------------------------------
+
+httpServer.listen(HTTP_PORT, '0.0.0.0', () => {
+  console.log(`[LM Server] HTTP KV store listening on port ${HTTP_PORT}`);
+});
+
+wss.on('listening', () => {
+  console.log(`[LM Server] WebSocket player tracker listening on port ${WS_PORT}`);
+});
+
+console.log(`[LM Server] Database: ${DB_PATH}`);
+console.log(`[LM Server] Starting...`);
+
+// Graceful shutdown
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+function shutdown() {
+  console.log('[LM Server] Shutting down...');
+  clearInterval(pingInterval);
+
+  wss.clients.forEach((ws) => {
+    try { ws.close(); } catch (e) {}
+  });
+  wss.close();
+
+  httpServer.close();
+  db.close();
+
+  process.exit(0);
+}
