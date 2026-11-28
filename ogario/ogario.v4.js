@@ -4110,6 +4110,29 @@ var _lmFood = {
     /* every pellet to be placed again at the next frame (lmFoodReplaceAll) */
     replaceAll: false
 };
+/* LM.food's pellet box (calMinMax; ok while it is right) and a count of its changes (rev: the GPU
+ * food copy is made again). Pellets do not move while listed: added, dropped, or the tab snap. */
+var _lmFoodBox = { arr: null, len: 0, ok: false, rev: 0, x0: 0, y0: 0, x1: 0, y1: 0 };
+function lmFoodBoxAdd(arr, c) {
+    var B = _lmFoodBox;
+    B.rev++;
+    if (!B.ok || B.arr !== arr) return;
+    B.len = arr.length;
+    if (c.spectator) return;
+    var x = c.x, y = c.y;
+    if (x < B.x0) B.x0 = x;
+    if (x > B.x1) B.x1 = x;
+    if (y < B.y0) B.y0 = y;
+    if (y > B.y1) B.y1 = y;
+}
+function lmFoodBoxDrop(arr, c) {
+    var B = _lmFoodBox;
+    B.rev++;
+    if (!B.ok || B.arr !== arr) return;
+    B.len = arr.length;
+    /* a pellet on the box's edge (or not a number): the box is made again */
+    if (!c.spectator && !(c.x > B.x0 && c.x < B.x1 && c.y > B.y0 && c.y < B.y1)) B.ok = false;
+}
 function _lmFoodSrcOf(c) {
     return c._lmSrc > 0 ? c._lmSrc : (c.spectator > 0 ? c.spectator : 0);
 }
@@ -39956,8 +39979,11 @@ function thelegendmodproject() {
     function indexedPush(arr, cell, idxProp) {
         cell[idxProp] = arr.length;
         arr.push(cell);
-        /* a main-socket pellet joins the reconciled food list while other connections have food */
-        if (idxProp === '_foodIdx' && typeof _lmFood !== 'undefined' && _lmFood.on) lmFoodAdd(cell);
+        if (idxProp === '_foodIdx') {
+            if (typeof lmFoodBoxAdd === 'function') lmFoodBoxAdd(arr, cell);
+            /* a main-socket pellet joins the reconciled food list while other connections have food */
+            if (typeof _lmFood !== 'undefined' && _lmFood.on) lmFoodAdd(cell);
+        }
     }
     /* Slot of cell in an indexed list, or -1. Every insert, move and drop keeps the
      * stored slot right and -1 means "not in the list", so the common case never scans.
@@ -39973,7 +39999,10 @@ function thelegendmodproject() {
     /* Remove cell from an indexed list if it is there; it is marked absent either way. */
     function lmIdxRemove(arr, cell, idxProp) {
         var i = lmIdxOf(arr, cell, idxProp);
-        if (i !== -1) quickSwapDelete(arr, i, idxProp);
+        if (i !== -1) {
+            quickSwapDelete(arr, i, idxProp);
+            if (idxProp === '_foodIdx' && typeof lmFoodBoxDrop === 'function') lmFoodBoxDrop(arr, cell);
+        }
         cell[idxProp] = -1;
         return i !== -1;
     }
@@ -45874,6 +45903,7 @@ function thelegendmodproject() {
                                 self.indexedCells[cellID] = cell;
                             } else if (cellColor) {
                                 cell.color = cellColor;
+                                if (cell.isFood && typeof _lmFoodBox !== 'undefined') _lmFoodBox.rev++;
                             }
                             if (cell.isPlayerCell) cellName = self.playerNick;
                             if (cellName) cell.targetNick = cellName;
@@ -70320,6 +70350,8 @@ function pickPlayerCellBySize(players, selectBiggest) {
             gl.clear(
                 gl.COLOR_BUFFER_BIT
             );
+            /* cleared this frame: drawFood may put the food here */
+            this._lmGridGlClear = true;
 
             gl.disable(
                 gl.DEPTH_TEST
@@ -70590,6 +70622,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
             this.gridGl.clear(
                 this.gridGl.COLOR_BUFFER_BIT
             );
+            this._lmGridGlClear = true;
         },
 
 
@@ -71030,15 +71063,24 @@ function pickPlayerCellBySize(players, selectBiggest) {
 
                     uniform vec2 u_viewCenter;
                     uniform vec2 u_viewScale;
+                    /* normal food (drawFoodWebGL): world units round the pellet for its edge, and
+                     * device pixels per world unit; both 0 for Expanding Land */
+                    uniform float u_pad;
+                    uniform float u_px;
 
                     out vec2 v_unitPosition;
                     out vec4 v_color;
+                    out float v_rpx;
 
                     void main() {
+                        float quadRadius =
+                            i_radius +
+                            u_pad;
+
                         vec2 worldPosition =
                             i_center +
                             a_unitPosition *
-                            i_radius;
+                            quadRadius;
 
                         vec2 clip =
                             (
@@ -71056,7 +71098,12 @@ function pickPlayerCellBySize(players, selectBiggest) {
                             );
 
                         v_unitPosition =
-                            a_unitPosition;
+                            a_unitPosition *
+                            (quadRadius / i_radius);
+
+                        v_rpx =
+                            i_radius *
+                            u_px;
 
                         v_color =
                             i_color;
@@ -71069,6 +71116,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
 
                     in vec2 v_unitPosition;
                     in vec4 v_color;
+                    in float v_rpx;
 
                     out vec4 fragColor;
 
@@ -71093,6 +71141,22 @@ function pickPlayerCellBySize(players, selectBiggest) {
                                 1.0 + aa,
                                 distanceFromCenter
                             );
+
+                        /* normal food: the canvas edge, coverage falling over one pixel
+                         * (Chrome's canvas circle sits ~0.1 px inside the exact one) */
+                        if (
+                            v_rpx >
+                            0.0
+                        ) {
+                            bodyAlpha =
+                                clamp(
+                                    v_rpx *
+                                    (1.0 - distanceFromCenter) +
+                                    0.4,
+                                    0.0,
+                                    1.0
+                                );
+                        }
 
                         if (
                             bodyAlpha <=
@@ -71128,6 +71192,18 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     gl.getUniformLocation(
                         foodProgram,
                         'u_viewScale'
+                    );
+
+                this.grid_u_elFood_pad =
+                    gl.getUniformLocation(
+                        foodProgram,
+                        'u_pad'
+                    );
+
+                this.grid_u_elFood_px =
+                    gl.getUniformLocation(
+                        foodProgram,
+                        'u_px'
                     );
 
 
@@ -73675,6 +73751,10 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 this.gridGlMapFoodProgram
             );
 
+            /* the Expanding Land edge (drawFoodWebGL sets its own) */
+            gl.uniform1f(this.grid_u_elFood_pad, 0);
+            gl.uniform1f(this.grid_u_elFood_px, 0);
+
             gl.uniform2f(
                 this.grid_u_elFood_viewCenter,
                 this.camX || 0,
@@ -74154,6 +74234,222 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 ._drawLegendWorldMapFoodInstances(
                     count
                 );
+        },
+        /*
+         * Normal (undeformed) food on gridGl with the Expanding Land food program: the pellets,
+         * radii, colours and colour order drawCachedFood draws (its cull box; rainbow batches in
+         * the order their first pellet is met), with the canvas edge. LM.food is copied to typed
+         * arrays only when it changes (_lmFoodBox.rev), the instances are made again only when that
+         * copy or the cull box changes. false: nothing drawn, Canvas draws the list.
+         */
+        drawFoodWebGL(list) {
+            var gl = this.gridGl, s = this.scale, cx = this.camX, cy = this.camY;
+            if (!gl || !this.gridGlMapFoodProgram || !(s > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) return false;
+            if (!list || !list.length) return true;
+            var halfW = this.canvasWidth / s / 2 + 200, halfH = this.canvasHeight / s / 2 + 200;
+            var x0 = cx - halfW, x1 = cx + halfW, y0 = cy - halfH, y1 = cy + halfH;
+            var rev = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox.rev : NaN;
+            var main = list === LM.food && rev === rev, rb = !!defaultmapsettings.rainbowFood, fs = defaultSettings.foodSize, fc = defaultSettings.foodColor || "#FF0000";
+            var T = main ? (this._lmFoodTm || (this._lmFoodTm = { ver: 0 })) : (this._lmFoodTo || (this._lmFoodTo = { ver: 0 }));
+            if (!main || T.arr !== list || T.len !== list.length || T.rev !== rev || T.rb !== rb || T.fs !== fs || T.fc !== fc) {
+                T.ver++;
+                T.ok = this._lmFoodFlat(T, list, rb, fs, fc, main ? null : [x0, y0, x1, y1]);
+                T.arr = main ? list : null;
+                T.len = list.length;
+                T.rev = rev;
+                T.rb = rb;
+                T.fs = fs;
+                T.fc = fc;
+            }
+            if (!T.ok) return false;
+            var S = this._lmFoodSlot(gl, main ? 0 : 1);
+            if (!S) return false;
+            if (!(S.ver === T.ver && S.x0 === x0 && S.y0 === y0 && S.x1 === x1 && S.y1 === y1)) {
+                S.ver = -1;
+                S.n = this._lmFoodInst(T, S, x0, y0, x1, y1);
+                if (S.n > 0) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
+                    if (S.bytes < S.n * 28) {
+                        gl.bufferData(gl.ARRAY_BUFFER, S.data.byteLength, gl.DYNAMIC_DRAW);
+                        S.bytes = S.data.byteLength;
+                    }
+                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, S.data, 0, S.n * 7);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                }
+                S.ver = T.ver;
+                S.x0 = x0; S.y0 = y0; S.x1 = x1; S.y1 = y1;
+            }
+            if (!S.n) return true;
+            var px = s * this.gridCanvas.width / this.canvasWidth;
+            gl.viewport(0, 0, this.gridCanvas.width, this.gridCanvas.height);
+            gl.disable(gl.DEPTH_TEST);
+            gl.disable(gl.CULL_FACE);
+            gl.enable(gl.BLEND);
+            /* non-premultiplied gridGl: the pellet's colour, its coverage as alpha (over a clear
+             * pixel as the canvas pellet over the layers below it) */
+            gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            gl.useProgram(this.gridGlMapFoodProgram);
+            gl.uniform2f(this.grid_u_elFood_viewCenter, cx, cy);
+            gl.uniform2f(this.grid_u_elFood_viewScale, 2 * s / this.canvasWidth, 2 * s / this.canvasHeight);
+            gl.uniform1f(this.grid_u_elFood_pad, 1 / px);
+            gl.uniform1f(this.grid_u_elFood_px, px);
+            gl.bindVertexArray(S.vao);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
+            gl.bindVertexArray(null);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            return true;
+        },
+        /* the list's drawable pellets as typed arrays (x, y, radius, colour group; box: only those
+         * in it, the Full Map entries first, as drawCachedFood); false where Canvas draws something
+         * this cannot (a colour other than #rgb / #rrggbb, a radius not above 0) */
+        _lmFoodFlat(T, list, rb, fs, fc, box) {
+            var n = list.length, i, k = 0, g, f, x, y, r, col, rgb;
+            if (!T.px || T.px.length < n) {
+                var cap = Math.max(1024, n + (n >> 2));
+                T.px = new Float64Array(cap);
+                T.py = new Float64Array(cap);
+                T.pr = new Float32Array(cap);
+                T.pg = new Int32Array(cap);
+            }
+            var map = T.map || (T.map = new Map()), cols = T.cols || (T.cols = []);
+            map.clear();
+            cols.length = 0;
+            var x0 = -Infinity, y0 = -Infinity, x1 = Infinity, y1 = Infinity, ents = null, ex0, ey0, ex1, ey1;
+            if (box) {
+                x0 = box[0]; y0 = box[1]; x1 = box[2]; y1 = box[3];
+                ents = (typeof _lmFood !== 'undefined' && list === _lmFood.list) ? _lmFood.ents : null;
+                var ep = ents ? LM_FOOD_TOL + 100 : 0;
+                ex0 = x0 - ep; ey0 = y0 - ep; ex1 = x1 + ep; ey1 = y1 + ep;
+            }
+            if (!rb) {
+                r = ((list[0] && list[0].size) ? list[0].size : 10) + fs;
+                rgb = this._lmFoodRGB(fc);
+                if (!(r > 0) || !Number.isFinite(r) || !rgb) return false;
+                cols.push(rgb);
+            }
+            for (i = 0; i < n; i++) {
+                var e = ents ? ents[i] : null;
+                if (e && (e.x < ex0 || e.x > ex1 || e.y < ey0 || e.y > ey1)) continue;
+                f = list[i];
+                if (!f || f.invisible) continue;
+                x = f.x; y = f.y;
+                if (x < x0 || x > x1 || y < y0 || y > y1 || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+                if (rb) {
+                    col = (ents && e && e.color) || f.color || fc;
+                    g = map.get(col);
+                    if (g === undefined) {
+                        rgb = this._lmFoodRGB(col);
+                        if (!rgb) return false;
+                        g = cols.length;
+                        cols.push(rgb);
+                        map.set(col, g);
+                    }
+                    r = (f.size || 10) + fs;
+                    if (!(r > 0) || !Number.isFinite(r)) return false;
+                } else g = 0;
+                T.px[k] = x; T.py[k] = y; T.pr[k] = r; T.pg[k] = g;
+                k++;
+            }
+            T.n = k;
+            return true;
+        },
+        /* the instances in the cull box: each colour's pellets in list order, the colours in the
+         * order their first pellet in the box is met (one canvas fill per colour) */
+        _lmFoodInst(T, S, x0, y0, x1, y1) {
+            var n = T.n, px = T.px, py = T.py, pg = T.pg, G = T.cols.length, i, j, g, x, y, v = 0, k = 0;
+            if (!S.cnt || S.cnt.length < G) {
+                S.cnt = new Int32Array(G + 64);
+                S.at = new Int32Array(G + 64);
+                S.ord = new Int32Array(G + 64);
+            }
+            var cnt = S.cnt, at = S.at, ord = S.ord;
+            for (g = 0; g < G; g++) cnt[g] = 0;
+            for (i = 0; i < n; i++) {
+                x = px[i]; y = py[i];
+                if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+                g = pg[i];
+                if (cnt[g]++ === 0) ord[k++] = g;
+                v++;
+            }
+            if (!S.data || S.data.length < v * 7) S.data = new Float32Array(Math.max(8192, v + (v >> 1)) * 7);
+            for (j = 0, i = 0; j < k; j++) {
+                g = ord[j];
+                at[g] = i;
+                i += cnt[g];
+            }
+            var d = S.data, cols = T.cols, pr = T.pr;
+            for (i = 0; i < n; i++) {
+                x = px[i]; y = py[i];
+                if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+                g = pg[i];
+                var o = at[g]++ * 7, c = cols[g];
+                d[o] = x; d[o + 1] = y; d[o + 2] = pr[i];
+                d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = 1;
+            }
+            return v;
+        },
+        /* the instance buffer and vertex array of a food list (0: LM.food, kept between frames;
+         * 1: any other), made again with the food program (a new gridGl context) */
+        _lmFoodSlot(gl, i) {
+            var L = this._lmFoodGl;
+            if (!L || L.prog !== this.gridGlMapFoodProgram) {
+                L = this._lmFoodGl = { prog: this.gridGlMapFoodProgram, s: [] };
+            }
+            var S = L.s[i];
+            if (S) return S;
+            S = { vbo: gl.createBuffer(), vao: gl.createVertexArray(), bytes: 0, ver: -1, n: 0, data: null };
+            gl.bindVertexArray(S.vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodQuadVBO);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 0);
+            gl.vertexAttribDivisor(1, 1);
+            gl.enableVertexAttribArray(2);
+            gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 8);
+            gl.vertexAttribDivisor(2, 1);
+            gl.enableVertexAttribArray(3);
+            gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 28, 12);
+            gl.vertexAttribDivisor(3, 1);
+            gl.bindVertexArray(null);
+            gl.bindBuffer(gl.ARRAY_BUFFER, null);
+            L.s[i] = S;
+            return S;
+        },
+        /* #rgb / #rrggbb as 0..1 rgb, null for any other colour */
+        _lmFoodRGB(c) {
+            var m = this._lmFoodRgbMap || (this._lmFoodRgbMap = new Map()), v = m.get(c);
+            if (v !== undefined) return v;
+            v = null;
+            if (typeof c === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) {
+                var h = c.length === 4 ? c[1] + c[1] + c[2] + c[2] + c[3] + c[3] : c.slice(1), x = parseInt(h, 16);
+                v = [(x >> 16 & 255) / 255, (x >> 8 & 255) / 255, (x & 255) / 255];
+            }
+            if (m.size > 512) m.clear();
+            m.set(c, v);
+            return v;
+        },
+        /* GPU food goes on gridGl, below the canvas layer: only where nothing the canvas layer drew
+         * this frame before the food can lie under a pellet, and the map border is off screen */
+        _lmFoodGpuOk() {
+            var gl = this.gridGl, s = this.scale;
+            if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
+            if (defaultmapsettings.webgl2Acceleration === false || defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
+                LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
+            if (defaultmapsettings.showMapBorders && LM.mapOffsetFixed) {
+                var w = defaultSettings.bordersWidth || 20, lw = Math.max(w, 3 / Math.max(s, 0.001));
+                /* how far inside the map the border's stroke (and glow) reaches */
+                var m = lw / 2 - w / 2 + 2 / s + (defaultmapsettings.borderGlow ? 2 * (defaultSettings.borderGlowSize || 15) / s : 0);
+                var hw = this.canvasWidth / s / 2 + 200, hh = this.canvasHeight / s / 2 + 200;
+                var x0 = this.camX - hw, x1 = this.camX + hw, y0 = this.camY - hh, y1 = this.camY + hh;
+                if (LM.isLegendWorld) {
+                    var ccx = (LM.mapMinX + LM.mapMaxX) / 2, ccy = (LM.mapMinY + LM.mapMaxY) / 2, rr = (LM.mapMaxX - LM.mapMinX) / 2 - m;
+                    var dx = Math.max(Math.abs(x0 - ccx), Math.abs(x1 - ccx)), dy = Math.max(Math.abs(y0 - ccy), Math.abs(y1 - ccy));
+                    if (!(rr > 0 && dx * dx + dy * dy < rr * rr)) return false;
+                } else if (!(x0 > LM.mapMinX + m && x1 < LM.mapMaxX - m && y0 > LM.mapMinY + m && y1 < LM.mapMaxY - m)) return false;
+            }
+            return this.ensureLegendWorldMapMaterialWebGL();
         },
 
 
@@ -75182,6 +75478,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
         ) {
             var ctx = this.ctx;
             if (!ctx || !players || !players.length) return false;
+            this._lmFoodUnder = true;
             var mult = Number(sizeMultiplier);
             if (!Number.isFinite(mult) || mult <= 0) mult = 1.0;
             var lw = Number(canvasLineWidth);
@@ -85740,6 +86037,8 @@ function pickPlayerCellBySize(players, selectBiggest) {
         /* Native C SIMD Map Grid Engine Fallback / Procedural Grid */
         drawGrid(ctx) {
             /* Always use Canvas2D grid — see renderFrame grid comment. */
+            /* on the canvas layer: the food stays on it too (drawFood) */
+            if (ctx === this.ctx) this._lmFoodUnder = true;
 
             var gridColor =
                 defaultSettings.gridColor ||
@@ -86979,9 +87278,13 @@ function pickPlayerCellBySize(players, selectBiggest) {
             /* the food box alone first: it is the area the server sends, i.e. the server's view of the
              * player, which the "show viewports" button draws (LM.srvViewMin/Max). The camera box is grown
              * by it afterwards, as before. */
-            var minX = tempX, maxX = tempX, minY = tempY, maxY = tempY;
             var foodOffset = 10 + defaultSettings.foodSize;
-            var len = food.length;
+            /* the pellets' own box is kept between frames (_lmFoodBox: grown as pellets come, made
+             * again when one on its edge goes); the camera point is added each frame */
+            var B = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox : { ok: false };
+            var fresh = !B.ok || B.arr !== food || B.len !== food.length;
+            var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            var len = fresh ? food.length : 0;
 
             var i = 0, len4 = len & ~3;
             for (; i < len4; i += 4) {
@@ -87017,6 +87320,15 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     if (y < minY) minY = y; if (y > maxY) maxY = y;
                 }
             }
+            if (fresh) {
+                B.x0 = minX; B.x1 = maxX;
+                B.y0 = minY; B.y1 = maxY;
+                B.arr = food;
+                B.len = food.length;
+                B.ok = true;
+            }
+            minX = B.x0 < tempX ? B.x0 : tempX; maxX = B.x1 > tempX ? B.x1 : tempX;
+            minY = B.y0 < tempY ? B.y0 : tempY; maxY = B.y1 > tempY ? B.y1 : tempY;
             /* own names: LM.viewMin/Max hold the server's map border (opcode 64), which the visibility
              * restore and the beacon re-apply; writing the food box there shrank the map (3.614-3.627) */
             /* padded by the food radius on both sides (only the min side was, so the box sat
@@ -87050,6 +87362,12 @@ function pickPlayerCellBySize(players, selectBiggest) {
             LM.camMinY = g1; LM.camMaxY = g3;
         },
         drawFood() {
+            /* gridGl cleared this frame by the grid pass, and nothing under the food on the canvas
+             * layer yet: the food may go on gridGl (below the canvas layer, as Expanding Land's).
+             * gridGl not cleared after a frame with GPU food: cleared here (no pellets left there). */
+            var _lmGlClear = this._lmGridGlClear, _lmUnder = this._lmFoodUnder;
+            if (!_lmGlClear && this._lmFoodGpuLast) this.clearWebGLGrid();
+            this._lmGridGlClear = this._lmFoodUnder = this._lmFoodGpuLast = false;
 
             if (
                 !LM.showFood
@@ -87147,6 +87465,31 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 }
             }
 
+
+            /* every other server: the same food on gridGl where it can be (drawFoodWebGL), else Canvas */
+            if (!_elDeformedFood && _lmGlClear && !_lmUnder && this._lmFoodGpuOk()) {
+                var _lmGpuFood = false;
+                try {
+                    _lmGpuFood = this.drawFoodWebGL(_lmDrawFood);
+                } catch (lmFoodGpuError) {
+                    console.error('[WebGL Food] Falling back to Canvas:', lmFoodGpuError);
+                    _lmGpuFood = false;
+                }
+                if (_lmGpuFood) {
+                    this._lmFoodGpuLast = true;
+                    var _lmDoGpu = typeof lmFoodDrawOnlyList === 'function' ? lmFoodDrawOnlyList() : null;
+                    if (_lmDoGpu) {
+                        var _lmDoOk = false;
+                        try {
+                            _lmDoOk = this.drawFoodWebGL(_lmDoGpu);
+                        } catch (lmFoodGpuError2) {
+                            _lmDoOk = false;
+                        }
+                        if (!_lmDoOk) this.drawCachedFood(this.ctx, _lmDoGpu, this.scale);
+                    }
+                    return;
+                }
+            }
 
             /*
              * ============================================================
@@ -87759,6 +88102,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
              * Canvas2D only: every cell and virus must cover the opponent
              * bubbles, and the GL layer is above this canvas.
              */
+            if (players.length) this._lmFoodUnder = true;
             for (let length = 0; length < players.length; length++) {
                 let t = players[length];
                 if (!t) continue;
@@ -88771,6 +89115,10 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     c.time = now;
                 }
                 /* Snap all food to target positions */
+                if (typeof _lmFoodBox !== 'undefined') {
+                    _lmFoodBox.ok = false;
+                    _lmFoodBox.rev++;
+                }
                 for (var j = 0; j < LM.food.length; j++) {
                     var f = LM.food[j];
                     if (!f) continue;
