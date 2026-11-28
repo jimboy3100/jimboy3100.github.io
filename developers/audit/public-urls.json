@@ -6,20 +6,37 @@
         "ownRepo": "jimboy3100/jimboy3100.github.io"
     },
     "externalConsumers": [
-        { "id": "join-lc-www", "origin": "https://www.join.lc", "status": "observed", "entryPaths": ["Lc/Lc.html"], "why": "Public wrapper iframe points to jimboy3100.github.io/Lc/Lc.html; preserve this page and dependencies" },
+        { "id": "join-lc-www", "origin": "https://www.join.lc", "status": "source-and-dns-confirmed", "repository": "kyriakidisdimitrios/joinlc", "entryPaths": ["Lc/Lc.html"], "why": "CNAME and wrapper source verified; iframe points to jimboy3100.github.io/Lc/Lc.html; preserve this page and dependencies" },
         { "id": "join-lc-apex", "origin": "https://join.lc", "status": "unverified", "entryPaths": ["Lc/Lc.html"], "why": "Referenced clan domain; apex routing requires independent verification" },
         { "id": "legendclan-legacy", "origin": "http://legendclan.ml", "status": "historical", "entryPaths": ["Lc/Lc.html"], "why": "Historical clan website in Lc/README.md and older pages; verify present routing" },
-        { "id": "expanding-land", "origin": "https://expanding.land", "status": "documented", "entryPaths": ["play.html"], "why": "Game wrapper; cross-repository inspection required" },
-        { "id": "expanding-land-help", "origin": "https://help.expanding.land", "status": "documented", "entryPaths": ["lib/lm-i18n.js", "lib/lm-theme-bridge.js"], "why": "Shared resources and game/help pages; cross-repository inspection required" },
+        { "id": "expanding-land", "origin": "https://expanding.land", "status": "source-confirmed", "repository": "kyriakidisdimitrios/expandingland", "entryPaths": ["play.html", "lib/lm-i18n.js", "lib/lm-theme-bridge.js"], "why": "CNAME and iframe source verified; also references icons, downloads and authentication relay" },
+        { "id": "expanding-land-www", "origin": "https://www.expanding.land", "status": "routing-unverified", "repository": "kyriakidisdimitrios/expandingland", "entryPaths": ["play.html"], "why": "Likely www variant in owner DNS screenshot; verify redirects and origin behaviour" },
+        { "id": "expanding-land-themes", "origin": "https://themes.expanding.land", "status": "source-confirmed", "repository": "kyriakidisdimitrios/legendmodthemes", "entryPaths": ["themes/index.html"], "why": "CNAME and wrapper iframe verified; retain theme editor URL and dependencies" },
+        { "id": "expanding-land-skins", "origin": "https://skins.expanding.land", "status": "routing-unverified", "entryPaths": ["skins/index.html"], "why": "Likely DNS record in cropped owner screenshot; preserve potential skin gallery target pending verification; actual repository and route unknown" },
+        { "id": "expanding-land-shop", "origin": "https://shop.expanding.land", "status": "routing-unverified", "entryPaths": [], "why": "Likely separate server in owner DNS screenshot; inspect deployed shop source and links before cleanup" },
+        { "id": "expanding-land-help", "origin": "https://help.expanding.land", "status": "source-confirmed", "repository": "kyriakidisdimitrios/legendworld-help", "entryPaths": ["extras/legendffa.html", "lib/lm-i18n.js", "lib/lm-theme-bridge.js"], "why": "CNAME and help index verified; iframe, shared scripts, images, APK and other pages require cross-repository inspection" },
         { "id": "installed-clients", "status": "documented", "entryPaths": ["LMexpress/LMexpress.user.js", "VERSION.txt"], "why": "Previously distributed userscripts, extensions and apps retain public paths" },
         { "id": "external-plugins", "status": "unverified", "entryPaths": [], "why": "Independently distributed userscripts, old mods, direct links and saved configurations" }
     ],
+    "dnsCoverage": {
+        "source": "Owner-provided registrar screenshots, 2026-11-28; configuration snapshot, not authoritative live DNS verification",
+        "static": [
+            { "host": "legendmod.ml", "routing": "GitHub Pages A records and apex ALIAS" },
+            { "host": "*.legendmod.ml", "routing": "Wildcard CNAME to jimboy3100.github.io", "risk": "GitHub Pages warns against wildcard DNS; audit active hostnames and verify custom domains before any separately approved DNS change" },
+            { "host": "join.lc", "routing": "GitHub Pages A records" },
+            { "host": "www.join.lc", "routing": "CNAME to kyriakidisdimitrios.github.io" }
+        ],
+        "separateServerHosts": ["api.legendmod.ml", "ffa.legendmod.ml"],
+        "additionalZone": { "likelyDomain": "expanding.land", "status": "zone heading cropped; repository CNAMEs independently confirm apex, themes and help", "githubPagesLabels": ["www", "themes", "skins", "help"], "separateServerLabels": ["shop"] },
+        "preserve": "Mail forwarding MX/SPF and domain/certificate verification records; do not copy opaque verification tokens into this public registry."
+    },
     "serviceOrigins": [
         { "origin": "https://api.legendmod.ml", "role": "API, monitor, settings; not a GitHub Pages alias" },
         { "origin": "wss://api.legendmod.ml", "role": "Presence WebSocket; not a static asset host" },
         { "origin": "https://ffa.legendmod.ml:8080", "role": "Game status endpoint referenced by index.html" },
         { "origin": "wss://ffa.legendmod.ml:8080", "role": "Documented game endpoint; verify deployment separately" },
-        { "origin": "wss://live-arena-ffa.legendmod.ml:8080", "role": "Name present in test fixture; live routing unverified" }
+        { "origin": "wss://live-arena-ffa.legendmod.ml:8080", "role": "Name present in test fixture; live routing unverified" },
+        { "origin": "https://shop.expanding.land", "role": "Potential separate server; zone heading and deployed routing not verified" }
     ],
     "protectedPaths": [
         "CNAME", ".nojekyll", ".well-known/**", "google*.html", "7e0ef7e8e761e41f6d831e9753b3286c.txt", "a1b2c3d4e5f6g7h8indexnow.txt",
@@ -107,9 +124,11 @@
         { "glob": "agario/live/flags/**", "why": "flag skins by country / flag name" }
     ],
     "crossRepos": [
-        { "name": "expandingland", "path": "../expandingland", "why": "expanding.land wraps play.html and uses the language files" },
-        { "name": "legendworld-help", "path": "../legendworld-help", "why": "help.expanding.land" },
-        { "name": "LegendWorld", "path": "../LegendWorld", "why": "the game server (Delta and agar2 use it)" },
+        { "name": "joinlc", "path": "../joinlc", "repository": "kyriakidisdimitrios/joinlc", "why": "www.join.lc wrapper loads the clan page directly" },
+        { "name": "legendmodthemes", "path": "../legendmodthemes", "repository": "kyriakidisdimitrios/legendmodthemes", "why": "themes.expanding.land wrapper loads the theme editor directly" },
+        { "name": "expandingland", "path": "../expandingland", "repository": "kyriakidisdimitrios/expandingland", "why": "expanding.land wraps play.html and uses the language files" },
+        { "name": "legendworld-help", "path": "../legendworld-help", "repository": "kyriakidisdimitrios/legendworld-help", "why": "help.expanding.land" },
+        { "name": "LegendWorld", "path": "../LegendWorld", "repository": "kyriakidisdimitrios/legendworld", "why": "the game server (Delta and agar2 use it); local checkout name may differ in case" },
         { "name": "deltav4", "path": "../deltav4", "why": "Delta (read only): it may load legendmod.ml / jimboy3100.github.io assets" }
     ]
 }

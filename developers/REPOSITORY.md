@@ -91,3 +91,30 @@ images, CSS, fonts, WebAssembly or downloadable binaries. A redirect or compatib
 must be tested by its real consumer, preserving query strings, fragments, origin restrictions
 and synchronous loading where required. No runtime routing changes, DNS changes, broad origin
 allowlists or public path removals should be bundled with an audit-only change.
+
+### Domain topology (owner DNS snapshot, 2026-11-28)
+
+The Legend Mod Pages repository uses the canonical www.legendmod.ml hostname. Its apex has
+GitHub Pages A records and an ALIAS; a wildcard CNAME points to jimboy3100.github.io.
+The api and ffa subdomains point to the separate server. Do not treat wildcard subdomains
+as proven static site aliases or change them in bulk. GitHub recommends avoiding wildcard
+Pages DNS because of domain takeover risks; inventory actual hostnames, check ownership
+verification, export the DNS zone and test explicit records before a separately authorised migration.
+
+The join.lc DNS zone points its apex to Pages and www to kyriakidisdimitrios.github.io.
+The CNAME and index.html files of these four repositories confirm their specific bindings:
+
+| Repository under kyriakidisdimitrios | Custom domain | Confirmed Legend Mod dependency |
+| --- | --- | --- |
+| joinlc | www.join.lc | Lc/Lc.html iframe |
+| expandingland | expanding.land | play.html iframe, shared scripts, assets and auth relay |
+| legendmodthemes | themes.expanding.land | themes/index.html iframe |
+| legendworld-help | help.expanding.land | extras/legendffa.html iframe, shared scripts and resources |
+
+The second registrar screenshot also shows www/themes/skins/help CNAMEs and a separate shop
+server record in a zone whose heading is cropped (likely expanding.land). The skins wrapper
+repository and actual shop deployment remain unknown. Keep these consumers unresolved in the
+audit until verified. The GitHub Pages DNS target identifies the account's Pages infrastructure,
+not the individual project repository. Preserve mail forwarding, SPF and verification records;
+never copy opaque verification values into the public audit registry. No DNS changes are part
+of repository cleanup. Do not remove any public path based on this topology alone.
