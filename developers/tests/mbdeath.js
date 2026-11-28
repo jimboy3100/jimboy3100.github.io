@@ -58,20 +58,21 @@ if (!inactiveRule) { console.log('FAIL lmMbInactiveMoves not found'); process.ex
 
 /* 1. death of the main player: updateCells (all other servers) after onPlayerDeath's switch */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
-const respawn = ['    respawn() {', '    _lmSpawnReady() {', '    _lmSpawn(kind) {', '    _lmPendBound() {', '    _lmCancelAutoResp() {'].map((m) => block(sp, m)).join('\n');
+const respawn = ['    respawn() {', '    _lmSpawnReady() {', '    _lmSpawn(kind) {', '    _lmSpawnWait(now) {', '    _lmPendBound() {', '    _lmCancelAutoResp() {'].map((m) => block(sp, m)).join('\n');
 const appMethods = ['        multiboxchange() {', '        multiboxswap() {'].map((m) => block(v4, m));
 const deathSwitch = block(v4, "if ((defaultmapsettings.mbSwitchAfterDeath || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) && typeof spects !== 'undefined' && spects && spects.length > 0) {");
 const k = v4.indexOf('ALL OTHER SERVERS');
 const ucElse = k < 0 ? null : block(v4, 'else {', k);
 const idxFilter = block(v4, '    function lmIdxFilter(');
-if (a < 0 || b < 0 || !respawn || appMethods.some((m) => !m) || !deathSwitch || !ucElse || !idxFilter) { console.log('FAIL code not found'); process.exit(1); }
+const spawnGap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
+if (a < 0 || b < 0 || !respawn || !spawnGap || appMethods.some((m) => !m) || !deathSwitch || !ucElse || !idxFilter) { console.log('FAIL code not found'); process.exit(1); }
 function death(o) {
     const ctx = { console: { log: noop, warn: noop }, toastr: {}, Date, menuShown: 0, menuHidden: 0, respawns: 0 };
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(v4.slice(a, b), ctx);
-    vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.connectionOpened = true; }\n' +
-        'isSocketOpen() { return true; }\nhandleSendNick() { window.respawns++; }\n' + respawn + '\n}\n' +
+    vm.runInContext(spawnGap + '\nwindow.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.connectionOpened = true; }\n' +
+        'isSocketOpen() { return true; }\nhandleSendNick() { window.respawns++; return true; }\n' + respawn + '\n}\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: true, mbAutoRespawn: false };\n' +
         'var application = window.application = { hideMenu() { window.menuHidden++; }, showMenu() { window.menuShown++; }, mbSlots: [0, 1], selectedOldProfile: 0,\n' +
         'onPlayerDeath() {\n' + deathSwitch + '\n},\n' + appMethods.join(',\n') + '};\n' +

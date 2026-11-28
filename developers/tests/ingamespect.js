@@ -1270,7 +1270,7 @@ for (const withUnit of [false, true]) {
     e.app.mbEnable();
     const p3 = e.app.mbAddPlayer();
     const p2 = c.lmMbPlayers.get(2);
-    const spy = (u) => { u.tokens = []; u.nicks = 0; u.sendFbToken = (t) => u.tokens.push(t); u.handleSendNick = () => { u.nicks++; }; };
+    const spy = (u) => { u.tokens = []; u.nicks = 0; u.sendFbToken = (t) => u.tokens.push(t); u.handleSendNick = () => { u.nicks++; return true; }; };
     spy(p2); spy(p3);
     const login = (u) => { u.socket.readyState = 1; u.socket.onopen(); u.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer)); };
     login(p2); login(p3);
@@ -1454,7 +1454,9 @@ for (const glow of [false, true]) {
  * through a reconnect; a manual respawn on an open socket before its handshake waits for the hello; one
  * unit holds the other account's login, a guest never logs in (also on 103); a login popup's
  * cancellation, timeout, removal and slot reuse release it and a late answer goes nowhere; a unit's own
- * death without a game over auto-respawns once after LM_MB_AUTORESP_FALLBACK_MS (26e). */
+ * death without a game over auto-respawns once after LM_MB_AUTORESP_FALLBACK_MS (26e), or at the first
+ * ms the 2 s limit allows when that is later, a game over inside the limit keeping that one recovery,
+ * and a spawn request that did not go out (alive, socket not open, no client key) counts for nothing. */
 async function sec26() {
     const R = path.join(__dirname, '..', '..');
     const pc = { console: { log() { }, warn() { }, error() { } }, Uint8Array, ArrayBuffer, DataView, Array, Object, Math, String, Number, Promise, Error, TypeError, RangeError,
@@ -1494,7 +1496,7 @@ async function sec26() {
     const later = (ms) => { clock += ms; };
     e.app.mbEnable();
     const p3 = e.app.mbAddPlayer(), p2 = c.lmMbPlayers.get(2);
-    const spy = (u) => { u.tokens = []; u.nicks = 0; u.sendFbToken = (tk) => { u.tokens.push(tk); u.accessTokenSent = true; }; u.handleSendNick = () => { u.nicks++; }; };
+    const spy = (u) => { u.tokens = []; u.nicks = 0; u.sendFbToken = (tk) => { u.tokens.push(tk); u.accessTokenSent = true; }; u.handleSendNick = () => { u.nicks++; return true; }; };
     spy(p2); spy(p3);
     /* open: onopen (254 / 255); keys: as opcode 241; hello: opcode 242 */
     const open = (u) => { u.socket.readyState = 1; u.socket.onopen(); u.protocolKey = 5; u.clientKey = 7; };
@@ -1631,6 +1633,116 @@ async function sec26() {
     e.app.mbRemovePlayer(3);
     stale[1].fn();
     check('    ... P3 removed before the fallback: cancelled, a late run spawns nothing', !!stale && fb().length === 0 && p3.nicks === k && !c.lmMbPlayers.isCurrent(p3));
+    /* 26e against the 2 s limit and the send outcome: a new unit R whose spawn requests go through
+     * the real handleSendNick / sendNick / sendMessage / sendBuffer. R.out counts the spawn packets
+     * (opcode 0) its socket took (sendMessage true); the clock is the fake one (Date.now = clock),
+     * so a request at t0 is followed by the limit at t0 + 2000 (refused) and t0 + 2001 (the first
+     * ms allowed). */
+    c.master.context = null; c.MultiWS = null;
+    const r = e.app.mbAddPlayer();
+    r.updateCells = () => { };
+    r.out = 0;
+    const rSend = r.sendMessage;
+    r.sendMessage = function (v) { const spawn = v.byteLength > 1 && v.getUint8(0) === 0; const ok = rSend.call(this, v); if (spawn && ok === true) this.out++; return ok; };
+    open(r); hello(r);
+    check('26e. unit R (real send path): its hello is one spawn packet on its socket (after 254 / 255)', r.out === 1 && r.socket.sent === 3, r.out + ' / ' + r.socket.sent);
+    const tR = () => e.timers.get(r._lmAutoRespTimer);
+    const runR = () => { const id = r._lmAutoRespTimer, t = e.timers.get(id); if (!t) return false; e.timers.delete(id); t.fn(); return true; };
+    /* its last own cell gone (opcode 16), the clock not moved */
+    const kill = () => r.handleMessage(raw(16));
+    /* a death soon after a spawn request: R respawned (manual) at t0, lives from t0 + 100, dies at t0 + 200 */
+    const rapid = () => { later(3000); r.respawn(); const t0 = clock; later(100); live(r); later(100); kill(); return t0; };
+    let o = r.out, t0 = rapid();
+    check('26e/1. rapid death (t0 + 200, no game over): the fallback waits for the first ms the limit allows (1801 ms: t0 + 2001), not 1.5 s into it',
+        r.out === o + 1 && !!tR() && tR().ms === 1801, tR() && tR().ms);
+    later(1800);
+    check('    ... at t0 + 2000 (2000 ms after the request) a spawn is refused: nothing sent or counted, the fallback kept',
+        r._lmSpawnWait(clock) === 1 && r._lmSpawn('auto') === false && r.out === o + 1 && r._lmLastSpawnReq === t0 && r._lmDeadIdle === true && !!tR());
+    later(1);
+    check('    ... at t0 + 2001 the fallback runs: exactly one spawn packet, no timer left', runR() && r.out === o + 2 && r._lmLastSpawnReq === t0 + 2001 && r._lmAutoRespTimer === null &&
+        r._lmDeadIdle === false, r.out - o);
+    /* the limit moved while it waited (a request counted without ending it; no such path in spect.js) */
+    o = r.out; rapid(); later(1801); r._lmLastSpawnReq = clock - 500;
+    runR();
+    const d1 = tR() && tR().ms;
+    r._lmLastSpawnReq = clock + d1 - 100;
+    later(d1); runR();
+    check('    ... the limit moved while it waited: once more to its first allowed ms (1501 ms), then it gives up (no loop, nothing sent)', d1 === 1501 && r._lmAutoRespTimer === null && r.out === o + 1, d1);
+    o = r.out; t0 = rapid();
+    let armed = r._lmAutoRespTimer;
+    later(100); r.handleMessage(p102(62));
+    check('26e/2. the game over inside the limit (t0 + 300): nothing sent yet, the one recovery kept and moved to t0 + 2001 (1701 ms)',
+        r.out === o + 1 && !!tR() && tR().ms === 1701 && !e.timers.has(armed) && r._lmLastSpawnReq === t0, tR() && tR().ms);
+    later(1700);
+    check('    ... at t0 + 2000: still nothing', r.out === o + 1 && r._lmSpawn('auto') === false && !!tR());
+    later(1); runR();
+    later(100); r.handleMessage(p102(62));
+    check('    ... at t0 + 2001: exactly one spawn, no timer left; a second game over for that death: nothing', r.out === o + 2 && r._lmAutoRespTimer === null, r.out - o);
+    o = r.out; later(3000); live(r); later(100); kill();
+    armed = r._lmAutoRespTimer;
+    const ms3 = tR() && tR().ms;
+    later(100); r.handleMessage(p102(62));
+    check('26e/3. the game over outside the limit: one spawn at once, the 1.5 s fallback cancelled', ms3 === 1500 && r.out === o + 1 && r._lmAutoRespTimer === null && !e.timers.has(armed), ms3);
+    later(1500); r.handleMessage(p102(62));
+    check('    ... nothing more for that death (no fallback left, another game over)', r.out === o + 1);
+    o = r.out; later(3000); live(r);
+    const acct = () => [r._lmLastSpawnReq, r._lmAutoRespFor, r._lmDeadIdle, r.clientKey, r.socket.sent, r._lmAutoRespTimer].join();
+    let a0 = acct();
+    r.handleMessage(p102(62));
+    check('26e/4. the game over while R still lives (before the update that takes its last cell): no spawn, nothing counted, this life keeps its recovery',
+        r.out === o && acct() === a0);
+    later(100); kill(); later(1500); runR();
+    check('    ... its death then: the fallback spawns it once', r.out === o + 1 && r._lmAutoRespTimer === null);
+    o = r.out; later(3000); live(r); a0 = acct();
+    check('26e/5. the spawn helper while R lives: refused for every kind, the send too (sendNick sends none), nothing sent or counted',
+        ['manual', 'auto', 'login', 'hello'].every((kd) => r._lmSpawn(kd) === false) && r.handleSendNick() === false && r.out === o && acct() === a0);
+    later(100); kill(); a0 = acct();
+    r.socket.readyState = 3;
+    const closedRes = [r._lmSpawn('manual'), r.handleSendNick(), r.sendNick('x')].join();
+    r.socket.readyState = 1;
+    const key = r.clientKey;
+    r.clientKey = null;
+    const nokeyRes = [r._lmSpawn('manual'), r.handleSendNick()].join();
+    r.clientKey = key;
+    check('    ... dead, its socket not open, or before its client key: the send refuses, false all the way up, nothing counted, the cipher key not stepped',
+        closedRes === 'false,false,false' && nokeyRes === 'false,false' && r.out === o && acct() === a0, closedRes + ' / ' + nokeyRes);
+    later(1500); runR();
+    check('    ... the death\'s fallback afterwards still spawns it once', r.out === o + 1 && r._lmAutoRespTimer === null);
+    o = r.out; later(3000); live(r); later(100); kill();
+    const st6 = tR();
+    later(200); r.respawn();
+    check('26e/6. a manual respawn before the fallback: one spawn, the fallback cancelled', r.out === o + 1 && r._lmAutoRespTimer === null && !!st6);
+    later(100); r.handleMessage(p102(62));
+    const re6 = tR() && tR().ms;
+    st6.fn(); live(r); later(re6); runR(); r.handleMessage(p102(62));
+    check('    ... a late game over before its new life shows: kept to the end of the limit (1901 ms); a late run of the cancelled timer, that recovery after the new life came and another game over: nothing sent',
+        re6 === 1901 && r.out === o + 1 && r._lmAutoRespTimer === null, re6 + ' / ' + (r.out - o));
+    o = r.out; later(3000); live(r); later(100); kill(); later(1500); runR();
+    later(100); r.handleMessage(p102(62)); later(3000); r.handleMessage(p102(62));
+    check('26e/7. the fallback spawned it; late game overs for that death (inside and outside the limit): no second spawn', r.out === o + 1 && r._lmAutoRespTimer === null, r.out - o);
+    /* 8. a fallback put off to the end of the limit (rapid death), made obsolete before it runs */
+    o = r.out; rapid();
+    let st = tR();
+    c.defaultmapsettings.mbAutoRespawn = false;
+    later(st.ms); runR();
+    c.defaultmapsettings.mbAutoRespawn = true;
+    const off8 = r.out === o + 1;
+    o = r.out; rapid(); st = tR();
+    live(r); later(st.ms); runR();
+    const life8 = r.out === o + 1;
+    kill(); runR();
+    o = r.out; rapid(); st = tR();
+    r.connect(); open(r);
+    later(st.ms); st.fn();
+    const gen8 = r.out === o + 1 && r._lmAutoRespTimer === null;
+    hello(r);
+    o = r.out; rapid(); st = tR();
+    const slot = r.slotId;
+    e.app.mbRemovePlayer(slot);
+    const r2 = e.app.mbAddPlayer();
+    later(st.ms); st.fn();
+    check('26e/8. a fallback put off to the end of the limit, then Background auto-respawn off / a new life / a new socket / the slot removed and given to a new unit: nothing sent',
+        off8 && life8 && gen8 && r.out === o + 1 && !!r2 && r2 !== r && r2.slotId === slot && r2.socket.sent === 0, [off8, life8, gen8, r.out - o].join());
     /* 25d. the Google sign-in on our domains (ogario.v4.master.js _lmSetupGis): an answer to a multibox
      * unit's popup that comes after its wait ended (60 s, cancelled, removed) stays for multibox */
     const msrc = fs.readFileSync(path.join(R, 'ogario', 'ogario.v4.master.js'), 'utf8').replace(/\r\n/g, '\n');

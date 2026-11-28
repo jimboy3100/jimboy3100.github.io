@@ -66,7 +66,7 @@ function load(o) {
     need(ta >= 0 && tm >= 0 && tb >= 0, 'multibox hide step');
     need(ca >= 0 && cb >= 0, 'frame compaction');
     const compact = v4.slice(ca, cb).slice(0, v4.slice(ca, cb).lastIndexOf('/*'));
-    const methods = ['getOwnPlayerCells() {', 'beforecalculation() {', 'terminate(reason) {', 'respawn() {', '_lmSpawnReady() {', '_lmSpawn(kind) {', '_lmPendBound() {', '_lmCancelAutoResp() {',
+    const methods = ['getOwnPlayerCells() {', 'beforecalculation() {', 'terminate(reason) {', 'respawn() {', '_lmSpawnReady() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmPendBound() {', '_lmCancelAutoResp() {',
         'calculatePlayerMassAndPosition(ownCells) {', 'recalculatePlayerMass(ownCells) {'].map((m) => need(block(sp, '    ' + m), 'spect.js ' + m));
     const deathSwitch = need(block(v4, "if ((defaultmapsettings.mbSwitchAfterDeath || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) && typeof spects !== 'undefined' && spects && spects.length > 0) {"), 'onPlayerDeath switch');
     const idx = ['    function lmIdxFilter(', '    function lmIdxClear('].map((m) => need(block(v4, m), m.trim()));
@@ -78,7 +78,7 @@ function load(o) {
     const r = {
         events: v4.slice(ea, eb), twin: v4.slice(ta, tb + 3),
         frame: 'function _lmFrame() { var LM = window.legendmod, i, cell;\nlmMbFrameHide();\n' + compact + '\n}',
-        methods: methods.join('\n'), deathSwitch, idx: idx.join('\n'), app: app.join(',\n'), addBox, flush
+        methods: methods.join('\n'), gap: need((sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0], 'spect.js LM_MB_SPAWN_GAP_MS'), deathSwitch, idx: idx.join('\n'), app: app.join(',\n'), addBox, flush
     };
     cache.set(key, r);
     return r;
@@ -99,7 +99,7 @@ function scene(o) {
     vm.createContext(ctx);
     /* compiled once per pair of files (and app), run in a new context per scene */
     const sk = o.app ? 'scriptApp' : 'script';
-    C[sk] = C[sk] || new vm.Script(C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' +
+    C[sk] = C[sk] || new vm.Script(C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' + C.gap + '\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: true, mbAutoRespawn: false, showStatsSTE: true, dominationRate: 4 / 3, dominatedRate: 3 / 4, multiboxAmount: 2 };\n' +
         'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: false, cells: [], playerCells: [], playerCellsMulti: [], food: [], foodMulti: [],\n' +
         ' viruses: [], removedCells: [], indexedCells: {}, time: 0, selectBiggestCell: false, calls: [],\n' +
@@ -114,7 +114,7 @@ function scene(o) {
         'window.Unit = class Unit { constructor(n, player, op) { this.number = n; this.player = player === true; this.active = null; this.playerCellIDs = [];\n' +
         ' this.slotId = this.player && op && op.slotId >= 2 ? op.slotId : 0; this.slotEpoch = this.slotId ? op.slotEpoch : 0;\n' +
         ' this.connectionGeneration = 1; this.openSecond = false; this.playerScore = 0; this.open = true; this.spawnRequests = 0; this.connects = 0; this.socket = {}; this.connectionOpened = true; }\n' +
-        ' isSocketOpen() { return this.open; } handleSendNick() { this.spawnRequests++; } connect() { this.connects++; } closeConnection() { this.open = false; this.closed = true; this.closedByUser = true; this.socket = null; }\n' + C.methods + '\n};\n' +
+        ' isSocketOpen() { return this.open; } handleSendNick() { this.spawnRequests++; return true; } connect() { this.connects++; } closeConnection() { this.open = false; this.closed = true; this.closedByUser = true; this.socket = null; }\n' + C.methods + '\n};\n' +
         /* spect.js numbers a new connection as the highest number + 1; window.spectThrows / spectHook: the
          * next one fails / runs a function while it is made (a reentrant addBox) */
         'window.Spect = class Spect extends Unit { constructor(op) { if (window.spectThrows) { window.spectThrows = false; throw new Error("socket refused"); }\n' +

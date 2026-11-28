@@ -275,7 +275,7 @@ tplIds.forEach(id => {
   {
     const c = mk(4, 12), a = c.application, reg = c.lmMbPlayers;
     a.ensureMbSlots();
-    const mkUnit = (n) => { const r = reg.reserve(); const u = { number: n, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch }; reg.attach(u); c.spects.push(u); return u; };
+    const mkUnit = (n) => { const r = reg.reserve(); const u = { number: n, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {} }; reg.attach(u); c.spects.push(u); return u; };
     const u2 = mkUnit(1), u3 = mkUnit(16);
     c.lmSetMbUnit(16);
     a.selectProfile(9);
@@ -355,8 +355,8 @@ tplIds.forEach(id => {
       const ls = makeStorage(0);
       const c = reload(ls, 6, 12), a = c.application, reg = c.lmMbPlayers;
       const r3 = reg.reserve(), r4 = reg.reserve();
-      reg.attach({ number: 1, player: true, slotId: r3.slotId, slotEpoch: r3.slotEpoch });
-      const u3 = { number: 2, player: true, slotId: r4.slotId, slotEpoch: r4.slotEpoch };
+      reg.attach({ number: 1, player: true, slotId: r3.slotId, slotEpoch: r3.slotEpoch, socket: {} });
+      const u3 = { number: 2, player: true, slotId: r4.slotId, slotEpoch: r4.slotEpoch, socket: {} };
       reg.attach(u3);
       c.spects.push(reg.get(2), u3);
       c.lmSetMbUnit(2);

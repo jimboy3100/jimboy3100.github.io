@@ -42,7 +42,7 @@ function env(o) {
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(v4.slice(a, b), ctx);
-    vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = 0; this.respawns = 0; }\n' +
+    vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = 0; this.respawns = 0; this.socket = {}; }\n' +
         'getOwnPlayerCells() { return new Array(this.cells); }\ncalculatePlayerMassAndPosition() { }\nrespawn() { this.respawns++; }\n' +
         spectMethods.join('\n') + '\n}\n' +
         'var application = window.application = { hideMenu() { }, showMenu() { window.menuShown++; }, cacheCustomSkin() { }, mbSlots: [0, 1, 2], selectedOldProfile: 0,\n' +
@@ -296,6 +296,34 @@ for (const how of ['terminate', 'beforecalculation']) {
     e.ctx.legendmod.play = false;
     e.ctx.application.multiboxchange();
     check('    ... nobody alive: the next player (P2) is taken and spawned, as with two', e.ctx.multiboxPlayerEnabled === 1 && e.unit(1).respawns === 1, e.ctx.multiboxPlayerEnabled);
+}
+/* the low-level focus call (lmSetMbUnit) and a unit of ours that is offline (lmMbStatus: no socket
+ * and no reconnect pending, nothing brings it back): refused like a removed one (the focus stays
+ * where it can stay, else lmMbFallbackUnit); a dead unit still connected, connecting or with its
+ * reconnect pending takes it, and the dead offline unit the player chooses (respawn opens its
+ * socket first) too */
+{
+    const e = env({ focus: null, mainAlive: true, units: 3, slots: true });
+    const u = e.unit(2), f = () => e.ctx.multiboxPlayerEnabled || 0;
+    u.active = false; u.socket = null; u.reconnectTimer = null;
+    e.ctx.lmSetMbUnit(2);
+    check('lmSetMbUnit: P3 dead and offline (no socket, no reconnect): refused, P1 keeps the focus, no event', f() === 0 && e.got.length === 0, f() + ' / ' + e.got.join());
+    e.ctx.lmSetMbUnit(1); e.ctx.lmSetMbUnit(2);
+    check('    ... the living P2 in focus keeps it', f() === 1 && e.got.join() === '1<0', f() + ' / ' + e.got.join());
+    e.ctx.lmSetMbUnit(0); e.ctx.legendmod.play = false; e.got.length = 0;
+    e.ctx.lmSetMbUnit(2);
+    check('    ... P1 dead in focus: moved on as for a removed unit (the living P2), never to P3', f() === 1 && e.got.join() === '1<0', f() + ' / ' + e.got.join());
+    u.reconnectTimer = 7;
+    e.ctx.lmSetMbUnit(2);
+    check('    ... its reconnect pending: the dead P3 takes it (it comes back by itself)', f() === 2);
+    e.ctx.lmSetMbUnit(1); u.reconnectTimer = null; u.socket = {};
+    e.ctx.lmSetMbUnit(2);
+    check('    ... connected (socket open or opening): the dead P3 takes it, as before', f() === 2);
+    e.ctx.lmSetMbUnit(1); u.socket = null;
+    for (let n = 1; n <= 3; n++) e.unit(n).active = false;
+    u.respawn = function () { this.respawns++; this.socket = {}; };
+    check('    ... nobody alive, the player chooses the offline P3: respawn opens its socket, it is taken and spawned',
+        e.ctx.application.mbSelectPlayer(3) === true && f() === 2 && u.respawns === 1, f() + ' / ' + u.respawns);
 }
 /* the switch keys with nothing alive: the death menu stays over the dead unit they choose (its spawn
  * hides it, the latch), and a captcha on that spawn (lmMbRemoveUnit) shows the menu again; the

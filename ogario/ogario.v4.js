@@ -341,16 +341,21 @@ window.lmMbSlotOf = lmMbSlotOf;
  * in-game spectator), of a unit closed or removed, of nobody, or (sp given: the unit that asks)
  * of another object now (a late call of a unit gone, its number given to a new one) leaves the
  * focus where it is while that is valid, else moves it on as for a removed unit
- * (lmMbFallbackUnit). So multiboxPlayerEnabled, activeSlot, lmMbFocused and lmActiveUnit name the
- * same player before anything routes an action. Everything is written before the event: a
- * listener that switches, adds or removes players sees the new state and its change stays. */
+ * (lmMbFallbackUnit). A unit of ours that is offline (lmMbStatus: no socket and no reconnect on
+ * the way, nothing brings it back by itself) is treated the same: a dead or connecting one (its
+ * socket open or opening, or its reconnect pending) still takes it, as the dead unit chosen to
+ * spawn again (application._lmMbFocus: respawn opens its socket first). So multiboxPlayerEnabled,
+ * activeSlot, lmMbFocused and lmActiveUnit name the same player before anything routes an action.
+ * Everything is written before the event: a listener that switches, adds or removes players sees
+ * the new state and its change stays. */
 function lmSetMbUnit(unit, sp) {
     var prev = +window.multiboxPlayerEnabled || 0, reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
     var prevSlot = reg ? reg.activeSlot || 1 : (prev ? 2 : 1);
+    var takes = function (s) { return lmMbUnitValid(s) && lmMbStatus(s) !== 'offline'; };
     unit = +unit || 0;
     if (unit) {
         var want = getActiveSpect(unit);
-        if (!lmMbUnitValid(want) || (sp && want !== sp)) unit = prev && lmMbUnitValid(getActiveSpect(prev)) ? prev : lmMbFallbackUnit(null, 'removed');
+        if (!takes(want) || (sp && want !== sp)) unit = prev && takes(getActiveSpect(prev)) ? prev : lmMbFallbackUnit(null, 'removed');
     }
     window.multiboxPlayerEnabled = unit || null;
     var slot = unit ? lmMbSlotOf(getActiveSpect(unit) || {}) : 1;
