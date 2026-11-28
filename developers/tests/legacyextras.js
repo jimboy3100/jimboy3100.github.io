@@ -97,6 +97,16 @@ function makeDom() {
     check('Dying Light: the old flag is no longer exported (dyingLight goes with the settings), an old file\'s flag is still read',
         !/legendSettings\.dyinglight1load = /.test(lmx) && /_lmImportSet\("dyinglight1load", LegendJSON\.legendSettings\.dyinglight1load\)/.test(lmx));
     check('Restore defaults also removes the old Dying Light flag', /restoreSettings\(\) \{[\s\S]{0,900}removeItem\('dyinglight1load'\)/.test(main));
+    {
+        /* the core's read of the old flag at its start: storage the browser blocks reads nothing
+         * (it threw and stopped the rest of ogario.v4.js) */
+        const read = cutIn(main, '\nvar dyinglight1load = null;', '\nvar _RE_EMOJI');
+        const at = ls => { const c = { localStorage: ls }; vm.runInNewContext(read, c); return c.dyinglight1load; };
+        let threw = false, blocked;
+        try { blocked = at({ getItem() { throw new Error('SecurityError'); } }); } catch (e) { threw = true; }
+        check('the core\'s start with the storage blocked: no error, no old flag; else the flag as stored', !threw && blocked === null &&
+            at({ getItem: k => (k === 'dyinglight1load' ? 'yes' : null) }) === 'yes');
+    }
     for (const f of ['extras/dyinglight.js', 'extras/BleedingMod.js', 'extras/rotating500images.js']) {
         let ok = true; try { new vm.Script(rd(f)); } catch (e) { ok = false; }
         check(f + ' is there and parses', ok);
@@ -127,10 +137,11 @@ async function dyingLightLifecycle() {
 
     const store = {};
     const localStorage = {
-        getItem: k => Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null,
+        /* blocked: the browser refuses the storage itself (every call throws) */
+        getItem: k => { if (localStorage.blocked) throw new Error('SecurityError'); return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
         /* full: nothing is kept; fullBig: only the settings (the large value) are refused */
-        setItem: (k, v) => { if (localStorage.full || (localStorage.fullBig && k === 'ogarioSettings')) throw new Error('QuotaExceededError'); store[k] = String(v); },
-        removeItem: k => { delete store[k]; }
+        setItem: (k, v) => { if (localStorage.blocked || localStorage.full || (localStorage.fullBig && k === 'ogarioSettings')) throw new Error('QuotaExceededError'); store[k] = String(v); },
+        removeItem: k => { if (localStorage.blocked) throw new Error('SecurityError'); delete store[k]; }
     };
     /* pictures: each waits until the test lets it load (ok) or fail */
     const pics = [];
@@ -308,6 +319,24 @@ async function dyingLightLifecycle() {
         check('...the reload stays off (the flag moved into the setting, then removed)', D.dyingLight === false && L.state === 'off' && pics.length === 0 &&
             JSON.parse(store.ogarioSettings).dyingLight === false && store.dyinglight1load === undefined);
     }
+    /* the browser blocks the storage (every call throws, e.g. site data blocked): on and off work
+     * for the visit, the player is told the turn-off is not kept, a start reads nothing and throws nothing */
+    {
+        const kept = snap();
+        localStorage.blocked = true; toasts.length = 0;
+        let threw = null;
+        try {
+            const on1 = await loaded(L.enable());
+            const s1 = L.saved();
+            await L.disable();
+            check('storage blocked: on, then off, for this visit (nothing kept, the turn-off not kept is told)', on1 === true && s1 === false && L.state === 'off' &&
+                L.saved() === false && !cls.has('lm-dl') && toasts.indexOf('pkg.dlv4life.notSaved') >= 0);
+            vm.runInContext('lmDyingLightStartup()', ctx);
+            await tick();
+        } catch (e) { threw = e; }
+        localStorage.blocked = false;
+        check('...a start with it blocked: no error, stays off, the stored values untouched', !threw && L.state === 'off' && pics.length === 0 && snap() === kept, threw && threw.message);
+    }
 
     /* a picture that is still loading at the turn-off: its wait ends then, nothing is kept */
     {
@@ -446,6 +475,12 @@ async function dyingLightLifecycle() {
         c3._lmSettingsReload = true; delete store.ogarioSettings;
         flushPics(true); await q2;
         check('Restore defaults while it loads: the settings are not saved back', store.ogarioSettings === undefined && saved !== undefined);
+        /* ...nor by a control under the banner or the turn-off before the page is gone */
+        const st3 = JSON.stringify(store);
+        const optNo = vm.runInContext('lmDyingLightOpt', c3)({ getAttribute: () => 'dyingLightVolume', type: 'range', value: '20' });
+        await vm.runInContext('stopdyinglight()', c3);
+        check('...a control under the banner and the turn-off save nothing then either', c3.LMDyingLight.state === 'off' && optNo === false &&
+            JSON.stringify(store) === st3 && c3.LMDyingLight.saved() === false);
         c3._lmSettingsReload = false;
     }
 
@@ -489,6 +524,26 @@ async function dyingLightLifecycle() {
             (await q) === true && L4.isEnabled() && L4.intensity() === 'nightmare' && D4.dyingLightIntensity === 'nightmare' && D4.dyingLight === true &&
             !dialog() && (dLs.keydown || []).length === 0);
         await L4.disable();
+        /* Restore defaults reloads while it asks: Turn on saves nothing (the intensity picked neither) */
+        saves4 = 0; c4._lmSettingsReload = true;
+        q = L4.enable({ confirm: true });
+        btn('competitive').ls.click({});
+        btn('pkg.dlv3life.turnOn').ls.click({});
+        await tick(); flushPics(true);
+        check('Restore defaults reloading while it asks: Turn on saves nothing', (await q) === true && saves4 === 0 && D4.dyingLightIntensity === 'nightmare');
+        await L4.disable();
+        c4._lmSettingsReload = false;
+        /* the save of the intensity picked refused (storage full): on all the same */
+        const save4 = c4.application.saveSettings;
+        c4.application.saveSettings = () => { throw new Error('QuotaExceededError'); };
+        q = L4.enable({ confirm: true });
+        btn('immersive').ls.click({});
+        btn('pkg.dlv3life.turnOn').ls.click({});
+        await tick(); flushPics(true);
+        check('the save of the intensity refused: on all the same, with that intensity', (await q) === true && L4.isEnabled() && L4.intensity() === 'immersive');
+        await L4.disable();
+        c4.application.saveSettings = save4;
+        D4.dyingLightIntensity = 'nightmare';
         saves4 = 0;
         q = L4.enable({ confirm: true });
         (dLs.keydown || []).forEach(f => f({ key: 'Escape', preventDefault() { } }));
@@ -528,6 +583,8 @@ async function dyingLightLifecycle() {
         body4.appendChild = () => { throw new Error('no'); };
         q = L4.enable({ confirm: true });
         body4.appendChild = app;
+        /* its picture there at once (else the test waits out the 8 s picture wait) */
+        await tick(); flushPics(true);
         const r1 = await q;
         check('dialog not shown: the browser asks, no key listener left', natives === 1 && r1 === true && (dLs.keydown || []).length === 0);
         await L4.disable();
