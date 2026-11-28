@@ -4680,6 +4680,7 @@ function SNEZServers() {
                 state.agarioUID = window.agarioUID || null;
                 state.AID = window.agarioID || null;
                 state.isPlaying = !!(window.ogario && window.ogario.play);
+                state.skinURL = window.ogarcopythelb ? (window.ogarcopythelb.skinURL || '') : '';
                 //state.tag="RespectPrivacy"; no2: I stoped this
                 socket.updateServerDetails();
             }
