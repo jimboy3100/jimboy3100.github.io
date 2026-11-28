@@ -176,7 +176,7 @@ function death(o) {
     };
     const mainM = ['        sendPosition(cell, target2, specialcommand, periodic) {', '        sendEject() {', '        sendSplit() {', '        sendDoubleSplit() {',
         '        sendTripleSplit() {', '        sendQuadSplit() {'].map(lmMethod);
-    const unitM = ['    sendCursor() {', '    _lmAimSend() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmEmitSplit(count) {', '    _lmAimTarget() {', '    sendEject() {', '    sendSplit() {', '    _usesMultiSplitOpcodes() {',
+    const unitM = ['    sendCursor() {', '    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmEmitSplit(count) {', '    _lmAimTarget() {', '    sendEject() {', '    sendSplit() {', '    _usesMultiSplitOpcodes() {',
         '    sendDoubleSplit() {', '    sendTripleSplit() {', '    sendQuadSplit() {'].map((m) => block(sp, m));
     if (mainM.concat(unitM).some((m) => !m)) check('feed / split aim code found', false);
     else {
@@ -196,17 +196,54 @@ function death(o) {
                 'convertX(x) { return x; } convertY(y) { return y; } rawToWorldX(x) { return x; } rawToWorldY(y) { return y; } worldToRawX(x) { return x; } worldToRawY(y) { return y; }\n' +
                 'sendPosition(x, y) { sent.push(Math.round(x) + "," + Math.round(y)); return true; } sendAction(a) { sent.push("op" + a); } getOwnPlayerCells() { return []; }\n' +
                 unitM.join('\n') + '\n};', ctx);
-            ctx.followStraight = !!o.straight; ctx.legendmod.dance = !!o.dance; ctx.lockPosition = !!o.lock;
+            ctx.followStraight = !!o.straight; ctx.legendmod.dance = !!o.dance; ctx.lockPosition = !!o.lock; ctx.legendmod.pause = !!o.pause;
             return ctx;
         };
         const mainSeq = (o, m) => { const ctx = env(o); ctx.multiboxPlayerEnabled = null; ctx.legendmod[m](); return ctx.sent.join(' '); };
         const unitSeq = (o, m) => { const ctx = env(o); ctx.multiboxPlayerEnabled = 2; new ctx.Unit()[m](); return ctx.sent.join(' '); };
-        const cases = [['plain', {}], ['Limit position', { straight: true }], ['dance', { dance: true }], ['crazy split hold', { lock: true }]];
+        const cases = [['plain', {}], ['Limit position', { straight: true }], ['dance', { dance: true }], ['crazy split hold', { lock: true }], ['Pause', { pause: true }],
+            ['crazy split hold + Limit position', { lock: true, straight: true }], ['crazy split hold + dance', { lock: true, dance: true }]];
         for (const [name, o] of cases) {
             for (const [m, server] of [['sendEject', 'garix'], ['sendSplit', 'garix'], ['sendDoubleSplit', 'imsolo'], ['sendTripleSplit', 'agar2'], ['sendQuadSplit', 'private']]) {
                 const so = Object.assign({ server }, o), mm = mainSeq(so, m), uu = unitSeq(so, m);
                 check('unit ' + m + ' (' + server + ', ' + name + '): same aim and opcode as the main player [' + mm + ']', mm === uu && mm.length > 0, 'main ' + mm + ' / unit ' + uu);
             }
+        }
+        /* the cursor loop of the unit you control sends what LM.sendPosition sends for the main player
+         * you control, in its order: a held Limit position / dance key over the crazy split's hold
+         * and over Pause, the hold (nothing) over Pause (the unit's Pause hold is its centre, the main
+         * player's its pause point: both 1000,1000 here) */
+        const tickCases = cases.concat([['Pause + Limit position', { pause: true, straight: true }], ['Pause + dance', { pause: true, dance: true }], ['Pause + crazy split hold', { pause: true, lock: true }]]);
+        for (const [name, o] of tickCases) {
+            const so = Object.assign({ server: 'garix' }, o);
+            const m = env(so); m.multiboxPlayerEnabled = null; m.legendmod.sendPosition();
+            const u = env(so); let tick = null; u.setInterval = (f) => { tick = f; return 1; }; u.clearInterval = noop;
+            u.multiboxPlayerEnabled = 2; new u.Unit().sendCursor(); tick();
+            check('unit you control, cursor loop (' + name + '): same aim as the main player you control [' + m.sent.join(' ') + ']', m.sent.join(' ') === u.sent.join(' '), 'main ' + m.sent.join(' ') + ' / unit ' + u.sent.join(' '));
+        }
+        /* the crazy split's hold belongs to the player it was pressed for (window._lmLockBy.to): the
+         * player switched to during it moves, the one switched away from stays held */
+        {
+            const ctx = env({ server: 'garix', lock: true, keep: true });
+            let tick = null;
+            ctx.setInterval = (f) => { tick = f; return 1; };
+            ctx.clearInterval = noop;
+            const u = new ctx.Unit();
+            u.distX = 500; u.distY = 0; /* its Keep moving target would be 1500,1000 */
+            u.sendCursor();
+            ctx._lmLockBy = { to: u }; ctx.multiboxPlayerEnabled = null;
+            ctx.legendmod.sendPosition(); tick();
+            const a = ctx.sent.join(' ');
+            ctx.sent.length = 0; ctx._lmLockBy = { to: ctx.legendmod }; ctx.multiboxPlayerEnabled = 2;
+            ctx.legendmod.sendPosition(); tick();
+            const b = ctx.sent.join(' ');
+            ctx.sent.length = 0; ctx._lmLockBy = { to: u };
+            ctx.legendmod.sendPosition(); tick();
+            const c = ctx.sent.join(' ');
+            check('crazy split hold pressed for P2, switched to P1 during it: P1 follows the cursor, P2 (inactive, Keep moving) sends nothing',
+                a === '4000,1300', a);
+            check('    ... pressed for P1, switched to P2: P2 follows the cursor, the inactive P1 sends nothing', b === '4000,1300', b);
+            check('    ... pressed for P2 and P2 controlled: held (nothing sent by P2), the inactive P1 runs on as before (Keep moving)', c === '4000,1300', c);
         }
         /* a unit's split sends LMEvents 'split' with its number */
         {

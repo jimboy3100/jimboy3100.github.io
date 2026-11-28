@@ -26,7 +26,7 @@ check('no line split: dance steers as before', U._lmAimTarget().join() !== '7069
  * position (lockPosition) sends nothing and keeps it */
 {
   const spN = sp.replace(/\r\n/g, '\n');
-  const aimSrc = ['    _lmAimSend() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {'].map((m) => cut(spN, m, '\n    }\n') + '\n    },').join('\n');
+  const aimSrc = ['    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {'].map((m) => cut(spN, m, '\n    }\n') + '\n    },').join('\n');
   const kctx = { Math, Number, Date, legendmod: { cursorX: 7069, cursorY: 2356, lineSplitActive: true, dance: false }, window: { followStraight: true, multiboxPlayerEnabled: 1 }, sent: [] };
   vm.createContext(kctx);
   const K = vm.runInContext('({number:1,player:true,active:true,playerX:1000,playerY:-500,transformReady(){return true;},convertX(x){return x;},convertY(y){return y;},rawToWorldX(x){return x;},rawToWorldY(y){return y;},' +
@@ -38,7 +38,9 @@ check('no line split: dance steers as before', U._lmAimTarget().join() !== '7069
   K._lmAimSend();
   check('  ... the line split over, Limit position: the offset of the line it sent (right, +50000), not the cursor', kctx.sent[1] === '51000,-500' && K.distX === 50000 && K.distY === 0);
   kctx.window.lockPosition = true; kctx.legendmod.cursorX = -9000;
-  check('  ... a crazy split holds the position: nothing sent, the offset stays', K._lmAimSend() === false && kctx.sent.length === 2 && K.distX === 50000 && K.distY === 0);
+  check('  ... a crazy split while Limit position is held: the line goes on, as for the main player (LM.sendPosition)', K._lmAimSend() === true && kctx.sent[2] === '-49000,-500');
+  kctx.window.followStraight = false;
+  check('  ... a crazy split holds the position: nothing sent, the offset stays', K._lmAimSend() === false && kctx.sent.length === 3 && K.distX === -50000 && K.distY === 0);
 }
 
 /* settings and status line */

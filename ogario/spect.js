@@ -1464,12 +1464,16 @@ class Spect {
             /* orientation not verified (transformReady): no cursor or keep-moving offset goes
              * out through the guessed transform, the unit holds on its centre (_lmAimSend) */
             var held = this.player === true && typeof this.transformReady === 'function' && !this.transformReady();
-            if (legendmod.pause) {
+            var me = window.multiboxPlayerEnabled === this.number;
+            if (!me && this._lmAimHeld()) {
+                /* switched away during its own crazy double split: its aim stays held (nothing goes
+                 * out, as the inactive main player's) until that split ends */
+            } else if (legendmod.pause && !me) {
                 this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
-            } else if (window.multiboxPlayerEnabled === this.number || this.isFreeSpectate || window.multiboxFollowMouse) {
+            } else if (me || this.isFreeSpectate || window.multiboxFollowMouse) {
                 /* Only the controlled unit follows the cursor (any truthy value moved every unit).
-                 * Same rules as the main cell: line lock / dance aim, and no update while a crazy
-                 * double split holds the position (window.lockPosition). The keep-moving offset
+                 * Same rules as the main cell (_lmAimSend): line lock / dance aim, no update while
+                 * its crazy double split holds the position, Pause. The keep-moving offset
                  * is the aim that went out (_lmAimSend, _lmKeepAim), not the raw cursor. */
                 this._lmAimSend();
             } else {
@@ -1494,11 +1498,19 @@ class Spect {
     }
 
     /* The aim sent by the cursor loop and before a split or feed (as LM.sendPosition() before the
-     * main player's): line lock / dance aim, nothing while a crazy double split holds the
-     * position of the controlled unit. */
+     * main player's), in its order: a held Limit position / dance key steers the unit you control
+     * (also over a hold and Pause); else nothing while its crazy double split holds the position;
+     * Pause holds it on its centre; else the cursor. */
     _lmAimSend() {
+        var lined = (window.followStraight || legendmod.dance) && !legendmod.lineSplitActive && window.multiboxPlayerEnabled === this.number;
         /* a crazy double split holds the position: nothing goes out, the keep-moving offset stays */
-        if (window.lockPosition && window.multiboxPlayerEnabled === this.number) return false;
+        if (!lined && this._lmAimHeld()) return false;
+        /* Pause holds it on its centre, also for a split or feed (the main player's goes to its
+         * pause point); a hold, not a direction: the keep-moving offset stays */
+        if (!lined && legendmod.pause) {
+            if (this.player === true && !this._lmCentreOk()) return false;
+            return this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
+        }
         /* orientation not verified: the cursor would go out through a guessed (maybe mirrored)
          * transform and steer the unit away from it; it holds on its own centre (exact: that
          * centre comes from its own raw positions through the same transform) */
@@ -1513,6 +1525,15 @@ class Spect {
         var ok = this.sendPosition(rx, ry);
         if (ok === true) this._lmKeepAim(rx, ry);
         return ok;
+    }
+
+    /* Is the aim of this unit held by a crazy double split (window.lockPosition): the one pressed
+     * for it (window._lmLockBy.to, the player it was pressed for), whoever you control now; a
+     * lock without that owner holds the unit you control, as before */
+    _lmAimHeld() {
+        if (!window.lockPosition) return false;
+        var by = window._lmLockBy;
+        return by && by.to ? by.to === this : window.multiboxPlayerEnabled === this.number;
     }
 
     /* "Keep moving" (lmMbInactiveMoves): the offset of the aim this unit just sent (raw rx, ry of

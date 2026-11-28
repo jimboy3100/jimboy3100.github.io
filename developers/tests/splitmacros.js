@@ -61,6 +61,16 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     check('macro: crazy double split locks the aim and unlocks after the second split', locked === true && ctx.lockPosition === false && JSON.stringify(ctx.sent) === '[0,40]');
     reset(); ctx.app.crazyDoubleSplit(); ctx.legendmod.socket = {}; run(1000);
     check('macro: crazy double split ended early still unlocks the aim', ctx.lockPosition === false && ctx.sent.length === 1);
+    /* the hold is the player's it was pressed for (_lmLockBy.to): P2's crazy split, switched to P3
+     * before its second split: that split goes to nobody and the hold ends there */
+    reset(); ctx.spects.push({ number: 2, socket: {}, playerCellIDs: [] }, { number: 3, socket: {}, playerCellIDs: [] }); ctx.multiboxPlayerEnabled = 2;
+    ctx.app.crazyDoubleSplit(); const lockTo = ctx._lmLockBy && ctx._lmLockBy.to; ctx.multiboxPlayerEnabled = 3; run(1000);
+    check('macro: crazy double split on P2 holds P2 (_lmLockBy.to); switched to P3 before the second split: not sent, the hold ends',
+        lockTo === ctx.spects[0] && JSON.stringify(ctx.sent) === '[0]' && ctx.lockPosition === false && ctx._lmLockBy === null);
+    ctx.spects.length = 0;
+    reset(); ctx.app.crazyDoubleSplit();
+    check('macro: crazy double split on P1: the hold is P1\'s', ctx._lmLockBy && ctx._lmLockBy.to === ctx.legendmod);
+    run(1000);
     reset(); ctx.app.popSplit(); run(1000);
     check('macro: pop split 0/200', JSON.stringify(ctx.sent) === '[0,200]');
     /* the aim lock is the last crazy double split's: the first one's end (40 ms) does not unlock

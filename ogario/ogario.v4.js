@@ -26880,7 +26880,10 @@ function thelegendmodproject() {
          * an earlier one that ends after it started does not unlock it; the end of the life of
          * the player you control releases it (_lmLifeInputEnd) */
         crazyDoubleSplit() {
-            var app = this, lock = window._lmLockBy = {};
+            /* to: the player it is pressed for (lmActiveUnit), whose aim it holds (LM.sendPosition,
+             * spect.js _lmAimHeld): switched away meanwhile, the player switched to is not held */
+            var _lmTo = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
+            var app = this, lock = window._lmLockBy = { to: _lmTo && _lmTo.target || null };
             var unlock = function () { if (window._lmLockBy !== lock) return; window._lmLockBy = null; window.lockPosition = false; };
             // Imsolo/Agar2: use dedicated server-side atomic double split opcode
             if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
@@ -47123,6 +47126,9 @@ function thelegendmodproject() {
                 /* inactive while the focus is on a unit (lmMbFocused: a focus left on a unit gone is
                  * moved on first, so it is never a number this player and the roster disagree on) */
                 if (window.multiboxPlayerEnabled && (typeof lmMbFocused !== 'function' || lmMbFocused() !== this) && !window.multiboxFollowMouse && !window.autoPlay) {
+                    /* switched away during its own crazy double split (window._lmLockBy.to): its aim
+                     * stays held, as a unit's (spect.js _lmAimHeld), until that split ends */
+                    if (window.lockPosition && window._lmLockBy && window._lmLockBy.to === this) return false;
                     /* Server-space view centre (viewXTrue is client space; mirrored maps differ). */
                     var _viewServerX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.viewXTrue) : this.viewXTrue;
                     var _viewServerY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.viewYTrue) : this.viewYTrue;
@@ -47211,7 +47217,9 @@ function thelegendmodproject() {
                     //cursorY=9999;					
                     //} 
                     if (!window.autoPlay) {
-                        if (window.lockPosition) {
+                        /* the hold of a crazy double split pressed for this player (window._lmLockBy.to;
+                         * one pressed for a unit you switched away from holds that unit, not this one) */
+                        if (window.lockPosition && (!window._lmLockBy || !window._lmLockBy.to || window._lmLockBy.to === this)) {
                             /* no log here: it ran every frame for 40 ms per crazy double split */
                             return false;
                         }
