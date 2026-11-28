@@ -24449,6 +24449,9 @@ var defaultmapsettings = {
      * the mass graph and the last 20 s (ogario/modules/deathrecap.js). massGraph, showKiller and
      * deathRecap were a switch per part; they are gone (saved values of them are skipped on load). */
     gameOverStats: true,
+    /* the Coach toast after each recorded game (its score and a tip, ogario/modules/analytics.js); off by
+     * default, the Coach view in the Replays window works either way */
+    coachToast: false,
     /* personalBests is gone: the all-time personal bests are always kept (localStorage) and shown on the
      * Game Over card, so a saved value of the old switch is skipped on load */
     /* matchHistory, analytics and recordReplays are gone: every game is recorded with its stats (the
@@ -30262,7 +30265,7 @@ function thelegendmodproject() {
              * (buildHotkeysControls): all input bindings live there, none in Settings. */
             //this.addOptions(["showTop5", "showTargeting", "showLbData", "centeredLb", "normalLb", "fpsAtTop", "tweenMaxEffect"], "hudGroup"),
             this.addOptions(["showTop5", "showTargeting", "showLbData", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins", "notificationCentre"], "hudGroup");
-            this.addOptions(["showStats", "showStatsMass", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsPPS", "showStatsAlive", "gameOverStats", "showTime", "showDevConsole"], "statsGroup");
+            this.addOptions(["showStats", "showStatsMass", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime", "showDevConsole"], "statsGroup");
             this.addOptions(["oneColoredSpectator", "multiBoxShadow", "middleMultiViewWhenClose", "middleMultiView", "mbSwitchAfterDeath", "mbAutoRespawn", "cameraSmoothLerp"], "multiBox");
             /* what the players you do not control do (the old switches "Inactive unit keeps moving"
              * and "Freeze inactive multibox unit", lmFoldMbInactive) */

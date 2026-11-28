@@ -352,6 +352,7 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
     check('listeners there', ['spawn', 'massUpdate', 'split', 'leaderboard', 'death'].every(n => LMEvents._has(n)));
     store.clear();
     toasts.length = 0;
+    ctx.legendmod5.coachToast = true; // the Coach toast setting (off by default, see below)
     store.set('lmAnalyticsGoals', JSON.stringify({ v: 1, day: '', daily: [], custom: [{ id: 'c1', type: 'mass', target: 3000, since: clock - 1 }], done: {} }));
     ctx.legendmod = { mapSize: 14142, mapOffset: 7071, mapOffsetX: 0, mapOffsetY: 0, playerX: -7071, playerY: 0, isLegendWorld: false, ws: 'wss://live.example:443/?token=secret', serverType: 'agario' };
     const t0 = clock;
@@ -388,7 +389,9 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
     check('daily objectives stored for today', goals.v === 1 && goals.day === C.dayKey(clock) && goals.daily.length === 3);
     store.set('lmAnalyticsTracks', '{"v":1,"tracks":[{"t":1,"p":"<script>"}]}');
     check('tampered track store reads empty', C.parseStore(store.get('lmAnalyticsTracks'), 'tracks', C.sanitizeTrack, 50).length === 0);
-    /* a second life: split, then eaten 2 s later -> that split lost everything */
+    /* a second life: split, then eaten 2 s later -> that split lost everything (Coach toast switched off) */
+    ctx.legendmod5.coachToast = false;
+    const tOff = toasts.length;
     LMEvents.emit('spawn', { time: clock });
     for (let i = 0; i < 20; i++) { clock += 250; LMEvents.emit('massUpdate', { mass: 500, cells: 1 }); }
     LMEvents.emit('split', { time: clock, count: 1 });
@@ -396,7 +399,15 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
     LMEvents.emit('death', { time: clock, mass: 500, msAlive: 7000 });
     const g2 = JSON.parse(store.get('lmAnalyticsGames')).games.pop();
     check('dying within 5 s of a split counts as a full loss', g2.spl === 1 && g2.splBad === 1 && g2.splLoss === 1);
+    check('Coach toast switched off: the life is recorded, no Coach toast', !toasts.slice(tOff).some(t => t[1].indexOf('Coach: ') !== -1));
     check('the broken track store was replaced by a valid one', JSON.parse(store.get('lmAnalyticsTracks')).tracks.length === 1);
+    delete ctx.legendmod5.coachToast;
+    toasts.length = 0;
+    clock += 60000;
+    LMEvents.emit('spawn', { time: clock });
+    for (let i = 0; i < 20; i++) { clock += 250; LMEvents.emit('massUpdate', { mass: 500, cells: 1 }); }
+    LMEvents.emit('death', { time: clock, mass: 500, msAlive: 5000 });
+    check('no coachToast setting saved: no Coach toast', !toasts.some(t => t[1].indexOf('Coach: ') !== -1));
     ctx.legendmod5.recordReplays = false;
     tickFn();
     check('no switch: an old recordReplays false keeps the listeners', ['spawn', 'massUpdate', 'split', 'leaderboard', 'death'].every(n => LMEvents._has(n)));
@@ -405,6 +416,7 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
 /* ---------- the heatmap records where you are (the core's lmMyPosition), not the camera centre */
 {
     const v4 = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    check('coachToast: off by default, in Settings > Stats after the Game Over card', /\n\s+coachToast: false,/.test(v4) && v4.indexOf('"gameOverStats", "coachToast", ') !== -1);
     const fnSrc = head => { const i = v4.indexOf(head); if (i < 0) return ''; let d = 0, k = v4.indexOf('{', i); for (; k < v4.length; k++) { if (v4[k] === '{') d++; else if (v4[k] === '}' && --d === 0) break; } return v4.slice(i, k + 1); };
     vm.runInContext(fnSrc('function getActiveSpect(') + '\n' + fnSrc('function lmMyPosition() {') + '\nif (typeof lmMyPosition === "function") window.lmMyPosition = lmMyPosition;', ctx);
     const life = () => {
@@ -435,6 +447,7 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
     const games = () => JSON.parse(store.get('lmAnalyticsGames')).games;
     check('listens to the players\' deaths (playerDied)', LMEvents._has('playerDied'));
     const n0 = games().length, t0 = toasts.length;
+    ctx.legendmod5.coachToast = true;
     clock += 60000;
     LMEvents.emit('playerDied', { slot: 3, source: 18, role: 'unit', active: true, living: 1, life: 2, reason: 'death', mass: 4200, msAlive: 95000, scope: 'unit', context: 'live' });
     const g = games()[games().length - 1];

@@ -96,7 +96,7 @@
     var CARDS = [
         { id: 'hudHelpers', opts: ['hudMoveDir', 'hudMergeSound', 'hudRelativeMass', 'hudEdgeTeammates', 'hudEdgeThreats'] },
         { id: 'replayStudio', opts: [], win: opener('lmReplayStudio', 'open') },
-        { id: 'analytics', opts: [], win: statsWin },
+        { id: 'analytics', opts: ['coachToast'], win: statsWin },
         { id: 'deathRecap', opts: ['gameOverStats'] },
         { id: 'gamepad', opts: [], win: opener('LMGamepad.openWindow') },
         { id: 'notifications', opts: ['notificationCentre'], show: { notificationCentre: '#lm-notif-bell' }, win: opener('LMNotifications.open') },

@@ -3707,6 +3707,24 @@
     "ja": "ゲームオーバー画面（統計、倒した相手、質量グラフ、直前20秒）",
     "it": "Scheda Game Over (le tue statistiche, chi ti ha mangiato, grafico della massa, gli ultimi 20 s)"
   },
+  "settings.coachToast": {
+    "en": "Coach tip after each game (score and a suggestion)",
+    "el": "Συμβουλή του Προπονητή μετά από κάθε παιχνίδι (βαθμολογία και μια πρόταση)",
+    "es": "Consejo del Coach después de cada partida (puntuación y una sugerencia)",
+    "bg": "Съвет от Треньора след всяка игра (оценка и предложение)",
+    "fr": "Conseil du Coach après chaque partie (score et une suggestion)",
+    "ar": "نصيحة المدرب بعد كل لعبة (النتيجة واقتراح)",
+    "zh": "每局結束後的教練提示（評分和一條建議）",
+    "ru": "Совет Тренера после каждой игры (оценка и подсказка)",
+    "de": "Coach-Tipp nach jedem Spiel (Wertung und ein Vorschlag)",
+    "tr": "Her oyundan sonra Koç ipucu (puan ve bir öneri)",
+    "pl": "Wskazówka Trenera po każdej grze (wynik i sugestia)",
+    "nl": "Coach-tip na elk spel (score en een suggestie)",
+    "pt": "Dica do Treinador após cada partida (pontuação e uma sugestão)",
+    "id": "Tips Pelatih setelah setiap permainan (skor dan saran)",
+    "ja": "毎ゲーム後のコーチのヒント（スコアと提案）",
+    "it": "Consiglio del Coach dopo ogni partita (punteggio e un suggerimento)"
+  },
   "settings.accessibilityGroup": {
     "en": "Accessibility",
     "el": "Προσβασιμότητα",

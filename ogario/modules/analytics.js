@@ -934,13 +934,18 @@
     function open(which) {
         if (typeof window.lmReplayStudio === 'function') window.lmReplayStudio('view', which);
     }
-    /* after each recorded game: the Coach toast, then one toast per objective completed for the first time */
+    /* the Coach toast is a setting, off by default (a missing setting is off) */
+    function coachToastOn() {
+        var s = window.legendmod5;
+        return !!(s && s.coachToast);
+    }
+    /* after each recorded game: the Coach toast (when switched on), then one toast per objective completed for the first time */
     function afterGame(g) {
         var games = allGames();
         var i = games.length - 1;
         for (var j = games.length - 1; j >= 0; j--) if (games[j].t === g.t && games[j].src === 'lm' && (games[j].slot || 1) === (g.slot || 1)) { i = j; break; }
         /* the Coach looks at traced lives only (a multibox unit's life: objectives only) */
-        if (traced(g)) {
+        if (coachToastOn() && traced(g)) {
             var s = coachScores(g), cx = coachContext(games, i);
             var tips = coachSuggestions(g, s, cx.rec, cx);
             toast('info', '<b>📊</b> ' + esc(T('coachToast', [s.overall, tipText(tips[0])])) + ' <i>' + esc(T('coachToastMore')) + '</i>',
