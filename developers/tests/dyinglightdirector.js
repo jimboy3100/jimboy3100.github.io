@@ -459,6 +459,29 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
     }
     D.streamMode = false;
 
+    /* ═══ a phone: the story lines take no taps and show at the top centre (the popups sit at the
+     * bottom left over the phone buttons), unless the HUD layout gave the popups a place ═══ */
+    {
+        /* the later checks keep their pseudo-random sequence */
+        const seed0 = seed;
+        const lines = () => { toasts.length = 0; for (let i = 0; i < 180 && !toasts.length; i++) { endSounds(); advance(10000); } return toasts.slice(); };
+        ctx.isMobile = true;
+        const ph = lines();
+        const gid = document.getElementById;
+        document.getElementById = id => id === 'toast-container' ? { id } : gid(id);
+        ctx.getComputedStyle = () => ({ transform: 'matrix(0.8, 0, 0, 0.8, 0, 0)' });
+        const placed = lines();
+        delete ctx.getComputedStyle;
+        document.getElementById = gid;
+        ctx.isMobile = false;
+        const desk = lines();
+        const cl = x => x.o.toastClass.split(' ');
+        check('phone: story lines take no taps, at the top centre', ph.length > 0 && ph.every(x => cl(x).includes('lm-dl-toast-ph') && cl(x).includes('lm-dl-toast-top')));
+        check('...popups placed by the HUD layout: no taps, left where they are', placed.length > 0 && placed.every(x => cl(x).includes('lm-dl-toast-ph') && !cl(x).includes('lm-dl-toast-top')));
+        check('...not a phone: as before', desk.length > 0 && desk.every(x => x.o.toastClass === 'toast lm-dl-toast'));
+        seed = seed0;
+    }
+
     /* ═══ the light of the hour: gradual, darker towards deep night, the background's only ═══ */
     {
         /* a fresh activation (the scenes failed above are not asked again in that one) */
@@ -934,6 +957,47 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         check('...asked again by the next activation', tries === 2);
         await L.disable();
         warns.length = w0;
+        /* a phone's browser (iOS Safari): a context made or resumed outside a touch stays
+         * suspended (or interrupted); the first touch, click or key press while sound is wanted starts it */
+        {
+            let gesture = false;
+            class GestureAC extends FakeAC {
+                constructor() { super(); if (!gesture) this.state = 'suspended'; }
+                resume() { if (gesture && (this.state === 'suspended' || this.state === 'interrupted')) { this._t0 = T; this.state = 'running'; } return Promise.resolve(); }
+            }
+            ctx.AudioContext = GestureAC;
+            const touch = n => { gesture = true; try { (docLs[n] || []).slice().forEach(f => f({ type: n })); } finally { gesture = false; } };
+            const nAc = acs.length;
+            p = L.enable(); flushPics(true); await p;
+            advance(3000);
+            const before = A().ctx;
+            touch('touchend');
+            check('phone audio: made by the tick, the context stays suspended; the first touch starts it', before === 'suspended' && A().ctx === 'running' && acs.length === nAc + 1,
+                before + ' -> ' + A().ctx);
+            ac0().state = 'interrupted';
+            advance(2000);
+            const still = A().ctx;
+            touch('keydown');
+            check('...interrupted (a call, another app): the next key press or touch resumes it', still === 'interrupted' && A().ctx === 'running');
+            /* resting (volume 0): a touch does not wake it */
+            D.volGameplay = 0; ctx.LMEvents.emit('settingsChange', { key: 'volGameplay', value: 0 });
+            advance(1000);
+            touch('pointerup');
+            check('...resting (volume 0): a touch does not start it', A().ctx === 'suspended');
+            D.volGameplay = 1; ctx.LMEvents.emit('settingsChange', { key: 'volGameplay', value: 1 });
+            await L.disable();
+            check('...off: no touch listener left', ['touchend', 'pointerup', 'mousedown', 'keydown'].every(n => !(docLs[n] || []).length));
+            /* not made before the first touch: the touch makes it, running */
+            ctx.navigator.userActivation.hasBeenActive = false;
+            p = L.enable(); flushPics(true); await p;
+            advance(2000);
+            const none = A().ctx;
+            ctx.navigator.userActivation.hasBeenActive = true;
+            touch('mousedown');
+            check('...not made before the page was touched: the first touch makes it running', none === null && A().ctx === 'running');
+            await L.disable();
+            ctx.navigator.userActivation.hasBeenActive = true;
+        }
         delete ctx.lmDlThreat;
         delete ctx.AudioContext;
         delete ctx.navigator;
@@ -1177,6 +1241,31 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         E.off('playerDied', onDied);
         delete ctx.lmDlThreat; delete ctx.drawRender;
         D.reducedMotion = rm; ctx.__r = rWas;
+    }
+
+    /* ═══ a phone with a sharp screen (915 x 412 at 2.6: over 1500 px): the small scenes, as its
+     * first scene and its skins; the threat look wakes half as often; a desktop of that size: large ═══ */
+    {
+        ctx.screen = { width: 915, height: 412 }; ctx.devicePixelRatio = 2.625;
+        const scene = async mob => {
+            ctx.isMobile = mob;
+            pics.length = 0;
+            p = L.enable(); flushPics(true); await p;
+            /* the threat look's next wake-up (the director's is a second away) */
+            const thr = Math.min(...[...timers.values()].map(t => t.due - T));
+            advance(1000);
+            const u = pics.map(i => i.src).find(s => /backgrounds\/back\d+-\d+\.webp$/.test(s)) || '';
+            advance(1000);
+            const thr2 = Math.min(...[...timers.values()].map(t => t.due - T));
+            const lite = L.lite();
+            await L.disable();
+            return { u, lite, thr, thr2 };
+        };
+        const ph = await scene(true), dk = await scene(false);
+        check('phone: the small scenes also with a sharp screen; a desktop: the large', ph.lite === true && /-1280\.webp$/.test(ph.u) && dk.lite === false && /-1920\.webp$/.test(dk.u), ph.u + ' ' + dk.u);
+        check('phone: the threat look wakes every 0.5 s (a desktop 0.25 s)', ph.thr === 500 && ph.thr2 <= 500 && ph.thr2 > 250 && dk.thr === 250, JSON.stringify([ph.thr, ph.thr2, dk.thr]));
+        check('off: LMDyingLight.lite() false', L.lite() === false);
+        delete ctx.isMobile; delete ctx.screen; delete ctx.devicePixelRatio;
     }
 
     phones();

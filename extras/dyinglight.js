@@ -15,6 +15,7 @@
  *   getBackground(): { url, img, alpha } of the map scene while on, else null
  *   virusTexture(): the infected virus picture the renderers draw inside every virus while on
  *     (effect 'virus'), else null
+ *   lite(): this activation is on a phone or a weak device (small scenes, 256 px skins)
  *   hasForegroundFx(), needsThreatData(), addPart({ name, start(gen, api), stop(), fx, threat, background(), replay(), changed(),
  *     essential }): an essential part that cannot start undoes the whole activation, another one fails alone
  *     changed(): an effect was allowed or suppressed, or the intensity changed, while on
@@ -783,6 +784,8 @@
         },
         hasForegroundFx: function () { return anyRunning('fx'); },
         needsThreatData: function () { return anyRunning('threat'); },
+        /* this activation is on a phone or a weak device (the small scenes, the 256 px skins) */
+        lite: function () { return state !== 'off' && lite; },
         /* a part is started with each activation (now, when on) and stopped by disable */
         addPart: function (p) {
             if (!p || typeof p !== 'object' || parts.indexOf(p) >= 0) return false;
@@ -897,6 +900,11 @@
     var CSS = /* i18n-ok: CSS */
         '#toast-container>.lm-dl-toast{background-color:#171d20;background-image:none;border-left:3px solid #a12b30;color:#d4d8d5;' +
         'width:auto;max-width:min(92vw,360px);opacity:.95}' +
+        /* a phone: no taps (they go to the buttons and the joystick under it); at the top centre,
+         * below the clock, clear of the phone buttons at the bottom */
+        '#toast-container>.lm-dl-toast.lm-dl-toast-ph{pointer-events:none}' +
+        '#toast-container>.lm-dl-toast.lm-dl-toast-top{position:fixed;top:calc(30px + env(safe-area-inset-top,0px));left:50%;right:auto;bottom:auto;' +
+        'transform:translateX(-50%);width:max-content;max-width:min(70vw,320px);margin:0;padding:8px 12px;font-size:13px;line-height:1.35}' +
         /* a figure: at most 34 % of the short side of the screen (240 px), the watcher half of
          * that; no clicks, never a filter */
         '.lm-dl-ghost{position:fixed;top:40%;height:min(34vmin,240px);width:min(20.4vmin,144px);background:center bottom/contain no-repeat;' +
@@ -944,6 +952,13 @@
     /* the director's clock: ms of visible time since this activation */
     function clock(t) { return acc + (live ? t - runAt : 0); }
     function hidden() { var d = W.document; return !!(d && d.hidden); }
+    /* a phone or a weak device (LMDyingLight.lite, decided at the turn-on) */
+    function lite() { try { return typeof DL.lite === 'function' && DL.lite() === true; } catch (e) { return false; } }
+    /* the phone controls are on the page (Legend's isMobile or LMmobile's stylesheet) */
+    function phone() {
+        var d = W.document;
+        return W.isMobile === true || !!(d && typeof d.getElementById === 'function' && d.getElementById('lm-mobile-css'));
+    }
 
     function arm() {
         clearTimeout(timer);
@@ -1021,9 +1036,11 @@
         var w = SCENE_W[id] || [1920, 1280];
         return BASE + 'banners/dyinglight/backgrounds/' + id + '-' + w[small ? 1 : 0] + '.webp';
     }
+    /* the small scenes on a phone or a weak device too (as the first scene and the skins): a
+     * phone's screen times its pixel ratio is often over 1500 */
     function small(constrained) {
         var s = W.screen, px = s ? Math.max(+s.width || 0, +s.height || 0) * (+W.devicePixelRatio || 1) : 0;
-        return constrained || !(px > 1500);
+        return constrained || lite() || !(px > 1500);
     }
     function scenes(E, cyc, ph, constrained) {
         /* a scene that does not come within LOAD_MS of visible time is skipped like a failed one
@@ -1181,7 +1198,17 @@
         if (!t || typeof t.info !== 'function' || !text || setting('streamMode')) return;
         var s = String(text).slice(0, 200).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         var el = null;
-        try { el = t.info(s, '', { toastClass: 'toast lm-dl-toast', timeOut: 6000 }); } catch (e) { }
+        /* on a phone the popups sit at the bottom left over the menu and chat buttons and the
+         * joystick's side: a story line takes no taps there and, unless the popups were given a
+         * place of their own (a transform from the HUD layout), shows at the top centre instead */
+        var ph = phone(), cls = 'toast lm-dl-toast' + (ph ? ' lm-dl-toast-ph' : '');
+        if (ph) {
+            try {
+                var c = W.document.getElementById('toast-container'), cs = c && W.getComputedStyle ? W.getComputedStyle(c) : null;
+                if (!cs || !cs.transform || cs.transform === 'none') cls += ' lm-dl-toast-top';
+            } catch (e) { }
+        }
+        try { el = t.info(s, '', { toastClass: cls, timeOut: 6000 }); } catch (e) { }
         /* its own toasts are kept (the ones still on the page) to go with the turn-off */
         for (var i = toastEls.length - 1; i >= 0; i--) { var o = toastEls[i][0]; if (!o || !o.parentNode) toastEls.splice(i, 1); }
         if (el && el.length > 0 && el[0]) toastEls.push(el);
@@ -1364,6 +1391,15 @@
     var hb = { lvl: 0, bpm: HB_BPM[0], vol: 0, next: 0, offAt: 0, beats: 0, g: null };
     /* the browser refused a context: not asked again (and no warning) each second of this activation */
     var acFailed = false;
+    /* acWant: the last tick wanted sound (not resting). A phone's browser (iOS Safari) starts a
+     * context only inside a touch or a key press, and the tick is a timer: while sound is wanted
+     * and the context is not running (or not made yet: the page was not touched), the next touch,
+     * click or key press makes or resumes it (onTouch, one check while on; nothing while off) */
+    var acWant = false, onTouch = null;
+    function acUnlock() {
+        if (!on || !acWant || held || (ac && ac.state === 'running')) return;
+        try { acRun(); } catch (e) { }
+    }
 
     function acMake() {
         var C = W.AudioContext || W.webkitAudioContext;
@@ -1414,7 +1450,8 @@
     function acRun() {
         if (!ac && !acMake()) return null;
         held = false;
-        if (ac.state === 'suspended') { try { var pr = ac.resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+        /* suspended, or interrupted (iOS: a call, another app) */
+        if (ac.state === 'suspended' || ac.state === 'interrupted') { try { var pr = ac.resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
         acLevel();
         return ac.state === 'closed' ? null : ac;
     }
@@ -1765,7 +1802,8 @@
     /* each tick: what is to be heard now */
     function sound() {
         var r = rec(), p = profile(r);
-        if (!on || !live || hidden() || r || replay() || !(p.amb || p.hb) || !(mixVolume(userGain()) > 0)) { acHold(); return; }
+        if (!on || !live || hidden() || r || replay() || !(p.amb || p.hb) || !(mixVolume(userGain()) > 0)) { acWant = false; acHold(); return; }
+        acWant = true;
         if (!acRun()) return;
         sweep(false);
         bedTo(p.amb && phase ? phase.id : null, !!p.rich);
@@ -1824,8 +1862,9 @@
         timer = 0; acc = 0; runAt = 0; live = false; lastTick = 0; late = 0; okTicks = 0; busy = false;
         phase = null; wasRec = false; nextRollAt = 0; lastEventAt = -Infinity; lastAt = {}; lastMajorAt = -Infinity;
         quietUntil = 0; lastDeathAt = -Infinity; lastSignalAt = -Infinity; deathN = 0; radioN = 0;
-        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false;
+        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false;
     }
+    var TOUCH_EVS = ['touchend', 'pointerup', 'mousedown', 'keydown'];
     function start(g) {
         var d = W.document;
         /* needs a monotonic clock and a page to listen to */
@@ -1844,6 +1883,8 @@
         }
         onVis = function () { if (hidden()) pause(now()); else resume(now()); };
         d.addEventListener('visibilitychange', onVis);
+        onTouch = acUnlock;
+        for (var i = 0; i < TOUCH_EVS.length; i++) d.addEventListener(TOUCH_EVS[i], onTouch, { capture: true, passive: true });
         /* every player's life (playerDied / playerSpawned); an older core: the main player's */
         var mb = typeof W.lmMbPlayerEvent === 'function';
         sub(mb ? 'playerDied' : 'death', onDeath);
@@ -1871,6 +1912,11 @@
         var d = W.document, f = onVis;
         onVis = null;
         safe('visibility listener', function () { if (f && d && typeof d.removeEventListener === 'function') d.removeEventListener('visibilitychange', f); });
+        var u = onTouch;
+        onTouch = null;
+        safe('touch listener', function () {
+            if (u && d && typeof d.removeEventListener === 'function') for (var i = 0; i < TOUCH_EVS.length; i++) d.removeEventListener(TOUCH_EVS[i], u, { capture: true });
+        });
         safe('sounds', releaseSounds);
         safe('audio', acClose);
         safe('figure', hideGhost);
@@ -1894,7 +1940,7 @@
  * not run (again at once on a change: the part's changed()); while the page is busy (the
  * director's late ticks) the level is not asked for. Decorative, under the HUD, no clicks;
      * the element is made only when first needed. -- */
-    var THR_TICK = 250, THR_RISE = 250, THR_FALL = 1500, THR_STALE = 1000, THR_A = [0, 0.45, 0.85];
+    var THR_TICK = 250, THR_TICK_LITE = 500, THR_RISE = 250, THR_FALL = 1500, THR_STALE = 1000, THR_A = [0, 0.45, 0.85];
     var tOn = false, tTimer = 0, tEl = null, tLvl = 0, tWant = 0, tSince = 0, tUnit = -1, tSubs = [], tVis = null;
     /* the look can show (not Competitive, not suppressed): else its timer does not run; a change
      * of either comes through changed() */
@@ -1933,7 +1979,9 @@
      * asked then; the first tick asks the rest */
     function tArm(starting) {
         clearTimeout(tTimer);
-        tTimer = (starting === true ? tOn && !!profile().threat : tLive()) && !hidden() ? setTimeout(tTick, THR_TICK) : 0;
+        /* a phone or a weak device: half as many wake-ups (the core judges the level at most every
+         * 240 ms anyway; the rise then shows within 0.5 s instead of 0.25) */
+        tTimer = (starting === true ? tOn && !!profile().threat : tLive()) && !hidden() ? setTimeout(tTick, lite() ? THR_TICK_LITE : THR_TICK) : 0;
     }
     /* the intensity or the effect changed: on again at once, or gone at once */
     function tChanged() {
