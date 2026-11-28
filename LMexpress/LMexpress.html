@@ -340,6 +340,9 @@ var CutNameConflictwithMessage=false;
  <script src="https://www.legendmod.ml/LMexpress/LMexpress.sniff.js"></script>
  <script src="https://www.legendmod.ml/ogario/quadtree.js" charset="utf-8"></script>	
  <script src="https://www.legendmod.ml/ogario/wasm_quadtree.js" charset="utf-8"></script>
+ <!-- Keep the same skin registry/resolver order as play.html for old installed loaders. -->
+ <script src="https://www.legendmod.ml/ogario/skinregistry.js" charset="utf-8"></script>
+ <script src="https://www.legendmod.ml/ogario/skinresolver.js" charset="utf-8"></script>
  <script src="https://www.legendmod.ml/ogario/ogario.v4.js" charset="utf-8"></script>
  <script src="https://www.legendmod.ml/ogario/hotkeysCommand.js" charset="utf-8"></script>
  <script src="https://www.legendmod.ml/ogario/captcha.js" charset="utf-8"></script>		
@@ -351,8 +354,14 @@ var CutNameConflictwithMessage=false;
  <script src="https://www.legendmod.ml/AjaxData/ProLicenceUsersTableJS.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/LMexpress.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/LMexpress.sniff3.js"></script>
- <script src="https://www.google.com/recaptcha/api.js?onload=onloadCallback&render=explicit"></script>
- <script src="https://www.google.com/recaptcha/api.js?onload=onloadCallbackV3&render=explicit"></script>  
+ <!-- One API load, both existing callbacks; preserve legacy blocking execution order. -->
+ <script>
+    function onloadRecaptcha() {
+        if (typeof onloadCallback === 'function') onloadCallback();
+        if (typeof onloadCallbackV3 === 'function') onloadCallbackV3();
+    }
+ </script>
+ <script src="https://www.google.com/recaptcha/api.js?onload=onloadRecaptcha&amp;render=explicit"></script>
  <script src="//apis.google.com/js/client:platform.js?onload=gapiAsyncInit" async defer></script>
  <div style="font-family:'Ubuntu'">&nbsp;</div>
  <!-- Universal Analytics removed (UA shut down 2023-07-01); no-op ga() stub for old calls -->

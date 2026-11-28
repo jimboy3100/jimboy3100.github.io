@@ -139,3 +139,8 @@ Expanding Land and its help site), rejects unrelated jsDelivr repository prefixe
 external dynamic folder references. The lightweight public-url-contract.js test runs in CI.
 The strict cross-repository mode rejects dirty checkouts, and coverage reports show the inspected
 commit and working-tree status. A local commit is not proof of current remote deployment.
+
+The legacy game page LMexpress/LMexpress.html remains a supported public entry point.
+Its skin registry/resolver load before the game engine, and its single reCAPTCHA API script
+invokes both existing callbacks in the same order as play.html, retaining blocking loading
+for the legacy page. The lightweight loader-contract.js CI check protects these invariants.
