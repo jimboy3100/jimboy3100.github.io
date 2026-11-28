@@ -29,7 +29,9 @@ const ctx = A.load(repo, { cross: argv.indexOf('--no-cross') < 0 });
 if (argv.includes('--require-cross')) {
     if (argv.includes('--no-cross')) fail('--require-cross cannot be combined with --no-cross');
     for (const r of ctx.cfg.pu.crossRepos || []) {
-        if (!ctx.cross.some(c => c.name === r.name && c.present)) fail('external repository not successfully scanned: ' + r.name);
+        const c = ctx.cross.find(c => c.name === r.name && c.present);
+        if (!c) fail('external repository not successfully scanned: ' + r.name);
+        else if (c.dirty) fail('external repository has uncommitted changes; cannot pin evidence to a commit: ' + r.name);
     }
 }
 const missing = A.missingRefs(ctx);

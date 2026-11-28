@@ -241,6 +241,18 @@ function joinRel(fromRel, v) {
     return p;
 }
 
+/* Mutable branch URLs can use either a short ref or refs/heads/<branch>.
+ * Keep pinned revisions/tags unchecked rather than pretending they follow master. */
+function splitRepositoryRef(rest) {
+    if (rest.startsWith('refs/heads/')) rest = rest.slice('refs/heads/'.length);
+    else if (rest.startsWith('refs/tags/')) {
+        const tag = rest.slice('refs/tags/'.length).split('/')[0];
+        return { ref: 'refs/tags/' + tag, path: '/' + rest.slice(('refs/tags/' + tag).length + 1) };
+    }
+    const s = rest.indexOf('/');
+    return { ref: s < 0 ? rest : rest.slice(0, s), path: s < 0 ? '/' : rest.slice(s) };
+}
+
 /* an absolute URL: {kind, path} for the own site / repository, or null */
 function classifyUrl(host, upath, cfg) {
     host = host.toLowerCase();
@@ -249,19 +261,24 @@ function classifyUrl(host, upath, cfg) {
     if (cfg.mirror.has(host)) return { kind: 'mirror', path: upath };
     const lp = upath.toLowerCase(), r = '/' + cfg.ownRepo + '/';
     if (host === 'raw.githubusercontent.com' && lp.startsWith(r)) {
-        const rest = upath.slice(r.length), s = rest.indexOf('/');
-        const ref = s < 0 ? rest : rest.slice(0, s);
-        return { kind: 'raw', path: s < 0 ? '/' : rest.slice(s), ref };
+        return Object.assign({ kind: 'raw' }, splitRepositoryRef(upath.slice(r.length)));
     }
-    if (host === 'cdn.jsdelivr.net' && lp.startsWith('/gh' + r.slice(0, -1))) {
-        let rest = upath.slice(('/gh' + r).length - 1);
+    if (host === 'cdn.jsdelivr.net') {
+        const prefix = '/gh' + r.slice(0, -1);
+        if (!lp.startsWith(prefix)) return null;
+        let rest = upath.slice(prefix.length);
+        if (rest && rest[0] !== '@' && rest[0] !== '/') return null;
         let ref = 'master';
-        if (rest[0] === '@') { const s = rest.indexOf('/'); ref = rest.slice(1, s < 0 ? rest.length : s); rest = s < 0 ? '/' : rest.slice(s); }
+        if (rest[0] === '@') {
+            const s = rest.indexOf('/');
+            ref = rest.slice(1, s < 0 ? rest.length : s);
+            rest = s < 0 ? '/' : rest.slice(s);
+        }
         return { kind: 'raw', path: rest || '/', ref };
     }
     if (host === 'github.com' && lp.startsWith(r)) {
-        const m = /^\/(blob|raw|tree)\/([^/]+)(\/.*)?$/.exec(upath.slice(r.length - 1));
-        if (m) return { kind: m[1] === 'raw' ? 'raw' : 'github', path: m[3] || '/', ref: m[2] };
+        const m = /^\/(blob|raw|tree)\/(.+)$/.exec(upath.slice(r.length - 1));
+        if (m) return Object.assign({ kind: m[1] === 'raw' ? 'raw' : 'github' }, splitRepositoryRef(m[2]));
         return null;
     }
     return null;
@@ -320,8 +337,15 @@ function extract(rel, t, ctx) {
             r.status = res.status; r.target = res.status === 'ok' || res.status === 'dir' ? res.path : undefined;
             if (res.status === 'case') r.actual = res.actual;
             if (res.status === 'missing' || res.status === 'case') r.path = res.path;
-            /* a folder address in a script is a base that names are added to later */
-            if (res.status === 'dir' && !ctx.external && extra && extra.script && (kindName === 'url' || kindName === 'raw')) addPattern(res.path === '' ? '' : res.path + '/', '', raw, at, 'folder');
+            /* An external script can build paths through a variable too. Avoid treating
+             * a bare origin used for postMessage as every file on the site. */
+            if (extra && extra.script && (kindName === 'url' || kindName === 'raw')) {
+                if (res.status === 'dir' && (!ctx.external || res.path !== '')) {
+                    addPattern(res.path === '' ? '' : res.path + '/', '', raw, at, 'folder');
+                } else if (ctx.external && p && p.endsWith('/') && inv.dirs.has(p.slice(0, -1))) {
+                    addPattern(p, '', raw, at, 'folder');
+                }
+            }
         }
         add(r);
     };
@@ -384,7 +408,7 @@ function extract(rel, t, ctx) {
         }
         /* var base = 'https://www.legendmod.ml/cursors/cursor_', ...: a missing name without extension in a
            script is a base that is completed later, not a file */
-        if (script && !ctx.external && inv && upath.search(/[?#]/) < 0 && !/\.[A-Za-z0-9]{1,5}$/.test(p) && !p.endsWith('/') && p !== '' &&
+        if (script && inv && upath.search(/[?#]/) < 0 && !/\.[A-Za-z0-9]{1,5}$/.test(p) && !p.endsWith('/') && p !== '' &&
             resolvePath(p, inv).status === 'missing') { addPattern(p, '', raw, at, 'base'); continue; }
         sitePath(isUs ? 'userscript' : c.kind, p, raw, at, true, { script });
     }

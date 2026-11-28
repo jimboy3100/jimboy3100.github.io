@@ -27,6 +27,7 @@ jobs:
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             git fetch --no-tags --depth=1 origin "$BASE"
           fi
+          node developers/tests/public-url-contract.js
           node developers/audit/deletion-guard.js "$BASE" HEAD
           if [ -n "$(git diff --name-only --diff-filter=D --no-renames "$BASE" HEAD)" ]; then
             node developers/tests/repo-integrity.js

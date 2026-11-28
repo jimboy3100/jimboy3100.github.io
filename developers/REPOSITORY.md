@@ -118,3 +118,24 @@ audit until verified. The GitHub Pages DNS target identifies the account's Pages
 not the individual project repository. Preserve mail forwarding, SPF and verification records;
 never copy opaque verification values into the public audit registry. No DNS changes are part
 of repository cleanup. Do not remove any public path based on this topology alone.
+
+### Cleanup order and implementation constraints
+
+Do not remove the two clan design drafts until their status is decided, all current and historical
+links are checked and translation build inputs and media tests are updated in the same migration.
+The Project X images have explicit regression assertions in developers/tests/auditmedia.js.
+Retain existing temp handoffs until the work they describe is verified; keep new private working
+notes outside the published repository unless an explicit public handoff is requested.
+The creator documents are unrelated to gameplay but may have intentionally distributed links;
+remove them from public hosting only after the owner has a private copy and accepts link retirement.
+The old Agar.io snapshots may be used for protocol research and fixtures. Keep them pending the
+fixture/history review. Do not remove the licence table or example replay: both have live consumers.
+The Dying Light videos and large historical clan media have known references. Optimise in place
+only after measuring decoded dimensions, animation frames/timing, video compatibility and visual quality.
+Identical content at multiple skin names is a compatibility issue, not permission to delete the aliases.
+
+The URL scanner now handles explicit refs/heads branch download URLs (including APK links in
+Expanding Land and its help site), rejects unrelated jsDelivr repository prefixes, and retains
+external dynamic folder references. The lightweight public-url-contract.js test runs in CI.
+The strict cross-repository mode rejects dirty checkouts, and coverage reports show the inspected
+commit and working-tree status. A local commit is not proof of current remote deployment.

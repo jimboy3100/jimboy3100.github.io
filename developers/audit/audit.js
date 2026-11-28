@@ -89,7 +89,11 @@ function loadCross(ctx) {
     const base = reposBase(ctx.repo);
     const out = [];
     for (const r of ctx.cfg.pu.crossRepos || []) {
-        const dir = path.resolve(base, r.path.replace(/^\.\.\//, ''));
+        let dir = path.resolve(base, r.path.replace(/^\.\.\//, ''));
+        if (!fs.existsSync(path.join(dir, '.git')) && r.repository) {
+            const alternate = path.join(base, r.repository.split('/').pop());
+            if (fs.existsSync(path.join(alternate, '.git'))) dir = alternate;
+        }
         if (!fs.existsSync(path.join(dir, '.git')) || path.resolve(dir) === ctx.repo) { out.push({ name: r.name, dir, present: false }); continue; }
         let texts;
         try { texts = otherRepoTexts(dir); } catch (e) {
@@ -100,13 +104,21 @@ function loadCross(ctx) {
             out.push({ name: r.name, dir, present: false, error: 'no readable text files' });
             continue;
         }
+        let commit, dirty;
+        try {
+            commit = git(dir, ['rev-parse', 'HEAD']).trim();
+            dirty = !!git(dir, ['status', '--porcelain=v1', '--untracked-files=all']).trim();
+        } catch (e) {
+            out.push({ name: r.name, dir, present: false, error: 'cannot verify checkout revision' });
+            continue;
+        }
         const scan = new Map();
         for (const [rel, t] of texts) {
-            if (t.indexOf('legendmod') < 0 && t.indexOf('jimboy') < 0) continue;
+            if (!/legendmod|jimboy/i.test(t)) continue;
             const res = R.extract(rel, t, { cfg: ctx.cfg, inv: ctx.inv, external: true });
             if (res.refs.length || res.patterns.length) scan.set(rel, res);
         }
-        out.push({ name: r.name, dir, present: true, files: texts.size, scan });
+        out.push({ name: r.name, dir, present: true, files: texts.size, commit, dirty, scan });
     }
     return out;
 }
@@ -205,7 +217,9 @@ function classify(ctx) {
                 if (seenPatterns.has(key)) continue;
                 seenPatterns.add(key);
                 for (const p of inv.sorted) {
-                    if (!p.startsWith(pt.prefix) || !p.endsWith(pt.suffix)) continue;
+                    const prefix = R.decode(pt.prefix), suffix = R.decode(pt.suffix);
+                    if (!(p.startsWith(pt.prefix) && p.endsWith(pt.suffix)) &&
+                        !(p.startsWith(prefix) && p.endsWith(suffix))) continue;
                     if (!compatRoots.has(p)) compatRoots.set(p, 'possible external dynamic dependency: ' + c.name + ':' + from + ':' + pt.line);
                 }
             }
@@ -382,12 +396,12 @@ function main(argv) {
     w('missing.json', missing);
     w('external-coverage.json', { repositories: (ctx.cfg.pu.crossRepos || []).map(r => {
         const c = ctx.cross.find(x => x.name === r.name);
-        return { name: r.name, scanned: !!(c && c.present), files: c && c.files, error: c && c.error };
+        return { name: r.name, scanned: !!(c && c.present), files: c && c.files, commit: c && c.commit, dirty: c && c.dirty, error: c && c.error };
     }), consumers: ctx.cfg.pu.externalConsumers || [], services: ctx.cfg.pu.serviceOrigins || [],
         dynamicPatterns: res.externalPatterns, deletionApproval: false,
         reason: 'Audit evidence only; external sites, history and distributed packages require separate verification' });
     w('network.json', { runs: res.network.runs, loaded: obj(res.network.paths) });
-    w('crossrepo.json', ctx.cross.map((c) => ({ name: c.name, dir: c.dir, present: c.present, files: c.files,
+    w('crossrepo.json', ctx.cross.map((c) => ({ name: c.name, dir: c.dir, present: c.present, files: c.files, commit: c.commit, dirty: c.dirty,
         references: c.present ? Array.from(c.scan).map(([f, r]) => ({ file: f, refs: r.refs.map((x) => ({ line: x.line, kind: x.kind, raw: x.raw, status: x.status, target: x.target, comment: x.comment || undefined })) })) : [] })));
     if (argv.indexOf('--quiet') < 0) process.stdout.write(sum.text);
     console.log('written to ' + out + ' in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');

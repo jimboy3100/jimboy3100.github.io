@@ -147,7 +147,10 @@ function readTexts(inv, rels) {
 function otherRepoTexts(dir) {
     let inv;
     try { inv = inventory(dir); } catch (e) { return null; }
-    return readTexts(inv, textFiles(inv));
+    const rels = textFiles(inv);
+    const texts = readTexts(inv, rels);
+    if (texts.size !== rels.length) throw Error('incomplete external text inventory: ' + texts.size + '/' + rels.length);
+    return texts;
 }
 
 function readJson(file, fallback) {
