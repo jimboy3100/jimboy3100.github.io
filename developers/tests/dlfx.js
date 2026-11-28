@@ -9,7 +9,7 @@ const rd = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n
 const main = rd('ogario/ogario.v4.js'), dl = rd('extras/dyinglight.js');
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
-const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
+const check = (n, c, why) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || why === undefined ? '' : ' (' + why + ')')); if (!c) fail++; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* 1. the death particles: the real _spawnDeathBurst */
@@ -231,6 +231,36 @@ async function theme() {
     await L.disable();
     check('off: no playerSpawned listener left', !E._has('playerSpawned') && !E._has('spawn'));
     delete ctx.lmMbPlayerEvent; delete ctx.lmMbPlayers;
+
+    /* off (after it was on): a frame of the core's own Dying Light hooks (lmDlSync once, the world
+     * skin key of every cell, the map background) asks the theme one thing, isEnabled(), and
+     * nothing of it runs between frames (no timer, no listener) */
+    {
+        vm.runInContext(cutIn(main, 'var _lmDl = false, _lmDlApi = null;', '\n/* A background alpha setting'), ctx);
+        const asked = [], real = ctx.LMDyingLight, st0 = ctx.setTimeout, worldKey = vm.runInContext('lmWorldSkinKey', ctx);
+        let timersSet = 0;
+        /* the real api (frozen) behind a copy that notes every call */
+        const spy = {};
+        for (const k of Object.keys(real)) { const v = real[k]; spy[k] = typeof v === 'function' ? function () { asked.push(k); return v.apply(real, arguments); } : v; }
+        ctx.LMDyingLight = spy;
+        ctx.setTimeout = (f, ms) => { timersSet++; return st0(f, ms); };
+        const cells = [...Array(200)].map((_, i) => cell('p' + i, { size: 60 + i }));
+        const frame = () => [ctx.lmDlSync(), cells.filter(c => worldKey(c, null)).length, ctx.lmDlBackground()];
+        const fr = [frame(), frame(), frame()];
+        const calls = asked.filter(k => k === 'isEnabled').length;
+        check('off: a frame asks only isEnabled() once, no skin, background, virus or threat work, no timer',
+            fr.every(f => f[0] === false && f[1] === 0 && f[2] === null) && calls === 3 && asked.length === calls && timersSet === 0 &&
+            vm.runInContext('_lmDl === false && _lmDlApi === null && _lmDlVirus === null && _lmDlThr === false', ctx), asked.join() + ' ' + timersSet);
+        check('off: nothing of it listens', ['playerDied', 'death', 'playerSpawned', 'spawn', 'disconnect', 'serverChange', 'settingsChange', 'multiboxSwap'].every(n => !E._has(n)));
+        /* the same frame while on does its work (so the check above would see it) */
+        const q = real.enable({ confirm: false }); flush(); await q;
+        asked.length = 0;
+        const fo = frame();
+        check('...on: the same frame asks for the skins, the scene, the virus picture and the threat look', fo[0] === true && fo[2] !== null &&
+            ['getFallbackSkinKey', 'getBackground', 'virusTexture', 'needsThreatData'].every(k => asked.includes(k)), [...new Set(asked)].join());
+        await real.disable();
+        ctx.LMDyingLight = real; ctx.setTimeout = st0;
+    }
 }
 
 theme().catch(e => check('theme ran: ' + (e && e.stack), false)).then(() => {
