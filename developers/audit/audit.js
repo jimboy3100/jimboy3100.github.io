@@ -91,12 +91,20 @@ function loadCross(ctx) {
     for (const r of ctx.cfg.pu.crossRepos || []) {
         const dir = path.resolve(base, r.path.replace(/^\.\.\//, ''));
         if (!fs.existsSync(path.join(dir, '.git')) || path.resolve(dir) === ctx.repo) { out.push({ name: r.name, dir, present: false }); continue; }
-        const texts = otherRepoTexts(dir) || new Map();
+        let texts;
+        try { texts = otherRepoTexts(dir); } catch (e) {
+            out.push({ name: r.name, dir, present: false, error: String(e.message || e) });
+            continue;
+        }
+        if (!texts || !texts.size) {
+            out.push({ name: r.name, dir, present: false, error: 'no readable text files' });
+            continue;
+        }
         const scan = new Map();
         for (const [rel, t] of texts) {
             if (t.indexOf('legendmod') < 0 && t.indexOf('jimboy') < 0) continue;
             const res = R.extract(rel, t, { cfg: ctx.cfg, inv: ctx.inv, external: true });
-            if (res.refs.length) scan.set(rel, res);
+            if (res.refs.length || res.patterns.length) scan.set(rel, res);
         }
         out.push({ name: r.name, dir, present: true, files: texts.size, scan });
     }
@@ -173,7 +181,13 @@ function classify(ctx) {
 
     /* compatibility: public-urls.json and files other repositories use */
     const compatRoots = exp(cfg.pu.compatibility);
+    for (const consumer of cfg.pu.externalConsumers || []) {
+        for (const p of consumer.entryPaths || []) {
+            if (inv.byPath.has(p) && !compatRoots.has(p)) compatRoots.set(p, 'external consumer: ' + consumer.id);
+        }
+    }
     const external = new Map();
+    const externalPatterns = [], seenPatterns = new Set();
     for (const c of ctx.cross) {
         if (!c.present) continue;
         for (const [from, res] of c.scan) {
@@ -183,6 +197,17 @@ function classify(ctx) {
                 const list = external.get(r.target);
                 if (list.length < 8) list.push(c.name + ':' + from + ':' + r.line);
                 if (!compatRoots.has(r.target)) compatRoots.set(r.target, 'used by ' + c.name + ' (' + from + ':' + r.line + ')');
+            }
+            for (const pt of res.patterns || []) {
+                if (pt.comment || pt.how === 'mirror') continue;
+                externalPatterns.push({ repo: c.name, from, line: pt.line, prefix: pt.prefix, suffix: pt.suffix });
+                const key = JSON.stringify([pt.prefix, pt.suffix]);
+                if (seenPatterns.has(key)) continue;
+                seenPatterns.add(key);
+                for (const p of inv.sorted) {
+                    if (!p.startsWith(pt.prefix) || !p.endsWith(pt.suffix)) continue;
+                    if (!compatRoots.has(p)) compatRoots.set(p, 'possible external dynamic dependency: ' + c.name + ':' + from + ':' + pt.line);
+                }
             }
         }
     }
@@ -249,7 +274,7 @@ function classify(ctx) {
     }
     const byPath = new Map(files.map((x) => [x.path, x]));
     const orphans = orphanGroups(files.filter((x) => x.class === 'UNREACHABLE' || x.class === 'UNKNOWN' || x.class === 'HISTORICAL' || x.class === 'DUPLICATE').map((x) => x.path), scan, sizeOf);
-    return { files, byPath, groups, A, C, H, roots, compatRoots, histRoots, external, orphans };
+    return { files, byPath, groups, A, C, H, roots, compatRoots, histRoots, external, externalPatterns, orphans };
 }
 
 function mib(n) { return (n / 1048576).toFixed(2) + ' MiB'; }
@@ -303,6 +328,11 @@ function summarize(ctx, res, missing, top) {
     lines.push('Other repositories:');
     for (const c of ctx.cross) lines.push('  ' + c.name.padEnd(18) + (c.present ? c.files + ' text files, ' + c.scan.size + ' reference Legend Mod' : 'not found at ' + c.dir));
     lines.push('  ' + res.external.size + ' Legend Mod files are used by other repositories');
+    lines.push('  ' + res.externalPatterns.length + ' external dynamic path patterns (matching paths retained as compatibility)');
+    const incomplete = (ctx.cfg.pu.crossRepos || []).filter(r => !ctx.cross.some(c => c.name === r.name && c.present));
+    if (incomplete.length) lines.push('  INCOMPLETE: ' + incomplete.map(r => r.name).join(', ') + '; no deletion approval from this audit');
+    for (const c of ctx.cfg.pu.externalConsumers || []) lines.push('  External consumer ' + c.id + ': ' + c.status);
+    lines.push('  External site/DNS/installed-package coverage requires separate evidence; absence of a match is not approval.');
     if (res.network) {
         lines.push('');
         const odd = res.files.filter((f) => f.runtimeRuns && f.class !== 'ACTIVE' && f.class !== 'GENERATED' && f.class !== 'DEVELOPMENT');
@@ -350,6 +380,12 @@ function main(argv) {
     }
     w('references.json', refs);
     w('missing.json', missing);
+    w('external-coverage.json', { repositories: (ctx.cfg.pu.crossRepos || []).map(r => {
+        const c = ctx.cross.find(x => x.name === r.name);
+        return { name: r.name, scanned: !!(c && c.present), files: c && c.files, error: c && c.error };
+    }), consumers: ctx.cfg.pu.externalConsumers || [], services: ctx.cfg.pu.serviceOrigins || [],
+        dynamicPatterns: res.externalPatterns, deletionApproval: false,
+        reason: 'Audit evidence only; external sites, history and distributed packages require separate verification' });
     w('network.json', { runs: res.network.runs, loaded: obj(res.network.paths) });
     w('crossrepo.json', ctx.cross.map((c) => ({ name: c.name, dir: c.dir, present: c.present, files: c.files,
         references: c.present ? Array.from(c.scan).map(([f, r]) => ({ file: f, refs: r.refs.map((x) => ({ line: x.line, kind: x.kind, raw: x.raw, status: x.status, target: x.target, comment: x.comment || undefined })) })) : [] })));

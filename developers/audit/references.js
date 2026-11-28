@@ -379,7 +379,7 @@ function extract(rel, t, ctx) {
         }
         const p = cutQuery(upath).replace(/^\/+/, '');
         if (dyn) {
-            if (!ctx.external) addPattern(p + dyn.staticAdd, dyn.suffix, raw, at, c.kind);
+            addPattern(p + dyn.staticAdd, dyn.suffix, raw, at, c.kind);
             continue;
         }
         /* var base = 'https://www.legendmod.ml/cursors/cursor_', ...: a missing name without extension in a

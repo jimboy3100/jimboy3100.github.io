@@ -52,3 +52,42 @@ site and Delta may load any of them by that URL.
    the redirect pages (`skins/skins.html`, `skins/skins3.html`, `skins/skinsworking.html`, `extras/website/index.html`),
    the extension zips, `LMexpress/mobileApp/`, `knowledge/`, `llms*.txt`, `.well-known/`, `CNAME` and the
    verification files.
+
+## Public URL and deletion safety gate
+
+The static host is not the whole system. Keep separate inventories for static host aliases,
+external wrappers, external consumers and service origins. Do not treat unknown domains as aliases.
+The external consumer inventory in `developers/audit/public-urls.json` includes the observed
+www.join.lc iframe target, the unverified join.lc apex, historical legendclan.ml, Expanding Land,
+its help site, older installed clients and external plugins. The canonical site is www.legendmod.ml.
+The API and game service origins are not static Pages aliases. DNS, TLS, redirects, framing, OAuth
+origin configuration and live server routing must be checked independently before changing them.
+
+Run the existing audit and inspect external-coverage.json. A missing checkout, unreadable
+checkout or unknown external consumer is incomplete evidence, never a successful deletion review.
+External dynamic URL patterns are retained as compatibility dependencies. Before cleanup:
+```
+node developers/audit/audit.js
+node developers/tests/repo-integrity.js --require-cross
+node developers/audit/deletion-guard.js BASE HEAD
+```
+Use the actual base commit in place of BASE. Commit the proposed changes before running the
+diff guard. Do not use --no-cross for cleanup approval.
+
+For every new removed or renamed path, update its manifest record with the existing approval
+and compatibility flags plus a deletionEvidence object. It requires substantive descriptions
+of internal, history, packages, dynamicPaths, savedData, runtime, publicUrl and rollback;
+repositories maps each listed crossRepo name to {commit, result} (the inspected full Git SHA
+and finding); consumers maps each registered external consumer id to {status: "verified", result}.
+Evidence must be truthful, specific to the path, and include commands/results or references.
+Unverified consumers block deletion until their dependency on that path is resolved. No
+fabricated verification, guessed aliases, or absence-of-reference approval. The guard checks
+the evidence fields, not whether an external claim is true; reviewers must inspect the evidence.
+
+Protected paths and registered public entry/compatibility URLs from both sides of the diff
+cannot be removed. Preserve the old address, including its response type and loading semantics.
+Renaming a file is a deletion of its original URL. Do not use HTML redirects for JavaScript,
+images, CSS, fonts, WebAssembly or downloadable binaries. A redirect or compatibility loader
+must be tested by its real consumer, preserving query strings, fragments, origin restrictions
+and synchronous loading where required. No runtime routing changes, DNS changes, broad origin
+allowlists or public path removals should be bundled with an audit-only change.

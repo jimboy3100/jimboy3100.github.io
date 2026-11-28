@@ -12,10 +12,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Protect removed public paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          test -n "$BASE"
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE"
+          fi
+          node developers/audit/deletion-guard.js "$BASE" HEAD
+          if [ -n "$(git diff --name-only --diff-filter=D --no-renames "$BASE" HEAD)" ]; then
+            node developers/tests/repo-integrity.js
+          fi
 
       - name: Set up Chrome
         id: chrome

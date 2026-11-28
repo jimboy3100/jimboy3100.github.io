@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+// Lightweight deletion/rename gate. Existing manifest records are grandfathered:
+// only paths removed by this proposed diff require the new evidence schema.
+// This is an evidence gate, not a proof that no external user exists.
+'use strict';
+const path = require('path');
+const { git, globMatcher } = require('./inventory');
+const REG = 'developers/audit/public-urls.json';
+const MAN = 'developers/audit/manifest.json';
+function removedPaths(repo, base, head) {
+    return git(repo, ['diff', '--name-only', '--diff-filter=D', '--no-renames', '-z', base, head, '--']).split('\0').filter(Boolean);
+}
+function protectedMatcher(configs) {
+    const globs = [];
+    for (const c of configs) {
+        globs.push(...(c.protectedPaths || []));
+        for (const e of [...(c.entryPoints || []), ...(c.compatibility || [])]) globs.push(e.path || e.glob);
+        for (const e of c.externalConsumers || []) globs.push(...(e.entryPaths || []));
+    }
+    return globMatcher(globs);
+}
+function validate(paths, before, after, oldRecords, records) {
+    const problems = [], protectedPath = protectedMatcher([before, after]);
+    const old = new Map(oldRecords.map(r => [r.oldPath, r]));
+    const all = new Map();
+    for (const r of records) {
+        if (all.has(r.oldPath)) problems.push('duplicate manifest record: ' + r.oldPath);
+        all.set(r.oldPath, r);
+    }
+    const repos = new Set([...(before.crossRepos || []), ...(after.crossRepos || [])].map(r => r.name));
+    const sites = new Set([...(before.externalConsumers || []), ...(after.externalConsumers || [])].map(r => r.id));
+    const useful = s => typeof s === 'string' && s.trim().length >= 12;
+    const commit = s => typeof s === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(s);
+    for (const p of paths) {
+        const reject = why => problems.push(p + ': ' + why);
+        if (protectedPath(p)) { reject('protected public path; retain original address'); continue; }
+        const r = all.get(p);
+        if (!r || r.approvedForDeletion !== true || r.internalReferencesMigrated !== true) { reject('missing approved migration record'); continue; }
+        if (old.has(p) && JSON.stringify(old.get(p)) === JSON.stringify(r)) { reject('old manifest record is not fresh evidence for this deletion'); continue; }
+        if (typeof r.externalUrlNeeded !== 'boolean' || typeof r.legacyResolverNeeded !== 'boolean' || typeof r.externalUrlSupported !== 'boolean' || typeof r.legacyResolverSupported !== 'boolean') reject('explicit compatibility requirements and support flags required');
+        if (r.externalUrlNeeded && !r.externalUrlSupported) reject('external public URL would break');
+        if (r.legacyResolverNeeded && !r.legacyResolverSupported) reject('saved data / resolver would break');
+        if (r.canonicalPath !== null && (typeof r.canonicalPath !== 'string' || !r.canonicalPath || r.canonicalPath === p)) reject('invalid canonical destination');
+        const e = r.deletionEvidence;
+        if (!e || typeof e !== 'object') { reject('missing deletionEvidence'); continue; }
+        for (const k of ['internal','history','packages','dynamicPaths','savedData','runtime','publicUrl','rollback']) if (!useful(e[k])) reject('missing substantive evidence: ' + k);
+        for (const name of repos) {
+            const c = e.repositories && Object.hasOwn(e.repositories, name) && e.repositories[name];
+            if (!c || !commit(c.commit) || !useful(c.result)) reject('missing pinned cross-repository evidence: ' + name);
+        }
+        for (const id of sites) {
+            const c = e.consumers && Object.hasOwn(e.consumers, id) && e.consumers[id];
+            if (!c || c.status !== 'verified' || !useful(c.result)) reject('missing external consumer verification: ' + id);
+        }
+        if (!useful(r.reason)) reject('missing deletion rationale');
+    }
+    return problems;
+}
+function main() {
+    const repo = path.resolve(__dirname, '..', '..');
+    const base = process.argv[2], head = process.argv[3] || 'HEAD';
+    if (!base || base.startsWith('-') || head.startsWith('-')) throw Error('usage: node developers/audit/deletion-guard.js BASE [HEAD]');
+    const paths = removedPaths(repo, base, head);
+    if (!paths.length) { console.log('deletion-guard: no removed or renamed paths'); return; }
+    const read = (rev, file) => JSON.parse(git(repo, ['show', rev + ':' + file]));
+    const before = read(base, REG), after = read(head, REG);
+    const prior = read(base, MAN), next = read(head, MAN);
+    const errors = validate(paths, before, after, prior.records, next.records);
+    for (const r of next.records) if (paths.includes(r.oldPath) && r.canonicalPath) {
+        try { git(repo, ['cat-file', '-e', head + ':' + r.canonicalPath]); }
+        catch (e) { errors.push(r.oldPath + ': missing canonical destination ' + r.canonicalPath); }
+    }
+    if (errors.length) { errors.forEach(e => console.error('FAIL ' + e)); process.exitCode = 1; return; }
+    console.log('deletion-guard: ' + paths.length + ' removed paths have explicit evidence; run full integrity and affected runtime probes before deployment');
+}
+module.exports = { validate, protectedMatcher, removedPaths };
+if (require.main === module) { try { main(); } catch (e) { console.error('FAIL deletion-guard: ' + e.message); process.exitCode = 1; } }
