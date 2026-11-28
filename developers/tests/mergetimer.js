@@ -108,6 +108,21 @@ check('first tick after reset arms no timer', !win.playerCellsId[80] || win.play
     R2.drawPostCellOverlays({});
     check('multibox: the split guide gets the selected unit\'s own cells only', guide.join(',') === '1', guide.join(','));
     check('multibox: merge rings get each unit\'s own cells apart (one cell each: no split)', ringLists.join(',') === '1,2', ringLists.join(','));
+
+    /* Follow Mouse (every player follows the cursor, a split goes to the controlled one): the
+     * split guide is the controlled player's only, as without it; the list is reused */
+    LM2.playerCells = [{ spectator: 'P1' }, { spectator: 'P1' }];
+    const guideFor = (follow, unit) => {
+        d2.window.multiboxFollowMouse = follow; d2.window.multiboxPlayerEnabled = unit;
+        guide.length = 0; R2.drawPostCellOverlays({}); return guide.join(',');
+    };
+    check('Follow Mouse, unit 1 controlled: the guide on unit 1\'s cells only', guideFor(true, 1) === '1', guide.join(','));
+    const kept = R2._lmOwnCells;
+    check('Follow Mouse, unit 2 controlled: the guide on unit 2\'s live cells only', guideFor(true, 2) === '2', guide.join(','));
+    check('Follow Mouse: the unit cell list is reused (no allocation per frame)', !!kept && R2._lmOwnCells === kept);
+    check('Follow Mouse, P1 controlled: the guide on P1\'s cells only', guideFor(true, null) === 'P1+P1', guide.join(','));
+    check('Follow Mouse off, P1 controlled: the guide on P1\'s cells only (unchanged)', guideFor(null, null) === 'P1+P1', guide.join(','));
+    check('Follow Mouse off, unit 2 controlled: unit 2\'s cells only (unchanged)', guideFor(null, 2) === '2', guide.join(','));
 }
 
 console.log(fail ? fail + ' failed' : 'all merge timer checks passed');

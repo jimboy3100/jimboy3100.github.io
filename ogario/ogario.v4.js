@@ -85268,16 +85268,13 @@ function pickPlayerCellBySize(players, selectBiggest) {
                             }
                         }
                     }
-                    if (!window.multiboxFollowMouse) {
-                        if (!window.multiboxPlayerEnabled) {
-                            if (LM.playerCells && LM.playerCells.length) this.drawSplitVectorGuide(ctx, LM.playerCells);
-                        } else {
-                            /* the selected unit's own cells (the list holds every unit's) */
-                            this.drawSplitVectorGuide(ctx, lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])));
-                        }
-                    } else {
+                    /* the split guide of the controlled player only, also with Follow Mouse (every
+                     * player follows the cursor, but a split goes to the controlled one) */
+                    if (!window.multiboxPlayerEnabled) {
                         if (LM.playerCells && LM.playerCells.length) this.drawSplitVectorGuide(ctx, LM.playerCells);
-                        if (LM.playerCellsMulti && LM.playerCellsMulti.length) this.drawSplitVectorGuide(ctx, LM.playerCellsMulti);
+                    } else {
+                        /* the selected unit's own cells (the list holds every unit's) */
+                        this.drawSplitVectorGuide(ctx, lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])));
                     }
 
                     /* "Merge rings" setting (on by default, as before); not with the seconds merge
