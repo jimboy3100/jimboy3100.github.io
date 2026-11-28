@@ -507,6 +507,69 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         advance(1000); flushPics(true); advance(1000);
     }
 
+    /* ═══ the moving fog: one small texture per activation, by phase, the background's only ═══ */
+    {
+        /* a page that can make the texture (a 2d canvas with gradients) */
+        const made = [];
+        const mk0 = document.createElement;
+        document.createElement = tag => {
+            const el = mkEl(tag);
+            if (tag === 'canvas') {
+                made.push(el);
+                el.getContext = () => ({ fills: 0, createRadialGradient() { return { addColorStop() { } }; }, fillRect() { this.fills++; } });
+            }
+            return el;
+        };
+        const cycle = () => {
+            const out = [];
+            for (let i = 0; i < 600; i++) {
+                endSounds(); advance(1000); flushPics(true);
+                const b = L.getBackground();
+                if (b && b.grade !== undefined) out.push({ ph: info().phase, a: b.fogA, f: b.fog, still: b.fogStill });
+            }
+            return out;
+        };
+        D.reducedMotion = false;
+        await L.disable(); p = L.enable(); flushPics(true); await p;
+        const fs = cycle();
+        const avg = ph => { const s = fs.filter(x => x.ph === ph); return s.reduce((n, x) => n + x.a, 0) / (s.length || 1); };
+        const tex = fs.filter(x => x.f).map(x => x.f);
+        check('fog: none by day, from dusk thicker to deep night, thinning at dawn', fs.length >= 590 && fs.filter(x => x.ph === 'day').every(x => x.a === 0 && x.f === null) &&
+            avg('dusk') > 0 && avg('dusk') < avg('night') && avg('night') < avg('deepNight') && avg('dawn') < avg('deepNight') && fs.every(x => x.a >= 0 && x.a <= 0.25), JSON.stringify([avg('dusk'), avg('night'), avg('deepNight'), avg('dawn')]));
+        check('fog: one 256 px texture made once for the activation, drifting (not still)', made.length === 1 && tex.length > 300 && tex.every(t => t === made[0]) &&
+            made[0].width === 256 && made[0].height === 256 && fs.filter(x => x.f).every(x => x.still === false), made.length + ' ' + tex.length);
+        /* Reduced motion: still */
+        for (let i = 0; i < 600 && !(L.getBackground() || {}).fog; i++) { endSounds(); advance(1000); flushPics(true); }
+        D.reducedMotion = true;
+        advance(1000);
+        check('fog with Reduced motion: still', L.getBackground().fog === made[0] && L.getBackground().fogStill === true);
+        D.reducedMotion = false;
+        L.setIntensity('competitive');
+        advance(1000);
+        check('fog: none on the fixed scene (Competitive)', !L.getBackground().fog && !L.getBackground().fogA);
+        L.setIntensity('immersive');
+        D.dyingLightCycle = false;
+        advance(1000);
+        check('fog: none with Day and night off', !L.getBackground().fog && !L.getBackground().fogA);
+        D.dyingLightCycle = true;
+        await L.disable();
+        check('fog: released on disable (no look, no fog)', L.getBackground() === null);
+        /* the next activation makes its own texture */
+        p = L.enable(); flushPics(true); await p;
+        for (let i = 0; i < 600 && !(L.getBackground() || {}).fog; i++) { endSounds(); advance(1000); flushPics(true); }
+        check('fog: a new activation makes its own texture once', made.length === 2 && L.getBackground().fog === made[1]);
+        /* a weak device (decided at the enable): no fog */
+        ctx.navigator = { deviceMemory: 2 };
+        await L.disable(); p = L.enable(); flushPics(true); await p;
+        const weak = cycle();
+        check('fog: none on a weak device', weak.length >= 590 && weak.every(x => !x.f && x.a === 0) && made.length === 2);
+        delete ctx.navigator;
+        document.createElement = mk0;
+        await L.disable(); p = L.enable(); flushPics(true); await p;
+        const none = cycle();
+        check('fog: none where no texture can be made (the light stays)', none.every(x => !x.f && x.a === 0) && none.some(x => x.ph === 'night'));
+    }
+
     /* ═══ the figures: drawn silhouettes, placed clear of the HUD, in the scene's layer ═══ */
     {
         const layer = { kids: [], insertBefore(n, ref) { n.parentNode = this; const i = this.kids.indexOf(ref); this.kids.splice(i < 0 ? this.kids.length : i, 0, n); return n; },

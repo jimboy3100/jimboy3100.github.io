@@ -12,7 +12,8 @@
  *     copy that draws it changes: window.lmCellIdentity), else null
  *   particlePalette(), effect(name), setEffect(name, on): the themed death particle colours,
  *     the spawn burst and the Game Over card, each can be suppressed on its own
- *   getBackground(): { url, img, alpha } of the map scene while on, else null
+ *   getBackground(): { url, img, alpha } of the map scene while on, else null (the director's
+ *     also grade / gradeA, the light of the hour, and fog / fogA / fogStill, its moving fog)
  *   virusTexture(): the infected virus picture the renderers draw inside every virus while on
  *     (effect 'virus'), else null
  *   lite(): this activation is on a phone or a weak device (small scenes, 256 px skins)
@@ -1100,13 +1101,63 @@
         if (r !== lightR || g !== lightG || bl !== lightB) { lightR = r; lightG = g; lightB = bl; lightC = 'rgb(' + r + ',' + g + ',' + bl + ')'; }
         lightA = Math.round((a[4] + (b[4] - a[4]) * k) * 200) / 200;
     }
-    /* the scene shown with its light (no cycle: no light, the fixed scene as it is) */
+    /* The moving fog: none by day, coming with the dusk and thicker through the night to deep
+     * night, thinning at dawn. One small tiling texture (FOG_PX) made here once per activation and
+     * handed over in the look (fog, fogA); drawCustomBackgrounds drifts it over the scene on the
+     * background canvas only, still with Reduced motion (fogStill). None on the fixed scene, on a
+     * phone or a weak device. [cycle ms, alpha] */
+    var FOG = [[0, 0], [180000, 0], [240000, 0.12], [480000, 0.18], [540000, 0.24], [600000, 0]], FOG_PX = 256;
+    var fogCv = null, fogNo = false;
+    function fogAt(ms) {
+        var t = ((ms % CYCLE_MS) + CYCLE_MS) % CYCLE_MS, i = 1;
+        while (i < FOG.length - 1 && FOG[i][0] <= t) i++;
+        var a = FOG[i - 1], b = FOG[i];
+        return Math.round((a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0])) * 100) / 100;
+    }
+    /* soft pale blobs, each also drawn across the edges it crosses so the texture tiles without
+     * seams (a fixed sequence of its own: the events' chances are not touched); a page that cannot
+     * make it gets no fog this activation */
+    function fogTex() {
+        if (fogCv || fogNo) return fogCv;
+        fogNo = true;
+        var d = W.document, c = null, x = null;
+        try {
+            c = d.createElement('canvas');
+            c.width = c.height = FOG_PX;
+            x = c.getContext('2d');
+        } catch (e) { x = null; }
+        if (!x || typeof x.createRadialGradient !== 'function') return null;
+        var sd = 7919, fr = function () { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+        try {
+            for (var i = 0; i < 24; i++) {
+                var px = fr() * FOG_PX, py = fr() * FOG_PX, r = FOG_PX * (0.1 + 0.18 * fr()), al = Math.round((0.12 + 0.2 * fr()) * 100) / 100;
+                for (var dx = -1; dx <= 1; dx++) {
+                    for (var dy = -1; dy <= 1; dy++) {
+                        var cx = px + dx * FOG_PX, cy = py + dy * FOG_PX;
+                        if (cx + r < 0 || cx - r > FOG_PX || cy + r < 0 || cy - r > FOG_PX) continue;
+                        var gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+                        gr.addColorStop(0, 'rgba(190,198,208,' + al + ')');
+                        gr.addColorStop(1, 'rgba(190,198,208,0)');
+                        x.fillStyle = gr;
+                        x.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+                    }
+                }
+            }
+        } catch (e) { return null; }
+        fogNo = false;
+        return (fogCv = c);
+    }
+    /* the scene shown with its light and fog (no cycle: none, the fixed scene as it is) */
     function light(E, cyc) {
         if (!shown) { look = null; return; }
         var c = null, a = 0;
         if (cyc) { lightAt(E); if (lightA > 0) { c = lightC; a = lightA; } }
-        if (look && look.img === shown.img && look.url === shown.url && look.grade === c && look.gradeA === a) return;
-        look = Object.freeze({ url: shown.url, img: shown.img, alpha: shown.alpha, grade: c, gradeA: a });
+        var fa = cyc && !lite() ? fogAt(E) : 0, fg = fa > 0 ? fogTex() : null;
+        if (!fg) fa = 0;
+        var still = !!fg && (!!setting('reducedMotion') || noMotion());
+        if (look && look.img === shown.img && look.url === shown.url && look.grade === c && look.gradeA === a &&
+            look.fog === fg && look.fogA === fa && look.fogStill === still) return;
+        look = Object.freeze({ url: shown.url, img: shown.img, alpha: shown.alpha, grade: c, gradeA: a, fog: fg, fogA: fa, fogStill: still });
     }
     /* one picture at a time besides the one shown; a failed one is not asked again this activation */
     function load(url) {
@@ -1873,7 +1924,7 @@
         timer = 0; acc = 0; runAt = 0; live = false; lastTick = 0; late = 0; okTicks = 0; busy = false;
         phase = null; wasRec = false; nextRollAt = 0; lastEventAt = -Infinity; lastAt = {}; lastMajorAt = -Infinity;
         quietUntil = 0; lastDeathAt = -Infinity; lastSignalAt = -Infinity; deathN = 0; radioN = 0;
-        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false;
+        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false; fogCv = null; fogNo = false;
     }
     var TOUCH_EVS = ['touchend', 'pointerup', 'mousedown', 'keydown'];
     function start(g) {
@@ -1937,6 +1988,9 @@
         safe('style', function () { if (st && st.parentNode) st.parentNode.removeChild(st); });
         shown = null;
         look = null;
+        /* the fog texture goes (the renderer lets its copy go once the scene has faded out) */
+        fogCv = null;
+        fogNo = false;
         safe('scene', dropPend);
     }
 

@@ -83825,9 +83825,10 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 ) {
                     this._lmBgDirty = false;
                     /* a Dying Light scene that was shown is let go with it */
-                    if (legendmod._lmMidDl || legendmod._lmMidPicNext || legendmod._lmMidPicTheme) {
+                    if (legendmod._lmMidDl || legendmod._lmMidPicNext || legendmod._lmMidPicTheme || legendmod._lmDlFog) {
                         legendmod.customMidPic = legendmod._lmMidPicNext = legendmod._lmMidPicTheme = null;
                         legendmod._lmMidDl = false;
+                        legendmod._lmDlFog = legendmod._lmDlFogPat = legendmod._lmDlFogCtx = null;
                     }
                     this.backgroundCtx.clearRect(
                         0,
@@ -85898,14 +85899,25 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 if (dlBg) {
                     legendmod._lmDlGrade = typeof dlBg.grade === 'string' ? dlBg.grade : null;
                     legendmod._lmDlGradeA = legendmod._lmDlGrade ? lmBgAlpha(dlBg.gradeA) : 0;
+                    /* and its moving fog (the director's small texture at fogA), kept the same way */
+                    var fogTex = dlBg.fog && dlBg.fogA > 0 ? dlBg.fog : null;
+                    if (fogTex !== legendmod._lmDlFog) legendmod._lmDlFogPat = null;
+                    legendmod._lmDlFog = fogTex;
+                    legendmod._lmDlFogA = fogTex ? lmBgAlpha(dlBg.fogA) : 0;
+                    legendmod._lmDlFogStill = !!dlBg.fogStill;
                 }
-                if (legendmod._lmDlGradeA > 0 && legendmod._lmDlGrade) {
+                if ((legendmod._lmDlGradeA > 0 && legendmod._lmDlGrade) || legendmod._lmDlFog) {
                     var gradeW = next ? (legendmod._lmMidDl && lmBgReady(cur) ? 1 - fadeT : 0) + (legendmod._lmMidNextDl ? fadeT : 0) :
                         (legendmod._lmMidDl && lmBgReady(cur) ? 1 : 0);
-                    if (gradeW > 0) {
+                    if (gradeW > 0 && legendmod._lmDlGradeA > 0 && legendmod._lmDlGrade) {
                         ctx.globalAlpha = gradeW * legendmod._lmDlGradeA;
                         ctx.fillStyle = legendmod._lmDlGrade;
                         ctx.fillRect(legendmod.mapMinX, legendmod.mapMinY, legendmod.mapMaxX - legendmod.mapMinX, legendmod.mapMaxY - legendmod.mapMinY);
+                    }
+                    if (legendmod._lmDlFog) {
+                        if (gradeW > 0) this._lmDrawDlFog(ctx, gradeW * legendmod._lmDlFogA);
+                        /* the scene has faded out after the turn-off: the fog texture is let go */
+                        else if (!dlBg) legendmod._lmDlFog = legendmod._lmDlFogPat = legendmod._lmDlFogCtx = null;
                     }
                 }
             }
@@ -85913,6 +85925,36 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 ctx.restore();
                 ctx.globalAlpha =
                     previousAlpha;
+            }
+        },
+        /* Dying Light's fog over its scene at alpha a: its small texture as a repeating pattern
+         * (made once per texture and context), two layers of different size drifting apart with
+         * the clock (still with Reduced motion); each under save / restore, nothing allocated per
+         * frame. A texture that cannot be a pattern is dropped. */
+        _lmDrawDlFog(ctx, a) {
+            var lm = legendmod, fog = lm._lmDlFog, pat = lm._lmDlFogPat;
+            if (!pat || lm._lmDlFogCtx !== ctx) {
+                try { pat = typeof ctx.createPattern === 'function' ? ctx.createPattern(fog, 'repeat') : null; } catch (e) { pat = null; }
+                if (!pat) { lm._lmDlFog = lm._lmDlFogPat = lm._lmDlFogCtx = null; return; }
+                lm._lmDlFogPat = pat;
+                lm._lmDlFogCtx = ctx;
+            }
+            var x0 = lm.mapMinX, y0 = lm.mapMinY, w = lm.mapMaxX - x0, h = lm.mapMaxY - y0;
+            var t = lm._lmDlFogStill ? 0 : performance.now() / 1000, px = +fog.width || 256;
+            for (var i = 0; i < 2; i++) {
+                /* layer 0: 9x the texture, drifting right and down; layer 1: 14x, left, slower */
+                var k = i ? 14 : 9, span = px * k, ox = ((i ? -11 : 17) * t) % span, oy = ((i ? 4 : 7) * t) % span;
+                ctx.save();
+                try {
+                    ctx.globalAlpha = a * (i ? 0.6 : 1);
+                    ctx.fillStyle = pat;
+                    ctx.translate(x0 + ox, y0 + oy);
+                    ctx.scale(k, k);
+                    ctx.fillRect(-ox / k, -oy / k, w / k, h / k);
+                }
+                finally {
+                    ctx.restore();
+                }
             }
         },
         /* One background image over the map, at that alpha. */

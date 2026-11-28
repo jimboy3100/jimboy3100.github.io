@@ -2024,6 +2024,73 @@ try {
     ctx = bgCtx();
     R.drawCustomBackgrounds(ctx);
     check('  a scene without light: nothing laid over it', ctx.draws.join('|') === 'night@0.5 -500,-500,1000,1000', ctx.draws.join('|'));
+    /* the moving fog (the director's small texture at fogA): two pattern layers over the scene
+     * only, each under save / restore, drifting with the clock, still with Reduced motion; the
+     * pattern made once; it fades out with the scene after the turn-off and is let go then */
+    {
+        let pt = 1000, pats = 0;
+        Object.defineProperty(performance, 'now', { value: () => pt, configurable: true, writable: true });
+        /* one context, as the renderer's background canvas (the pattern is made per context) */
+        let fc = null;
+        const fogCtx = () => {
+            if (fc) { fc.draws = []; fc.ops = []; return fc; }
+            const c = fc = bgCtx();
+            c.ops = [];
+            c.createPattern = function (im, rep) { pats++; return { toString() { return 'pat:' + im.name + ':' + rep; } }; };
+            c.translate = function (x, y) { this.ops.push('t' + Math.round(x) + ',' + Math.round(y)); };
+            c.scale = function (x, y) { this.ops.push('s' + x + ',' + y); };
+            const sv = c.save, rs = c.restore;
+            c.save = function () { this.ops.push('save'); sv.call(this); };
+            c.restore = function () { this.ops.push('restore'); rs.call(this); };
+            return c;
+        };
+        const fog = { name: 'fog', width: 256, height: 256 };
+        const fogs = (c) => c.draws.filter((d) => /^fill pat:/.test(d));
+        dl.bg = { img: night, alpha: 0.5, grade: 'rgb(6,10,18)', gradeA: 0.3, fog: fog, fogA: 0.2 };
+        ctx = fogCtx();
+        R.drawCustomBackgrounds(ctx);
+        const f1 = fogs(ctx);
+        check('  fog: two pattern layers after the scene and its light, at fogA (and 0.6 of it), context restored',
+            ctx.draws.length === 4 && ctx.draws[0] === 'night@0.5 -500,-500,1000,1000' && /^fill rgb/.test(ctx.draws[1]) &&
+            f1.length === 2 && /^fill pat:fog:repeat@0\.2 /.test(f1[0]) && /^fill pat:fog:repeat@0\.12 /.test(f1[1]) &&
+            ctx.depth === 0 && ctx.globalAlpha === 1 && ctx.ops.filter((o) => o === 'save').length === ctx.ops.filter((o) => o === 'restore').length, ctx.draws.join('|'));
+        const t1 = ctx.ops.filter((o) => /^t/.test(o)).join();
+        pt += 2000;
+        ctx = fogCtx();
+        R.drawCustomBackgrounds(ctx);
+        const t2 = ctx.ops.filter((o) => /^t/.test(o)).join();
+        check('  fog: it drifts with the clock, the pattern made once', t1 !== t2 && pats === 1 && fogs(ctx).length === 2, t1 + ' / ' + t2 + ' ' + pats);
+        /* the fill covers the map whatever the drift: the translated rect maps back to it */
+        const m = /^fill pat:fog:repeat@[\d.]+ (.*)$/.exec(fogs(ctx)[0])[1].split(',').map(Number), tr = /^t(-?\d+),(-?\d+)$/.exec(ctx.ops.find((o) => /^t/.test(o)));
+        check('  fog: the drifted layer still covers the whole map', Math.abs(+tr[1] + m[0] * 9 + 500) < 1 && Math.abs(+tr[2] + m[1] * 9 + 500) < 1 && Math.abs(m[2] * 9 - 1000) < 1e-6, m.join() + ' ' + tr[0]);
+        dl.bg = { img: night, alpha: 0.5, fog: fog, fogA: 0.2, fogStill: true };
+        ctx = fogCtx(); R.drawCustomBackgrounds(ctx);
+        const s1 = ctx.ops.filter((o) => /^t/.test(o)).join();
+        pt += 2000;
+        ctx = fogCtx(); R.drawCustomBackgrounds(ctx);
+        check('  fog with Reduced motion: still (no drift)', s1 === ctx.ops.filter((o) => /^t/.test(o)).join() && s1 === 't-500,-500,t-500,-500', s1);
+        dl.bg = { img: night, alpha: 0.5, fog: fog, fogA: 0 };
+        ctx = fogCtx(); R.drawCustomBackgrounds(ctx);
+        check('  no fog at fogA 0, none without one', fogs(ctx).length === 0 && !LMd._lmDlFog, ctx.draws.join('|'));
+        /* off: it fades out with the scene, then the texture is let go */
+        const keep = ['customMidPic', '_lmMidPicTheme', '_lmMidPicNext', '_lmMidDl', '_lmMidNextDl', '_lmMidFadeAt', '_lmMidAskAt'].map((k) => [k, LMd[k]]);
+        dl.bg = { img: night, alpha: 0.5, fog: fog, fogA: 0.2 };
+        R.drawCustomBackgrounds(fogCtx());
+        dl.on = false; X.sync();
+        ctx = fogCtx(); R.drawCustomBackgrounds(ctx);
+        const o1 = fogs(ctx).map((d) => d.split(' ')[1].split('@')[1]).join();
+        LMd._lmMidFadeAt -= 400;
+        ctx = fogCtx(); R.drawCustomBackgrounds(ctx);
+        const o2 = fogs(ctx).map((d) => +d.split(' ')[1].split('@')[1]);
+        LMd._lmMidFadeAt -= 5000;
+        ctx = fogCtx(); R.drawCustomBackgrounds(ctx);
+        check('  turned off: the fog fades out with the scene, then none and the texture let go',
+            o1 === '0.2,0.12' && o2.length === 2 && o2[0] > 0.05 && o2[0] < 0.15 && fogs(ctx).length === 0 && !LMd._lmDlFog && !LMd._lmDlFogPat, o1 + ' ' + o2 + ' ' + ctx.draws.join('|'));
+        keep.forEach(([k, v]) => { LMd[k] = v; });
+        dl.on = true; X.sync();
+        delete performance.now;
+    }
+    dl.bg = { img: night, alpha: 0.5 };
     const bad = pic('bad', false); bad._failed = true;
     dl.bg = { img: bad };
     ctx = bgCtx();
