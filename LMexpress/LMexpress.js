@@ -4666,7 +4666,8 @@ function SNEZServers() {
                 state.isPlaying != (window.ogario && window.ogario.play) ||
                 state.agarioLEVEL != window.agarioLEVEL ||
                 state.agarioUID != (window.agarioUID || null) ||
-                state.AID != (window.agarioID || null))
+                state.AID != (window.agarioID || null) ||
+                state.skinURL != (window.ogarcopythelb ? (window.ogarcopythelb.skinURL || '') : ''))
 
             /*if (state.nickname != nick.value ||
                 state.server != servertemp)			no1: I stoped this*/ {
