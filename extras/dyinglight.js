@@ -20,7 +20,7 @@
  *     changed(): an effect was allowed or suppressed, or the intensity changed, while on
  *   saved(): whether a reload keeps the switch as it is now (true, 'flag' for a turn-off kept in the
  *     old flag, false; null before the first save)
- *   replayLook({ i, cy, ck }) / replayLook(null), replay(), replayScoped(): the look of a replay
+ *   replayLook({ i, cy, ck }) / replayLook(null[, off]), replay(), replayScoped(): the look of a replay
  *     recorded with the theme on (ogario/modules/replaystudio.js): see replayLook below
  * LMEvents 'dyingLightChange' { state, enabled, generation } is sent on every state change. */
 (function () {
@@ -94,9 +94,11 @@
      * intensity, the Day and night setting, the director's clock at the replay position), read by
      * the director instead of the player's. scoped: this activation was made only for the replay
      * (the player's switch is off): it is never saved and ends with the replay. rpTried: the
-     * replay asked once already (a refused, failed or player-ended start is not tried again until
-     * the replay's look ends). */
-    var rp = null, scoped = false, rpTried = false;
+     * replay asked once already (a refused or failed start is not tried again until the replay's
+     * look ends). rpSess: a replay look was given and its session has not ended (replayLook(null)
+     * without off); rpHeld: the player turned the theme off in that session, so it stays off
+     * across the recording's off and on points until the session ends. */
+    var rp = null, scoped = false, rpTried = false, rpSess = false, rpHeld = false;
 
     function tx(key) { return typeof W.lmT === 'function' ? W.lmT(key) : key; }
     function warn(what, e) { try { console.warn('[Dying Light] ' + what, e); } catch (e2) { } }
@@ -634,6 +636,7 @@
         /* an open question is answered no */
         if (askEnd) askEnd(false);
         if (rp) rpTried = true;
+        if (rp || rpSess) rpHeld = true;
         rp = null;
         scoped = false;
         if (state === 'off') {
@@ -674,14 +677,16 @@
      * it is turned on for the replay only (never saved, no question); with it on, the player's
      * activation shows the recorded look and goes back to the player's own (intensity, cycle,
      * clock) at replayLook(null), the end of that replay. The player's settings are never changed.
-     * Sounds and scares stay silent in a replay (the director's replay check). Returns true when
-     * the look is (being) shown. */
-    function replayLook(o) {
+     * replayLook(null, true): a recorded off point only, the session goes on (a turn-off by the
+     * player in it holds until replayLook(null), the end of the session). Sounds and scares stay
+     * silent in a replay (the director's replay check). Returns true when the look is (being) shown. */
+    function replayLook(o, off) {
         if (o && typeof o === 'object') {
             var i = INTENSITIES[o.i] === 1 ? o.i : intensityV, cy = o.cy === 0 || o.cy === false ? 0 : 1;
             var ck = typeof o.ck === 'number' && isFinite(o.ck) && o.ck >= 0 ? o.ck : null;
+            rpSess = true;
             if (state === 'off') {
-                if (rpTried) { rp = null; return false; }
+                if (rpTried || rpHeld) { rp = null; return false; }
                 rpTried = true;
                 rp = Object.freeze({ i: i, cy: cy, ck: ck });
                 begin(null, true);
@@ -692,6 +697,7 @@
             return true;
         }
         rpTried = false;
+        if (off !== true) rpSess = rpHeld = false;
         if (!rp && !scoped) return false;
         rp = null;
         if (scoped) endScoped(); else replayNotify();

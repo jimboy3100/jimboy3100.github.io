@@ -717,14 +717,15 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
      * with the recorded state at the position), a normal one never asks; the end of the session
      * gives the normal look back */
     const dlEnv = (dl, withApi) => {
-      const e = driverEnv(), calls = [];
+      const e = driverEnv(), calls = [], ends = [];
       const k = e.add('wss://dl.example/' + (dl ? 1 : 0), small);
       /* one packet a minute */
       e.g.RecordedProtocol[k]._lmSide.t = small.map((_, i) => i * 60000);
       if (dl) e.g.RecordedProtocol[k]._lmSide.dl = dl;
-      const api = { _lm: 1, replayLook(o) { calls.push(o ? Object.assign({}, o) : null); return true; } };
+      /* ends: for each replayLook(null), whether it was only a recorded off point (the session goes on) */
+      const api = { _lm: 1, replayLook(o, off) { calls.push(o ? Object.assign({}, o) : null); if (!o) ends.push(off === true); return true; } };
       if (withApi) e.g.LMDyingLight = api;
-      return { e, k, calls, api, last: () => calls[calls.length - 1] };
+      return { e, k, calls, ends, api, last: () => calls[calls.length - 1] };
     };
     const dl = [{ t: 0, on: 1, i: 'nightmare', cy: 1, ck: 100000 }, { t: 360000, on: 0 }, { t: 480000, on: 1, i: 'competitive', cy: 0, ck: 5000, ps: 1 }];
     {
@@ -748,6 +749,18 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
       check('DL replay: closing the Studio gives the normal look back, once', last() === null && calls.length === n + 1 && !e.st().driving);
       e.advance(3000);
       check('DL replay: nothing asked after the end', calls.length === n + 1);
+    }
+    {
+      /* a recorded off point is told apart from the end of the session, so a turn-off by the player
+       * in the replay holds over it (extras/dyinglight.js rpHeld); the end is told also from an off point */
+      const { e, k, ends } = dlEnv(dl, true);
+      e.start(k, 2, false);
+      e.RS.drive.seek(8, false); e.advance(100);
+      e.RS.drive.seek(1, false); e.advance(100);
+      e.RS.drive.seek(7, false); e.advance(100);
+      check('DL replay: an off point is only an off point (' + ends.join() + ')', ends.length === 2 && ends.every(Boolean));
+      e.RS.close(); e.advance(100);
+      check('DL replay: closing at an off point still ends the session, once (' + ends.join() + ')', ends.length === 3 && ends[2] === false && !e.st().driving);
     }
     {
       const { e, k, calls, last } = dlEnv(dl, true);

@@ -823,31 +823,35 @@
      * settings unchanged; the end of the session (dispose) gives the normal look back. Recordings
      * without dl: one check per tick, nothing else. DLS.on: a look was given to LMDyingLight;
      * at: the dl entry it came from; wall: when (the clock is given again once a second while
-     * playing); noLoad: its script could not be loaded in this session (not tried again). */
-    var DLS = { on: false, at: null, wall: 0, loading: false, noLoad: false };
+     * playing); sess: a look was given in this session (its end is told at dispose, also from an
+     * off point, so a turn-off by the player in the replay holds until then); noLoad: its script
+     * could not be loaded in this session (not tried again). */
+    var DLS = { on: false, sess: false, at: null, wall: 0, loading: false, noLoad: false };
     function dlApi() {
         var a = window.LMDyingLight;
         return a && a._lm === 1 && typeof a.replayLook === 'function' ? a : null;
     }
-    function dlEnd() {
+    /* off: a recorded off point (the session goes on); else the end of the session (dispose) */
+    function dlEnd(off) {
         DLS.at = null;
-        if (!DLS.on) return;
+        if (off ? !DLS.on : !DLS.sess) return;
         DLS.on = false;
+        if (!off) DLS.sess = false;
         var a = dlApi();
-        if (a) { try { a.replayLook(null); } catch (e) { } }
+        if (a) { try { a.replayLook(null, !!off); } catch (e) { } }
     }
     /* force: a seek, the take-over or the script that came (else: the same entry within 1 s waits) */
     function dlSync(force) {
         var dl = P.driving && REC && REC.side ? REC.side.dl : null;
-        if (!dl || !dl.length) { if (DLS.on) dlEnd(); return; }
+        if (!dl || !dl.length) { if (DLS.on) dlEnd(true); return; }
         var ms = tAt(shownPos()), e = null;
         for (var i = 0; i < dl.length && dl[i].t <= ms; i++) e = dl[i];
-        if (!e || !e.on) { if (DLS.on) dlEnd(); return; }
+        if (!e || !e.on) { if (DLS.on) dlEnd(true); return; }
         var now = performance.now();
         if (!force && DLS.on && DLS.at === e && now - DLS.wall < 1000) return;
         var a = dlApi();
         if (!a) { dlLoad(); return; }
-        DLS.on = true;
+        DLS.on = DLS.sess = true;
         DLS.at = e;
         DLS.wall = now;
         try { a.replayLook(dlAt(dl, ms)); } catch (e2) { }

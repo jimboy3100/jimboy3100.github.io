@@ -178,6 +178,13 @@ ctx.LMEvents.on('dyingLightChange', d => states.push(d.state));
     await L.disable();
     check('player off during the replay: off', L.state === 'off');
     check('player off: the next position does not turn it on again', L.replayLook({ on: 1, i: 'immersive', cy: 1, ck: 2000 }) === false && L.state === 'off');
+    /* a seek over a recorded off point (replayLook(null, true)) and back to an on point: still off */
+    L.replayLook(null, true);
+    check('player off, a seek over an off point and back to on: still off', L.replayLook({ on: 1, i: 'immersive', cy: 1, ck: 3000 }) === false && L.state === 'off' && !L.replayScoped() && D.dyingLight === false);
+    L.replayLook(null);
+    /* the end of that session: the next replay shows its look again */
+    L.replayLook({ on: 1, i: 'immersive', cy: 1, ck: 0 }); flushPics(); await flush();
+    check('player off: after the end of that session the next replay shows its look again', L.isEnabled() && L.replayScoped());
     L.replayLook(null);
 
     /* ═══ a press on the banner during the replay: the player's own from then on ═══ */
@@ -209,6 +216,17 @@ ctx.LMEvents.on('dyingLightChange', d => states.push(d.state));
     check('own after the replay: still on, its own phase and clock, its intensity', L.isEnabled() && info().phase === ownPhase && info().clock >= ownClock + 5000 && L.intensity() === 'immersive' && L.replay() === null);
     check('own after the replay: no nightfall for the phase change back, nothing saved', plays.length === 0 && saves === 0 && D.dyingLight === true);
     await L.disable();
+
+    /* the player's own theme turned off in a replay: off across the recording's off and on points */
+    ctx._lmEvReplayOn = false;
+    p = L.enable(); flushPics(); await p;
+    ctx._lmEvReplayOn = true;
+    L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 300000 });
+    await L.disable();
+    L.replayLook(null, true);
+    check('own off in a replay, a seek over an off point and back to on: still off, saved off', L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 301000 }) === false && L.state === 'off' && D.dyingLight === false);
+    L.replayLook(null);
+    ctx._lmEvReplayOn = false;
 
     if (fail) { console.log(fail + ' failure(s)'); process.exit(1); }
     console.log('all Dying Light replay checks passed');
