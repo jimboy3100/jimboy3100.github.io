@@ -2141,6 +2141,33 @@ async function sec26() {
         gone(u); gone(w);
     }
     {
+        /* audit 2026-11-28 MB-12: the chosen unit's respawn waits for the 2 s limit and its socket
+         * cannot take it when it runs: a login popup opened for that socket meanwhile (its answer is
+         * the spawn) or the socket closing (its onclose ends the choice). Nothing is sent and the
+         * choice stays for them; a refused send ends it at once (26e/21, 26e/22). */
+        const u = mk(), v = mk(), w = mk();
+        c.legendmod.play = true; c.multiboxPlayerEnabled = null;
+        rapidU(u);
+        const o = u.out;
+        e.app._lmMbFocus(u);
+        u._lmPendLogin();
+        later(1801); runU(u);
+        const kept = u.out === o && u._lmAutoRespTimer === null && pendOf(c) === u && u._lmFocusOnSpawn === true && c.lmMbAutoFocusOk(w) === false;
+        later(100); u.handleMessage(p102(11));
+        check('26e/MB-12. the chosen unit\'s pending respawn meets a login popup opened for its socket: nothing sent, the choice kept; the login answer spawns it once, still chosen',
+            kept && u.out === o + 1 && pendOf(c) === u, [kept, u.out - o].join());
+        rapidU(v);
+        const ov = v.out;
+        e.app._lmMbFocus(v);
+        v.socket.readyState = 2; /* closing: its onclose is on the way */
+        later(1801); runU(v);
+        const held = v.out === ov && v._lmAutoRespTimer === null && pendOf(c) === v && v._lmFocusOnSpawn === true;
+        v.socket.readyState = 3; v.socket.closed = true; v.socket.onclose();
+        check('    ... another one\'s socket closing when it runs: nothing sent, the choice kept until the close, which ends it (a later focus free)',
+            held && pendOf(c) === null && v._lmFocusOnSpawn === false && !v._lmWantFocusAt && c.lmMbAutoFocusOk(w) === true, [held, v.out - ov, pendOf(c) && pendOf(c).number].join());
+        gone(u); gone(v); gone(w);
+    }
+    {
         /* Multibox turned off, a server change: a pending respawn sends nothing afterwards */
         const u = mk();
         rapidU(u);

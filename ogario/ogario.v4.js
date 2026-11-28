@@ -428,6 +428,22 @@ function lmMbPendingUnit() {
     return null;
 }
 window.lmMbPendingUnit = lmMbPendingUnit;
+/* Play (LM.sendNick: the main player spawns) is a choice of P1, made after any choice of a unit
+ * still waiting: those end, as application._lmMbFocus(null) ends them, so that unit's spawn or its
+ * place known later takes no focus from P1 (Spect.beforecalculation): its focus mark
+ * (_lmFocusOnSpawn), its wait for its place (_lmFocusWait 1) and the grace of the dead unit that
+ * had the focus (_lmWantFocusAt). A focus due because the player in focus is not alive
+ * (_lmFocusWait 2) stays: it asks again whether P1 lives. The first spawn of the unit multibox
+ * starts with keeps its own rule (_lmFocusClaimed: _lmMbStart plays P1 itself). */
+function lmMbChoicesEnd() {
+    var u = lmMbUnits(_lmMbPendList);
+    for (var i = 0; i < u.length; i++) {
+        u[i]._lmFocusOnSpawn = false;
+        if (u[i]._lmFocusWait === 1) u[i]._lmFocusWait = 0;
+        u[i]._lmWantFocusAt = 0;
+    }
+}
+window.lmMbChoicesEnd = lmMbChoicesEnd;
 /* May a focus due because the player in focus is not alive (Spect.beforecalculation) go to sp:
  * not over a choice that still waits, another unit chosen (lmMbPendingUnit) or the dead unit in
  * focus chosen and spawning again (its _lmWantFocusAt, 25 s as its own grace). The dead main
@@ -46666,6 +46682,8 @@ function thelegendmodproject() {
                 /* Play also resumes the game from the menu: no client-made "[SERVER]" chat line each time */
                 return;
             }
+            /* the main player spawns: a unit chosen before takes no focus from it (lmMbChoicesEnd) */
+            if (typeof lmMbChoicesEnd === 'function') lmMbChoicesEnd();
             /* Full Map keeps running through the spawn (owner: play with or without it): its tiles
              * stay open, the same sockets, and only add the rest of the map; the camera, the input
              * and the own cells stay the main connection's. The in-game spectator ends when the
@@ -89794,6 +89812,9 @@ function pickPlayerCellBySize(players, selectBiggest) {
 
             _lmHeldByCode[event.keyCode] = pressedKey;
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
+                /* the menu opened by hand is the player's: no unit's spawn hides it (the death
+                 * menu's latch, Spect.beforecalculation) */
+                window._lmMbDeathMenuAt = 0;
                 return event.preventDefault(), void (application && application.showMenu());
             }
             if (event.target.className === hotkeysSetup.inputClassName) {

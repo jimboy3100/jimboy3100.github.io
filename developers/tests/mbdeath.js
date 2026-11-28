@@ -1555,6 +1555,97 @@ function death(o) {
                 p2.socket = {}; p2.onclose(p2.socket, p2.connectionGeneration);
                 check('    ... its reconnects fail: no second menu, the focus stays' + tag, t.app.menuShown === menus + 1 && t.f() === 0, t.app.menuShown - menus);
             }
+            /* audit 2026-11-28 MB-06: Play (LM.sendNick: the main player spawns) is a choice of P1 too:
+             * a unit chosen before that still waits (a dead one spawning again, one not verified)
+             * takes no focus afterwards (lmMbChoicesEnd) */
+            {
+                const nA = v4.indexOf('        sendNick(nick) {'), nB = v4.indexOf('            // ===== Garix join', nA);
+                const play = (t) => vm.runInContext('legendmod.sendNick = (function (ogario) { return ({' + v4.slice(nA, nB) + '}}).sendNick; })(legendmod);', t.c);
+                const t = mk({ fullMap }), p2 = t.u(2), p3 = t.u(3);
+                play(t);
+                t.app.mbSelectPlayer(3); t.s.kill(1); t.s.kill(2);
+                t.app.mbSelectPlayer(2);
+                const waits = pendOf(t.c) === p2 && p2._lmFocusOnSpawn === true && t.f() === p3.number;
+                t.s.LM.sendNick('');
+                t.s.respawn(1);
+                t.s.respawn(2, null, { background: true }); t.s.step(2);
+                check('5f. MB-06: P3 controlled, P1 dead, the dead P2 chosen (it spawns again, the choice waits), then Play: P1 controlled, P2\'s spawn takes nothing' + tag,
+                    nA > 0 && nB > nA && waits && t.f() === 0 && !pendOf(t.c) && !p2._lmFocusOnSpawn && t.agree(), [waits, t.f()].join());
+                const q = mk({ fullMap }), p4 = q.unverify(4);
+                play(q);
+                q.s.kill(1);
+                q.app.mbSelectPlayer(4);
+                const w4 = pendOf(q.c) === p4 && p4._lmFocusWait === 1;
+                q.s.LM.sendNick('');
+                q.s.respawn(1);
+                p4._lmPlaced = true; q.s.step(2);
+                check('    ... P4 chosen while not verified (the choice waits), then Play: P4 verified afterwards stays in the background' + tag,
+                    w4 && q.f() === 0 && !pendOf(q.c) && !p4._lmFocusWait && q.agree(), [w4, q.f()].join());
+            }
+            /* MB-13: respawn() of a living unit asks for nothing and leaves no choice waiting (the
+             * roster marked it pending and other spawns were held back until its death) */
+            {
+                const t = mk({ fullMap }), p2 = t.u(2), p3 = t.u(3), req = p2.spawnRequests;
+                p2.respawn();
+                check('5f. MB-13: respawn() of the living P2 (P1 controlled): no request, no focus mark, no choice waiting' + tag,
+                    p2.spawnRequests === req && !p2._lmFocusOnSpawn && !p2._lmWantFocusAt && !pendOf(t.c) && t.c.lmMbAutoFocusOk(p3) === true && t.f() === 0 && t.agree(),
+                    [p2.spawnRequests - req, p2._lmFocusOnSpawn, pendOf(t.c) && pendOf(t.c).number].join());
+            }
+            /* MB-14: a unit that gave up reconnecting (8 attempts) keeps its slot as offline; chosen, it
+             * connects again with the full retry budget; removed, its slot is free at once */
+            {
+                const t = mk({ fullMap }), p3 = t.u(3);
+                t.s.kill(3);
+                const sock = {};
+                Object.assign(p3, { socket: sock, connectionGeneration: 2, closedByUser: false, _reconnectAttempts: 8, reconnectTimer: null, _openedAt: 0 });
+                p3.onclose(sock, 2);
+                p3.open = false; /* no socket */
+                const off = t.c.lmMbStatus(p3) === 'offline' && t.c.lmMbPlayers.get(3) === p3 && !p3.reconnectTimer && p3._reconnectAttempts === 9;
+                const c0 = p3.connects;
+                t.app.mbSelectPlayer(3);
+                check('5f. MB-14: P3 gave up reconnecting: offline in its slot; chosen, it connects again (retries reset), the choice waits, P1 controlled' + tag,
+                    off && p3.connects === c0 + 1 && p3._reconnectAttempts === 0 && pendOf(t.c) === p3 && t.f() === 0 && t.agree(), [off, p3.connects - c0, t.f()].join());
+                const n = t.c.lmMbPlayers.count();
+                t.app.mbRemovePlayer(3);
+                const n2 = t.c.lmMbPlayers.count(), added = t.app.mbAddPlayer();
+                check('    ... removed: its slot is free at once (Add Player opens slot 3 again)' + tag, n2 === n - 1 && !!added && added.slotId === 3 && added !== p3 && !pendOf(t.c), [n, n2, added && added.slotId].join());
+            }
+            /* MB-15: the death menu's latch is taken only by the spawn that resumes the control */
+            {
+                const t = mk({ fullMap, players: 3 }), p2 = t.u(2);
+                t.c.defaultmapsettings.mbSwitchAfterDeath = false;
+                t.app.mbSelectPlayer(2);
+                const shown = t.app.menuShown;
+                t.s.kill(1); t.s.kill(3); t.s.kill(2);
+                const hidden = t.app.menuHidden, last = t.app.menuShown === shown + 1 && !!t.c._lmMbDeathMenuAt && t.f() === p2.number;
+                t.s.respawn(3, null, { background: true }); t.s.step(1);
+                const bg = t.f() === p2.number && t.app.menuHidden === hidden && !!t.c._lmMbDeathMenuAt;
+                t.s.respawn(2); t.s.step(1);
+                check('5f. MB-15: auto-switch off, the last death (P2 in focus): P3 spawning in the background keeps the menu and its latch; P2 spawning again takes the control and hides it' + tag,
+                    last && bg && t.f() === p2.number && t.app.menuHidden === hidden + 1 && !t.c._lmMbDeathMenuAt && t.agree(), [last, bg, t.app.menuHidden - hidden].join());
+            }
+            {
+                const t = mk({ fullMap, players: 3 }), p2 = t.u(2);
+                t.s.kill(1); t.s.kill(2); t.s.kill(3);
+                const latch = !!t.c._lmMbDeathMenuAt && t.f() === 0;
+                t.app.mbSelectPlayer(2); /* nothing alive: P2 controlled at once, spawning again */
+                const hidden = t.app.menuHidden;
+                t.s.respawn(3, null, { background: true }); t.s.step(1);
+                const bg = t.f() === p2.number && t.app.menuHidden === hidden && !!t.c._lmMbDeathMenuAt;
+                t.s.respawn(2, null, { background: true }); t.s.step(1);
+                check('    ... auto-switch on, nothing alive, the dead P2 chosen; P3 spawns first in the background: menu and latch kept; P2\'s spawn hides it' + tag,
+                    latch && bg && t.f() === p2.number && t.app.menuHidden === hidden + 1 && !t.c._lmMbDeathMenuAt && t.agree(), [latch, bg, t.app.menuHidden - hidden].join());
+            }
+            {
+                const t = mk({ fullMap }), p4 = t.unverify(4), n4 = p4.number;
+                t.app.mbSelectPlayer(4);
+                t.app.mbRemovePlayer(4);
+                t.s.LM.play = false; t.c._lmMbDeathMenuAt = Date.now();
+                const hidden = t.app.menuHidden;
+                p4._lmPlaced = true; p4._lmFocusWait = 1; p4.openSecond = true; p4.active = true; p4._lmOwn = [{ x: 1, y: 1, size: 60, targetSize: 60, spectator: n4 }];
+                p4.beforecalculation(); /* a late call of the removed unit, refused by lmSetMbUnit */
+                check('    ... a late spawn of a removed unit (refused, the focus not on it): the latch stays, nothing hidden' + tag, !!t.c._lmMbDeathMenuAt && t.app.menuHidden === hidden && t.c.lmMbFocused() !== p4 && t.agree(), t.app.menuHidden - hidden);
+            }
             /* 13.3 a multiboxSwap listener that removes the unit taking the focus, or switches back */
             {
                 const t = mk({ fullMap }), p3 = t.u(3);
@@ -1579,6 +1670,12 @@ function death(o) {
             }
         }
     }
+}
+/* MB-15: the menu opened by hand (Esc) is the player's: the hotkeys' ESC clears the death menu's latch
+ * before it shows the menu, so no unit's spawn hides it */
+{
+    const i = v4.indexOf("'ESC' === pressedKey"), j = i < 0 ? -1 : v4.indexOf('application.showMenu()', i);
+    check('MB-15: Esc (the menu by hand) clears the death menu\'s latch before showMenu', i > 0 && j > i && j - i < 400 && v4.slice(i, j).indexOf('window._lmMbDeathMenuAt = 0;') > 0);
 }
 /* 6. a spectator (Full Map tile, in-game spectator) with its active flag set is never a living
  * player (lmMbAlive): terminate and beforecalculation skip it for the focus and the last-death menu */
