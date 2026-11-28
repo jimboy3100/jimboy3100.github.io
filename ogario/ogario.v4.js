@@ -3031,12 +3031,23 @@ function _lmMbStalled(sp, now) {
  * (lmMbFrameHide) decides it with this, and the Full Map health (spect.js lmFullMapHealth,
  * "contributing") and the debug viewports report it with this, so they cannot disagree: verified
  * and not stale against the main socket (lmSrcFeeds, 400 ms) and a world update within
- * LM_MB_STALL_MS (1 s). Not the tile's coverage (spect.js _lmCoverageOk: a fresh camera, world
- * within 3 s): a tile can cover its place while its cells are not drawn, and its cells can be
- * drawn while its camera is not fresh. */
+ * LM_MB_STALL_MS (1 s), and a whole world update on its current socket: a source verified
+ * (border known, nothing to verify) before its first world update (_lmWorldStamp 0) is not
+ * stalled (_lmMbStalled: nothing stopped) but has no view yet either, so it does not contribute
+ * (health counted it as contributing). The stamp is the socket's (spect.js resetConnectionState
+ * clears it at every connect, close and closeConnection, a spectator's opcode 18 too): a closed
+ * connection or a reconnect's new socket contributes only from that socket's first world update
+ * on. Being ready is lmSrcFeeds (the draw-only unit test, the pellet list); the calibration uses
+ * neither: its votes are taken while a world update is parsed (detectOrientation, _lmCalibrate,
+ * before that update's stamp is set) and, for an unverified unit's own cells, by the hide step's
+ * path for cells that do not feed. A spect.js without _lmWorldStamp (an older cached copy) cannot say
+ * whether it had one: as before. Not the tile's coverage (spect.js _lmCoverageOk: a fresh camera,
+ * world within 3 s): a tile can cover its place while its cells are not drawn, and its cells can
+ * be drawn while its camera is not fresh. */
 function lmSrcContributes(sp, now) {
     now = now || Date.now();
-    return lmSrcFeeds(sp, now) && !_lmMbStalled(sp, now);
+    if (!lmSrcFeeds(sp, now) || _lmMbStalled(sp, now)) return false;
+    return typeof sp._lmWorldStamp !== 'function' || sp._lmWorldStamp() > 0;
 }
 /* the speed taken for a copy with one packet so far, when the other copy has none either
  * (units per ms; a small cell moves about 0.4) */

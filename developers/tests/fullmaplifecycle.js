@@ -398,6 +398,55 @@ now = load(); G = groups();
     LM._lmLastWorldUpdate = 0;
     check('tile 500 ms behind the fresh main socket: its cells not drawn (was drawn, frozen, as a second cell)', relStalled, r1.filter((c) => c.invisible !== true).length + ' of ' + r1.length + ' drawn');
     check('every socket late (busy page, main 450 ms old too): the tile\'s cells still drawn', busyDrawn);
+    /* verified but no whole world update on its socket yet (_lmWorldStamp 0: not stalled, nothing
+     * stopped): no view yet, so it does not contribute (it fed, and health counted it); ready
+     * (lmSrcFeeds) all the same; its first update makes it contribute, a stall after that takes it
+     * away, the next update brings it back. A spect.js without _lmWorldStamp feeds as before. */
+    now = load();
+    sp._lmWorldStamp = () => 0;
+    frame(now + 16);
+    const p1 = LM.cells.filter((c) => c && !c.removed && c.spectator === 1 && !c.isPlayerCellMulti);
+    const preBehind = LM.cells.filter((c) => c && !c.removed && c.invisible === true && c._lmMbTwin && c._lmMbTwin.spectator === 1).length;
+    const pre = p1.length > 0 && p1.every((c) => c.invisible === true) && preBehind === 0 && g._lmMbFeed[1] === false && g.lmSrcContributes(sp, Date.now()) === false &&
+        g.lmSrcFeeds(sp, Date.now()) === true && g._lmMbStalled(sp, Date.now()) === false;
+    const preInfo = p1.filter((c) => c.invisible !== true).length + ' of ' + p1.length + ' drawn, ' + preBehind + ' behind, feed ' + g._lmMbFeed[1];
+    let w1 = Date.now();
+    sp._lmWorldStamp = () => w1;
+    frame(now + 32);
+    const first = g._lmMbFeed[1] === true && g.lmSrcContributes(sp, Date.now()) === true && p1.every((c) => c.invisible !== true || !!c._lmMbTwin);
+    w1 = Date.now() - 5000;
+    frame(now + 48);
+    const lost = g._lmMbFeed[1] === false && !g.lmSrcContributes(sp, Date.now()) && p1.every((c) => c.invisible === true);
+    w1 = Date.now();
+    frame(now + 64);
+    const back = g._lmMbFeed[1] === true && g.lmSrcContributes(sp, Date.now()) === true && p1.every((c) => c.invisible !== true || !!c._lmMbTwin);
+    delete sp._lmWorldStamp;
+    frame(now + 80);
+    const oldApi = g._lmMbFeed[1] === true && g.lmSrcContributes(sp, Date.now()) === true;
+    check('verified, no world update on its socket yet: its cells not drawn, none hidden behind them, not contributing; ready (lmSrcFeeds), not stalled', pre, preInfo);
+    check('    ... its first world update: contributes (drawn or behind a twin); stalled after it: not; updates again: contributes again', first && lost && back, [first, lost, back].join());
+    check('    ... a spect.js without _lmWorldStamp (older cached copy): feeds as before', oldApi);
+    /* a verified, placed multibox unit before its first world update: not contributing, so the
+     * hide step draws its cells round it (draw-only, matched with nothing), not "unplaced"; its own
+     * cell stays drawn; with a world update it feeds */
+    {
+        const sps = g.window.spects;
+        const u = { number: 1, player: true, _lmFeedOk: () => true, transformReady: () => true, _lmWorldStamp: () => 0 };
+        LM.cells.length = 0; LM.removedCells.length = 0;
+        const own = { id: 4294967296 + 7, spectator: 1, x: 0, y: 0, targetX: 0, targetY: 0, size: 80, targetSize: 80, color: '#3366ff', _lmRawColor: '#3366ff',
+            isFood: false, removed: false, invisible: false, redrawed: 0, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: true,
+            updateTime: Date.now(), _lmVX: 0, _lmVY: 0, _cellsIdx: 0, _lmSrvName: 'U' };
+        own.removeCell = g._removeCell; LM.cells.push(own);
+        g.window.spects = [u];
+        frame(now + 96);
+        const unitPre = g._lmMbFeed[1] === false && g._lmMbDrawOnly[1] === true && g._lmMbUnplaced[1] !== true && own.invisible !== true;
+        u._lmWorldStamp = () => Date.now();
+        frame(now + 112);
+        const unitFed = g._lmMbFeed[1] === true && g._lmMbDrawOnly[1] !== true && own.invisible !== true;
+        g.window.spects = sps;
+        LM.cells.length = 0;
+        check('verified unit, no world update yet: not contributing, draw-only (not unplaced), its own cell drawn; its first update: feeds', unitPre && unitFed, [unitPre, unitFed].join());
+    }
 }
 /* a copy hidden behind its twin gets a packet (spect.js sets invisible = false on a unit's cells)
  * and leaves its view before the next frame: no removal fade over the live copy (it was drawn

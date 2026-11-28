@@ -601,7 +601,8 @@ function addFullSpectator(index) {
  * - contributing (perTile contributes): the frame's hide step draws its cells and lets them hide
  *   other copies (ogario.v4.js lmSrcContributes, the very function lmMbFrameHide uses: lmSrcFeeds
  *   and not _lmMbStalled: world updates at most 400 ms behind the main socket's and at most 1 s
- *   old). A covering tile may not contribute, and a contributing one may not cover (the frame
+ *   old, and a whole world update on this socket: calibrated before the first one is not
+ *   contributing). A covering tile may not contribute, and a contributing one may not cover (the frame
  *   does not test the camera); null when that function is not loaded.
  * The state counts are the tile lifecycle, not these tests: live = fresh, calibrated and arrived;
  * stalled = open with no fresh view for LM_TILE_STALE_MS (not the frame's 400 ms / 1 s stall).

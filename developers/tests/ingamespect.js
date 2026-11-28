@@ -948,6 +948,52 @@ for (const withUnit of [false, true]) {
         e.LM._lmLastWorldUpdate = 0;
         e.app.setShowFullSpectator();
     }
+    /* (28b) contributing needs a whole world update on the tile's current socket: calibrated before
+     * the first one (_lmWorldStamp 0: not stalled, nothing stopped) it was counted as contributing.
+     * Ready (lmSrcFeeds) and the calibration do not wait for it; a stall takes it away, the next
+     * update brings it back; a dropped socket or a reconnect's new socket (new generation) does not
+     * contribute before its own first update; a spect.js without _lmWorldStamp counts as before */
+    {
+        const e = mk();
+        e.app.setShowFullSpectator();
+        const s = e.tiles().slice().sort((a, b) => a.tile - b.tile)[0], now = Date.now();
+        s.socket.readyState = 1; s.socket.onopen(); s.mapOffsetFixed = true; s._lmOffsetFixedAt = now - 6000;
+        e.LM._lmLastWorldUpdate = now;
+        const raw = s._lmTileRaw(now); s.viewX = raw[0]; s.viewY = raw[1]; s.scale = 0.4; s._lmCamAt = now;
+        const pt = () => e.ctx.lmFullMapHealth().perTile.find((x) => x.tile === s.tile) || {};
+        const contrib = () => e.ctx.lmSrcContributes(s, Date.now()), count = () => e.ctx.lmFullMapHealth().contributing;
+        const preVerify = !contrib() && !e.ctx.lmSrcFeeds(s, now) && s._lmOri !== 'VERIFIED';
+        /* the orientation votes (detectOrientation / _lmCalibrate / own cells call _lmOriVote) verify it with no world update yet */
+        const c = s._lmOriIndex(); s._lmOriVote(c, 'test'); s._lmOriVote(c, 'test');
+        const p0 = pt();
+        check('(28b) calibrated before the first world update: calibration completes, ready (lmSrcFeeds), not stalled, not contributing' + tag,
+            preVerify && s._lmOri === 'VERIFIED' && s._lmWorldStamp() === 0 && e.ctx.lmSrcFeeds(s, now) && !e.ctx._lmMbStalled(s, now) && !contrib() &&
+            p0.calibrated === true && p0.connected === true && p0.contributes === false && p0.worldAge === -1 && count() === 0, JSON.stringify(p0));
+        s.time = s._lmWorldAt = Date.now();
+        check('    ... a whole world update: contributing (health and lmSrcContributes)' + tag, contrib() && pt().contributes === true && count() === 1);
+        s.time = s._lmWorldAt = Date.now() - 600;
+        const late = !contrib() && pt().contributes === false;
+        s.time = s._lmWorldAt = Date.now() - 1500;
+        check('    ... no world update since: 600 ms behind the fresh main socket, then 1.5 s: not contributing, still calibrated' + tag,
+            late && !contrib() && pt().contributes === false && pt().calibrated === true && count() === 0);
+        s.time = s._lmWorldAt = Date.now();
+        check('    ... world updates again: contributing again' + tag, contrib() && count() === 1);
+        const g0 = s.connectionGeneration;
+        e.drop(s);
+        check('    ... socket dropped (reconnect pending): not contributing, not ready' + tag, !s.socket && !contrib() && !e.ctx.lmSrcFeeds(s) && count() === 0);
+        [...e.timers.values()].filter((x) => x.ms === 1000 && !x.repeat).forEach((x) => x.fn());
+        s.socket.readyState = 1; s.socket.onopen(); s.mapOffsetFixed = true; s._lmOri = 'VERIFIED';
+        check('    ... the reconnect\'s new socket (new generation), calibrated: not contributing before its own first world update' + tag,
+            s.connectionGeneration > g0 && s._lmWorldStamp() === 0 && e.ctx.lmSrcFeeds(s) && !contrib() && pt().contributes === false && count() === 0, s.connectionGeneration + ' / ' + g0);
+        s.time = s._lmWorldAt = Date.now();
+        check('    ... its first world update: contributing' + tag, contrib() && count() === 1);
+        s.closeConnection();
+        check('    ... closed: not contributing' + tag, !contrib());
+        const old = { number: 99, player: false, _lmFeedOk: () => true };
+        check('    ... a spect.js without _lmWorldStamp (older cached copy): contributing as before (it cannot say)' + tag, e.ctx.lmSrcContributes(old, Date.now()) === true);
+        e.LM._lmLastWorldUpdate = 0;
+        e.app.setShowFullSpectator();
+    }
 }
 
 /* 12. playing with Full Map, the real ogario/spect.js, without and with a live multibox unit: on
