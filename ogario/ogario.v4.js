@@ -60609,22 +60609,33 @@ function thelegendmodproject() {
             lbMs: 0, lbAvgMs: '0.00', lbMinMs: 999, lbMaxMs: 0,
             frameCount: 0, packetCount: 0
         },
-        _history: {
-            frame: [], cpu: [], webgl: [], packet: [], physics: [],
-            grid: [], text: [], minimap: [], lb: []
-        },
+        /* the last 120 samples of each part in a ring (oldest at head - n) */
+        _history: (function () {
+            var h = {};
+            ['frame', 'cpu', 'webgl', 'packet', 'physics', 'grid', 'text', 'minimap', 'lb'].forEach(function (c) { h[c] = { buf: new Float64Array(120), head: 0, n: 0 }; });
+            return h;
+        })(),
+        /* the averages shown, made when shown (HUD 4 times a second, printReport) */
+        _avgKeys: { frame: 'frameAvgMs', cpu: 'cpuAvgPct', webgl: 'webglAvgMs', packet: 'packetAvgMs', physics: 'physicsAvgMs', grid: 'gridAvgMs', text: 'textAvgMs', minimap: 'minimapAvgMs', lb: 'lbAvgMs' },
+        _hudAt: -Infinity,
         _push(cat, ms) {
-            var arr = this._history[cat];
-            if (!arr) return;
-            arr.push(ms);
-            if (arr.length > 120) arr.shift();
+            var r = this._history[cat];
+            if (!r) return;
+            r.buf[r.head] = ms;
+            r.head = r.head === 119 ? 0 : r.head + 1;
+            if (r.n < 120) r.n++;
         },
         _avg(cat) {
-            var arr = this._history[cat];
-            if (!arr || !arr.length) return '0.00';
-            var sum = 0;
-            for (var i = 0; i < arr.length; i++) sum += arr[i];
-            return (sum / arr.length).toFixed(cat === 'cpu' ? 1 : 2);
+            var r = this._history[cat];
+            if (!r || !r.n) return '0.00';
+            /* oldest first, the order the sum always had */
+            var sum = 0, i = r.head - r.n;
+            if (i < 0) i += 120;
+            for (var k = 0; k < r.n; k++) { sum += r.buf[i]; if (++i === 120) i = 0; }
+            return (sum / r.n).toFixed(cat === 'cpu' ? 1 : 2);
+        },
+        _refreshAvgs() {
+            for (var c in this._avgKeys) if (this._history[c].n) this.stats[this._avgKeys[c]] = this._avg(c);
         },
         _recordMetric(cat, msKey, avgKey, minKey, maxKey, ms) {
             if (!this.isEnabled()) return;
@@ -60632,7 +60643,6 @@ function thelegendmodproject() {
             if (ms < this.stats[minKey]) this.stats[minKey] = ms;
             if (ms > this.stats[maxKey]) this.stats[maxKey] = ms;
             this._push(cat, ms);
-            this.stats[avgKey] = this._avg(cat);
         },
         recordFrame(ms) {
             this.sync();
@@ -60643,11 +60653,11 @@ function thelegendmodproject() {
             var cpu = Math.min(100, (ms / delta) * 100);
             this.stats.cpuPct = cpu;
             this._push('cpu', cpu);
-            this.stats.cpuAvgPct = this._avg('cpu');
             this.stats.frameCount++;
             this._recordMetric('frame', 'frameMs', 'frameAvgMs', 'frameMinMs', 'frameMaxMs', ms);
             if (!this.hudEl) this._createHUD();
-            this._updateHUD();
+            /* the HUD 4 times a second */
+            if (now - this._hudAt >= 250) { this._hudAt = now; this._updateHUD(); }
         },
         recordWebGL(ms) { if (this.isEnabled()) this._recordMetric('webgl', 'webglMs', 'webglAvgMs', 'webglMinMs', 'webglMaxMs', ms); },
         recordPacket(ms) {
@@ -60681,6 +60691,7 @@ function thelegendmodproject() {
         },
         _updateHUD() {
             if (!this.hudEl) return;
+            this._refreshAvgs();
             var s = this.stats;
             this.hudEl.innerHTML =
                 '<div style="font-weight:bold;color:#fff;border-bottom:1px solid #334;margin-bottom:4px;padding-bottom:2px;">⚡ ' + lmT('game2.profTitle') + '</div>' +
@@ -60693,6 +60704,7 @@ function thelegendmodproject() {
                 '<div><b>' + lmT('game2.profLb') + ':</b> ' + s.lbMs.toFixed(2) + 'ms</div>';
         },
         printReport() {
+            this._refreshAvgs();
             var frameAvg = parseFloat(this.stats.frameAvgMs) || 0.001;
             function calcPct(catAvg) {
                 var val = parseFloat(catAvg) || 0;
@@ -85158,10 +85170,9 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 }
             }
 
-            this.renderingDelay += (performance.now() - this.renderStarted) //* drawRender.fps
-            this.lastRenderingDelay = (performance.now() - this.renderStarted)
-            if (window.clientProfiler) window.clientProfiler.recordFrame(performance.now() - this.renderStarted);
-            drawRender.renderTime += performance.now() - this.renderStarted
+            this.renderingDelay += (this.lastRenderingDelay = performance.now() - this.renderStarted) /* one clock read for the frame's time */
+            if (window.clientProfiler) window.clientProfiler.recordFrame(this.lastRenderingDelay);
+            drawRender.renderTime += this.lastRenderingDelay
             drawRender.counterTime++
             if ((drawRender.fps > 0 && drawRender.counterTime >= drawRender.fps) || drawRender.counterTime >= 500) {
                 if (drawRender.counterTime > 8) {
