@@ -65025,6 +65025,14 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     null
                 );
 
+                /*
+                 * Helper rings and Expanding Land programs built with the
+                 * context (also after a restore), not in the first frame
+                 * that draws them: their compile waited for the GPU there.
+                 */
+                this.ensureGridHelperRings();
+                this.ensureLegendWorldMapMaterialWebGL();
+
                 return true;
             }
             catch (error) {
