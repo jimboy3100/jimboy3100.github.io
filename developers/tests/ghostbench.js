@@ -29,24 +29,39 @@
  *             (row marked isPlayer), cap-copies (every piece seen by 3 connections), seam-amb (a
  *             competitor split over two tiles), merge-heavy / merge-gone / merge-owncol (a 1.0 x
  *             competitor touching a 0.6 x X of its colour: one 1.6 x player on the connection; the
- *             ghost hidden by his own pieces, drawn without him, drawn when the two colours differ)
- * Reference per (frame, ghost), from the harness's ground truth (which player each cell and ghost is):
+ *             ghost hidden by his own pieces, drawn without him, drawn when the two colours differ);
+ *             FM-R08: merge-separated (the 0.6 x X of the competitor's colour 1240 from it: two
+ *             competitors), merge-crosscolour / merge-crosssame (his player touching a competitor in
+ *             his colour on the main connection, tile 1 showing the copies in two colours / one),
+ *             merge-permuted (merge-crosscolour, LM.cells shuffled), merge-crossheavy (merge-heavy,
+ *             tile 1 showing the 1.0 x and 0.6 x in two colours), merge-stale (merge-heavy, the 0.6 x
+ *             a cell of an older socket), merge-own (own cells named X touching a 0.6 x enemy X of
+ *             their colour), merge-boundary-lo / -hi (the competitor's group 1.22 x / 1.28 x, bound
+ *             1.25); each with the outcome (drawn / hidden) and reference class it must have
+ * Reference per (frame, ghost), from the harness's ground truth (which player each cell and ghost is),
+ * over the cells the matcher may use (not of a connection that does not feed or of an older socket):
  * hide (his player there: in-reach mass 0.5 .. bound x his, a piece inside; nobody else of the name
  * plausible), amb (another plausible player of the name too: which one he is, not known), samecol
- * (another player of the name in reach has his raw colour: one connection cannot tell them from one
- * split player, a limit of the protocol; either outcome accepted; also when every other plausible
- * player of the name shares a raw colour with another one in reach and that colour's players weigh
- * more than the bound together: read as one player too heavy to be him, his own pieces the ones that
- * hide the ghost, probe merge-heavy), look (he is gone, one other
+ * (a limit of the protocol, either outcome accepted: on one connection a piece of another player of
+ * the name is linked with his, by the matcher's rule: one raw colour, within LM_GHOST_LINK ghost radii
+ * of each other's edge, neither heavier than the ghost, own and not own never; one connection cannot
+ * tell them from one split player; or every other plausible player of the name is linked so with
+ * another player into a group heavier than the bound: read as one player too heavy to be him, his own
+ * pieces the ones that hide the ghost, probe merge-heavy; his mass outside such groups, drawn pieces
+ * and per connection, not plausible). A group is no merge when another connection shows the copies of
+ * its pieces in two raw colours (_lmGhostTwoCols: two players): a copy hidden behind a drawn one adds
+ * no mass, its colour is evidence. look (he is gone, one other
  * plausible player with a piece inside looks the same), absent (gone or not plausible), self (row
  * marked isPlayer, main player there). WP (wrong positive) = hidden while amb / absent; FR (false
- * retention) = drawn while hide. The reference sums a player's in-reach pieces whether or not they
- * touch (the matcher links pieces by distance), so a scene's WP / FR can be the reference's border
- * cases; the probes are built clear of that.
+ * retention) = drawn while hide. Whether a player is plausible, the reference sums his in-reach pieces
+ * whether or not they touch (the matcher judges linked groups), so a scene's WP / FR can be the
+ * reference's border cases (a competitor of 0.51 x in two unlinked parts; one of 1.56 x whose linked
+ * part is 1.44 x); the probes are built clear of that, the scenes' WP / FR are reported, not failed.
  *
  * Usage:
- *   node developers/tests/ghostbench.js            quick correctness check (< 5 s, no timing): no
- *                                                  wrong positive on the probes, verdicts the same
+ *   node developers/tests/ghostbench.js            quick correctness check (< 10 s, no timing): no
+ *                                                  wrong positive on the probes, each probe's outcome
+ *                                                  and reference class, verdicts the same
  *                                                  in two fresh runs of every scene and probe
  *   node developers/tests/ghostbench.js --bench    timing: per scene median / p95 / p99 / max ms per
  *                                                  drawGhostCells call, candidates, cap hits, verdicts
@@ -63,7 +78,8 @@ const cp = require('child_process');
 
 const root = path.join(__dirname, '..', '..');
 const SCENE_LIST = 'dist,overlap,split,conc,twins';
-const PROBE_LIST = 'cap128,cap129,cap-amb129,cap-own-amb129,own-amb,cap-self129,cap-copies,seam-amb,merge-heavy,merge-gone,merge-owncol';
+const PROBE_LIST = 'cap128,cap129,cap-amb129,cap-own-amb129,own-amb,cap-self129,cap-copies,seam-amb,merge-heavy,merge-gone,merge-owncol,' +
+    'merge-separated,merge-crosscolour,merge-crosssame,merge-permuted,merge-crossheavy,merge-stale,merge-own,merge-boundary-lo,merge-boundary-hi';
 
 function parseArgs(argv) {
     const o = { bench: false, src: '', spect: '', runs: 3, warm: 300, frames: 600, check: 60, scenes: SCENE_LIST, json: '', child: false, out: '' };
@@ -141,6 +157,7 @@ const EPILOGUE = '\nreturn { drawRender: drawRender,' +
     ' massMax: typeof lmGhostMassMax === "function" ? lmGhostMassMax : null,' +
     ' rowsBoard: typeof lmGhostRowsBoard === "function" ? lmGhostRowsBoard : null,' +
     ' rowsList: typeof lmGhostRowsList === "function" ? lmGhostRowsList : null,' +
+    ' link: typeof LM_GHOST_LINK === "number" ? LM_GHOST_LINK : 0.5,' +
     ' groupMax: typeof LM_GHOST_GROUP_MAX === "number" ? LM_GHOST_GROUP_MAX : 128,' +
     ' poolMax: typeof LM_GHOST_POOL_MAX === "number" ? LM_GHOST_POOL_MAX : 256 };';
 /* the code of one ogario.v4.js (+ spect.js) compiled once: { factory, missing, file }; each call of
@@ -219,17 +236,27 @@ const SCENES = {
     split: { kind: 'split', units: 2, fm: 15, desc: 'split-heavy same-name crowds (6 nicks, 3..12 players x 16 pieces), 45 ghosts + 5 gone, 1500 filler' },
     conc: { kind: 'conc', units: 0, fm: 0, desc: 'concentrated: 30 players (6 nicks x 5, 14 pieces) in a 3000 x 2400 box seen by main + 4 overlapping tiles, 30 ghosts + 6 gone, 1200 filler' },
     twins: { kind: 'twins', units: 0, fm: 15, desc: 'mixed-direction twins: 40 same-nick touching pairs in tile seams, drawn copy on A or B in all 4 combinations, 2000 filler' },
-    cap128: { kind: 'probe', probe: 'filler', filler: 120, desc: 'true player 8 pieces + 120 implausible X pieces (128 candidates)' },
-    cap129: { kind: 'probe', probe: 'filler', filler: 121, desc: 'true player 8 pieces + 121 implausible X pieces (129 candidates)' },
-    'cap-amb129': { kind: 'probe', probe: 'amb', filler: 113, desc: 'true player + plausible X competitor (8 pieces) + 113 filler X pieces (129)' },
-    'cap-own-amb129': { kind: 'probe', probe: 'own', filler: 121, desc: 'own cells named X (4) + plausible enemy X (8) + 121 filler X pieces, row not marked' },
-    'own-amb': { kind: 'probe', probe: 'own', filler: 0, desc: 'own cells named X + plausible enemy X, under the cap, row not marked' },
+    cap128: { kind: 'probe', probe: 'filler', filler: 120, expect: 'hidden', cls: 'hide', desc: 'true player 8 pieces + 120 implausible X pieces (128 candidates)' },
+    cap129: { kind: 'probe', probe: 'filler', filler: 121, expect: 'drawn', cls: 'hide', desc: 'true player 8 pieces + 121 implausible X pieces (129 candidates)' },
+    'cap-amb129': { kind: 'probe', probe: 'amb', filler: 113, expect: 'drawn', cls: 'amb', desc: 'true player + plausible X competitor (8 pieces) + 113 filler X pieces (129)' },
+    'cap-own-amb129': { kind: 'probe', probe: 'own', filler: 121, expect: 'drawn', cls: 'amb', desc: 'own cells named X (4) + plausible enemy X (8) + 121 filler X pieces, row not marked' },
+    'own-amb': { kind: 'probe', probe: 'own', filler: 0, expect: 'drawn', cls: 'amb', desc: 'own cells named X + plausible enemy X, under the cap, row not marked' },
     'cap-self129': { kind: 'probe', probe: 'own', filler: 121, self: true, desc: 'as cap-own-amb129, row marked id isPlayer' },
-    'cap-copies': { kind: 'probe', probe: 'copies', filler: 40, desc: 'true player 8 + 40 implausible X pieces, each seen by 3 connections (144 copies)' },
-    'seam-amb': { kind: 'probe', probe: 'seam', filler: 0, desc: 'his player (1.0 x, main) + competitor X 0.8 x split over 2 tiles (0.4 x each, no twins)' },
-    'merge-heavy': { kind: 'probe', probe: 'merge', filler: 0, expect: 'hidden', desc: 'his player (1.0 x) + competitor X 1.0 x touching a 0.6 x X of its colour (one 1.6 x player there): hidden by his pieces' },
-    'merge-gone': { kind: 'probe', probe: 'merge', filler: 0, gone: true, expect: 'drawn', desc: 'as merge-heavy, his player gone: the 1.6 x group of the others hides nothing' },
-    'merge-owncol': { kind: 'probe', probe: 'merge', filler: 0, ownCol: true, expect: 'drawn', desc: 'as merge-heavy, the 0.6 x X in its own colour: competitor 1.0 x plausible, drawn' }
+    'cap-copies': { kind: 'probe', probe: 'copies', filler: 40, expect: 'hidden', cls: 'hide', desc: 'true player 8 + 40 implausible X pieces, each seen by 3 connections (144 copies)' },
+    'seam-amb': { kind: 'probe', probe: 'seam', filler: 0, expect: 'drawn', cls: 'amb', desc: 'his player (1.0 x, main) + competitor X 0.8 x split over 2 tiles (0.4 x each, no twins)' },
+    'merge-heavy': { kind: 'probe', probe: 'merge', filler: 0, expect: 'hidden', cls: 'samecol', desc: 'his player (1.0 x) + competitor X 1.0 x touching a 0.6 x X of its colour (one 1.6 x player there): hidden by his pieces' },
+    'merge-gone': { kind: 'probe', probe: 'merge', filler: 0, gone: true, expect: 'drawn', cls: 'absent', desc: 'as merge-heavy, his player gone: the 1.6 x group of the others hides nothing' },
+    'merge-owncol': { kind: 'probe', probe: 'merge', filler: 0, ownCol: true, expect: 'drawn', cls: 'amb', desc: 'as merge-heavy, the 0.6 x X in its own colour: competitor 1.0 x plausible, drawn' },
+    /* FM-R08: same-colour players are one only when linked on one connection (and no other connection shows them in two colours) */
+    'merge-separated': { kind: 'probe', probe: 'm2', m2: 'separated', expect: 'drawn', cls: 'amb', desc: 'his player 1.0 x; competitor X 1.0 x at (620, 0) and a 0.6 x X of its colour at (-620, 0), 1240 apart (not linked): two competitors, drawn' },
+    'merge-crosscolour': { kind: 'probe', probe: 'm2', m2: 'cross', seed: 998, listAge: 0, expect: 'drawn', cls: 'amb', desc: 'his player 0.69 x touching a 0.51 x X in his colour on the main connection (one 1.19 x group there); tile 1 shows the copies in two colours: two players, drawn' },
+    'merge-crosssame': { kind: 'probe', probe: 'm2', m2: 'cross', sameB: true, listAge: 0, expect: 'hidden', cls: 'samecol', desc: 'as merge-crosscolour, tile 1 shows the copies in one colour: no connection tells them apart (protocol limit), hidden' },
+    'merge-permuted': { kind: 'probe', probe: 'm2', m2: 'cross', seed: 998, permute: true, listAge: 0, expect: 'drawn', cls: 'amb', same: 'merge-crosscolour', desc: 'merge-crosscolour with LM.cells shuffled: the verdicts of merge-crosscolour' },
+    'merge-crossheavy': { kind: 'probe', probe: 'm2', m2: 'crossheavy', listAge: 0, expect: 'drawn', cls: 'amb', desc: 'as merge-heavy (1.0 x X touching a 0.6 x X of its colour on the main connection), tile 1 shows the two in two colours: two players, the 1.0 x one plausible' },
+    'merge-stale': { kind: 'probe', probe: 'm2', m2: 'stale', expect: 'drawn', cls: 'amb', desc: 'as merge-heavy, the 0.6 x X a cell of the older socket of the main connection (_lmGen): the 1.0 x competitor alone, drawn' },
+    'merge-own': { kind: 'probe', probe: 'm2', m2: 'own', expect: 'drawn', cls: 'amb', desc: 'his player 1.0 x; own cells named X (1.0 x, not his row) touching a 0.6 x enemy X of their raw colour: own and not own are never one player, two competitors, drawn' },
+    'merge-boundary-lo': { kind: 'probe', probe: 'm2', m2: 'bound', total: 1.22, listAge: 0, expect: 'drawn', cls: 'amb', desc: 'as merge-heavy, bound 1.25 (list just come), the competitor group 1.22 x: a plausible player, drawn' },
+    'merge-boundary-hi': { kind: 'probe', probe: 'm2', m2: 'bound', total: 1.28, listAge: 0, expect: 'hidden', cls: 'samecol', desc: 'as merge-boundary-lo, the group 1.28 x: one player too heavy to be him, hidden by his pieces' }
 };
 function colOf(pid) { return '#' + (((Math.imul(pid + 1, 2654435761) >>> 8) & 0xffffff) | 0x101010).toString(16).padStart(6, '0'); }
 function newCell(env, id, x, y, r, opt) {
@@ -471,9 +498,75 @@ function buildTwins(env, sc, rnd) {
     return { truth, mainPid: -2 };
 }
 /* probes: one ghost X at (0, 0), R 300 (R^2 90000: gLo 45000, gHi 112500..135000) */
+const PROBE_CAM = { camMinX: -HALF, camMinY: -HALF, camMaxX: HALF, camMaxY: HALF, viewX: 0, viewY: 0, srvViewMinX: -2200, srvViewMinY: -1200, srvViewMaxX: 2200, srvViewMaxY: 1200 };
+/* the merge probes of FM-R08 (probe 'm2'), placed by hand: his player T (truth), competitors E / F
+ * named X; per piece [x, y, r]; on (main) connection 0; with sc.m2 cross / crossheavy tile 1 sees
+ * every piece as a copy hidden behind the main one (_lmMbTwin), in colours of its own */
+function buildMerge2(env, sc, rnd) {
+    const { LM, W } = env;
+    const R2 = 90000, two = sc.m2 === 'cross' || sc.m2 === 'crossheavy';
+    if (two) W.spects.push(stubSpect(env, 1, false, [-HALF, -HALF, HALF, HALF]));
+    setFeed(env, two ? 2 : 1);
+    let id = 1;
+    const put = (pcs, pid, col, opt) => {
+        opt = opt || {};
+        for (const [x, y, r] of pcs) {
+            const c = newCell(env, id++, x, y, r, { s: 0, name: 'X', pid, col, own: opt.own, ph: rnd() * 6.28 });
+            if (opt.gen !== undefined) c._lmGen = opt.gen;
+            if (two) newCell(env, id++, x, y, r, { s: 1, name: 'X', pid, col: opt.colB || colOf(100 + pid), ph: rnd() * 6.28, twin: c });
+        }
+    };
+    /* his player as in the other probes (8 pieces of 106 round the ghost, 0.9988 x); a ring of 8 of
+     * 106 round (cx, 0); 3 pieces of radius r touching that ring at 450 (merge-heavy's F) */
+    const ringT = []; for (let i = 0; i < 8; i++) ringT.push([i ? Math.cos(i * 0.9) * 130 : 0, i ? Math.sin(i * 0.9) * 130 : 0, 106]);
+    const ring = (cx, d) => { const a = []; for (let i = 0; i < 8; i++) a.push([cx + Math.cos(i * 0.785) * d, Math.sin(i * 0.785) * d, 106]); return a; };
+    const three = (r) => [[640, 0, r], [450, 290, r], [450, -290, r]];
+    const T = 0, E = 1, F = 2;
+    let mainPid = -2;
+    if (sc.m2 === 'separated') {
+        put(ringT, T, colOf(T));
+        put(ring(620, 100), E, colOf(E));
+        put([[-620, 0, 134], [-620, 200, 134], [-620, -200, 134]], F, colOf(E));
+    } else if (sc.m2 === 'cross') {
+        /* T: 160 inside + 4 of 95 (0.686 x), E: 4 of 107 (0.509 x) touching it, one colour on the
+         * main connection (1.194 x, under the bound 1.25); tile 1: T's and E's colours (sameB: T's) */
+        const cT = colOf(T), bT = colOf(100 + T), bE = sc.sameB ? bT : colOf(100 + E);
+        put([[0, 0, 160], [200, 0, 95], [0, 200, 95], [-200, 0, 95], [0, -200, 95]], T, cT, { colB: bT });
+        put([[420, -165, 107], [420, -55, 107], [420, 55, 107], [420, 165, 107]], E, cT, { colB: bE });
+    } else if (sc.m2 === 'crossheavy') {
+        put(ringT, T, colOf(T));
+        put(ring(450, 120), E, colOf(E));
+        put(three(134), F, colOf(E));
+    } else if (sc.m2 === 'stale') {
+        /* the main connection's socket 2; F's cells still listed from socket 1 */
+        LM._connectSeq = 2;
+        put(ringT, T, colOf(T), { gen: 2 });
+        put(ring(450, 120), E, colOf(E), { gen: 2 });
+        put(three(134), F, colOf(E), { gen: 1 });
+    } else if (sc.m2 === 'own') {
+        /* the main player is named X too (row not marked): 4 own cells of 150 (1.0 x) left of the
+         * ghost, an enemy X of 3 pieces of 134 (0.6 x) touching them in their raw colour */
+        const O = 3, cO = colOf(O);
+        mainPid = O;
+        put(ringT, T, colOf(T));
+        put([[-500, 100, 150], [-500, -100, 150], [-640, 100, 150], [-640, -100, 150]], O, cO, { own: true });
+        put([[-500, 330, 134], [-500, -330, 134], [-700, 0, 134]], F, cO);
+    } else if (sc.m2 === 'bound') {
+        /* E (0.9988 x) and F of one colour, together sc.total x */
+        put(ringT, T, colOf(T));
+        put(ring(450, 120), E, colOf(E));
+        put(three(Math.sqrt((sc.total - 8 * 106 * 106 / R2) * R2 / 3)), F, colOf(E));
+    } else throw new Error('merge probe ' + sc.m2);
+    if (sc.permute) for (let i = LM.cells.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)), t = LM.cells[i]; LM.cells[i] = LM.cells[k]; LM.cells[k] = t; }
+    const truth = [];
+    ghost(env, truth, T, 0, 0, 300, { nick: 'X' });
+    Object.assign(LM, PROBE_CAM);
+    return { truth, mainPid };
+}
 function buildProbe(env, sc, rnd) {
     const { LM, W } = env;
-    const cam = { camMinX: -HALF, camMinY: -HALF, camMaxX: HALF, camMaxY: HALF, viewX: 0, viewY: 0, srvViewMinX: -2200, srvViewMinY: -1200, srvViewMaxX: 2200, srvViewMaxY: 1200 };
+    if (sc.probe === 'm2') return buildMerge2(env, sc, rnd);
+    const cam = PROBE_CAM;
     const conns = sc.probe === 'copies' || sc.probe === 'seam' ? 3 : 1;
     for (let k = 1; k < conns; k++) W.spects.push(stubSpect(env, k, false, [-HALF, -HALF, HALF, HALF]));
     setFeed(env, conns);
@@ -532,34 +625,94 @@ function sortGhosts(env, info) {
 
 /* ---------------------------------------------------------------- reference (ground truth) */
 /* the frame's cells that can be a player (no virus, size 40+) as plain records by server name, and
- * the main connection's own cells: hid a copy hidden behind a drawn one, skip a hidden one without */
+ * the main connection's own cells: s the observing connection, hid a copy hidden behind a drawn one
+ * (tw: the record of that drawn one), skip a hidden one without, stale a cell of a connection that
+ * does not feed or of an older socket of its connection (_lmGen; the matcher's tests) */
 function snapshot(env) {
-    const byName = new Map(), ownMain = [];
+    const byName = new Map(), ownMain = [], rec = new Map(), feed = env.api.feed;
+    const gen = [env.LM._connectSeq || 0];
+    for (const sp of env.W.spects) if (sp && sp.number > 0) gen[sp.number] = Number.isFinite(sp.connectionGeneration) ? sp.connectionGeneration : NaN;
     for (const c of env.LM.cells) {
         if (c.isVirus || !(c.size >= 40)) continue;
-        const hid = c.invisible === true;
-        const rec = { x: c.x, y: c.y, r2: c.size * c.size, pid: c._bpid, col: c._lmRawColor, hid, skip: hid && (!c._lmMbTwin || c._lmMbTwin.invisible === true),
-            own: !!(c.isPlayerCell || c.isPlayerCellMulti), main: !(c.spectator > 0) };
+        const hid = c.invisible === true, s = c.spectator > 0 ? c.spectator : 0, g = gen[s];
+        const r = { x: c.x, y: c.y, r: c.size, r2: c.size * c.size, pid: c._bpid, col: c._lmRawColor, s, hid, tw: null, skip: hid && (!c._lmMbTwin || c._lmMbTwin.invisible === true),
+            stale: s > 0 && !!feed && feed[s] !== true || c._lmGen !== undefined && g === g && g !== undefined && c._lmGen !== g,
+            own: !!(c.isPlayerCell || c.isPlayerCellMulti), main: s === 0, k: -1, at: -1 };
+        rec.set(c, r);
         const nm = c._lmSrvName || '';
         let l = byName.get(nm); if (!l) byName.set(nm, l = []);
-        l.push(rec);
-        if (rec.own && rec.main) ownMain.push(rec);
+        l.push(r);
+        if (r.own && r.main) ownMain.push(r);
     }
-    return { byName, ownMain, none: [] };
+    for (const [c, r] of rec) if (r.hid && c._lmMbTwin) r.tw = rec.get(c._lmMbTwin) || null;
+    return { byName, ownMain, none: [], stamp: 0 };
+}
+/* The groups of one ghost's pieces (pcs, sorted here by connection and x), by the matcher's linking
+ * rule (_lmGhostGroups / _lmGhostNear): on one connection, two pieces not heavier than the ghost of
+ * one raw colour within gap of each other's edge, or two own cells (all of one connection's own
+ * cells are one group); own and not own never. Per group (root): its mass on that connection
+ * (hidden copies too: they are that connection's observation), its players (ground truth), and
+ * split: another connection shows the copies of its pieces (twin pairs: a hidden copy and the drawn
+ * one, on two connections, both pieces of the ghost) in two raw colours (_lmGhostTwoCols: two
+ * players), whichever copy is the drawn one. */
+function refGroups(snap, pcs, R2, gap) {
+    const n = pcs.length, st = ++snap.stamp;
+    pcs.sort((a, b) => a.s - b.s || a.x - b.x);
+    const u = new Int32Array(n);
+    let maxR = 0;
+    for (let i = 0; i < n; i++) { u[i] = i; pcs[i].k = i; pcs[i].at = st; if (!pcs[i].own && pcs[i].r2 <= R2 && pcs[i].r > maxR) maxR = pcs[i].r; }
+    const find = (a) => { while (u[a] !== a) { u[a] = u[u[a]]; a = u[a]; } return a; };
+    const join = (a, b) => { a = find(a); b = find(b); if (a !== b) u[a] = b; };
+    for (let a = 0, own0 = -1; a < n; a++) {
+        const A = pcs[a];
+        if (a && A.s !== pcs[a - 1].s) own0 = -1;
+        if (A.own) { if (own0 < 0) own0 = a; else join(a, own0); continue; }
+        if (!A.col || A.r2 > R2) continue;
+        for (let b = a - 1; b >= 0; b--) {
+            const B = pcs[b];
+            if (B.s !== A.s || A.x - B.x > A.r + maxR + gap) break;
+            if (B.own || B.col !== A.col || B.r2 > R2) continue;
+            const dx = A.x - B.x, dy = A.y - B.y, lim = A.r + B.r + gap;
+            if (dx * dx + dy * dy <= lim * lim) join(a, b);
+        }
+    }
+    const root = new Int32Array(n), mass = new Float64Array(n), split = new Uint8Array(n), pids = new Map(), ev = new Map();
+    for (let i = 0; i < n; i++) {
+        const r = root[i] = find(i);
+        mass[r] += pcs[i].r2;
+        let p = pids.get(r); if (!p) pids.set(r, p = new Set());
+        p.add(pcs[i].pid);
+    }
+    const note = (g, s, col) => {
+        if (!col) return;
+        let m = ev.get(g); if (!m) ev.set(g, m = new Map());
+        const c0 = m.get(s);
+        if (c0 === undefined) m.set(s, col); else if (c0 !== col) split[g] = 1;
+    };
+    for (let i = 0; i < n; i++) {
+        const h = pcs[i], d = h.tw;
+        if (!h.hid || !d || d.at !== st || d.s === h.s) continue;
+        note(root[d.k], h.s, h.col);
+        note(root[i], d.s, d.col);
+    }
+    return { root, mass, split, pids };
 }
 function expectGhosts(env, snap, info, hiR) {
-    const LM = env.LM, out = [];
+    const LM = env.LM, link = env.api.link, out = [];
     for (let g = 0; g < LM.ghostCells.length; g++) {
         const gh = LM.ghostCells[g], row = LM.leaderboard[g], nick = row && row.nick || '', R2 = gh.size * gh.size, reach2 = 6.25 * R2;
         const kind = !row ? 0 : nick ? 1 : 2;
-        const acc = new Map();
+        const acc = new Map(), pcs = [];
         const scan = (list) => {
             for (const c of list) {
-                if (c.hid || c.pid < 0) continue;
+                if (c.skip || c.stale || c.pid < 0) continue;
                 const dx = c.x - gh.x, dy = c.y - gh.y, d2 = dx * dx + dy * dy;
                 if (d2 >= reach2 || (kind === 2 && d2 >= R2)) continue;
                 if (c.r2 > hiR * R2) continue;
-                let a = acc.get(c.pid); if (!a) acc.set(c.pid, a = { m: 0, inside: false, col: c.col });
+                pcs.push(c);
+                /* a copy hidden behind a drawn one: no mass of its own (the drawn copy's), colour evidence */
+                if (c.hid) continue;
+                let a = acc.get(c.pid); if (!a) acc.set(c.pid, a = { m: 0, inside: false });
                 a.m += c.r2; if (d2 < R2) a.inside = true;
             }
         };
@@ -567,18 +720,34 @@ function expectGhosts(env, snap, info, hiR) {
         else scan(snap.byName.get(kind === 1 ? nick : '') || snap.none);
         const plaus = (a) => a && a.m >= 0.5 * R2 && a.m <= hiR * R2;
         const T = info.truth[g], aT = acc.get(T), presentT = T >= 0 && plaus(aT) && aT.inside;
-        /* the other players' mass and number per raw colour: players of the name that share a colour
-         * read as one player on a connection (one colour, near each other) */
-        const colM = new Map(), colN = new Map();
-        for (const [p, a] of acc) if (p !== T && a.col) { colM.set(a.col, (colM.get(a.col) || 0) + a.m); colN.set(a.col, (colN.get(a.col) || 0) + 1); }
-        let comp = 0, compIn = 0, compMerged = 0, sameCol = false;
+        /* players merged on a connection: a group of two players or more that no other connection
+         * splits by colour. With him in it: that connection cannot tell him from one split player
+         * (sameCol). Over the bound: one player too heavy to be him; a competitor is merged when
+         * his pieces outside such groups (his drawn ones; per connection his observations there,
+         * copies included) are not of a plausible mass */
+        const G = refGroups(snap, pcs, R2, link * gh.size);
+        const heavy = new Uint8Array(pcs.length);
+        let sameCol = false;
+        for (const [r, ps] of G.pids) {
+            if (ps.size < 2 || G.split[r]) continue;
+            if (ps.has(T)) sameCol = true;
+            if (G.mass[r] > hiR * R2) heavy[r] = 1;
+        }
+        const rest = new Map(), restS = new Map();
+        for (let i = 0; i < pcs.length; i++) {
+            const c = pcs[i];
+            if (heavy[G.root[i]]) continue;
+            if (!c.hid) rest.set(c.pid, (rest.get(c.pid) || 0) + c.r2);
+            const k = c.pid * 4096 + c.s;
+            restS.set(k, (restS.get(k) || 0) + c.r2);
+        }
+        const restMax = new Map();
+        for (const [k, m] of restS) { const p = Math.floor(k / 4096); if (!(restMax.get(p) >= m)) restMax.set(p, m); }
+        let comp = 0, compIn = 0, compMerged = 0;
         for (const [p, a] of acc) {
-            if (p === T) continue;
-            if (aT && a.col && a.col === aT.col) sameCol = true;
-            if (plaus(a)) {
-                comp++; if (a.inside) compIn++;
-                if (a.col && colN.get(a.col) > 1 && colM.get(a.col) > hiR * R2) compMerged++;
-            }
+            if (p === T || !plaus(a)) continue;
+            comp++; if (a.inside) compIn++;
+            if ((rest.get(p) || 0) < 0.5 * R2 && (restMax.get(p) || 0) < 0.5 * R2) compMerged++;
         }
         let e;
         if (row && row.id === 'isPlayer' && presentT && T === info.mainPid) e = 'self';
@@ -646,7 +815,7 @@ function runFixture(S, name, o) {
     const list = () => { LM.ghostCellsTime = clock.t; if (api.rowsList) api.rowsList(LM); boardDue = true; };
     board(); list();
     const corr = { checks: 0, byExp: {}, wp: 0, fr: 0, wpOver: 0, examples: [] };
-    const hidCount = new Int32Array(G), expFirst = new Array(G);
+    const hidCount = new Int32Array(G), wpG = new Int32Array(G), frG = new Int32Array(G), expFirst = new Array(G);
     let flips = 0, prevHid = null, verdicts = '', slotWarn = '';
     const total = WARM + FR + CK;
     for (let f = 0; f < total; f++) {
@@ -655,6 +824,8 @@ function runFixture(S, name, o) {
         LM._lmLastWorldUpdate = clock.t - 8;
         if (clock.t - listAt >= 1000) { listAt = clock.t; board(); list(); }
         else if (boardDue && clock.t - listAt >= 500) { boardDue = false; board(); }
+        /* a probe with a fixed bound of his mass: the list always sc.listAge ms old (0: LM_GHOST_ID_FRESH) */
+        if (sc.listAge !== undefined) LM.ghostCellsTime = clock.t - sc.listAge;
         const ph = f * 0.05;
         for (let i = 0; i < cells.length; i++) { const c = cells[i]; c.x = c._bx + 12 * Math.sin(ph + c._ph); c.y = c._by + 12 * Math.cos(ph + c._ph); }
         const rec = f >= WARM && f < WARM + FR, checkOn = f >= WARM + FR;
@@ -690,8 +861,8 @@ function runFixture(S, name, o) {
                 corr.byExp[key] = (corr.byExp[key] || 0) + 1;
                 corr.checks++;
                 const wrong = hidden && (e === 'amb' || e === 'absent');
-                if (wrong) { corr.wp++; if (overCap) corr.wpOver++; if (corr.examples.length < 4 && !corr.examples.some((x) => x.ghost === g)) corr.examples.push({ ghost: g, nick: LM.leaderboard[g].nick, exp: e, cand: candD[g] + candH[g], overCap }); }
-                if (!hidden && e === 'hide') corr.fr++;
+                if (wrong) { corr.wp++; wpG[g]++; if (overCap) corr.wpOver++; if (corr.examples.length < 4 && !corr.examples.some((x) => x.ghost === g)) corr.examples.push({ ghost: g, nick: LM.leaderboard[g].nick, exp: e, cand: candD[g] + candH[g], overCap }); }
+                if (!hidden && e === 'hide') { corr.fr++; frG[g]++; }
             }
             if (prevHid) for (let g = 0; g < G; g++) if (prevHid[g] !== hidNow[g]) flips++;
             prevHid = hidNow;
@@ -701,7 +872,7 @@ function runFixture(S, name, o) {
     if (o.inspect) o.inspect(env, info);
     const cand = stats(candAll, nc);
     const ghosts = [];
-    for (let g = 0; g < G; g++) ghosts.push({ nick: LM.leaderboard[g].nick || '', exp: expFirst[g], hid: hidCount[g] });
+    for (let g = 0; g < G; g++) ghosts.push({ nick: LM.leaderboard[g].nick || '', exp: expFirst[g], hid: hidCount[g], wp: wpG[g], fr: frG[g] });
     return { name, desc: sc.desc, probe, cells: cells.length, drawnCells, conns: 1 + env.W.spects.length, ghosts: G, gone: info.truth.filter((t) => t < 0).length,
         frame: stats(times, nt), hidden: stats(hidF, nt).p50, cand: { p50: cand.p50, p95: cand.p95, max: cand.max }, capShare: nc ? capHits / nc : 0, capGhosts: capGhosts.size,
         groupMax: GMAX, poolMax: PMAX, corr, flips, verdicts, checkFrames: CK, ghostVerdicts: ghosts, errors: env.errors.slice(0, 3) };
@@ -742,9 +913,12 @@ function quickCheck(OPT) {
         const hid = Object.keys(r1.corr.byExp).filter((k) => k.endsWith(':hidden')).reduce((s, k) => s + r1.corr.byExp[k], 0);
         check(tag + ': drawGhostCells runs, _lmGhostHit read (cand max ' + fmt(r1.cand.max, 0) + ', hidden ' + hid + ' of ' + r1.corr.checks + ')', !r1.errors.length && r1.corr.checks === r1.ghosts * r1.checkFrames, r1.errors.join('; '));
         check(tag + ': verdicts the same in two fresh runs', r1.verdicts === r2.verdicts && r1.verdicts.length > 0);
-        if (SCENES[n].kind === 'probe') check(tag + ': no wrong positive (' + outcomes(r1) + ')', r1.corr.wp === 0, r1.corr.examples.map((e) => e.nick + ' exp ' + e.exp).join('; '));
-        if (SCENES[n].expect) check(tag + ': ' + SCENES[n].expect + ' in every checked frame', hid === (SCENES[n].expect === 'hidden' ? r1.corr.checks : 0), 'hidden ' + hid + ' of ' + r1.corr.checks);
-        else console.log('     ' + n + ': ' + r1.conns + ' conns, ' + r1.cells + ' cells, ' + r1.ghosts + ' ghosts | WP ' + r1.corr.wp + ' FR ' + r1.corr.fr + ' | ' + outcomes(r1));
+        const sc = SCENES[n];
+        if (sc.kind === 'probe') check(tag + ': no wrong positive (' + outcomes(r1) + ')', r1.corr.wp === 0, r1.corr.examples.map((e) => e.nick + ' exp ' + e.exp).join('; '));
+        if (sc.expect) check(tag + ': ' + sc.expect + ' in every checked frame', hid === (sc.expect === 'hidden' ? r1.corr.checks : 0), 'hidden ' + hid + ' of ' + r1.corr.checks);
+        if (sc.cls) check(tag + ': reference ' + sc.cls + ' in every checked frame', Object.keys(r1.corr.byExp).length > 0 && Object.keys(r1.corr.byExp).every((k) => k.split(':')[0] === sc.cls), outcomes(r1));
+        if (sc.same) { const rs = runFixture(A, sc.same, q); check(tag + ': verdicts as ' + sc.same, r1.verdicts === rs.verdicts && rs.verdicts.length > 0); }
+        console.log('     ' + n + ': ' + r1.conns + ' conns, ' + r1.cells + ' cells, ' + r1.ghosts + ' ghosts | WP ' + r1.corr.wp + ' FR ' + r1.corr.fr + ' | ' + outcomes(r1));
         if (n === 'dist') check('scene dist: the matcher hides the ghosts of present players (the harness is live)', (r1.corr.byExp['hide:hidden'] || 0) > 0);
         if (B) {
             const rb = runFixture(B, n, q), d = verdictDiff(r1, rb);
@@ -853,6 +1027,6 @@ function main() {
     else quickCheck(OPT);
 }
 
-module.exports = { loadSource, runFixture, SCENES };
+module.exports = { loadSource, runFixture, SCENES, snapshot, refGroups, expectGhosts };
 
 if (require.main === module) main();
