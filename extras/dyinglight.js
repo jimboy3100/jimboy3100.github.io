@@ -1032,9 +1032,15 @@
 
     /* -- scenes -- */
     function sceneFor(ph, E) { return ph.scenes[Math.floor(E / CYCLE_MS) % ph.scenes.length]; }
+    /* each scene's address made once ([full, small] by id; the tick asks every second) */
+    var SCENE_URLS = [{}, {}], SCENE_W_DEF = [1920, 1280];
     function sceneUrl(id, small) {
-        var w = SCENE_W[id] || [1920, 1280];
-        return BASE + 'banners/dyinglight/backgrounds/' + id + '-' + w[small ? 1 : 0] + '.webp';
+        var m = SCENE_URLS[small ? 1 : 0], u = m[id];
+        if (u === undefined) {
+            var w = SCENE_W[id] || SCENE_W_DEF;
+            u = m[id] = BASE + 'banners/dyinglight/backgrounds/' + id + '-' + w[small ? 1 : 0] + '.webp';
+        }
+        return u;
     }
     /* the small scenes on a phone or a weak device too (as the first scene and the skins): a
      * phone's screen times its pixel ratio is often over 1500 */
@@ -1083,17 +1089,22 @@
         [0, 0, 0, 0, 0], [150000, 10, 8, 6, 0.04], [180000, 34, 14, 8, 0.12], [235000, 12, 10, 14, 0.26],
         [240000, 6, 10, 18, 0.28], [470000, 4, 8, 16, 0.4], [480000, 10, 4, 8, 0.44], [535000, 14, 3, 6, 0.5], [540000, 22, 10, 8, 0.47], [600000, 0, 0, 0, 0]
     ];
+    /* the light at ms into lightC (its colour, a new string only when the colour changed) and
+     * lightA (its alpha): nothing made in the seconds the colour stays */
+    var lightC = '', lightR = -1, lightG = -1, lightB = -1, lightA = 0;
     function lightAt(ms) {
         var t = ((ms % CYCLE_MS) + CYCLE_MS) % CYCLE_MS, i = 1;
         while (i < LIGHT.length - 1 && LIGHT[i][0] <= t) i++;
         var a = LIGHT[i - 1], b = LIGHT[i], k = (t - a[0]) / (b[0] - a[0]);
-        var c = function (j) { return Math.round(a[j] + (b[j] - a[j]) * k); };
-        return { c: 'rgb(' + c(1) + ',' + c(2) + ',' + c(3) + ')', a: Math.round((a[4] + (b[4] - a[4]) * k) * 200) / 200 };
+        var r = Math.round(a[1] + (b[1] - a[1]) * k), g = Math.round(a[2] + (b[2] - a[2]) * k), bl = Math.round(a[3] + (b[3] - a[3]) * k);
+        if (r !== lightR || g !== lightG || bl !== lightB) { lightR = r; lightG = g; lightB = bl; lightC = 'rgb(' + r + ',' + g + ',' + bl + ')'; }
+        lightA = Math.round((a[4] + (b[4] - a[4]) * k) * 200) / 200;
     }
     /* the scene shown with its light (no cycle: no light, the fixed scene as it is) */
     function light(E, cyc) {
         if (!shown) { look = null; return; }
-        var g = cyc ? lightAt(E) : null, c = g && g.a > 0 ? g.c : null, a = c ? g.a : 0;
+        var c = null, a = 0;
+        if (cyc) { lightAt(E); if (lightA > 0) { c = lightC; a = lightA; } }
         if (look && look.img === shown.img && look.url === shown.url && look.grade === c && look.gradeA === a) return;
         look = Object.freeze({ url: shown.url, img: shown.img, alpha: shown.alpha, grade: c, gradeA: a });
     }
