@@ -1323,10 +1323,10 @@ for (const withUnit of [false, true]) {
     login(p2); login(p3);
     check('24. P2 logs in with the other account (cached token), P3 plays as guest (one account never on two sockets)',
         p2.tokens.join() === 'fb-token' && p3.tokens.length === 0 && p3.nicks === 1 && c.lmMbPlayers.tokenSlot === 2, [p2.tokens, p3.tokens, p3.nicks].join(' / '));
-    login(p3);
+    p3.connect(); login(p3);
     check('    ... P3 again (a reconnect): still a guest', p3.tokens.length === 0 && p3.nicks === 2);
     /* no cached token: the popup; P2 reconnects before the answer */
-    c.master.accessTokenFB = null; c.MultiWS = null;
+    c.master.accessTokenFB = null;
     login(p2);
     check('    ... no cached token: P2 waits for the login popup', c.MultiPending === p2 && c.popups === 1);
     const waits = () => [...e.timers.entries()].filter(([, t]) => t.ms === 60000);
@@ -1338,12 +1338,12 @@ for (const withUnit of [false, true]) {
     const nicks = p2.nicks;
     waits().forEach(([id, t]) => { e.timers.delete(id); t.fn(); });
     check('    ... the 60 s wait ends: the login slot is let go, no nick on the new socket', c.MultiPending === null && p2.nicks === nicks);
-    c.master.accessTokenFB = null; c.MultiWS = null;
+    c.master.accessTokenFB = null;
     login(p2);
     c.master.accessTokenFB = 'fresh'; c.master.accessTokenFBAt = Date.now();
     c.MultiTokenReady(c.MultiPending, true);
     check('    ... an answer for the socket that asked is sent', p2.tokens.join() === 'fb-token,fresh');
-    c.master.accessTokenFB = null; c.MultiWS = null;
+    c.master.accessTokenFB = null;
     login(p2);
     const asked = c.MultiPending;
     e.app.mbRemovePlayer(2);
@@ -1631,16 +1631,16 @@ async function sec26() {
     p3.handleMessage(raw(103));
     check('    ... a 103 on the guest P3: no login with the other account (it logged the holder out)', c.popups === pops && p3.tokens.length === 0 && c.MultiPending === null && c.lmMbPlayers.tokenSlot === 2);
     /* the popup cancelled */
-    c.master.accessTokenFB = null; c.MultiWS = null;
+    c.master.accessTokenFB = null;
     p2.connect(); open(p2); hello(p2);
     const n2 = p2.nicks;
     check('    ... P2 reconnects without a cached token: the popup again', c.MultiPending === p2 && c.popups === pops + 1 && waits().length === 1);
-    check('    ... the popup cancelled (lmMbLoginCancelled): released at once, its 60 s wait gone, P2 plays as guest (one spawn)', c.lmMbLoginCancelled() === true && c.MultiPending === null && waits().length === 0 && p2.nicks === n2 + 1);
+    check('    ... the popup cancelled (lmMbLoginCancelled): released at once, its 60 s wait gone, P2 plays as guest (one spawn)', c.lmMbLoginCancelled(c.lmMbLoginReq('facebook')) === true && c.MultiPending === null && waits().length === 0 && p2.nicks === n2 + 1);
     c.master.accessTokenFB = 'late'; c.master.accessTokenFBAt = clock;
     c.MultiTokenReady(p2, true);
     check('    ... a late answer for the cancelled popup is not sent', p2.tokens.join() === 'fresh');
     /* the popup open while P2 is removed, its slot used again */
-    c.master.accessTokenFB = null; c.MultiWS = null;
+    c.master.accessTokenFB = null;
     p2.connect(); open(p2); hello(p2);
     const asked = c.MultiPending;
     e.app.mbRemovePlayer(2);
@@ -1707,7 +1707,7 @@ async function sec26() {
      * (opcode 0) its socket took (sendMessage true); the clock is the fake one (Date.now = clock),
      * so a request at t0 is followed by the limit at t0 + 2000 (refused) and t0 + 2001 (the first
      * ms allowed). */
-    c.master.context = null; c.MultiWS = null;
+    c.master.context = null;
     const r = e.app.mbAddPlayer();
     r.updateCells = () => { };
     r.out = 0;
@@ -1831,7 +1831,7 @@ async function sec26() {
      * game over only for the life it came in. */
     c.defaultmapsettings.multiboxAmount = 6;
     c.defaultmapsettings.mbAutoRespawn = true;
-    c.master.context = null; c.master.accessTokenFB = null; c.MultiWS = null; c.MultiPending = null;
+    c.master.context = null; c.master.accessTokenFB = null; c.MultiPending = null;
     c.legendmod.play = true; c.multiboxPlayerEnabled = null;
     const mk = () => {
         const u = e.app.mbAddPlayer();
@@ -2040,11 +2040,11 @@ async function sec26() {
         c.MultiTokenReady(u, true); c.MultiPending = null;
         later(2000); u.handleMessage(p102(11));
         check('    ... the popup answered: the server\'s login answer spawns it once', u.out === o2 + 1, u.out - o2);
-        later(3000); live(u); later(100); killU(u); u._lmPendLogin();
+        later(3000); live(u); later(100); killU(u); u._lmPendLogin('facebook');
         const o3 = u.out;
         later(100); u.handleMessage(p102(62));
         const held = u.out === o3;
-        check('    ... once more, the popup cancelled instead: its guest fallback spawns it once', held && c.lmMbLoginCancelled() === true && u.out === o3 + 1 && c.MultiPending === null, u.out - o3);
+        check('    ... once more, the popup cancelled instead: its guest fallback spawns it once', held && c.lmMbLoginCancelled(c.lmMbLoginReq('facebook')) === true && u.out === o3 + 1 && c.MultiPending === null, u.out - o3);
         gone(u);
         /* a private server (no cipher): the border is its first spawn */
         c.legendmod.integrity = false;
@@ -2159,6 +2159,70 @@ async function sec26() {
         check('26e/23. a pending respawn, then Multibox turned off (LM._lmMbStop) / a server change (flushSpecsData): cancelled, the old timer sends nothing',
             off && !e.timers.has(sid) && v.out === ov && v._lmAutoRespTimer === null && v.closedByUser === true, [off, v.out - ov].join());
     }
+    {
+        /* 26f. MB-01..05 / MB-19 / MB-22: the holder's login with the other account (real spect.js,
+         * real send path). The master takes the popup's owner when it opens (lmMbLoginReq) and hands
+         * it back with the answer (lmMbLoginDone) or the cancel (lmMbLoginCancelled): a popup of an
+         * earlier request or of another unit changes nothing for the one that waits now. */
+        const logs = [], log0 = c.console.log;
+        c.console.log = (m) => { logs.push(String(m)); };
+        Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0 });
+        c.popups = 0;
+        const tok = (u) => { u.tokens = []; const s = u.sendFbToken; u.sendFbToken = function (t) { this.tokens.push(t); return s.call(this, t); }; return u; };
+        const h = mk(); tok(h);
+        const reqA = c.lmMbLoginReq('facebook');
+        check('26f. MB-22: the holder (main on Google) waits for the Facebook popup, logged as "Main: Google, Multi: Facebook"; no spawn yet',
+            c.MultiPending === h && c.popups === 1 && h.out === 0 && !!reqA && reqA.unit === h && logs.includes('[SPECT] Login Tokens - Main: Google, Multi: Facebook'), [c.popups, h.out].join());
+        const url = h.ws;
+        h.connect(); open(h); hello(h);
+        const reqB = c.lmMbLoginReq('facebook');
+        check('    ... it reconnects (same server URL): request B on the new socket, one 60 s wait', h.ws === url && c.MultiPending === h && c.popups === 2 && reqB.id !== reqA.id && waits().length === 1);
+        hello(h);
+        check('    ... MB-05: a repeated hello while B is open: no second popup, no guest spawn', c.popups === 2 && h.out === 0);
+        check('    ... MB-02: popup A cancelled late: B is not cancelled (still waiting, no guest spawn, its wait kept)',
+            c.lmMbLoginCancelled(reqA) === false && c.MultiPending === h && h.out === 0 && waits().length === 1);
+        c.master.accessTokenFB = 'tokA'; c.master.accessTokenFBAt = clock;
+        check('    ... MB-01: popup A answers late: nothing sent, B still waits (the token stays cached)',
+            c.lmMbLoginDone(reqA) === false && h.tokens.length === 0 && c.MultiPending === h && c.master.accessTokenFB === 'tokA');
+        check('    ... a Google answer for B (the other provider): nothing sent, B still waits', c.lmMbLoginDone(c.lmMbLoginReq('google')) === false && h.tokens.length === 0 && c.MultiPending === h);
+        check('    ... popup B answers: its token on the new socket, the wait over, no spawn before the login answer',
+            c.lmMbLoginDone(reqB) === true && h.tokens.join() === 'tokA' && h.accessTokenSent === true && c.MultiPending === null && waits().length === 0 && h.out === 0);
+        c.application.cacheCustomSkin = () => { };
+        h.handleMessage(raw(103)); hello(h);
+        check('    ... MB-19: a 103 and a repeated hello after the login: no token again, no popup, no spawn', h.tokens.length === 1 && c.popups === 2 && h.out === 0 && c.MultiPending === null);
+        later(3000); h.handleMessage(p102(11));
+        check('    ... the login answer (102 type 11) spawns it once', h.out === 1);
+        later(3000);
+        h.connect(); open(h); hello(h);
+        check('    ... MB-05: a reconnect to the same URL with the token cached: the token, no popup, no spawn yet (it spawned at once, as a guest before the login)',
+            h.ws === url && h.tokens.join() === 'tokA,tokA' && c.popups === 2 && h.out === 1, [h.tokens.join(), h.out].join(' / '));
+        h.handleMessage(p102(11));
+        check('    ... its login answer spawns it once', h.out === 2);
+        /* another unit waits in the slot now */
+        c.master.accessTokenFB = null;
+        h.connect(); open(h); hello(h);
+        const reqC = c.lmMbLoginReq('facebook');
+        gone(h);
+        const h2 = tok(mk()), reqD = c.lmMbLoginReq('facebook');
+        c.master.accessTokenFB = 'tokC'; c.master.accessTokenFBAt = clock;
+        check('    ... MB-01: the holder removed with popup C open, a new unit waits (D): C\'s cancel and answer do nothing for it',
+            reqC.unit === h && reqD.unit === h2 && h2.slotId === h.slotId && c.lmMbLoginCancelled(reqC) === false && c.lmMbLoginDone(reqC) === false &&
+            c.MultiPending === h2 && h2.tokens.length === 0 && h2.out === 0 && h.tokens.length === 2);
+        check('    ... D cancelled: the new unit plays as guest at once (one spawn)', c.lmMbLoginCancelled(reqD) === true && c.MultiPending === null && h2.out === 1);
+        /* MB-04: only the socket's first spawn skips the 2 s limit */
+        const g3 = mk();
+        later(100);
+        check('    ... MB-04: a guest\'s hello is its first spawn; a second hello spawn (guest fallback) within 2 s: refused', g3.out === 1 && g3._lmSpawn('hello') === false && g3.out === 1);
+        later(3000); hello(g3);
+        check('    ... a repeated hello (242) on that socket later: no spawn', g3.out === 1);
+        g3.respawn();
+        const t0 = clock;
+        g3.connect(); open(g3); hello(g3);
+        check('    ... a new socket right after a spawn: its hello still goes at once (its first spawn)', g3.out === 3 && clock === t0, g3.out);
+        gone(g3); gone(h2);
+        c.console.log = log0;
+        Object.assign(c.master, { context: null, accessTokenFB: null });
+    }
     /* 25d. the Google sign-in on our domains (ogario.v4.master.js _lmSetupGis): an answer to a multibox
      * unit's popup that comes after its wait ended (60 s, cancelled, removed) stays for multibox */
     const msrc = fs.readFileSync(path.join(R, 'ogario', 'ogario.v4.master.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -2168,7 +2232,10 @@ async function sec26() {
     const g = { clicks: [], logins: [], ready: [], scripts: [] };
     const btn = { parentNode: { insertBefore() { } }, nextSibling: null, addEventListener(t, fn) { if (t === 'click') g.clicks.push(fn); } };
     const doc = { getElementById: (id) => (id === 'gplusLogin' ? btn : null), createElement: () => { const s = {}; g.scripts.push(s); return s; }, head: { appendChild() { } } };
-    const gwin = { MultiPending: null };
+    /* spect.js's request API as the master sees it: a ticket of the unit waiting at the click; the
+     * answer is taken only while that unit still waits (g.ready: [unit, provider]) */
+    const gwin = { MultiPending: null, lmMbLoginReq: (p) => (gwin.MultiPending ? { unit: gwin.MultiPending, provider: p } : null),
+        lmMbLoginDone: (r) => { if (!r || gwin.MultiPending !== r.unit) return false; gwin.MultiPending = null; g.ready.push([r.unit, r.provider]); return true; } };
     const gself = { google: { accounts: { id: { initialize(o) { g.cb = o.callback; }, prompt() { }, renderButton() { } } } }, updateStorage() { } };
     const gopt = { loginIntent: '0', context: 'facebook', userInfo: {} };
     const gmaster = { doLoginWithGPlus(t) { g.logins.push(t); } };
@@ -2180,7 +2247,7 @@ async function sec26() {
     const unit = { name: 'P2' };
     gwin.MultiPending = unit; g.clicks.forEach((fn) => fn());
     g.cb({ credential: 'alt-1' });
-    check('26d. Google popup of a waiting unit answered: the unit takes it (MultiTokenReady fromLogin), the main player is not logged in', g.ready.length === 1 && g.ready[0][0] === unit && g.ready[0][1] === true &&
+    check('26d. Google popup of a waiting unit answered: the unit takes it (lmMbLoginDone), the main player is not logged in', g.ready.length === 1 && g.ready[0][0] === unit && g.ready[0][1] === 'google' &&
         g.logins.length === 0 && gmaster.accessTokenGPlus === 'alt-1');
     gwin.MultiPending = unit; g.clicks.forEach((fn) => fn());
     gwin.MultiPending = null; /* its wait ended (60 s, cancelled, removed) before the answer */
@@ -2190,6 +2257,41 @@ async function sec26() {
     g.clicks.forEach((fn) => fn());
     g.cb({ credential: 'main-1' });
     check('    ... the player\'s own Google click afterwards logs the main player in as before', g.logins.join() === 'main-1' && gopt.context === 'google');
+    g.clicks.forEach((fn) => fn()); gwin.MultiPending = unit; /* a unit starts waiting before the answer */
+    g.cb({ credential: 'main-2' });
+    check('    ... MB-03: the main player\'s click answered while a unit waits: the main player logs in, the unit gets nothing', g.logins.join() === 'main-1,main-2' && g.ready.length === 1);
+    gwin.MultiPending = null;
+    /* 26g. MB-01..03, the Facebook popup (ogario.v4.master.js clear / init): the unit and request it
+     * is for are taken when it opens; its answer and its cancel go to them only, and a popup opened
+     * for the main player stays the main player's when a unit starts waiting before it answers */
+    const fnOf = (head) => { const i = msrc.indexOf(head); if (i < 0) return null; let d = 0;
+        for (let k = msrc.indexOf('{', i); k < msrc.length; k++) { if (msrc[k] === '{') d++; else if (msrc[k] === '}' && !--d) return msrc.slice(i, k + 1); } return null; };
+    const fbSrc = [fnOf('    function clear(nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
+    if (!fbSrc[0] || !fbSrc[1]) { check('26g. ogario.v4.master.js clear / init (Facebook) found', false); return; }
+    const fq = { cbs: [], logins: [], done: [], cancels: [] };
+    const fwin = { MultiPending: null, lmMbLoginReq: (p) => (fwin.MultiPending ? { unit: fwin.MultiPending, provider: p } : null),
+        lmMbLoginDone: (r) => { fq.done.push(r); return !!r && fwin.MultiPending === r.unit; }, lmMbLoginCancelled: (r) => { fq.cancels.push(r); return false; } };
+    const fself = { FB: { login(cb) { fq.cbs.push(cb); }, api() { } }, updateStorage() { } };
+    const fopt = { loginIntent: '0', context: 'google', userInfo: {} };
+    const fmaster = { doLoginWithFB(t) { fq.logins.push(t); } };
+    const fbClick = new Function('self', 'window', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', 'doFB', 'console', 'alert',
+        'var f = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (k, d) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { });
+    const ans = (t) => ({ status: 'connected', authResponse: { accessToken: t } });
+    const U1 = { name: 'U1' }, U2 = { name: 'U2' };
+    fbClick(); /* the main player's own Facebook click */
+    fwin.MultiPending = U1; /* a unit starts waiting before it answers */
+    fq.cbs[0](ans('main-fb'));
+    check('26g. MB-03: a popup opened for the main player answers while a unit waits: the main player logs in, the unit gets nothing',
+        fq.logins.join() === 'main-fb' && fq.done.length === 0 && fmaster.accessTokenFB === undefined && fwin.MultiPending === U1);
+    fbClick(); /* opened for U1 */
+    fwin.MultiPending = U2; /* U1's wait ended, U2 waits now */
+    fq.cbs[1](ans('alt-fb'));
+    check('    ... MB-01: a popup opened for U1 answers while U2 waits: handed back with U1\'s request (not given to U2), kept for multibox, the main player not logged in',
+        fq.done.length === 1 && fq.done[0].unit === U1 && fq.done[0].provider === 'facebook' && fq.logins.join() === 'main-fb' && fmaster.accessTokenFB === 'alt-fb' && fopt.context === 'facebook');
+    fwin.MultiPending = U1; fbClick();
+    fwin.MultiPending = U2;
+    fq.cbs[2](null); fq.cbs[2]({ status: 'unknown' });
+    check('    ... MB-02: U1\'s popup cancelled while U2 waits: both cancels carry U1\'s request', fq.cancels.length === 2 && fq.cancels.every((r) => r.unit === U1));
 }
 
 sec26().then(() => {

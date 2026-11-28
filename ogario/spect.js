@@ -1145,9 +1145,12 @@ class Spect {
             spect._lmLoginEnd(!releaseOnly);
         }, 60000);
     }
-    /* this socket and slot wait for the login popup (MultiTokenReady takes its answer only for them) */
-    _lmPendLogin() {
+    /* this socket and slot wait for the login popup of provider (MultiTokenReady takes its answer
+     * only for them); _lmPendId names this request: the popup takes it when it opens (lmMbLoginReq) */
+    _lmPendLogin(provider) {
         window.MultiPending = this
+        this._lmPendId = (this._lmPendId || 0) + 1
+        this._lmPendProv = provider || null
         this._lmPendGen = this.connectionGeneration
         this._lmPendEpoch = this.slotEpoch
         this._armMultiPendingTimeout()
@@ -1201,7 +1204,8 @@ class Spect {
      *            auto-respawn (mbAutoRespawn).
      *   'manual' respawn() (Tab, roster, Respawn): always, the setting is for background deaths.
      * Only when its socket takes it (_lmSpawnOk). At most one every 2 s (_lmSpawnWait), except the
-     * socket's first ('hello': the last request may be the old socket's). Never while it lives
+     * socket's first ('hello' before any spawn went out on this socket, _lmSpawnGen: the last
+     * request may be the old socket's). Never while it lives
      * (sendNick sends none then). Returns true only when the request was queued on the socket
      * (handleSendNick: a socket not open, before its client key or a send that threw sends none):
      * only that one takes the 2 s limit, ends the dead wait and the death's pending recovery (the
@@ -1214,8 +1218,11 @@ class Spect {
         if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
         if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn === false) return false;
         if (!this._lmSpawnOk(kind)) return false;
-        if (kind !== 'hello' && this._lmSpawnWait(now) > 0) return false;
+        /* only the socket's first spawn skips the 2 s limit: a 'hello' after a spawn that went
+         * out on this socket (_lmSpawnGen: a repeated hello, a later guest fallback) waits for it */
+        if (!(kind === 'hello' && this._lmSpawnGen !== this.connectionGeneration) && this._lmSpawnWait(now) > 0) return false;
         if (!this.handleSendNick()) return false;
+        this._lmSpawnGen = this.connectionGeneration;
         this._lmLastSpawnReq = now;
         this._lmDeadIdle = false;
         /* a spawn went out: the death's fallback (or a respawn waiting for the limit) has nothing
@@ -1350,6 +1357,10 @@ class Spect {
 
     //spects[0].sendGplusToken(master.accessToken)
     getTheOppositeSocialToken() {
+        /* once per socket: not after its token went out (sendAccessToken), while its own login
+         * popup is open, or after its first spawn (_lmSpawn): a repeated hello or a late 103
+         * sends no token again, opens no second popup and no second guest spawn */
+        if (this.accessTokenSent || this._lmSpawnGen === this.connectionGeneration || (window.MultiPending === this && this._lmPendBound())) return;
         /* Google id_tokens live 1 h and FB tokens 1-2 h: drop cached multibox tokens
          * older than 45 min so the login flow runs again instead of resending a dead one. */
         var maxTokenAge = 45 * 60 * 1000;
@@ -1359,10 +1370,10 @@ class Spect {
             if (master.accessTokenGPlus) {
                 MultiTokenReady(this)
             } else {
-                this._lmPendLogin()
+                this._lmPendLogin("google")
                 document.getElementById("gplusLogin").click()
                 //this.handleSendNick()
-                console.log('[SPECT] Login Tokens - Main: Google, Multi: Facebook')
+                console.log('[SPECT] Login Tokens - Main: Facebook, Multi: Google')
             }
         } else if (master.context === "google") {
             if (master.accessTokenFB) {
@@ -1376,9 +1387,9 @@ class Spect {
                 }
                 this._lmSpawn('hello')
             } else {
-                this._lmPendLogin()
+                this._lmPendLogin("facebook")
                 master.facebookLogin()
-                console.log('[SPECT] Login Tokens - Main: Facebook, Multi: Google')
+                console.log('[SPECT] Login Tokens - Main: Google, Multi: Facebook')
             }
             //this.handleSendNick()
         } else if (!master.context) {
@@ -2396,9 +2407,9 @@ class Spect {
                 this.accessTokenSent = true
                 console.log('[SPECT] case 103');
                 application.cacheCustomSkin(ogarcopythelb.nick, ogario.playerColor, ogarcopythelb.skinURL);
-                /* only the unit of the login slot (lmMbTokenSlot) logs in with the other account: a
-                 * guest logging in too logged the holder out */
-                if (this.player && (typeof lmMbTokenSlot !== 'function' || lmMbTokenSlot(this))) this.getTheOppositeSocialToken();
+                /* (legacy) the server's answer to the login: the token is marked as sent above, so
+                 * logging in again here could send none (sendAccessToken) and only opened a popup
+                 * or a second guest spawn (getTheOppositeSocialToken is once per socket) */
                 break;
             case 104:
                 console.log('[SPECT] case 104');
@@ -2470,17 +2481,19 @@ class Spect {
 
                 if (this.player == true) {
                     /* one unit logs in with the other provider's account (lmMbTokenSlot), the
-                     * others play as guests: one account on two sockets logs the other out */
-                    if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
+                     * others play as guests: one account on two sockets logs the other out. A
+                     * repeated hello after this socket's first spawn went out asks for nothing. */
+                    if (this._lmSpawnGen === this.connectionGeneration) {
+                        /* nothing */
+                    } else if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
                         this._lmSpawn('hello')
-                    } else if (!window.MultiWS || window.MultiWS != this.ws) {
-                        window.MultiWS = this.ws
-                        this.getTheOppositeSocialToken()
                     } else {
-                        //console.log("[SPECT] SendNick without")
-                        //this.sendCursor()
-                        MultiTokenReady(this)
-                        this._lmSpawn('hello')
+                        /* every socket of the holder logs in the same way, by connection
+                         * generation (getTheOppositeSocialToken is once per socket: the token,
+                         * then the login answer spawns it). The same server URL as before
+                         * (window.MultiWS) sent the token and a spawn at once: a guest spawn
+                         * before the login was answered, or while its new popup opened. */
+                        this.getTheOppositeSocialToken()
                     }
                 } else {
                     this.sendSpectate();
@@ -4100,11 +4113,36 @@ window.sendAction = action => {
     legendmod.sendAction(action);
 };
 
-/* The multibox login popup was cancelled (ogario.v4.master.js, Facebook): the unit that waited
- * plays as guest now (it waited 60 s), on the socket that asked only (Spect._lmLoginEnd). */
-function lmMbLoginCancelled() {
+/* The owner of a login popup, taken by ogario.v4.master.js when the popup opens: the unit waiting
+ * for it (window.MultiPending), its request (_lmPendId: the socket and slot epoch _lmPendLogin took
+ * with it) and the popup's provider. null: no unit waits, the popup is the main player's. Its
+ * answer (lmMbLoginDone) and its cancel (lmMbLoginCancelled) act only for that request: a popup
+ * of an earlier request, of another unit or of the other provider changes nothing. */
+function lmMbLoginReq(provider) {
     var sp = window.MultiPending;
-    return !!(sp && typeof sp._lmLoginEnd === 'function' && sp._lmLoginEnd(true));
+    return sp ? { unit: sp, id: sp._lmPendId, provider: provider, purpose: 'multi' } : null;
+}
+window.lmMbLoginReq = lmMbLoginReq;
+function lmMbLoginOwns(req) {
+    var sp = req && req.unit;
+    return !!(sp && window.MultiPending === sp && sp._lmPendId === req.id && sp._lmPendProv === req.provider);
+}
+/* The popup of req answered with its provider's token (master.accessToken*, kept there for the
+ * next multibox login in every case): sent only on the socket and slot that asked (MultiTokenReady
+ * fromLogin). false: nothing sent (the answer of another request changes nothing). */
+function lmMbLoginDone(req) {
+    if (!lmMbLoginOwns(req)) return false;
+    /* its socket or slot changed since (a reconnect, a removal): the wait ends, nothing sent */
+    if (!req.unit._lmPendBound()) { req.unit._lmLoginEnd(false); return false; }
+    window.MultiPending = null;
+    MultiTokenReady(req.unit, true);
+    return true;
+}
+window.lmMbLoginDone = lmMbLoginDone;
+/* The multibox login popup req was cancelled (ogario.v4.master.js): the unit that waited plays as
+ * guest now (it waited 60 s), on the socket that asked only (Spect._lmLoginEnd). */
+function lmMbLoginCancelled(req) {
+    return lmMbLoginOwns(req) && req.unit._lmLoginEnd(true);
 }
 window.lmMbLoginCancelled = lmMbLoginCancelled;
 

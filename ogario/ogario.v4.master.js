@@ -247,6 +247,9 @@ function legendmaster(self) {
             /* A multibox login (window.MultiPending) must not change the main
              * account's saved provider. */
             var forMulti = !!window.MultiPending;
+            /* the unit, request and provider this popup is for, taken now (spect.js lmMbLoginReq):
+             * its answer or cancel acts only for them, never for a unit that waits later */
+            var req = forMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("facebook") : null;
             if (!forMulti) {
                 options.loginIntent = "1";
                 options.context = "facebook";
@@ -259,11 +262,11 @@ function legendmaster(self) {
                         console.warn(
                             "[Master] Facebook login returned no result"
                         );
-                        if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled();
+                        if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
                         return;
                     }
 
-                    init(requestTokenResult, forMulti);
+                    init(requestTokenResult, forMulti, req);
                 },
                 {
                     scope: "public_profile, email"
@@ -279,7 +282,7 @@ function legendmaster(self) {
         return false;
     }
 
-    function init(response, forMulti) {
+    function init(response, forMulti, req) {
         if (
             !response ||
             response.status !== "connected" ||
@@ -290,7 +293,7 @@ function legendmaster(self) {
                 response
             );
             /* the multibox popup cancelled: its unit plays as guest now, not after 60 s */
-            if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled();
+            if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
             return;
         }
 
@@ -298,19 +301,14 @@ function legendmaster(self) {
             var accessToken =
                 response.authResponse.accessToken;
             if (accessToken) {
-				if (window.MultiPending){				
-					master.accessTokenFB = accessToken;
-					master.accessTokenFBAt = Date.now();				
-					MultiTokenReady(window.MultiPending, true);
-					window.MultiPending = null;
-				}
-				else if (forMulti) {
-					/* This popup was opened for a multibox unit whose 60 s wait expired
-					 * (MultiPending was released). Keep the token for the next multibox
-					 * login; never log the MAIN player into that account. */
+				if (forMulti) {
+					/* This popup was opened for a multibox unit (req): its token goes only to
+					 * that unit's socket and slot while it still waits for this popup
+					 * (lmMbLoginDone). Its wait ended (60 s, cancelled, removed) or another
+					 * unit waits now: kept for the next multibox login; never the MAIN player's. */
 					master.accessTokenFB = accessToken;
 					master.accessTokenFBAt = Date.now();
-					console.warn("[Master] Late multibox Facebook login kept for multibox only");
+					if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req))) console.warn("[Master] Late multibox Facebook login kept for multibox only");
 				}
 				else{
 					/* saved on success too: the relogin path calls logout() right after
@@ -385,6 +383,8 @@ function legendmaster(self) {
         var userAsked = false;
         /* the last Google click was for a multibox unit's login (window.MultiPending) */
         var multiAsked = false;
+        /* the unit, request and provider of that click (spect.js lmMbLoginReq) */
+        var multiReq = null;
         var gisFailed = false;
         var fallbackBox = null;
 
@@ -411,7 +411,8 @@ function legendmaster(self) {
             var asked = userAsked;
             userAsked = false;
             var forMulti = asked && multiAsked;
-            if (asked) multiAsked = false;
+            var req = forMulti ? multiReq : null;
+            if (asked) { multiAsked = false; multiReq = null; }
             if (pendingRefresh) {
                 var cb = pendingRefresh;
                 pendingRefresh = null;
@@ -421,20 +422,14 @@ function legendmaster(self) {
             }
             if (!idToken) return;
             if (fallbackBox) fallbackBox.style.display = "none";
-            if (window.MultiPending) {
-                master.accessTokenGPlus = idToken;
-                master.accessTokenGPlusAt = Date.now();
-                MultiTokenReady(window.MultiPending, true);
-                window.MultiPending = null;
-                return;
-            }
             if (forMulti) {
-                /* as Facebook's forMulti: the popup was opened for a multibox unit whose wait ended
-                 * (60 s, cancelled, removed). Keep the token for the next multibox login; never log
-                 * the MAIN player into that account (nor save Google as its provider). */
+                /* as Facebook's forMulti: the click was for a multibox unit (req), which takes the
+                 * token only while it still waits for that click (lmMbLoginDone). Its wait ended
+                 * (60 s, cancelled, removed) or another unit waits now: kept for the next multibox
+                 * login; never log the MAIN player into that account (nor save Google as its provider). */
                 master.accessTokenGPlus = idToken;
                 master.accessTokenGPlusAt = Date.now();
-                console.warn("[Master] Late multibox Google login kept for multibox only");
+                if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req))) console.warn("[Master] Late multibox Google login kept for multibox only");
                 return;
             }
             options.loginIntent = "1";
@@ -486,6 +481,7 @@ function legendmaster(self) {
             }
             userAsked = true;
             multiAsked = !!window.MultiPending;
+            multiReq = multiAsked && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
             try {
                 self.google.accounts.id.prompt(function (n) {
                     /* One Tap was not shown (cookies, iframe, cool-down): offer Google's own button */
@@ -589,7 +585,10 @@ function legendmaster(self) {
             contextMenu.addEventListener(
                 "click",
                 function() {
-                    /* A multibox login must not change the main account's saved provider. */
+                    /* A multibox login must not change the main account's saved provider. Its
+                     * unit, request and provider are taken now (spect.js lmMbLoginReq): the
+                     * answer (transform) or the cancel goes only to them. */
+                    gapiMultiReq = window.MultiPending && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
                     if (window.MultiPending) return;
                     /* transform() needs the Google context before the popup answers; a cancelled
                      * or failed sign-in puts the previous provider back (Facebook auto-login) */
@@ -608,6 +607,10 @@ function legendmaster(self) {
                 function () { },
                 function (err) {
                     var code = err && err.error;
+                    var mreq = gapiMultiReq;
+                    gapiMultiReq = null;
+                    /* the multibox popup cancelled: its unit plays as guest now, not after 60 s */
+                    if (mreq && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(mreq);
                     if (prevLogin && options.context === "google") {
                         options.loginIntent = prevLogin.loginIntent;
                         options.context = prevLogin.context;
@@ -644,13 +647,18 @@ function legendmaster(self) {
         }
     }
 
+    /* the multibox unit of the last Google click (gapi.auth2; spect.js lmMbLoginReq), until answered */
+    var gapiMultiReq = null;
     function transform(event) {
-        if (event && api && api.isSignedIn.get() && (window.MultiPending || ("1" === options.loginIntent && options.context === "google"))) {
-			if (window.MultiPending){				
+        if (event && api && api.isSignedIn.get() && (gapiMultiReq || ("1" === options.loginIntent && options.context === "google"))) {
+			if (gapiMultiReq){
+				/* the token goes only to the unit and request of that click (lmMbLoginDone);
+				 * its wait ended or another unit waits now: kept for the next multibox login */
+				var mreq = gapiMultiReq;
+				gapiMultiReq = null;
 				master.accessTokenGPlus = event.getAuthResponse().id_token;
 				master.accessTokenGPlusAt = Date.now();
-				MultiTokenReady(window.MultiPending, true);
-				window.MultiPending = null;
+				if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(mreq))) console.warn("[Master] Late multibox Google login kept for multibox only");
 			}
 			else{
 				var idToken = event.getAuthResponse().id_token;
