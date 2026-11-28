@@ -353,6 +353,28 @@ let edgeCanvas = null; /* the module keeps the first edge canvas it made: later 
     LM.multiBoxPlayerExists = true;
     run();
     check('MB edge: with multibox, the teammate arrow is kept beside the own-player arrows', arrows.length === 3 && byColor('#123456').length === 1);
+    /* our own players in the team list (same tag): only their P<n> arrow, no second teammate arrow.
+     * The nick each spawned with: P1 LM.playerNick, a unit its sent nick, else its slot's profile nick */
+    u2.nick = 'Unit2';
+    ctx.profiles = [{ nick: 'Main' }, { nick: 'Prof2' }, { nick: 'Prof3' }, { nick: 'Prof4' }];
+    ctx.lmUnitProfileIdx = p => p.slotId - 1;
+    LM.playerNick = 'MainNick';
+    ctx.application.teamPlayers = [
+        { alive: true, x: 3000, y: 10, nick: 'Unit2', color: '#222222' },   /* P2 (sent nick) */
+        { alive: true, x: 10, y: -4000, nick: 'Prof4', color: '#444444' },  /* P4 (profile nick, none sent) */
+        { alive: true, x: -3000, y: 10, nick: 'MainNick', color: '#111111' }, /* P1 */
+        { alive: true, x: 0, y: 5000, nick: 'mate', color: '#123456' }      /* a real teammate */
+    ];
+    run();
+    check('MB edge: an own unit in the team list gets only its P<n> arrow (sent nick and profile nick)',
+        byColor('#222222').length === 0 && byColor('#444444').length === 0 && byColor('#111111').length === 0 &&
+        byColor(COLORS[2]).length === 1 && byColor(COLORS[4]).length === 1 && !texts.some(t => t.t === 'Unit2' || t.t === 'Prof4' || t.t === 'MainNick'));
+    check('MB edge: a real teammate with another nick keeps its arrow', byColor('#123456').length === 1 && texts.some(t => t.t === 'mate') && arrows.length === 3);
+    LM.multiBoxPlayerExists = false;
+    run();
+    check('MB edge: without multibox the same team list shows every teammate as before', arrows.length === 4 && byColor('#222222').length === 1 && byColor('#111111').length === 1);
+    LM.multiBoxPlayerExists = true;
+    delete ctx.profiles; delete ctx.lmUnitProfileIdx; delete LM.playerNick; delete u2.nick;
     delete ctx.application;
     delete ctx.LM_MB_RING_DEFAULT_COLORS; delete ctx.lmMbUnits; delete ctx.lmMbSlotOf; delete ctx.getActiveSpect; delete ctx.lmMbCanSteer;
     ctx.multiboxPlayerEnabled = null;

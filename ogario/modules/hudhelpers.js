@@ -405,10 +405,44 @@
      * and its world updates have not stopped (the camera's stall rule): the centre of its own
      * cells. The player you control gets none. The core's helpers are read from window at each
      * call (this module may load after the core). Nothing allocated: the unit list and the point
-     * are reused. */
-    var _mbUnits = [], _mbAt = { x: 0, y: 0 };
+     * are reused.
+     * A teammate who is one of our players (a unit's nick seen by the team server) gets no
+     * teammate arrow: one player never gets two. The team list has no id of our units, so the
+     * match is the nick each one spawned with (_mbNicks). */
+    var _mbUnits = [], _mbNicks = [], _mbAt = { x: 0, y: 0 };
     var MB_LABELS = ['', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
     var MB_STALL_MS = 1000; /* LM_MB_STALL_MS of ogario.v4.js */
+
+    /* The nick a unit spawned with: the one it sent (spect.js handleSendNick: this.nick), else
+     * its slot's profile nick (the lookup handleSendNick uses: lmUnitProfileIdx) */
+    function unitNick(p) {
+        if (typeof p.nick === 'string' && p.nick) return p.nick;
+        var idx = window.lmUnitProfileIdx, pr = window.profiles;
+        var prof = typeof idx === 'function' && pr ? pr[idx(p)] : null;
+        return prof && typeof prof.nick === 'string' ? prof.nick : '';
+    }
+
+    /* Our multibox units into _mbUnits (window.lmMbUnits) and the nicks of all our players into
+     * _mbNicks (0: P1's, LM.playerNick, the nick it spawned with). Both lists are rewritten in
+     * place: an entry changes only when a unit or a nick does; nothing allocated per frame. */
+    function gatherOwnPlayers(LM) {
+        var units = typeof window.lmMbUnits === 'function' ? window.lmMbUnits(_mbUnits) : null;
+        if (!units || units !== _mbUnits) { _mbUnits.length = 0; _mbNicks.length = 0; return 0; }
+        var nk = typeof LM.playerNick === 'string' ? LM.playerNick : '';
+        if (_mbNicks.length !== units.length + 1) _mbNicks.length = units.length + 1;
+        if (_mbNicks[0] !== nk) _mbNicks[0] = nk;
+        for (var i = 0; i < units.length; i++) {
+            nk = units[i] ? unitNick(units[i]) : '';
+            if (_mbNicks[i + 1] !== nk) _mbNicks[i + 1] = nk;
+        }
+        return units.length;
+    }
+
+    function isOwnPlayerNick(nick) {
+        if (typeof nick !== 'string' || !nick) return false;
+        for (var i = 0; i < _mbNicks.length; i++) if (_mbNicks[i] === nick) return true;
+        return false;
+    }
 
     function ownUnitAt(p, out) {
         if (!p || p.player !== true) return false;
@@ -434,9 +468,10 @@
         return true;
     }
 
+    /* after gatherOwnPlayers: the units are in _mbUnits */
     function drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin) {
-        var units = typeof window.lmMbUnits === 'function' ? window.lmMbUnits(_mbUnits) : null;
-        if (!units || !units.length) return;
+        var units = _mbUnits;
+        if (!units.length) return;
         var n = +window.multiboxPlayerEnabled || 0, gs = window.getActiveSpect;
         var active = (n && typeof gs === 'function' ? gs(n) : null) || LM;
         var cols = window.LM_MB_RING_DEFAULT_COLORS, slotOf = window.lmMbSlotOf, o0 = owners[0];
@@ -491,10 +526,13 @@
 
         if (s.hudEdgeTeammates) {
             var app = window.application, tp = app && app.teamPlayers;
+            var mb = LM.multiBoxPlayerExists ? gatherOwnPlayers(LM) > 0 : false;
             if (tp && tp.length) {
                 for (i = 0; i < tp.length; i++) {
                     var tm = tp[i];
                     if (!tm || !tm.alive || !Number.isFinite(tm.x) || !Number.isFinite(tm.y)) continue;
+                    /* one of our own players: its P<n> arrow stands for it */
+                    if (mb && isOwnPlayerNick(tm.nick)) continue;
                     /* teammates are sent in the minimap's frame: same offsets as the minimap uses */
                     var raw = LM.isLegendWorld && (tm._elRawCoords || tm.x < 0 || tm.y < 0);
                     var off = raw ? 0 : (+LM.mapOffsetX || 0), offY = raw ? 0 : (+LM.mapOffsetY || 0);
@@ -516,7 +554,7 @@
                     }
                 }
             }
-            if (LM.multiBoxPlayerExists) drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin);
+            if (mb) drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin);
         }
 
         if (s.hudEdgeThreats) {
