@@ -19,7 +19,8 @@
  * pellet's colour when another connection's copy is drawn; an unverified steered unit's pellet
  * is left to another connection only where it has a copy, whatever the order of two such units;
  * a stale tile or stalled played unit keeps its pellets except where a fresh view shows them gone
- * (section 14c/14d: food evidence), and comes back with no duplicate; the pellet pool's references
+ * (section 14c/14d: food evidence), and comes back with no duplicate; a stalled main socket's
+ * pellets leave only the drawn list, only inside a view newer than it (section 14e); the pellet pool's references
  * (section 18); past
  * LM_FOOD_COMP_MAX copies around a change the copies grouped again do not depend on the order of
  * the entries in the grid buckets, and dense pellets every connection sees are drawn once in any
@@ -1289,6 +1290,83 @@ reset();
     /* the unit's socket closes: its pellets leave with it (flush), the others stay */
     u.flushCellsData();
     check('a stale unit leaving: its pellets gone, the main and tile pellets stay, its stale state forgotten', drawList().length === 2 && !vm.runInContext('_lmFood.stale.has(3)', g), drawList().length);
+    Object.assign(LM, { integrity: undefined, srvViewMinX: NaN, srvViewMinY: NaN, srvViewMaxX: NaN, srvViewMaxY: NaN });
+}
+/* 14e. the main socket stalled (ogario.v4.js _lmFoodMainStaleCheck): its copies are stale evidence
+ *     in the drawing only. Pellets A, A2 (main only), B (main + a fresh spectator t), C (main,
+ *     outside t's view), D (main + a stale spectator s: the reproduced case, kept drawn before), t3
+ *     (t only), s51 (s only, outside every view). Fresh main: all drawn; main stalled with no view
+ *     newer than it (t's update as late, less than LM_SRC_STALE_MS newer, t's coverage not
+ *     verified, t not calibrated): all drawn; t fresh and newer: A, A2, D out of the drawn list, B
+ *     (t has it), C, t3, s51 stay; an update of t that does not send B again keeps B; LM.food, its
+ *     indexes, the objects and the pellet pools untouched; a rebuild during the stall is swept again;
+ *     main fresh again: its pellets back once each, the one its own update removed gone */
+reset();
+{
+    const now = Date.now();
+    const sweep = () => { vm.runInContext('_lmFoodSweepAt = -Infinity;', g); return drawList(); };
+    const t = spect(2), s = spect(5);
+    t.updateCells(packet([], [{ id: 2, x: 3200, y: 3000 }, { id: 3, x: 3400, y: 3400 }], []), 0);
+    s.updateCells(packet([], [{ id: 50, x: 2800, y: 2800 }, { id: 51, x: 9000, y: 9000 }], []), 0);
+    const A = mainFood(13, 3001, 3000, hex(0x40a0f0)), A2 = mainFood(16, 3100, 3300, hex(0x40a0f0));
+    const B = mainFood(14, 3201, 3000, hex(0x40a0f0)), C = mainFood(15, 6000, 6000, hex(0x40a0f0)), D = mainFood(17, 2801, 2800, hex(0x40a0f0));
+    const tB = LM.indexedCells[g.lmUnitCellId(2, 2)], t3 = LM.indexedCells[g.lmUnitCellId(3, 2)];
+    const sD = LM.indexedCells[g.lmUnitCellId(50, 5)], s51 = LM.indexedCells[g.lmUnitCellId(51, 5)];
+    t._lmCoverageOk = () => true;
+    t._lmServerViewDisplay = (o) => { o[0] = 2500; o[1] = 2500; o[2] = 3500; o[3] = 3500; return o; };
+    s._lmCoverageOk = () => false;
+    Object.assign(LM, { integrity: true, srvViewMinX: 5500, srvViewMinY: 5500, srvViewMaxX: 6500, srvViewMaxY: 6500 });
+    LM._lmLastWorldUpdate = now;
+    t._lmWorldAt = s._lmWorldAt = now;
+    const has = (l, c) => l.indexOf(c) >= 0;
+    const all7 = (l) => l.length === 7 && has(l, A) && has(l, A2) && [B, tB].some((c) => has(l, c)) && has(l, C) && [D, sD].some((c) => has(l, c)) && has(l, t3) && has(l, s51);
+    const food0 = LM.food.slice(), idx0 = LM.food.map((c) => c._foodIdx).join(), ind0 = Object.keys(LM.indexedCells).sort().join();
+    const pools = () => (t._lmFoodPool || []).length + '/' + (s._lmFoodPool || []).length, pool0 = pools();
+    const authOk = () => LM.food.length === food0.length && LM.food.every((c, i) => c === food0[i]) && LM.food.map((c) => c._foodIdx).join() === idx0 &&
+        Object.keys(LM.indexedCells).sort().join() === ind0 && food0.every((c) => !c.removed && LM.indexedCells[c.id] === c) && !LM.removedCells.length && pools() === pool0;
+    check('main stall: all fresh, all 7 pellets drawn', all7(sweep()), drawList().length);
+    s._lmWorldAt = now - 1500;
+    check('main stall: main fresh, a stale spectator copy with a main copy (D) and every main pellet in the tile\'s fresh view stay drawn', all7(sweep()) && vm.runInContext('_lmFood.stale.get(5)', g) === true, drawList().length);
+    LM._lmLastWorldUpdate = now - 450;
+    t._lmWorldAt = now - 100;
+    check('main stall: the covering view newer than the main socket by less than LM_SRC_STALE_MS gives no evidence', all7(sweep()), drawList().length);
+    LM._lmLastWorldUpdate = now - 1000;
+    t._lmWorldAt = now - 500;
+    check('main stall: the covering view\'s own last update not fresh (stale source) gives no evidence', all7(sweep()), drawList().length);
+    t._lmWorldAt = now;
+    t._lmCoverageOk = () => false;
+    check('main stall: the covering view not verified (_lmCoverageOk) gives no evidence', all7(sweep()), drawList().length);
+    t._lmCoverageOk = () => true;
+    t._testFeed = false;
+    const unc = sweep();
+    check('main stall: the covering spectator not calibrated (its pellets out of the list) gives no evidence: every main pellet drawn', unc.length === 6 && [A, A2, B, C].every((c) => has(unc, c)) && [D, sD].some((c) => has(unc, c)) && has(unc, s51), unc.length);
+    t._testFeed = true;
+    check('main stall: no evidence so far, LM.food and the pools untouched', authOk(), pools());
+    const out = sweep();
+    check('main stall, view newer than it: A, A2 and D (the stale spectator copy with the main copy) not drawn; B (the fresh spectator has it), C (outside the view), t3 and s51 drawn',
+        out.length === 4 && [B, tB].some((c) => has(out, c)) && has(out, C) && has(out, t3) && has(out, s51) && ![A, A2, D, sD].some((c) => has(out, c)), out.length);
+    check('main stall: only the drawing changed: LM.food, its slots, LM.indexedCells, the objects and the pellet pools as they were; the copies still in their connection\'s index',
+        authOk() && !A._lmFoodEnt && !D._lmFoodEnt && !sD._lmFoodEnt && !sD.removed && g.lmObsOfSource(5).has(sD) && B._lmFoodEnt && B._lmFoodEnt === tB._lmFoodEnt, pools());
+    /* an update of the fresh spectator that sends nothing again: B is still its (absence from a packet is no removal) */
+    t.updateCells(packet([], [], []), 0);
+    const inc = sweep();
+    check('main stall: an incremental update that does not send B again keeps B drawn (no removal), the others as they were',
+        inc.length === 4 && [B, tB].some((c) => has(inc, c)) && B._lmFoodEnt && B._lmFoodEnt.obs.length === 2 && !tB.removed && has(inc, t3), inc.length);
+    /* a rebuild of the list during the stall (main ClearAll / respawn path): drawn as before at once, the next sweep the same */
+    vm.runInContext('lmFoodRebuild()', g);
+    const reb = sweep();
+    check('main stall: a rebuild of the list is swept again, no pellet twice', reb.length === 4 && ![A, A2, D, sD].some((c) => has(reb, c)) && new Set(reb).size === 4 && authOk(), reb.length);
+    /* the main socket fresh again: its own update removed A2 (eaten during the stall), the rest back */
+    A2.removeCell();
+    LM._lmLastWorldUpdate = Date.now();
+    const rec = drawList(), st = stats();
+    check('main fresh again: its pellets back once each (A, D), the one its own update removed (A2) gone, nothing twice',
+        rec.length === 6 && [A, B, C, D, t3, s51].every((c) => has(rec, c) || (c === B && has(rec, tB))) && !has(rec, A2) && new Set(rec).size === 6 && st.observations === 7 && !vm.runInContext('_lmFoodMainOut', g),
+        rec.length + ' obs ' + st.observations);
+    s._lmWorldAt = Date.now();
+    const rec2 = drawList();
+    check('the stale spectator fresh again: its copy of D back in D\'s entry, still drawn once', rec2.length === 6 && D._lmFoodEnt && D._lmFoodEnt === sD._lmFoodEnt && stats().observations === 8, rec2.length + ' obs ' + stats().observations);
+    LM._lmLastWorldUpdate = 0;
     Object.assign(LM, { integrity: undefined, srvViewMinX: NaN, srvViewMinY: NaN, srvViewMaxX: NaN, srvViewMaxY: NaN });
 }
 /* 15. the list built again (lmFoodRebuild) while a connection is not verified, verified again

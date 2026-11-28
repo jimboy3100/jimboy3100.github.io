@@ -4475,6 +4475,8 @@ function _lmFoodOff(keepFeed) {
     F.spectObs = 0;
     _lmFoodRankReset();
     F.sig.clear();
+    /* LM.food is drawn as it is (and every pellet of it joins the list when it is on again) */
+    _lmFoodMainOut = false;
     /* each connection's feed and stale state too: the next frame looks at every connection again */
     if (!keepFeed) {
         F.feed.clear();
@@ -4630,19 +4632,44 @@ function _lmFoodSpect(number) {
  * contributes again its pellets are all back in the list (its packets since then removed the
  * ones that are gone; copies of one pellet are one entry, so none is drawn twice). The main
  * socket's own pellets keep their rule (LM.food, its own world updates).
+ * The main socket stalled (it had world updates, none for LM_SRC_STALE_MS: lmSrcMainFresh false)
+ * is stale evidence too, but only in the drawing: LM.food, its indexes and its lifecycle stay as
+ * they are (no removal is made up; its own world updates still add and remove its pellets). Its
+ * copy leaves the drawn list (_lmFoodMainStaleCheck) only inside the view of a live tile /
+ * spectator as above whose own last world update is itself fresh (at most LM_SRC_STALE_MS ago)
+ * and more than LM_SRC_STALE_MS newer than the main socket's last one (the stale rule of
+ * lmSrcStale the other way round: a busy page that delays every socket at once drops nothing),
+ * and only when the pellet has no copy of a contributing connection there. A copy the main
+ * socket has but did not send again is still no evidence: only the fresh view's own state is.
+ * Such a main copy stays out of the drawn list until the main socket's world updates are fresh
+ * again (or the list is built again), then every pellet LM.food still holds is drawn as before
+ * (_lmFoodMainBack); while the main socket is fresh nothing of this runs.
  */
 var LM_FOOD_COV_EDGE = 50;
 /* the main view's edge, as the hide step's (LM_MB_MAINVIEW_EDGE) */
 var LM_FOOD_MAIN_EDGE = 100;
 var LM_FOOD_STALE_SWEEP_MS = 100;
 var _lmFoodCov = [], _lmFoodCovR = [0, 0, 0, 0], _lmFoodFreshAt = [], _lmFoodFreshQ = 0, _lmFoodSweepAt = -Infinity;
+/* the views newer than a stalled main socket (_lmFoodStaleSweep), and whether a main copy is out
+ * of the drawn list for them (_lmFoodMainBack brings them back) */
+var _lmFoodCovM = [], _lmFoodMainOut = false;
 function _lmFoodFeeds(sp) {
     return !!sp && (typeof sp._lmFeedOk !== 'function' || !!sp._lmFeedOk());
 }
 function _lmFoodContributes(sp, now) {
     return typeof lmSrcContributes === 'function' ? lmSrcContributes(sp, now) : lmSrcFeeds(sp, now);
 }
-/* a stale copy in the list: out when its pellet has no fresh copy and a fresh view holds its place */
+/* had the main socket world updates, none for LM_SRC_STALE_MS? (0 before the first one of its
+ * connection: nothing known, not stalled) */
+function _lmFoodMainStalled(now) {
+    var LM = window.legendmod;
+    return !!LM && LM._lmLastWorldUpdate > 0 && !lmSrcMainFresh(now);
+}
+/* A stale copy in the list: out when its pellet has no fresh copy and a fresh view holds its place.
+ * A main socket copy still keeps the pellet here, fresh or not: a stalled main socket's copy left
+ * the drawn list before this (_lmFoodMainStaleCheck) where a view newer than it says the pellet is
+ * gone, and nowhere else (a fresh view as old as the main socket's last update, or older, says
+ * nothing against it). */
 function _lmFoodStaleCheck(c) {
     var ent = c._lmFoodEnt;
     if (!ent || c.removed) return;
@@ -4659,10 +4686,40 @@ function _lmFoodStaleCheck(c) {
         }
     }
 }
+/* A stalled main socket's copy in the drawn list: out of it (only of it: c stays in LM.food, its
+ * indexes and its world, _lmFoodMainOut) when its pellet has no copy of a contributing connection
+ * and a view newer than the main socket (_lmFoodCovM) holds its place. */
+function _lmFoodMainStaleCheck(c) {
+    var ent = c._lmFoodEnt;
+    if (!ent || c.removed || c._lmFoodSrcN > 0) return;
+    var obs = ent.obs, k;
+    for (k = 0; k < obs.length; k++) {
+        var s = obs[k]._lmFoodSrcN;
+        if (s > 0 && _lmFoodFreshAt[s] === _lmFoodFreshQ) return;
+    }
+    var x = c._lmFoodX, y = c._lmFoodY, cov = _lmFoodCovM;
+    for (k = 0; k < cov.length; k += 4) {
+        if (x > cov[k] && y > cov[k + 1] && x < cov[k + 2] && y < cov[k + 3]) {
+            _lmFoodMainOut = true;
+            _lmFoodDetach(c);
+            return;
+        }
+    }
+}
+/* The main socket fresh again (or its connection reset): every pellet LM.food holds that is not in
+ * the drawn list is drawn again (its world updates since then removed the ones that are gone). */
+function _lmFoodMainBack() {
+    var LM = window.legendmod, food = LM && LM.food;
+    _lmFoodMainOut = false;
+    if (!_lmFood.on) return;
+    for (var i = 0; food && i < food.length; i++) if (food[i] && !food[i].removed && !food[i]._lmFoodEnt) lmFoodAdd(food[i]);
+}
 /* the fresh views (main socket, live tiles / spectators) and the contributing connections of now;
- * then every stale connection's listed copies checked against them */
+ * then every stale connection's listed copies checked against them, a stalled main socket's copies
+ * first against the views newer than it */
 function _lmFoodStaleSweep(spects, now) {
     var F = _lmFood, LM = window.legendmod, n = 0, cov = _lmFoodCov, i, sp, e;
+    var nm = 0, covM = _lmFoodCovM, mw = _lmFoodMainStalled(now) ? LM._lmLastWorldUpdate : 0, w;
     var q = ++_lmFoodFreshQ;
     _lmFoodSweepAt = now;
     /* the main view as the hide step takes it (agar.io layout, world updates fresh) */
@@ -4683,9 +4740,20 @@ function _lmFoodStaleSweep(spects, now) {
         var r = sp._lmServerViewDisplay(_lmFoodCovR);
         if (!r || !(r[2] - r[0] > 2 * e) || !(r[3] - r[1] > 2 * e)) continue;
         cov[n++] = r[0] + e; cov[n++] = r[1] + e; cov[n++] = r[2] - e; cov[n++] = r[3] - e;
+        /* newer than a stalled main socket: its own last world update fresh and past the main
+         * socket's by more than LM_SRC_STALE_MS (an initial 0 or an older API: no evidence) */
+        w = mw > 0 && typeof sp._lmWorldStamp === 'function' ? sp._lmWorldStamp() : 0;
+        if (w > 0 && now - w <= LM_SRC_STALE_MS && w - mw > LM_SRC_STALE_MS) {
+            covM[nm++] = cov[n - 4]; covM[nm++] = cov[n - 3]; covM[nm++] = cov[n - 2]; covM[nm++] = cov[n - 1];
+        }
     }
     cov.length = n;
+    covM.length = nm;
     if (!n) return;
+    if (nm && F.on && LM && LM.food) {
+        var food = LM.food;
+        for (i = 0; i < food.length; i++) if (food[i] && food[i]._lmFoodEnt) _lmFoodMainStaleCheck(food[i]);
+    }
     for (i = 0; i < spects.length && F.on; i++) {
         sp = spects[i];
         if (!sp || F.stale.get(sp.number) !== true) continue;
@@ -4696,8 +4764,10 @@ function _lmFoodStaleSweep(spects, now) {
 function lmFoodFrame() {
     var F = _lmFood, spects = window.spects;
     if (F.replaceAll) _lmFoodReplaceAllNow();
+    var now = Date.now(), stales = 0, mainStalled = _lmFoodMainStalled(now);
+    /* a stalled main socket's copies left out of the drawn list: back once it is fresh */
+    if (_lmFoodMainOut && !mainStalled) _lmFoodMainBack();
     if (!spects) return;
-    var now = Date.now(), stales = 0;
     for (var i = 0; i < spects.length; i++) {
         var sp = spects[i];
         if (!sp || !(sp.number > 0)) continue;
@@ -4738,12 +4808,12 @@ function lmFoodFrame() {
         set.forEach(function (c) { if (c._lmFoodEnt) { moved.push(c); _lmFoodDetach(c); } });
         for (var k = 0; k < moved.length; k++) _lmFoodAttach(moved[k]);
     }
-    if (stales && F.on && !(now - _lmFoodSweepAt >= 0 && now - _lmFoodSweepAt < LM_FOOD_STALE_SWEEP_MS)) _lmFoodStaleSweep(spects, now);
+    if ((stales || mainStalled) && F.on && !(now - _lmFoodSweepAt >= 0 && now - _lmFoodSweepAt < LM_FOOD_STALE_SWEEP_MS)) _lmFoodStaleSweep(spects, now);
 }
 /* The pellets to draw this frame: one per pellet while other connections have food. */
 function lmFoodDrawList() {
     var LM = window.legendmod;
-    if (_lmFood.replaceAll || (window.spects && window.spects.length)) lmFoodFrame();
+    if (_lmFood.replaceAll || _lmFoodMainOut || (window.spects && window.spects.length)) lmFoodFrame();
     if (!_lmFood.on) return LM ? LM.food : null;
     return _lmFood.list;
 }
