@@ -408,6 +408,15 @@ for (let i = 0; i < 50; i++) body();
     upd(u, [], [rec(1010)], []);
     check('an own id removed before its record came: forgotten, the later record is no own cell',
         !uc(1010).isPlayerCell && ids(u) === '1001,1002,1003,1004,1006' && ownOk(u));
+    /* the core's removeCell() alone (no spect.js path before it): the one removal path reaches
+     * _lmOwnDrop through the cell's owner */
+    drops = 0;
+    const direct = uc(1006);
+    direct.removeCell();
+    direct.removeCell();
+    check('core removeCell() of an own cell: it leaves the unit\'s index, the aggregate and playerCellIDs once (_lmOwnDrop)',
+        drops === 1 && direct.removed && direct._lmOwner === null && direct._lmOwnIdx === -1 && direct._playerMultiIdx === -1 &&
+        u.getOwnPlayerCells().indexOf(direct) === -1 && ids(u) === '1001,1002,1003,1004' && ownOk(u));
 
     /* ClearAll (opcode 18 of a playing unit): all its own cells and ids go, the other unit's stay */
     const before = u.getOwnPlayerCells().slice(), aggN = LM.playerCellsMulti.length;

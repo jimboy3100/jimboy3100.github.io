@@ -1027,6 +1027,9 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
         w.ctx._frame();
         /* b: built in this hide step, k: kept (searched with its drift) */
         w.log.push(vm.runInContext('_lmMbGridId', w.ctx) !== id0 ? 'b' : vm.runInContext('_lmMbBuildT === window.legendmod.time && _lmMbStale', w.ctx) ? 'k' : '-');
+        /* builds in this hide step (each one a new _lmMbGridId): never more than one, whatever
+         * searches it (twins, draw-only and unverified own cells) */
+        w.most = Math.max(w.most || 0, vm.runInContext('_lmMbGridId', w.ctx) - id0);
     };
     const packet = (w) => vm.runInContext('lmMbWorldPacket()', w.ctx);
     const swap = (w, i, j) => { const l = w.LM.cells, a = l.indexOf(w.c(i)), b = l.indexOf(w.c(j)); l[a] = w.c(j); l[b] = w.c(i); };
@@ -1048,6 +1051,7 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     });
     const at = (t) => A.log[steps.findIndex((s) => s[0] === t)];
     check('kept search index: every frame the result of a new build in every hide step (' + steps.length + ' frames)', !bad, bad);
+    check('search index: built at most once per hide step (not per cell or per connection)', A.most === 1 && B.most === 1, A.most + ' / ' + B.most);
     check('kept search index: kept between packets up to its age limit (also with the clock going back), the reference never',
         A.log.filter((x) => x === 'k').length >= 8 && at(100) === 'k' && at(101) === 'b' && A.log[7] === 'k' && B.log.every((x) => x === 'b'), A.log.join(''));
     check('kept search index: a packet between two frames at one time, an own cell adopted, a cell listed under another connection: built again',
