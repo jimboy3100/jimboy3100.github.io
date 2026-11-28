@@ -43,6 +43,13 @@ var _lmIdxPlain = {
 };
 function lmSpectIdx() { return window.lmCellIdx || _lmIdxPlain; }
 
+/* A routine protocol note (an opcode that came: '[SPECT] case 102'): written only with the debug
+ * switch on (defaultmapsettings.debug, the top bar debug button, as the debug viewports), not for
+ * every packet of every connection. Errors and connection failures are logged as before. */
+function lmSpectTrace(msg) {
+    if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.debug) console.log(msg);
+}
+
 /* removed pellets a connection keeps for its next pellets (Spect._lmFoodRelease) */
 var LM_SPECT_FOOD_POOL = 256;
 
@@ -899,13 +906,15 @@ class Spect {
     }
 
     onmessage(message) {
-        message = new DataView(message.data);
-        //if (this.buffersKey) message.data = algorithm.rotateBufferBytes(message.data, this.buffersKey)
-
-        if (this.protocolKey) {
-            message = this.shiftMessage(message, this.protocolKey ^ this.clientVersion);
-        }
+        /* the whole decode in the one error boundary: a payload that is no binary buffer or a
+         * failed protocol shift is counted and reported as any unreadable packet (_lmDecodeError) */
         try {
+            message = new DataView(message.data);
+            //if (this.buffersKey) message.data = algorithm.rotateBufferBytes(message.data, this.buffersKey)
+
+            if (this.protocolKey) {
+                message = this.shiftMessage(message, this.protocolKey ^ this.clientVersion);
+            }
             this.handleMessage(message);
         } catch (e) {
             this._lmDecodeError(e);
@@ -2175,7 +2184,7 @@ class Spect {
         switch (opCode) {
             case 5:
 
-                console.log('[SPECT] case 5');
+                lmSpectTrace('[SPECT] case 5');
 
                 break;
 
@@ -2217,7 +2226,7 @@ class Spect {
                     this._lmWorldAt = 0;
                     this._lmTileSentAt = 0;
                 }
-                console.log('[SPECT] case 18');
+                lmSpectTrace('[SPECT] case 18');
 
                 break;
             case 32:
@@ -2229,14 +2238,14 @@ class Spect {
                 this.isSpectateEnabled = false
 
                 //this.active = true
-                console.log('[SPECT] case 32');
+                lmSpectTrace('[SPECT] case 32');
                 /*if (!this.openSecond){
                     this.openSecond = true
                     this.getTheOppositeSocialToken()
                 }*/
                 break;
             case 50:
-                console.log('[SPECT] case 50');
+                lmSpectTrace('[SPECT] case 50');
 
                 break;
             case 49: //leaderboard for specific private servers
@@ -2316,7 +2325,7 @@ class Spect {
                 break;
             case 54:
 
-                console.log('[SPECT] case 54');
+                lmSpectTrace('[SPECT] case 54');
                 break;
 
             case 69:
@@ -2350,7 +2359,7 @@ class Spect {
                 break;
 
             case 85:
-                console.log('[SPECT] case 85');
+                lmSpectTrace('[SPECT] case 85');
                 /* A spectator: no unit died and nothing to spawn, so no terminate / menu. It was
                  * removed from spects, and LM.addSpect then opened its Full Map tile again (and
                  * met the captcha again) on the next border packet. */
@@ -2416,7 +2425,7 @@ class Spect {
                         this._lm102(u ? u.type : -1, _lm102At);
                     }, () => { });
                 } else this._lm102(_lm102Type);
-                console.log('[SPECT] case 102');
+                lmSpectTrace('[SPECT] case 102');
                 //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
                 if (Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
                     this.annoucementTold = true
@@ -2425,19 +2434,19 @@ class Spect {
                 break;
             case 103:
                 this.accessTokenSent = true
-                console.log('[SPECT] case 103');
+                lmSpectTrace('[SPECT] case 103');
                 application.cacheCustomSkin(ogarcopythelb.nick, ogario.playerColor, ogarcopythelb.skinURL);
                 /* (legacy) the server's answer to the login: the token is marked as sent above, so
                  * logging in again here could send none (sendAccessToken) and only opened a popup
                  * or a second guest spawn (getTheOppositeSocialToken is once per socket) */
                 break;
             case 104:
-                console.log('[SPECT] case 104');
+                lmSpectTrace('[SPECT] case 104');
 
                 break;
             case 114:
                 console.error('[Agario] Spectate mode is full')
-                console.log('[SPECT] case 114');
+                lmSpectTrace('[SPECT] case 114');
                 /* the server takes no more spectators: the socket stayed open (and counted
                  * toward the per-IP limit) with a tile sender that reached nobody. Whether agar.io
                  * still serves a spectator after a 114 is not known: it is closed only if it gets
@@ -2447,7 +2456,7 @@ class Spect {
                 break;
             case 160:
 
-                console.log('[SPECT] case 160');
+                lmSpectTrace('[SPECT] case 160');
 
                 break;
             case 161:
@@ -2455,26 +2464,26 @@ class Spect {
 
                 break;
             case 176:
-                console.log('[SPECT] case 176');
+                lmSpectTrace('[SPECT] case 176');
 
                 break;
             case 177:
-                console.log('[SPECT] case 177');
+                lmSpectTrace('[SPECT] case 177');
 
                 break;
             case 178:
 
-                console.log('[SPECT] case 178');
+                lmSpectTrace('[SPECT] case 178');
 
                 break;
             case 179:
 
-                console.log('[SPECT] case 179');
+                lmSpectTrace('[SPECT] case 179');
 
                 break;
             case 180:
 
-                console.log('[SPECT] case 180');
+                lmSpectTrace('[SPECT] case 180');
 
                 break;
             case 226:
@@ -2494,7 +2503,7 @@ class Spect {
                 if (this.integrity && !this.pingInterval) this.pingInterval = setInterval(() => this.sendPing(), 3000);
                 break;
             case 242:
-                console.log('[SPECT] case 242')
+                lmSpectTrace('[SPECT] case 242');
                 this.serverTime = view.getUint32(offset, true) * 1000;
                 this.serverTimeDiff = Date.now() - this.serverTime;
                 this._lmHello = true;

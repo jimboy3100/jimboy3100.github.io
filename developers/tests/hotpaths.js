@@ -176,6 +176,30 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     let thrown = false;
     try { new U().onmessage({ data: buf }); } catch (e) { thrown = true; }
     check('a truncated unit message is still swallowed', !thrown);
+    /* the DataView and the protocol shift are inside the same boundary (MB-21): a payload that is
+     * no buffer, or a shift that throws, goes to _lmDecodeError, never out of onmessage */
+    const seen = [];
+    U.prototype._lmDecodeError = function (e) { seen.push(e && e.constructor && e.constructor.name); };
+    U.prototype.handleMessage = function () { seen.push('handled'); };
+    U.prototype.shiftMessage = function () { throw new RangeError('shift'); };
+    thrown = false;
+    try {
+        new U().onmessage({ data: 'text' });
+        const k = new U();
+        k.protocolKey = 5;
+        k.clientVersion = 1;
+        k.onmessage({ data: buf });
+    } catch (e) { thrown = true; }
+    check('a non-buffer payload and a failing protocol shift reach _lmDecodeError, not the socket (' + seen.join() + ')', !thrown && seen.join() === 'TypeError,RangeError');
+    /* routine opcode notes ('[SPECT] case 102') only with the debug switch (MB-23) */
+    const ungated = (spect.match(/^\s*console\.log\('\[SPECT\] case \d+'/gm) || []).length, traced = (spect.match(/lmSpectTrace\('\[SPECT\] case \d+'\)/g) || []).length;
+    const tf = spect.indexOf('function lmSpectTrace('), logs = [];
+    const tctx = vm.createContext({ console: { log: (m) => logs.push(m) }, defaultmapsettings: { debug: false } });
+    vm.runInContext(spect.slice(tf, spect.indexOf('\n}\n', tf) + 3), tctx);
+    tctx.lmSpectTrace('off');
+    tctx.defaultmapsettings.debug = true;
+    tctx.lmSpectTrace('on');
+    check('routine opcode notes are written only with the debug switch on (' + ungated + ' ungated, ' + traced + ' traced)', ungated === 0 && traced >= 17 && logs.join() === 'on');
 }
 
 /* ---- opponent colours (LM.compareCells) with a multibox unit selected: "playing" is the selected
@@ -197,14 +221,27 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     ctx.multiboxPlayerEnabled = 2;
     L.cells = [enemy()];
     L.compareCells();
-    const deadSel = L.cells[0].oppColor;
+    const deadSel = L.cells[0].oppColor, deadFlag = L._lmUnitPlaying;
     /* unit 3 selected (900 mass): the 900 enemy is about its size */
     ctx.multiboxPlayerEnabled = 3;
     L.cells = [enemy()];
     L.compareCells();
-    const liveSel = L.cells[0].oppColor;
+    const liveSel = L.cells[0].oppColor, liveFlag = L._lmUnitPlaying;
     check('compareCells: a dead selected unit is not playing (another unit\'s cells made every enemy "much smaller")', deadSel === undefined, deadSel);
     check('compareCells: the selected live unit is the reference (900 vs 900)', liveSel === '#FFDC00', liveSel);
+    /* main player dead (play false), the selected unit alive: its opponent and virus colours are
+     * drawn (Cell.draw and the virus colours asked LM.play only), against its own mass */
+    check('main player dead: _lmUnitPlaying only while the selected unit has own cells (' + deadFlag + ' / ' + liveFlag + ')', deadFlag === false && liveFlag === true);
+    const vs = src.indexOf('        setVirusStrokeColor(size) {'), ve = src.indexOf('        setAutoHideCellInfo(t) {', vs);
+    const vctx = vm.createContext({ window: ctx, getActiveSpect: ctx.getActiveSpect, ogario: L, defaultSettings: { virusStrokeColor: 'DEF' } });
+    const app = vm.runInContext('({\n' + src.slice(vs, ve) + '})', vctx);
+    const virus = Math.sqrt(80000); /* 800 mass: more than 0.76 of the unit's 900 */
+    const vLive = app.setVirusStrokeColor(virus);
+    L._lmUnitPlaying = false;
+    const vNone = app.setVirusStrokeColor(virus);
+    check('virus colours with the main player dead: against the selected live unit (800 vs 900), none without one (' + vLive + ' / ' + vNone + ')', vLive === '#FFDC00' && vNone === 'DEF');
+    const gates = src.split('(LM.play || LM._lmUnitPlaying)').length - 1;
+    check('the opponent colour rings (2) and the virus colours (3) are drawn for the selected live unit, not only while LM.play (' + gates + ')', gates === 5);
 }
 /* ---- jelly (LM.prepareJellyCells): a multibox copy hidden behind another connection's copy
  * gives its point records back to the shared pool (they were left to the garbage collector on

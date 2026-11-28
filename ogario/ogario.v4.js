@@ -34246,9 +34246,12 @@ function thelegendmodproject() {
             return defaultSettings.virusColor;
         },
         setVirusStrokeColor(size) {
-            if (ogario.play && ogario.playerMaxMass !== 0) {
+            /* against the player you control: the selected unit while it has own cells (compareCells,
+             * as its split ranges and stats), also with the main player dead; else the main player */
+            const _lmVp = ogario._lmUnitPlaying && getActiveSpect(window.multiboxPlayerEnabled) || ogario;
+            if ((ogario.play || _lmVp !== ogario) && _lmVp.playerMaxMass !== 0) {
                 const floor = Math.floor(size * size / 100);
-                const _lmVDiv = this.selectBiggestCell ? ogario.playerMaxMass : ogario.playerMinMass;
+                const _lmVDiv = this.selectBiggestCell ? _lmVp.playerMaxMass : _lmVp.playerMinMass;
                 if (!_lmVDiv) return defaultSettings.virusStrokeColor;
                 const biggestCell = floor / _lmVDiv;
                 if (biggestCell > 0.76) {
@@ -42134,7 +42137,7 @@ function thelegendmodproject() {
                          * player showed two colours, one per cell size), the class is a ring as on
                          * Canvas2D; the body is already drawn, so the ring is a band just outside it. */
                         if ((LM.play || LM.playerCellsMulti.length) && !this.isPlayerCell && !this.isPlayerCellMulti && !this._lmOwnProxy &&
-                            LM.play && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
+                            (LM.play || LM._lmUnitPlaying) && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
                             style.save();
                             style.beginPath();
                             style.arc(this.x, this.y, y + 5, 0, this.pi2, false);
@@ -42264,7 +42267,7 @@ function thelegendmodproject() {
                                 _lmBodyColor = lmOwnBodyColor(this) || _lmBodyColor;
                             }
                             else {
-                                if (LM.play && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
+                                if ((LM.play || LM._lmUnitPlaying) && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
                                     /* Draw oppColor as a ring BEHIND the cell so the skin stays visible */
                                     style.save();
                                     style.beginPath();
@@ -42581,7 +42584,7 @@ function thelegendmodproject() {
                             if (
                                 defaultmapsettings
                                     .virColors &&
-                                LM.play
+                                (LM.play || LM._lmUnitPlaying)
                             ) {
                                 style.fillStyle =
                                     application
@@ -59466,9 +59469,13 @@ function thelegendmodproject() {
         compareCells() {
             /* the selected player's own cells: a unit when one is selected (any unit's cells in
              * playerCellsMulti counted, so a dead selected unit compared everything with mass 0) */
-            var _isPlaying = (window.multiboxPlayerEnabled && getActiveSpect && getActiveSpect(window.multiboxPlayerEnabled)) ?
+            var _lmSelUnit = !!(window.multiboxPlayerEnabled && getActiveSpect && getActiveSpect(window.multiboxPlayerEnabled));
+            var _isPlaying = _lmSelUnit ?
                 lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmActCells || (this._lmActCells = [])).length > 0 :
                 !!(this.play && this.playerCells && this.playerCells.length > 0);
+            /* the selected unit has own cells this frame: its opponent colours (judged here) and the
+             * virus colours are drawn also while the main player is dead (they asked LM.play only) */
+            this._lmUnitPlaying = _lmSelUnit && _isPlaying;
             /* Dying Light's threat look asked for the threat level (lmDlSync): judged in this pass,
              * about 4 times a second (its look reads it as often), at once for another player to control */
             var _dlThr = _lmDlThr;
@@ -80779,7 +80786,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
                         if (
                             defaultmapsettings
                                 .virColors &&
-                            LM.play
+                            (LM.play || LM._lmUnitPlaying)
                         ) {
                             bodyHex =
                                 application
@@ -81995,7 +82002,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     if (
                         defaultmapsettings
                             .virColors &&
-                        LM.play
+                        (LM.play || LM._lmUnitPlaying)
                     ) {
                         colorHex =
                             application
