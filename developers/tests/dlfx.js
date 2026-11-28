@@ -186,6 +186,7 @@ async function theme() {
         ['Expanding Land', () => { ctx.legendmod.serverType = 'expandingland'; }, () => { ctx.legendmod.serverType = 'agario'; }],
         ['Legend World', () => { ctx.legendmod.isLegendWorld = true; }, () => { ctx.legendmod.isLegendWorld = false; }],
         ['Reduced motion', () => { ctx.defaultmapsettings.reducedMotion = true; }, () => { ctx.defaultmapsettings.reducedMotion = false; }],
+        ['reduced motion asked by the system', () => { ctx.matchMedia = q => ({ matches: /prefers-reduced-motion: reduce/.test(q) }); }, () => { delete ctx.matchMedia; }],
         ['a replay', () => { ctx._lmEvReplayOn = true; }, () => { ctx._lmEvReplayOn = false; }],
         ['the practice arena', () => { ctx.LMPractice = { on: true }; }, () => { ctx.LMPractice = null; }],
         ['spawn suppressed', () => L.setEffect('spawn', false), () => L.setEffect('spawn', true)]]) {

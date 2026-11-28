@@ -489,6 +489,29 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         check('threat: another player to control starts from zero', thr().level === 0);
         run(250, 2, 4);
         check('...and shows its own level after 250 ms', thr().level === 2);
+        /* photosensitivity: the edge covers a large part of the screen. The player you control
+         * switched quickly while in danger (each switch takes it down at once): whatever the
+         * pace (260-600 ms) and its phase against the 4 Hz reading, it comes up at most twice in
+         * any second (a new rise needs a reading to start the 250 ms hold), under 3 flashes */
+        {
+            let worst = 0;
+            for (let gap = 260; gap <= 600; gap += 20) {
+                for (let ph = 0; ph < 250; ph += 50) {
+                    advance(ph);
+                    const at = [];
+                    let was = thr().level;
+                    for (let e = 0; e < 4000; e += 10) {
+                        if (e % gap === 0) ctx.LMEvents.emit('multiboxSwap', {});
+                        snap = { t: T, unit: 4, level: 2, valid: true };
+                        advance(10);
+                        if (thr().level > was) at.push(T);
+                        was = thr().level;
+                    }
+                    for (let i = 0; i < at.length; i++) worst = Math.max(worst, at.filter(t => t >= at[i] && t < at[i] + 1000).length);
+                }
+            }
+            check('threat: quick switches in danger: at most 2 flashes in any second', worst > 0 && worst <= 2, 'worst ' + worst);
+        }
         ['spawn', 'serverChange', 'multiboxSwap', 'disconnect'].forEach(n => { run(500, 2, 4); ctx.LMEvents.emit(n, {}); check('threat: reset by ' + n, thr().level === 0); });
         run(500, 2, 4);
         const shownBefore = thr().level;

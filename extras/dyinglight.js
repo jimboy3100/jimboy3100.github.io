@@ -281,7 +281,7 @@
         if (g !== generation || state !== 'on' || !FX.spawn) return;
         var dr = W.drawRender, lm = W.legendmod, ms = W.defaultmapsettings;
         if (!lm || !dr || typeof dr.startSpawnBurst !== 'function') return;
-        if (lm.isLegendWorld || lm.serverType === 'expandingland' || (ms && ms.reducedMotion) ||
+        if (lm.isLegendWorld || lm.serverType === 'expandingland' || (ms && ms.reducedMotion) || sysCalm() ||
             (W.LMPractice && W.LMPractice.on) || W._lmEvReplayOn) return;
         var pc = src ? unitCells(src) : lm.playerCells, n = 0, x = 0, y = 0;
         for (var i = 0; pc && i < pc.length; i++) {
@@ -294,6 +294,10 @@
         }
         dr.startSpawnBurst(x / n, y / n, SPAWN_COLOUR);
         burstAt = dr._spawnEffect ? dr._spawnEffect.startTime : 0;
+    }
+    /* the system asks for reduced motion: no burst either, as with Legend's Reduced motion */
+    function sysCalm() {
+        try { return !!(W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
     }
     /* the own cells of a multibox unit (its connection number) from the players' registry
      * (lmMbPlayers; else window.spects for a unit of an older spect.js), once its cells are on
@@ -853,6 +857,12 @@
     var BASE = 'https://www.legendmod.ml/';
     /* LOAD_MS: the wait for a scene, as the theme's first picture (ASSET_WAIT_MS) */
     var CYCLE_MS = 600000, TICK_MS = 1000, LATE_MS = 250, PRELOAD_MS = 30000, LOAD_MS = 8000;
+    /* No flashing when a replay is sought back and forth across the phases (each seek gives a
+     * scene and a light at once): a scene stays at least SCENE_HOLD_MS of visible time (the
+     * renderer's 3 s cross-fade ends first, never cut back), and the light of the hour and the fog
+     * change at most GRADE_RATE a second (live play: at most 0.015 a second, so only such jumps
+     * are eased) */
+    var SCENE_HOLD_MS = 4000, GRADE_RATE = 0.1;
     /* the scenes of banners/dyinglight/manifest.json for each phase, one per cycle in turn */
     var PHASES = [
         { id: 'day', at: 0, scenes: ['back9', 'back8'] },
@@ -973,7 +983,7 @@
     var on = false, live = false, gen = 0, timer = 0, acc = 0, runAt = 0, lastTick = 0, late = 0, okTicks = 0, busy = false;
     var phase = null, nextRollAt = 0, lastEventAt = -Infinity, lastAt = {}, lastMajorAt = -Infinity;
     var quietUntil = 0, lastDeathAt = -Infinity, lastSignalAt = -Infinity, deathN = 0, radioN = 0;
-    var shown = null, look = null, pend = null, failed = {}, wasRec = false;
+    var shown = null, look = null, pend = null, failed = {}, wasRec = false, shownAt = -Infinity, gradeAt = 0;
     var audios = [], subs = [], onVis = null, styleEl = null, ghostEl = null, ghostUntil = 0, toastEls = [];
 
     function now() { return W.performance.now(); }
@@ -1107,7 +1117,9 @@
         var want = sceneUrl(sceneFor(ph, E), small(constrained));
         if (!shown || shown.url !== want) {
             if (pend && pend.url === want) {
-                if (pend.ok) { shown = Object.freeze({ url: want, img: pend.img, alpha: 1 }); pend = null; }
+                /* a scene shown just now stays until its cross-fade is over (the next one waits, loaded) */
+                var t = clock(now());
+                if (pend.ok && !(shown && t - shownAt < SCENE_HOLD_MS)) { shown = Object.freeze({ url: want, img: pend.img, alpha: 1 }); shownAt = t; pend = null; }
             } else load(want);
             return;
         }
@@ -1196,11 +1208,32 @@
     }
     /* the scene shown with its light and fog (no cycle: none, the fixed scene as it is) */
     function light(E, cyc) {
+        var t = clock(now()), dt = t - gradeAt;
+        gradeAt = t;
         if (!shown) { look = null; return; }
         var c = null, a = 0;
         if (cyc) { lightAt(E); if (lightA > 0) { c = lightC; a = lightA; } }
         var fa = cyc && !lite() ? fogAt(E) : 0, fg = fa > 0 ? fogTex() : null;
         if (!fg) fa = 0;
+        /* eased towards the light and the fog of the clock (a jump: a replay sought), in steps of
+         * their rounding, never more than GRADE_RATE a second; the colour / texture stays while
+         * it lifts */
+        if (look) {
+            var max = GRADE_RATE * Math.max(0, dt) / 1000, was = look.grade ? look.gradeA : 0;
+            if (Math.abs(a - was) > max) {
+                var m = Math.floor(max * 200) / 200;
+                a = Math.round((a > was ? was + m : was - m) * 200) / 200;
+                if (!c) c = a > 0 ? look.grade : null;
+                if (!(a > 0)) { a = 0; c = null; }
+            }
+            was = look.fog ? look.fogA : 0;
+            if (Math.abs(fa - was) > max) {
+                var mf = Math.floor(max * 100) / 100;
+                fa = Math.round((fa > was ? was + mf : was - mf) * 100) / 100;
+                if (!fg) fg = fa > 0 ? look.fog : null;
+                if (!(fa > 0) || !fg) { fa = 0; fg = null; }
+            }
+        }
         var still = !!fg && (!!setting('reducedMotion') || noMotion());
         if (look && look.img === shown.img && look.url === shown.url && look.grade === c && look.gradeA === a &&
             look.fog === fg && look.fogA === fa && look.fogStill === still) return;
@@ -1971,7 +2004,7 @@
         timer = 0; acc = 0; runAt = 0; live = false; lastTick = 0; late = 0; okTicks = 0; busy = false;
         phase = null; wasRec = false; nextRollAt = 0; lastEventAt = -Infinity; lastAt = {}; lastMajorAt = -Infinity;
         quietUntil = 0; lastDeathAt = -Infinity; lastSignalAt = -Infinity; deathN = 0; radioN = 0;
-        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false; fogCv = null; fogNo = false;
+        shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false; fogCv = null; fogNo = false; shownAt = -Infinity; gradeAt = 0;
     }
     var TOUCH_EVS = ['touchend', 'pointerup', 'mousedown', 'keydown'];
     function start(g) {

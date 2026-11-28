@@ -30,7 +30,9 @@ function advance(ms) {
     }
     T = Math.max(T, end);
 }
-const mkEl = tag => ({ tag, attrs: {}, style: { setProperty() { } }, parentNode: null, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() { }, removeEventListener() { } });
+/* a canvas draws nothing (the fog texture is made, its pixels are not looked at) */
+const mkEl = tag => ({ tag, attrs: {}, style: { setProperty() { } }, parentNode: null, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() { }, removeEventListener() { },
+    getContext: tag === 'canvas' ? () => ({ createRadialGradient: () => ({ addColorStop() { } }), fillRect() { } }) : undefined });
 const parent = () => ({ kids: [], appendChild(n) { n.parentNode = this; this.kids.push(n); return n; }, removeChild(n) { this.kids.splice(this.kids.indexOf(n), 1); n.parentNode = null; } });
 const head = parent(), body = parent(), cls = new Set();
 const document = {
@@ -90,7 +92,28 @@ ctx.LMEvents.on('dyingLightChange', d => states.push(d.state));
     L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 30000 });
     check('seek: the phase follows at once (day at 0:30)', info().phase === 'day');
     flushPics(); L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 31000 });
+    check('seek: a scene shown less than 4 s ago stays until its cross-fade is over (no flashing)', /^back(0|1)$/.test(sceneOf()));
+    advance(4000);
     check('seek: its scene shown once loaded', /^back(9|8)$/.test(sceneOf()));
+    /* sought back and forth between deep night and day 8 times a second for 10 s: the scene
+     * changes at most once in 4 s, the light of the hour and the fog at most 0.1 a second (flashing) */
+    {
+        /* the changes of the scene (the one shown before the seeks is no change) */
+        let last = L.getBackground() && L.getBackground().url;
+        const seen = [], lights = [];
+        for (let i = 0; i < 80; i++) {
+            L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: i % 2 ? 500000 + i : 30000 + i }); flushPics(); advance(125);
+            const b = L.getBackground();
+            if (b && b.url !== last) { seen.push({ t: T, u: b.url }); last = b.url; }
+            lights.push({ t: T, a: b && b.grade ? b.gradeA : 0, f: b && b.fog ? b.fogA : 0 });
+        }
+        const gaps = seen.slice(1).map((x, i) => x.t - seen[i].t);
+        /* over each second (8 samples) at most 0.1 and a step of one tick or seek (0.01 each) */
+        const fast = ['a', 'f'].some(k => lights.slice(8).some((x, i) => Math.abs(x[k] - lights[i][k]) > 0.1 + 1e-9) || lights.slice(1).some((x, i) => Math.abs(x[k] - lights[i][k]) > 0.02 + 1e-9));
+        check('seek back and forth: the scene at most once in 4 s, the light and the fog eased (at most 0.1 a second)', seen.length >= 2 && gaps.every(g => g >= 4000) && !fast &&
+            lights.some(x => x.f > 0) && lights.some(x => x.a > 0.05));
+    }
+    L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 31000 }); flushPics(); advance(4000);
     L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 500000 });
     check('seek: deep night at 8:20', info().phase === 'deepNight');
     L.replayLook({ on: 1, i: 'nightmare', cy: 0, ck: 500000 });
@@ -142,8 +165,10 @@ ctx.LMEvents.on('dyingLightChange', d => states.push(d.state));
     L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 251000 });
     flushPics(); L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 252000 }); advance(1000);
     check('seek to day and back before its scene came: the night scene stays, the late day picture not shown', info().phase === 'night' && /^back(0|1)$/.test(nightScene) && sceneOf() === nightScene && dayPics > 0, nightScene + ' ' + sceneOf());
+    advance(4000);
     L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 500000 }); flushPics(); L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 501000 });
     const deepScene = sceneOf();
+    advance(4000);
     L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 200000 }); flushPics(); L.replayLook({ on: 1, i: 'nightmare', cy: 1, ck: 201000 });
     check('seek across phases forwards and back: each scene once loaded (deep night, then dusk)', /^back(5|2)$/.test(deepScene) && /^back(7|3)$/.test(sceneOf()) && info().phase === 'dusk', deepScene + ' ' + sceneOf());
     /* a seek to where the recording had the theme off (the Studio ends the look) and back on */
