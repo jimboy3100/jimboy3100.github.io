@@ -331,7 +331,7 @@
         });
       });
       if (v === 0) boxes0 = by;
-      else if (boxes0) ['1', String(conns[1].sp.number + 1)].forEach(function (k) {
+      else if (boxes0) ['P1', 'P' + lmMbSlotOf(conns[1].sp)].forEach(function (k) { /* boxes are labelled by slot since e93030a05 */
         if (!(by[k] && boxes0[k] && sameBox(by[k][0], flipBox(v, boxes0[k][0]), 1))) bad.push('box ' + k + ' ' + JSON.stringify(by[k]) + ' is not the flip of ' + JSON.stringify(boxes0[k]));
       });
       else bad.push('no unflipped boxes');
