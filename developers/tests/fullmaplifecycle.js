@@ -1121,6 +1121,42 @@ now = load(); G = groups();
         drawn(gs, counted, () => { LM.leaderboard = lb; });
         check('ghost: 50 ghosts and 4000 cells read each cell once (was once per ghost)', reads === 4000, reads + ' reads');
     }
+    /* The reach grid (_lmGhostGrid) is kept from frame to frame while the ghosts in view are the
+     * same numbers and built again on each change of them; the cells are matched every frame. Each
+     * step: the grid builds of that frame and the ghosts drawn, then the same frame with the grid
+     * dropped (built again): the same ghosts drawn. */
+    {
+        const two = (x0, s0) => [Object.assign(gh(x0 === undefined ? 2000 : x0, 1000, 5000), s0 ? { size: s0 } : {}), gh(-3000, 500, 3000)];
+        const his = (dy) => [cell(2030, 1000 + (dy || 0), 700), cell(-3000, 520 + (dy || 0), 540)];
+        const box = (x0) => () => { LM.camMinX = x0; LM.camMinY = -5000; LM.camMaxX = 9000; LM.camMaxY = 5000; };
+        const seq = (k) => () => { LM._connectSeq = k; LM._lmGhostRowsSeq = k; };
+        const step = (ghosts, cells, setup) => {
+            const b0 = g._lmGhostGridN, n = drawn(ghosts, cells, setup), b = g._lmGhostGridN - b0;
+            g._lmGhostGBn = -1;
+            return [b, n, drawn(ghosts, cells, setup)];
+        };
+        const steps = [
+            ['a new list', () => step(two(), his()), 1, 0],
+            ['the next frame, his cells moved on (no new list)', () => step(two(), his(15)), 0, 0],
+            ['his cells away from the second ghost: drawn again with the grid kept', () => step(two(), [cell(2030, 1000, 700), cell(-3000, 2500, 540)]), 0, 1],
+            ['a new list of the same numbers (the grid is a function of them only)', () => step(two(), his()), 0, 0],
+            ['a new list, the first ghost moved', () => step(two(2100), his()), 1, 0],
+            ['a new list, the first ghost bigger', () => step(two(2100, 760), his()), 1, 0],
+            ['the second ghost culled out of the view', () => step(two(2100, 760), his(), box(0)), 1, 0],
+            ['and culled in again', () => step(two(2100, 760), his()), 1, 0],
+            ['a new connection, a list of the same numbers', () => step(two(2100, 760), his(), seq(7)), 0, 0],
+            ['Rotate Map flip (the ghosts and his cells mirrored)', () => step(two(2100, 760).map((o) => Object.assign(o, { x: -o.x, rawX: -o.rawX })), his().map((c) => Object.assign(c, { x: -c.x })), seq(7)), 1, 0],
+            ['a new connection, its list at other places', () => step(two(1500), [cell(1530, 1000, 700), cell(-3000, 520, 540)], seq(8)), 1, 0],
+            ['the next frame of it', () => step(two(1500), [cell(1530, 1010, 700), cell(-3000, 530, 540)], seq(8)), 0, 0]
+        ];
+        const res = [];
+        for (const [name, run, wantB, wantN] of steps) {
+            const [b, n, f] = run();
+            res.push(b + '/' + n + '/' + f);
+            check('ghost reach grid: ' + name + ': ' + (wantB ? 'built again' : 'kept') + ', ' + wantN + ' drawn, as with a grid built that frame', b === wantB && n === wantN && f === n, 'builds ' + b + ', drawn ' + n + ', rebuilt ' + f);
+        }
+        console.log('      ghost reach grid (builds/drawn/drawn rebuilt): ' + res.join(' '));
+    }
 }
 
 /* ---------- playing with Full Map: the main socket's flushes ---------- */

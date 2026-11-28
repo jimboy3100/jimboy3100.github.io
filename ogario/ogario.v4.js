@@ -2372,6 +2372,11 @@ var _lmGhostBig = new Float64Array(LM_GHOST_POOL_MAX), _lmGhostBigIn = new Uint8
 /* the candidates' sort keys, connection-major (connection * LM_GHOST_CONN_KEY + x: one connection's
  * pieces together, by x), sorted (_lmGhostGroups) */
 var _lmGhostXs = new Float64Array(LM_GHOST_POOL_MAX), LM_GHOST_CONN_KEY = 1e6;
+/* the sorted pieces' x, y, size, connection, own flag (2) and server colour, read from the cells
+ * once per _lmGhostGroups (the pair loops of _lmGhostNear and _lmGhostSeam read them from the cell
+ * objects once per pair) */
+var _lmGhostSX = new Float64Array(LM_GHOST_POOL_MAX), _lmGhostSY = new Float64Array(LM_GHOST_POOL_MAX), _lmGhostSR = new Float64Array(LM_GHOST_POOL_MAX);
+var _lmGhostSS = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostSO = new Uint8Array(LM_GHOST_POOL_MAX), _lmGhostSC = [];
 /* per group (_lmGhostGroups): an own group's mass inside the ghost; its flags (2 own cells); the
  * twin pairs (hidden copy, drawn copy); per piece 1
  * when it is a copy hidden behind a piece judged with it (the same cell); the pieces of all
@@ -2382,14 +2387,32 @@ var _lmGhostOrd = new Int32Array(LM_GHOST_POOL_MAX), _lmGhostRun = new Int32Arra
 /* per ghost: the square of its reach, the number of copies hidden behind another cell near it */
 var _lmGhostRR = new Float64Array(16), _lmGhostCntH = new Int32Array(16);
 /* The ghosts' reach boxes in a grid of at most LM_GHOST_GRID_N squares a side (each at least
- * LM_GHOST_GRID_MIN), filled per frame: _lmGhostGS[square] the start of its ghosts in _lmGhostGL,
- * _lmGhostGS[square + 1] the end. A cell looks only at the ghosts whose box holds its square (a
- * window of the largest ghost's reach in x made 17 ghost tests per cell, 14 % of them in reach). */
+ * LM_GHOST_GRID_MIN), built when the ghosts in view change (_lmGhostGridKept): _lmGhostGS[square]
+ * the start of its ghosts in _lmGhostGL, _lmGhostGS[square + 1] the end. A cell looks only at the
+ * ghosts whose box holds its square (a window of the largest ghost's reach in x made 17 ghost tests
+ * per cell, 14 % of them in reach). */
 var LM_GHOST_GRID_N = 32, LM_GHOST_GRID_MIN = 256;
 var _lmGhostGS = new Int32Array(64), _lmGhostGL = new Int32Array(64);
 /* the grid's left, top, 1 / square size, squares across and down */
 var _lmGhostGB = new Float64Array(5);
+/* The grid is a function of the ghosts in view alone (their number, x, y and size squared, in their
+ * order): it is kept from frame to frame while all of them are the same numbers, so it is built
+ * again with a new list (opcode 69), a ghost culled in or out, a Rotate Map flip (other positions)
+ * and a new connection's list, and not in the frames between (it was built every frame: 4 us of the
+ * 30 us drawGhostCells of a single player with 5 big ghosts in view). _lmGhostGBn: the number of
+ * ghosts it holds (-1: none); _lmGhostGBV their x, y and size squared; _lmGhostGridN: builds (tests). */
+var _lmGhostGBn = -1, _lmGhostGBV = new Float64Array(48), _lmGhostGridN = 0;
+function _lmGhostGridKept(n) {
+    var gX = _lmGhostX, gY = _lmGhostY, gR2 = _lmGhostR2, v = _lmGhostGBV, j, k;
+    if (n !== _lmGhostGBn) return false;
+    for (j = 0, k = 0; j < n; j++, k += 3) {
+        if (v[k] !== gX[j] || v[k + 1] !== gY[j] || v[k + 2] !== gR2[j]) return false;
+    }
+    return true;
+}
 function _lmGhostGrid(n) {
+    if (_lmGhostGridKept(n)) return;
+    _lmGhostGridN++;
     var gX = _lmGhostX, gY = _lmGhostY, gR2 = _lmGhostR2, gb = _lmGhostGB, j, ix, iy, rr;
     var bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
     for (j = 0; j < n; j++) {
@@ -2425,6 +2448,13 @@ function _lmGhostGrid(n) {
     gb[2] = inv;
     gb[3] = nx;
     gb[4] = ny;
+    var v = _lmGhostGBV = _lmMbGrow(_lmGhostGBV, n * 3);
+    for (j = 0, ix = 0; j < n; j++, ix += 3) {
+        v[ix] = gX[j];
+        v[ix + 1] = gY[j];
+        v[ix + 2] = gR2[j];
+    }
+    _lmGhostGBn = n;
 }
 /* One pass over the cells: each cell finds the ghosts it lies near in that grid (the scan of every
  * cell per ghost took 3 ms a frame with 50 ghosts and 4000 cells). n ghosts, maxSz the largest
@@ -2520,8 +2550,8 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
             }
             cc[m] = c;
             _lmGhostCS[m] = s;
-            /* 1 inside, 2 an own cell of that connection */
-            _lmGhostCI[m] = (inside ? 1 : 0) | (own ? 2 : 0);
+            /* 1 inside, 2 an own cell of that connection, 4 a copy the hide step hid */
+            _lmGhostCI[m] = (inside ? 1 : 0) | (own ? 2 : 0) | (hid ? 4 : 0);
             _lmGhostCN[m] = head[j];
             head[j] = m++;
         }
@@ -2584,19 +2614,27 @@ function _lmGhostGroups(j) {
         xs[b] = key;
         idx[b] = p;
     }
+    var sx = _lmGhostSX, sy = _lmGhostSY, sr = _lmGhostSR, ss = _lmGhostSS, so = _lmGhostSO, sc = _lmGhostSC;
     for (a = 0; a < m; a++) {
         par[a] = one[a] = pos[a] = a;
         mo[a] = mp[a] = big[a] = mi[a] = 0;
         mark[a] = gf[a] = dup[a] = 0;
-        if (cs[idx[a]] !== lastS) { lastS = cs[idx[a]]; nc++; }
+        p = idx[a];
+        var cp = cc[p];
+        sx[a] = cp.x;
+        sy[a] = cp.y;
+        sr[a] = cp.size;
+        ss[a] = cs[p];
+        so[a] = ci[p] & 2;
+        sc[a] = cp._lmRawColor;
+        if (cs[p] !== lastS) { lastS = cs[p]; nc++; }
     }
     /* two connections: one player only as the copies of one cell the hide step matched (the copy
      * hidden behind the other: _lmMbTwin), not by where they are; its twin found by its key; the
      * pairs kept (hidden, drawn) */
     for (a = 0; a < m; a++) {
-        var ca = cc[idx[a]];
-        if (!(ca.invisible === true || ca._lmMbPosDup)) continue;
-        var tw = ca._lmMbTwin, tk = (tw.spectator > 0 ? tw.spectator : 0) * CK + tw.x, lo = 0, hi = m;
+        if (!(ci[idx[a]] & 4)) continue;
+        var tw = cc[idx[a]]._lmMbTwin, tk = (tw.spectator > 0 ? tw.spectator : 0) * CK + tw.x, lo = 0, hi = m;
         while (lo < hi) {
             x = (lo + hi) >> 1;
             if (xs[x] < tk) lo = x + 1;
@@ -2604,7 +2642,7 @@ function _lmGhostGroups(j) {
         }
         for (; lo < m && xs[lo] === tk; lo++) {
             if (cc[idx[lo]] !== tw) continue;
-            if (cs[idx[lo]] !== cs[idx[a]]) {
+            if (ss[lo] !== ss[a]) {
                 _lmGhostJoin(par, a, lo);
                 tA[nt] = a;
                 tB[nt++] = lo;
@@ -2615,9 +2653,9 @@ function _lmGhostGroups(j) {
     }
     /* one connection's own cells: its player's, all of them (its run: the nearest before) */
     for (a = 1; a < m; a++) {
-        if (!(ci[idx[a]] & 2)) continue;
-        for (b = a - 1; b >= 0 && cs[idx[b]] === cs[idx[a]]; b--) {
-            if (ci[idx[b]] & 2) { _lmGhostJoin(one, a, b); break; }
+        if (!so[a]) continue;
+        for (b = a - 1; b >= 0 && ss[b] === ss[a]; b--) {
+            if (so[b]) { _lmGhostJoin(one, a, b); break; }
         }
     }
     /* one connection: one player's pieces near each other and of one server colour of that
@@ -2637,7 +2675,7 @@ function _lmGhostGroups(j) {
         for (x = a; par[x] !== x; x = par[x]);
         par[a] = x;
         p = idx[a];
-        var r2 = cc[p].size * cc[p].size, g = one[a];
+        var r2 = sr[a] * sr[a], g = one[a];
         mo[g] += r2;
         /* an own group (2) and its mass inside the ghost */
         if (ci[p] & 2) {
@@ -2669,8 +2707,7 @@ function _lmGhostGroups(j) {
     for (a = 0; a < m; a++) {
         for (x = a; pos[x] !== x; x = pos[x]);
         pos[a] = x;
-        p = idx[a];
-        mp[x] += cc[p].size * cc[p].size;
+        mp[x] += sr[a] * sr[a];
     }
     for (a = 0; a < m; a++) if (par[a] === player) mark[pos[a]] = 1;
     for (a = 0; a < m; a++) if (pos[a] === a && !mark[a] && mp[a] >= gLo && mp[a] <= gHi) return false;
@@ -2691,12 +2728,12 @@ function _lmGhostGroups(j) {
  * cell is) each side had one colour and the ghost was hidden over them. */
 var _lmGhostColS = [], _lmGhostColT = new Int32Array(64);
 function _lmGhostTwoCols(g, nt) {
-    var cc = _lmGhostCC, cs = _lmGhostCS, idx = _lmGhostIdx, one = _lmGhostPar1, tA = _lmGhostTA, tB = _lmGhostTB;
+    var ss = _lmGhostSS, sc = _lmGhostSC, one = _lmGhostPar1, tA = _lmGhostTA, tB = _lmGhostTB;
     var col = _lmGhostColS, used = 0, two = false, i, k, at, c;
     for (i = 0; i < nt && !two; i++) {
         var h = tA[i], d = tB[i];
-        if (one[d] === g) { at = cs[idx[h]]; c = cc[idx[h]]._lmRawColor; }
-        else if (one[h] === g) { at = cs[idx[d]]; c = cc[idx[d]]._lmRawColor; }
+        if (one[d] === g) { at = ss[h]; c = sc[h]; }
+        else if (one[h] === g) { at = ss[d]; c = sc[d]; }
         else continue;
         if (!c) continue;
         if (col[at] === undefined || col[at] === null) {
@@ -2718,14 +2755,14 @@ function _lmGhostTwoCols(g, nt) {
  * groups are decided. */
 function _lmGhostSeam(m, nt, player) {
     var gR2 = _lmGhostNP[0], gap = _lmGhostNP[1], maxR = _lmGhostNP[2], gLo = _lmGhostNP[3], gHi = _lmGhostNP[4];
-    var cc = _lmGhostCC, cs = _lmGhostCS, idx = _lmGhostIdx, par = _lmGhostPar, dup = _lmGhostDup;
+    var par = _lmGhostPar, dup = _lmGhostDup, sx = _lmGhostSX, sy = _lmGhostSY, sr = _lmGhostSR, ss = _lmGhostSS, sc = _lmGhostSC;
     var u = _lmGhostPar1, mass = _lmGhostMO, first = _lmGhostBig, multi = _lmGhostBigIn, ord = _lmGhostOrd, run = _lmGhostRun;
     var tA = _lmGhostTA, tB = _lmGhostTB, a, b, i, k, nr = 0, any = false;
     for (a = 0; a < m; a++) {
         /* its one-connection group (one server colour: one player there), or not his */
         u[a] = par[a] === player ? -1 : u[a];
         if (u[a] >= 0) any = true;
-        if (a === 0 || cs[idx[a]] !== cs[idx[a - 1]]) run[nr++] = a;
+        if (a === 0 || ss[a] !== ss[a - 1]) run[nr++] = a;
     }
     if (!any) return false;
     run[nr] = m;
@@ -2740,7 +2777,7 @@ function _lmGhostSeam(m, nt, player) {
     while (n < m) {
         var best = -1, bx = Infinity;
         for (k = 0; k < nr; k++) {
-            if (first[k] < run[k + 1] && cc[idx[first[k]]].x < bx) { bx = cc[idx[first[k]]].x; best = k; }
+            if (first[k] < run[k + 1] && sx[first[k]] < bx) { bx = sx[first[k]]; best = k; }
         }
         ord[n++] = first[best]++;
     }
@@ -2748,17 +2785,17 @@ function _lmGhostSeam(m, nt, player) {
     for (i = 1; i < m; i++) {
         a = ord[i];
         if (u[a] < 0) continue;
-        var ca = cc[idx[a]], ar = ca.size;
+        var ar = sr[a];
         if (ar * ar > gR2) continue;
-        var ax = ca.x, ay = ca.y, as = cs[idx[a]], farX = ar + maxR + gap;
+        var ax = sx[a], ay = sy[a], as = ss[a], aCol = sc[a], farX = ar + maxR + gap;
         for (k = i - 1; k >= 0; k--) {
             b = ord[k];
-            var cb = cc[idx[b]], dx = ax - cb.x;
+            var dx = ax - sx[b];
             if (dx > farX) break;
-            if (u[b] < 0 || cs[idx[b]] === as || !ca._lmRawColor || ca._lmRawColor !== cb._lmRawColor) continue;
-            var br = cb.size;
+            if (u[b] < 0 || ss[b] === as || !aCol || aCol !== sc[b]) continue;
+            var br = sr[b];
             if (br * br > gR2) continue;
-            var dy = ay - cb.y, lim = ar + br + gap;
+            var dy = ay - sy[b], lim = ar + br + gap;
             if (dx * dx + dy * dy > lim * lim) continue;
             _lmGhostJoin(u, a, b);
         }
@@ -2769,9 +2806,9 @@ function _lmGhostSeam(m, nt, player) {
         for (b = a; u[b] !== b; b = u[b]);
         /* a copy adds neither mass nor a connection (the cell is its twin's) */
         if (dup[a]) continue;
-        mass[b] += cc[idx[a]].size * cc[idx[a]].size;
-        if (first[b] < 0) first[b] = cs[idx[a]];
-        else if (first[b] !== cs[idx[a]]) multi[b] = 1;
+        mass[b] += sr[a] * sr[a];
+        if (first[b] < 0) first[b] = ss[a];
+        else if (first[b] !== ss[a]) multi[b] = 1;
     }
     for (a = 0; a < m; a++) if (u[a] === a && multi[a] && mass[a] >= gLo && mass[a] <= gHi) return true;
     return false;
@@ -2785,25 +2822,24 @@ function _lmGhostSeam(m, nt, player) {
  * players. (The groups are joined to the players and possible players after.) */
 var _lmGhostNP = new Float64Array(5);
 function _lmGhostNear(m, col) {
-    var cc = _lmGhostCC, cs = _lmGhostCS, ci = _lmGhostCI, idx = _lmGhostIdx, xs = _lmGhostXs, a, b;
-    var gR2 = _lmGhostNP[0], gap = _lmGhostNP[1], maxR = _lmGhostNP[2];
+    var xs = _lmGhostXs, sx = _lmGhostSX, sy = _lmGhostSY, sr = _lmGhostSR, ss = _lmGhostSS, so = _lmGhostSO, sc = _lmGhostSC, a, b;
+    var gR2 = _lmGhostNP[0], gap = _lmGhostNP[1], maxR = _lmGhostNP[2], one = _lmGhostPar1, pos = _lmGhostPos;
     for (a = 1; a < m; a++) {
-        var ia = idx[a], ca = cc[ia], aCol = ca._lmRawColor, ar = ca.size;
+        var aCol = sc[a], ar = sr[a];
         if (col !== !!aCol || ar * ar > gR2) continue;
-        var ax = ca.x, ak = xs[a], ay = ca.y, as = cs[ia], ao = ci[ia] & 2, farX = ar + maxR + gap;
+        var ax = sx[a], ak = xs[a], ay = sy[a], as = ss[a], ao = so[a], farX = ar + maxR + gap;
         for (b = a - 1; b >= 0; b--) {
             /* the key (connection-major): past farX or into the run of another connection */
             if (ak - xs[b] > farX) break;
-            var ib = idx[b];
-            if (cs[ib] !== as) break;
-            if ((ci[ib] & 2) !== ao) continue;
-            var cb = cc[ib], br = cb.size;
+            if (ss[b] !== as) break;
+            if (so[b] !== ao) continue;
+            var br = sr[b];
             if (br * br > gR2) continue;
-            var dx = ax - cb.x, dy = ay - cb.y, lim = ar + br + gap;
+            var dx = ax - sx[b], dy = ay - sy[b], lim = ar + br + gap;
             if (dx * dx + dy * dy > lim * lim) continue;
             /* one join per pair: the groups' links are added to the players and possible players after */
-            if (col && cb._lmRawColor === aCol) _lmGhostJoin(_lmGhostPar1, a, b);
-            else _lmGhostJoin(_lmGhostPos, a, b);
+            if (col && sc[b] === aCol) _lmGhostJoin(one, a, b);
+            else _lmGhostJoin(pos, a, b);
         }
     }
 }
@@ -88161,9 +88197,9 @@ function pickPlayerCellBySize(players, selectBiggest) {
 
                 this.ctx.beginPath();
                 /* Info (skin, nick) is drawn after the ghost fill: drawn inside this loop it
-                 * sat under the translucent glow of the fill. One list kept between frames. */
-                var _ghostInfo = this._lmGhostInfo || (this._lmGhostInfo = []);
-                _ghostInfo.length = 0;
+                 * sat under the translucent glow of the fill. One list kept between frames, _gInfoN
+                 * its numbers this frame (setting its length to 0 let the next push allocate again) */
+                var _ghostInfo = this._lmGhostInfo || (this._lmGhostInfo = []), _gInfoN = 0;
                 /* Where the server sends every player cell to a connection whose positions are
                  * right (the main server view, the server views of verified open spectators and
                  * units), filled once per frame on the first ghost that needs it. A ghost there
@@ -88241,7 +88277,10 @@ function pickPlayerCellBySize(players, selectBiggest) {
 
                     this.ctx.moveTo(x, y);
                     this.ctx.arc(x, y, sz, 0, this.pi2, false);
-                    if (_ghostInfo) _ghostInfo.push(length, x, y, sz);
+                    _ghostInfo[_gInfoN++] = length;
+                    _ghostInfo[_gInfoN++] = x;
+                    _ghostInfo[_gInfoN++] = y;
+                    _ghostInfo[_gInfoN++] = sz;
                 }
                 this.ctx.fillStyle = defaultSettings.ghostCellsColor;
                 this.ctx.globalAlpha = defaultSettings.ghostCellsAlpha;
@@ -88252,12 +88291,12 @@ function pickPlayerCellBySize(players, selectBiggest) {
                 this.ctx.fill();
                 this.ctx.globalAlpha = 1;
                 this.ctx.shadowBlur = 0;
-                if (_ghostInfo && _ghostInfo.length) {
+                if (_gInfoN) {
                     this.ctx.textAlign = 'center';
                     this.ctx.fillStyle = defaultSettings.namesColor;
                     this.ctx.strokeStyle = defaultSettings.namesStrokeColor;
                     this.ctx.lineWidth = 4;
-                    for (var _gi = 0; _gi < _ghostInfo.length; _gi += 4) {
+                    for (var _gi = 0; _gi < _gInfoN; _gi += 4) {
                         length = _ghostInfo[_gi];
                         var ghost = ghostsCells[length];
                         x = _ghostInfo[_gi + 1];
