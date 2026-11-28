@@ -100,6 +100,53 @@ Only `mbEnable()` and `mbAddPlayer()` open connections. The lower-level `window.
 
 Each unit spawns with the nick of its slot's profile (the main nick only when that profile has none), and its own cells show the nick it spawned with; "Players glow (profile colors)" changes only the glow.
 
+## Dying Light
+
+The Dying Light expansion (`extras/dyinglight.js`) is an optional look that changes nothing of the
+player's theme, settings, profiles, hotkeys or chat commands. Its script is loaded the first time
+the player turns it on, so `window.LMDyingLight` (and `dyingLightChange`) only exist from then on;
+while it is off every hook in the game is a single flag check.
+
+| Call | What it does |
+| --- | --- |
+| `opendyinglight()` | loads the script once (a cached promise) and turns it on after the player's confirmation; resolves `true` when on. `opendyinglight(true)` is the start with the switch saved on (no question) |
+| `stopdyinglight()` | turns it off (also while it loads, and also when the script never came) |
+
+`window.LMDyingLight`, once loaded (a frozen object; `LMDyingLight._lm === 1`):
+
+| Field / call | What it is |
+| --- | --- |
+| `state` | `'off'`, `'loading'`, `'on'` or `'disabling'` |
+| `generation` | a new number on every turn-on and turn-off; a callback that kept an older number is stale |
+| `isEnabled()` | `true` only while `state` is `'on'` |
+| `enable({ confirm })` | turns it on; with `confirm: true` it asks the player first (Legend's dialog, with the intensity). Resolves `true` when on, `false` when refused, cancelled or failed (then everything is as before). One activation at a time; safe to call again |
+| `disable()` | turns it off, safe at any time (also while loading or after a failed start); everything it put on the page goes (scene, styles, toasts, sounds, timers, listeners) and the switch is saved off. Resolves `true` |
+| `saved()` | whether a reload keeps the switch as it is now: `true`, `'flag'` (a turn-off kept only in the old `dyinglight1load` flag because the settings could not be saved), `false`, or `null` before the first save |
+| `intensity()` / `setIntensity(name)` | `'competitive'`, `'immersive'` (default) or `'nightmare'`. The player's choice is the setting `dyingLightIntensity`; `setIntensity` from a script holds until that setting changes again |
+| `effect(name)` / `setEffect(name, on)` | whether one effect is on now, and suppress (`false`) or allow (`true`) it for this visit: `'variants'` (zombie skins), `'particles'` (themed death particles), `'spawn'` (spawn burst), `'gameOver'` (themed Game Over card), `'threat'` (dark red screen edge), `'virus'` (infected virus picture). The theme stays on |
+| `getFallbackSkinKey(cell)` | the zombie skin key for another player's cell that has no skin of its own (named, mass above 12, not food, virus, ejected mass, your own or multibox cells; not in Teams or with skins hidden), else `null`. The renderers ask it only when the cell has no skin key of its own |
+| `variants` | the six zombie designs `{ id, key, small }` (`biter`, `viral`, `volatile`, `demolisher`, `screamer`, `nightHunter`) |
+| `getBackground()` | `{ url, img, alpha }` of the map scene while on, else `null` |
+| `virusTexture()` / `particlePalette()` | the infected virus picture URL and the death particle colours while on (and not suppressed), else `null` |
+| `hasForegroundFx()` / `needsThreatData()` | whether a running part draws over the world or asks for the threat level (the core does that work only then) |
+| `replayLook(look)` / `replay()` / `replayScoped()` | used by Replay Studio: `replayLook({ i, cy, ck })` shows a recording's look (intensity, Day and night, scene clock), turning the theme on for that replay only when it is off (never saved, no question); `replayLook(null)` ends it. `replay()` is the look shown, `replayScoped()` whether it is on only for a replay |
+| `addPart({ name, start(gen, api), stop(), essential, ... })` | adds a part that starts with each activation and stops with each turn-off; an essential part that cannot start undoes the whole activation, another one fails alone |
+
+`window.LMDyingLightDirector.info()` is a read-only snapshot for diagnostics: the scene clock
+(`clock`, ms of visible time) and `phase` (`'day'`, `'dusk'`, `'night'`, `'deepNight'`, `'dawn'`
+of the 10 minute cycle), the scene shown, the sounds playing, the threat level and the audio state.
+
+The player's settings for it (gameplay settings, saved, exported and reset by Restore defaults; a
+change sends `settingsChange`): `dyingLight` (the switch, off by default), `dyingLightIntensity`,
+`dyingLightVolume` (0-1, its sounds inside the Gameplay channel), `dyingLightCycle` (the day and
+night scenes) and `dyingLightScares` (figures and startling sounds).
+
+```js
+LMEvents.on('dyingLightChange', function (e) {
+    if (e.enabled) LMEvents.api.toast('Night falls: ' + LMDyingLight.intensity());
+});
+```
+
 ## Examples
 
 Show a notice when you reach the top of the leaderboard:

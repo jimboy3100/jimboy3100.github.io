@@ -212,6 +212,18 @@
       ]
     },
     {
+      "id": "dyinglight",
+      "name": "Dying Light",
+      "description": "The Dying Light expansion: its switch (off by default) and the controls under its banner in the Tools tab while it is on. Saved, exported and reset by Restore defaults like the other gameplay settings; it changes no other setting.",
+      "settings": [
+        "dyingLight",
+        "dyingLightIntensity",
+        "dyingLightVolume",
+        "dyingLightCycle",
+        "dyingLightScares"
+      ]
+    },
+    {
       "id": "stats",
       "name": "Stats",
       "description": "Statistics and analytics settings.",

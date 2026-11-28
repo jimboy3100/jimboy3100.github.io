@@ -59,7 +59,18 @@
 - 🔄 Skin rotator — auto-switch while playing
 - 🖌️ Full theme customization (colors, HUD, minimap, backgrounds)
 - 📦 Import/export themes — [browse free themes](https://www.legendmod.ml/themes/)
-- 🧟 Dying Light expansion (Tools tab banner) — an optional night look: zombie skins on other players without a skin, a day / night scene cycle, rare radio calls and a red screen edge when a bigger player is close; Competitive, Immersive or Nightmare; it turns on and off without a reload and never changes your own theme, settings or profiles
+- 🧟 Dying Light expansion (optional, off by default) — see [Dying Light 3.0](#-dying-light-30) below
+
+### 🧟 Dying Light 3.0
+An optional night-of-the-infected look for the game. It changes only how the game looks and sounds while it is on: gameplay, physics, the server and your own theme, settings, profiles, hotkeys and chat commands stay as they are.
+- **Turn on / off**: the Dying Light banner in the Tools tab (Expansions row) or in the Mod Info templates. Turning it on asks first (with the intensity to start with); the same banner turns it off at any time, also while it loads. No reload, no reconnect. A page load with it saved on turns it on again without asking.
+- **What you see**: the cells of other named players without a skin of their own get one of six zombie designs (a player keeps its design; your own cells, multibox players, food, viruses and ejected mass never get one; a player's own skin always wins; none in Teams or with skins hidden). A night map scene, an infected virus picture inside viruses, death particles, spawn burst and Game Over card in its colours, and its colours over the menu and HUD (your theme comes back when it is off).
+- **Intensity**: *Competitive* — a fixed night scene, no scares, only the death and lost-connection signals. *Immersive* — a 10 minute day / dusk / night / deep night / dawn scene cycle (scenery only), rare radio calls, figures at the edge of the screen, an ambience and a heartbeat, and a dark red screen edge while a bigger player is close. *Nightmare* — the same with more kinds of events, fuller and more often.
+- **Controls under the banner** (while on): Intensity, Sound level, Day and night, Scares. They are ordinary settings (`dyingLight`, `dyingLightIntensity`, `dyingLightVolume`, `dyingLightCycle`, `dyingLightScares`): saved, exported and reset by Restore defaults like the others.
+- **Sounds**: the radio calls and signals are short files; the ambience, heartbeat, screams, growls, footsteps, static, breathing and impacts are generated in the browser (Web Audio), no extra downloads. All of them play through the Legend sound mixer (Gameplay channel x master volume x the Dying Light sound level), at most two at a time.
+- **Calm when it should be**: nothing happens while the tab is hidden, in the menu, spectating, typing, on the Game Over window or just after a spawn; no figures in Stream mode; only a slow faint figure with Reduced motion; no scares or generated sounds with the system's reduced motion or on a struggling page.
+- **Replays**: a recording keeps the Dying Light look it was played with. Replay Studio shows it with that look (turned on for the replay only, never saved, silent: no sounds or scares) and back to normal after; recordings made without it play as before.
+- **Off means off**: its script is not even loaded until you first turn it on, and once off it leaves nothing behind (no pictures, styles, sounds, timers or listeners); Legend Mod looks and plays exactly as without it.
 
 ### Performance & Anti-Lag
 - ⚡ Smooth WebGL rendering engine

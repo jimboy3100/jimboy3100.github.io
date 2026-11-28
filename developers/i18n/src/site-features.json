@@ -2320,5 +2320,26 @@
     "id": "Update rutin",
     "ja": "定期的なアップデート",
     "it": "Aggiornamenti regolari"
+  },
+  "site.features.dyingLight": {
+    "en": "Dying Light (optional)"
+  },
+  "site.features.dyingLightLead": {
+    "en": "A night of the infected, only while you want it."
+  },
+  "site.features.dyingLightZombies": {
+    "en": "Zombie skins on other players without a skin of their own (their own skin always wins)"
+  },
+  "site.features.dyingLightNight": {
+    "en": "Night map scenes with a 10 minute day and night cycle, radio calls, rare figures and sounds made in your browser"
+  },
+  "site.features.dyingLightIntensity": {
+    "en": "Competitive, Immersive or Nightmare, with its own sound level and a Scares switch"
+  },
+  "site.features.dyingLightSafe": {
+    "en": "On and off with its banner in the Tools tab, no reload: your theme and settings stay as they are"
+  },
+  "site.features.dyingLightReplays": {
+    "en": "Replays recorded with it play back with its look"
   }
 }

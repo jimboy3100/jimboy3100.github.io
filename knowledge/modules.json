@@ -1,6 +1,6 @@
 {
   "entity": "https://www.legendmod.ml/#app",
-  "updated": "2026-11-25",
+  "updated": "2026-11-28",
   "mainScript": {
     "file": "ogario/ogario.v4.js",
     "lines": "~85,000",
@@ -127,6 +127,13 @@
       "feature": "Controls"
     },
     {
+      "id": "dyinglight",
+      "file": "extras/dyinglight.js",
+      "lines": null,
+      "description": "Dying Light expansion, loaded on demand by LMexpress.js (opendyinglight) the first time it is turned on. window.LMDyingLight: off / loading / on / disabling lifecycle with a generation number, enable / disable without reload, intensity, effects, zombie skin key and map scene for the renderers, replay look for Replay Studio; its director (scene cycle, rare events, mixer and Web Audio sounds, threat edge). LMEvents dyingLightChange.",
+      "feature": "Dying Light"
+    },
+    {
       "id": "LMexpress",
       "file": "LMexpress/LMexpress.js",
       "lines": null,
@@ -134,6 +141,6 @@
       "feature": "Extension"
     }
   ],
-  "totalModules": 18,
+  "totalModules": 19,
   "totalHotkeyBindings": "146+"
 }

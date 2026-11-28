@@ -137,6 +137,18 @@ The Theme tab starts with the Theme workshop button. The window is the one place
 - **Gallery**: the built-in presets (8 game presets, 3 menu presets) and themes shipped with Legend Mod, to preview, apply or install
 - **Validation**: All values checked against LM_THEME_DEFAULTS schema; URLs must be HTTPS
 
+### 4. Dying Light Expansion (Dying Light 3.0)
+An optional horror look (off by default, extras/dyinglight.js, window.LMDyingLight). It is cosmetic only: movement, mass, collisions, physics, the camera, the server connection and the renderer settings are not changed, and nothing of the player's theme, settings, profiles, hotkeys or chat commands is changed or imported.
+- **Turn on / off**: the Dying Light banner in the Tools tab (Expansions row), or the one in the Mod Info templates. Turning it on asks first in a Legend dialog (what it does, the intensity to start with, "your gameplay settings stay unchanged"); the same banner turns it off at any time, also while it is still loading. No reload or reconnect either way. A page load with it saved on turns it on again without asking. The old saved flag dyinglight1load is moved once into the setting dyingLight.
+- **Look**: other named players' cells without a skin of their own get one of six cosmetic zombie designs (biter, viral, volatile, demolisher, screamer, night hunter); a player keeps one design, it says nothing about how dangerous the player is. A player's own skin always wins (also while it loads or failed); your own cells, multibox players, food, viruses and ejected mass never get one, and none in Teams or with skins hidden. Same in Canvas and WebGL, with jelly physics on or off. Also: a night map scene, an infected virus picture inside viruses (shape, colour, mass and ranges unchanged), themed death particles, spawn burst and Game Over card, and its colours over the menu and HUD (never saved: the player's theme comes back when it is off)
+- **Intensity**: Competitive (a fixed night scene, no scares, only the death and lost-connection signals), Immersive (a local 10 minute scene cycle: day 0-3 min, dusk 3-4, night 4-8, deep night 8-9, dawn 9-10, scenery only, no game day / night; rare radio calls with short story lines, figures at the edge of the screen, a phase ambience, a heartbeat and a dark red screen edge while a bigger player is close or can split onto you), Nightmare (the same with more kinds of events, fuller and more often)
+- **Controls** (under the banner while on): Intensity, Sound (its level inside the Gameplay channel), Day and night, Scares. Settings dyingLight (the switch), dyingLightIntensity, dyingLightVolume, dyingLightCycle, dyingLightScares: saved, exported and reset by Restore defaults like the other gameplay settings
+- **Sounds**: radio calls, a chime and the death / signal-lost sounds are short files (sounds/dyinglight/); the ambience, heartbeat, distant screams, growls, footsteps, radio static, breathing and impacts are generated in the browser (Web Audio). Everything plays through the Legend sound mixer (master x Gameplay x Dying Light Sound), at most two at a time
+- **When it stays calm**: tab hidden (paused, no catch-up), menu, spectating, typing, the Game Over window, just after a spawn, replays and the practice arena. Stream mode: no figures or story lines. Legend's Reduced motion: only a slow faint figure. The system's reduced motion or a struggling page: no scares or generated sounds, and the scene stays as it is
+- **Replays**: a recording keeps the Dying Light state it was played with (on / off, intensity, Day and night, the scene clock). Replay Studio plays it with that look (turned on for that replay only when it is off: never saved, no question) with no sounds or scares, and goes back to normal after it; recordings made without it are unchanged
+- **Off**: the script is loaded only when it is first turned on; when off, nothing of it runs and nothing is left (pictures, styles, toasts, sounds, timers, listeners), so Legend Mod looks and plays exactly as without it
+- **For scripts**: LMEvents dyingLightChange { state, enabled, generation } and the LMDyingLight calls are in https://www.legendmod.ml/developers/LMEvents.md
+
 ### 5. Multiboxing and Full Map
 Play 2 to 6 players from one tab. Features:
 - **Player slots**: P1 is your main player, P2 to P6 the extra players, each on its own connection. A player keeps its slot and colour while it is open (P1 #FF2FD6, P2 #00E5FF, P3 #A855F7, P4 #10B981, P5 #FFB020, P6 #FF5A36); removing one does not renumber the others
@@ -373,6 +385,7 @@ Legend Mod organises its 300+ settings into the following categories accessible 
 - **Macro**: Feeding speed, split delay, pop-split delay
 - **Config**: Profile count (player profiles), presets, export / import, restore default settings
 - **Lab**: Experimental features (in the User Scripts window)
+- **Dying Light** (under its banner in the Tools tab, not in the settings menu): dyingLight switch (off by default), intensity (Competitive / Immersive / Nightmare), sound level, Day and night, Scares
 
 ## Supported Languages
 

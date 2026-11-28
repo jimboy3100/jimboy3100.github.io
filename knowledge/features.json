@@ -27,6 +27,12 @@
       "url": "https://www.legendmod.ml/features.html"
     },
     {
+      "id": "dyinglight",
+      "name": "Dying Light expansion (Dying Light 3.0)",
+      "description": "Optional horror look, off by default, turned on and off by its banner in the Tools tab (Expansions row) or in the Mod Info templates, with a confirmation first; no reload or reconnect, and a page load with it saved on turns it on again without asking. Cosmetic only: gameplay, physics, camera, server connection and renderer settings stay, and the player's theme, settings, profiles, hotkeys and chat commands are never changed or imported. While on: one of six zombie designs on other named players' cells without a skin of their own (the player's own skin always wins; never on your own or multibox cells, food, viruses or ejected mass; none in Teams or with skins hidden), a night map scene, an infected virus picture, themed death particles, spawn burst and Game Over card, and its colours over the menu and HUD (the player's theme comes back when off). Intensity: Competitive (fixed scene, no scares), Immersive (a local 10 minute day / dusk / night / deep night / dawn scene cycle, rare radio calls, figures at the screen edge, ambience, heartbeat and a dark red screen edge while a bigger player is close) or Nightmare (more kinds of events, more often). Controls under the banner: Intensity, Sound, Day and night, Scares. Radio calls and signals are short sound files; ambience, heartbeat, screams, growls, footsteps, static, breathing and impacts are generated in the browser (Web Audio); all through the Legend sound mixer. Quiet in the menu, spectating, replays, the practice arena, a hidden tab, while typing and just after a spawn; no figures in Stream mode. A replay recorded with it on plays with its look in Replay Studio (for that replay only, silent). Its script loads only when first turned on, and off leaves nothing running.",
+      "url": "https://www.legendmod.ml/features.html"
+    },
+    {
       "id": "mobile",
       "name": "Mobile touch controls",
       "description": "Dedicated on-screen touch buttons for split, feed and movement. PWA support with fullscreen landscape play and screen wake lock. Customizable phone button layout editor.",
