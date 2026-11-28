@@ -2258,12 +2258,13 @@ function lmGhostIsRow(lm, i, row) {
     var r = lmGhostRowOf(lm, i);
     return !!r && r.nick === row.nick && r.id === row.id;
 }
-/* the ghost of `row`'s player now: its index (hint first), -1 none of the list is his, -2 maybe one
- * (a ghost nobody is known for, or two ghosts of that row) */
+/* the ghost of `row`'s player now: its index, -1 none of the list is his, -2 maybe one (a ghost
+ * nobody is known for, or two ghosts of that row: two players of one nick and id 0 on agar.io, two
+ * records of one cid). The whole list is always read: a hint (the index followed so far) is no
+ * evidence, so the answer is the same for any hint and any order of the list. */
 function lmGhostOfRow(lm, row, hint) {
     var gc = lm.ghostCells, n = gc ? gc.length : 0, at = -1, open = false;
     if (!row) return -1;
-    if (hint >= 0 && hint < n && lmGhostIsRow(lm, hint, row)) return hint;
     for (var i = 0; i < n; i++) {
         if (!gc[i]) continue;
         if (lmGhostIsRow(lm, i, row)) { if (at >= 0) return -2; at = i; }
@@ -2271,9 +2272,33 @@ function lmGhostOfRow(lm, row, hint) {
     }
     return at >= 0 ? at : open ? -2 : -1;
 }
+/* the ghost of the current board's row k (the mass and sector beside it, a click on them), -1 / -2
+ * none known to be his. An opcode-69 list (rawX) is in board order: only ghost k can be his (the
+ * rank rule, lmGhostIsRow). Senpa's minimap records (no rawX) carry their player's client (cid) and
+ * nothing ties their order to the board's (case 22 names a record by player id, case 21 a row by
+ * client id, each its own count): the one record of that client (lmGhostOfRow; two records of it,
+ * or none while a record has no known client: not known) */
+function lmGhostAtRow(lm, k) {
+    var gc = lm.ghostCells, row = lm.leaderboard && lm.leaderboard[k];
+    if (!gc || !row) return -1;
+    if (gc[0] && gc[0].rawX !== undefined) return lmGhostIsRow(lm, k, row) ? k : -1;
+    return lmGhostOfRow(lm, row, k);
+}
+/* the one ghost shown with the name `nick` (lmGhostName), -1 none, -2 two or more (players of one
+ * nick: a name is no proof of which one is the player followed, so neither is taken) */
+function lmGhostOfName(lm, nick) {
+    var gc = lm.ghostCells, n = gc ? gc.length : 0, at = -1;
+    if (!nick) return -1;
+    for (var i = 0; i < n; i++) {
+        if (gc[i] && lmGhostName(lm, i) === nick) { if (at >= 0) return -2; at = i; }
+    }
+    return at;
+}
 /* for the spectator director (ogario/modules/director.js) */
 window.lmGhostName = lmGhostName;
 window.lmGhostIsRow = lmGhostIsRow;
+window.lmGhostOfRow = lmGhostOfRow;
+window.lmGhostOfName = lmGhostOfName;
 /* a whole board came (53 / 49 / Sigmally 49): the first one after the ghost list closes its bracket */
 function lmGhostRowsBoard(lm) {
     lm._lmLbConn = lm._connectSeq || 0;
@@ -37065,6 +37090,15 @@ function thelegendmodproject() {
                 if (xFlipped && Number.isFinite(lst.x)) lst.x = legendmod.translateX(lst.x);
                 if (yFlipped && Number.isFinite(lst.y)) lst.y = legendmod.translateY(lst.y);
             }
+            /* the free spectate follows' held spots (drawn coordinates, sent each frame while the
+             * player is not seen: the leaderboard follow's last place of his ghost, _lmSpecLbPt; the
+             * clicked player's last centre, _lmSpecCell): left, the camera went to the mirrored place */
+            var fps = [legendmod._lmSpecLbPt, legendmod._lmSpecCell];
+            for (var fi = 0; fi < fps.length; fi++) {
+                if (!fps[fi]) continue;
+                if (xFlipped && Number.isFinite(fps[fi].x)) fps[fi].x = legendmod.translateX(fps[fi].x);
+                if (yFlipped && Number.isFinite(fps[fi].y)) fps[fi].y = legendmod.translateY(fps[fi].y);
+            }
             /* the hold point (targetX/Y, drawn coordinates, set once from the player's centre by
              * Pause or a dead target: resetTargetPosition), which sendPosition sends every 40 ms
              * while paused: left, the paused player ran to the mirrored place. A live teammate
@@ -55840,24 +55874,30 @@ function thelegendmodproject() {
                 teamText += '</span>';
             }
             if (defaultmapsettings.showLbData) {
-                for (var l2ngth = 0; l2ngth < this.ghostCells.length && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
+                /* an opcode-69 list is in board order (a line per ghost); Senpa's records are found by
+                 * client (lmGhostAtRow), so a line per row */
+                var _lmLbN = this.ghostCells.length && this.ghostCells[0] && this.ghostCells[0].rawX === undefined ? this.leaderboard.length : this.ghostCells.length;
+                for (var l2ngth = 0; l2ngth < _lmLbN && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
                     if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
                     /* the mass and sector of this row are its player's ghost only when the list says
-                     * that ghost is his (lmGhostIsRow: the list's own row of that rank, while nothing
-                     * says the board order changed); else the line stays blank (kept, so the lines
-                     * below stay beside their rows) and has no click: the ghost of that rank was
-                     * shown, and targeted, as this row's player after ranks moved */
-                    if (!lmGhostIsRow(this, l2ngth, this.leaderboard[l2ngth])) { text += '<span class=\"lb-data\">&nbsp;</span>'; continue; }
+                     * that ghost is his (lmGhostAtRow: the list's own row of that rank, while nothing
+                     * says the board order changed; on Senpa the one record of his client); else the
+                     * line stays blank (kept, so the lines below stay beside their rows) and has no
+                     * click: the ghost of that rank was shown, and targeted, as this row's player
+                     * after ranks moved */
+                    var _lmLbGi = lmGhostAtRow(this, l2ngth);
+                    if (_lmLbGi < 0) { text += '<span class=\"lb-data\">&nbsp;</span>'; continue; }
+                    var _lmLbG = this.ghostCells[_lmLbGi];
                     //
-                    var w = this.ghostCells[l2ngth].x;
-                    var u = this.ghostCells[l2ngth].y;
+                    var w = _lmLbG.x;
+                    var u = _lmLbG.y;
                     /*
                     w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(this.ghostCells[o].x) : this.ghostCells[o].x; 
                     u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(this.ghostCells[o].y) : this.ghostCells[o].y; 
                     */
                     //
                     text += '<span class=\"lb-data\" id= "' + 'leaderboardtargeting' + l2ngth + '" style="pointer-events: auto;" onclick="window.legendmod.targetingLead(' + l2ngth + ');">';
-                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(this.ghostCells[l2ngth].mass) + ']</span>';
+                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmLbG.mass) + ']</span>';
                     //e += '<span class=\"hud-main-color\">[' + application.calculateMapSector(this.ghostCells[o].x, this.ghostCells[o].y) + ']</span>', e += '</span>';
                     text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + ']</span>', text += '</span>';
                 }
@@ -55911,19 +55951,26 @@ function thelegendmodproject() {
             if (window.clientProfiler) window.clientProfiler.recordLeaderboard(performance.now() - _tLb);
         },
         targetingLead(o) {
-            /* the click is on row o's mass and sector: the ghost of that row's player (lmGhostIsRow,
+            /* the click is on row o's mass and sector: the ghost of that row's player (lmGhostAtRow,
              * checked again now: a list may have come since the line was written), never the list's
              * ghost of that rank when it is not known to be his (another player was targeted) */
             var _lmRow = legendmod.leaderboard && legendmod.leaderboard[o];
-            var _lmG = _lmRow && lmGhostIsRow(legendmod, o, _lmRow) ? legendmod.ghostCells[o] : null;
+            var _lmGi = _lmRow ? lmGhostAtRow(legendmod, o) : -1;
+            var _lmG = _lmGi >= 0 ? legendmod.ghostCells[_lmGi] : null;
             if (!_lmG) return;
             window.targetingLeadX = _lmG.x;
             window.targetingLeadY = _lmG.y;
             legendmod.drawCommander2 = true;
-            /* while spectating the camera follows that player (a second click stops): his row, of
-             * this connection (_lmSpecLbRow / _lmSpecLbSeq; the follow looks his ghost up by it) */
+            /* while spectating the camera follows that player (a second click on him stops): his row,
+             * of this connection (_lmSpecLbRow / _lmSpecLbSeq; the follow looks his ghost up by it).
+             * He is the player followed only when the followed row's one ghost now (lmGhostOfRow) is
+             * the ghost clicked: never by the rank (ranks move: another player is at the old one) nor
+             * by the nick alone (players of one nick and id 0 are not told apart: a click on one of
+             * them follows that one). The hotkey's follow (a rank, no row): the ghost of that rank. */
             if (!legendmod.play && legendmod._lmSpecFree()) {
-                legendmod._lmSpecLb = legendmod._lmSpecLb === o ? null : o;
+                var _lmFi = legendmod._lmSpecLb == null ? -1 : !legendmod._lmSpecLbRow ? legendmod._lmSpecLb :
+                    (legendmod._lmSpecLbSeq || 0) === (legendmod._connectSeq || 0) ? lmGhostOfRow(legendmod, legendmod._lmSpecLbRow) : -1;
+                legendmod._lmSpecLb = _lmFi >= 0 && _lmFi === _lmGi ? null : _lmGi;
                 legendmod._lmSpecLbRow = legendmod._lmSpecLb != null ? _lmRow : null;
                 legendmod._lmSpecLbSeq = legendmod._connectSeq || 0;
                 legendmod._lmSpecLbPt = legendmod._lmSpecLb != null ? { x: _lmG.x, y: _lmG.y } : null;
@@ -55987,7 +56034,7 @@ function thelegendmodproject() {
                 if (this.isFreeSpectate) { this._lmSpecLb = null; this._lmSpecCell = null; }
                 return null;
             }
-            var pick = { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now() };
+            var pick = { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now(), seq: this._connectSeq || 0 };
             if (!this._lmSpecFree()) return null; /* (switching clears a previous follow) */
             this._lmSpecLb = null; /* one follow at a time */
             this._lmSpecCell = pick;
@@ -56016,7 +56063,8 @@ function thelegendmodproject() {
         _lmSpecCellPos() {
             var t = this._lmSpecCell;
             if (!t) return null;
-            if (this.play || !this.isFreeSpectate) { this._lmSpecCellStop(); return null; }
+            /* a follow is of its connection (_connectSeq): on the next server its nick is someone else's */
+            if (this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0)) { this._lmSpecCellStop(); return null; }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
             /* Watch killer: the killer's cell id until it is seen, then its nick + colour like a click */
             if (t.id) {
@@ -56035,14 +56083,12 @@ function thelegendmodproject() {
             if (ws > 0) {
                 t.x = wx / ws; t.y = wy / ws; t.mass = ~~(ws / 100); t.at = now; t.vd = null;
             } else {
-                /* out of view: the leaderboard ghost with the same nick (lmGhostName: the list's own
-                 * row, not the current board's row of its rank), else hold the last spot for 2 s */
-                var g = null;
-                if (t.nick && this.ghostCells) {
-                    for (var j = 0; j < this.ghostCells.length; j++) {
-                        if (this.ghostCells[j] && lmGhostName(this, j) === t.nick) { g = this.ghostCells[j]; break; }
-                    }
-                }
+                /* out of view: the one leaderboard ghost with the same nick (lmGhostOfName /
+                 * lmGhostName: the list's own row, not the current board's row of its rank); two
+                 * ghosts of that nick: either may be his, so the last spot is held (never the first
+                 * of the list); none: the last spot is held for 2 s */
+                var gj = t.nick ? lmGhostOfName(this, t.nick) : -1;
+                var g = gj >= 0 ? this.ghostCells[gj] : null;
                 /* a free camera still on its way there holds the spot too: free spectate starts
                  * elsewhere (Expanding Land: at the biggest player, then 35 units a tick), and a
                  * player clicked far away in World Spectate was dropped after 2 s on the way */
@@ -56050,6 +56096,7 @@ function thelegendmodproject() {
                 if (_lmVd != null && t.vd != null && _lmVd < t.vd - 1) t.at = now;
                 t.vd = _lmVd;
                 if (g) { t.x = g.x; t.y = g.y; if (g.mass) t.mass = g.mass; t.at = now; }
+                else if (gj === -2) t.at = now;
                 else if (now - t.at > (t.wait || 2000)) {
                     if (t.id && window.toastr) toastr.info(_lmTH('watchKillerGone', ''));
                     this._lmSpecCellStop(); return null;
@@ -56076,9 +56123,9 @@ function thelegendmodproject() {
             if (!this.isFreeSpectate) this.sendFreeSpectate(); /* both stop a previous follow */
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
-            this._lmSpecCell = best ? { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now() } :
+            this._lmSpecCell = best ? { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now(), seq: this._connectSeq || 0 } :
                 /* not in view yet: wait up to 4 s for that id (or a cell / leaderboard entry with the nick) */
-                { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: Date.now(), wait: 4000 };
+                { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: Date.now(), wait: 4000, seq: this._connectSeq || 0 };
             return true;
         },
         flushCellsData(preserveMapGeometry) {

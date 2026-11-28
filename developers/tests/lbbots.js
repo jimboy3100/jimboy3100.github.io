@@ -137,5 +137,36 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     check('predicted ghosts: no board since the list: a, b, c', g.predictedGhostCells.map((p) => p.nick).join(',') === 'a,b,c');
 }
 
+/* REVISED 2026-11-28 (FM-R03): Senpa's minimap records (case 22, no rawX) carry their player's client
+ * (cid) and nothing ties their order to the board's (case 21): the mass and sector beside a row are
+ * the one record of that row's client (lmGhostAtRow), never the record at the row's index; two records
+ * of one client, or none while a record has no known client (cid null, never 0): blank */
+{
+    let data = null;
+    g.application.displayLeaderboard = (t, d) => { data = d; };
+    const sen = (rows, recs) => {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: recs, playerPosition: 0, playerNick: 'me', _connectSeq: 0 });
+        g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        data = null;
+        o.handleLeaderboard();
+        /* the sector of each line (S + the record's x; '' a blank line) */
+        return (data.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => (s.match(/\[S(-?\d+)\]/) || ['', ''])[1]).join(',');
+    };
+    const row = (n, id) => ({ nick: n, id: id });
+    const rec = (x, cid, name) => ({ x: x, y: 0, rx: x, ry: 0, name: name || '', cid: cid, size: 50, mass: 0, inView: false });
+    const ab = [row('A', 17), row('B', 42)];
+    const r1 = sen(ab, [rec(42, 42, 'B'), rec(17, 17, 'A')]);
+    check('Senpa: records in another order than the board: each row its own client\'s record', r1 === '17,42', r1);
+    check('  ... each line clicks its row (targetingLead finds the record by client)', data.indexOf('targetingLead(0)') > 0 && data.indexOf('targetingLead(1)') > 0);
+    const r2 = sen(ab, [rec(1, 17, 'A'), rec(2, 17, 'A'), rec(42, 42, 'B')]);
+    check('Senpa: two records of one client: that row blank, the other row kept', r2 === ',42', r2);
+    const r3 = sen([row('A', 17), row('B', 42), row('C', 99)], [rec(5, null), rec(42, 42, 'B')]);
+    check('Senpa: a record with no known client (no player info) is nobody\'s: rows without their record blank', r3 === ',42,', r3);
+    const r4 = sen([row('Z', 0)], [rec(5, null)]);
+    check('Senpa: a missing client is never client 0', r4 === '', r4);
+    const r5 = sen([row('A', 17), row('B', 42), row('C', 99)], [rec(99, 99, 'C')]);
+    check('Senpa: fewer records than rows: a line per row, the record beside its own row', r5 === ',,99', r5);
+}
 console.log(fail ? fail + ' check(s) failed' : 'all leaderboard bot checks passed');
 process.exit(fail ? 1 : 0);
