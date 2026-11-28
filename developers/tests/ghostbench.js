@@ -27,12 +27,17 @@
  *             120 / 121 implausible X pieces), cap-amb129 (a plausible competitor too), cap-own-amb129
  *             / own-amb (own cells named X + a plausible enemy X, over / under the cap), cap-self129
  *             (row marked isPlayer), cap-copies (every piece seen by 3 connections), seam-amb (a
- *             competitor split over two tiles)
+ *             competitor split over two tiles), merge-heavy / merge-gone / merge-owncol (a 1.0 x
+ *             competitor touching a 0.6 x X of its colour: one 1.6 x player on the connection; the
+ *             ghost hidden by his own pieces, drawn without him, drawn when the two colours differ)
  * Reference per (frame, ghost), from the harness's ground truth (which player each cell and ghost is):
  * hide (his player there: in-reach mass 0.5 .. bound x his, a piece inside; nobody else of the name
  * plausible), amb (another plausible player of the name too: which one he is, not known), samecol
  * (another player of the name in reach has his raw colour: one connection cannot tell them from one
- * split player, a limit of the protocol; either outcome accepted), look (he is gone, one other
+ * split player, a limit of the protocol; either outcome accepted; also when every other plausible
+ * player of the name shares a raw colour with another one in reach and that colour's players weigh
+ * more than the bound together: read as one player too heavy to be him, his own pieces the ones that
+ * hide the ghost, probe merge-heavy), look (he is gone, one other
  * plausible player with a piece inside looks the same), absent (gone or not plausible), self (row
  * marked isPlayer, main player there). WP (wrong positive) = hidden while amb / absent; FR (false
  * retention) = drawn while hide. The reference sums a player's in-reach pieces whether or not they
@@ -58,7 +63,7 @@ const cp = require('child_process');
 
 const root = path.join(__dirname, '..', '..');
 const SCENE_LIST = 'dist,overlap,split,conc,twins';
-const PROBE_LIST = 'cap128,cap129,cap-amb129,cap-own-amb129,own-amb,cap-self129,cap-copies,seam-amb';
+const PROBE_LIST = 'cap128,cap129,cap-amb129,cap-own-amb129,own-amb,cap-self129,cap-copies,seam-amb,merge-heavy,merge-gone,merge-owncol';
 
 function parseArgs(argv) {
     const o = { bench: false, src: '', spect: '', runs: 3, warm: 300, frames: 600, check: 60, scenes: SCENE_LIST, json: '', child: false, out: '' };
@@ -221,7 +226,10 @@ const SCENES = {
     'own-amb': { kind: 'probe', probe: 'own', filler: 0, desc: 'own cells named X + plausible enemy X, under the cap, row not marked' },
     'cap-self129': { kind: 'probe', probe: 'own', filler: 121, self: true, desc: 'as cap-own-amb129, row marked id isPlayer' },
     'cap-copies': { kind: 'probe', probe: 'copies', filler: 40, desc: 'true player 8 + 40 implausible X pieces, each seen by 3 connections (144 copies)' },
-    'seam-amb': { kind: 'probe', probe: 'seam', filler: 0, desc: 'his player (1.0 x, main) + competitor X 0.8 x split over 2 tiles (0.4 x each, no twins)' }
+    'seam-amb': { kind: 'probe', probe: 'seam', filler: 0, desc: 'his player (1.0 x, main) + competitor X 0.8 x split over 2 tiles (0.4 x each, no twins)' },
+    'merge-heavy': { kind: 'probe', probe: 'merge', filler: 0, expect: 'hidden', desc: 'his player (1.0 x) + competitor X 1.0 x touching a 0.6 x X of its colour (one 1.6 x player there): hidden by his pieces' },
+    'merge-gone': { kind: 'probe', probe: 'merge', filler: 0, gone: true, expect: 'drawn', desc: 'as merge-heavy, his player gone: the 1.6 x group of the others hides nothing' },
+    'merge-owncol': { kind: 'probe', probe: 'merge', filler: 0, ownCol: true, expect: 'drawn', desc: 'as merge-heavy, the 0.6 x X in its own colour: competitor 1.0 x plausible, drawn' }
 };
 function colOf(pid) { return '#' + (((Math.imul(pid + 1, 2654435761) >>> 8) & 0xffffff) | 0x101010).toString(16).padStart(6, '0'); }
 function newCell(env, id, x, y, r, opt) {
@@ -491,10 +499,19 @@ function buildProbe(env, sc, rnd) {
         for (let i = 0; i < 4; i++) put(Math.cos(i * 1.57) * 90, Math.sin(i * 1.57) * 90, 150, { own: true, name: 'X', pid: T, col: colOf(T) });
         const E = pid++;
         for (let i = 0; i < 8; i++) put(250 + Math.cos(i * 0.785) * 120, Math.sin(i * 0.785) * 120, 106, { name: 'X', pid: E, col: colOf(E) });
-    } else {
+    } else if (sc.probe !== 'merge') {
         T = pid++;
         for (let i = 0; i < 8; i++) put(i ? Math.cos(i * 0.9) * 130 : 0, i ? Math.sin(i * 0.9) * 130 : 0, 106, { name: 'X', pid: T, col: colOf(T) });
         if (sc.probe === 'amb') { const E = pid++; for (let i = 0; i < 8; i++) put(450 + Math.cos(i * 0.785) * 120, Math.sin(i * 0.785) * 120, 106, { name: 'X', pid: E, col: colOf(E) }); }
+    } else {
+        /* merge: a competitor X (8 pieces of 106, 1.0 x) right of the ghost and a second X (3 pieces of
+         * 134, 0.6 x) touching it in the same raw colour (sc.ownCol: its own) or not; his player
+         * inside the ghost unless sc.gone */
+        T = sc.gone ? -1 : pid++;
+        if (T >= 0) for (let i = 0; i < 8; i++) put(i ? Math.cos(i * 0.9) * 130 : 0, i ? Math.sin(i * 0.9) * 130 : 0, 106, { name: 'X', pid: T, col: colOf(T) });
+        const E = pid++, F = pid++;
+        for (let i = 0; i < 8; i++) put(450 + Math.cos(i * 0.785) * 120, Math.sin(i * 0.785) * 120, 106, { name: 'X', pid: E, col: colOf(E) });
+        for (let i = 0; i < 3; i++) put(i ? 450 : 640, i ? (i === 1 ? 290 : -290) : 0, 134, { name: 'X', pid: F, col: colOf(sc.ownCol ? F : E) });
     }
     /* filler: implausible X players of 4 pieces of 45 (0.09 x each), an 11 x 11 block left of the ghost */
     const pf = pid;
@@ -550,15 +567,22 @@ function expectGhosts(env, snap, info, hiR) {
         else scan(snap.byName.get(kind === 1 ? nick : '') || snap.none);
         const plaus = (a) => a && a.m >= 0.5 * R2 && a.m <= hiR * R2;
         const T = info.truth[g], aT = acc.get(T), presentT = T >= 0 && plaus(aT) && aT.inside;
-        let comp = 0, compIn = 0, sameCol = false;
+        /* the other players' mass and number per raw colour: players of the name that share a colour
+         * read as one player on a connection (one colour, near each other) */
+        const colM = new Map(), colN = new Map();
+        for (const [p, a] of acc) if (p !== T && a.col) { colM.set(a.col, (colM.get(a.col) || 0) + a.m); colN.set(a.col, (colN.get(a.col) || 0) + 1); }
+        let comp = 0, compIn = 0, compMerged = 0, sameCol = false;
         for (const [p, a] of acc) {
             if (p === T) continue;
             if (aT && a.col && a.col === aT.col) sameCol = true;
-            if (plaus(a)) { comp++; if (a.inside) compIn++; }
+            if (plaus(a)) {
+                comp++; if (a.inside) compIn++;
+                if (a.col && colN.get(a.col) > 1 && colM.get(a.col) > hiR * R2) compMerged++;
+            }
         }
         let e;
         if (row && row.id === 'isPlayer' && presentT && T === info.mainPid) e = 'self';
-        else if (presentT && sameCol) e = 'samecol';
+        else if (presentT && (sameCol || comp && comp === compMerged)) e = 'samecol';
         else if (presentT && !comp) e = 'hide';
         else if (presentT) e = 'amb';
         else if (comp === 1 && compIn === 1) e = 'look';
@@ -719,6 +743,7 @@ function quickCheck(OPT) {
         check(tag + ': drawGhostCells runs, _lmGhostHit read (cand max ' + fmt(r1.cand.max, 0) + ', hidden ' + hid + ' of ' + r1.corr.checks + ')', !r1.errors.length && r1.corr.checks === r1.ghosts * r1.checkFrames, r1.errors.join('; '));
         check(tag + ': verdicts the same in two fresh runs', r1.verdicts === r2.verdicts && r1.verdicts.length > 0);
         if (SCENES[n].kind === 'probe') check(tag + ': no wrong positive (' + outcomes(r1) + ')', r1.corr.wp === 0, r1.corr.examples.map((e) => e.nick + ' exp ' + e.exp).join('; '));
+        if (SCENES[n].expect) check(tag + ': ' + SCENES[n].expect + ' in every checked frame', hid === (SCENES[n].expect === 'hidden' ? r1.corr.checks : 0), 'hidden ' + hid + ' of ' + r1.corr.checks);
         else console.log('     ' + n + ': ' + r1.conns + ' conns, ' + r1.cells + ' cells, ' + r1.ghosts + ' ghosts | WP ' + r1.corr.wp + ' FR ' + r1.corr.fr + ' | ' + outcomes(r1));
         if (n === 'dist') check('scene dist: the matcher hides the ghosts of present players (the harness is live)', (r1.corr.byExp['hide:hidden'] || 0) > 0);
         if (B) {
