@@ -984,7 +984,7 @@
     var phase = null, nextRollAt = 0, lastEventAt = -Infinity, lastAt = {}, lastMajorAt = -Infinity;
     var quietUntil = 0, lastDeathAt = -Infinity, lastSignalAt = -Infinity, deathN = 0, radioN = 0;
     var shown = null, look = null, pend = null, failed = {}, wasRec = false, shownAt = -Infinity, gradeAt = 0;
-    var audios = [], subs = [], onVis = null, styleEl = null, ghostEl = null, ghostUntil = 0, toastEls = [];
+    var audios = [], subs = [], onVis = null, styleEl = null, ghostEl = null, ghostUntil = 0, toastEls = [], topEl = null;
 
     function now() { return W.performance.now(); }
     /* the director's clock: ms of visible time since this activation */
@@ -1343,14 +1343,20 @@
         /* on a phone the popups sit at the bottom left over the menu and chat buttons and the
          * joystick's side: a story line takes no taps there and, unless the popups were given a
          * place of their own (a transform from the HUD layout), shows at the top centre instead */
-        var ph = phone(), cls = 'toast lm-dl-toast' + (ph ? ' lm-dl-toast-ph' : '');
+        var ph = phone(), cls = 'toast lm-dl-toast' + (ph ? ' lm-dl-toast-ph' : ''), top = false;
         if (ph) {
             try {
                 var c = W.document.getElementById('toast-container'), cs = c && W.getComputedStyle ? W.getComputedStyle(c) : null;
-                if (!cs || !cs.transform || cs.transform === 'none') cls += ' lm-dl-toast-top';
+                if (!cs || !cs.transform || cs.transform === 'none') { cls += ' lm-dl-toast-top'; top = true; }
             } catch (e) { }
         }
+        /* the top centre is one fixed spot (not stacked like the popups): a story line still
+         * there goes for the new one, so two never lie over each other */
+        var prev = topEl;
+        topEl = null;
+        if (top && prev && prev[0] && prev[0].parentNode && typeof t.clear === 'function') { try { t.clear(prev, { force: true }); } catch (e) { } }
         try { el = t.info(s, '', { toastClass: cls, timeOut: 6000 }); } catch (e) { }
+        if (top && el && el.length > 0 && el[0]) topEl = el;
         /* its own toasts are kept (the ones still on the page) to go with the turn-off */
         for (var i = toastEls.length - 1; i >= 0; i--) { var o = toastEls[i][0]; if (!o || !o.parentNode) toastEls.splice(i, 1); }
         if (el && el.length > 0 && el[0]) toastEls.push(el);
@@ -1360,6 +1366,7 @@
     function dismissToasts() {
         var t = W.toastr, a = toastEls;
         toastEls = [];
+        topEl = null;
         if (!t || typeof t.clear !== 'function') return;
         for (var i = 0; i < a.length; i++) {
             if (a[i] && a[i].length > 0) { try { t.clear(a[i], { force: true }); } catch (e) { } }

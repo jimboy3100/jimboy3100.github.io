@@ -74,7 +74,7 @@ const ctx = {
         play: (a, ch, g) => { plays.push({ t: T, id: /([\w-]+)\.mp3$/.exec(a.src)[1], ch, g }); a.volume = ctx.LMNotifications.soundVolume(ch) * g; a.play(); }
     },
     /* a toast is a jQuery set of one element on the page; clear(toast, opts) records what goes */
-    toastr: { info: (m, t, o) => { toasts.push({ t: T, m, o }); const j = [{ parentNode: body }]; return j; }, warning() { }, clear: (el, o) => { cleared.push({ el, o }); } },
+    toastr: { info: (m, t, o) => { const j = [{ parentNode: body }]; toasts.push({ t: T, m, o, j }); return j; }, warning() { }, clear: (el, o) => { cleared.push({ el, o }); } },
     legendmod: { play: true }, lmT: k => k
 };
 ctx.window = ctx;
@@ -303,6 +303,10 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         const lines = () => { toasts.length = 0; for (let i = 0; i < 180 && !toasts.length; i++) { endSounds(); advance(10000); } return toasts.slice(); };
         ctx.isMobile = true;
         const ph = lines();
+        /* the top centre is one spot: a story line still there goes for the next one */
+        cleared.length = 0;
+        const ph2 = lines();
+        const swap = cleared.slice();
         const gid = document.getElementById;
         document.getElementById = id => id === 'toast-container' ? { id } : gid(id);
         ctx.getComputedStyle = () => ({ transform: 'matrix(0.8, 0, 0, 0.8, 0, 0)' });
@@ -311,8 +315,11 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         document.getElementById = gid;
         ctx.isMobile = false;
         const desk = lines();
+        const later = cleared.length - swap.length;
         const cl = x => x.o.toastClass.split(' ');
         check('phone: story lines take no taps, at the top centre', ph.length > 0 && ph.every(x => cl(x).includes('lm-dl-toast-ph') && cl(x).includes('lm-dl-toast-top')));
+        check('...a new one at the top centre replaces the one still there (force, only that one)', ph2.length > 0 && swap.length === 1 && swap[0].el === ph[ph.length - 1].j && swap[0].o && swap[0].o.force === true);
+        check('...placed by the HUD layout or not a phone: none dismissed for the next', later === 0);
         check('...popups placed by the HUD layout: no taps, left where they are', placed.length > 0 && placed.every(x => cl(x).includes('lm-dl-toast-ph') && !cl(x).includes('lm-dl-toast-top')));
         check('...not a phone: as before', desk.length > 0 && desk.every(x => x.o.toastClass === 'toast lm-dl-toast'));
         seed = seed0;
