@@ -1490,6 +1490,25 @@ for (const glow of [false, true]) {
     c.createLegendWebSocket = cls;
     check('    ... a socket that cannot be made: addBox throws, the slot held for it is free again (count 5, not busy)',
         threw && c.lmMbPlayers.count() === 5 && !c.lmMbPlayers._busy && !c.lmMbPlayers.reserved[6], c.lmMbPlayers.count());
+    /* connect() fails after the socket was made (the Spect constructor never returns it to addBox) */
+    const t0 = e.timers.size, n0 = c.spects.length;
+    let half = null;
+    c.createLegendWebSocket = (url) => { half = { url, readyState: 0, close() { this.readyState = 3; this.closed = true; }, set binaryType(v) { throw new Error('half made'); } }; e.sockets.push(half); return half; };
+    threw = false;
+    try { c.addBox(); } catch (err) { threw = /half made/.test(err.message); }
+    c.createLegendWebSocket = cls;
+    check('    ... connect() throws after making the socket: that socket is closed with no handler, no timer left, not in spects, the slot free again',
+        threw && !!half && half.closed === true && half.onopen == null && half.onclose == null && e.timers.size === t0 && c.spects.length === n0 &&
+        c.lmMbPlayers.count() === 5 && !c.lmMbPlayers._busy && !c.lmMbPlayers.reserved[6], [threw, half && half.closed, e.timers.size - t0, c.spects.length - n0].join());
+    /* a server change (LM.flushSpecsData) while one connection's close throws part way */
+    const err0 = c.console.error;
+    c.console.error = () => { };
+    c.spects[0].flushCellsData = () => { throw new Error('flush broke'); };
+    let thrown = null;
+    try { c.legendmod.flushSpecsData(); } catch (x) { thrown = x; }
+    c.console.error = err0;
+    check('    ... a server change with one connection whose close throws: every other socket closed, spects empty, every slot free, no throw',
+        !thrown && e.open() === 0 && c.spects.length === 0 && c.lmMbPlayers.count() === 1, [thrown && thrown.message, e.open(), c.spects.length, c.lmMbPlayers.count()].join());
 }
 
 /* 26. spawn requests of a unit by kind (real spect.js: opcode 242, 102, 103, respawn, the login popup)

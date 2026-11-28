@@ -56186,8 +56186,9 @@ function thelegendmodproject() {
              * and spectate state must survive (they come back only with opcode 32). */
             if (_connectionLevelFlush && typeof spects !== "undefined" && spects) {
                 for (var s = 0; s < spects.length; s++) {
+                    /* one that throws must not keep the flush below (flushSpecsData) from closing them all */
                     if (spects[s] && typeof spects[s].flushCellsData === "function") {
-                        spects[s].flushCellsData();
+                        try { spects[s].flushCellsData(); } catch (e) { console.error('[SPECT] flush of connection ' + spects[s].number + ' failed:', e); }
                     }
                 }
             }
@@ -56440,9 +56441,12 @@ function thelegendmodproject() {
             this._worldSpecPanY = 0;
             var gone = [];
             if (window.spects) {
+                /* every connection runs its closing path (socket, timers, generation): one that
+                 * throws left the ones after it open on the old server, still in spects */
                 window.spects.forEach((spect) => {
-                    if (spect && spect.player) { spect._lmRemoved = true; gone.push(spect); }
-                    spect.closeConnection()
+                    if (!spect) return;
+                    if (spect.player) { spect._lmRemoved = true; gone.push(spect); }
+                    try { spect.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + spect.number + ' failed:', e); }
                 })
                 window.spects = [];
             }

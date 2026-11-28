@@ -697,7 +697,15 @@ class Spect {
         this._lmOwn = [];
         this._lmLife = 0;
         this.resetConnectionState();
-        this.connect()
+        /* connect() fails after making the socket (the socket factory, a handler): the caller
+         * (addBox, addFullSpectator) never gets this object to close, so it is closed here (its
+         * socket and timers) and the error goes on, addBox then frees the slot */
+        try {
+            this.connect()
+        } catch (e) {
+            try { this.closeConnection() } catch (e2) { }
+            throw e
+        }
     }
 
     clearAsyncState() {
