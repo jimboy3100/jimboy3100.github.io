@@ -127,18 +127,6 @@
 				},
 				type: 'normal'
 			},	
-			/* opens the practice arena window (ogario/modules/practice.js); no default key */
-			'hk-practice': {
-				get label() {
-					return lmT('settings.hk-practice');
-				},
-				defaultKey: '',
-				keyDown() {
-					if (typeof window.lmPractice === 'function') window.lmPractice('toggle');
-				},
-				keyUp: null,
-				type: 'normal'
-			},
 			'hk-middleMultiView': {
 				get label() {
 					return lmT('settings.hk-middleMultiView');
