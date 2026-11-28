@@ -40633,6 +40633,14 @@ function thelegendmodproject() {
              * same values): 2 trig calls per point per frame for every jelly cell before.
              * Looked up once per cell, not once per point. */
             var _lmTrig = this.jellyTrig(len);
+            /* per-cell invariants read once, not once per point (same values: nothing in
+             * the loop changes them) */
+            var trigC = _lmTrig.c, trigS = _lmTrig.s;
+            var cellX = this.x, cellY = this.y, cellSize = this.size;
+            var isVirus = this.isVirus;
+            var spike = isVirus ? (defaultSettings.virusSpikesSize || 6) : 0;
+            var maxRad = 0;
+            var gridTouches = collisionGrid && !skipCollisionQueries ? collisionGrid.touches : null;
 
             for (
                 var pointIndex = 0;
@@ -40647,23 +40655,19 @@ function thelegendmodproject() {
                 var curRl =
                     curP.rl;
 
+                /* neighbours without a modulo (points[i - 1] is already this step's) */
                 var prevRl =
                     points[
-                        (
-                            pointIndex -
-                            1 +
-                            len
-                        ) %
-                        len
+                        pointIndex > 0
+                            ? pointIndex - 1
+                            : len - 1
                     ].rl;
 
                 var nextRl =
                     points[
-                        (
-                            pointIndex +
-                            1
-                        ) %
-                        len
+                        pointIndex + 1 < len
+                            ? pointIndex + 1
+                            : 0
                     ].rl;
 
 
@@ -40675,11 +40679,10 @@ function thelegendmodproject() {
                     false;
 
                 if (
-                    collisionGrid &&
-                    !skipCollisionQueries
+                    gridTouches !== null
                 ) {
                     affected =
-                        collisionGrid.touches(
+                        gridTouches(
                             curP.x,
                             curP.y,
                             collisionOrd
@@ -40687,6 +40690,7 @@ function thelegendmodproject() {
                 }
                 else if (
                     collisionIndex &&
+                    !collisionGrid &&
                     !skipCollisionQueries
                 ) {
                     // Reuse one probe rect and predicate (no per-point allocations).
@@ -40702,6 +40706,11 @@ function thelegendmodproject() {
                 }
 
 
+                var vel =
+                    velocity[
+                        pointIndex
+                    ];
+
                 if (
                     affected
                 ) {
@@ -40709,26 +40718,20 @@ function thelegendmodproject() {
                     /*
                      * Push the perimeter inward where another cell is touching.
                      */
-                    velocity[
-                        pointIndex
-                    ] =
+                    vel =
                         Math.min(
-                            velocity[
-                                pointIndex
-                            ],
+                            vel,
                             0
-                        );
+                        ) - 1;
 
                     velocity[
                         pointIndex
-                    ] -= 1;
+                    ] = vel;
                 }
 
 
                 curRl +=
-                    velocity[
-                        pointIndex
-                    ];
+                    vel;
 
                 curRl =
                     Math.max(
@@ -40744,23 +40747,16 @@ function thelegendmodproject() {
                     (
                         9 *
                         curRl +
-                        this.size
+                        cellSize
                     ) /
                     10;
 
 
                 /*
-                 * CRITICAL FIX:
-                 *
-                 * The old LM code calculated `nextRl` and then ignored it:
-                 *
-                 *     (prevRl + this.size + 8 * curRl) / 10
-                 *
-                 * That kills neighbor-to-neighbor wave propagation.
-                 *
-                 * Jelly smoothing MUST use both neighboring radii.
+                 * Jelly smoothing MUST use both neighboring radii (the old LM
+                 * code ignored nextRl, which killed the wave propagation).
                  */
-                curP.rl =
+                var newRl =
                     (
                         prevRl +
                         nextRl +
@@ -40769,62 +40765,51 @@ function thelegendmodproject() {
                     ) /
                     10;
 
-
-                var renderRadius =
-                    curP.rl;
+                curP.rl =
+                    newRl;
 
 
                 /*
-                 * Delta-style virus jaggedness.
-                 *
-                 * Every second perimeter point extends outward.
-                 * Because the base radius itself is jelly-simulated, these
-                 * spikes wobble with the virus instead of forming a rigid
-                 * polygon.
+                 * Delta-style virus jaggedness: every second perimeter point
+                 * extends outward, wobbling with the simulated base radius.
                  */
-                if (
-                    this.isVirus &&
+                var renderRadius =
+                    isVirus &&
                     (
                         pointIndex &
                         1
                     ) ===
                         0
-                ) {
-                    renderRadius +=
-                        (
-                            defaultSettings
-                                .virusSpikesSize ||
-                            6
-                        );
-                }
+                        ? newRl + spike
+                        : newRl;
 
 
                 /*
-                 * maxPointRad is used for skin sizing.
-                 *
-                 * Include the ACTUAL rendered virus extension instead of only
-                 * curP.rl; otherwise skins/body bounds can be slightly smaller
-                 * than the jelly virus perimeter.
+                 * maxPointRad is used for skin sizing: the rendered radius,
+                 * virus extension included.
                  */
                 if (
                     renderRadius >
-                    this.maxPointRad
+                    maxRad
                 ) {
-                    this.maxPointRad =
+                    maxRad =
                         renderRadius;
                 }
 
 
                 curP.x =
-                    this.x +
-                    _lmTrig.c[pointIndex] *
+                    cellX +
+                    trigC[pointIndex] *
                     renderRadius;
 
                 curP.y =
-                    this.y +
-                    _lmTrig.s[pointIndex] *
+                    cellY +
+                    trigS[pointIndex] *
                     renderRadius;
             }
+
+            this.maxPointRad =
+                maxRad;
 
             this._lmJellyTouching =
                 anyAffected;

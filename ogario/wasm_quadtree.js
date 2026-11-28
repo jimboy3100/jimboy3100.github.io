@@ -320,7 +320,7 @@ var WasmQuadTree = (function () {
         return Promise.resolve();
     }
 
-    return {
+    var api = {
         init: init,
         rebuild: rebuild,
         clear: clear,
@@ -330,8 +330,11 @@ var WasmQuadTree = (function () {
         anyForeign: anyForeign,
         some: some,
         query: query,
-        stats: stats,
-        get size() { return count; },
-        get ready() { return true; }
+        stats: stats
     };
+    /* getters added afterwards: a literal with getters is a dictionary-mode object in V8, and
+     * movePoints() looks up touches() on it once per point */
+    Object.defineProperty(api, 'size', { get: function () { return count; }, enumerable: true, configurable: true });
+    Object.defineProperty(api, 'ready', { get: function () { return true; }, enumerable: true, configurable: true });
+    return api;
 })();

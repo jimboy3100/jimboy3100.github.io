@@ -599,6 +599,16 @@ function maxDiff(a, b) {
             J.window._lmJellyPointPool.every(p => p.parent === null));
     }
 
+    {
+        /* movePoints() looks up touches() on the grid once per point: it must be a fast-mode
+         * object (a literal with getters is a dictionary) */
+        const qtFile = path.join(root, 'ogario', 'wasm_quadtree.js');
+        const r = cp.spawnSync(process.execPath, ['--allow-natives-syntax', '-e',
+            'var W = new Function(require("fs").readFileSync(process.argv[1], "utf8") + "; return WasmQuadTree;")();' +
+            'console.log(%HasFastProperties(W) && W.size === 0 && W.ready === true ? "fast" : "slow")', qtFile], { encoding: 'utf8' });
+        check('the point grid object has fast properties (size, ready still read)', String(r.stdout).trim() === 'fast', String(r.stdout || r.stderr).trim());
+    }
+
     if (failed) {
         console.log(failed + ' check(s) failed');
         process.exit(1);
