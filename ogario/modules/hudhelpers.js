@@ -8,6 +8,8 @@
  *                      only place the merge timing is known; it is an estimate)
  *   hudRelativeMass    other players' mass as a ratio to your biggest cell (1.75x, 0.40x, "=")
  *   hudEdgeTeammates   arrows at the screen edges toward teammates (positions the minimap gets)
+ *                      and, with multibox, toward each of your other players (P1..P6) off the
+ *                      screen, in its slot colour
  *   hudEdgeThreats     arrows toward big cells that just left the screen (last position received,
  *                      fading after a few seconds)
  *   massFormat         1 exact, 2 12.3k, 3 auto (Settings > Mass: "Mass format"; 0 of older
@@ -395,6 +397,75 @@
         return tm._lmHHNick;
     }
 
+    /* Our other players (multibox, with hudEdgeTeammates): an arrow toward each one whose cells
+     * are off the screen, in its slot colour (window.LM_MB_RING_DEFAULT_COLORS: its ring, minimap
+     * dot and roster chip) with its label (P2). P1 = the main client while it plays (the centre of
+     * its own cells, owners[0]); a unit while it may take the controls (window.lmMbCanSteer:
+     * alive, ours, orientation known; never a PROVISIONAL unit, a Full Map tile or a spectator)
+     * and its world updates have not stopped (the camera's stall rule): the centre of its own
+     * cells. The player you control gets none. The core's helpers are read from window at each
+     * call (this module may load after the core). Nothing allocated: the unit list and the point
+     * are reused. */
+    var _mbUnits = [], _mbAt = { x: 0, y: 0 };
+    var MB_LABELS = ['', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
+    var MB_STALL_MS = 1000; /* LM_MB_STALL_MS of ogario.v4.js */
+
+    function ownUnitAt(p, out) {
+        if (!p || p.player !== true) return false;
+        var can = window.lmMbCanSteer;
+        if (typeof can === 'function') { if (!can(p)) return false; }
+        else if (p.active !== true || (typeof p.transformReady === 'function' && !p.transformReady())) return false;
+        var stalled = window._lmMbStalled, now = Date.now();
+        if (typeof stalled === 'function') { if (stalled(p, now)) return false; }
+        else {
+            var ws = typeof p._lmWorldStamp === 'function' ? p._lmWorldStamp() : 0;
+            if (ws > 0 && now - ws > MB_STALL_MS) return false;
+        }
+        var cells = typeof p.getOwnPlayerCells === 'function' ? p.getOwnPlayerCells() : null;
+        var sx = 0, sy = 0, sw = 0, c, w;
+        for (var i = 0; cells && i < cells.length; i++) {
+            c = cells[i];
+            if (!c || c.removed || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !(c.size > 0)) continue;
+            w = c.size * c.size;
+            sx += c.x * w; sy += c.y * w; sw += w;
+        }
+        if (!(sw > 0)) return false;
+        out.x = sx / sw; out.y = sy / sw;
+        return true;
+    }
+
+    function drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin) {
+        var units = typeof window.lmMbUnits === 'function' ? window.lmMbUnits(_mbUnits) : null;
+        if (!units || !units.length) return;
+        var n = +window.multiboxPlayerEnabled || 0, gs = window.getActiveSpect;
+        var active = (n && typeof gs === 'function' ? gs(n) : null) || LM;
+        var cols = window.LM_MB_RING_DEFAULT_COLORS, slotOf = window.lmMbSlotOf, o0 = owners[0];
+        for (var i = -1; i < units.length; i++) {
+            var p = i < 0 ? LM : units[i];
+            if (!p || p === active) continue;
+            if (i < 0) {
+                if (!LM.play || !o0.n || !(o0.sw > 0)) continue;
+                _mbAt.x = o0.sx; _mbAt.y = o0.sy;
+            } else if (!ownUnitAt(p, _mbAt)) continue;
+            var sx = cx + (_mbAt.x - camX) * scale, sy = cy + (_mbAt.y - camY) * scale;
+            if (!Number.isFinite(sx) || !Number.isFinite(sy) || (sx >= 0 && sx <= W && sy >= 0 && sy <= H)) continue;
+            var slot = i < 0 ? 1 : typeof slotOf === 'function' ? slotOf(p) : (p.slotId >= 2 ? p.slotId : 2);
+            var col = (cols && typeof cols[slot] === 'string') ? cols[slot] : '#4dd2ff';
+            edgePoint(cx, cy, sx, sy, W, H, margin, _edge);
+            drawArrow(ctx, _edge.x, _edge.y, _edge.a, size, col, 0.9);
+            var lb = MB_LABELS[slot];
+            if (lb) {
+                var lx = _edge.x - Math.cos(_edge.a) * (size + 14), ly = _edge.y - Math.sin(_edge.a) * (size + 10);
+                ctx.globalAlpha = 0.85;
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+                ctx.strokeText(lb, lx, ly);
+                ctx.fillStyle = col;
+                ctx.fillText(lb, lx, ly);
+            }
+        }
+    }
+
     function drawEdges(render, LM, now, s) {
         var cv = ensureEdgeCanvas(render);
         if (!cv) return;
@@ -445,6 +516,7 @@
                     }
                 }
             }
+            if (LM.multiBoxPlayerExists) drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin);
         }
 
         if (s.hudEdgeThreats) {
