@@ -210,7 +210,7 @@
             background: #fff;
             box-shadow: 0 8px 40px rgba(0,0,0,0.3);
             border: 4px solid #fff;
-            cursor: default;
+            cursor: pointer;
             animation: skinLbPop 0.2s ease-out;
         }
         @keyframes skinLbPop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -838,7 +838,7 @@ function openSkinLightbox(img) {
     overlay.appendChild(closeBtn);
     document.body.appendChild(overlay);
     overlay.addEventListener('click', function(ev) {
-        if (ev.target === overlay || ev.target === closeBtn || closeBtn.contains(ev.target)) closeSkinLightbox();
+        if (ev.target === overlay || ev.target === bigImg || ev.target === closeBtn || closeBtn.contains(ev.target)) closeSkinLightbox();
     });
 }
 function closeSkinLightbox() {

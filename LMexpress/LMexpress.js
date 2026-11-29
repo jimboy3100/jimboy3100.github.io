@@ -4742,8 +4742,12 @@ function SNEZServers() {
             if (!nick || !tag) return;
             installNamePermission();
             var name = syncNamePermission();
-            var first = name ? name.first : '';
-            var last = name ? name.last : '';
+            /* Always send the stored first/last name (from Google/Facebook login,
+             * saved in localStorage) in the same way we always send country.
+             * The consent checkbox only controls whether the *current session*
+             * profile overrides the stored value. */
+            var first = name ? name.first : (localStorage.getItem('userfirstname') || '');
+            var last = name ? name.last : (localStorage.getItem('userlastname') || '');
             var skin = _lmPresenceSkinURL();
             var tagHash = _lmTagHash(tag.value);
             if (force === true || state.nickname != nick.value ||
