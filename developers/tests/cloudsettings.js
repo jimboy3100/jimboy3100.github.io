@@ -6,11 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'LMexpress.js'), 'utf8');
-const a = src.indexOf('/* Cloud settings belong to the Google / Facebook account');
-const b = src.indexOf('function SNEZServers() {');
-if (a < 0 || b < 0) { console.log('FAIL: cloud settings code not found'); process.exit(1); }
-const code = src.slice(a, b);
+const code = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'settings', 'cloud-settings.js'), 'utf8');
+if (!code.includes('function SNEZOgarUpload') || !code.includes('function SNEZOgarDownload')) { console.log('FAIL: cloud settings code not found'); process.exit(1); }
 
 let failed = 0;
 const check = (name, ok) => { if (!ok) { failed++; console.log('FAIL ' + name); } };
@@ -46,6 +43,7 @@ function setup(opts) {
     confirm: () => true,
     prompt: () => { prompted++; return ''; },
     postSNEZ: (url, u, p, body) => posts.push([u, p, body]),
+    _lmOnLegendWebsite: () => false,
     IdfromLegendmod: () => { },
     _lmCloudSettingsFilter: t => t,
     $: sel => ({

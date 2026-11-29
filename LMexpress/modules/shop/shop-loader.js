@@ -29,9 +29,10 @@
         var appUser = (window.application && window.application.user) ||
                       (window.legendmod && window.legendmod.user) || {};
 
-        /* --- login check --- */
         var isLoggedIn;
-        if (typeof window.checkUserLoggedIn === 'function') {
+        if (LM.auth && typeof LM.auth.isLoggedIn === 'function') {
+            isLoggedIn = LM.auth.isLoggedIn();
+        } else if (typeof window.checkUserLoggedIn === 'function') {
             isLoggedIn = window.checkUserLoggedIn();
         } else {
             var fuid = (appUser.userId != null) ? String(appUser.userId).trim() : '';
@@ -42,7 +43,9 @@
 
         /* --- UID check --- */
         var hasUID;
-        if (typeof window.checkUserUID === 'function') {
+        if (LM.auth && typeof LM.auth.hasValidUID === 'function') {
+            hasUID = LM.auth.hasValidUID();
+        } else if (typeof window.checkUserUID === 'function') {
             hasUID = window.checkUserUID();
         } else {
             var fUID = (typeof window.agarioUID === 'string') ? window.agarioUID.trim() : '';

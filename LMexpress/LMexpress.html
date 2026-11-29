@@ -353,78 +353,83 @@ var CutNameConflictwithMessage=false;
  <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.static.js" charset="utf-8"></script>
  <script src="https://www.legendmod.ml/LMexpress/utils/ProLicenceUsersTableJS.js"></script>
  <!-- Legend Mod shared modules -->
- <!-- Phase 0: namespace -->
+ <!-- Core foundation -->
  <script src="https://www.legendmod.ml/LMexpress/modules/utils/_namespace.js"></script>
- <!-- Phase 1: utilities -->
  <script src="https://www.legendmod.ml/LMexpress/modules/utils/html-escape.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/utils/clipboard.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/utils/css-color.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/utils/object.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-media.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/utils/inject.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/auth/auth.js"></script>
+ <!-- i18n & boot state -->
+ <script src="https://www.legendmod.ml/LMexpress/modules/i18n/i18n-bridge.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/i18n/chat-translation.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/boot/premium.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/boot/boot-state.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/boot/version.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/skins/skin-utils.js"></script>
- <!-- Phase 2: theme -->
+ <!-- Theme & chrome -->
  <script src="https://www.legendmod.ml/LMexpress/modules/theme/hud-bg.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/theme/theme-data.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/theme/theme-sync.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/theme/ui-kit.js"></script>
- <!-- Phase 3: i18n -->
- <script src="https://www.legendmod.ml/LMexpress/modules/i18n/i18n-bridge.js"></script>
- <!-- Phase 4: Dying Light -->
+ <script src="https://www.legendmod.ml/LMexpress/modules/theme/modal-chrome.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/dyinglight/dyinglight.js"></script>
- <!-- Phase 5: UI -->
+ <!-- UI -->
  <script src="https://www.legendmod.ml/LMexpress/modules/ui/menu.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/ui/panel-toggles.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/modules/ui/leaderboard-skins.js"></script>
-  <!-- Phase 8: Settings -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/settings/settings-io.js"></script>
-  <!-- Phase 9: UI extras -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/ui/button-hover.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/ui/promo.js"></script>
-  <!-- Phase 10: Admin -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/admin/admin.js"></script>
-  <!-- Phase 11: Chat icons & panel toggles -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-icons.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-panel-toggles.js"></script>
-  <!-- Phase 12: Shop helpers (loaded before skinsAndDeals.js) -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-modal-factory.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-button-helpers.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-deal-card.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-loader.js"></script>
-  <!-- Phase 13: Skin changer -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/ui/skin-changer.js"></script>
-  <!-- Phase 14: Chat commands & inject helper -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-commands.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/utils/inject.js"></script>
-   <!-- Phase 15: Skin config resolver (before skinsAndDeals.js) -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-config-resolver.js"></script>
-   <!-- Phase 16: Cloud settings -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/settings/cloud-settings.js"></script>
-   <!-- Phase 17: Agar versions -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/server/agar-versions.js"></script>
-   <!-- Phase 18: Ban system -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/admin/ban-system.js"></script>
-   <!-- Phase 20: Shop theme, i18n, deal utils, image loader -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-theme.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-i18n.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/deal-utils.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-image-loader.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-ownership.js"></script>
-   <!-- Phase 21: Promo, balance, discovery, deal-skin helpers -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/deal-skin-helpers.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-discovery.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-balance.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-promo.js"></script>
-   <!-- Phase 22: Skin equip/unequip, config validation -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-equip.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-config-validation.js"></script>
-   <!-- Phase 23: Payment flow, skin grid helpers -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-payment.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-grid-helpers.js"></script>
-   <!-- Phase 24: Buy skin, deals grid, config loader -->
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-buy-skin.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-deals-grid.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-config-loader.js"></script>
-   <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-shop-core.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/ui/skin-changer.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/ui/button-hover.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/ui/promo.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/ui/effects.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/ui/copy-tools.js"></script>
+ <!-- Chat -->
+ <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-media.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-panel-toggles.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-commands.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-emphasis.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-embeds.js"></script>
+ <!-- Server & search -->
+ <script src="https://www.legendmod.ml/LMexpress/modules/server/snez-api.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/server/snez-relay.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/server/server-search.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/server/auto-join.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/server/agar-versions.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/ui/hud-logs.js"></script>
+ <!-- Settings & Admin -->
+ <script src="https://www.legendmod.ml/LMexpress/modules/settings/settings-io.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/settings/settings-ui.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/settings/cloud-settings.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/admin/ban-system.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/admin/admin.js"></script>
+ <!-- Shop helpers & skin shop modules -->
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-modal-factory.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-button-helpers.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-deal-card.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-loader.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-config-resolver.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-theme.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-i18n.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/deal-utils.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-image-loader.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-ownership.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/deal-skin-helpers.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-discovery.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-balance.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-promo.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-equip.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-config-validation.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-payment.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-grid-helpers.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-buy-skin.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-deals-grid.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-config-loader.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-shop-core.js"></script>
+ <!-- Boot pipeline -->
+ <script src="https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js"></script>
+ <script src="https://www.legendmod.ml/LMexpress/modules/boot/init.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/LMexpress.js"></script>
  <script src="https://www.legendmod.ml/LMexpress/LMexpress.sniff3.js"></script>
  <!-- One API load, both existing callbacks; preserve legacy blocking execution order. -->

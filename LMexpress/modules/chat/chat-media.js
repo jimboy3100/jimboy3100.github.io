@@ -1,152 +1,143 @@
-/* Legend Mod — unified chat media slot helpers.
+/* Chat Media Slots — canonical single source of truth for the 6 chat image/GIF
+ * shortcuts and 6 YouTube video shortcuts (sendicon1-6, setpic1data/url-6,
+ * sendyt1-6, setyt1data/url-6) + default slot URLs/labels.
  *
- * Consolidates the 36 copy-pasted functions in LMexpress.js:
- *   sendicon1..6     (L2744–2779)  — send [img] chat shortcode
- *   setpic1data..6   (L2781–2809)  — save pic tooltip label
- *   setpic1url..6    (L3418–3452)  — save + load pic URL
- *   sendyt1..6       (L2812–2858)  — send [yt] chat shortcode
- *   setyt1data..6    (L2860–2888)  — save yt tooltip label
- *   setyt1url..6     (L2889–2941)  — save + load yt URL
+ * Replaces duplicate chat-icons.js + old chat-media.js and preserves exact
+ * localStorage keys (pic1-6urlimg, pic1-6dataimg, yt1-6urlimg, yt1-6dataimg).
  *
- * Each family differs only in the slot index (1–6). This module
- * provides parameterized versions and generates the 36 backward-
- * compat global function names for the frozen LMexpress.js.
- *
- * Exposes:
- *   LM.chat.sendIcon(index)
- *   LM.chat.sendYt(index)
- *   LM.chat.setPicData(index)
- *   LM.chat.setPicUrl(index)
- *   LM.chat.setYtData(index)
- *   LM.chat.setYtUrl(index)
+ * Load order: after _namespace.js, before boot/init.js.
  */
 (function () {
     'use strict';
     if (window._lmChatMediaLoaded) return;
     window._lmChatMediaLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    var LM = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
 
-    /* ── Icon (image) slots ── */
+    /* Default presets when localStorage slots are blank */
+    var DEFAULT_MEDIA = {
+        pic1urlimg: 'https://i.imgur.com/RVBi3T1.gif',
+        pic2urlimg: 'https://i.imgur.com/p2T29QE.gif',
+        pic3urlimg: 'https://i.imgur.com/EucIfYY.gif',
+        pic4urlimg: 'https://i.imgur.com/KOoBDaK.gif',
+        pic5urlimg: 'https://i.imgur.com/CS03xWv.gif',
+        pic6urlimg: 'https://i.imgur.com/tfMUu2J.gif',
+        pic1dataimg: 'Bad Choice!',
+        pic2dataimg: 'Why?',
+        pic3dataimg: 'Yow!!',
+        pic4dataimg: 'Death!',
+        pic5dataimg: 'Relax!',
+        pic6dataimg: 'Legend Mod!',
+        yt1url: 'dQw4w9WgXcQ',
+        yt2url: 'btPJPFnesV4',
+        yt3url: 'UD-MkihnOXg',
+        yt4url: 'vpoqWs6BuIY',
+        yt5url: 'VUvfn5-BLM8',
+        yt6url: 'CnIfNSpCf70',
+        yt1data: 'Rick Astley - Never Gonna Give You Up',
+        yt2data: 'Survivor - Eye Of The Tiger',
+        yt3data: 'Lion king - The Lion Sleeps Tonight',
+        yt4data: 'Agario - Jumbo Solo vs Teams',
+        yt5data: 'Agario - Kill3r vs Teams',
+        yt6data: 'Promotional'
+    };
 
-    /**
-     * Send a chat image shortcode for slot N.
-     * Reads the global picNurlimg variable (set by LMexpress.js).
-     * @param {number} index — 1 through 6
-     */
-    function sendIcon(index) {
-        var url = window['pic' + index + 'urlimg'] || '';
-        if (window.application && typeof window.application.sendChatMessage === 'function') {
+    Object.keys(DEFAULT_MEDIA).forEach(function (k) {
+        if (typeof window[k] === 'undefined') window[k] = DEFAULT_MEDIA[k];
+    });
+
+    if (!window._lmChatDefaults) {
+        window._lmChatDefaults = {
+            pic1urlimg: DEFAULT_MEDIA.pic1urlimg, pic2urlimg: DEFAULT_MEDIA.pic2urlimg,
+            pic3urlimg: DEFAULT_MEDIA.pic3urlimg, pic4urlimg: DEFAULT_MEDIA.pic4urlimg,
+            pic5urlimg: DEFAULT_MEDIA.pic5urlimg, pic6urlimg: DEFAULT_MEDIA.pic6urlimg,
+            yt1url: DEFAULT_MEDIA.yt1url, yt2url: DEFAULT_MEDIA.yt2url,
+            yt3url: DEFAULT_MEDIA.yt3url, yt4url: DEFAULT_MEDIA.yt4url,
+            yt5url: DEFAULT_MEDIA.yt5url, yt6url: DEFAULT_MEDIA.yt6url
+        };
+    }
+
+    function sendIcon(n) {
+        var url = window['pic' + n + 'urlimg'];
+        if (url && window.application && typeof window.application.sendChatMessage === 'function') {
             window.application.sendChatMessage(101, '[img]' + url + '[/img]');
         }
     }
 
-    /**
-     * Save the tooltip/data label for a pic slot.
-     * @param {number} index — 1 through 6
-     */
-    function setPicData(index) {
+    function setPicData(n) {
         var $ = window.jQuery || window.$;
-        if (!$) return;
-        var val = $('#pic' + index + 'data').val() || '';
-        localStorage.setItem('pic' + index + 'dataimg', val);
-        $('#sendicon' + index).attr('data-original-title', val);
+        var val = $ ? $('#pic' + n + 'data').val() : '';
+        window['pic' + n + 'dataimg'] = val;
+        try { localStorage.setItem('pic' + n + 'dataimg', val); } catch (e) { }
+        if ($ && $('#sendicon' + n).length) {
+            $('#sendicon' + n).attr('data-original-title', val);
+        }
     }
 
-    /**
-     * Save + load the URL for a pic slot.
-     * Falls back to the default from _lmChatDefaults.
-     * @param {number} index — 1 through 6
-     * @returns {string} the resolved URL
-     */
-    function setPicUrl(index) {
+    function setPicUrl(n) {
         var $ = window.jQuery || window.$;
-        var defaults = window._lmChatDefaults || {};
-        var val = $ ? String($('#pic' + index + 'url').val() || '').trim() : '';
-        val = val || defaults['pic' + index + 'urlimg'] || '';
-        window['pic' + index + 'urlimg'] = val;
-        localStorage.setItem('pic' + index + 'urlimg', val);
+        var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
+        var raw = $ ? String($('#pic' + n + 'url').val() || '').trim() : '';
+        var val = raw || defaults['pic' + n + 'urlimg'] || '';
+        window['pic' + n + 'urlimg'] = val;
+        try { localStorage.setItem('pic' + n + 'urlimg', val); } catch (e) { }
         return val;
     }
 
-    /* ── YouTube slots ── */
-
-    /**
-     * Send a chat YouTube shortcode for slot N.
-     * Requires a clan tag or the ℄ symbol in the nick.
-     * @param {number} index — 1 through 6
-     */
-    function sendYt(index) {
+    function sendYt(n) {
         var $ = window.jQuery || window.$;
-        var url = window['yt' + index + 'url'] || '';
-        var hasClan = false;
-        if ($) {
-            hasClan = ($('#clantag').val() || '') !== '' ||
-                      (document.getElementById('nick') && document.getElementById('nick').value.indexOf('℄') !== -1);
-        }
-        if (hasClan) {
-            if (window.application && typeof window.application.sendChatMessage === 'function') {
+        var clantag = $ ? $('#clantag').val() : '';
+        if (clantag !== '') {
+            var url = window['yt' + n + 'url'];
+            if (url && window.application && typeof window.application.sendChatMessage === 'function') {
                 window.application.sendChatMessage(101, '[yt]' + url + '[/yt]');
             }
         } else {
-            /* Premadeletter39 is the "you need a clan tag" i18n text */
-            var msg = window.Premadeletter39 || 'You need a clan tag to send YouTube links.';
+            var msg = window.Premadeletter39 || 'You need a clan tag to send YouTube links.'; // i18n-ok: fallback if packs not yet loaded
             if (window.toastr && typeof window.toastr.info === 'function') {
                 window.toastr.info(msg);
             }
         }
     }
 
-    /**
-     * Save the tooltip/data label for a YT slot.
-     * @param {number} index — 1 through 6
-     */
-    function setYtData(index) {
+    function setYtData(n) {
         var $ = window.jQuery || window.$;
-        if (!$) return;
-        var val = $('#yt' + index + 'data').val() || '';
-        localStorage.setItem('yt' + index + 'dataimg', val);
-        $('#sendyt' + index).attr('data-original-title', val);
+        var val = $ ? $('#yt' + n + 'data').val() : '';
+        window['yt' + n + 'data'] = val;
+        try { localStorage.setItem('yt' + n + 'dataimg', val); } catch (e) { }
+        if ($ && $('#sendyt' + n).length) {
+            $('#sendyt' + n).attr('data-original-title', val);
+        }
     }
 
-    /**
-     * Save + load the URL for a YT slot.
-     * Falls back to the default from _lmChatDefaults.
-     * @param {number} index — 1 through 6
-     * @returns {string} the resolved URL
-     */
-    function setYtUrl(index) {
+    function setYtUrl(n) {
         var $ = window.jQuery || window.$;
-        var defaults = window._lmChatDefaults || {};
-        var val = $ ? String($('#yt' + index + 'url').val() || '').trim() : '';
-        val = val || defaults['yt' + index + 'url'] || '';
-        window['yt' + index + 'url'] = val;
-        localStorage.setItem('yt' + index + 'url', val);
+        var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
+        var raw = ($ ? String($('#yt' + n + 'url').val() || '').trim() : '') || defaults['yt' + n + 'url'] || '';
+        var parsed = (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
+        var val = parsed || raw || defaults['yt' + n + 'url'] || '';
+        window['yt' + n + 'url'] = val;
+        try { localStorage.setItem('yt' + n + 'urlimg', val); } catch (e) { }
         return val;
     }
 
-    /* ── Register on namespace ── */
-
-    LM.chat.sendIcon   = sendIcon;
-    LM.chat.sendYt     = sendYt;
-    LM.chat.setPicData = setPicData;
-    LM.chat.setPicUrl  = setPicUrl;
-    LM.chat.setYtData  = setYtData;
-    LM.chat.setYtUrl   = setYtUrl;
-
-    /* ── Backward-compat globals ──
-     * The frozen LMexpress.js defines these 36 functions at the top level.
-     * We do NOT overwrite them (the frozen file's definitions win on pages
-     * that load LMexpress.js). These are provided for any entry point that
-     * loads the modules WITHOUT loading the frozen file (e.g. a future
-     * modular LMexpress.html), and for new code that wants LM.chat.*. */
     for (var i = 1; i <= 6; i++) {
-        if (typeof window['sendicon' + i] !== 'function')   window['sendicon' + i]   = sendIcon.bind(null, i);
-        if (typeof window['sendyt' + i]   !== 'function')   window['sendyt' + i]     = sendYt.bind(null, i);
-        if (typeof window['setpic' + i + 'data'] !== 'function') window['setpic' + i + 'data'] = setPicData.bind(null, i);
-        if (typeof window['setpic' + i + 'url']  !== 'function') window['setpic' + i + 'url']  = setPicUrl.bind(null, i);
-        if (typeof window['setyt' + i + 'data']  !== 'function') window['setyt' + i + 'data']  = setYtData.bind(null, i);
-        if (typeof window['setyt' + i + 'url']   !== 'function') window['setyt' + i + 'url']   = setYtUrl.bind(null, i);
+        (function (n) {
+            if (typeof window['sendicon' + n] !== 'function')    window['sendicon' + n]    = function () { sendIcon(n); };
+            if (typeof window['setpic' + n + 'data'] !== 'function') window['setpic' + n + 'data'] = function () { setPicData(n); };
+            if (typeof window['setpic' + n + 'url'] !== 'function')  window['setpic' + n + 'url']  = function () { return setPicUrl(n); };
+            if (typeof window['sendyt' + n] !== 'function')      window['sendyt' + n]      = function () { sendYt(n); };
+            if (typeof window['setyt' + n + 'data'] !== 'function')  window['setyt' + n + 'data']  = function () { setYtData(n); };
+            if (typeof window['setyt' + n + 'url'] !== 'function')   window['setyt' + n + 'url']   = function () { return setYtUrl(n); };
+        })(i);
     }
+
+    LM.chat.DEFAULT_MEDIA = DEFAULT_MEDIA;
+    LM.chat.sendIcon      = sendIcon;
+    LM.chat.sendYt        = sendYt;
+    LM.chat.setPicData    = setPicData;
+    LM.chat.setPicUrl     = setPicUrl;
+    LM.chat.setYtData     = setYtData;
+    LM.chat.setYtUrl      = setYtUrl;
 })();

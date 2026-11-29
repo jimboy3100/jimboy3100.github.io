@@ -17,7 +17,7 @@
     LM.settings = LM.settings || {};
 
     function IdfromLegendmod() {
-        if (_lmOnLegendWebsite() && $("#UserProfileID2a").val() != "") {
+        if (typeof _lmOnLegendWebsite === 'function' && _lmOnLegendWebsite() && $("#UserProfileID2a").val() != "") {
             window.userid = $("#UserProfileID2a").val();
             localStorage.setItem("userid", window.userid);
         }

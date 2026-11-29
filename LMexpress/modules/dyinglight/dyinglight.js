@@ -142,6 +142,7 @@
             return '<label style="margin:0;font-weight:400;cursor:pointer"><input type="checkbox" data-lm-dl-opt="' + k + '"' + (s[k] !== false ? ' checked' : '') +
                 ' style="vertical-align:middle;margin:0 4px 0 0"> ' + xE(t) + '</label>';
         };
+        // i18n-ok: proper title (Dying Light)
         return '<div class="lm-dl-opts" role="group" aria-label="Dying Light" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:6px 0;font-size:12px;color:var(--lm-tc,#fff)">' +
             '<label style="margin:0;font-weight:400">' + xE('pkg.dlv3dir.intensity') + ' <select data-lm-dl-opt="dyingLightIntensity" class="form-control" style="display:inline-block;width:auto;height:24px;padding:0 4px;font-size:12px">' +
             optEl('competitive', 'pkg.dlv3dir.competitive') + optEl('immersive', 'pkg.dlv3dir.immersive') + optEl('nightmare', 'pkg.dlv3dir.nightmare') + '</select></label>' +

@@ -49,12 +49,14 @@
     }
 
     LM.utils.escapeHtml  = escapeHtml;
+    LM.utils.escHtml     = escapeHtml;
     LM.utils.escapeBasic = escapeBasic;
 
-    /* Backward-compat: frozen LMexpress.js defines these as globals.
-     * We do NOT overwrite them if they already exist (the frozen file wins
-     * on first load, but anything loaded after can use LM.utils.*). */
+    /* Backward-compat: expose canonical globals once so extracted callers share one implementation. */
     if (typeof window.escapeHtml !== 'function') {
         window.escapeHtml = escapeHtml;
+    }
+    if (typeof window._lmEscHtml !== 'function') {
+        window._lmEscHtml = escapeHtml;
     }
 })();

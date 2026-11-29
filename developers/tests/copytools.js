@@ -6,11 +6,13 @@
  * node developers/tests/copytools.js [LMexpress.js] */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+const root = path.join(__dirname, '..', '..');
+const injectSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'utils', 'inject.js'), 'utf8').replace(/\r\n/g, '\n');
+const copySrc = fs.readFileSync(process.argv[2] || path.join(root, 'LMexpress', 'modules', 'ui', 'copy-tools.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = injectSrc + '\n' + copySrc;
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
-const a = src.indexOf('function inject(type, code) {'), b = src.indexOf('function StopEditGameNames() {');
-if (a < 0 || b < 0) { console.log('FAIL code not found'); process.exit(1); }
+if (!src.includes('function inject(type, code)') || !src.includes('function StartEditGameNames()')) { console.log('FAIL code not found'); process.exit(1); }
 
 const listeners = [];
 const panel = { style: { display: 'block' }, addEventListener() { } };
@@ -31,7 +33,7 @@ ctx.window = ctx;
 ctx.addEventListener = (type, fn) => listeners.push([type, fn]);
 ctx.setTimeout = () => { };
 vm.createContext(ctx);
-vm.runInContext(src.slice(a, b) + '\nStartEditGameNames();', ctx);
+vm.runInContext(src + '\nStartEditGameNames();', ctx);
 check('the panel is built', built);
 check('no keydown listener of its own', !listeners.some((l) => l[0] === 'keydown'), listeners.map((l) => l[0]).join());
 for (const l of listeners) if (l[0] === 'keydown') ['B', 'O', 'X'].forEach((c) => l[1]({ keyCode: c.charCodeAt(0), target: { tagName: 'INPUT', id: 'message' } }));

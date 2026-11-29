@@ -23,16 +23,41 @@
     var LM = window.LM || (window.LM = {});
     LM.i18n = LM.i18n || {};
 
+    /** Return translated string for key k with optional interpolation args. */
+    function _lmxT(k, v) {
+        return window.lmT ? window.lmT(k, v) : String(k);
+    }
+
+    /** Return HTML-escaped translated string for key k with optional interpolation args. */
+    function _lmxE(k, v) {
+        return String(_lmxT(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    /** Build <option> list HTML for the #legendlanguages select dropdown. */
+    function _lmxLanguageOptions() {
+        var names = (window.LMi18n && window.LMi18n.names) || ['English', 'Greek', 'Spanish', 'Bulgarian', 'French', 'Arabic', 'Chinese', 'Russian', 'German', 'Turkish', 'Polish', 'Dutch', 'Portuguese (Brazil)', 'Indonesian', 'Japanese', 'Italian']; // i18n-ok: native language names
+        var html = '';
+        for (var i = 0; i < names.length; i++) {
+            html += '<option value="' + (i + 1) + '" data-itr=""' + (i === 0 ? ' selected' : '') + '>' + String(names[i]).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</option>';
+        }
+        return html;
+    }
+
+    /* Expose canonical translation helpers early for all downstream modules */
+    if (typeof window._lmxT !== 'function')               window._lmxT               = _lmxT;
+    if (typeof window._lmxE !== 'function')               window._lmxE               = _lmxE;
+    if (typeof window._lmxLanguageOptions !== 'function') window._lmxLanguageOptions = _lmxLanguageOptions;
+
     /* ---- canonical accessors ------------------------------------------- */
 
     /** Get a translated string by key. */
-    function t(key) {
-        return typeof window.lmT === 'function' ? window.lmT(key) : key;
+    function t(key, args) {
+        return _lmxT(key, args);
     }
 
     /** Get an HTML-escaped translated string by key. */
-    function e(key) {
-        return typeof window._lmxE === 'function' ? window._lmxE(key) : escLang(t(key));
+    function e(key, args) {
+        return _lmxE(key, args);
     }
 
     /** HTML-escape a raw language string (replaces &, <, >). */
@@ -184,12 +209,13 @@
 
     /* ---- namespace registration ---------------------------------------- */
 
-    LM.i18n.t          = t;
-    LM.i18n.e          = e;
-    LM.i18n.escLang    = escLang;
-    LM.i18n.addScript  = addScript;
-    LM.i18n.changeLang = changeLang;
-    LM.i18n.langSetup  = langSetup;
+    LM.i18n.t               = t;
+    LM.i18n.e               = e;
+    LM.i18n.escLang         = escLang;
+    LM.i18n.addScript       = addScript;
+    LM.i18n.changeLang      = changeLang;
+    LM.i18n.langSetup       = langSetup;
+    LM.i18n.languageOptions = _lmxLanguageOptions;
 
     /* ---- backward-compat window globals -------------------------------- */
 

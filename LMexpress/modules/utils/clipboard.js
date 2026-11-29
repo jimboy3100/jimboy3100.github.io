@@ -80,6 +80,43 @@
         return copyText(decoder.value);
     }
 
-    LM.utils.copyText = copyText;
-    LM.utils.copyHtml = copyHtml;
+    function boardHtml(id) {
+        var t = window.application && typeof window.application.boardText === 'function'
+            ? window.application.boardText(id)
+            : (window.jQuery ? window.jQuery('#' + id).text() : '');
+        var esc = LM.utils.escapeHtml || window._lmEscHtml || function (v) { return String(v == null ? '' : v); };
+        return (t.indexOf('\n') !== -1 ? '<br>' : '') + esc(t).replace(/\n/g, '<br>');
+    }
+
+    /**
+     * Legacy synchronous copy(text) contract used across settings/server copy handlers.
+     * Returns true when document.execCommand('copy') succeeded synchronously.
+     */
+    function copySync(text) {
+        return legacyCopy(text);
+    }
+
+    function copyToClipboardAll() {
+        var $ = window.jQuery || window.$;
+        if (!$) return false;
+        $('#CopyTkPwLb').remove();
+        var tokenText = (LM.utils.escapeHtml || window._lmEscHtml || String)(window.CopyTkPwLb2 || '');
+        var nickText = (LM.utils.escapeHtml || window._lmEscHtml || String)($('#nick').val());
+        if ($('#top5-pos').text() !== '') {
+            $('#server-join').after('<er id="CopyTkPwLb" style="display: none;">Server: ' + tokenText + '<br>Leaderboard: ' + boardHtml('leaderboard-positions') + '<br>Teamboard:' + boardHtml('top5-pos') + '<br>My Game Name: ' + nickText + '</er>'); // i18n-ok: copied text is pasted to teammates/Discord, kept the same for everyone
+        } else {
+            $('#server-join').after('<er id="CopyTkPwLb" style="display: none;">Server: ' + tokenText + '<br>Leaderboard: ' + boardHtml('leaderboard-positions') + '<br>My Game Name: ' + nickText + '</er>'); // i18n-ok: copied text is pasted to teammates/Discord, kept the same for everyone
+        }
+        return copyHtml('er#CopyTkPwLb');
+    }
+
+    LM.utils.copyText  = copyText;
+    LM.utils.copyHtml  = copyHtml;
+    LM.utils.copySync  = copySync;
+    LM.utils.boardHtml = boardHtml;
+
+    if (typeof window.copy !== 'function')               window.copy               = copySync;
+    if (typeof window.copyToClipboard !== 'function')    window.copyToClipboard    = copyHtml;
+    if (typeof window._lmBoardHtml !== 'function')       window._lmBoardHtml       = boardHtml;
+    if (typeof window.copyToClipboardAll !== 'function') window.copyToClipboardAll = copyToClipboardAll;
 })();

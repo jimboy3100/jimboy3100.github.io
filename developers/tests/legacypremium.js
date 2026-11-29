@@ -10,7 +10,10 @@ const path = require('path');
 const vm = require('vm');
 
 const repo = path.resolve(__dirname, '..', '..');
-const lmx = fs.readFileSync(path.join(repo, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+const prem = fs.readFileSync(path.join(repo, 'LMexpress', 'modules', 'boot', 'premium.js'), 'utf8').replace(/\r\n/g, '\n');
+const bstate = fs.readFileSync(path.join(repo, 'LMexpress', 'modules', 'boot', 'boot-state.js'), 'utf8').replace(/\r\n/g, '\n');
+const binit = fs.readFileSync(path.join(repo, 'LMexpress', 'modules', 'boot', 'init.js'), 'utf8').replace(/\r\n/g, '\n');
+const lmxBoot = fs.readFileSync(path.join(repo, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
 let fail = 0;
 function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : ' -> ' + JSON.stringify(info)));
@@ -18,9 +21,10 @@ function check(name, ok, info) {
 }
 const cut = (src, start, end) => { const a = src.indexOf(start); const b = src.indexOf(end, a); return a < 0 || b < 0 ? '' : src.slice(a, b); };
 
-const src = cut(lmx, 'function _lmLegacyPremiumCheck(ls) {', 'window.proLicenceUID = localStorage.getItem("proLicenceUID");');
-check('check found, before the licence and timesopened are read', src.length > 0 &&
-    lmx.indexOf('if (_lmLegacyPremiumCheck(localStorage)) _lmLegacyPremiumToast(0);') < lmx.indexOf('var timesopened = localStorage.getItem("timesopened");'));
+const src = cut(prem, 'function _lmLegacyPremiumCheck(ls) {', "window.proLicenceUID = localStorage.getItem('proLicenceUID');");
+check('check found, before the licence and timesopened are read (premium.js loads before boot-state.js)', src.length > 0 &&
+    lmxBoot.indexOf('boot/premium.js') < lmxBoot.indexOf('boot/boot-state.js') &&
+    bstate.indexOf("localStorage.getItem('timesopened')") >= 0);
 
 function store(init) {
     const m = new Map(Object.entries(init || {}));
@@ -68,8 +72,8 @@ const ctxNoToast = run(ls, false);
 check('without toastr the licence is still given (toast waits)', ls.getItem('proLicenceUID') === 'permanent' && ctxNoToast.length === 0);
 
 /* the licence checks that clear licences leave "permanent" alone */
-const pu = cut(lmx, 'function PremiumUsers() {', 'function PremiumUsersLMscore() {');
-const init = cut(lmx, 'function initializeLM(modVersion) {', '/* by their agar.io text key too');
+const pu = cut(prem, 'function PremiumUsers() {', 'function PremiumUsersLMscore() {');
+const init = cut(binit, 'function initializeLM(modVersion) {', '/* by their agar.io text key too');
 function premiumRun(lic) {
     const m = store({ proLicenceUID: lic });
     const ctx = { window: { proLicenceUID: lic, agarioUID: 'u1' }, localStorage: m, console, toastr: { warning: () => ({ css: () => { } }) }, _lmxT: k => k,

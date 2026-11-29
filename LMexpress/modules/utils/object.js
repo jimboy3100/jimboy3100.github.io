@@ -46,6 +46,25 @@
         return val !== null && typeof val === 'object' && !Array.isArray(val);
     }
 
+    /**
+     * Compose an array of constructor functions right-to-left (legacy joint helper).
+     * @param {Function[]} a
+     * @returns {Function}
+     */
+    function joint(a) {
+        var b = a[a.length - 1];
+        a.pop();
+        a = a.length > 1 ? joint(a) : a[0];
+        return function () {
+            b.apply(new a());
+        };
+    }
+
     LM.utils.isEquivalent = isEquivalent;
     LM.utils.isObject     = isObject;
+    LM.utils.joint        = joint;
+
+    if (typeof window.isEquivalent !== 'function') window.isEquivalent = isEquivalent;
+    if (typeof window.isObject !== 'function')     window.isObject     = isObject;
+    if (typeof window.joint !== 'function')        window.joint        = joint;
 })();

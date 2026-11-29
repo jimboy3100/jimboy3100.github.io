@@ -3,10 +3,10 @@
  * install cannot unzip a package over its folder); website visitors get nothing.
  * node developers/tests/loadernotice.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'boot', 'version.js'), 'utf8').replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
-const a = src.indexOf('var LMX_LATEST = '), b = src.indexOf('function startLM(modVersion, loaderName) {');
+const a = src.indexOf('var LMX_LATEST = '), b = src.indexOf('LM.boot.LMX_LATEST');
 if (a < 0 || b < 0) { console.log('FAIL code not found'); process.exit(1); }
 
 /* one page load: owner is the single-owner record, ls agar.io's localStorage */

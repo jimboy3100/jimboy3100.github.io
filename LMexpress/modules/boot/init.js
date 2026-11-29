@@ -1,0 +1,166 @@
+/* Main Legend Mod bootstrapper (init, startLM, initializeLM, triggerLMbtns, website boot).
+ * Extracted from LMexpress.js (L20-53, L168-197, L3665-3856, L449-460, L5622-6609).
+ *
+ * Depends on: all prior LMexpress/modules/*.js files.
+ */
+(function () {
+    'use strict';
+    if (window._lmBootInitLoaded) return;
+    window._lmBootInitLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.boot = LM.boot || {};
+
+    function xT(k, v) { return typeof window._lmxT === 'function' ? window._lmxT(k, v) : String(k); }
+
+    function triggerLMbtns() {
+        window.PanelImageSrc = $('#menuBg').val();
+        var applyBg = function () {
+            if (window.PanelImageSrc !== '' &&
+                window.PanelImageSrc !== 'https://cdn.ogario.ovh/static/img/pattern.png' &&
+                window.PanelImageSrc !== 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png') {
+                $('#legend').css('background-image', 'url(' + window.PanelImageSrc + ')');
+            }
+        };
+        applyBg();
+        $('#copyLBBtn, #dropDown>#copyLBBtn, #copySIPandPass, #copySIPPassLB').blur(applyBg);
+
+        if (window.SHOSHOBtn == 'true') $('#SHOSHOBtn').click();
+
+        var fieldMap = [
+            ['minimapPicture', 'minimapbckimg', 'setminbgname'],
+            ['leadbPicture',   'leadbimg',      'setleadbgname'],
+            ['teambPicture',   'teambimg',      'setteambgname'],
+            ['canvasPicture',  'canvasbimg',    'setcanvasbgname'],
+            ['leadbtext',      'leadbtext',     'setleadbtext'],
+            ['teambtext',      'teambtext',     'setteambtext'],
+            ['pic1url', 'pic1urlimg', 'setpic1url'], ['pic2url', 'pic2urlimg', 'setpic2url'],
+            ['pic3url', 'pic3urlimg', 'setpic3url'], ['pic4url', 'pic4urlimg', 'setpic4url'],
+            ['pic5url', 'pic5urlimg', 'setpic5url'], ['pic6url', 'pic6urlimg', 'setpic6url'],
+            ['yt1url',  'yt1urlimg',  'setyt1url'],  ['yt2url',  'yt2urlimg',  'setyt2url'],
+            ['yt3url',  'yt3urlimg',  'setyt3url'],  ['yt4url',  'yt4urlimg',  'setyt4url'],
+            ['yt5url',  'yt5urlimg',  'setyt5url'],  ['yt6url',  'yt6urlimg',  'setyt6url'],
+            ['pic1data', 'pic1dataimg', 'setpic1data'], ['pic2data', 'pic2dataimg', 'setpic2data'],
+            ['pic3data', 'pic3dataimg', 'setpic3data'], ['pic4data', 'pic4dataimg', 'setpic4data'],
+            ['pic5data', 'pic5dataimg', 'setpic5data'], ['pic6data', 'pic6dataimg', 'setpic6data'],
+            ['yt1data',  'yt1dataimg',  'setyt1data'],  ['yt2data',  'yt2dataimg',  'setyt2data'],
+            ['yt3data',  'yt3dataimg',  'setyt3data'],  ['yt4data',  'yt4dataimg',  'setyt4data'],
+            ['yt5data',  'yt5dataimg',  'setyt5data'],  ['yt6data',  'yt6dataimg',  'setyt6data']
+        ];
+        fieldMap.forEach(function (item) {
+            var el = document.getElementById(item[0]);
+            if (!el) return;
+            el.value = localStorage.getItem(item[1]);
+            if ($('#' + item[0]).val() !== '' && typeof window[item[2]] === 'function') window[item[2]]();
+        });
+
+        ['discwebhook1', 'discwebhook2'].forEach(function (id, idx) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.value = localStorage.getItem(id);
+            var val = $('#' + id).val();
+            if (val !== '' && val != null) {
+                var fn = idx === 0 ? 'setdiscwebhook1' : 'setdiscwebhook2';
+                if (typeof window[fn] === 'function') window[fn]();
+            }
+        });
+
+        if (typeof window.lmDyingLightStartup === 'function') window.lmDyingLightStartup();
+    }
+
+    function initializeLM(modVersion) {
+        if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
+            window.proLicenceUID = null;
+            localStorage.setItem('proLicenceUID', window.proLicenceUID);
+        }
+        /* by their agar.io text key too */
+        if (LM.boot.buildDom) LM.boot.buildDom(modVersion);
+        if (LM.boot.bindEvents) LM.boot.bindEvents();
+        if (typeof window.LMserverbox === 'function') window.LMserverbox();
+        if (typeof window.bluebtns === 'function') window.bluebtns();
+        if (typeof window.SNEZServers === 'function') window.SNEZServers();
+        triggerLMbtns();
+        if (typeof window.languagemodfun === 'function') window.languagemodfun();
+        if (window.jQuery && typeof $('[data-toggle="tooltip"]').tooltip === 'function') {
+            $('[data-toggle="tooltip"]').tooltip();
+        }
+        if (LM.chat && typeof LM.chat.initEmbedObserver === 'function') LM.chat.initEmbedObserver();
+    }
+
+    function startLM(modVersion, loaderName) {
+        if (!window.LMstarted) {
+            window.LMstarted = true;
+            window.LMVersion = modVersion;
+            if (typeof window._lmxUpdateNotice === 'function') window._lmxUpdateNotice(modVersion, loaderName);
+            if (typeof window.adminstuff === 'function') window.adminstuff();
+            return initializeLM(modVersion);
+        }
+    }
+
+    function init(modVersion, loaderName) {
+        if (!document.getElementById('message-box')) {
+            var obs = new MutationObserver(function (m, observer) {
+                if (document.getElementById('message-box')) {
+                    observer.disconnect();
+                    startLM(modVersion, loaderName);
+                }
+            });
+            obs.observe(document.body, { childList: true, subtree: true });
+            return;
+        }
+        return startLM(modVersion, loaderName);
+    }
+
+    function runImmediateStartup() {
+        if (window._lmImmediateStartupDone) return;
+        window._lmImmediateStartupDone = true;
+
+        if (typeof window.loadericon === 'function') window.loadericon();
+        if (typeof window.findUserLang === 'function') window.findUserLang();
+        if (window.userLanguage && typeof window.startTranslating === 'function') window.startTranslating();
+        if (LM.boot.snapshotThemeInputs) LM.boot.snapshotThemeInputs();
+
+        if (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite()) {
+            window.legendModFromWebsite = true;
+            $('#region').val('Private').change();
+            $('#region').hide();
+            window.modVersion = '1.8';
+            init(window.modVersion, 'website');
+            var spec = $('.btn.btn-warning.btn-spectate.btn-needs-server').children()[0];
+            if (spec) spec.className = 'ogicon-eye';
+            if (window.legendmod) window.legendmod.gameMode = ':party';
+            $('#gamemode').change(function () {
+                if (window.legendmod) window.legendmod.gameMode = ':party';
+            });
+            $('.btn.btn-play-guest.btn-success.btn-needs-server').text(xT('pack.playAsGuest'));
+            $('#ogario-party').hide();
+            $('.quick.quick-bots.ogicon-trophy').hide();
+            $('#hotkeys-cfg').children().show();
+        }
+
+        if (typeof window.loadersettings === 'function') window.loadersettings();
+        if (typeof window.urlIpWhenOpened === 'function') window.urlIpWhenOpened();
+
+        if (window._lmPendingInitArgs) {
+            var pending = window._lmPendingInitArgs;
+            window._lmPendingInitArgs = null;
+            init(pending[0], pending[1]);
+        }
+    }
+
+    LM.boot.triggerLMbtns       = triggerLMbtns;
+    LM.boot.initializeLM        = initializeLM;
+    LM.boot.startLM             = startLM;
+    LM.boot.init                = init;
+    LM.boot.runImmediateStartup = runImmediateStartup;
+
+    window.triggerLMbtns = triggerLMbtns;
+    window.initializeLM  = initializeLM;
+    window.startLM       = startLM;
+    window.init          = init;
+
+    /* When LMexpress.js loaded us dynamically (play.html), finish startup immediately */
+    if (window._lmBootLoaderQueued) {
+        runImmediateStartup();
+    }
+})();

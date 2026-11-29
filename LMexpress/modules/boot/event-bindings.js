@@ -1,0 +1,343 @@
+/* UI, HUD, search, copy, nickname/EasterEgg & server connection event bindings.
+ * Extracted cleanly from initializeLM in LMexpress.js (L5955-6529).
+ *
+ * Depends on: server/*, ui/*, settings/*, utils/*
+ */
+(function () {
+    'use strict';
+    if (window._lmBootEventBindingsLoaded) return;
+    window._lmBootEventBindingsLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.boot = LM.boot || {};
+
+    function xT(k, v) { return typeof window._lmxT === 'function' ? window._lmxT(k, v) : String(k); }
+    function esc(s) {
+        return typeof window._lmEscHtml === 'function' ? window._lmEscHtml(s) : String(s == null ? '' : s);
+    }
+
+    function bindLeaderboardCopyAndServerButtons() {
+        $('#copySIPBtn').mouseenter(function () {
+            $('#dropDown3')[0].style.setProperty('display', 'none', 'important');
+            $('#copySIPBtn').text(xT('pack.token'));
+            if ($('#clantag').val() !== '') $('#dropDown2')[0].style.setProperty('display', 'block', 'important');
+            else $('#dropDown')[0].style.setProperty('display', 'block', 'important');
+        });
+        $('#leaderboard-menu').mouseleave(function () {
+            $('#dropDown')[0].style.setProperty('display', 'none', 'important');
+            $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
+            $('#dropDown3')[0].style.setProperty('display', 'none', 'important');
+            $('#copySIPBtn').text(xT('pack.copy'));
+        });
+
+        var copyLb = function () {
+            if (window.application && typeof window.application.copyLb === 'function') window.application.copyLb();
+            else if (typeof window.copy === 'function') window.copy($('#leaderboard-positions').text());
+        };
+        $('#copyLBBtn').click(copyLb);
+        $('#dropDown>#copyLBBtn').click(copyLb);
+
+        $('#lastIPBtn').click(function () {
+            window.lastIP = localStorage.getItem('lastIP');
+            if (window.lastIP) {
+                $('#server-token').val(window.lastIP);
+                $('#server-join').click();
+                setTimeout(function () {
+                    if ($('#server-token').val() !== window.lastIP) {
+                        toastr.error(window.Premadeletter31).css('width', '210px');
+                    }
+                }, 1000);
+            }
+        });
+        $('#checkServerBots').click(function () {
+            if (typeof window.hideMenu === 'function') window.hideMenu();
+            if (typeof window.showBotNameHud === 'function') window.showBotNameHud();
+        });
+
+        $('#copyIPBtn').click(function () {
+            var q = window.searchSip != null
+                ? 'https://agar.io/?r=' + window.region + '&m=' + window.realmode + '&search=wss://' + window.searchSip
+                : 'https://agar.io/?r=' + $('#region').val() + '&m=' + window.realmode + '&search=wss://' + window.currentIP;
+            if (typeof window.copy === 'function') window.copy(q);
+        });
+
+        function buildSipUrl(withPass) {
+            var token = $('#server-token').val();
+            var passPart = withPass ? '&pass=' + encodeURIComponent($('#clantag').val()) : '';
+            if (window.realmode === ':party') return 'https://agar.io/?sip=' + token + passPart;
+            if (window.realmode != null && (withPass || window.region != null)) {
+                var base = (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite())
+                    ? 'https://agar.io/play?sip='
+                    : 'https://agar.io/?sip=';
+                return base + token + passPart + '&r=' + $('#region').val() + '&m=' + window.realmode;
+            }
+            return 'https://agar.io/?sip=' + token;
+        }
+
+        $('#copySIPBtn').click(function () {
+            if (typeof window._lmRoomCopyLink === 'function' && window._lmRoomCopyLink()) return;
+            window.CopyTkPwLb2 = buildSipUrl(false);
+            if (typeof window.copy === 'function') window.copy(window.CopyTkPwLb2);
+        });
+        $('#copySIPandPass').click(function () {
+            if (typeof window._lmRoomCopyLink === 'function' && window._lmRoomCopyLink()) return;
+            window.CopyTkPwLb2 = buildSipUrl(true);
+            if (typeof window.copy === 'function') window.copy(window.CopyTkPwLb2);
+        });
+        $('#copySIPPassLB').click(function () {
+            var roomUrl = typeof window._lmRoomShareFor === 'function' ? window._lmRoomShareFor() : '';
+            if (roomUrl) {
+                window.CopyTkPwLb2 = roomUrl;
+                if (typeof window.copyToClipboardAll === 'function') window.copyToClipboardAll();
+                return;
+            }
+            window.CopyTkPwLb2 = buildSipUrl(true);
+            if (typeof window.copyToClipboardAll === 'function') window.copyToClipboardAll();
+        });
+
+        $('#message').click(function () { $('#message').focus(); });
+        $('#reconnectBtn').click(function () { $('#server-reconnect').click(); });
+        $('#reconnectBtn').mouseenter(function () {
+            $('#dropDown')[0].style.setProperty('display', 'none', 'important');
+            $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
+            $('#copySIPBtn').text(xT('pack.copy'));
+        });
+    }
+
+    function bindSearchHandlers() {
+        $('#searchInput').bind('paste', function (e) {
+            if (!window.searching) {
+                var pastedData = e.originalEvent.clipboardData.getData('text');
+                $('#searchInput').val(pastedData);
+                $('#searchInput').select();
+                $('#searchBtn').click();
+            }
+        });
+
+        $('#searchBtn').click(function () {
+            if (!window.searching) {
+                var q = String($('#searchInput').val() || '').trim();
+                var ql = q.toLowerCase();
+                var isLink = ql.indexOf('agar.io/#') >= 0 || ql.indexOf('ws://') === 0 || ql.indexOf('wss://') === 0 ||
+                    ql.indexOf('sip=') >= 0 || ql.indexOf('search=') >= 0 || /^[0-9.]+:[0-9]+$/.test(ql);
+                if (q && isLink) {
+                    if (typeof window.searchHandler === 'function') window.searchHandler(q);
+                    return;
+                }
+                var client = window.getSNEZServers();
+                var opened = false, fellBack = false;
+                var fallback = function () {
+                    if (opened || fellBack) return;
+                    fellBack = true;
+                    if (window.toastr) toastr.warning(xT('lmx.ex.searchServerDown'));
+                    if (q && typeof window.searchHandler === 'function') window.searchHandler(q);
+                };
+                client.onOpenCallback = function () { opened = true; };
+                client.onCloseCallback = fallback;
+                setTimeout(fallback, 8000);
+                client.connect();
+            } else {
+                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+                clearInterval(window.timerId);
+                window.searching = false;
+                toastr.error(window.Premadeletter32 + '!').css('width', '210px');
+            }
+        });
+
+        $('#searchInput').keyup(function (event) {
+            if (event.keyCode === 13) $('#searchBtn').click();
+        });
+        $('#closeBtn').click(function () {
+            if (window.searching) {
+                clearInterval(window.timerId);
+                window.searching = false;
+                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+            }
+            if (typeof window.hideSearchHud === 'function') window.hideSearchHud();
+            if (typeof window.showMenu2 === 'function') window.showMenu2();
+        });
+        $('#searchShortcut').mouseenter(function () {
+            $('#dropDown').hide();
+            $('#dropDown3').show(100);
+            $('#copySIPBtn').text(xT('pack.copy'));
+        });
+        $('#searchHud').css('pointer-events', 'auto');
+        $('#searchShortcut').click(function () {
+            if (typeof window.hideMenu === 'function') window.hideMenu();
+            $('#regioncheck').val($('#region').val());
+            $('#gamemodecheck').val($('#gamemode').val());
+            if (typeof window.showSearchHud === 'function') window.showSearchHud();
+            $('#searchInput').focus().select();
+        });
+    }
+
+    function bindNickAndControls() {
+        $('#nick').blur(function () {
+            window.previousnickname = $('#nick').val();
+            localStorage.setItem('previousnickname', window.previousnickname);
+            if (window.animatedskins) {
+                for (var animatedkey in window.animatedskins) {
+                    if (animatedkey === $('#nick').val()) {
+                        toastr.info(xT('lmx.ex.nickReserved', ["<font color='yellow'><b>", '</b></font>']));
+                    }
+                }
+            }
+            if (window.clickedname === 'YES' && typeof window.fancyCount2 === 'function' && window.fancyCount2($('#nick').val()) >= 16) {
+                toastr.warning('<b>[' + window.Premadeletter123 + ']:</b> ' + window.Premadeletter2 + ':<br>' + esc($('#nick').val()));
+            }
+            if ($('#nick').val() === 'EasterEgg1') {
+                toastr.info(window.Premadeletter3).css('width', '210px');
+                $('#nick').val('Easter Egg');
+                $('.btn.btn-play-guest.btn-success.btn-needs-server').click();
+                if (typeof window.openbleedmod === 'function') window.openbleedmod();
+            } else if ($('#nick').val() === 'EasterEgg2') {
+                toastr.info(window.Premadeletter4).css('width', '210px');
+                $('#nick').val('Easter Egg');
+                $('.btn.btn-play-guest.btn-success.btn-needs-server').click();
+                if (typeof window.openrotatingmod === 'function') window.openrotatingmod();
+            } else if ($('#nick').val() === 'EasterEgg3') {
+                toastr.info(window.Premadeletter5 + ',<br>' + window.Premadeletter6 + '<a target="_blank" href="https://github.com/jimboy3100">https://github.com/jimboy3100</a>');
+                $('#nick').val('Video');
+                if (typeof window.openvidmod === 'function') window.openvidmod();
+            }
+        });
+
+        $('#nick').on('input', function () {
+            if (typeof window.fancyCount2 !== 'function') return;
+            if (window.fancyCount2($('#nick').val()) > 15) {
+                while (window.fancyCount2($('#nick').val()) > 15) {
+                    $('#nick').val($('#nick').val().slice(0, -1));
+                }
+            }
+        });
+
+        $(document).keyup(function (event) {
+            if (event.which === 8) {
+                if (!$(document.activeElement).is('input, textarea, select, [contenteditable], [contenteditable] *')) {
+                    $('#searchShortcut').click();
+                }
+            }
+        });
+
+        $('#Cutnames').click(function () {
+            if (typeof window.CutNameConflictwithMessageFunction === 'function') window.CutNameConflictwithMessageFunction();
+            if (window.checkedGameNames === 0) {
+                if (typeof window.StartEditGameNames === 'function') window.StartEditGameNames();
+                return (window.checkedGameNames = 2);
+            } else if (window.checkedGameNames === 1) {
+                if (typeof window.ContinueEditGameNames === 'function') window.ContinueEditGameNames();
+                return (window.checkedGameNames = 2);
+            } else if (window.checkedGameNames === 2) {
+                if (typeof window.StopEditGameNames === 'function') window.StopEditGameNames();
+                return (window.checkedGameNames = 1);
+            }
+        });
+
+        $('#VoiceBtn').click(function () {
+            var currentIP2 = $('#server-token').val();
+            var pass2 = $('#clantag').val();
+            window.semiurl2 = pass2 !== '' ? currentIP2 + 'pass=' + pass2 : currentIP2;
+            window.url2 = 'https://talky.io/' + window.semiurl2;
+            setTimeout(function () { $('#VoiceBtn').focusout(); }, 100);
+            window.open(window.url2, '_blank');
+        });
+
+        $('#clantag').css('width', '95.5px');
+        $('#nick').css('width', '171px');
+
+        $('.btn.btn-block.btn-success.btn-export').click(function () {
+            setTimeout(function () {
+                if (window.LegendSettingsfirstclicked === 'false') {
+                    if (typeof window.LegendSettingsfirst === 'function') window.LegendSettingsfirst();
+                    return (window.LegendSettingsfirstclicked = 'true');
+                }
+                $('#export-settings-btn').click();
+                return false;
+            }, 100);
+        });
+
+        $('*[data-itr="page_play"]').click(function () {
+            if (String($('#server-token').val() || '').indexOf('/el-room/') === -1) {
+                localStorage.setItem('lastIP', $('#server-token').val());
+            }
+            return (window.lastIP = $('#server-token').val());
+        });
+
+        $('#HideAllBthn').tooltip({ title: function () { return xT('lmx.ex.hideAllTip'); }, placement: 'bottom' });
+
+        $('#SHOSHOBtn').click(function () {
+            var checked = $(this).attr('aria-pressed') !== 'true';
+            $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
+            if (checked) {
+                localStorage.setItem('SHOSHOBtn', true);
+                $('#shortcuts-hud').show();
+                $(this).html('<i class="fa fa-puzzle-piece"></i>' + window.Premadeletter43);
+            } else {
+                localStorage.setItem('SHOSHOBtn', false);
+                $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
+                $(this).html('<i class="fa fa-puzzle-piece"></i>' + window.Premadeletter42);
+                return (window.seticon = 'YES');
+            }
+        });
+
+        $('#HideAllBthn').click(function () {
+            var checked = $(this).attr('aria-pressed') !== 'true';
+            $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
+            var hudSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud';
+            if (checked) {
+                window._lmHiddenHuds = $(hudSel).filter(function () { return $(this).css('display') !== 'none'; });
+                $(hudSel).hide();
+                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + window.Premadeletter48);
+            } else if (window._lmHiddenHuds) {
+                window._lmHiddenHuds.show();
+                window._lmHiddenHuds = null;
+                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + window.Premadeletter49);
+            } else {
+                $('#shortcuts-hud,#exp-bar,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-panel-hud,#target-hud').show();
+                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + window.Premadeletter49);
+            }
+        });
+
+        $('#OpenuserScripts').click(function () {
+            $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
+            $('#userscripts').show();
+        });
+    }
+
+    function bindServerConnectionHooks() {
+        if (window.core && typeof window.core.disconnect === 'function' && !window.core.disconnect._lmExpressWrapped) {
+            var originalCoreDisconnect = window.core.disconnect;
+            var wrappedCoreDisconnect = function () {
+                if (typeof window.adres === 'function') window.adres(null, $('#gamemode').val(), $('#region').val());
+                if (typeof window.pauseVideos === 'function') window.pauseVideos();
+                return originalCoreDisconnect.apply(this, arguments);
+            };
+            wrappedCoreDisconnect._lmExpressWrapped = true;
+            window.core.disconnect = wrappedCoreDisconnect;
+        }
+        $('#server-reconnect').click(function () {
+            setTimeout(function () {
+                if (typeof window.adres === 'function') window.adres(null, $('#gamemode').val(), $('#region').val());
+            }, 100);
+        });
+        $('#gamemode').off('change.lmAddress').on('change.lmAddress', function () {
+            setTimeout(function () {
+                if (typeof window.adres === 'function') window.adres(null, $('#gamemode').val(), $('#region').val());
+            }, 50);
+        });
+        $('#region').off('change.lmAddress').on('change.lmAddress', function () {
+            setTimeout(function () {
+                if (typeof window.adres === 'function') window.adres(null, $('#gamemode').val(), $('#region').val());
+            }, 50);
+        });
+        $('#server-join').click(function () { if (typeof window.adres === 'function') window.adres(null, null, null); });
+        $('#server-connect').click(function () { if (typeof window.adres === 'function') window.adres(null, null, null); });
+    }
+
+    LM.boot.bindEvents = function () {
+        bindLeaderboardCopyAndServerButtons();
+        bindSearchHandlers();
+        bindNickAndControls();
+        bindServerConnectionHooks();
+    };
+})();

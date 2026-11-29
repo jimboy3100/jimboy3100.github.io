@@ -88,4 +88,8 @@
     LM.utils.hexToRgba   = hexToRgba;
     LM.utils.parseHex3or6 = parseHex3or6;
     LM.utils.luminance   = luminance;
+
+    /* Global aliases expected by theme/CSS builders (_lmxCssUrl: avoids overriding ogario's _lmCssUrl). */
+    if (typeof window._lmxCssUrl !== 'function')  window._lmxCssUrl  = cssUrl;
+    if (typeof window._lmCssColor !== 'function') window._lmCssColor = cssColor;
 })();
