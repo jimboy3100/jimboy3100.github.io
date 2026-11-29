@@ -1741,7 +1741,7 @@ text-align:center!important; }
   width: 100%;
   height: 100%;
   z-index: 9999;
-  background: url(https://www.legendmod.ml/LMexpress/assets/icons/CropedImage128.gif) center no-repeat #fff;
+  background: url(../LMexpress/assets/icons/CropedImage128.gif) center no-repeat #fff;
 }
 
 .js .animate-box {

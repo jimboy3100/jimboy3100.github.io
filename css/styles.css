@@ -368,16 +368,16 @@ body {
 }	
 @-webkit-keyframes flicker-images {	
   0% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan5.gif");	
+    background-image: url("../LMexpress/assets/icons/Lcclan5.gif");	
   }	
   10% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan6.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan6.png");	
   }	
   20% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan7.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan7.png");	
   }	
   30% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan8.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan8.png");	
   }	
   40% {	
     background-image: url("https://coubsecure-s.akamaihd.net/get/b13/p/coub/simple/cw_timeline_pic/f3255e88d15/1315cc69ae28903792b46/big_1449287538_image.jpg");	
@@ -386,33 +386,33 @@ body {
     background-image: url("https://i.ytimg.com/vi/73zLHCcawbQ/maxresdefault.jpg");	
   }	
   60% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan9.jpg");	
+    background-image: url("../LMexpress/assets/icons/Lcclan9.jpg");	
   }	
   70% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan12.jpg");	
+    background-image: url("../LMexpress/assets/icons/Lcclan12.jpg");	
   }	
   80% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan20.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan20.png");	
   }	
   90% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan13.jpg");	
+    background-image: url("../LMexpress/assets/icons/Lcclan13.jpg");	
   }	
   100% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/iconLc3.png");	
+    background-image: url("../LMexpress/assets/icons/iconLc3.png");	
   }	
 }	
 @keyframes flicker-images {	
   0% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan5.gif");	
+    background-image: url("../LMexpress/assets/icons/Lcclan5.gif");	
   }	
   10% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan6.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan6.png");	
   }	
   20% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan7.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan7.png");	
   }	
   30% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan8.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan8.png");	
   }	
   40% {	
     background-image: url("https://coubsecure-s.akamaihd.net/get/b13/p/coub/simple/cw_timeline_pic/f3255e88d15/1315cc69ae28903792b46/big_1449287538_image.jpg");	
@@ -421,18 +421,18 @@ body {
     background-image: url("https://i.ytimg.com/vi/73zLHCcawbQ/maxresdefault.jpg");	
   }	
   60% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan9.jpg");	
+    background-image: url("../LMexpress/assets/icons/Lcclan9.jpg");	
   }	
   70% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan12.jpg");	
+    background-image: url("../LMexpress/assets/icons/Lcclan12.jpg");	
   }	
   80% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan20.png");	
+    background-image: url("../LMexpress/assets/icons/Lcclan20.png");	
   }	
   90% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/Lcclan13.jpg");	
+    background-image: url("../LMexpress/assets/icons/Lcclan13.jpg");	
   }	
   100% {	
-    background-image: url("https://www.legendmod.ml/LMexpress/assets/icons/iconLc3.png");	
+    background-image: url("../LMexpress/assets/icons/iconLc3.png");	
   }	
 }

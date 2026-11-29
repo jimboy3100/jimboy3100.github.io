@@ -240,7 +240,7 @@ label:hover {
 #hotkeys,
 .agario-side-panel,
 .menu-panel {
-    background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png);
+    background-image: url(../assets/icons/static/img/pattern.png);
     background-repeat: repeat;
     background-position: top center
 }
