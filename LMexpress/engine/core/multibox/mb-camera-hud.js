@@ -1,0 +1,478 @@
+/* mb-camera-hud.js — Multibox rings, play gate, camera boxes, trails, and minimap markers.
+ * Extracted from LMexpress/engine/ogario.v4.js (L5096-L5569).
+ */
+var LM_MB_RING_MIN_SCREEN_PX = 2; /* never thinner than this on screen */
+/* the colour of each player slot (P1 = the main client, P2..P6 = the units in their slots, see
+ * lmMbEachPlayer): ring, minimap marker, roster chip and the phone indicator */
+var LM_MB_RING_DEFAULT_COLORS = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7', 4: '#10B981', 5: '#FFB020', 6: '#FF5A36' };
+var LM_MB_RING_SIZE = 6; /* the ring's width in % of the cell's radius */
+/* The slot of the player that owns the cell: 1 = the main player's own cell, 2..6 = the own
+ * cell of the unit in that slot (its owner, cell._lmOwner; 2 for a unit without a slot), 0 =
+ * neither. Two players: 1 / 2 as before. */
+function lmMultiboxRingPlayer(cell) {
+    if (!cell || cell.removed || cell.isFood || cell.isVirus || cell.isEjected) return 0;
+    if (cell.spectator > 0) {
+        if (!cell.isPlayerCellMulti) return 0;
+        var o = cell._lmOwner;
+        return o && o.slotId >= 2 ? o.slotId : 2;
+    }
+    return cell.isPlayerCell ? 1 : 0;
+}
+/* The slot of the player the mouse and keys move now: 1 = the main player, else the focused
+ * unit's (2 with two players). Callers ask "a unit?" with !== 1. */
+function lmMultiboxControlledPlayer() {
+    if (window.multiboxPlayerEnabled && typeof lmMbFocusCheck === 'function') lmMbFocusCheck();
+    var sp = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+    return sp ? (sp.slotId >= 2 ? sp.slotId : 2) : 1;
+}
+/* C4: the player the mouse and keys move now, as window.core.split picks it (the selected
+ * multibox unit when it exists, else the main player):
+ * { index: 0 main | 1 unit, number: unit number (0 for the main player), slotId: its slot (1 the
+ *   main player), sourceId: its connection number (0 the main one), playing: it has cells,
+ *   cells: its own cells, mass: its total mass, minMass / maxMass: its smallest / biggest cell,
+ *   refMass: the one opponents are compared with (maxMass with "biggest cell" selected, else
+ *   minMass, as compareCells) }. min / max are measured from the cells here (the cached
+ *   playerMin/MaxMass are only kept up while a colouring option is on); all 0 without own cells.
+ *   null when there is no client, or no unit is selected and the main player is not in a game.
+ *   The result is the same object each time (its cells list too): read it before the next call.
+ * lite (actions, up to 100 per second from macro feed): no cells copy, only who gets the action,
+ *   also for a dead main player: { target: the unit or legendmod (the object with the send*
+ *   methods), transport: 'spect' | 'lm', slotId, sourceId: unit number (0 main), sock, gen:
+ *   connection number, life: changes with each life, lifeGen: the life counter (_lmLife, one more
+ *   at each spawn), alive }. A unit's life list (playerCellIDs) is replaced at its death and its
+ *   next life fills the same list, so a split macro started while it was dead went on into its
+ *   next life: lifeGen changes there (the main player's life, _lmLifeStartAt, already did).
+ * A focus left on a source that is no unit of ours (closed or removed, a spectator) is moved on
+ * first (lmMbFocusCheck); an action asked for at that moment gets no target (target null:
+ * window.core.act refuses it), never the player the focus fell back to (it was meant for the
+ * unit that went). */
+function lmActiveUnit(lite) {
+    var LM = window.legendmod;
+    if (!LM) return null;
+    if (window.multiboxPlayerEnabled && typeof lmMbFocusCheck === 'function' && lmMbFocusCheck() && lite === true) {
+        return { target: null, transport: 'none', slotId: 0, sourceId: 0, sock: null, gen: 0, life: 0, lifeGen: 0, alive: false };
+    }
+    var n = window.multiboxPlayerEnabled || 0, sp = n ? getActiveSpect(n) : null, src, i;
+    if (lite === true) {
+        if (sp) return { target: sp, transport: 'spect', slotId: sp.slotId >= 2 ? sp.slotId : 2, sourceId: n, sock: sp.socket, gen: sp.connectionGeneration, life: sp.playerCellIDs, lifeGen: +sp._lmLife || 0, alive: sp.player === true && sp.active === true };
+        return { target: LM, transport: 'lm', slotId: LM.slotId || 1, sourceId: 0, sock: LM.socket, gen: LM._connectSeq || 0, life: window.application ? window.application._lmLifeStartAt : 0, lifeGen: +LM._lmLife || 0, alive: !!LM.play };
+    }
+    /* one result and one cells list per client, filled again on each call (they were made new
+     * on every call) */
+    var r = LM._lmActUnit || (LM._lmActUnit = { index: 0, number: 0, slotId: 1, sourceId: 0, playing: false, cells: [], mass: 0, minMass: 0, maxMass: 0, refMass: 0 });
+    var cells = r.cells;
+    cells.length = 0;
+    if (sp) src = typeof sp.getOwnPlayerCells === 'function' ? sp.getOwnPlayerCells() : [];
+    else src = LM.playerCells || [];
+    for (i = 0; i < src.length; i++) if (src[i] && !src[i].removed) cells.push(src[i]);
+    if (!sp && !LM.play && !cells.length) return null;
+    var minS = Infinity, maxS = 0;
+    for (i = 0; i < cells.length; i++) {
+        var s = +cells[i].size || 0;
+        if (s < minS) minS = s;
+        if (s > maxS) maxS = s;
+    }
+    var minMass = cells.length ? ~~(minS * minS / 100) : 0, maxMass = cells.length ? ~~(maxS * maxS / 100) : 0;
+    r.index = sp ? 1 : 0;
+    r.number = r.sourceId = sp ? n : 0;
+    r.slotId = sp ? (sp.slotId >= 2 ? sp.slotId : 2) : 1;
+    r.playing = cells.length > 0 && (sp ? true : !!LM.play);
+    /* no own cell: 0, not the mass the last life left */
+    r.mass = cells.length ? (sp ? +sp.playerMass : +LM.playerMass) || 0 : 0;
+    r.minMass = minMass;
+    r.maxMass = maxMass;
+    r.refMass = LM.selectBiggestCell ? maxMass : minMass;
+    return r;
+}
+window.lmActiveUnit = lmActiveUnit;
+/* The own cells of one multibox unit (its number) into out, a list the caller keeps (nothing
+ * allocated per frame), from the unit's own index (spect.js getOwnPlayerCells): no scan of
+ * LM.playerCellsMulti, which holds the cells of every unit together. Not a unit (a Full Map
+ * tile, an in-game spectator, a number no one has): none. A unit of an older spect.js without
+ * its own index: its cells in LM.playerCellsMulti, as before. */
+function lmUnitCellsInto(n, out) {
+    var sp = n && typeof getActiveSpect === 'function' ? getActiveSpect(n) : null, own, i, c;
+    out.length = 0;
+    if (!sp || sp.player === false) return out;
+    own = typeof sp.getOwnPlayerCells === 'function' ? sp.getOwnPlayerCells() : (window.legendmod && window.legendmod.playerCellsMulti);
+    for (i = 0; own && i < own.length; i++) {
+        c = own[i];
+        if (c && !c.removed && c.spectator === n) out.push(c);
+    }
+    return out;
+}
+/* "My position" for what says where you are (Analytics heatmap, LMEvents.api.getPosition, the
+ * team position, Agar Tool, Socket3 "pos"): the centre of the own cells of the player you control
+ * while it is alive, else the main player's, else the camera. LM.playerX/Y is the camera
+ * (setView), which follows the focused unit or the middle of both players. Same frame as
+ * LM.playerX/Y (add mapOffsetX/Y as before); a multibox unit counts only once it has a place on
+ * this map, as in getMultiboxFrame. mass: the mass of that same player (the unit's while its
+ * position is sent, else the main player's). null when there is no client. */
+function lmMyPosition() {
+    var LM = window.legendmod;
+    if (!LM) return null;
+    var n = window.multiboxPlayerEnabled || 0, sp = n ? getActiveSpect(n) : null;
+    if (sp && sp.player && sp.playerCellIDs && sp.playerCellIDs.length && Number.isFinite(sp.playerX) && Number.isFinite(sp.playerY) &&
+        (typeof sp.transformReady !== 'function' || sp.transformReady())) return { x: sp.playerX, y: sp.playerY, mass: +sp.playerMass || 0 };
+    if (LM.play && LM.playerCells && LM.playerCells.length && Number.isFinite(LM.viewXTrue) && Number.isFinite(LM.viewYTrue))
+        return { x: LM.viewXTrue, y: LM.viewYTrue, mass: +LM.playerMass || 0 };
+    return { x: LM.playerX, y: LM.playerY, mass: +LM.playerMass || 0 };
+}
+window.lmMyPosition = lmMyPosition;
+/* C2: what the page shows now: 'practice' (practice arena), 'replay' (a replay plays),
+ * 'live' (a real online game with the player you control alive: never a replay or practice),
+ * 'worldSpectate' (Expanding Land World Spectate), 'spectate' (spectate / free spectate),
+ * 'menu' (anything else: not in a game, dead, connecting). The menu open over a game that
+ * goes on is still 'live'. */
+function lmSessionType() {
+    if (window.LMPractice && window.LMPractice.on) return 'practice';
+    var LM = window.legendmod;
+    if (window._lmEvReplayOn) return 'replay';
+    try {
+        var rs = window.LMReplayStudio;
+        if (rs && typeof rs.isDriving === 'function' && rs.isDriving()) return 'replay';
+    } catch (e) { }
+    if (LM && LM.playingReplayServer && typeof lmReplayActive === 'function' && lmReplayActive()) return 'replay';
+    if (!LM) return 'menu';
+    /* the player you control has an own cell (lmActiveUnit's playing), without copying them */
+    var u = lmActiveUnit(true), own = null, i;
+    if (u && u.transport === 'spect') own = typeof u.target.getOwnPlayerCells === 'function' ? u.target.getOwnPlayerCells() : null;
+    else if (u && LM.play) own = LM.playerCells;
+    for (i = 0; own && i < own.length; i++) if (own[i] && !own[i].removed) return 'live';
+    if (LM._isWorldSpectating) return 'worldSpectate';
+    if (LM.isSpectateEnabled || LM.isFreeSpectate) return 'spectate';
+    return 'menu';
+}
+window.lmSessionType = lmSessionType;
+/* Why Play needs to wait now, '' when the server works (Play, Play as guest, Login and play and
+ * Spectate are off until then): 'connecting' / 'closed' when the main socket is not open, 'stalled'
+ * when an agar.io server sent no world update for 3 s (the freeze detector's major freeze), counted
+ * from the opening; agar.io streams the world to the menu too. Not judged: no socket (nothing
+ * chosen), Practice, replays, the 3 s after the tab comes back, the silence of other servers or of
+ * Battle Royale (some send nothing before a spawn), and master's "no server found" (Play retries).
+ * now: performance.now() (_lmND's clock) */
+function lmPlayBlockReason(LM, now, master) {
+    if (!LM || (master && master._lmFindGaveUp) || (window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn || window._lmReplayQuiet) return '';
+    var s = LM.socket;
+    if (!s || s._lmPractice || String(LM.ws || '').indexOf('replay') !== -1) return '';
+    if (s.readyState === 0) return 'connecting';
+    if (s.readyState !== 1) return 'closed';
+    var d = LM._lmND;
+    if (!d || !d.live || LM.serverType !== 'agario' || LM.gameMode === ':battleroyale') return '';
+    if (d.hidden || now - d.visAt < 3000) return '';
+    return now - (d.wMsgAt || d.t0) > 3000 ? 'stalled' : '';
+}
+/* Applies lmPlayBlockReason to the menu's play buttons when it changes (each drawn frame asks;
+ * nothing is done or allocated while it stays the same); force: apply again (buttons rebuilt or
+ * unlocked). The buttons stay visible, disabled with the reason as their title. Toast buttons
+ * that reuse these classes are left alone. Returns the reason. */
+var _lmPlayOff = null;
+function lmPlayGate(force) {
+    var r = '';
+    try { r = lmPlayBlockReason(window.legendmod, performance.now(), window.master); } catch (e) { }
+    if (r === _lmPlayOff && !force) return r;
+    _lmPlayOff = r;
+    if (typeof $ !== 'function') return r;
+    var key = r ? 'pkg.playdis.' + r : '';
+    $('.btn-play, .btn-play-guest, .btn-login-play, .btn-spectate').each(function () {
+        if ($(this).closest('#toast-container, .toast').length) return;
+        this.disabled = !!r;
+        if (r) {
+            this.setAttribute('data-lm-play-off', '1');
+            this.setAttribute('data-i18n-title', key);
+            this.title = lmT(key);
+        } else if (this.hasAttribute('data-lm-play-off')) {
+            this.removeAttribute('data-lm-play-off');
+            this.removeAttribute('data-i18n-title');
+            this.removeAttribute('title');
+        }
+    });
+    return r;
+}
+window.lmPlayGate = lmPlayGate;
+/* one reused result: both renderers read it at once, before the next cell asks */
+var _lmMbRingOut = { player: 0, color: '', width: 0 };
+/*
+ * The ring of this cell, or null for none: { player, color, width }, width in
+ * world units. radius = the cell's drawn radius, scale = the camera zoom.
+ * The object is reused (no allocation per cell per frame): read it before
+ * asking for the next cell's ring.
+ */
+function lmMultiboxRing(cell, radius, scale) {
+    var LM = window.legendmod;
+    if (!LM || !LM.multiBoxPlayerExists) return null;
+    if (!(radius > 0) || !Number.isFinite(radius)) return null;
+    var player = lmMultiboxRingPlayer(cell);
+    if (!player || player !== lmMultiboxControlledPlayer()) return null;
+    var width = radius * LM_MB_RING_SIZE / 100;
+    if (scale > 0) width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
+    _lmMbRingOut.player = player;
+    _lmMbRingOut.color = LM_MB_RING_DEFAULT_COLORS[player];
+    _lmMbRingOut.width = Math.min(width, radius);
+    return _lmMbRingOut;
+}
+
+/*
+ * Multibox camera (drawRender.getMultiboxFrame): another player is kept on
+ * screen with the one you control when the zoom that fits them both is at
+ * least NEAR x the normal zoom; at FAR or less the camera only follows the
+ * player you control; in between it blends. NEAR is also the furthest the
+ * frame zooms out (the combat zoom stays): "View on middle of all players"
+ * centres on all of them, it does not zoom out further to fit them all.
+ */
+var LM_MB_CAMERA_NEAR = 0.8;
+var LM_MB_CAMERA_FAR = 0.6;
+function lmSmoothstep(edge0, edge1, x) {
+    var t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+}
+/* One multibox player for the camera: its centre (cx, cy), size, and the box
+ * around its cells (x +- radius), from where they are drawn. out: a box to fill,
+ * else a new one. */
+function lmMultiboxPlayerBox(cells, cx, cy, size, out) {
+    var box = out || { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    box.x = cx; box.y = cy; box.size = size;
+    return lmMbBoxCells(cells, box);
+}
+/* the box around the cells into box, from its centre box.x / box.y. The camera fills its
+ * reused boxes this way: numbers passed as arguments to a call that is not inlined are
+ * allocated each time, fields are not */
+function lmMbBoxCells(cells, box) {
+    box.minX = box.maxX = box.x;
+    box.minY = box.maxY = box.y;
+    for (var i = 0; cells && i < cells.length; i++) {
+        var c = cells[i];
+        if (!c || c.removed || !Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
+        var r = Number.isFinite(c.size) && c.size > 0 ? c.size : 0;
+        if (c.x - r < box.minX) box.minX = c.x - r;
+        if (c.x + r > box.maxX) box.maxX = c.x + r;
+        if (c.y - r < box.minY) box.minY = c.y - r;
+        if (c.y + r > box.maxY) box.maxY = c.y + r;
+    }
+    return box;
+}
+/* Our players in slot order: P1 = the main client (window.legendmod), then the playing
+ * spect.js units (player true; never a Full Map or in-game spectator) by unit number, alive
+ * or not. fn(player, slot, arg) for each (slot 1..), returning true stops. Nothing is
+ * allocated: fn and arg are the caller's. The units made by addBox come in their player slots
+ * (lmMbPlayers: a slot keeps its number when another unit goes, so P4 stays P4 without P3); a
+ * unit without a slot (an older spect.js, a script) by its number as before. */
+function lmMbEachPlayer(fn, arg) {
+    var LM = window.legendmod, slot = 1, last = 0, next, n, s, i;
+    if (LM && fn(LM, 1, arg) === true) return;
+    var ord = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers.ordered : null;
+    if (ord && ord.length) {
+        for (i = 0; i < ord.length; i++) if (fn(ord[i], ord[i].slotId, arg) === true) return;
+        return;
+    }
+    if (typeof spects === 'undefined' || !spects) return;
+    for (; ;) {
+        next = null;
+        for (i = 0; i < spects.length; i++) {
+            s = spects[i];
+            if (!s || s.player !== true) continue;
+            n = +s.number || 0;
+            if (n > last && (!next || n < +next.number)) next = s;
+        }
+        if (!next) return;
+        last = +next.number;
+        if (fn(next, ++slot, arg) === true) return;
+    }
+}
+/* The camera box of one of our players into out (its centre, size and the box around its
+ * cells), or null while it has no place on this map: the main client while it has cells and
+ * a view centre (opcode 17); a unit while it has own cells, a position and a known offset /
+ * orientation (transformReady). The main client's size is the one out.size holds on entry. */
+function lmMbCameraBox(p, out) {
+    var LM = window.legendmod;
+    if (!p) return null;
+    if (p === LM) {
+        if (!LM.playerCells || !LM.playerCells.length || !Number.isFinite(LM.viewXTrue)) return null;
+        out.x = LM.viewXTrue;
+        out.y = LM.viewYTrue;
+        return lmMbBoxCells(LM.playerCells, out);
+    }
+    /* a unit whose offset/orientation isn't known yet has no place on this map */
+    if (!p.player || !p.playerCellIDs || !p.playerCellIDs.length || !Number.isFinite(p.playerX) ||
+        (typeof p.transformReady === 'function' && !p.transformReady())) return null;
+    var cells = p.getOwnPlayerCells();
+    if (!cells.length) return null;
+    out.x = p.playerX;
+    out.y = p.playerY;
+    out.size = p.playerSize;
+    return lmMbBoxCells(cells, out);
+}
+/* lmMbEachPlayer step of drawRender.getMultiboxFrame: the placed players' boxes, in slot order.
+ * stall: a unit whose world updates stopped for more than LM_MB_STALL_MS (_lmMbStalled, the rule
+ * of the frame's hide step): its cells are where they were last seen, so it does not pull the
+ * camera towards it (getMultiboxFrame); the camera may still start on it (the player you
+ * control, or the only one placed), and a shorter gap changes nothing. w: getMultiboxFrame's. */
+function lmMbCameraCollect(p, slot, f) {
+    var b = f.boxes[f.n] || (f.boxes[f.n] = { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, stall: false, w: 0 });
+    b.size = f.mainSize;
+    if (!lmMbCameraBox(p, b)) return;
+    b.stall = p !== window.legendmod && typeof _lmMbStalled === 'function' && _lmMbStalled(p, f.now);
+    f.who[f.n++] = p;
+    if (p !== window.legendmod) f.units++;
+}
+/*
+ * Minimap: a dot for each of our players placed on the map (P1 and every playing unit, as the
+ * camera places them), in its slot colour; the player you control full size with the own dot's
+ * stroke and drawn last, the others smaller. false (nothing drawn) while no multibox unit plays
+ * or none of our players is placed: the own dot is drawn as before. ctx: the minimap canvas,
+ * r / l: map offsets, n: scale, th: defaultSettings, trail: Settings > Minimap showMiniMapTrail
+ * (each unit's trail, under all the dots; P1's is drawn by the minimap draw). Nothing allocated
+ * per frame (the dots' places and the trails are reused).
+ */
+var _lmMbMm = { ctx: null, r: 0, l: 0, n: 0, th: null, active: null, drawn: 0, aIdx: -1,
+    trail: false, seen: 0, map: 0, now: 0, dots: [],
+    box: { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 } };
+/*
+ * Minimap trail of one of our players (Settings > Minimap, showMiniMapTrail): its points tr (a
+ * reused array of at most LM_MINIMAP_TRAIL_MAX, about a minute at a point every
+ * LM_MINIMAP_TRAIL_MS); when tick (the player's own clock, kept by the caller) a point at x / y,
+ * the oldest one reused once full; a jump of over a quarter of the map (respawn, multibox swap)
+ * starts it again. Drawn half transparent in col from the oldest point to x / y. One rule for
+ * P1's (application._lmTrail, the minimap draw) and each unit's (_lmMbTrails, lmMbMiniMapMarkers).
+ */
+var LM_MINIMAP_TRAIL_MS = 500, LM_MINIMAP_TRAIL_MAX = 120;
+function lmMiniMapTrail(ctx, tr, x, y, tick, mapSize, r, l, n, col) {
+    if (tick) {
+        var last = tr[tr.length - 1], pt = null;
+        if (last && Math.abs(last.x - x) + Math.abs(last.y - y) > (mapSize || 14000) / 4) tr.length = 0;
+        if (tr.length >= LM_MINIMAP_TRAIL_MAX) pt = tr.shift();
+        if (pt) { pt.x = x; pt.y = y; } else pt = { x: x, y: y };
+        tr.push(pt);
+    }
+    if (tr.length < 2) return;
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = col;
+    ctx.beginPath();
+    ctx.moveTo((tr[0].x + r) * n, (tr[0].y + l) * n);
+    for (var i = 1; i < tr.length; i++) ctx.lineTo((tr[i].x + r) * n, (tr[i].y + l) * n);
+    ctx.lineTo((x + r) * n, (y + l) * n);
+    ctx.stroke();
+    ctx.restore();
+}
+/* The units' minimap trails by slot (2..6, made once per slot): pts (drawn coordinates, flipped by
+ * _retranslateAllOnFlip), p / epoch: the unit they belong to (another unit or slotEpoch in the slot
+ * starts them again), map: the map size, t: the time of the last point. */
+var _lmMbTrails = [null, null, null, null, null, null, null];
+/* empties the unit trails of every slot not in the bit mask keep (0: all of them) */
+function lmMbTrailsClear(keep) {
+    for (var i = 2; i < _lmMbTrails.length; i++) {
+        var e = _lmMbTrails[i];
+        if (e && !(keep & (1 << i))) { e.pts.length = 0; e.p = null; }
+    }
+}
+/* one unit's trail, sampled at its dot (b: its camera box, null while not placed). Cleared as
+ * P1's: not playing (a death), a map size change, a jump; and when its slot has another unit. */
+function lmMbMiniMapTrailStep(p, slot, b, m) {
+    if (slot < 2 || slot >= _lmMbTrails.length) return;
+    var e = _lmMbTrails[slot] || (_lmMbTrails[slot] = { pts: [], p: null, epoch: 0, map: 0, t: 0 });
+    var live = !!b && p.active === true, epoch = +p.slotEpoch || 0;
+    m.seen |= 1 << slot;
+    if (!live || e.p !== p || e.epoch !== epoch || e.map !== m.map) {
+        e.pts.length = 0; e.p = p; e.epoch = epoch; e.map = m.map;
+        if (!live) return;
+    }
+    var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS;
+    if (tick) e.t = m.now;
+    lmMiniMapTrail(m.ctx, e.pts, b.x, b.y, tick, m.map, m.r, m.l, m.n, LM_MB_RING_DEFAULT_COLORS[slot] || m.th.miniMapMyCellColor);
+}
+/* one dot at b.x / b.y (b: a box, so no coordinate is passed as a number) */
+function lmMbMiniMapDot(m, b, slot, active) {
+    var ctx = m.ctx, th = m.th, size = th.miniMapMyCellSize;
+    ctx.beginPath();
+    ctx.arc((b.x + m.r) * m.n, (b.y + m.l) * m.n, active ? size : size * 0.75, 0, Math.PI * 2, false);
+    ctx.closePath();
+    if (active && th.miniMapMyCellStrokeSize > 0) {
+        ctx.lineWidth = th.miniMapMyCellStrokeSize;
+        ctx.strokeStyle = th.miniMapMyCellStrokeColor;
+        ctx.stroke();
+    }
+    ctx.fillStyle = LM_MB_RING_DEFAULT_COLORS[slot] || th.miniMapMyCellColor;
+    ctx.fill();
+}
+function lmMbMiniMapStep(p, slot, m) {
+    var b = lmMbCameraBox(p, m.box);
+    if (m.trail && slot >= 2) lmMbMiniMapTrailStep(p, slot, b, m);
+    if (!b) return;
+    var d = m.dots[m.drawn] || (m.dots[m.drawn] = { x: 0, y: 0, slot: 0 });
+    d.x = b.x; d.y = b.y; d.slot = slot;
+    if (p === m.active) m.aIdx = m.drawn;
+    m.drawn++;
+}
+function lmMbMiniMapMarkers(ctx, r, l, n, th, trail) {
+    var LM = window.legendmod, i;
+    if (!LM || !LM.multiBoxPlayerExists || !ctx || !th) {
+        lmMbTrailsClear(0);
+        return false;
+    }
+    var m = _lmMbMm, focus = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+    m.ctx = ctx; m.r = r; m.l = l; m.n = n; m.th = th; m.active = focus || LM; m.drawn = 0; m.aIdx = -1;
+    m.trail = !!trail; m.seen = 0; m.map = LM.mapSize; m.now = m.trail ? Date.now() : 0;
+    lmMbEachPlayer(lmMbMiniMapStep, m);
+    /* the trail of a slot not visited (its unit removed, multibox ended) or with the setting off */
+    lmMbTrailsClear(m.seen);
+    for (i = 0; i < m.drawn; i++) if (i !== m.aIdx) lmMbMiniMapDot(m, m.dots[i], m.dots[i].slot, false);
+    if (m.aIdx >= 0) lmMbMiniMapDot(m, m.dots[m.aIdx], m.dots[m.aIdx].slot, true);
+    m.ctx = m.th = m.active = null;
+    return m.drawn > 0;
+}
+/*
+ * Rows (0-based) of the leaderboard lb that are our multibox units, into out (in rank order,
+ * reused). The evidence is each unit's own leaderboard: its server marks the row of that
+ * connection's player (opcode 53 flag 8 / opcode 49 isMe: id 'isPlayer'). That rank of lb counts
+ * when it shows the same nick (both lists come from the same server, a packet apart) and is not
+ * the main player's own row. A nick alone is no evidence: anybody may play under it.
+ */
+var _lmMbLb = { lb: null, out: null };
+function lmMbLbStep(p, slot, a) {
+    if (slot === 1 || !lmMbAlive(p) || !p.leaderboard) return;
+    var own = p.leaderboard, k, j;
+    for (k = 0; k < own.length; k++) if (own[k] && own[k].id === 'isPlayer') break;
+    if (k >= own.length) return;
+    var row = a.lb[k];
+    if (!row || row.id === 'isPlayer' || !row.nick || row.nick !== own[k].nick || a.out.indexOf(k) >= 0) return;
+    for (j = a.out.length; j > 0 && a.out[j - 1] > k; j--) a.out[j] = a.out[j - 1];
+    a.out[j] = k;
+}
+function lmMbLeaderboardRows(lb, out) {
+    out.length = 0;
+    if (!lb || !lb.length) return out;
+    _lmMbLb.lb = lb; _lmMbLb.out = out;
+    lmMbEachPlayer(lmMbLbStep, _lmMbLb);
+    _lmMbLb.lb = _lmMbLb.out = null;
+    return out;
+}
+/* Optional 16-pieces sounds (like Delta, Settings > Sounds x16Sound / non16Sound), for each
+ * player by its own cells (the main client's LM.playerCells, a multibox unit's own cells): played
+ * once when that count crosses 16. n: its own-cell count now; alive: it plays. No cell (none yet,
+ * a death) sets the count to 0, so a new life is no merge below 16. */
+function lmPieceSound(p, n, alive) {
+    var d = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+    if (alive && n > 0 && d && (d.x16Sound || d.non16Sound) && window.application) {
+        var prev = p._lmPrevCells | 0;
+        if (d.x16Sound && prev < 16 && n >= 16) application.playSound(application._lmOptSound('x16'));
+        else if (d.non16Sound && prev >= 16 && n < 16) application.playSound(application._lmOptSound('non16'));
+    }
+    p._lmPrevCells = n;
+}
+window.lmPieceSound = lmPieceSound;
+/* OgVer set above at 3.554 (HEAD version) */
+
+
+/*
+ * Capture the authenticated Agar.io account identifiers from the
+ * official client's existing user_login event.
+ *
+ * The official client passes Core.user as the second event argument.
+ * This requires no Play click and no arena connection.
+ *
+ * Never remove the existing opcode-102 UID extraction later in this
+ * file. That remains the network fallback.
+ */
+window._lmCore_mb_camera_hud = true;

@@ -1,0 +1,655 @@
+/* input-handlers.js — Menu fit, HUD responsive layout, keyboard/mouse input bindings, and Node reader.
+ * Extracted from LMexpress/engine/ogario.v4.js (L90083-L90718).
+ */
+(function () {
+    var LM = window.legendmod = window.legendmod || {};
+    var application = window.application;
+    var Settings = window.Settings;
+    var drawRender = window.drawRender;
+    var hotkeysSetup = window.hotkeysSetup;
+    var core = window.core;
+
+    function spectateBlind() {
+        window.onkeydown = function (event) {
+            /* Q toggles free spectate only while spectating, never while typing (Q is also double split). */
+            var _lmT = event.target;
+            if (_lmT && (_lmT.tagName === 'INPUT' || _lmT.tagName === 'TEXTAREA' || _lmT.isContentEditable)) return;
+            if (window.legendmod && window.legendmod.play) return;
+            /* the main player dead while a multibox unit plays on: Q double splits that unit, and
+             * toggled free spectate on the main connection at the same time */
+            if (lmMultiboxControlledPlayer() !== 1) return;
+            /* a held Q toggled it on every auto-repeat (random end state); ALT+Q / CTRL+Q
+             * are other hotkeys */
+            if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+            if (81 === event.keyCode && window.core.specialOn) {
+                window.core.specialOn();
+            }
+        }
+        window.onkeyup = function (event) { };
+    }
+
+    /*function ogarhusettings() {
+        var innerWidth = window.innerWidth;
+        var innerHeigth = window.innerHeight;
+        var helloContainer = $("#helloContainer");
+        var helloContainerHeight = helloContainer.innerHeight();
+        if (helloContainerHeight > 0) {
+            ogario.menuHeight = helloContainerHeight;
+        } else {
+            helloContainerHeight = ogario.menuHeight || 618;
+        }
+        var scale = Math.min(1, innerHeigth / helloContainerHeight);
+        var transform = "translate(-50%, -30%) scale(" + scale + ")";
+        helloContainer.css("transform", transform);
+        helloContainer.css("-ms-transform", transform);
+        helloContainer.css("-webkit-transform", transform);
+        ogario.innerW = innerWidth;
+        ogario.innerH = innerHeigth;
+    }*/
+
+    /* ═══════════════════════════════════════════════════════════════════════════
+     * §10  SETTINGS UI
+     *      Settings panel builders for desktop and mobile.
+     * ═══════════════════════════════════════════════════════════════════════════ */
+    /* Main menu layout (#helloContainer). This is the only code that sizes and places the menu
+     * (LMmobile calls it too). The scale is the player's hudScale, made smaller only when the
+     * menu would not fit the window. The open tab's scroll list (.submenu-panel) gets the
+     * height that is left after the real header, tab bar and footer, so the whole menu stays
+     * inside the window and every setting is reached by scrolling. Before, the scale was
+     * fitted to the unscaled menu and then multiplied by hudScale, and the top was a fixed
+     * 250-520 px minus 30% of the height: tall menus (long translations, logged in, bigger
+     * text) lost their top bar and footer. The fitted scale is never saved: hudScale keeps
+     * the player's value. */
+    var _lmMenuFitState = null;
+    function _lmMenuFitPlan(o) {
+        var m = o.margin, aw = Math.max(1, o.vw - 2 * m), ah = Math.max(1, o.vh - 2 * m);
+        var s = isFinite(o.desired) && o.desired > 0 ? o.desired : 1;
+        /* the width always fits (no sideways overflow) */
+        s = Math.min(s, aw / Math.max(1, o.menuW));
+        var others = Math.max(0, o.othersH || 0), region = -1, h;
+        if (o.hasRegion) {
+            var content = Math.max(0, Math.min(o.regionContent, o.designMax));
+            /* the list keeps a few rows; below that the menu is scaled down instead, to 0.2 at
+             * least; in a window too small even for that the list gives up rows first, and only
+             * then the scale goes lower, so the header, tab bar and footer always fit */
+            var need = Math.min(content, o.minRegion);
+            s = Math.min(s, Math.max(0.2, Math.min(ah / Math.max(1, o.fixedH + need), ah / Math.max(1, others))));
+            s = Math.min(s, ah / Math.max(1, o.fixedH), ah / Math.max(1, others));
+            region = Math.max(0, Math.min(o.designMax, Math.floor(ah / s - o.fixedH + 1e-6)));
+            h = Math.max(o.fixedH + Math.min(content, region), others);
+        } else {
+            h = Math.max(o.fixedH, others);
+            s = Math.min(s, ah / Math.max(1, h));
+        }
+        s = Math.floor(s * 10000) / 10000;
+        /* centred, never above the top margin (the top bar stays visible) */
+        var top = m + Math.max(0, (ah - s * h) / 2);
+        return { scale: s, region: region, top: Math.round(top), height: h, left: Math.round(o.vw / 2) };
+    }
+    /* The HUD scale slider's top for this screen height: 0.9 up to 800 px, 1 up to 992, 1.1 up to
+     * 1080, else 1.5 */
+    function _lmHudScaleLimit(screenH) {
+        var h = screenH === undefined ? window.screen.height : screenH;
+        return h <= 800 ? 0.9 : h <= 992 ? 1 : h <= 1080 ? 1.1 : 1.5;
+    }
+    /* The HUD scale shown on this screen: the player's hudScale, at most the screen's limit. Never
+     * saved (like the fitted menu scale): a value chosen on a bigger screen stays for that screen. */
+    function _lmHudScaleNow(value, screenH) {
+        var v = parseFloat(value === undefined ? defaultSettings.hudScale : value);
+        if (!isFinite(v) || v <= 0) v = 1;
+        return Math.min(v, _lmHudScaleLimit(screenH));
+    }
+    window.lmHudScale = function () { return _lmHudScaleNow(); };
+    function _lmMenuFitQueue() {
+        var st = _lmMenuFitState || (_lmMenuFitState = {});
+        if (st.raf || typeof requestAnimationFrame !== 'function') return;
+        st.raf = requestAnimationFrame(function () { st.raf = 0; ogarhusettings(); });
+    }
+    function _lmMenuFitVisible(el) { return !!(el && el.getClientRects().length); }
+    function _lmMenuFitRail(el) { return /(^|\s)ps-scrollbar-/.test(String(el.className)); }
+    /* The open list's rows. Late module rows, a language or text scale change or an opened
+     * section change what a height-capped list holds, but not its height nor the menu's size,
+     * so the menu's observer does not see them and the scrollbar kept its old thumb and range.
+     * Its rows (not the scrollbar rails) are watched too, with the same refit in the next frame. */
+    function _lmMenuFitWatch(st, region) {
+        if (st.watched === region || typeof ResizeObserver !== 'function') return;
+        if (!st.rowRo) {
+            st.rowRo = new ResizeObserver(_lmMenuFitQueue);
+            if (typeof MutationObserver === 'function') st.rowMo = new MutationObserver(function (recs) {
+                for (var i = 0; i < recs.length; i++) {
+                    var a = recs[i].addedNodes, r = recs[i].removedNodes, j;
+                    for (j = 0; j < a.length; j++) if (a[j].nodeType === 1 && !_lmMenuFitRail(a[j])) st.rowRo.observe(a[j]);
+                    for (j = 0; j < r.length; j++) if (r[j].nodeType === 1) st.rowRo.unobserve(r[j]);
+                }
+                _lmMenuFitQueue();
+            });
+        }
+        st.rowRo.disconnect();
+        if (st.rowMo) st.rowMo.disconnect();
+        st.watched = region;
+        if (!region) return;
+        for (var c = region.firstElementChild; c; c = c.nextElementSibling) if (!_lmMenuFitRail(c)) st.rowRo.observe(c);
+        if (st.rowMo) st.rowMo.observe(region, { childList: true });
+    }
+    function ogarhusettings() {
+        var st = _lmMenuFitState || (_lmMenuFitState = {});
+        var hc = document.getElementById('helloContainer');
+        var vw = window.innerWidth, vh = window.innerHeight;
+        ogario.innerW = vw;
+        ogario.innerH = vh;
+        if (!hc) return;
+        if (!st.ro && typeof ResizeObserver === 'function') {
+            /* a tab, translation, font, text scale or late module row that changes the menu size
+             * refits it once in the next frame (only events, nothing per frame) */
+            st.ro = new ResizeObserver(_lmMenuFitQueue);
+            st.ro.observe(hc);
+            if (window.visualViewport) window.visualViewport.addEventListener('resize', _lmMenuFitQueue);
+            window.addEventListener('orientationchange', _lmMenuFitQueue);
+        }
+        if (!_lmMenuFitVisible(hc)) return;
+        /* phone keyboard open for a field in the menu: the smaller window is not refitted */
+        var ae = document.activeElement;
+        if (ae && hc.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && vw === st.vw && vh < st.vh &&
+            window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
+        st.vw = vw;
+        st.vh = vh;
+        /* the open tab's scroll list */
+        var region = null, panels = hc.querySelectorAll('.menu-panel');
+        for (var i = 0; i < panels.length && !region; i++) {
+            if (!_lmMenuFitVisible(panels[i])) continue;
+            for (var c = panels[i].firstElementChild; c; c = c.nextElementSibling) {
+                if (c.classList.contains('submenu-panel') && _lmMenuFitVisible(c)) { region = c; break; }
+            }
+        }
+        _lmMenuFitWatch(st, region);
+        var col = region;
+        while (col && col.parentNode !== hc) col = col.parentNode;
+        var colB = 0, othersB = 0;
+        for (var k = hc.firstElementChild; k; k = k.nextElementSibling) {
+            if (!_lmMenuFitVisible(k)) continue;
+            var pos = getComputedStyle(k).position;
+            if (pos === 'absolute' || pos === 'fixed') continue;
+            var b = k.offsetTop + k.offsetHeight;
+            if (k === col) colB = b; else othersB = Math.max(othersB, b);
+        }
+        var tail = Math.max(0, hc.offsetHeight - Math.max(colB, othersB));
+        /* the scale shown on this screen (hudScale at most the screen's slider top, as the HUD) */
+        var o = { vw: vw, vh: vh, margin: 8, minRegion: 160, menuW: hc.offsetWidth || 920,
+            desired: _lmHudScaleNow(), hasRegion: !!(region && col), othersH: othersB ? othersB + tail : 0 };
+        if (o.hasRegion) {
+            /* the stylesheet height is the largest the list gets (the menu's usual look) */
+            var prev = region.style.maxHeight;
+            region.style.maxHeight = '';
+            var dm = parseFloat(getComputedStyle(region).maxHeight);
+            region.style.maxHeight = prev;
+            o.designMax = isFinite(dm) && dm > 0 ? dm : region.scrollHeight;
+            o.regionContent = region.scrollHeight;
+            o.fixedH = colB + tail - region.offsetHeight;
+        } else o.fixedH = Math.max(colB, othersB) + tail;
+        var p = _lmMenuFitPlan(o);
+        st.input = o;
+        if (region) {
+            var mh = p.region + 'px', resized = region.style.maxHeight !== mh;
+            if (resized) region.style.maxHeight = mh;
+            /* the plugin's thumb and range follow the list's content too (a list that scrolls
+             * natively while the plugin is missing needs nothing) */
+            var psFn = typeof $ === 'function' && $.fn ? $.fn.perfectScrollbar : null, sh = region.scrollHeight;
+            if (resized || (typeof psFn === 'function' && !psFn._lmStandIn && (region !== st.psRegion || sh !== st.psSH))) {
+                try { $(region).perfectScrollbar('update'); } catch (e) { }
+                st.psRegion = region;
+                st.psSH = region.scrollHeight;
+            }
+        }
+        var par = hc.offsetParent, pr = par && par !== document.body ? par.getBoundingClientRect() : { left: 0, top: 0 };
+        var css = { top: (p.top - pr.top) + 'px', left: (p.left - pr.left) + 'px', transformOrigin: 'center top',
+            transform: 'translate(-50%, 0) scale(' + p.scale + ')' };
+        for (var n in css) if (hc.style[n] !== css[n]) hc.style[n] = css[n];
+        st.plan = p;
+    }
+    /* for LMmobile and tests: fit now, or once in the next frame */
+    window.lmMenuFit = function () { ogarhusettings(); return _lmMenuFitState && _lmMenuFitState.plan; };
+    window.lmMenuFit.queue = _lmMenuFitQueue;
+    window.lmMenuFit.plan = _lmMenuFitPlan;
+    window.lmMenuFit.state = function () { return _lmMenuFitState; };
+
+    function ogarhusettingsImportExportMobile() {
+        if (isMobile) {
+            var innerWidth = window.innerWidth;
+            var innerHeigth = window.innerHeight;
+            var helloContainer = $("#exp-imp");
+
+            var helloContainerHeight = helloContainer.innerHeight();
+            if (helloContainerHeight > 0) {
+                ogario.menuHeight = helloContainerHeight;
+            } else {
+                helloContainerHeight = ogario.menuHeight || 618;
+            }
+            var scale = Math.min(1, innerHeigth / helloContainerHeight);
+            //
+            var hs = _lmHudScaleNow();
+            scale = scale * hs / 1.2;
+            //
+            var topValue = () => {
+                var distance = 150;
+                if (hs > 1) {
+                    distance = distance / hs
+                }
+                helloContainer.css("top", distance + "px");
+            }
+
+            topValue()
+            var transform = "translate(-50%, -30%) scale(" + scale + ")";
+
+            helloContainer.css("transform", transform);
+            helloContainer.css("-ms-transform", transform);
+            helloContainer.css("-webkit-transform", transform);
+            helloContainer.width(helloContainer.width() / 1.2)
+        }
+
+    }
+
+    /* Run at death and when the hotkeys window opens. It came from OGARio, where it removed
+     * agar.io's own key handler (window.addKeyListeners, installed at Play/Spectate) so its
+     * Space/W/Q did not act next to the hotkeys. That handler is never installed now: outside
+     * protocol mode (always on in Legend Mod) it puts back the Q free-spectate handler instead
+     * of an empty one, which left Q free spectate dead until reload. */
+    function resetonkeydown() {
+        if (application.protocolMode) {
+            return;
+        }
+        spectateBlind();
+    }
+    /* keyCode -> hotkey name resolved at keydown. The name is rebuilt from the
+     * modifier state at each event, so keyup may produce a different name
+     * (modifier released first); release what was really pressed. */
+    var _lmHeldByCode = {};
+    /* hotkey name -> command its keydown ran: the keyup releases that one, also when the key
+     * was unbound or bound to another command while held (a hold such as Scan Trick or macro
+     * feed stayed on until the window lost focus) */
+    var _lmHeldCmd = {};
+    function _lmHeldCmdOf(key) {
+        var c = Object.prototype.hasOwnProperty.call(_lmHeldCmd, key) ? _lmHeldCmd[key] : hotkeys[key];
+        delete _lmHeldCmd[key];
+        return c;
+    }
+    document.onkeydown = function (event) {
+        var pressedKey = hotkeysSetup.getPressedKey(event);
+        if (pressedKey === 'TAB' || event.keyCode === 9) {
+            if (!event.target || (event.target.tagName !== 'INPUT' && event.target.tagName !== 'TEXTAREA')) {
+                event.preventDefault();
+            }
+        }
+        /* Typing in any text field (input, textarea such as #import-settings, select, contenteditable) must not trigger hotkeys.
+         * A focused <select> uses letters and arrows to pick options (UP/DOWN are command keys). */
+        var _hkTarget = event.target || {};
+        var _isTypingTarget = _hkTarget.tagName === 'INPUT' || _hkTarget.tagName === 'TEXTAREA' || _hkTarget.tagName === 'SELECT' || _hkTarget.isContentEditable === true;
+        /* ESC always reaches the handler (opening the menu), as before. */
+        var _isEscOutsideInput = pressedKey === 'ESC' && _hkTarget.tagName !== 'INPUT';
+        /* ESC in the chat input did nothing: cancel the message and close the box */
+        if (pressedKey === 'ESC' && _hkTarget.id === 'message') {
+            event.preventDefault();
+            _hkTarget.value = '';
+            _hkTarget.blur();
+            $('#message-box').hide();
+            return;
+        }
+        /* a hotkey field takes keys, never text: auto-repeat of a held key typed into it
+         * ("E" became "Eeee") and the old key then stayed bound */
+        if (_hkTarget.className === hotkeysSetup.inputClassName) event.preventDefault();
+        /* auto-repeat of a key the game took: the modifier let go first turns ALT+Q into Q, which
+         * ran Q's command and replaced the held ALT+Q, so ALT+Q stayed held and its next press was
+         * ignored. A repeat belongs to the press that started it, released at its keyup. */
+        var _lmHeldName = event.repeat ? _lmHeldByCode[event.keyCode] : '';
+        if (_lmHeldName) {
+            if ((!_isTypingTarget && hotkeys[_lmHeldName]) || _hkTarget.className === hotkeysSetup.inputClassName) event.preventDefault();
+            return;
+        }
+        if ((!_isTypingTarget || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || (_hkTarget.tagName === 'INPUT' && _hkTarget.id === 'message' && pressedKey === hotkeys['spec-messageKey'])) && '' !== pressedKey && !keyBlind[pressedKey]) {
+
+            _lmHeldByCode[event.keyCode] = pressedKey;
+            if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
+                /* the menu opened by hand is the player's: no unit's spawn hides it (the death
+                 * menu's latch, Spect.beforecalculation) */
+                window._lmMbDeathMenuAt = 0;
+                return event.preventDefault(), void (application && application.showMenu());
+            }
+            if (event.target.className === hotkeysSetup.inputClassName) {
+                event.preventDefault();
+                /* a bare Shift, Ctrl or Alt is bound when it is released alone: Shift + left click
+                 * binds the left button, and the first half of Alt + J / Ctrl + U no longer takes
+                 * ALT / CTRL from the command that has it */
+                if (pressedKey === 'SHIFT' || pressedKey === 'CTRL' || pressedKey === 'ALT') { hotkeysSetup._lmShiftPending = event.target.id; hotkeysSetup._lmModPending = pressedKey; return; }
+                hotkeysSetup._lmShiftPending = '';
+                hotkeysSetup.setHotkey(8 === event.keyCode ? 'DEL' : pressedKey, event.target.id); /* Backspace clears, like DEL */
+                return;
+            }
+            if (hotkeys[pressedKey]) {
+                event.preventDefault();
+                var i = hotkeys[pressedKey];
+                _lmHeldCmd[pressedKey] = i;
+                '' !== i && hotkeysCommand[i] && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
+            }
+        } else if (!_isTypingTarget && '' !== pressedKey && keyBlind[pressedKey] && hotkeys[pressedKey]) {
+            /* auto-repeat of a held hotkey: the first keydown cancelled the browser
+             * shortcut (CTRL+D bookmark, CTRL+L address bar, ...), the repeats did not */
+            event.preventDefault();
+        }
+    }
+    document.onkeyup = function (event) {
+        try { event._lmKeyupDone = true; } catch (e) { }
+        if ((event.keyCode === 16 || event.keyCode === 17 || event.keyCode === 18) && hotkeysSetup._lmShiftPending) {
+            var _lmShiftId = hotkeysSetup._lmShiftPending;
+            hotkeysSetup._lmShiftPending = '';
+            if (event.target && event.target.className === hotkeysSetup.inputClassName && event.target.id === _lmShiftId) hotkeysSetup.setHotkey(hotkeysSetup._lmModPending || 'SHIFT', _lmShiftId);
+        }
+        var pressedKey = hotkeysSetup.getPressedKey(event);
+        var heldKey = _lmHeldByCode[event.keyCode];
+        delete _lmHeldByCode[event.keyCode];
+        if (heldKey && heldKey !== pressedKey) {
+            var heldCommand = _lmHeldCmdOf(heldKey);
+            /* released before keyUp runs: keyUp may check which keys are still held */
+            keyBlind[heldKey] = false;
+            if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
+                hotkeysCommand[heldCommand].keyUp();
+            }
+        }
+        if ('' !== pressedKey) {
+            /* only keys whose keydown was taken (keyBlind set): typing in an input
+             * must not run keyUp actions either */
+            var _lmKeyWasTaken = keyBlind[pressedKey];
+            keyBlind[pressedKey] = false;
+            var key = _lmKeyWasTaken ? _lmHeldCmdOf(pressedKey) : '';
+            if (key) {
+                if ('' !== key && hotkeysCommand[key] && hotkeysCommand[key].keyUp) {
+                    hotkeysCommand[key].keyUp();
+                }
+            }
+        }
+    }
+    /* A window that keeps keyup events from reaching the document (dialogs with text boxes,
+     * editor windows) left a key the game had taken held: Ctrl stayed
+     * down for the hotkeys, and a hold command (macro feed) kept running until that key was
+     * pressed and released again. Such a keyup is released here after the event is done. */
+    window.addEventListener('keyup', function (event) {
+        if (!_lmHeldByCode[event.keyCode]) return;
+        setTimeout(function () {
+            if (!event._lmKeyupDone && typeof document.onkeyup === 'function') document.onkeyup(event);
+        }, 0);
+    }, true);
+    /*
+     * A key held while the window loses focus never gets its keyup, so its
+     * keyUp action (e.g. stopping macro feed) never ran and keyBlind stayed set.
+     * Hiding the tab (Ctrl+Tab, Alt+Tab, a phone app switch) releases them too.
+     */
+    function _lmReleaseHeldInputs() {
+        /* the radial menu closes without running anything: released below, its key ran the
+         * command pointed at as if the player had let go there */
+        if (window.LMSmallTools && typeof window.LMSmallTools.radialClose === 'function') {
+            try { window.LMSmallTools.radialClose(); } catch (e) { }
+        }
+        for (var heldKey in keyBlind) {
+            if (!keyBlind[heldKey]) continue;
+            var heldCommand = _lmHeldCmdOf(heldKey);
+            keyBlind[heldKey] = false;
+            if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
+                try { hotkeysCommand[heldCommand].keyUp(); } catch (e) { }
+            }
+        }
+        /* Mouse buttons held while focus leaves never get mouseup either: replay it. */
+        Object.keys(_lmMouseHeld).forEach(function (which) {
+            try { window.onmouseup({ which: Number(which) }); } catch (e) { }
+        });
+        _lmMouseHeld = {};
+        /* the keyUps already ran above: a later keyup of that key (e.g. typing in chat)
+         * must not run them again */
+        _lmHeldByCode = {};
+    }
+    window.spectateBlind = spectateBlind;
+    window._lmMenuFitPlan = _lmMenuFitPlan;
+    window._lmHudScaleLimit = _lmHudScaleLimit;
+    window._lmHudScaleNow = _lmHudScaleNow;
+    window._lmMenuFitQueue = _lmMenuFitQueue;
+    window.ogarhusettings = ogarhusettings;
+    window.ogarhusettingsImportExportMobile = ogarhusettingsImportExportMobile;
+    window.resetonkeydown = resetonkeydown;
+
+    var _lmMouseHeld = {};
+    var _lmMouseCmdHeld = {};
+    function _lmMouseCmdDown(which, command) {
+        if (!hotkeysCommand[command] || !hotkeysCommand[command].keyDown) return;
+        _lmMouseCmdHeld[which] = command;
+        hotkeysCommand[command].keyDown();
+    }
+    /* true while a key, mouse button or gamepad button holds this hotkey command: the input
+     * that pressed a hold command owns its release (radial menu presses check it) */
+    window._lmHotkeyHeld = function (command) {
+        if (!command) return false;
+        for (var k in keyBlind) {
+            if (keyBlind[k] && hotkeys[k] === command) return true;
+        }
+        for (var w in _lmMouseCmdHeld) {
+            if (_lmMouseCmdHeld[w] === command) return true;
+        }
+        try { if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld(command)) return true; } catch (e) { }
+        return false;
+    };
+    /* true while a key, mouse button, gamepad button or the phone Feed button bound to macro feed is
+     * still held (the gamepad and the phone button clear their own hold before they release: letting
+     * E go stopped a feed the pad or the Feed button held) */
+    window._lmMacroFeedHeld = function () {
+        for (var k in keyBlind) {
+            if (keyBlind[k] && hotkeys[k] === 'hk-macroFeed') return true;
+        }
+        for (var w in _lmMouseCmdHeld) {
+            if (_lmMouseCmdHeld[w] === 'hk-macroFeed') return true;
+        }
+        try { if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld('hk-macroFeed')) return true; } catch (e) { }
+        try { if (typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld()) return true; } catch (e) { }
+        return false;
+    };
+    /* the command a mouse button runs ('' when none): its key in the Hotkeys window */
+    function _lmMouseCmd(which) {
+        var k = hotkeysSetup.mouseKey(which), c = k && hotkeys[k];
+        return c && hotkeysCommand[c] && typeof hotkeysCommand[c].keyDown === 'function' ? c : '';
+    }
+    function _lmIsHkField(t) {
+        return !!(t && t.className === hotkeysSetup.inputClassName && t.id);
+    }
+    /* Chromium goes back / forward on buttons 4 and 5: not while they run a command, nor on a
+     * hotkey field that takes them */
+    function _lmNoNav(event) {
+        var w = event.button === 3 ? 4 : event.button === 4 ? 5 : 0;
+        return w && (_lmMouseCmd(w) || _lmIsHkField(event.target));
+    }
+
+    window._lmInitInputHandlers = function () {
+        if (window._lmInputHandlersBound) return;
+        window._lmInputHandlersBound = true;
+        window.addEventListener('blur', _lmReleaseHeldInputs);
+        document.addEventListener('visibilitychange', function () { if (document.hidden) _lmReleaseHeldInputs(); });
+        window.addEventListener('auxclick', function (event) {
+            if (_lmNoNav(event)) event.preventDefault();
+        });
+        document.addEventListener('contextmenu', function (event) {
+            if (_lmIsHkField(event.target)) event.preventDefault();
+        }, true);
+    window.onmousedown = function (event) {
+        _lmMouseHeld[event.which] = true;
+        /* clicking into the chat input or a HUD button/select must not split or feed */
+        var _lmMT = event.target || {};
+        /* a mouse button on a hotkey field binds it (no key event produces it): right button,
+         * wheel, 4 and 5 as they are, the left button with Shift (a plain click focuses the field) */
+        if (_lmIsHkField(_lmMT) && (event.which !== 1 || event.shiftKey)) {
+            var _lmMk = hotkeysSetup.mouseKey(event.which);
+            if (_lmMk) {
+                event.preventDefault && event.preventDefault();
+                hotkeysSetup._lmShiftPending = '';
+                try { _lmMT.focus(); } catch (eF) { }
+                hotkeysSetup.setHotkey(_lmMk, _lmMT.id);
+                return;
+            }
+        }
+        if (_lmMT.tagName === 'INPUT' || _lmMT.tagName === 'TEXTAREA' || _lmMT.tagName === 'SELECT' || _lmMT.tagName === 'BUTTON' || _lmMT.isContentEditable === true) return;
+        /* HUD icons are <a> links (fullscreen, targeting, rotate...): with a mouse button bound,
+         * clicking them also split or fed */
+        if (_lmMT.closest && _lmMT.closest('a, label, .switchery')) return;
+        /* while spectating a left click on a player cell follows it (from the follow camera or World
+         * Spectate it switches to free spectate first) and a click on empty space stops; nothing
+         * happens while playing (a phone tap goes the same way, LMmobile) */
+        if (1 === event.which && window.legendmod) LM._lmSpecClickAt(_lmMT);
+        if (!$("#overlays").is(":visible")) {
+            /* a mouse button runs the command its key is bound to in the Hotkeys window, like a
+             * key: keyDown now, keyUp on mouseup (held commands such as macro feed) */
+            var _lmCmd = _lmMouseCmd(event.which);
+            if (2 === event.which) {
+                event.preventDefault();
+                if (application && _lmCmd) _lmMouseCmdDown(2, _lmCmd);
+                if (defaultmapsettings.stickyCell) {
+                    LM.selected = null
+                }
+            }
+            /* sticky cells use the left and right button themselves */
+            else if (defaultmapsettings.stickyCell && (1 === event.which || 3 === event.which)) {
+                if (1 === event.which) {
+                    drawRender.LMB = true
+                }
+                else {
+                    drawRender.RMB = true
+                }
+            }
+            else if (_lmCmd) {
+                event.preventDefault();
+                if (application) _lmMouseCmdDown(event.which, _lmCmd);
+            }
+        }
+    }
+    window.onmouseup = function (event) {
+        try { event._lmMouseupDone = true; } catch (e) { }
+        delete _lmMouseHeld[event.which];
+        var _lmMouseCmdWas = _lmMouseCmdHeld[event.which];
+        delete _lmMouseCmdHeld[event.which];
+        /* Chromium navigates back/forward on the mouseup of buttons 4/5 */
+        if (event.preventDefault && (event.which === 4 || event.which === 5) && (_lmMouseCmd(event.which) || _lmIsHkField(event.target))) {
+            event.preventDefault();
+        }
+        /* Always release the sticky-cell button flags */
+        if (event.which === 1) {
+            drawRender.LMB = false;
+        } else if (event.which === 3) {
+            drawRender.RMB = false;
+        }
+        /* the command this button started on mousedown (also when its binding changed meanwhile) */
+        if (_lmMouseCmdWas && hotkeysCommand[_lmMouseCmdWas] && hotkeysCommand[_lmMouseCmdWas].keyUp) hotkeysCommand[_lmMouseCmdWas].keyUp();
+    };
+    /* A button pressed on the game and released over a layer that keeps mouseup from the window
+     * (the radial menu its own press opened, editor windows) was never
+     * released: the radial menu stayed open without running its command, macro feed kept going.
+     * Like the keyup above, such a mouseup is released here after the event is done. */
+    window.addEventListener('mouseup', function (event) {
+        if (!_lmMouseHeld[event.which]) return;
+        setTimeout(function () {
+            if (!event._lmMouseupDone && _lmMouseHeld[event.which] && typeof window.onmouseup === 'function') window.onmouseup(event);
+        }, 0);
+    }, true);
+    window.onbeforeunload = function (event) {
+        if (window._lmSettingsReload) return;
+        if (ogario.play) {
+            return textLanguage.exit;
+        } else {
+            return;
+        }
+    };
+        window.addEventListener('mouseup', function (event) {
+            if (!_lmMouseHeld[event.which]) return;
+            setTimeout(function () {
+                if (!event._lmMouseupDone && _lmMouseHeld[event.which] && typeof window.onmouseup === 'function') window.onmouseup(event);
+            }, 0);
+        }, true);
+        window.ogario = window.legendmod;
+        if ('/legendmod' === window.location.pathname) {
+            changeUrl('/' + window.location.hash);
+        }
+        var _lmResizeRaf = 0, _lmLastResizeKey = '';
+        window.onresize = function () {
+            if (_lmResizeRaf) return;
+            _lmResizeRaf = requestAnimationFrame(function () {
+                _lmResizeRaf = 0;
+                var key = window.innerWidth + 'x' + window.innerHeight + '@' + (window.devicePixelRatio || 1);
+                if (key === _lmLastResizeKey) return;
+                _lmLastResizeKey = key;
+                drawRender.resizeCanvas();
+                ogarhusettings();
+            });
+        };
+        spectateBlind();
+    };
+
+    window.changeHistory = function (value) {
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState({}, window.document.title, value);
+        };
+    }
+    window.changeUrl = function () {
+        if (window.location.pathname === `/legendmod`) {
+            changeHistory(`/${window.location.hash}`);
+        };
+    }
+
+    window.addKeyListeners = function () { };
+
+    function Node(view, offset) {
+        this.view = view;
+        this.offset = offset;
+        this.contentType = 1;
+        this.uncompressedSize = 0;
+        this.setContentType = function () {
+            this.contentType = this.readUint32();
+        };
+        this.setUncompressedSize = function () {
+            this.uncompressedSize = this.readUint32();
+        };
+        this.compareBytesGt = (bytes1, bytes2) => {
+            const byte_1 = bytes1 < 0;
+            const byte_2 = bytes2 < 0;
+            if (byte_1 != byte_2) {
+                return byte_1;
+            }
+            return bytes1 > bytes2;
+        };
+        this.skipByte = function () {
+            const read = this.readByte();
+            if (read < 128) {
+                return;
+            }
+            this.skipByte();
+        };
+        this.readByte = function () {
+            return this.view.getUint8(this.offset++);
+        };
+        this.readUint32 = function () {
+            let number = 0;
+            let mayor = 0;
+            while (true) {
+                const read = this.readByte();
+                if (this.compareBytesGt(32, mayor)) {
+                    if (read >= 128) {
+                        number |= (read & 127) << mayor;
+                    } else {
+                        number |= read << mayor;
+                        break;
+                    }
+                } else {
+                    this.skipByte();
+                    break;
+                }
+                mayor += 7;
+            }
+            return number;
+        };
+        this.readFlag = function () {
+            return this.readUint32() >>> 3;
+        };
+    }
+    window.Node = Node;
+    window._lmCore_input_handlers = true;
+})();

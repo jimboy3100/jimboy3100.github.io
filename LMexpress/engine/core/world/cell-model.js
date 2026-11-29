@@ -1,0 +1,3667 @@
+/* cell-model.js — Cell class, object pool, indexed array ops, and 2D cell text renderer.
+ * Extracted from LMexpress/engine/ogario.v4.js (L39921-L43566).
+ */
+
+    /* ═══════════════════════════════════════════════════════════════════════════
+     * §5  CELL RENDERING — irenderfromagario
+     *     Canvas text renderer for nick labels, mass labels, and stroke effects.
+     * ═══════════════════════════════════════════════════════════════════════════ */
+    function irenderfromagario() {
+        this.txt = '',
+            this.txtCanvas = null,
+            this.txtCtx = null,
+            this.color = '#FFFFFF',
+            this.stroke = false,
+            this.strokeWidth = 2,
+            this.strokeColor = '#000000',
+            this.font = '700 16px Ubuntu',
+            this.fontFamily = 'Ubuntu',
+            this.fontWeight = 700,
+            this.fontSize = 16,
+            this.margin = 3,
+            this.scale = 1,
+            this.quality = 1,
+            this.measuredWidth = 0,
+            this.redraw = false,
+            this.remeasure = false,
+            this.setTxt = function (ogariosettxtsetter) {
+                if (this.txt !== ogariosettxtsetter) {
+                    this.txt = ogariosettxtsetter;
+                    this.redraw = true;
+                    this.remeasure = true;
+                }
+            },
+            this.setColor = function (ogariocolorsetter) {
+                this.color !== ogariocolorsetter && (this.color = ogariocolorsetter,
+                    this.redraw = true);
+            },
+            this.setStroke = function (ogariostrokesetter) {
+                this.stroke !== ogariostrokesetter && (this.stroke = ogariostrokesetter,
+                    this.redraw = true);
+            },
+            this.setStrokeWidth = function (ogariostrokewidthsetter) {
+                this.stroke && this.strokeWidth !== ogariostrokewidthsetter && (this.strokeWidth = ogariostrokewidthsetter,
+                    this.redraw = true,
+                    this.remeasure = true);
+            },
+            this.setStrokeColor = function (ogariostrokecolorsetter) {
+                this.stroke && this.strokeColor !== ogariostrokecolorsetter && (this.strokeColor = ogariostrokecolorsetter,
+                    this.redraw = true);
+            },
+            this.setFont = function () {
+                var family = this.fontFamily || 'Ubuntu';
+                if (!family.includes('sans-serif')) {
+                    family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
+                }
+                this.font = this.fontWeight + ' ' + this.fontSize + 'px ' + family;
+            },
+            this.setFontFamily = function (ogariofontfamilysetter) {
+                if (this.fontFamily !== ogariofontfamilysetter) {
+                    this.fontFamily = ogariofontfamilysetter;
+                    this.setFont();
+                    this.redraw = true;
+                    this.remeasure = true;
+                }
+            },
+            this.setFontWeight = function (ogariofontweightsetter) {
+                if (this.fontWeight !== ogariofontweightsetter) {
+                    this.fontWeight = ogariofontweightsetter;
+                    this.setFont();
+                    this.redraw = true;
+                    this.remeasure = true;
+                }
+            },
+            this.setFontSize = function (
+                ogariofontsizesetter
+            ) {
+                var nextFontSize =
+                    Number(
+                        ogariofontsizesetter
+                    );
+
+                if (
+                    !Number.isFinite(
+                        nextFontSize
+                    )
+                ) {
+                    return;
+                }
+
+                nextFontSize =
+                    Math.max(
+                        1,
+                        nextFontSize
+                    );
+
+                /*
+                 * Every cell has its own massCanvas.
+                 *
+                 * Never use a tolerance here. A tolerance allows different
+                 * cells to retain different historical raster sizes even
+                 * though they currently request the same mass font size.
+                 */
+                if (
+                    this.fontSize ===
+                    nextFontSize
+                ) {
+                    return;
+                }
+
+                this.fontSize =
+                    nextFontSize;
+
+                this.margin =
+                    ~~(
+                        0.2 *
+                        nextFontSize
+                    );
+
+                this.setFont();
+
+                /*
+                 * Recreate the texture immediately at the exact requested
+                 * size. Width measurement itself is performed at 10px and
+                 * scaled later, so no unnecessary remeasurement is needed.
+                 */
+                this.redraw =
+                    true;
+            },
+            this.setMargin = function (ogariomarginsetter) {
+                if (this.margin !== ogariomarginsetter) {
+                    this.margin = ogariomarginsetter;
+                    this.redraw = true;
+                }
+            },
+            this.setScale = function (ogarioscalesetter) {
+                // drawTxt() never reads this.scale (raster size depends only on
+                // fontSize/margin/DPR), so a scale change must not force a
+                // re-rasterization; the eased zoom changes it every frame.
+                this.scale = ogarioscalesetter;
+            },
+            this.createCanvas = function () {
+                this.txtCanvas || (this.txtCanvas = document.createElement('canvas'),
+                    this.txtCtx = this.txtCanvas.getContext('2d'),
+                    this.txtCtx.ogarioCtx = true);
+            },
+            this.setDrawing = function (ogarsetDrawinglabel1, ogarsetDrawinglabel2, ogarsetDrawinglabel3, ogarsetDrawinglabel4, ogarsetDrawinglabel5, ogarsetDrawinglabel6) {
+                this.setColor(ogarsetDrawinglabel1);
+                this.setFontFamily(ogarsetDrawinglabel2);
+                this.setFontWeight(ogarsetDrawinglabel3);
+                this.setStroke(ogarsetDrawinglabel4);
+                this.setStrokeWidth(ogarsetDrawinglabel5);
+                this.setStrokeColor(ogarsetDrawinglabel6);
+            },
+            this.measureWidth = function () {
+                var family = this.fontFamily || 'Ubuntu';
+                if (!family.includes('sans-serif')) family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
+                return this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + family,
+                    this.measuredWidth = this.txtCtx.measureText(this.txt).width,
+                    this.remeasure = false),
+                    ~~(this.fontSize / 10 * this.measuredWidth) + 2 * this.strokeWidth;
+            },
+            //
+            this.measureWidthCustom = function (customTxt) {
+                var family = this.fontFamily || 'Ubuntu';
+                if (!family.includes('sans-serif')) family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
+                return customTxt && this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + family,
+                    this.measuredWidth = this.txtCtx.measureText(customTxt).width,
+                    this.remeasure = false),
+                    ~~(this.fontSize / 10 * this.measuredWidth) + 2 * this.strokeWidth;
+            },
+            //
+            this.drawTxt = function (customTxt) {
+                var _dpr = window.LM_DPR || 1;
+                return this.createCanvas(),
+                    this.redraw && (this.redraw = false,
+                        /* a new picture: the WebGL copy of a chat bubble is made again (_lmGlMarkQuad) */
+                        this.txtCanvas._lmDrawn = (this.txtCanvas._lmDrawn || 0) + 1,
+
+
+                        this.txtCanvas.width = (customTxt ? this.measureWidthCustom(customTxt) : this.measureWidth()) * _dpr,
+                        this.txtCanvas.height = (this.fontSize + this.margin * 2) * _dpr,
+                        this.txtCtx.scale(_dpr, _dpr),
+                        this.txtCtx.font = this.font,
+                        this.txtCtx.globalAlpha = 1,
+                        this.txtCtx.lineWidth = this.strokeWidth,
+                        this.txtCtx.strokeStyle = this.strokeColor,
+                        this.txtCtx.fillStyle = this.color,
+                        customTxt && this.stroke && this.txtCtx.strokeText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
+                        !customTxt && this.stroke && this.txtCtx.strokeText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5)),
+                        customTxt && this.txtCtx.fillText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
+                        !customTxt && this.txtCtx.fillText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5))),
+                    this.txtCanvas;
+            };
+    }
+    //window.application = application;
+
+    /* O(1) array removal: swap target with last element, then pop.
+     * Only safe for unordered arrays (cells, food, viruses, playerCells).
+     * When idxProp is given, the swapped element's stored index is updated. */
+    function quickSwapDelete(arr, index, idxProp) {
+        var last = arr[arr.length - 1];
+        if (index !== arr.length - 1) {
+            arr[index] = last;
+            if (idxProp && last) last[idxProp] = index;
+        }
+        arr.pop();
+    }
+    /* Push and store the array index on the cell for O(1) removal. */
+    function indexedPush(arr, cell, idxProp) {
+        cell[idxProp] = arr.length;
+        arr.push(cell);
+        if (idxProp === '_foodIdx') {
+            if (typeof lmFoodBoxAdd === 'function') lmFoodBoxAdd(arr, cell);
+            /* a main-socket pellet joins the reconciled food list while other connections have food */
+            if (typeof _lmFood !== 'undefined' && _lmFood.on) lmFoodAdd(cell);
+        }
+    }
+    /* Slot of cell in an indexed list, or -1. Every insert, move and drop keeps the
+     * stored slot right and -1 means "not in the list", so the common case never scans.
+     * Only a slot that is unknown or stale (a list replaced by a reset) falls back to a scan. */
+    function lmIdxOf(arr, cell, idxProp) {
+        var i = cell[idxProp];
+        if (i === -1 || !arr) return -1;
+        if (i >= 0 && i < arr.length && arr[i] === cell) return i;
+        i = arr.indexOf(cell);
+        cell[idxProp] = i;
+        return i;
+    }
+    /* Remove cell from an indexed list if it is there; it is marked absent either way. */
+    function lmIdxRemove(arr, cell, idxProp) {
+        var i = lmIdxOf(arr, cell, idxProp);
+        if (i !== -1) {
+            quickSwapDelete(arr, i, idxProp);
+            if (idxProp === '_foodIdx' && typeof lmFoodBoxDrop === 'function') lmFoodBoxDrop(arr, cell);
+        }
+        cell[idxProp] = -1;
+        return i !== -1;
+    }
+    /* filter() for an indexed list: kept cells get their new slot, dropped ones the absent mark */
+    function lmIdxFilter(arr, idxProp, keep) {
+        var out = [];
+        for (var i = 0; i < arr.length; i++) {
+            var c = arr[i];
+            if (keep(c)) {
+                if (c) c[idxProp] = out.length;
+                out.push(c);
+            } else if (c) c[idxProp] = -1;
+        }
+        return out;
+    }
+    /* A list about to be replaced by []: its cells are marked absent first, so a later
+     * removeCell() of a cell kept elsewhere (a multibox unit's) does not scan the new list. */
+    function lmIdxClear(arr, idxProp) {
+        if (arr) for (var i = 0; i < arr.length; i++) if (arr[i]) arr[i][idxProp] = -1;
+        return [];
+    }
+
+    var ogarCellPool = [];
+    function getPooledCell(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
+        if (ogarCellPool.length > 0) {
+            var cell = ogarCellPool.pop();
+            cell.reset(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots);
+            return cell;
+        }
+        return new ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots);
+    }
+
+
+    /* ═══════════════════════════════════════════════════════════════════════════
+     * §6  CELL OBJECT — ogarbasicassembly
+     *     Constructor for every cell in the game. Handles position interpolation
+     *     (moveCell), removal (removeCell), rendering (draw), and jelly physics.
+     * ═══════════════════════════════════════════════════════════════════════════ */
+    function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
+        /*
+         * Jelly physics state.
+         *
+         * The point objects are kept directly on each cell, matching the
+         * Delta-style CPU perimeter simulation.
+         * A pellet made new on its old object (_lmRenew) keeps its two arrays, emptied: none is
+         * made here for it (a new cell has none: the prototype holds no points).
+         */
+        var _lmPts = this.points, _lmPtsV = this.pointsVel;
+        if (_lmPts) _lmPts.length = 0;
+        if (_lmPtsV) _lmPtsV.length = 0;
+        this.points = _lmPts || [];
+        this.pointsVel = _lmPtsV || [];
+        this.maxPointRad = 0;
+        /* centre the last movePoints() placed the points around (NaN: none yet) and
+         * whether frames between jelly steps moved them since (LM.holdJellyCells) */
+        this._lmJellyCX = NaN;
+        this._lmJellyCY = NaN;
+        this._lmJellyHeld = false;
+        /* Multibox: the copy it was last hidden behind (LM.prepareJellyCells) */
+        this._lmJellyFrom = null;
+
+
+        this.oldAlpha = 0;
+        this.id = id;
+        this.x = e;
+        this.y = s;
+        this.targetX = e;
+        this.targetY = s;
+        this.color = color;
+        this.oppColor = null;
+        this.size = size;
+        this.targetSize = size;
+        this.alpha = 1;
+        this.nick = '';
+        this.targetNick = '';
+        this.nickCanvas = null;
+        this.mass = 0;
+        //			this.historyMass = [];
+        //			this.historyX = [];
+        //			this.historyY = [];
+        this.kMass = 0;
+        this.massCanvas = null;
+        this.mergeCanvas = null;
+        this.chatCanvas = null;
+        this.massTxt = '';
+        this.margin = 0;
+        this.scale = 1;
+        this.nickScale = 1;
+        this.massScale = 1;
+        this.virMassScale = 3;
+        this.strokeScale = 1;
+        this.fontSize = 26;
+        this.nickSize = 26;
+        this.lastNickSize = 0;
+        this.massSize = 26;
+        this.virMassSize = 26;
+        this.nickStrokeSize = 3;
+        this.massStrokeSize = 3;
+        this.isFood = isFood;
+        this.isVirus = isVirus;
+        this.isPlayerCell = isPlayer;
+
+        this.shortMass = shortMass;
+        this.virMassShots = virusMassShots;
+
+        this.rescale = false;
+
+        this.redrawNick = true;
+        this.redrawMass = true;
+        this.redrawMerge = true;
+        this.redrawChat = true;
+
+        this.optimizedNames = false;
+
+        this.strokeNick = false;
+        this.strokeMass = false;
+
+        this.removed = false;
+        this.redrawed = 0;
+
+        this.time = 0;
+
+        this.skin = null;
+
+        this.pi2 = 2 * Math.PI;
+
+        this.virusColor = null;
+        this.virusStroke = null;
+
+        /*
+         * ============================================================
+         * CINEMATIC TRANSIENT STATE — INITIAL CELL INSTANCE
+         * ============================================================
+         */
+        this._deathSlowMo =
+            false;
+
+        this._eatPulseTime =
+            0;
+
+        this._webglRendered =
+            false;
+
+        this._pixiBodyRendered =
+            false;
+
+        this._skipCanvasSkin =
+            false;
+
+        this._pixiSkinId =
+            0;
+        /* not in any indexed list yet (see lmIdxOf) */
+        this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;
+        this._lmFoodEnt = this._lmObsSet = null;
+        /* the food list's fields (_lmFoodAttach), there from the start: one object shape */
+        this._lmFoodX = this._lmFoodY = this._lmFoodS = this._lmFoodSrcN = 0;
+        this._lmFoodInv = false;
+        this._lmFoodCol = null;
+        this._playerIdx = this._playerMultiIdx = this._removedIdx = -1;
+        /* a multibox unit's own cell: its slot in that unit's own list and the unit (spect.js) */
+        this._lmOwnIdx = -1;
+        this._lmOwner = null;
+        /* the fields the connections' updateCells, the twin search and removeCell() set later,
+         * there from the start in one order (undefined: not set yet, as before). Set one by one
+         * in another order per connection and per path, they gave some 25 object shapes and the
+         * hide step's reads went generic (each one a new heap number). */
+        this.spectator = this._lmSrc = this._lmGen = this._lmRawId = undefined;
+        this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = undefined;
+        this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = undefined;
+        this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
+        this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
+        this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
+        this._lmMbLookSS = this._lmMbLookSG = undefined;
+        this._lmMbGB = this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
+        this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
+        this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
+        /* the own cell a main copy stands for this frame (lmOwnProxy) and the physical cell's key (lmCellIdentity) */
+        this._lmOwnProxy = this._lmCanonId = undefined;
+        /* and the drawing's caches (nick and chat textures, colour, virus path and sound, effects) */
+        this._lmNickW = this._lmNickH = this._lmNickR = this._lmNickS = this._lmNickT = this._lmNickQ = this._lmFbNick = this._lmFbKey = undefined;
+        this._lmChatAt = this._lmChatW = this._lmChatH = this._lmChatDy = undefined;
+        this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = undefined;
+        this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = undefined;
+        this._virusSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = undefined;
+        this.splitTime = undefined;
+        /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
+        this._lmGlowFg = 0;
+        //this.nHeight = 6;
+    }
+    /* Methods live on the prototype (they only use `this`), so creating a
+     * cell no longer allocates ~26 closures. Inside this block `this` is
+     * ogarbasicassembly.prototype. */
+window.irenderfromagario = irenderfromagario;
+window.quickSwapDelete = quickSwapDelete;
+window.indexedPush = indexedPush;
+window.lmIdxOf = lmIdxOf;
+window.lmIdxRemove = lmIdxRemove;
+window.lmIdxFilter = lmIdxFilter;
+window.lmIdxClear = lmIdxClear;
+window.ogarCellPool = ogarCellPool;
+window.getPooledCell = getPooledCell;
+window.ogarbasicassembly = ogarbasicassembly;
+
+(function () {
+    var LM = window.legendmod = window.legendmod || {};
+    var application = window.application;
+    var Settings = window.Settings;
+    var drawRender = window.drawRender;
+    (function () {
+        this.reset = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
+            this.id = id;
+
+            this.x = e;
+            this.y = s;
+
+            this.startX = e;
+            this.startY = s;
+
+            this.targetX = e;
+            this.targetY = s;
+
+            this.color = color;
+            this.oppColor = null;
+
+            this.size = size;
+            this.targetSize = size;
+            this.startSize = size;
+
+            this.alpha = 1;
+
+            this.nick = '';
+            this.targetNick = '';
+
+            this.mass = 0;
+
+            this.removed = false;
+            this.redrawed = false;
+
+            this.splitTime = 0;
+
+            this.isFood = isFood;
+            this.isVirus = isVirus;
+            this.isPlayerCell = isPlayer;
+
+            this.shortMass = shortMass;
+            this.virMassShots = virusMassShots;
+
+            this.updateTime =
+                Date.now();
+
+            this.time = 0;
+
+            /*
+             * ============================================================
+             * CINEMATIC TRANSIENT STATE
+             * ============================================================
+             *
+             * CRITICAL:
+             *
+             * ogarbasicassembly instances are pooled/reused.
+             *
+             * These properties belong to ONE logical cell lifetime only.
+             * Never allow a new server cell to inherit a previous dead
+             * player's 600 ms death state or an old eater's pulse timestamp.
+             */
+            this._deathSlowMo =
+                false;
+
+            this._eatPulseTime =
+                0;
+
+            /*
+             * Any previous transient GPU ownership must also be discarded.
+             */
+            this._webglRendered =
+                false;
+
+            this._pixiBodyRendered =
+                false;
+
+            this._skipCanvasSkin =
+                false;
+
+            this._pixiSkinId =
+                0;
+
+            /*
+             * IMPORTANT:
+             *
+             * Cells are pooled and reused.
+             *
+             * Jelly state belongs to the OLD logical cell and MUST NOT
+             * survive when this JavaScript object is recycled for another ID.
+             *
+             * Without this reset:
+             *   - a normal cell can inherit a virus' 100-point perimeter;
+             *   - a virus can inherit another cell's radial velocities;
+             *   - maxPointRad can belong to a completely different body;
+             *   - skins can briefly clip against an old polygon.
+             */
+            if (this.points) {
+                this.points.length = 0;
+            }
+            else {
+                this.points = [];
+            }
+
+            if (this.pointsVel) {
+                this.pointsVel.length = 0;
+            }
+            else {
+                this.pointsVel = [];
+            }
+
+            this.maxPointRad = 0;
+            this._lmJellyCX = this._lmJellyCY = NaN;
+            this._lmJellyHeld = false;
+            this._lmJellyFrom = null;
+
+            /* a reused object starts outside every indexed list */
+            this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;
+            this._lmFoodEnt = this._lmObsSet = this._lmFoodCol = null;
+            this._playerIdx = this._playerMultiIdx = this._removedIdx = -1;
+            this._lmOwnIdx = -1;
+            this._lmOwner = null;
+            /* and without the old cell's observation and hide-step fields (the constructor's list;
+             * startX / startY / startSize / updateTime are set above) */
+            this.spectator = this._lmSrc = this._lmGen = this._lmRawId = undefined;
+            this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = undefined;
+            this._lmVX = this._lmVY = undefined;
+            this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
+            this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
+            this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
+            this._lmMbLookSS = this._lmMbLookSG = undefined;
+            this._lmMbGB = this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
+            this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
+            this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
+            /* a new cell: not the old one's physical cell (lmCellIdentity) */
+            this._lmOwnProxy = this._lmCanonId = undefined;
+
+            return this;
+        };
+        /* A removed pellet of a spect.js connection made into that connection's next pellet
+         * (Spect._lmFoodRelease): the constructor runs again on it, so every field starts as on a
+         * new cell and in the same order (one object shape); the jelly point arrays are kept, empty
+         * (the constructor empties and keeps them: it makes no array, no closure for a reused one). */
+        this._lmRenew = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
+            ogarbasicassembly.call(this, id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots);
+            return this;
+        };
+
+
+
+        /*
+         * ═══════════════════════════════════════════════════════════════
+         * JELLY PHYSICS — POINT COUNT
+         * ═══════════════════════════════════════════════════════════════
+         *
+         * Normal cells:
+         *     point count depends on visible radius / render scale.
+         *
+         * Viruses:
+         *     ALWAYS use 100 points.
+         *
+         * This is intentionally global. It has absolutely no dependency on
+         * Expanding Land or any particular server type.
+         */
+        this.updateNumPoints = function () {
+            var numPoints =
+                this.size *
+                drawRender.scale |
+                0;
+
+            numPoints =
+                Math.max(
+                    numPoints,
+                    5
+                );
+
+            numPoints =
+                Math.min(
+                    numPoints,
+                    120
+                );
+
+            /*
+             * Delta-style virus perimeter density.
+             *
+             * 100 points means alternating points can produce the dense
+             * inner/outer virus edge while still participating in jelly
+             * deformation.
+             */
+            if (this.isVirus) {
+                numPoints = 100;
+            }
+
+            /* Preserve the exact point count, random index selection, insertion
+             * order and velocity sequence. Avoid splice's temporary arrays and
+             * recycle retired point records in a bounded shared pool.
+             * The collision index is rebuilt after all perimeters are prepared;
+             * no queries use the previous frame's retired point records. */
+            var points = this.points, velocities = this.pointsVel;
+            if (points.length === numPoints) return;
+            var pool = window._lmJellyPointPool || (window._lmJellyPointPool = []);
+            var len, k, point, velocity, copy;
+            while (points.length > numPoints) {
+                len = points.length;
+                var removeIndex = Math.random() * len | 0;
+                var retired = points[removeIndex];
+                for (k = removeIndex; k + 1 < len; k++) {
+                    points[k] = points[k + 1];
+                    velocities[k] = velocities[k + 1];
+                }
+                points.pop();
+                velocities.pop();
+                if (retired && pool.length < 8192) {
+                    retired.parent = null; // never retain the old logical cell
+                    pool.push(retired);
+                }
+            }
+
+            if (points.length === 0 && numPoints !== 0) {
+                copy = pool.pop() || { x: 0, y: 0, rl: 0, parent: null };
+                copy.x = this.x;
+                copy.y = this.y;
+                copy.rl = this.size;
+                copy.parent = this;
+                points.push(copy);
+                velocities.push(Math.random() - 0.5);
+            }
+
+            while (points.length < numPoints) {
+                len = points.length;
+                var insertIndex = Math.random() * len | 0;
+                point = points[insertIndex];
+                velocity = velocities[insertIndex];
+                copy = pool.pop() || { x: 0, y: 0, rl: 0, parent: null };
+                copy.x = point.x;
+                copy.y = point.y;
+                copy.rl = point.rl;
+                copy.parent = this;
+                points.push(copy);
+                velocities.push(velocity);
+                for (k = len; k > insertIndex; k--) {
+                    points[k] = points[k - 1];
+                    velocities[k] = velocities[k - 1];
+                }
+                points[insertIndex] = copy;
+                velocities[insertIndex] = velocity;
+            }
+        };
+
+
+        this.sqDist = function (a, b) {
+            var dx =
+                a.x -
+                b.x;
+
+            var dy =
+                a.y -
+                b.y;
+
+            return (
+                dx * dx +
+                dy * dy
+            );
+        };
+
+
+        /*
+         * ═══════════════════════════════════════════════════════════════
+         * JELLY PHYSICS — SIMULATION
+         * ═══════════════════════════════════════════════════════════════
+         */
+        this.movePoints = function () {
+            var points =
+                this.points;
+
+            var velocity =
+                this.pointsVel;
+
+            var len =
+                points.length;
+
+            if (
+                len === 0 ||
+                velocity.length !== len
+            ) {
+                return;
+            }
+
+            /* Points below are recomputed around the current this.x/this.y now. */
+            this._jellyFrameId =
+                drawRender._jellyFrameId;
+
+
+            /*
+             * ───────────────────────────────────────────────────────────
+             * PASS A — VELOCITY WAVE
+             * ───────────────────────────────────────────────────────────
+             *
+             * Do this without allocating velocity.slice() every frame.
+             *
+             * IMPORTANT:
+             * the final point's "next" neighbor must use the ORIGINAL
+             * velocity[0], not the value already overwritten during this
+             * loop.
+             */
+            var originalFirstVelocity =
+                velocity[0];
+
+            var previousOriginalVelocity =
+                velocity[
+                    len - 1
+                ];
+
+            for (
+                var i = 0;
+                i < len;
+                i++
+            ) {
+                var currentOriginalVelocity =
+                    velocity[i];
+
+                var nextOriginalVelocity =
+                    (
+                        i + 1 <
+                        len
+                    )
+                        ? velocity[
+                            i + 1
+                        ]
+                        : originalFirstVelocity;
+
+                var newVelocity =
+                    (
+                        currentOriginalVelocity +
+                        Math.random() -
+                        0.5
+                    ) *
+                    0.7;
+
+                if (
+                    newVelocity > 10
+                ) {
+                    newVelocity = 10;
+                }
+                else if (
+                    newVelocity < -10
+                ) {
+                    newVelocity = -10;
+                }
+
+                velocity[i] =
+                    (
+                        previousOriginalVelocity +
+                        nextOriginalVelocity +
+                        8 *
+                        newVelocity
+                    ) /
+                    10;
+
+                previousOriginalVelocity =
+                    currentOriginalVelocity;
+            }
+
+
+            /*
+             * ───────────────────────────────────────────────────────────
+             * PASS B — RADIAL PERIMETER
+             * ───────────────────────────────────────────────────────────
+             */
+            this.maxPointRad = 0;
+
+            var self =
+                this;
+
+            /*
+             * Collision index of this frame. The jelly point grid (WasmQuadTree in
+             * wasm_quadtree.js) answers the per-point question itself: is a point of
+             * another cell within 5 units? It reads a few packed buckets and stops at
+             * the first point that passes, with no callback per point found. The JS
+             * PointQuadTree (used only when wasm_quadtree.js did not load) keeps the
+             * generic some(box, test) path below.
+             */
+            var collisionIndex =
+                LM.quadtree;
+            var collisionGrid =
+                collisionIndex &&
+                typeof collisionIndex.touches === "function"
+                    ? collisionIndex
+                    : null;
+            /* beginCell() before any point of this cell moves: later questions of
+             * other cells then read this cell's new positions. */
+            var collisionOrd =
+                collisionGrid
+                    ? collisionGrid.beginCell(this)
+                    : -1;
+
+            var collisionProbe = null;
+            var collisionPoint = null;
+            var collisionTest = null;
+
+            /*
+             * Broad phase: one query over the bounding box of all this cell's
+             * points, widened past the +-5 per-point probe so it contains every
+             * per-point probe (also after float32 rounding in the grid). If it
+             * holds no point of another cell, no per-point query below can find one
+             * and they are skipped (affected stays false). A hit or a non-finite
+             * point runs the per-point loop unchanged. A cell that was touching
+             * another one last frame goes straight to the per-point loop (the broad
+             * query would only hit again). The grid answers it from its packed
+             * arrays (anyForeign), the PointQuadTree with some(box, test); neither
+             * has a result limit any more (quadtree.wasm stopped at 4096, so a
+             * full answer had to be checked for).
+             */
+            var skipCollisionQueries = false;
+            var anyAffected = false;
+            if (
+                collisionIndex &&
+                !collisionGrid
+            ) {
+                collisionProbe = { x: 0, y: 0, w: 10, h: 10 };
+                collisionTest = function (item) {
+                    return (
+                        item &&
+                        item.parent !== self &&
+                        self.sqDist(item, collisionPoint) <= 25
+                    );
+                };
+            }
+            if (
+                collisionIndex &&
+                !this._lmJellyTouching
+            ) {
+                var broadMinX = Infinity, broadMinY = Infinity, broadMaxX = -Infinity, broadMaxY = -Infinity;
+                var broadOk = true;
+                for (var broadIndex = 0; broadIndex < len; broadIndex++) {
+                    var broadP = points[broadIndex];
+                    var broadX = broadP.x, broadY = broadP.y;
+                    if (!isFinite(broadX) || !isFinite(broadY)) { broadOk = false; break; }
+                    if (broadX < broadMinX) broadMinX = broadX;
+                    if (broadX > broadMaxX) broadMaxX = broadX;
+                    if (broadY < broadMinY) broadMinY = broadY;
+                    if (broadY > broadMaxY) broadMaxY = broadY;
+                }
+                if (broadOk && collisionGrid) {
+                    skipCollisionQueries =
+                        !collisionGrid.anyForeign(
+                            broadMinX - 6,
+                            broadMinY - 6,
+                            broadMaxX - broadMinX + 12,
+                            broadMaxY - broadMinY + 12,
+                            collisionOrd
+                        );
+                }
+                else if (broadOk) {
+                    var broadTest = function (item) {
+                        return !!item && item.parent !== self;
+                    };
+                    collisionProbe.x = broadMinX - 6;
+                    collisionProbe.y = broadMinY - 6;
+                    collisionProbe.w = broadMaxX - broadMinX + 12;
+                    collisionProbe.h = broadMaxY - broadMinY + 12;
+                    skipCollisionQueries =
+                        !collisionIndex.some(collisionProbe, broadTest);
+                    collisionProbe.w = 10;
+                    collisionProbe.h = 10;
+                }
+            }
+
+            /* cos/sin of 2*PI*i/len from a table per point count (same expression, so the
+             * same values): 2 trig calls per point per frame for every jelly cell before.
+             * Looked up once per cell, not once per point. */
+            var _lmTrig = this.jellyTrig(len);
+            /* per-cell invariants read once, not once per point (same values: nothing in
+             * the loop changes them) */
+            var trigC = _lmTrig.c, trigS = _lmTrig.s;
+            var cellX = this.x, cellY = this.y, cellSize = this.size;
+            var isVirus = this.isVirus;
+            var spike = isVirus ? (defaultSettings.virusSpikesSize || 6) : 0;
+            var maxRad = 0;
+            var gridTouches = collisionGrid && !skipCollisionQueries ? collisionGrid.touches : null;
+
+            for (
+                var pointIndex = 0;
+                pointIndex < len;
+                pointIndex++
+            ) {
+                var curP =
+                    points[
+                        pointIndex
+                    ];
+
+                var curRl =
+                    curP.rl;
+
+                /* neighbours without a modulo (points[i - 1] is already this step's) */
+                var prevRl =
+                    points[
+                        pointIndex > 0
+                            ? pointIndex - 1
+                            : len - 1
+                    ].rl;
+
+                var nextRl =
+                    points[
+                        pointIndex + 1 < len
+                            ? pointIndex + 1
+                            : 0
+                    ].rl;
+
+
+                /*
+                 * Collision pressure against jelly points belonging to
+                 * OTHER cells.
+                 */
+                var affected =
+                    false;
+
+                if (
+                    gridTouches !== null
+                ) {
+                    affected =
+                        gridTouches(
+                            curP.x,
+                            curP.y,
+                            collisionOrd
+                        );
+                }
+                else if (
+                    collisionIndex &&
+                    !collisionGrid &&
+                    !skipCollisionQueries
+                ) {
+                    // Reuse one probe rect and predicate (no per-point allocations).
+                    collisionProbe.x = curP.x - 5;
+                    collisionProbe.y = curP.y - 5;
+                    collisionPoint = curP;
+
+                    affected =
+                        collisionIndex.some(
+                            collisionProbe,
+                            collisionTest
+                        );
+                }
+
+
+                var vel =
+                    velocity[
+                        pointIndex
+                    ];
+
+                if (
+                    affected
+                ) {
+                    anyAffected = true;
+                    /*
+                     * Push the perimeter inward where another cell is touching.
+                     */
+                    vel =
+                        Math.min(
+                            vel,
+                            0
+                        ) - 1;
+
+                    velocity[
+                        pointIndex
+                    ] = vel;
+                }
+
+
+                curRl +=
+                    vel;
+
+                curRl =
+                    Math.max(
+                        curRl,
+                        0
+                    );
+
+
+                /*
+                 * Elastic attraction back toward the interpolated cell size.
+                 */
+                curRl =
+                    (
+                        9 *
+                        curRl +
+                        cellSize
+                    ) /
+                    10;
+
+
+                /*
+                 * Jelly smoothing MUST use both neighboring radii (the old LM
+                 * code ignored nextRl, which killed the wave propagation).
+                 */
+                var newRl =
+                    (
+                        prevRl +
+                        nextRl +
+                        8 *
+                        curRl
+                    ) /
+                    10;
+
+                curP.rl =
+                    newRl;
+
+
+                /*
+                 * Delta-style virus jaggedness: every second perimeter point
+                 * extends outward, wobbling with the simulated base radius.
+                 */
+                var renderRadius =
+                    isVirus &&
+                    (
+                        pointIndex &
+                        1
+                    ) ===
+                        0
+                        ? newRl + spike
+                        : newRl;
+
+
+                /*
+                 * maxPointRad is used for skin sizing: the rendered radius,
+                 * virus extension included.
+                 */
+                if (
+                    renderRadius >
+                    maxRad
+                ) {
+                    maxRad =
+                        renderRadius;
+                }
+
+
+                curP.x =
+                    cellX +
+                    trigC[pointIndex] *
+                    renderRadius;
+
+                curP.y =
+                    cellY +
+                    trigS[pointIndex] *
+                    renderRadius;
+            }
+
+            this.maxPointRad =
+                maxRad;
+
+            this._lmJellyTouching =
+                anyAffected;
+            this._lmJellyCX = this.x;
+            this._lmJellyCY = this.y;
+            this._lmJellyHeld = false;
+        };
+
+        /* cos/sin of 2*PI*i/len, one shared table per point count (built once per count). */
+        this.jellyTrig = function (len) {
+            var _lmTrig = window._lmJellyTrig && window._lmJellyTrig[len];
+            if (!_lmTrig) {
+                window._lmJellyTrig = window._lmJellyTrig || {};
+                _lmTrig = { c: new Float64Array(len), s: new Float64Array(len) };
+                for (var _lmTi = 0; _lmTi < len; _lmTi++) {
+                    _lmTrig.c[_lmTi] = Math.cos(2 * Math.PI * _lmTi / len);
+                    _lmTrig.s[_lmTi] = Math.sin(2 * Math.PI * _lmTi / len);
+                }
+                window._lmJellyTrig[len] = _lmTrig;
+            }
+            return _lmTrig;
+        };
+
+        /* Lay the points out around (cx, cy) at the radii movePoints() last gave them (rl,
+         * plus the virus spike on even points), with the same expressions as the end of
+         * movePoints(): around the step's own centre this gives back exactly the points
+         * that step left. Changes no radius, velocity or point count. */
+        this.placeJellyPoints = function (cx, cy) {
+            var points = this.points;
+            var len = points.length;
+            if (len === 0) return;
+            var _lmTrig = this.jellyTrig(len);
+            var isVirus = this.isVirus;
+            for (var i = 0; i < len; i++) {
+                var p = points[i];
+                var renderRadius = p.rl;
+                if (isVirus && (i & 1) === 0) {
+                    renderRadius += (defaultSettings.virusSpikesSize || 6);
+                }
+                p.x = cx + _lmTrig.c[i] * renderRadius;
+                p.y = cy + _lmTrig.s[i] * renderRadius;
+            }
+        };
+
+        this.update = function (x, y, mass, isVirus, isPlayer, nick) {
+            this.x = x;
+            this.y = y;
+            this.isVirus = isVirus;
+            this.isPlayerCell = isPlayer;
+            this.setMass(mass);
+            this.setNick(nick);
+        };
+        /* eaten: an eat record (the cell itself is gone), not a removal record (it left this
+         * connection's view) */
+        this.removeCell = function (eaten) {
+            this.removed = true;
+            this._lmEaten = !!eaten;
+            /* when it was eaten (its twins stay hidden for LM_MB_EAT_HOLD_MS after that) */
+            if (eaten) this._lmEatenT = LM.time;
+            /* Multibox: a copy hidden because it sat on this cell (lmMultiboxPositionTwin) is
+             * shown right now; the next frame's search hides it again behind another copy
+             * of its cell, if one is still there (no frame without the cell). Not after an
+             * eat: the other copies show a cell that is gone until their own eat comes, so
+             * they stay hidden behind this one while its eat animation runs. */
+            /* a hidden copy that goes: one copy fewer behind the drawn one this frame. When the
+             * drawn copy left earlier in this frame, the count went to the copy shown in its place
+             * (_lmMbHandTo). When that takes a drawn copy that left (not eaten) to none, this is
+             * the last copy of the cell: it plays the removal fade (else every copy left in one
+             * task and none faded). */
+            var _mbTw = this._lmMbTwin;
+            if (_mbTw && _mbTw.removed && _mbTw._lmMbHandF === _lmMbFrame && _mbTw._lmMbHandTo) _mbTw = _mbTw._lmMbHandTo;
+            var _mbLast = false;
+            if (this._lmMbPosDup && _mbTw && _mbTw._lmMbHidF === _lmMbFrame && _mbTw._lmMbHidN > 0) {
+                _mbTw._lmMbHidN--;
+                if (_mbTw._lmMbHides === this) _mbTw._lmMbHides = null;
+                if (_mbTw.removed && !_mbTw._lmEaten && _mbTw._lmMbHidN === 0 && _mbTw.redrawed) {
+                    _mbLast = true;
+                    this.invisible = false;
+                }
+            }
+            var _mbPosHidden = this._lmMbHides;
+            /* A live copy goes on drawing the cell: this one plays no removal fade. Counted (every
+             * copy hidden behind this one this frame, less those gone since), so it does not
+             * depend on which copy was hidden last; not after an eat (the cell is gone). */
+            var _mbTakes = !eaten && this._lmMbHidF === _lmMbFrame && this._lmMbHidN > 0;
+            if (!eaten && _mbPosHidden && _mbPosHidden._lmMbPosDup && _mbPosHidden._lmMbTwin === this) {
+                _mbPosHidden._lmMbPosDup = false;
+                _mbPosHidden._lmMbTwin = null;
+                _mbPosHidden.invisible = false;
+                _mbTakes = _mbTakes || !_mbPosHidden.removed;
+                /* the copy shown takes over: the other copies still hidden behind this one count
+                 * behind it this frame, and it counts as drawn (so when it leaves in the same task
+                 * it plays no fade while another copy still shows the cell, and the last copy
+                 * does) */
+                if (this._lmMbHidF === _lmMbFrame && this._lmMbHidN > 1) {
+                    _mbPosHidden._lmMbHidF = _lmMbFrame;
+                    _mbPosHidden._lmMbHidN = this._lmMbHidN - 1;
+                    _mbPosHidden._lmMbHides = null;
+                }
+                if (this.redrawed > (_mbPosHidden.redrawed || 0)) _mbPosHidden.redrawed = this.redrawed;
+                /* the physical cell's key goes on with the copy that draws it now (lmCellIdentity) */
+                if (this._lmCanonId) _mbPosHidden._lmCanonId = this._lmCanonId;
+                this._lmMbHandTo = _mbPosHidden;
+                this._lmMbHandF = _lmMbFrame;
+            }
+            this._lmMbHides = null;
+            /* a copy the hide step hid is not drawn (unless it is the last copy, above): a packet
+             * since that frame set invisible = false on it (spect.js keeps a unit's cells
+             * visible), so its removal fade was drawn over the live copy */
+            var _mbHid = !!this._lmMbPosDup && !_mbLast;
+            if (_mbHid) this.invisible = true;
+
+
+            /*
+             * Leave every indexed list in O(1): each list stores the cell's slot and -1
+             * means "not in it", so food, viruses and other players' cells skip the
+             * lists they were never in (no scan of LM.cells, the virus list or either
+             * player list).
+             */
+            lmIdxRemove(LM.cells, this, '_cellsIdx');
+            lmIdxRemove(LM.viruses, this, '_virusIdx');
+            lmIdxRemove(LM.food, this, '_foodIdx');
+            lmIdxRemove(LM.foodMulti, this, '_foodMultiIdx');
+            lmIdxRemove(LM.playerCellsMulti, this, '_playerMultiIdx');
+            /* a multibox unit's own cell leaves that unit's own index and ids (spect.js
+             * _lmOwnDrop; nothing when spect.js took it out already) */
+            if (this._lmOwner && typeof this._lmOwner._lmOwnDrop === 'function') this._lmOwner._lmOwnDrop(this);
+            /* the reconciled food list (another connection's copy is drawn from now on) and
+             * the per-connection index of spect.js cells */
+            if (this._lmFoodEnt && typeof lmFoodRemove === 'function') lmFoodRemove(this);
+            if (this._lmObsSet) lmObsUntrack(this);
+
+            /* Main player's cells. */
+            if (lmIdxRemove(LM.playerCells, this, '_playerIdx')) {
+                LM.removePlayerCell = true;
+                /* the last own cell gone: the time alive stops here (not at the later death handling) */
+                if (!LM.playerCells.length) lmTimeAlive(LM, 0);
+                var cells = LM.playerCellIDs.indexOf(this.id);
+                if (cells !== -1) {
+                    quickSwapDelete(LM.playerCellIDs, cells);
+                    if (LM._playerCellIDSet) LM._playerCellIDSet.delete(this.id);
+                }
+            }
+
+
+            /*
+             * ========================================================
+             * REMOVED-CELL VISUAL LIFETIME
+             * ========================================================
+             *
+             * Normal cells preserve the existing redrawed requirement.
+             *
+             * Cinematic player deaths MUST survive regardless of redrawed,
+             * because their entire 600 ms animation happens AFTER the
+             * authoritative cell has been removed.
+             *
+             * A copy whose live twin from another connection is shown in its
+             * place this frame plays no fade (it faded on top of the live cell):
+             * only the last copy of a cell does.
+             */
+            if (
+                (this.redrawed && !_mbTakes && !_mbHid) || _mbLast ||
+                this._deathSlowMo
+            ) {
+                /* it left this connection's view (not eaten) while other connections are open: the
+                 * next hide step drops its fade when another connection has the cell (it came
+                 * into that view between two frames, with no copy hidden behind this one) */
+                if (!eaten && !this._deathSlowMo && !this.isFood && !(this.spectator > 0 ? this.isPlayerCellMulti : this.isPlayerCell) &&
+                    window.spects && window.spects.length) {
+                    this._lmMbGoneT = _lmMbGoneT = LM.time || 1;
+                }
+                if (
+                    this._removedIdx == null ||
+                    this._removedIdx < 0 ||
+                    this._removedIdx >= LM.removedCells.length ||
+                    LM.removedCells[this._removedIdx] !== this
+                ) {
+                    this._removedIdx =
+                        LM.removedCells.length;
+                    LM.removedCells.push(
+                        this
+                    );
+                }
+            }
+
+
+            /*
+             * The authoritative lookup can still be removed immediately.
+             *
+             * removedCells owns the visual reference until moveCell()
+             * finishes the fade/shrink animation.
+             */
+            /* only its own entry: a newer cell stored under the same id keeps its lookup */
+            if (LM.indexedCells[this.id] === this) delete LM.indexedCells[
+                this.id
+            ];
+        };
+        this.moveCell = function () {
+            /* Every copy moves from its own connection's packets. Spectator and multibox copies
+             * used to be snapped onto the main socket's cell with the same raw id (x, y, size,
+             * targets, alpha): a different cell where the ids are per connection, and the
+             * unit's own cells took another cell's position and size. */
+
+            var anim =
+                this._deathSlowMo
+                    ? _DEATH_SLOWMO_ANIM
+                    : (defaultmapsettings.animation || 120);
+
+            var time =
+                LM.time - (this.updateTime || this.time);
+
+            var delay = time / anim;
+
+            if (delay < 0) {
+                delay = 0;
+            } else if (delay > 1) {
+                delay = 1;
+            }
+
+
+            /*
+             * Position interpolation.
+             *
+             * Start from initial captured coords if available.
+             */
+            if (
+                this.startX != null &&
+                this.targetX != null
+            ) {
+                this.x =
+                    this.startX +
+                    (this.targetX - this.startX) * delay;
+
+                this.y =
+                    this.startY +
+                    (this.targetY - this.startY) * delay;
+            } else {
+                this.x +=
+                    (this.targetX - this.x) * delay;
+
+                this.y +=
+                    (this.targetY - this.y) * delay;
+            }
+
+
+            /*
+             * Size interpolation.
+             *
+             * _deathSlowMo must shrink to targetSize=0 smoothly over the 600 ms,
+             * even if defaultmapsettings.suckAnimation is enabled.
+             */
+            if (this._deathSlowMo) {
+                if (
+                    this.startSize != null &&
+                    this.targetSize != null
+                ) {
+                    this.size =
+                        this.startSize +
+                        (this.targetSize - this.startSize) * delay;
+                } else {
+                    this.size +=
+                        (this.targetSize - this.size) * delay;
+                }
+                if (this.size < 0) this.size = 0;
+            } else if (!defaultmapsettings.suckAnimation) {
+                if (
+                    this.startSize != null &&
+                    this.targetSize != null
+                ) {
+                    this.size =
+                        this.startSize +
+                        (this.targetSize - this.startSize) * delay;
+                } else {
+                    this.size +=
+                        (this.targetSize - this.size) * delay;
+                }
+            } else {
+                /* time is the total time since the last update, not a frame delta: clamp the
+                 * factor so it never exceeds 1 (it overshot and diverged after ~0.8-1.6 s). */
+                this.size +=
+                    (this.targetSize - this.size) * Math.min(1, Math.max(0, time / 800));
+
+                if (this.size < 0) this.size = 0;
+            }
+
+
+            /*
+             * ============================================================
+             * REMOVED-CELL FADE PROGRESS
+             * ============================================================
+             *
+             * draw() renders removed cells using:
+             *
+             *      style.globalAlpha *= 1 - this.alpha;
+             *
+             * Therefore this.alpha is NOT the actual visible opacity.
+             *
+             * It is the removal/fade PROGRESS:
+             *
+             *      delay = 0.00  -> visible alpha = 1.00
+             *      delay = 0.25  -> visible alpha = 0.75
+             *      delay = 0.50  -> visible alpha = 0.50
+             *      delay = 0.75  -> visible alpha = 0.25
+             *      delay = 1.00  -> visible alpha = 0.00
+             *
+             * This must also apply to _deathSlowMo.
+             *
+             * The cinematic player therefore simultaneously:
+             *
+             *      moves toward the eater
+             *      shrinks from startSize -> 0
+             *      fades from 100% -> 0%
+             *
+             * over _DEATH_SLOWMO_ANIM (600 ms).
+             *
+             * NEVER set this.alpha = 1.0 for _deathSlowMo here:
+             *
+             *      1 - 1.0 = 0
+             *
+             * which makes the dying cell completely invisible immediately.
+             */
+            this.alpha =
+                delay;
+
+
+            if (!this.removed) {
+                return;
+            }
+
+
+            /*
+             * Cleanup from removedCells once the interpolation/fade has
+             * completely finished.
+             */
+            if (delay >= 1) this._lmDropRemoved();
+        };
+        /* Leave removedCells in O(1) (swap with the last entry). */
+        this._lmDropRemoved = function () {
+            lmIdxRemove(LM.removedCells, this, '_removedIdx');
+        };
+        /* The removal fade is over: the same test as delay >= 1 in moveCell(). */
+        this._lmFadeDone = function () {
+            var anim = this._deathSlowMo ? _DEATH_SLOWMO_ANIM : (defaultmapsettings.animation || 120);
+            return LM.time - (this.updateTime || this.time) >= anim;
+        };
+        this.isInView = function () {
+            /* the screen, with Full Map too (every cell of the map counted as in view, so jelly
+             * ran for the whole map's cells every frame) */
+            /* Use precomputed viewport bounds (LM.camMinX/Y/MaxX/Y) instead of 4 divisions per call */
+            return this.id > 0 &&
+                this.x + this.size + 40 > LM.camMinX &&
+                this.y + this.size + 40 > LM.camMinY &&
+                this.x - this.size - 40 < LM.camMaxX &&
+                this.y - this.size - 40 < LM.camMaxY;
+        };
+        this.isInV = function () {
+            if (this.x + this.size < LM.camMinX || this.y + this.size < LM.camMinY || this.x - this.size > LM.camMaxX || this.y - this.size > LM.camMaxY) {
+                return false;
+            }
+            return true;
+        }
+        this.setMass = function (mass) {
+            this.size = mass;
+            if (mass <= 40) {
+                return false;
+            }
+            /* create the text canvases and draw in the same frame (like setNick): after a
+             * WebGL -> Canvas switch the mass of newer cells was missing for 1-2 frames */
+            if (!this.massCanvas) {
+                this.massCanvas = new irenderfromagario();
+            }
+            if (window.legendmod5.mergeTimer && window.ExternalScripts && !this.mergeCanvas) {
+                this.mergeCanvas = new irenderfromagario();
+            }
+            if (!this.chatCanvas) {
+                this.chatCanvas = new irenderfromagario();
+            }
+
+            this.mass = ~~(mass * mass / 100);
+            this.redrawMass = true;
+            if (this.isVirus) {
+                if (this.mass <= 200) {
+                    this.virusColor = defaultSettings.virusColor;
+                    this.virusStroke = defaultSettings.virusStrokeColor;
+                } else if (this.mass > 220) {
+                    this.virusColor = defaultSettings.mVirusColor;
+                    this.virusStroke = defaultSettings.mVirusStrokeColor;
+                }
+                var rawVirusMass = this.mass;
+                if (this.virMassShots && rawVirusMass < 200) {
+                    this.mass = ~~((200 - rawVirusMass) / 14);
+                }
+                // Compare raw masses tracked here (this.mass may be "shots left").
+                // setMass runs every frame with the
+                // interpolated size, so play at most once per 300 ms per virus.
+                if (defaultmapsettings.virusSound && this._virusSoundMass && rawVirusMass < this._virusSoundMass) {
+                    var virusSoundNow = Date.now();
+                    if (!this._virusSoundAt || virusSoundNow - this._virusSoundAt > 300) {
+                        this._virusSoundAt = virusSoundNow;
+                        void application.playSound(application.virusSoundurl);
+                    }
+                }
+                this._virusSoundMass = rawVirusMass;
+                this.massTxt = this.mass.toString();
+            }
+            this.massTxt = this.mass.toString();
+
+            /* HUD helpers: Mass format auto and relative enemy mass (ogario/modules/hudhelpers.js);
+             * the ratio changes with your own mass, so redraw whenever the text changes. Exact and
+             * 12.3k (Mass format 1 / 2) are the cell's own text below: shortMass follows Mass format. */
+            if (!this.isVirus && (defaultmapsettings.massFormat === 3 || defaultmapsettings.hudRelativeMass) && window.LMHudHelpers) {
+                this.massTxt = window.LMHudHelpers.massText(this.mass, this);
+                return true;
+            }
+            if (this.shortMass && this.mass >= 1000) {
+                this.kMass = Math.round(this.mass / 100) / 10;
+                this.massTxt = this.kMass + 'k';
+            }
+            return true;
+        };
+
+        this.setNick = function (nick) {
+            this.nick = nick;
+            if (!nick || this.isVirus) {
+                return false;
+            }
+            if (!this.nickCanvas) {
+                /* draw it in this frame too: cells shown by the WebGL renderer have no
+                 * nick canvas yet, so names blinked out for a frame on the switch to Canvas */
+                this.nickCanvas = new irenderfromagario();
+            }
+            return true;
+        };
+        this.setScale = function (scale, nickScale, massScale, virusScale, strokeScale) {
+            /* Use exact scale instead of quantizing to 0.1 steps.
+             * Quantization caused visible text-size jumping during zoom. */
+            this.rescale = false;
+            if (this.scale !== scale) {
+                this.scale = scale;
+                this.rescale = true;
+            }
+            this.nickScale = nickScale;
+            this.massScale = massScale;
+            this.virMassScale = virusScale;
+            this.strokeScale = strokeScale;
+        };
+        this.setFontSize = function () {
+            /*
+             * Virus text remains controlled by the dedicated Virus Mass Scale
+             * setting. It is not a normal player-cell mass label.
+             */
+            if (this.isVirus) {
+                this.massSize =
+                    Math.max(
+                        4,
+                        Math.round(
+                            this.virMassSize *
+                            this.scale *
+                            this.virMassScale
+                        )
+                    );
+
+                return;
+            }
+
+            /*
+             * Preserve the existing nickname behavior.
+             *
+             * Nicknames may continue growing with cell radius because the user
+             * reported that nickname rendering is already correct.
+             */
+            var nicknameWorldFontSize =
+                Math.max(
+                    this.size * 0.3,
+                    26
+                );
+
+            this.fontSize =
+                nicknameWorldFontSize *
+                this.scale;
+
+            this.nickSize =
+                Math.max(
+                    6,
+                    Math.round(
+                        this.fontSize *
+                        this.nickScale
+                    )
+                );
+
+            /*
+             * ONE ordinary-cell mass size model.
+             *
+             * Legend Mod's normal massScale is 3. Normalize it to 1, then
+             * apply Delta's ordinary-mass half-size relationship.
+             *
+             * The mass follows the ACTUAL nickname size. It is therefore the
+             * same proportion on every cell and at every camera zoom.
+             */
+            var configuredMassScale =
+                Number(
+                    this.massScale
+                );
+
+            if (
+                !Number.isFinite(
+                    configuredMassScale
+                )
+            ) {
+                configuredMassScale =
+                    3;
+            }
+
+            var normalizedMassScale =
+                Math.max(
+                    0,
+                    configuredMassScale
+                ) /
+                3;
+
+            this.massSize =
+                Math.max(
+                    1,
+                    Math.round(
+                        this.nickSize *
+                        0.85 *
+                        normalizedMassScale
+                    )
+                );
+
+            if (this.optimizedNames) {
+                /* Tightened from 0.3 (30%) to 0.05 (5%) so text sprites
+                 * re-render more often during zoom, producing smooth scaling
+                 * instead of visible discrete jumps. */
+                this.redrawNick =
+                    Math.abs(
+                        (
+                            this.nickSize -
+                            this.lastNickSize
+                        ) /
+                        Math.max(
+                            1,
+                            this.nickSize
+                        )
+                    ) >= 0.05 ||
+                    this.rescale;
+
+                return;
+            }
+
+            this.redrawNick =
+                true;
+        };
+        this.setStrokeSize = function () {
+            if (this.strokeNick && !this.isVirus) {
+                this.nickStrokeSize = ~~(this.nickSize * 0.1 * this.strokeScale);
+            }
+            if (this.strokeMass) {
+                this.massStrokeSize = ~~(this.massSize * 0.1 * this.strokeScale);
+            }
+        };
+        this.setDrawing = function () {
+            /* Read from per-frame cached settings (hoisted in renderFrame) */
+            var _ds = drawRender._drawSettings;
+            if (_ds) {
+                this.optimizedNames = _ds.optimizedNames;
+                this.shortMass = _ds.shortMass;
+                this.virMassShots = _ds.virMassShots;
+                this.strokeNick = _ds.namesStroke;
+                this.strokeMass = _ds.massStroke;
+            } else {
+                this.optimizedNames = defaultmapsettings.optimizedNames;
+                this.shortMass = defaultmapsettings.shortMass;
+                this.virMassShots = defaultmapsettings.virMassShots;
+                this.strokeNick = defaultmapsettings.namesStroke;
+                this.strokeMass = defaultmapsettings.massStroke;
+            }
+        };
+        this.setDrawingScale = function () {
+            this.setScale(ogario.viewScale, defaultSettings.namesScale, defaultSettings.massScale, defaultSettings.virMassScale, defaultSettings.strokeScale);
+            this.setFontSize();
+            this.setStrokeSize();
+            this.margin = 0;
+        };
+        /* Rasterises the nick and sets this.margin from it (the chat bubble and merge timer are
+         * placed with it); also used for WebGL cells, whose nick itself is a GPU label. */
+        this.layoutNick = function () {
+            var nickCanvas = this.nickCanvas;
+            nickCanvas.setDrawing(defaultSettings.namesColor, defaultSettings.namesFontFamily, defaultSettings.namesFontWeight, this.strokeNick, this.nickStrokeSize, defaultSettings.namesStrokeColor);
+            nickCanvas.setTxt(this.nick);
+            if (this.redrawNick) {
+                nickCanvas.setFontSize(this.nickSize);
+                this.lastNickSize = this.nickSize;
+            }
+            nickCanvas.setScale(this.scale);
+            var nickImg = nickCanvas.drawTxt();
+            var _dpr = window.LM_DPR || 1;
+            this._lmNickW = ~~(nickImg.width / (this.scale * _dpr));
+            this._lmNickH = ~~(nickImg.height / (this.scale * _dpr));
+            /* what it was laid out for: the Canvas2D cull scales the width by the cell's growth
+             * and the zoom out since (the nick font has a minimum screen size) */
+            this._lmNickR = this.size;
+            this._lmNickS = this.scale;
+            this._lmNickT = this.nick;
+            this._lmNickQ = this.nickScale;
+            this.margin = ~~(this._lmNickH / 2);
+            return nickImg;
+        };
+        this.drawNick = function (ctx) {
+            if (!this.nick || !this.nickCanvas || this.isVirus) {
+                return;
+            }
+            var nickImg = this.layoutNick();
+            var w = this._lmNickW, h = this._lmNickH;
+            try {
+                ctx.drawImage(nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h);
+            } catch (e) { }
+        };
+        /* The labels the Canvas2D text block of draw() shows on this cell: bit 2 the nick, bit 1
+         * the mass (the merge timer only comes with it); 0 = no text block.
+         * node = its custom skin (hideTeammatesNames). Shared with the WebGL cells so the
+         * merge timer shows on exactly the same cells in both renderers. */
+        this.lmLabels = function (y, node) {
+            var ms = defaultmapsettings;
+            if (ms.noNames && !ms.showMass || this._lmDrawNoText) return 0;
+            var hide = false;
+            if (!this.isPlayerCell && (hide = application.setAutoHideCellInfo(y)) && ms.autoHideNames && ms.autoHideMass) return 0;
+            var f = 0;
+            if (!(ms.noNames || hide && ms.autoHideNames || this.isPlayerCell && ms.hideMyName || node && ms.hideTeammatesNames)) f = 2;
+            if (!(!ms.showMass || hide && ms.autoHideMass || this.isPlayerCell && ms.hideMyMass || ms.hideEnemiesMass && !this.isPlayerCell && !this.isVirus)) f |= 1;
+            return f;
+        };
+        /* The Facebook friend badge the Canvas2D branch of draw() puts on this cell, or null:
+         * only over a custom skin, not in Teams, once the image has loaded. */
+        this.lmFbBadge = function () {
+            var app = application;
+            if (!defaultmapsettings.FBTracking || !defaultmapsettings.customSkins || !LM.showCustomSkins ||
+                this.isEjected || LM.gameMode == ":teams" || !app.customSkinsMap) return null;
+            /* map key kept per nick: no new string per cell and frame */
+            if (this._lmFbNick !== this.targetNick) {
+                this._lmFbNick = this.targetNick;
+                this._lmFbKey = this.targetNick + "facebookskin";
+            }
+            var key = app.customSkinsMap[this._lmFbKey];
+            var img = key && app.customSkinsCache[key + "_cached4"];
+            if (!img || img._failed || !(img.naturalWidth > 0 || img.width > 0)) return null;
+            return app.getCustomSkin(this.targetNick, this.color, this.skin) ? img : null;
+        };
+        /* The live chat line this cell shows as a bubble, or null. Only showChat (and
+         * showChatMyOwn, applied when the lookup is built) decide it, not the nick or mass
+         * labels. Keyed by targetNick: this.nick is only refreshed where a nick is laid out.
+         * Removed cells drawn without text (_lmDrawNoText) show none. */
+        this.lmChatLine = function () {
+            var map = defaultmapsettings.showChat ? drawRender._chatLookup : null;
+            if (!map || !map.size || this._lmDrawNoText || !(this.size > 40) || !this.targetNick) return null;
+            var ce = map.get(this.targetNick);
+            if (!ce || !ce.message) return null;
+            var age = LM.time - ce.time;
+            return age >= 0 && age < 15000 ? ce : null;
+        };
+        /* Draws the bubble of chat line ce, last of the cell's text (as before). Placed from the
+         * nick layout whether or not the nick is shown, so hiding names does not move it.
+         * ready: the text block already ran in this draw (sizes set, textAlpha applied);
+         * nickDone: it laid out the nick. */
+        this.lmChatBubble = function (ctx, ce, ready, nickDone) {
+            if (!ready) {
+                this.setDrawing();
+                this.setDrawingScale();
+                if (defaultSettings.textAlpha != 1) ctx.globalAlpha *= defaultSettings.textAlpha;
+            }
+            if (!nickDone) {
+                this.margin = 0;
+                if (this.setNick(this.targetNick)) this.layoutNick();
+            }
+            this.drawChat(ctx, ce);
+        };
+        this.drawChat = function (context, ce) {
+            var _ce = ce || this.lmChatLine();
+            if (_ce) {
+                if (!this.chatCanvas) this.chatCanvas = new irenderfromagario();
+                var customTxt = _ce.message;
+                var temp = LM.time - _ce.time;
+                var chatCanvas = this.chatCanvas;
+                chatCanvas.setDrawing(defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
+                chatCanvas.setFontSize(this.massSize / 2);
+                chatCanvas.setScale(this.scale);
+                if (this.redrawChat) {
+                    chatCanvas.setTxt(customTxt);
+                }
+                var data = chatCanvas.drawTxt(customTxt);
+                var _dpr2 = window.LM_DPR || 1;
+                var width = ~~(data.width / (this.scale * _dpr2));
+                var height = ~~(data.height / (this.scale * _dpr2));
+                var textureY = this.margin === 0 ? ~~(this.y + height * 1 / 2) : ~~this.y - 4 * this.margin;
+                /* where it went, for canUseWebGLScene (it keeps WebGL only while no later cell covers it) */
+                this._lmChatAt = _ce.time;
+                this._lmChatW = width;
+                this._lmChatH = height;
+                this._lmChatDy = textureY - this.y;
+                // Fade relative to the inherited alpha (textAlpha, removed-cell fade),
+                // so the bubble does not jump at 2 s and 13 s.
+                var chatBaseAlpha = context.globalAlpha;
+                if (temp < 2000) {
+                    context.globalAlpha = chatBaseAlpha * (temp / 2000);
+                } else if (temp > 13000) {
+                    temp = 15000 - temp;
+                    context.globalAlpha = chatBaseAlpha * (temp / 2000);
+                }
+                if (width > 1 && height > 1) {
+                    try {
+                        context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
+                    } catch (e) { }
+                }
+                context.globalAlpha = chatBaseAlpha;
+            }
+        };
+        this.drawMerge = function (context) {
+            if (this.mergeCanvas && !(this.size <= 40)) {
+                var mergeCanvas = this.mergeCanvas;
+                mergeCanvas.setDrawing(defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
+                mergeCanvas.setFontSize(this.massSize);
+                mergeCanvas.setScale(this.scale);
+
+                if (window.ExternalScripts && defaultmapsettings.mergeTimer && window.playerCellsId && this.isPlayerCell && !this.isVirus) {
+                    CellTimerTrigger();
+                    if (window.playerCellsId[this.id] === undefined) {
+                        window.playerCellsId[this.id] = { historyMass: [this.mass] };
+                    } else {
+                        var hMass = window.playerCellsId[this.id].historyMass;
+                        if (!hMass) hMass = window.playerCellsId[this.id].historyMass = [];
+                        hMass.unshift(this.mass);
+                        if (hMass.length > 10) hMass.pop();
+                    }
+                    //if (this.mergeTime && this.mergeTime > 0) {
+                    if (window.legendmod.playerCells.length > 1 && window.playerCellsId[this.id].mergeTime && window.playerCellsId[this.id].mergeTime > 1) {
+                        var customTxt = Math.round(window.playerCellsId[this.id].mergeTime);
+
+                        if (this.redrawMerge) {
+                            mergeCanvas.setTxt(customTxt);
+                            //this.lastMass = this.mass;
+                        }
+                        var data = mergeCanvas.drawTxt(customTxt);
+                        var _dpr3 = window.LM_DPR || 1;
+                        var width = ~~(data.width / (this.scale * _dpr3));
+                        //console.log(data.width, this.scale, width, this.x - width / 2);
+                        var height = ~~(data.height / (this.scale * _dpr3));
+                        var textureY = this.margin === 0 ? ~~(this.y + height * 2) : ~~this.y - 4 * this.margin;
+                        if (width > 1 && height > 1) {
+                            try {
+                                context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
+                            } catch (e) { }
+                        }
+                        /* where it went, for canUseWebGLScene (_lmCellMerge) */
+                        var _mgLen = 1;
+                        for (var _mgV = customTxt; _mgV >= 10 && _mgLen < 12; _mgV = ~~(_mgV / 10)) _mgLen++;
+                        this._lmMgW = width;
+                        this._lmMgH = height;
+                        this._lmMgDy = textureY - this.y;
+                        this._lmMgLen = _mgLen;
+                        this._lmMgS = this.size;
+                        this._lmMgZ = drawRender.scale;
+                        this._lmMgF = drawRender._glSkinFrame;
+                    }
+
+                }
+                ///
+                //window.counterCell++;
+            }
+        };
+        this.drawMass = function (
+            context
+        ) {
+            if (
+                !context ||
+                !this.massCanvas ||
+                this.size <= 40
+            ) {
+                return;
+            }
+
+            var massCanvas =
+                this.massCanvas;
+
+            massCanvas.setDrawing(
+                defaultSettings.massColor,
+                defaultSettings.massFontFamily,
+                defaultSettings.massFontWeight,
+                this.strokeMass,
+                this.massStrokeSize,
+                defaultSettings.massStrokeColor
+            );
+
+            if (this.redrawMass) {
+                massCanvas.setTxt(
+                    this.massTxt
+                );
+            }
+
+            /*
+             * Every normal cell receives the same this.massSize from
+             * setFontSize(). The mass canvas must accept that exact value.
+             */
+            massCanvas.setFontSize(
+                this.massSize
+            );
+
+            massCanvas.setScale(
+                this.scale
+            );
+
+            var data =
+                massCanvas.drawTxt();
+
+            if (!data) {
+                return;
+            }
+
+            var dpr =
+                window.LM_DPR ||
+                1;
+
+            /*
+             * Use the scale stored on the renderer that produced this exact
+             * raster instead of independently reading another value.
+             */
+            var rasterScale =
+                massCanvas.scale > 0
+                    ? massCanvas.scale
+                    : 1;
+
+            var divisor =
+                rasterScale *
+                dpr;
+
+            var width =
+                Math.max(
+                    1,
+                    Math.round(
+                        data.width /
+                        divisor
+                    )
+                );
+
+            var height =
+                Math.max(
+                    1,
+                    Math.round(
+                        data.height /
+                        divisor
+                    )
+                );
+
+            var textureY =
+                this.margin === 0
+                    ? Math.round(
+                        this.y -
+                        height * 0.5
+                    )
+                    : Math.round(
+                        this.y +
+                        this.margin
+                    );
+
+            try {
+                context.drawImage(
+                    data,
+                    Math.round(
+                        this.x -
+                        width * 0.5
+                    ),
+                    textureY,
+                    width,
+                    height
+                );
+            } catch (
+                massDrawError
+            ) {
+            }
+        };
+        this.createStrokeVirusPath = function (shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax) {
+            /* Cache Path2D on the cell — only rebuild when size changes */
+            var cacheKey = zeroSizeMax * 10000 + pixelSizeTargetMax;
+            /* The spike count depends on virusSpikesRatio too, so it is part of the key. */
+            var spikesRatio = defaultSettings.virusSpikesRatio;
+            if (this._virusCachedPath && this._virusCachedPathKey === cacheKey &&
+                this._virusCachedPathRatio === spikesRatio &&
+                this._virusCachedPathX === shadowXpos && this._virusCachedPathY === shadowYpos) {
+                return this._virusCachedPath;
+            }
+            //const nAngelsOfVirus = ~~(zeroSizeMax * 45 / 98);
+            /* At least 3 spikes: a ratio of 0 would give GROUPSIZE = Infinity and NaN points. */
+            const nAngelsOfVirus = Math.max(3, ~~(zeroSizeMax * spikesRatio) || 0);
+            const GROUPSIZE = this.pi2 / nAngelsOfVirus;
+            const degreeStep = GROUPSIZE / 2;
+            const ctxfx = new Path2D;
+            const radiusX = zeroSizeMax - pixelSizeTargetMax;
+            const tileHeight = radiusX + pixelSizeTargetMax;
+            //const tileHeight = radiusX + this.nHeight;
+            const n = this.pi2 + GROUPSIZE;
+            for (let i = 0, j = degreeStep; i <= n; j = (i = i + GROUPSIZE) + degreeStep) {
+                ctxfx.lineTo(~~(shadowXpos + radiusX * Math.sin(i)), ~~(shadowYpos + radiusX * Math.cos(i)));
+                ctxfx.lineTo(~~(shadowXpos + tileHeight * Math.sin(j)), ~~(shadowYpos + tileHeight * Math.cos(j)));
+            }
+            this._virusCachedPath = ctxfx;
+            this._virusCachedPathKey = cacheKey;
+            this._virusCachedPathRatio = spikesRatio;
+            this._virusCachedPathX = shadowXpos;
+            this._virusCachedPathY = shadowYpos;
+            return ctxfx;
+        };
+        this.drawSpecialSkinDancer = function (style, y) {
+            let tempcolor;
+            if (LM.gameMode !== ":party") {
+                if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
+                    application.customSkinsMap[this.targetNick] = "https://dkyriak.github.io/VideoFloRidaLow.mp4"
+                    node2 = application.customSkinsMap[this.targetNick]
+                    if (ogarcopythelb.nick === this.targetNick) {
+                        ogarcopythelb.skinURL = node2
+                    }
+
+                    //checkVideos(node2, this.targetNick);
+                }
+            }
+            else {
+                if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick + this.color] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
+                    application.customSkinsMap[this.targetNick + this.color] = "https://dkyriak.github.io/VideoFloRidaLow.mp4"
+                    node2 = application.customSkinsMap[this.targetNick + this.color]
+                    if (ogarcopythelb.nick === this.targetNick) {
+                        ogarcopythelb.skinURL = node2
+                    }
+
+                    //checkVideos(node2, this.targetNick);
+                }
+            }
+
+            var startWaves;
+            if (!this.drawSpecialSkinDancerEnabled) {
+                this.drawSpecialSkinDancerEnabled = Date.now()
+                startWaves = true
+            }
+            else if (Date.now() - this.drawSpecialSkinDancerEnabled > 15000) {
+                this.drawSpecialSkinDancerEnabled = Date.now()
+                startWaves = true
+            }
+
+            if (LM.Waves && LM.Waves.length === 0 && startWaves) {
+                tempcolor = this.color;
+                if (application.teamPlayers.length > 0) {
+                    c = 0;
+                    for (; c < application.teamPlayers.length; c++) {
+                        if (application.teamPlayers[c].nick === this.targetNick) tempcolor = application.teamPlayers[c].color
+                    }
+                }
+                LM.sendWaves(this.x, this.y, tempcolor, this.size + 760, this.targetNick, true)
+                //application.teamPlayers[0].color
+            }
+            else if (LM.Waves && LM.Waves.length > 0) {
+
+                tempcolor = this.color;
+                if (application.teamPlayers.length > 0) {
+                    c = 0;
+                    for (; c < application.teamPlayers.length; c++) {
+                        if (application.teamPlayers[c].nick === this.targetNick) tempcolor = application.teamPlayers[c].color
+                    }
+                }
+                if (this.mass && this.mass >= 1560 && defaultmapsettings.qdsplitRange) {
+                    LM.changeWaves(this.x, this.y, tempcolor, 2 * this.size + 760, this.targetNick, true)
+                }
+                else {
+                    LM.changeWaves(this.x, this.y, tempcolor, this.size + 760, this.targetNick, true)
+                }
+
+            }
+        };
+        this.drawImageSpecialSkin = function (imageSpecial, b, c, d, e, style) {
+            var tempImgSp = window[imageSpecial];
+            if (!tempImgSp) {
+                loadIconSpecialSkins(imageSpecial);
+            }
+            else if (tempImgSp && !tempImgSp._failed && ((tempImgSp.naturalWidth > 0 && tempImgSp.naturalHeight > 0) || (tempImgSp.width > 0 && tempImgSp.height > 0))) {
+                try {
+                    style.drawImage(tempImgSp, b, c, d, e);
+                } catch (eSpecialDraw) {
+                    tempImgSp._failed = true;
+                }
+            }
+        };
+        this.drawSpecialSkin = function (style, y) {
+            /* effect strings only: the list is an Array, so a nick such as "map" or "at" found one
+             * of its methods (split threw in every frame and the cell lost its labels) */
+            var _spRaw = SpecialEffectPlayers[this.targetNick];
+            if (typeof _spRaw === 'string' && _spRaw) {
+                /* Cache split result on cell — only recompute when nick changes */
+                /* Re-split when the effect string itself changes, not only the nick. */
+                if (!this.SpecialEffect || this._specialEffectNick !== this.targetNick || this._specialEffectRaw !== SpecialEffectPlayers[this.targetNick]) {
+                    this._specialEffectNick = this.targetNick;
+                    this._specialEffectRaw = SpecialEffectPlayers[this.targetNick];
+                    this.SpecialEffect = null;
+                    this.SpecialEffect2 = null;
+                    var temp = SpecialEffectPlayers[this.targetNick].split(';');
+                    for (var i = 0; i < temp.length; i++) {
+                        if (!this.SpecialEffect) this.SpecialEffect = temp[i];
+                        else if (this.SpecialEffect !== temp[i]) this.SpecialEffect2 = temp[i];
+                    }
+                }
+                /*if (!window.eud){
+                    console.log('draw',this.targetNick,this.SpecialEffect)
+                    window.eud=true
+                }*/
+
+                if (this.SpecialEffect === "Hat" || this.SpecialEffect2 === "Hat") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHat3", this.x - 1 / 2 * y, this.y - 3 / 2 * y, y, y, style);
+                    //style.drawImage(iconSpecialSkinEffectsHat3, this.x - 1 / 2 * y, this.y - 3 / 2 * y, y, y);
+
+                    //style.drawImage(cimg7, this.x - 1/2 * y, this.y - 1/2 * y, y, y); //center 1/2 size 
+                    //style.drawImage(iconSpecialSkinEffectsHat3, this.x - 1/2 * y, this.y - y, y, y); //top middle 1/2 size 
+                    // the bigger the -y, the upper it draws
+                } else if (this.SpecialEffect === "JellyFish" || this.SpecialEffect2 === "JellyFish") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJellyFish", this.x - 1 / 3 * y, this.y - 3 / 2 * y, y, y, style);
+                    //style.drawImage(iconSpecialSkinEffectsJellyFish, this.x - 1 / 3 * y, this.y - 3 / 2 * y, y, y);
+                } else if (this.SpecialEffect === "King" || this.SpecialEffect2 === "King") {
+                    //style.drawImage(iconSpecialSkinEffectsCrown	, this.x - 1/4 * y, this.y - 5/4 * y, y/2, y/2); 
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsCrown", this.x - 1 / 4 * y, this.y - 5.3 / 4 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsCrown, this.x - 1 / 4 * y, this.y - 5.3 / 4 * y, y / 2, y / 2);
+                }
+                if (this.SpecialEffect === "Smoke" || this.SpecialEffect2 === "Smoke") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSmoke", this.x - 2 / 3 * y, this.y - 4 / 3 * y, y, y, style);
+                    //style.drawImage(iconSpecialSkinEffectsSmoke, this.x - 2 / 3 * y, this.y - 4 / 3 * y, y, y);
+                } else if (this.SpecialEffect === "USA" || this.SpecialEffect2 === "USA") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUSA", this.x - 5 / 7 * y, this.y - 1 / 2 * y, y * 2, y * 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsUSA, this.x - 5 / 7 * y, this.y - 1 / 2 * y, y * 2, y * 2);
+                } else if (this.SpecialEffect === "SunGlasses" || this.SpecialEffect2 === "SunGlasses") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSunGlasses", this.x - 0.85 * y, this.y - 1.1 * y, y * 1.7, y * 1.4, style);
+                    //style.drawImage(iconSpecialSkinEffectsSunGlasses, this.x - 0.85 * y, this.y - 1.1 * y, y * 1.7, y * 1.4);
+                } else if (this.SpecialEffect === "Moderator" || this.SpecialEffect2 === "Moderator") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsModerator", this.x - 0.333 * y, this.y - 1.325 * y, y / 1.5, y / 6, style);
+                    //style.drawImage(iconSpecialSkinEffectsModerator, this.x - 0.333 * y, this.y - 1.325 * y, y / 1.5, y / 6);
+                } else if (this.SpecialEffect === "Turtle" || this.SpecialEffect2 === "Turtle") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsTurtle", this.x - 0.999 * y, this.y - 0.810 * y, y / 0.5, y / 0.5, style);
+                    //style.drawImage(iconSpecialSkinEffectsTurtle, this.x - 0.999 * y, this.y - 0.810 * y, y / 0.5, y / 0.5);
+                    //style.drawImage(iconSpecialSkinEffectsTurtle, this.x - window.xx1 * y, this.y - window.xx2 * y, y/window.xx3, y/window.xx4);					                     
+                } else if (this.SpecialEffect === "Shiro" || this.SpecialEffect2 === "Shiro") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsShiro", this.x + 0.05 * y, this.y - 1.2 * y, y, y, style);
+                    //style.drawImage(iconSpecialSkinEffectsShiro, this.x + 0.05 * y, this.y - 1.2 * y, y, y);
+                } else if (this.SpecialEffect === "Bird" || this.SpecialEffect2 === "Bird") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsBird", this.x - 0 * y, this.y - 1.3 * y, y / 1, y / 1, style);
+                    //style.drawImage(iconSpecialSkinEffectsBird, this.x - 0 * y, this.y - 1.3 * y, y / 1, y / 1);
+                } else if (this.SpecialEffect === "AbsolutVodka" || this.SpecialEffect2 === "AbsolutVodka") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsAbsolutVodka", this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1, style);
+                    //style.drawImage(iconSpecialSkinEffectsAbsolutVodka, this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1);
+                    //style.drawImage(iconSpecialSkinEffectsAbsolutVodka, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4;							
+                    //if (!window.xx1) window.xx1 = -0.1
+                    //if (!window.xx2) window.xx2= -0.15
+                    //if (!window.xx3) window.xx3 = 1.5
+                    //if (!window.xx4) window.xx4 = 1			
+                } else if (this.SpecialEffect === "Chemistry" || this.SpecialEffect2 === "Chemistry") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsChemistry", this.x + 0.3 * y, this.y - 1.1 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsChemistry, this.x + 0.3 * y, this.y - 1.1 * y, y / 2, y / 2);
+                } else if (this.SpecialEffect === "Japan" || this.SpecialEffect2 === "Japan") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJapan", this.x - 0.8 * y, this.y - 1 * y, y / 0.5, y / 0.5, style);
+                    //style.drawImage(iconSpecialSkinEffectsJapan, this.x - 0.8 * y, this.y - 1 * y, y / 0.5, y / 0.5);
+                } else if (this.SpecialEffect === "Japan2" || this.SpecialEffect2 === "Japan2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJapan2", this.x - 0.5 * y, this.y + 0.47 * y, y / 1, y / 1, style);
+                    //style.drawImage(iconSpecialSkinEffectsJapan2, this.x - 0.5 * y, this.y + 0.47 * y, y / 1, y / 1);
+                    /*style.drawImage(iconSpecialSkinEffectsJapan2, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4);							
+                        if (!window.xx1) window.xx1= 0.5
+                        if (!window.xx2) window.xx2= -0.47
+                        if (!window.xx3) window.xx3 = 1
+                        if (!window.xx4) window.xx4 = 1							
+                        */
+                } else if (this.SpecialEffect === "Byzantium" || this.SpecialEffect2 === "Byzantium") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsByzantium", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsByzantium, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Close" || this.SpecialEffect2 === "Close") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsClose", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsClose, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Earth" || this.SpecialEffect2 === "Earth") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEarth", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsEarth, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "FootStep" || this.SpecialEffect2 === "FootStep") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFootStep", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsFootStep, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Forward" || this.SpecialEffect2 === "Forward") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsForward", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsForward, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Forever" || this.SpecialEffect2 === "Forever") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsFriendsForever, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Forever2" || this.SpecialEffect2 === "Forever2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever2", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsFriendsForever2, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Forever3" || this.SpecialEffect2 === "Forever3") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever3", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsFriendsForever3, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Police" || this.SpecialEffect2 === "Police") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPolice", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsPolice, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Police2" || this.SpecialEffect2 === "Police2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPolice2", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsPolice2, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Unrest" || this.SpecialEffect2 === "Unrest") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUnrest", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsUnrest, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Eagle" || this.SpecialEffect2 === "Eagle") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEagle", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsEagle, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "BobMarley" || this.SpecialEffect2 === "BobMarley") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsBobMarley", this.x + 0.6 * y, this.y + 0.6 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsBobMarley, this.x + 0.6 * y, this.y + 0.6 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Einstein" || this.SpecialEffect2 === "Einstein") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEinstein", this.x + 0.65 * y, this.y + 0.65 * y, y / 2.5, y / 2.5, style);
+                    //style.drawImage(iconSpecialSkinEffectsEinstein, this.x + 0.65 * y, this.y + 0.65 * y, y / 2.5, y / 2.5);
+                } else if (this.SpecialEffect === "DeadTable" || this.SpecialEffect2 === "DeadTable") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsDeadTable", this.x + 0.7 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsDeadTable, this.x + 0.7 * y, this.y + 0.7 * y, y / 3, y / 3);
+                } else if (this.SpecialEffect === "Kebab" || this.SpecialEffect2 === "Kebab") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsKebab", this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsKebab, this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2);
+                } else if (this.SpecialEffect === "Meditation" || this.SpecialEffect2 === "Meditation") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMeditation", this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsMeditation, this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2);
+                } else if (this.SpecialEffect === "Splash" || this.SpecialEffect2 === "Splash") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSplash", this.x - 1.15 * y, this.y - 1.3 * y, y / 0.36, y / 0.36, style);
+                    //style.drawImage(iconSpecialSkinEffectsSplash, this.x - 1.15 * y, this.y - 1.3 * y, y / 0.36, y / 0.36);
+                } else if (this.SpecialEffect === "Butterfly" || this.SpecialEffect2 === "Butterfly") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsButterfly", this.x - 1 * y, this.y - 0.6 * y, y / 2, y / 4, style);
+                    //style.drawImage(iconSpecialSkinEffectsButterfly, this.x - 1 * y, this.y - 0.6 * y, y / 2, y / 4);
+                } else if (this.SpecialEffect === "Mouse" || this.SpecialEffect2 === "Mouse") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMouse", this.x + 0.5 * y, this.y - 0.1 * y, y / 3, y / 1, style);
+                    //style.drawImage(iconSpecialSkinEffectsMouse, this.x + 0.5 * y, this.y - 0.1 * y, y / 3, y / 1);
+                } else if (this.SpecialEffect === "Sword" || this.SpecialEffect2 === "Sword") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSword", this.x - 0.8 * y, this.y - 3 / 5 * y, y * 1.6, y * 1.6, style);
+                    //style.drawImage(iconSpecialSkinEffectsSword, this.x - 0.8 * y, this.y - 3 / 5 * y, y * 1.6, y * 1.6);
+                }
+                if (this.SpecialEffect === "Mask" || this.SpecialEffect2 === "Mask") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMask", this.x - 1 / 2 * y, this.y + 1 / 4 * y, y, y, style);
+                    //style.drawImage(iconSpecialSkinEffectsMask, this.x - 1 / 2 * y, this.y + 1 / 4 * y, y, y);
+                } else if (this.SpecialEffect === "Heart" || this.SpecialEffect2 === "Heart") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHeart", this.x - 1 / 2 * y, this.y + 1 / 3 * y, y, y, style);
+                    //style.drawImage(iconSpecialSkinEffectsHeart, this.x - 1 / 2 * y, this.y + 1 / 3 * y, y, y);
+                }
+                if (this.SpecialEffect === "Vip" || this.SpecialEffect2 === "Vip") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsVip", this.x - 1 / 8 * y, this.y - 5.3 / 4 * y, y / 5, y / 5, style);
+                    //style.drawImage(iconSpecialSkinEffectsVip, this.x - 1 / 8 * y, this.y - 5.3 / 4 * y, y / 5, y / 5);
+                } else if (this.SpecialEffect === "Ddev" || this.SpecialEffect2 === "Ddev") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsDdev", this.x - 1 / 8 * y, this.y - 4.6 / 4 * y, y / 3, y / 5, style);
+                    //style.drawImage(iconSpecialSkinEffectsDdev, this.x - 1 / 8 * y, this.y - 4.6 / 4 * y, y / 3, y / 5);
+                } else if (this.SpecialEffect === "Youtube" || this.SpecialEffect2 === "Youtube") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsYoutube", this.x - 1 / 6 * y, this.y - 5.3 / 4 * y, y / 3, y / 3, style);
+                    //style.drawImage(iconSpecialSkinEffectsYoutube, this.x - 1 / 6 * y, this.y - 5.3 / 4 * y, y / 3, y / 3);
+                    //style.drawImage(iconSpecialSkinEffectsYoutube, this.x - 1/2 * y, this.y - 3/2 * y, y, y); 
+                } else if (this.SpecialEffect === "LegendHeroes" || this.SpecialEffect2 === "LegendHeroes") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan", this.x - 0.95 * y, this.y - 5.3 / 4 * y, y / 0.5, y / 4, style);
+                    //style.drawImage(iconSpecialSkinEffectsLegendclan, this.x - 0.95 * y, this.y - 5.3 / 4 * y, y / 0.5, y / 4);
+
+                    /*style.drawImage(iconSpecialSkinEffectsLegendclan, this.x - window.xx1 * y, this.y - window.xx2 * y, y/window.xx3, y/window.xx4);	
+                    if (!window.xx1) window.xx1 = 0.95
+                    if (!window.xx2) window.xx2 = 5.3/4
+                    if (!window.xx3) window.xx3 = 0.5
+                    if (!window.xx4) window.xx4 = 4*/
+                } else if (this.SpecialEffect === "LegendClan" || this.SpecialEffect2 === "LegendClan") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan2", this.x - 1 / 3 * y, this.y - 5.3 / 4 * y, y / 1.5, y / 6, style);
+                    //style.drawImage(iconSpecialSkinEffectsLegendclan2, this.x - 1 / 3 * y, this.y - 5.3 / 4 * y, y / 1.5, y / 6);
+                    /*style.drawImage(iconSpecialSkinEffectsLegendclan2, this.x - window.xx5 * y, this.y - window.xx6 * y, y/window.xx7, y/window.xx8);				
+                    if (!window.xx5) window.xx5 = 1/3
+                    if (!window.xx6) window.xx6 = 5.3/4
+                    if (!window.xx7) window.xx7 = 1.5
+                    if (!window.xx8) window.xx8 = 6*/
+                } else if (this.SpecialEffect === "BabyBoss" || this.SpecialEffect2 === "BabyBoss") {
+                    if (this.mass < 3000) {
+                        this.drawImageSpecialSkin("iconSpecialSkinEffectsBabyBoss", this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style);
+                        //style.drawImage(iconSpecialSkinEffectsBabyBoss, this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5);
+                    } else {
+                        this.drawImageSpecialSkin("iconSpecialSkinEffectsBabyBoss1", this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style);
+                        //style.drawImage(iconSpecialSkinEffectsBabyBoss1, this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5);
+                    }
+                } else if (this.SpecialEffect === "Gladiator" || this.SpecialEffect2 === "Gladiator") {
+                    var n = drawRender._frameSeconds;
+                    /*
+                    var e;
+                    if (n<30){ e = n / 30}
+                    else { e = (n /30) - 1}						
+                    style.filter = 'contrast(1.4) sepia(' + e + ')';
+                    */
+                    // save/restore so the filter does not tint the nick, mass and indicators drawn later.
+                    style.save();
+                    style.filter = 'hue-rotate(-' + n / 60 + 'turn)';
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsGladiator", this.x - 0.85 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style);
+                    style.restore();
+                    //style.drawImage(iconSpecialSkinEffectsGladiator, this.x - 0.85 * y, this.y - 1.2 * y, y / 1.5, y / 1.5);
+                } else if (this.SpecialEffect === "Hero" || this.SpecialEffect2 === "Hero") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero", this.x - 0.35 * y, this.y - 1.35 * y, y / 1.5, y / 1.5, style);
+                    //style.drawImage(iconSpecialSkinEffectsHero, this.x - 0.35 * y, this.y - 1.35 * y, y / 1.5, y / 1.5);
+                } else if (this.SpecialEffect === "Hero1" || this.SpecialEffect2 === "Hero1") {
+                    var n = drawRender._frameSeconds;
+                    var e;
+                    if (n < 30) {
+                        e = n / 30
+                    } else {
+                        n = 60 - n
+                        e = n / 30
+                    }
+                    style.save();
+                    style.globalAlpha *= e; // keep the removed-cell fade / transparency
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero1", this.x - 0.1 * y, this.y - 1.35 * y, y / 1, y / 1, style);
+                    //style.drawImage(iconSpecialSkinEffectsHero1, this.x - 0.1 * y, this.y - 1.35 * y, y / 1, y / 1);
+                    style.restore();
+
+                } else if (this.SpecialEffect === "Hero2" || this.SpecialEffect2 === "Hero2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero2", this.x - 0.3 * y, this.y - 1.48 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsHero2, this.x - 0.3 * y, this.y - 1.48 * y, y / 2, y / 2);
+                } else if (this.SpecialEffect === "Key" || this.SpecialEffect2 === "Key") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsKey", this.x + 0.4 * y, this.y - 1.15 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsKey, this.x + 0.4 * y, this.y - 1.15 * y, y / 2, y / 2);
+                } else if (this.SpecialEffect === "MetalOfHonor" || this.SpecialEffect2 === "MetalOfHonor") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMetalOfHonor", this.x - 0.25 * y, this.y + 0.8 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsMetalOfHonor, this.x - 0.25 * y, this.y + 0.8 * y, y / 2, y / 2);
+                } else if (this.SpecialEffect === "PeaceMaker" || this.SpecialEffect2 === "PeaceMaker") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPeaceMaker", this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 2, style);
+                    //style.drawImage(iconSpecialSkinEffectsPeaceMaker, this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 2);
+                } else if (this.SpecialEffect === "Survivor" || this.SpecialEffect2 === "Survivor") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSurvivor", this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 1.5, style);
+                    //style.drawImage(iconSpecialSkinEffectsSurvivor, this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 1.5);
+                } else if (this.SpecialEffect === "Tiger" || this.SpecialEffect2 === "Tiger") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsTiger", this.x - 1.1 * y, this.y - 1.3 * y, y / 1.5, y / 1.5, style);
+                    //style.drawImage(iconSpecialSkinEffectsTiger, this.x - 1.1 * y, this.y - 1.3 * y, y / 1.5, y / 1.5);
+                } else if (this.SpecialEffect === "PanicAtDisco" || this.SpecialEffect2 === "PanicAtDisco") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPanicAtDisco", this.x - 1 * y, this.y - 1 * y, y / 1, y / 4, style);
+                    //style.drawImage(iconSpecialSkinEffectsPanicAtDisco, this.x - 1 * y, this.y - 1 * y, y/1, y/4);	
+                    this.drawSpecialSkinDancer(style, y);
+                } else if (this.targetNick.includes("The Dying Light") || this.SpecialEffect === "RedArrow" || this.SpecialEffect2 === "RedArrow") {
+                    if (cimg5 && cimg5.complete && cimg5.naturalWidth > 0) { try { style.drawImage(cimg5, this.x - 2 * y, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y); } catch (e) { } }
+                } else if (this.SpecialEffect === "HappyNewYear" || this.SpecialEffect2 === "HappyNewYear") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHappyNewYear", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style);
+                    //style.drawImage(iconSpecialSkinEffectsHappyNewYear, this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1);
+                    //style.drawImage(iconSpecialSkinEffectsHappyNewYear, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4;							
+                    //if (!window.xx1) window.xx1 = -0.1
+                    //if (!window.xx2) window.xx2= -0.15
+                    //if (!window.xx3) window.xx3 = 1.5
+                    //if (!window.xx4) window.xx4 = 1	
+                } else if (this.SpecialEffect === "Coffee" || this.SpecialEffect2 === "Coffee") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsCoffee", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style);
+                } else if (this.SpecialEffect === "ThanksGivings" || this.SpecialEffect2 === "ThanksGivings") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsThanksGivings", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style);
+                } else if (this.SpecialEffect === "ChristmasTree" || this.SpecialEffect2 === "ChristmasTree") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsChristmasTree", this.x + 0.4 * y, this.y + 0.2 * y, y / 1.5, y / 1, style);
+                } else if (this.SpecialEffect === "SantaHat" || this.SpecialEffect2 === "SantaHat") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSantaHat", this.x - 1.05 * y, this.y + 1.5 * y, y / 1.5, y / 1, style);
+                } else if (this.SpecialEffect === "Flag4July" || this.SpecialEffect2 === "Flag4July") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUSAFlag4July", this.x - 0.9 * y, this.y + 1.1 * y, y / 1.5, y / 1, style);
+                } else if (this.SpecialEffect === "WhiteArrow" || this.SpecialEffect2 === "WhiteArrow") {
+                    //style.drawImage(cimg2, this.x - y * 2, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y);
+
+                    try {
+                        if (!window.testAnimatCells) {
+                            if (!window.testAnimCell) {
+                                var ab = Date.now() / 1000
+                                if (!window.abam) {
+                                    window.abam = ab
+                                }
+                                if (!window.abah) {
+                                    window.abah = drawRender._frameHours
+                                }
+                                ab = ab - window.abam;
+                                if (drawRender._frameHours === window.abah && ab < 5) {
+                                    if (cimg5 && cimg5.complete && cimg5.naturalWidth > 0) { try { style.drawImage(cimg5, this.x - (1.5 + 2 * ab) * y, this.y - (1.5 + 2 * ab) * y, (1.5 + 2 * ab) * 2 * y, (1.5 + 2 * ab) * 2 * y); } catch (e) { } }
+                                } else {
+                                    window.testAnimatCells = true;
+                                }
+                            }
+                        } else {
+                            style.drawImage(cimg2, this.x - 2 * y, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y);
+                        }
+                    } catch (e) { }
+                }
+            }
+        }
+        this.drawCircle = function (ctx, x, y, radius, color) {
+            //ctx.lineWidth = radius * 2;
+            //ctx.lineCap = 'round';
+            ctx.beginPath();
+            //ctx.moveTo(x, y);
+            //ctx.lineTo(x, y);
+            //ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.arc(x, y, radius, 0, 6.283185307179586);
+            ctx.fill();
+            //ctx.closePath();
+            //ctx.stroke();
+
+        },
+            this.draw = function (style, cellMoved) { //this function draws each cell/virus/food 1 time only
+                if ((LM.hideSmallBots && this.size <= 36) || this.invisible === true) {
+                    return;
+                }
+                this.redrawed++;
+                if (cellMoved) {
+                    this.moveCell();
+                }
+                style.save();
+                try {
+                    if (this.removed) {
+                        style.globalAlpha *= 1 - this.alpha;
+                    }
+                    var value = style.globalAlpha;
+                    var s = false;
+                    var y = this.isFood ? this.size + defaultSettings.foodSize : this.size;
+
+                    /* ── Eater scale pulse ──
+                     * Brief visual size overshoot when this cell eats another.
+                     * Purely cosmetic — does not affect this.size or game logic. */
+                    if (this._eatPulseTime) {
+                        var _pulseElapsed = Date.now() - this._eatPulseTime;
+                        if (_pulseElapsed < _EAT_PULSE_DURATION) {
+                            var _pT = 1 - _pulseElapsed / _EAT_PULSE_DURATION;
+                            y *= 1 + _EAT_PULSE_MAGNITUDE * _pT * _pT; /* quadratic ease-out */
+                        } else {
+                            this._eatPulseTime = 0; /* clear — no longer pulsing */
+                        }
+                    }
+
+                    /* WebGL2 hybrid: if body+text were already drawn on the GPU, skip body+text.
+                     * Depth testing in WebGL handles z-ordering, no Canvas2D mask needed. */
+                    var _wasWebGL = this._webglRendered;
+                    if (_wasWebGL) {
+                        this._webglRendered = false;
+                        /* Body+skin already on GPU, skip to effects-only section.
+                         * Opponent colours: the GPU body keeps the player's own colour (a split
+                         * player showed two colours, one per cell size), the class is a ring as on
+                         * Canvas2D; the body is already drawn, so the ring is a band just outside it. */
+                        if ((LM.play || LM.playerCellsMulti.length) && !this.isPlayerCell && !this.isPlayerCellMulti && !this._lmOwnProxy &&
+                            (LM.play || LM._lmUnitPlaying) && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
+                            style.save();
+                            style.beginPath();
+                            style.arc(this.x, this.y, y + 5, 0, this.pi2, false);
+                            style.lineWidth = 10;
+                            style.strokeStyle = this.oppColor;
+                            style.globalAlpha *= 0.45;
+                            style.stroke();
+                            style.restore();
+                        }
+                        /* The FB friend badge and the special effects (hats, crowns, smoke...), in
+                         * the order of the Canvas2D branch, on the overlay. There they sit under
+                         * the cell's own multibox ring and labels: for the cells canUseWebGLScene
+                         * checked (_lmLabelsOnFg) those follow on the overlay too, below, and the
+                         * GL ring and text passes skipped them. The GL text pass may have drawn
+                         * them already, at the cell's depth (_lmGlFgDone). */
+                        var _glFgDone = drawRender._lmGlFgDone(this);
+                        var _fbImg = defaultmapsettings.FBTracking && !_glFgDone ? this.lmFbBadge() : null;
+                        /* (Canvas2D draws the effects only with custom skins on) */
+                        var _spFx = !_glFgDone && defaultmapsettings.customSkins && LM.showCustomSkins &&
+                            typeof SpecialEffectPlayers !== 'undefined' && typeof SpecialEffectPlayers[this.targetNick] === 'string' &&
+                            SpecialEffectPlayers[this.targetNick];
+                        var _onFg = drawRender._lmLabelsOnFg(this);
+                        if (_fbImg || _spFx) {
+                            var _fg1 = drawRender._lmFgFor(style), _c1 = _fg1 || style;
+                            try {
+                                if (_fbImg) {
+                                    var _a1 = _c1.globalAlpha;
+                                    /* the skin alpha it is drawn with in the Canvas2D branch */
+                                    if ((defaultmapsettings.transparentSkins && !(this.isPlayerCell && !defaultmapsettings.myTransparentSkin)) ||
+                                        (this.isPlayerCell && defaultmapsettings.myTransparentSkin && defaultSettings.skinsAlpha < 0.99)) {
+                                        _c1.globalAlpha = _a1 * defaultSettings.skinsAlpha;
+                                    }
+                                    try {
+                                        _c1.drawImage(_fbImg, this.x - 1 / 2 * y, this.y - y, y, y);
+                                    } catch (e) { }
+                                    _c1.globalAlpha = _a1;
+                                }
+                                if (_spFx) this.drawSpecialSkin(_c1, y);
+                            } finally {
+                                if (_fg1) _fg1.restore();
+                            }
+                        }
+                        var _mbRingFg = _onFg ? lmMultiboxRing(this, y, drawRender.scale) : null;
+                        if (_mbRingFg) {
+                            var _fgR = drawRender._lmFgFor(style);
+                            if (_fgR) {
+                                try {
+                                    drawRender.strokeMultiboxRing(_fgR, this.x, this.y, y, _mbRingFg);
+                                } finally {
+                                    _fgR.restore();
+                                }
+                            }
+                        }
+                    } else {
+
+
+                        //26/7/2020
+                        if (LM._isReplay && window.replayGreyScale) {
+                            style.filter = 'grayscale(100%)';
+                        } else if (LM._isReplay && window.replaySepia) {
+                            style.filter = 'sepia(100%)';
+                        } else if (LM._isReplay && window.replayHueRotate) {
+                            style.filter = 'hue-rotate(90deg)';
+                        }
+                        //style.filter='grayscale(100%)';
+                        //
+                        var node = null, _lmSkinKey = null, _lmDlFb = false;
+                        if (lmSkinsShown() && !this.isEjected) {
+                            /* getCustomSkin in two steps: the key also names the video skin below */
+                            /* a main copy drawn for a unit's own cell: that cell's skin (_lmOwnProxy) */
+                            var _lmLk = this._lmOwnProxy || this;
+                            var _lmOwnKey = application.customSkinKey(_lmLk.targetNick, _lmLk.color, _lmLk.skin, false, !!(_lmLk.isPlayerCell || _lmLk.isPlayerCellMulti));
+                            /* no own skin: the Dying Light skin while it is on (as the WebGL paths);
+                             * _lmDlFb: that skin hides no name (Hide teammates' names) */
+                            _lmSkinKey = lmWorldSkinKey(this, _lmOwnKey);
+                            _lmDlFb = _lmSkinKey !== _lmOwnKey;
+                            node = _lmSkinKey ? application.getCachedSkin(application.customSkinsCache, _lmSkinKey) : null;
+                        }
+                        var node2, node2IsVideo = false;
+                        /* The video skin is the cell's skin from that same lookup (no name: none), the one
+                         * the WebGL batch hands to this renderer for a video. The name-only map lookup
+                         * here missed a video sent with the cell (Expanding Land skin URLs), so such a
+                         * cell showed no video in either renderer, and it played custom video skins
+                         * with Custom skins off. */
+                        if (defaultmapsettings.videoSkins && _lmSkinKey) {
+                            node2 = _lmSkinKey;
+                            if (typeof node2 === 'string' && node2) {
+                                /* cached per URL (a string cannot carry a property: defineProperty threw
+                                 * for every skinned cell in every frame) */
+                                var _lmVc = window._lmVideoUrlCache || (window._lmVideoUrlCache = new Map());
+                                node2IsVideo = _lmVc.get(node2);
+                                if (node2IsVideo === undefined) {
+                                    /* the WebGL batch's test for a video skin */
+                                    node2IsVideo = /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(node2);
+                                    if (_lmVc.size > 2000) _lmVc.clear();
+                                    _lmVc.set(node2, node2IsVideo);
+                                }
+                            }
+                        }
+                        if (defaultmapsettings.transparentCells && defaultSettings.cellsAlpha < 0.99) {
+                            style.globalAlpha *= defaultSettings.cellsAlpha;
+                            s = true;
+                        }
+
+                        /* ── Cell Shadows ──────────────────────────────────────────
+                         * Canvas2D drop shadow beneath non-food, non-ejected cells.
+                         * Applied before body fill so the shadow renders underneath.
+                         * The existing style.save()/restore() in the try/finally
+                         * block ensures shadowBlur is reset even on error. */
+                        var _appliedShadow = false;
+                        if (defaultmapsettings.showCellShadows && !this.isFood && !this.isEjected) {
+                            style.shadowColor = defaultSettings.cellShadowColor || 'rgba(0,0,0,0.35)';
+                            /* 0 is a valid blur (a hard shadow): only a missing or invalid value means 20 */
+                            var _shBlur = defaultSettings.cellShadowBlur;
+                            _shBlur = _shBlur === '' || _shBlur == null ? NaN : +_shBlur;
+                            style.shadowBlur = _shBlur >= 0 && _shBlur < Infinity ? _shBlur : 20;
+                            style.shadowOffsetX = (defaultSettings.cellShadowOffsetX || 0);
+                            style.shadowOffsetY = (defaultSettings.cellShadowOffsetY || 0);
+                            _appliedShadow = true;
+                        }
+
+                        /* the own colour is drawn, not written into the cell (as WebGL does): with
+                         * "my custom colour" turned off the cell shows its server colour again */
+                        var _lmBodyColor = this.color;
+                        if (lmOwnColorPlaying()) {
+                            if (this.isPlayerCell || this.isPlayerCellMulti || this._lmOwnProxy) {
+                                _lmBodyColor = lmOwnBodyColor(this) || _lmBodyColor;
+                            }
+                            else {
+                                if ((LM.play || LM._lmUnitPlaying) && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
+                                    /* Draw oppColor as a ring BEHIND the cell so the skin stays visible */
+                                    style.save();
+                                    style.beginPath();
+                                    style.arc(this.x, this.y, y + 10, 0, this.pi2, false);
+                                    style.fillStyle = this.oppColor;
+                                    style.globalAlpha *= 0.45; // keep the removed-cell fade / transparency
+                                    style.fill();
+                                    style.restore();
+                                }
+                            }
+                        }
+                        /*
+                         * Resolve the body color after all player/opponent overrides.
+                         *
+                         * A missing, malformed or explicitly transparent color must
+                         * never produce an invisible ordinary cell. Instead of flat
+                         * #808080 grey, use a deterministic gradient avatar.
+                         */
+                        var color2 = _lmBodyColor;
+                        var _useFallbackGradient = false;
+
+                        /* Cache the resolved colour per cell; it only changes on a server update. */
+                        if (this._colorSrc === color2 && this._colorSrcSet) {
+                            color2 = this._colorResolved;
+                            _useFallbackGradient = this._colorFallback;
+                        }
+                        else if (typeof color2 !== "string") {
+                            color2 = "#808080";
+                            _useFallbackGradient = true;
+                        }
+                        else {
+                            color2 = color2.trim();
+
+                            var _cellColorLower =
+                                color2
+                                    .toLowerCase()
+                                    .replace(/\s+/g, "");
+
+                            if (
+                                !color2 ||
+                                _cellColorLower === "transparent" ||
+                                /^rgba\([^)]*,0(?:\.0+)?\)$/.test(
+                                    _cellColorLower
+                                )
+                            ) {
+                                color2 = "#808080";
+                                _useFallbackGradient = true;
+                            }
+                            /* A string that is no colour ('#f80ff', '#NaNNaNNaN'): Canvas2D ignores it
+                             * and fills with its default black (the cached disc stayed black), WebGL
+                             * drew it grey. Both now give the fallback; real '#000000' stays black. */
+                            else if (lmColorInt(color2) < 0) {
+                                color2 = "#808080";
+                                _useFallbackGradient = true;
+                            }
+                        }
+                        if (this._colorSrc !== _lmBodyColor || !this._colorSrcSet) {
+                            this._colorSrc = _lmBodyColor;
+                            this._colorSrcSet = true;
+                            this._colorResolved = color2;
+                            this._colorFallback = _useFallbackGradient;
+                        }
+                        /* No colors / Simplified cell colors (lmBodyColorOverride): after the cache,
+                         * so switching them off shows the real colours again. Same rule in both
+                         * WebGL paths. */
+                        var _lmOvColor = lmBodyColorOverride(this);
+                        if (_lmOvColor) {
+                            color2 = _lmOvColor;
+                            _useFallbackGradient = false;
+                        }
+
+                        /*
+                         * Build the body path for EVERY cell.
+                         *
+                         * Never guard this with `if (!node)`.
+                         *
+                         * getCustomSkin() may return a valid-sized cached canvas
+                         * whose pixels are still entirely transparent. In that
+                         * situation `node` is truthy, but drawing the node produces
+                         * nothing. The old code consequently skipped both the body
+                         * color and the visible skin.
+                         *
+                         * The invariant is now:
+                         *
+                         *     body color first
+                         *     skin second
+                         *
+                         * A skin is always an overlay, never the only cell body.
+                         */
+                        style.beginPath();
+
+                        /*
+                         * A valid dynamic jelly perimeter exists only when
+                         * jelly physics has prepared at least three points for
+                         * this active cell during the current frame.
+                         */
+                        var _useDynamicJellyPath =
+                            !!(
+                                defaultmapsettings
+                                    .jellyPhisycs &&
+                                !this.removed &&
+                                this.points &&
+                                this.points.length >=
+                                    3 &&
+                                /* never draw a stale perimeter */
+                                this._jellyFrameId ===
+                                    drawRender._jellyFrameId
+                            );
+
+
+                        if (
+                            _useDynamicJellyPath
+                        ) {
+                            /*
+                             * NORMAL CELLS AND VIRUSES USE THE SAME AUTHORITATIVE
+                             * JELLY PERIMETER.
+                             *
+                             * Viruses already received alternating outward
+                             * jaggedness inside movePoints().
+                             */
+                            var point =
+                                this.points[0];
+
+                            style.moveTo(
+                                point.x,
+                                point.y
+                            );
+
+                            for (
+                                var jellyPointIndex =
+                                    1;
+
+                                jellyPointIndex <
+                                this.points.length;
+
+                                jellyPointIndex++
+                            ) {
+                                point =
+                                    this.points[
+                                        jellyPointIndex
+                                    ];
+
+                                style.lineTo(
+                                    point.x,
+                                    point.y
+                                );
+                            }
+                        }
+                        else if (
+                            defaultmapsettings
+                                .jellyPhisycs &&
+                            this.isVirus
+                        ) {
+                            /*
+                             * STATIC VIRUS FALLBACK.
+                             *
+                             * This exists only for a virus that does not have a
+                             * valid dynamic jelly perimeter yet.
+                             *
+                             * It must NOT replace a working jelly virus.
+                             */
+                            style.lineJoin =
+                                "miter";
+
+                            if (
+                                !window
+                                    ._virusSinTable
+                            ) {
+                                window._virusSinTable =
+                                    new Float32Array(
+                                        120
+                                    );
+
+                                window._virusCosTable =
+                                    new Float32Array(
+                                        120
+                                    );
+
+                                for (
+                                    var _vIdx = 0;
+                                    _vIdx < 120;
+                                    _vIdx++
+                                ) {
+                                    var _vAng =
+                                        _vIdx *
+                                        (
+                                            Math.PI *
+                                            2 /
+                                            120
+                                        );
+
+                                    window
+                                        ._virusSinTable[
+                                            _vIdx
+                                        ] =
+                                        Math.sin(
+                                            _vAng
+                                        );
+
+                                    window
+                                        ._virusCosTable[
+                                            _vIdx
+                                        ] =
+                                        Math.cos(
+                                            _vAng
+                                        );
+                                }
+                            }
+
+                            var _vSin =
+                                window
+                                    ._virusSinTable;
+
+                            var _vCos =
+                                window
+                                    ._virusCosTable;
+
+                            style.moveTo(
+                                this.x,
+                                this.y +
+                                this.size +
+                                3
+                            );
+
+                            for (
+                                var staticVirusIndex =
+                                    1;
+
+                                staticVirusIndex <
+                                120;
+
+                                staticVirusIndex++
+                            ) {
+                                var dist =
+                                    this.size -
+                                    3 +
+                                    (
+                                        (
+                                            staticVirusIndex &
+                                            1
+                                        )
+                                            ? 0
+                                            : 6
+                                    );
+
+                                style.lineTo(
+                                    this.x +
+                                    dist *
+                                    _vSin[
+                                        staticVirusIndex
+                                    ],
+
+                                    this.y +
+                                    dist *
+                                    _vCos[
+                                        staticVirusIndex
+                                    ]
+                                );
+                            }
+
+                            style.lineTo(
+                                this.x,
+                                this.y +
+                                this.size +
+                                3
+                            );
+                        }
+                        else {
+                            style.arc(
+                                this.x,
+                                this.y,
+                                y,
+                                0,
+                                this.pi2,
+                                false
+                            );
+                        }
+
+                        style.closePath();
+
+
+                        /*
+                         * ═══════════════════════════════════════════════════
+                         * VIRUS BODY
+                         * ═══════════════════════════════════════════════════
+                         *
+                         * CRITICAL RULE:
+                         *
+                         * If the virus has an active jelly perimeter, FILL AND
+                         * STROKE THAT SAME PATH.
+                         *
+                         * Do NOT paint createStrokeVirusPath() over it, because
+                         * that is a rigid independent polygon and visually hides
+                         * the wobbling perimeter.
+                         */
+                        if (
+                            this.isVirus
+                        ) {
+                            if (
+                                defaultmapsettings
+                                    .transparentViruses &&
+                                defaultSettings
+                                    .virusAlpha <
+                                    0.99
+                            ) {
+                                style.globalAlpha *=
+                                    defaultSettings
+                                        .virusAlpha;
+
+                                s = true;
+                            }
+
+
+                            if (
+                                defaultmapsettings
+                                    .virColors &&
+                                (LM.play || LM._lmUnitPlaying)
+                            ) {
+                                style.fillStyle =
+                                    application
+                                        .setVirusColor(
+                                            y
+                                        );
+
+                                style.strokeStyle =
+                                    application
+                                        .setVirusStrokeColor(
+                                            y
+                                        );
+                            }
+                            else {
+                                style.fillStyle =
+                                    this.virusColor ||
+                                    defaultSettings
+                                        .virusColor ||
+                                    "#33ff33";
+
+                                style.strokeStyle =
+                                    this.virusStroke ||
+                                    defaultSettings
+                                        .virusStrokeColor ||
+                                    "#2ca52c";
+                            }
+
+
+                            /*
+                             * Fill the SAME path constructed above.
+                             */
+                            style.fill();
+
+                            /* Dying Light: its virus picture inside this body, before the
+                             * body alpha is restored (lmDlVirusDraw) */
+                            if (_lmDlVirus) {
+                                lmDlVirusDraw(style, this, y, _useDynamicJellyPath);
+                            }
+
+
+                            if (
+                                s
+                            ) {
+                                style.globalAlpha =
+                                    value;
+
+                                s = false;
+                            }
+
+
+                            style.lineWidth =
+                                defaultSettings
+                                    .virusStrokeSize;
+
+
+                            if (
+                                defaultmapsettings
+                                    .virusGlow
+                            ) {
+                                style.shadowBlur =
+                                    defaultSettings
+                                        .virusGlowSize;
+
+                                style.shadowColor =
+                                    defaultSettings
+                                        .virusGlowColor;
+                            }
+
+
+                            if (
+                                _useDynamicJellyPath
+                            ) {
+                                /*
+                                 * JELLY VIRUS:
+                                 *
+                                 * Stroke its real simulated perimeter.
+                                 *
+                                 * The spike/jagged shape already exists in
+                                 * this.points because movePoints() adds radius
+                                 * to alternating virus points.
+                                 */
+                                style.stroke();
+                            }
+                            else if (
+                                defaultmapsettings
+                                    .virusSpikes
+                            ) {
+                                /*
+                                 * NON-JELLY / POINTLESS FALLBACK:
+                                 *
+                                 * Keep the old static spike stroke behavior.
+                                 */
+                                style.stroke(
+                                    this
+                                        .createStrokeVirusPath(
+                                            this.x,
+                                            this.y,
+                                            this.size -
+                                            2,
+                                            defaultSettings
+                                                .virusSpikesSize
+                                        )
+                                );
+                            }
+                            else {
+                                style.stroke();
+                            }
+
+
+                            if (
+                                defaultmapsettings
+                                    .showMass
+                            ) {
+                                this.setDrawing();
+
+                                this.setDrawingScale();
+
+                                this.setMass(
+                                    this.size
+                                );
+
+                                this.drawMass(
+                                    style
+                                );
+                            }
+
+
+                            return;
+                        }
+
+                        /*
+                         * ═══════════════════════════════════════════════════
+                         * ORDINARY CELL BODY
+                         * ═══════════════════════════════════════════════════
+                         *
+                         * Use the SAME validity decision that created the path.
+                         *
+                         * `_useDynamicJellyPath` means:
+                         *
+                         *      jelly enabled
+                         *      AND cell is active
+                         *      AND current points exist
+                         *      AND >= 3 perimeter vertices
+                         *
+                         * Never separately test merely `this.points.length`,
+                         * otherwise stale point arrays can become renderable.
+                         */
+                        if (
+                            defaultmapsettings
+                                .cellContours
+                        ) {
+                            style.lineWidth =
+                                20;
+
+                            style.strokeStyle =
+                                color2;
+
+                            style.stroke();
+                        }
+                        else if (
+                            _useDynamicJellyPath
+                        ) {
+                            /*
+                             * The active path is already the current jelly
+                             * polygon from this.points.
+                             */
+                            style.fillStyle =
+                                color2;
+
+                            style.fill();
+                        }
+                        else {
+                            /*
+                             * ───────────────────────────────────────────────
+                             * CIRCULAR / TEXTURE FALLBACK
+                             * ───────────────────────────────────────────────
+                             *
+                             * No valid current jelly perimeter exists.
+                             */
+                            if (
+                                _useFallbackGradient &&
+                                !this.isFood &&
+                                !this.isEjected
+                            ) {
+                                var _gradCvs =
+                                    _getFallbackGradient(
+                                        this.targetNick ||
+                                        this.id
+                                    );
+
+                                if (
+                                    _gradCvs
+                                ) {
+                                    style.drawImage(
+                                        _gradCvs,
+                                        this.x -
+                                            y,
+                                        this.y -
+                                            y,
+                                        y *
+                                            2,
+                                        y *
+                                            2
+                                    );
+                                }
+                                else {
+                                    style.fillStyle =
+                                        color2;
+
+                                    style.fill();
+                                }
+                            }
+                            else {
+                                var _bodyTexture =
+                                    window
+                                        .drawRender
+                                        .cellsColored[
+                                            color2
+                                        ];
+
+                                /*
+                                 * preDrawCellsColors() is synchronous because it now
+                                 * stores the canvas directly. Retrieve and draw it
+                                 * during the same frame instead of waiting until the
+                                 * next frame.
+                                 */
+                                if (!_bodyTexture) {
+                                    window
+                                        .drawRender
+                                        .preDrawCellsColors(
+                                            color2
+                                        );
+
+                                    _bodyTexture =
+                                        window
+                                            .drawRender
+                                            .cellsColored[
+                                                color2
+                                            ];
+                                }
+
+                                if (_bodyTexture) {
+                                    style.drawImage(
+                                        _bodyTexture,
+                                        this.x - y,
+                                        this.y - y,
+                                        y * 2,
+                                        y * 2
+                                    );
+                                }
+                                else {
+                                    /*
+                                     * Last-resort synchronous fill. Even if cache
+                                     * creation fails, the cell remains visible.
+                                     */
+                                    style.fillStyle =
+                                        color2;
+
+                                    style.fill();
+                                }
+                            }
+                        }
+
+                        /*
+                         * Food and other tiny unnamed ordinary cells can return
+                         * only after their body has actually been painted.
+                         */
+                        if (
+                            this.size <= 38 &&
+                            /* targetNick is what packets set; nick is only filled by setNick in the text pass below */
+                            !this.targetNick &&
+                            this.nick === "" &&
+                            !this.isPlayerCell
+                        ) {
+                            return;
+                        }
+
+                        if (s) {
+                            style.globalAlpha =
+                                value;
+
+                            s = false;
+                        }
+                        /* Clear cell shadow after body fill — shadow must not
+                         * bleed into text, skin overlays, or nick labels. */
+                        if (_appliedShadow) {
+                            style.shadowColor = 'transparent';
+                            style.shadowBlur = 0;
+                            style.shadowOffsetX = 0;
+                            style.shadowOffsetY = 0;
+                        }
+
+                        //var node = null;
+
+
+
+                        /* "Player 1 & 2" glow: own cells by ownership, not by nick */
+                        var _lmMbGlow = defaultmapsettings.multiBoxShadow ? lmMbShadowColor(this) : null;
+                        if (_lmMbGlow) {
+                            style.shadowBlur = 40;
+                            style.shadowColor = _lmMbGlow;
+                        }
+                        //lylko
+                        if (
+                            lmSkinsShown()
+                        ) {
+                            //node = application.getCustomSkin(this.targetNick, this.color);
+                            if (
+                                node
+                            ) {
+                                /*
+                                 * Skin alpha remains independent from the jelly
+                                 * geometry decision.
+                                 */
+                                var preSkinAlpha = style.globalAlpha;
+                                if (
+                                    (
+                                        defaultmapsettings
+                                            .transparentSkins &&
+                                        !(
+                                            this.isPlayerCell &&
+                                            !defaultmapsettings
+                                                .myTransparentSkin
+                                        )
+                                    ) ||
+                                    (
+                                        this.isPlayerCell &&
+                                        defaultmapsettings
+                                            .myTransparentSkin &&
+                                        defaultSettings
+                                            .skinsAlpha <
+                                            0.99
+                                    )
+                                ) {
+                                    style.globalAlpha *=
+                                        defaultSettings
+                                            .skinsAlpha;
+                                }
+
+
+                                if (
+                                    legendmod.gameMode !=
+                                    ":teams"
+                                ) {
+                                    /*
+                                     * ═══════════════════════════════════════
+                                     * CUSTOM SKIN + JELLY PERIMETER
+                                     * ═══════════════════════════════════════
+                                     *
+                                     * IMPORTANT:
+                                     *
+                                     * Use the SAME authoritative boolean that
+                                     * selected the body path.
+                                     *
+                                     * DO NOT independently use:
+                                     *
+                                     *   jellyPhisycs && points.length
+                                     *
+                                     * because an eaten/removed pooled cell can
+                                     * still possess old point objects even
+                                     * though those points are no longer the
+                                     * current rendered perimeter.
+                                     */
+                                    if (
+                                        _useDynamicJellyPath
+                                    ) {
+                                        var lineWidth =
+                                            Math.max(
+                                                ~~(
+                                                    y /
+                                                    50
+                                                ),
+                                                10
+                                            );
+
+
+                                        style.save();
+
+
+                                        try {
+                                            /*
+                                             * Current path is already the
+                                             * dynamically simulated jelly body.
+                                             */
+                                            style.clip();
+
+
+                                            /*
+                                             * maxPointRad contains the largest
+                                             * actually rendered radial point,
+                                             * including the alternating virus
+                                             * extension where applicable.
+                                             *
+                                             * This branch is for normal skin
+                                             * cells, but keeping this generic
+                                             * prevents another independent
+                                             * geometry definition.
+                                             */
+                                            var jellySkinRadius =
+                                                (
+                                                    this.maxPointRad >
+                                                    0
+                                                )
+                                                    ? this.maxPointRad
+                                                    : y;
+
+
+                                            if (
+                                                node &&
+                                                !node._failed &&
+                                                (
+                                                    node.naturalWidth >
+                                                        0 ||
+                                                    node.width >
+                                                        0 ||
+                                                    node.videoWidth >
+                                                        0
+                                                )
+                                            ) {
+                                                style.drawImage(
+                                                    node,
+
+                                                    this.x -
+                                                        jellySkinRadius -
+                                                        lineWidth,
+
+                                                    this.y -
+                                                        jellySkinRadius -
+                                                        lineWidth,
+
+                                                    2 *
+                                                        jellySkinRadius +
+                                                        lineWidth *
+                                                        2,
+
+                                                    2 *
+                                                        jellySkinRadius +
+                                                        lineWidth *
+                                                        2
+                                                );
+                                            }
+                                        }
+                                        catch (
+                                            eJellySkin
+                                        ) {
+                                            console.error(
+                                                '[OGARIO JELSKIN DRAW EXCEPTION]',
+                                                eJellySkin
+                                            );
+                                        }
+                                        finally {
+                                            style
+                                                .globalCompositeOperation =
+                                                'source-over';
+
+
+                                            style.lineWidth =
+                                                lineWidth;
+
+
+                                            style.strokeStyle =
+                                                color2;
+
+
+                                            /*
+                                             * Stroke the exact same jelly
+                                             * perimeter that was clipped.
+                                             */
+                                            style.stroke();
+
+
+                                            style
+                                                .globalCompositeOperation =
+                                                'source-over';
+
+
+                                            style.restore();
+                                        }
+                                    }
+                                    else {
+                                        /*
+                                         * No valid current jelly perimeter.
+                                         *
+                                         * This includes:
+                                         *
+                                         *   - jelly disabled;
+                                         *   - removed/eaten cells;
+                                         *   - cells whose point simulation has
+                                         *     not been prepared this frame;
+                                         *   - freshly created cells before a
+                                         *     perimeter exists.
+                                         *
+                                         * Always use the current circular
+                                         * geometry rather than old point state.
+                                         */
+                                        /* a cached skin canvas is already circular: the clip per
+                                         * skinned cell per frame only cost time */
+                                        if (node && node._lmCircle && node.width > 0) {
+                                            style.drawImage(node, this.x - y, this.y - y, 2 * y, 2 * y);
+                                        } else {
+                                        style.save();
+
+
+                                        try {
+                                            style.beginPath();
+
+
+                                            style.arc(
+                                                this.x,
+                                                this.y,
+                                                y,
+                                                0,
+                                                2 *
+                                                    Math.PI,
+                                                false
+                                            );
+
+
+                                            style.closePath();
+
+
+                                            style.clip();
+
+
+                                            if (
+                                                node &&
+                                                !node._failed &&
+                                                (
+                                                    node.naturalWidth >
+                                                        0 ||
+                                                    node.width >
+                                                        0 ||
+                                                    node.videoWidth >
+                                                        0
+                                                )
+                                            ) {
+                                                style.drawImage(
+                                                    node,
+
+                                                    this.x -
+                                                        y,
+
+                                                    this.y -
+                                                        y,
+
+                                                    2 *
+                                                        y,
+
+                                                    2 *
+                                                        y
+                                                );
+                                            }
+                                        }
+                                        catch (
+                                            eSkinDraw
+                                        ) {
+                                            console.error(
+                                                '[OGARIO SKIN DRAW EXCEPTION]',
+                                                eSkinDraw
+                                            );
+                                        }
+                                        finally {
+                                            style.restore();
+                                        }
+                                        }
+                                    }
+
+
+                                    /*
+                                     * Facebook tracking skin overlay.
+                                     *
+                                     * This is intentionally retained unchanged;
+                                     * it is unrelated to jelly perimeter
+                                     * simulation.
+                                     */
+                                    /* with custom skins on, as lmFbBadge (the WebGL rule) */
+                                    if (
+                                        defaultmapsettings
+                                            .FBTracking &&
+                                        defaultmapsettings
+                                            .customSkins
+                                    ) {
+                                        var nodeFb =
+                                            application
+                                                .customSkinsMap[
+                                                    this.targetNick +
+                                                    "facebookskin"
+                                                ];
+
+
+                                        if (
+                                            nodeFb &&
+                                            application
+                                                .customSkinsCache[
+                                                    nodeFb +
+                                                    "_cached4"
+                                                ]
+                                        ) {
+                                            var temp =
+                                                nodeFb +
+                                                "_cached4";
+
+
+                                            var nodeFB =
+                                                application
+                                                    .customSkinsCache[
+                                                        temp
+                                                    ];
+
+
+                                            if (
+                                                nodeFB &&
+                                                !nodeFB._failed &&
+                                                (
+                                                    nodeFB
+                                                        .naturalWidth >
+                                                        0 ||
+                                                    nodeFB
+                                                        .width >
+                                                        0
+                                                )
+                                            ) {
+                                                try {
+                                                    style.drawImage(
+                                                        nodeFB,
+
+                                                        this.x -
+                                                            1 /
+                                                            2 *
+                                                            y,
+
+                                                        this.y -
+                                                            y,
+
+                                                        y,
+                                                        y
+                                                    );
+                                                }
+                                                catch (
+                                                    e
+                                                ) {
+                                                }
+                                            }
+                                        }
+                                    }
+
+
+                                    //this.drawSpecialSkin(style, y)
+                                }
+                                // Undo the skin alpha so effects, nick and mass are not faded too.
+                                style.globalAlpha = preSkinAlpha;
+                            }
+                            else {
+                                if (defaultmapsettings.videoSkins) {
+                                    if (node2 && node2IsVideo) {
+                                        checkVideos(node2, this.targetNick);
+                                        style.save();
+                                        try {
+                                            style.clip();
+                                            var vidElement = window.videoSkinPlayer[node2];
+                                            if (vidElement && (vidElement.videoWidth > 0 || vidElement.width > 0)) {
+                                                if (defaultmapsettings.videoDestorted) {
+                                                    var temp = vidElement.videoWidth / vidElement.videoHeight;
+                                                    style.drawImage(vidElement, this.x - y, this.y - y * temp, 2 * y, 2 * y * temp);
+                                                } else {
+                                                    style.drawImage(vidElement, this.x - y, this.y - y, 2 * y, 2 * y);
+                                                }
+                                            }
+                                        } catch (eVidDraw) {
+                                            console.error('[OGARIO VIDEO DRAW EXCEPTION]', eVidDraw);
+                                        } finally {
+                                            style.restore();
+                                        }
+                                    }
+                                }
+                            }
+                            /* effects only with custom skins on, as in the WebGL renderer (skins
+                             * shown by Vanilla skins alone drew them here only) */
+                            if (defaultmapsettings.customSkins) this.drawSpecialSkin(style, y)
+                        }
+                        /* Multibox ring: over the skin, under the nick and mass.
+                         * Cells drawn by WebGL get theirs in drawWebGLMultiboxRings(). */
+                        var _mbRing = lmMultiboxRing(this, y, drawRender.scale);
+                        if (_mbRing) {
+                            drawRender.strokeMultiboxRing(style, this.x, this.y, y, _mbRing);
+                        }
+                    } /* end of else-block for non-WebGL body rendering */
+                    /* (a WebGL cell's indicator may be drawn by the GL text pass already) */
+                    var _glMk = _wasWebGL && drawRender._lmGlMarked(this);
+                    if (defaultmapsettings.teammatesInd && !this.isPlayerCell && y <= 800 && !_glMk &&
+                        window.teammatenicks && this.targetNick != "" &&
+                        (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(this.targetNick) : window.teammatenicks.includes(this.targetNick))) {
+                        /* WebGL cell: on the overlay canvas above the GL layer (this.ctx is
+                         * below it), with this cell's transform and alpha */
+                        var _fgT = _wasWebGL ? drawRender._lmFgFor(style) : null;
+                        try {
+                            drawRender.drawTeammatesInd(_fgT || style, this.x, this.y, y);
+                        } finally {
+                            if (_fgT) _fgT.restore();
+                        }
+                    }
+
+                    /* Skip Canvas2D nick/mass text for WebGL-rendered cells — text is now drawn
+                     * as WebGL textured quads with depth testing for correct z-order.
+                     * Chat bubbles and merge timers still render on Canvas2D (overlay effects).
+                     * A WebGL cell of _lmLabelsOnFg (FB badge, special effect) gets this Canvas2D
+                     * text on the overlay instead, over its badge / effect as in Canvas2D. */
+                    /* the chat bubble has its own setting: drawn whether or not the nick and
+                     * mass are (it used to need the mass label) */
+                    var _chatCe = cellMoved ? null : this.lmChatLine();
+                    var _fgN = _wasWebGL && _onFg ? drawRender._lmFgFor(style) : null;
+                    if (!_wasWebGL || _fgN) {
+                        var _tc = _fgN || style;
+                        if (_fgN) {
+                            node = lmSkinsShown() && !this.isEjected
+                                ? application.getCustomSkin(this.targetNick, this.color, this.skin, false, !!(this.isPlayerCell || this.isPlayerCellMulti)) : null;
+                        }
+                        var _txtReady = false, _nickDone = false;
+                        if (defaultmapsettings.noNames && !defaultmapsettings.showMass || cellMoved || this._lmDrawNoText) {
+                            //return;
+                        }
+                        else {
+                            var recursive = false;
+                            if (!(!this.isPlayerCell && (recursive = application.setAutoHideCellInfo(y)) && defaultmapsettings.autoHideNames && defaultmapsettings.autoHideMass)) {
+                                this.setDrawing();
+                                this.setDrawingScale();
+                                if (defaultSettings.textAlpha != 1) {
+                                    _tc.globalAlpha *= defaultSettings.textAlpha;
+                                }
+                                _txtReady = true;
+                                if (!(defaultmapsettings.noNames || recursive && defaultmapsettings.autoHideNames || this.isPlayerCell && defaultmapsettings.hideMyName || node && !_lmDlFb && defaultmapsettings.hideTeammatesNames)) {
+                                    if (this.setNick(this.targetNick)) {
+                                        this.drawNick(_tc);
+                                        _nickDone = true;
+                                    }
+                                }
+                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus)) {
+                                    if (this.setMass(this.size)) {
+
+                                        this.drawMass(_tc);
+                                        if (window.ExternalScripts && window.legendmod5.mergeTimer) {
+                                            this.drawMerge(_tc);
+                                        }
+                                    }
+                                }
+                            }
+
+                        }
+                        if (_chatCe) this.lmChatBubble(_tc, _chatCe, _txtReady, _nickDone);
+                    } else {
+                        /* WebGL cell: its nick and mass are GPU labels. The merge timer (on the
+                         * cells lmLabels gives a mass) and the chat bubble the Canvas2D branch
+                         * draws after them go on the overlay canvas, at the same place
+                         * (this.margin from the nick layout) and with the same alpha (textAlpha). */
+                        /* (the GL text pass drew the timer: _lmGlMerge) */
+                        var _mergeOn = !!(window.ExternalScripts && window.legendmod5.mergeTimer) && !drawRender._lmGlMerged(this);
+                        /* the GL text pass drew the bubble (_lmGlMarks) */
+                        if (_glMk) _chatCe = null;
+                        var _lab = _mergeOn && !cellMoved ? this.lmLabels(y,
+                            (defaultmapsettings.hideTeammatesNames && lmSkinsShown() && !this.isEjected)
+                                ? application.getCustomSkin(this.targetNick, this.color, this.skin, false, !!(this.isPlayerCell || this.isPlayerCellMulti)) : null) : 0;
+                        if (!(_lab & 1)) _mergeOn = false;
+                        if (_chatCe || _mergeOn) {
+                            this.setDrawing();
+                            this.setDrawingScale();
+                            var _glNick = !!(_lab & 2) && this.setNick(this.targetNick);
+                            if (_glNick) this.layoutNick();
+                            if (_mergeOn) _mergeOn = this.setMass(this.size);
+                            var _fg2 = drawRender._lmFgFor(style), _c2 = _fg2 || style;
+                            var _a2 = _c2.globalAlpha;
+                            try {
+                                if (defaultSettings.textAlpha != 1) _c2.globalAlpha = _a2 * defaultSettings.textAlpha;
+                                if (_mergeOn) this.drawMerge(_c2);
+                                if (_chatCe) this.lmChatBubble(_c2, _chatCe, true, _glNick);
+                            } finally {
+                                if (_fg2) _fg2.restore();
+                                else _c2.globalAlpha = _a2;
+                            }
+                        }
+                    }
+                } catch (eCellDraw) {
+                    console.error('[OGARIO CELL DRAW ERROR] Failed drawing cell ID ' + this.id + ' (nick: "' + (this.targetNick || '') + '", skin: "' + (this.skin || '') + '"):', eCellDraw);
+                } finally {
+                    /* the overlay state of the WebGL text above */
+                    if (_fgN) _fgN.restore();
+                    style.restore();
+                }
+            }
+    }).call(ogarbasicassembly.prototype);
+    window.legendmod1 = ogarbasicassembly;
+    /* spect.js keeps the same indexed lists (cells, viruses, foodMulti, playerCellsMulti) */
+    window.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };
+
+
+    if (null !== localStorage.getItem("ogarioProtocolVersion")) {
+        //console.log('ProtocolVersion changed to,' + localStorage.getItem("ogarioProtocolVersion"))
+        master.protocolVersion = localStorage.getItem("ogarioProtocolVersion");
+    }
+
+})();
+window._lmCore_cell_model = true;

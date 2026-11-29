@@ -1,0 +1,641 @@
+/* history-badges.js — Match history, personal bests, event banner, and badges.
+ * Extracted from LMexpress/engine/ogario.v4.js (L658-L1294).
+ */
+window.OgVer = 3.709;
+/* Failed soft purchases (boost, potion skip, timed event) only logged to the console, so the
+ * player saw "Purchase request sent..." and nothing after it. Same result codes as the potion
+ * handler: 2 = not enough currency, 3 = not available. */
+/* Login hint for gated buttons: Expanding Land logs in with Discord or Google, agar.io with
+ * Google or Facebook (the hint always said Google/Facebook). */
+window._lmLoginHint = function () {
+    var el = (window.legendmod && (window.legendmod.isLegendWorld === true || window.legendmod.serverType === 'expandingland')) ||
+        (function (h) { h = String(h || '').toLowerCase(); return h === 'expanding.land' || h.slice(-15) === '.expanding.land'; })(location.hostname) || window.expandingLand === true;
+    return lmT(el ? 'game1.login.hintEl' : 'game1.login.hintAgar');
+};
+/* Split macro timing from Settings (Macro group). Defaults are the old fixed values
+ * (40 ms between splits, 200 ms for pop split), so nothing changes until a slider is moved. */
+window._lmSplitDelay = function (n) {
+    var d = Number(typeof defaultmapsettings !== 'undefined' && defaultmapsettings.macroSplitDelay);
+    if (!(d >= 10 && d <= 500)) d = 40;
+    return Math.round(d * (n || 1));
+};
+window._lmPopSplitDelay = function () {
+    var d = Number(typeof defaultmapsettings !== 'undefined' && defaultmapsettings.macroPopSplitDelay);
+    if (!(d >= 50 && d <= 1000)) d = 200;
+    return d;
+};
+/* Text for the newer menus in the Legend Mod language (picker value 1-12; 1 = English).
+ * Unknown keys or languages fall back to English. */
+/* escaped window.lmT for HTML (toastr / innerHTML); English when lmT is missing */
+/* game1 texts (developers/i18n/src/game1.json) in HTML built as a string: a span or an attribute that
+ * LMi18n.apply fills again when the language changes in Choose Language. _lmG1e escapes for HTML. */
+function _lmG1e(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function _lmG1s(key) { return '<span data-i18n="' + key + '">' + _lmG1e(lmT(key)) + '</span>'; }
+function _lmG1a(attr, key) { return ' data-i18n-' + attr + '="' + key + '" ' + attr + '="' + _lmG1e(lmT(key)) + '"'; }
+/* "<b>[TAG]:</b> text" of the toasts (tagKey and key are pack keys; escape player/server values in vars) */
+function _lmG1tag(tagKey, key, vars) { return '<b>[' + _lmG1e(lmT(tagKey)) + ']:</b> ' + lmT(key, vars); }
+/* an element's text from the packs that follows a language change */
+/* pack HTML (trusted texts with tags) in a span that follows a language change */
+function _lmG1h(key) { return '<span data-i18n-html="' + key + '">' + lmT(key) + '</span>'; }
+function _lmG1set(el, key) { if (el) { el.setAttribute('data-i18n', key); el.textContent = lmT(key); } return el; }
+function _lmTH(key, en) { var s = (window.lmT && window.lmT(key)) || en; if (!s || s === key) s = en; return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/* Theme > HUD / Minimap image of the leaderboard, team list and minimap boxes (saved as leadbimg,
+ * teambimg and minimapbckimg). restore() runs as soon as the HUD is built: the images came only from
+ * the last step of LMexpress.js's start, so the HUD showed seconds without them on a slow load and
+ * for the whole session when anything earlier in that start threw. A fetch that fails is tried again
+ * (2 s, 4 s ... 64 s and when the browser is back online) instead of leaving the box bare. */
+window.lmHudBg = (function () {
+    var KEYS = [['#leaderboard-hud', 'leadbimg'], ['#top5-hud', 'teambimg'], ['#minimap-hud', 'minimapbckimg']];
+    var MAX_TRIES = 6, state = {};
+    function load(sel, st) {
+        var img = new Image();
+        st.busy = true;
+        img.onload = function () {
+            if (state[sel] !== st) return;
+            st.busy = false; st.failed = false;
+            var el = document.querySelector(sel);
+            /* after a failed fetch the box keeps the broken image until its style changes; leave it
+             * alone when something else (a chat command's image) is shown there now */
+            if (st.n && el && el.style.backgroundImage === st.css) {
+                el.style.backgroundImage = 'none';
+                void getComputedStyle(el).backgroundImage;
+                el.style.backgroundImage = st.css;
+            }
+        };
+        img.onerror = function () {
+            if (state[sel] !== st) return;
+            st.busy = false;
+            if (st.n >= MAX_TRIES) { st.failed = true; return; }
+            st.n++;
+            st.timer = setTimeout(function () { st.timer = 0; if (state[sel] === st) load(sel, st); }, 1000 * Math.pow(2, st.n));
+        };
+        img.src = st.url;
+    }
+    function apply(sel, url) {
+        var el = document.querySelector(sel), st = state[sel];
+        if (!el) return;
+        /* the same image again (the start, a field losing focus): keep the load or the retries going */
+        if (url && st && st.url === url && !st.failed && el.style.backgroundImage === st.css) return;
+        if (st && st.timer) clearTimeout(st.timer);
+        delete state[sel];
+        if (!url) { el.style.backgroundImage = ''; el.style.opacity = ''; return; }
+        el.style.backgroundImage = 'url("' + url + '")';
+        el.style.opacity = '0.8';
+        st = state[sel] = { url: url, css: el.style.backgroundImage, n: 0, timer: 0, busy: false, failed: false };
+        load(sel, st);
+    }
+    function restore() {
+        KEYS.forEach(function (k) {
+            var v = null;
+            try { v = localStorage.getItem(k[1]); } catch (e) { }
+            if (v && v !== 'null') apply(k[0], v);
+        });
+    }
+    window.addEventListener('online', function () {
+        Object.keys(state).forEach(function (sel) {
+            var st = state[sel];
+            if (st.busy || (!st.timer && !st.failed)) return;
+            if (st.timer) clearTimeout(st.timer);
+            st.timer = 0; st.failed = false; st.n = Math.max(st.n, 1);
+            load(sel, st);
+        });
+    });
+    return { apply: apply, restore: restore };
+})();
+/* Time alive of a player (window.legendmod or a multibox unit): from the moment it has its first
+ * own cell to the moment it has none left. The value then stays (death handling) until a first
+ * own cell starts the next life from 0. Two timestamps on the player, no timer. n: its own-cell
+ * count now (> 0 alive, 0 none left, < 0 forget the life: its connection is gone), omitted to
+ * only read. Called where the own cells are added or removed, at a death and a connection
+ * change; the stats line reads it. */
+function lmTimeAlive(p, n, now) {
+    if (!p) return 0;
+    if (now == null) now = Date.now();
+    if (n > 0) {
+        if (!p._lmAliveAt || p._lmAliveEnd) { p._lmAliveAt = now; p._lmAliveEnd = 0; }
+    } else if (n === 0) {
+        if (p._lmAliveAt && !p._lmAliveEnd) p._lmAliveEnd = now;
+    } else if (n < 0) p._lmAliveAt = p._lmAliveEnd = 0;
+    return p._lmAliveAt ? Math.max(0, (p._lmAliveEnd || now) - p._lmAliveAt) : 0;
+}
+/* Session summary under the menu footer: games, best mass and time played in this tab
+ * (sessionStorage: resets when the tab closes). Display only. */
+function _lmSessionStats(update) {
+    var s = { g: 0, b: 0, t: 0 };
+    try { var raw = sessionStorage.getItem('lmSessionStats'); if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
+    if (update) {
+        s.g += 1;
+        s.b = Math.max(s.b, +update.best || 0);
+        s.t += Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
+        try { sessionStorage.setItem('lmSessionStats', JSON.stringify(s)); } catch (e) { }
+    }
+    if (!s.g) return;
+    var el = document.getElementById('lm-session-stats');
+    if (!el) {
+        var foot = document.getElementById('menu-footer');
+        if (!foot || !foot.parentNode) return;
+        el = document.createElement('div');
+        el.id = 'lm-session-stats';
+        el.className = 'menu-main-color';
+        el.style.cssText = 'font-size:11px;opacity:.75;text-align:center;margin-top:2px;';
+        foot.parentNode.insertBefore(el, foot.nextSibling);
+    }
+    var mins = Math.round(s.t / 60000);
+    var played = mins >= 60 ? lmT('game1.unit.h', Math.floor(mins / 60)) + ' ' + lmT('game1.unit.m', mins % 60) : lmT('game1.unit.m', mins);
+    var line = String(lmT('sessionLine'));
+    el.textContent = line.replace('{0}', s.g).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
+}
+window._lmSessionStats = _lmSessionStats;
+/* Expanding Land scheduled events (opcode 102 type 196, sent only after our opcode 240 caps bit 0x04):
+ * a small countdown banner near the top of the screen ("Double XP in 12:34" / "Double XP: 05:10 left").
+ * Shown while the server has sent events for this connection.
+ * Event names come from the server and are only ever set as textContent. */
+function _lmEventBanner(data) {
+    if (data !== undefined) {
+        var list = data && Array.isArray(data.events) ? data.events.slice(0, 8) : [];
+        var srvNow = +(data && data.serverTime) || 0;
+        window._lmEventState = list.length ? { off: srvNow ? Date.now() / 1000 - srvNow : 0, events: list, socket: data.socket || null } : null;
+        if (window._lmEventState && !window._lmEventTimer) window._lmEventTimer = setInterval(function () { _lmEventBanner(); }, 1000);
+    }
+    var st = window._lmEventState;
+    var lm = window.legendmod;
+    if (st && (!lm || !lm.isLegendWorld || (st.socket && lm.socket !== st.socket))) st = window._lmEventState = null;
+    if (!st && window._lmEventTimer) { clearInterval(window._lmEventTimer); window._lmEventTimer = null; }
+    var lines = [];
+    if (st) {
+        var tr = function (key, en) { var s = window.lmT && window.lmT(key); return (!s || s === key) ? en : s; };
+        var fmt = function (secs) {
+            secs = Math.max(0, Math.ceil(secs));
+            var h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60;
+            return (h ? h + ':' + (m < 10 ? '0' : '') : (m < 10 ? '0' : '')) + m + ':' + (s < 10 ? '0' : '') + s;
+        };
+        var now = Date.now() / 1000 - st.off, next = null;
+        st.events.forEach(function (e) {
+            if (!e) return;
+            var start = +e.start || 0, end = +e.end || 0, name = String(e.name || '').slice(0, 40);
+            if (!name) return;
+            if (start <= now && now < end) {
+                if (lines.length < 3) lines.push(tr('eventLeft', '{0}: {1} left').replace('{0}', '\u0000').replace('{1}', fmt(end - now)).replace('\u0000', function () { return name; }));
+            } else if (start > now && (!next || start < +next.start)) next = e;
+        });
+        if (!lines.length && next && +next.start - now <= 86400) {
+            var nextName = String(next.name || '').slice(0, 40);
+            lines.push(tr('itemIn', '{0} in {1}').replace('{0}', '\u0000').replace('{1}', fmt(+next.start - now)).replace('\u0000', function () { return nextName; }));
+        }
+    }
+    var el = document.getElementById('lm-event-banner');
+    if (!lines.length) { if (el) el.style.display = 'none'; return; }
+    if (!el) {
+        if (!document.body) return;
+        el = document.createElement('div');
+        el.id = 'lm-event-banner';
+        el.style.cssText = 'position:fixed;top:28px;left:50%;transform:translateX(-50%);z-index:150;pointer-events:none;max-width:calc(100% - 32px);box-sizing:border-box;padding:3px 12px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,.55);color:#ffd54a;font:bold 13px Ubuntu,Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000;';
+        document.body.appendChild(el);
+    }
+    el.textContent = lines.join('  \u00b7  ');
+    el.style.display = '';
+}
+window._lmEventBanner = _lmEventBanner;
+/* All-time personal bests (always on, no option): kept in this browser only.
+ * Returns which records this life broke (never on the very first recorded game). */
+function _lmPersonalBests(update) {
+    var s = { m: 0, t: 0, g: 0 };
+    try { var raw = localStorage.getItem('lmPersonalBests'); if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; } } catch (e) { }
+    var res = { mass: false, time: false, best: s };
+    if (update) {
+        var m = Math.max(0, +update.best || 0), ms = Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
+        if (s.g > 0 && m > s.m) res.mass = true;
+        if (s.g > 0 && ms > s.t) res.time = true;
+        s = { m: Math.max(s.m, m), t: Math.max(s.t, ms), g: s.g + 1 };
+        res.best = s;
+        try { localStorage.setItem('lmPersonalBests', JSON.stringify(s)); } catch (e) { }
+    }
+    return res;
+}
+window._lmPersonalBests = _lmPersonalBests;
+/* Match history: the last 50 lives, every one but practice is recorded (with the game's
+ * stats, see analytics.js), kept in this browser only (localStorage 'lmMatchHistory').
+ * Shown in the Replays window (Match history view). Corrupt data reads as an empty list. */
+function _lmMatchHistory(add) {
+    var list = [];
+    try { var raw = localStorage.getItem('lmMatchHistory'); if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); } } catch (e) { list = []; }
+    if (add) {
+        list.push(add);
+        if (list.length > 50) list = list.slice(list.length - 50);
+        try { localStorage.setItem('lmMatchHistory', JSON.stringify(list)); } catch (e) { }
+    }
+    return list;
+}
+window._lmMatchHistory = _lmMatchHistory;
+/* server address without scheme, port, path, query (tokens) or credentials */
+function _lmHostOnly(u) {
+    u = String(u || '');
+    if (!u) return '';
+    try { var h = new URL(u.replace(/^ws(s?):/i, 'http$1:')).hostname; if (h) return h.slice(0, 80); } catch (e) { }
+    var m = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@\/?#]*@)?([^:\/?#@]+)/i.exec(u);
+    return m ? m[1].slice(0, 80) : '';
+}
+window._lmHostOnly = _lmHostOnly;
+/* A multibox unit's life ended in a death (spect.js terminate, before its numbers are reset): it
+ * counts as the main player's lives do, by itself: the session line and the personal bests (with
+ * 'personalBest', slot 2-6), and, while it was the player you control (active), a match history
+ * record with its slot. Its best mass is its playerScore, its time alive runs from its first own
+ * cell to none left (lmTimeAlive). Practice and replays record nothing. Once per life (_lmLife).
+ * Returns { mass, msAlive } of that life. */
+function lmMbUnitLifeEnd(sp, active, now) {
+    if (!sp || sp.player !== true) return null;
+    now = now || Date.now();
+    var ms = lmTimeAlive(sp, 0, now), mass = Math.round(+sp.playerScore || 0), slot = lmMbSlotOf(sp);
+    var res = { mass: mass, msAlive: ms };
+    if (sp._lmLifeEnded === (sp._lmLife || 0)) return res;
+    sp._lmLifeEnded = sp._lmLife || 0;
+    if ((window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn) return res;
+    try { _lmSessionStats({ best: mass, ms: ms }); } catch (e) { }
+    try {
+        var b = _lmPersonalBests({ best: mass, ms: ms });
+        if ((b.mass || b.time) && window.LMEvents._has('personalBest')) {
+            window.LMEvents.emit('personalBest', { time: now, mass: mass, msAlive: ms, massRecord: !!b.mass, timeRecord: !!b.time, slot: slot });
+        }
+        if (window.legendmod && typeof legendmod._lmRefreshBestRow === 'function') legendmod._lmRefreshBestRow();
+    } catch (e) { }
+    if (active) {
+        try {
+            /* no killer: the server reports it for the main connection only (_lmKiller) */
+            _lmMatchHistory({
+                t: now, mass: mass, ms: Math.min(ms, 6 * 3600 * 1000), killer: null,
+                server: _lmHostOnly(window.legendmod && legendmod.ws),
+                mode: String(($('#gamemode option:selected').text() || '').trim() || $('#gamemode').val() || '').slice(0, 30),
+                slot: slot
+            });
+            _lmMatchHistoryRefreshOpen();
+        } catch (e) { }
+    }
+    return res;
+}
+window.lmMbUnitLifeEnd = lmMbUnitLifeEnd;
+function _lmMhT(k, en) { var s = window.lmT && window.lmT(k); return s && s !== k ? s : en; }
+/* another language: the session line and the private room link under the menu footer are
+ * written again (they kept the language they were first written in) */
+if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () {
+    try { _lmSessionStats(); } catch (e) { }
+    try { _lmRoomButton(); } catch (e) { }
+});
+/* the chosen list ("This device" or "Account (server)"): kept while the window is drawn again
+ * (opened again, another tab, a language change); the account list only while it can be shown */
+var _lmMhViewWanted = 'local';
+/* an open list after a logout or an account change: drawn again, so the account
+ * list of the previous account is never left on screen */
+function _lmMatchHistoryRefreshOpen() {
+    var m = document.getElementById('lm-mh-view');
+    if (m && m._lmRepaint) m._lmRepaint();
+}
+window._lmMatchHistoryRefreshOpen = _lmMatchHistoryRefreshOpen;
+/* fills host with the list: newest first, built with textContent only; "This device | Account
+ * (server)" on Expanding Land while logged in; Clear for this device's list */
+function _lmMatchHistoryPaint(host) {
+    if (!host) return;
+    var ds = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
+    /* var(--lm-*) so the open window follows a theme change; the saved value is the fallback */
+    var V = function (n, v, d) { return 'var(--lm-' + n + ',' + (v || d) + ')'; };
+    var mc = V('mc', ds.menuMainColor, '#01d9cc'), pc = V('pc', ds.menuPanelColor, '#00243e'), pc2 = V('pc2', ds.menuPanelColor2, '#002f52');
+    var tc2 = V('tc2', ds.menuTextColor2, '#8096a7');
+    var el = function (tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
+    var fmtTime = function (ms) { var s = Math.max(0, Math.round((+ms || 0) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); s = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s; };
+    while (host.firstChild) host.removeChild(host.firstChild);
+    var md = el('div');
+    md.id = 'lm-mh-view';
+    var bar = el('div', 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;');
+    var clr = el('div', 'margin-inline-start:auto;cursor:pointer;font-size:11px;color:' + tc2 + ';line-height:24px;height:24px;padding:0 8px;border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);', _lmMhT('mhClear', 'Clear'));
+    clr.id = 'lm-mh-clear';
+    md.appendChild(bar);
+    /* Expanding Land while logged in: "This device | Account (server)" */
+    var view = 'local', tabs = null;
+    if (_lmMhServerAvailable()) {
+        view = _lmMhViewWanted === 'server' ? 'server' : 'local';
+        tabs = el('div', 'display:flex;gap:6px;justify-content:center;');
+        tabs.id = 'lm-mh-tabs';
+        [['local', _lmMhT('mhThisDevice', 'This device')], ['server', _lmMhT('mhAccount', 'Account (server)')]].forEach(function (t) {
+            var b = el('div', 'cursor:pointer;font-size:11px;padding:3px 10px;border-radius:var(--lm-radius-s,4px);border:1px solid ' + pc2 + ';', t[1]);
+            b.id = 'lm-mh-tab-' + t[0];
+            b.addEventListener('click', function (e) { e.stopPropagation(); if (view === t[0]) return; view = _lmMhViewWanted = t[0]; paint(); });
+            tabs.appendChild(b);
+        });
+        bar.appendChild(tabs);
+    }
+    var body = el('div', 'padding:4px 0 0;');
+    md.appendChild(body);
+    var fillServer = function () {
+        while (body.firstChild) body.removeChild(body.firstChild);
+        var st = window._lmServerMatchHistory;
+        if (!st || st.state === 'loading') { body.appendChild(el('div', 'padding:16px;text-align:center;color:' + tc2 + ';', _lmMhT('mhLoading', 'Loading…'))); return; }
+        if (st.state === 'noreply') { body.appendChild(el('div', 'padding:16px;text-align:center;color:' + tc2 + ';', _lmMhT('mhNoReply', 'The server did not answer. Try again later.'))); return; }
+        var list = (st.games || []).slice().reverse();
+        if (!list.length) { body.appendChild(el('div', 'padding:16px;text-align:center;color:' + tc2 + ';', _lmMhT('mhEmpty', 'No games recorded yet.'))); return; }
+        var tb = el('table', 'width:100%;border-collapse:collapse;white-space:nowrap;');
+        var tr = el('tr');
+        [_lmMhT('mhDate', 'Date'), _lmMhT('mhMass', 'Mass'), _lmMhT('timeAlive', 'Time Alive'), _lmMhT('eatenBy', 'Eaten by'), _lmMhT('mhTop', 'Best place'), _lmMhT('mhKills', 'Players / viruses')].forEach(function (h) {
+            tr.appendChild(el('th', 'text-align:left;padding:4px 6px;font-size:11px;font-weight:400;color:' + tc2 + ';border-bottom:1px solid ' + pc2 + ';position:sticky;top:0;background:var(--lm-w-bg,' + pc + ');', h));
+        });
+        tb.appendChild(tr);
+        list.forEach(function (g) {
+            var t = (+g.time || 0) * 1000, d = t > 0 ? new Date(t) : null;
+            var kt = !g.killerKnown ? '—' : g.killerVirus ? lmT('game1.mh.virus') : (String(g.killerNick || '') || '?') + (+g.killerMass ? ' (' + Math.round(+g.killerMass).toLocaleString() + ')' : '');
+            var row = el('tr');
+            row.className = 'lm-mh-row lm-mh-srow';
+            [d && !isNaN(d.getTime()) ? d.toLocaleString() : '—', Math.round(+g.highestMass || +g.finalMass || 0).toLocaleString(), fmtTime((+g.aliveSecs || 0) * 1000), kt,
+             +g.topPosition > 0 ? '#' + (+g.topPosition) : '—', (+g.playersEaten || 0) + ' / ' + (+g.virusesEaten || 0)].forEach(function (v, i) {
+                row.appendChild(el('td', 'padding:3px 6px;border-bottom:1px solid rgba(255,255,255,0.05);' + (i === 1 ? 'color:' + mc + ';font-weight:700;' : '') + (i === 3 ? 'max-width:150px;overflow:hidden;text-overflow:ellipsis;' : ''), v));
+            });
+            tb.appendChild(row);
+        });
+        body.appendChild(tb);
+    };
+    var paint = function () {
+        if (tabs) {
+            for (var i = 0; i < tabs.children.length; i++) {
+                var on = tabs.children[i].id === 'lm-mh-tab-' + view;
+                tabs.children[i].style.background = on ? mc : 'rgba(255,255,255,0.05)';
+                tabs.children[i].style.color = on ? pc : tc2;
+                tabs.children[i].style.fontWeight = on ? '700' : '400';
+            }
+        }
+        clr.style.display = view === 'local' ? '' : 'none';
+        if (view === 'server') { _lmMatchHistoryServerRequest(); fillServer(); } else fill();
+    };
+    md._lmServerRefresh = function () { if (view === 'server') { if (_lmMhServerAvailable()) fillServer(); else md._lmRepaint(); } };
+    /* the whole list again in the same place (the tabs come and go with the account) */
+    md._lmRepaint = function () {
+        var h = md.parentNode;
+        if (!h) return;
+        var y = h.scrollTop;
+        _lmMatchHistoryPaint(h);
+        h.scrollTop = y;
+    };
+    var fill = function () {
+        while (body.firstChild) body.removeChild(body.firstChild);
+        var list = _lmMatchHistory().slice().reverse();
+        if (!list.length) { body.appendChild(el('div', 'padding:16px;text-align:center;color:' + tc2 + ';', _lmMhT('mhEmpty', 'No games recorded yet.'))); return; }
+        var tb = el('table', 'width:100%;border-collapse:collapse;white-space:nowrap;');
+        var tr = el('tr');
+        [_lmMhT('mhDate', 'Date'), _lmMhT('mhMass', 'Mass'), _lmMhT('timeAlive', 'Time Alive'), _lmMhT('eatenBy', 'Eaten by'), _lmMhT('mhServer', 'Server'), _lmMhT('mhMode', 'Mode')].forEach(function (h) {
+            tr.appendChild(el('th', 'text-align:left;padding:4px 6px;font-size:11px;font-weight:400;color:' + tc2 + ';border-bottom:1px solid ' + pc2 + ';position:sticky;top:0;background:var(--lm-w-bg,' + pc + ');', h));
+        });
+        tb.appendChild(tr);
+        list.forEach(function (r) {
+            var t = +r.t, d = t > 0 ? new Date(t) : null;
+            var k = r.killer && typeof r.killer === 'object' ? r.killer : null;
+            var kt = !k ? '—' : k.virus ? lmT('game1.mh.virus') : (String(k.nick || '') || '?') + (+k.mass ? ' (' + Math.round(+k.mass).toLocaleString() + ')' : '');
+            var row = el('tr');
+            row.className = 'lm-mh-row';
+            /* a multibox unit's life: its player slot after the mode (P2 ... P6) */
+            var sl = Math.floor(+r.slot) >= 2 && Math.floor(+r.slot) <= 6 ? ' · P' + Math.floor(+r.slot) : '';
+            [d && !isNaN(d.getTime()) ? d.toLocaleString() : '—', Math.round(+r.mass || 0).toLocaleString(), fmtTime(r.ms), kt, String(r.server || '') || '—', (String(r.mode || '') || '—') + sl].forEach(function (v, i) {
+                row.appendChild(el('td', 'padding:3px 6px;border-bottom:1px solid rgba(255,255,255,0.05);' + (i === 1 ? 'color:' + mc + ';font-weight:700;' : '') + (i === 3 || i === 4 ? 'max-width:150px;overflow:hidden;text-overflow:ellipsis;' : ''), v));
+            });
+            tb.appendChild(row);
+        });
+        body.appendChild(tb);
+    };
+    bar.appendChild(clr);
+    if (tabs) paint();
+    else fill();
+    clr.addEventListener('click', function (e) {
+        e.stopPropagation();
+        /* says what goes and what stays: only this device's list, whose games also leave the
+         * Dashboard (it merges this list in) except the ones with their full stats (lmAnalyticsGames,
+         * not touched); the account's server history stays */
+        var _lmMhAsk = window.lmT ? window.lmT('pkg.rpm.mhClearAsk') : '';
+        if (!_lmMhAsk || _lmMhAsk === 'pkg.rpm.mhClearAsk') _lmMhAsk = _lmMhT('mhClearConfirm', 'Clear the match history?');
+        if (!window.confirm(_lmMhAsk)) return;
+        try { localStorage.removeItem('lmMatchHistory'); } catch (er) { }
+        fill();
+    });
+    host.appendChild(md);
+}
+window._lmMatchHistoryPaint = _lmMatchHistoryPaint;
+/* Server match history: Expanding Land only, logged in, on an open connection
+ * (the server answers only after our opcode 240 caps bit 3 and only with this account's games). */
+function _lmMhServerAvailable() {
+    var lm = window.legendmod;
+    return !!(lm && lm.isLegendWorld && window._lwAuth && window._lwAuth.state === 'logged_in' &&
+        typeof lm.isSocketOpen === 'function' && lm.isSocketOpen());
+}
+window._lmMhServerAvailable = _lmMhServerAvailable;
+/* ask at most once per 2 s (the server's limit); no answer in 6 s shows "did not answer" */
+function _lmMatchHistoryServerRequest() {
+    var st = window._lmServerMatchHistory;
+    if (st && Date.now() - (st.askedAt || 0) < 2000) return false;
+    if (!_lmMhServerAvailable() || !window.application || typeof window.application.sendProto !== 'function') return false;
+    var asked = Date.now();
+    window._lmServerMatchHistory = { state: 'loading', askedAt: asked, games: st && st.games || [] };
+    if (!window.application.sendProto(1080, { lmMatchHistoryRequestField: {} })) {
+        window._lmServerMatchHistory.state = 'noreply';
+        return false;
+    }
+    setTimeout(function () {
+        var cur = window._lmServerMatchHistory;
+        if (cur && cur.askedAt === asked && cur.state === 'loading') {
+            cur.state = 'noreply';
+            var m = document.getElementById('lm-mh-view');
+            if (m && m._lmServerRefresh) m._lmServerRefresh();
+        }
+    }, 6000);
+    return true;
+}
+window._lmMatchHistoryServerRequest = _lmMatchHistoryServerRequest;
+/* type 1081 reply: keep plain numbers and a cut nick only, then refresh an open window */
+function _lmMatchHistoryServerReply(msg) {
+    var games = (msg && Array.isArray(msg.games) ? msg.games : []).slice(-50).map(function (g) {
+        g = g || {};
+        var n = function (v) { v = Number(v); return isFinite(v) && v > 0 ? Math.floor(v) : 0; };
+        return { time: n(g.time), aliveSecs: n(g.aliveSecs), finalMass: n(g.finalMass), highestMass: n(g.highestMass), topPosition: n(g.topPosition),
+            playersEaten: n(g.playersEaten), virusesEaten: n(g.virusesEaten), killerNick: String(g.killerNick || '').slice(0, 44), killerMass: n(g.killerMass),
+            killerVirus: !!g.killerVirus, killerBot: !!g.killerBot, killerKnown: !!g.killerKnown };
+    });
+    var prev = window._lmServerMatchHistory;
+    window._lmServerMatchHistory = { state: 'done', askedAt: prev && prev.askedAt || 0, at: Date.now(), games: games };
+    var m = document.getElementById('lm-mh-view');
+    if (m && m._lmServerRefresh) m._lmServerRefresh();
+    /* Champion / Hunter badges read these games */
+    _lmBadgesSchedule();
+}
+window._lmMatchHistoryServerReply = _lmMatchHistoryServerReply;
+/* Badges (client only): computed from the account numbers the server already sends: userStats of the
+ * login and game over replies, the account level and, on Expanding Land, the server match history
+ * (type 1081, the last 50 games). On Expanding Land longestTimeAlive is the total time alive
+ * (proto102.c), on agar.io the longest single life, so each one has its own badge. A badge whose
+ * number is missing is hidden. localStorage 'lmBadges' keeps per account (key: a hash of the account
+ * id, nothing else of the account) the earned badge ids and which numbers were seen: the first stats
+ * of an account and a number seen for the first time never toast; later, one toast per update. */
+var _lmBadgeDefs = (function () {
+    var fams = [
+        ['games', 'bdgGames', 'Player', 'bdgReqGames', 'Play {n} games', '🎮', [10, 100, 1000]],
+        ['mass', 'bdgMass', 'Heavyweight', 'bdgReqMass', 'Reach {n} mass', '👑', [1000, 10000, 50000]],
+        ['eat', 'bdgEat', 'Glutton', 'bdgReqEat', 'Consume {n} mass in total', '🍽️', [100000, 1000000, 10000000]],
+        ['life', 'bdgLife', 'Survivor', 'bdgReqLife', 'Stay alive {n} in one life', '⏱️', [600, 1800, 3600]],
+        ['alive', 'bdgAlive', 'Veteran', 'bdgReqAlive', 'Stay alive {n} in total', '⌛', [3600, 36000, 360000]],
+        ['level', 'bdgLevel', 'Experienced', 'bdgReqLevel', 'Reach level {n}', '🎖️', [10, 50, 100]],
+        ['top', 'bdgTop', 'Champion', 'bdgReqTop', 'Reach #1 on the leaderboard in one of your last 50 games', '🏆', [1]],
+        ['hunt', 'bdgHunt', 'Hunter', 'bdgReqHunt', 'Eat {n} players in one of your last 50 games', '⚔️', [5, 20]]
+    ];
+    var out = [];
+    fams.forEach(function (f) {
+        f[6].forEach(function (n, i) {
+            out.push({ id: f[0] + (i + 1), m: f[0], nameKey: f[1], name: f[2], reqKey: f[3], req: f[4], icon: f[5], n: n,
+                tier: f[6].length > 1 ? ['I', 'II', 'III'][i] : '', col: f[6].length > 1 ? ['#cd7f32', '#c0c8d0', '#ffd700'][i] : '#ffd700' });
+        });
+    });
+    return out;
+})();
+function _lmBdgT(key, en) { var s = window.lmT && window.lmT(key); return !s || s === key ? en : String(s); }
+function _lmBdgEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function _lmBdgNum(v) {
+    if (v === undefined || v === null || v === '') return null;
+    if (typeof v === 'object' && typeof v.toNumber === 'function') v = v.toNumber();
+    v = Number(v);
+    return isFinite(v) && v >= 0 ? v : null;
+}
+function _lmBdgName(d) { return _lmBdgT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
+function _lmBdgTip(d) {
+    var n = d.m === 'life' || d.m === 'alive' ? (d.n >= 3600 ? d.n / 3600 + ' h' : d.n / 60 + ' min') : d.n.toLocaleString();
+    return _lmBdgName(d) + ': ' + _lmBdgT(d.reqKey, d.req).replace('{n}', n);
+}
+/* FNV-1a of the account id: the store never holds the id itself */
+function _lmBdgAcct(user, el) {
+    var id = user && (user.userId || (user.info && user.info.userId));
+    if (!id) return '';
+    id = String(id);
+    var h = 0x811c9dc5;
+    for (var i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return (el ? 'el' : 'ag') + h.toString(36);
+}
+function _lmBdgLoad() { try { var o = JSON.parse(localStorage.getItem('lmBadges') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function _lmBdgSave(o) {
+    try {
+        var keys = Object.keys(o).sort(function (a, b) { return (o[b].t || 0) - (o[a].t || 0); });
+        keys.slice(10).forEach(function (k) { delete o[k]; });
+        localStorage.setItem('lmBadges', JSON.stringify(o));
+    } catch (e) { }
+}
+var _lmBadgeTimer = 0, _lmBadgeStats = null, _lmBadgeStatsUser = null;
+/* displayStats(stats, user) and the 1081 reply call this; one evaluation per burst */
+function _lmBadgesSchedule(stats, user) {
+    if (stats) { _lmBadgeStats = stats; _lmBadgeStatsUser = user || null; }
+    if (_lmBadgeTimer) return;
+    _lmBadgeTimer = setTimeout(function () {
+        _lmBadgeTimer = 0;
+        try { _lmBadgesUpdate(); } catch (e) { console.warn('[LM] badges:', e); }
+    }, 0);
+}
+window._lmBadgesSchedule = _lmBadgesSchedule;
+function _lmBadgesMetrics(user) {
+    var el = !!(window.legendmod && window.legendmod.isLegendWorld);
+    var s = (user && user.stats) || (_lmBadgeStatsUser === user ? _lmBadgeStats : null) || {};
+    var t = _lmBdgNum(s.longestTimeAlive), lv = user ? _lmBdgNum(user.level) : null;
+    var m = { games: _lmBdgNum(s.gamesPlayed), mass: _lmBdgNum(s.highestMass), eat: _lmBdgNum(s.massConsumed),
+        life: el ? null : t, alive: el ? t : null, level: lv > 0 ? lv : null, top: null, hunt: null };
+    var h = window._lmServerMatchHistory;
+    if (el && h && h.at && Array.isArray(h.games)) {
+        m.top = 0; m.hunt = 0;
+        h.games.forEach(function (g) {
+            if (+g.topPosition === 1) m.top++;
+            if (+g.playersEaten > m.hunt) m.hunt = +g.playersEaten;
+        });
+    }
+    return { el: el, m: m };
+}
+function _lmBadgesUpdate() {
+    /* the login / game over handler and displayStats(s) live on legendmod (this.user) */
+    var user = (window.legendmod && window.legendmod.user) || _lmBadgeStatsUser;
+    var r = _lmBadgesMetrics(user), m = r.m;
+    var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rec = acct ? store[acct] : null, first = !rec;
+    if (!rec) rec = { e: [], f: [] };
+    var fresh = [];
+    _lmBadgeDefs.forEach(function (d) {
+        if (m[d.m] !== null && m[d.m] >= d.n && rec.e.indexOf(d.id) === -1) fresh.push(d);
+    });
+    /* toast only for numbers already seen in an earlier update of this account */
+    var toast = first ? [] : fresh.filter(function (d) { return rec.f.indexOf(d.m) !== -1; });
+    if (acct) {
+        fresh.forEach(function (d) { rec.e.push(d.id); });
+        Object.keys(m).forEach(function (k) { if (m[k] !== null && rec.f.indexOf(k) === -1) rec.f.push(k); });
+        rec.t = Date.now();
+        store[acct] = rec;
+        _lmBdgSave(store);
+    }
+    _lmBadgesRender(m, acct ? rec.e : fresh.map(function (d) { return d.id; }));
+    if (toast.length && window.toastr) {
+        var last = toast[toast.length - 1];
+        toastr.success('<b>' + last.icon + '</b> ' + _lmBdgEsc(_lmBdgT('badgeUnlocked', 'Badge unlocked: {name}').replace('{name}', _lmBdgName(last))) + (toast.length > 1 ? ' (+' + (toast.length - 1) + ')' : ''));
+    }
+    window._lmBadgesLast = { earned: acct ? rec.e.slice() : fresh.map(function (d) { return d.id; }), toasted: toast.map(function (d) { return d.id; }) };
+}
+/* Badges in the profile stats (#user-stats): one small "Badges 3/14" button (the grid took a lot of
+ * room in the profile tab); it opens a window with every badge, its name and what it needs. */
+var _lmBadgesState = { m: null, earned: [] };
+function _lmBadgesShown(m, earned) {
+    return _lmBadgeDefs.filter(function (d) { return m[d.m] !== null || earned.indexOf(d.id) !== -1; });
+}
+function _lmBadgesRender(m, earned) {
+    _lmBadgesState = { m: m, earned: earned };
+    var host = document.getElementById('user-stats');
+    if (!host) return;
+    var box = document.getElementById('lm-badges');
+    if (!box) {
+        box = document.createElement('button');
+        box.type = 'button';
+        box.id = 'lm-badges';
+        box.style.cssText = 'display:inline-block;vertical-align:top;margin:6px 0 0 6px;cursor:pointer;font:inherit;font-size:11px;min-height:26px;padding:3px 10px;border-radius:var(--lm-radius-s,4px);' +
+            'border:1px solid var(--lm-pc2,rgba(255,255,255,0.15));background:rgba(255,255,255,0.06);color:inherit;touch-action:manipulation;';
+        box.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); _lmBadgesOpen(); });
+        host.appendChild(box);
+    }
+    var shown = _lmBadgesShown(m, earned);
+    box.style.display = shown.length ? 'inline-block' : 'none';
+    var got = shown.filter(function (d) { return earned.indexOf(d.id) !== -1; }).length;
+    box.textContent = '🏅 ' + _lmBdgT('badges', 'Badges') + ' ' + got + '/' + shown.length;
+    if (document.getElementById('lm-badges-modal')) _lmBadgesOpen();
+}
+/* the badges window (standard Legend window chrome: lmPromoChrome); earned ones coloured, others dimmed */
+function _lmBadgesOpen() {
+    var m = _lmBadgesState.m, earned = _lmBadgesState.earned;
+    if (!m) return;
+    var shown = _lmBadgesShown(m, earned);
+    var old = document.getElementById('lm-badges-modal');
+    var list = '';
+    shown.forEach(function (d) {
+        var on = earned.indexOf(d.id) !== -1;
+        list += '<div class="lm-badge' + (on ? ' lm-badge-on' : '') + '" data-badge="' + d.id + '" style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);' + (on ? '' : 'opacity:0.45;') + '">' +
+            '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:16px;border-radius:var(--lm-radius,6px);box-sizing:border-box;' +
+            (on ? 'border:2px solid ' + d.col + ';background:rgba(255,255,255,0.08);' : 'border:2px solid rgba(255,255,255,0.15);filter:grayscale(100%);') + '">' + d.icon +
+            (d.tier ? '<span style="position:absolute;right:1px;bottom:0;font-size:8px;font-weight:700;color:' + (on ? d.col : '#fff') + ';text-shadow:0 0 2px #000;">' + d.tier + '</span>' : '') + '</span>' +
+            '<span style="min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmBdgEsc(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmBdgEsc(_lmBdgTip(d).slice(_lmBdgName(d).length + 2)) + '</span></span></div>';
+    });
+    var got = shown.filter(function (d) { return earned.indexOf(d.id) !== -1; }).length;
+    var html = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
+        '<div class="modal-dialog" style="width:440px;"><div class="modal-content">' +
+        '<div class="modal-header"><button type="button" class="close" data-lm-close="1"><span aria-hidden="true">&#10005;</span></button>' +
+        '<h4 class="modal-title">🏅 ' + _lmBdgEsc(_lmBdgT('badges', 'Badges')) + ' ' + got + '/' + shown.length + '</h4></div>' +
+        '<div class="modal-body" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:calc(100vh - 140px);overflow-y:auto;">' + list + '</div>' +
+        '</div></div>';
+    if (old) { old.innerHTML = html; return; }
+    var w = document.createElement('div');
+    w.className = 'modal fade in';
+    w.id = 'lm-badges-modal';
+    w.setAttribute('aria-hidden', 'false');
+    w.style.display = 'block';
+    w.innerHTML = html;
+    w.addEventListener('click', function (e) {
+        var c = e.target && e.target.closest ? e.target.closest('[data-lm-close]') : null;
+        if (c) { e.preventDefault(); if (w.parentNode) w.parentNode.removeChild(w); }
+    });
+    var hc = document.getElementById('helloContainer');
+    if (hc && hc.parentNode) hc.parentNode.insertBefore(w, hc.nextSibling); else document.body.appendChild(w);
+    if (typeof window.lmPromoChrome === 'function') window.lmPromoChrome('#lm-badges-modal');
+}
+window._lmBadgesOpen = _lmBadgesOpen;
+/* The profile's vanilla skin preview (.vanilla-skin-preview) showed the guest picture even when logged
+ * in: nothing set it since the profile panel was rebuilt. It now shows the account's equipped skin: the
+ * skin read at login (UserVanillaSkin), else the one the server confirmed (userSettings key 1), else the
+ * last one equipped here; the guest picture when logged out or the skin's picture is unknown yet. */
+window._lmCore_history_badges = true;

@@ -1,0 +1,285 @@
+/* core-init.js — window.core public API and thelegendmodproject() initialization pipeline.
+ * Extracted from LMexpress/engine/ogario.v4.js (L90720-L90991).
+ */
+(function () {
+    var LM = window.legendmod = window.legendmod || {};
+    var application = window.application;
+    var Settings = window.Settings;
+    var drawRender = window.drawRender;
+    var hotkeysSetup = window.hotkeysSetup;
+    var core = window.core = window.core || {};
+
+    window._lmMergeDescriptors(core, {
+        connect(url) {
+            /* A connect master did not start (private server list, World Spectate,
+             * captcha reconnect...) supersedes a findServer reply or backoff and a
+             * delayed master auto-reconnect still pending; those moved the player
+             * back to an agar.io arena. Master's own connects pass master.ws, and
+             * LM's private-server auto-reconnect leaves master's pending work alone. */
+            var _lmMaster = window.master;
+            if (_lmMaster && typeof _lmMaster.connectionGeneration === 'number' &&
+                url !== _lmMaster.ws && !LM._lmAutoReconnect) {
+                _lmMaster.connectionGeneration++;
+                _lmMaster.curValidFindServer++;
+                clearTimeout(_lmMaster.findServerTimer);
+                _lmMaster.findServerTimer = null;
+                _lmMaster._lmFindGaveUp = false;
+                /* master.reconnect(true) reopens this server instead of master.serverIP */
+                _lmMaster._lmDirectGen = _lmMaster.connectionGeneration;
+            }
+            LM.connect(url);
+            //LM.connect(url); //for multibox with new Protocol and Client
+        },
+        disconnect() {
+            if (
+                window.LM &&
+                typeof window.LM.closeConnection ===
+                "function"
+            ) {
+                window.LM.closeConnection();
+                return;
+            }
+
+            if (
+                window.LM &&
+                window.LM.socket
+            ) {
+                try {
+                    window.LM.socket.close();
+                } catch (error) {
+                    console.warn(
+                        "[LM] Failed to close socket:",
+                        error
+                    );
+                }
+            }
+        },
+        sendNick(nick) {
+            LM.sendNick(nick);
+        },
+        sendSpectate() {
+            LM.sendSpectate();
+        },
+        /* The one way a manual action reaches a player: the player you control, looked up once
+         * (lmActiveUnit), gets method m (its own protocol: LM.send* or the unit's send*). Refused
+         * (false, nothing sent) when its socket is not open, when it is not alive (bot commands
+         * excepted: the bots play without you) or, with bound (lmActiveUnit(true) taken when a held
+         * or timed action started), when it is another player, socket, connection or life now:
+         * a held feed or the rest of a split macro never goes to the player switched to. */
+        act(m, bound) {
+            var u = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null, t = u && u.target;
+            if (!t || typeof t[m] !== 'function') return false;
+            if (bound && !(u.target === bound.target && u.sock === bound.sock && u.gen === bound.gen && u.life === bound.life && u.lifeGen === bound.lifeGen)) return false;
+            if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen())) return false;
+            if (!u.alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
+            /* a feed or split aims (the unit's send* sends its aim first): a unit whose orientation
+             * is not verified holds on its own centre (_lmAimSend), so the action would go where
+             * nobody aimed. Refused until its place is known; the bot commands do not aim. */
+            if (u.transport === 'spect' && typeof t.transformReady === 'function' && !t.transformReady() && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
+            t[m]();
+            return true;
+        },
+        Botseject(bound) {
+            return this.act('sendBotEject', bound);
+        },
+        Botsplit(bound) {
+            return this.act('sendBotSplit', bound);
+        },
+        eject(bound) {
+            window.lastejected = true;
+            return this.act('sendEject', bound);
+        },
+        split(bound) {
+            return this.act('sendSplit', bound);
+        },
+        doubleSplit(bound) {
+            return this.act('sendDoubleSplit', bound);
+        },
+        tripleSplit(bound) {
+            return this.act('sendTripleSplit', bound);
+        },
+        quadSplit(bound) {
+            return this.act('sendQuadSplit', bound);
+        },
+        specialOn() {
+            LM.sendFreeSpectate();
+        },
+        specialOff() {
+            LM.sendFreeSpectate();
+        },
+        sendFbToken(token) {
+            LM.sendFbToken(token);
+        },
+        sendGplusToken(token) {
+            LM.sendGplusToken(token);
+        },
+        recaptchaHandlerResponse(token) {
+            if (window.botscaptcha === true) {
+                setTimeout(function () {
+                    core.recaptchaBotResponse(token);
+                }, 100);
+            } else {
+                core.recaptchaResponse(token);
+            }
+        },
+        recaptchaResponse(token) {
+            window.lastRecaptchaResponseToken = token;
+            LM.sendRecaptcha(token);
+        },
+        recaptchaBotResponse(token) {
+            window.lastRecaptchaResponseToken = token;
+            window.botscaptcha = false;
+            //toastr.info('Captcha token sent to node.js', token)
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.botsCaptchaThanks'))
+            window.connectionBots.send(window.buffers.captchatoken(token))
+        },
+        setClientVersion(version, strVersion) {
+            LM.setClientVersion(version, strVersion);
+        },
+        proxyMobileData(arr = []) {
+            /*
+             * Accepts a plain array or typed array holding either a protobuf
+             * Envelope (first byte 8 = field 1) or an already prefixed opcode
+             * 102 packet. The caller's array is never modified (it used to be
+             * unshift()ed), and anything else is refused instead of being sent
+             * without the 102 opcode.
+             */
+            var src = Array.isArray(arr) ? arr : (arr && typeof arr.length === 'number' ? Array.prototype.slice.call(arr) : []);
+            var data;
+            if (src[0] === 8) {
+                data = new Uint8Array(src.length + 1);
+                data[0] = 102;
+                data.set(src, 1);
+            } else if (src[0] === 102 && src[1] === 8) {
+                data = new Uint8Array(src);
+            } else {
+                console.warn("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " ProxyMobileData: not a protobuf envelope, not sent: ", arr);
+                return;
+            }
+            /*
+             * Account messages (everything but ping type 30) are dropped on an
+             * official connection until its login response arrived. Covers the
+             * raw-byte senders (online status, skin equip, potion/quest fallbacks)
+             * that bypass sendProto. Layout: [102][8,ct][18,len][8,type]...
+             */
+            if (typeof window.lmAccountReady === 'function' && !window.lmAccountReady()) {
+                var _pmType = -1;
+                try {
+                    var _pp = 1;
+                    var _rv = function () {
+                        var v = 0, sh = 0, b;
+                        do { b = data[_pp++]; v += (b & 127) * Math.pow(2, sh); sh += 7; } while (b & 128 && sh < 35);
+                        return v;
+                    };
+                    if (data[_pp] === 8) { _pp++; _rv(); }
+                    if (data[_pp] === 18) { _pp++; _rv(); if (data[_pp] === 8) { _pp++; _pmType = _rv(); } }
+                } catch (e) { _pmType = -1; }
+                if (_pmType !== 30) {
+                    console.warn("[LM] Account message type " + _pmType + " not sent: login not confirmed on this connection yet.");
+                    return;
+                }
+            }
+            LM.sendMessage(new DataView(data.buffer));
+        },
+        registerSkin(a, b, c, d) {
+            if (a) {
+                window.customskinsname = a;
+                window.customskinsarray[a] = {
+                    customskinsname: a,
+                    customskinsurl: c,
+                    customskinanimated: d
+                };
+                if (c) {
+                    var targetObj = (typeof application !== "undefined" && application && application.cacheCustomSkin) ? application : ((typeof drawRender !== "undefined" && drawRender && drawRender.cacheCustomSkin) ? drawRender : null);
+                    if (targetObj) {
+                        targetObj.cacheCustomSkin(a, '#000000', c);
+                        if (targetObj.loadSkin && targetObj.customSkinsCache) {
+                            targetObj.loadSkin(targetObj.customSkinsCache, c, d);
+                        }
+                    }
+                }
+            }
+        },
+        //lulko
+        playerHasCells() {
+            return LM.playerCells.length > 0
+        },
+        //lulko
+        proxy(data) {
+            if (!Array.isArray(data)) {
+                console.log('Proxy ERROR: Array data required.');
+                return;
+            }
+            /* Same path as proxyMobileData: encrypted with the rotating client key on
+             * official servers and gated on the login (sendBuffer skipped both and
+             * desynchronized the cipher stream). Other opcodes still go out, through
+             * sendMessage so they are encrypted too. */
+            if (data[0] === 8 || (data[0] === 102 && data[1] === 8)) {
+                window.core.proxyMobileData(data);
+                return;
+            }
+            LM.sendMessage(new DataView(new Uint8Array(data).buffer));
+        }
+    });
+
+    window.thelegendmodproject = function thelegendmodproject() {
+        if (window._lmEngineProjectStarted) return;
+        window._lmEngineProjectStarted = true;
+        if (typeof window._lmInitInputHandlers === 'function') window._lmInitInputHandlers();
+    if (window.master && window.master.getClientVersion) window.master.getClientVersion();
+    Settings.init();
+    application.init();
+    application.getDefaultSettings();
+    application.connect();
+    hotkeysSetup.init();
+    LM.init();
+    drawRender.init();
+    if (window.master && window.master.init) window.master.init();
+    (function () {
+        setInterval(function () {
+            /* leaving a life without a death (server change, quick respawn, token change) did not
+             * reset the life start: time alive and the session time grew across lives */
+            try { if (window.application && window.legendmod && !window.legendmod.play && !(+window._elDeathUiLockedUntil > Date.now())) window.application._lmLifeStartAt = 0; } catch (e0) { }
+            try {
+                if (window.legendmod5 && window.legendmod5.gameOverStats && window.application && window.legendmod && window.legendmod.play && window.legendmod.playerMass) {
+                    var _lmH = window.application._lmMassHist || (window.application._lmMassHist = []);
+                    var _lmApp = window.application, _lmStr = _lmApp._lmMassStride || 1;
+                    _lmApp._lmMassAcc = Math.max(_lmApp._lmMassAcc || 0, window.legendmod.playerMass);
+                    _lmApp._lmMassAccN = (_lmApp._lmMassAccN || 0) + 1;
+                    if (_lmApp._lmMassAccN >= _lmStr) {
+                        _lmH.push(_lmApp._lmMassAcc);
+                        _lmApp._lmMassAcc = 0; _lmApp._lmMassAccN = 0;
+                    }
+                    if (_lmH.length > 600) {
+                        /* halve and double the stride, so every point keeps covering the same time */
+                        var _lmH2 = [];
+                        for (var _lmHi = 0; _lmHi < _lmH.length; _lmHi += 2) _lmH2.push(Math.max(_lmH[_lmHi], _lmH[_lmHi + 1] || 0));
+                        _lmApp._lmMassHist = _lmH2;
+                        _lmApp._lmMassStride = _lmStr * 2;
+                    }
+                }
+            } catch (e1) { }
+        }, 1000);
+    })();
+    /* session summary after a reload in the same tab */
+    setTimeout(function () { try { _lmSessionStats(); } catch (e) { } }, 3000);
+    /* Initialize WASM acceleration modules (async, non-blocking) */
+    /* WasmCellParser is not used since its updateCells path was removed: its init only downloaded and
+     * compiled cell_parser.wasm from jsDelivr on every load */
+    if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); });
+    ogarhusettings();
+    ogarhusettingsImportExportMobile();
+    setGUIEvents();
+
+    /* #canvas, not the first <canvas>: the background layer (pointer-events:none) is inserted before it. */
+    window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
+    window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
+    document.getElementById("skin").addEventListener('contextmenu', openContextMenu4, false);
+    PreLcCelebration();
+    consoleNotice();
+    $("#overlays").css("z-index", "100")
+    //    })(ogario);
+    };
+
+    window._lmCore_core_init = true;
+})();

@@ -1,0 +1,2066 @@
+/* app-core.js — Application base state, targeting getters, stats & top5 overlays.
+ * Extracted from LMexpress/engine/ogario.v4.js application (name..exportSettings).
+ */
+(function () {
+    var LM = window.legendmod = window.legendmod || {};
+    var application = window.application = window.application || {};
+    var Settings = window.Settings;
+    var drawRender = window.drawRender;
+    var hotkeysSetup = window.hotkeysSetup;
+    var core = window.core;
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(application, {
+        name: 'LM express',
+        version: 'v1',
+        protocolMode: true,
+        publicIP: 'wss://wss.ogario.eu:3443',
+        updateInterval: 1000,
+        updateTick: 0,
+        updateMaxTick: 2,
+        currentSector: '',
+        miniMap: null,
+        miniMapCtx: null,
+        miniMapSectors: null,
+        pi2: 2 * Math.PI,
+        socket: null,
+        cells: {},
+        teamPlayers: [],
+        parties: [],
+        chatHistory: [],
+        commandHistory: [],
+        chatUsers: {},
+        chatMutedUsers: {},
+        chatMutedUserIDs: [],
+        customSkinsCache: {},
+        /* nick -> skin URL; no prototype, so nicks such as "constructor" or "__proto__" find
+         * nothing (they found Object's members and every frame threw on them) */
+        customSkinsMap: Object.create(null),
+        /* key -> URL for the customSkinsMap entries that are agar.io skins (see _lmSkinSet) */
+        vanillaSkinKeys: Object.create(null),
+        cacheQueue: [],
+        cacheQueue2: [],
+        cacheQueue3: [],
+        cacheQueue4: [],
+        cacheQueueSkinAnimated: [],
+        deathLocations: [],
+        playerID: null,
+        playerMass: 0,
+        selectedProfile: 0,
+        selectedOldProfile: 0,
+        lastDeath: 0,
+        skipServerData: false,
+        gameMode: ':ffa',
+        region: '',
+        partyToken: '',
+        ws: '',
+        serverIP: '',
+        serverArena: '',
+        tokenNeedToBtoa: false,
+        serverToken: '',
+        lastSentNick: '',
+        lastSentClanTag: null,
+        lastSentSkinURL: '',
+        lastSentCustomColor: '',
+        lastSentPartyToken: '',
+        lastSentServerToken: '',
+        lastMessageSentTime: Date.now(),
+        rFps: 0,
+        renderedFrames: 0,
+        fpsLastRequest: null,
+        statsHUD: null,
+        leaderboardPositionsHUD: null,
+        leaderboardDataHUD: null,
+        activeParties: null,
+        top5pos: null,
+        top5totalMass: null,
+        top5totalPlayers: null,
+        top5limit: 5,
+        timeHUD: null,
+        retryResp: 0,
+        minimapText: '',
+        canvasScale: 1,
+        selectBiggestCell: true,
+        noColors: false,
+        skipStats: false,
+        showSplitInd: false,
+        pause: false,
+        spectatorFollow: false,
+        targetID: 0,
+        targetStatus: 0,
+        targetNick: '',
+        targetSkinURL: '',
+        targeting: false,
+        privateMiniMap: false,
+        messageSound: null,
+        commandSound: null,
+        virusSound: null,
+        virusSoundurl: null,
+        FacebookIDs: null,
+        feedInterval: null,
+        blacklist: ['Senpa', 'Admin', 'xAzz', 'obobemnai'],
+        brokenSkins: {
+            'https://raw.githubusercontent.com/Yahnych/vanilla_skins/master/agar/Guitarist.png': 1,
+            'https://raw.githubusercontent.com/Yahnych/vanilla_skins/master/agar/Dancer.png': 1
+        },
+
+        replayData: [],
+
+        replays: {
+            r: []
+        },
+        replayMode: false,
+
+        /* ─── §4.2 Player Actions ─── */
+        getPlayerX() {
+
+            return ogario.playerX + ogario.mapOffsetX;
+        },
+        getPlayerY() {
+
+            return ogario.playerY + ogario.mapOffsetY;
+        },
+        getMass() {
+
+            return legendmod.playerMass
+        },
+        //for SPECT
+        getghostX() {
+            if (legendmod.playerPosition === 1 || legendmod.ghostCells.length === 0) { //Yahnych
+                this.ghostX = legendmod.playerX + legendmod.mapOffsetX;
+            } else { //Yahnych
+                this.ghostX = legendmod.ghostCells[0].x + legendmod.mapOffsetX;
+            }
+            return this.ghostX;
+        },
+        getghostY() {
+            if (legendmod.playerPosition === 1 || legendmod.ghostCells.length === 0) { //Yahnych
+                this.ghostY = legendmod.playerY + legendmod.mapOffsetY;
+            } else { //Yahnych
+                this.ghostY = legendmod.ghostCells[0].y + legendmod.mapOffsetY;
+            }
+            return this.ghostY;
+        },
+        //
+        feed(bound) {
+            return !!(window.core && window.core.eject && window.core.eject(bound));
+        },
+        /* One feed of a held or permanent feed. It feeds the player it started on (bind.to,
+         * lmActiveUnit(true) at the press) and ends (false) when that player is gone: switched
+         * away, dead, reconnected (window.core.act refuses). The phone's held Feed button keeps
+         * following the player you control (the main player died while a unit plays: it feeds
+         * that unit); it ends on its own at a game over or server change (LMmobile.js feedDeath)
+         * and when the life of the player you control ends otherwise (_lmLifeInputEnd(true)). It
+         * moves only to the player the focus names: a unit number no one has any more (a removed
+         * or closed unit) feeds nobody until the focus is on a player again. */
+        _lmFeedTick(bind, mode) {
+            var send = mode === 'bot' ? 'Botseject' : 'feed';
+            if (this[send](bind.to)) return true;
+            if (mode !== 'held' || typeof window._lmMobileFeedHeld !== 'function' || !window._lmMobileFeedHeld()) return false;
+            var n = +window.multiboxPlayerEnabled || 0, to = lmActiveUnit(true);
+            if (!to || to.target !== (n ? getActiveSpect(n) : window.legendmod)) return true;
+            bind.to = to;
+            this[send](bind.to);
+            return true;
+        },
+        macroFeedPerm(on) {
+            if (on) {
+                if (this.feedIntervalPerm) {
+                    clearTimeout(this.feedIntervalPerm);
+                    this.feedIntervalPerm = null
+                    return;
+                }
+                var app = this, bind = { to: lmActiveUnit(true) };
+                this.feed();
+                /* at most one feed per 10 ms: the 1 ms setting reached ~250 feeds/s,
+                 * about 500 packets/s with the cursor packet each feed sends.
+                 * The delay is read again for every feed, so a change of the
+                 * "Macro feed" slider applies while permanent feed runs (the
+                 * interval kept the delay it was started with). */
+                var permDelay = function () {
+                    return Math.max(10, Number(defaultmapsettings.macroFeeding) || 10);
+                };
+                var permTick = function () {
+                    if (!app.feedIntervalPerm) return;
+                    if (!app._lmFeedTick(bind, 'perm')) { app.feedIntervalPerm = null; return; }
+                    app.feedIntervalPerm = setTimeout(permTick, permDelay());
+                };
+                this.feedIntervalPerm = setTimeout(permTick, permDelay());
+            }
+        },
+        macrobotFeed(on) {
+            if (on) {
+                if (this.macrobotFeedActive) {
+                    return;
+                }
+
+                this.macrobotFeedActive = true;
+
+                var app = this, bind = { to: lmActiveUnit(true) };
+                /* the first feed was just sent: time the next one from now */
+                var lastFeedTime = performance.now();
+
+                this.Botseject();
+
+                function loop(now) {
+                    if (!app.macrobotFeedActive) {
+                        app.macrobotFeedFrame = null;
+                        return;
+                    }
+
+                    var delay =
+                        Number(defaultmapsettings.macroFeeding) || 10;
+
+                    if (delay < 1) {
+                        delay = 1;
+                    }
+
+                    if (now - lastFeedTime >= delay) {
+                        /* advance by the delay (not to now): the slider rate is kept instead of
+                         * snapping to whole frames (20 ms at 60 fps fed 30/s); resync after a stall */
+                        lastFeedTime = (now - lastFeedTime > 4 * delay) ? now : lastFeedTime + delay;
+                        if (!app._lmFeedTick(bind, 'bot')) {
+                            app.macrobotFeedActive = false;
+                            app.macrobotFeedFrame = null;
+                            return;
+                        }
+                    }
+
+                    app.macrobotFeedFrame =
+                        window.requestAnimationFrame(loop);
+                }
+
+                this.macrobotFeedFrame =
+                    window.requestAnimationFrame(loop);
+            } else {
+                this.macrobotFeedActive = false;
+
+                if (this.macrobotFeedFrame != null) {
+                    window.cancelAnimationFrame(
+                        this.macrobotFeedFrame
+                    );
+                    this.macrobotFeedFrame = null;
+                }
+
+                if (this.feedInterval) {
+                    clearInterval(this.feedInterval);
+                    this.feedInterval = null;
+                }
+            }
+        },
+        macroFeed(on) {
+            if (on) {
+                if (this.macroFeedActive) {
+                    return;
+                }
+
+                this.macroFeedActive = true;
+
+                var app = this, bind = { to: lmActiveUnit(true) };
+                /* the first feed was just sent: time the next one from now */
+                var lastFeedTime = performance.now();
+
+                this.feed();
+
+                function loop(now) {
+                    if (!app.macroFeedActive) {
+                        app.macroFeedFrame = null;
+                        return;
+                    }
+
+                    var delay =
+                        Number(defaultmapsettings.macroFeeding) || 10;
+
+                    if (delay < 1) {
+                        delay = 1;
+                    }
+
+                    if (now - lastFeedTime >= delay) {
+                        /* advance by the delay (not to now): the slider rate is kept instead of
+                         * snapping to whole frames (20 ms at 60 fps fed 30/s); resync after a stall */
+                        lastFeedTime = (now - lastFeedTime > 4 * delay) ? now : lastFeedTime + delay;
+                        if (!app._lmFeedTick(bind, 'held')) {
+                            app.macroFeedActive = false;
+                            app.macroFeedFrame = null;
+                            return;
+                        }
+                    }
+
+                    app.macroFeedFrame =
+                        window.requestAnimationFrame(loop);
+                }
+
+                this.macroFeedFrame =
+                    window.requestAnimationFrame(loop);
+            } else {
+                /* E and a mouse button bound to macro feed share this loop: releasing
+                 * one stopped the feed while the other was still held */
+                if (typeof window._lmMacroFeedHeld === 'function' && window._lmMacroFeedHeld()) {
+                    return;
+                }
+                this.macroFeedActive = false;
+
+                if (this.macroFeedFrame != null) {
+                    window.cancelAnimationFrame(
+                        this.macroFeedFrame
+                    );
+                    this.macroFeedFrame = null;
+                }
+
+                if (this.feedInterval) {
+                    clearInterval(this.feedInterval);
+                    this.feedInterval = null;
+                }
+            }
+        },
+        dance(on) {
+            if (on) {
+                LM.dance = true;
+            } else {
+                LM.dance = false;
+            }
+        },
+
+        Botsplit(bound) {
+            return !!(window.core && window.core.Botsplit && window.core.Botsplit(bound));
+        },
+        Botseject(bound) {
+            return !!(window.core && window.core.Botseject && window.core.Botseject(bound));
+        },
+        /*Botsmacroeject() {
+            if (window.core && window.core.Botsmacroeject) window.core.Botsmacroeject();
+        },*/
+
+        /* Who a split macro acts for, as window.core picks it: lmActiveUnit(true) (the player,
+         * its socket, connection and life) with the main socket and the session type. */
+        _lmMacroId() {
+            var lm = window.legendmod || null, id = lmActiveUnit(true) || { target: null };
+            id.main = lm ? lm.socket : null;
+            id.session = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+            return id;
+        },
+        _lmMacroSame(a, b) {
+            return a.target === b.target && a.sock === b.sock && a.gen === b.gen && a.main === b.main &&
+                a.life === b.life && a.lifeGen === b.lifeGen && a.session === b.session;
+        },
+        /* The splits of a split macro, one after the other. gaps[k]: ms from the first split to
+         * split k (gaps[0] = 0). Split k is due at its time from the start, as when all timers
+         * were set at once (same timing when nothing stalls), but never closer than half its gap
+         * to the split really sent before it. A split more than 150 ms late (a stalled tab) ends
+         * the macro instead of sending the rest at once; with guard, so does another unit,
+         * socket, connection, life or session (a reconnect, server switch, death or replay).
+         * That is checked when each split is due: switched away and back between two splits (the
+         * same player, socket and life again) the rest still goes to that player, never to
+         * another one. done() runs once at the end, also when the macro is ended early. */
+        _lmSplitRun(gaps, send, guard, done) {
+            var app = this, id = guard ? this._lmMacroId() : null;
+            var now = function () { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); };
+            var t0 = now(), last = t0, k = 1, ended = false;
+            var end = function () { if (ended) return; ended = true; if (done) done(); };
+            var dueOf = function (i) { return Math.max(t0 + gaps[i], last + (gaps[i] - gaps[i - 1]) / 2); };
+            var step = function () {
+                if (id && !app._lmMacroSame(id, app._lmMacroId())) { end(); return; }
+                var tn = now(), due = dueOf(k);
+                if (tn < due) { setTimeout(step, Math.max(1, Math.ceil(due - tn))); return; }
+                if (tn - due > 150) { end(); return; }
+                send(id);
+                last = tn;
+                if (++k >= gaps.length) { end(); return; }
+                setTimeout(step, Math.max(0, dueOf(k) - now()));
+            };
+            send(id);
+            if (gaps.length < 2) { end(); return; }
+            setTimeout(step, gaps[1]);
+        },
+        doubleBotSplit() {
+            var app = this;
+            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { app.Botsplit(id); }, true);
+        },
+        popBotSplit() {
+            var app = this;
+            this._lmSplitRun([0, window._lmPopSplitDelay()], function (id) { app.Botsplit(id); }, true);
+        },
+        splitBot16() {
+            var app = this;
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { app.Botsplit(id); }, true);
+        },
+        split(bound) {
+            if (window.core && window.core.split) window.core.split(bound);
+        },
+        doubleSplit() {
+            var app = this;
+            // Imsolo/Agar2: use dedicated server-side atomic double split opcode
+            if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
+                if (window.core && window.core.doubleSplit) window.core.doubleSplit();
+                return;
+            }
+            /* another unit, socket or life since the macro started: the rest is not sent */
+            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { app.split(id); }, true);
+        },
+        /* The aim lock (window.lockPosition) is the last crazy double split's (window._lmLockBy):
+         * an earlier one that ends after it started does not unlock it; the end of the life of
+         * the player you control releases it (_lmLifeInputEnd) */
+        crazyDoubleSplit() {
+            /* to: the player it is pressed for (lmActiveUnit), whose aim it holds (LM.sendPosition,
+             * spect.js _lmAimHeld): switched away meanwhile, the player switched to is not held */
+            var _lmTo = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
+            var app = this, lock = window._lmLockBy = { to: _lmTo && _lmTo.target || null };
+            var unlock = function () { if (window._lmLockBy !== lock) return; window._lmLockBy = null; window.lockPosition = false; };
+            // Imsolo/Agar2: use dedicated server-side atomic double split opcode
+            if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
+                window.lockPosition = true;
+                if (window.core && window.core.doubleSplit) window.core.doubleSplit();
+                setTimeout(unlock, window._lmSplitDelay(1));
+                return;
+            }
+            window.lockPosition = true
+            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { app.split(id); }, true, unlock);
+        },
+        popSplit() {
+            var app = this;
+            this._lmSplitRun([0, window._lmPopSplitDelay()], function (id) { app.split(id); }, true);
+        },
+        tripleSplit() {
+            var app = this;
+            // Imsolo/Agar2: use dedicated server-side atomic triple split opcode
+            if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
+                if (window.core && window.core.tripleSplit) window.core.tripleSplit();
+                return;
+            }
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2)], function (id) { app.split(id); }, true);
+        },
+        split16() {
+            var app = this;
+            // Imsolo/Agar2: use dedicated server-side atomic quad split opcode
+            if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
+                if (window.core && window.core.quadSplit) window.core.quadSplit();
+                return;
+            }
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { app.split(id); }, true);
+        },
+        /* ─── §4.3 UI Toggle Methods ─── */
+        toggleSkins() {
+            /* both through setSettings (the renderer reads defaultmapsettings): both -> custom only
+             * -> agar.io only -> both; custom first, so the agar.io skins update
+             * (setVanillaSkins) sees the new pair */
+            var v = defaultmapsettings.vanillaSkins, c = defaultmapsettings.customSkins;
+            this.setSettings('customSkins', v && c ? true : !(!v && c));
+            this.setSettings('vanillaSkins', !(v && c));
+        },
+        /* The skins hotkeys name the mode they just entered ("vanilla only" was read as "vanilla
+         * off"). Not called by toggleSkins itself: the timed skin toggle (LMexpress) runs that every
+         * second. A press replaces the previous message, so fast presses leave one toast; it goes
+         * through toastr.
+         * modeChanged: the custom/agar.io mode changed while "No skins" may still hide them all. */
+        skinsModeMsg(modeChanged) {
+            var ms = defaultmapsettings, hidden = !!(this.noSkins || ms.noSkins);
+            var off = 'pkg.q4.skinsOff';
+            var key = hidden && !modeChanged ? off : ms.customSkins && ms.vanillaSkins ? 'pkg.q4.skinsBoth' :
+                ms.customSkins ? 'pkg.q4.skinsCustom' : ms.vanillaSkins ? 'pkg.q4.skinsVanilla' : off;
+            /* no text when the language packs did not load (lmT then returns the key) */
+            var t = function (k) { var s = typeof lmT === 'function' ? lmT(k) : ''; return s && s !== k ? s : ''; };
+            var text = t(key), note = t('pkg.q4.skinsHidden');
+            if (!text || typeof toastr === 'undefined' || !toastr || typeof toastr.info !== 'function') return '';
+            if (hidden && modeChanged && note) text += ' (' + note + ')';
+            var prev = this._lmSkinsToast;
+            /* clear() without a toast would clear every toast on screen */
+            if (prev && prev.length && typeof toastr.clear === 'function') {
+                try { toastr.clear(prev); } catch (e) { }
+            }
+            this._lmSkinsToast = key === off ? toastr.error(text) : toastr.info(text);
+            return text;
+        },
+        toggleCells() {
+            this.selectBiggestCell = !this.selectBiggestCell;
+            ogario.selectBiggestCell = this.selectBiggestCell;
+        },
+        /* For older callers and scripts that store a new value themselves and then call this
+         * (the hotkeys of the core call setSettings). The value goes through setSettings once
+         * (its effects, the save, settingsChange) with the old value put back first, so the
+         * handler sees the change: the switch still shows the old value, and without a switch
+         * a toggled on/off value had the opposite one. A bubbling change event at the switch
+         * ran setSettings after the caller had applied the value already: effects twice, and
+         * the handler never saw the old value. */
+        syncHotkeyOption(key) {
+            if (!defaultmapsettings.hasOwnProperty(key)) return;
+            var v = defaultmapsettings[key], el = document.getElementById(key);
+            if (typeof v === 'boolean') {
+                defaultmapsettings[key] = el && el.type === 'checkbox' ? !!el.checked : !v;
+                if (ogario.hasOwnProperty(key)) ogario[key] = defaultmapsettings[key];
+            }
+            this.setSettings(key, v);
+        },
+        /* the hotkey toggles below go through setSettings: the setting's effect runs once,
+         * then the save and settingsChange, and its switch follows silently */
+        setShowTop5() {
+            this.setSettings('showTop5', !defaultmapsettings.showTop5);
+        },
+        setTop5() {
+            if (defaultmapsettings.showTop5) {
+                $('#top5-hud').show()
+            } else {
+                $('#top5-hud').hide();
+            }
+        },
+        setShowTargeting() {
+            this.setSettings('showTargeting', !defaultmapsettings.showTargeting);
+        },
+        setTargetingHUD() {
+            if (defaultmapsettings.showTargeting) {
+                $('#target-hud, #target-panel-hud').show();
+            } else {
+                $('#target-hud, #target-panel-hud').hide();
+            }
+        },
+        setShowTime() {
+            /* setSettings shows the clock (displayTime hides it when off) */
+            this.setSettings('showTime', !defaultmapsettings.showTime);
+        },
+        setShowSplitRange() {
+            this.setSettings('splitRange', !defaultmapsettings.splitRange);
+        },
+        /* the ghost cells hotkey (K): ghost cells on / off (they always show their nick and skin) */
+        setShowGhostCellsInfo() {
+            this.setSettings('showGhostCells', !defaultmapsettings.showGhostCells);
+        },
+        setAutoPlay() {
+            if (legendmod.pause) {
+                application && application.setPause()
+            };
+            if (window.autoPlay === false) {
+                window.autoPlay = true;
+                $('#pause-hud').text("AI (Striker & Jimboy3100) SkyNet v0.06"); /* i18n-ok: name and version of the AI script (credits) */
+                $('#pause-hud').show();
+            } else {
+                window.autoPlay = false;
+                $('#pause-hud').text(textLanguage.pause);
+                $('#pause-hud').hide();
+            }
+        },
+        setShowSplitInd() {
+            /* from the settings themselves (the menu can change them): both on -> both off,
+             * otherwise both on. A flag of its own got out of step and the first press did nothing. */
+            this.showSplitInd = !(defaultmapsettings.splitRange && defaultmapsettings.oppRings);
+            this.setSettings('splitRange', this.showSplitInd);
+            this.setSettings('oppRings', this.showSplitInd);
+        },
+        setShowTeammatesInd() {
+            this.setSettings('teammatesInd', !defaultmapsettings.teammatesInd);
+        },
+        setShowOppColors() {
+            this.setSettings('oppColors', !defaultmapsettings.oppColors);
+        },
+        setShowSkins() {
+            /* the "No skins" setting: setSettings sets this.noSkins, the core's skins and LM */
+            this.setSettings('noSkins', !this.noSkins);
+            /* "Skins: off", or the mode now shown ("Skins are visible!" did not say which) */
+            if (!this.skinsModeMsg()) this.displayChatInfo(!this.noSkins, 'showSkinsMsg');
+        },
+        setTransparentSkins() {
+            this.setSettings('transparentSkins', !defaultmapsettings.transparentSkins);
+        },
+        setShowStats() {
+            /* the setting, not only the element: that showed a frozen HUD when "Show game stats"
+             * was off (its 250 ms update stops then) */
+            this.setSettings('showStats', !defaultmapsettings.showStats);
+        },
+        setShowFood() {
+            ogario.showFood = !ogario.showFood;
+            /* shown or hidden by the player now, not by Auto hide food */
+            ogario._lmFoodAutoHid = false;
+        },
+        /* Show/hide HUD (Alt+H) is the one HUD hide: with ogario/modules/smalltools.js (loaded at
+         * start) it hides the whole HUD, also Legend Mod's own boxes, windows and popups, and keeps
+         * only the game view and a small Capture / x chip (the former Screenshot mode); Alt+H again,
+         * Esc or the x show it. Without that module the HUD box alone, as before. */
+        setShowHUD() {
+            var T = window.LMSmallTools;
+            if (T && typeof T.shotToggle === 'function') { T.shotToggle(); return; }
+            $('#overlays-hud').toggle();
+        },
+        setShowGrid() {
+            this.setSettings('showGrid', !defaultmapsettings.showGrid);
+        },
+        setShowMiniMapGuides() {
+            this.setSettings('showMiniMapGuides', !defaultmapsettings.showMiniMapGuides);
+        },
+        setShowLb() {
+            if (this.gameMode === ':teams') {
+                return;
+            }
+            $('#leaderboard-hud').toggle();
+        },
+        setShowBgSectors() {
+            this.setSettings('showBgSectors', !defaultmapsettings.showBgSectors);
+        },
+        setHideSmallBots() {
+            ogario.hideSmallBots = !ogario.hideSmallBots;
+            this.displayChatInfo(!ogario.hideSmallBots, 'hideSmallBotsMsg');
+        },
+        setShowNames() {
+            this.setSettings('noNames', !defaultmapsettings.noNames);
+        },
+        setHideTeammatesNames() {
+            this.setSettings('hideTeammatesNames', !defaultmapsettings.hideTeammatesNames);
+        },
+        setShowMass() {
+            this.setSettings('showMass', !defaultmapsettings.showMass);
+        },
+        setShowMiniMap() {
+            this.setSettings('showMiniMap', !defaultmapsettings.showMiniMap);
+        },
+        setMiniMap() {
+            if (defaultmapsettings.showMiniMap) {
+                $('#minimap-hud').show()
+            } else {
+                $('#minimap-hud').hide();
+            }
+        },
+        /* hotkeys hk-showSpectator / hk-showIngameSpectator; the top bar buttons are
+         * setFullSpectator / setIngameSpectator: the same modes (LM._lmSpecSetMode) */
+        setShowFullSpectator() {
+            LM._lmSpecSetMode(window.lmSpecMode === 'full' ? 'off' : 'full');
+        },
+        setShowIngameSpectator() {
+            LM._lmSpecSetMode(window.lmSpecMode === 'ingame' ? 'off' : 'ingame');
+        },
+        toggleAutoZoom() {
+            this.setSettings('autoZoom', !defaultmapsettings.autoZoom);
+            this.displayChatInfo(defaultmapsettings.autoZoom, 'autoZoomMsg');
+        },
+        resetZoom(on) {
+            if (on) {
+                ogario.zoomResetValue = 1;
+                ogario.zoomValue = 1;
+            } else {
+                ogario.zoomResetValue = 0;
+            }
+        },
+        setZoom(value) {
+            ogario.zoomValue = value;
+        },
+        toggleDeath() {
+            this.lastDeath--;
+            if (this.lastDeath < 0) {
+                this.lastDeath = this.deathLocations.length - 1;
+            }
+        },
+        tryResp() {
+            if (ogario.play || this.retryResp === 20) {
+                this.retryResp = 0;
+                return;
+            }
+            this.retryResp++;
+            const app = this;
+            /* one chain only (pressing quick respawn twice ran two, each sending spawns) */
+            clearTimeout(this._lmTryRespT);
+            this._lmTryRespT = setTimeout(() => {
+                app._lmTryRespT = null;
+                if ($('.btn-play-guest').is(':visible')) {
+                    $('.btn-play-guest').click();
+                } else {
+                    $('.btn-play').click();
+                }
+                if (!ogario.play) {
+                    app.tryResp();
+                }
+            }, 500);
+        },
+        quickResp() {
+            if (defaultmapsettings.quickResp) {
+                this.hideMenu();
+                /* multibox units open: the reconnect below (a connection-level flush) closed every
+                 * unit. Only the player you control spawns again, when it is dead: a unit with its
+                 * own respawn(), the main player with Play (as tryResp); the others stay as they are */
+                var sp = typeof spects !== 'undefined' && spects ? spects : [], i;
+                for (i = 0; i < sp.length && !(sp[i] && sp[i].player); i++);
+                if (i < sp.length) {
+                    var u = lmActiveUnit(true);
+                    if (!u || u.alive) return;
+                    if (u.transport === 'spect') {
+                        if (typeof u.target.respawn === 'function') u.target.respawn();
+                        return;
+                    }
+                    clearTimeout(this._lmTryRespT);
+                    this.retryResp = 0;
+                    this.tryResp();
+                    return;
+                }
+                this.gameServerConnect(this.ws);
+                ogario.play = false;
+                clearTimeout(this._lmTryRespT);
+                this.retryResp = 0;
+                this.tryResp();
+            }
+        },
+        quitGame() {
+            /* opcode 57 is an Expanding Land command; elsewhere it only left
+             * _forceGameOverStats set for the next death */
+            if (!_isExpandingLandClient(LM)) return;
+            window._forceGameOverStats = true;
+            LM.sendQuitGame();
+        },
+        autoResp() {
+            /* a death Replay Studio handles again to rebuild is no reason to respawn (lmReplayChatCut) */
+            if (!defaultmapsettings.autoResp || window._lmReplayQuiet) {
+                return;
+            }
+            this.setAutoResp();
+            /* the death callers run showMenu(300) right after this: see showMenu */
+            this._lmAutoRespAt = Date.now();
+            $('#overlays').stop().hide();
+            if ($('.btn-play-guest').is(':visible')) {
+                $('.btn-play-guest').click();
+                return;
+            }
+            $('.btn-play').click();
+        },
+        setAutoResp() {
+            if (defaultmapsettings.autoResp) {
+                if (!$('#skipStats').prop('checked')) {
+                    $('#skipStats').click();
+                    this.skipStats = true;
+                    /* turned on for auto-respawn only: turned off again with it */
+                    this._lmSkipStatsByAutoResp = true;
+                }
+            } else if (this._lmSkipStatsByAutoResp) {
+                this._lmSkipStatsByAutoResp = false;
+                if ($('#skipStats').prop('checked')) $('#skipStats').click();
+            }
+        },
+        /* agar.io's own stats panel (#stats) after a death: it lists the same game stats as the
+         * Game Over card, so with the card on it is skipped (one stats screen, not the card on
+         * top of the panel and a second click on its Continue); with the card off the vanilla
+         * "Skip stats after death" box decides as before */
+        agarStatsAfterDeath() {
+            return !this.skipStats && !defaultmapsettings.gameOverStats;
+        },
+        toggleAutoResp() {
+            /* setSettings runs setAutoResp */
+            this.setSettings('autoResp', !defaultmapsettings.autoResp);
+            this.displayChatInfo(defaultmapsettings.autoResp, 'autoRespMsg');
+        },
+        /* a board (leaderboard-positions, top5-pos) as text, one row per line: .text() ran the
+         * rows together ("1. Alice2. Bob3. ..."). A row made only of other rows (the battle
+         * royale lines) is split into them; line breaks inside a row become spaces. */
+        boardText(id) {
+            var rows = [];
+            var add = function (box) {
+                for (var c = box.firstElementChild; c; c = c.nextElementSibling) {
+                    var own = false;
+                    for (var n = c.firstChild; n && !own; n = n.nextSibling) own = n.nodeType === 3 && /\S/.test(n.nodeValue);
+                    if (!own && c.tagName === 'SPAN' && c.firstElementChild && c.firstElementChild.tagName === 'SPAN') { add(c); continue; }
+                    var s = String(c.textContent || '').replace(/\s*\n\s*/g, ' ').trim();
+                    if (s) rows.push(s);
+                }
+            };
+            var el = document.getElementById(id);
+            if (el) add(el);
+            return rows.join('\n');
+        },
+        copyLb() {
+            /* a textarea keeps the line breaks (an input drops them) */
+            var input = $('<textarea style="position:fixed;left:-9999px;top:0;">');
+            $('body').append(input);
+            input.val(this.boardText('leaderboard-positions')).select();
+            try {
+                document.execCommand('copy');
+            } catch (ogarcopierlbcather) { }
+            input.remove();
+        },
+        changeSpectatorMode() {
+            /* the in-game spectator when one is open (a multibox unit opened before it is spects[0]),
+             * else the first connection as before */
+            var list = typeof spects !== 'undefined' && spects ? spects : [];
+            var sp0 = list[0];
+            for (var _sm = 0; _sm < list.length; _sm++) {
+                if (list[_sm] && !list[_sm].player && list[_sm].staticX == null) { sp0 = list[_sm]; break; }
+            }
+            /* nothing spectating (no spectator, a Full Map tile, a playing unit): change nothing; the
+             * flag used to flip anyway and the next press, with a spectator open, did nothing */
+            if (!sp0 || sp0.staticX != null || typeof sp0.sendFreeSpectate !== 'function' || (sp0.isSpectateEnabled !== true && sp0.isFreeSpectate !== true)) return;
+            /* from the spectator's own mode (a spectator opened later starts following);
+             * turning it off must leave free spectate too (the unit kept following the cursor) */
+            this.spectatorFollow = sp0.isFreeSpectate !== true;
+            ogario.spectatorFollow = this.spectatorFollow;
+            sp0.sendFreeSpectate();
+        },
+        setPause() {
+            if (window.autoPlay) {
+                if (application) application.setAutoPlay()
+            };
+            this.pause = !this.pause;
+            ogario.pause = this.pause;
+            if (this.pause) {
+                ogario.resetTargetPosition();
+                $('#pause-hud').show();
+            } else {
+                $('#pause-hud').hide();
+            }
+        },
+        multiboxswap() {
+            this.multiboxchange();
+        },
+        /* Starts multibox: one unit (a playing connection) beside the main player, controlled from
+         * its first spawn on. The in-game spectator ends (a mode change, LM._lmSpecSetMode: its
+         * camera cannot sit beside a playing one, and its switch goes off with its socket); Full Map
+         * tiles stay open as they are (same sockets, same numbers). The focus goes to the unit addBox
+         * returned: its number is whatever spects held before (16 or more while Full Map runs), it was always 1
+         * only because every spectator socket was closed first (LM.flushSpecsData, which is the
+         * server change / lost connection shutdown, not this). No unit (addBox missing or the
+         * connection could not be made): nothing changes, the main session goes on. */
+        _lmMbStart() {
+            if (window.lmSpecMode === 'ingame' || window.ingameSpectator) LM._lmSpecSetMode('off');
+            var add = typeof window.addBox === "function" ? window.addBox : (typeof addBox === "function" ? addBox : null), unit = null;
+            try {
+                unit = add ? add() : null;
+            } catch (e) {
+                console.error('[MULTIBOX] The multibox unit could not be opened:', e);
+            }
+            if (!unit || !unit.number) return null;
+            /* the focus goes to it at its first spawn (Spect.beforecalculation), once it has a place
+             * on this map (orientation verified; Spect._lmSpawnHold waits 3 s at most, and a hold
+             * that runs out leaves the focus waiting for the place, _lmFocusWait): given here the
+             * camera sat on its mirrored place, or on the main player that was no longer steered.
+             * Until then the main player stays controlled. */
+            if (!legendmod.play) {
+                play();
+            }
+            return unit;
+        },
+        /* Multibox players, one implementation for the switch keys, the roster and scripts:
+         *   mbEnable()            multibox on with exactly one unit (P2), as the switch key starts
+         *                         it; once on, it opens nothing more
+         *   mbDisable()           the units (P2..P6) close and the focus is back on P1; Full Map and
+         *                         the in-game spectator stay (LM._lmMbStop)
+         *   mbAddPlayer()         one more unit in the lowest free slot, up to Settings "Maximum
+         *                         Multibox players" (lmMbCapacity, six at most); with multibox off it is mbEnable.
+         *                         It is controlled once chosen, its spawn does not take the focus
+         *   mbRemovePlayer(slot)  that unit closes; the others keep their slots and the slot is
+         *                         free for the next Add (with a new slotEpoch)
+         *   mbSelectPlayer(slot)  the focus to that player; a dead one spawns again
+         *   mbSelectAdjacent(dir) the next (1) or previous (-1) player in slot order (the switch keys)
+         * Nothing here opens a connection unless asked: enable and Add Player only. */
+        mbEnable() {
+            var u = lmMbUnits();
+            if (u.length) return u[0];
+            return this._lmMbStart();
+        },
+        mbDisable() {
+            return LM._lmMbStop();
+        },
+        mbAddPlayer() {
+            if (!lmMbUnits().length) return this.mbEnable();
+            if (lmMbPlayers.count() >= lmMbCapacity()) return null;
+            var add = typeof window.addBox === "function" ? window.addBox : null, unit = null;
+            try {
+                unit = add ? add() : null;
+            } catch (e) {
+                console.error('[MULTIBOX] The multibox unit could not be opened:', e);
+            }
+            /* an extra player (P3 on, or a slot added again while multibox runs) does not take the
+             * focus at its first spawn: the player you control keeps it until you choose the new
+             * one (Spect.beforecalculation, _lmFocusClaimed). P2 of mbEnable / the switch key does. */
+            if (unit) unit._lmFocusClaimed = true;
+            return unit || null;
+        },
+        mbRemovePlayer(slot) {
+            var sp = lmMbPlayers.get(+slot);
+            if (!sp || sp === window.legendmod) return false;
+            return lmMbRemoveUnit(sp, 'removed');
+        },
+        mbSelectPlayer(slot) {
+            slot = +slot || 1;
+            var sp = slot === 1 ? null : lmMbPlayers.get(slot);
+            if (slot !== 1 && !sp) return false;
+            return this._lmMbFocus(sp) !== false;
+        },
+        /* With two players the switch keys go P1 -> P2 -> P1 whatever their state, and a dead
+         * target spawns again (as always). With more, the next living player in slot order (dead
+         * and connecting ones are passed); only when none lives, the next one as with two.
+         * They go on from the player chosen last: the one waiting to take the focus
+         * (lmMbPendingUnit) while there is one, so P1 -> P2 (spawning) -> P1 ends that choice. */
+        mbSelectAdjacent(dir) {
+            dir = dir < 0 ? -1 : 1;
+            var units = lmMbUnits(), n = 1 + units.length, cur = 0, i, k, pend = lmMbPendingUnit();
+            var at = pend ? +pend.number : +window.multiboxPlayerEnabled || 0;
+            if (n < 2) return false;
+            if (at) {
+                for (i = 0; i < units.length; i++) {
+                    if (+units[i].number === at) { cur = i + 1; break; }
+                }
+            }
+            var next = (cur + dir + n) % n;
+            if (n > 2) {
+                for (k = 1; k < n; k++) {
+                    i = (cur + dir * k + n * k) % n;
+                    if (lmMbAlive(i ? units[i - 1] : window.legendmod)) { next = i; break; }
+                }
+            }
+            this._lmMbFocus(next ? units[next - 1] : null);
+            return true;
+        },
+        /* The focus to a unit (sp) or to the main player (null); the one chosen spawns when dead.
+         * A unit's profile skin is only loaded by its link (its own cells carry it): stored under
+         * the profile's nick it replaced the main player's skin when both have that nick. Nothing
+         * is written under a nick here, so the main player's skin is not registered again on a
+         * switch back (its spawn registers it). The choice wins over the next spawn of the other
+         * units (Spect.beforecalculation): the first spawn of one not spawned yet (_lmFocusClaimed;
+         * that spawn waits up to 3 s for its place on the map, Spect._lmSpawnHold, and took the
+         * focus back from the player chosen meanwhile), the spawn of one chosen before
+         * (_lmFocusOnSpawn: P1 -> dead P2 -> P1 gave the focus to P2 at its spawn), and a spawn
+         * that went on unverified and waits for its place on the map to take the focus
+         * (_lmFocusWait).
+         * A unit is controlled at once when it can be steered (lmMbCanSteer), or when it already
+         * is the one in focus. Else the choice waits (lmMbPendingUnit, the roster marks it) while
+         * the player in focus can be steered, or whenever the unit lives (it cannot be placed or
+         * steered yet): the player in control keeps the mouse, keys and camera, and the unit takes
+         * them once, when it can (Spect.beforecalculation): a dead one spawns again
+         * (respawn: _lmFocusOnSpawn), a spawn being held at its end (_lmFocusOnSpawn), a living
+         * one with its orientation not verified once it is (_lmFocusWait 1). No timer ever takes
+         * a guessed orientation for a verified one. Nothing of ours to keep the control (the main
+         * player dead too): a dead unit chosen is controlled at once and spawns again, as before.
+         * A newer choice ends the earlier one; the end of that unit's life or socket ends it too
+         * (Spect.terminate, onclose), and a unit removed or replaced in its slot is another
+         * object that never had it. false: sp is no unit of ours (removed, a spectator). */
+        _lmMbFocus(sp) {
+            if (sp && !lmMbUnitValid(sp)) return false;
+            var others = lmMbUnits(), f = +window.multiboxPlayerEnabled || 0;
+            if (sp) sp._lmFocusWait = 0;
+            for (var i = 0; i < others.length; i++) {
+                if (others[i] === sp) continue;
+                others[i]._lmFocusOnSpawn = false;
+                others[i]._lmFocusWait = 0;
+                /* the dead unit in focus keeps the grace of its own respawn (Spect.beforecalculation) */
+                if (+others[i].number !== f) others[i]._lmWantFocusAt = 0;
+                if (!others[i]._lmSpawnedOnce) others[i]._lmFocusClaimed = true;
+            }
+            if (sp) sp._lmFocusClaimed = false;
+            /* the focus leaves the dead unit in focus: the grace of its respawn goes with it */
+            var pf = f ? getActiveSpect(f) : null;
+            if (!sp) {
+                if (pf) pf._lmWantFocusAt = 0;
+                lmSetMbUnit(0);
+                /* a listener of the swap that chose another player meanwhile keeps its choice */
+                if (!legendmod.play && !window.multiboxPlayerEnabled) {
+                    play();
+                }
+                return true;
+            }
+            var prof = profiles[lmMbProfileIdx(sp)];
+            if (prof && prof.skinURL && typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(prof.skinURL);
+            var cur = lmMbFocused();
+            /* everything is set before the swap event (lmSetMbUnit last) */
+            if (cur !== sp && !lmMbCanSteer(sp) && (sp.active === true || lmMbCanSteer(cur))) {
+                sp._lmWantFocusAt = Date.now();
+                if (sp.active !== true || sp.openSecond === false) sp._lmFocusOnSpawn = true;
+                else sp._lmFocusWait = 1;
+                if (sp.active !== true) sp.respawn();
+                return true;
+            }
+            if (pf && pf !== sp) pf._lmWantFocusAt = 0;
+            if (!sp.active) {
+                sp.respawn();
+            }
+            lmSetMbUnit(sp.number, sp);
+            return true;
+        },
+        /* the switch keys: no unit yet (Full Map tiles do not count) starts multibox, else the
+         * next / previous player (mbSelectAdjacent). The menu goes, except the death menu (nothing
+         * of ours alive) when the player chosen is a dead unit: its spawn hides it (the latch of
+         * beforecalculation), and when it never spawns (a captcha on its socket) it stays. */
+        multiboxchange() {
+            if (!lmMbUnits().length) {
+                this.hideMenu();
+                this._lmMbStart();
+                return;
+            }
+            var dead = !lmMbLiving();
+            this.mbSelectAdjacent(1);
+            var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
+            if (dead && t && !lmMbAlive(t)) window._lmMbDeathMenuAt = Date.now();
+            else this.hideMenu();
+        },
+        multiboxback() {
+            if (!lmMbUnits().length) {
+                this.hideMenu();
+                this._lmMbStart();
+                return;
+            }
+            var dead = !lmMbLiving();
+            this.mbSelectAdjacent(-1);
+            var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
+            if (dead && t && !lmMbAlive(t)) window._lmMbDeathMenuAt = Date.now();
+            else this.hideMenu();
+        },
+        /* The multibox roster in the stats HUD, only while multibox is on: one chip per open player
+         * in slot order (its colour, a dot for alive / dead / connecting / offline, its mass; the
+         * player you control outlined), '+' (Add Player) until Settings "Maximum Multibox players" is reached
+         * and 'x' on P3 on (Remove Player); P2 gets its 'x' once it is the only other player left,
+         * and that one is multibox off (mbDisable: the other players close, Full Map stays, P1 is
+         * controlled). A click (a tap on the phone) controls that player; nothing of it reaches the
+         * game below. */
+        _lmMbRosterHtml() {
+            this._lmMbRosterBind();
+            var units = lmMbUnits(_lmMbList), cur = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1, h = '<div class="lm-mb-roster">', i, p, slot, st, mass;
+            /* the player chosen that waits to take the control (application._lmMbFocus): marked apart
+             * from the one controlled */
+            var pend = lmMbPendingUnit(), pendSlot = pend ? lmMbSlotOf(pend) : 0;
+            for (i = -1; i < units.length; i++) {
+                p = i < 0 ? legendmod : units[i];
+                slot = lmMbSlotOf(p);
+                st = lmMbStatus(p);
+                mass = st === 'alive' ? Math.round(+p.playerMass || 0) : 0;
+                var col = LM_MB_RING_DEFAULT_COLORS[slot] || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
+                h += '<span class="lm-mb-chip lm-mb-' + st + (slot === cur ? ' lm-mb-sel' : slot === pendSlot ? ' lm-mb-pend' : '') + '" data-lm-mb-slot="' + slot + '" role="button" title="' + _lmG1e(tip) + '" aria-label="' + _lmG1e(tip) +
+                    '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') +
+                    (p.slotId >= 3 ? '<span class="lm-mb-x" data-lm-mb-rm="' + slot + '" role="button" title="' + _lmG1e(lmT('game1.hud.mbRemove')) + '">×</span>' :
+                        i >= 0 && units.length === 1 ? '<span class="lm-mb-x" data-lm-mb-off="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbOff')) + '">×</span>' : '') + '</span>';
+            }
+            if (lmMbPlayers.count() < lmMbCapacity()) h += '<span class="lm-mb-chip lm-mb-add" data-lm-mb-add="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbAdd')) + '">+</span>';
+            return h + '</div>';
+        },
+        /* once: the roster's style (the HUD's font and scale, the theme's text colour) and one
+         * listener for every chip (the HUD is written again every 250 ms) */
+        _lmMbRosterBind() {
+            if (this._lmMbRosterOn || typeof document === 'undefined' || !document.addEventListener) return;
+            this._lmMbRosterOn = true;
+            var css = document.createElement('style');
+            css.id = 'lm-mb-roster-css';
+            css.textContent = '.lm-mb-roster{margin-top:2px;white-space:nowrap}' +
+                '.lm-mb-chip{display:inline-block;pointer-events:auto;cursor:pointer;border:1px solid;border-radius:8px;padding:0 6px;margin:0 4px 0 0;line-height:1.6;font-size:90%;touch-action:manipulation;user-select:none}' +
+                '.lm-mb-chip.lm-mb-sel{box-shadow:0 0 0 2px currentColor inset;font-weight:bold}' +
+                '.lm-mb-chip.lm-mb-pend{outline:2px dashed;outline-offset:-2px}' +
+                '.lm-mb-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:middle;background:#4f4}' +
+                '.lm-mb-dead .lm-mb-dot{background:#f44}.lm-mb-connecting .lm-mb-dot{background:#ff0}.lm-mb-offline .lm-mb-dot{background:#888}' +
+                '.lm-mb-dead,.lm-mb-offline{opacity:.6}.lm-mb-connecting{border-style:dashed}' +
+                '.lm-mb-x{margin-left:6px;opacity:.8}.lm-mb-x:hover{opacity:1}.lm-mb-add{border-style:dashed;font-weight:bold}';
+            (document.head || document.documentElement).appendChild(css);
+            var app = this, chip = function (e) { var t = e.target; return t && t.closest ? t.closest('.lm-mb-chip') : null; };
+            /* the game below never sees the press (no split, no feed, no aim) */
+            ['mousedown', 'pointerdown', 'touchstart'].forEach(function (type) {
+                document.addEventListener(type, function (e) { if (chip(e)) e.stopPropagation(); }, { capture: true, passive: true });
+            });
+            document.addEventListener('click', function (e) {
+                var c = chip(e);
+                if (!c) return;
+                e.stopPropagation();
+                var rm = e.target.closest('[data-lm-mb-rm]');
+                if (e.target.closest('[data-lm-mb-off]')) app.mbDisable();
+                else if (rm) app.mbRemovePlayer(+rm.getAttribute('data-lm-mb-rm'));
+                else if (c.hasAttribute('data-lm-mb-add')) app.mbAddPlayer();
+                else app.mbSelectPlayer(+c.getAttribute('data-lm-mb-slot'));
+                app._statsHUDLastHTML = null;
+            }, true);
+        },
+        multiboxFollowMouse() {
+            if (!window.multiboxFollowMouse) {
+                window.multiboxFollowMouse = true
+            } else {
+                window.multiboxFollowMouse = null
+            }
+        },
+        setCenteredLb() {
+            if (defaultmapsettings.centeredLb) {
+                $('#leaderboard-hud').addClass('hud-text-center');
+            } else {
+                $('#leaderboard-hud').removeClass('hud-text-center');
+            }
+        },
+        setVanillaSkins() {
+            /* cancels every pending frame of the animated skins (a new generation) */
+            animateSkinsStop();
+
+            if (defaultmapsettings.vanillaSkins) {
+                animateSkincheck();
+            } else {
+                /* The skins map is kept: customSkinKey leaves out the agar.io skins while the
+                 * option is off. Emptying it also dropped the own custom skin (until the next
+                 * spawn) and the teammates' ones, and the agar.io skins came back with the next
+                 * cell update. */
+                window.preSetanimateSkincheck = 6000;
+            }
+        },
+        setAnimatedRainbowColor() {
+            /* Called on every connect: act only when the setting changed, or restore()
+             * also removed fillText hooks installed later (Edit game names). */
+            var want = !!defaultmapsettings.animatedRainbowColor;
+            if (want === !!this._lmRainbowApplied) return;
+            if (typeof tcm2 === 'undefined' || !tcm2 || !tcm2.f) return; /* retry on the next call */
+            this._lmRainbowApplied = want;
+            if (typeof tcm2 !== 'undefined' && defaultmapsettings.animatedRainbowColor && tcm2 && tcm2.f && typeof tcm2.f.override === 'function') {
+                tcm2.f.override();
+            } else if (typeof tcm2 !== 'undefined' && tcm2 && tcm2.f && typeof tcm2.f.restore === 'function') {
+                tcm2.f.restore();
+            }
+        },
+        //setNormalLb() {
+        //defaultmapsettings.normalLb ? $('#leaderboard-hud h5').html(textLanguage.leaderboard) : $('#leaderboard-hud h5').html('legendmod');
+        //},
+        setTweenMaxEffect() {
+            if (defaultmapsettings.tweenMaxEffect) initTilt()
+            else stopTilt();
+            //defaultmapsettings.tweenMaxEffect ? initTilt() : console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Restart needed...');
+        },
+        /* ─── §4.4 Display Methods ─── */
+        /* On every server switch (LM.connect, right where integrity is set): the bots button (hidden,
+           its panel closed and its flag saved off), the Battle Royale button and HUD (syncQuickPanels). */
+        displayPartyBots() {
+            this.syncQuickPanels();
+        },
+        setBlockPopups() {
+            if (this.protocolMode) {
+                $('#block-warn').hide();
+                return;
+            }
+            if (defaultmapsettings.blockPopups) {
+                this.blockPopups();
+            } else {
+                this.unblockPopups();
+            }
+        },
+        blockPopups() {
+            $('#openfl-content, #openfl-overlay').hide();
+            $('#openfl-content, #openfl-overlay').addClass('block-popups');
+            $('#freeCoins, #gifting, #openShopBtn, #dailyQuests').prop('disabled', true);
+            $('#block-warn').show();
+        },
+        unblockPopups() {
+            $('#openfl-overlay.disabler').click();
+            $('#openfl-content, #openfl-overlay').hide();
+            $('#openfl-content, #openfl-overlay').removeClass('block-popups');
+            $('#freeCoins, #gifting, #openShopBtn, #dailyQuests').prop('disabled', false);
+            $('#block-warn').hide();
+        },
+        tempUnblockPopups() {
+            if (defaultmapsettings.blockPopups) {
+                this.unblockPopups();
+            }
+        },
+        displayLeaderboard(position, data = '') {
+            if (!this.leaderboardPositionsHUD) {
+                return;
+            }
+            /* Unchanged leaderboard: skip the two innerHTML rewrites (runs on every packet) */
+            /* cache lives on the element, so a rebuilt HUD element always gets its first write */
+            if (this.leaderboardPositionsHUD._lmHtml !== position) {
+                this.leaderboardPositionsHUD.innerHTML = position;
+                this.leaderboardPositionsHUD._lmHtml = position;
+            }
+            if (this.leaderboardDataHUD._lmHtml !== data) {
+                this.leaderboardDataHUD.innerHTML = data;
+                this.leaderboardDataHUD._lmHtml = data;
+            }
+        },
+        /* ' | m:ss' time alive of a player for the stats line (lmTimeAlive; n: its own-cell count) */
+        _lmAliveText(p, n) {
+            var s = Math.floor(lmTimeAlive(p, n) / 1000);
+            return ' | \u23F1 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+        },
+        displayStats() {
+            if (defaultmapsettings.showStats) {
+                var t = '';
+                /* a multibox unit's time alive runs from its first own cell to its death or lost
+                 * socket (spect.js _lmAdoptOwn / terminate), whether this line is shown or not */
+                if (window.multiboxPlayerEnabled && getActiveSpect(window.multiboxPlayerEnabled)) {
+                    if (defaultmapsettings.showStatsMass && getActiveSpect(window.multiboxPlayerEnabled).playerMass) {
+                        //t += textLanguage.mass + ': ' + i.playerMass + ' | '
+                        t += Languageletter49 + ': ' + getActiveSpect(window.multiboxPlayerEnabled).playerMass + ' | '
+                    }
+                    if (getActiveSpect(window.multiboxPlayerEnabled).playerScore) {
+                        //t += textLanguage.score + ': ' + i.playerScore
+                        t += Languageletter366 + ': ' + getActiveSpect(window.multiboxPlayerEnabled).playerScore
+                    }
+                    /* the controlled unit's own time alive */
+                    if (defaultmapsettings.showStatsAlive && getActiveSpect(window.multiboxPlayerEnabled)._lmAliveAt && !getActiveSpect(window.multiboxPlayerEnabled)._lmAliveEnd) {
+                        t += this._lmAliveText(getActiveSpect(window.multiboxPlayerEnabled));
+                    }
+                    if (defaultmapsettings.showStatsN16 && getActiveSpect(window.multiboxPlayerEnabled).playerSplitCells) {
+                        t += ' | ' + getActiveSpect(window.multiboxPlayerEnabled).playerSplitCells + '/16'
+                    }
+                    if (defaultmapsettings.showStatsESTE && getActiveSpect(window.multiboxPlayerEnabled).BSTE) {
+                        t += ' | ◎◎➛◉: ' + getActiveSpect(window.multiboxPlayerEnabled).BSTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsEMTE && getActiveSpect(window.multiboxPlayerEnabled).BMTE) {
+                        t += ' | ◎➛◉: ' + getActiveSpect(window.multiboxPlayerEnabled).BMTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsMTE && getActiveSpect(window.multiboxPlayerEnabled).MTE) {
+                        t += ' | ◉➛◎: ' + getActiveSpect(window.multiboxPlayerEnabled).MTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsSTE && getActiveSpect(window.multiboxPlayerEnabled).STE) {
+                        t += ' | ◉◉➛◎: ' + getActiveSpect(window.multiboxPlayerEnabled).STE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsTTE && getActiveSpect(window.multiboxPlayerEnabled).TTE) {
+                        t += ' | ◉➚◉: ' + getActiveSpect(window.multiboxPlayerEnabled).TTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsPTE && getActiveSpect(window.multiboxPlayerEnabled).PTE) {
+                        t += ' | ➚◎➘: ' + getActiveSpect(window.multiboxPlayerEnabled).PTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsFPS) {
+                        t += ' | '
+                    }
+                } else if (ogario.play) {
+                    if (defaultmapsettings.showStatsMass && ogario.playerMass) {
+                        //t += textLanguage.mass + ': ' + i.playerMass + ' | '
+                        t += Languageletter49 + ': ' + ogario.playerMass + ' | '
+                    }
+
+                    if (ogario.playerScore) {
+                        //t += textLanguage.score + ': ' + i.playerScore
+                        t += Languageletter366 + ': ' + ogario.playerScore
+                    }
+                    /* from the first own cell; nothing before it (spawning, spectating, menu) */
+                    if (defaultmapsettings.showStatsAlive && ogario.playerCells && ogario.playerCells.length) {
+                        t += this._lmAliveText(ogario);
+                    }
+                    if (defaultmapsettings.showStatsN16 && ogario.playerSplitCells) {
+                        t += ' | ' + ogario.playerSplitCells + '/16'
+                    }
+                    if (defaultmapsettings.showStatsESTE && ogario.BSTE) {
+                        t += ' | ◎◎➛◉: ' + ogario.BSTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsEMTE && ogario.BMTE) {
+                        t += ' | ◎➛◉: ' + ogario.BMTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsMTE && ogario.MTE) {
+                        t += ' | ◉➛◎: ' + ogario.MTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsSTE && ogario.STE) {
+                        t += ' | ◉◉➛◎: ' + ogario.STE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsTTE && ogario.TTE) {
+                        t += ' | ◉➚◉: ' + ogario.TTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsPTE && ogario.PTE) {
+                        t += ' | ➚◎➘: ' + ogario.PTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsFPS) {
+                        t += ' | '
+                    }
+                }
+                if (defaultmapsettings.showStatsWorldSize && LM.isLegendWorld && LM.mapTier >= 0) {
+                    var tierLabel = '🌎: ' + lmT('game1.hud.tier', LM.mapTier);
+                    if (LM.mapEvent && LM.mapEvent.active) {
+                        if (LM.mapEvent.phase === 1) tierLabel += ' +++';
+                        else if (LM.mapEvent.phase === 2) tierLabel += ' -';
+                        else if (LM.mapEvent.phase === 3) tierLabel += ' --';
+                        else if (LM.mapEvent.phase === 4) tierLabel += ' ---';
+                    }
+                    if (t) t += tierLabel + ' | ';
+                    else t += tierLabel + ' | ';
+                }
+                var _sHz = ogario.serverHz || LM.serverHz || 0;
+                if (defaultmapsettings.showStatsServerHz && _sHz > 0) {
+                    var hzColor = _sHz >= 25 ? '#4f4' : _sHz >= 20 ? '#ff0' : '#f44';
+                    t += '⚡ Hz: <span style="color:' + hzColor + '">' + _sHz + '</span> | '; /* i18n-ok: Hz, a unit */
+                }
+                if (defaultmapsettings.showStatsDecayInfo && LM.isLegendWorld && LM.decayInfo && LM.decayInfo.active) {
+                    var di = LM.decayInfo;
+                    var atStr = '';
+
+                    /* Server sends:
+                     *   di.decayScore  = base decay rate ×100  (e.g. 80 = 0.80%)
+                     *   di.multiplier  = effective multiplier ×100  (e.g. 100 = 1.00×,
+                     *                    150 = 1.50× when anti has built up)
+                     *   di.decayIntervalSecs = interval in seconds (e.g. 4)
+                     * Show: "−0.80%/4s" baseline, orange badge if multiplier > 1× */
+                    var basePct = (di.decayScore / 100).toFixed(2);
+                    var mult = di.multiplier / 100;   // e.g. 1.00, 1.50
+
+                    if (mult > 1.005) {
+                        /* Anti is active — show effective (amplified) decay rate */
+                        var effectivePct = (parseFloat(basePct) * mult).toFixed(2);
+                        atStr += '<span style="color:#ff4c4c">\u2697 ' + _lmG1e(lmT('game1.hud.anti')) + ' \u2212' + effectivePct + '%/' + di.decayIntervalSecs + 's (' + mult.toFixed(2) + '\u00d7)</span>';
+                    } else {
+                        /* Normal decay — just baseline */
+                        atStr += '\u221e \u2212' + basePct + '%/' + di.decayIntervalSecs + 's';
+                    }
+
+                    if (di.inDangerZone) {
+                        atStr += ' | <span style="color:#ff4c4c">\u26a0 ' + _lmG1e(lmT('game1.hud.zone')) + ' ' + di.dangerPhaseSecs + 's</span>';
+                    }
+
+                    if (t) t += atStr + ' | ';
+                    else t += atStr + ' | ';
+                }
+                if (defaultmapsettings.showDevConsole && defaultmapsettings.showStatsFPS) {
+                    var color = '';
+                    if (drawRender.averageRenderTime > 70) color = 'color:red'
+                    else if (drawRender.averageRenderTime > 50) color = 'color:yellow'
+                    else if (drawRender.averageRenderTime <= 50) color = 'color:green'
+                    t += '💻: <span style=' + color + '>' + drawRender.averageRenderTime + '%</span>'
+                    if (defaultmapsettings.showStatsFPS) {
+                        t += ' | '
+                    }
+                }
+                if (defaultmapsettings.showStatsFPS) {
+                    /* the frame time instead of the FPS: the average over the frames counted in the last
+                     * second (countFps), e.g. 16.7 ms; -- until the first second is counted */
+                    t += drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms';
+                    var activeSpect = (window.multiboxPlayerEnabled && typeof spects !== "undefined" && getActiveSpect(window.multiboxPlayerEnabled)) ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+                    var currentPing = (activeSpect && activeSpect.ping != null) ? activeSpect.ping : drawRender.ping;
+                    /* no ping while a replay plays: its recorded pongs answer no ping of this page
+                     * (they read e.g. 31349 ms) */
+                    if (currentPing && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) t += ' | PING: ' + currentPing;
+                    /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
+                     * many players are open, in that player's colour */
+                    if (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists) {
+                        var _lmMbSl = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1;
+                        t += ' | <span style="color:' + (LM_MB_RING_DEFAULT_COLORS[_lmMbSl] || '#00E5FF') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>';
+                    }
+                }
+                if (defaultmapsettings.showStatsPPS && LM.pps > 0) {
+                    if (defaultmapsettings.showStatsFPS || ogario.play) t += ' | ';
+                    var color = '';
+                    if (LM.pps < 23 || LM.pps > 29) color = 'color:#ff4c4c';
+                    if (LM.pps < 20 || LM.pps > 32) color = 'color:red';
+                    t += 'PPS: <span style="' + color + '">' + LM.pps + '</span>'; /* i18n-ok: PPS (packets per second), a technical abbreviation */
+                }
+                if (legendmod.multiBoxPlayerExists) t += this._lmMbRosterHtml();
+                /* Runs every 250 ms: skip the HTML re-parse when the text has not changed. */
+                if (this._statsHUDLastHTML !== t || this._statsHUDLastEl !== this.statsHUD) {
+                    this.statsHUD.innerHTML = t;
+                    this._statsHUDLastHTML = t;
+                    this._statsHUDLastEl = this.statsHUD;
+                }
+                //this.statsHUD.textContent = t;
+                if (!this._displayStatsInterval) {
+                    var app = this;
+                    this._displayStatsInterval = setInterval(function () {
+                        app.displayStats();
+                    }, 250);
+                }
+
+            } else {
+                $('#stats-hud').hide();
+                if (this._displayStatsInterval) {
+                    clearInterval(this._displayStatsInterval);
+                    this._displayStatsInterval = null;
+                }
+            }
+        },
+        /* "HUD background blur": frosted-glass panels (leaderboard, minimap, stats, team...) */
+        applyHudBlur() {
+            var px = Math.max(0, Math.min(8, +defaultmapsettings.hudBlur || 0));
+            var st = document.getElementById('lm-hud-blur');
+            if (!px) { if (st) st.parentNode.removeChild(st); return; }
+            if (!st) { st = document.createElement('style'); st.id = 'lm-hud-blur'; document.head.appendChild(st); }
+            st.textContent = '.hud,.hud-b,.hud-c{-webkit-backdrop-filter:blur(' + px + 'px);backdrop-filter:blur(' + px + 'px)}';
+        },
+        displayTime() {
+            if (defaultmapsettings.showTime) {
+                this.timeHUD.textContent = new Date().toLocaleString();
+                this._lmClockClear();
+                if (!this._displayTimeInterval) {
+                    var app = this;
+                    this._displayTimeInterval = setInterval(function () {
+                        app.displayTime();
+                    }, 1000);
+                }
+            } else {
+                $('#time-hud').hide();
+                if (this._displayTimeInterval) {
+                    clearInterval(this._displayTimeInterval);
+                    this._displayTimeInterval = null;
+                }
+            }
+        },
+        /* The clock has a fixed top (setHudScale) and the minimap is at the bottom of the window: on a
+         * lower window the minimap and its button rows above it (shortcuts, timer, images...) came over
+         * the clock and hid it. Then the clock goes just above them, or, when the leaderboard reaches down
+         * there too, next to the minimap on its left; elsewhere it stays where it was. A HUD layout that
+         * places the clock keeps its place. Runs with the clock's 1 s update. */
+        _lmClockClear() {
+            var t = this.timeHUD, mm = document.getElementById('minimap-hud');
+            if (!t || !mm || t.style.display === 'none' || !t.getClientRects().length) return;
+            if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) return;
+            /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            if (this._lmClockPhone) return;
+            var base = window._lmClockTop;
+            if (!(base >= 0)) return;
+            var top = base, right = '', m = mm.getBoundingClientRect();
+            if (m.height && mm.getClientRects().length) {
+                var rowsTop = this._lmMmRowsTop(mm, m);
+                var h = t.offsetHeight;
+                if (base + h + 4 > rowsTop) {
+                    var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
+                    if (lb && lb.getClientRects().length) lbBottom = lb.getBoundingClientRect().bottom;
+                    if (rowsTop - h - 4 >= lbBottom + 4) top = Math.floor(rowsTop - h - 4);
+                    else { top = Math.max(0, Math.floor(m.top)); right = Math.max(0, Math.round(window.innerWidth - m.left + 6)) + 'px'; }
+                }
+            }
+            if (t.style.top !== top + 'px') t.style.top = top + 'px';
+            if (t.style.right !== right) t.style.right = right;
+        },
+        /* the top of the minimap with the button rows shown above it (shortcuts, timer, images...) */
+        _lmMmRowsTop(mm, m) {
+            var rowsTop = m.top;
+            for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
+                if (c.offsetTop >= 0 || !c.getClientRects().length) continue;
+                var r = c.getBoundingClientRect();
+                if (r.height && r.top < rowsTop) rowsTop = r.top;
+            }
+            return rowsTop;
+        },
+        /* A long leaderboard (20 rows on a 768 px high window, e.g. on Expanding Land) reached down over
+         * the minimap and its button rows: then it is drawn smaller from its top right corner until it
+         * ends above them (at most down to half the HUD scale; it is never hidden), and at the HUD scale
+         * again once it fits. A HUD layout that moves the leaderboard or the minimap keeps its own place
+         * and size; phones fit their leaderboard themselves (LMmobile.js). Runs when the leaderboard, the
+         * minimap or the window changes size and with setHudScale, never per frame. */
+        _lmLbFit() {
+            var lb = document.getElementById('leaderboard-hud'), mm = document.getElementById('minimap-hud');
+            if (!lb || lb.style.getPropertyPriority('transform') === 'important') return;
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            if (this._lmClockPhone) return;
+            this._lmLbFitWatch(lb, mm);
+            var hs = _lmHudScaleNow(), s = hs, ed = window.LMHudEditor;
+            var owned = ed && typeof ed.owns === 'function' && (ed.owns('leaderboard') || ed.owns('minimap'));
+            if (!owned && mm && lb.getClientRects().length && mm.getClientRects().length) {
+                var r = lb.getBoundingClientRect(), m = mm.getBoundingClientRect(), oh = lb.offsetHeight;
+                if (oh && m.height && r.left < m.right && r.right > m.left) {
+                    var room = this._lmMmRowsTop(mm, m) - 6 - r.top;
+                    if (oh * hs > room) s = Math.max(hs / 2, Math.floor(room / oh * 1000) / 1000);
+                }
+            }
+            var v = 'scale(' + s + ')';
+            if (lb.style.transform !== v) lb.style.transform = v;
+        },
+        /* once: a size change of the leaderboard (rows), the minimap or its button rows, or of the
+         * window refits it in the next frame (the scale itself changes no observed size) */
+        _lmLbFitWatch(lb, mm) {
+            if (this._lmLbFitRo || typeof ResizeObserver !== 'function') return;
+            var app = this, raf = 0;
+            var queue = function () {
+                if (raf) return;
+                raf = requestAnimationFrame(function () { raf = 0; app._lmLbFit(); });
+            };
+            this._lmLbFitRo = new ResizeObserver(queue);
+            this._lmLbFitRo.observe(lb);
+            if (mm) {
+                this._lmLbFitRo.observe(mm);
+                for (var c = mm.firstElementChild; c; c = c.nextElementSibling) this._lmLbFitRo.observe(c);
+                /* the button rows (shortcuts, images...) are added to the minimap later
+                 * (LMexpress): watched once added, so showing or hiding one refits the leaderboard */
+                if (typeof MutationObserver === 'function') {
+                    var ro = this._lmLbFitRo;
+                    new MutationObserver(function (list) {
+                        for (var i = 0; i < list.length; i++) {
+                            for (var n = list[i].addedNodes, k = 0; k < n.length; k++) if (n[k].nodeType === 1) ro.observe(n[k]);
+                        }
+                        queue();
+                    }).observe(mm, { childList: true });
+                }
+            }
+            window.addEventListener('resize', queue);
+        },
+        displayParties() {
+            let text = '';
+            for (let length = 0; length < this.parties.length; length++) {
+                text += '<li><a href=\"https://agar.io/#' + this.parties[length] + '\" onclick=\"$(\'#party-token\').val(\'' + this.parties[length] + '\'); $(\'#join-party-btn-2\').click();\">https://agar.io/#' + this.parties[length] + '</a></li>';
+            }
+            if (text === '') {
+                this.activeParties.className = 'no-parties';
+            } else {
+                this.activeParties.className = '';
+            }
+            this.activeParties.innerHTML = text;
+        },
+        /*
+                    displayTop5() {
+                        if (defaultmapsettings.showTop5) {
+                            //console.log(.top5.length);
+                            //console.log(.teamPlayers.length);
+                            for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) e += this.top5[o].mass, o >= this['top5limit'] || (t += '<li><span class=\"cell-counter\" style=\"background-color: ' + this.top5[o].color + '\">' + (o + 1) + '</span>', defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.top5[o].id + '\" class=\"set-target ogicon-target\"></a> '), t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>', t += 					'<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>');
+                            this['top5pos'].innerHTML = t, i.play && i.playerMass && (e += i.playerMass, s++), this.top5totalMass.textContent= this.shortMassFormat(e), this.top5totalPlayers.textContent= s;
+                        }
+                    },
+                    setTop5limit(t) {
+                        t && (this['top5limit'] = t);
+                    },
+
+                displayTop5() {
+                  if (defaultmapsettings.showTop5) {
+                    var pix_color = "";
+                    var bufferString = 0;
+                    var PL$29 = this.top5.length;
+                    var entityType = 0;
+                    for (; entityType < PL$29; entityType++) {
+                      bufferString = bufferString + this.top5[entityType].mass;
+                      if (!(entityType >= defaultmapsettings["limTP"])) {
+                        pix_color = pix_color + ('<li id="player"><span id="pos-skin" style="background-color: ' + this.top5[entityType].color + '; width: 30px; height:30px; display: inline-block;"><img style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;"  src = ' + (this.top5[entityType]["skin"] ? this.top5[entityType]["skin"] : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif") + '" alt=""> ' +
+                        '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[entityType].mass) + ']</span> ' + this.escapeHTML(this.top5[entityType].nick) + '</span><span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[entityType].x, this.top5[entityType].y) +']</span><span id= "top5mass" class=""> ' +
+                        this.shortMassFormat(this.top5[entityType].mass) + '</span></li>');
+                      }
+                    }
+                    this.top5pos.innerHTML = pix_color;
+                    if (i["play"] && i.playerMass) {
+                      bufferString = bufferString + i.playerMass;
+                      PL$29++;
+                    }
+                    this.top5totalMass.textContent= this.shortMassFormat(bufferString);
+                    this.top5totalPlayers.textContent= PL$29;
+                  }
+                },
+        */
+        displayTop5() {
+            if (defaultmapsettings.top5skins != true) {
+                if (defaultmapsettings.showTop5) {
+                    //console.log(.top5.length);
+                    //console.log(.teamPlayers.length);
+                    for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) {
+                        e += this.top5[o].mass;
+                        if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
+                            t = t + '<li style=\"height: 16px;"\><span>' + (o + 1) + '. </span>';
+                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.top5[o].id + '\" class=\"set-target ogicon-target\"></a> ');
+                            //
+                            this.w = this.top5[o].x;
+                            this.u = this.top5[o].y;
+                            /*
+                            this.w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(this.top5[o].x) : this.top5[o].x;
+                            this.u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(this.top5[o].y) : this.top5[o].y;   
+                            */
+                            //
+                            var flag = false;
+                            for (var et = 0; et < legendmod.ghostCells.length; et++) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
+                                    if (flag === false && window.predictedGhostCells[et]) {
+                                        //
+                                        var w = window.predictedGhostCells[et].x;
+                                        var u = window.predictedGhostCells[et].y;
+                                        /*
+                                        w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(window.predictedGhostCells[e].x) : window.predictedGhostCells[e].x;
+                                        u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(window.predictedGhostCells[e].y) : window.predictedGhostCells[e].y;  		
+                                        */
+                                        //									
+                                        //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(window.predictedGhostCells[e].x, window.predictedGhostCells[e].y) + "]</span>");	
+                                        t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + "]</span>");
+                                        flag = true;
+                                    }
+                                }
+                            }                            //t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>';
+
+                            if (flag === false && ((this.top5[o].lbgpi >= 0) || !LM.integrity)) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            //temporary socket 3
+                            else if (flag === false && this.top5[o].lbgpi === -2) {
+                                if (this.top5[o].temp === true) {
+                                    t = t + ('<span class="hud-main-color">[' + 'Temp. Socket' + "]</span>");
+                                } else {
+                                    t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                                }
+                            }
+                            t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>';
+                        }
+                    }
+                    /* After the loop: inside it, s++ ran past the last entry (TypeError on
+                     * top5[s]) and an empty team never cleared the list. */
+                    if (ogario.play && ogario.playerMass) {
+                        e += ogario.playerMass;
+                        s++;
+                    }
+                    this._lmTop5Write(t, e, s);
+                }
+            }
+            else {
+                if (defaultmapsettings.showTop5) {
+                    //temp
+                    lmTop5TempTeammates(application.teamPlayers, application.top5, new Date().getTime());
+                    //
+                    var t = "";
+                    var e = 0;
+                    var s = this.top5.length;
+                    var o = 0;
+                    var totalMass, barColor;
+                    for (; o < s; o++) {
+                        e = e + this.top5[o].mass;
+                        if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
+                            var p = this.top5[o];
+                            /* top5 entries carry the teammate's own skin as .skin (updateTeamPlayers);
+                             * the nick lookups picked another player's skin when nicks repeat. */
+                            var skinUrl = p.skinURL || p.skin || application.customSkinsMap[p.nick] || application.customSkinsMap[p.nick + "#000000"] || (p.color ? application.customSkinsMap[p.nick + p.color] : null);
+                            /* a blank (transparent or black) skin shows the Legend icon instead */
+                            var isValidSkinUrl = skinUrl && typeof skinUrl === 'string' && (/^(https?:\/\/|data:image\/)/i.test(skinUrl)) && !window._lmBlankSkins[skinUrl];
+                            /* the image is kept under the resolved key (another spelling of the same file) */
+                            var tbKey = isValidSkinUrl ? application._lmSkinCacheKey(skinUrl) : null;
+                            if (isValidSkinUrl) {
+                                if (!p.skinURL) p.skinURL = skinUrl;
+                                if (!this.customSkinsCache[tbKey]) {
+                                    application.loadSkin(this.customSkinsCache, skinUrl);
+                                }
+                            }
+                            var teamboardskin = isValidSkinUrl ? (this.customSkinsCache[tbKey + "_cached2"] || this.customSkinsCache[tbKey + "_cached"] || this.customSkinsCache[tbKey]) : null;
+                            var teamboardImgSrc;
+                            if (teamboardskin && teamboardskin.complete && teamboardskin.width) {
+                                teamboardImgSrc = teamboardskin.src;
+                            } else {
+                                teamboardImgSrc = isValidSkinUrl ? skinUrl : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
+                            }
+                            t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + p.id + '" style="background-color: ' + p.color +
+                                '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
+                            // t = t + ('<div><img src=' + teamboardskin.src + 'class="player-skin" style="border: solid 3px' + this.top5[o].color + '">' + '</a><div style="margin-top: -30px; margin-left: 32px;">');
+
+                            /* if (defaultmapsettings["showTargeting"]) {
+                              t = t + ('<a href="#" data-user-id="' + this.top5[o].id + '" class="set-target ogicon-target"></a> ');
+                            } */
+                            var flag = false;
+                            for (var et = 0; et < legendmod.ghostCells.length; et++) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
+                                    if (flag === false && window.predictedGhostCells[et]) {
+                                        //
+                                        var w = window.predictedGhostCells[et].x;
+                                        var u = window.predictedGhostCells[et].y;
+                                        /*
+                                        w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(window.predictedGhostCells[e].x) : window.predictedGhostCells[e].x;
+                                        u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(window.predictedGhostCells[e].y) : window.predictedGhostCells[e].y;  		
+                                        */
+                                        //									
+                                        //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(window.predictedGhostCells[e].x, window.predictedGhostCells[e].y) + "]</span>");	
+                                        t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + "]</span>");
+                                        flag = true;
+                                    }
+                                }
+                            }
+                            if (flag === false && ((this.top5[o].lbgpi >= 0) || !LM.integrity)) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            //temporary socket 3
+                            else if (flag === false && this.top5[o].lbgpi === -2) {
+                                if (this.top5[o].temp === true) {
+                                    t = t + ('<span class="hud-main-color">[' + 'Temp. Socket' + "]</span>");
+                                } else {
+                                    t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                                }
+                            }
+                            //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            //external script
+                            if (!window.externalScriptMassBar[o]) window.externalScriptMassBar[o] = ""
+                            // t = t + ('<span class="top5-mass-color">[' + this.shortMassFormat(this.top5[o].mass) + "]</span> " + this.escapeHTML(this.top5[o].nick) + "</div></li>" + window.externalScriptMassBar[o]);
+
+                            let playersNickName = this.escapeHTML(this.top5[o].nick)
+
+                            /* the team total and the bar colour are the same for every row:
+                             * worked out on the first row instead of once per row */
+                            if (totalMass === undefined) {
+                                totalMass = this.top5.map(top5 => top5.mass).reduce((accumulator, playerMass) => accumulator + playerMass);
+                                /* the HUD colour as shown (an expansion's while it is on) */
+                                barColor = _lmThemeOv ? lmThemeEffective().hudMainColor : $('#hudMainColor')[0].value;
+                            }
+
+                            t += (`<span class="top5-mass-color">
+                                        [` + this.shortMassFormat(this.top5[o].mass) + `]
+                                        <div style="color: ` + lmThemeEffective().hudTextColor + `; display: inline-block">` + playersNickName + `</div>
+                                        <div class="top5-mass-bar-container">
+                                            <div class="top5-mass-bar" style="width: ` + this.top5[o].mass / totalMass * 100 + `%; background-color:` + barColor + `"></div>
+                                        </div>
+                                        </span>
+                                    </div>`);
+                        }
+                    }
+                    if (ogario.play && ogario.playerMass) {
+                        e = e + ogario.playerMass;
+                        s++;
+                    }
+                    this._lmTop5Write(t, e, s);
+                }
+            }
+        },
+        /* Teamboard DOM writes, skipped when nothing changed: rebuilding the list destroys and
+         * recreates the skin images (blinking) and costs a layout each second. The totals are
+         * compared with what the element shows because the server packet also writes the
+         * player count. */
+        _lmTop5Write(html, mass, players) {
+            if (this._lastTop5Html !== html) {
+                this._lastTop5Html = html;
+                this.top5pos.innerHTML = html;
+            }
+            var m = String(this.shortMassFormat(mass));
+            if (this.top5totalMass.textContent !== m) this.top5totalMass.textContent = m;
+            var n = String(players);
+            if (this.top5totalPlayers.textContent !== n) this.top5totalPlayers.textContent = n;
+        },
+        /*
+                    setTop5limit(t) {
+                        t && (this['top5limit'] = t);
+                    },
+                    setTop5limit(canCreateDiscussions) {
+                        if (canCreateDiscussions) {
+                            this["top5limit"] = canCreateDiscussions;
+                        }
+                    }, */
+
+        displayChatHistory(on) {
+            if (on) {
+                this.clearChatHistory(true);
+                for (let length = 0; length < this.chatHistory.length; length++) {
+                    var he = this.chatHistory[length];
+                    var heNick = he.nickHtml != null ? he.nickHtml : this.escapeHTML(String(he.nick || ''));
+                    var heMsg = he.messageHtml != null ? he.messageHtml : this.escapeHTML(String(he.message || ''));
+                    $('#messages').append('<li><span class="message-nick">' + heNick + ': </span><span class="message-text">' + heMsg + '</span></li>');
+                }
+                return;
+            }
+            this.clearChatHistory(false);
+        },
+        clearChatHistory(on) {
+            $('#messages').empty();
+            if (on) {
+                toastr.clear();
+                if (defaultmapsettings.showChatBox) {
+                    $('#chat-box .message').remove();
+                    this.chatHistory.length = 0;
+                }
+            }
+        },
+        displayChatInfo(on, info) {
+            if (on) {
+                toastr.info(textLanguage[info + 'A']);
+            } else {
+                toastr.error(textLanguage[info + 'B']);
+            }
+        },
+        setDisableChat() {
+            defaultmapsettings.hideChat = defaultmapsettings.disableChat;
+            this.setHideChat();
+        },
+        hideChat() {
+            defaultmapsettings.hideChat = !defaultmapsettings.hideChat;
+            this.setHideChat();
+            this.displayChatInfo(!defaultmapsettings.hideChat, 'hideChatMsg');
+        },
+        setHideChat() {
+            if (defaultmapsettings.hideChat) {
+                $('#message-box').hide();
+            }
+            this.setShowChatBox();
+        },
+        setShowChatBox() {
+            if (!defaultmapsettings.hideChat && defaultmapsettings.showChatBox) {
+                $('#chat-box').show();
+            } else {
+                $('#chat-box').hide();
+            }
+        },
+        /*
+         * Opcode 99 chat packet. Expanding Land guesses the encoding from the first
+         * code unit (UTF-16 only if its high byte is 0), so non-Latin-1 text sent as
+         * UTF-16 was decoded as garbage there: send UTF-8 to Expanding Land. Other
+         * private servers keep UTF-16LE.
+         */
+        buildChat99View(text) {
+            var view;
+            if (LM.isLegendWorld) {
+                /* every caller sends this view on LM's socket right away: Expanding Land echoes it
+                 * back as opcode 99 under the server's name with no sender id, so remember what this
+                 * socket sent to know that echo as our own line (_lmElOwnChatEcho) */
+                var _lmSent = application._lmElSentChat || (application._lmElSentChat = []);
+                _lmSent.push({ text: String(text), at: Date.now(), socket: LM.socket });
+                if (_lmSent.length > 8) _lmSent.shift();
+                var bytes = new TextEncoder().encode(text);
+                view = application.createView(3 + bytes.length);
+                view.setUint8(0, 99);
+                view.setUint8(1, 0);
+                for (var i = 0; i < bytes.length; i++) view.setUint8(2 + i, bytes[i]);
+                view.setUint8(2 + bytes.length, 0);
+                return view;
+            }
+            view = application.createView(4 + 2 * text.length);
+            view.setUint8(0, 99);
+            view.setUint8(1, 0);
+            for (var length = 0; length < text.length; length++) {
+                view.setUint16(2 + length * 2, text.charCodeAt(length), true);
+            }
+            view.setUint16(2 + text.length * 2, 0, true);
+            return view;
+        },
+        /* true once for the echo of a line this socket sent in the last 5 s (same text); the
+         * echo then counts as our own line: no sound, mute button or mention.
+         * 'team' for a team line (202), which is already shown when it is sent */
+        _lmElOwnChatEcho(text, socket) {
+            var q = this._lmElSentChat;
+            if (!q || !q.length || !socket) return false;
+            var now = Date.now();
+            for (var i = 0; i < q.length; i++) {
+                if (now - q[i].at > 5000 || q[i].socket !== socket) { q.splice(i--, 1); continue; }
+                if (q[i].text === text) { var _lmTeam = q[i].team; q.splice(i, 1); return _lmTeam ? 'team' : true; }
+            }
+            return false;
+        },
+        lmLegendChatTooSoon() {
+            return !!(LM.isLegendWorld && this._lmLegendChatLast && Date.now() - this._lmLegendChatLast < 2100);
+        },
+        enterChatMessage() {
+            var messageBox = $('#message-box');
+            var message = $('#message');
+            if (messageBox.is(':visible')) {
+                /* spaces only: nothing to send (it sent "Nick:    " and used the rate window) */
+                const value = message.val().trim();
+                if (value.length) {
+
+                    /* Expanding Land drops chat (99/202) sent within 2 s of the previous
+                     * attempt and restarts its window even for dropped messages. Keep the
+                     * text and tell the user instead of sending a message that is lost. */
+                    if (this.lmLegendChatTooSoon()) {
+                        toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown2s'));
+                        return;
+                    }
+                    /* sendChatMessage drops messages within 500 ms of the previous one: keep
+                     * the text instead of clearing it (and do not send the opcode 99 copy). */
+                    if (Date.now() - this.lastMessageSentTime < 500) {
+                        toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown'));
+                        return;
+                    }
+
+                    var sent99 = false;
+                    //
+                    //if (LM.ws.includes("imsolo.pro") && $("#clantag").val() === ""){
+                    if (!LM.integrity && LM.serverType !== 'sigmally' && LM.serverType !== 'senpa' && $("#clantag").val() === "" && !_lmElTeamChat(LM)) { /* EL with a stored tag (or in Teams) goes through team chat 202 (sendChatMessage); Sigmally/Senpa have no chat 99 */
+                        var view = application.buildChat99View(value);
+                        legendmod.sendMessage(view);
+                        sent99 = true;
+                        if (LM.isLegendWorld) this._lmLegendChatLast = Date.now();
+                    }
+                    //
+
+                    /* AgarTool team (ogario/modules/agartool.js): the line goes to AgarTool's server too.
+                     * Sent after the relay, which shows our own line; else AgarTool's echo shows it. */
+                    var sentRelay = this.sendChatMessage(101, value);
+                    var sentAT = !!(window.LMAgarTool && window.LMAgarTool.sendChat(value, sentRelay || sent99));
+                    if (!sentRelay && !sent99 && !sentAT) {
+                        toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                        return;
+                    }
+                    /* Up/Down in an empty chat box recalls these (session only) */
+                    var _lmSh = this._lmSentHist || (this._lmSentHist = []);
+                    if (_lmSh[_lmSh.length - 1] !== value) _lmSh.push(value);
+                    if (_lmSh.length > 20) _lmSh.shift();
+                    this._lmSentIdx = null;
+                    message.blur();
+                    messageBox.hide();
+                } else {
+                    message.blur();
+                    messageBox.hide();
+                }
+                message.val('');
+            } else {
+                messageBox.show();
+                message.focus();
+                message.val('');
+            }
+        },
+        /* ─── §4.5 Menu & Settings ─── */
+        showMenu(value) {
+            /* not for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
+            if (window._lmReplayQuiet) return;
+            /* auto-respawn just pressed Play: the death handlers' showMenu(300) faded the menu
+            * back in over the respawn (for the whole captcha / round trip). Skip it; if the
+            * respawn did not happen within 3 s, show the menu after all. */
+            if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
+                var _lmApp = this;
+                clearTimeout(this._lmAutoRespMenuT);
+                this._lmAutoRespMenuT = setTimeout(function () {
+                    _lmApp._lmAutoRespAt = 0;
+                    if (!ogario.play) _lmApp.showMenu(value);
+                }, 3000);
+                return;
+            }
+            /*
+             * ============================================================
+             * EXPANDING LAND CINEMATIC LOCK
+             * ============================================================
+             *
+             * While a 600 ms death absorption, particle burst or screen
+             * shake is playing, showMenu() MUST NOT interrupt the canvas by
+             * prematurely fading in overlays or statistics.
+             */
+            if (
+                typeof legendmod !==
+                    'undefined' &&
+                legendmod &&
+                _isExpandingLandClient(
+                    legendmod
+                ) &&
+                Number(
+                    window
+                        ._elDeathUiLockedUntil
+                ) >
+                    Date.now()
+            ) {
+                console.log(
+                    '[EL DEATH] showMenu() ignored during cinematic window'
+                );
+
+                return;
+            }
+
+            if (window.MC && window.MC.showNickDialog) {
+                $('.ogario-menu').show();
+
+                if (!ogario.play && this.agarStatsAfterDeath()) {
+                    $('#stats').show();
+                }
+                window.MC.showNickDialog(300);
+                if ($('#oferwallContainer').is(':visible')) window.closeOfferwall();
+                if ($('#videoContainer').is(':visible')) window.closeVideoContainer();
+                return;
+            }
+            if (value) {
+                $('#overlays').fadeIn(value);
+            } else {
+                $('#overlays').show();
+            }
+            $('#helloContainer').show();
+        },
+        hideMenu(value) {
+            /* not for a spawn Replay Studio handles again to rebuild (lmReplayChatCut) */
+            if (window._lmReplayQuiet) return;
+            if (typeof this._lmCloseMbSlotMenu === 'function') this._lmCloseMbSlotMenu();
+            if (window.MC && window.MC.showNickDialog) {
+                $('.ogario-menu').hide();
+                $('#helloContainer').hide();
+                return;
+            }
+            if (value) {
+                $('#overlays').fadeOut(value);
+            } else {
+                $('#overlays').hide();
+            }
+            $('#helloContainer').hide();
+        },
+        escapeHTML: function (string) {
+            return String(string).replace(/[&<>"'\/]/g, function (event) {
+                return escapeChar[event];
+            });
+        },
+        checkSkinURL: function (url) {
+            if (!url || typeof url !== 'string') return '';
+            url = url.trim();
+            if (!url) return '';
+            /* imgur page link (imgur.com/<id>) is an HTML page, not the image */
+            var imgurPage = /^(?:https?:\/\/)?(?:www\.|m\.)?imgur\.com\/([a-zA-Z0-9]{5,8})\/?(?:[?#].*)?$/i.exec(url);
+            if (imgurPage) return 'https://i.imgur.com/' + imgurPage[1] + '.png';
+            if (url.startsWith('http://')) return url.replace('http://', 'https://');
+            if (url.startsWith('https://') || url.startsWith('data:')) return url;
+            if (url.startsWith('//')) return 'https:' + url;
+            if (url.includes('imgur.com') || url.includes('hizliresim.com')) return 'https://' + url;
+            if (/^[a-zA-Z0-9]{5,12}(\.(png|jpg|jpeg|gif))?$/i.test(url)) {
+                var hash = url.split('.')[0];
+                return 'https://i.imgur.com/' + hash + '.png';
+            }
+            return 'https://' + url;
+        },
+        loadSettings() {
+            let settings =
+                readLocalStorageJSON(
+                    'ogarioSettings',
+                    null
+                );
+
+            if (
+                settings !== null &&
+                (
+                    typeof settings !== 'object' ||
+                    Array.isArray(settings)
+                )
+            ) {
+                settings = null;
+            }
+            /* the old second video volume (folded into the level) and the settings that became one
+             * choice (lmFoldLegacySettings): the save is rewritten, so it is folded once */
+            /* the old Game stats position: a place other than the top goes once into the HUD layout */
+            /* Performance mode gone: the effects it had turned off come back once (lmEndPerfMode) */
+            var _lmPerfGone = lmEndPerfMode(settings);
+            if (settings && (lmFoldLegacySettings(settings) | lmHudAdoptOld(settings, false) | _lmPerfGone)) {
+                try { window.localStorage.setItem('ogarioSettings', JSON.stringify(settings)); } catch (e) { }
+            }
+            for (const option in defaultmapsettings) {
+                if (defaultmapsettings.hasOwnProperty(option)) {
+                    if (settings && Object.prototype.hasOwnProperty.call(settings, option)) {
+                        /* a stored "false" was truthy and a stored NaN broke the maths: such a value keeps the default */
+                        var _lmLoaded = lmSettingValue(option, settings[option]);
+                        if (_lmLoaded !== undefined) defaultmapsettings[option] = _lmLoaded;
+                    }
+                    if (ogario.hasOwnProperty(option)) {
+                        ogario[option] = defaultmapsettings[option];
+                    }
+                }
+            }
+            /* the key of the removed stopwatch (the old Tools tab button "Show Timer Calc.") is not used any more */
+            try { window.localStorage.removeItem('TIMEcalBtn'); } catch (eTc) { }
+            /* the loaded values are the ones later changes are compared with (settingsChange) */
+            _lmSettingsSeen = null;
+            lmSettingsCommit(lmSettingsUserView());
+        },
+        saveSettings(option, name) {
+            if (name === 'ogarioSettings' && option === defaultmapsettings) {
+                /* the shared change path: the save announces what changed (lmSettingsCommit),
+                 * also when the storage is full (the change is in effect all the same) */
+                var view = lmSettingsUserView(), saved = false;
+                try {
+                    window.localStorage.setItem(name, JSON.stringify(view));
+                    saved = true;
+                } finally {
+                    /* in effect but not kept: the player is told once until a save works again;
+                     * the caller still gets the error and the next save writes every setting */
+                    if (!saved && !_lmSettingsUnsaved) { try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { } }
+                    _lmSettingsUnsaved = !saved;
+                    lmSettingsCommit(view);
+                }
+                return;
+            }
+            window.localStorage.setItem(name, JSON.stringify(option));
+        },
+        exportSettings() {
+            /* Issue #12: if the minimap is enlarged via hotkey, export the original width.
+             * The hotkey keeps it on Settings (this is application, which has no such field). */
+            var _expTheme = defaultSettings;
+            var _expMiniOrig = Settings._lmMiniBigOrig;
+            if (_expMiniOrig) {
+                _expTheme = $.extend({}, defaultSettings);
+                _expTheme.miniMapWidth = _expMiniOrig;
+                _expTheme.miniMapTop = Math.round(20 * _expMiniOrig / 200);
+            }
+            let options = {
+                ogarioCommands: chatCommand,
+                ogarioHotkeys: hotkeys,
+                /* profiles hidden by a lower profile count were left out (lost on a new browser) */
+                ogarioPlayerProfiles: profiles.concat((function () { var x = readLocalStorageJSON('ogarioPlayerProfilesExtra', []); return Array.isArray(x) ? x : []; })()),
+                ogarioSettings: defaultmapsettings,
+                ogarioThemeSettings: _expTheme
+
+            };
+            for (const option in options) {
+                if (options.hasOwnProperty(option)) {
+                    const checked = $('#export-' + option).prop('checked');
+                    if (!checked) {
+                        delete options[option];
+                    }
+                }
+            }
+            if (options.ogarioHotkeys) options.ogarioHotkeysKnown = Object.keys(hotkeysCommand);
+            /* Issue #15: include the preset undo snapshot so it survives a browser wipe.
+             * It holds gameplay settings, so they go with those only (the import reads them only
+             * with those too). The configuration of the phone controls, the gamepad and the add-on
+             * windows (LM_EXPORT_KEYS) goes with them as well. */
+            if (options.ogarioSettings) {
+                try { Object.assign(options, lmExportExtras(window.localStorage)); } catch (e) { }
+            }
+            options = JSON.stringify(options);
+            $('#export-settings').val(options);
+            $('#import-settings').val('');
+            options = null;
+        }
+    });
+
+    window._lmCore_app_core = true;
+})();

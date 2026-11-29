@@ -1,0 +1,1164 @@
+/* server-browser.js — Live private/official server browser and latency scanner.
+ * Extracted from LMexpress/engine/ogario.v4.js (L92437-L93596).
+ */
+(function lmServerBrowser() {
+    'use strict';
+
+    var SB = Object.freeze({
+        scanMaxRequests: 12,      /* findServer requests per scan */
+        scanDelayMs: 450,         /* pause between two of them */
+        scanDuplicateStop: 5,     /* stop after this many answers in a row add nothing new */
+        scanMaxErrors: 2,         /* failed requests before a scan gives up */
+        probeConcurrency: 4,
+        probeTimeoutMs: 25000,
+        probeObservationMs: 12000, /* after spectating, wait this long for the player list */
+        probeRefreshMs: 20000,
+        probeRetryAfterMs: 5000,
+        offlineAfterFails: 3,     /* failed counts in a row before a server leaves the list */
+        staleAfterScans: 2,       /* scans without a hidden or failing server before it is forgotten */
+        joinTimeoutMs: 15000,
+        tickMs: 1000
+    });
+
+    /* getters: the names in the chosen language each time they are shown */
+    var SB_MODE_LABELS = {
+        get ':ffa'() { return lmT('agario.page_gamemode_ffa'); },
+        get ':battleroyale'() { return lmT('agario.page_gamemode_battle_royale'); },
+        get ':teams'() { return lmT('agario.page_gamemode_teams'); },
+        get ':experimental'() { return lmT('agario.page_gamemode_experimental'); },
+        get ':party'() { return lmT('game2.modeParty'); }
+    };
+
+    /* ---------- pure helpers ---------- */
+
+    function sbNormalizeMode(mode) {
+        mode = String(mode == null ? '' : mode).trim().toLowerCase();
+        if (!mode || mode === ':') return ':ffa';
+        return mode.charAt(0) === ':' ? mode : ':' + mode;
+    }
+
+    /* One spelling per arena: no scheme, query, :443 or trailing slash. */
+    function sbHostKey(value) {
+        return String(value == null ? '' : value).trim()
+            .replace(/^wss?:\/\//i, '')
+            .replace(/[?#].*$/, '')
+            .replace(/:443(?=\/|$)/, '')
+            .replace(/\/+$/, '')
+            .toLowerCase();
+    }
+
+    function sbHostTail(host) {
+        var parts = sbHostKey(host).split('/');
+        return parts[parts.length - 1] || String(host || '');
+    }
+
+    function sbWebSocketUrl(endpoint) {
+        var value = String(endpoint == null ? '' : endpoint).trim();
+        return /^wss?:\/\//i.test(value) ? value : 'wss://' + value;
+    }
+
+    /* The host + path the client key is made from, as LM.generateClientKey reads it. */
+    function sbArenaName(url) {
+        try {
+            var parsed = new URL(url);
+            return parsed.hostname + parsed.pathname.replace(/\/$/, '');
+        } catch (e) {
+            return sbHostKey(url).replace(/:\d+(?=\/|$)/, '');
+        }
+    }
+
+    function sbRegionLabel(region) {
+        return String(region || '')
+            .replace(/^[A-Z]{2}-/i, '')
+            .replace(/[-_]+/g, ' ')
+            .trim() || lmT('game2.sbServer');
+    }
+
+    function sbEscHtml(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    function sbPlayers(n) {
+        return n === 1 ? lmT('game2.sbPlayer', [n]) : lmT('game2.sbPlayers', [n]);
+    }
+
+    /* "74 players · 27 bots": bots as the leaderboard footer counts them */
+    function sbPopulationText(players, bots) {
+        return sbPlayers(players) + (bots > 0 ? ' · ' + (bots === 1 ? lmT('game2.sbBot', [bots]) : lmT('game2.sbBots', [bots])) : '');
+    }
+
+    /* Players and bots in a leaderboard (an array of nicks). The footer's rule: a name
+     * that appears more than twice is a group of bots. Everyone else is a player. */
+    function sbSplitBots(nicks) {
+        var seen = Object.create(null);
+        var i;
+        for (i = 0; i < nicks.length; i++) seen[nicks[i]] = (seen[nicks[i]] || 0) + 1;
+        var bots = 0;
+        for (var name in seen) if (seen[name] > 2) bots += seen[name];
+        return { players: nicks.length - bots, bots: bots };
+    }
+
+    /* The named players of a leaderboard (no unnamed cells, no bot groups), at most 150:
+     * two list entries with mostly the same names at about the same time are one arena. */
+    function sbNameSet(nicks) {
+        var seen = Object.create(null), out = [], i;
+        for (i = 0; i < nicks.length; i++) seen[nicks[i]] = (seen[nicks[i]] || 0) + 1;
+        for (i = 0; i < nicks.length && out.length < 150; i++) {
+            var n = nicks[i];
+            if (n && seen[n] <= 2 && out.indexOf(n) < 0) out.push(n);
+        }
+        return out;
+    }
+
+    /* Same arena: at least 5 names on both and 60% of the smaller list in the other one,
+     * counted within 2 minutes of each other (boards change as players come and go). */
+    function sbSameArena(a, aAt, b, bAt) {
+        if (!a || !b || a.length < 5 || b.length < 5 || !aAt || !bAt || Math.abs(aAt - bAt) > 120000) return false;
+        var small = a.length <= b.length ? a : b, big = small === a ? b : a, hit = 0;
+        for (var i = 0; i < small.length; i++) if (big.indexOf(small[i]) >= 0) hit++;
+        return hit >= 0.6 * small.length;
+    }
+
+    /* Opcode 53 (or 54 with a uint16 first): the whole leaderboard, which on agar.io lists
+     * every player in the arena. Records: u8 flags, nick\0 if flags & 2, u32 id if flags & 4.
+     * The nicks, or null when it is not that packet or is cut short. (Opcode 69, the
+     * minimap list, holds at most 20 players: it cannot count a busy arena.) */
+    function sbReadLeaderboardNicks(bytes) {
+        if (!bytes.length || (bytes[0] !== 53 && bytes[0] !== 54)) return null;
+        var o = bytes[0] === 54 ? 3 : 1;
+        if (o > bytes.length) return null;
+        var nicks = [];
+        while (o < bytes.length) {
+            var flags = bytes[o++];
+            var nick = '';
+            if (flags & 2) {
+                var end = o;
+                while (end < bytes.length && bytes[end] !== 0) end++;
+                if (end >= bytes.length) return null;
+                nick = sbReadCString(bytes, o);
+                o = end + 1;
+            }
+            if (flags & 4) {
+                if (o + 4 > bytes.length) return null;
+                o += 4;
+            }
+            nicks.push(nick);
+        }
+        return nicks;
+    }
+
+    function sbReadUint32LE(bytes, offset) {
+        return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+    }
+
+    function sbReadCString(bytes, offset) {
+        var end = offset;
+        while (end < bytes.length && bytes[end] !== 0) end++;
+        try {
+            return new TextDecoder().decode(bytes.subarray(offset, end));
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function sbXor(bytes, key) {
+        var out = new Uint8Array(bytes.length);
+        for (var i = 0; i < bytes.length; i++) {
+            out[i] = bytes[i] ^ ((key >>> ((i & 3) * 8)) & 255);
+        }
+        return out;
+    }
+
+    /* Opcode 241: server key + NUL-terminated server version, sent unencrypted. */
+    function sbParseKeyPacket(raw, clientVersion) {
+        if (!raw || raw.length < 6 || raw[0] !== 241) return null;
+        var serverKey = sbReadUint32LE(raw, 1);
+        return {
+            serverKey: serverKey,
+            serverVersion: sbReadCString(raw, 5),
+            incomingKey: (serverKey ^ clientVersion) >>> 0
+        };
+    }
+
+    /* LM.shiftKey without the disableIntegrity switch. */
+    function sbRotateKey(key) {
+        key = Math.imul(key, 1540483477) >> 0;
+        key = (Math.imul((key >>> 24) ^ key, 1540483477) >> 0) ^ 114296087;
+        key = Math.imul((key >>> 13) ^ key, 1540483477) >> 0;
+        return ((key >>> 15) ^ key) >>> 0;
+    }
+
+    /* MurmurHash2 over host + path + server version: the same value as
+     * LM.generateClientKey(ws, <version bytes with their NUL>), without its globals. */
+    function sbMurmur2(string, seed) {
+        var mul = function (a) {
+            return ((a & 0xffff) * 1540483477 + ((((a >>> 16) * 1540483477) & 0xffff) << 16)) | 0;
+        };
+        var length = string.length;
+        var h = seed ^ length;
+        var index = 0;
+        while (length >= 4) {
+            var k = (string.charCodeAt(index) & 255) |
+                ((string.charCodeAt(index + 1) & 255) << 8) |
+                ((string.charCodeAt(index + 2) & 255) << 16) |
+                ((string.charCodeAt(index + 3) & 255) << 24);
+            k = mul(k);
+            k ^= k >>> 24;
+            k = mul(k);
+            h = mul(h) ^ k;
+            length -= 4;
+            index += 4;
+        }
+        switch (length) {
+            case 3:
+                h ^= (string.charCodeAt(index + 2) & 255) << 16;
+            // falls through
+            case 2:
+                h ^= (string.charCodeAt(index + 1) & 255) << 8;
+            // falls through
+            case 1:
+                h ^= string.charCodeAt(index) & 255;
+                h = mul(h);
+        }
+        h ^= h >>> 13;
+        h = mul(h);
+        h ^= h >>> 15;
+        return h >>> 0;
+    }
+
+    /* The socket lives in another realm, so instanceof ArrayBuffer would fail. */
+    function sbToBytes(data) {
+        if (!data) return null;
+        if (Object.prototype.toString.call(data) === '[object ArrayBuffer]') return new Uint8Array(data);
+        if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        return null;
+    }
+
+    /* Opcode 255: uint32 size + LZ4 block (LM.decompressMessage). */
+    function sbExpand(bytes) {
+        if (bytes[0] !== 255) return bytes;
+        if (bytes.length < 5) throw Error('Short compressed header');
+        var size = sbReadUint32LE(bytes, 1);
+        if (size > 4 * 1024 * 1024) throw Error('Oversized packet');
+        var out = new Uint8Array(size);
+        var i = 5;
+        var o = 0;
+        var read = function () {
+            if (i >= bytes.length) throw Error('Truncated LZ4');
+            return bytes[i++];
+        };
+        while (i < bytes.length) {
+            var token = read();
+            var n = token >>> 4;
+            var x;
+            if (n === 15) {
+                do {
+                    x = read();
+                    n += x;
+                } while (x === 255);
+            }
+            if (i + n > bytes.length || o + n > size) throw Error('Invalid literals');
+            out.set(bytes.subarray(i, i + n), o);
+            i += n;
+            o += n;
+            if (i === bytes.length) break;
+            var offset = read() | (read() << 8);
+            if (!offset || offset > o) throw Error('Invalid match');
+            n = token & 15;
+            if (n === 15) {
+                do {
+                    x = read();
+                    n += x;
+                } while (x === 255);
+            }
+            n += 4;
+            if (o + n > size) throw Error('Match overflow');
+            for (var j = 0; j < n; j++) {
+                out[o] = out[o - offset];
+                o++;
+            }
+        }
+        if (o !== size) throw Error('Size mismatch');
+        return out;
+    }
+
+    /* Opcode 69: uint16 count + 13 bytes per player. null when it is not that packet. */
+    function sbReadPopulation(bytes) {
+        if (bytes.length >= 3 && bytes[0] === 69) {
+            var n = bytes[1] | (bytes[2] << 8);
+            return bytes.length === 3 + n * 13 ? n : null;
+        }
+        return null;
+    }
+
+    function sbIsWorldTraffic(bytes) {
+        return (bytes[0] === 16 && bytes.length >= 7) ||
+            (bytes[0] === 17 && bytes.length === 13) ||
+            (bytes[0] === 64 && bytes.length >= 33);
+    }
+
+    /* ---------- state ---------- */
+
+    var sbLists = new Map();   /* "region|mode" -> { region, mode, servers: Map(host -> entry), ... } */
+    var sbActiveKey = '';
+    var sbScan = { token: 0, running: false, key: '', attempt: 0, error: '', timer: null };
+    var sbJoin = null;         /* { host, key, alias, startedAt } */
+    var sbCurrent = { host: '', key: '', since: 0, raw: null, rawAt: 0, bots: 0, fromLb: false };
+    var sbProbe = { frame: null, queue: [], active: 0, cancels: new Set(), lastCycle: 0 };
+    var sbLastSignature = '';
+    var sbStarted = false;
+
+    function sbAnyoneAlive() {
+        var lm = window.legendmod;
+        if (lm && lm.play) return true;
+        var units = window.spects;
+        if (units && units.length) {
+            for (var i = 0; i < units.length; i++) {
+                if (units[i] && units[i].active) return true;
+            }
+        }
+        return false;
+    }
+
+    /*
+     * visible:   show the row (an agar.io region, and not on a private server)
+     * scannable: the list can be scanned and probed (every mode but Party)
+     */
+    function sbContext() {
+        var m = window.master;
+        var lm = window.legendmod;
+        var ctx = {
+            visible: false,
+            scannable: false,
+            region: '',
+            mode: '',
+            key: '',
+            currentHost: '',
+            connected: false,
+            alive: sbAnyoneAlive(),
+            mainAlive: !!(lm && lm.play)
+        };
+        if (!m || !lm || window.legendModFromWebsite) return ctx;
+        ctx.region = String(m.region || '');
+        ctx.mode = sbNormalizeMode(m.gameMode);
+        if (!ctx.region || ctx.region === 'Private' || !SB_MODE_LABELS[ctx.mode]) return ctx;
+        var ws = lm.ws ? String(lm.ws) : '';
+        var onArena = !!ws && lm.serverType === 'agario';
+        /* Connected to a private server picked from the list or by token */
+        if (ws && !onArena) return ctx;
+        ctx.key = ctx.region + '|' + ctx.mode;
+        ctx.visible = true;
+        ctx.scannable = ctx.mode !== ':party';
+        if (onArena) {
+            ctx.currentHost = sbHostKey(ws);
+            ctx.connected = !!(lm.socket && lm.socket.readyState === 1);
+        }
+        return ctx;
+    }
+
+    function sbGetList(key, region, mode) {
+        var list = sbLists.get(key);
+        if (!list) {
+            list = { key: key, region: region, mode: mode, servers: new Map(), nextAlias: 1, autoScanned: false, scans: 0, aliasByHost: new Map() };
+            sbLists.set(key, list);
+        }
+        return list;
+    }
+
+    function sbAddServer(list, endpoint) {
+        var host = sbHostKey(endpoint);
+        if (!host || host === '0.0.0.0:0') return null;
+        var entry = list.servers.get(host);
+        if (!entry) {
+            /* A forgotten server that comes back keeps its old number */
+            var index = list.aliasByHost.get(host);
+            if (!index) {
+                index = list.nextAlias++;
+                list.aliasByHost.set(host, index);
+            }
+            entry = {
+                host: host,
+                endpoint: String(endpoint).trim(),
+                listKey: list.key,
+                index: index,
+                alias: sbRegionLabel(list.region) + ' ' + index,
+                players: null,
+                checkedAt: 0,
+                status: '',
+                queued: false,
+                active: false,
+                lastAttempt: 0,
+                fails: 0,
+                offline: false,
+                seenScan: list.scans
+            };
+            list.servers.set(host, entry);
+        }
+        /* A hidden (offline) server stays hidden until a count succeeds: matchmaking
+         * keeps handing out arenas that already refuse players. */
+        return entry;
+    }
+
+    /* A failed switch or join is said in a toast: the finder row has no status line */
+    function sbWarn(text) {
+        if (window.toastr) toastr.warning(_lmG2Tag('servers') + sbEscHtml(text));
+    }
+
+    /* ---------- current server ---------- */
+
+    function sbTrackCurrent(ctx) {
+        var host = ctx.currentHost;
+        if (host !== sbCurrent.host) {
+            /* Leaving a server: keep its last live count until a probe replaces it. */
+            var oldList = sbLists.get(sbCurrent.key);
+            var old = oldList && oldList.servers.get(sbCurrent.host);
+            if (old && sbCurrent.raw !== null) {
+                old.players = sbCurrent.raw;
+                old.bots = sbCurrent.bots || 0;
+                old.checkedAt = sbCurrent.rawAt;
+                old.status = 'cached';
+            }
+            sbCurrent = { host: host, key: ctx.key, since: Date.now(), raw: null, rawAt: 0, bots: 0, fromLb: false };
+            if (old && oldList.key === ctx.key) sbQueueProbe(old, true);
+        }
+        if (!host) return;
+
+        var lm = window.legendmod;
+        /* The leaderboard lists everyone in the arena; the minimap list (ghost cells) stops at
+         * 20, so it is only the fallback before a leaderboard arrived. */
+        if (ctx.connected && lm && Array.isArray(lm.leaderboard) && lm._lmLbAt >= sbCurrent.since) {
+            var curNicks = lm.leaderboard.map(function (e) { return String((e && e.nick) || ''); });
+            var split = sbSplitBots(curNicks);
+            sbCurrent.names = sbNameSet(curNicks);
+            sbCurrent.raw = split.players;
+            sbCurrent.bots = split.bots;
+            sbCurrent.rawAt = lm._lmLbAt;
+            sbCurrent.fromLb = true;
+        } else if (ctx.connected && lm && Array.isArray(lm.ghostCells) && lm.ghostCellsTime >= sbCurrent.since) {
+            sbCurrent.raw = lm.ghostCells.length;
+            sbCurrent.bots = 0;
+            sbCurrent.rawAt = lm.ghostCellsTime;
+            sbCurrent.fromLb = false;
+        }
+
+        /* The current arena joins this region + mode's list only when master (or this
+         * list) connected to it for them: not after a token / ?sip= join, and not in
+         * the moment between a mode change and master's reconnect. */
+        if (!ctx.key || sbCurrent.key !== ctx.key) return;
+        var list = sbGetList(ctx.key, ctx.region, ctx.mode);
+        var entry = list.servers.get(host);
+        var m = window.master;
+        if (!entry && m && m.serverIP && sbHostKey(m.serverIP) === host) entry = sbAddServer(list, m.serverIP);
+        if (!entry) return;
+        entry.fails = 0;
+        entry.offline = false;
+        if (sbCurrent.raw !== null) {
+            entry.players = sbCurrent.raw;
+            entry.bots = sbCurrent.bots || 0;
+            if (sbCurrent.names) { entry.names = sbCurrent.names; entry.namesAt = sbCurrent.rawAt; }
+            entry.checkedAt = sbCurrent.rawAt;
+            entry.status = 'live';
+        }
+    }
+
+    function sbCurrentCount(ctx) {
+        if (!ctx.currentHost || sbCurrent.host !== ctx.currentHost || sbCurrent.raw === null) return null;
+        /* The FFA minimap list leaves out your own player (the Piccolo mod's rule); the
+         * leaderboard already has you */
+        return sbCurrent.raw + (!sbCurrent.fromLb && ctx.mode === ':ffa' && ctx.mainAlive ? 1 : 0);
+    }
+
+    /* ---------- finding servers ---------- */
+
+    function sbCancelScan() {
+        sbScan.token++;
+        clearTimeout(sbScan.timer);
+        sbScan.timer = null;
+        sbScan.running = false;
+    }
+
+    function sbStartScan(manual) {
+        var ctx = sbContext();
+        if (!ctx.scannable) return false;
+        var m = window.master;
+        if (!m || typeof m.makeMasterRequest !== 'function' || typeof m.setRequestMsg !== 'function') {
+            sbScan.error = lmT('game2.sbNotReady');
+            return false;
+        }
+        if (sbScan.running) {
+            if (!manual) return false;
+            sbCancelScan();
+        }
+        var list = sbGetList(ctx.key, ctx.region, ctx.mode);
+        list.autoScanned = true;
+        var token = ++sbScan.token;
+        var endpointVersion = (window.LMagarioheaders && window.LMagarioheaders.endpoint_version) || 'v4';
+        var seen = new Set();
+        var duplicates = 0;
+        var errors = 0;
+        sbScan.running = true;
+        sbScan.key = list.key;
+        sbScan.attempt = 0;
+        sbScan.error = '';
+
+        function finish(error) {
+            if (token !== sbScan.token) return;
+            clearTimeout(sbScan.timer);
+            sbScan.timer = null;
+            sbScan.running = false;
+            sbScan.error = error || '';
+            if (!error && seen.size) sbForgetStale(list, seen);
+            console.log('[Servers] ' + sbRegionLabel(list.region) + ' ' + SB_MODE_LABELS[list.mode] + ': ' +
+                seen.size + ' server(s) answered, ' + list.servers.size + ' known' + (error ? ' (' + error + ')' : ''));
+            sbRender();
+        }
+
+        function next() {
+            if (token !== sbScan.token) return;
+            if (duplicates >= SB.scanDuplicateStop || sbScan.attempt >= SB.scanMaxRequests) {
+                finish();
+                return;
+            }
+            sbScan.timer = setTimeout(step, SB.scanDelayMs);
+            sbRender();
+        }
+
+        function step() {
+            if (token !== sbScan.token) return;
+            if (sbContext().key !== list.key) {
+                finish();
+                return;
+            }
+            sbScan.attempt++;
+            sbRender();
+            m.makeMasterRequest(endpointVersion + '/findServer', m.setRequestMsg(list.region, list.mode), function (response) {
+                if (token !== sbScan.token) return;
+                if (response && response.status === 'invalid_client') {
+                    finish(lmT('game2.sbRefused'));
+                    return;
+                }
+                var endpoint = response && response.endpoints && response.endpoints.https;
+                var entry = endpoint ? sbAddServer(list, endpoint) : null;
+                if (entry) {
+                    duplicates = seen.has(entry.host) ? duplicates + 1 : 0;
+                    seen.add(entry.host);
+                    /* Matchmaking repeats the same few arenas: count each one once per refresh period */
+                    if (!entry.lastAttempt || Date.now() - entry.lastAttempt >= SB.probeRefreshMs) sbQueueProbe(entry, false);
+                } else {
+                    duplicates++;
+                }
+                next();
+            }, function () {
+                if (token !== sbScan.token) return;
+                if (++errors >= SB.scanMaxErrors) {
+                    finish(lmT('game2.sbNoAnswer'));
+                    return;
+                }
+                next();
+            });
+        }
+
+        step();
+        return true;
+    }
+
+    /* After a scan: forget servers that matchmaking stopped returning and that are hidden or fail their counts. */
+    function sbForgetStale(list, seen) {
+        list.scans++;
+        list.servers.forEach(function (entry) {
+            if (seen.has(entry.host)) {
+                entry.seenScan = list.scans;
+            } else if ((entry.offline || entry.fails > 0) && entry.host !== sbCurrent.host &&
+                list.scans - entry.seenScan >= SB.staleAfterScans && !entry.active) {
+                list.servers.delete(entry.host);
+                console.log('[Servers] Forgot ' + entry.alias + ' (' + (entry.status || 'not found again') + ')');
+            }
+        });
+    }
+
+    /* ---------- player count probes ---------- */
+
+    function sbProbeRealm() {
+        var frame = sbProbe.frame;
+        if (frame && frame.isConnected && frame.contentWindow && frame.contentWindow.WebSocket) return frame.contentWindow;
+        if (!document.documentElement) return null;
+        frame = document.createElement('iframe');
+        frame.id = 'lm-server-probe-frame';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('tabindex', '-1');
+        frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-10000px;top:-10000px;opacity:0;pointer-events:none;border:0;';
+        document.documentElement.appendChild(frame);
+        sbProbe.frame = frame;
+        return frame.contentWindow;
+    }
+
+    function sbStopProbes() {
+        Array.from(sbProbe.cancels).forEach(function (cancel) {
+            cancel();
+        });
+        sbProbe.queue.forEach(function (entry) {
+            entry.queued = false;
+        });
+        sbProbe.queue = [];
+    }
+
+    function sbProbeAllowed(ctx, entry) {
+        return !!entry && ctx.scannable && !ctx.alive && !document.hidden && !sbJoin &&
+            entry.listKey === ctx.key && entry.host !== ctx.currentHost;
+    }
+
+    function sbQueueProbe(entry, force) {
+        var ctx = sbContext();
+        if (!sbProbeAllowed(ctx, entry) || entry.queued || entry.active) return;
+        if (!force && entry.lastAttempt && Date.now() - entry.lastAttempt < SB.probeRetryAfterMs) return;
+        entry.queued = true;
+        sbProbe.queue.push(entry);
+        sbPumpProbes();
+    }
+
+    function sbQueueAll(force) {
+        var list = sbLists.get(sbActiveKey);
+        if (!list) return;
+        list.servers.forEach(function (entry) {
+            /* hidden servers are checked again only when a scan returns them */
+            if (!entry.offline) sbQueueProbe(entry, force);
+        });
+    }
+
+    function sbPumpProbes() {
+        while (sbProbe.active < SB.probeConcurrency && sbProbe.queue.length) {
+            var entry = sbProbe.queue.shift();
+            entry.queued = false;
+            var list = sbLists.get(entry.listKey);
+            if (!list || list.servers.get(entry.host) !== entry || entry.active || !sbProbeAllowed(sbContext(), entry)) continue;
+            entry.active = true;
+            entry.lastAttempt = Date.now();
+            sbProbe.active++;
+            sbRunProbe(entry, sbProbeDone.bind(null, entry));
+        }
+    }
+
+    function sbProbeDone(entry, result) {
+        entry.active = false;
+        sbProbe.active--;
+        if (result.ok) {
+            entry.players = result.count;
+            entry.bots = result.bots || 0;
+            entry.checkedAt = Date.now();
+            entry.names = result.names || null;
+            entry.namesAt = result.names ? entry.checkedAt : 0;
+            entry.status = result.count + (result.bots || 0) === 0 ? 'empty' : result.capped ? 'capped' : 'measured';
+            entry.fails = 0;
+            entry.offline = false;
+        } else if (result.reason !== 'cancelled') {
+            entry.status = result.reason;
+            /* Every failed count (closed, unreachable, never answers) counts towards dropping
+             * the server, except the ones caused by this page itself */
+            if (result.reason !== 'probe-realm-unavailable' && result.reason !== 'versions-unknown') {
+                entry.fails++;
+                if (entry.fails >= SB.offlineAfterFails && entry.host !== sbCurrent.host) {
+                    entry.offline = true;
+                    entry.players = null;
+                }
+            }
+        }
+        sbRender();
+        sbPumpProbes();
+    }
+
+    /*
+     * Spectator connection: handshake (254 protocol, 255 client version), wait for
+     * the 241 key, answer 242 with spectate (1), reply to pings (226 -> 227) and
+     * finish on the first whole leaderboard (53/54: everyone in the arena). The 69
+     * minimap list stops at 20 players, so it is used only when no leaderboard came
+     * within the observation time. No login is ever sent.
+     */
+    function sbRunProbe(entry, done) {
+        var realm = sbProbeRealm();
+        var ProbeWebSocket = realm && realm.WebSocket;
+        if (!ProbeWebSocket) {
+            done({ ok: false, reason: 'probe-realm-unavailable' });
+            return;
+        }
+        var lm = window.legendmod || {};
+        var m = window.master || {};
+        var clientVersion = (Number(lm.clientVersion) || Number(m.clientVersion) || 0) >>> 0;
+        var protocolVersion = (Number(lm.protocolVersion) || Number(m.protocolVersion) || 0) >>> 0;
+        if (!clientVersion || !protocolVersion) {
+            done({ ok: false, reason: 'versions-unknown' });
+            return;
+        }
+        var url = sbWebSocketUrl(entry.endpoint);
+        var arenaName = sbArenaName(url);
+        var incomingKey = null;
+        var outgoingKey = null;
+        var spectateSent = false;
+        var finished = false;
+        var stage = 'connecting';
+        var healthAfterSpectate = 0;
+        var positiveLeaderboard = false;
+        var ghostCount = null;
+        var observeTimer = null;
+        var socket = null;
+
+        var cancel = function () {
+            finish({ ok: false, reason: 'cancelled' });
+        };
+        sbProbe.cancels.add(cancel);
+        var timeout = setTimeout(function () {
+            finish({ ok: false, reason: 'timeout-' + stage });
+        }, SB.probeTimeoutMs);
+
+        function finish(result) {
+            if (finished) return;
+            finished = true;
+            sbProbe.cancels.delete(cancel);
+            clearTimeout(timeout);
+            clearTimeout(observeTimer);
+            if (socket) {
+                socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+                try {
+                    if (socket.readyState < 2) socket.close();
+                } catch (e) { }
+            }
+            done(result);
+        }
+
+        function sendEncrypted(plain) {
+            if (outgoingKey === null || !socket || socket.readyState !== 1) return false;
+            try {
+                socket.send(sbXor(plain, outgoingKey));
+            } catch (e) {
+                return false;
+            }
+            outgoingKey = sbRotateKey(outgoingKey);
+            return true;
+        }
+
+        function uint32Packet(opcode, value) {
+            return Uint8Array.of(opcode, value & 255, (value >>> 8) & 255, (value >>> 16) & 255, (value >>> 24) & 255);
+        }
+
+        function receive(data) {
+            var raw = sbToBytes(data);
+            if (finished || !raw || !raw.length) return;
+            if (incomingKey === null) {
+                var keyPacket = sbParseKeyPacket(raw, clientVersion);
+                if (keyPacket) {
+                    incomingKey = keyPacket.incomingKey;
+                    outgoingKey = sbMurmur2(arenaName + keyPacket.serverVersion, 255);
+                    stage = 'server-ready';
+                }
+                return;
+            }
+            var plain = sbExpand(sbXor(raw, incomingKey));
+            var opcode = plain[0];
+            if (opcode === 242 && !spectateSent) {
+                if (!sendEncrypted(Uint8Array.of(1))) {
+                    finish({ ok: false, reason: 'spectate-send-failed' });
+                    return;
+                }
+                spectateSent = true;
+                stage = 'population';
+                observeTimer = setTimeout(function () {
+                    if (ghostCount !== null) {
+                        finish({ ok: true, count: ghostCount, bots: 0, capped: ghostCount >= 20 });
+                        return;
+                    }
+                    finish({
+                        ok: false,
+                        reason: positiveLeaderboard ? 'players-present-count-unavailable'
+                            : healthAfterSpectate ? 'population-list-not-received'
+                                : 'no-traffic-after-spectate'
+                    });
+                }, SB.probeObservationMs);
+                return;
+            }
+            var ping = opcode === 226 && plain.length === 3;
+            if (ping) {
+                var pong = plain.slice();
+                pong[0] = 227;
+                if (!sendEncrypted(pong)) {
+                    finish({ ok: false, reason: 'ping-reply-failed' });
+                    return;
+                }
+            }
+            if (spectateSent && (ping || sbIsWorldTraffic(plain))) healthAfterSpectate++;
+            if (opcode === 50 && plain.length >= 5) {
+                var n = sbReadUint32LE(plain, 1);
+                if (n <= 16 && plain.length === 5 + n * 4) {
+                    var view = new DataView(plain.buffer, plain.byteOffset, plain.byteLength);
+                    for (var i = 0; i < n; i++) {
+                        var fraction = view.getFloat32(5 + i * 4, true);
+                        if (isFinite(fraction) && fraction > 0) positiveLeaderboard = true;
+                    }
+                }
+            }
+            var nicks = sbReadLeaderboardNicks(plain);
+            if (nicks !== null) {
+                var split = sbSplitBots(nicks);
+                finish({ ok: true, count: split.players, bots: split.bots, names: sbNameSet(nicks) });
+                return;
+            }
+            var count = sbReadPopulation(plain);
+            if (count !== null) ghostCount = count;
+        }
+
+        try {
+            socket = new ProbeWebSocket(url);
+            socket.binaryType = 'arraybuffer';
+        } catch (e) {
+            finish({ ok: false, reason: 'socket-create-failed' });
+            return;
+        }
+        socket.onopen = function () {
+            stage = 'handshake';
+            try {
+                socket.send(uint32Packet(254, protocolVersion));
+                socket.send(uint32Packet(255, clientVersion));
+            } catch (e) {
+                finish({ ok: false, reason: 'handshake-send-failed' });
+            }
+        };
+        socket.onmessage = function (event) {
+            if (finished) return;
+            try {
+                receive(event.data);
+            } catch (e) {
+                finish({ ok: false, reason: 'decode-error' });
+            }
+        };
+        socket.onclose = function () {
+            finish({ ok: false, reason: 'closed-' + stage });
+        };
+        socket.onerror = function () {
+            finish({ ok: false, reason: 'socket-error-' + stage });
+        };
+    }
+
+    function sbRefreshCounts() {
+        sbProbe.lastCycle = Date.now();
+        /* not forced: opening the list twice in a row does not count every server twice */
+        sbQueueAll(false);
+    }
+
+    /* ---------- joining ---------- */
+
+    /* What master.findServer does with an answer: remember the endpoint and connect. */
+    function sbRequestJoin(host) {
+        host = sbHostKey(host);
+        var ctx = sbContext();
+        if (!host || !ctx.scannable || host === ctx.currentHost || sbJoin) return false;
+        var list = sbLists.get(ctx.key);
+        var entry = list && list.servers.get(host);
+        var m = window.master;
+        if (!entry || entry.offline || !m || typeof m.connect !== 'function') return false;
+        if (ctx.alive && !window.confirm(lmT('game2.sbLeaveJoin', [entry.alias]))) return false;
+
+        sbCancelScan();
+        sbStopProbes();
+        sbJoin = { host: host, key: ctx.key, alias: entry.alias, startedAt: Date.now() };
+        try {
+            var generation = ++m.connectionGeneration;
+            m.curValidFindServer++;
+            clearTimeout(m.findServerTimer);
+            m.findServerTimer = null;
+            m._lmFindGaveUp = false;
+            m.backoffPeriod = 500;
+            m.serverIP = entry.endpoint;
+            m.connect(entry.endpoint, generation);
+        } catch (e) {
+            sbJoin = null;
+            sbWarn(lmT('game2.sbSwitchFailed', [(e && e.message ? e.message : e)]));
+            console.error('[Servers] Join failed:', e);
+            return false;
+        }
+        console.log('[Servers] Joining ' + entry.alias + ' (' + entry.endpoint + ')');
+        if (window.toastr) toastr.info(_lmG2Tag('servers') + lmT('game2.sbJoining', [sbEscHtml(entry.alias)]));
+        return true;
+    }
+
+    function sbCheckJoin(ctx) {
+        if (!sbJoin) return;
+        if (sbJoin.key !== ctx.key) {
+            sbJoin = null;
+        } else if (ctx.currentHost === sbJoin.host && ctx.connected) {
+            sbJoin = null;
+        } else if (Date.now() - sbJoin.startedAt > SB.joinTimeoutMs) {
+            sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]));
+            sbJoin = null;
+        }
+    }
+
+    /* ---------- dropdown ---------- */
+
+    function sbInstallStyles() {
+        if (document.getElementById('lm-server-list-style')) return;
+        var style = document.createElement('style');
+        style.id = 'lm-server-list-style';
+        style.textContent =
+            '#lm-server-list-row{clear:both;padding-top:6px}' +
+            '#lm-server-list{float:left;width:65%;height:34px;padding:4px 8px}' +
+            '#lm-server-list option.lm-server-current{font-weight:bold}' +
+            '#lm-server-scan{float:right;width:33%;height:34px;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    function sbEnsureUI() {
+        var info = document.getElementById('server-info');
+        if (!info) return null;
+        var row = document.getElementById('lm-server-list-row');
+        if (row && row.parentNode === info) return row;
+        if (row) row.parentNode.removeChild(row);
+        sbInstallStyles();
+        row = document.createElement('div');
+        row.id = 'lm-server-list-row';
+        row.className = 'clearfix';
+        row.style.display = 'none';
+        row.innerHTML =
+            '<select id="lm-server-list" class="form-control" aria-label="' + _lmTH('game2.sbSwitch', '') + '" data-i18n-aria-label="game2.sbSwitch"></select>' +
+            '<button type="button" id="lm-server-scan" class="btn btn-primary"><i class="fa fa-search"></i> <span>' + _lmTH('game2.sbScan', '') + '</span></button>';
+        var party = document.getElementById('ogario-party');
+        if (party && party.parentNode === info) info.insertBefore(row, party);
+        else info.appendChild(row);
+
+        var select = row.querySelector('#lm-server-list');
+        select.addEventListener('change', function () {
+            var host = select.value;
+            select.blur();
+            sbRequestJoin(host);
+            sbLastSignature = '';
+            sbRender();
+        });
+        /* Opening the list asks every server for a fresh count */
+        select.addEventListener('focus', function () {
+            sbRefreshCounts();
+        });
+        select.addEventListener('blur', function () {
+            sbLastSignature = '';
+            sbRender();
+        });
+        row.querySelector('#lm-server-scan').addEventListener('click', function () {
+            if (sbScan.running) sbCancelScan();
+            else sbStartScan(true);
+            sbRender();
+        });
+        sbLastSignature = '';
+        return row;
+    }
+
+    function sbCountText(entry) {
+        if (entry.players !== null) return sbPopulationText(entry.players, entry.bots || 0);
+        if (entry.active || entry.queued) return lmT('game2.sbChecking');
+        return lmT('game2.sbPlayers', ['?']);
+    }
+
+    function sbEntryTitle(entry) {
+        var title = entry.alias + ' — ' + sbHostTail(entry.host);
+        if (entry.checkedAt) title += '\n' + lmT('game2.sbCountedAt', [new Date(entry.checkedAt).toLocaleTimeString()]);
+        if (entry.bots) title += '\n' + lmT('game2.sbBotsTip');
+        if (entry.status && entry.status !== 'live' && entry.status !== 'measured') title += '\n' + lmT('game2.sbLastCheck', [entry.status === 'empty' ? lmT('game2.sbStEmpty') : entry.status === 'capped' ? lmT('game2.sbStCapped') : entry.status]); // i18n-ok: other statuses are error codes
+        return title;
+    }
+
+    /* Current server first, then the most players; servers not counted yet last. */
+    function sbBuildItems(ctx) {
+        var list = ctx.key ? sbLists.get(ctx.key) : null;
+        var items = [];
+        var currentItem = null;
+        if (ctx.currentHost) {
+            var current = list && list.servers.get(ctx.currentHost);
+            var count = sbCurrentCount(ctx);
+            var partyToken = window.master && window.master.partyToken;
+            var name = ctx.mode === ':party' ? (partyToken ? lmT('game2.modeParty') + ' ' + partyToken : lmT('game2.sbPartyServer'))
+                : current ? current.alias : lmT('game2.sbThisServer');
+            currentItem = {
+                value: ctx.currentHost,
+                text: '★ ' + name + ' · ' + (count !== null ? sbPopulationText(count, sbCurrent.bots || 0) : ctx.connected ? lmT('game2.sbCounting') : lmT('game2.sbConnecting')) + ' · ' + lmT('game2.sbYouHere'),
+                title: (current ? sbEntryTitle(current) : name + ' — ' + sbHostTail(ctx.currentHost)),
+                current: true
+            };
+            items.push(currentItem);
+        }
+        if (list && ctx.scannable) {
+            var others = [];
+            list.servers.forEach(function (entry) {
+                if (entry.host !== ctx.currentHost && !entry.offline) others.push(entry);
+            });
+            others.sort(function (a, b) {
+                var pa = a.players === null ? -1 : a.players;
+                var pb = b.players === null ? -1 : b.players;
+                return pb - pa || a.index - b.index;
+            });
+            /* One arena can come back from matchmaking under another address: an entry whose
+             * players are mostly the ones of your arena, or of one listed above it, is that
+             * arena again. It is left out and named in the first one's tooltip. */
+            var shown = [];
+            if (currentItem && sbCurrent.names) shown.push({ names: sbCurrent.names, at: sbCurrent.rawAt, item: currentItem });
+            others.forEach(function (entry) {
+                for (var d = 0; d < shown.length; d++) {
+                    if (sbSameArena(entry.names, entry.namesAt, shown[d].names, shown[d].at)) {
+                        shown[d].item.title += '\n' + lmT('game2.sbSameArena', [entry.alias + ' (' + sbHostTail(entry.host) + ')']);
+                        return;
+                    }
+                }
+                var joining = sbJoin && sbJoin.host === entry.host;
+                var item = {
+                    value: entry.host,
+                    text: entry.alias + ' · ' + (joining ? lmT('game2.sbJoiningShort') : sbCountText(entry)),
+                    title: sbEntryTitle(entry),
+                    current: false
+                };
+                items.push(item);
+                if (entry.names) shown.push({ names: entry.names, at: entry.namesAt, item: item });
+            });
+        }
+        if (!items.length) {
+            items.push({ value: '', text: sbScan.running ? lmT('game2.sbLooking') : lmT('game2.sbNoneYet'), title: '', current: false, disabled: true });
+        }
+        return items;
+    }
+
+    function sbFillOption(option, item) {
+        if (option.value !== item.value) option.value = item.value;
+        if (option.textContent !== item.text) option.textContent = item.text;
+        if (option.title !== item.title) option.title = item.title;
+        option.className = item.current ? 'lm-server-current' : '';
+        option.disabled = !!item.disabled;
+    }
+
+    function sbRender(ctx) {
+        ctx = ctx || sbContext();
+        var row = sbEnsureUI();
+        if (!row) return;
+        if (!ctx.visible) {
+            if (row.style.display !== 'none') row.style.display = 'none';
+            return;
+        }
+        if (row.style.display === 'none') row.style.display = '';
+
+        var select = row.querySelector('#lm-server-list');
+        var items = sbBuildItems(ctx);
+        var selected = sbJoin ? sbJoin.host : items[0].value;
+        var focused = document.activeElement === select;
+        var signature = JSON.stringify([items, selected]);
+        if (signature !== sbLastSignature) {
+            if (focused) {
+                /* The list may be open: change the words only, never the order */
+                var byValue = {};
+                Array.prototype.forEach.call(select.options, function (option) {
+                    byValue[option.value] = option;
+                });
+                items.forEach(function (item) {
+                    var option = byValue[item.value];
+                    if (!option) {
+                        option = document.createElement('option');
+                        select.appendChild(option);
+                    }
+                    sbFillOption(option, item);
+                });
+                sbLastSignature = '';
+            } else {
+                while (select.options.length > items.length) select.removeChild(select.lastChild);
+                items.forEach(function (item, i) {
+                    var option = select.options[i];
+                    if (!option) {
+                        option = document.createElement('option');
+                        select.appendChild(option);
+                    }
+                    sbFillOption(option, item);
+                });
+                select.value = selected;
+                sbLastSignature = signature;
+            }
+        }
+        select.disabled = !!sbJoin;
+
+        var button = row.querySelector('#lm-server-scan');
+        var scanning = sbScan.running && sbScan.key === ctx.key;
+        button.disabled = !ctx.scannable || !!sbJoin;
+        button.className = 'btn ' + (scanning ? 'btn-danger' : 'btn-primary');
+        button.title = ctx.scannable ? (scanning ? lmT('game2.sbStopTip') : lmT('game2.sbMoreTip', [sbRegionLabel(ctx.region) + ' ' + SB_MODE_LABELS[ctx.mode]])) : lmT('game2.sbPartyNoScan');
+        /* why the last scan failed, in the tooltip (the row has no status line) */
+        if (!scanning && sbScan.error && sbScan.key === ctx.key) button.title += '\n' + sbScan.error;
+        var label = button.querySelector('span');
+        var icon = button.querySelector('i');
+        var _lmSbLbl = scanning ? lmT('game2.sbStop') : lmT('game2.sbScan');
+        if (label.textContent !== _lmSbLbl) label.textContent = _lmSbLbl;
+        icon.className = scanning ? 'fa fa-stop' : 'fa fa-search';
+    }
+
+    /* ---------- loop ---------- */
+
+    function sbTick() {
+        var ctx = sbContext();
+        if (ctx.key !== sbActiveKey) {
+            /* Region or mode changed: each one keeps its own list */
+            sbCancelScan();
+            sbStopProbes();
+            sbActiveKey = ctx.key;
+            sbProbe.lastCycle = 0;
+            sbLastSignature = '';
+        }
+        sbCheckJoin(ctx);
+        sbTrackCurrent(ctx);
+        if (ctx.alive || document.hidden || !ctx.scannable) {
+            sbStopProbes();
+        } else if (!sbJoin) {
+            var list = sbLists.get(ctx.key);
+            if (ctx.connected && (!list || !list.autoScanned) && !sbScan.running) {
+                sbStartScan(false);
+            } else if (Date.now() - sbProbe.lastCycle >= SB.probeRefreshMs) {
+                sbProbe.lastCycle = Date.now();
+                sbQueueAll(true);
+            }
+        }
+        sbRender(ctx);
+    }
+
+    function sbStart() {
+        if (sbStarted) return;
+        sbStarted = true;
+        setInterval(sbTick, SB.tickMs);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) sbProbe.lastCycle = 0;
+            sbTick();
+        });
+        /* Switch lists as soon as the region or mode changes, not on the next tick */
+        document.addEventListener('change', function (event) {
+            var id = event.target && event.target.id;
+            if (id === 'gamemode' || id === 'region') setTimeout(sbTick, 0);
+        });
+        window.addEventListener('beforeunload', sbStopProbes);
+        sbTick();
+    }
+
+    window.LMServerBrowser = {
+        settings: SB,
+        lists: sbLists,
+        scan: function () {
+            return sbStartScan(true);
+        },
+        refresh: sbRefreshCounts,
+        join: sbRequestJoin,
+        helpers: {
+            normalizeMode: sbNormalizeMode,
+            hostKey: sbHostKey,
+            arenaName: sbArenaName,
+            regionLabel: sbRegionLabel,
+            murmur2: sbMurmur2,
+            rotateKey: sbRotateKey,
+            xor: sbXor,
+            parseKeyPacket: sbParseKeyPacket,
+            expand: sbExpand,
+            readPopulation: sbReadPopulation,
+            context: sbContext,
+            tick: sbTick
+        }
+    };
+
+    sbStart();
+})();
+window._lmCore_server_browser = true;
