@@ -55616,6 +55616,15 @@ function thelegendmodproject() {
                     String(
                         i.displayName
                     ).trim();
+
+                /* Populate userfirstname/userlastname from the server-confirmed
+                 * display name when they aren't already set (e.g. Discord login,
+                 * or any provider that doesn't go through doFB/doGl). */
+                if (!localStorage.getItem('userfirstname')) {
+                    var _dnParts = window.agarioProfileName.split(/\s+/);
+                    try { localStorage.setItem('userfirstname', _dnParts[0] || ''); } catch (e) {}
+                    try { localStorage.setItem('userlastname', _dnParts.slice(1).join(' ') || ''); } catch (e) {}
+                }
             }
             window.agarioLEVEL = level;
             window.agarioXP = xp;

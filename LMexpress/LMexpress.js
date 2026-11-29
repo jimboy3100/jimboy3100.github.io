@@ -4745,9 +4745,22 @@ function SNEZServers() {
             /* Always send the stored first/last name (from Google/Facebook login,
              * saved in localStorage) in the same way we always send country.
              * The consent checkbox only controls whether the *current session*
-             * profile overrides the stored value. */
+             * profile overrides the stored value.
+             *
+             * Fallback: if localStorage has no name, use agar.io's server-confirmed
+             * displayName (window.agarioProfileName, set by updateUserInfo from
+             * protobuf). Split "First Last" into first/last; a single word goes
+             * into first only. This covers Discord and other non-FB/Google logins. */
             var first = name ? name.first : (localStorage.getItem('userfirstname') || '');
             var last = name ? name.last : (localStorage.getItem('userlastname') || '');
+            if (!first && !last && window.agarioProfileName) {
+                var parts = String(window.agarioProfileName).trim().split(/\s+/);
+                first = parts[0] || '';
+                last = parts.slice(1).join(' ') || '';
+                /* Persist so next session picks it up immediately */
+                if (first) try { localStorage.setItem('userfirstname', first); } catch (e) {}
+                if (last) try { localStorage.setItem('userlastname', last); } catch (e) {}
+            }
             var skin = _lmPresenceSkinURL();
             var tagHash = _lmTagHash(tag.value);
             if (force === true || state.nickname != nick.value ||
