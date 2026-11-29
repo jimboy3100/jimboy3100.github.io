@@ -24,7 +24,7 @@ function lmShopMsg(tag, key, vars, html) {
 //OLD DEALS
 //v2.23
 
-//for agarioUID, agarioID, look at the case 102: on this file https://www.legendmod.ml/ogario/ogario.v4.js?v=32
+//for agarioUID, agarioID, look at the case 102: on this file https://www.legendmod.ml/LMexpress/engine/ogario.v4.js?v=32
 
 /* you will need this
 	var s = document.createElement("script");

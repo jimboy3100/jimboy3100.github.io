@@ -93669,8 +93669,8 @@ Object.defineProperty(Array.prototype, 'stDev', {
  * site has not (ogario/skinresolver.js), not another name of www.legendmod.ml. */
 (function () {
     var _elRewriteMap = [
-        { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/vanillaskins' },
-        { match: /(?:www\.)?legendmod\.ml\/lowresskins/g, replace: 'www.legendmod.ml/lowresskins' },
+        { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/LMexpress/skins/vanilla' },
+        { match: /(?:www\.)?legendmod\.ml\/lowresskins/g, replace: 'www.legendmod.ml/LMexpress/skins/lowres' },
         { match: /jimboy3100\.github\.io/g, replace: 'www.legendmod.ml' },
         { match: /(?:www\.)?legendmod\.ml\/agario\/live\/flags/g, replace: 'www.legendmod.ml/agario/live/flags' }
     ];
