@@ -896,10 +896,9 @@ let tweens;
 const easeOutSine = n => Math.sin(n * Math.PI / 2);
 const lerp = (a,b,n) => a*(1-n) + b*n;
 function setAttributes(el, attrs) {
-  for(var key in attrs) {if (window.CP.shouldStopExecution(1)){break;}
+  for(var key in attrs) {
     el.setAttribute(key, attrs[key]);
   }
-window.CP.exitedLoop(1);
 
 }
 // TWEENS
