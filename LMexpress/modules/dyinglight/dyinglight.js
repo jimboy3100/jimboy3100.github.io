@@ -124,8 +124,8 @@
         var on = st === 'on', busy = st === 'loading';
         var tip = xE(on ? 'pkg.dlv3life.turnOff' : busy ? 'pkg.dlv3life.loading' : 'pkg.dlv3life.turnOn');
         box.innerHTML = '<a class="lm-dl-banner" href="#" role="button" data-lm-dl="toggle" title="' + tip + '" aria-label="' + tip + '"' +
-            (busy ? ' aria-busy="true" style="opacity:.6"' : '') + '><img src="https://www.legendmod.ml/LMexpress/assets/icons/' +
-            (on ? 'dyinglight/interface/banner3-950.webp' : 'dyinglight/interface/banner2-950.webp') + '" alt="Dying Light" height="70" style="width:100%"></a>' +
+            (busy ? ' aria-busy="true" style="opacity:.6"' : '') + '><img src="https://www.legendmod.ml/LMexpress/assets/dyinglight/interface/' +
+            (on ? 'banner3-950.webp' : 'banner2-950.webp') + '" alt="Dying Light" height="70" style="width:100%"></a>' +
             (on ? opts() : '');
     }
 
