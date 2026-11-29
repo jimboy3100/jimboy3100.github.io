@@ -45013,7 +45013,7 @@ function thelegendmodproject() {
                         console.log('%c[Senpa]%c Loading WASM module...', 'color:#fa3', 'color:inherit');
                         window._senpaModuleLoad = new Promise(function (resolve, reject) {
                             var script = document.createElement('script');
-                            script.src = 'https://www.legendmod.ml/ogario/senpa_module.js';
+                            script.src = 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js';
                             script.onload = function() {
                                 // WASM module needs time to initialize (onRuntimeInitialized)
                                 var _waitStart = Date.now();
@@ -91547,7 +91547,7 @@ function PreLcCelebration() {
 function LcCelebration() {
     var s = document.createElement("script");
     s.type = "text/javascript";
-    s.src = "https://www.legendmod.ml/extras/LcHistory/LcHistoryBanner.js";
+    s.src = "https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js";
     $("body").append(s);
     defaultSettings.checkonetimeLc2 = true;
 }
@@ -91925,12 +91925,12 @@ function openhelper() {
     }
     var s = document.createElement("script");
     s.type = "text/javascript";
-    s.src = "https://www.legendmod.ml/extras/legendhelper.js?v=2";
+    s.src = "https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=2";
     s.onerror = function () {
         /* legendmod.ml may be blocked or slow: try the GitHub mirror */
         var s2 = document.createElement("script");
         s2.type = "text/javascript";
-        s2.src = "https://www.legendmod.ml/extras/legendhelper.js?v=2";
+        s2.src = "https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=2";
         s2.onerror = function () {
             if (window.toastr) toastr.error(lmT('game2.helperFailed'));
         };
