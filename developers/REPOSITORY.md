@@ -142,6 +142,44 @@ Its skin registry/resolver load before the game engine, and its single reCAPTCHA
 invokes both existing callbacks in the same order as play.html, retaining blocking loading
 for the legacy page. The lightweight loader-contract.js CI check protects these invariants.
 
+### Extracted modules (`LMexpress/modules/`)
+
+The `LMexpress/modules/` directory contains extracted, deduplicated helpers that run alongside
+the frozen `LMexpress.js` and `skinsAndDeals.js`. Each module is a plain IIFE with a load guard,
+registers its exports on the shared `window.LM` namespace, and sets backward-compatible `window`
+globals only when the original file hasn't defined them yet. No build step is needed — all modules
+are loaded via `<script>` tags in `LMexpress.html` before `LMexpress.js`.
+
+| Subdirectory | Modules | Purpose |
+| --- | --- | --- |
+| `utils/` | `_namespace.js`, `html-escape.js`, `clipboard.js`, `css-color.js`, `object.js`, `inject.js` | Shared namespace (`window.LM`), string/DOM/color utilities, script injection |
+| `chat/` | `chat-media.js`, `chat-icons.js`, `chat-panel-toggles.js`, `chat-commands.js` | Chat slot media, parameterised icon sets, panel toggles, command dispatcher |
+| `skins/` | `skin-utils.js` | Skin helper functions |
+| `theme/` | `hud-bg.js`, `theme-data.js`, `theme-sync.js`, `ui-kit.js` | HUD backgrounds, theme serialization, cross-frame sync, window chrome CSS |
+| `i18n/` | `i18n-bridge.js` | Language system bridge |
+| `dyinglight/` | `dyinglight.js` | Dying Light game mode controller |
+| `ui/` | `menu.js`, `panel-toggles.js`, `leaderboard-skins.js`, `button-hover.js`, `promo.js`, `skin-changer.js` | Menu visibility, data-driven panel toggles, leaderboard dispatchers, hover effects |
+| `settings/` | `settings-io.js`, `cloud-settings.js` | Data-driven settings export/import, cloud upload/download |
+| `shop/` | `shop-modal-factory.js`, `shop-button-helpers.js`, `shop-deal-card.js`, `shop-loader.js`, `skin-config-resolver.js` | Modal factory, button enable/disable, deal card builder, shop loader, skin config lookup |
+| `server/` | `agar-versions.js` | Agar.io version history manager |
+| `admin/` | `admin.js`, `ban-system.js` | Admin tools, UID ban CRUD |
+
+**Module convention:**
+```js
+(function () {
+    'use strict';
+    if (window._lmModuleNameLoaded) return;   // load guard
+    window._lmModuleNameLoaded = true;
+    var LM = window.LM || (window.LM = {});
+    LM.sub = LM.sub || {};
+    // ... implementation ...
+    LM.sub.myFunction = myFunction;           // namespace registration
+    if (typeof window.myFunction === 'undefined') {
+        window.myFunction = myFunction;       // backward compat only
+    }
+})();
+```
+
 ### Development layout
 
 Packaging implementations are now under developers/tools/packaging/, the bootstrap generator
