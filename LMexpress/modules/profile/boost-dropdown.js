@@ -1,0 +1,90 @@
+/* Legend Mod — Compact Profile Boost Selector (#s-boost).
+ *
+ * Signature-diffed sync of the boost <select> with GameConfiguration + wallet inventory.
+ *
+ * Exposes on LM.profile:
+ *   initBoostDropdown(force)
+ *
+ * Backward-compat global: window.initBoostDropdown
+ */
+(function () {
+    'use strict';
+    if (window._lmBoostDropdownLoaded) return;
+    window._lmBoostDropdownLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.profile = LM.profile || {};
+
+    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
+
+    function initBoostDropdown(force) {
+        var sel = $('#s-boost');
+        if (!sel.length) return;
+
+        var catalog = typeof window.getAgarBoostCatalog === 'function' ? window.getAgarBoostCatalog() : [];
+        if (!catalog.length && !force) return;
+
+        var inventory = typeof window._lmGetBoostInventory === 'function' ? window._lmGetBoostInventory() : {};
+        var selectedBefore = sel.val() || '';
+
+        var signatureParts = [];
+        for (var si = 0; si < catalog.length; si++) {
+            var sInfo = catalog[si];
+            signatureParts.push(
+                sInfo.productId + ':' +
+                (Number(inventory[sInfo.productId]) || 0) + ':' +
+                String(sInfo.price) + ':' +
+                String(sInfo.currency || '') + ':' +
+                (sInfo.bestDeal ? '1' : '0')
+            );
+        }
+
+        var signature = signatureParts.join('|');
+        if (!force && sel.attr('data-lm-boost-signature') === signature) {
+            return;
+        }
+
+        sel.attr('data-lm-boost-signature', signature);
+        sel.empty();
+        sel.append($('<option>', { value: '', text: _ur('lmx.ui.selectBoost') }));
+
+        for (var i = 0; i < catalog.length; i++) {
+            var info = catalog[i];
+            if (!info || !info.productId) continue;
+
+            var owned = Number(inventory[info.productId]) || 0;
+            var icon = info.type === 'mass' ? '\u26A1' : '\u2B50';
+            var typeName = info.type === 'mass' ? _ur('lmx.ui.mass') : _ur('lmx.ui.xp');
+
+            var duration = typeof window.formatAgarDurationSeconds === 'function'
+                ? window.formatAgarDurationSeconds((Number(info.durationMins) || 0) * 60, true)
+                : _ur('lmx.ui.durM', [info.durationMins || 0]);
+
+            var priceText = LM.theme.formatPrice(info.price, info.currency, '');
+            var label = icon + ' ' + _ur('lmx.ui.boostOption', [info.multiplier, typeName, duration]);
+            if (priceText) label += ' \u2014 ' + priceText;
+            if (owned > 0) label += ' \u2014 ' + _ur('lmx.ui.ownedLower', [owned]);
+            if (info.bestDeal) label += ' \u2605 ' + _ur('lmx.ui.best');
+
+            $('<option>')
+                .val(info.productId)
+                .attr('data-purchase-id', info.purchaseId || '')
+                .attr('data-currency', info.currency || '')
+                .attr('data-price', (info.price !== undefined && info.price !== null) ? info.price : '')
+                .attr('data-owned', owned)
+                .attr('data-boost-type', info.type || '')
+                .attr('data-multiplier', info.multiplier || 1)
+                .attr('data-duration-mins', info.durationMins || 0)
+                .text(label)
+                .appendTo(sel);
+        }
+
+        if (selectedBefore) {
+            var exists = sel.children('option').filter(function () { return this.value === selectedBefore; }).length > 0;
+            if (exists) sel.val(selectedBefore);
+        }
+    }
+
+    LM.profile.initBoostDropdown = initBoostDropdown;
+    window.initBoostDropdown     = initBoostDropdown;
+})();

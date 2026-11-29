@@ -1,17 +1,18 @@
-/* Expanding Land reward reminder bell (LMexpress/lm_extended_ui.js, next to Claim All): with the bell
+/* Expanding Land reward reminder bell (next to Claim All): with the bell
  * on (localStorage lmClaimRemind '1'), one toast when a reward becomes ready, none for what was ready
  * at load, none while playing (it waits for the menu), none with the bell off; a click on the bell
  * switches it. The real _lmUpdateClaimLabel and bell click handler run in a vm with a small fake page.
  * node developers/tests/claimremind.js */
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'lm_extended_ui.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'economy', 'rewards.js'), 'utf8').replace(/\r\n/g, '\n');
+const syncSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'profile', 'profile-sync.js'), 'utf8').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
 const a = src.indexOf('    window._lmUpdateClaimLabel = function (force) {');
 const b = src.indexOf('    setInterval(function () { if (!document.hidden) window._lmUpdateClaimLabel(false); }, 30000);', a);
-check('the claim label and the bell handler are in lm_extended_ui.js', a > 0 && b > a);
-check('the bell button is next to Claim All', /<button id="lm-claim-remind"/.test(src));
+check('the claim label and the bell handler are in rewards.js', a > 0 && b > a);
+check('the bell button is next to Claim All', /<button id="lm-claim-remind"/.test(syncSrc));
 
 const store = {}, toasts = [];
 let handler = null, hourly = 100;
@@ -58,7 +59,7 @@ if (handler) {
     handler.call(bell, { preventDefault() { } });
     check('click again: bell on, saved, told', store.lmClaimRemind === '1' && bell.textContent === '🔔' && toasts[toasts.length - 1] === 'remindOn');
 }
-check('its saved on / off is no longer deleted at load', !/localStorage\.removeItem\('lmClaimRemind'\)/.test(src));
+check('its saved on / off is no longer deleted at load', !/localStorage\.removeItem\('lmClaimRemind'\)/.test(src + '\n' + syncSrc));
 
 console.log(fail ? fail + ' failed' : 'all reward bell checks passed');
 process.exit(fail ? 1 : 0);

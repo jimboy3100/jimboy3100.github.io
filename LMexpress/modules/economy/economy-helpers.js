@@ -1,0 +1,137 @@
+/* Legend Mod — Economy Timers, Escape, Wallet & Countdown Helpers.
+ *
+ * Exposes on LM.economy + backward-compat window.* globals:
+ *   getHourlyBonusTimeLeftString
+ *   getLiveTimedEventSecondsRemaining
+ *   _lmSkipBrewTokenForSlot
+ *   getLivePotionSecondsRemaining
+ *   _formatLmEconomySeconds
+ *   _lmEconomyEscape
+ *   _lmGetCurrencyBalance
+ */
+(function () {
+    'use strict';
+    if (window._lmEconomyHelpersLoaded) return;
+    window._lmEconomyHelpersLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.economy = LM.economy || {};
+
+    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
+
+    function getHourlyBonusTimeLeftString() {
+        var ms = (window.application && typeof window.application.freeCoinTimeLeft === 'function')
+            ? window.application.freeCoinTimeLeft()
+            : (window.hourlyBonusFinalTimer ? Math.max(0, window.hourlyBonusFinalTimer - Date.now()) : 0);
+        if (ms <= 0) return _ur('lmx.ui.readyBang');
+        var totalSec = Math.floor(ms / 1000);
+        var mins = Math.floor(totalSec / 60);
+        var secs = totalSec % 60;
+        return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+
+    function computeRemainingSeconds(readyAtValue, fallbackSeconds) {
+        var readyAt = Number(readyAtValue);
+        if (Number.isFinite(readyAt) && readyAt > 0) {
+            return Math.max(0, Math.ceil((readyAt - Date.now()) / 1000));
+        }
+        var secs = Number(fallbackSeconds);
+        if (Number.isFinite(secs)) {
+            return Math.max(0, secs);
+        }
+        return null;
+    }
+
+    function getLiveTimedEventSecondsRemaining(eventId) {
+        if (!eventId || !window._lmTimedEventState) return null;
+        var state = window._lmTimedEventState[eventId];
+        if (!state) return null;
+        return computeRemainingSeconds(state.readyAt, state.nextAvailableInSeconds);
+    }
+
+    function getSkipBrewTokenForSlot(slot) {
+        var u = (LM.auth && LM.auth.getAppUser()) ||
+                (window.application && window.application.user) ||
+                (window.legendmod && window.legendmod.user) || null;
+        var tokens = (u && u.skipBrew) || {};
+        for (var key in tokens) {
+            if (!Object.prototype.hasOwnProperty.call(tokens, key)) continue;
+            if (!(Number(tokens[key]) > 0) || key.indexOf('skip_brew_slot') === -1) continue;
+            if (parseInt(key.split('_slot_')[1], 10) === Number(slot)) return key;
+        }
+        return '';
+    }
+
+    function getLivePotionSecondsRemaining(potion) {
+        if (!potion) return null;
+        var direct = computeRemainingSeconds(potion.readyAt, potion.secondsRemaining);
+        if (direct !== null) return direct;
+
+        if (potion.expires && typeof potion.expires.getTime === 'function') {
+            var expiresAt = potion.expires.getTime();
+            if (Number.isFinite(expiresAt) && expiresAt > 0) {
+                return Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+            }
+        }
+        return null;
+    }
+
+    function formatEconomySeconds(seconds) {
+        if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) {
+            return _ur('waitingServer');
+        }
+        seconds = Math.max(0, Math.ceil(Number(seconds)));
+
+        if (typeof window.formatAgarDurationSeconds === 'function') {
+            return window.formatAgarDurationSeconds(seconds, true);
+        }
+
+        var days = Math.floor(seconds / 86400);
+        seconds -= days * 86400;
+        var hours = Math.floor(seconds / 3600);
+        seconds -= hours * 3600;
+        var minutes = Math.floor(seconds / 60);
+        var secs = seconds % 60;
+
+        var parts = [];
+        if (days) parts.push(_ur('lmx.ui.durD', [days]));
+        if (hours || days) parts.push(_ur('lmx.ui.durH', [hours]));
+        if (minutes || hours || days) parts.push(_ur('lmx.ui.durM', [minutes]));
+        if (!days && !hours) parts.push(_ur('lmx.ui.durS', [secs]));
+        return parts.join(' ');
+    }
+
+    function economyEscape(value) {
+        return LM.utils && typeof LM.utils.escapeHtml === 'function'
+            ? LM.utils.escapeHtml(value)
+            : String(value == null ? '' : value)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function getCurrencyBalance(currencyId) {
+        var u = (window.application && window.application.user) ||
+                (window.legendmod && window.legendmod.user) || null;
+        if (!u) return 0;
+        var cid = String(currencyId || '').trim().toLowerCase();
+        if (cid === 'coin') return Number(u.coins) || 0;
+        if (cid === 'dna') return Number(u.dna) || 0;
+        return 0;
+    }
+
+    LM.economy.getHourlyBonusTimeLeftString      = getHourlyBonusTimeLeftString;
+    LM.economy.getLiveTimedEventSecondsRemaining = getLiveTimedEventSecondsRemaining;
+    LM.economy.getSkipBrewTokenForSlot           = getSkipBrewTokenForSlot;
+    LM.economy.getLivePotionSecondsRemaining     = getLivePotionSecondsRemaining;
+    LM.economy.formatSeconds                     = formatEconomySeconds;
+    LM.economy.escape                            = economyEscape;
+    LM.economy.getCurrencyBalance                = getCurrencyBalance;
+
+    window.getHourlyBonusTimeLeftString      = getHourlyBonusTimeLeftString;
+    window.getLiveTimedEventSecondsRemaining = getLiveTimedEventSecondsRemaining;
+    window._lmSkipBrewTokenForSlot           = getSkipBrewTokenForSlot;
+    window.getLivePotionSecondsRemaining     = getLivePotionSecondsRemaining;
+    window._formatLmEconomySeconds           = formatEconomySeconds;
+    window._lmEconomyEscape                  = economyEscape;
+    window._lmGetCurrencyBalance             = getCurrencyBalance;
+})();

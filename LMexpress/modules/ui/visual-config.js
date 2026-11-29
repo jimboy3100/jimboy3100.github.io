@@ -1,0 +1,93 @@
+/* Legend Mod — Visual Configuration Bridge & Battle Royale Status Banner.
+ *
+ * Exposes official GameConfiguration minimap/zone colors as :root CSS variables
+ * without overwriting user customization in defaultSettings, and drives #br-hud-banner
+ * on 'battleRoyalePhaseUpdate' events.
+ *
+ * Exposes on LM.ui:
+ *   applyAgarVisualConfiguration()
+ *
+ * Backward-compat global: window.applyAgarVisualConfiguration
+ */
+(function () {
+    'use strict';
+    if (window._lmVisualConfigLoaded) return;
+    window._lmVisualConfigLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.ui = LM.ui || {};
+
+    function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
+
+    function resolveParsedSettingColor(key, fallback) {
+        if (typeof window.getAgarMinimapSetting !== 'function' ||
+            typeof window.parseAgarRgbaColor !== 'function') {
+            return fallback;
+        }
+        var raw = window.getAgarMinimapSetting(key, null);
+        if (!raw) return fallback;
+        var parsed = window.parseAgarRgbaColor(raw);
+        return (parsed && parsed.valid && parsed.css) ? parsed.css : fallback;
+    }
+
+    function applyAgarVisualConfiguration() {
+        if (typeof window.getAgarMinimapSetting !== 'function') return false;
+
+        var root = document.documentElement;
+        if (!root) return false;
+
+        function setColorVariable(name, key) {
+            var css = resolveParsedSettingColor(key, null);
+            if (css) root.style.setProperty(name, css);
+            else root.style.removeProperty(name);
+        }
+
+        setColorVariable('--lm-agar-minimap-fill',       'minimapFillColor');
+        setColorVariable('--lm-agar-minimap-outline',    'minimapOutlineColor');
+        setColorVariable('--lm-agar-br-danger-fill',     'dangerAreaFillColor');
+        setColorVariable('--lm-agar-br-danger-outline',  'dangerAreaOutlineColor');
+        setColorVariable('--lm-agar-br-safe-outline',    'safeAreaOutlineColor');
+        setColorVariable('--lm-agar-minimap-player-dot', 'playerDotColor');
+
+        var dotRadius = window.getAgarMinimapSetting('playerDotRadius', null);
+        if (dotRadius !== null && dotRadius !== undefined) {
+            root.style.setProperty('--lm-agar-minimap-player-dot-radius', String(dotRadius) + 'px');
+        }
+
+        try {
+            document.dispatchEvent(new CustomEvent('lm-agar-visual-config-updated', {
+                detail: { source: 'applyAgarVisualConfiguration' }
+            }));
+        } catch (visualEventError) { }
+
+        return true;
+    }
+
+    document.addEventListener('battleRoyalePhaseUpdate', function (e) {
+        var phase = e.detail;
+        var banner = document.getElementById('br-hud-banner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'br-hud-banner';
+            document.body.appendChild(banner);
+        }
+
+        var dangerFill = resolveParsedSettingColor('dangerAreaFillColor', 'rgba(255,0,0,0.25)');
+        var dangerOutline = resolveParsedSettingColor('dangerAreaOutlineColor', '#ff0000');
+
+        if (phase) {
+            banner.style.display = 'flex';
+            banner.style.background = dangerFill;
+            banner.style.borderColor = dangerOutline;
+            banner.style.boxShadow = '0 0 18px ' + dangerOutline;
+            banner.innerHTML = '<span>☣️ ' + _ue('lmx.ui.brShrinking') + '</span>';
+        } else {
+            banner.style.display = 'none';
+        }
+    });
+
+    applyAgarVisualConfiguration();
+
+    LM.ui.applyAgarVisualConfiguration = applyAgarVisualConfiguration;
+    window.applyAgarVisualConfiguration = applyAgarVisualConfiguration;
+})();

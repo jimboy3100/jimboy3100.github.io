@@ -153,14 +153,20 @@ are loaded via `<script>` tags in `LMexpress.html` before `LMexpress.js`.
 | Subdirectory | Modules | Purpose |
 | --- | --- | --- |
 | `utils/` | `_namespace.js`, `html-escape.js`, `clipboard.js`, `css-color.js`, `object.js`, `inject.js` | Shared namespace (`window.LM`), string/DOM/color utilities, script injection |
+| `auth/` | `auth.js` | Canonical Agar.io account login, UID normalization, Facebook provider, server connection checks |
 | `chat/` | `chat-media.js`, `chat-icons.js`, `chat-panel-toggles.js`, `chat-commands.js` | Chat slot media, parameterised icon sets, panel toggles, command dispatcher |
 | `skins/` | `skin-utils.js` | Skin helper functions |
-| `theme/` | `hud-bg.js`, `theme-data.js`, `theme-sync.js`, `ui-kit.js` | HUD backgrounds, theme serialization, cross-frame sync, window chrome CSS |
+| `theme/` | `hud-bg.js`, `theme-data.js`, `theme-sync.js`, `ui-kit.js`, `modal-chrome.js` | HUD backgrounds, theme serialization, cross-frame sync, window chrome CSS, shared modal chrome/close routing |
 | `i18n/` | `i18n-bridge.js` | Language system bridge |
 | `dyinglight/` | `dyinglight.js` | Dying Light game mode controller |
-| `ui/` | `menu.js`, `panel-toggles.js`, `leaderboard-skins.js`, `button-hover.js`, `promo.js`, `skin-changer.js` | Menu visibility, data-driven panel toggles, leaderboard dispatchers, hover effects |
+| `ui/` | `menu.js`, `panel-toggles.js`, `leaderboard-skins.js`, `button-hover.js`, `promo.js`, `skin-changer.js`, `popup-queue.js`, `visual-config.js` | Menu visibility, data-driven panel toggles, leaderboard dispatchers, hover effects, config popup queue, BR visual config |
 | `settings/` | `settings-io.js`, `cloud-settings.js` | Data-driven settings export/import, cloud upload/download |
 | `shop/` | `shop-modal-factory.js`, `shop-button-helpers.js`, `shop-deal-card.js`, `shop-loader.js`, `skin-config-resolver.js`, `shop-theme.js`, `shop-i18n.js`, `deal-utils.js`, `shop-image-loader.js`, `skin-ownership.js`, `deal-skin-helpers.js`, `skin-discovery.js`, `shop-balance.js`, `shop-promo.js`, `skin-equip.js`, `shop-config-validation.js`, `shop-payment.js`, `skin-grid-helpers.js`, `shop-buy-skin.js`, `shop-deals-grid.js`, `shop-config-loader.js`, `skin-shop-core.js` | Modal factory, button enable/disable, deal card builder, shop loader, skin config lookup, theme helpers, i18n wrappers, HTML escape/letter count/lib config, lazy image loading, skin ownership checks, deal bundle skin entries/images, new-skin detection & deal-pack lookup, balance display, promo scanning/refresh, equip/unequip/delete lifecycle, IAP config validation, Xsolla payment flow & IAP purchase, skin grid pagination/image loading/language refresh, skin purchase confirmation flow, deals grid builder & refresh, config loading orchestrator, skin shop populateSkins & renderSkinPage with shared pagination state |
+| `leagues/` | `leagues-core.js`, `leagues-modal.js`, `leagues-views.js` | Weekly leagues tier/identity/prize logic, modal tabs & requests, More Prizes / Last Week / Rules views |
+| `social/` | `friends.js` | Official Friends modal (opcode 147) & spectate helper |
+| `economy/` | `potions-help.js`, `economy-helpers.js`, `rewards.js`, `economy-panel.js`, `challenges.js` | Potions help, economy timers/wallet helpers, Claim All & reward reveal, live economy panel, challenges modal |
+| `store/` | `promo-capture.js`, `daily-deals.js`, `shop-hub.js`, `potions-store.js`, `boost-store.js` | Official promo capture, Daily Deals recovery/opener, Shop Hub & router, Premium Potions & Boost/Rush storefronts |
+| `profile/` | `profile-stats.js`, `promo-banner.js`, `boost-dropdown.js`, `profile-sync.js` | Player stats modal, promo reward token banner, `#s-boost` selector, profile tab button injection & auto-sync |
 | `server/` | `agar-versions.js` | Agar.io version history manager |
 | `admin/` | `admin.js`, `ban-system.js` | Admin tools, UID ban CRUD |
 

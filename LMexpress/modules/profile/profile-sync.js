@@ -1,0 +1,352 @@
+/* Legend Mod — Profile Tab Button Injection, Auto-Sync & Config Refresh Wiring.
+ *
+ * Injects #lm-extended-menu-btns (Official Offer, Leagues, Friends, Claim All, Remind Bell),
+ * synchronizes balances/UID/XP/potions/friends/economy panel, listens to
+ * 'lm-agar-config-index-ready', and binds delegated click handlers.
+ *
+ * Uses LM.auth (no duplicated UID/login/Facebook checks) and LM.theme.getWalletBalances().
+ * Note: keep the `<button id="lm-claim-remind"` markup in initMenuButtons so
+ * `developers/tests/claimremind.js` verifies its placement cleanly.
+ */
+(function () {
+    'use strict';
+    if (window._lmProfileSyncLoaded) return;
+    window._lmProfileSyncLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.profile = LM.profile || {};
+
+    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
+    function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
+    function _esc(v)   { return LM.utils && LM.utils.escapeHtml ? LM.utils.escapeHtml(v) : String(v == null ? '' : v); }
+
+    function buildRibbonBadgeHtml() {
+        return '<div class="lm-ribbon-badge" style="position:absolute;top:0;right:0;background:linear-gradient(135deg,#ff0044 0%,#ff6600 100%);color:#ffffff;font-size:7px;font-weight:800;padding:2px 4px;border-bottom-left-radius:4px;letter-spacing:0.3px;text-transform:uppercase;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.5);text-shadow:0 1px 1px rgba(0,0,0,0.8);pointer-events:none;z-index:10;opacity:1 !important;filter:none !important;" data-i18n="needLogin">' + _ue('needLogin') + '</div>';
+    }
+
+    function initMenuButtons() {
+        var profileTab = $('#profile');
+        if (!profileTab.length) return;
+
+        var profilePanels = profileTab.find('.agario-profile-panel').not('#exp-bar');
+        var targetContainer = profilePanels.length ? profilePanels.first() : profileTab;
+
+        if (document.getElementById('lm-daily-deal-btn')) {
+            if (!$.contains(profileTab[0], document.getElementById('lm-daily-deal-btn')) ||
+                $('#lm-extended-menu-btns').closest('#exp-bar').length) {
+                $('#lm-extended-menu-btns').appendTo(targetContainer);
+            }
+            return;
+        }
+
+        var loginHintAttr = window._lmLoginHint ? _esc(String(window._lmLoginHint())) : _ue('lmx.ui.loginPlayFirst');
+        var ribbonBadge = buildRibbonBadgeHtml();
+        var bellIcon = '\uD83D\uDD15';
+        try { if (localStorage.getItem('lmClaimRemind') === '1') bellIcon = '\uD83D\uDD14'; } catch (e) { }
+
+        var btnGroup = document.createElement('div');
+        btnGroup.id = 'lm-extended-menu-btns';
+        btnGroup.style.cssText = 'display:flex;gap:6px;margin:10px 0;justify-content:space-between;width:100%;box-sizing:border-box;clear:both;';
+        // i18n-ok: emoji icons only; every label in this template comes from the packs (data-i18n keeps it current)
+        btnGroup.innerHTML =
+            '<button id="lm-daily-deal-btn" class="btn btn-danger btn-shop" disabled="disabled" style="display:none;flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + loginHintAttr + '">' +
+                '🔥 <span data-i18n="offer">' + _ue('offer') + '</span>' + ribbonBadge +
+            '</button>' +
+            '<button id="lm-leagues-btn" class="btn btn-warning btn-shop" disabled="disabled" style="flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + loginHintAttr + '">' +
+                '<i class="fa fa-trophy"></i> <span data-i18n="leagues">' + _ue('leagues') + '</span>' + ribbonBadge +
+            '</button>' +
+            '<button id="lm-friends-btn" class="btn btn-info btn-shop" disabled="disabled" style="display:none;flex:1;font-weight:700;padding:6px 2px;font-size:11px;position:relative;overflow:hidden;opacity:0.5;filter:grayscale(35%);cursor:not-allowed;pointer-events:none;" title="' + _ue('lmx.ui.friendsBtnHint') + '">' +
+                '<i class="fa fa-users"></i> <span data-i18n="friends">' + _ue('friends') + '</span>' + ribbonBadge +
+            '</button>' +
+            '<button id="lm-claim-all-btn" class="btn btn-primary btn-shop" style="flex:1;font-weight:700;padding:6px 2px;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;" title="' + _ue('lmx.ui.claimAllTitle') + '" data-i18n-title="lmx.ui.claimAllTitle">' +
+                '\uD83C\uDF81 <span data-i18n="claimAll">' + _ue('claimAll') + '</span>' + // i18n-ok: emoji icon prefix; text comes from _ue("claimAll")
+            '</button>' +
+            '<button id="lm-claim-remind" class="btn btn-default" style="flex:0 0 auto;padding:6px 7px;font-size:11px;cursor:pointer;" title="' + _ue('lmx.ui.remindTitle') + '" data-i18n-title="lmx.ui.remindTitle">' + bellIcon + '</button>';
+
+        if (targetContainer.find('#potions, .potions-container').length) {
+            targetContainer.find('#potions, .potions-container').first().before(btnGroup);
+        } else {
+            targetContainer.prepend(btnGroup);
+        }
+
+        if (typeof window.syncProfileTabUI === 'function') {
+            window.syncProfileTabUI();
+        }
+    }
+
+    function syncProfileTabUI() {
+        var appUser = LM.auth.getAppUser();
+        var bal = LM.theme.getWalletBalances();
+
+        // 1. Balances
+        $('#coins').html('💰 ' + bal.coins.toLocaleString());
+        $('#dna').html('🧬 ' + bal.dna.toLocaleString());
+        $('#trophy, #trophies').html('🏆 ' + bal.trophies.toLocaleString());
+        $('#coinsCountModal').text(bal.coins.toLocaleString());
+        $('#dnaCountModal').text(bal.dna.toLocaleString());
+
+        // 2. Profile Name & UID
+        var name = appUser.displayName || appUser.name || _ur('lmx.ui.guest');
+        $('#UserProfileName1').text(name);
+
+        var uid = LM.auth.getNormalizedUID();
+        if (uid) {
+            $('#UserProfileUID1').val(uid).text(uid);
+            $('#UserProfileUUID1').val(uid);
+        } else {
+            $('#UserProfileUID1').val('').text('');
+            $('#UserProfileUUID1').val('');
+        }
+
+        var isUserLoggedIn = LM.auth.isLoggedIn();
+        var hasUserUID = LM.auth.hasValidUID();
+        var buttonsEnabled = (window.loggedIn === true) && !!uid;
+
+        var menuBtns = $('#SpecialDealsBtn, #lm-extended-menu-btns button:not(#lm-claim-remind)');
+        menuBtns.prop('disabled', !buttonsEnabled).attr('aria-disabled', buttonsEnabled ? 'false' : 'true');
+
+        if (buttonsEnabled) {
+            menuBtns.css({ opacity: 1, filter: 'none', cursor: 'pointer', pointerEvents: 'auto' }).removeAttr('title');
+            menuBtns.find('.lm-ribbon-badge').remove();
+        } else {
+            var ribbonBadgeHtml = buildRibbonBadgeHtml();
+            menuBtns.css({
+                opacity: 0.5, filter: 'grayscale(35%)', cursor: 'not-allowed',
+                pointerEvents: 'none', position: 'relative', overflow: 'hidden'
+            }).attr('title', _ur('lmx.ui.uidHint'));
+
+            menuBtns.each(function () {
+                var $btn = $(this);
+                if (!$btn.find('.lm-ribbon-badge').length) $btn.append(ribbonBadgeHtml);
+            });
+        }
+
+        // 3. Official Agar.io XP Progress Bar & Level
+        var xpState = window.getOfficialAgarXpState(
+            appUser.level, appUser.xp, appUser.nextLevelXp || appUser.nextXp
+        );
+        var xp = Math.floor(xpState.currentXp);
+        var nextXp = Math.floor(xpState.totalXp);
+        var level = xpState.level;
+        var percent = xpState.percent;
+
+        appUser.level = level;
+        appUser.xp = xp;
+        appUser.nextLevelXp = nextXp;
+        window.agarioLEVEL = level;
+        window.agarioXP = xp;
+        window.agarioNextXP = nextXp;
+
+        if (typeof window.updateOfficialXpPanel === 'function') {
+            window.updateOfficialXpPanel(level, percent);
+        } else {
+            var profileExpBars = $('#profile .agario-profile-panel').not('#exp-bar');
+            profileExpBars.find('.progress-bar-text').text(_ur('lmx.ui.xpProgress', [xp, nextXp]));
+            profileExpBars.find('.progress-bar-star').text(level);
+            profileExpBars.find('.progress-bar-active, .progress-bar, .progress-bar-striped')
+                .not('.progress-bar-striped2').css('width', percent + '%');
+        }
+
+        if (typeof window.updateLegendXpPanel === 'function') {
+            window.updateLegendXpPanel();
+        } else {
+            var lmScoreVal = window.LMscore || 0;
+            var legendXpPanel = $('#exp-bar').eq(1);
+            legendXpPanel.find('.progress-bar-striped2').css({
+                transition: '5s',
+                width: Math.max(0, Math.min(100, lmScoreVal)) + '%'
+            });
+            legendXpPanel.find('.progress-bar-star2').text(lmScoreVal);
+        }
+
+        // 4. Potions Status & Help Button
+        window.LM.user = window.LM.user || {};
+        window.LM.user.potionsStatus = window.LM.user.potionsStatus || {};
+
+        var potionsContainer = $('.potions-container');
+        if (potionsContainer.length) {
+            potionsContainer.css({ position: 'relative', overflow: 'visible' });
+            if (!document.getElementById('lm-potions-help-btn')) {
+                potionsContainer.append($(
+                    '<button id="lm-potions-help-btn" style="position:absolute;right:-28px;top:4px;width:22px;height:22px;border-radius:50%;background:#00d3ff;color:#fff;border:2px solid #fff;font-weight:900;font-size:12px;cursor:pointer;box-shadow:0 2px 5px rgba(0,0,0,0.4);z-index:5;line-height:1;text-align:center;padding:0;pointer-events:auto;" title="' + _ue('lmx.ui.potionsHelp') + '" data-i18n-title="lmx.ui.potionsHelp">?</button>'
+                ));
+            }
+        }
+        $(document).off('click', '#lm-potions-help-btn').on('click', '#lm-potions-help-btn', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof window.showPotionsHelpModal === 'function') window.showPotionsHelpModal('rewards');
+            else if (typeof window.showPremiumPotionsModal === 'function') window.showPremiumPotionsModal();
+            return false;
+        });
+
+        // 5. Friends button availability
+        var isFacebook = LM.auth.isFacebookAccount();
+        var friendsBtnEnabled = isUserLoggedIn && hasUserUID && isFacebook && LM.auth.hasServerConnection();
+        var friendsBtn = $('#lm-friends-btn, .lm-friends-btn');
+        if (friendsBtn.length) {
+            if (!friendsBtnEnabled) {
+                var friendsTitle = !isUserLoggedIn
+                    ? _ur('lmx.ui.friendsJoinHint')
+                    : (!hasUserUID
+                        ? _ur('lmx.ui.uidPlayHint')
+                        : (!isFacebook ? _ur('lmx.ui.friendsFbRequired') : _ur('lmx.ui.joinServerFirst')));
+                friendsBtn.css({ opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' })
+                    .prop('disabled', true).attr('title', friendsTitle);
+            } else {
+                friendsBtn.css({ opacity: 1, cursor: 'pointer', pointerEvents: 'auto' })
+                    .prop('disabled', false).removeAttr('title');
+                friendsBtn.find('.lm-ribbon-badge').remove();
+            }
+        }
+
+        // 6. Sync Boost Dropdown, Economy Panel, Promo Banner
+        if (typeof window.initBoostDropdown === 'function') window.initBoostDropdown(false);
+        if (typeof window.renderAgarEconomyPanel === 'function') window.renderAgarEconomyPanel(level);
+        if (typeof window.renderPromoRewardBanner === 'function') window.renderPromoRewardBanner();
+    }
+
+    /* Rebuild storefront/profile when GameConfiguration arrives after initial load */
+    document.addEventListener('lm-agar-config-index-ready', function () {
+        if (typeof window.initBoostDropdown === 'function') window.initBoostDropdown(true);
+        if (typeof window.syncProfileTabUI === 'function') {
+            try { window.syncProfileTabUI(); }
+            catch (syncError) { console.warn('[LM BOOST] Profile refresh after configuration failed:', syncError); }
+        }
+        if (typeof window._lmRefreshOpenBoostShop === 'function') {
+            try { window._lmRefreshOpenBoostShop(); }
+            catch (e) { console.warn('[LM BOOST SHOP] Config refresh failed:', e); }
+        }
+        if (typeof window._lmRefreshOpenRushShop === 'function') {
+            try { window._lmRefreshOpenRushShop(); }
+            catch (e) { console.warn('[LM RUSH SHOP] Config refresh failed:', e); }
+        }
+        if (document.getElementById('lm-premium-potions-modal') && typeof window.showPremiumPotionsModal === 'function') {
+            try { window.showPremiumPotionsModal(); }
+            catch (e) { console.warn('[LM POTION SHOP] Config refresh failed:', e); }
+        }
+        if (typeof window.applyAgarVisualConfiguration === 'function') {
+            window.applyAgarVisualConfiguration();
+        }
+        if (typeof window.syncProfileTabUI === 'function') {
+            try { window.syncProfileTabUI(); } catch (e) { }
+        }
+    });
+
+    /* DOM ready initialization & click handlers */
+    $(document).ready(function () {
+        var revealFriendsBtnFromData = function () {
+            var fl = window._friendListData;
+            if (fl && fl.friends && fl.friends.length) $('#lm-friends-btn').css('display', '');
+        };
+
+        setTimeout(function () {
+            initMenuButtons();
+            if (typeof window.initBoostDropdown === 'function') window.initBoostDropdown();
+            syncProfileTabUI();
+            revealFriendsBtnFromData();
+
+            setInterval(function () {
+                if (document.hidden) return;
+                var menu = document.getElementById('overlays');
+                if (menu && menu.style.display === 'none') return;
+                initMenuButtons();
+                syncProfileTabUI();
+                revealFriendsBtnFromData();
+            }, 5000);
+        }, 1000);
+
+        $(document).off('click', '#lm-claim-all-btn').on('click', '#lm-claim-all-btn', function (e) {
+            e.preventDefault();
+            if (!LM.auth.requireExtendedMenuAccess()) return false;
+            if (typeof window.claimAllRewardsAndGifts === 'function') window.claimAllRewardsAndGifts();
+        });
+
+        $(document).off('click', '#lm-challenges-btn').on('click', '#lm-challenges-btn', function (e) {
+            e.preventDefault();
+            if (typeof window.showChallengesModal === 'function') window.showChallengesModal();
+        });
+
+        $(document).off('click', '#lm-leagues-btn').on('click', '#lm-leagues-btn', function (e) {
+            e.preventDefault();
+            if (!LM.auth.requireExtendedMenuAccess()) return false;
+            if (typeof window.showLeaguesModal === 'function') window.showLeaguesModal();
+        });
+
+        if (!window._lmFriendsBtnRevealBound) {
+            window._lmFriendsBtnRevealBound = true;
+            document.addEventListener('friendListUpdate', function (e) {
+                var d = e && e.detail;
+                if (d && d.friends && d.friends.length) $('#lm-friends-btn').css('display', '');
+            });
+        }
+
+        $(document)
+            .off('click.lmFriendsLeague', '#lm-friends-btn')
+            .on('click.lmFriendsLeague', '#lm-friends-btn', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!LM.auth.isLoggedIn()) {
+                    if (window.toastr) {
+                        toastr.error('<b>[' + _ue('lmx.ui.tagFriendsLeague') + ']:</b> ' + _ue('lmx.ui.friendsLeagueLogin'));
+                    }
+                    return false;
+                }
+
+                if (window._friendListData && window._friendListData.friends &&
+                    window._friendListData.friends.length && typeof window.showFriendsModal === 'function') {
+                    window.showFriendsModal();
+                    return false;
+                }
+
+                window.currentLeagueTab = 4;
+                window._requestedLeagueTab = 4;
+
+                if (typeof window.showLeaguesModal !== 'function') {
+                    console.error('[LM] showLeaguesModal is unavailable.');
+                    return false;
+                }
+                window.showLeaguesModal();
+
+                window.setTimeout(function () {
+                    var friendsTab = document.getElementById('lm-tab-4');
+                    if (friendsTab) friendsTab.click();
+                    else if (typeof window.switchLeagueTab === 'function') window.switchLeagueTab(4);
+                }, 0);
+
+                return false;
+            });
+
+        $(document).off('click', '#lm-daily-deal-btn').on('click', '#lm-daily-deal-btn', function (e) {
+            e.preventDefault();
+            if (!LM.auth.requireExtendedMenuAccess()) return false;
+            if (typeof window.openDailyDealsModal !== 'function') {
+                if (window.toastr) {
+                    toastr.error('<b>[' + _ue('lmx.ui.tagOffer') + ']:</b> ' + _ue('lmx.ui.offerOpenerNotReady'));
+                }
+                return false;
+            }
+            return window.openDailyDealsModal();
+        });
+
+        $(document).off('click.lmVanillaSkinShop', '.vanilla-skin-preview').on('click.lmVanillaSkinShop', '.vanilla-skin-preview', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof window.BeforeSpecialDeals === 'function') window.BeforeSpecialDeals('skins');
+            else if (typeof window.SpecialDeals === 'function') window.SpecialDeals('skins');
+            else if (window.toastr) toastr.error('<b>[' + _ue('lmx.ui.tagShop') + ']:</b> ' + _ue('lmx.ui.skinShopNotReady'));
+            return false;
+        });
+
+        $(document).off('click', '#openShopBtn, .quick-shop').on('click', '#openShopBtn, .quick-shop', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof window.showShopModal === 'function') window.showShopModal();
+        });
+    });
+
+    LM.profile.initMenuButtons  = initMenuButtons;
+    LM.profile.syncProfileTabUI = syncProfileTabUI;
+    window.syncProfileTabUI     = syncProfileTabUI;
+})();
