@@ -187,8 +187,47 @@
             vertical-align: middle;
             background: #f0f1f3;
             border: 1px solid #e8eaed;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
         }
+        .skin-thumb:hover { transform: scale(1.3); box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
         .skin-none { color: #dfe6e9; font-size: 11px; }
+
+        /* --- Skin lightbox --- */
+        .skin-lightbox {
+            position: fixed; inset: 0; z-index: 2000;
+            background: rgba(0,0,0,0.6);
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            animation: skinLbIn 0.15s ease-out;
+        }
+        @keyframes skinLbIn { from { opacity: 0; } to { opacity: 1; } }
+        .skin-lightbox img {
+            max-width: min(90vw, 400px);
+            max-height: min(90vh, 400px);
+            border-radius: 50%;
+            object-fit: cover;
+            background: #fff;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.3);
+            border: 4px solid #fff;
+            cursor: default;
+            animation: skinLbPop 0.2s ease-out;
+        }
+        @keyframes skinLbPop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .skin-lb-nick {
+            position: absolute; bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+            left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.65); color: #fff;
+            padding: 6px 18px; border-radius: 20px;
+            font-size: 14px; font-weight: 600;
+            white-space: nowrap; pointer-events: none;
+        }
+        .skin-lb-close {
+            position: absolute; top: 16px; right: 20px;
+            background: none; border: 0; color: #fff; font-size: 32px;
+            cursor: pointer; line-height: 1; opacity: 0.8;
+        }
+        .skin-lb-close:hover { opacity: 1; }
         .name-text {
             color: #636e72;
             font-size: 12px;
@@ -577,7 +616,7 @@ function updateUI() {
             return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
                 <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span></td>
-                <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '<span class="skin-none">—</span>'}</td>
+                <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" data-skin-url="' + esc(skinURL) + '" data-skin-nick="' + esc(p.nickname || '') + '">' : '<span class="skin-none">—</span>'}</td>
                 <td>${lmMonTagCell(p)}</td>
                 <td class="name-text">${esc(name)}</td>
                 <td><span style="font-size:11px; font-family:monospace; color:#636e72; max-width:120px; overflow:hidden; text-overflow:ellipsis; display:inline-block;">${esc(uid)}</span></td>
@@ -771,12 +810,50 @@ function openIpPop(btn) {
         .then(j => show(j && typeof j === 'object' && 'geo' in j ? j : null, 'done'))
         .catch(() => show(null, 'done'));
 }
+// --- Skin lightbox: click a skin thumbnail to enlarge ---
+function openSkinLightbox(img) {
+    const url = img.dataset.skinUrl;
+    if (!url) return;
+    closeSkinLightbox();
+    const overlay = document.createElement('div');
+    overlay.className = 'skin-lightbox';
+    overlay.setAttribute('role', 'dialog');
+    const bigImg = document.createElement('img');
+    bigImg.src = url;
+    bigImg.alt = img.dataset.skinNick || 'Skin';
+    bigImg.referrerPolicy = 'no-referrer';
+    bigImg.onerror = function() { closeSkinLightbox(); };
+    overlay.appendChild(bigImg);
+    const nick = img.dataset.skinNick;
+    if (nick) {
+        const label = document.createElement('div');
+        label.className = 'skin-lb-nick';
+        label.textContent = nick;
+        overlay.appendChild(label);
+    }
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'skin-lb-close';
+    closeBtn.innerHTML = '×';
+    closeBtn.setAttribute('aria-label', 'Close');
+    overlay.appendChild(closeBtn);
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', function(ev) {
+        if (ev.target === overlay || ev.target === closeBtn || closeBtn.contains(ev.target)) closeSkinLightbox();
+    });
+}
+function closeSkinLightbox() {
+    const lb = document.querySelector('.skin-lightbox');
+    if (lb) lb.remove();
+}
+
 document.addEventListener('click', function (e) {
+    const skinImg = e.target.closest && e.target.closest('.skin-thumb');
+    if (skinImg) { e.preventDefault(); e.stopPropagation(); openSkinLightbox(skinImg); return; }
     const btn = e.target.closest && e.target.closest('.flag-btn');
     if (btn) { e.preventDefault(); e.stopPropagation(); openIpPop(btn); return; }
     if (ipPop && (!ipPop.contains(e.target) || (e.target.closest && e.target.closest('.ip-pop-x')))) closeIpPop();
 }, true);
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeIpPop(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSkinLightbox(); closeIpPop(); } });
 
 // --- Init ---
 /* Logging in again after a 401 must not start a second timer and WebSocket. */
