@@ -28,7 +28,7 @@
 "site.help.embed.textLink": "🔗 Tekstlink",
 "site.help.embed.playExpandingLandFree": "<a href=\"https://expanding.land/\" target=\"_blank\"> Play Expanding Land — Free IO Game with a Dynamic Map </a>",
 "site.help.embed.bannerLink": "🖼️ Bannerlink",
-"site.help.embed.text3": "<a href=\"https://expanding.land/\" target=\"_blank\"> <img src=\"https://www.legendmod.ml/banners/expanding-land.png\" alt=\"Expanding Land — Free IO Game\" style=\"max-width:100%; border-radius:12px;\"> </a>",
+"site.help.embed.text3": "<a href=\"https://expanding.land/\" target=\"_blank\"> <img src=\"https://www.legendmod.ml/LMexpress/assets/icons/expanding-land.png\" alt=\"Expanding Land — Free IO Game\" style=\"max-width:100%; border-radius:12px;\"> </a>",
 "site.help.embed.backToHelpCenter": "← Terug naar het helpcentrum",
 "site.help.embed.copied": "Gekopieerd!",
 "site.help.embed.previewTitle": "Expanding Land — gratis IO-game"

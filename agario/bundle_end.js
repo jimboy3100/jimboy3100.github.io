@@ -7654,9 +7654,9 @@ var _default = exports["default"] = {
       var nextBanner = '';
       if (this.login == _index.LoginState.IN && this.userInfo.hasLoggedIntoMobile) {
         // TODO: consider switching to Axios to load content
-        nextBanner = '/banners/banners-loggedin' + promo + '.html';
+        nextBanner = '/LMexpress/assets/icons/banners-loggedin' + promo + '.html';
       } else {
-        nextBanner = '/banners/banners-loggedout' + promo + '.html';
+        nextBanner = '/LMexpress/assets/icons/banners-loggedout' + promo + '.html';
       }
       if (this.banner != nextBanner) {
         this.loaded = false;

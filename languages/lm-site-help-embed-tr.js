@@ -28,7 +28,7 @@
 "site.help.embed.textLink": "🔗 Metin bağlantısı",
 "site.help.embed.playExpandingLandFree": "<a href=\"https://expanding.land/\" target=\"_blank\"> Play Expanding Land — Free IO Game with a Dynamic Map </a>",
 "site.help.embed.bannerLink": "🖼️ Banner bağlantısı",
-"site.help.embed.text3": "<a href=\"https://expanding.land/\" target=\"_blank\"> <img src=\"https://www.legendmod.ml/banners/expanding-land.png\" alt=\"Expanding Land — Free IO Game\" style=\"max-width:100%; border-radius:12px;\"> </a>",
+"site.help.embed.text3": "<a href=\"https://expanding.land/\" target=\"_blank\"> <img src=\"https://www.legendmod.ml/LMexpress/assets/icons/expanding-land.png\" alt=\"Expanding Land — Free IO Game\" style=\"max-width:100%; border-radius:12px;\"> </a>",
 "site.help.embed.backToHelpCenter": "← Yardım merkezine dön",
 "site.help.embed.copied": "Kopyalandı!",
 "site.help.embed.previewTitle": "Expanding Land — Ücretsiz IO oyunu"

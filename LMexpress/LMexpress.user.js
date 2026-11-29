@@ -6,7 +6,7 @@
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
 // @license      MIT
-// @icon         https://jimboy3100.github.io/banners/CropedImage128.gif
+// @icon         https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif
 // @match        https://agar.io/*
 // @downloadURL  https://jimboy3100.github.io/LMexpress/LMexpress.user.js
 // @updateURL    https://jimboy3100.github.io/LMexpress/LMexpress.user.js

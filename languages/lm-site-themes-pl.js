@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "TWÓJ MOTYW",
 "site.themes.downloadTheme": "Pobierz motyw",
 "site.themes.deltaModUsersCan": "*Użytkownicy moda Delta mogą pobrać motyw, zapisać go jako plik .json, a potem zaimportować plik z karty Restore",
-"site.themes.skinUrlCopiedTo": "URL SKINA SKOPIOWANY DO SCHOWKA <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "URL SKINA SKOPIOWANY DO SCHOWKA <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "PODGLĄD MOTYWU",
 "site.themes.themeNumber": "Motyw #{0}",
 "site.themes.copy": "KOPIUJ",

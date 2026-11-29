@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "YOUR THEME",
 "site.themes.downloadTheme": "Download Theme",
 "site.themes.deltaModUsersCan": "*Delta mod users can download, and save as .json file and then import the file from Restore tab",
-"site.themes.skinUrlCopiedTo": "SKIN URL COPIED TO CLIPBOARD <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "SKIN URL COPIED TO CLIPBOARD <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "THEME PREVIEW",
 "site.themes.themeNumber": "Theme #{0}",
 "site.themes.copy": "COPY",

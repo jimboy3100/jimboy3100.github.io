@@ -46,8 +46,8 @@ const pkg = extra => Object.assign({ format: 'lm-theme', version: 1, name: 'Test
 let r = C.parsePackage(JSON.stringify(pkg({
   author: 'Me', description: 'Nice', created: '2025-03-01T10:00:00Z',
   theme: { bgColor: '#101010', hudScale: '1.2', darkTheme: 'false', namesFont: 'roboto-bold', menuPreset: 'legendv2', notATheme: 5, miniMapWidth: 9999 },
-  sounds: { messageSound: 'https://www.legendmod.ml/sounds/a.mp3', other: 'https://x.y/z.mp3' },
-  cursor: 'https://www.legendmod.ml/cursors/cursor_10.cur',
+  sounds: { messageSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/a.mp3', other: 'https://x.y/z.mp3' },
+  cursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_10.cur',
   hudLayout: 'Compact 2',
   extraTop: { a: 1 }
 })));
@@ -55,9 +55,9 @@ check('valid package accepted', r.ok);
 const t = r.ok ? r.pkg.body.theme : {};
 check('values converted to the setting types, an old Menu theme name dropped quietly', t.bgColor === '#101010' && t.hudScale === 1.2 && t.darkTheme === false && t.namesFont === 'roboto-bold' && !('menuPreset' in t));
 check('numbers clamped to the slider range', t.miniMapWidth === 400);
-check('cursor URL becomes the theme cursor', t.customCursor === 'https://www.legendmod.ml/cursors/cursor_10.cur');
+check('cursor URL becomes the theme cursor', t.customCursor === 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_10.cur');
 check('unknown keys dropped (theme, sounds, top level)', !('notATheme' in t) && r.dropped.includes('notATheme') && r.dropped.includes('sounds.other') && r.dropped.includes('extraTop'));
-check('sounds and HUD layout kept', r.ok && r.pkg.body.sounds.messageSound === 'https://www.legendmod.ml/sounds/a.mp3' && r.pkg.body.hudLayout === 'Compact 2');
+check('sounds and HUD layout kept', r.ok && r.pkg.body.sounds.messageSound === 'https://www.legendmod.ml/LMexpress/assets/sounds/a.mp3' && r.pkg.body.hudLayout === 'Compact 2');
 check('created date read', r.ok && r.pkg.created === Date.parse('2025-03-01T10:00:00Z'));
 check('URLs listed for review', r.ok && r.urls.length === 2 && r.urls.some(u => u.key === 'customCursor') && r.urls.some(u => u.key === 'messageSound'));
 
@@ -107,7 +107,7 @@ r = C.parsePackage(pkg({ name: 'n'.repeat(1e6), description: 'd'.repeat(1e6), th
 check('huge strings in a parsed object are cut or dropped', r.ok && r.pkg.name.length === 40 && r.pkg.description.length === 200 && !('menuBg' in r.pkg.body.theme));
 
 // ── export / import round trip
-const entry = { id: 'a1', name: 'Round', author: 'Au', description: 'De', created: Date.parse('2025-01-02T00:00:00Z'), body: { theme: { bgColor: '#111111', customCursor: 'https://www.legendmod.ml/cursors/cursor_03.cur', customBackground: '' }, sounds: { commandSound: '' }, hudLayout: 'Mine' } };
+const entry = { id: 'a1', name: 'Round', author: 'Au', description: 'De', created: Date.parse('2025-01-02T00:00:00Z'), body: { theme: { bgColor: '#111111', customCursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_03.cur', customBackground: '' }, sounds: { commandSound: '' }, hudLayout: 'Mine' } };
 const out = C.toPackage(entry);
 check('export: format, version, cursor / background at the top', out.format === 'lm-theme' && out.version === 1 && out.cursor === entry.body.theme.customCursor && out.background === '' && !('customCursor' in out.theme) && out.created === '2025-01-02T00:00:00.000Z');
 r = C.parsePackage(JSON.stringify(out));
@@ -223,9 +223,9 @@ check('built-in: unknown preset gives nothing', C.presetMap({ kind: 'game', key:
 
 // ── themes saved by the removed My themes row (same key lmThemeWorkshop, without author / description)
 ctx.localStorage = makeStorage(0);
-ctx.localStorage.setItem('lmThemeWorkshop', J({ v: 1, themes: [{ id: 'tmy1', name: 'Mine', created: 1764000000000, updated: 1764000000000, src: 'saved', body: { theme: { bgColor: '#0a0010' }, sounds: { messageSound: 'https://www.legendmod.ml/sounds/a.mp3' } }, history: [{ t: 1764000000000, body: { theme: { bgColor: '#000000' } } }] }, { id: 'tw1', name: 'Neon', author: 'Legend Mod', created: 1764000000000, updated: 1764000000000, src: 'g:neon', body: { theme: { bgColor: '#05010f' } }, history: [] }] }));
+ctx.localStorage.setItem('lmThemeWorkshop', J({ v: 1, themes: [{ id: 'tmy1', name: 'Mine', created: 1764000000000, updated: 1764000000000, src: 'saved', body: { theme: { bgColor: '#0a0010' }, sounds: { messageSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/a.mp3' } }, history: [{ t: 1764000000000, body: { theme: { bgColor: '#000000' } } }] }, { id: 'tw1', name: 'Neon', author: 'Legend Mod', created: 1764000000000, updated: 1764000000000, src: 'g:neon', body: { theme: { bgColor: '#05010f' } }, history: [] }] }));
 const mineOld = C.loadStore().themes;
-check('My themes store: every theme, its sound and its version show in the workshop, once', C.KEY_STORE === 'lmThemeWorkshop' && mineOld.length === 2 && mineOld[0].name === 'Mine' && mineOld[0].body.sounds.messageSound === 'https://www.legendmod.ml/sounds/a.mp3' && mineOld[0].history.length === 1 && mineOld[0].author === '' && mineOld[1].author === 'Legend Mod');
+check('My themes store: every theme, its sound and its version show in the workshop, once', C.KEY_STORE === 'lmThemeWorkshop' && mineOld.length === 2 && mineOld[0].name === 'Mine' && mineOld[0].body.sounds.messageSound === 'https://www.legendmod.ml/LMexpress/assets/sounds/a.mp3' && mineOld[0].history.length === 1 && mineOld[0].author === '' && mineOld[1].author === 'Legend Mod');
 
 // ── no hotkey (window-opening hotkeys were pruned): a key a player bound to it stays dropped; My themes is gone
 {

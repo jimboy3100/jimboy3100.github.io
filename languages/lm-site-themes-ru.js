@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "ТВОЯ ТЕМА",
 "site.themes.downloadTheme": "Скачать тему",
 "site.themes.deltaModUsersCan": "*Пользователи мода Delta могут скачать тему, сохранить её как файл .json и затем импортировать файл на вкладке Restore",
-"site.themes.skinUrlCopiedTo": "URL СКИНА СКОПИРОВАН В БУФЕР ОБМЕНА <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "URL СКИНА СКОПИРОВАН В БУФЕР ОБМЕНА <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "ПРЕДПРОСМОТР ТЕМЫ",
 "site.themes.themeNumber": "Тема #{0}",
 "site.themes.copy": "КОПИРОВАТЬ",

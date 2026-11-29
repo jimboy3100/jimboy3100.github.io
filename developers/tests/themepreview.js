@@ -111,11 +111,11 @@ function boot() {
 /* 4. sounds: a sound changed during the preview stays */
 {
   const b = boot(), s = b.ctx.defaultmapsettings, before = s.messageSound;
-  b.TW.preview({ theme: { bgColor: '#010203' }, sounds: { messageSound: 'https://www.legendmod.ml/sounds/a.mp3', commandSound: 'https://www.legendmod.ml/sounds/b.mp3' } }, 'probe');
-  s.commandSound = 'https://www.legendmod.ml/sounds/mine.mp3';
+  b.TW.preview({ theme: { bgColor: '#010203' }, sounds: { messageSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/a.mp3', commandSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/b.mp3' } }, 'probe');
+  s.commandSound = 'https://www.legendmod.ml/LMexpress/assets/sounds/mine.mp3';
   b.advance(b.clock.now + 16000);
   check('sounds: the preview sound goes back', s.messageSound === before);
-  check('sounds: a sound changed during the preview stays', s.commandSound === 'https://www.legendmod.ml/sounds/mine.mp3');
+  check('sounds: a sound changed during the preview stays', s.commandSound === 'https://www.legendmod.ml/LMexpress/assets/sounds/mine.mp3');
 }
 
 /* 5. Keep, then the timer: nothing rolled back */

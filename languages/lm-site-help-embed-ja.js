@@ -28,7 +28,7 @@
 "site.help.embed.textLink": "🔗 テキストリンク",
 "site.help.embed.playExpandingLandFree": "<a href=\"https://expanding.land/\" target=\"_blank\"> Play Expanding Land — Free IO Game with a Dynamic Map </a>",
 "site.help.embed.bannerLink": "🖼️ バナーリンク",
-"site.help.embed.text3": "<a href=\"https://expanding.land/\" target=\"_blank\"> <img src=\"https://www.legendmod.ml/banners/expanding-land.png\" alt=\"Expanding Land — Free IO Game\" style=\"max-width:100%; border-radius:12px;\"> </a>",
+"site.help.embed.text3": "<a href=\"https://expanding.land/\" target=\"_blank\"> <img src=\"https://www.legendmod.ml/LMexpress/assets/icons/expanding-land.png\" alt=\"Expanding Land — Free IO Game\" style=\"max-width:100%; border-radius:12px;\"> </a>",
 "site.help.embed.backToHelpCenter": "← ヘルプセンターに戻る",
 "site.help.embed.copied": "コピーしました！",
 "site.help.embed.previewTitle": "Expanding Land — 無料 IO ゲーム"

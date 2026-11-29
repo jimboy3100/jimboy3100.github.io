@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "TON THÈME",
 "site.themes.downloadTheme": "Télécharger le thème",
 "site.themes.deltaModUsersCan": "*Les utilisateurs du mod Delta peuvent le télécharger, l'enregistrer en fichier .json puis importer le fichier depuis l'onglet Restore",
-"site.themes.skinUrlCopiedTo": "URL DU SKIN COPIÉE DANS LE PRESSE-PAPIERS <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "URL DU SKIN COPIÉE DANS LE PRESSE-PAPIERS <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "APERÇU DU THÈME",
 "site.themes.themeNumber": "Thème n° {0}",
 "site.themes.copy": "COPIER",

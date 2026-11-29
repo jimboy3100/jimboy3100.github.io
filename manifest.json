@@ -17,29 +17,29 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/banners/icon48.png",
+      "src": "/LMexpress/assets/icons/icon48.png",
       "sizes": "48x48",
       "type": "image/png"
     },
     {
-      "src": "/banners/icon128.png",
+      "src": "/LMexpress/assets/icons/icon128.png",
       "sizes": "128x128",
       "type": "image/png"
     },
     {
-      "src": "/banners/icon192.png",
+      "src": "/LMexpress/assets/icons/icon192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/banners/icon512.png",
+      "src": "/LMexpress/assets/icons/icon512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/banners/icon512-maskable.png",
+      "src": "/LMexpress/assets/icons/icon512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -53,7 +53,7 @@
       "url": "/play.html",
       "icons": [
         {
-          "src": "/banners/icon192.png",
+          "src": "/LMexpress/assets/icons/icon192.png",
           "sizes": "192x192"
         }
       ]

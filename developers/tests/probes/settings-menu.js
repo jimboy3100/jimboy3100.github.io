@@ -50,9 +50,9 @@
   // the moved field still works: stored and shown on the game view, then put back
   try {
     var cbOld = localStorage.getItem('canvasbimg'), cbBg = $('#canvas').css('background-image');
-    $('#canvasPicture').val('https://www.legendmod.ml/banners/IconCustomServer1.png');
+    $('#canvasPicture').val('https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png');
     window.setcanvasbgname();
-    if (localStorage.getItem('canvasbimg') !== 'https://www.legendmod.ml/banners/IconCustomServer1.png' || String($('#canvas').css('background-image')).indexOf('IconCustomServer1') < 0) fail.push('screen background image from Theme not applied');
+    if (localStorage.getItem('canvasbimg') !== 'https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png' || String($('#canvas').css('background-image')).indexOf('IconCustomServer1') < 0) fail.push('screen background image from Theme not applied');
     if (cbOld === null) localStorage.removeItem('canvasbimg'); else localStorage.setItem('canvasbimg', cbOld);
     $('#canvasPicture').val(cbOld || '');
     $('#canvas').css('background-image', cbBg);

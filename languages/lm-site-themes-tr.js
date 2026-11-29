@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "SENİN TEMAN",
 "site.themes.downloadTheme": "Temayı indir",
 "site.themes.deltaModUsersCan": "*Delta modu kullanıcıları temayı indirip .json dosyası olarak kaydedebilir, ardından dosyayı Restore sekmesinden içe aktarabilir",
-"site.themes.skinUrlCopiedTo": "SKIN URL'Sİ PANOYA KOPYALANDI <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "SKIN URL'Sİ PANOYA KOPYALANDI <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "TEMA ÖNİZLEMESİ",
 "site.themes.themeNumber": "Tema #{0}",
 "site.themes.copy": "KOPYALA",

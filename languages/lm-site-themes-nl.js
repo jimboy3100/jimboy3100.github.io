@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "JOUW THEMA",
 "site.themes.downloadTheme": "Thema downloaden",
 "site.themes.deltaModUsersCan": "*Gebruikers van de Delta mod kunnen het downloaden, opslaan als .json-bestand en het bestand daarna importeren via het tabblad Restore",
-"site.themes.skinUrlCopiedTo": "SKIN-URL GEKOPIEERD NAAR KLEMBORD <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "SKIN-URL GEKOPIEERD NAAR KLEMBORD <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "THEMAVOORBEELD",
 "site.themes.themeNumber": "Thema #{0}",
 "site.themes.copy": "KOPIËREN",

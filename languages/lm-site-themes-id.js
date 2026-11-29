@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "TEMA KAMU",
 "site.themes.downloadTheme": "Unduh Tema",
 "site.themes.deltaModUsersCan": "*Pengguna Delta mod bisa mengunduh dan menyimpannya sebagai file .json, lalu mengimpor file itu dari tab Restore",
-"site.themes.skinUrlCopiedTo": "URL SKIN DISALIN KE CLIPBOARD <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "URL SKIN DISALIN KE CLIPBOARD <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "PRATINJAU TEMA",
 "site.themes.themeNumber": "Tema #{0}",
 "site.themes.copy": "Salin",

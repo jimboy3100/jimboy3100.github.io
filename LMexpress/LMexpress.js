@@ -1234,9 +1234,9 @@ function joinpartyfromconnect(thismode) {
 function BeforeReportFakesSkin() {
     ReportFakesSkin();
     /*
-    if ($("#skin").val() != "https://www.legendmod.ml/banners/iconfake1.png") {
+    if ($("#skin").val() != "https://www.legendmod.ml/LMexpress/assets/icons/iconfake1.png") {
         toastr.info(Premadeletter95 + ' <font color="red"><b>Ctrl+V</font></b>, ' + Premadeletter96).css("width", "350px"); // erase the 's		
-        copy("https://www.legendmod.ml/banners/iconfake1.png");
+        copy("https://www.legendmod.ml/LMexpress/assets/icons/iconfake1.png");
     } else {
         ReportFakesSkin();
     }
@@ -1422,7 +1422,7 @@ function OpenSkinChanger() {
     if (typeof lmPromoCentre === 'function') lmPromoCentre('#SkinChanger');
 }
 
-//function LeaderboardController(){core.registerSkin(otherMsg, null, 'https://www.legendmod.ml/banners/iconfake1.png', 1, null);}
+//function LeaderboardController(){core.registerSkin(otherMsg, null, 'https://www.legendmod.ml/LMexpress/assets/icons/iconfake1.png', 1, null);}
 function fakeSkinReport(nick) {
     if (nick) {
         ogarcopythelb.skinURLBefore = ogarcopythelb.skinURL
@@ -1432,7 +1432,7 @@ function fakeSkinReport(nick) {
 
         ogarcopythelb.nick = nick
 
-        ogarcopythelb.skinURL = "https://www.legendmod.ml/banners/iconfake1.png"
+        ogarcopythelb.skinURL = "https://www.legendmod.ml/LMexpress/assets/icons/iconfake1.png"
         ogario.play = true
         ogario.playerColor = true
         application.sendServerJoin()
@@ -2122,7 +2122,7 @@ function MsgCommands1(MSGCOMMANDS, MSGNICK, MSGEL) {
         if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
         if (_lmHostIs(MSGCOMMANDS, /(^|\.)(discord\.gg|discord\.com|discordapp\.com)$/)) {
             if ($("#nick").val().includes("discord") == false) _lmRemoveCmdMsg();
-            var _lmToast = toastr.warning('<img src="https://www.legendmod.ml/banners/icondiscord.png" style="float:left;width:100px;height:100px;">' + Premadeletter22 + ' ' + MSGNICK + ' ' + Premadeletter66 + ': <a id="visiturl" href="' + _lmEscHtml(MSGCOMMANDS) + '" target="_blank"><font color="blue">' + _lmEscHtml(MSGCOMMANDS) + '</font></a></br> <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + Premadeletter24 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + Premadeletter25 + '</button>', "", {
+            var _lmToast = toastr.warning('<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' + Premadeletter22 + ' ' + MSGNICK + ' ' + Premadeletter66 + ': <a id="visiturl" href="' + _lmEscHtml(MSGCOMMANDS) + '" target="_blank"><font color="blue">' + _lmEscHtml(MSGCOMMANDS) + '</font></a></br> <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + Premadeletter24 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + Premadeletter25 + '</button>', "", {
                 timeOut: 20000,
                 extendedTimeOut: 20000
             }).css("width", "300px");
@@ -2140,7 +2140,7 @@ function MsgCommands1(MSGCOMMANDS, MSGNICK, MSGEL) {
         _lmRemoveCmdMsg();
         //without confirmation
         if (commandMsg == "Team5") {
-            $("#top5-hud").css('background-image', 'url(" https://www.legendmod.ml/banners/icogeneral.gif ")').css({
+            $("#top5-hud").css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icogeneral.gif ")').css({
                 opacity: 0.8
             });
             setTimeout(function () {
@@ -2340,7 +2340,7 @@ function MsgServCommandsreturner() {
 
         toastr.warning(
             '<div>' +
-            '<img src="https://www.legendmod.ml/banners/iconagario.png" ' +
+            '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" ' +
             'style="float:left;width:100px;height:100px;">' +
             Premadeletter22 +
             " " +
@@ -2390,7 +2390,7 @@ function MsgServCommandsreturner() {
 
     var detailsHtml =
         '<div>' +
-        '<img src="https://www.legendmod.ml/banners/iconagario.png" ' +
+        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" ' +
         'style="float:left;width:100px;height:100px;">' +
         Premadeletter22 +
         " " +
@@ -3461,7 +3461,7 @@ function setdiscwebhook1() {
             window._lmDiscordSIPLoaded = true;
             var s = document.createElement("script");
             s.type = "text/javascript";
-            s.src = "https://www.legendmod.ml/agarscripts/DiscordSIP.user.js";
+            s.src = "https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js";
             $("body").append(s);
         }
     } else {
@@ -3496,7 +3496,7 @@ function openbleedmod() {
     window._lmBleedModLoaded = true;
     var s = document.createElement("script");
     s.type = "text/javascript";
-    s.src = "https://www.legendmod.ml/extras/BleedingMod.js";
+    s.src = "https://www.legendmod.ml/LMexpress/utils/BleedingMod.js";
     $("body").append(s);
 }
 
@@ -3505,7 +3505,7 @@ function openrotatingmod() {
     window._lmRotatingModLoaded = true;
     var s = document.createElement("script");
     s.type = "text/javascript";
-    s.src = "https://www.legendmod.ml/extras/rotating500images.js";
+    s.src = "https://www.legendmod.ml/LMexpress/utils/rotating500images.js";
     $("body").append(s);
 }
 
@@ -3570,7 +3570,7 @@ function _lmAddLanguageScript(src, onload, onfail) {
     document.head.appendChild(script);
 }
 
-/* languages/LanguagePackHandler.js puts the texts into the menus by id (it reads the old globals
+/* LMexpress/utils/LanguagePackHandler.js puts the texts into the menus by id (it reads the old globals
  * Languageletter*, which LMi18n keeps in the chosen language). Loaded once, the first time it is
  * needed; later changes call its function again. */
 /* (an object made on first use: languagemodfun can run before this line of the file has run) */
@@ -3585,7 +3585,7 @@ function _lmRunLanguageHandler() {
     if (_lmLanguageHandler.loading) return;
     _lmLanguageHandler.loading = true;
     var done = function () { _lmLanguageHandler.loading = false; };
-    _lmAddLanguageScript("https://www.legendmod.ml/languages/LanguagePackHandler.js?v=" + (window.OgVer || ''), done, done);
+    _lmAddLanguageScript("https://www.legendmod.ml/LMexpress/utils/LanguagePackHandler.js?v=" + (window.OgVer || ''), done, done);
 }
 /* First visit (no language chosen, never asked): a small window with the supported languages, the browser's
  * one picked. OK switches like Choose Language and saves it; the cross or Esc keeps the browser's
@@ -3669,7 +3669,7 @@ function triggerLMbtns() {
         PanelImageSrc !==
         "https://cdn.ogario.ovh/static/img/pattern.png" &&
         PanelImageSrc !==
-        "https://www.legendmod.ml/banners/static/img/pattern.png"
+        "https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png"
     ) {
         $('#legend').css('background-image', 'url(' + PanelImageSrc + ')');
     }
@@ -3679,7 +3679,7 @@ function triggerLMbtns() {
             PanelImageSrc !==
             "https://cdn.ogario.ovh/static/img/pattern.png" &&
             PanelImageSrc !==
-            "https://www.legendmod.ml/banners/static/img/pattern.png"
+            "https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png"
         ) {
             $('#legend').css('background-image', 'url(' + PanelImageSrc + ')');
         }
@@ -3690,7 +3690,7 @@ function triggerLMbtns() {
             PanelImageSrc !==
             "https://cdn.ogario.ovh/static/img/pattern.png" &&
             PanelImageSrc !==
-            "https://www.legendmod.ml/banners/static/img/pattern.png"
+            "https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png"
         ) {
             $('#legend').css('background-image', 'url(' + PanelImageSrc + ')');
         }
@@ -3701,7 +3701,7 @@ function triggerLMbtns() {
             PanelImageSrc !==
             "https://cdn.ogario.ovh/static/img/pattern.png" &&
             PanelImageSrc !==
-            "https://www.legendmod.ml/banners/static/img/pattern.png"
+            "https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png"
         ) {
             $('#legend').css('background-image', 'url(' + PanelImageSrc + ')');
         }
@@ -3712,7 +3712,7 @@ function triggerLMbtns() {
             PanelImageSrc !==
             "https://cdn.ogario.ovh/static/img/pattern.png" &&
             PanelImageSrc !==
-            "https://www.legendmod.ml/banners/static/img/pattern.png"
+            "https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png"
         ) {
             $('#legend').css('background-image', 'url(' + PanelImageSrc + ')');
         }
@@ -3854,7 +3854,7 @@ function triggerLMbtns() {
     lmDyingLightStartup();
 }
 
-/* Dying Light expansion (extras/dyinglight.js, window.LMDyingLight). Its switch is the gameplay
+/* Dying Light expansion (LMexpress/utils/dyinglight.js, window.LMDyingLight). Its switch is the gameplay
  * setting dyingLight; the script is loaded only when the theme is turned on (never at a start with
  * it off). opendyinglight / stopdyinglight stay the names old banners and templates call. */
 var _lmDlScript = null, _lmDlWant = 0, _lmDlFetching = false, _lmDlBound = false;
@@ -3867,16 +3867,16 @@ function lmDyingLightScript() {
         var s = document.createElement("script");
         s.id = "lm-dyinglight-js";
         s.charset = "utf-8";
-        s.src = "https://www.legendmod.ml/extras/dyinglight.js?v=" + (window.OgVer || "");
+        s.src = "https://www.legendmod.ml/LMexpress/utils/dyinglight.js?v=" + (window.OgVer || "");
         s.onload = function () {
             s.onload = s.onerror = null;
             if (window.LMDyingLight && window.LMDyingLight._lm === 1) resolve(window.LMDyingLight);
-            else reject(new Error("extras/dyinglight.js did not start"));
+            else reject(new Error("LMexpress/utils/dyinglight.js did not start"));
         };
         s.onerror = function () {
             s.onload = s.onerror = null;
             if (s.parentNode) s.parentNode.removeChild(s);
-            reject(new Error("extras/dyinglight.js could not be loaded"));
+            reject(new Error("LMexpress/utils/dyinglight.js could not be loaded"));
         };
         (document.head || document.documentElement).appendChild(s);
     });
@@ -3952,8 +3952,8 @@ function lmDyingLightBanner() {
     var on = st === "on", busy = st === "loading";
     var tip = _lmxE(on ? "pkg.dlv3life.turnOff" : busy ? "pkg.dlv3life.loading" : "pkg.dlv3life.turnOn");
     box.innerHTML = '<a class="lm-dl-banner" href="#" role="button" data-lm-dl="toggle" title="' + tip + '" aria-label="' + tip + '"' +
-        (busy ? ' aria-busy="true" style="opacity:.6"' : '') + '><img src="https://www.legendmod.ml/banners/' +
-        /* the WebP copies of dyinglightbanner3.jpg / banner2.jpg (banners/dyinglight/manifest.json) */
+        (busy ? ' aria-busy="true" style="opacity:.6"' : '') + '><img src="https://www.legendmod.ml/LMexpress/assets/icons/' +
+        /* the WebP copies of dyinglightbanner3.jpg / banner2.jpg (LMexpress/assets/dyinglight/manifest.json) */
         (on ? 'dyinglight/interface/banner3-950.webp' : 'dyinglight/interface/banner2-950.webp') + '" alt="Dying Light" height="70" style="width:100%"></a>' +
         (on ? lmDyingLightOpts() : '');
 }
@@ -4238,11 +4238,11 @@ function settrolling() {
 
     //afterdeathtonormalmode();
     /* playSound was defined only by the Dying Light theme script: play the sound here */
-    try { var _lmTrollAudio = new Audio("https://www.legendmod.ml/banners/troll1.mp3"); var _lmTp = _lmTrollAudio.play(); if (_lmTp && _lmTp.catch) _lmTp.catch(function () { }); } catch (e) { }
+    try { var _lmTrollAudio = new Audio("https://www.legendmod.ml/LMexpress/assets/icons/troll1.mp3"); var _lmTp = _lmTrollAudio.play(); if (_lmTp && _lmTp.catch) _lmTp.catch(function () { }); } catch (e) { }
     $("#canvas").css('background-image', 'url(" https://media.giphy.com/media/eVy46EWyclTIA/giphy.gif ")').css({
         opacity: 0.8
     });
-    $("#minimap-hud").css('background-image', 'url(" https://www.legendmod.ml/banners/icoeucid.gif ")').css({
+    $("#minimap-hud").css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icoeucid.gif ")').css({
         opacity: 1
     });
     $("#leaderboard-hud").css('background-image', 'url(" https://media.giphy.com/media/VSuWfl1qCiRsk/giphy.gif ")').css({
@@ -4287,7 +4287,7 @@ function joint(a) {
 }
 
 /*function useProfilePhotoCustom() {
-    if ($("#UserProfilePic>img").attr('src') != "https://www.legendmod.ml/banners/profilepic_guest.png" && $("#UserProfilePic>img").attr('src') != "https://www.legendmod.ml/banners/profilepic_guest.png") {
+    if ($("#UserProfilePic>img").attr('src') != "https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png" && $("#UserProfilePic>img").attr('src') != "https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png") {
         copy($("#UserProfilePic>img").attr('src'));
         toastr.info(Premadeletter85 + ' <font color="red"><b>Ctrl+V</font></b>, ' + Premadeletter86).css("width", "350px");
     } else {
@@ -5700,7 +5700,7 @@ function initializeLM(modVersion) {
     $("#main-menu>#profile").after('<div id="legend" class="menu-panel"><div class="agario-panel legend-panel">' + //<h5 class="menu-main-color">Main Tools</h5>
         //											'<button id="IPBtn" type="button" class="btn btn-sm btn-info" data-toggle="button" aria-pressed="false" autocomplete="off" style="margin-top: 2px; width: 49.5%; border-color: darkslategrey; margin-right: 0.5%;"><i class="fa fa-trademark"></i>Show Connector</button>' +
         /*'<div id="UserProfile" style="margin-bottom: 10px;">' +
-        '<div id="UserProfilePic" class="user-picture"><img align="right" src="https://www.legendmod.ml/banners/profilepic_guest.png" style="width: 60px; display:inline-block;border-radius: 30px;"></img></div>' +
+        '<div id="UserProfilePic" class="user-picture"><img align="right" src="https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png" style="width: 60px; display:inline-block;border-radius: 30px;"></img></div>' +
         '<div style="display:inline-block; width: 70%;">' +
         '<div id="UserProfileName">Name: <div id="UserProfileName1" class="user-name" style="display:inline-block" >Guest</div></div>' +
         '<div id="UserProfileUID">Social ID: <div id="UserProfileUID1" class="user-name" style="display:inline-block" ></div></div>' +

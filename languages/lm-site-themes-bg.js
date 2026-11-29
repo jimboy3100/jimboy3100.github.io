@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "ТВОЯТА ТЕМА",
 "site.themes.downloadTheme": "Изтегли темата",
 "site.themes.deltaModUsersCan": "*Потребителите на Delta могат да я изтеглят, да я запазят като .json файл и след това да импортират файла от раздела Restore",
-"site.themes.skinUrlCopiedTo": "URL НА СКИНА Е КОПИРАН В КЛИПБОРДА <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "URL НА СКИНА Е КОПИРАН В КЛИПБОРДА <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "ПРЕГЛЕД НА ТЕМАТА",
 "site.themes.themeNumber": "Тема #{0}",
 "site.themes.copy": "КОПИРАЙ",

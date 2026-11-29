@@ -1878,7 +1878,7 @@ const F = rendererFactory(src);
 const D = new Function('return ' + F.defaults)();
 const LMd = { cells: [], playerCells: [], playerCellsMulti: [], gameMode: ':ffa', showCustomSkins: true, mapMinX: -500, mapMinY: -500, mapMaxX: 500, mapMaxY: 500 };
 const loads = [];
-const OWN = 'https://own.test/a.png', PEND = 'https://own.test/pending.png', ZOMBIE = 'https://www.legendmod.ml/banners/icondyinglightzombie.png';
+const OWN = 'https://own.test/a.png', PEND = 'https://own.test/pending.png', ZOMBIE = 'https://www.legendmod.ml/LMexpress/assets/icons/icondyinglightzombie.png';
 const app = { customSkinsCache: { [OWN]: { width: 9 } }, _lmSkinCacheKey(u) { return u; }, loadSkin(c, u) { loads.push(u); } };
 const win = { legendmod: LMd, application: app };
 const env = { window: win, LM: LMd, application: app, defaultSettings: D.defaultSettings, defaultmapsettings: D.defaultmapsettings, ogarcopythelb: {}, ogario: {} };
@@ -1920,7 +1920,7 @@ LMd.gameMode = ':ffa';
  * lmDlVirusDraw clips it to the body path just filled, over the whole virus, at the body
  * alpha times LM_DL_VIRUS_A, without the cell shadow, the context state given back */
 {
-    const VT = 'https://www.legendmod.ml/banners/dyinglight/effects/virus-150.webp';
+    const VT = 'https://www.legendmod.ml/LMexpress/assets/icons/dyinglight/effects/virus-150.webp';
     let vtOn = true;
     const n0 = loads.length;
     check('virus picture: none while LMDyingLight has none to give', X.sync() === true && X.virus() === null && loads.length === n0);

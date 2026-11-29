@@ -445,7 +445,7 @@
 	        justifyContent: "center"
 	    },
 	    avatarBlob: {
-	        backgroundImage: "url(\"https://www.legendmod.ml/banners/CropedImage128.gif\")",
+	        backgroundImage: "url(\"https://www.legendmod.ml/LMexpress/assets/icons/CropedImage128.gif\")",
 	        height: "100px",
 	        width: "100px",
 	        backgroundSize: "contain",

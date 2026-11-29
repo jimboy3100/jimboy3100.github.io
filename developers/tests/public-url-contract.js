@@ -34,11 +34,11 @@ check('API and unrelated domains are not static aliases', () => {
     assert.equal(R.classifyUrl('www.join.lc', '/', cfg), null);
 });
 check('external dynamically constructed path is retained', () => {
-    const found = R.extract('outside.js', "var x = 'https://www.legendmod.ml/banners/' + name + '.png';", {cfg, inv, external:true});
+    const found = R.extract('outside.js', "var x = 'https://www.legendmod.ml/LMexpress/assets/icons/' + name + '.png';", {cfg, inv, external:true});
     assert(found.patterns.some(p => p.prefix === 'banners/' && p.suffix === '.png'));
 });
 check('external directory variable is retained even if it has index.html', () => {
-    const found = R.extract('outside.js', "var base = 'https://www.legendmod.ml/banners/';", {cfg, inv, external:true});
+    const found = R.extract('outside.js', "var base = 'https://www.legendmod.ml/LMexpress/assets/icons/';", {cfg, inv, external:true});
     assert(found.patterns.some(p => p.prefix === 'banners/'));
 });
 check('bare origin in postMessage does not protect all files by itself', () => {

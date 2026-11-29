@@ -167,7 +167,7 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
   }
 
   /* 3. no skin, or a skin not loaded yet: the blank picture of our site */
-  const blank = 'https://www.legendmod.ml/banners/static/img/blank.png';
+  const blank = 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png';
   app.updateTarget('Mate', '', 100, 100, 500, '#ff0000');
   chk('a target without a skin shows the blank picture from www.legendmod.ml', attrs['#target-skin img src'] === blank, attrs['#target-skin img src']);
   delete attrs['#target-skin img src'];

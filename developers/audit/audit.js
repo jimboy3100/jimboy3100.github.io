@@ -62,7 +62,7 @@ function load(repo, opts) {
     return ctx;
 }
 
-/* exceptions.json dynamicBases: a folder base the scan sees as 'dir/' + anything (var IMG = '.../banners/')
+/* exceptions.json dynamicBases: a folder base the scan sees as 'dir/' + anything (var IMG = '.../LMexpress/assets/icons/')
    whose every use adds a known subfolder is narrowed to it (narrowTo), or dropped without narrowTo;
    returns the entries that matched nothing (stale) */
 function narrowBases(scan, list) {

@@ -26,7 +26,7 @@
     var J = 'https://jimboy3000.github.io/';
     var SAME_SITE = /^https?:\/\/(?:www\.)?legendmod\.ml\/|^https?:\/\/jimboy3100\.github\.io\//i;
     var MIRROR = /^https?:\/\/jimboy3000\.github\.io\//i;
-    var MANAGED = /^(vanillaskins2?|lowresskins|agario\/live\/flags)\/([^\/]+)$/;
+    var MANAGED = /^(LMexpress\/skins\/vanilla|LMexpress\/skins\/lowres|vanillaskins2?|lowresskins|agario\/live\/flags)\/([^\/]+)$/;
     var AGAR_LIVE = /^https?:\/\/(configs(?:-web)?)\.agario\.miniclippt\.com\/live\/(?:[^?#]*\/)?([^\/?#]+)(?:[?#].*)?$/i;
     var VIDEO = /\.(mp4|webm|ogv)(?:[?#]|$)/i;
     var MAX_CANDIDATES = 3;
@@ -72,7 +72,9 @@
         var m = MANAGED.exec(p);
         if (!m) return p;
         var q = p;
-        if (reg.lr && (m[1] === 'lowresskins' && !reg.lr[m[2]] || m[1] === 'vanillaskins2' && !reg.j[p])) q = 'vanillaskins/' + m[2];
+        if (reg.lr && (m[1] === 'lowresskins' && !reg.lr[m[2]] || m[1] === 'LMexpress/skins/lowres' && !reg.lr[m[2]] || m[1] === 'vanillaskins2' && !reg.j[p])) q = 'LMexpress/skins/vanilla/' + m[2];
+        if (m[1] === 'lowresskins') q = 'LMexpress/skins/lowres/' + m[2];
+        else if (m[1] === 'vanillaskins') q = 'LMexpress/skins/vanilla/' + m[2];
         return (reg.a && reg.a[q]) || q;
     }
     /* where a canonical path can be downloaded, best first */
@@ -81,8 +83,8 @@
         if (reg.j && reg.j[c]) return [J + e];
         var dir = c.slice(0, c.lastIndexOf('/'));
         var onMirror = !(reg.x && reg.x[c]);
-        if (dir === 'vanillaskins' || dir === 'vanillaskins2') return dir === 'vanillaskins2' ? [J + e] : (onMirror ? [J + e, L + e] : [L + e]);
-        if (dir === 'lowresskins') return onMirror ? [L + e, J + e] : [L + e];
+        if (dir === 'LMexpress/skins/vanilla' || dir === 'vanillaskins' || dir === 'vanillaskins2') return dir === 'vanillaskins2' ? [J + e] : (onMirror ? [J + e, L + e] : [L + e]);
+        if (dir === 'LMexpress/skins/lowres' || dir === 'lowresskins') return onMirror ? [L + e, J + e] : [L + e];
         return [L + e];
     }
     function entry(key, cands, path, kind) {
@@ -122,7 +124,7 @@
                 return entry(s, list, '', 'custom');
             }
             if (/\.(png|jpe?g|webp)$/i.test(file)) {
-                var vc = pathCandidates(canonicalPath('vanillaskins/' + file));
+                var vc = pathCandidates(canonicalPath('LMexpress/skins/vanilla/' + file));
                 for (var i = 0; i < vc.length && list.length < MAX_CANDIDATES; i++) list.push(vc[i]);
             }
             return entry(s, list, '', 'agario');
@@ -147,14 +149,14 @@
         var i = r.cands.indexOf(netUrl);
         return i !== -1 && i + 1 < r.cands.length ? r.cands[i + 1] : '';
     }
-    /* URL of a repository file path ("vanillaskins/doge.png"), as the cache identity */
+    /* URL of a repository file path ("LMexpress/skins/vanilla/doge.png"), as the cache identity */
     function fileUrl(p) {
         if (!p || typeof p !== 'string') return '';
         var c = canonicalPath(p);
         return pathCandidates(c)[0];
     }
     /* an image name from the agar.io configuration ("Banana.png", "fungi_warlord .png") */
-    function vanilla(image) { return image ? fileUrl('vanillaskins/' + image) : ''; }
+    function vanilla(image) { return image ? fileUrl('LMexpress/skins/vanilla/' + image) : ''; }
     /* flag (name) skins: agario/live/flags/<lower-case name>.png, spaces kept */
     function flag(name) { return name ? fileUrl('agario/live/flags/' + String(name).toLowerCase() + '.png') : ''; }
     /* level skins (skin_alien_kid_level_2, %alien_kid_level_2): the picture of the base skin */
@@ -168,7 +170,7 @@
         if (!n) return '';
         n = n.charAt(0).toUpperCase() + n.slice(1);
         n = n.replace(/_\s*([a-z])/g, function (d, e) { return '_' + e.toUpperCase(); });
-        return canonicalPath('vanillaskins/' + n + '.png');
+        return canonicalPath('LMexpress/skins/vanilla/' + n + '.png');
     }
     /* uploaded custom skins keep their id as is (official addCustomSkin: '%x' -> 'skin_x') */
     function custom(id) {
@@ -253,7 +255,7 @@
                 var lsp = isSpine ? levelSpine(pId, spineMap) : '';
                 url = !isSpine && skin.image ? vanilla(skin.image) : lsp ? vanilla(lsp + '.png') : level(pId);
                 if (lsp) {
-                    var lc = canonicalPath('vanillaskins/' + lsp + '.png');
+                    var lc = canonicalPath('LMexpress/skins/vanilla/' + lsp + '.png');
                     var gc = levelGuessPath(pId);
                     if (gc && gc !== lc && levelAlt[lc] !== gc) { levelAlt[lc] = gc; altChanged = true; }
                 }
@@ -301,7 +303,7 @@
             var me = document.currentScript && document.currentScript.src || '';
             var v = (/[?&]v=([^&#]*)/.exec(me) || [])[1] || '';
             var s = document.createElement('script');
-            s.src = L + 'ogario/skinregistry.js' + (v ? '?v=' + v : '');
+            s.src = L + 'LMexpress/engine/skinregistry.js' + (v ? '?v=' + v : '');
             s.charset = 'utf-8';
             s.async = true;
             (document.head || document.documentElement).appendChild(s);

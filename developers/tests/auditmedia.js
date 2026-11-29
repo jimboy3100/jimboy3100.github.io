@@ -157,7 +157,7 @@ Object.keys(PNG).forEach((f) => {
     const js = "$('#x').after('<div><img width=\"16\" src=\"/Lc/articles/c.html\">: ' + n + '</div>');";
     const got2 = R.extract('Lc/x.js', js, { cfg: R.loadConfig(repo), inv }).refs.filter((r) => r.status === 'ok').map((r) => r.target);
     check('references: a src="..." inside a script string is read (' + JSON.stringify(got2) + ')', JSON.stringify(got2) === JSON.stringify(['Lc/articles/c.html']));
-    /* exceptions.json dynamicBases: var IMG = '.../banners/' (extras/dyinglight.js) no longer makes every
+    /* exceptions.json dynamicBases: var IMG = '.../LMexpress/assets/icons/' (extras/dyinglight.js) no longer makes every
        banners/ file a candidate; the entry narrows it to banners/dyinglight/, other patterns stay */
     const A = require(path.join(repo, 'developers', 'audit', 'audit.js'));
     const scan = new Map([['extras/dl.js', { patterns: [{ prefix: 'banners/', suffix: '' }, { prefix: 'banners/', suffix: '.png' }] }], ['x.js', { patterns: [{ prefix: 'banners/', suffix: '' }] }]]);
@@ -176,7 +176,7 @@ Object.keys(PNG).forEach((f) => {
         H.named('banners/emoticons/ok.svg', tk) && !H.named('banners/ok.png', tk) && !H.named('banners/b.png', tk) && H.named('banners/emoticons/thumb.svg', tk));
 }
 
-/* special skin effects load 'https://www.legendmod.ml/banners/' + name + '.png' (loadIconSpecialSkins), a
+/* special skin effects load 'https://www.legendmod.ml/LMexpress/assets/icons/' + name + '.png' (loadIconSpecialSkins), a
  * dynamic path the reference scan cannot check: every name the engine draws must be a file (SantaHat
  * asked for iconSpecialSkinEffectsSantaHa.png, which never existed) */
 {

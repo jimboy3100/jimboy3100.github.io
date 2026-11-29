@@ -6,7 +6,7 @@
  * are replayed on it once it is there. With every library present this does nothing. */
 (function () {
     var $ = window.jQuery;
-    var base = 'https://www.legendmod.ml/lib/';
+    var base = 'https://www.legendmod.ml/LMexpress/vendor/';
     var ver = window.OgVer ? '?v=' + window.OgVer : '';
     var loading = {};
     function load(file, done) {
@@ -1292,7 +1292,7 @@ window._lmBadgesOpen = _lmBadgesOpen;
  * in: nothing set it since the profile panel was rebuilt. It now shows the account's equipped skin: the
  * skin read at login (UserVanillaSkin), else the one the server confirmed (userSettings key 1), else the
  * last one equipped here; the guest picture when logged out or the skin's picture is unknown yet. */
-var _lmVsGuest = 'https://www.legendmod.ml/banners/profilepic_guest.png';
+var _lmVsGuest = 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
 function _lmVanillaPreviewUrl() {
     var hello = document.getElementById('helloContainer');
     if (!hello || hello.getAttribute('data-logged-in') !== '1') return '';
@@ -8872,7 +8872,7 @@ function _lmSkinRes() {
         if (window._lmSkinResAsked) throw 0;
         window._lmSkinResAsked = 1;
         var s = document.createElement('script');
-        s.src = 'https://www.legendmod.ml/ogario/skinresolver.js?v=' + (window.OgVer || '');
+        s.src = 'https://www.legendmod.ml/LMexpress/engine/skinresolver.js?v=' + (window.OgVer || '');
         s.charset = 'utf-8';
         s.async = true;
         (document.head || document.documentElement).appendChild(s);
@@ -10990,7 +10990,7 @@ window.connectionBots = {
         this.opened = false
         var ws
         try {
-            ws = new window.LMBotsWorkerSocket('https://www.legendmod.ml/ExampleScripts/agario-bots2/botcore.js?v=' + (window.OgVer || ''))
+            ws = new window.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js?v=' + (window.OgVer || ''))
         } catch (e) {
             /* the browser cannot make the worker: a failed connection */
             this.ws = null
@@ -21922,7 +21922,7 @@ function userLeaguesInfoResponse() {
                     uid: players[i].uid || '',
                     level: players[i].level ? parseInt(players[i].level, 10) || 1 : 1,
                     country: (players[i].country || 'us').toLowerCase().replace(/[^a-z]/g, ''),
-                    icon: players[i].icon || 'https://www.legendmod.ml/banners/profilepic_guest.png',
+                    icon: players[i].icon || 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png',
                     socialid: players[i].socialid || '',
                     rank: entries.length + 1,
                     score: players[i].score || players[i].winnings || 0
@@ -22118,7 +22118,7 @@ var themePresets = {
         btn3Color2: '#814ee3',
         btn4Color: '#bf00aa',
         btn4Color2: '#a80096',
-        menuBg: 'https://www.legendmod.ml/banners/static/img/pattern.png',
+        menuBg: 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png',
         menuOpacity: 0.96,
         hudMainColor: '#01d9cc',
         hudColor: 'rgba(0,0,0,0.4)',
@@ -22161,7 +22161,7 @@ var themePresets = {
         miniMapMyCellStrokeSize: 4,
         miniMapTeammatesSize: 5.5,
         customBackground: '',
-        customCursor: 'https://www.legendmod.ml/cursors/cursor_02.cur'
+        customCursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_02.cur'
     },
     legendv1: {
         name: 'Legend v1',
@@ -22283,7 +22283,7 @@ var themePresets = {
         btn3Color2: '#80063b',
         btn4Color: '#aa084e',
         btn4Color2: '#8a063f',
-        menuBg: 'https://www.legendmod.ml/banners/static/img/pattern.png',
+        menuBg: 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png',
         menuOpacity: 1,
         hudMainColor: '#5974ff',
         hudColor: 'rgba(36,36,36,0.49)',
@@ -22322,7 +22322,7 @@ var themePresets = {
         miniMapMyCellStrokeSize: 0,
         miniMapTeammatesSize: 5,
         customBackground: '',
-        customCursor: 'https://www.legendmod.ml/cursors/cursor_01.cur'
+        customCursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_01.cur'
     },
     crazystyle: {
         name: 'Crazy Style 1',
@@ -22491,7 +22491,7 @@ var themePresets = {
         btn3Color2: '#b5628f',
         btn4Color: '#d55e00',
         btn4Color2: '#b34f00',
-        menuBg: 'https://www.legendmod.ml/banners/static/img/pattern.png',
+        menuBg: 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png',
         menuOpacity: 1,
         hudMainColor: '#56b4e9',
         hudColor: 'rgba(0,0,0,1)',
@@ -22534,7 +22534,7 @@ var themePresets = {
         miniMapMyCellStrokeSize: 4,
         miniMapTeammatesSize: 7.5,
         customBackground: '',
-        customCursor: 'https://www.legendmod.ml/cursors/cursor_02.cur'
+        customCursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_02.cur'
     }
 }
 var themeMenus = {
@@ -22554,7 +22554,7 @@ var themeMenus = {
         btn3Color2: '#814ee3',
         btn4Color: '#f300d8',
         btn4Color2: '#df00c6',
-        menuBg: 'https://www.legendmod.ml/banners/static/img/pattern.png'
+        menuBg: 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png'
     },
     legendv1: {
         name: 'Legend v1',
@@ -22830,16 +22830,16 @@ var defaultSettings = {
     ////
     color: "#fff",
     //commanderImage : "https://i.imgur.com/wQKUDB3.png",
-    //customServerImage1: "https://www.legendmod.ml/banners/IconCustomServer1.png",
-    commanderImage: "https://www.legendmod.ml/banners/drawCommander.png",
-    commanderImage1: "https://www.legendmod.ml/banners/drawCommander1.png",
-    commanderImage2: "https://www.legendmod.ml/banners/drawCommander2.png",
-    commanderImage3: "https://www.legendmod.ml/banners/drawCommander3.png",
-    commanderImage4: "https://www.legendmod.ml/banners/drawCommander4.png",
-    commanderImage5: "https://www.legendmod.ml/banners/drawCommander5.png",
-    commanderImage6: "https://www.legendmod.ml/banners/iconSpecialSkinEffectsGladiator.png", /* same picture as iconJustWatchPro.png: one download */
-    commanderImageDyingLight: "https://www.legendmod.ml/banners/icondyinglightzombie.png",
-    commanderImageDyingLightvirus: "https://www.legendmod.ml/banners/icondyinglightvirus.png",
+    //customServerImage1: "https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png",
+    commanderImage: "https://www.legendmod.ml/LMexpress/assets/icons/drawCommander.png",
+    commanderImage1: "https://www.legendmod.ml/LMexpress/assets/icons/drawCommander1.png",
+    commanderImage2: "https://www.legendmod.ml/LMexpress/assets/icons/drawCommander2.png",
+    commanderImage3: "https://www.legendmod.ml/LMexpress/assets/icons/drawCommander3.png",
+    commanderImage4: "https://www.legendmod.ml/LMexpress/assets/icons/drawCommander4.png",
+    commanderImage5: "https://www.legendmod.ml/LMexpress/assets/icons/drawCommander5.png",
+    commanderImage6: "https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png", /* same picture as iconJustWatchPro.png: one download */
+    commanderImageDyingLight: "https://www.legendmod.ml/LMexpress/assets/icons/icondyinglightzombie.png",
+    commanderImageDyingLightvirus: "https://www.legendmod.ml/LMexpress/assets/icons/icondyinglightvirus.png",
 
     ////
     miniMapFont: 'roboto',
@@ -22858,7 +22858,7 @@ var defaultSettings = {
     miniMapTeammatesSize: 4,
     miniMapGhostCellsAlpha: 0.15,
     customBackground: '',
-    customCursor: 'https://www.legendmod.ml/cursors/cursor_02.cur',
+    customCursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_02.cur',
     /* Theme > HUD: rounded menu and HUD corners (was the Tools tab button Rounded / Square HUD) */
     hudRoundedCorners: true
 }
@@ -22975,123 +22975,123 @@ cimg5.src = defaultSettings.commanderImage5;
 cimg6 = new Image;
 cimg6.src = defaultSettings.commanderImage6;
 //cimg7 = new Image;
-//cimg7.src = 'https://www.legendmod.ml/banners/iconLcForCanvas.png';
+//cimg7.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconLcForCanvas.png';
 function loadIconSpecialSkins(val) {
     window[val] = new Image();
     window[val].crossOrigin = 'anonymous';
-    window[val].src = 'https://www.legendmod.ml/banners/' + val + '.png';
+    window[val].src = 'https://www.legendmod.ml/LMexpress/assets/icons/' + val + '.png';
 }
 /*
 iconSpecialSkinEffectsCrown = new Image;
-iconSpecialSkinEffectsCrown.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsCrown.png';
+iconSpecialSkinEffectsCrown.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsCrown.png';
 iconSpecialSkinEffectsMask = new Image;
-iconSpecialSkinEffectsMask.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsMask.png';
+iconSpecialSkinEffectsMask.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMask.png';
 iconSpecialSkinEffectsHat3 = new Image;
-iconSpecialSkinEffectsHat3.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsHat3.png';
+iconSpecialSkinEffectsHat3.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHat3.png';
 iconSpecialSkinEffectsVip = new Image;
-iconSpecialSkinEffectsVip.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsVip.png';
+iconSpecialSkinEffectsVip.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsVip.png';
 iconSpecialSkinEffectsDdev = new Image;
-iconSpecialSkinEffectsDdev.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsDdev.png';
+iconSpecialSkinEffectsDdev.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsDdev.png';
 iconSpecialSkinEffectsSunGlasses = new Image;
-iconSpecialSkinEffectsSunGlasses.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsSunGlasses.png';
+iconSpecialSkinEffectsSunGlasses.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSunGlasses.png';
 iconSpecialSkinEffectsYoutube = new Image;
-iconSpecialSkinEffectsYoutube.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsYoutube.png';
+iconSpecialSkinEffectsYoutube.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsYoutube.png';
 iconSpecialSkinEffectsJellyFish = new Image;
-iconSpecialSkinEffectsJellyFish.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsJellyFish.png';
+iconSpecialSkinEffectsJellyFish.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsJellyFish.png';
 iconSpecialSkinEffectsModerator = new Image;
-iconSpecialSkinEffectsModerator.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsModerator.png';
+iconSpecialSkinEffectsModerator.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsModerator.png';
 iconSpecialSkinEffectsUSA = new Image;
-iconSpecialSkinEffectsUSA.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsUSA.png';
+iconSpecialSkinEffectsUSA.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsUSA.png';
 iconSpecialSkinEffectsHeart = new Image;
-iconSpecialSkinEffectsHeart.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsHeart.png';
+iconSpecialSkinEffectsHeart.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHeart.png';
 iconSpecialSkinEffectsSword = new Image;
-iconSpecialSkinEffectsSword.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsSword.png';
+iconSpecialSkinEffectsSword.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSword.png';
 iconSpecialSkinEffectsSmoke = new Image;
-iconSpecialSkinEffectsSmoke.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsSmoke.png';
+iconSpecialSkinEffectsSmoke.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSmoke.png';
 iconSpecialSkinEffectsLegendclan = new Image;
-iconSpecialSkinEffectsLegendclan.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsLegendclan.png';
+iconSpecialSkinEffectsLegendclan.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsLegendclan.png';
 iconSpecialSkinEffectsLegendclan2 = new Image;
-iconSpecialSkinEffectsLegendclan2.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsLegendclan2.png';
+iconSpecialSkinEffectsLegendclan2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsLegendclan2.png';
 iconSpecialSkinEffectsShiro = new Image;
-iconSpecialSkinEffectsShiro.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsShiro.png';
+iconSpecialSkinEffectsShiro.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsShiro.png';
 iconSpecialSkinEffectsBird = new Image;
-iconSpecialSkinEffectsBird.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsBird.png';
+iconSpecialSkinEffectsBird.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBird.png';
 iconSpecialSkinEffectsButterfly = new Image;
-iconSpecialSkinEffectsButterfly.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsButterfly.png';
+iconSpecialSkinEffectsButterfly.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsButterfly.png';
 iconSpecialSkinEffectsMouse = new Image;
-iconSpecialSkinEffectsMouse.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsMouse.png';
+iconSpecialSkinEffectsMouse.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMouse.png';
 iconSpecialSkinEffectsTurtle = new Image;
-iconSpecialSkinEffectsTurtle.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsTurtle.png';
+iconSpecialSkinEffectsTurtle.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsTurtle.png';
 iconSpecialSkinEffectsAbsolutVodka = new Image;
-iconSpecialSkinEffectsAbsolutVodka.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsAbsolutVodka.png';
+iconSpecialSkinEffectsAbsolutVodka.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsAbsolutVodka.png';
 iconSpecialSkinEffectsChemistry = new Image;
-iconSpecialSkinEffectsChemistry.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsChemistry.png';
+iconSpecialSkinEffectsChemistry.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsChemistry.png';
 iconSpecialSkinEffectsJapan = new Image;
-iconSpecialSkinEffectsJapan.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsJapan.png';
+iconSpecialSkinEffectsJapan.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsJapan.png';
 iconSpecialSkinEffectsJapan2 = new Image;
-iconSpecialSkinEffectsJapan2.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsJapan2.png';
+iconSpecialSkinEffectsJapan2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsJapan2.png';
 iconSpecialSkinEffectsKebab = new Image;
-iconSpecialSkinEffectsKebab.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsKebab.png';
+iconSpecialSkinEffectsKebab.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsKebab.png';
 iconSpecialSkinEffectsMeditation = new Image;
-iconSpecialSkinEffectsMeditation.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsMeditation.png';
+iconSpecialSkinEffectsMeditation.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMeditation.png';
 iconSpecialSkinEffectsSplash = new Image;
-iconSpecialSkinEffectsSplash.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsSplash.png';
+iconSpecialSkinEffectsSplash.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSplash.png';
 iconSpecialSkinEffectsByzantium = new Image;
-iconSpecialSkinEffectsByzantium.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsByzantium.png';
+iconSpecialSkinEffectsByzantium.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsByzantium.png';
 iconSpecialSkinEffectsClose = new Image;
-iconSpecialSkinEffectsClose.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsClose.png';
+iconSpecialSkinEffectsClose.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsClose.png';
 iconSpecialSkinEffectsEarth = new Image;
-iconSpecialSkinEffectsEarth.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsEarth.png';
+iconSpecialSkinEffectsEarth.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsEarth.png';
 iconSpecialSkinEffectsFootStep = new Image;
-iconSpecialSkinEffectsFootStep.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsFootStep.png';
+iconSpecialSkinEffectsFootStep.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFootStep.png';
 iconSpecialSkinEffectsForward = new Image;
-iconSpecialSkinEffectsForward.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsForward.png';
+iconSpecialSkinEffectsForward.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsForward.png';
 iconSpecialSkinEffectsFriendsForever = new Image;
-iconSpecialSkinEffectsFriendsForever.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsFriendsForever.png';
+iconSpecialSkinEffectsFriendsForever.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFriendsForever.png';
 iconSpecialSkinEffectsFriendsForever2 = new Image;
-iconSpecialSkinEffectsFriendsForever2.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsFriendsForever2.png';
+iconSpecialSkinEffectsFriendsForever2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFriendsForever2.png';
 iconSpecialSkinEffectsFriendsForever3 = new Image;
-iconSpecialSkinEffectsFriendsForever3.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsFriendsForever3.png';
+iconSpecialSkinEffectsFriendsForever3.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFriendsForever3.png';
 iconSpecialSkinEffectsPolice = new Image;
-iconSpecialSkinEffectsPolice.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsPolice.png';
+iconSpecialSkinEffectsPolice.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPolice.png';
 iconSpecialSkinEffectsPolice2 = new Image;
-iconSpecialSkinEffectsPolice2.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsPolice2.png';
+iconSpecialSkinEffectsPolice2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPolice2.png';
 iconSpecialSkinEffectsUnrest = new Image;
-iconSpecialSkinEffectsUnrest.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsUnrest.png';
+iconSpecialSkinEffectsUnrest.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsUnrest.png';
 iconSpecialSkinEffectsEagle = new Image;
-iconSpecialSkinEffectsEagle.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsEagle.png';
+iconSpecialSkinEffectsEagle.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsEagle.png';
 iconSpecialSkinEffectsBobMarley = new Image;
-iconSpecialSkinEffectsBobMarley.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsBobMarley.png';
+iconSpecialSkinEffectsBobMarley.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBobMarley.png';
 iconSpecialSkinEffectsEinstein = new Image;
-iconSpecialSkinEffectsEinstein.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsEinstein.png';
+iconSpecialSkinEffectsEinstein.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsEinstein.png';
 iconSpecialSkinEffectsDeadTable = new Image;
-iconSpecialSkinEffectsDeadTable.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsDeadTable.png';
+iconSpecialSkinEffectsDeadTable.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsDeadTable.png';
 
 
 iconSpecialSkinEffectsBabyBoss = new Image;
-iconSpecialSkinEffectsBabyBoss.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsBabyBoss.png';
+iconSpecialSkinEffectsBabyBoss.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBabyBoss.png';
 iconSpecialSkinEffectsBabyBoss1 = new Image;
-iconSpecialSkinEffectsBabyBoss1.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsBabyBoss1.png';
+iconSpecialSkinEffectsBabyBoss1.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBabyBoss1.png';
 iconSpecialSkinEffectsGladiator = new Image;
-iconSpecialSkinEffectsGladiator.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsGladiator.png';
+iconSpecialSkinEffectsGladiator.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png';
 iconSpecialSkinEffectsHero = new Image;
-iconSpecialSkinEffectsHero.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsHero.png';
+iconSpecialSkinEffectsHero.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero.png';
 iconSpecialSkinEffectsHero1 = new Image;
-iconSpecialSkinEffectsHero1.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsHero1.png';
+iconSpecialSkinEffectsHero1.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero1.png';
 iconSpecialSkinEffectsHero2 = new Image;
-iconSpecialSkinEffectsHero2.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsHero2.png';
+iconSpecialSkinEffectsHero2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero2.png';
 iconSpecialSkinEffectsKey = new Image;
-iconSpecialSkinEffectsKey.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsKey.png';
+iconSpecialSkinEffectsKey.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsKey.png';
 iconSpecialSkinEffectsMetalOfHonor = new Image;
-iconSpecialSkinEffectsMetalOfHonor.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsMetalOfHonor.png';
+iconSpecialSkinEffectsMetalOfHonor.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMetalOfHonor.png';
 iconSpecialSkinEffectsPeaceMaker = new Image;
-iconSpecialSkinEffectsPeaceMaker.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsPeaceMaker.png';
+iconSpecialSkinEffectsPeaceMaker.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPeaceMaker.png';
 iconSpecialSkinEffectsSurvivor = new Image;
-iconSpecialSkinEffectsSurvivor.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsSurvivor.png';
+iconSpecialSkinEffectsSurvivor.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSurvivor.png';
 iconSpecialSkinEffectsTiger = new Image;
-iconSpecialSkinEffectsTiger.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsTiger.png';
+iconSpecialSkinEffectsTiger.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsTiger.png';
 iconSpecialSkinEffectsPanicAtDisco = new Image;
-iconSpecialSkinEffectsPanicAtDisco.src = 'https://www.legendmod.ml/banners/iconSpecialSkinEffectsPanicAtDisco.png';
+iconSpecialSkinEffectsPanicAtDisco.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPanicAtDisco.png';
 */
 
 
@@ -24551,10 +24551,10 @@ var defaultmapsettings = {
     videoSkinSoundLevel: 1,
     leaderboardlimit: 20,
     teamboardlimit: 20,
-    messageSound: 'https://www.legendmod.ml/sounds/notification_01.mp3',
-    //                commandSound: 'https://www.legendmod.ml/sounds/notification_02.mp3'
-    commandSound: 'https://www.legendmod.ml/sounds/chat-message.mp3',
-    virusSoundurl: 'https://www.legendmod.ml/sounds/sound-gunshot.mp3',
+    messageSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/notification_01.mp3',
+    //                commandSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/notification_02.mp3'
+    commandSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/chat-message.mp3',
+    virusSoundurl: 'https://www.legendmod.ml/LMexpress/assets/sounds/sound-gunshot.mp3',
     notificationCentre: false,    /* bell + list of the last toasts (ogario/modules/notifications.js) */
     x16Sound: false,              /* sound when the own cells reach 16 pieces */
     non16Sound: false,            /* sound when they merge back below 16 */
@@ -25720,7 +25720,7 @@ function thelegendmodproject() {
             this.addPresetBox('#theme-images', 'graphics', graphicMenus, 'graphics', 'changeGraphics');
             this.addInputBox('#theme-images', 'customCursor', 'game1.ph.cursorUrl', 'setCustomCursor');
             /*this.addInputBox('.facebook-panel', 'FacebookIDs', `e.g. 123456789012345:John K,543210987654321:Jimbo`, `setFBIDs`);*/
-            for (var e = 'https://www.legendmod.ml/cursors/cursor_', i = 0; i < 42; i++) i < 9 ? this.addCursorBox('#theme-images', e + '0' + (i + 1) + '.cur') : this.addCursorBox('#theme-images', e + '' + (i + 1) + '.cur');
+            for (var e = 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_', i = 0; i < 42; i++) i < 9 ? this.addCursorBox('#theme-images', e + '0' + (i + 1) + '.cur') : this.addCursorBox('#theme-images', e + '' + (i + 1) + '.cur');
             $(document).on('click', '#theme-images .cursor-box a', function (e) {
                 e.preventDefault();
                 var i = $('img', this).attr('src');
@@ -28010,7 +28010,7 @@ function thelegendmodproject() {
                     for (; entityType < PL$29; entityType++) {
                       bufferString = bufferString + this.top5[entityType].mass;
                       if (!(entityType >= defaultmapsettings["limTP"])) {
-                        pix_color = pix_color + ('<li id="player"><span id="pos-skin" style="background-color: ' + this.top5[entityType].color + '; width: 30px; height:30px; display: inline-block;"><img style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;"  src = ' + (this.top5[entityType]["skin"] ? this.top5[entityType]["skin"] : "https://www.legendmod.ml/banners/icon32croped.ico.gif") + '" alt=""> ' +
+                        pix_color = pix_color + ('<li id="player"><span id="pos-skin" style="background-color: ' + this.top5[entityType].color + '; width: 30px; height:30px; display: inline-block;"><img style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;"  src = ' + (this.top5[entityType]["skin"] ? this.top5[entityType]["skin"] : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif") + '" alt=""> ' +
                         '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[entityType].mass) + ']</span> ' + this.escapeHTML(this.top5[entityType].nick) + '</span><span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[entityType].x, this.top5[entityType].y) +']</span><span id= "top5mass" class=""> ' +
                         this.shortMassFormat(this.top5[entityType].mass) + '</span></li>');
                       }
@@ -28121,7 +28121,7 @@ function thelegendmodproject() {
                             if (teamboardskin && teamboardskin.complete && teamboardskin.width) {
                                 teamboardImgSrc = teamboardskin.src;
                             } else {
-                                teamboardImgSrc = isValidSkinUrl ? skinUrl : "https://www.legendmod.ml/banners/icon32croped.ico.gif";
+                                teamboardImgSrc = isValidSkinUrl ? skinUrl : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
                             }
                             t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + p.id + '" style="background-color: ' + p.color +
                                 '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
@@ -30521,8 +30521,8 @@ function thelegendmodproject() {
             $("body").append('<div id="overlays-hud" data-gamemode=":ffa"><div id="stats-hud" class="hud hud-top stats-hud-color"></div> <div id="top5-hud" class="hud"><h5 class="hud-main-color" style="font-size: 19px">' + _lmG1s('game1.menu.team') + '<span class="team-top"></span></h5><ol id="top5-pos"></ol><div id="top5-total"><span class="hud-main-color ogicon-users"></span> ' + //<div class="hud-main-color team-top-menu"><a href="#" data-limit="5" class="team-top-limit active">5</a> | <a href="#" data-limit="10" class="team-top-limit">10</a> | <a href="#" data-limit="100" class="team-top-limit">100</a></div><ol id="top5-pos"></ol><div id="top5-total"><span class="hud-main-color ogicon-users"></span> ' +
                 textLanguage.totalPartyPlayers + ': <span id="top5-total-players" class="top5-mass-color">0</span>   <span class="hud-main-color ogicon-pacman"></span> ' +
                 textLanguage.totalPartyMass + ': <span id="top5-total-mass" class="top5-mass-color">0</span></div></div> <div id="time-hud" class="hud time-hud-color"></div> <div id="pause-hud" class="hud">' +
-                //textLanguage.pause + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">jimboy3100.github.io</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"><span id="btl-players-status">Players ready</span>: <span id="btl-players-count">0</span></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/banners/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
-                textLanguage.pause + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">' + textLanguage.leaderboard + '</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/banners/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
+                //textLanguage.pause + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">jimboy3100.github.io</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"><span id="btl-players-status">Players ready</span>: <span id="btl-players-count">0</span></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
+                textLanguage.pause + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">' + textLanguage.leaderboard + '</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
                 textLanguage.targetNotSet + '</span></div><div id="target-summary"></div></div><div id="target-panel-hud" class="hud">' +
                 '<a href="#" id="set-debug" class="ogicon-location"></a>' +
                 '<a href="#" id="set-fullSpectator" class="ogicon-eye"  style="display: none"></a>' +
@@ -30573,7 +30573,7 @@ function thelegendmodproject() {
             /*
             for (const emoji in emoticonicons) {
                 if (emoticonicons.hasOwnProperty(emoji)) {
-                    $("#chat-emoticons").append('<img src="https://www.legendmod.ml/banners/emoticons/' + emoticonicons[emoji] + '" alt="' + emoji + '" class="emoticon">');
+                    $("#chat-emoticons").append('<img src="https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + emoticonicons[emoji] + '" alt="' + emoji + '" class="emoticon">');
                 }
             }*/
             $("body").append('<div id="exp-imp"><div id="exp-imp-menu"><button id="close-exp-imp" class="btn btn-danger">' + textLanguage.close + '</button></div><div id="exp-imp-settings"></div></div>');
@@ -37728,7 +37728,7 @@ function thelegendmodproject() {
         },
         parseEmoticons(string) {
             /*return String(string).replace(/\&lt\;3/g, '<3').replace(/(O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\))/g, function(string) {
-                return '<img src=\"https://www.legendmod.ml/banners/emoticons/' + d[string] + '\" alt=\"' + string + '\" class=\"emoticon\">';
+                return '<img src=\"https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + d[string] + '\" alt=\"' + string + '\" class=\"emoticon\">';
             });*/
             //return String(string).replace(/\&lt\;3/g, '<3').replace(/?/g, '? Legend Clan').replace(/(O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\)|\(angry\)|\(clown\)|\(crazy\)|\(devil\)|\(devil2\)|\(fb\)|\(google\)|\(ghost\)|\(heel\)|\(kiss\)|\(lipstick\)|\(rage\)|\(teacher\)|\(together\)|\(toothy\)|\(evil\)|\(baby\)|\(wow\))/g, function(string) {
             /* entities from escapeHTML (&quot; &#39; &#x2F; ...) are matched first and kept, so a typed ") is not
@@ -37736,7 +37736,7 @@ function thelegendmodproject() {
             return String(string).replace(/\&lt\;3/g, '<3').replace(/(&(?:#x?[0-9a-fA-F]+|[a-zA-Z]+);|O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\)|\(angry\)|\(clown\)|\(crazy\)|\(devil\)|\(devil2\)|\(fb\)|\(google\)|\(ghost\)|\(heel\)|\(kiss\)|\(lipstick\)|\(rage\)|\(teacher\)|\(together\)|\(toothy\)|\(evil\)|\(baby\)|\(wow\))/g, function (string) {
                 //console.log(d[string]);
                 if (string.charAt(0) === '&' || !emoticonicons.hasOwnProperty(string)) return string;
-                return '<img src=\"https://www.legendmod.ml/banners/emoticons/' + emoticonicons[string] + '\" alt=\"' + string + '\" class=\"emoticon\">';
+                return '<img src=\"https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + emoticonicons[string] + '\" alt=\"' + string + '\" class=\"emoticon\">';
             });
 
         },
@@ -37913,9 +37913,9 @@ function thelegendmodproject() {
         },
         /* optional sounds (16 pieces, merge ready): loaded only when their option is on */
         _lmOptSoundUrls: {
-            x16: 'https://www.legendmod.ml/sounds/notification_02.mp3',
-            non16: 'https://www.legendmod.ml/sounds/notification-close.mp3',
-            mergeReady: 'https://www.legendmod.ml/sounds/notification_01.mp3'
+            x16: 'https://www.legendmod.ml/LMexpress/assets/sounds/notification_02.mp3',
+            non16: 'https://www.legendmod.ml/LMexpress/assets/sounds/notification-close.mp3',
+            mergeReady: 'https://www.legendmod.ml/LMexpress/assets/sounds/notification_01.mp3'
         },
         _lmOptSound(k) {
             var c = this._lmOptSoundCache || (this._lmOptSoundCache = {});
@@ -38381,7 +38381,7 @@ function thelegendmodproject() {
                 $('#target-skin img')
                     .attr(
                         'src',
-                        'https://www.legendmod.ml/banners/static/img/blank.png'
+                        'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png'
                     );
 
                 this.targetSkinURL =
@@ -38390,7 +38390,7 @@ function thelegendmodproject() {
                 $('#target-skin img')
                     .attr(
                         'src',
-                        'https://www.legendmod.ml/banners/static/img/blank.png'
+                        'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png'
                     );
 
                 this.targetSkinURL =
@@ -53538,7 +53538,7 @@ function thelegendmodproject() {
             )
                 .attr(
                     'src',
-                    'https://www.legendmod.ml/banners/' +
+                    'https://www.legendmod.ml/LMexpress/assets/icons/' +
                     productId +
                     '.png'
                 );
@@ -53987,7 +53987,7 @@ function thelegendmodproject() {
                 )
                     .attr(
                         'src',
-                        'https://www.legendmod.ml/banners/' +
+                        'https://www.legendmod.ml/LMexpress/assets/icons/' +
                         productId +
                         '.png'
                     );
@@ -54151,7 +54151,7 @@ function thelegendmodproject() {
                 )
                     .attr(
                         'src',
-                        'https://www.legendmod.ml/banners/potion_empty.png'
+                        'https://www.legendmod.ml/LMexpress/assets/icons/potion_empty.png'
                     )
                     .css(
                         'border-color',
@@ -58557,7 +58557,7 @@ function thelegendmodproject() {
                 /* LW Potion detection: server sends name="$potion" instead of a
                  * skin URL (saves bandwidth). Client assigns the image locally. */
                 if (name === '$potion') {
-                    cellUpdateCells.skin = 'https://www.legendmod.ml/img/skins/potion-blue.jpg';
+                    cellUpdateCells.skin = 'https://www.legendmod.ml/LMexpress/assets/img/skins/potion-blue.jpg';
                     cellUpdateCells.nick = '';
                     cellUpdateCells.isPotion = true;
                     cellUpdateCells.isFood = false;
@@ -86066,7 +86066,7 @@ function pickPlayerCellBySize(players, selectBiggest) {
         drawCustomNewGrid(grid) {
             if (!legendmod.gridPic) {
                 legendmod.gridPic = new Image;
-                legendmod.gridPic.src = "https://www.legendmod.ml/banners/grid3.png";
+                legendmod.gridPic.src = "https://www.legendmod.ml/LMexpress/assets/icons/grid3.png";
             }
             if (!legendmod.gridPic.complete || !legendmod.gridPic.width) return;
 
@@ -91559,7 +91559,7 @@ var stylesLegendModConsole2 = [
 ].join(';');
 
 function consoleNotice() {
-    console.groupCollapsed('%cLegend express%c  %chttps://jimboy3100.github.io', stylesLegendModConsole1, 'font-size: 48px; background: url(https://www.legendmod.ml/banners/icon48.png) no-repeat', stylesLegendModConsole1);
+    console.groupCollapsed('%cLegend express%c  %chttps://jimboy3100.github.io', stylesLegendModConsole1, 'font-size: 48px; background: url(https://www.legendmod.ml/LMexpress/assets/icons/icon48.png) no-repeat', stylesLegendModConsole1);
     console.groupCollapsed("Part of");
     console.log('%cThe Legend mod Project™', stylesLegendModConsole2);
     console.groupEnd();
@@ -93720,7 +93720,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var hudHelpersScript = document.createElement('script');
         hudHelpersScript.type = 'text/javascript';
-        hudHelpersScript.src = 'https://www.legendmod.ml/ogario/modules/hudhelpers.js?v=' + (window.OgVer || '');
+        hudHelpersScript.src = 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js?v=' + (window.OgVer || '');
         hudHelpersScript.charset = 'utf-8';
         document.body.appendChild(hudHelpersScript);
     } catch (e) {
@@ -93730,7 +93730,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var gamepadScript = document.createElement('script');
         gamepadScript.type = 'text/javascript';
-        gamepadScript.src = 'https://www.legendmod.ml/ogario/gamepad.js?v=' + (window.OgVer || '');
+        gamepadScript.src = 'https://www.legendmod.ml/LMexpress/engine/gamepad.js?v=' + (window.OgVer || '');
         gamepadScript.charset = 'utf-8';
         document.body.appendChild(gamepadScript);
     } catch (e) {
@@ -93743,7 +93743,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var notifScript = document.createElement('script');
         notifScript.type = 'text/javascript';
-        notifScript.src = 'https://www.legendmod.ml/ogario/modules/notifications.js?v=' + (window.OgVer || '');
+        notifScript.src = 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=' + (window.OgVer || '');
         notifScript.charset = 'utf-8';
         document.body.appendChild(notifScript);
     } catch (e) {
@@ -93756,7 +93756,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var directorScript = document.createElement('script');
         directorScript.type = 'text/javascript';
-        directorScript.src = 'https://www.legendmod.ml/ogario/modules/director.js?v=' + (window.OgVer || '');
+        directorScript.src = 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + (window.OgVer || '');
         directorScript.charset = 'utf-8';
         document.body.appendChild(directorScript);
     } catch (e) {
@@ -93770,7 +93770,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var agarToolScript = document.createElement('script');
         agarToolScript.type = 'text/javascript';
-        agarToolScript.src = 'https://www.legendmod.ml/ogario/modules/agartool.js?v=' + (window.OgVer || '');
+        agarToolScript.src = 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + (window.OgVer || '');
         agarToolScript.charset = 'utf-8';
         document.body.appendChild(agarToolScript);
     } catch (e) {
@@ -93780,7 +93780,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var deathRecapScript = document.createElement('script');
         deathRecapScript.type = 'text/javascript';
-        deathRecapScript.src = 'https://www.legendmod.ml/ogario/modules/deathrecap.js?v=' + (window.OgVer || '');
+        deathRecapScript.src = 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js?v=' + (window.OgVer || '');
         deathRecapScript.charset = 'utf-8';
         document.body.appendChild(deathRecapScript);
     } catch (e) {
@@ -93790,14 +93790,14 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var analyticsScript = document.createElement('script');
         analyticsScript.type = 'text/javascript';
-        analyticsScript.src = 'https://www.legendmod.ml/ogario/modules/analytics.js?v=' + (window.OgVer || '');
+        analyticsScript.src = 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + (window.OgVer || '');
         analyticsScript.charset = 'utf-8';
         /* a failed download is noted: the Replays window asks for the file again (replaystudio.js) */
         window._lmAnalyticsLoad = function () {
             window._lmAnalyticsLoadFailed = false;
             var s = document.createElement('script');
             s.type = 'text/javascript';
-            s.src = 'https://www.legendmod.ml/ogario/modules/analytics.js?v=' + (window.OgVer || '');
+            s.src = 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + (window.OgVer || '');
             s.charset = 'utf-8';
             s.onerror = function () { window._lmAnalyticsLoadFailed = true; };
             document.body.appendChild(s);
@@ -93817,7 +93817,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
         try {
             var rsScript = document.createElement('script');
             rsScript.type = 'text/javascript';
-            rsScript.src = 'https://www.legendmod.ml/ogario/modules/replaystudio.js?v=' + (window.OgVer || '');
+            rsScript.src = 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + (window.OgVer || '');
             rsScript.charset = 'utf-8';
             rsScript.onload = function () {
                 var q = _lmRsQueue || [];
@@ -93840,7 +93840,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var hudEditorScript = document.createElement('script');
         hudEditorScript.type = 'text/javascript';
-        hudEditorScript.src = 'https://www.legendmod.ml/ogario/modules/hudeditor.js?v=' + (window.OgVer || '');
+        hudEditorScript.src = 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js?v=' + (window.OgVer || '');
         hudEditorScript.charset = 'utf-8';
         document.body.appendChild(hudEditorScript);
     } catch (e) {
@@ -93861,7 +93861,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
         var prLoad = function (name, next) {
             var s = document.createElement('script');
             s.type = 'text/javascript';
-            s.src = 'https://www.legendmod.ml/ogario/modules/' + name + '.js?v=' + (window.OgVer || '');
+            s.src = 'https://www.legendmod.ml/LMexpress/modules/' + name + '.js?v=' + (window.OgVer || '');
             s.charset = 'utf-8';
             s.onload = next;
             s.onerror = function () { prFail(s); };
@@ -93886,7 +93886,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var smallToolsScript = document.createElement('script');
         smallToolsScript.type = 'text/javascript';
-        smallToolsScript.src = 'https://www.legendmod.ml/ogario/modules/smalltools.js?v=' + (window.OgVer || '');
+        smallToolsScript.src = 'https://www.legendmod.ml/LMexpress/modules/smalltools.js?v=' + (window.OgVer || '');
         smallToolsScript.charset = 'utf-8';
         document.body.appendChild(smallToolsScript);
     } catch (e) {
@@ -93896,7 +93896,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var a11yScript = document.createElement('script');
         a11yScript.type = 'text/javascript';
-        a11yScript.src = 'https://www.legendmod.ml/ogario/modules/accessibility.js?v=' + (window.OgVer || '');
+        a11yScript.src = 'https://www.legendmod.ml/LMexpress/modules/accessibility.js?v=' + (window.OgVer || '');
         a11yScript.charset = 'utf-8';
         document.body.appendChild(a11yScript);
     } catch (e) {
@@ -93907,12 +93907,12 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var pluginsScript = document.createElement('script');
         pluginsScript.type = 'text/javascript';
-        pluginsScript.src = 'https://www.legendmod.ml/ogario/modules/plugins.js?v=' + (window.OgVer || '');
+        pluginsScript.src = 'https://www.legendmod.ml/LMexpress/modules/plugins.js?v=' + (window.OgVer || '');
         pluginsScript.charset = 'utf-8';
         document.body.appendChild(pluginsScript);
         var labScript = document.createElement('script');
         labScript.type = 'text/javascript';
-        labScript.src = 'https://www.legendmod.ml/ogario/modules/lab.js?v=' + (window.OgVer || '');
+        labScript.src = 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + (window.OgVer || '');
         labScript.charset = 'utf-8';
         document.body.appendChild(labScript);
     } catch (e) {
@@ -93924,7 +93924,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var discoveryScript = document.createElement('script');
         discoveryScript.type = 'text/javascript';
-        discoveryScript.src = 'https://www.legendmod.ml/ogario/modules/discovery.js?v=' + (window.OgVer || '');
+        discoveryScript.src = 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + (window.OgVer || '');
         discoveryScript.charset = 'utf-8';
         document.body.appendChild(discoveryScript);
     } catch (e) {
@@ -93935,7 +93935,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var themeWorkshopScript = document.createElement('script');
         themeWorkshopScript.type = 'text/javascript';
-        themeWorkshopScript.src = 'https://www.legendmod.ml/ogario/modules/themeworkshop.js?v=' + (window.OgVer || '');
+        themeWorkshopScript.src = 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + (window.OgVer || '');
         themeWorkshopScript.charset = 'utf-8';
         document.body.appendChild(themeWorkshopScript);
     } catch (e) {
@@ -93945,7 +93945,7 @@ Object.defineProperty(Array.prototype, 'stDev', {
     try {
         var winStackScript = document.createElement('script');
         winStackScript.type = 'text/javascript';
-        winStackScript.src = 'https://www.legendmod.ml/ogario/modules/winstack.js?v=' + (window.OgVer || '');
+        winStackScript.src = 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + (window.OgVer || '');
         winStackScript.charset = 'utf-8';
         document.body.appendChild(winStackScript);
     } catch (e) {

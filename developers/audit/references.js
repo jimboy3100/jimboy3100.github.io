@@ -7,7 +7,7 @@
 // - relative path strings in scripts and JSON ('img/x.png', "ogario/modules/x.js"), also in inline
 //   handlers and javascript: links (onclick="pop('articles/x.html')"), resolved against the file's
 //   folder and the site root (weak: a script runs in the page that loads it);
-// - dynamic paths: 'https://www.legendmod.ml/banners/' + name + '.png', `.../${x}.js`, 'dir/' + x,
+// - dynamic paths: 'https://www.legendmod.ml/LMexpress/assets/icons/' + name + '.png', `.../${x}.js`, 'dir/' + x,
 //   kept as patterns (prefix, suffix) instead of single files.
 // Each reference says whether it is in a comment, and how it resolves on GitHub Pages (exact case,
 // folder index.html, extensionless .html).
@@ -19,7 +19,7 @@ const { readJson, ext } = require('./inventory');
 
 const ASSET_EXT = 'png|jpe?g|gif|webp|svg|ico|bmp|avif|mp4|webm|ogv|mov|mp3|ogg|oga|wav|m4a|flac|js|mjs|css|json|jsonld|html?|txt|xml|woff2?|ttf|otf|eot|wasm|cur|ani|zip|apk|md|pdf|webmanifest';
 const REL_RE = new RegExp('([\'"`])((?:\\.{1,2}\\/|\\/)?(?:[\\w\\-.%@ ]+\\/)*[\\w\\-.%@ ]*[\\w\\-%@]\\.(?:' + ASSET_EXT + '))(?:[?#][^\'"`\\r\\n]*)?\\1', 'gi');
-/* markup built in a script string: '<img src="/banners/x.png">' (the attribute value, quoted inside the string) */
+/* markup built in a script string: '<img src="/LMexpress/assets/icons/x.png">' (the attribute value, quoted inside the string) */
 const ATTR_IN_STR_RE = /\b(?:src|href|poster|data-src|data-original|data-href|background)\s*=\s*\\?(["'])([^"'\\<>\s+]+)\\?\1/gi;
 const DIR_PREFIX_RE = /(['"`])((?:\.{1,2}\/|\/)?(?:[\w\-.]+\/)+)\1(?=\s*\+)/g;
 /* brackets stay in (nicks/emoji/DisMojiPicker[1].js); a closing one without an opening one is markdown */
@@ -406,7 +406,7 @@ function extract(rel, t, ctx) {
             addPattern(p + dyn.staticAdd, dyn.suffix, raw, at, c.kind);
             continue;
         }
-        /* var base = 'https://www.legendmod.ml/cursors/cursor_', ...: a missing name without extension in a
+        /* var base = 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_', ...: a missing name without extension in a
            script is a base that is completed later, not a file */
         if (script && inv && upath.search(/[?#]/) < 0 && !/\.[A-Za-z0-9]{1,5}$/.test(p) && !p.endsWith('/') && p !== '' &&
             resolvePath(p, inv).status === 'missing') { addPattern(p, '', raw, at, 'base'); continue; }

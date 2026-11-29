@@ -7,7 +7,7 @@
 "site.themes.yourTheme": "あなたのテーマ",
 "site.themes.downloadTheme": "テーマをダウンロード",
 "site.themes.deltaModUsersCan": "*Delta mod のユーザーは、ダウンロードして .json ファイルとして保存し、「Restore」タブからそのファイルをインポートできます",
-"site.themes.skinUrlCopiedTo": "スキンの URL をクリップボードにコピーしました <img src=\"https://jimboy3100.github.io/banners/checkmark.png\">",
+"site.themes.skinUrlCopiedTo": "スキンの URL をクリップボードにコピーしました <img src=\"https://jimboy3100.github.io/LMexpress/assets/icons/checkmark.png\">",
 "site.themes.themePreview": "テーマのプレビュー",
 "site.themes.themeNumber": "テーマ #{0}",
 "site.themes.copy": "コピー",
