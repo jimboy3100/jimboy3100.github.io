@@ -5,7 +5,7 @@
 // @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen) for Vanilla and mods kitty, ogario, ally, agar infinity, agar tool (Legend mod has it already) 
 // @homepage     http://www.jimboy3100.github.io
 // @author       Jimboy3100
-// @icon         https://jimboy3100.github.io/banners/CropedImage128.gif
+// @icon         https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif
 // @match        http://agar.io/*
 // @match        https://talky.io/*
 // @run-at       document-start
@@ -139,7 +139,7 @@ if (location.host == "talky.io") {
     var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
     link.type = 'image/x-icon';
     link.rel = 'shortcut icon';
-    link.href = 'https://jimboy3100.github.io/banners/icon32croped.ico.gif';
+    link.href = 'https://jimboy3100.github.io/LMexpress/assets/icons/icon32croped.ico.gif';
     document.getElementsByTagName('head')[0].appendChild(link);
 	})();
 

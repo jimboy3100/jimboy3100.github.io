@@ -229,8 +229,8 @@ buttons.innerHTML=`<div key="27" class="menu-ag wpk-btn">
 </div>
 
 <div class="wpk-container-buttons">
-  <div class="wpk-button w-feed-auto" key="69"><img src="https://jimboy3100.github.io/banners/iconMobileFeed.png" height="50px"></img></div>
-  <div class="wpk-button split" key="32"><img src="https://jimboy3100.github.io/banners/iconMobileSplit.png" height="50px"></img></div>
+  <div class="wpk-button w-feed-auto" key="69"><img src="https://jimboy3100.github.io/LMexpress/assets/icons/iconMobileFeed.png" height="50px"></img></div>
+  <div class="wpk-button split" key="32"><img src="https://jimboy3100.github.io/LMexpress/assets/icons/iconMobileSplit.png" height="50px"></img></div>
   <div class="wpk-button double-split" key="81">Q</div>
   <div class="wpk-button infinity-cursor" key="82">R</img></div>
   <div class="wpk-button sixteen-split" key="16">Shift</div>`

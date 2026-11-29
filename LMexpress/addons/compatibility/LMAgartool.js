@@ -80,7 +80,7 @@
         }
         // Just to be sure, another 1 sec wait
         //setTimeout(initialize, 1000);
-		loadScript("http://jimboy3100.github.io/ExampleScripts/libLM.user.js", initialize);
+		loadScript("http://jimboy3100.github.io/LMexpress/addons/compatibility/libLM.user.js", initialize);
     }
     pre_loop();
 
@@ -118,7 +118,7 @@
 			'</div>');
 		$("#connect").after(''+
 			'<div id="at2o-controller">Universal:'+
-			  '<span id="at2o-capture"><img src="https://jimboy3100.github.io/banners/icon16.png" alt="icon16.png"></span>'+
+			  '<span id="at2o-capture"><img src="https://jimboy3100.github.io/LMexpress/assets/icons/icon16.png" alt="icon16.png"></span>'+
 			  '<span id="at2o-config">⚙</span>'+
 			'</div>');
 		try{
@@ -138,7 +138,7 @@
 				my.capture_start();
 			}else{
 				$("#at2o-capture").removeClass("connected").addClass("disconnected");
-				$("#at2o-capture").html('<img src="https://jimboy3100.github.io/banners/icon16.png" alt="icon16.png">');
+				$("#at2o-capture").html('<img src="https://jimboy3100.github.io/LMexpress/assets/icons/icon16.png" alt="icon16.png">');
 				my.capture_end();
 			}
 		});
@@ -810,7 +810,7 @@ var stylesLegendModConsole2 = [
     , 'text-align: center'
 //    , 'font-weight: bold'
 ].join(';');	
-console.group('%cAgar Tool⇒Legend Mod%c  %chttp://www.jimboy3100.github.io',stylesLegendModConsole1, 'font-size: 48px; background: url(https://jimboy3100.github.io/banners/icon48.png) no-repeat' , stylesLegendModConsole1);
+console.group('%cAgar Tool⇒Legend Mod%c  %chttp://www.jimboy3100.github.io',stylesLegendModConsole1, 'font-size: 48px; background: url(https://jimboy3100.github.io/LMexpress/assets/icons/icon48.png) no-repeat' , stylesLegendModConsole1);
     console.group("Part of");    		
 		console.log('%cThe Legend mod Project™', stylesLegendModConsole2);
     console.groupEnd();

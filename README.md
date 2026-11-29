@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://jimboy3100.github.io/banners/icon512.png" alt="Legend Mod" width="128" height="128">
+  <img src="https://jimboy3100.github.io/LMexpress/assets/icons/icon512.png" alt="Legend Mod" width="128" height="128">
 </p>
 
 <h1 align="center">Legend Mod — The Best Agar.io Extension</h1>
@@ -107,12 +107,12 @@ An optional night-of-the-infected look for the game. It changes only how the gam
 ## 📸 Screenshots
 
 <p align="center">
-  <img src="https://jimboy3100.github.io/banners/dyinglightback12.jpg" alt="Welcome Screen" width="600">
+  <img src="https://jimboy3100.github.io/LMexpress/assets/icons/dyinglightback12.jpg" alt="Welcome Screen" width="600">
   <br><em>Welcome screen with token, leaderboard & server info</em>
 </p>
 
 <p align="center">
-  <img src="https://jimboy3100.github.io/banners/dyinglightad6.jpg" alt="Features" width="600">
+  <img src="https://jimboy3100.github.io/LMexpress/assets/icons/dyinglightad6.jpg" alt="Features" width="600">
   <br><em>Feature-rich HUD with minimap, mass display & team tools</em>
 </p>
 

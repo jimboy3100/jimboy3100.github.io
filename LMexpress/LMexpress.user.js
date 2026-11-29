@@ -197,8 +197,8 @@ var modes = {
     vanilla:   { notice: { title: 'lmx.us.vanillaOffline', text: 'lmx.us.noHttps', host: 'imasters.org.ru' } },
     ogario:    { notice: { title: 'lmx.us.ogarioOffline', text: 'lmx.us.serverGone', host: 'cdn.ogario.ovh' } },
     delta:     { notice: { title: 'lmx.us.deltaSeparate', text: 'lmx.us.deltaOwnScript', link: 'https://greasyfork.org/scripts/399197-delta-v4', linkText: 'lmx.us.deltaInstall' } },
-    neo:       { page: legendPage, legend: true, extra: 'https://jimboy3100.github.io/ExampleScripts/Neoprivate.js' },
-    mobile:    { page: legendPage, legend: true, extra: 'https://www.legendmod.ml/ExampleScripts/gamepad.user.js' },
+    neo:       { page: legendPage, legend: true, extra: 'https://jimboy3100.github.io/LMexpress/addons/compatibility/Neoprivate.js' },
+    mobile:    { page: legendPage, legend: true, extra: 'https://www.legendmod.ml/LMexpress/addons/gamepad.user.js' },
     captcha:   { page: 'https://www.legendmod.ml/ogario/captcha.html' }
 };
 /* "/Normal/" and "/normal" are the same mode */
