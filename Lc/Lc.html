@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 
 	<!-- SEO: Targeting "agar.io clan", "join agar.io clan", "agario FFA clan", "best agar.io clans", "LC clan agario" -->
-	<title>℄Legend Clan (LC) — Join the Best Agar.io FFA Clan | PC Europe | Est. 2016</title>
+	<title>℄ Expanding Land — Legend Clan (LC) | Join the Best Agar.io FFA Clan | PC Europe | Est. 2016</title>
 	<link rel="canonical" href="https://www.legendmod.ml/Lc/Lc.html">
 	<meta name="description" content="Join ℄Legend Clan (LC) — one of the oldest and most respected Agar.io FFA clans in Europe. Active since 2016, 60+ members, PC FFA Europe server. Join our Discord, learn strategies, and compete with real players.">
 	<meta name="keywords" content="agar.io clan, join agar.io clan, agario clan, best agar.io clans, agar.io FFA clan, LC clan, legend clan agar.io, agario team, agar.io europe clan, how to join agar.io clan, agar.io PC clan, agario FFA europe, agar.io clan recruitment, io game clan, cell game clan, agario clans 2026, best io game clans, competitive agar.io, agar.io community, join LC clan">
@@ -546,6 +546,167 @@
 			box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
 			border-color: var(--accent-light) !important;
 		}
+
+		/* ── Responsive iframes ── */
+		iframe {
+			display: block;
+			width: 100%;
+			max-width: 100%;
+			height: auto;
+			border: 0;
+		}
+
+		/* Aspect-ratio wrapper for iframes that need a fixed ratio */
+		.iframe-wrap {
+			position: relative;
+			width: 100%;
+			overflow: hidden;
+			border-radius: var(--radius-sm);
+		}
+
+		.iframe-wrap iframe {
+			position: absolute;
+			top: 0;
+			left: 0;
+			width: 100%;
+			height: 100%;
+			border: 0;
+		}
+
+		/* Hero banner iframe */
+		.iframe-wrap--banner {
+			padding-bottom: 11.43%; /* 80/700 ratio */
+			max-width: 700px;
+			margin: 0 auto;
+		}
+
+		/* Slideshow iframe */
+		.iframe-wrap--slideshow {
+			padding-bottom: 50%; /* 400/800 ratio */
+			max-width: 800px;
+			margin: 0 auto;
+		}
+
+		/* Tagline / scrolling text iframe */
+		.iframe-wrap--tagline {
+			padding-bottom: 4%; /* 35/880 ratio */
+			max-width: 880px;
+			margin: -20px auto 0;
+		}
+
+		/* Members iframe */
+		.iframe-wrap--members {
+			padding-bottom: 60%;
+			max-width: 100%;
+		}
+
+		/* Policies iframe */
+		.iframe-wrap--policies {
+			padding-bottom: 200%;
+			max-width: 100%;
+			min-height: 0;
+		}
+
+		/* Friends banner iframe */
+		.iframe-wrap--friends {
+			padding-bottom: 15%;
+			max-width: 100%;
+		}
+
+		/* "Expanding Land" top-banner */
+		.expanding-land-banner {
+			background: linear-gradient(135deg, var(--accent-dark), var(--accent), var(--teal));
+			color: #fff;
+			text-align: center;
+			padding: 10px 16px;
+			font-family: var(--font);
+			font-weight: 700;
+			font-size: 1rem;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+		}
+
+		.expanding-land-banner .el-icon {
+			font-style: normal;
+			font-size: 1.3rem;
+		}
+
+		/* ── Extra mobile tweaks ── */
+		@media (max-width: 600px) {
+			.page-header {
+				padding: 1.5rem 1rem !important;
+			}
+
+			.hero-banner-lc {
+				background-size: 90%;
+				min-height: 120px;
+			}
+
+			.iframe-wrap--banner {
+				padding-bottom: 14%;
+			}
+
+			.iframe-wrap--slideshow {
+				padding-bottom: 56.25%;
+			}
+
+			.iframe-wrap--tagline {
+				padding-bottom: 6%;
+			}
+
+			.skins-wrapper>section {
+				padding: 20px 16px !important;
+				margin: 16px 8px !important;
+			}
+
+			.boxes {
+				grid-template-columns: 1fr !important;
+			}
+
+			#nav ul {
+				justify-content: flex-start;
+				padding: 0 8px;
+			}
+
+			#nav a {
+				padding: 8px 12px !important;
+				font-size: 0.75rem !important;
+			}
+
+			.expanding-land-banner {
+				font-size: 0.85rem;
+				padding: 8px 12px;
+			}
+
+			/* Make detail grids stack on mobile */
+			div[style*="grid-template-columns: repeat(auto-fit, minmax(300px"] {
+				grid-template-columns: 1fr !important;
+			}
+
+			div[style*="grid-template-columns: repeat(auto-fit, minmax(200px"] {
+				grid-template-columns: 1fr !important;
+			}
+
+			div[style*="grid-template-columns: repeat(auto-fit, minmax(250px"] {
+				grid-template-columns: 1fr !important;
+			}
+
+			div[style*="grid-template-columns: 1fr 1fr"] {
+				grid-template-columns: 1fr !important;
+			}
+
+			.custom.span4[style*="grid-column: span 2"] {
+				grid-column: span 1 !important;
+			}
+
+			.custom.span4[style*="grid-column: 1 / -1"] {
+				grid-column: span 1 !important;
+			}
+		}
 	</style>
 	<link type="image/x-icon" rel="shortcut icon" href="https://www.legendmod.ml/LMexpress/assets/icons/iconLc32.png">
 
@@ -612,13 +773,20 @@
 </head>
 
 <body>
+	<!-- Expanding Land top banner -->
+	<div class="expanding-land-banner">
+		<span class="el-icon">℄</span> Expanding Land
+	</div>
+
 	<header class="page-header">
 		<div class="hero-banner-lc">
-			<iframe id="animatedpromosIframe4" class="result-iframe" style="border: none;"
-				src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated2c.html" name="CodePen" width="700" height="80"
-				frameborder="0" scrolling="no"
-				sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms allow-popups-to-escape-sandbox"
-				allowfullscreen="allowfullscreen"></iframe>
+			<div class="iframe-wrap iframe-wrap--banner">
+				<iframe id="animatedpromosIframe4" class="result-iframe"
+					src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated2c.html" name="CodePen"
+					scrolling="no"
+					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms allow-popups-to-escape-sandbox"
+					allowfullscreen="allowfullscreen"></iframe>
+			</div>
 		</div>
 	</header>
 	<div id="navbar">
@@ -649,16 +817,20 @@
 
 	<div id="Clan" class="skins-wrapper" style="display: block;">
 		<section>
-			<iframe id="animatedpromosIframe4b" class="result-iframe" style="border: none;"
-				src="https://jimboy3100.github.io/quarantine/extras-old/LcHistory/LcSlideshow.html" name="CodePen" width="800"
-				height="400" frameborder="0" scrolling="no"
-				sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-				allowfullscreen="allowfullscreen"></iframe>
-			<p style="text-align: center;"><iframe id="customskinsIframe1" class="result-iframe"
-					style="margin-top: -20px;" src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated9.html"
-					name="CodePen" width="880" height="35" frameborder="0" scrolling="no"
+			<div class="iframe-wrap iframe-wrap--slideshow">
+				<iframe id="animatedpromosIframe4b" class="result-iframe"
+					src="https://jimboy3100.github.io/quarantine/extras-old/LcHistory/LcSlideshow.html" name="CodePen"
+					scrolling="no"
 					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-					allowfullscreen="allowfullscreen"></iframe></p>
+					allowfullscreen="allowfullscreen"></iframe>
+			</div>
+			<div class="iframe-wrap iframe-wrap--tagline">
+				<iframe id="customskinsIframe1" class="result-iframe"
+					src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated9.html"
+					name="CodePen" scrolling="no"
+					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
+					allowfullscreen="allowfullscreen"></iframe>
+			</div>
 
 			<div style="text-align: center; margin-top: 40px;">
 				<h3 data-i18n="site.lc.aboutUs" class="project-tagline" style="display: inline-block;">About Us</h3>
@@ -1010,12 +1182,13 @@
 		<section>
 			<h2 data-i18n="site.lc.legendClanHeroes">Legend Clan Heroes</h2>
 			<div style="margin-bottom: 24px;">
-				<iframe id="LegendClanIframe1" class="result-iframe"
-					style="border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);"
-					src="https://jimboy3100.github.io/Lc/members.html" name="CodePen" width="100%" height="600"
-					frameborder="0"
-					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-					allowfullscreen="allowfullscreen"></iframe>
+				<div class="iframe-wrap iframe-wrap--members">
+					<iframe id="LegendClanIframe1" class="result-iframe"
+						style="border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);"
+						src="https://jimboy3100.github.io/Lc/members.html" name="CodePen"
+						sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
+						allowfullscreen="allowfullscreen"></iframe>
+				</div>
 			</div>
 
 			<div
@@ -1061,13 +1234,14 @@
 	<div id="Policies" class="skins-wrapper" style="display: none;">
 		<section>
 			<h2 data-i18n="site.lc.clanPolicies">Clan Policies</h2>
-			<div style="margin-bottom: 24px; min-height: 2000px;">
-				<iframe id="LegendClanIframePolicies" class="result-iframe"
-					style="border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); min-height: 2000px;"
-					src="https://jimboy3100.github.io/Lc/rules.html" name="CodePen" width="100%" height="2000"
-					frameborder="0"
-					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-					allowfullscreen="allowfullscreen"></iframe>
+			<div style="margin-bottom: 24px;">
+				<div class="iframe-wrap iframe-wrap--policies">
+					<iframe id="LegendClanIframePolicies" class="result-iframe"
+						style="border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);"
+						src="https://jimboy3100.github.io/Lc/rules.html" name="CodePen"
+						sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
+						allowfullscreen="allowfullscreen"></iframe>
+				</div>
 			</div>
 		</section>
 	</div>
@@ -1339,11 +1513,13 @@
 			<strong data-i18n="site.lc.lcIsAGroup">Lc is a group of friends</strong>
 			<br>
 			<br>
-			<iframe id="LegendClanIframe1b" class="result-iframe" style="border: none;"
-				src="https://jimboy3100.github.io/quarantine/extras-old/bannermembers.html" name="CodePen" width="80%" height="120%"
-				frameborder="0"
-				sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-				allowfullscreen="allowfullscreen"></iframe>
+			<div class="iframe-wrap iframe-wrap--friends">
+				<iframe id="LegendClanIframe1b" class="result-iframe" style="border: none;"
+					src="https://jimboy3100.github.io/quarantine/extras-old/bannermembers.html" name="CodePen"
+					scrolling="no"
+					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
+					allowfullscreen="allowfullscreen"></iframe>
+			</div>
 			<img style="display: block; margin-left: auto; margin-right: auto;"
 				src="https://www.legendmod.ml/LMexpress/assets/icons/Lcclan21.jpg" alt="" width="305" height="244">
 			<h3 data-i18n="site.lc.friendship" class="project-tagline">Friendship</h3>
@@ -1466,7 +1642,7 @@
 		});
 
 		setTimeout(function () {
-			document.title = "Legend Clan | Legend Mod"; // i18n-ok: brand names in the tab title
+			document.title = "℄ Expanding Land | Legend Clan"; // i18n-ok: brand names in the tab title
 			(function () {
 				var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
 				link.type = 'image/x-icon';
