@@ -1,0 +1,1432 @@
+/* master-client.js — window.master REST API client (versioning, regions, findServer, party, XHR/token refresh).
+ * Extracted from LMexpress/engine/ogario.v4.master.js (L773-L2196).
+ */
+(function (self) {
+    var headers = window.LMagarioheaders;
+    self.master = {
+        ws: null,
+        serverIP: null,
+        endpoint: null,
+        region: "",
+        gameMode: ":ffa",
+        partyToken: "",
+        findingServer: 0,
+        curValidFindServer: 0,
+        backoffPeriod: 500,
+        intentionalDisconnect: false,
+        connectionActive: false,
+        pendingConnection: null,
+        findServerTimer: null,
+        connectionGeneration: 0,
+        regionNames: {},
+        context: "",
+        accessToken: null,
+        clientVersion: headers.client_version,
+        clientVersionString: headers.client_version_string,
+		xsupportprotoversion: headers.proto_version,
+		protocolVersion: headers.protocolVersion,
+		master_url_http: "https://" + headers.master_url,
+        getClientVersion() {
+            if (
+                null !==
+                self.localStorage.getItem(
+                    "ogarioClientVersionString"
+                )
+            ) {
+                var storedVersionString =
+                    self.localStorage.getItem(
+                        "ogarioClientVersionString"
+                    );
+
+                var parsedStoredVersion =
+                    this.parseClientVersion(
+                        storedVersionString
+                    );
+
+                /* a version saved by an older build must not override a newer default */
+                if (parsedStoredVersion != null && parsedStoredVersion < this.clientVersion) {
+                    console.log("[Master] Saved client version " + storedVersionString + " is older than " + this.clientVersionString + ", using the newer one");
+                } else if (parsedStoredVersion != null) {
+                    this.clientVersionString =
+                        storedVersionString;
+
+                    this.clientVersion =
+                        parsedStoredVersion;
+                } else {
+                    console.warn(
+                        "[Master] Invalid saved client version was removed:",
+                        storedVersionString
+                    );
+
+                    self.localStorage.removeItem(
+                        "ogarioClientVersionString"
+                    );
+                }
+            }
+            if (null !== self.localStorage.getItem("ogarioXProtoVersion")) {
+                this.xsupportprotoversion = self.localStorage.getItem("ogarioXProtoVersion");
+            }	
+            if (null !== self.localStorage.getItem("ogarioProtocolVersion")) {
+                this.protocolVersion = self.localStorage.getItem("ogarioProtocolVersion");
+            }					
+            var window = this;
+			if (!(document.URL && (document.URL.includes('jimboy3100.github.io') || document.URL.includes('expanding.land') || document.URL.includes('legendmod.ml')))){	
+			setTimeout(function() {
+				ajaxrequestMaster();
+			}, 500);	
+
+            $.ajax("//agar.io/agario.core.js", {
+                error() {},
+                success(sketchContents) {
+                    var optionMatch = sketchContents.match(/\w\[\w\+\d+>>\d\]=\w;\w+\(\w,(\d+)\);/);
+                    if (optionMatch) {
+                        var pluginName = optionMatch[1];
+						//console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Current protocol version:", pluginName);
+						window.setProtocolVersion(pluginName);
+                    }
+                },
+                dataType: "text",
+                method: "GET",
+                cache: false,
+                crossDomain: true
+            });	
+		}
+			
+        },
+        setClientVersion(clientVersion, serverVersion) {
+            var parsedClientVersion =
+                Number(clientVersion);
+
+            var parsedServerVersion =
+                this.parseClientVersion(
+                    serverVersion
+                );
+
+            if (
+                !Number.isInteger(parsedClientVersion) ||
+                parsedClientVersion <= 0 ||
+                parsedServerVersion == null ||
+                parsedClientVersion !==
+                    parsedServerVersion
+            ) {
+                console.warn(
+                    "[Master] Rejected invalid client version:",
+                    clientVersion,
+                    serverVersion
+                );
+                return;
+            }
+
+            clientVersion =
+                parsedClientVersion;
+
+            if (this.clientVersion != clientVersion) {
+                console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing client version...");
+                this.clientVersion = clientVersion;
+                this.clientVersionString = serverVersion;
+                if (self.core) {
+                    self.core.setClientVersion(clientVersion, serverVersion);
+                }
+                self.localStorage.setItem("ogarioClientVersionString", serverVersion);
+                console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setClientVersion called, reconnecting");
+                this.reconnect(true);
+            }
+        },
+        setxsupportprotoversion(serverVersion) {			
+            if (this.xsupportprotoversion != serverVersion) {
+                console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing x-support version...");
+                this.xsupportprotoversion = serverVersion;
+                self.localStorage.setItem("ogarioXProtoVersion", serverVersion);   
+                console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setxsupportprotoversion called, reconnecting");
+                this.reconnect(true);				
+            }
+        },		
+        setProtocolVersion(serverVersion) {			
+            if (this.protocolVersion != serverVersion) {
+                console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing protocol version...");
+                this.protocolVersion = serverVersion;
+                self.localStorage.setItem("ogarioProtocolVersion", serverVersion);   
+                console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " ProtocolVersion called, reconnecting");
+                this.reconnect(true);				
+            }
+        },			
+        parseClientVersion(styleValue) {
+            var parts =
+                String(
+                    styleValue == null
+                        ? ""
+                        : styleValue
+                ).trim().split(".");
+
+            if (parts.length !== 3) {
+                return null;
+            }
+
+            var major =
+                Number(parts[0]);
+
+            var minor =
+                Number(parts[1]);
+
+            var patch =
+                Number(parts[2]);
+
+            if (
+                !Number.isInteger(major) ||
+                !Number.isInteger(minor) ||
+                !Number.isInteger(patch) ||
+                major < 0 ||
+                minor < 0 ||
+                patch < 0 ||
+                minor > 99 ||
+                patch > 99
+            ) {
+                return null;
+            }
+
+            return (
+                10000 * major +
+                100 * minor +
+                patch
+            );
+        },
+        getRegionCode() {
+            var nextNodeLoc = window.localStorage.getItem('location');
+            /* "Private" (saved by older versions) is not a bouncer region. */
+            if (nextNodeLoc === "Private") {
+                window.localStorage.removeItem('location');
+                nextNodeLoc = null;
+            }
+            if (nextNodeLoc) {
+                this.setRegion(nextNodeLoc, false);
+                if (!this.checkPartyHash()) {
+                    this.reconnect(false, "saved-region");
+                }
+                return;
+            }
+            var canvasLayersManager = this;
+            /* The reply can come seconds later: if the player joined a server or picked a
+             * region meanwhile (?sip= link, private server, region list), do not move them. */
+            var regionGeneration = this.connectionGeneration;
+            window.userData = $.ajax(master.master_url_http + "/getCountry", {
+                beforeSend(xhr) {
+                    return xhr.setRequestHeader("Accept", "text/plain"), xhr.setRequestHeader("Accept", "*/*"), xhr.setRequestHeader("Accept", "q=0.01"), xhr.setRequestHeader("Content-Type", "application/octet-stream"), xhr.setRequestHeader("x-support-proto-version", master.xsupportprotoversion), xhr.setRequestHeader("x-client-version", master.clientVersion), true;
+                },
+                error() {
+                    canvasLayersManager.checkRegion();
+                    if (canvasLayersManager.connectionGeneration !== regionGeneration) return;
+
+                    var selectedRegion = $("#region").val();
+                    if (selectedRegion) {
+                        canvasLayersManager.setRegion(selectedRegion, false);
+
+                        if (!canvasLayersManager.checkPartyHash()) {
+                            canvasLayersManager.reconnect(false, "country-request-fallback");
+                        }
+                    } else if (window.toastr) {
+                        toastr.warning(_lmMTag() + _lmMT('noRegion', 'Could not determine your region. Select a region manually.'));
+                    }
+                },
+                success(playlistCopy) {
+                /* .text(): JSON.stringify does not escape < and >. */
+                $("#response").text(JSON.stringify(playlistCopy, null, 4));
+                if (playlistCopy != null) {
+                    localStorage.setItem("userData", JSON.stringify(playlistCopy));
+                }
+                if (canvasLayersManager.connectionGeneration !== regionGeneration) {
+                    /* Still record the region (party join needs one), without reconnecting. */
+                    if (!canvasLayersManager.region && playlistCopy && regionobj.hasOwnProperty(playlistCopy.country)) {
+                        canvasLayersManager.setRegion(regionobj[playlistCopy.country], false);
+                    }
+                    return;
+                }
+				//if (userData && userData.responseJSON){		
+				if (playlistCopy){			
+				console.log(playlistCopy.country)
+                canvasLayersManager.setRegionCode(playlistCopy.country);
+				}
+				else if (userData && userData.responseJSON){
+					/* userData.responseJSON is already available — set region directly */
+					canvasLayersManager.setRegionCode(userData.responseJSON.country);
+				}
+                },
+                timeout: 10000,
+                dataType: "json",
+                method: "POST",
+                processData: false,
+                cache: false,
+                crossDomain: true
+            });
+        },
+        setRegionCode(segment) {
+            if (regionobj.hasOwnProperty(segment)) {
+                this.setRegion(regionobj[segment], false);
+                if (!this.checkPartyHash()) {
+                    //console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setRegionCode called, reconnecting");
+                    this.reconnect();
+                }
+            }
+        },
+        setRegion(items, left) {
+            if (null == left) {
+                left = true;
+            }
+
+            if (!items) {
+                return;
+            }
+
+            if (this.region === items && this.connectionActive) {
+                return;
+            }
+
+            if (typeof LM !== "undefined" && LM) LM.isLegendWorld = false;
+            if (typeof ogario !== "undefined" && ogario) ogario.isLegendWorld = false;
+
+            this.region = items;
+
+            /* "Private" is LM's own server list (Expanding Land, Agar2, Senpa...), not an
+             * agar.io region: the bouncer has no arena for it (findServer retried forever)
+             * and a saved "Private" made the next page load do the same. */
+            if (items === "Private") {
+                return;
+            }
+
+            self.localStorage.setItem(
+                "location",
+                items
+            );
+
+            if ($("#region").val() !== items) {
+                $("#region").val(items);
+            }
+
+            if (left) {
+                this.reconnect(false, "region-change");
+            }
+        },
+        checkRegion() {
+            var x = $("#region");
+            var options = x.val();
+            if (options) {
+                if (options !== "Private") self.localStorage.setItem("location", options);
+            } else {
+                if (options = self.localStorage.getItem("location")) {
+                    $("#region").val(options);
+                }
+            }
+            if (x.val()) {
+                $("#locationKnown").append(x);
+            } else {
+                $("#locationUnknown").append(x);
+            }
+        },
+        refreshRegionInfo() {
+            var that = this;
+            this.makeMasterSimpleRequest("info", "text", function(data) {
+                /* a non-JSON answer (proxy/error page) left the counts stale with an exception */
+                try { data = JSON.parse(data); } catch (e) { return; }
+                var regions = data && data.regions;
+                if (!regions) return;
+                var i;
+                for (i in regions) {
+                    if (regions.hasOwnProperty(i)) {
+						var tempRegion=that.regionNames[i];
+						if (that.regionNames[i] == "North America"){
+							tempRegion = Premadeletter134;
+						}						
+						else if (that.regionNames[i] == "South America"){
+							tempRegion = Premadeletter135;
+						}
+						else if (that.regionNames[i] == "Europe"){
+							tempRegion = Premadeletter136;
+						}					
+						else if (that.regionNames[i] == "Ukraine"){
+							tempRegion = Premadeletter137;
+						}	
+						else if (that.regionNames[i] == "Turkey"){
+							tempRegion = Premadeletter138;
+						}	
+						else if (that.regionNames[i] == "East Asia"){
+							tempRegion = Premadeletter139;
+						}							
+						else if (that.regionNames[i] == "China"){
+							tempRegion = Premadeletter139a;
+						}	
+						else if (that.regionNames[i] == "Oceania"){
+							tempRegion = Premadeletter140;
+						}	
+						else if (that.regionNames[i] == " -- Select a Region -- "){
+							tempRegion = Premadeletter140a;
+						}						
+						$('#region option').filter(function() { return this.value === i; }).text(tempRegion + " (" + regions[i].numPlayers + ")");
+                        //$('#region option[value="' + i + '').text(that.regionNames[i] + " (" + regions[i].numPlayers + ")");
+                    }
+                }
+            });
+        },
+        getRegionNames() {
+            var PL$5 = this;
+            $("#region option").each(function() {
+                var bigg_id = $(this).val();
+                var this_gene_data = $(this).text();
+                if (!PL$5.regionNames.hasOwnProperty(bigg_id)) {
+                    PL$5.regionNames[bigg_id] = this_gene_data;
+                }
+            });
+        },
+        setGameMode(val, opt_validate) {
+            if (null == opt_validate) {
+                opt_validate = true;
+            }
+
+            if (this.gameMode === val && this.connectionActive) {
+                this.applyGameMode(val);
+                return;
+            }
+
+            if (typeof LM !== "undefined" && LM) LM.isLegendWorld = false;
+            if (typeof ogario !== "undefined" && ogario) ogario.isLegendWorld = false;
+
+            this.applyGameMode(val);
+            this.gameMode = val;
+
+            if (opt_validate) {
+                this.reconnect(false, "mode-change");
+            }
+        },
+        applyGameMode(value) {
+            $("#helloContainer, #overlays-hud").attr("data-gamemode", value);
+            $("#gamemode").val(value);
+            if (value !== ":party") {
+                this.replaceHistoryState("/#" + self.encodeURIComponent(value.replace(":", "")));
+            }
+        },
+        handleChangeMode() {
+            var n = $("#gamemode").val();
+            this.setGameMode(n);
+        },
+        findServer(id, params, generation) {
+            if (generation == null) {
+                generation = this.connectionGeneration;
+            }
+
+            if (generation !== this.connectionGeneration) {
+                return;
+            }
+
+            if (window.legendModFromWebsite) {
+                return;
+            }
+
+            if (id == null) {
+                id = "";
+            }
+
+            if (params == null) {
+                params = ":ffa";
+            }
+
+            var now = Date.now();
+            var elapsed = now - this.findingServer;
+
+            if (elapsed < 500) {
+                var options = this;
+                var delay = Math.max(1, 500 - elapsed);
+
+                clearTimeout(this.findServerTimer);
+                this.findServerTimer = setTimeout(function() {
+                    if (generation === options.connectionGeneration) {
+                        options.findServer(id, params, generation);
+                    }
+                }, delay);
+
+                return;
+            }
+
+            clearTimeout(this.findServerTimer);
+            this.findServerTimer = null;
+            this.findingServer = now;
+
+            /* Like the official client: at most 3 findServer attempts per connection
+             * attempt (region/mode change, reconnect). It used to retry forever. */
+            if (this._lmFindGen !== generation) {
+                this._lmFindGen = generation;
+                this._lmFindAttempts = 0;
+            }
+            this._lmFindAttempts++;
+            this._lmFindGaveUp = false;
+
+            var picKey = "findServer";
+            var source2;
+            var container = this.setRequestMsg(id, params, null, source2);
+            var options = this;
+            var requestNumber = ++this.curValidFindServer;
+            var requestGeneration = generation;
+
+            this.makeMasterRequest(
+                headers.endpoint_version + "/" + picKey,
+                container,
+                function(response) {
+                    if (
+                        requestNumber !== options.curValidFindServer ||
+                        requestGeneration !== options.connectionGeneration
+                    ) {
+                        return;
+                    }
+
+                    var endpoint =
+                        response &&
+                        response.endpoints &&
+                        response.endpoints.https;
+
+                    /* The bouncer rejects an outdated x-client-version with status
+                     * "invalid_client" (agario.js findServer stops there). Read the current
+                     * version from agario.js once; setClientVersion() reconnects. */
+                    var invalidClient = !!response && response.status === "invalid_client";
+                    if (invalidClient) {
+                        console.warn("[Master] Bouncer rejected client version " + options.clientVersion);
+                        if (!options._lmVersionRefetched && typeof ajaxrequestMaster === "function") {
+                            options._lmVersionRefetched = true;
+                            ajaxrequestMaster();
+                        }
+                    }
+
+                    if (!invalidClient && endpoint && endpoint !== "0.0.0.0:0") {
+                        options.serverIP = endpoint;
+
+                        if (response.token != null) {
+                            options.partyToken = response.token;
+                        }
+
+                        options.backoffPeriod = 500;
+                        options.connect(options.serverIP, requestGeneration);
+                        return;
+                    }
+
+                    if (options._lmFindGiveUp(requestGeneration)) return;
+
+                    options.backoffPeriod = Math.min(
+                        Math.max(options.backoffPeriod, 500) * 2,
+                        30000
+                    );
+
+                    clearTimeout(options.findServerTimer);
+                    options.findServerTimer = setTimeout(function() {
+                        options.findServer(id, params, requestGeneration);
+                    }, options.backoffPeriod);
+                },
+                function() {
+                    if (requestGeneration !== options.connectionGeneration) {
+                        return;
+                    }
+
+                    if (options._lmFindGiveUp(requestGeneration)) return;
+
+                    options.backoffPeriod = Math.min(
+                        Math.max(options.backoffPeriod, 500) * 2,
+                        30000
+                    );
+
+                    clearTimeout(options.findServerTimer);
+                    options.findServerTimer = setTimeout(function() {
+                        options.findServer(id, params, requestGeneration);
+                    }, options.backoffPeriod);
+                }
+            );
+        },
+        /* true (and stops) after the 3rd failed findServer of this connection attempt */
+        _lmFindGiveUp(generation) {
+            if (this._lmFindGen !== generation || this._lmFindAttempts < 3) return false;
+            clearTimeout(this.findServerTimer);
+            this.findServerTimer = null;
+            this.backoffPeriod = 500;
+            this._lmFindGaveUp = true;
+            console.warn("[Master] No server found after 3 attempts");
+            if (window.toastr) {
+                toastr.error(_lmMTag() + _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."));
+            }
+            return true;
+        },
+        setRequestMsg(args, object, source, source2) {
+            var encodeVarint = function(target, value) {
+                value = Math.max(0, Number(value) || 0);
+                do {
+                    var byte = value & 127;
+                    value = Math.floor(value / 128);
+                    target.push(value ? byte | 128 : byte);
+                } while (value);
+            };
+            var encodeText = function(value) {
+                var text = unescape(encodeURIComponent(String(value == null ? '' : value)));
+                var bytes = [];
+                for (var i = 0; i < text.length; i++) bytes.push(text.charCodeAt(i));
+                return bytes;
+            };
+            var appendBytes = function(target, bytes) {
+                for (var i = 0; i < bytes.length; i++) target.push(bytes[i]);
+            };
+            var appendField = function(target, tag, bytes) {
+                target.push(tag);
+                encodeVarint(target, bytes.length);
+                appendBytes(target, bytes);
+            };
+
+            /* Bouncer_request_data: 1 regionInfo {1 region, 2 gamemode},
+             * 2 findServerWithFriends {2 friendFacebookId}, 3 getToken {1 token}.
+             * Friends and token are top-level fields, not part of regionInfo. */
+            var payload = [];
+            appendField(payload, 10, encodeText(args));
+            appendField(payload, 18, encodeText(object));
+
+            var output = [];
+            appendField(output, 10, payload);
+            if (Array.isArray(source2) && source2.length) {
+                var friendsPayload = [];
+                source2.forEach(function(element) {
+                    appendField(friendsPayload, 18, encodeText(element));
+                });
+                appendField(output, 18, friendsPayload);
+            }
+            if (source != null) {
+                var sourcePayload = [];
+                appendField(sourcePayload, 10, encodeText(source));
+                appendField(output, 26, sourcePayload);
+            }
+            return new Uint8Array(output);
+        },
+        makeMasterRequest(_wid_attr, data, callback, timeout_callback, type) {
+            if (type == null) {
+                type = "application/octet-stream";
+            }
+
+            $.ajax("https://" + headers.master_url + "/" + _wid_attr, {
+                beforeSend(xhr) {
+                    xhr.setRequestHeader("Accept", "text/plain, */*;q=0.01");
+                    xhr.setRequestHeader("Content-Type", type);
+                    xhr.setRequestHeader("x-support-proto-version", master.xsupportprotoversion);
+                    xhr.setRequestHeader("x-client-version", master.clientVersion);
+                    return true;
+                },
+                error(xhr, status, errorThrown) {
+                    if (timeout_callback) {
+                        timeout_callback(xhr, status, errorThrown);
+                    }
+                },
+                success(playlistCopy) {
+                    if (callback) {
+                        callback(playlistCopy);
+                    }
+                },
+                timeout: 10000,
+                dataType: "json",
+                method: "POST",
+                data: data,
+                processData: false,
+                cache: false,
+                crossDomain: true
+            });
+        },
+        makeMasterSimpleRequest(key, dataType, success, error) {
+            //if (key){
+				//key = key = + "/";
+			//}
+			var obj = this;
+            $.ajax("https://" + headers.master_url + "/" + key, {
+                beforeSend(xhr) {
+                    return xhr.setRequestHeader("x-support-proto-version", master.xsupportprotoversion), xhr.setRequestHeader("x-client-version", master.clientVersion), true;
+                },
+                error() {
+                    if (error) {
+                        error();
+                    }
+                },
+                success(nextModel) {
+                    success(nextModel);
+                },
+                dataType: dataType,
+                method: "GET",
+                cache: false,
+                crossDomain: true
+            });
+        },
+        createParty() {
+            this.setPartyState("3");
+            /*
+             * Already connected in party mode: setGameMode() returns early, so no
+             * new party was ever created. Force a fresh party connection.
+             */
+            /* A code kept from an earlier party (left for FFA) would make
+             * reconnect() rejoin that party instead of creating a new one. */
+            this.partyToken = "";
+            if (this.gameMode === ":party" && this.connectionActive) {
+                this.applyGameMode(":party");
+                this.reconnect(false, "create-party");
+                return;
+            }
+            this.setGameMode(":party");
+        },
+        joinParty(d, joinOptions) {
+            joinOptions = joinOptions || {};
+            if (window.legendModFromWebsite) {
+                return;
+            }
+
+            d = String(
+                d == null ? "" : d
+            ).trim();
+
+            if (d.indexOf("#") !== -1) {
+                d =
+                    d.substring(
+                        d.lastIndexOf("#") + 1
+                    );
+            }
+
+            d =
+                d.replace(/^\s+|\s+$/g, "");
+
+            if (!d) {
+                this.setPartyState("6");
+
+                if (window.toastr) {
+                    toastr.warning(
+                        _lmMTag() + _lmMT("partyToken", "Enter a valid party token.")
+                    );
+                }
+
+                return;
+            }
+
+            var scopeHeaderOverrides =
+                this;
+
+            var previousMode = this.gameMode;
+            this.setGameMode(
+                ":party",
+                false
+            );
+
+            this.partyToken = d;
+
+            this.replaceHistoryState(
+                "/#" +
+                self.encodeURIComponent(d)
+            );
+
+            var label =
+                this.setRequestMsg(
+                    this.region,
+                    "",
+                    d
+                );
+
+            /* This join supersedes any pending findServer reply or backoff, and a newer
+             * region/mode choice must win over a late getToken reply. */
+            var joinGeneration = ++this.connectionGeneration;
+            clearTimeout(this.findServerTimer);
+            this.findServerTimer = null;
+            ++this.curValidFindServer;
+
+            this.makeMasterRequest(
+                headers.endpoint_version +
+                    "/getToken",
+                label,
+                function(moduleParams) {
+                    if (joinGeneration !== scopeHeaderOverrides.connectionGeneration) return;
+                    /* The official client joins only on status "ok" (agario.js joinParty);
+                     * e.g. "party_full" must not connect to the endpoint. */
+                    var joinStatus = moduleParams && moduleParams.status;
+                    if (joinStatus != null && joinStatus !== "ok") {
+                        console.warn("[Master] Party join refused:", joinStatus);
+                        if (window.toastr) {
+                            toastr.warning(
+                                _lmMTag() +
+                                (joinStatus === "party_full"
+                                    ? _lmMT("partyFull", "This party is full.")
+                                    : _lmMT("misc.login.partyJoinFailed", "Could not join the party ({0}).", [String(joinStatus).replace(/[^\w-]/g, "")]))
+                            );
+                        }
+                        scopeHeaderOverrides.setPartyState("6");
+                        scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
+                        return;
+                    }
+                    var endpoint =
+                        moduleParams &&
+                        moduleParams.endpoints &&
+                        moduleParams.endpoints.https;
+
+                    if (
+                        !endpoint ||
+                        typeof endpoint !== "string"
+                    ) {
+                        console.warn(
+                            "[Master] Party token response has no valid endpoint:",
+                            moduleParams
+                        );
+
+                        scopeHeaderOverrides
+                            .setPartyState("6");
+                        scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
+
+                        return;
+                    }
+
+                    scopeHeaderOverrides.endpoint =
+                        endpoint;
+
+                    scopeHeaderOverrides._lmPartyRejoinTries = 0;
+                    scopeHeaderOverrides
+                        .setPartyState("9");
+                },
+                function() {
+                    if (joinGeneration !== scopeHeaderOverrides.connectionGeneration) return;
+                    /* A rejoin after a disconnect whose getToken request failed (network
+                     * still down) retries with backoff instead of dropping the party code
+                     * and sending the player to a random FFA arena. */
+                    var rejoinTries = scopeHeaderOverrides._lmPartyRejoinTries || 0;
+                    if (joinOptions.rejoin && rejoinTries < 5) {
+                        scopeHeaderOverrides._lmPartyRejoinTries = rejoinTries + 1;
+                        var rejoinDelay = 2000 * (rejoinTries + 1);
+                        console.warn("[Master] Party rejoin failed, retrying in " + rejoinDelay + " ms");
+                        if (rejoinTries === 0 && window.toastr) {
+                            toastr.warning(_lmMTag() + _lmMT("partyRejoin", "Connection lost. Trying to rejoin your party..."));
+                        }
+                        setTimeout(function() {
+                            /* The user picked another server/mode meanwhile: their choice wins. */
+                            if (joinGeneration !== scopeHeaderOverrides.connectionGeneration) return;
+                            scopeHeaderOverrides.joinParty(d, joinOptions);
+                        }, rejoinDelay);
+                        return;
+                    }
+                    scopeHeaderOverrides._lmPartyRejoinTries = 0;
+                    scopeHeaderOverrides
+                        .setPartyState("6");
+                    scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
+                }
+            );
+        },
+        /* A party join that fails (expired code, network error) must not leave the
+         * client without a connection or stuck on :party (a later reconnect would
+         * create a new party). Go back to the previous mode and reconnect. */
+        _lmPartyJoinFailed(previousMode) {
+            this.partyToken = "";
+            this.setGameMode(previousMode && previousMode !== ":party" ? previousMode : ":ffa", false);
+            this.replaceHistoryState(self.location.pathname + self.location.search);
+            this.reconnect(false, "party-join-failed");
+        },
+        setPartyState(value) {
+            if ("9" === value) {
+                this.updatePartyToken();
+                this.setGameMode(":party", false);
+                /* reconnect(true) uses serverIP: point it at the party server. */
+                if (this.endpoint) this.serverIP = this.endpoint;
+                this.connect(this.endpoint);
+                value = "5";
+            }
+            $("#helloContainer").attr("data-party-state", value);
+        },
+        connect(body, generation) {
+            if (generation == null) {
+                generation = this.connectionGeneration;
+            }
+
+            /*
+             * Reject endpoints returned by an older region, gamemode or
+             * reconnect request.
+             */
+            if (generation !== this.connectionGeneration) {
+                console.log(
+                    "[Master] Ignoring stale connection:",
+                    body
+                );
+                return;
+            }
+
+            if (!body || typeof body !== "string") {
+                console.error(
+                    "[Master] Invalid server endpoint:",
+                    body
+                );
+                return;
+            }
+
+            var nextWs;
+
+            if (
+                body.indexOf("ws://") === 0 ||
+                body.indexOf("wss://") === 0
+            ) {
+                nextWs = body;
+            } else if (
+                body.indexOf("localhost") === 0 ||
+                body.indexOf("127.0.0.1") === 0
+            ) {
+                nextWs = "ws://" + body;
+            } else {
+                nextWs = "wss://" + body;
+            }
+
+            if (
+                this.gameMode === ":party" &&
+                this.partyToken
+            ) {
+                nextWs +=
+                    "?party_id=" +
+                    self.encodeURIComponent(
+                        this.partyToken
+                    );
+            }
+
+            this.ws = nextWs;
+
+            /*
+             * Do not call core.disconnect() here.
+             *
+             * core.connect() reaches LM.connect(), and LM.connect() already
+             * closes the previous socket before creating the replacement.
+             *
+             * core.disconnect() reaches LM.closeConnection(), which removes
+             * the socket onclose callback before closing. Waiting for
+             * master.onDisconnect() after core.disconnect() therefore leaves
+             * pendingConnection stuck and prevents region/gamemode changes.
+             */
+            this.pendingConnection = null;
+            this.intentionalDisconnect = true;
+            this.connectionActive = false;
+
+            if (!self.core) {
+                this.intentionalDisconnect = false;
+                return;
+            }
+
+            try {
+                self.core.connect(this.ws);
+                this._lastConnectAt = Date.now();
+                /*
+                 * LM.connect() already unbound and closed the previous socket, so
+                 * its onclose can no longer consume this flag. Clear it now, or a
+                 * new socket that fails before opening is treated as intentional
+                 * and never retried.
+                 */
+                this.intentionalDisconnect = false;
+            } catch (connectError) {
+                this.connectionActive = false;
+                this.intentionalDisconnect = false;
+
+                console.error(
+                    "[Master] Failed to connect:",
+                    connectError
+                );
+            }
+        },
+        reconnect(table, reason) {
+            if (window.legendModFromWebsite) {
+                return;
+            }
+
+            if (!this.region || this.region === "Private") {
+                return;
+            }
+
+            /* reconnect(true) means "same server" (client/protocol version change, logout).
+             * On a private server that is not master's to do (it connected to the last
+             * agar.io arena); after a direct join (token, ?sip= link) with nothing started
+             * by master since, serverIP is still the last bouncer arena: reopen the joined one. */
+            var currentLm = self.legendmod;
+            if (table && currentLm && currentLm.ws && currentLm.serverType) {
+                if (currentLm.serverType !== "agario") {
+                    console.log("[Master] reconnect(true) skipped on a " + currentLm.serverType + " server:", reason || "unspecified");
+                    return;
+                }
+                if (this._lmDirectGen === this.connectionGeneration && currentLm.ws !== this.ws && self.core) {
+                    this.reconnectReason = reason || "unspecified";
+                    self.core.connect(currentLm.ws);
+                    /* Without this the failure counter in onDisconnect reset on every
+                     * drop of a ?sip=/token arena: endless reconnects with no delay. */
+                    this._lastConnectAt = Date.now();
+                    return;
+                }
+            }
+
+            var generation =
+                ++this.connectionGeneration;
+
+            /*
+             * Remember why this reconnect began. This value is diagnostic only;
+             * compatibility does not depend on callers supplying the second argument.
+             */
+            this.reconnectReason =
+                reason || "unspecified";
+
+            /* In a party, findServer(":party") would create a NEW party and overwrite the
+             * code; rejoin the current one instead. */
+            if (!table && this.gameMode === ":party" && this.partyToken) {
+                this.joinParty(this.partyToken, { rejoin: true });
+                return;
+            }
+
+            if (table && this.serverIP) {
+                this.connect(
+                    this.serverIP,
+                    generation
+                );
+            } else {
+                this.findServer(
+                    this.region,
+                    this.gameMode,
+                    generation
+                );
+            }
+        },
+        onConnect() {
+            /* a server is joined (also by token or a private server): Play no longer reconnects */
+            this._lmFindGaveUp = false;
+            this.connectionActive = true;
+            this.intentionalDisconnect = false;
+            this.pendingConnection = null;
+
+            if (this.gameMode === ":party") {
+                this.updatePartyToken();
+            }
+        },
+        onDisconnect() {
+            var wasIntentional = this.intentionalDisconnect;
+            var pending = this.pendingConnection;
+
+            this.connectionActive = false;
+            this.intentionalDisconnect = false;
+            this.pendingConnection = null;
+
+            if (
+                wasIntentional &&
+                pending &&
+                pending.generation === this.connectionGeneration &&
+                self.core
+            ) {
+                this.ws = pending.ws;
+                this.connectionActive = true;
+
+                try {
+                    self.core.connect(this.ws);
+                } catch (connectError) {
+                    this.connectionActive = false;
+                    console.error("[Master] Failed to open replacement connection:", connectError);
+                }
+
+                return;
+            }
+
+            if (wasIntentional) {
+                console.log(
+                    "[Master] Intended disconnect ignored:",
+                    this.reconnectReason || "connection replacement"
+                );
+                return;
+            }
+
+            /*
+             * Reason sent by the server (protobuf type 20) just before closing.
+             * 3 login elsewhere, 5 banned, 10 user deleted: reconnecting only
+             * kicks the other session again / fails again, so stop.
+             * 14 invalid token, 15 expired token: reconnect as guest instead of
+             * resending the same dead token in a loop.
+             */
+            var lastDisconnect = window._lmLastDisconnect;
+            window._lmLastDisconnect = null;
+            var serverReason =
+                lastDisconnect && Date.now() - lastDisconnect.time < 10000
+                    ? lastDisconnect.reason
+                    : null;
+
+            /*
+             * Right after a server switch the old session can briefly overlap and
+             * cause reason 3 on the new socket: reconnect once in that case.
+             * The retry is re-armed by the next successful login (type 11).
+             */
+            if (
+                serverReason === 3 &&
+                Date.now() - (this._lastConnectAt || 0) < 5000 &&
+                !this._reason3Retried
+            ) {
+                this._reason3Retried = true;
+                serverReason = null;
+            }
+
+            if (serverReason === 3 || serverReason === 5 || serverReason === 10) {
+                console.log("[Master] Not reconnecting: server disconnect reason " + serverReason);
+                return;
+            }
+
+            var dropToken = serverReason === 14 || serverReason === 15;
+
+            console.log("[Master] Unexpected disconnect; reconnecting");
+
+            window._lwReconnecting = true;
+
+            var savedToken = this.accessToken;
+            var savedContext = this.context;
+            var savedLoggedIn = window.loggedIn;
+
+            if (dropToken) {
+                this.accessToken = null;
+                window.loggedIn = false;
+                savedToken = null;
+                /*
+                 * Reason 14/15: the token expired, but the Google/FB session is
+                 * usually still valid (Delta requests a refresh here). Get a fresh
+                 * token silently and log in again; only ask the user if that fails.
+                 */
+                var refreshMaster = this;
+                this.refreshSocialToken(true, function (ok) {
+                    if (ok) {
+                        window.loggedIn = true;
+                        if (window.legendmod) window.legendmod.accessTokenSent = false;
+                        refreshMaster.login();
+                    } else if (typeof toastr !== "undefined") {
+                        toastr.warning(_lmMTag('server') + _lmMT("loginExpired", "Your login expired. Please log in again."));
+                    }
+                });
+            }
+
+            /*
+             * Back off on repeated failures: a server that accepts and then closes
+             * (rejected version, kick) used to be retried every ~0.5 s forever.
+             * The counter resets once a connection lasted more than a minute.
+             */
+            if (Date.now() - (this._lastConnectAt || 0) > 60000) this._unexpectedFails = 0;
+            this._unexpectedFails = (this._unexpectedFails || 0) + 1;
+            if (this._unexpectedFails > 8) {
+                this._unexpectedFails = 0;
+                window._lwReconnecting = false;
+                /* the same gave-up state as findServer's: Play stays enabled (lmPlayBlockReason)
+                 * and reconnects (setNick), as the toast says */
+                this._lmFindGaveUp = true;
+                console.warn("[Master] Giving up after 8 failed reconnects");
+                if (typeof toastr !== "undefined") {
+                    toastr.error(_lmMTag('server') + _lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again."));
+                }
+                return;
+            }
+
+            var master = this;
+            var reconnectGeneration = this.connectionGeneration;
+            var doReconnect = function () {
+                /* The user changed region/server meanwhile: their connect wins. */
+                if (master.connectionGeneration !== reconnectGeneration) return;
+                /* The first two retries reopen the same arena (or the arena joined by token/link),
+                 * so a network blip does not drop the player into a random arena of the region;
+                 * if that arena is gone, later retries search for a new one. */
+                var lmNow = self.legendmod;
+                var onAgario = !lmNow || !lmNow.serverType || lmNow.serverType === "agario";
+                var sameServer = onAgario && master._unexpectedFails <= 2 &&
+                    (!!master.serverIP || master._lmDirectGen === master.connectionGeneration);
+                master.reconnect(sameServer, sameServer ? "unexpected-disconnect-same-server" : "unexpected-disconnect");
+
+                if (savedToken && savedContext) {
+                    master.accessToken = savedToken;
+                    master.context = savedContext;
+                    window.loggedIn = savedLoggedIn;
+                }
+            };
+            var reconnectDelay = this._unexpectedFails <= 1 ? 0 : Math.min(30000, 1000 * Math.pow(2, this._unexpectedFails - 2));
+            if (reconnectDelay > 0) {
+                console.log("[Master] Reconnect attempt " + this._unexpectedFails + " in " + reconnectDelay + " ms");
+                setTimeout(doReconnect, reconnectDelay);
+            } else {
+                doReconnect();
+            }
+
+            /* Only the newest reconnect may clear the flag: an older timer used to clear
+             * it while a later, longer-delayed reconnect was still pending. */
+            if (this._lwReconnectingTimer) clearTimeout(this._lwReconnectingTimer);
+            this._lwReconnectingTimer = setTimeout(function() {
+                master._lwReconnectingTimer = null;
+                window._lwReconnecting = false;
+            }, 3000 + reconnectDelay);
+        },
+        recaptchaRequested() {
+            window.agarCaptcha.requestCaptcha(true);
+        },
+        sendRecaptchaResponse(mmCoreSplitViewBlock) {
+            if (self.core) {
+					self.core.recaptchaHandlerResponse(mmCoreSplitViewBlock);				
+			}
+        },
+        notifyToken(n) {
+            this.sendRecaptchaResponse(n);
+        },
+        setNick() {
+            if (this._lmFindGaveUp) {
+                this._lmFindGaveUp = false;
+                this.reconnect(false, "play-after-no-server");
+            }
+            this.login();
+            var result = $("#nick").val();
+            //if (result && result.length > 15) {
+			if (result && fancyCount2(result) > 15) {
+				while (fancyCount2(result) > 15) {
+					result= result.slice(0,-1)
+				}
+                //result = result.substring(0, 15);
+            }
+            if (self.core) {
+                self.core.sendNick(result);
+            }
+        },
+/*		
+        setNick() {
+            this.login();
+            var result = $("#nick").val();
+            if (result && result.length > 15) {	
+                result = result.substring(0, 15);
+            }
+            if (self.core) {
+                self.core.sendNick(result);
+            }
+        },	
+*/		
+        spectate() {
+            if (self.core) {
+                self.core.sendSpectate();
+            }
+        },
+        updatePartyToken() {
+            $("#party-token, .party-token").val(this.partyToken);
+        },
+        checkHash() {
+            if (this.checkPartyHash()) {
+                this.joinParty(self.location.hash);
+            } else {
+                var fm = ["#ffa", "#battleroyale", "#teams", "#experimental"];
+                if (self.location.hash && -1 != fm.indexOf(self.location.hash)) {
+                    this.setGameMode(self.location.hash.replace("#", ":"));
+                }
+            }
+        },
+        checkPartyHash() {
+            return self.location.hash && 7 == self.location.hash.length;
+        },
+        replaceHistoryState(name) {
+            if (self.history && self.history.replaceState) {
+                self.history.replaceState({}, self.document.title, name);
+            }
+        },
+        facebookLogin() {
+            self.facebookLogin();
+        },
+        doLoginWithFB(session) {
+            var prevContext = this.context;
+            if (this.context !== "facebook" || this.accessToken !== session) this._lmMonitorProfile = null;
+            this.context = "facebook";
+            /* A new token may be sent while this connection is not logged in yet
+             * (an earlier attempt got no login response). */
+            if (window.legendmod && !window.legendmod.loginConfirmed) window.legendmod.accessTokenSent = false;
+            this.accessToken = session;
+            this._tokenTime = Date.now();
+            this._startTokenRefresh();
+            this._reloginOnProviderSwitch(prevContext);
+        },
+        doLoginWithGPlus(value) {
+            var prevContext = this.context;
+            if (this.context !== "google" || this.accessToken !== value) this._lmMonitorProfile = null;
+            this.context = "google";
+            /* A new token may be sent while this connection is not logged in yet
+             * (an earlier attempt got no login response). */
+            if (window.legendmod && !window.legendmod.loginConfirmed) window.legendmod.accessTokenSent = false;
+            this.accessToken = value;
+            this._tokenTime = Date.now();
+            this._startTokenRefresh();
+            this._reloginOnProviderSwitch(prevContext);
+        },
+        /*
+         * Provider switch (Facebook <-> Google) on a connection that is already logged in:
+         * the token goes out once per connection, so the server kept the old account while
+         * the UI showed the new profile until some later reconnect. Open a fresh connection
+         * to the same server; its login sends the new token. Token refreshes keep the same
+         * provider and do not reconnect.
+         */
+        _reloginOnProviderSwitch(prevContext) {
+            var lm = window.legendmod;
+            if (!prevContext || prevContext === this.context || !lm || lm.loginConfirmed !== true) return;
+            console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Login provider changed (" + prevContext + " -> " + this.context + "), reconnecting for the new account");
+            if (lm.serverType === "agario") {
+                this.reconnect(true, "login provider change");
+            } else if ((lm.serverType === "expandingland" || lm.isLegendWorld) && lm.ws && self.core) {
+                self.core.connect(lm.ws);
+            }
+        },
+        /*
+         * Like Delta's AccountManager: refresh the provider token before it
+         * expires (Google id_token lives ~1 hour). Otherwise every reconnect
+         * after an hour sent an expired token and the session was dropped.
+         * The current connection stays logged in; the fresh token is used by
+         * the next login() on a new connection.
+         */
+        _startTokenRefresh() {
+            if (this._tokenRefreshTimer) return;
+            var m = this;
+            this._tokenRefreshTimer = setInterval(function () {
+                m.refreshSocialToken();
+            }, 5 * 60 * 1000);
+        },
+        /* force: skip the token-age check (server said the token expired).
+         * onDone(ok), optional, is called once with the result. */
+        refreshSocialToken(force, onDone) {
+            var doneCalled = false;
+            var done = function (ok) {
+                if (doneCalled) return;
+                doneCalled = true;
+                if (typeof onDone === "function") onDone(ok);
+            };
+            if (!force && (!this.accessToken || Date.now() - (this._tokenTime || 0) < 40 * 60 * 1000)) return;
+            var m = this;
+            try {
+                if (this.context === "google" && self.gapi && self.gapi.auth2) {
+                    var authInstance = self.gapi.auth2.getAuthInstance();
+                    var googleUser = authInstance && authInstance.isSignedIn.get() ? authInstance.currentUser.get() : null;
+                    if (googleUser && typeof googleUser.reloadAuthResponse === "function") {
+                        googleUser.reloadAuthResponse().then(function (auth) {
+                            if (auth && auth.id_token && m.context === "google") {
+                                _lmRefreshMonitorProfile(m, "google", auth.id_token);
+                                m.accessToken = auth.id_token;
+                                m._tokenTime = Date.now();
+                                done(true);
+                            } else {
+                                done(false);
+                            }
+                        }).catch(function (err) {
+                            console.warn("[Master] Google token refresh failed:", err);
+                            done(false);
+                        });
+                    } else {
+                        done(false);
+                    }
+                } else if (this.context === "google" && typeof window._lmGisRefresh === "function") {
+                    /* our domains (Google Identity Services): silent re-sign-in of a returning user */
+                    window._lmGisRefresh(function (idToken) {
+                        if (idToken && m.context === "google") {
+                            _lmRefreshMonitorProfile(m, "google", idToken);
+                            m.accessToken = idToken;
+                            m._tokenTime = Date.now();
+                            done(true);
+                        } else {
+                            done(false);
+                        }
+                    });
+                } else if (this.context === "facebook" && self.FB && typeof self.FB.getLoginStatus === "function") {
+                    self.FB.getLoginStatus(function (res) {
+                        if (res && res.status === "connected" && res.authResponse && res.authResponse.accessToken && m.context === "facebook") {
+                            _lmRefreshMonitorProfile(m, "facebook", res.authResponse.accessToken, res.authResponse.userID);
+                            m.accessToken = res.authResponse.accessToken;
+                            m._tokenTime = Date.now();
+                            done(true);
+                        } else {
+                            done(false);
+                        }
+                    }, true);
+                } else {
+                    done(false);
+                }
+            } catch (refreshErr) {
+                console.warn("[Master] Token refresh error:", refreshErr);
+                done(false);
+            }
+        },
+        login() {
+            if (this.accessToken) {
+                if (this.context === "facebook" && self.core && self.core.sendFbToken) {
+                    self.core.sendFbToken(this.accessToken);
+                }
+                if (this.context === "google" && self.core && self.core.sendGplusToken) {
+                    self.core.sendGplusToken(this.accessToken);
+                }
+            }
+        },
+        logout() {
+            this._lmMonitorProfile = null;
+            this.accessToken = null;
+            /* Multibox tokens belong to the session that is ending too. */
+            this.accessTokenGPlus = null;
+            this.accessTokenFB = null;
+			this.context = "";
+			/* Allow the next login on this connection to send its token. */
+			if (window.legendmod) window.legendmod.accessTokenSent = false;
+			if (window.legendmod) window.legendmod.loginConfirmed = false;
+			if (this._tokenRefreshTimer) {
+				clearInterval(this._tokenRefreshTimer);
+				this._tokenRefreshTimer = null;
+			}
+			this._tokenTime = 0;
+            console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " logout called, not reconnecting");
+			window.loggedIn=false;
+            //            this.reconnect();
+        },
+        setUI() {
+            var chat = this;
+            $("[data-itr]").each(function() {
+                var o = $(this);
+                var i = o.attr("data-itr");
+                o.html(self.i18n(i));
+            });
+            $("#gamemode").on("change", function() {
+                // When region is Private, the custom handler in ogario.v4.js manages connections
+                // (agar2, imsolo, garix, etc.) — don't let master.handleChangeMode redirect to agar.io
+                if ($('#region').val() === 'Private') return;
+                chat.handleChangeMode();
+            });
+            $(".btn-play, .btn-play-guest").on("click", function(result) {
+                result.preventDefault();
+                chat.setNick();
+            });
+            $(".btn-spectate").on("click", function(result) {
+                result.preventDefault();
+                chat.spectate();
+            });
+            $("#create-party-btn-2").on("click", function(event) {
+                event.preventDefault();
+                chat.createParty();
+            });
+            $("#join-party-btn-2").on("click", function(result) {
+                result.preventDefault();
+                chat.joinParty($("#party-token").val());
+            });
+            self.toggleSocialLogin = function() {
+                $("#socialLoginContainer").toggle();
+            };
+        },
+        init() {
+            var n = this;
+            this.setUI();
+            this.getRegionNames();
+			if (!window.legendModFromWebsite){ // Skip Agar.io region/hash/geo on private servers
+            this.refreshRegionInfo();
+			this.checkHash();
+			this.getRegionCode()
+			this.checkRegion();
+            setInterval(function() {
+                n.refreshRegionInfo();
+            }, 18e4);			
+			}
+        },
+		findFacebookFriends() {
+			FB.api("me/friends","GET",{
+                    fields: "id, name, picture"
+                    }, function(response) {
+						if (response != null && response.data != null) {
+							window.facebookFriends=response.data;							
+                            var _g = 0;
+							window.friends=[];
+                            while (_g < response.data.length) {
+                                window.friends.push(response.data[_g].id);
+                                ++_g;
+                            }							
+                        } else {
+                            console.log("Error calling: FP.api");
+                        }
+			});	
+		}		
+    };
+    if (window.master && !window.master.fbUsers) window.master.fbUsers = [];
+})(window);
+window._lmMaster_client = true;
