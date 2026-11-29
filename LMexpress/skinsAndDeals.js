@@ -4980,19 +4980,13 @@ function buyDealSoft(purchaseId, cost, currencyType) {
 
     _showDealBuyConfirmationModal(title, priceText, function() {
         // Disable all deal Buy buttons to prevent double-clicks
-        var allBtns = document.querySelectorAll('#dealsGrid .btn');
-        for (var i = 0; i < allBtns.length; i++) {
-            allBtns[i].disabled = true;
-            allBtns[i].style.opacity = '0.5';
-            allBtns[i].style.pointerEvents = 'none';
+        if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+            LM.shop.setDealButtonsEnabled(false);
         }
 
         function reenableDealButtons() {
-            var btns = document.querySelectorAll('#dealsGrid .btn');
-            for (var j = 0; j < btns.length; j++) {
-                btns[j].disabled = false;
-                btns[j].style.opacity = '1';
-                btns[j].style.pointerEvents = 'auto';
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                LM.shop.setDealButtonsEnabled(true);
             }
             updateDealsBalance();
         }
@@ -5068,11 +5062,8 @@ function buyDealBundle(bundleId, dealDesc) {
     }
 
     _showDealBuyConfirmationModal(dealDesc || bundleId, _lmsdT('lmx.sd.offerableBundle'), function() {
-        var allBtns = document.querySelectorAll('#dealsGrid .btn');
-        for (var bi = 0; bi < allBtns.length; bi++) {
-            allBtns[bi].disabled = true;
-            allBtns[bi].style.opacity = '0.5';
-            allBtns[bi].style.pointerEvents = 'none';
+        if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+            LM.shop.setDealButtonsEnabled(false);
         }
 
         try {
@@ -5089,20 +5080,15 @@ function buyDealBundle(bundleId, dealDesc) {
         } catch (error) {
             console.error('[SHOP] Official offer purchase failed:', error);
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.bundleSendFailed'));
-            for (var ri = 0; ri < allBtns.length; ri++) {
-                allBtns[ri].disabled = false;
-                allBtns[ri].style.opacity = '1';
-                allBtns[ri].style.pointerEvents = 'auto';
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                LM.shop.setDealButtonsEnabled(true);
             }
             return;
         }
 
         window._dealBundleTimeout = setTimeout(function() {
-            var btns = document.querySelectorAll('#dealsGrid .btn');
-            for (var k = 0; k < btns.length; k++) {
-                btns[k].disabled = false;
-                btns[k].style.opacity = '1';
-                btns[k].style.pointerEvents = 'auto';
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                LM.shop.setDealButtonsEnabled(true);
             }
             updateDealsBalance();
         }, 10000);
@@ -5126,27 +5112,20 @@ function activateBoost(productId) {
 
     _showDealBuyConfirmationModal(_lmsdT('lmx.sd.activateName', [displayName]), null, function() {
         // Disable all deal buttons to prevent double-clicks
-        var allBtns = document.querySelectorAll('#dealsGrid .btn');
-        for (var bi = 0; bi < allBtns.length; bi++) {
-            allBtns[bi].disabled = true;
-            allBtns[bi].style.opacity = '0.5';
-            allBtns[bi].style.pointerEvents = 'none';
+        if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+            LM.shop.setDealButtonsEnabled(false);
         }
 
         var sent = window.application.activateBoost(productId);
         if (!sent) {
             toastr.error(lmShopMsg('shop', 'lmx.sd.boostFailed'));
-            var btns3 = document.querySelectorAll('#dealsGrid .btn');
-            for (var j2 = 0; j2 < btns3.length; j2++) { btns3[j2].disabled = false; btns3[j2].style.opacity = '1'; btns3[j2].style.pointerEvents = 'auto'; }
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) { LM.shop.setDealButtonsEnabled(true); }
             return;
         }
 
         window._boostTimeout = setTimeout(function() {
-            var btns = document.querySelectorAll('#dealsGrid .btn');
-            for (var k = 0; k < btns.length; k++) {
-                btns[k].disabled = false;
-                btns[k].style.opacity = '1';
-                btns[k].style.pointerEvents = 'auto';
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                LM.shop.setDealButtonsEnabled(true);
             }
             updateDealsBalance();
         }, 10000);
