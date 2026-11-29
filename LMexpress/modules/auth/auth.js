@@ -53,9 +53,6 @@
     }
 
     function isLoggedIn() {
-        if (typeof window.checkUserLoggedIn === 'function') {
-            return !!window.checkUserLoggedIn();
-        }
         if (window.loggedIn === true) return true;
 
         var u = getAppUser();
@@ -72,9 +69,6 @@
     }
 
     function hasValidUID() {
-        if (typeof window.checkUserUID === 'function') {
-            return !!window.checkUserUID();
-        }
         return isLoggedIn() && !!getNormalizedUID();
     }
 

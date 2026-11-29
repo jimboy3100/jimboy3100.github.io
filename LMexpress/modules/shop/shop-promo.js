@@ -187,6 +187,13 @@
         }, 60000); /* every 60 seconds */
     }
 
+    function _lmStopPromoRefresh() {
+        if (_lmPromoRefreshTimer) {
+            clearInterval(_lmPromoRefreshTimer);
+            _lmPromoRefreshTimer = null;
+        }
+    }
+
     /* ---- _lmCheckForOffersManual ---- */
     function _lmCheckForOffersManual() {
         var hadPromo = !!window._lmOfficialPromotion;
@@ -208,6 +215,7 @@
     LM.shop._lmScanDomForPromos     = _lmScanDomForPromos;
     LM.shop._lmPromoHasSkin         = _lmPromoHasSkin;
     LM.shop._lmStartPromoRefresh    = _lmStartPromoRefresh;
+    LM.shop._lmStopPromoRefresh     = _lmStopPromoRefresh;
     LM.shop._lmCheckForOffersManual = _lmCheckForOffersManual;
 
     /* Backward-compat window globals */
@@ -215,5 +223,6 @@
     if (typeof window._lmScanDomForPromos === 'undefined') window._lmScanDomForPromos = _lmScanDomForPromos;
     if (typeof window._lmPromoHasSkin === 'undefined') window._lmPromoHasSkin = _lmPromoHasSkin;
     if (typeof window._lmStartPromoRefresh === 'undefined') window._lmStartPromoRefresh = _lmStartPromoRefresh;
+    if (typeof window._lmStopPromoRefresh === 'undefined') window._lmStopPromoRefresh = _lmStopPromoRefresh;
     if (typeof window._lmCheckForOffersManual === 'undefined') window._lmCheckForOffersManual = _lmCheckForOffersManual;
 })();

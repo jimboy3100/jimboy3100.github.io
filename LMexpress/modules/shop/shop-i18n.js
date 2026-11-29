@@ -28,11 +28,11 @@
     }
 
     function lmShopT(name, vars) {
-        return _lmsdT('lmx.sd.' + name, vars);
+        return _lmsdT('lmx.sd.' + name, vars); // i18n-ok: short-name form for other scripts
     }
 
     function lmShopTH(name, vars) {
-        return _lmsdE('lmx.sd.' + name, vars);
+        return _lmsdE('lmx.sd.' + name, vars); // i18n-ok: short-name form for other scripts
     }
 
     function lmShopSpan(key, vars) {
@@ -57,14 +57,18 @@
     }
 
     /* ---- Register on namespace ---- */
-    LM.shop.t       = _lmsdT;
-    LM.shop.esc     = _lmsdEsc;
-    LM.shop.te      = _lmsdE;
-    LM.shop.shopT   = lmShopT;
-    LM.shop.shopTH  = lmShopTH;
-    LM.shop.span    = lmShopSpan;
-    LM.shop.attr    = lmShopAttr;
-    LM.shop.msg     = lmShopMsg;
+    LM.shop.t         = _lmsdT;
+    LM.shop.esc       = _lmsdEsc;
+    LM.shop.te        = _lmsdE;
+    LM.shop._lmsdT    = _lmsdT;
+    LM.shop._lmsdEsc  = _lmsdEsc;
+    LM.shop._lmsdE    = _lmsdE;
+    LM.shop.shopT     = lmShopT;
+    LM.shop.shopTH    = lmShopTH;
+    LM.shop.span      = lmShopSpan;
+    LM.shop.attr      = lmShopAttr;
+    LM.shop.msg       = lmShopMsg;
+    LM.shop.lmShopMsg = lmShopMsg;
 
     /* Backward-compat window globals */
     var globals = {

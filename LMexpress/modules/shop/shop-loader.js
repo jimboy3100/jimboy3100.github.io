@@ -60,10 +60,16 @@
             return false;
         }
 
-        /* --- Reuse existing shop if already loaded --- */
-        if ($('#specialShopModal').length) {
+        /* --- Reuse existing shop if already loaded (or preloaded via LMexpress.html) --- */
+        if ($('#specialShopModal').length || (LM.shop._modalReady && typeof window.SpecialDeals === 'function')) {
             if (typeof window.SpecialDeals === 'function') {
+                if (typeof LM.shop.initShopEnvironment === 'function') {
+                    LM.shop.initShopEnvironment();
+                }
                 window.SpecialDeals(targetTab);
+                if (typeof window.AgarVersionDestinations === 'function') {
+                    window.AgarVersionDestinations();
+                }
             } else {
                 $('#specialShopModal').show().addClass('in').attr('aria-hidden', 'false');
                 $('body').addClass('modal-open');

@@ -1,0 +1,721 @@
+/* shop-uploader.js — Custom skin image quantization, PNG8 Web Worker, and upload UI.
+ *
+ * Extracted from skinsAndDeals.js (`SpecialDeals` embedded custom skin uploader).
+ *
+ * Exposes on LM.shop:
+ *   bindShopUploaderEvents()
+ *   processSkinImageToModal(src)
+ *   validateAgarPNG8(pngBytes)
+ *   getOfficialAgarUPNG()
+ *   ensureAgarUPNG()
+ */
+(function () {
+    'use strict';
+    if (window._lmShopUploaderLoaded) return;
+    window._lmShopUploaderLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.shop = LM.shop || {};
+
+    var LM_SKIN_MAX_PNG_BYTES = 31500;
+    var LM_SKIN_ENCODE_STEPS = [
+        [16, 1], [12, 1], [16, 0.75], [8, 1], [12, 0.75],
+        [8, 0.75], [16, 0.5], [8, 0.5], [6, 0.5], [4, 0.5], [4, 0.375]
+    ];
+
+    var _lmPNG8Worker = null;
+    var _lmPNG8WorkerIdleTimer = null;
+    var _lmPNG8Seq = 0;
+    var _lmPNG8Pending = {};
+    var _lmPNG8WorkerBroken = false;
+
+    function _t(key, vars) {
+        return typeof window._lmsdT === 'function' ? window._lmsdT(key, vars) : String(key);
+    }
+
+    function _msg(tag, key, vars, html) {
+        return typeof window.lmShopMsg === 'function' ? window.lmShopMsg(tag, key, vars, html) : _t(key, vars);
+    }
+
+    function _theme() {
+        return typeof window.getShopTheme === 'function'
+            ? window.getShopTheme()
+            : { mc: '#01d9cc', b2: '#00b9e8', b4: '#bf00aa', tc2: '#8096a7' };
+    }
+
+    function _setProcessed(buf) {
+        if (typeof LM.shop.setProcessedSkinBuffer === 'function') {
+            LM.shop.setProcessedSkinBuffer(buf);
+        }
+    }
+
+    function _getProcessed() {
+        return typeof LM.shop.getProcessedSkinBuffer === 'function'
+            ? LM.shop.getProcessedSkinBuffer()
+            : null;
+    }
+
+    function _syncState() {
+        if (typeof window.updateShopLoginState === 'function') {
+            window.updateShopLoginState();
+        }
+    }
+
+    function getOfficialAgarUPNG() {
+        if (window._lmOfficialAgarUPNG && typeof window._lmOfficialAgarUPNG.encode === 'function') {
+            return window._lmOfficialAgarUPNG;
+        }
+        if (window.UPNG && typeof window.UPNG.encode === 'function') {
+            window._lmOfficialAgarUPNG = window.UPNG;
+            return window._lmOfficialAgarUPNG;
+        }
+
+        var requireCandidates = [];
+        function rememberWebpackRequire(webpackRequire) {
+            if (!webpackRequire || typeof webpackRequire !== 'function' || !webpackRequire.m) {
+                return;
+            }
+            if (requireCandidates.indexOf(webpackRequire) === -1) {
+                requireCandidates.push(webpackRequire);
+            }
+        }
+
+        rememberWebpackRequire(window._lmAgarWebpackRequire);
+
+        if (typeof window.webpackJsonp === 'function') {
+            try {
+                window._lmAgarWebpackBridgeCounter = (window._lmAgarWebpackBridgeCounter || 0) + 1;
+                var bridgeId = 900000 + window._lmAgarWebpackBridgeCounter;
+                var bridgeModules = {};
+                bridgeModules[bridgeId] = function (module, exports, __webpack_require__) {
+                    rememberWebpackRequire(__webpack_require__);
+                };
+                window.webpackJsonp([], bridgeModules, [bridgeId]);
+            } catch (webpackCaptureError) {
+                console.warn('[LM SKIN] Could not capture Agar.io webpack runtime:', webpackCaptureError);
+            }
+        }
+
+        for (var requireIndex = 0; requireIndex < requireCandidates.length; requireIndex++) {
+            var webpackRequire = requireCandidates[requireIndex];
+            var possibleModuleIds = [647];
+
+            try {
+                var moduleMap = webpackRequire.m;
+                var moduleIds = Object.keys(moduleMap);
+                for (var sourceIndex = 0; sourceIndex < moduleIds.length; sourceIndex++) {
+                    var moduleId = moduleIds[sourceIndex];
+                    var moduleFactory = moduleMap[moduleId];
+                    if (typeof moduleFactory !== 'function') continue;
+                    var moduleSource = Function.prototype.toString.call(moduleFactory);
+                    if (moduleSource.indexOf('UPNG.encode = function') !== -1 &&
+                        moduleSource.indexOf('module.exports = UPNG') !== -1) {
+                        possibleModuleIds.push(moduleId);
+                    }
+                }
+            } catch (moduleScanError) {
+                console.warn('[LM SKIN] Could not scan Agar.io webpack modules:', moduleScanError);
+            }
+
+            for (var moduleIndex = 0; moduleIndex < possibleModuleIds.length; moduleIndex++) {
+                var possibleModuleId = possibleModuleIds[moduleIndex];
+                try {
+                    if (!webpackRequire.m[possibleModuleId]) continue;
+                    var exportedModule = webpackRequire(possibleModuleId);
+                    var upng = (exportedModule && exportedModule.default)
+                        ? exportedModule.default
+                        : exportedModule;
+                    if (upng && typeof upng.encode === 'function') {
+                        window._lmAgarWebpackRequire = webpackRequire;
+                        window._lmOfficialAgarUPNG = upng;
+                        console.log('[LM SKIN] Official Agar.io UPNG loaded from webpack module:', possibleModuleId);
+                        return upng;
+                    }
+                } catch (moduleLoadError) {
+                    console.warn('[LM SKIN] Could not load possible UPNG module ' + possibleModuleId + ':', moduleLoadError);
+                }
+            }
+        }
+        return null;
+    }
+
+    function loadAgarEncoderScript(id, src, readyCheck) {
+        return new Promise(function (resolve, reject) {
+            if (readyCheck()) {
+                resolve();
+                return;
+            }
+            var existing = document.getElementById(id);
+            if (existing && existing.parentNode) {
+                existing.parentNode.removeChild(existing);
+            }
+
+            var script = document.createElement('script');
+            script.id = id;
+            script.src = src;
+            script.async = true;
+            script.crossOrigin = 'anonymous';
+
+            var savedModule = window.module;
+            var savedRequire = window.require;
+            window.module = undefined;
+            window.require = undefined;
+
+            script.onload = function () {
+                window.module = savedModule;
+                window.require = savedRequire;
+                if (readyCheck()) {
+                    resolve();
+                } else {
+                    reject(new Error(id + ' loaded without exposing its API'));
+                }
+            };
+            script.onerror = function () {
+                window.module = savedModule;
+                window.require = savedRequire;
+                reject(new Error('Could not load ' + src));
+            };
+            document.head.appendChild(script);
+        });
+    }
+
+    function ensureAgarUPNG() {
+        var existingUPNG = getOfficialAgarUPNG();
+        if (existingUPNG && typeof existingUPNG.encode === 'function') {
+            return Promise.resolve(existingUPNG);
+        }
+        if (window._lmAgarUPNGLoadPromise) {
+            return window._lmAgarUPNGLoadPromise;
+        }
+        window._lmAgarUPNGLoadPromise = loadAgarEncoderScript(
+            'lm-agar-pako',
+            'https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako.min.js',
+            function () { return !!window.pako; }
+        ).then(function () {
+            return loadAgarEncoderScript(
+                'lm-agar-upng',
+                'https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js',
+                function () { return !!(window.UPNG && typeof window.UPNG.encode === 'function'); }
+            );
+        }).then(function () {
+            window._lmOfficialAgarUPNG = window.UPNG;
+            return window._lmOfficialAgarUPNG;
+        }).catch(function (error) {
+            window._lmAgarUPNGLoadPromise = null;
+            throw error;
+        });
+
+        return window._lmAgarUPNGLoadPromise;
+    }
+
+    function rejectAllPNG8Pending(error) {
+        Object.keys(_lmPNG8Pending).forEach(function (id) {
+            var job = _lmPNG8Pending[id];
+            delete _lmPNG8Pending[id];
+            clearTimeout(job.timeout);
+            job.reject(error);
+        });
+    }
+
+    function terminatePNG8Worker() {
+        if (_lmPNG8Worker) {
+            try { _lmPNG8Worker.terminate(); } catch (e) {}
+            _lmPNG8Worker = null;
+        }
+        if (_lmPNG8WorkerIdleTimer) {
+            clearTimeout(_lmPNG8WorkerIdleTimer);
+            _lmPNG8WorkerIdleTimer = null;
+        }
+    }
+
+    function getOrCreatePNG8Worker() {
+        if (_lmPNG8Worker) return _lmPNG8Worker;
+
+        var workerSource = [
+            'self.onmessage = function(e) {',
+            '  try {',
+            '    if (!self.UPNG) {',
+            '      importScripts(',
+            '        "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako.min.js",',
+            '        "https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js"',
+            '      );',
+            '    }',
+            '    var result = UPNG.encode([e.data.buffer], 512, 512, e.data.cnum || 16);',
+            '    var bytes = new Uint8Array(result);',
+            '    self.postMessage({ id: e.data.id, png: bytes }, [bytes.buffer]);',
+            '  } catch (err) {',
+            '    self.postMessage({ id: e.data.id, error: err.message || String(err) });',
+            '  }',
+            '};'
+        ].join('\n');
+
+        var blob = new Blob([workerSource], { type: 'application/javascript' });
+        _lmPNG8Worker = new Worker(URL.createObjectURL(blob));
+
+        _lmPNG8Worker.onmessage = function (e) {
+            var job = _lmPNG8Pending[e.data && e.data.id];
+            if (!job) return;
+            delete _lmPNG8Pending[e.data.id];
+            clearTimeout(job.timeout);
+
+            if (_lmPNG8WorkerIdleTimer) clearTimeout(_lmPNG8WorkerIdleTimer);
+            _lmPNG8WorkerIdleTimer = setTimeout(terminatePNG8Worker, 30000);
+
+            if (e.data.error) {
+                var jobErr = new Error(e.data.error);
+                if (/importScripts|is not defined|NetworkError|SecurityError/i.test(String(e.data.error))) {
+                    jobErr._lmPNG8Fatal = true;
+                }
+                job.reject(jobErr);
+            } else {
+                job.resolve(e.data.png);
+            }
+        };
+
+        _lmPNG8Worker.onerror = function (err) {
+            terminatePNG8Worker();
+            var fatalErr = new Error((err && err.message) || 'PNG8 worker error');
+            fatalErr._lmPNG8Fatal = true;
+            rejectAllPNG8Pending(fatalErr);
+        };
+
+        return _lmPNG8Worker;
+    }
+
+    function encodePNG8InWorker(rgbaBuffer, cnum) {
+        return new Promise(function (resolve, reject) {
+            var worker;
+            try {
+                worker = getOrCreatePNG8Worker();
+            } catch (workerCreateErr) {
+                var createErr = new Error(String((workerCreateErr && workerCreateErr.message) || workerCreateErr));
+                createErr._lmPNG8Fatal = true;
+                reject(createErr);
+                return;
+            }
+
+            var id = ++_lmPNG8Seq;
+            var timeout = setTimeout(function () {
+                if (!_lmPNG8Pending[id]) return;
+                delete _lmPNG8Pending[id];
+                terminatePNG8Worker();
+                rejectAllPNG8Pending(new Error('PNG8 worker restarted'));
+                reject(new Error('PNG8 worker timed out'));
+            }, 15000);
+
+            _lmPNG8Pending[id] = {
+                resolve: resolve,
+                reject: reject,
+                timeout: timeout
+            };
+
+            worker.postMessage({ id: id, buffer: rgbaBuffer, cnum: cnum || 16 }, [rgbaBuffer]);
+        });
+    }
+
+    function lmSkinMaxPngBytes() {
+        return (window.legendmod && window.legendmod.isLegendWorld) ? 7500 : LM_SKIN_MAX_PNG_BYTES;
+    }
+
+    function renderSkinToCanvas(ctx, img, detailScale) {
+        ctx.clearRect(0, 0, 512, 512);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+
+        var srcW = img.naturalWidth || img.width;
+        var srcH = img.naturalHeight || img.height;
+        var srcSize = Math.min(srcW, srcH);
+        var srcX = Math.round((srcW - srcSize) / 2);
+        var srcY = Math.round((srcH - srcSize) / 2);
+
+        if (detailScale >= 1) {
+            ctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, 512, 512);
+            return;
+        }
+
+        var size = Math.max(16, Math.round(512 * detailScale));
+        var tmp = document.createElement('canvas');
+        tmp.width = size;
+        tmp.height = size;
+        var tctx = tmp.getContext('2d');
+        tctx.fillStyle = '#000000';
+        tctx.fillRect(0, 0, size, size);
+        tctx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in tctx) tctx.imageSmoothingQuality = 'high';
+        tctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, size, size);
+        ctx.drawImage(tmp, 0, 0, 512, 512);
+    }
+
+    function encodeCanvasPNG8(ctx, cnum) {
+        var workerPromise;
+        if (_lmPNG8WorkerBroken) {
+            workerPromise = Promise.reject(new Error('PNG8 worker unavailable'));
+        } else {
+            try {
+                workerPromise = encodePNG8InWorker(ctx.getImageData(0, 0, 512, 512).data.buffer, cnum);
+            } catch (workerInitErr) {
+                workerPromise = Promise.reject(workerInitErr);
+            }
+        }
+
+        return workerPromise.catch(function (workerErr) {
+            if (workerErr && workerErr._lmPNG8Fatal && !_lmPNG8WorkerBroken) {
+                _lmPNG8WorkerBroken = true;
+                console.warn('[LM SKIN] Worker encode failed, falling back to main thread:', workerErr);
+            } else if (!_lmPNG8WorkerBroken) {
+                console.warn('[LM SKIN] Worker encode failed once, main thread for this image:', workerErr);
+            }
+            return ensureAgarUPNG().then(function (upng) {
+                var rgba2 = ctx.getImageData(0, 0, 512, 512);
+                return new Uint8Array(upng.encode([rgba2.data.buffer], 512, 512, cnum));
+            });
+        });
+    }
+
+    function encodeSkinWithinLimit(ctx, img, encodeJobId) {
+        var stepIndex = 0;
+
+        function attempt() {
+            if (encodeJobId !== window._lmSkinEncodeJobId) {
+                return Promise.resolve(null);
+            }
+            var step = LM_SKIN_ENCODE_STEPS[stepIndex];
+            renderSkinToCanvas(ctx, img, step[1]);
+
+            return encodeCanvasPNG8(ctx, step[0]).then(function (png) {
+                if (encodeJobId !== window._lmSkinEncodeJobId) {
+                    return null;
+                }
+                console.log(
+                    '[LM SKIN] PNG8 attempt ' + (stepIndex + 1) +
+                    ': colors=' + step[0] +
+                    ' detail=' + step[1] +
+                    ' size=' + (png.length / 1024).toFixed(1) + 'KB'
+                );
+                if (png.length <= lmSkinMaxPngBytes()) {
+                    return {
+                        png: png,
+                        colors: step[0],
+                        detail: step[1],
+                        reduced: stepIndex > 0
+                    };
+                }
+                stepIndex++;
+                if (stepIndex >= LM_SKIN_ENCODE_STEPS.length) {
+                    throw new Error(_t('lmx.sd.tooDetailed', [(png.length / 1024).toFixed(1)]));
+                }
+                $('#legendStatusModal')
+                    .text(_t('lmx.sd.simplifying', [(png.length / 1024).toFixed(1), stepIndex + 1, LM_SKIN_ENCODE_STEPS.length]))
+                    .css('color', _theme().mc);
+                return attempt();
+            });
+        }
+
+        return attempt();
+    }
+
+    function validateAgarPNG8(pngBytes) {
+        if (!(pngBytes instanceof Uint8Array) || pngBytes.length < 33) {
+            return { valid: false, error: _t('lmx.sd.pngEmpty') };
+        }
+        var signature = [137, 80, 78, 71, 13, 10, 26, 10];
+        for (var i = 0; i < signature.length; i++) {
+            if (pngBytes[i] !== signature[i]) {
+                return { valid: false, error: _t('lmx.sd.pngNotPng') };
+            }
+        }
+
+        var view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+        var width = view.getUint32(16, false);
+        var height = view.getUint32(20, false);
+        var bitDepth = pngBytes[24];
+        var colorType = pngBytes[25];
+        var paletteEntries = 0;
+        var offset = 8;
+
+        while (offset + 12 <= pngBytes.length) {
+            var chunkLength = view.getUint32(offset, false);
+            var chunkType = String.fromCharCode(
+                pngBytes[offset + 4], pngBytes[offset + 5], pngBytes[offset + 6], pngBytes[offset + 7]
+            );
+            if (offset + 12 + chunkLength > pngBytes.length) {
+                return { valid: false, error: _t('lmx.sd.pngTruncated') };
+            }
+            if (chunkType === 'PLTE') {
+                paletteEntries = chunkLength / 3;
+            }
+            offset += 12 + chunkLength;
+            if (chunkType === 'IEND') break;
+        }
+
+        if (width !== 512 || height !== 512) {
+            return { valid: false, error: _t('lmx.sd.pngSize', [width + 'x' + height]) };
+        }
+        if (colorType !== 3 || paletteEntries < 1 || paletteEntries > 16) {
+            return { valid: false, error: _t('lmx.sd.pngNotIndexed') };
+        }
+        if (bitDepth !== 1 && bitDepth !== 2 && bitDepth !== 4 && bitDepth !== 8) {
+            return { valid: false, error: _t('lmx.sd.pngBitDepth') };
+        }
+
+        return { valid: true, paletteEntries: paletteEntries };
+    }
+
+    function handleEncodedPNG8(pngBytes, encodeJobId, encodeInfo) {
+        if (encodeJobId !== window._lmSkinEncodeJobId) return;
+
+        var validation = validateAgarPNG8(pngBytes);
+        if (!validation.valid) {
+            throw new Error(validation.error);
+        }
+
+        var kb = (pngBytes.length / 1024).toFixed(1);
+        if (pngBytes.length > lmSkinMaxPngBytes()) {
+            throw new Error(_t('lmx.sd.pngTooLarge', [kb]));
+        }
+
+        _setProcessed(pngBytes);
+
+        console.log(
+            '[LM SKIN] UPNG encode IHDR: bitDepth=' + pngBytes[24] +
+            ' colorType=' + pngBytes[25] +
+            ' paletteEntries=' + validation.paletteEntries +
+            ' size=' + kb + 'KB'
+        );
+
+        $('#legendStatusModal')
+            .text(
+                _t('lmx.sd.pngReady', [kb, validation.paletteEntries]) +
+                (encodeInfo && encodeInfo.reduced ? ' — ' + _t('lmx.sd.pngSimplified') : '') +
+                (pngBytes[25] !== 3 ? ' ⚠ colorType=' + pngBytes[25] : '') // i18n-ok: debug PNG header field
+            )
+            .css('color', pngBytes[25] === 3 ? _theme().b2 : '#ff5252');
+
+        _syncState();
+    }
+
+    function processAndFormatModal(src) {
+        var img = new Image();
+        _setProcessed(null);
+
+        $('#legendSaveBtnModal')
+            .prop('disabled', true)
+            .css({ opacity: 0.5, cursor: 'not-allowed' });
+
+        if (typeof src === 'string' && (src.startsWith('http://') || src.startsWith('https://'))) {
+            img.crossOrigin = 'Anonymous';
+        }
+
+        img.onload = function () {
+            var canvas = document.getElementById('legendCanvasModal');
+            if (!canvas) return;
+            canvas.width = 512;
+            canvas.height = 512;
+            var ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (!ctx) {
+                $('#legendStatusModal').text(_t('lmx.sd.noCanvas')).css('color', _theme().b4);
+                return;
+            }
+
+            var encodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
+            window._lmSkinEncodeJobId = encodeJobId;
+
+            $('#legendStatusModal').text(_t('lmx.sd.preparing')).css('color', _theme().mc);
+
+            encodeSkinWithinLimit(ctx, img, encodeJobId)
+                .then(function (result) {
+                    if (!result) return;
+                    handleEncodedPNG8(result.png, encodeJobId, result);
+                })
+                .catch(function (error) {
+                    if (encodeJobId !== window._lmSkinEncodeJobId) return;
+                    _setProcessed(null);
+                    console.error('[LM SKIN] Agar.io PNG8 preparation failed:', error);
+                    $('#legendStatusModal')
+                        .text(_t('lmx.sd.encoderFailed', [error && error.message]))
+                        .css('color', _theme().b4);
+                    $('#legendSaveBtnModal')
+                        .prop('disabled', true)
+                        .css({ opacity: 0.5, cursor: 'not-allowed' });
+                });
+        };
+
+        img.onerror = function () {
+            _setProcessed(null);
+            $('#legendStatusModal').text(_t('lmx.sd.imageError')).css('color', _theme().b4);
+        };
+
+        img.src = src;
+    }
+
+    function bindShopUploaderEvents() {
+        $('#legendChooseFileBtn').off('click').on('click', function (e) {
+            if ((typeof window.checkUserLoggedIn === 'function' && !window.checkUserLoggedIn()) ||
+                (typeof window.checkUserUID === 'function' && !window.checkUserUID())) {
+                if (window.toastr) toastr.warning(_msg('upload', 'lmx.sd.needLoginUpload'));
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+            }
+            if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('choose image file')) {
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+            }
+        });
+
+        $('#legendUploadInputModal').off('change').on('change', function (e) {
+            if ((typeof window.checkUserLoggedIn === 'function' && !window.checkUserLoggedIn()) ||
+                (typeof window.checkUserUID === 'function' && !window.checkUserUID())) {
+                $(this).val('');
+                if (window.toastr) toastr.warning(_msg('upload', 'lmx.sd.needLoginUpload'));
+                return;
+            }
+            if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('choose image file')) {
+                $(this).val('');
+                return;
+            }
+            var file = e.target.files && e.target.files[0];
+            if (file) {
+                var reader = new FileReader();
+                reader.onload = function (evt) {
+                    processAndFormatModal(evt.target.result);
+                    $('#legendClearBtn').show();
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        var dropZone = document.getElementById('uploadDropZone');
+        if (dropZone && !dropZone._lmUploadDropBound) {
+            dropZone._lmUploadDropBound = true;
+            dropZone.addEventListener('dragover', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('drag-over');
+            });
+            dropZone.addEventListener('dragleave', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-over');
+            });
+            dropZone.addEventListener('drop', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-over');
+                if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('upload custom skin')) {
+                    return;
+                }
+                var file = e.dataTransfer.files && e.dataTransfer.files[0];
+                if (file && file.type.startsWith('image/')) {
+                    var reader = new FileReader();
+                    reader.onload = function (evt) {
+                        processAndFormatModal(evt.target.result);
+                        $('#legendClearBtn').show();
+                    };
+                    reader.readAsDataURL(file);
+                } else if (window.toastr) {
+                    toastr.warning(_msg('upload', 'lmx.sd.dropImage'));
+                }
+            });
+        }
+
+        $('#legendClearBtn').off('click').on('click', function () {
+            window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
+            _setProcessed(null);
+            var canvas = document.getElementById('legendCanvasModal');
+            if (canvas) {
+                canvas.getContext('2d').clearRect(0, 0, 512, 512);
+            }
+            $('#legendUploadInputModal').val('');
+            $('#legendSaveBtnModal').prop('disabled', true).css({ opacity: 0.5, cursor: 'not-allowed' });
+            $('#legendStatusModal').text(_t('lmx.sd.uploadHint')).css('color', _theme().tc2);
+            $(this).hide();
+        });
+
+        $('#legendLoadUrlBtn').off('click').on('click', function () {
+            if ((typeof window.checkUserLoggedIn === 'function' && !window.checkUserLoggedIn()) ||
+                (typeof window.checkUserUID === 'function' && !window.checkUserUID())) {
+                if (window.toastr) toastr.warning(_msg('upload', 'lmx.sd.needLoginLoad'));
+                return;
+            }
+            if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('load custom skin URL')) {
+                return;
+            }
+            var url = $('#legendSkinUrlInput').val().trim();
+            if (!url) {
+                if (window.toastr) toastr.warning(_msg('upload', 'lmx.sd.pasteUrl'));
+                return;
+            }
+            $('#legendStatusModal').text(_t('lmx.sd.loadingUrl')).css('color', _theme().mc);
+            processAndFormatModal(url);
+            $('#legendClearBtn').show();
+        });
+
+        $('#legendSkinUrlInput').off('keypress').on('keypress', function (e) {
+            if (e.which === 13) {
+                e.preventDefault();
+                $('#legendLoadUrlBtn').trigger('click');
+            }
+        });
+
+        $('#legendSkinNameModal').off('input.skinNameRequired').on('input.skinNameRequired', function () {
+            _syncState();
+        });
+
+        $('#legendSaveBtnModal').off('click').on('click', function () {
+            var btn = $(this);
+            var name = $.trim($('#legendSkinNameModal').val() || '');
+            var color = $('#legendSkinColorModal').val() || '#FFFF00';
+
+            if (!name) {
+                if (window.toastr) toastr.warning(_msg('skin', 'lmx.sd.needNameUpload'));
+                $('#legendSkinNameModal').focus().css('border-color', '#ff5252');
+                _syncState();
+                return;
+            }
+            $('#legendSkinNameModal').css('border-color', '');
+
+            if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('upload and buy custom skin')) {
+                return;
+            }
+            if (!(window.core && window.core.proxyMobileData)) {
+                if (window.toastr) toastr.error(_msg('error', 'lmx.sd.noConnJoin'));
+                return;
+            }
+
+            var buffer = _getProcessed();
+            if (!buffer) {
+                if (window.toastr) toastr.warning(_msg('server', 'lmx.sd.selectImage'));
+                return;
+            }
+
+            if ((window._lmSkinUploadState && window._lmSkinUploadState.busy) || window._lmSkinCreatePending) {
+                if (window.toastr) toastr.warning(_msg('skin', 'lmx.sd.uploadAlready'));
+                return;
+            }
+
+            btn.prop('disabled', true).css({ opacity: 0.5, cursor: 'not-allowed' });
+
+            var uploadStarted = false;
+            if (window.application && typeof window.application.uploadCustomSkin === 'function') {
+                uploadStarted = window.application.uploadCustomSkin(buffer, name, color) === true;
+            } else if (window.toastr) {
+                toastr.warning(_msg('server', 'lmx.sd.notConnectedPlay'));
+            }
+
+            if (!uploadStarted) {
+                _syncState();
+            }
+        });
+    }
+
+    /* ---- Namespace exports ---- */
+    LM.shop.getOfficialAgarUPNG     = getOfficialAgarUPNG;
+    LM.shop.ensureAgarUPNG          = ensureAgarUPNG;
+    LM.shop.validateAgarPNG8        = validateAgarPNG8;
+    LM.shop.processSkinImageToModal = processAndFormatModal;
+    LM.shop.bindShopUploaderEvents  = bindShopUploaderEvents;
+})();
