@@ -195,6 +195,7 @@ if (_lmOnLegendWebsite()) {
 
 
 }
+if (typeof getParameterByName !== "function") { window.getParameterByName = function() { return null; }; console.warn("[LM] getParameterByName not yet loaded — using stub"); }
 var region = getParameterByName("r", url);
 var realmode = getParameterByName("m", url);
 var realmodePS = realmode

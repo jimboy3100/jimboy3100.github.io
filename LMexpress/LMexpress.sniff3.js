@@ -20,7 +20,7 @@ if ( typeof core != 'undefined'){
 }
 */
 
-
+if (typeof isMobile === "undefined") { var isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent); console.warn("[LM] isMobile not yet loaded — using UA fallback"); }
 if (isMobile){
 	/* play.html also loads LMmobile.js (newer touch controls) on these devices; it is in the page by the load event
 	   and sets LM_IS_MOBILE, so only fall back to the old gamepad when LMmobile is not there. */

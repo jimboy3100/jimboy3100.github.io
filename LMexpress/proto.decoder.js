@@ -1,9 +1,10 @@
 // Welcome! require() some modules from npm (like you were using browserify)
 // and then hit Run Code to run your code on the right side.
 // Modules get downloaded from browserify-cdn and bundled in your browser.
-var Root  = protobuf.Root,
-    Type  = protobuf.Type,
-    Field = protobuf.Field;
+if (typeof protobuf === "undefined") { console.error("[LM] protobuf library not loaded — proto.decoder.js cannot initialize. Reload the page."); }
+var Root  = typeof protobuf !== "undefined" ? protobuf.Root : undefined,
+    Type  = typeof protobuf !== "undefined" ? protobuf.Type : undefined,
+    Field = typeof protobuf !== "undefined" ? protobuf.Field : undefined;
 
 
 var proto = `syntax="proto3";

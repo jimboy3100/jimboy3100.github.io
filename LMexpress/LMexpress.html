@@ -362,7 +362,25 @@ var CutNameConflictwithMessage=false;
     }
  </script>
  <script src="https://www.google.com/recaptcha/api.js?onload=onloadRecaptcha&amp;render=explicit"></script>
- <script src="//apis.google.com/js/client:platform.js?onload=gapiAsyncInit" async defer></script>
+ <!-- Google login: GIS (new) is loaded by ogario.v4.master.js on our domains;
+      gapi.auth2 (deprecated) is only needed when injected into agar.io's origin. -->
+ <script>
+ (function () {
+     if (/(^|\.)(legendmod\.ml|expanding\.land|jimboy3100\.github\.io)$/i.test(location.hostname || "")) {
+         /* On our own domains, GIS handles login — skip the deprecated gapi library entirely.
+            Still call gapiAsyncInit so setup() runs (it branches to GIS). */
+         if (document.readyState === "complete") { if (window.gapiAsyncInit) window.gapiAsyncInit(); }
+         else window.addEventListener("load", function () { if (window.gapiAsyncInit) window.gapiAsyncInit(); });
+     } else {
+         /* On agar.io (extension): load gapi.auth2 for their Google client ID */
+         var s = document.createElement("script");
+         s.src = "https://apis.google.com/js/client:platform.js?onload=gapiAsyncInit";
+         s.async = true;
+         s.defer = true;
+         document.head.appendChild(s);
+     }
+ })();
+ </script>
  <div style="font-family:'Ubuntu'">&nbsp;</div>
  <!-- Universal Analytics removed (UA shut down 2023-07-01); no-op ga() stub for old calls -->
  <script>window.ga = window.ga || function () { };</script>
