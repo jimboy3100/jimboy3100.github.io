@@ -1,0 +1,1393 @@
+/**
+ * shop-payment.js — Payment flow functions extracted from skinsAndDeals.js
+ *
+ * Handles Xsolla URL validation, IAP beta risk modal, official Agar.io
+ * payment service, deal purchases (IAP, soft-currency, bundle), and boosts.
+ */
+(function () {
+    'use strict';
+    if (window._lmShopPaymentLoaded) return;
+    window._lmShopPaymentLoaded = true;
+
+    var LM = window.LM || (window.LM = {});
+    LM.shop = LM.shop || {};
+
+    /* ── Helper bridges ─────────────────────────────────────────────── */
+
+    function _lmsdT(key, args) {
+        if (LM.shop && typeof LM.shop._lmsdT === 'function') return LM.shop._lmsdT(key, args);
+        if (typeof window._lmsdT === 'function') return window._lmsdT(key, args);
+        return key;
+    }
+
+    function _lmsdE(key, args) {
+        if (LM.shop && typeof LM.shop._lmsdE === 'function') return LM.shop._lmsdE(key, args);
+        if (typeof window._lmsdE === 'function') return window._lmsdE(key, args);
+        return key;
+    }
+
+    function lmShopMsg(category, key, args) {
+        if (LM.shop && typeof LM.shop.lmShopMsg === 'function') return LM.shop.lmShopMsg(category, key, args);
+        if (typeof window.lmShopMsg === 'function') return window.lmShopMsg(category, key, args);
+        return key;
+    }
+
+    function getShopTheme() {
+        if (LM.shop && typeof LM.shop.getShopTheme === 'function') return LM.shop.getShopTheme();
+        if (typeof window.getShopTheme === 'function') return window.getShopTheme();
+        return { pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' };
+    }
+
+    function _showDealBuyConfirmationModal(title, priceText, onConfirm) {
+        if (LM.shop && typeof LM.shop._showDealBuyConfirmationModal === 'function') return LM.shop._showDealBuyConfirmationModal(title, priceText, onConfirm);
+        if (typeof window._showDealBuyConfirmationModal === 'function') return window._showDealBuyConfirmationModal(title, priceText, onConfirm);
+        if (typeof onConfirm === 'function') onConfirm();
+    }
+
+    function updateDealsBalance() {
+        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance();
+        if (typeof window.updateDealsBalance === 'function') return window.updateDealsBalance();
+    }
+
+    function _lmPurchaseAllowedForShownConfig(purchaseId) {
+        if (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function') return LM.shop._lmPurchaseAllowedForShownConfig(purchaseId);
+        if (typeof window._lmPurchaseAllowedForShownConfig === 'function') return window._lmPurchaseAllowedForShownConfig(purchaseId);
+        return true;
+    }
+
+    /* ── Extracted functions ─────────────────────────────────────────── */
+
+    function _getTrustedXsollaPaymentUrl(rawUrl) {
+        try {
+            var parsed =
+                new URL(
+                    String(
+                        rawUrl || ''
+                    ).trim()
+                );
+
+            /*
+             * Real-money production payments must use Xsolla's production
+             * Pay Station host. Do not permit sandbox, lookalike domains,
+             * credentials in the URL, HTTP, or arbitrary ports.
+             */
+            if (
+                parsed.protocol !== 'https:' ||
+                parsed.hostname.toLowerCase() !==
+                    'secure.xsolla.com' ||
+                parsed.port !== '' ||
+                parsed.username !== '' ||
+                parsed.password !== ''
+            ) {
+                return null;
+            }
+
+            /*
+             * Accept Xsolla Pay Station versions used by both the historical
+             * Agar.io integration and the current Xsolla integration:
+             *
+             * /paystation3/...
+             * /paystation4/...
+             *
+             * This deliberately rejects unrelated secure.xsolla.com pages.
+             */
+            if (
+                !/^\/paystation\d*(?:\/|$)/i.test(
+                    parsed.pathname
+                )
+            ) {
+                return null;
+            }
+
+            /*
+             * Legacy Agar.io/Xsolla URLs use access_token.
+             * Current Pay Station 4 URLs use token.
+             *
+             * Accept either, but require a meaningful token value.
+             */
+            var paymentToken =
+                parsed.searchParams.get(
+                    'token'
+                ) ||
+                parsed.searchParams.get(
+                    'access_token'
+                );
+
+            if (
+                !paymentToken ||
+                paymentToken.length < 16
+            ) {
+                return null;
+            }
+
+            return parsed.href;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    /**
+     * Require explicit, per-purchase acceptance before contacting Agar.io's
+     * Xsolla endpoint. Consent is never remembered automatically.
+     */
+    function _showIAPBetaRiskModal(
+        title,
+        purchaseId,
+        onAgree
+    ) {
+        var old =
+            document.getElementById(
+                'iap-beta-risk-modal'
+            );
+
+        if (old) {
+            old.remove();
+        }
+
+        var t =
+            getShopTheme();
+
+        var modal =
+            document.createElement(
+                'div'
+            );
+
+        modal.id =
+            'iap-beta-risk-modal';
+
+        modal.className =
+            'lm-modal-overlay';
+
+        modal.setAttribute(
+            'role',
+            'dialog'
+        );
+
+        modal.setAttribute(
+            'aria-modal',
+            'true'
+        );
+
+        modal.setAttribute(
+            'aria-labelledby',
+            'iap-beta-risk-title'
+        );
+
+        modal.style.cssText =
+            'position:fixed;' +
+            'inset:0;' +
+            'z-index:999996;' +
+            'display:flex;' +
+            'align-items:center;' +
+            'justify-content:center;' +
+            'background:rgba(0,0,0,0.82);' +
+            'backdrop-filter:blur(5px);' +
+            'pointer-events:auto;';
+
+        modal.innerHTML =
+            '<div style="' +
+                'background:' + t.pc + ';' + // i18n-ok: CSS
+                'border:2px solid #ff5252;' +
+                'width:460px;' +
+                'max-width:calc(100vw - 30px);' +
+                'border-radius:var(--lm-radius,6px);' +
+                'overflow:hidden;' +
+                'box-shadow:0 14px 40px rgba(0,0,0,0.65);' +
+                'font-family:\'Roboto Condensed\',sans-serif;' +
+            '">' +
+
+                '<div id="iap-beta-risk-title" style="' +
+                    'background:#b71c1c;' +
+                    'color:#fff;' +
+                    'padding:14px 18px;' +
+                    'font-size:17px;' +
+                    'font-weight:900;' +
+                    'text-align:center;' +
+                    'letter-spacing:0.5px;' +
+                '">' +
+                    '\u26A0 ' + _lmsdE('lmx.sd.betaTitle') +
+                '</div>' +
+
+                '<div style="' +
+                    'padding:18px 22px;' +
+                    'color:' + t.tc + ';' +
+                    'font-size:13px;' +
+                    'line-height:1.45;' +
+                '">' +
+
+                    '<div id="iap-beta-deal-name" style="' +
+                        'font-size:15px;' +
+                        'font-weight:900;' +
+                        'margin-bottom:8px;' +
+                    '"></div>' +
+
+                    '<div id="iap-beta-purchase-id" style="' +
+                        'font-size:11px;' +
+                        'color:' + t.tc2 + ';' +
+                        'margin-bottom:14px;' +
+                        'word-break:break-all;' +
+                    '"></div>' +
+
+                    '<div style="' +
+                        'background:rgba(255,82,82,0.12);' +
+                        'border:1px solid rgba(255,82,82,0.55);' +
+                        'border-radius:var(--lm-radius,6px);' +
+                        'padding:12px;' +
+                        'margin-bottom:14px;' +
+                    '">' +
+                        '<b>' + _lmsdE('lmx.sd.betaExperimental') + '</b><br>' +
+                        _lmsdE('lmx.sd.betaRisk') + ' ' +
+                        '<b>' + _lmsdE('lmx.sd.betaOwnRisk') + '</b>' +
+                    '</div>' +
+
+                    '<label style="' +
+                        'display:flex;' +
+                        'gap:9px;' +
+                        'align-items:flex-start;' +
+                        'cursor:pointer;' +
+                        'font-weight:700;' +
+                    '">' +
+                        '<input id="iap-beta-risk-checkbox" type="checkbox" style="margin-top:3px;">' +
+                        '<span>' + _lmsdE('lmx.sd.betaAccept') + '</span>' +
+                    '</label>' +
+
+                '</div>' +
+
+                '<div style="' +
+                    'display:flex;' +
+                    'gap:10px;' +
+                    'padding:13px 18px;' +
+                    'background:' + t.pc2 + ';' +
+                    'border-top:1px solid rgba(255,255,255,0.1);' +
+                '">' +
+
+                    '<button id="iap-beta-disagree" type="button" style="' +
+                        'flex:1;' +
+                        'padding:11px;' +
+                        'border-radius:var(--lm-radius,6px);' +
+                        'font-weight:900;' +
+                        'font-size:13px;' +
+                        'cursor:pointer;' +
+                        'background:rgba(255,255,255,0.08);' +
+                        'color:' + t.tc + ';' +
+                        'border:1px solid rgba(255,255,255,0.18);' +
+                    '">' +
+                        _lmsdE('lmx.sd.betaDisagree') +
+                    '</button>' +
+
+                    '<button id="iap-beta-agree" type="button" disabled style="' +
+                        'flex:1;' +
+                        'padding:11px;' +
+                        'border-radius:var(--lm-radius,6px);' +
+                        'font-weight:900;' +
+                        'font-size:13px;' +
+                        'cursor:not-allowed;' +
+                        'background:#d32f2f;' +
+                        'color:#fff;' +
+                        'border:none;' +
+                        'opacity:0.45;' +
+                    '">' +
+                        _lmsdE('lmx.sd.betaAgree') +
+                    '</button>' +
+
+                '</div>' +
+
+            '</div>';
+
+        document.body.appendChild(
+            modal
+        );
+
+        document
+            .getElementById(
+                'iap-beta-deal-name'
+            )
+            .textContent =
+                String(
+                    title ||
+                    purchaseId ||
+                    _lmsdT('lmx.sd.agarDeal')
+                );
+
+        document
+            .getElementById(
+                'iap-beta-purchase-id'
+            )
+            .textContent =
+                _lmsdT('lmx.sd.purchaseIdIs', [String(purchaseId || '')]);
+
+        var checkbox =
+            document.getElementById(
+                'iap-beta-risk-checkbox'
+            );
+
+        var agreeBtn =
+            document.getElementById(
+                'iap-beta-agree'
+            );
+
+        var disagreeBtn =
+            document.getElementById(
+                'iap-beta-disagree'
+            );
+
+        function removeModal() {
+            document.removeEventListener(
+                'keydown',
+                onKeyDown,
+                true
+            );
+
+            if (modal.parentNode) {
+                modal.parentNode
+                    .removeChild(
+                        modal
+                    );
+            }
+        }
+
+        function disagree(event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+
+            removeModal();
+        }
+
+        function agree(event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+
+            if (
+                !checkbox ||
+                !checkbox.checked
+            ) {
+                return;
+            }
+
+            removeModal();
+
+            if (
+                typeof onAgree ===
+                    'function'
+            ) {
+                onAgree();
+            }
+        }
+
+        function onKeyDown(event) {
+            if (
+                event.key ===
+                'Escape'
+            ) {
+                disagree(
+                    event
+                );
+            }
+        }
+
+        checkbox.addEventListener(
+            'change',
+            function() {
+                var enabled =
+                    checkbox.checked ===
+                    true;
+
+                agreeBtn.disabled =
+                    !enabled;
+
+                agreeBtn.style.opacity =
+                    enabled
+                        ? '1'
+                        : '0.45';
+
+                agreeBtn.style.cursor =
+                    enabled
+                        ? 'pointer'
+                        : 'not-allowed';
+            }
+        );
+
+        disagreeBtn.addEventListener(
+            'click',
+            disagree
+        );
+
+        agreeBtn.addEventListener(
+            'click',
+            agree
+        );
+
+        modal.addEventListener(
+            'click',
+            function(event) {
+                if (
+                    event.target ===
+                    modal
+                ) {
+                    disagree(
+                        event
+                    );
+                }
+            }
+        );
+
+        document.addEventListener(
+            'keydown',
+            onKeyDown,
+            true
+        );
+
+        checkbox.focus();
+    }
+
+    function getOfficialAgarPaymentService() {
+        /*
+         * agarApp.utils.load is defined in bundle_start.js which Legend Mod
+         * does not load. Use a plain XMLHttpRequest instead — it is exactly
+         * what the original utils.load() wraps internally.
+         */
+
+        /*
+         * Production Agar.io Xsolla-session endpoint.
+         *
+         * agario.js contains a compiled development default, but the production
+         * environment config uses payments.agario.miniclippt.com.
+         */
+        var productionPaymentOrigin =
+            'https://payments.agario.miniclippt.com';
+
+        var runtimePaymentEndpoint =
+            window.EnvConfig &&
+            typeof window.EnvConfig
+                .xsolla_endpoint ===
+                'string'
+                ? window.EnvConfig
+                    .xsolla_endpoint
+                    .trim()
+                : '';
+
+        var paymentEndpoint =
+            productionPaymentOrigin;
+
+        if (runtimePaymentEndpoint) {
+            try {
+                var parsedPaymentEndpoint =
+                    new URL(
+                        runtimePaymentEndpoint
+                    );
+
+                /*
+                 * Accept only Agar.io's exact HTTPS production payment origin.
+                 * Never silently use payments-dev or another hostname.
+                 */
+                if (
+                    parsedPaymentEndpoint.protocol ===
+                        'https:' &&
+                    parsedPaymentEndpoint.hostname
+                        .toLowerCase() ===
+                        'payments.agario.miniclippt.com' &&
+                    parsedPaymentEndpoint.port === '' &&
+                    (
+                        parsedPaymentEndpoint.pathname ===
+                            '/' ||
+                        parsedPaymentEndpoint.pathname ===
+                            ''
+                    )
+                ) {
+                    paymentEndpoint =
+                        parsedPaymentEndpoint.origin;
+                } else {
+                    console.warn(
+                        '[SHOP] Ignoring non-production Agar.io payment endpoint:',
+                        runtimePaymentEndpoint
+                    );
+                }
+            } catch (
+                paymentEndpointError
+            ) {
+                console.warn(
+                    '[SHOP] Invalid runtime Agar.io payment endpoint; using production:',
+                    paymentEndpointError
+                );
+            }
+        }
+
+        return {
+            payment_endpoint:
+                paymentEndpoint,
+
+            getCurrencyCode:
+                function() {
+                    var selected =
+                        String(
+                            $(
+                                '#BuyDealCurrency'
+                            ).val() ||
+                            'USD'
+                        )
+                        .trim()
+                        .toUpperCase();
+
+                    return /^[A-Z]{3}$/
+                        .test(
+                            selected
+                        )
+                            ? selected
+                            : 'USD';
+                },
+
+            buyProduct:
+                function(
+                    token,
+                    productId,
+                    currencyCode
+                ) {
+                    token =
+                        String(
+                            token || ''
+                        ).trim();
+
+                    productId =
+                        String(
+                            productId || ''
+                        ).trim();
+
+                    currencyCode =
+                        String(
+                            currencyCode ||
+                            'USD'
+                        )
+                        .trim()
+                        .toUpperCase();
+
+                    if (!token) {
+                        throw new Error(
+                            'Missing Agar.io Xsolla token.'
+                        );
+                    }
+
+                    if (
+                        !/^[A-Za-z0-9._-]+$/
+                            .test(
+                                productId
+                            )
+                    ) {
+                        throw new Error(
+                            'Invalid purchase ID.'
+                        );
+                    }
+
+                    if (
+                        !/^[A-Z]{3}$/
+                            .test(
+                                currencyCode
+                            )
+                    ) {
+                        currencyCode =
+                            'USD';
+                    }
+
+                    /*
+                     * Exact request shape from the original client (agario.js line ~39679):
+                     *
+                     *   endpoint + "/pay/" + token + "/" + productId + "/" + currencyCode
+                     *
+                     * The token is already encoded by Agar.io. Do not pass it
+                     * through encodeURIComponent().
+                     */
+                    var paymentRequestUrl =
+                        paymentEndpoint +
+                        '/pay/' +
+                        token +
+                        '/' +
+                        productId +
+                        '/' +
+                        currencyCode;
+
+                    console.log(
+                        '[SHOP] Requesting official Agar.io Xsolla session:',
+                        {
+                            purchaseId:
+                                productId,
+                            currency:
+                                currencyCode
+                        }
+                    );
+
+                    var xhr = new XMLHttpRequest();
+                    xhr.open('GET', paymentRequestUrl, true);
+                    xhr.timeout = 15000;
+                    xhr.onload = function() {
+                        if (xhr.status < 200 || xhr.status >= 300) {
+                            console.error('[SHOP] Agar.io payment endpoint returned HTTP ' + xhr.status);
+                            if (window.toastr) {
+                                toastr.error(lmShopMsg('shop', 'lmx.sd.payHttp', [xhr.status]));
+                            }
+                            return;
+                        }
+
+                        var data = xhr.responseText;
+                        try {
+                                var response =
+                                    typeof data ===
+                                        'string'
+                                        ? JSON.parse(
+                                            data
+                                        )
+                                        : data;
+
+                                var trustedXsollaUrl =
+                                    _getTrustedXsollaPaymentUrl(
+                                        response &&
+                                        response
+                                            .iframe_url
+                                    );
+
+                                if (
+                                    !trustedXsollaUrl
+                                ) {
+                                    throw new Error(
+                                        'Rejected payment URL: expected an HTTPS secure.xsolla.com Pay Station URL with an access token. Got: ' +
+                                        String(response && response.iframe_url || '(empty)')
+                                    );
+                                }
+
+                                /* Reproduce exact official flow: #modal-payment-link + .xsolla_container magnificPopup */
+                                var modalPaymentLink =
+                                    document
+                                        .querySelector(
+                                            '#modal-payment-link'
+                                        );
+
+                                var xsollaContainer =
+                                    window.jQuery
+                                        ? window
+                                            .jQuery(
+                                                '.xsolla_container'
+                                            )
+                                        : null;
+
+                                if (
+                                    modalPaymentLink &&
+                                    xsollaContainer &&
+                                    xsollaContainer
+                                        .length &&
+                                    typeof xsollaContainer
+                                        .magnificPopup ===
+                                        'function'
+                                ) {
+                                    modalPaymentLink
+                                        .href =
+                                        trustedXsollaUrl;
+
+                                    modalPaymentLink
+                                        .rel =
+                                        'noopener noreferrer';
+
+                                    xsollaContainer
+                                        .magnificPopup({
+                                            type:
+                                                'iframe',
+
+                                            mainClass:
+                                                'mfp-fade',
+
+                                            preloader:
+                                                true,
+
+                                            fixedContentPos:
+                                                false
+                                        });
+
+                                    modalPaymentLink
+                                        .click();
+
+                                    console.log(
+                                        '[SHOP] Official Xsolla iframe opened:',
+                                        { purchaseId: productId }
+                                    );
+
+                                    return;
+                                }
+
+                                /* Secondary Magnific Popup path */
+                                if (
+                                    window.jQuery &&
+                                    window.jQuery
+                                        .magnificPopup &&
+                                    typeof window
+                                        .jQuery
+                                        .magnificPopup
+                                        .open ===
+                                        'function'
+                                ) {
+                                    window.jQuery
+                                        .magnificPopup
+                                        .open({
+                                            items: {
+                                                src:
+                                                    trustedXsollaUrl
+                                            },
+
+                                            type:
+                                                'iframe',
+
+                                            mainClass:
+                                                'mfp-fade',
+
+                                            preloader:
+                                                true,
+
+                                            fixedContentPos:
+                                                false
+                                        });
+
+                                    console.log(
+                                        '[SHOP] Xsolla iframe opened through Magnific Popup fallback:',
+                                        { purchaseId: productId }
+                                    );
+
+                                    return;
+                                }
+
+                                /* Last-resort browser tab fallback */
+                                var fallbackLink =
+                                    document
+                                        .createElement(
+                                            'a'
+                                        );
+
+                                fallbackLink.href =
+                                    trustedXsollaUrl;
+
+                                fallbackLink.target =
+                                    '_blank';
+
+                                fallbackLink.rel =
+                                    'noopener noreferrer';
+
+                                document.body
+                                    .appendChild(
+                                        fallbackLink
+                                    );
+
+                                fallbackLink.click();
+                                fallbackLink.remove();
+                            } catch (
+                                responseError
+                            ) {
+                                console.error(
+                                    '[SHOP] Agar.io returned an invalid or untrusted Xsolla response:',
+                                    responseError
+                                );
+
+                                if (
+                                    window.toastr
+                                ) {
+                                    toastr.error(
+                                        lmShopMsg('shop', 'lmx.sd.payBlocked')
+                                    );
+                                }
+                            }
+                    };
+                    xhr.onerror = function() {
+                        console.error('[SHOP] Network error contacting Agar.io payment endpoint');
+                        if (window.toastr) {
+                            toastr.error(lmShopMsg('shop', 'lmx.sd.payNetwork'));
+                        }
+                    };
+                    xhr.ontimeout = function() {
+                        console.error('[SHOP] Agar.io payment endpoint timed out');
+                        if (window.toastr) {
+                            toastr.error(lmShopMsg('shop', 'lmx.sd.payTimeout'));
+                        }
+                    };
+                    xhr.send();
+
+                    return true;
+                }
+        };
+    }
+
+    function openOfficialAgarIAP(
+        purchaseId,
+        options
+    ) {
+        options =
+            options || {};
+
+        purchaseId =
+            String(
+                purchaseId || ''
+            ).trim();
+
+        if (
+            !purchaseId ||
+            !/^[A-Za-z0-9._-]+$/
+                .test(
+                    purchaseId
+                )
+        ) {
+            if (
+                window.toastr
+            ) {
+                toastr.error(
+                    lmShopMsg('shop', 'lmx.sd.badPurchaseId')
+                );
+            }
+
+            return false;
+        }
+
+        /*
+         * Generic mobile price-tier SKUs do not identify a bundle on web:
+         * Xsolla charges for them but agar.io delivers nothing. Never sell them.
+         */
+        if (
+            /\.tier_\d+$/
+                .test(
+                    purchaseId
+                )
+        ) {
+            console.warn(
+                '[SHOP] Blocked generic price-tier purchase ID:',
+                purchaseId
+            );
+
+            if (
+                window.toastr
+            ) {
+                toastr.error(
+                    lmShopMsg('shop', 'lmx.sd.notOnWeb')
+                );
+            }
+
+            return false;
+        }
+
+        if (!_lmPurchaseAllowedForShownConfig(purchaseId)) {
+            console.warn(
+                '[SHOP] Blocked purchase from a non-live config:',
+                purchaseId,
+                window.MiniclipConfigDestination
+            );
+
+            if (
+                window.toastr
+            ) {
+                toastr.error(
+                    lmShopMsg('shop', 'lmx.sd.oldVersionItem')
+                );
+            }
+
+            return false;
+        }
+
+        var officialUser =
+            window.Core &&
+            window.Core.user
+                ? window.Core.user
+                : null;
+
+        /*
+         * xsollaToken is already encoded by the official client.
+         */
+        var xsollaToken =
+            (
+                officialUser &&
+                officialUser
+                    .xsollaToken
+            ) ||
+            window.agarioEncodedUID ||
+            '';
+
+        /* If the "Friend UID" checkbox is checked, override with the manual UID input */
+        var usingFriendUID = false;
+        var lockUIDCheckbox = document.getElementById('checkBoxLockUID');
+        if (lockUIDCheckbox && lockUIDCheckbox.checked) {
+            var manualUID = String($('#agario_uid_input').val() || '').trim();
+            if (manualUID.length > 10) {
+                xsollaToken = manualUID;
+                usingFriendUID = true;
+            }
+        }
+
+        if (!xsollaToken) {
+            if (
+                window.toastr
+            ) {
+                toastr.error(
+                    lmShopMsg('shop', 'lmx.sd.noPayToken')
+                );
+            }
+
+            return false;
+        }
+
+
+        var paymentService =
+            getOfficialAgarPaymentService();
+
+        if (
+            !paymentService ||
+            !paymentService
+                .payment_endpoint
+        ) {
+            if (
+                window.toastr
+            ) {
+                toastr.error(
+                    lmShopMsg('shop', 'lmx.sd.payServiceNotReady')
+                );
+            }
+
+            return false;
+        }
+
+        var currency =
+            typeof paymentService
+                .getCurrencyCode ===
+                'function'
+                ? paymentService
+                    .getCurrencyCode()
+                : 'USD';
+
+        /*
+         * No request is sent to Agar.io and no Xsolla page is opened until the
+         * user checks the responsibility box and presses Agree.
+         */
+        if (
+            options.riskAccepted !==
+            true
+        ) {
+            _showIAPBetaRiskModal(
+                options.description ||
+                    purchaseId,
+
+                purchaseId,
+
+                function() {
+                    var acceptedOptions =
+                        {};
+
+                    var optionKey;
+
+                    for (
+                        optionKey in
+                        options
+                    ) {
+                        if (
+                            Object.prototype
+                                .hasOwnProperty
+                                .call(
+                                    options,
+                                    optionKey
+                                )
+                        ) {
+                            acceptedOptions[
+                                optionKey
+                            ] =
+                                options[
+                                    optionKey
+                                ];
+                        }
+                    }
+
+                    acceptedOptions
+                        .riskAccepted =
+                        true;
+
+                    var started =
+                        openOfficialAgarIAP(
+                            purchaseId,
+                            acceptedOptions
+                        );
+
+                    if (
+                        started &&
+                        window.toastr
+                    ) {
+                        toastr.info(
+                            lmShopMsg('shop', 'lmx.sd.payStarted')
+                        );
+                    }
+                }
+            );
+
+            return false;
+        }
+
+        console.log(
+            '[SHOP] User accepted BETA purchase risk:',
+            {
+                purchaseId:
+                    purchaseId,
+
+                currency:
+                    currency
+            }
+        );
+
+        /*
+         * Current catalogue products must go through Agar.io's own purchase API.
+         * It uses the payment model already configured by the live production
+         * environment.
+         */
+        /*
+         * The official makePurchase always credits Core.user.xsollaToken and charges in
+         * the client's own currency. Skip it when the user chose a Friend UID (the gift
+         * went to the buyer) or a currency other than the client's (the card showed one
+         * price, Xsolla charged another): the direct request below honours both.
+         */
+        var officialCurrency = '';
+        try {
+            officialCurrency = String(
+                window.Core.services.shop._payModel.getCurrencyCode() || ''
+            ).toUpperCase();
+        } catch (officialCurrencyError) {
+            officialCurrency = '';
+        }
+
+        var officialPurchaseMatchesChoice =
+            !usingFriendUID &&
+            (!officialCurrency || officialCurrency === currency);
+
+        if (
+            officialPurchaseMatchesChoice &&
+            window.agarApp &&
+            window.agarApp.API &&
+            typeof window.agarApp.API
+                .makePurchase ===
+                'function'
+        ) {
+            try {
+                var officialPurchaseResult =
+                    window.agarApp.API
+                        .makePurchase(
+                            purchaseId,
+                            true,
+                            true
+                        );
+
+                if (
+                    officialPurchaseResult !==
+                    false
+                ) {
+                    console.log(
+                        '[SHOP] Purchase accepted by official Agar.io API:',
+                        {
+                            purchaseId:
+                                purchaseId
+                        }
+                    );
+
+                    return true;
+                }
+
+                console.warn(
+                    '[SHOP] Product was not accepted by the current Agar.io catalogue; trying production payment fallback:',
+                    {
+                        purchaseId:
+                            purchaseId
+                    }
+                );
+            } catch (
+                officialPurchaseError
+            ) {
+                console.warn(
+                    '[SHOP] Official Agar.io API could not open this purchase; trying production payment fallback:',
+                    officialPurchaseError
+                );
+            }
+        }
+
+        /*
+         * This fallback is only for historical IDs not recognized by the current
+         * catalogue. It now uses the production payment origin, never payments-dev.
+         */
+        console.log(
+            '[SHOP] Requesting production Agar.io Xsolla session:',
+            {
+                purchaseId:
+                    purchaseId,
+
+                currency:
+                    currency,
+
+                endpoint:
+                    paymentService
+                        .payment_endpoint
+            }
+        );
+
+        try {
+            return paymentService
+                .buyProduct(
+                    xsollaToken,
+                    purchaseId,
+                    currency
+                ) === true;
+        } catch (
+            paymentError
+        ) {
+            console.error(
+                '[SHOP] Agar.io payment request failed:',
+                paymentError
+            );
+
+            if (window.toastr) {
+                toastr.error(
+                    lmShopMsg('shop', 'lmx.sd.paySessionFailed')
+                );
+            }
+
+            return false;
+        }
+    }
+
+    /**
+     * Start an IAP purchase. openOfficialAgarIAP enforces the mandatory BETA
+     * agreement itself, so no caller can bypass the warning accidentally.
+     */
+    function buyDealIAP(
+        dealId,
+        dealDesc
+    ) {
+        if (
+            typeof window
+                .validateShopIntegrity ===
+                'function' &&
+            !window
+                .validateShopIntegrity(
+                    'buy deal'
+                )
+        ) {
+            return false;
+        }
+
+        return openOfficialAgarIAP(
+            dealId,
+            {
+                description:
+                    dealDesc ||
+                    dealId
+            }
+        );
+    }
+
+    function buyDealSoft(purchaseId, cost, currencyType) {
+        if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('buy deal')) {
+            return;
+        }
+        if (typeof window.softPurchase !== 'function') {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
+            return;
+        }
+
+        var title = purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
+        var priceText = (currencyType || '').indexOf('dna') !== -1
+            ? _lmsdT('lmx.sd.dnaN', [cost.toLocaleString()]) + ' \uD83E\uDDEC'
+            : _lmsdT('lmx.sd.coinsN', [cost.toLocaleString()]) + ' \uD83D\uDCB0';
+
+        _showDealBuyConfirmationModal(title, priceText, function() {
+            // Disable all deal Buy buttons to prevent double-clicks
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                LM.shop.setDealButtonsEnabled(false);
+            }
+
+            function reenableDealButtons() {
+                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                    LM.shop.setDealButtonsEnabled(true);
+                }
+                updateDealsBalance();
+            }
+
+            toastr.info(lmShopMsg('shop', 'lmx.sd.sendingPurchase'));
+            /*
+             * Re-enable the buttons only when Agar.io answered (opcode 71) or the
+             * request timed out. The old fixed 10s re-enable was shorter than the
+             * 20s purchase timeout and allowed buying the same deal twice.
+             */
+            var dealSent = window.softPurchase(purchaseId, {
+                kind: 'deal',
+                onSuccess: function () {
+                    toastr.success(lmShopMsg('shop', 'lmx.sd.purchaseOk'));
+                    reenableDealButtons();
+                },
+                onFailure: function (resultCode) {
+                    toastr.error(lmShopMsg('shop', resultCode === 2 ? 'lmx.sd.purchaseNoFunds' : 'lmx.sd.purchaseFailed'));
+                    reenableDealButtons();
+                },
+                onTimeout: function () {
+                    toastr.error(lmShopMsg('shop', 'lmx.sd.purchaseUnconfirmed'));
+                    reenableDealButtons();
+                }
+            }) === true;
+
+            if (!dealSent) {
+                toastr.error(lmShopMsg('shop', 'lmx.sd.purchaseSendFailed'));
+                reenableDealButtons();
+            }
+        });
+    }
+
+    /**
+     * Buy a deal via offer bundle — opcode 77 (Offer_bundle_request)
+     * Used for bundles with type "OFFER" in the official client.
+     * Response comes on opcode 78 — ogario.v4.js case 78.
+     */
+    function buyDealBundle(bundleId, dealDesc) {
+        if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('purchase deal bundle')) {
+            return;
+        }
+
+        var gameConfig = window.GameConfiguration && window.GameConfiguration.gameConfig;
+        var configuredIaps = gameConfig ? (gameConfig['Wallet - In-App Purchases'] || []) : [];
+
+        /*
+         * Some historical configurations expose the same bundle through visual
+         * metadata and an IAP entry. In that case, use the IAP purchase ID and
+         * the archived payment route — not opcode 77.
+         */
+        for (var iapIndex = 0; iapIndex < configuredIaps.length; iapIndex++) {
+            var historicalIap = configuredIaps[iapIndex];
+            if (historicalIap && String(historicalIap.bundleId) === String(bundleId)) {
+                return buyDealIAP(historicalIap.id, dealDesc || historicalIap.bundleId);
+            }
+        }
+
+        var offerableBundles = gameConfig ? (gameConfig['Wallet - Offerable Bundles'] || []) : [];
+        var isOfferable = offerableBundles.some(function(item) {
+            return item && String(item.bundleId) === String(bundleId);
+        });
+
+        if (!isOfferable) {
+            if (window.toastr) toastr.error(lmShopMsg('shop', 'lmx.sd.bundleUnknown'));
+            return false;
+        }
+
+        if (!(window.core && window.core.proxyMobileData) || !window.application || !window.application.sendProto) {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
+            return;
+        }
+
+        _showDealBuyConfirmationModal(dealDesc || bundleId, _lmsdT('lmx.sd.offerableBundle'), function() {
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                LM.shop.setDealButtonsEnabled(false);
+            }
+
+            try {
+                /*
+                 * The official dispatcher resolves this as type OFFER and sends
+                 * Offer_bundle_request, opcode 77. No purchase URL is involved.
+                 */
+                /* sendProto returns false when nothing went out (login not confirmed). */
+                if (window.application.sendProto(77, { offerBundleRequestField: { bundleId: bundleId } }) !== true) {
+                    throw new Error('Offer bundle request was not sent');
+                }
+                toastr.info(lmShopMsg('shop', 'lmx.sd.bundleSent'));
+                console.log('[SHOP] Sent offer bundle request for ' + bundleId);
+            } catch (error) {
+                console.error('[SHOP] Official offer purchase failed:', error);
+                toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.bundleSendFailed'));
+                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                    LM.shop.setDealButtonsEnabled(true);
+                }
+                return;
+            }
+
+            window._dealBundleTimeout = setTimeout(function() {
+                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                    LM.shop.setDealButtonsEnabled(true);
+                }
+                updateDealsBalance();
+            }, 10000);
+        });
+    }
+
+    /**
+     * Activate a boost — opcode 112 (Activate_boost_request)
+     * Response comes on opcode 113 — ogario.v4.js case 113.
+     */
+    function activateBoost(productId) {
+        if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('activate boost')) {
+            return;
+        }
+        if (!(window.core && window.core.proxyMobileData) || !window.application || !window.application.activateBoost) {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
+            return;
+        }
+        var displayName = productId.replace(/_/g, ' ');
+
+        _showDealBuyConfirmationModal(_lmsdT('lmx.sd.activateName', [displayName]), null, function() {
+            // Disable all deal buttons to prevent double-clicks
+            if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                LM.shop.setDealButtonsEnabled(false);
+            }
+
+            var sent = window.application.activateBoost(productId);
+            if (!sent) {
+                toastr.error(lmShopMsg('shop', 'lmx.sd.boostFailed'));
+                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) { LM.shop.setDealButtonsEnabled(true); }
+                return;
+            }
+
+            window._boostTimeout = setTimeout(function() {
+                if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
+                    LM.shop.setDealButtonsEnabled(true);
+                }
+                updateDealsBalance();
+            }, 10000);
+        });
+    }
+
+    function buydeals() {
+        if (!window.loggedIn) {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.needLoginDeals'));
+            return;
+        }
+        if (!window.agarioEncodedUID) {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.noPaymentUid'));
+            return;
+        }
+        var purchaseId = $("#ss-select-purchases option:selected").val();
+        if (!purchaseId) {
+            toastr && toastr.warning(lmShopMsg('shop', 'lmx.sd.selectDeal'));
+            return;
+        }
+        /* Use the official IPayment service instead of the dead payments.agar.io hostname */
+        var started = openOfficialAgarIAP(purchaseId, { description: purchaseId });
+        if (!started) {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.payFlowFailed'));
+        }
+    }
+
+    /* ── Register on LM.shop ────────────────────────────────────────── */
+
+    LM.shop._getTrustedXsollaPaymentUrl     = _getTrustedXsollaPaymentUrl;
+    LM.shop._showIAPBetaRiskModal           = _showIAPBetaRiskModal;
+    LM.shop.getOfficialAgarPaymentService   = getOfficialAgarPaymentService;
+    LM.shop.openOfficialAgarIAP             = openOfficialAgarIAP;
+    LM.shop.buyDealIAP                      = buyDealIAP;
+    LM.shop.buyDealSoft                     = buyDealSoft;
+    LM.shop.buyDealBundle                   = buyDealBundle;
+    LM.shop.activateBoost                   = activateBoost;
+    LM.shop.buydeals                        = buydeals;
+
+    /* ── Backward-compat window globals ─────────────────────────────── */
+
+    if (typeof window._getTrustedXsollaPaymentUrl === 'undefined')   window._getTrustedXsollaPaymentUrl   = _getTrustedXsollaPaymentUrl;
+    if (typeof window._showIAPBetaRiskModal === 'undefined')         window._showIAPBetaRiskModal         = _showIAPBetaRiskModal;
+    if (typeof window.getOfficialAgarPaymentService === 'undefined') window.getOfficialAgarPaymentService = getOfficialAgarPaymentService;
+    if (typeof window.openOfficialAgarIAP === 'undefined')           window.openOfficialAgarIAP           = openOfficialAgarIAP;
+    if (typeof window.buyDealIAP === 'undefined')                    window.buyDealIAP                    = buyDealIAP;
+    if (typeof window.buyDealSoft === 'undefined')                   window.buyDealSoft                   = buyDealSoft;
+    if (typeof window.buyDealBundle === 'undefined')                 window.buyDealBundle                 = buyDealBundle;
+    if (typeof window.activateBoost === 'undefined')                 window.activateBoost                 = activateBoost;
+    if (typeof window.buydeals === 'undefined')                      window.buydeals                      = buydeals;
+
+})();
