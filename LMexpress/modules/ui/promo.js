@@ -1,0 +1,126 @@
+/* Legend Mod — Promo/modal window chrome (extracted from LMexpress.js L7891-7971).
+ *
+ * Shared modal helpers used by all Legend Mod promo windows, the admin panel,
+ * the ban list, and the FFA server promo.
+ *
+ * Exposes on LM.ui:  promoCentre, promoChrome, ffaPromo
+ * Depends on: jQuery ($), LM namespace (_namespace.js),
+ *             LM.theme.syncThemeVars (theme-sync.js),
+ *             LM.theme.themeSendToModalIframes (theme-sync.js)
+ */
+(function () {
+    'use strict';
+    if (window._lmPromoLoaded) return;
+    window._lmPromoLoaded = true;
+
+    var LM = window.LM || (window.LM = {});
+    LM.ui = LM.ui || {};
+
+    /* ---- helpers -------------------------------------------------------- */
+
+    function xE(key) {
+        return typeof window._lmxE === 'function' ? window._lmxE(key) : String(key);
+    }
+
+    /* ---- promoCentre --------------------------------------------------- */
+
+    /**
+     * Vertically centre a Bootstrap modal dialog.
+     * Called when the modal is shown and after content changes.
+     */
+    function promoCentre(sel) {
+        var d = $(sel).last().find('.modal-dialog');
+        var h = d.outerHeight() || 0;
+        if (!h) return;
+        d.css('top', Math.max(0, Math.round((window.innerHeight - h) / 2) - 30) + 'px');
+    }
+
+    /* ---- promoChrome --------------------------------------------------- */
+
+    /**
+     * Apply Legend Mod themed chrome to a Bootstrap modal.
+     * Injects shared CSS once, adds the lm-promo class, centres the dialog,
+     * makes it draggable (if jQuery UI is available), and sends the theme
+     * to any iframes inside.
+     */
+    function promoChrome(sel) {
+        /* sync theme vars to :root */
+        var sync = (LM.theme && LM.theme.syncThemeVars) || window._lmSyncThemeVars;
+        if (typeof sync === 'function') sync();
+
+        if (!document.getElementById('lm-promo-css')) {
+            var st = document.createElement('style');
+            st.id = 'lm-promo-css';
+            st.textContent =
+                '.modal.lm-promo .modal-backdrop{background:#000;opacity:.55}' +
+                '.modal.lm-promo{overflow-y:auto;-webkit-overflow-scrolling:touch}' +
+                '.modal.lm-promo .modal-dialog{max-width:calc(100vw - 16px);margin-left:auto;margin-right:auto}' +
+                '.modal.lm-promo .modal-content{background:var(--lm-pc,#00243e);color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52);border-top:3px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,.5);overflow:hidden;font-family:inherit}' +
+                '.modal.lm-promo .modal-header{position:relative;min-height:0;padding:10px 52px 8px;text-align:center;border-bottom:1px solid var(--lm-pc2,#002f52);background:linear-gradient(180deg,var(--lm-pc2,#002f52) 0%,var(--lm-pc,#00243e) 100%);cursor:move}' +
+                '.modal.lm-promo .modal-title{font-family:inherit!important;font-size:16px;font-weight:700;letter-spacing:1px;text-transform:uppercase;line-height:1.4;color:var(--lm-mc,#01d9cc)}' +
+                '.modal.lm-promo .modal-header .close{position:absolute;top:6px;right:10px;float:none;margin:0;padding:0;min-width:28px;min-height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,.05);color:var(--lm-tc2,#8096a7);opacity:1;text-shadow:none;font-size:18px;font-weight:400;line-height:1;cursor:pointer}' +
+                '.modal.lm-promo .modal-header .close+.close{right:auto;left:10px;font-size:14px;font-weight:700}' +
+                '.modal.lm-promo .modal-header .close:hover{color:var(--lm-tc,#fff);background:rgba(255,255,255,.12)}' +
+                '.modal.lm-promo iframe{display:block;max-width:100%;max-height:calc(100vh - 100px);border:0;background:var(--lm-pc,#00243e)}' +
+                '.modal.lm-promo .modal-body .form-control{background:rgba(0,0,0,.25);color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52)}' +
+                '.modal.lm-promo .modal-body{background:transparent;color:var(--lm-tc,#fff);padding:12px 15px}' +
+                '.modal.lm-promo .modal-body button:not(.btn){background:var(--lm-pc2,#002f52);color:var(--lm-tc,#fff);border:1px solid rgba(255,255,255,.12);border-radius:var(--lm-radius-s,4px);padding:4px 12px;cursor:pointer}' +
+                '.modal.lm-promo .modal-body button:not(.btn):hover{background:rgba(255,255,255,.12)}' +
+                '.modal.lm-promo .modal-body select.form-control{background:rgba(0,0,0,.25);color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52)}' +
+                '.modal.lm-promo .modal-body input[type="number"]{background:rgba(0,0,0,.25);color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52);border-radius:var(--lm-radius-s,4px);padding:3px 6px}' +
+                '.modal.lm-promo .modal-body input[type="file"]{color:var(--lm-tc2,#8096a7)}' +
+                '.modal.lm-promo .modal-body input[type="text"]{background:rgba(0,0,0,.25);color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52)}' +
+                '.modal.lm-promo .modal-footer{background:var(--lm-pc2,#002f52);border-top:1px solid rgba(255,255,255,.08);padding:10px 15px}';
+            (document.head || document.documentElement).appendChild(st);
+        }
+
+        var m = $(sel).last().addClass('lm-promo');
+        var d = m.find('.modal-dialog');
+        promoCentre(sel);
+        if (typeof d.draggable === 'function') d.draggable({ handle: '.modal-header', cancel: '.close' });
+
+        /* Send theme to any iframes inside this modal */
+        var sendToIframes = (LM.theme && LM.theme.themeSendToModalIframes) || window.lmThemeSendToModalIframes;
+        if (typeof sendToIframes === 'function') sendToIframes(sel);
+    }
+
+    /* ---- FFA server promo ---------------------------------------------- */
+
+    function ffaPromo() {
+        if (window.LM_IS_MOBILE) return;
+        $('#helloContainer').after(
+            '<div class="modal fade in" id="LMPromoLegendFFA" aria-hidden="false" style="display: block;">' +
+            '<div class="modal-backdrop fade in"></div>' +
+            '<div class="modal-dialog" style="top: calc(50vh - 241.5px); width: 922px;">' +
+            '<div class="modal-content">' +
+            '<div id="CloseLMPromoLegendFFA2" class="modal-header">' +
+            '<button id="CloseLMPromoLegendFFA" type="button" class="close">' +
+            '<span aria-hidden="true">&#10005;</span></button>' +
+            '<h4 class="modal-title" style="font-family: var(--lm-hud-font, Roboto Condensed, sans-serif)">' +
+            '\ud83d\udc51 ' + xE('lmx.ex.ffaServerTitle') + '</h4></div>' +
+            '<div id="LMadvertisementLegendFFA">' +
+            '<iframe id="legendFFAIframe" src="https://www.legendmod.ml/quarantine/extras-old/legendffa.html" ' +
+            'width="920" height="550" style="border:none;"></iframe></div>' +
+            '</div></div></div>'
+        );
+        promoChrome('#LMPromoLegendFFA');
+        $('#CloseLMPromoLegendFFA').on('click', function () { $('#LMPromoLegendFFA').remove(); });
+    }
+
+    /* ---- namespace registration ---------------------------------------- */
+
+    LM.ui.promoCentre = promoCentre;
+    LM.ui.promoChrome = promoChrome;
+    LM.ui.ffaPromo    = ffaPromo;
+
+    /* ---- backward-compat window globals -------------------------------- */
+
+    var globals = {
+        lmPromoCentre:      promoCentre,
+        lmPromoChrome:      promoChrome,
+        LMLegendFFAPromo:   ffaPromo
+    };
+    Object.keys(globals).forEach(function (name) {
+        if (typeof window[name] !== 'function') window[name] = globals[name];
+    });
+})();

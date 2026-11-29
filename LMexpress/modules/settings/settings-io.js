@@ -1,0 +1,201 @@
+/* Legend Mod — Settings export/import key registry (extracted from LMexpress.js L1645-2013).
+ *
+ * Replaces ~370 lines of copy-pasted localStorage.getItem/setItem blocks
+ * with a data-driven key descriptor array.  parseLegendJSONAPI and
+ * saveLegendJSONAPI iterate over the array instead of one block per key.
+ *
+ * The frozen LMexpress.js defines parseLegendJSONAPI/saveLegendJSONAPI as
+ * globals; this module provides canonical versions that the frozen file's
+ * own definitions will shadow (which is fine — they do the same thing,
+ * just with copy-pasted code).
+ *
+ * Exposes on LM.settings:
+ *   KEYS, getSafe, parseLegendJSON, saveLegendJSON, importSet, importLanguage
+ *
+ * Depends on: jQuery ($), LM namespace (_namespace.js),
+ *             changeModLanguage (i18n-bridge.js or LMexpress.js)
+ */
+(function () {
+    'use strict';
+    if (window._lmSettingsIOLoaded) return;
+    window._lmSettingsIOLoaded = true;
+
+    var LM = window.LM || (window.LM = {});
+    LM.settings = LM.settings || {};
+
+    /* ---- key descriptor ------------------------------------------------ */
+
+    /**
+     * Each entry: [localStorage key, JSON property name (under legendSettings), default value]
+     * When the JSON property differs from the localStorage key, both are listed.
+     * When they're the same, the JSON property is the same as the localStorage key.
+     */
+
+    /* Simple keys: same name in localStorage and legendSettings */
+    var SIMPLE_KEYS = [
+        'checkonlyonce', 'previousnickname', 'timesopened',
+        'minimapbckimg', 'teambimg', 'canvasbimg',
+        'leadbtext', 'leadbimg', 'teambtext',
+        'imgUrl', 'imgHref',
+        'discwebhook1', 'discwebhook2'
+    ];
+
+    /* Keys where localStorage name differs from JSON property name */
+    var MAPPED_KEYS = [
+        { ls: 'gamemode',   json: 'previousMode' },
+        { ls: 'showTK',     json: 'showToken' },
+        { ls: 'showPlayer', json: 'showPlayer' },
+        { ls: 'SHOSHOBtn',  json: 'SHOSHOBtn' },
+        { ls: 'lastIP',     json: 'lastIP',   fallback: '0.0.0.0:0' },
+        { ls: 'languagemod', json: 'languagemod' }
+    ];
+
+    /* Numbered slot keys (pic1-6, yt1-6 for url and data) */
+    var SLOT_TYPES = ['pic', 'yt'];
+    var SLOT_SUFFIXES = ['urlimg', 'dataimg'];
+    var SLOT_COUNT = 6;
+
+    /* Note keys (note1-7) */
+    var NOTE_COUNT = 7;
+
+    /* Userscript keys (Userscript1-5, Userscripttexture1-5) */
+    var SCRIPT_COUNT = 5;
+
+    /* ---- helpers -------------------------------------------------------- */
+
+    /** Get a localStorage value, returning '' for null/"null"/missing. */
+    function getSafe(key) {
+        var v = null;
+        try { v = localStorage.getItem(key); } catch (e) { }
+        return (v == null || v === 'null') ? '' : v;
+    }
+
+    /* ---- export (parseLegendJSONAPI) ----------------------------------- */
+
+    function parseLegendJSON(obj) {
+        var ls = {};
+        obj.legendSettings = ls;
+
+        /* Mapped keys */
+        MAPPED_KEYS.forEach(function (m) {
+            var v = getSafe(m.ls);
+            ls[m.json] = v || (m.fallback || '');
+        });
+
+        /* Simple keys */
+        SIMPLE_KEYS.forEach(function (k) {
+            ls[k] = getSafe(k);
+        });
+
+        /* Notes 1-7 */
+        for (var n = 1; n <= NOTE_COUNT; n++) {
+            ls['note' + n] = getSafe('note' + n);
+        }
+
+        /* Slots: pic1urlimg..pic6urlimg, pic1dataimg..pic6dataimg, yt1urlimg..yt6urlimg, etc. */
+        SLOT_TYPES.forEach(function (type) {
+            SLOT_SUFFIXES.forEach(function (suffix) {
+                for (var i = 1; i <= SLOT_COUNT; i++) {
+                    var key = type + i + suffix;
+                    ls[key] = getSafe(key);
+                }
+            });
+        });
+
+        /* Userscripts */
+        for (var s = 1; s <= SCRIPT_COUNT; s++) {
+            ls['Userscript' + s] = getSafe('Userscript' + s);
+            ls['Userscripttexture' + s] = getSafe('Userscripttexture' + s);
+        }
+
+        return obj;
+    }
+
+    /* ---- import helpers ------------------------------------------------ */
+
+    var IMPORT_LIVE_KEYS = { gamemode: 1, checkonlyonce: 1, previousnickname: 1, timesopened: 1, lastIP: 1 };
+
+    function importSet(key, value) {
+        if (value === undefined || value === null) return;
+        var before = localStorage.getItem(key);
+        localStorage.setItem(key, value);
+        if (String(value) === String(before == null ? '' : before)) return;
+        if (key === 'languagemod') { importLanguage(String(value)); return; }
+        if (!IMPORT_LIVE_KEYS[key] && Array.isArray(window._lmImportReload)) window._lmImportReload.push(key);
+    }
+
+    function importLanguage(n) {
+        try {
+            if ($('#legendlanguages').length) {
+                $('#legendlanguages').val(n);
+                if (typeof window.changeModLanguage === 'function') window.changeModLanguage(false);
+            } else if (window.LMi18n && typeof window.LMi18n.setLang === 'function') {
+                window.LMi18n.setLang(n);
+            }
+        } catch (e) { }
+    }
+
+    /* ---- import (saveLegendJSONAPI) ------------------------------------ */
+
+    function saveLegendJSON() {
+        var json = window.LegendJSON;
+        if (!json || typeof json !== 'object' || json.legendSettings == undefined) return;
+        var ls = json.legendSettings;
+
+        /* Mapped keys */
+        MAPPED_KEYS.forEach(function (m) {
+            importSet(m.ls, ls[m.json]);
+        });
+
+        /* Additional mapped keys for import only */
+        importSet('MAINBTBtn', ls.MAINBTBtn);
+        importSet('dyinglight1load', ls.dyinglight1load);
+
+        /* Simple keys */
+        SIMPLE_KEYS.forEach(function (k) {
+            importSet(k, ls[k]);
+        });
+
+        /* Notes */
+        for (var n = 1; n <= NOTE_COUNT; n++) {
+            importSet('note' + n, ls['note' + n]);
+        }
+
+        /* Slots */
+        SLOT_TYPES.forEach(function (type) {
+            SLOT_SUFFIXES.forEach(function (suffix) {
+                for (var i = 1; i <= SLOT_COUNT; i++) {
+                    importSet(type + i + suffix, ls[type + i + suffix]);
+                }
+            });
+        });
+
+        /* User scripts: ask first (they're code that runs in this page) */
+        if (typeof window._lmImportUserscripts === 'function') {
+            window._lmImportUserscripts(ls);
+        }
+    }
+
+    /* ---- namespace registration ---------------------------------------- */
+
+    LM.settings.KEYS            = { SIMPLE_KEYS: SIMPLE_KEYS, MAPPED_KEYS: MAPPED_KEYS, SLOT_TYPES: SLOT_TYPES, SLOT_SUFFIXES: SLOT_SUFFIXES };
+    LM.settings.getSafe          = getSafe;
+    LM.settings.parseLegendJSON  = parseLegendJSON;
+    LM.settings.saveLegendJSON   = saveLegendJSON;
+    LM.settings.importSet        = importSet;
+    LM.settings.importLanguage   = importLanguage;
+    LM.settings.IMPORT_LIVE_KEYS = IMPORT_LIVE_KEYS;
+
+    /* ---- backward-compat window globals -------------------------------- */
+
+    var globals = {
+        parseLegendJSONAPI:  parseLegendJSON,
+        saveLegendJSONAPI:   saveLegendJSON,
+        _lmImportSet:        importSet,
+        _lmImportLanguage:   importLanguage,
+        _LM_IMPORT_LIVE_KEYS: IMPORT_LIVE_KEYS
+    };
+    Object.keys(globals).forEach(function (name) {
+        if (typeof window[name] === 'undefined') window[name] = globals[name];
+    });
+})();

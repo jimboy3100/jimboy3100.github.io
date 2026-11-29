@@ -22,9 +22,10 @@
     LM.ui      = LM.ui      || {};
     LM.i18n    = LM.i18n    || {};
     LM.dl      = LM.dl      || {};
-    LM.server  = LM.server  || {};
-    LM.admin   = LM.admin   || {};
+    LM.server   = LM.server   || {};
+    LM.admin    = LM.admin    || {};
+    LM.settings = LM.settings || {};
 
     /* Module version: bumped when any module file changes */
-    LM.VERSION = '0.2.0';
+    LM.VERSION = '0.3.0';
 })();
