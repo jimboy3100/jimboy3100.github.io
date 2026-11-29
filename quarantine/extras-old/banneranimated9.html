@@ -185,11 +185,12 @@
   <script>
     (function () {
       function syncTheme() {
+        if (!document.body) return;
         const savedTheme = localStorage.getItem('theme');
         const isDark = savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.body.classList.toggle('dark-theme', isDark);
       }
-      syncTheme();
+      if (document.body) syncTheme(); else document.addEventListener('DOMContentLoaded', syncTheme);
       // Listen for theme changes from the parent
       window.addEventListener('storage', (e) => {
         if (e.key === 'theme') syncTheme();
