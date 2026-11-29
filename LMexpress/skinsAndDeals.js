@@ -2932,50 +2932,40 @@ function getSkinDealPacks(productId) {
 function _showSkinPacksModal(skinName, productId) {
     var packs = getSkinDealPacks(productId);
     if (!packs.length) return;
-    var old = document.getElementById('skin-packs-modal');
-    if (old) old.remove();
 
     var t = getShopTheme();
+    var _dc = LM.shop.dealCard, _db = LM.shop.dealBuyButton;
     var rows = '';
     for (var i = 0; i < packs.length; i++) {
         var p = packs[i];
-        rows += '<div class="deal-card" style="background: rgba(255,255,255,0.04); border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius,6px); padding: 10px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; text-align: left;">';
-        rows += '<div style="flex: 1; min-width: 0;">';
-        rows += '<div style="font-weight: 700; font-size: 13px; color: ' + t.tc + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + _sdEscHtml(p.desc) + '</div>';
-        rows += renderDealSkinMiniIcons(p.bundleId, 8);
-        rows += '</div>';
-        rows += '<div style="text-align: right; min-width: 70px;">';
-        rows += '<div style="font-size: 14px; font-weight: 700; color: ' + t.mc + ';">' + _sdEscHtml(p.price) + '</div>';
-        rows += '<button type="button" class="btn btn-xs deal-buy-btn" data-pack-index="' + i + '" style="background: ' + t.b1 + '; color: ' + t.btc + '; font-weight: 700; border: none; border-radius:var(--lm-radius,6px); padding: 3px 12px; margin-top: 3px; font-size: 11px; cursor: pointer;">' + _lmsdE('lmx.sd.buy') + '</button>';
-        rows += '</div>';
-        rows += '</div>';
+        rows += _dc({
+            theme: t, borderColor: t.pc2, transition: false,
+            iconHtml: '',
+            titleHtml: _sdEscHtml(p.desc),
+            subtitleHtml: renderDealSkinMiniIcons(p.bundleId, 8),
+            priceHtml: '<div style="font-size:14px;font-weight:700;color:' + t.mc + ';">' + _sdEscHtml(p.price) + '</div>',
+            buttonHtml: _db({ label: _lmsdE('lmx.sd.buy'), bg: t.b1, color: t.btc, attrs: 'type="button" data-pack-index="' + i + '"', classes: 'deal-buy-btn' })
+        });
     }
 
-    var modal = document.createElement('div');
-    modal.id = 'skin-packs-modal';
-    modal.className = 'lm-modal-overlay';
-    modal.style.cssText = 'position: fixed; inset: 0; z-index:999990; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); animation: lm-fade-in 0.15s ease; pointer-events: auto;';
-    modal.innerHTML =
-        '<div class="lm-modal-container" style="background: ' + t.pc + '; border: 1px solid ' + t.pc2 + '; width: 420px; max-width: calc(100vw - 32px); text-align: center; border-radius:var(--lm-radius,6px); overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: \'Roboto Condensed\', sans-serif;">' + // i18n-ok: CSS
-            '<div style="background: ' + t.pc2 + '; padding: 14px 20px; font-size: 16px; font-weight: 900; color: ' + t.mc + '; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid rgba(255,255,255,0.08);">' + // i18n-ok: CSS
-                '&#x1F381; ' + _lmsdE('lmx.sd.packsWith', [skinName]) +
-            '</div>' +
-            '<div style="padding: 14px 16px; max-height: 60vh; overflow-y: auto;">' + rows + '</div>' +
-            '<div style="display: flex; padding: 12px 20px; background: ' + t.pc2 + '; border-top: 1px solid rgba(255,255,255,0.1);">' +
-                '<button id="skin-packs-close" type="button" style="flex: 1; padding: 10px; border-radius:var(--lm-radius,6px); font-weight: 800; font-size: 14px; cursor: pointer; background: rgba(255,255,255,0.08); color: ' + t.tc + '; border: 1px solid rgba(255,255,255,0.15);">' + _lmsdE('close') + '</button>' +
-            '</div>' +
-        '</div>';
-    document.body.appendChild(modal);
+    var modal = LM.shop.createModal('skin-packs-modal', {
+        theme: t,
+        width: '420px',
+        headerHtml: '&#x1F381; ' + _lmsdE('lmx.sd.packsWith', [skinName]),
+        bodyHtml: rows,
+        bodyPadding: '14px 16px',
+        footerButtons: [
+            { id: 'skin-packs-close', label: _lmsdE('close'), style: 'ghost', action: 'close' }
+        ]
+    });
+
+    /* Override body max-height for scrollable pack list */
+    var bodyDiv = modal.querySelector('.lm-modal-container > div:nth-child(2)');
+    if (bodyDiv) bodyDiv.style.maxHeight = '60vh';
+    if (bodyDiv) bodyDiv.style.overflowY = 'auto';
 
     modal.addEventListener('click', function (e) {
-        var target = e.target;
-        if (target === modal || (target && target.id === 'skin-packs-close')) {
-            e.preventDefault();
-            e.stopPropagation();
-            modal.remove();
-            return;
-        }
-        var btn = target && target.closest ? target.closest('[data-pack-index]') : null;
+        var btn = e.target && e.target.closest ? e.target.closest('[data-pack-index]') : null;
         if (!btn || !modal.contains(btn)) return;
         e.preventDefault();
         e.stopPropagation();
@@ -3291,6 +3281,7 @@ function populateDealsGrid() {
 
     var html = '';
     var t = getShopTheme(); // theme-aware colors
+    var _dc = LM.shop.dealCard, _dic = LM.shop.dealIconCircle, _dbb = LM.shop.dealBuyButton;
 
     // Build bundle lookup
     var bundleLookup = {};
@@ -3385,20 +3376,17 @@ function populateDealsGrid() {
             iconHtml += '</div>';
         } else {
             // No skin — show default gem icon
-            iconHtml += '<div style="min-width: 50px; width: 50px; height: 50px; border-radius: 50%; background: ' + t.pc2 + '; display: flex; align-items: center; justify-content: center; font-size: 24px; border: 2px solid ' + t.mc + ';">💎</div>';
+            iconHtml += LM.shop.dealIconCircle('💎', t);
         }
 
-        html += '<div class="deal-card" style="background: rgba(255,255,255,0.04); border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius,6px); padding: 10px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; transition: border-color 0.2s;">';
-        html += iconHtml;
-        html += '<div style="flex: 1; min-width: 0;">';
-        html += '<div style="font-weight: 700; font-size: 13px; color: ' + t.tc + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + _sdEscHtml(desc) + '</div>';
-        html += '<div style="line-height: 1.4; margin-top: 2px;">' + contentText + skinMiniIconsHtml + '</div>';
-        html += '</div>';
-        html += '<div style="text-align: right; min-width: 70px;">';
-        html += '<div style="font-size: 14px; font-weight: 700; color: ' + t.mc + ';">' + price + '</div>';
-        html += '<button class="btn btn-xs deal-buy-btn" data-deal-id="' + _sdEscHtml(deal.id) + '" data-deal-desc="' + _sdEscHtml(desc) + '" style="background: ' + t.b1 + '; color: ' + t.btc + '; font-weight: 700; border: none; border-radius:var(--lm-radius,6px); padding: 3px 12px; margin-top: 3px; font-size: 11px; cursor: pointer;">' + _lmsdE('lmx.sd.buy') + '</button>';
-        html += '</div>';
-        html += '</div>';
+        html += LM.shop.dealCard({
+            theme: t, borderColor: t.pc2,
+            iconHtml: iconHtml,
+            titleHtml: _sdEscHtml(desc),
+            subtitleHtml: '<div style="line-height:1.4;margin-top:2px;">' + contentText + skinMiniIconsHtml + '</div>',
+            priceHtml: '<div style="font-size:14px;font-weight:700;color:' + t.mc + ';">' + price + '</div>',
+            buttonHtml: LM.shop.dealBuyButton({ label: _lmsdE('lmx.sd.buy'), bg: t.b1, color: t.btc, classes: 'deal-buy-btn', attrs: 'data-deal-id="' + _sdEscHtml(deal.id) + '" data-deal-desc="' + _sdEscHtml(desc) + '"' })
+        });
     }
 
     // --- Soft Purchases (DNA/Coins) ---
@@ -3421,14 +3409,13 @@ function populateDealsGrid() {
         var dealIcon = isBoostPurchase ? '🚀' : '🛒';
         var dealBorder = isBoostPurchase ? t.mc : t.b3;
 
-        html += '<div class="deal-card" style="background: rgba(255,255,255,0.04); border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius,6px); padding: 10px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px;">';
-        html += '<div class="deal-icon" style="min-width: 50px; width: 50px; height: 50px; border-radius: 50%; background: ' + t.pc2 + '; display: flex; align-items: center; justify-content: center; font-size: 24px; border: 2px solid ' + dealBorder + ';">' + dealIcon + '</div>';
-        html += '<div style="flex: 1; min-width: 0;">';
-        html += '<div style="font-weight: 700; font-size: 13px; color: ' + dealBorder + ';">' + spDesc + '</div>';
-        html += '<div style="font-size: 11px; color: ' + t.tc2 + ';">' + currIcon + ' ' + currAmount.toLocaleString() + ' ' + currType + '</div>';
-        html += '</div>';
-        html += '<button class="btn btn-xs" onclick="buyDealSoft(\'' + sp.purchaseId + '\', ' + currAmount + ', \'' + currType + '\')" style="background: ' + dealBorder + '; color: ' + t.btc + '; font-weight: 700; border: none; border-radius:var(--lm-radius,6px); padding: 4px 14px; font-size: 11px; cursor: pointer;">' + _lmsdE('lmx.sd.buy') + '</button>';
-        html += '</div>';
+        html += _dc({
+            theme: t, borderColor: t.pc2,
+            iconHtml: _dic(dealIcon, t, dealBorder),
+            titleHtml: spDesc, titleColor: dealBorder,
+            subtitleHtml: '<div style="font-size:11px;color:' + t.tc2 + ';">' + currIcon + ' ' + currAmount.toLocaleString() + ' ' + currType + '</div>',
+            buttonHtml: _dbb({ label: _lmsdE('lmx.sd.buy'), bg: dealBorder, color: t.btc, padding: '4px 14px', attrs: 'onclick="buyDealSoft(\'' + sp.purchaseId + '\', ' + currAmount + ', \'' + currType + '\')"' })
+        });
     }
 
     // --- Owned Boosts (Activate) ---
@@ -3438,14 +3425,13 @@ function populateDealsGrid() {
         if (pid.indexOf('boost') !== -1 && boostSrc[pid] > 0 && /^[\w.+\-]+$/.test(pid)) {
             var bQty = Number(boostSrc[pid]) || 0;
             var bName = pid.replace(/_/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
-            boostHtml += '<div class="deal-card" style="background: rgba(255,255,255,0.04); border: 1px solid ' + t.mc + '44; border-radius:var(--lm-radius,6px); padding: 10px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px;">';
-            boostHtml += '<div class="deal-icon" style="min-width: 50px; width: 50px; height: 50px; border-radius: 50%; background: ' + t.mc + '22; display: flex; align-items: center; justify-content: center; font-size: 24px; border: 2px solid ' + t.mc + ';">🚀</div>';
-            boostHtml += '<div style="flex: 1; min-width: 0;">';
-            boostHtml += '<div style="font-weight: 700; font-size: 13px; color: ' + t.mc + ';">' + _sdEscHtml(bName) + '</div>';
-            boostHtml += '<div style="font-size: 11px; color: ' + t.tc2 + ';">' + _lmsdE('lmx.sd.ownedQty', [bQty]) + '</div>';
-            boostHtml += '</div>';
-            boostHtml += '<button class="btn btn-xs" onclick="activateBoost(\'' + pid + '\')" style="background: ' + t.mc + '; color: #000; font-weight: 700; border: none; border-radius:var(--lm-radius-s,4px); padding: 4px 14px; font-size: 11px; cursor: pointer;">' + _lmsdE('lmx.sd.activate') + '</button>';
-            boostHtml += '</div>';
+            boostHtml += _dc({
+                theme: t, borderColor: t.mc + '44',
+                iconHtml: _dic('🚀', t, t.mc, t.mc + '22'),
+                titleHtml: _sdEscHtml(bName), titleColor: t.mc,
+                subtitleHtml: '<div style="font-size:11px;color:' + t.tc2 + ';">' + _lmsdE('lmx.sd.ownedQty', [bQty]) + '</div>',
+                buttonHtml: _dbb({ label: _lmsdE('lmx.sd.activate'), bg: t.mc, color: '#000', padding: '4px 14px', attrs: 'onclick="activateBoost(\'' + pid + '\')"' })
+            });
         }
     }
     if (boostHtml) {
@@ -3488,15 +3474,14 @@ function populateDealsGrid() {
         var obFromDate = new Date(ob.availableFrom).toLocaleDateString();
         var obToDate = new Date(ob.availableTo).toLocaleDateString();
 
-        html += '<div class="deal-card" style="background: rgba(255,255,255,0.04); border: 1px solid ' + obBorder + '44; border-radius:var(--lm-radius,6px); padding: 10px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px;">';
-        html += '<div class="deal-icon" style="min-width: 50px; width: 50px; height: 50px; border-radius: 50%; background: ' + t.pc2 + '; display: flex; align-items: center; justify-content: center; font-size: 24px; border: 2px solid ' + obBorder + ';">' + obIcon + '</div>';
-        html += '<div style="flex: 1; min-width: 0;">';
-        html += '<div style="font-weight: 700; font-size: 13px; color: ' + obBorder + ';">' + _sdEscHtml(obDesc) + '</div>';
-        html += '<div style="font-size: 10px; color: ' + t.tc2 + ';">' + obFromDate + ' — ' + obToDate + '</div>';
-        html += obWarning;
-        html += '</div>';
-        html += '<button class="btn btn-xs deal-offer-btn" data-offer-bundle-id="' + _sdEscHtml(ob.bundleId) + '" data-offer-desc="' + _sdEscHtml(obDesc) + '" style="background: ' + obBorder + '; color: ' + t.btc + '; font-weight: 700; border: none; border-radius:var(--lm-radius,6px); padding: 4px 14px; font-size: 11px; cursor: pointer;">' + obLabel + '</button>';
-        html += '</div>';
+        html += _dc({
+            theme: t, borderColor: obBorder + '44',
+            iconHtml: _dic(obIcon, t, obBorder),
+            titleHtml: _sdEscHtml(obDesc), titleColor: obBorder,
+            subtitleHtml: '<div style="font-size:10px;color:' + t.tc2 + ';">' + obFromDate + ' — ' + obToDate + '</div>',
+            extraHtml: obWarning,
+            buttonHtml: _dbb({ label: obLabel, bg: obBorder, color: t.btc, padding: '4px 14px', classes: 'deal-offer-btn', attrs: 'data-offer-bundle-id="' + _sdEscHtml(ob.bundleId) + '" data-offer-desc="' + _sdEscHtml(obDesc) + '"' })
+        });
     }
 
     if (activeOfferBundles.length > 0) {
