@@ -131,7 +131,7 @@ body {
   line-height: 1.7;
   letter-spacing: 2px;
   color: #828282;
-  cursor: url(https://jimboy3100.github.io/cursors/cursor_42.cur), url(https://jimboy3100.github.io/cursors/cursor_42.cur), auto;
+  cursor: url(https://jimboy3100.github.io/LMexpress/assets/cursors/cursor_42.cur), url(https://jimboy3100.github.io/LMexpress/assets/cursors/cursor_42.cur), auto;
 }
 
 a {text-transform:uppercase!important;}
@@ -1455,7 +1455,7 @@ text-align:center!important; }
 .fh5co-nav-toggle {
   width: 25px;
   height: 25px;
-  cursor: url(https://jimboy3100.github.io/cursors/cursor_42.cur), url(https://jimboy3100.github.io/cursors/cursor_40.cur), auto;
+  cursor: url(https://jimboy3100.github.io/LMexpress/assets/cursors/cursor_42.cur), url(https://jimboy3100.github.io/LMexpress/assets/cursors/cursor_40.cur), auto;
   text-decoration: none;
 }
 .fh5co-nav-toggle.active i::before, .fh5co-nav-toggle.active i::after {
