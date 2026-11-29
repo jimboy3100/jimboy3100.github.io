@@ -202,7 +202,7 @@ var canvas = document.getElementById('canvas');
 var cur = document.createElement('div')
 cur.id="cur"
 /* cdn.ogario.ovh no longer exists (and http is blocked on an https page): the same cursor from this site */
-cur.innerHTML='<img src="https://jimboy3100.github.io/cursors/cursor_02.cur">'
+cur.innerHTML='<img src="https://jimboy3100.github.io/LMexpress/assets/cursors/cursor_02.cur">'
 cur.style=''
 document.body.appendChild(cur)
 

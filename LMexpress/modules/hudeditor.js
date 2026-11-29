@@ -548,7 +548,7 @@
         uiLoading = true;
         var s = D.createElement('script');
         s.type = 'text/javascript';
-        s.src = 'https://www.legendmod.ml/ogario/modules/hudeditor-ui.js?v=' + (W.OgVer || '');
+        s.src = 'https://www.legendmod.ml/LMexpress/modules/hudeditor-ui.js?v=' + (W.OgVer || '');
         s.charset = 'utf-8';
         s.onload = function () {
             uiLoading = false;

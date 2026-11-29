@@ -1,2 +1,2 @@
 <!-- the Dying Light banner while it is on: static markup, its click is bound by LMexpress.js (lmDyingLightStartup) -->
-<a class="lm-dl-banner" href="#" role="button" data-lm-dl="toggle"><img src="https://www.legendmod.ml/banners/dyinglightbanner3.jpg" alt="Dying Light" height="70" style="width: 100%"></a>
+<a class="lm-dl-banner" href="#" role="button" data-lm-dl="toggle"><img src="https://www.legendmod.ml/LMexpress/assets/icons/dyinglightbanner3.jpg" alt="Dying Light" height="70" style="width: 100%"></a>

@@ -4,7 +4,7 @@
  * of ogario.v4.js in a vm sandbox.
  * node developers/tests/bots.js */
 const fs = require('fs'), path = require('path');
-const botsDir = path.join(__dirname, '..', '..', 'ExampleScripts', 'agario-bots2');
+const botsDir = path.join(__dirname, '..', '..', 'LMexpress', 'bots', 'agario-bots2');
 let fail = 0;
 const _log = console.log;
 const check = (n, c) => { _log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -765,8 +765,8 @@ for (const file of ['server.js', 'server-fast.js']) {
     /* and the bytes git holds, for the files without uncommitted changes */
     let gitStale = [];
     try {
-        const repo = path.join(__dirname, '..', '..'), rel = (f) => 'ExampleScripts/agario-bots2/' + f;
-        const dirty = execFileSync('git', ['-C', repo, 'diff', '--name-only', 'HEAD', '--', 'ExampleScripts/agario-bots2']).toString().split('\n');
+        const repo = path.join(__dirname, '..', '..'), rel = (f) => 'LMexpress/bots/agario-bots2/' + f;
+        const dirty = execFileSync('git', ['-C', repo, 'diff', '--name-only', 'HEAD', '--', 'LMexpress/bots/agario-bots2']).toString().split('\n');
         gitStale = FILES.filter((f) => entries[f] && !dirty.includes(rel(f))
             && !entries[f].equals(execFileSync('git', ['-C', repo, 'cat-file', 'blob', 'HEAD:' + rel(f)], { maxBuffer: 1 << 26 })));
     } catch (e) { /* not a git checkout */ }
@@ -795,7 +795,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     const readme = fileBytes('README.md').toString('utf8');
     check('bots README: no http:// link', !/http:\/\//.test(readme));
-    check('bots README: links the ZIP on www.legendmod.ml', readme.includes('(https://www.legendmod.ml/ExampleScripts/agario-bots2/agario-bots.zip)'));
+    check('bots README: links the ZIP on www.legendmod.ml', readme.includes('(https://www.legendmod.ml/LMexpress/bots/agario-bots2/agario-bots.zip)'));
     check('bots README: says to allow Chrome\'s local network access for ws://localhost:1337', /local network access/i.test(readme) && readme.includes('ws://localhost:1337'));
 }
 
@@ -1119,7 +1119,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         f.start();
         const s = f.socks[0];
         check('Start (' + path + '): one click connects: the browser worker with the bot core', f.socks.length === 1 && s.kind === 'worker' &&
-            s.url === 'https://www.legendmod.ml/ExampleScripts/agario-bots2/botcore.js?v=9.9');
+            s.url === 'https://www.legendmod.ml/LMexpress/bots/agario-bots2/botcore.js?v=9.9');
         check('Start (' + path + '): while connecting: status Connecting, Stop shown, Start hidden, nothing sent yet', f.els.userStatus.i18n === 'game1.bots.connecting' && f.cb.pending === 'start' &&
             f.els.startBots.style.display === 'none' && f.els.startBots.disabled && f.els.stopBots.style.display === 'inline' && !f.els.stopBots.disabled && s.sent.length === 0 && !f.w.userBots.startSent);
         f.start(); f.start();
@@ -2038,7 +2038,7 @@ async function browserBots() {
     const CB = cbw.connectionBots;
     const pick = host => { cbw.SERVER_HOST = host; CB.ws = null; made.length = 0; CB.connect(); return made[0] && made[0][0]; };
     check('browser: connect always uses the worker (also with an address left by an older version)', ['', 'browser', null, 'ws://localhost:1337', 'wss://party-bots--x.repl.co'].every(h => pick(h) === 'worker'));
-    check('browser: worker code from the bots folder on legendmod.ml', (pick('browser'), made[0][1] === 'https://www.legendmod.ml/ExampleScripts/agario-bots2/botcore.js?v=9.9'));
+    check('browser: worker code from the bots folder on legendmod.ml', (pick('browser'), made[0][1] === 'https://www.legendmod.ml/LMexpress/bots/agario-bots2/botcore.js?v=9.9'));
     check('browser: no bot server address: no field, no WebSocket path, an address saved before is removed at start', !ogSrc.includes('botsRemoteIP') && !ogSrc.includes('window.SERVER_HOST') &&
         ogSrc.includes("try { localStorage.removeItem('localstoredBotsRemoteIP') } catch (e) { }"));
     // browser mode: message 12 is the wait notice (no captcha button)
@@ -2057,7 +2057,7 @@ async function browserBots() {
 
     // the worker socket end to end
     const got = [];
-    const sock = new win.LMBotsWorkerSocket('https://www.legendmod.ml/ExampleScripts/agario-bots2/botcore.js?v=t');
+    const sock = new win.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/agario-bots2/botcore.js?v=t');
     sock.onmessage = e => got.push(Buffer.from(e.data));
     let opened = 0, closed = 0;
     sock.onopen = () => opened++;

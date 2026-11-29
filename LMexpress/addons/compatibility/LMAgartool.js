@@ -17,7 +17,7 @@
         "AgarToolVersion": 5,
         "AgarToolServer": "wss://minimap.agartool.io:9000",
         minimapBalls: {},
-        "socketIoURL": "https://jimboy3100.github.io/ExampleScripts/socket-io.min.js",
+        "socketIoURL": "https://jimboy3100.github.io/LMexpress/addons/compatibility/socket-io.min.js",
         // ---- Legend Mod settings  -----
         "minimapNickFont": "700 11px Ubuntu",
         "minimapNickColor": "#ffffff",

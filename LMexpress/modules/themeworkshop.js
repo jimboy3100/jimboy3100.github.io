@@ -33,7 +33,7 @@
     var MAX_CATALOGUE_CHARS = 256 * 1024, MAX_CATALOGUE_THEMES = 50;
     var PREVIEW_MS = 15000;
     var NAME_MAX = 40, AUTHOR_MAX = 40, DESC_MAX = 200, LAYOUT_MAX = 40, URL_MAX = 400;
-    var CATALOGUE_URL = 'https://www.legendmod.ml/ogario/themes/catalogue.json';
+    var CATALOGUE_URL = 'https://www.legendmod.ml/LMexpress/themes/catalogue.json';
 
     var own = Object.prototype.hasOwnProperty;
     function has(o, k) { return !!o && own.call(o, k); }

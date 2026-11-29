@@ -9,7 +9,7 @@ function _lmHT(key, vars) {
 function _lmHTx(key) { return '<span data-i18n="' + key + '">' + _lmHT(key) + '</span>'; }
 /* the Information page with the menu theme in its URL (see lmThemeUrl in LMexpress.js) */
 function _lmHelperSrc() {
-    var u = 'https://www.legendmod.ml/extras/helper.html';
+    var u = 'https://www.legendmod.ml/quarantine/extras-old/helper.html';
     return typeof lmThemeUrl === 'function' ? lmThemeUrl(u) : u;
 }
 

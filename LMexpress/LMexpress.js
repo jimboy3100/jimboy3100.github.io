@@ -7940,7 +7940,7 @@ function LMLegendFFAPromo() {
 
         '<div id="LMadvertisementLegendFFA">' +
         '<iframe id="legendFFAIframe" ' +
-        'src="https://www.legendmod.ml/extras/legendffa.html" ' +
+        'src="https://www.legendmod.ml/quarantine/extras-old/legendffa.html" ' +
         'width="920" height="550" style="border:none;"></iframe>' +
         '</div>' +
 

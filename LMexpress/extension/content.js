@@ -134,7 +134,7 @@ const otherLoaderOwned = otherLoaderOwns();
 const pageVersion = 2;
 const legendPage = 'https://www.legendmod.ml/play.html?' + pageVersion;
 const CACHE_KEY = 'release-' + pageVersion;
-const captchaPage = 'https://www.legendmod.ml/ogario/captcha.html';
+const captchaPage = 'https://www.legendmod.ml/LMexpress/engine/captcha.html';
 const modVersion = chrome.runtime.getManifest().version;
 /* The texts (texts.js, generated from developers/i18n/src) in the language chosen in Legend Mod
  * (agar.io's localStorage languagemod, 1 English ... 16 Italian); never chosen: the browser's, else English. */
