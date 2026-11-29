@@ -31,7 +31,7 @@
     /* loaded twice (an old banner, a cached copy): the first one stays the only one */
     if (W.LMDyingLight && W.LMDyingLight._lm === 1) return;
 
-    var IMG = 'https://www.legendmod.ml/banners/';
+    var IMG = 'https://www.legendmod.ml/LMexpress/assets/icons/';
     /* the optimized copies (banners/dyinglight/manifest.json): the zombie of
      * defaultSettings.commanderImageDyingLight at the 512 px of the WebGL skin layers; the first
      * scene of the old background chain */

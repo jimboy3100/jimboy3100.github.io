@@ -2304,10 +2304,10 @@ function continuelogout(){
 		$("#replayuid").val("")
 		
 		$("#UserProfileUUID1").val("");	
-        $(".agario-profile-picture").attr('src', 'https://jimboy3100.github.io/banners/profilepic_guest.png');
+        $(".agario-profile-picture").attr('src', 'https://jimboy3100.github.io/LMexpress/assets/icons/profilepic_guest.png');
 		$("#stats-content").html("");
 		$("#user-info").html("");	
-		$(".vanilla-skin-preview").attr('src', 'https://jimboy3100.github.io/banners/profilepic_guest.png');
+		$(".vanilla-skin-preview").attr('src', 'https://jimboy3100.github.io/LMexpress/assets/icons/profilepic_guest.png');
 		$('.progress-bar-star').text("");
 		$(".agario-profile-name-container").html('<div class="agario-profile-name"></div>'+
                                         '<div id="coins" style="display: inline-block;">💰000</div>'+
@@ -2485,15 +2485,15 @@ function getInfo() {
 }
 function potionsLogout(){
 $("#potions").html('<div id="potion1" class="potion">'+
-                                        '<img src="https://jimboy3100.github.io/banners/potion_empty.png" />'+
+                                        '<img src="https://jimboy3100.github.io/LMexpress/assets/icons/potion_empty.png" />'+
                                         '<div data-i18n="misc.page.potionEmpty">' + _lmMT("misc.page.potionEmpty", "empty") + '</div>'+
                                     '</div>'+
                                     '<div id="potion2" class="potion">'+
-                                        '<img src="https://jimboy3100.github.io/banners/potion_empty.png" />'+
+                                        '<img src="https://jimboy3100.github.io/LMexpress/assets/icons/potion_empty.png" />'+
                                         '<div data-i18n="misc.page.potionEmpty">' + _lmMT("misc.page.potionEmpty", "empty") + '</div>'+
                                     '</div>'+
                                    '<div id="potion3" class="potion">'+
-                                        '<img src="https://jimboy3100.github.io/banners/potion_empty.png" />'+
+                                        '<img src="https://jimboy3100.github.io/LMexpress/assets/icons/potion_empty.png" />'+
                                         '<div data-i18n="misc.page.potionEmpty">' + _lmMT("misc.page.potionEmpty", "empty") + '</div>'+
                                     '</div>')
 $("#potions").hide()									

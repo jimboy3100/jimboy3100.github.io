@@ -156,7 +156,7 @@ function postToDiscord(discordUrl, isGeneralChannel) {
 		if (discordtagtosend && discordtagtosend != "") {
 			discordcodetosend = {
 				//"username": "Agario to Discord Webhook",
-				//"avatar_url": "https://jimboy3100.github.io/banners/CropedImage128.gif",
+				//"avatar_url": "https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif",
 				//  "content": discordMsg,
 				"embeds": [{
 					"author": {
@@ -197,7 +197,7 @@ function postToDiscord(discordUrl, isGeneralChannel) {
 		} else {
 			discordcodetosend = {
 				//"username": "Agario to Discord Webhook",
-				//"avatar_url": "https://jimboy3100.github.io/banners/CropedImage128.gif",
+				//"avatar_url": "https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif",
 				//  "content": discordMsg,
 				"embeds": [{
 					"author": {

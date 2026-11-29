@@ -355,7 +355,7 @@ function SpecialDeals(defaultTab) {
 
             // Active Skin Banner
             '<div class="active-skin-banner" id="activeSkinBanner">' +
-            '<img id="activeSkinImg" src=""' + lmShopAttr('alt', 'lmx.sd.activeSkin') + ' onerror="this.src=\'https://www.legendmod.ml/banners/icondeal2.png\'">' +
+            '<img id="activeSkinImg" src=""' + lmShopAttr('alt', 'lmx.sd.activeSkin') + ' onerror="this.src=\'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png\'">' +
             '<div class="info">' +
             '<div class="title">&#x2714; ' + lmShopSpan('lmx.sd.equipped') + '</div>' +
             '<div class="name" id="activeSkinName">' + _lmsdE('lmx.sd.noneDefault') + '</div>' +
@@ -2564,7 +2564,7 @@ function SpecialDeals(defaultTab) {
             window.open(typeof lmThemeUrl === 'function' ? lmThemeUrl('https://www.legendmod.ml/LMexpress/olddeals.html') : 'https://www.legendmod.ml/LMexpress/olddeals.html', '_blank');
         });
         $(".xpmt-buy-content").click(function() {
-            toastr["warning"]('<div id="tutorial" style="background-image: url(https://www.legendmod.ml/banners/v25toastricon.jpg); color:#018cf6; font-size:16px; text-align:center">' + Premadeletter90 + ' v0.5<br>' + _lmsdE('lmx.sd.betaWarnShort') + '<br><font color="red">' + Premadeletter91a + '</font>' + '</br> <button class="btn btn-sm btn-primary" style="width: 100%; margin-top: 10px;border-color: darkblue;">' + Premadeletter24 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + Premadeletter25 + '</button></div>', "", {
+            toastr["warning"]('<div id="tutorial" style="background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/v25toastricon.jpg); color:#018cf6; font-size:16px; text-align:center">' + Premadeletter90 + ' v0.5<br>' + _lmsdE('lmx.sd.betaWarnShort') + '<br><font color="red">' + Premadeletter91a + '</font>' + '</br> <button class="btn btn-sm btn-primary" style="width: 100%; margin-top: 10px;border-color: darkblue;">' + Premadeletter24 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + Premadeletter25 + '</button></div>', "", {
                 timeOut: 20000,
                 extendedTimeOut: 20000
             }).css("width", "300px");
@@ -5769,7 +5769,7 @@ function updateEquippedSkinUI() {
                 );
         }
         if (!imgSrc) {
-            imgSrc = 'https://www.legendmod.ml/banners/icondeal2.png';
+            imgSrc = 'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png';
         }
 
         bannerImg.attr('src', imgSrc);
@@ -5799,7 +5799,7 @@ function updateEquippedSkinUI() {
         unequipBtn.show();
     } else {
         bannerName.text(_lmsdT('lmx.sd.noneDefaultSkin'));
-        bannerImg.attr('src', 'https://www.legendmod.ml/banners/icondeal2.png');
+        bannerImg.attr('src', 'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png');
         bannerImg.css({
             'border-color': t.mc,
             'background-color': t.pc,
@@ -8191,7 +8191,7 @@ function buySkin(productId) {
 
     if (!skinImageUrl) {
         skinImageUrl =
-            'https://www.legendmod.ml/banners/icondeal2.png';
+            'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png';
     }
 
     var cellColor =
