@@ -28,5 +28,5 @@
     LM.shop     = LM.shop     || {};
 
     /* Module version: bumped when any module file changes */
-    LM.VERSION = '0.5.0';
+    LM.VERSION = '0.6.0';
 })();
