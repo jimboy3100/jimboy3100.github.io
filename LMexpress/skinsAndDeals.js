@@ -3759,6 +3759,23 @@ function getDealSkinImage(bundleId) {
  * Buy a deal via IAP payment URL (real money)
  */
 function _showDealBuyConfirmationModal(title, priceLabel, onConfirm, headerText) {
+    /* Use the shared modal factory when available, otherwise fall back to inline. */
+    if (window.LM && LM.shop && LM.shop.confirmModal) {
+        var t = getShopTheme();
+        LM.shop.confirmModal('deal-buy-confirm-modal', {
+            theme: t,
+            title: title,
+            priceLabel: priceLabel,
+            subtitle: _lmsdE('lmx.sd.sureProceed'),
+            headerHtml: headerText ? _sdEscHtml(headerText) : ('🛒 ' + _lmsdE('lmx.sd.purchaseConfirm')),
+            onConfirm: onConfirm,
+            escapeHtml: _sdEscHtml,
+            i18n: _lmsdE
+        });
+        return;
+    }
+
+    /* Fallback: original inline implementation */
     var old = document.getElementById('deal-buy-confirm-modal');
     if (old) old.remove();
 
@@ -3768,8 +3785,8 @@ function _showDealBuyConfirmationModal(title, priceLabel, onConfirm, headerText)
     modal.className = 'lm-modal-overlay';
     modal.style.cssText = 'position: fixed; inset: 0; z-index:999990; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); animation: lm-fade-in 0.15s ease; pointer-events: auto;';
     modal.innerHTML = 
-        '<div class="lm-modal-container" style="background: ' + t.pc + '; border: 1px solid ' + t.pc2 + '; width: 380px; max-width: calc(100vw - 32px); text-align: center; border-radius:var(--lm-radius,6px); overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: \'Roboto Condensed\', sans-serif;">' + // i18n-ok: CSS
-            '<div style="background: ' + t.pc2 + '; padding: 14px 20px; font-size: 16px; font-weight: 900; color: ' + t.mc + '; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid rgba(255,255,255,0.08);">' + // i18n-ok: CSS
+        '<div class="lm-modal-container" style="background: ' + t.pc + '; border: 1px solid ' + t.pc2 + '; width: 380px; max-width: calc(100vw - 32px); text-align: center; border-radius:var(--lm-radius,6px); overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: \'Roboto Condensed\', sans-serif;">' +
+            '<div style="background: ' + t.pc2 + '; padding: 14px 20px; font-size: 16px; font-weight: 900; color: ' + t.mc + '; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid rgba(255,255,255,0.08);">' +
                 (headerText ? _sdEscHtml(headerText) : '🛒 ' + _lmsdE('lmx.sd.purchaseConfirm')) +
             '</div>' +
             '<div style="padding: 20px 24px;">' +
