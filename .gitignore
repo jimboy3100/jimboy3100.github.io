@@ -11,3 +11,6 @@ _missing_vanilla.json
 
 # Test output (developers/tests/run.js)
 developers/tests/out/
+
+# Generated analysis output
+graphify-out/
