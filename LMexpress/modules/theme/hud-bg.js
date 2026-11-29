@@ -1,0 +1,113 @@
+/* Legend Mod — HUD background setters (extracted from LMexpress.js L3361-3415).
+ *
+ * Consolidates the repeated pattern of:
+ *   1. Read a jQuery input value
+ *   2. Save to localStorage
+ *   3. Apply as CSS background-image on a HUD element
+ *
+ * The frozen LMexpress.js defines these as top-level globals; this module
+ * exposes them on LM.theme AND as window globals (backward compat).
+ *
+ * Depends on: jQuery ($), LM namespace (_namespace.js)
+ */
+(function () {
+    'use strict';
+    if (window._lmHudBgLoaded) return;
+    window._lmHudBgLoaded = true;
+
+    var LM = window.LM || (window.LM = {});
+    LM.theme = LM.theme || {};
+
+    /* ---- core helpers -------------------------------------------------- */
+
+    /**
+     * Apply or clear a background image on a HUD element.
+     * ogario.v4.js may supply its own lmHudBg; defer to it when present.
+     */
+    function hudBgImage(sel, url) {
+        if (window.lmHudBg) return window.lmHudBg.apply(sel, url);
+        if (url) $(sel).css('background-image', 'url("' + url + '")').css({ opacity: 0.8 });
+        else     $(sel).css({ 'background-image': '', opacity: '' });
+    }
+
+    /**
+     * Retrieve a saved HUD background from localStorage.
+     * Returns '' for missing, null, or the literal string "null".
+     */
+    function hudBgSaved(key) {
+        var v = null;
+        try { v = localStorage.getItem(key); } catch (e) { }
+        return v && v !== 'null' ? v : '';
+    }
+
+    /* ---- parameterised setter ------------------------------------------ */
+
+    /**
+     * Generic HUD-background setter.
+     * @param {string} inputSel   — jQuery selector for the <input> element
+     * @param {string} storageKey — localStorage key
+     * @param {string} targetSel  — jQuery selector for the HUD element
+     * @param {string} globalVar  — name of the legacy global variable
+     * @param {Object} [opts]     — { isCanvas: true } for canvas (opacity 1 + cover)
+     */
+    function makeHudBgSetter(inputSel, storageKey, targetSel, globalVar, opts) {
+        return function () {
+            var val = $(inputSel).val();
+            window[globalVar] = val;
+            localStorage.setItem(storageKey, val);
+            if (opts && opts.isCanvas) {
+                $(targetSel).css('background-image', 'url("' + val + '")').css({ opacity: 1 });
+                $(targetSel).css('background-size', 'cover');
+            } else {
+                hudBgImage(targetSel, val);
+            }
+        };
+    }
+
+    /**
+     * Generic HUD-text setter (leaderboard / team title).
+     * @param {string} inputSel   — jQuery selector for the <input> element
+     * @param {string} storageKey — localStorage key
+     * @param {string} targetSel  — jQuery selector for the <h5> element
+     * @param {string} globalVar  — name of the legacy global variable
+     */
+    function makeHudTextSetter(inputSel, storageKey, targetSel, globalVar) {
+        return function () {
+            var val = $(inputSel).val();
+            window[globalVar] = val;
+            localStorage.setItem(storageKey, val);
+            $(targetSel).text(val);
+        };
+    }
+
+    /* ---- concrete setters (backward-compat globals) -------------------- */
+
+    var setminbgname    = makeHudBgSetter('#minimapPicture', 'minimapbckimg', '#minimap-hud',      'minimapbckimg');
+    var setleadbgname   = makeHudBgSetter('#leadbPicture',   'leadbimg',      '#leaderboard-hud',  'leadbimg');
+    var setteambgname   = makeHudBgSetter('#teambPicture',   'teambimg',      '#top5-hud',         'teambimg');
+    var setcanvasbgname = makeHudBgSetter('#canvasPicture',  'canvasbimg',    '#canvas',           'canvasbimg', { isCanvas: true });
+    var setleadbtext    = makeHudTextSetter('#leadbtext',    'leadbtext',     '#leaderboard-hud > h5', 'leadbtext');
+    var setteambtext    = makeHudTextSetter('#teambtext',    'teambtext',     '#top5-hud > h5',        'teambtext');
+
+    /* ---- namespace registration ---------------------------------------- */
+
+    LM.theme.hudBgImage = hudBgImage;
+    LM.theme.hudBgSaved = hudBgSaved;
+
+    /* ---- backward-compat window globals -------------------------------- */
+    /* Only set if the frozen LMexpress.js hasn't defined them yet */
+
+    var globals = {
+        lmHudBgImage:    hudBgImage,
+        lmHudBgSaved:    hudBgSaved,
+        setminbgname:    setminbgname,
+        setleadbgname:   setleadbgname,
+        setteambgname:   setteambgname,
+        setcanvasbgname: setcanvasbgname,
+        setleadbtext:    setleadbtext,
+        setteambtext:    setteambtext
+    };
+    Object.keys(globals).forEach(function (name) {
+        if (typeof window[name] !== 'function') window[name] = globals[name];
+    });
+})();

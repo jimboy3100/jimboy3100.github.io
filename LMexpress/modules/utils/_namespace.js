@@ -20,9 +20,11 @@
     LM.skins   = LM.skins   || {};
     LM.theme   = LM.theme   || {};
     LM.ui      = LM.ui      || {};
+    LM.i18n    = LM.i18n    || {};
+    LM.dl      = LM.dl      || {};
     LM.server  = LM.server  || {};
     LM.admin   = LM.admin   || {};
 
     /* Module version: bumped when any module file changes */
-    LM.VERSION = '0.1.0';
+    LM.VERSION = '0.2.0';
 })();
