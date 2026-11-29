@@ -4,7 +4,7 @@
 (window._lmI18nQueue = window._lmI18nQueue || []).push(["tr", "site-gamble", {
 "site.gamble.gambleWithYourFriends": "Arkadaşlarınla kumar oyna",
 "site.gamble.theNames100In": "İsimler (toplam 100) şunlardır:",
-"site.gamble.clickHere": "<a href=\"https://jimboy3100.github.io/extras/website/game.html\">buraya</a> tıkla",
+"site.gamble.clickHere": "<a href=\"https://jimboy3100.github.io/css/website/game.html\">buraya</a> tıkla",
 "site.gamble.ate": "{0}, {1} oyuncusunu yedi"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();

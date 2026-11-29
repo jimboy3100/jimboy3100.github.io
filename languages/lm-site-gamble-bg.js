@@ -4,7 +4,7 @@
 (window._lmI18nQueue = window._lmI18nQueue || []).push(["bg", "site-gamble", {
 "site.gamble.gambleWithYourFriends": "Залагай с приятелите си",
 "site.gamble.theNames100In": "Имената (общо 100) са:",
-"site.gamble.clickHere": "кликни <a href=\"https://jimboy3100.github.io/extras/website/game.html\">тук</a>",
+"site.gamble.clickHere": "кликни <a href=\"https://jimboy3100.github.io/css/website/game.html\">тук</a>",
 "site.gamble.ate": "{0} изяде {1}"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();

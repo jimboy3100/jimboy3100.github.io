@@ -4,7 +4,7 @@
 (window._lmI18nQueue = window._lmI18nQueue || []).push(["ja", "site-gamble", {
 "site.gamble.gambleWithYourFriends": "友達と賭けよう",
 "site.gamble.theNames100In": "名前（全100個）：",
-"site.gamble.clickHere": "<a href=\"https://jimboy3100.github.io/extras/website/game.html\">ここ</a>をクリック",
+"site.gamble.clickHere": "<a href=\"https://jimboy3100.github.io/css/website/game.html\">ここ</a>をクリック",
 "site.gamble.ate": "{0}が{1}を食べた"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();

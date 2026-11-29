@@ -4,7 +4,7 @@
 (window._lmI18nQueue = window._lmI18nQueue || []).push(["es", "site-gamble", {
 "site.gamble.gambleWithYourFriends": "Apuesta con tus amigos",
 "site.gamble.theNames100In": "Los nombres (100 en total) son:",
-"site.gamble.clickHere": "haz clic <a href=\"https://jimboy3100.github.io/extras/website/game.html\">aquí</a>",
+"site.gamble.clickHere": "haz clic <a href=\"https://jimboy3100.github.io/css/website/game.html\">aquí</a>",
 "site.gamble.ate": "{0} se comió a {1}"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();
