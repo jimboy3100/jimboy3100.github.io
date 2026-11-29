@@ -28445,6 +28445,7 @@ function thelegendmodproject() {
         hideMenu(value) {
             /* not for a spawn Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (window._lmReplayQuiet) return;
+            if (typeof this._lmCloseMbSlotMenu === 'function') this._lmCloseMbSlotMenu();
             if (window.MC && window.MC.showNickDialog) {
                 $('.ogario-menu').hide();
                 $('#helloContainer').hide();
@@ -29083,6 +29084,16 @@ function thelegendmodproject() {
                             else if (_lmAA === 'refused') toastr.warning(lmT('pkg.hor9w.aaRefused'));
                         }
                         break;
+                    case 'multiBoxShadow':
+                        if (checked) this.setProfileboxShadow();
+                        else this.eraseProfileboxShadow();
+                        break;
+                    case 'multiboxAmount':
+                        this.ensureMbSlots();
+                        try { this.saveSettings(lmMbSlotsPack(this.mbSlots), 'lmMbProfileSlots'); } catch (e) { }
+                        if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
+                        else this.eraseProfileboxShadow();
+                        break;
                 }
                 /* a setting with a slider (addSliderBox): the slider and its value show the value
                  * (no event), and the slider's callback runs, also for a script or a preset */
@@ -29537,9 +29548,9 @@ function thelegendmodproject() {
             // slot 0 has selectedProfile; a new P1: P2 is the second selected profile again
             var p2 = prev.length && prev[0] === this.selectedProfile && ok(prev[1]) ? prev[1] : this.selectedOldProfile;
             out.push(ok(p2) && p2 !== this.selectedProfile ? p2 : null);
-            // P3 on: what they had (above the capacity as well)
+            // P3 on: what they had (above the capacity as well), deduplicated against earlier slots
             var len = Math.min(max, Math.max(maxMb, prev.length));
-            for (i = 2; i < len; i++) out.push(ok(prev[i]) ? prev[i] : null);
+            for (i = 2; i < len; i++) out.push(ok(prev[i]) && out.indexOf(prev[i]) === -1 ? prev[i] : null);
             // a slot within the capacity without a profile: the first one no slot has
             for (i = 1; i < maxMb; i++) {
                 if (out[i] != null) continue;
@@ -29548,6 +29559,17 @@ function thelegendmodproject() {
             }
             for (last = out.length; last > 1 && out[last - 1] == null; last--);
             this.mbSlots = out.slice(0, last);
+            /* Keep selectedOldProfile aligned with mbSlots[1] when ensureMbSlots fills it
+             * so reload (_lmMbSlotsLoad) and setProfileboxShadow never diverge on fresh state. */
+            if (this.mbSlots.length > 1 && this.mbSlots[1] != null && this.mbSlots[1] !== this.selectedOldProfile) {
+                this.selectedOldProfile = this.mbSlots[1];
+                if (typeof this.saveSettings === 'function') {
+                    try { this.saveSettings(this.selectedOldProfile, 'ogarioSelectedOldProfile'); } catch (e) { }
+                }
+            }
+            if (typeof document !== 'undefined' && typeof this.updateProfileSlotTags === 'function') {
+                this.updateProfileSlotTags();
+            }
         },
         syncFromMbSlots() {
             if (this.mbSlots && this.mbSlots.length > 0) {
@@ -29579,29 +29601,91 @@ function thelegendmodproject() {
                 $("#profile-" + idx).css('box-shadow', slot <= 2 ? '0px 0px 20px' + col : '0px 0px 20px ' + col);
             }
         },
+        /* Marks active Multibox player slots (P1..P6) as subtle corner tags on #skins-panel. */
+        updateProfileSlotTags() {
+            if (typeof document === 'undefined' || typeof $ !== 'function' || typeof profiles === 'undefined' || !profiles) return;
+            var list = $('#skins');
+            if (!list || !list.length) return;
+            if (!document.getElementById('lm-mb-slot-tag-css')) {
+                var css = document.createElement('style');
+                css.id = 'lm-mb-slot-tag-css';
+                css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;padding:1px 4px;border-radius:4px;background:rgba(12,16,24,.84);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:.2px;user-select:none}' +
+                    '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;gap:4px;padding:4px 5px;border-radius:6px;background:rgba(16,20,28,.96);border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
+                    '.lm-mb-slot-btn{appearance:none;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:2px 6px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer}' +
+                    '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}';
+                (document.head || document.documentElement).appendChild(css);
+            }
+            list.find('.lm-mb-slot-tag').remove();
+            var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
+            var s = Array.isArray(this.mbSlots) ? this.mbSlots : [];
+            var open = function (sl) { return typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !!lmMbPlayers.get(sl); };
+            var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
+            var byProf = {}, slot, idx;
+            for (slot = 1; slot <= Math.max(cap, s.length); slot++) {
+                idx = slot === 1 ? this.selectedProfile : slot === 2 ? (s[1] != null ? s[1] : this.selectedOldProfile) : s[slot - 1];
+                if (idx == null || !profiles[idx] || (slot > 2 && slot > cap && !open(slot))) continue;
+                if (!byProf[idx]) byProf[idx] = [];
+                byProf[idx].push(slot);
+            }
+            Object.keys(byProf).forEach(function (k) {
+                var slots = byProf[k], primary = slots[0];
+                var col = (cols && cols[primary]) || '#fff';
+                var label = slots.map(function (n) { return 'P' + n; }).join('/');
+                var $a = $('#profile-' + k);
+                if (!$a.length) return;
+                var $box = $a.closest('.skin-box');
+                if ($box.length) $('<span class="lm-mb-slot-tag"></span>').css('color', col).text(label).appendTo($box);
+            });
+        },
+        /* Assigns a profile directly to Multibox slot (P1..P6) without cascading other slots;
+         * swaps cleanly if another slot already holds that profile. */
+        assignMbSlot(slot, value) {
+            var idx = parseInt(value, 10);
+            var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+            slot = parseInt(slot, 10);
+            if (!(slot >= 1 && slot <= max) || typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return false;
+            this.ensureMbSlots();
+            var s = Array.isArray(this.mbSlots) ? this.mbSlots.slice() : [this.selectedProfile];
+            while (s.length < slot) s.push(null);
+            if (s[slot - 1] === idx) return true;
+            this._lmHiddenSel = null;
+            var prev = s[slot - 1];
+            var holder = s.indexOf(idx);
+            if ((slot === 1 || holder === 0) && typeof this.setPlayerSettings === 'function') {
+                this.setPlayerSettings();
+            }
+            if (holder !== -1 && holder !== slot - 1) {
+                s[holder] = (prev != null && prev >= 0 && prev < profiles.length) ? prev : null;
+            }
+            s[slot - 1] = idx;
+            this.mbSlots = s;
+            this.syncFromMbSlots();
+            this.setProfile();
+            if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
+            else this.eraseProfileboxShadow();
+            return true;
+        },
         prevProfile() {
-            var newIdx = (profiles.length + this.selectedProfile - 1) % profiles.length;
-            this.selectProfile(newIdx);
+            var optSlot = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers.ordered.some(function (u) { return u.slotId >= 3; }) ? (lmMbPlayers.activeSlot || 1) : 1;
+            var cur = (optSlot > 1 && this.mbSlots && this.mbSlots[optSlot - 1] != null) ? this.mbSlots[optSlot - 1] : this.selectedProfile;
+            var newIdx = (profiles.length + cur - 1) % profiles.length;
+            this.assignMbSlot(optSlot, newIdx);
         },
         nextProfile() {
-            var newIdx = (this.selectedProfile + 1) % profiles.length;
-            this.selectProfile(newIdx);
+            var optSlot = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers.ordered.some(function (u) { return u.slotId >= 3; }) ? (lmMbPlayers.activeSlot || 1) : 1;
+            var cur = (optSlot > 1 && this.mbSlots && this.mbSlots[optSlot - 1] != null) ? this.mbSlots[optSlot - 1] : this.selectedProfile;
+            var newIdx = (cur + 1) % profiles.length;
+            this.assignMbSlot(optSlot, newIdx);
         },
         selectProfile(value) {
             var idx = parseInt(value, 10);
             this.ensureMbSlots();
             /* an optional player (P3 on) is open: the profile goes to the player you control only,
-             * the others keep theirs (the swap and cascade below gave living players other profiles) */
+             * swapping cleanly if another slot already holds it instead of dropping P2 on collision */
             var optSlot = typeof lmMbPlayers !== 'undefined' && lmMbPlayers.ordered.some(function (u) { return u.slotId >= 3; }) ? (lmMbPlayers.activeSlot || 1) : 0;
             if (optSlot) {
                 if (!(idx >= 0 && idx < profiles.length) || this.mbSlots[optSlot - 1] === idx) return;
-                this._lmHiddenSel = null;
-                this.setPlayerSettings();
-                this.mbSlots[optSlot - 1] = idx;
-                this.syncFromMbSlots();
-                this.setProfile();
-                if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
-                else this.eraseProfileboxShadow();
+                this.assignMbSlot(optSlot, idx);
                 return;
             }
 
@@ -30771,10 +30855,72 @@ function thelegendmodproject() {
             });
             /* (a second "input" handler for #skin was removed: the "input click" one above
              * already updates both previews, so each keystroke loaded every skin twice) */
+            var closeMbSlotMenu = this._lmCloseMbSlotMenu = function () {
+                $('.lm-mb-slot-menu').remove();
+                $(document).off('mousedown.lmMbSlotMenu keydown.lmMbSlotMenu');
+            };
             $(document).on("click", "#skins a", function (event) {
                 event.preventDefault();
+                closeMbSlotMenu();
                 app.selectProfile($(this).attr("data-profile"));
             });
+            $(document).on("contextmenu", "#skins a", function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                closeMbSlotMenu();
+                var profIdx = parseInt($(this).attr("data-profile"), 10);
+                if (!Number.isFinite(profIdx) || typeof profiles === 'undefined' || !profiles || !profiles[profIdx]) return;
+                app.ensureMbSlots();
+                var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
+                var maxSlot = cap;
+                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && Array.isArray(lmMbPlayers.ordered)) {
+                    for (var u = 0; u < lmMbPlayers.ordered.length; u++) {
+                        if (lmMbPlayers.ordered[u] && lmMbPlayers.ordered[u].slotId > maxSlot) maxSlot = lmMbPlayers.ordered[u].slotId;
+                    }
+                }
+                maxSlot = Math.min(typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6, Math.max(2, maxSlot));
+                var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
+                var $menu = $('<div class="lm-mb-slot-menu"></div>');
+                for (var sl = 1; sl <= maxSlot; sl++) {
+                    var curIdx = sl === 1 ? app.selectedProfile : (app.mbSlots && app.mbSlots[sl - 1] != null ? app.mbSlots[sl - 1] : null);
+                    var col = (cols && cols[sl]) || '#fff';
+                    var $btn = $('<button type="button" class="lm-mb-slot-btn"></button>')
+                        .toggleClass('active', curIdx === profIdx)
+                        .css('color', col)
+                        .text('P' + sl)
+                        .on('click', (function (targetSlot) {
+                            return function (ev) {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                closeMbSlotMenu();
+                                app.assignMbSlot(targetSlot, profIdx);
+                            };
+                        })(sl));
+                    $menu.append($btn);
+                }
+                $('body').append($menu);
+                var mw = $menu.outerWidth() || 80, mh = $menu.outerHeight() || 28;
+                var vw = window.innerWidth || document.documentElement.clientWidth || 800;
+                var vh = window.innerHeight || document.documentElement.clientHeight || 600;
+                var mx = Math.max(6, Math.min((event.clientX || 0) + 4, vw - mw - 6));
+                var my = Math.max(6, Math.min((event.clientY || 0) + 4, vh - mh - 6));
+                $menu.css({ left: mx + 'px', top: my + 'px' });
+                $(document).on('mousedown.lmMbSlotMenu', function (ev) {
+                    if (!$(ev.target).closest('.lm-mb-slot-menu').length) closeMbSlotMenu();
+                }).on('keydown.lmMbSlotMenu', function (ev) {
+                    if (ev.key === 'Escape' || ev.keyCode === 27) closeMbSlotMenu();
+                });
+            });
+            if (!app._lmMbSlotEv && window.LMEvents && typeof window.LMEvents.on === 'function') {
+                app._lmMbSlotEv = true;
+                var refreshMbSlotUi = function () {
+                    closeMbSlotMenu();
+                    if (typeof app.updateProfileSlotTags === 'function') app.updateProfileSlotTags();
+                    if (defaultmapsettings.multiBoxShadow && typeof app.setProfileboxShadow === 'function') app.setProfileboxShadow();
+                };
+                window.LMEvents.on('playerAdded', refreshMbSlotUi);
+                window.LMEvents.on('playerRemoved', refreshMbSlotUi);
+            }
             $(document).on("click", "#prev-profile", function () {
                 app.prevProfile();
             });
@@ -31385,6 +31531,7 @@ function thelegendmodproject() {
             }
         },
         setShowSkinsPanel() {
+            if (typeof this._lmCloseMbSlotMenu === 'function') this._lmCloseMbSlotMenu();
             if (defaultmapsettings.showSkinsPanel) {
                 $("#skins-panel").fadeIn(500);
             } else {

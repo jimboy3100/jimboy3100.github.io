@@ -3552,8 +3552,9 @@ class Spect {
             if (!isVirus && !isFood && colName !== "") {
                 let ownCustom = false;
                 if (this._lmOwnsId(id)) {
-                    if (!teamsMode && defaultmapsettings.myCustomColor && profiles[application.selectedProfile]) {
-                        color = profiles[application.selectedProfile].color
+                    var _up = typeof lmUnitProfileIdx === 'function' ? profiles[lmUnitProfileIdx(this)] : profiles[application.selectedOldProfile];
+                    if (!teamsMode && defaultmapsettings.myCustomColor && _up) {
+                        color = _up.color
                         ownOrTeamColor = ownCustom = true
                     }
                 } else if (nickColours) {
