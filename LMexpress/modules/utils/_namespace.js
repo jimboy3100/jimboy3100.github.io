@@ -25,7 +25,8 @@
     LM.server   = LM.server   || {};
     LM.admin    = LM.admin    || {};
     LM.settings = LM.settings || {};
+    LM.shop     = LM.shop     || {};
 
     /* Module version: bumped when any module file changes */
-    LM.VERSION = '0.3.0';
+    LM.VERSION = '0.4.0';
 })();
