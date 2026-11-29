@@ -8,7 +8,7 @@ LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`
 
 | Library | File | Version | Loaded by |
 | --- | --- | --- | --- |
-| jQuery | `jquery-3.7.1.min.js` | 3.7.1 | play.html, LMexpress/LMexpress.html, index.html, skins/index.html, themes/index.html, Lc/Lc.html, Lc/PROJETOX.HTML/original/lc.html |
+| jQuery | `jquery-3.7.1.min.js` | 3.7.1 | play.html, LMexpress/LMexpress.html, index.html, skins/index.html, themes/index.html, Lc/Lc.html |
 | jQuery UI | `jquery-ui-1.13.3-draggable.js` | 1.13.3, Draggable only | play.html, LMexpress/LMexpress.html (Legend Mod uses only `.draggable()`) |
 | Bootstrap (JS) | `bootstrap-3.4.1.min.js` | 3.4.1 | play.html, LMexpress/LMexpress.html, themes/index.html, the library guard in ogario/ogario.v4.js |
 | Bootstrap Colorpicker | `bootstrap-colorpicker.min.js` / `.css` | 2.3.3 | play.html, LMexpress/LMexpress.html, library guard |

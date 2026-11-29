@@ -73,7 +73,6 @@
         { "path": "LMexpress/LegendExpressExtension.zip", "why": "the extension download (clan article link)" },
         { "path": "LMexpress/mobileApp/**", "why": "the Android app (APK download)" },
         { "path": "LMmobile/index.html", "why": "the mobile page" },
-        { "path": "apps/**", "why": "the iOS app source (it opens play.html)" },
         { "path": "knowledge/**", "why": "the public knowledge base (machine readable, linked from llms.txt)" },
         { "path": "agario/live/GameConfiguration.json", "why": "fallback copy of agar.io's configuration (ogario.v4.js fallbackUrl)" }
     ],
@@ -90,7 +89,6 @@
         { "path": "extras/website/index3.html", "why": "old address (a copy of the old site page, linked 2018-2026), forwards to the home page" },
         { "path": "LMexpress/privacy.html", "why": "old address of the extension's privacy policy, forwards to privacy.html#extension" },
         { "path": "LMexpress/legend.sniff2.js", "why": "loaded by old userscript installations" },
-        { "path": "discordBot/**", "why": "the Discord bot's public privacy policy and terms (linked from its listing)" },
         { "path": "banners/Lcclan1?.*", "why": "pictures of the Legend Clan page gallery (Lc/Lc.html 2018 to 2026-02-25); people link them from outside" },
         { "path": "banners/Lcclan2?.png", "why": "pictures of the Legend Clan page (Lc/Lc.html 2018 to 2026-02-25); people link them from outside" },
         { "path": "banners/Lcclan33.*", "why": "Legend Clan page picture (same bytes as Lc/articles/images/indonesia-inggris.jpg); linked from outside" },

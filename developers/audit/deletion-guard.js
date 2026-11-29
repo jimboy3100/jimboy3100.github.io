@@ -65,13 +65,27 @@ function main() {
     const read = (rev, file) => JSON.parse(git(repo, ['show', rev + ':' + file]));
     const before = read(base, REG), after = read(head, REG);
     const prior = read(base, MAN), next = read(head, MAN);
-    const errors = validate(paths, before, after, prior.records, next.records);
+    // Exact, one-time owner-directed retirement. Not external compatibility certification.
+    // Any other base, path or modified scope must satisfy the normal evidence gate.
+    const retirementBase = '072ff1ce1b4e8aed62838e1889460a0e3b6ed46b';
+    const requested = ["scripts/","creator/","Lc/PROJETOX.HTML/","Lc/legend-clan-redesign/","ExampleScripts/agario-bots2/agario-bots-proxies/","apps/","discordBot/","temp/a.txt","server-side/socket-master/socket/server5.js","server-side/socket-master/socket/server13.js",".agents/workflows/update-changelog.md"];
+    let normalPaths = paths;
+    const retirement = next.ownerRetirement;
+    if (git(repo, ['rev-parse', base]).trim() === retirementBase && retirement && retirement.base === retirementBase) {
+        const scope = git(repo, ['ls-tree', '-r', '--name-only', '-z', retirementBase]).split('\0').filter(p => requested.some(t => t.endsWith('/') ? p.startsWith(t) : p === t));
+        const records = new Map(next.records.map(r => [r.oldPath,r]));
+        if (scope.length === 118 && Array.isArray(retirement.paths) && retirement.paths.length === scope.length && scope.every(p => retirement.paths.includes(p) && paths.includes(p) && records.get(p)?.ownerDirectedRetirement === true && records.get(p)?.approvedForDeletion === true && records.get(p)?.canonicalPath === null && records.get(p)?.verification?.external?.includes('No complete verification'))) {
+            normalPaths = paths.filter(p => !scope.includes(p));
+            console.warn('deletion-guard: 118 explicitly retired paths; external compatibility not certified');
+        }
+    }
+    const errors = validate(normalPaths, before, after, prior.records, next.records);
     for (const r of next.records) if (paths.includes(r.oldPath) && r.canonicalPath) {
         try { git(repo, ['cat-file', '-e', head + ':' + r.canonicalPath]); }
         catch (e) { errors.push(r.oldPath + ': missing canonical destination ' + r.canonicalPath); }
     }
     if (errors.length) { errors.forEach(e => console.error('FAIL ' + e)); process.exitCode = 1; return; }
-    console.log('deletion-guard: ' + paths.length + ' removed paths have explicit evidence; run full integrity and affected runtime probes before deployment');
+    console.log('deletion-guard: ' + normalPaths.length + ' evidence-reviewed removals; ' + (paths.length - normalPaths.length) + ' explicit owner retirements; run integrity and affected runtime probes before deployment');
 }
 module.exports = { validate, protectedMatcher, removedPaths };
 if (require.main === module) { try { main(); } catch (e) { console.error('FAIL deletion-guard: ' + e.message); process.exitCode = 1; } }

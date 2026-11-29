@@ -20,4 +20,4 @@ Their completion has not been established by the repository reorganisation.
 - [Implementation decisions](from-chatgpt-opus-decisions-2026-11-28.md)
 
 New explicitly public handoffs belong in [developers/handoffs](../developers/handoffs/README.md).
-The one-byte `a.txt` is a cleanup candidate, not a confirmed removable public URL.
+The owner retired the one-byte placeholder `a.txt` on 2026-11-29.

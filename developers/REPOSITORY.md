@@ -20,16 +20,14 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | `languages/` | Language packs. `lm-*.js` are generated from `developers/i18n/src/*.json` by `node developers/i18n/build.js` and `node developers/i18n/extension.js` (committed on purpose, never edit them by hand); `LanguagePack*.js` are kept for old URLs. |
 | `vanillaskins/`, `lowresskins/`, `skins/`, `banners/`, `cursors/`, `sounds/`, `img/`, `fonts/`, `css/`, `themes/` | Skins, pictures, sounds, fonts, styles and the themes page. Saved settings, profiles, cloud configs and replays hold many of these addresses. |
 | `agario/` | Copies of agar.io's client; `agario/live/` is in use (see `agario/README.md`). |
-| `Lc/` | The Legend Clan site: `Lc.html`, `index.html`, rules, members, articles, the Discord sign-in relay (`auth/`) and two design drafts (`PROJETOX.HTML/`, `legend-clan-redesign/`, translated, not linked yet). |
+| `Lc/` | The Legend Clan site: `Lc.html`, `index.html`, rules, members, articles, the Discord sign-in relay (`auth/`). |
 | `extras/` | Smaller pages and tools opened by the game or the site (gift day, skin rotators, plugins, Legend Clan history); `extras/website/index.html` redirects old links. |
 | `ExampleScripts/` | Userscripts that pages or modes still link: `Neoprivate.js` and `gamepad.user.js` (userscript modes), `LMTiny.user.js` and `BleedingMod.user.js` (home page), `expanding-land-description.html` (in the sitemap) and a few small add-ons. No page links `LMAgartool.user.js`, `LMtoAgartool.user.js` (2018), `LmAddonForDelta.user.js`, `libLM.user.js` or `AgarPacketSniffer/` any more: they stay, with what they load, only for copies people installed by their address (compatibility entries in `developers/audit/public-urls.json`). `agario-bots2/` is the bot servers' code. |
 | `agarscripts/` | Old Legend userscripts that pages still link (`DiscordSIP.user.js`, `VidMod.user.js`, `Voicechat.user.js`, `legendmod.user.js`, `goodoldlegendmod.user.js`) and `icon16.png`. |
 | `server-side/` | Source of the small servers behind the site (socket and monitor server, settings store, clan server and extension), kept as reference for redeploying them; the site never loads them. |
-| `discordBot/` | Public terms of service and privacy policy of the Discord bot. |
-| `scripts/` | Maintenance scripts that download skins (PowerShell). |
 | `knowledge/`, `.well-known/` | Facts for search engines and assistants, app links, security contact, certificate validation. |
 | `developers/` | The developers page, `i18n/` (language sources, scanner, build), `tests/` (local test suite, see `tests/README.md`), `tools/`, `bench/`, `audit/manifest.json`. |
-| `apps/`, `wasm/`, `monitor/`, `nicks/`, `creator/`, `AjaxData/` | iOS app sources, WebAssembly parser sources and builds, the player monitor pages, nickname tools, the author's documents, old licence data. |
+| `wasm/`, `monitor/`, `nicks/`, `AjaxData/` | WebAssembly parser sources and builds, the player monitor pages, nickname tools, old licence data. |
 
 ## Deletion rules
 
@@ -125,13 +123,8 @@ of repository cleanup. Do not remove any public path based on this topology alon
 
 ### Cleanup order and implementation constraints
 
-Do not remove the two clan design drafts until their status is decided, all current and historical
-links are checked and translation build inputs and media tests are updated in the same migration.
-The Project X images have explicit regression assertions in developers/tests/auditmedia.js.
 Retain existing temp handoffs until the work they describe is verified; keep new private working
 notes outside the published repository unless an explicit public handoff is requested.
-The creator documents are unrelated to gameplay but may have intentionally distributed links;
-remove them from public hosting only after the owner has a private copy and accepts link retirement.
 The old Agar.io snapshots may be used for protocol research and fixtures. Keep them pending the
 fixture/history review. Do not remove the licence table or example replay: both have live consumers.
 The Dying Light videos and large historical clan media have known references. Optimise in place
@@ -157,3 +150,5 @@ are in developers/tools/knowledge/ and developers/tools/site/. Original CLI and 
 points remain functional compatibility adapters; edit the canonical implementation only.
 No runtime or generated download URL has moved. The existing handoff paths are indexed in
 temp/README.md; new explicitly public handoffs belong in developers/handoffs/ by feature/date.
+
+The owner explicitly retired the 118 paths recorded in the manifest on 2026-11-29. Their prior public URLs are discontinued, and external use was not fully verified. This is a single owner-authorised retirement, not a general relaxation of the deletion rules. Historical copies remain in Git.
