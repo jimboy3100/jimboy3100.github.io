@@ -18,6 +18,7 @@
 
     var LM = window.LM || (window.LM = {});
     LM.admin = LM.admin || {};
+    window.bannedUserUIDs = window.bannedUserUIDs || [];
 
     function UIDcontroller() {
         PremiumUsers();

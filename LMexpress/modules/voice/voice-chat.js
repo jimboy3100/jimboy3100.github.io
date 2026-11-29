@@ -1,0 +1,184 @@
+/* voice-chat.js — Speech-to-text chat recognition & Voice UI configuration.
+ *
+ * Extracted from LMexpress.sniff3.js (VoiceDeOChat).
+ * Mounts controls onto #message-menu and #og-options once #message-box is ready.
+ */
+(function () {
+    'use strict';
+    if (window._lmVoiceChatLoaded) return;
+    window._lmVoiceChatLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.voice = LM.voice || {};
+
+    function _lmvoT(k, v) {
+        return window.lmT ? window.lmT(k, v) : String(k);
+    }
+
+    function _lmvoE(k, v) {
+        return String(_lmvoT(k, v))
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function initializeVoiceChat() {
+        if (document.getElementById('voice-prefix')) return;
+
+        var langHash = {
+            'en-US': 'English',
+            'default': _lmvoT('lmx.vo.allLanguages'),
+            'ja': '日本語',
+            'ar': 'عربي',
+            'el-GR': 'Ελληνικά',
+            'zh-CN': '简体中文',
+            'zh-TW': '繁體中文',
+            'ko': '한국어',
+            'fr': 'French',
+            'tr': 'Turkish',
+            'de': 'German',
+            'es': 'Spanish'
+        };
+
+        var cfg = {};
+        cfg.prefix = localStorage.getItem('prefix');
+        if (cfg.prefix == null) cfg.prefix = '🎤';
+        cfg.lang = localStorage.getItem('lang');
+        if (cfg.lang == null) cfg.lang = 'en-US';
+
+        $('#message-box').mousedown(function () { return false; });
+        $('.team-top-menu').mousedown(function () { return false; });
+        $('#message-menu').append('<a href="#" class="chatbox-hide icon-close" style="float:right;">X</a>');
+        $('.chatbox-hide').click(function () {
+            $('#message-box').css('display', 'none');
+        });
+
+        window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        var recognition;
+        if (typeof window.SpeechRecognition !== 'undefined') {
+            recognition = new window.SpeechRecognition();
+            if (cfg.lang !== 'default') {
+                recognition.lang = cfg.lang;
+            }
+            recognition.addEventListener('result', function (event) {
+                var textTo = event.results.item(0).item(0).transcript;
+                if (window.application && typeof window.application.sendChatMessage === 'function') {
+                    window.application.sendChatMessage(101, (cfg.prefix ? cfg.prefix + ' ' : '🎤 ') + textTo);
+                }
+            }, false);
+            recognition.addEventListener('end', function () {
+                fnRecognitionEnd();
+            }, false);
+            recognition.addEventListener('error', function (event) {
+                if (event && (event.error === 'not-allowed' || event.error === 'service-not-allowed')) {
+                    window.voiceStarted = null;
+                    if (window.toastr) toastr.warning(_lmvoE('lmx.vo.micBlocked'));
+                }
+            }, false);
+        } else {
+            console.warn('SpeechRecognition API is not supported in this browser.');
+        }
+
+        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;">🎤</a>');
+        $('.voice-start').click(function () {
+            if (!window.voiceStarted) {
+                window.voiceStarted = true;
+                doNextStartStep();
+            } else {
+                window.voiceStarted = null;
+            }
+        });
+
+        function doNextStartStep() {
+            if (window.voiceStarted) {
+                fnRecognitionStart();
+            } else if (window.toastr) {
+                toastr.info(_lmvoE('lmx.vo.stopped'));
+            }
+        }
+
+        function fnRecognitionStart() {
+            $('.voice-start').css('background-color', 'green');
+            $('#VoiceBtn1').css('background-color', 'green');
+            if (recognition) {
+                recognition.start();
+            } else if (window.toastr) {
+                toastr.warning(_lmvoE('lmx.vo.unsupported'));
+            }
+        }
+
+        function fnRecognitionEnd() {
+            $('.voice-start').css('background-color', '');
+            $('#VoiceBtn1').css('background-color', '');
+            setTimeout(function () {
+                doNextStartStep();
+            }, 500);
+        }
+
+        $('#og-options').append('<div id="voice-config" class="options-box voiceGroup"></div>');
+        $('#voice-config').append('<h5 class="menu-main-color" data-i18n="lmx.vo.title">' + _lmvoE('lmx.vo.title') + '</h5>');
+        $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + _lmvoE('lmx.vo.prefix') + '</span><input type="text" id="voice-prefix" style="width:4em; float:none;"/></label>');
+        $('#voice-prefix').val(cfg.prefix);
+        $('#voice-prefix').blur(function () { fnConfigSave(); });
+
+        $('#voice-config').append('<label><span data-i18n="lmx.vo.lang">' + _lmvoE('lmx.vo.lang') + '</span><select id="voice-lang"/></select></label>');
+        for (var code in langHash) {
+            if (!Object.prototype.hasOwnProperty.call(langHash, code)) continue;
+            var desc = langHash[code];
+            var selected = (code === cfg.lang) ? ' selected' : '';
+            $('#voice-lang').append(
+                '<option value="' + code + '"' + selected +
+                (code === 'default' ? ' data-i18n="lmx.vo.allLanguages"' : '') + '>' +
+                desc + '</option>'
+            );
+        }
+        $('#voice-lang').change(function () { fnConfigSave(); });
+
+        function fnConfigSave() {
+            cfg.prefix = $('#voice-prefix').val();
+            localStorage.setItem('prefix', cfg.prefix);
+            cfg.lang = $('#voice-lang').val();
+            localStorage.setItem('lang', cfg.lang);
+            if (recognition) {
+                recognition.lang = cfg.lang !== 'default' ? cfg.lang : '';
+            }
+        }
+
+        var observObj = $('#og-settings');
+        if (observObj.length) {
+            var observCur = observObj.css('display');
+            var observer = new MutationObserver(function () {
+                var observPre = observCur;
+                var observNew = observObj.css('display');
+                observCur = observNew;
+                if (observNew === 'none' && observPre === 'block') {
+                    fnConfigSave();
+                }
+            });
+            observer.observe(observObj[0], { attributes: true, attributeFilter: ['style'] });
+        }
+    }
+
+    function waitForMessageBox() {
+        if (document.getElementById('voice-prefix')) return;
+        if (document.getElementById('message-box')) {
+            initializeVoiceChat();
+            return;
+        }
+        if (!document.body || typeof MutationObserver === 'undefined') return;
+        var obs = new MutationObserver(function () {
+            if (document.getElementById('message-box')) {
+                obs.disconnect();
+                initializeVoiceChat();
+            }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+    }
+
+    waitForMessageBox();
+
+    LM.voice.init = initializeVoiceChat;
+    window._lmvoT = _lmvoT;
+    window._lmvoE = _lmvoE;
+})();

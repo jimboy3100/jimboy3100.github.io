@@ -145,23 +145,25 @@ for the legacy page. The lightweight loader-contract.js CI check protects these 
 ### Extracted modules (`LMexpress/modules/`)
 
 The `LMexpress/modules/` directory contains extracted, deduplicated domain modules that power
-`LMexpress.js`, `lm_extended_ui.js`, and `skinsAndDeals.js`. Each module is a plain IIFE with a
+`LMexpress.js`, `lm_extended_ui.js`, `skinsAndDeals.js`, and `LMexpress.sniff*.js`. Each module is a plain IIFE with a
 load guard, registers its exports on the shared `window.LM` namespace, and sets backward-compatible
 `window` globals. No build step is needed — all modules are loaded statically via `<script>` tags
 in `LMexpress.html` (and dynamically in strict dependency order by the thin `LMexpress.js`,
-`lm_extended_ui.js`, and `skinsAndDeals.js` bootloaders on `play.html`).
+`lm_extended_ui.js`, `skinsAndDeals.js`, and `LMexpress.sniff*.js` bootloaders on `play.html`).
 
 | Subdirectory | Modules | Purpose |
 | --- | --- | --- |
 | `utils/` | `_namespace.js`, `html-escape.js`, `clipboard.js`, `css-color.js`, `object.js`, `inject.js` | Shared namespace (`window.LM`), string/DOM/color utilities, script injection |
 | `auth/` | `auth.js` | Canonical Agar.io account login, UID normalization, Facebook provider, server connection checks |
-| `boot/` | `premium.js`, `boot-state.js`, `version.js`, `dom-setup.js`, `event-bindings.js`, `init.js` | Legacy premium & license grants, launch URL/state init, loader version notices, HUD/Tools/footer DOM builder, event wiring, and `init`/`startLM`/`initializeLM` orchestrator |
+| `boot/` | `premium.js`, `boot-state.js`, `version.js`, `launch-params.js`, `dom-setup.js`, `event-bindings.js`, `init.js`, `post-boot.js` | Legacy premium & license grants, launch URL/state & param helpers, loader version notices, HUD/Tools/footer DOM builder, event wiring, `init`/`startLM`/`initializeLM` orchestrator, opt-in mobile gamepad & lazy twemoji |
 | `chat/` | `chat-media.js`, `chat-panel-toggles.js`, `chat-commands.js`, `chat-emphasis.js`, `chat-embeds.js` | Canonical chat media slots, panel toggles, command dispatcher, message emphasis & Discord webhooks, chat embed shortcodes & observer |
-| `skins/` | `skin-utils.js` | Skin helper functions |
+| `skins/` | `skin-utils.js`, `animated-skins.js` | Skin helper functions & animated Imgur frame dictionary (`animatedskins`) |
 | `theme/` | `hud-bg.js`, `theme-data.js`, `theme-sync.js`, `ui-kit.js`, `modal-chrome.js` | HUD backgrounds, theme serialization, cross-frame sync, window chrome CSS, shared modal chrome/close routing |
 | `i18n/` | `i18n-bridge.js`, `chat-translation.js` | Language system bridge, selector options, on-device chat translation |
 | `dyinglight/` | `dyinglight.js` | Dying Light game mode controller |
-| `ui/` | `menu.js`, `panel-toggles.js`, `leaderboard-skins.js`, `button-hover.js`, `promo.js`, `skin-changer.js`, `effects.js`, `copy-tools.js`, `hud-logs.js`, `popup-queue.js`, `visual-config.js` | Menu visibility, data-driven panel toggles, leaderboard dispatchers, hover effects, promos, skin changer modal, visual easter eggs, copy tools panel, search log helpers, config popup queue, BR visual config |
+| `ui/` | `menu.js`, `panel-toggles.js`, `leaderboard-skins.js`, `button-hover.js`, `promo.js`, `skin-changer.js`, `effects.js`, `copy-tools.js`, `hud-logs.js`, `hud-fixes.js`, `popup-queue.js`, `visual-config.js` | Menu visibility, data-driven panel toggles, leaderboard dispatchers, hover effects, promos, skin changer modal, visual easter eggs, copy tools panel, search log helpers, DOM visibility/alignment fixes, config popup queue, BR visual config |
+| `userscripts/` | `userscripts.js` | 5-slot User Scripts manager UI, persistence, and plugin version/permission gate |
+| `voice/` | `voice-chat.js` | SpeechRecognition voice-to-chat controls & `#voice-config` UI |
 | `settings/` | `settings-io.js`, `settings-ui.js`, `cloud-settings.js` | Data-driven settings export/import, export/import UI & file controls, cloud upload/download |
 | `shop/` | `shop-modal-factory.js`, `shop-button-helpers.js`, `shop-deal-card.js`, `shop-loader.js`, `skin-config-resolver.js`, `shop-theme.js`, `shop-i18n.js`, `deal-utils.js`, `shop-image-loader.js`, `skin-ownership.js`, `deal-skin-helpers.js`, `skin-discovery.js`, `shop-balance.js`, `shop-promo.js`, `skin-equip.js`, `shop-config-validation.js`, `shop-payment.js`, `skin-grid-helpers.js`, `shop-buy-skin.js`, `shop-deals-grid.js`, `shop-config-loader.js`, `skin-shop-core.js`, `shop-auth-state.js`, `shop-uploader.js`, `shop-modal.js` | Modal factory, button enable/disable, deal card builder, shop loader, skin config lookup, theme helpers, i18n wrappers, HTML escape/letter count/lib config, lazy image loading, skin ownership checks, deal bundle skin entries/images, new-skin detection & deal-pack lookup, balance display, promo scanning/refresh, equip/unequip/delete lifecycle, IAP config validation, Xsolla payment flow & IAP purchase, skin grid pagination/image loading/language refresh, skin purchase confirmation flow, deals grid builder & refresh, config loading orchestrator, skin shop populateSkins & renderSkinPage, auth/UID/connection state sync, PNG8 Web Worker custom skin uploader, main SpecialDeals modal & CSS chrome |
 | `leagues/` | `leagues-core.js`, `leagues-modal.js`, `leagues-views.js` | Weekly leagues tier/identity/prize logic, modal tabs & requests, More Prizes / Last Week / Rules views |

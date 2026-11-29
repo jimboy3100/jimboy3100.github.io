@@ -1,0 +1,62 @@
+/* post-boot.js — Opt-in legacy mobile gamepad fallback and lazy twemoji parsing.
+ *
+ * Extracted from LMexpress.sniff3.js.
+ */
+(function () {
+    'use strict';
+    if (window._lmPostBootLoaded) return;
+    window._lmPostBootLoaded = true;
+
+    var LM = window.LM = window.LM || {};
+    LM.boot = LM.boot || {};
+
+    function opengamepad() {
+        var s = document.createElement('script');
+        s.type = 'text/javascript';
+        s.src = 'https://jimboy3100.github.io/LMexpress/addons/gamepad.user.js';
+        if (window.$) $('body').append(s);
+        else (document.body || document.documentElement).appendChild(s);
+    }
+
+    var isMobileClient = typeof window.isMobile !== 'undefined'
+        ? !!window.isMobile
+        : /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+    if (typeof window.isMobile === 'undefined') {
+        window.isMobile = isMobileClient;
+        console.warn('[LM] isMobile not yet loaded — using UA fallback');
+    }
+
+    if (isMobileClient) {
+        var checkGamepad = function () {
+            var optIn = false;
+            try { optIn = localStorage.getItem('LMgamepad') === '1'; } catch (e) {}
+            if (!window.LM_IS_MOBILE && optIn) opengamepad();
+        };
+        if (document.readyState === 'complete') checkGamepad();
+        else window.addEventListener('load', checkGamepad);
+    }
+
+    function parseEmojiLazy() {
+        var emojiContainer = document.getElementsByClassName('emoji-content')[0];
+        if (!emojiContainer || !window.twemoji) return false;
+        if (emojiContainer._lmTwemojiParsed) return true;
+        emojiContainer._lmTwemojiParsed = true;
+        window.twemoji.parse(emojiContainer, {
+            attributes: function () { return { loading: 'lazy' }; }
+        });
+        return true;
+    }
+
+    if (!parseEmojiLazy() && document.body && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function () {
+            if (parseEmojiLazy()) obs.disconnect();
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+    }
+
+    LM.boot.openGamepad = opengamepad;
+    if (typeof window.opengamepad === 'undefined') {
+        window.opengamepad = opengamepad;
+    }
+})();
