@@ -88762,8 +88762,16 @@ function pickPlayerCellBySize(players, selectBiggest) {
                     if (_lmGhostHit[_gj] === 1) {
                         continue;
                     }
-                    /* no cell of his: a ghost inside the verified coverage is stale */
-                    if (_ghostLag === _ghostLag) {
+                    /* no cell of his: a ghost inside the verified coverage is stale.
+                     * But when the matcher found cells near the ghost that it could not
+                     * conclusively identify as his player (cnt or cntH > 0 but hit 0),
+                     * the coverage must not declare the ghost stale: there ARE player
+                     * cells nearby, the matcher was simply too uncertain to hide the
+                     * ghost (two players of one nick, row level 0, own cells without
+                     * a confirmed row). The ghost stays drawn. Only when no cell at all
+                     * was found near the ghost can coverage call it stale (the player
+                     * died or moved away since the list). */
+                    if (_ghostLag === _ghostLag && _lmGhostCnt[_gj] === 0 && _lmGhostCntH[_gj] === 0) {
                         if (!_ghostCovF) {
                             _ghostCovF = true;
                             _ghostCov.length = 0;
