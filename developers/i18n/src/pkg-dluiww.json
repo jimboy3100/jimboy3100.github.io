@@ -1,17 +1,92 @@
 {
   "pkg.dluiww.day": {
-    "en": "Day"
+    "en": "Day",
+    "el": "Μέρα",
+    "es": "Día",
+    "bg": "Ден",
+    "fr": "Jour",
+    "ar": "النهار",
+    "zh": "白天",
+    "ru": "День",
+    "de": "Tag",
+    "tr": "Gündüz",
+    "pl": "Dzień",
+    "nl": "Dag",
+    "pt": "Dia",
+    "id": "Siang",
+    "ja": "昼",
+    "it": "Giorno"
   },
   "pkg.dluiww.dusk": {
-    "en": "Dusk"
+    "en": "Dusk",
+    "el": "Σούρουπο",
+    "es": "Atardecer",
+    "bg": "Здрач",
+    "fr": "Crépuscule",
+    "ar": "الغسق",
+    "zh": "黃昏",
+    "ru": "Сумерки",
+    "de": "Abenddämmerung",
+    "tr": "Alacakaranlık",
+    "pl": "Zmierzch",
+    "nl": "Schemering",
+    "pt": "Crepúsculo",
+    "id": "Senja",
+    "ja": "夕暮れ",
+    "it": "Crepuscolo"
   },
   "pkg.dluiww.night": {
-    "en": "Night"
+    "en": "Night",
+    "el": "Νύχτα",
+    "es": "Noche",
+    "bg": "Нощ",
+    "fr": "Nuit",
+    "ar": "الليل",
+    "zh": "夜晚",
+    "ru": "Ночь",
+    "de": "Nacht",
+    "tr": "Gece",
+    "pl": "Noc",
+    "nl": "Nacht",
+    "pt": "Noite",
+    "id": "Malam",
+    "ja": "夜",
+    "it": "Notte"
   },
   "pkg.dluiww.deepNight": {
-    "en": "Deep night"
+    "en": "Deep night",
+    "el": "Βαθιά νύχτα",
+    "es": "Noche cerrada",
+    "bg": "Дълбока нощ",
+    "fr": "Nuit profonde",
+    "ar": "الليل الحالك",
+    "zh": "深夜",
+    "ru": "Глубокая ночь",
+    "de": "Tiefe Nacht",
+    "tr": "Gece yarısı",
+    "pl": "Głęboka noc",
+    "nl": "Diepe nacht",
+    "pt": "Madrugada",
+    "id": "Tengah malam",
+    "ja": "深夜",
+    "it": "Notte fonda"
   },
   "pkg.dluiww.dawn": {
-    "en": "Dawn"
+    "en": "Dawn",
+    "el": "Αυγή",
+    "es": "Amanecer",
+    "bg": "Зора",
+    "fr": "Aube",
+    "ar": "الفجر",
+    "zh": "黎明",
+    "ru": "Рассвет",
+    "de": "Morgengrauen",
+    "tr": "Şafak",
+    "pl": "Świt",
+    "nl": "Dageraad",
+    "pt": "Amanhecer",
+    "id": "Fajar",
+    "ja": "夜明け",
+    "it": "Alba"
   }
 }
