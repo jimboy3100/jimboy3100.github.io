@@ -147,6 +147,8 @@
              * 102 packet. The caller's array is never modified (it used to be
              * unshift()ed), and anything else is refused instead of being sent
              * without the 102 opcode.
+             * Returns true when the message went out (LM.sendMessage: the socket
+             * took it), false when it was refused or dropped (AP-03: ReqPing).
              */
             var src = Array.isArray(arr) ? arr : (arr && typeof arr.length === 'number' ? Array.prototype.slice.call(arr) : []);
             var data;
@@ -158,7 +160,7 @@
                 data = new Uint8Array(src);
             } else {
                 console.warn("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " ProxyMobileData: not a protobuf envelope, not sent: ", arr);
-                return;
+                return false;
             }
             /*
              * Account messages (everything but ping type 30) are dropped on an
@@ -180,10 +182,10 @@
                 } catch (e) { _pmType = -1; }
                 if (_pmType !== 30) {
                     console.warn("[LM] Account message type " + _pmType + " not sent: login not confirmed on this connection yet.");
-                    return;
+                    return false;
                 }
             }
-            LM.sendMessage(new DataView(data.buffer));
+            return LM.sendMessage(new DataView(data.buffer)) === true;
         },
         registerSkin(a, b, c, d) {
             if (a) {

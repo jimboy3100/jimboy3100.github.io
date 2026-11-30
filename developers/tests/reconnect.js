@@ -60,6 +60,7 @@ function world(opts) {
     });
     base.LM = LM;
     w.LM = LM;
+    w.win = win;
     w.online = new Function('scope', 'with (scope) { return function () {' + onlineBody + '}; }')(scope);
     /* every socket opened from now on fails at once (network away) */
     w.failAll = () => { for (let i = 0; i < 30 && LM._reconnTimer; i++) { const t = w.timers.find(x => x.id === LM._reconnTimer); w.run(t.at); if (LM.socket && LM.socket.readyState === 0) { LM.socket.readyState = 3; LM.socket.onclose({ code: 1006 }); } } };
@@ -151,6 +152,55 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     for (let i = 0; i < 9; i++) { master.onDisconnect(); timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift(); now = t.at; t.f(); } }
     master.onConnect(); const r1 = reconnects; master.setNick();
     check('a server joined after the give-up: Play does not reconnect', reconnects === r1 && !master._lmFindGaveUp);
+})();
+
+/* 2b. AP-18: a connection the server rejected as an outdated client (opcode 128,
+ * _lmClientOutdated = its _connectSeq) closes without an automatic reconnect or server hop and
+ * without the generic connection-lost handling; a connection the user starts afterwards works */
+(function () {
+    /* private server: no retry armed, nothing for 'online' to reopen */
+    const w = world({ loggedIn: false });
+    w.LM.connect(EL); const s = w.LM.socket; s.readyState = 1;
+    w.LM._lmClientOutdated = w.LM._connectSeq;
+    w.now = 5000; s.readyState = 3; s.onclose({ code: 1006 });
+    check('AP-18 private server, outdated client: no auto-reconnect armed', !w.LM._reconnTimer && !w.LM._reconnAttempts && w.LM._lmReconnWs === null && w.LM._lmReconnGaveUpWs === null);
+    const n = w.sockets.length; w.run(200000); w.online();
+    check("AP-18 private server, outdated client: nothing reopens it later (timers, 'online')", w.sockets.length === n);
+    w.LM.connect(EL);
+    check('AP-18 a connect the user starts afterwards opens the server', w.sockets.length === n + 1 && w.LM.ws === EL && w.LM._lmClientOutdated !== w.LM._connectSeq);
+    const s2 = w.LM.socket; s2.readyState = 1; s2.readyState = 3; s2.onclose({ code: 1006 });
+    check('AP-18 that new connection dropping (not outdated): auto-reconnect as usual', !!w.LM._reconnTimer);
+    /* an older connection's flag does not stop the reconnect of the current one */
+    const w2 = world({ loggedIn: false });
+    w2.LM.connect(EL); w2.LM._lmClientOutdated = w2.LM._connectSeq; w2.LM.connect(EL);
+    const s3 = w2.LM.socket; s3.readyState = 1; s3.readyState = 3; s3.onclose({ code: 1006 });
+    check('AP-18 the flag of an earlier connection is ignored', !!w2.LM._reconnTimer);
+    /* agar.io: master.onDisconnect is told, so it still sees the close (connectionActive) */
+    const w3 = world({ loggedIn: false }); const calls = [];
+    w3.win.master = { onDisconnect: (c) => calls.push(c) };
+    w3.LM.connect(AG); w3.LM.integrity = true; const s4 = w3.LM.socket; s4.readyState = 1;
+    w3.LM._lmClientOutdated = w3.LM._connectSeq; s4.readyState = 3; s4.onclose({ code: 1006 });
+    w3.LM.connect(AG); w3.LM.integrity = true; const s5 = w3.LM.socket; s5.readyState = 1; s5.readyState = 3; s5.onclose({ code: 1006 });
+    check('AP-18 agar.io: onClose tells master.onDisconnect which close was an outdated client',
+        calls.length === 2 && calls[0].clientOutdated === true && calls[1].clientOutdated === false && !w3.LM._reconnTimer, JSON.stringify(calls.map(c => c.clientOutdated)));
+
+    /* master.onDisconnect: no reconnect, no give-up toast; an intended replacement still connects */
+    const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
+    let now = 1e6; const timers = []; let reconnects = 0; const toasts = [], connects = [];
+    const self = { core: { connect: (u) => connects.push(u) }, legendmod: { serverType: 'agario' } };
+    const window = {};
+    const master = new Function('self', 'window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'toastr', '_lmMTag', '_lmMT',
+        'return ({' + od + '});')(self, window, { now: () => now }, (f, t) => { timers.push({ f, at: now + t }); return timers.length; }, () => { }, { log() { }, warn() { }, error() { } },
+        { error: (t) => toasts.push(t), warning: (t) => toasts.push(t) }, () => '', (k, d) => d);
+    master.reconnect = () => { reconnects++; master._lastConnectAt = now; }; master.connectionGeneration = 1; master.serverIP = 'x'; master._lastConnectAt = now;
+    const flush = () => { timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift(); now = t.at; t.f(); } };
+    for (let i = 0; i < 12; i++) { master.connectionActive = true; master.onDisconnect({ ws: AG, connectSeq: i + 1, socket: {}, clientOutdated: true }); flush(); }
+    check('AP-18 master: outdated-client closes neither reconnect nor hop server nor toast', reconnects === 0 && toasts.length === 0 && !master._unexpectedFails && window._lwReconnecting !== true && master.connectionActive === false);
+    master.onDisconnect({ ws: AG, connectSeq: 20, socket: {}, clientOutdated: false }); flush();
+    check('AP-18 master: a normal drop afterwards reconnects as usual', reconnects === 1);
+    master.intentionalDisconnect = true; master.pendingConnection = { ws: 'wss://picked.agar.io', generation: master.connectionGeneration };
+    master.onDisconnect({ ws: AG, connectSeq: 21, socket: {}, clientOutdated: true });
+    check('AP-18 master: a server the user picked still opens when the outdated socket closes', connects.length === 1 && connects[0] === 'wss://picked.agar.io' && reconnects === 1);
 })();
 
 /* 5. recording goes on while a replay token is typed into the Join box */

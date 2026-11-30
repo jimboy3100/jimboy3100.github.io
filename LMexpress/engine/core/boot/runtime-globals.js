@@ -44,10 +44,14 @@ function lmRecRoom(count, bytes, full) {
 /* AP-04: the server's clock now (ms), from the last opcode 242 anchor (lm._lmServerClock) and the
  * monotonic clock: a jump of Date.now() does not move it. null when the anchor belongs to another
  * connection (generation), is missing, or is older than 30 s (or the age is not a real one): the
- * caller then uses the wall-clock estimate (Date.now() - serverTimeDiff). */
+ * caller then uses the wall-clock estimate (Date.now() - serverTimeDiff). The generation is the
+ * instance's own connection counter, the one its 242 handler stores: the main client's _connectSeq
+ * (packet-dispatcher), a Spect unit's connectionGeneration (spect.js; a Spect has no _connectSeq). */
 function lmNativeServerNow(lm, nowMono) {
     var c = lm && lm._lmServerClock;
-    if (!c || c.generation !== (lm._connectSeq || 0)) return null;
+    if (!c) return null;
+    var gen = lm._connectSeq === undefined && typeof lm.connectionGeneration === 'number' ? lm.connectionGeneration : (lm._connectSeq || 0);
+    if (c.generation !== gen) return null;
     var age = nowMono - c.receivedMono;
     if (!isFinite(age) || age < 0 || age > 30000) return null;
     return c.serverMs + age;

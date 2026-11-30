@@ -921,19 +921,19 @@ function ReqPing() {
         );
 
     /* AP-03: a ping is waited for only when it can go out (socket open) and did go out:
-     * sendMessage steps the client key only after the socket took the message, so an
-     * unchanged key (or a throw) means it was dropped. */
+     * proxyMobileData returns true only when the socket took the message (LM.sendMessage),
+     * with or without the integrity cipher; a refused or dropped send, or a throw, means
+     * no pong will come. */
     if (!legendmod.socket || legendmod.socket.readyState !== 1) return;
     window.agarpingstarted =
         Date.now();
     lmNativePingSent(legendmod, pingId, performance.now());
 
-    var keyBefore = legendmod.clientKey, pingSent = true;
+    var pingSent = false;
     try {
-        window.core.proxyMobileData(
+        pingSent = window.core.proxyMobileData(
             new Uint8Array(packet)
-        );
-        if (legendmod.connectionOpened && legendmod.connectionIntegrity && legendmod.clientKey === keyBefore) pingSent = false;
+        ) === true;
     } catch (e) {
         pingSent = false;
     }

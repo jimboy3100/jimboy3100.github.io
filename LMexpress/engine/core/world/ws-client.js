@@ -1963,6 +1963,19 @@
                 /* a private room URL holds a used single-use ticket: the room window offers Rejoin (new ticket) */
                 lastWs.indexOf('/el-room/') === -1;
             var _lmRoomWs = !!(lastWs && lastWs.indexOf('/el-room/') !== -1);
+            /* AP-18: the server rejected this client version on this connection (opcode 128,
+             * _lmClientOutdated = its _connectSeq): no automatic reconnect or server hop, and no
+             * generic connection-lost message (the "Incompatible client" toast told why). A new
+             * connection the user starts has another _connectSeq and works as usual. */
+            var _lmOutdated = this._lmClientOutdated !== undefined && this._lmClientOutdated === (this._connectSeq || 0);
+            if (_lmOutdated) {
+                console.log(consoleMsgLM + ' Not reconnecting: the server rejected this client version');
+                if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
+                this._reconnAttempts = 0;
+                this._reconnStartTime = 0;
+                this._lmReconnWs = null;
+                this._lmReconnGaveUpWs = null;
+            }
             if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
                 try { window._lmRoomOnClose(lastWs); } catch (e) { }
             }
@@ -1972,12 +1985,13 @@
                 window.master.onDisconnect({
                     ws: lastWs,
                     connectSeq: this._connectSeq,
-                    socket: (t && (t.currentTarget || t.target)) || this.socket || null
+                    socket: (t && (t.currentTarget || t.target)) || this.socket || null,
+                    clientOutdated: _lmOutdated
                 });
             }
 
             /* ── Private server auto-reconnect with proper backoff ── */
-            if (_isPrivateServer) {
+            if (_isPrivateServer && !_lmOutdated) {
                 /* Cancel any pending reconnect timer to prevent parallel chains */
                 if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
 

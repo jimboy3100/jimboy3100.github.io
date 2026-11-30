@@ -1165,6 +1165,14 @@
                 return;
             }
 
+            /* AP-18: the closed connection got opcode 128 (client version rejected): another
+             * server would reject it the same way, so no automatic reconnect or server hop and
+             * no "connection keeps dropping" message. Play / a server pick connects again. */
+            if (dcCtx && dcCtx.clientOutdated === true) {
+                console.log("[Master] Not reconnecting: client version rejected by the server");
+                return;
+            }
+
             /* AUTH-01 fix: reason 11 (not authorized by realm) means the realm
              * rejected this connection/session. Try AT MOST ONE fresh arena (or
              * party rejoin); if rejected again, stop in a recoverable UI state

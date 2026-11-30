@@ -133,22 +133,49 @@ lm._connectSeq = 4;
 ok(pctx.rtt(lm, own(6), 4100) === null, 'pong of the old connection after a reconnect: ignored');
 for (let i = 1; i <= 20; i++) pctx.sent(lm, i, i);
 ok(lm._lmPingWait.count <= 8, 'unanswered pings: table stays bounded');
-// AP-03: ReqPing waits for a ping only on an open socket and only when it went out
+// AP-03: ReqPing waits for a ping only on an open socket and only when it went out. It runs here
+// with the real core.proxyMobileData (core-init.js) and LM.sendBuffer / sendMessage (ws-client.js):
+// proxyMobileData returns whether the socket took the message, with the integrity cipher on or off.
 const rqa = act.indexOf('function encodeProtoVarint(');
-const rctx = { Object, Number, Math, Date, Uint8Array, performance: { now: () => 1000 }, console };
+const rqCini = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'core-init.js'), 'utf8');
+const rqWsc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8');
+const pma = rqCini.indexOf('        proxyMobileData(arr = []) {'), pmb = rqCini.indexOf('        registerSkin(', pma);
+const sba = rqWsc.indexOf('        sendBuffer(data) {'), sbb = rqWsc.indexOf('        sendAction(action) {', sba);
+ok(rqa > 0 && pma > 0 && pmb > pma && sba > 0 && sbb > sba, 'ReqPing, proxyMobileData and sendBuffer / sendMessage found');
+const rctx = { Object, Number, Math, Date, Uint8Array, DataView, performance: { now: () => 1000 }, console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '' };
 rctx.window = rctx; vm.createContext(rctx);
 vm.runInContext(act.slice(rqa, pb) + '\nthis.req = ReqPing;', rctx);
-const rsock = { readyState: 1 }, rlm = rctx.legendmod = { integrity: true, connectionOpened: true, connectionIntegrity: true, clientKey: 11, socket: rsock, _connectSeq: 1 };
-let sentPk = 0, keySteps = true;
-rctx.core = { proxyMobileData() { sentPk++; if (keySteps) rlm.clientKey++; } };
-rctx.req();
-ok(sentPk === 1 && rlm._lmPingWait.count === 1, 'ReqPing on an open socket: sent and waited for');
-keySteps = false; rctx.req();
-ok(sentPk === 2 && rlm._lmPingWait.count === 1, 'ReqPing whose message did not go out (client key unchanged): not waited for');
-rctx.core.proxyMobileData = () => { throw new Error('x'); }; rctx.req();
-ok(rlm._lmPingWait.count === 1, 'ReqPing whose send threw: not waited for');
-rsock.readyState = 3; rctx.core.proxyMobileData = () => { sentPk++; }; rctx.req();
-ok(sentPk === 2 && rlm._lmPingWait.count === 1, 'ReqPing on a closed socket: nothing sent, nothing waited for');
+rctx.core = vm.runInContext('({' + rqCini.slice(pma, pmb).replace(/,\s*$/, '') + '})', rctx);
+const rsock = { readyState: 1, sent: 0, mode: 'ok', send() { if (this.mode === 'throw') throw new Error('send failed'); this.sent++; } };
+const rlm = rctx.legendmod = rctx.LM = vm.runInContext('({' + rqWsc.slice(sba, sbb).replace(/,\s*$/, '') + '})', rctx);
+Object.assign(rlm, { integrity: true, connectionOpened: true, connectionIntegrity: true, clientKey: 11, socket: rsock, _connectSeq: 1, serverType: 'agario',
+  shiftMessage: (m) => m, shiftKey: (k) => k + 1 });
+const realProxy = rctx.core.proxyMobileData;
+const waiting = () => (rlm._lmPingWait ? rlm._lmPingWait.count : 0);
+for (const integ of [true, false]) {
+  const tag = ' (integrity ' + (integ ? 'on' : 'off') + ')';
+  rlm.connectionIntegrity = integ; rlm._lmPingWait = null; rsock.mode = 'ok'; rsock.readyState = 1; rctx.core.proxyMobileData = realProxy;
+  const key0 = rlm.clientKey, sent0 = rsock.sent;
+  rctx.req();
+  ok(rsock.sent === sent0 + 1 && waiting() === 1 && rlm.clientKey === key0 + (integ ? 1 : 0), 'ReqPing on an open socket: sent and waited for' + tag);
+  rsock.mode = 'throw'; rctx.req();
+  ok(waiting() === 1 && rlm.clientKey === key0 + (integ ? 1 : 0), 'ReqPing whose socket.send threw: not waited for, key not stepped' + tag);
+  rsock.mode = 'ok'; rlm.serverType = 'deltio'; rctx.req(); rlm.serverType = 'agario';
+  ok(rsock.sent === sent0 + 1 && waiting() === 1, 'ReqPing whose message sendMessage refused: not waited for' + tag);
+  rctx.core.proxyMobileData = () => { throw new Error('x'); }; rctx.req();
+  ok(waiting() === 1, 'ReqPing whose proxyMobileData threw: not waited for' + tag);
+  rctx.core.proxyMobileData = () => false; rctx.req();
+  ok(waiting() === 1, 'ReqPing whose proxyMobileData refused (false): not waited for' + tag);
+  rctx.core.proxyMobileData = () => undefined; rctx.req();
+  ok(waiting() === 1, 'ReqPing whose proxyMobileData returned nothing: not waited for' + tag);
+  rctx.core.proxyMobileData = realProxy; rsock.readyState = 3; const sent1 = rsock.sent; rctx.req();
+  ok(rsock.sent === sent1 && waiting() === 1, 'ReqPing on a closed socket: nothing sent, nothing waited for' + tag);
+}
+rsock.readyState = 1;
+ok(realProxy([1, 2]) === false && realProxy([8, 1, 18, 0]) === true, 'proxyMobileData: false for a refused message, true for one that went out');
+rctx.lmAccountReady = () => false;
+ok(realProxy([8, 1, 18, 2, 8, 5]) === false, 'proxyMobileData: false for an account message held back before the login');
+rctx.lmAccountReady = undefined;
 // protocol inventory (profiler.js): off by default, official agar.io only, counts only, bounded
 const prof = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler.js'), 'utf8');
 const ia = prof.indexOf('    window.lmProtocolAudit = (function () {'), ib = prof.indexOf('    })();', ia);

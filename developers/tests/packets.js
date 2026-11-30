@@ -120,6 +120,24 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
     check('BR countdown: another connection\'s anchor: the wall-clock estimate (fallback)', () => (wall -= 3600000, wall += 5000, h._connectSeq = 61, brRing(S + 60),
         ctx.lmNativeServerNow(h, mono) === null && h.battleRoyale.timeLeft === 55 && econ() === 55));
     check('BR countdown: no anchor (replay / private server): the wall-clock estimate', () => { const keep = h._lmServerClock; h._lmServerClock = null; brRing(S + 60); const ok = h.battleRoyale.timeLeft === 55 && econ() === 55; h._lmServerClock = keep; return ok; });
+    /* each instance is judged by its own connection counter, the one its 242 handler stores:
+     * the main client's _connectSeq, a Spect unit's connectionGeneration (a Spect has no _connectSeq) */
+    const anchorOf = (g) => ({ generation: g, serverMs: 1000000, receivedMono: 100 });
+    check('lmNativeServerNow: a Spect-shaped unit uses its connectionGeneration', () => {
+        const sp = { connectionGeneration: 3, _lmServerClock: anchorOf(3) };
+        const live = ctx.lmNativeServerNow(sp, 600) === 1000500;
+        sp.connectionGeneration = 4;
+        const next = ctx.lmNativeServerNow(sp, 600) === null;
+        const sp0 = { connectionGeneration: 3, _lmServerClock: anchorOf(0) };
+        return live && next && ctx.lmNativeServerNow(sp0, 600) === null;
+    });
+    check('lmNativeServerNow: the main client uses its _connectSeq (0 before the first connect)', () => {
+        const m = { _connectSeq: 5, _lmServerClock: anchorOf(5) };
+        const live = ctx.lmNativeServerNow(m, 600) === 1000500;
+        const odd = { _connectSeq: 6, connectionGeneration: 5, _lmServerClock: anchorOf(5) };
+        const fresh = { _lmServerClock: anchorOf(0) };
+        return live && ctx.lmNativeServerNow(odd, 600) === null && ctx.lmNativeServerNow(fresh, 600) === 1000500 && ctx.lmNativeServerNow({}, 600) === null;
+    });
     ctx.Date = RealDate;
 }
 /* AP-18: opcode 128 (client outdated): remembered on the connection, one toast per connection, no debug global */
