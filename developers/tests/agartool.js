@@ -192,5 +192,14 @@ p.listeners.settingsChange({ key: 'agarToolTeam', value: false });
 p.timers.filter(Boolean).forEach((f) => f());
 check('off again: socket closed, timer stopped, AgarTool teammates removed', ws.closed && live(p) === 0 && !team.some((t) => String(t.id).indexOf('at:') === 0), { closed: ws.closed, timers: live(p), team: team.map((t) => t.id) });
 
+/* the old AgarTool addons, LMexpress/addons/compatibility/ and the ExampleScripts/ copies installed
+ * userscripts still load (both addresses stay public and the same file) */
+const addonCopies = (name) => ['LMexpress/addons/compatibility/', 'ExampleScripts/'].map((d) => fs.readFileSync(path.join(repo, d + name), 'utf8'));
+const lmto = addonCopies('LMtoAgartool.js');
+check('LMtoAgartool.js: both copies equal', lmto[0] === lmto[1]);
+const lmtoStr = vm.runInNewContext((/var _0xbccd=(\[[^\]]*\]);/.exec(lmto[0]) || [, '[]'])[1]);
+const lmtoUses = (str) => lmtoStr.indexOf(str) >= 0 && lmto[0].indexOf('_0xbccd[' + lmtoStr.indexOf(str) + ']') >= 0;
+check('LMtoAgartool.js: no Play-click handler (the geobytes report to the missing AN page threw on every Play)', lmtoStr.length > 400 && !lmtoUses('*[data-itr="page_play"]') && !lmtoUses('geobytesipaddress'), lmtoStr.length);
+
 console.log(fail ? fail + ' failed' : 'all agartool checks passed');
 process.exit(fail ? 1 : 0);
