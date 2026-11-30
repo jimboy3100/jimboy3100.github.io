@@ -4,11 +4,13 @@
  * "Show Timer Calc." (later the stats option showStopwatch) is removed with its stopwatch: old saved
  * values are ignored and the old TIMEcalBtn key is deleted on load.
  * node developers/tests/toolstab.js */
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath, readEveryModule } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const lmx = _lmReadSource('LMexpress/LMexpress.js').replace(/\r\n/g, '\n');
+/* "no X" checks: every module, the feature-loaded ones too (the bundle above leaves them out) */
+const allMods = readEveryModule();
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 const cut = (a, b) => cutIn(main, a, b);
 let fail = 0;
@@ -125,11 +127,13 @@ let r = load({ showMass: true, showStopwatch: true }, 'true');
 check('load: an old saved stopwatch is ignored, the old TIMEcalBtn key deleted, other settings load', !('showStopwatch' in r.ms) && r.ms.showMass === true && r.ls.getItem('TIMEcalBtn') === null);
 r = load(null, 'false');
 check('load: the old key is deleted also without saved settings', !('showStopwatch' in r.ms) && r.ls.getItem('TIMEcalBtn') === null);
-check('LMexpress: no stopwatch panel, timer functions or TimerLM state', !/timertools-hud|lmShowStopwatch|TimerLM|function (startTimer|stopTimer|clearTimer|displayTimer)\(|lmx\.ex\.(start|pause|stop)Timer|"TIMEcalBtn"/.test(lmx));
+/* the stopwatch's own names in no module; its generic function names only where it lived (deathrecap.js has a local stopTimer of its own) */
+check('LMexpress: no stopwatch panel, timer functions or TimerLM state', !/timertools-hud|lmShowStopwatch|TimerLM|lmx\.ex\.(start|pause|stop)Timer|"TIMEcalBtn"/.test(allMods) &&
+    !/function (startTimer|stopTimer|clearTimer|displayTimer)\(/.test(lmx));
 
 /* ═══ Tools tab: the buttons are gone, Hide Everything is right of Hide Shortcuts ═══ */
 const tools = cutIn(lmx, "'<button id=\"SHOSHOBtn\"", "'<button id=\"OpenuserScripts\"");
-check('no Rounded / Square HUD or Show Timer Calc. button', !/id="(MAINBTBtn|TIMEcalBtn)"|#(MAINBTBtn|TIMEcalBtn)/.test(lmx));
+check('no Rounded / Square HUD or Show Timer Calc. button', !/id="(MAINBTBtn|TIMEcalBtn)"|#(MAINBTBtn|TIMEcalBtn)/.test(allMods));
 const ids = (tools.match(/<button id="([^"]+)"/g) || []).map(s => s.slice(12, -1));
 check('row 1: Hide Shortcuts | Hide Everything', ids.join(',') === 'SHOSHOBtn,HideAllBthn' && /id="HideAllBthn"[^>]*class="btn btn-sm btn-danger"[^>]*width: 49\.5%[^>]*margin-left: 0\.5%/.test(tools));
 

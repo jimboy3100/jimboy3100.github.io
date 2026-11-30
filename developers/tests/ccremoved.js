@@ -3,7 +3,7 @@
  * kept in the browser is removed once at start. The functions are taken from ogario/ogario.v4.js
  * and run in a vm.
  * node developers/tests/ccremoved.js */
-const { readSource: _lmReadSource } = require('./lib/source-paths');
+const { readSource: _lmReadSource, readEveryModule } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const read = p => _lmReadSource(p);
@@ -62,7 +62,7 @@ const v4 = read('ogario/ogario.v4.js');
 }
 check('no quick bar option in the defaults', !/\n\s+commandCentreBar:/.test(v4));
 /* its button under User Scripts in the Tools tab, its texts and its probe are gone too */
-check('no Command Centre button in the Tools tab', !/LMCommandCentre|addMenuButton|lm-cc-open/.test(read('LMexpress/LMexpress.js')));
+check('no Command Centre button in the Tools tab', !/LMCommandCentre|addMenuButton|lm-cc-open/.test(readEveryModule()));
 check('no Command Centre texts', !/"modules\.commandcentre\.|"settings\.(hk-)?commandCentre(Bar)?"/.test(read('developers/i18n/src/modules.json') + read('developers/i18n/src/settings.json')) &&
   !/modules\.commandcentre\.|settings\.(hk-)?commandCentre/.test(read('languages/lm-en.js')));
 check('no Command Centre tests or probe', ['developers/tests/commandcentre.js', 'developers/tests/ccpoll.js', 'developers/tests/probes/command-centre.js'].every(p => !fs.existsSync(path.join(root, p))));

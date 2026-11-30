@@ -5,7 +5,7 @@
  * that clear a giveaway or Mega FFA licence leave "permanent" alone.
  * node developers/tests/legacypremium.js */
 'use strict';
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath, readLoaderModules } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -14,7 +14,8 @@ const repo = path.resolve(__dirname, '..', '..');
 const prem = _lmReadSource(path.join(repo, 'LMexpress', 'modules', 'boot', 'premium.js')).replace(/\r\n/g, '\n');
 const bstate = _lmReadSource(path.join(repo, 'LMexpress', 'modules', 'boot', 'boot-state.js')).replace(/\r\n/g, '\n');
 const binit = _lmReadSource(path.join(repo, 'LMexpress', 'modules', 'boot', 'init.js')).replace(/\r\n/g, '\n');
-const lmxBoot = _lmReadSource('LMexpress/LMexpress.js').replace(/\r\n/g, '\n');
+/* the MODULES order of the real loader (readSource gives the modules bundle, whose header comments name both files) */
+const lmxModules = readLoaderModules();
 let fail = 0;
 function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : ' -> ' + JSON.stringify(info)));
@@ -24,7 +25,7 @@ const cut = (src, start, end) => { const a = src.indexOf(start); const b = src.i
 
 const src = cut(prem, 'function _lmLegacyPremiumCheck(ls) {', "window.proLicenceUID = localStorage.getItem('proLicenceUID');");
 check('check found, before the licence and timesopened are read (premium.js loads before boot-state.js)', src.length > 0 &&
-    lmxBoot.indexOf('boot/premium.js') < lmxBoot.indexOf('boot/boot-state.js') &&
+    lmxModules.indexOf('boot/premium.js') !== -1 && lmxModules.indexOf('boot/premium.js') < lmxModules.indexOf('boot/boot-state.js') &&
     bstate.indexOf("localStorage.getItem('timesopened')") >= 0);
 
 function store(init) {

@@ -1,7 +1,7 @@
 /* Discover features checks: runs ogario/modules/discovery.js in a vm without a document (only the
  * pure parts are defined) and checks the cards and the stored state.
  * node developers/tests/discovery.js */
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath, readEveryModule } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
@@ -94,7 +94,8 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
   check('loaded from ogario.v4.js (feature loader, current version)', /L\.load\('discovery', '[^']*modules\/discovery\.js\?v=' \+ v\(\)\)/.test(v4));
   check('no Command Centre card', !C.CARDS.some(c => c.id === 'commandCentre'));
   check('the Command Centre module is gone', !fs.existsSync(_lmResolvePath('ogario/modules/' + 'commandcentre.js')));
-  const lx = _lmReadSource('LMexpress/LMexpress.js');
+  /* every module, the feature-loaded ones (smalltools.js, ...) too */
+  const lx = readEveryModule();
   check("What's new toast: no Discover link", !/lm-dc-toast-link|lmx\.ex\.discoverFeatures/.test(lx) && !/lm-dc-toast-link/.test(src));
 }
 

@@ -3,11 +3,13 @@
  * profiles, hotkeys and chat commands), the Dying Light expansion (window.LMDyingLight: turned on
  * and off without a reload, its switch the setting dyingLight), the nick easter eggs EasterEgg1/2/3
  * and the Facebook bubble tracker option. node developers/tests/legacyextras.js */
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath, readEveryModule } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const rd = f => _lmReadSource(f).replace(/\r\n/g, '\n');
 const main = rd('ogario/ogario.v4.js'), lmx = rd('LMexpress/LMexpress.js'), helper = rd('extras/legendhelper.js');
+/* "no X" checks: every module, the feature-loaded ones too (lmx, the bundle, leaves them out) */
+const allMods = readEveryModule();
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -70,7 +72,7 @@ function makeDom() {
         !/Infobtn11|ManualyTemplatesBtn|LanguagesTempBtn|LanguagesTempIframe|manualytemplatesIframe|changeModLanguage2|legendlanguages2|Languagetimesused/.test(helper));
     const lph = rd('languages/LanguagePackHandler.js');
     check('language handler: no Languages page texts and no language changed toast', !/Infobtn11|ManualyTemplatesBtn|LanguagesTempBtn|chooselangtext1|Languagetimesused|Externalletter0c/.test(lph) && /#TemplatesBtn/.test(lph));
-    check('LMexpress: no #legendlanguages2 sync', !/legendlanguages2/.test(lmx));
+    check('LMexpress: no #legendlanguages2 sync', !/legendlanguages2/.test(allMods));
     const en = rd('languages/lm-en.js');
     /* (their old Externalletter* globals stay defined for old scripts, see i18n.js) */
     check('window title Mod Info', /"pack\.modInfoTemplates": "Mod Info",/.test(en));
@@ -111,7 +113,7 @@ function makeDom() {
     check('after Mod Info was opened: EasterEgg1 still loads extras/BleedingMod.js once',
         d2.log.scripts.length === 1 && d2.log.scripts[0] === 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js');
     check('Dying Light: the old flag is no longer exported (dyingLight goes with the settings), an old file\'s flag is still read',
-        !/legendSettings\.dyinglight1load = /.test(lmx) && /importSet\('dyinglight1load', ls\.dyinglight1load\)/.test(lmx));
+        !/legendSettings\.dyinglight1load = /.test(allMods) && /importSet\('dyinglight1load', ls\.dyinglight1load\)/.test(lmx));
     check('Restore defaults also removes the old Dying Light flag', /restoreSettings\(\) \{[\s\S]{0,900}removeItem\('dyinglight1load'\)/.test(main));
     {
         /* the core's read of the old flag at its start: storage the browser blocks reads nothing

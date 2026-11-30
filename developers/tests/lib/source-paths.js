@@ -235,6 +235,38 @@ function readModulesBundle(root = ROOT) {
     return list.map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')).join('\n');
 }
 
+/* The ordered MODULES list of the real loader LMexpress/LMexpress.js ('boot/premium.js', ...).
+ * readSource('LMexpress/LMexpress.js') is the modules bundle (the modules first, their header
+ * comments included), so an order check must use this list, not indexOf in that text. */
+function readLoaderModules(root = ROOT) {
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+    const a = src.indexOf('var MODULES = [');
+    const b = a < 0 ? -1 : src.indexOf('];', a);
+    return b < 0 ? [] : [...src.slice(a, b).matchAll(/'([^'\n]+\.js)'/g)].map((m) => m[1]);
+}
+
+/* For "no module has X" checks: the modules bundle plus every script under LMexpress/modules and every
+ * script feature-loaders.js loads (L.load: smalltools.js, discovery.js, ...), which the bundle leaves out. */
+function readEveryModule(root = ROOT) {
+    const files = [];
+    const walk = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name))) {
+            const p = path.join(dir, e.name);
+            if (e.isDirectory()) walk(p);
+            else if (e.name.endsWith('.js')) files.push(p);
+        }
+    };
+    walk(path.join(root, 'LMexpress', 'modules'));
+    const fl = path.join(root, 'LMexpress', 'engine', 'core', 'loader', 'feature-loaders.js');
+    if (fs.existsSync(fl)) {
+        for (const m of fs.readFileSync(fl, 'utf8').matchAll(/L\.load\(\s*'\w+'\s*,\s*'https:\/\/www\.legendmod\.ml\/([^'?]+\.js)/g)) {
+            const p = path.join(root, m[1]);
+            if (files.indexOf(p) === -1 && fs.existsSync(p)) files.push(p);
+        }
+    }
+    return readModulesBundle(root) + '\n' + files.map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')).join('\n');
+}
+
 function resolvePath(relPath, root = ROOT) {
     const raw = String(relPath);
     const rel = path.isAbsolute(raw) ? path.relative(root, raw) : raw;
@@ -295,6 +327,8 @@ module.exports = {
     readEngineCore,
     readMasterBundle,
     readModulesBundle,
+    readLoaderModules,
+    readEveryModule,
     resolvePath,
     readSource,
     parseBootModules
