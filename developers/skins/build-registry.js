@@ -38,9 +38,13 @@ const MIRROR = path.join(__dirname, 'mirror-jimboy3000.txt');
 const MANIFEST = path.join(ROOT, 'developers', 'audit', 'manifest.json');
 const DIRS = ['vanillaskins', 'lowresskins', 'agario/live/flags'];
 /* resource paths keep the public names vanillaskins/<n> and lowresskins/<n> (the mirror, saved profiles,
- * the manifest and the resolver use them); the files of this repository moved on 2026-11-29 */
+ * the manifest's oldPath and the resolver use them); the files of this repository moved on 2026-11-29 */
 const SITE_DIR = { 'vanillaskins': 'LMexpress/skins/vanilla', 'lowresskins': 'LMexpress/skins/lowres' };
-function repoFile(p) { const d = p.slice(0, p.lastIndexOf('/')); return path.join(ROOT, SITE_DIR[d] ? SITE_DIR[d] + p.slice(d.length) : p); }
+function repoFile(p) { return path.join(ROOT, sitePath(p)); }
+/* the manifest's canonicalPath names the file in this repository (LMexpress/skins/...); the registry
+ * works with the public names */
+function resName(p) { for (const d in SITE_DIR) if (p.indexOf(SITE_DIR[d] + '/') === 0) return d + p.slice(SITE_DIR[d].length); return p; }
+function sitePath(p) { const d = p.slice(0, p.lastIndexOf('/')); return SITE_DIR[d] ? SITE_DIR[d] + p.slice(d.length) : p; }
 const MIRROR_DIRS = ['vanillaskins', 'lowresskins', 'vanillaskins2'];
 const IMG = /\.(png|jpe?g|gif|webp)$/i;
 const MANAGED_DIR = /^(vanillaskins2?|lowresskins|agario\/live\/flags)\/[^\/]+$/;
@@ -216,9 +220,10 @@ function build() {
     const legacy = [];
     for (const r of readManifest().records) {
         if (!r || !r.oldPath || !r.canonicalPath || localSet.has(r.oldPath) || !MANAGED_DIR.test(r.oldPath)) continue;
-        const c = canonOf.get(r.canonicalPath) || (j.indexOf(r.canonicalPath) !== -1 ? r.canonicalPath : null);
+        const rc = resName(r.canonicalPath);
+        const c = canonOf.get(rc) || (j.indexOf(rc) !== -1 ? rc : null);
         if (!c) { errorsLegacy.push(r.oldPath + ' (canonical ' + r.canonicalPath + ' is gone)'); continue; }
-        if (r.sha && localShort.get(r.canonicalPath) && r.sha.slice(0, 16) !== localShort.get(r.canonicalPath)) { errorsLegacy.push(r.oldPath + ' (canonical changed since the record)'); continue; }
+        if (r.sha && localShort.get(rc) && r.sha.slice(0, 16) !== localShort.get(rc)) { errorsLegacy.push(r.oldPath + ' (canonical changed since the record)'); continue; }
         legacy.push(r.oldPath);
         if (resolveLikeRuntime(r.oldPath) !== c) a[r.oldPath] = c;
     }
@@ -285,7 +290,7 @@ function manifestRecords(res) {
             else ev = 'skin-old-variant';
             const external = ev !== 'skin-lowres-sync';
             const r = {
-                oldPath: p, canonicalPath: g.canonical, reason: 'byte-identical copy', sha: g.sha.slice(0, 16),
+                oldPath: p, canonicalPath: sitePath(g.canonical), reason: 'byte-identical copy', sha: g.sha.slice(0, 16),
                 internalReferencesMigrated: true, legacyResolverSupported: true, legacyResolverNeeded: true,
                 externalUrlSupported: external, externalUrlNeeded: external, approvedForDeletion: !external, deleted: false, evidence: ev, package: 'CL3W'
             };
@@ -358,7 +363,7 @@ function addAlias(spec) {
     const file = repoFile(m[2]);
     if (!fs.existsSync(file) || blobSha(fs.readFileSync(file)) !== m[3]) throw new Error('--alias: ' + m[2] + ' does not have the hash ' + m[3]);
     writeManifest([{
-        oldPath: m[1], canonicalPath: m[2], reason: 'byte-identical copy (downloaded, not kept)', sha: m[3].slice(0, 16),
+        oldPath: m[1], canonicalPath: sitePath(m[2]), reason: 'byte-identical copy (downloaded, not kept)', sha: m[3].slice(0, 16),
         internalReferencesMigrated: true, legacyResolverSupported: true, legacyResolverNeeded: true,
         externalUrlSupported: false, externalUrlNeeded: false, approvedForDeletion: true,
         deleted: true, evidence: 'skin-download-copy', package: 'CL3W', verification: verification('skin-download-copy')

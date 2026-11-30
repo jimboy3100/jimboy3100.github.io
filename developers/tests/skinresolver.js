@@ -89,7 +89,8 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     /* the 1,799 lowres sync copies are deleted: their old addresses still resolve to the kept file */
     const gone = JSON.parse(fs.readFileSync(path.join(ROOT, 'developers', 'audit', 'manifest.json'), 'utf8')).records
         .filter((r) => r.deleted === true && /^lowresskins\//.test(r.oldPath));
-    bad = gone.filter((r) => exists(r.oldPath) || R.canonicalPath(r.oldPath) !== r.canonicalPath || !exists(r.canonicalPath)).map((r) => r.oldPath);
+    /* the manifest's canonicalPath is the file's path in this repository (LMexpress/skins/...) */
+    bad = gone.filter((r) => exists(r.oldPath) || R.canonicalPath(r.oldPath) !== logical(r.canonicalPath) || !exists(logical(r.canonicalPath))).map((r) => r.oldPath);
     check('every deleted lowresskins copy (' + gone.length + ') is gone and resolves to its kept canonical file', bad.length === 0 && gone.length >= 1799, bad.slice(0, 5).join(', '));
     check('no file of the mirror differs from the file at the same path here', res.conflicts.length === 0, res.conflicts.join(', '));
     check('no skin image file was deleted or added by this package (registry built from what is tracked)', res.local.every((f) => exists(f.p)));
@@ -102,7 +103,7 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     const keys = ['oldPath', 'canonicalPath', 'reason', 'internalReferencesMigrated', 'legacyResolverSupported', 'externalUrlSupported', 'approvedForDeletion'];
     bad = dupPaths.filter((p) => !recBy.has(p));
     check('deletion manifest: a record for every duplicate (' + dupPaths.length + ')', bad.length === 0, bad.slice(0, 5).join(', '));
-    bad = mine.filter((r) => !keys.every((k) => k in r) || R.canonicalPath(r.oldPath) !== R.canonicalPath(r.canonicalPath) || !exists(r.canonicalPath) ||
+    bad = mine.filter((r) => !keys.every((k) => k in r) || R.canonicalPath(r.oldPath) !== R.canonicalPath(logical(r.canonicalPath)) || !exists(logical(r.canonicalPath)) ||
         r.approvedForDeletion !== (r.internalReferencesMigrated && r.legacyResolverSupported && !r.externalUrlSupported) || !man.evidence[r.evidence]).map((r) => r.oldPath);
     check('  every record complete, resolvable without its file, approved only when migrated + resolvable + no external need, with evidence', bad.length === 0, bad.slice(0, 5).join(', '));
     const approved = mine.filter((r) => r.approvedForDeletion);
