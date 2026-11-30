@@ -38,6 +38,7 @@ check('every file marked as generated belongs to a generator (' + marked.length 
     orphans.join('\n       ') + '\n       Add its generator to developers/tests/fixtures/generated.json (outputs, inputs, its compare-only "check" command).');
 
 const changed = all ? null : changedFiles(ROOT, base);
+const since = changed && changed.fallback ? 'HEAD (no merge base with ' + base + ')' : base;
 for (const g of cfg.generators) {
     const own = marked.filter((f) => owner(f) === g).map((f) => f.path);
     const exists = own.length > 0 || g.outputs.some((o) => !/[*?]/.test(o) && o !== 'play.html' && fs.existsSync(path.join(ROOT, o)));
@@ -45,7 +46,7 @@ for (const g of cfg.generators) {
     if (!g.check) { check(g.id + ': has a compare-only command', false, g.fix); continue; }
     const touch = globMatcher(g.outputs.concat(g.inputs));
     const hit = changed && changed.filter((p) => touch(p) || own.indexOf(p) !== -1);
-    if (changed && !hit.length) { console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)'); continue; }
+    if (changed && !hit.length) { console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + since + ' (--all runs it)'); continue; }
     const script = path.join(ROOT, g.check[0]);
     if (!fs.existsSync(script) || (g.needs && !fs.existsSync(path.join(ROOT, g.needs)))) {
         check(g.id + ': generator available', false, (fs.existsSync(script) ? g.needs + ' is missing' : g.check[0] + ' is missing') + ': ' + g.fix);

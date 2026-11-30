@@ -161,14 +161,22 @@ function readJson(file, fallback) {
     }
 }
 
-/* the files changed since the branch left base (default origin/master; HEAD when there is no such ref):
- * committed since the merge base, changed in the working tree, and new files that are not ignored */
+/* the files changed since the branch left base (default origin/master): committed since the merge
+ * base, changed in the working tree, and new files that are not ignored. Without a merge base (no
+ * such ref, a shallow clone) only the working tree counts from HEAD: it says so on stderr. The
+ * returned list carries from (the commit compared with) and fallback (true when that is HEAD). */
 function changedFiles(repo, base) {
-    let from = 'HEAD';
-    try { from = git(repo, ['merge-base', base || 'origin/master', 'HEAD']).trim() || 'HEAD'; } catch (e) { }
+    base = base || 'origin/master';
+    let from = '', why = '';
+    try { from = git(repo, ['merge-base', base, 'HEAD']).trim(); } catch (e) { why = String(e && e.message || e).split('\n')[0]; }
+    const fallback = !from;
+    if (fallback) {
+        from = 'HEAD';
+        console.error('warning: no merge base of ' + base + ' and HEAD' + (why ? ' (' + why + ')' : '') + ': the changed files are counted from HEAD, so the commits of this branch are left out (git fetch origin, or --base <ref>)');
+    }
     const out = new Set(git(repo, ['diff', '--name-only', '--no-renames', '-z', from, '--']).split('\0').filter(Boolean));
     for (const p of git(repo, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0')) if (p) out.add(p);
-    return [...out].sort();
+    return Object.assign([...out].sort(), { from: from, fallback: fallback });
 }
 
 module.exports = { inventory, textFiles, readTexts, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles };

@@ -59,7 +59,8 @@ if (flag('--changed')) {
     }
     const found = [...hit];
     hit.add(ALWAYS);
-    console.log(changed.length + ' changed file(s) since ' + base + ' -> ' + (found.length ? found.join(', ') : 'no feature') +
+    const since = changed.fallback ? 'HEAD (no merge base with ' + base + ': commits of this branch not counted)' : base + ' (merge base ' + String(changed.from).slice(0, 9) + ')';
+    console.log(changed.length + ' changed file(s) since ' + since + ' -> ' + (found.length ? found.join(', ') : 'no feature') +
         (found.indexOf(ALWAYS) === -1 ? ' (+ ' + ALWAYS + ' checks, always)' : ''));
     if (loose.length) {
         console.log('no feature tests selected for ' + loose.length + ' changed file(s), only the ' + ALWAYS + ' checks cover them' +
