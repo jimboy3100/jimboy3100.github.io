@@ -1214,7 +1214,9 @@
                             realmMaster._lmShowRealmStopToast(stillHasAuth);
                         }
                     }
-                }, 20000);
+                /* longer than findServer's own budget (3 tries x 10 s request timeout + 1 s and 2 s
+                 * backoff) plus the socket open: 20 s cut off a slow 2nd/3rd try that was working */
+                }, 45000);
                 return;
             }
 
@@ -1510,6 +1512,9 @@
         },
         logout() {
             this.authGeneration = (this.authGeneration || 0) + 1;
+            /* a multibox unit waiting for its login popup is let go now (plays as guest, as after
+             * its 60 s wait), not left waiting for that timeout */
+            if (window.MultiPending && typeof window.MultiPending._lmLoginEnd === "function") window.MultiPending._lmLoginEnd(true);
             if (typeof window.MultiPending !== "undefined") window.MultiPending = null;
             this._lmMonitorProfile = null;
             this.accessToken = null;

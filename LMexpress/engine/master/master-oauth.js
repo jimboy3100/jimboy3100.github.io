@@ -156,9 +156,11 @@
             } else {
                 if (!forMulti && f < 3 && !window.loggedIn && !window._lwReconnecting && !window._lwAuthRetrying) {
                     f++;
-                    self.facebookRelogin();
+                    /* logout first: it bumps authGeneration (here and in master.logout()), so a
+                     * popup opened before it always had its answer dropped as stale */
                     self.logout();
 					window.loggedIn=false;
+                    self.facebookRelogin();
                 }
             }
         }
@@ -669,6 +671,8 @@
         }
         gapiMultiReq = null;
         gapiPrevLogin = null;
+        /* a multibox unit waiting for its login popup is let go now, not after its 60 s wait */
+        if (window.MultiPending && typeof window.MultiPending._lmLoginEnd === "function") window.MultiPending._lmLoginEnd(true);
         if (typeof window.MultiPending !== "undefined") window.MultiPending = null;
         if (typeof self._lmGisReset === "function") self._lmGisReset();
         if (options.context === "google" && api) {

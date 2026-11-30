@@ -560,14 +560,14 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         h.xhrs[1].errCb();
         h.advance(2500);
         h.xhrs[2].errCb();
-        h.advance(25000);
+        h.advance(50000);
         const errToasts = h.toasts.filter(t => t.kind === 'error');
-        check('Reason 11 + 3x findServer failure: settles on 1 deduplicated stop toast even after 20s watchdog window',
+        check('Reason 11 + 3x findServer failure: settles on 1 deduplicated stop toast even after the 45s watchdog window',
             h.xhrs.length === 3 && h.m._lmFindGaveUp === true && errToasts.length === 1,
             JSON.stringify({ xhrs: h.xhrs.length, gaveUp: h.m._lmFindGaveUp, toasts: errToasts }));
     }
 
-    /* 13. Reason 11 20s watchdog timeout invalidates stalled findServer response */
+    /* 13. Reason 11 45s watchdog timeout invalidates stalled findServer response (not before: findServer's own 3 x 10 s budget) */
     {
         const h = createMasterHarness();
         h.m.region = 'EU-London';
@@ -576,10 +576,13 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         h.m.context = 'facebook';
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
-        h.advance(20000);
+        h.advance(30000);
+        const notYet = h.m._lmFindGaveUp !== true && h.toasts.filter(t => t.kind === 'error').length === 0;
+        h.advance(15000);
         const connectsBeforeLate = h.coreConnects.length;
         h.xhrs[0].okCb({ status: 'ok', endpoints: { https: 'stalled-late.agar.io:443' } });
-        check('Reason 11 20s watchdog: gives up and invalidates stalled findServer XHR response',
+        check('Reason 11 watchdog: still waiting at 30 s (findServer budget), at 45 s gives up and invalidates the stalled findServer XHR response',
+            notYet &&
             h.m._lmFindGaveUp === true && h.coreConnects.length === connectsBeforeLate &&
             h.toasts.filter(t => t.kind === 'error').length === 1);
     }
