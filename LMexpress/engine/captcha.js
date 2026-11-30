@@ -21,7 +21,7 @@ function CaptchaRouter(arg) {
      * Also handle a missing/failed reCAPTCHA instead of hanging silently.
      */
     var _captchaV3Busy = false;
-    /** @type {[string, LmCaptchaCallback, LmCaptchaOwner | undefined][]} the waiting requests: action, callback, owner */
+    /** @type {[string, LmCaptchaCallback, LmCaptchaOwner | undefined, boolean | undefined][]} the waiting requests: action, callback, owner, retried (a retry keeps that state while it waits) */
     var _captchaV3Queue = [];
 
     /* _retried: a failed or timed-out check is tried once more, then the player is told
@@ -59,7 +59,7 @@ function CaptchaRouter(arg) {
             return;
         }
         if (_captchaV3Busy) {
-            _captchaV3Queue.push([t, e, owner]);
+            _captchaV3Queue.push([t, e, owner, _retried]);
             return;
         }
         _captchaV3Busy = true;
@@ -73,7 +73,7 @@ function CaptchaRouter(arg) {
             /* the queued requests of sockets that are gone are skipped, not executed */
             var queued = _captchaV3Queue.shift();
             while (queued && queued[2] && !queued[2].alive()) queued = _captchaV3Queue.shift();
-            if (queued) requestCaptchaV3(queued[0], queued[1], 0, false, queued[2]);
+            if (queued) requestCaptchaV3(queued[0], queued[1], 0, !!queued[3], queued[2]);
         }
         function fail() {
             next();

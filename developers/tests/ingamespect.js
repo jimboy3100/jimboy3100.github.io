@@ -1155,6 +1155,20 @@ for (const withUnit of [false, true]) {
         e.ctx.agarCaptcha.requestCaptchaV3('play', () => { }); fail2();
         /* the menu as before: not over the living unit you control (captcha.js lmReopenMenu) */
         check('    ... the main client\'s check failing twice: the toast and the menu as before' + tag, e.ctx.toasts === 1 && (e.ctx.menuShown || 0) === (withUnit ? 0 : 1), [e.ctx.toasts, e.ctx.menuShown].join());
+        /* two failing checks in the queue: a retry that waited behind the other keeps its retried state, so each
+         * ends with its toast after one retry (the retries lost it and swapped forever, no toast, no menu) */
+        {
+            const t0 = e.ctx.toasts || 0;
+            e.ctx.agarCaptcha.requestCaptchaV3('play', () => { }); e.ctx.agarCaptcha.requestCaptchaV3('play', () => { });
+            let rounds = 0;
+            while (rounds < 8 && (e.ctx.toasts || 0) - t0 < 2) {
+                const p = pend[pend.length - 1];
+                if (p.done) break;
+                p.done = true; p.bad('x'); rounds++;
+                [...e.timers.entries()].filter(([, x]) => x.ms === 500).forEach(([k, x]) => { e.timers.delete(k); x.fn(); });
+            }
+            check('    ... two failing checks queued: each retried once, then its toast (no endless swap)' + tag, (e.ctx.toasts || 0) - t0 === 2 && rounds === 4, [(e.ctx.toasts || 0) - t0, rounds].join());
+        }
         e.app.setShowFullSpectator();
     }
     /* (33) Idea 06: group-aware Full Map renewal. A tile stalled LM_TILE_RENEW_MS is renewed as before when the
