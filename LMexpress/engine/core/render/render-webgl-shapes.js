@@ -692,8 +692,10 @@
             var size = cell ? cell.size : 0;
             if (!(size > 10) || !Number.isFinite(size) || !Number.isFinite(cell.x) || !Number.isFinite(cell.y)) return 0;
             var h = px > 0 && Number.isFinite(px) ? 0.5 * px : 0;
-            data[0] = cell.x;
-            data[1] = cell.y;
+            /* EXPANDING LAND: where drawRings puts it (the cell as map events draw it) */
+            var pt = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
+            data[0] = pt.x;
+            data[1] = pt.y;
             data[2] = size + h;
             data[3] = size > 20 ? (size - 20 + h) / (size + h) : 0;
             data[4] = 1;

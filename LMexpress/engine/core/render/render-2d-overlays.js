@@ -351,13 +351,16 @@
                 && this.drawWebGLLineBatch(this._lmOneCell(cell), target.x, target.y, color, alpha, width)) {
                 return;
             }
+            /* EXPANDING LAND: both ends as map events draw them, as the WebGL line */
+            var from = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
+            var to = this.getLegendWorldAttachedRenderPoint(target.x, target.y, this._elMapPointB);
             ctx.save();
             ctx.lineWidth = width;
             ctx.globalAlpha = alpha;
             ctx.strokeStyle = color;
             ctx.beginPath();
-            ctx.moveTo(cell.x, cell.y);
-            ctx.lineTo(target.x, target.y);
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(to.x, to.y);
             ctx.stroke();
             ctx.restore();
         },
@@ -452,11 +455,13 @@
             ctx = ctx || this.ctx;
             /* the Sticky cell target: only with that setting on */
             if (defaultmapsettings.stickyCell && LM.indexedCells[LM.selected]) {
-                //console.log("LM.indexedCells[LM.selected]")
+                var sel = LM.indexedCells[LM.selected];
+                /* EXPANDING LAND: on the cell as map events draw it */
+                var selPt = this.getLegendWorldAttachedRenderPoint(sel.x, sel.y, this._elMapPointA);
                 this.drawRing(ctx,
-                    LM.indexedCells[LM.selected].x,
-                    LM.indexedCells[LM.selected].y,
-                    LM.indexedCells[LM.selected].size,
+                    selPt.x,
+                    selPt.y,
+                    sel.size,
                     0.75, '#ffffff')
             }
         },
@@ -2523,9 +2528,11 @@
             var clear = this._lmClearStop(color);
             if (!clear) return;
             var r = t.size / 3;
+            /* EXPANDING LAND: on the cell as map events draw it, as drawFBTracking */
+            var p = this.getLegendWorldAttachedRenderPoint(t.x, t.y, this._elMapPointA);
             ctx.save();
             try {
-                ctx.translate(t.x, t.y);
+                ctx.translate(p.x, p.y);
                 ctx.rotate(rad);
                 var grad = ctx.createLinearGradient(0, -t.size, 0, r * 2 - t.size);
                 grad.addColorStop(0, color);

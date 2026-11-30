@@ -1950,6 +1950,33 @@ const noReset = (log) => log.filter((x, i) => !(x === 'globalAlpha=1' && log[i +
     D.defaultSettings.splitRangeColor = keep;
     delete globalThis.document;
 }
+/* OVL-05: during an Expanding Land map event cells are drawn at getLegendWorldAttachedRenderPoint;
+ * the Canvas2D bubbles, the Sticky cell ring (Canvas2D and its GL instance) and the Canvas2D line
+ * split guide are placed there too (they used the raw cell position) */
+{
+    const keepPt = R.getLegendWorldAttachedRenderPoint;
+    R.getLegendWorldAttachedRenderPoint = (x, y, out) => { out = out || {}; out.x = x + 1000; out.y = y + 2000; out.localScale = 1; out.weight = 1; return out; };
+    const cell = { x: 10, y: 20, size: 90 };
+    const a = recorder();
+    R._lmDrawGradBubble(a.ctx, cell, 0, '#ff0000', 0.75);
+    check('OVL-05 bubble: on the cell as the map event draws it', a.log.includes('translate 1010,2020'), a.log.filter((x) => x.startsWith('translate')).join());
+    const keepSel = [LM.indexedCells, LM.selected, D.defaultmapsettings.stickyCell];
+    LM.indexedCells = { 7: cell }; LM.selected = 7; D.defaultmapsettings.stickyCell = true;
+    const b = recorder();
+    R.drawRings(b.ctx);
+    check('OVL-05 Sticky cell ring (Canvas2D): on the cell as the map event draws it', b.log.some((x) => x.startsWith('arc 1010,2020,')), b.log.filter((x) => x.startsWith('arc')).join());
+    const d = new Float64Array(9);
+    R.buildWebGLSelectedRingData(cell, d, 1);
+    check('OVL-05 Sticky cell ring (GL instance): the same centre', d[0] === 1010 && d[1] === 2020, d[0] + ',' + d[1]);
+    [LM.indexedCells, LM.selected, D.defaultmapsettings.stickyCell] = keepSel;
+    const keepLs = [LM.lineSplitTarget, LM.getLineSplitCell, D.defaultmapsettings.webgl2Acceleration];
+    LM.lineSplitTarget = { x: 500, y: -300 }; LM.getLineSplitCell = () => cell; D.defaultmapsettings.webgl2Acceleration = false;
+    const c = recorder();
+    R.drawLineSplitGuide(c.ctx);
+    check('OVL-05 line split guide (Canvas2D): both ends as the map event draws them', c.log.includes('moveTo 1010,2020') && c.log.includes('lineTo 1500,1700'), c.log.filter((x) => /^(moveTo|lineTo)/.test(x)).join());
+    [LM.lineSplitTarget, LM.getLineSplitCell, D.defaultmapsettings.webgl2Acceleration] = keepLs;
+    R.getLegendWorldAttachedRenderPoint = keepPt;
+}
 /* Cursor tracking and its looks: which one draws */
 {
     const calls = [];
