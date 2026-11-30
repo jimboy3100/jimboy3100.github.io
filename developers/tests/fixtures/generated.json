@@ -21,7 +21,8 @@
    "id": "i18n-extension",
    "outputs": [
     "LMexpress/extension/texts.js",
-    "LMexpress/extension/_locales/**"
+    "LMexpress/extension/_locales/**",
+    "LMexpress/LMexpress.user.js"
    ],
    "inputs": [
     "developers/i18n/**"
