@@ -92,6 +92,19 @@ check('pong without id, one ping waiting: approximate ping', drA.ping >= 40 && d
 check('pong without id, two pings waiting: no ping', !('ping' in runPong({}, [7, 8])));
 check('pong without id, no ping waiting: no ping (no estimate from the last ping time)', !('ping' in runPong({}, [])));
 check('stats line: ~ before an approximate ping', vm.runInNewContext('var t = "FPS: 60"; ' + pingLine + '; t', { defaultmapsettings: {}, drawRender: { ping: 45, pingApprox: true }, window: {}, getActiveSpect: () => null, LM: { ws: 'wss://live-arena-1.agar.io:443' } }) === 'FPS: 60 | PING: ~45');
+/* a stale ping: ReqPing goes out every 3000 ms (ws-client pingInterval), so a value measured
+ * (pingAt) more than 9000 ms ago, three pongs missed in a row, gets a ? */
+const NOW = 600000; /* the page clock 10 minutes after load (the test process just started) */
+const pingAt = (dr, spect) => vm.runInNewContext('var t = "FPS: 60"; ' + pingLine + '; t', { defaultmapsettings: {}, drawRender: dr, window: { multiboxPlayerEnabled: spect ? 2 : 0 }, spects: [], getActiveSpect: () => spect || null, performance: { now: () => NOW }, LM: { ws: 'wss://live-arena-1.agar.io:443' } });
+const wsSrc = _lmReadSource('LMexpress/engine/core/world/ws-client.js');
+check('stale ping threshold: three ReqPing intervals', /this\.pingInterval = setInterval\(ReqPing, 3000\)/.test(wsSrc) && /performance\.now\(\) - drawRender\.pingAt > 9000/.test(pingLine));
+check('stats line: a fresh ping as it is', pingAt({ ping: 45, pingAt: NOW - 2000 }) === 'FPS: 60 | PING: 45');
+check('stats line: a ping just under the threshold as it is', pingAt({ ping: 45, pingAt: NOW - 8500 }) === 'FPS: 60 | PING: 45');
+check('stats line: a ping older than 9 s gets ?', pingAt({ ping: 45, pingAt: NOW - 9500 }) === 'FPS: 60 | PING: 45?');
+check('stats line: approximate and stale: ~ and ?', pingAt({ ping: 45, pingApprox: true, pingAt: NOW - 20000 }) === 'FPS: 60 | PING: ~45?');
+check('stats line: approximate and fresh: ~ only', pingAt({ ping: 45, pingApprox: true, pingAt: NOW - 100 }) === 'FPS: 60 | PING: ~45');
+check('stats line: no measurement time yet: as before', pingAt({ ping: 45 }) === 'FPS: 60 | PING: 45' && pingAt({ ping: 0, pingAt: NOW - 20000 }) === 'FPS: 60');
+check('stats line: a multibox unit own ping is not marked by the main ping time', pingAt({ ping: 45, pingAt: NOW - 20000 }, { ping: 60 }) === 'FPS: 60 | PING: 60');
 /* replay playback (the replay socket, Replay Studio): the recorded pongs answer pings sent long
  * before (the stats line read PING: 31349), so it shows no ping, and a recorded pong leaves the
  * live ping as it was */

@@ -493,7 +493,7 @@ function frame(s) {
     for (const c of LM.cells) if (drawable(c)) paintCellCanvas(c, rctx, gl && R._lmLabelsOnFg && R._lmLabelsOnFg(c));
     /* drawRings: after the whole cell pass, over every cell */
     if (R.drawRings !== stubRings) R.drawRings(rctx);
-    if ((LM.play || LM.playerCellsMulti.length) && ms.FBTracking && LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible) R.drawFBTracking(rctx, LM.playerCells, LM.arrowFB[0].x, LM.arrowFB[0].y);
+    if ((LM.play || LM.playerCellsMulti.length) && ms.FBTracking && LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0)) R.drawFBTracking(rctx, LM.playerCells, LM.arrowFB[0].x, LM.arrowFB[0].y);
     const ops = oplog.slice();
     return { gl: gl, shown: shown, out: out, ref: composite([ref], pw, ph), d: diff(out, composite([ref], pw, ph)), ops: ops };
 }
@@ -709,11 +709,38 @@ check('FB badge, WebGL > Canvas2D > WebGL: every frame equal, badge once', b1.gl
 /* ---- FB arrow ---- */
 
 reset(); setSettings({ map: { FBTracking: true } });
-LM.play = true; LM.arrowFB = [{ x: 60, y: -30, visible: true }];
+LM.play = true; LM.arrowFB = [{ x: 60, y: -30, visible: true, seq: 0 }];
 scene([makeCell({ x: 0, y: 0, size: 50, targetNick: 'me' })]);
 r = frame(S1);
 check('FB arrow: WebGL frame, arrow on the overlay survives the late pass, equal', r.gl && r.shown && marks(r, fbArrow) > 0 && r.d.n === 0, 'gl ' + r.gl + ' arrow px ' + marks(r, fbArrow) + ' ' + r.d.n + ' px');
-LM.play = false; LM.arrowFB = null;
+/* AP-17: opcode 160 stores the connection (_connectSeq) on the arrow; one of an older
+ * connection is not drawn (WebGL and Canvas2D), one of this connection is */
+LM._connectSeq = 3; LM.arrowFB = [{ x: 60, y: -30, visible: true, seq: 2 }];
+r = frame(S1);
+check('FB arrow: older connection, WebGL frame: no arrow', r.gl && marks(r, fbArrow) === 0 && !R._glFbArrowActive && r.d.n === 0, 'gl ' + r.gl + ' arrow px ' + marks(r, fbArrow));
+r = frame(Object.assign({}, S1, { glOk: false }));
+check('FB arrow: older connection, Canvas2D frame: no arrow', !r.gl && marks(r, fbArrow) === 0 && r.d.n === 0, 'gl ' + r.gl + ' arrow px ' + marks(r, fbArrow));
+LM.arrowFB[0].seq = 3;
+r = frame(S1);
+check('FB arrow: this connection, WebGL frame: drawn', r.gl && r.shown && !!R._glFbArrowActive && marks(r, fbArrow) > 0 && r.d.n === 0, 'gl ' + r.gl + ' arrow px ' + marks(r, fbArrow));
+r = frame(Object.assign({}, S1, { glOk: false }));
+check('FB arrow: this connection, Canvas2D frame: drawn', !r.gl && marks(r, fbArrow) > 0 && r.d.n === 0, 'gl ' + r.gl + ' arrow px ' + marks(r, fbArrow));
+LM.play = false; LM.arrowFB = null; delete LM._connectSeq;
+/* the minimap's friend dot (the real block of the minimap draw): the same connection rule */
+{
+    const mi = src.indexOf('if (LM.arrowFB && LM.arrowFB[0]) {'), mj = src.indexOf('/* optional own trail: a point every 500 ms', mi);
+    const mmBlock = new Function('LM', 'application', 'defaultSettings', 'r', 'l', 'n', src.slice(mi, mj));
+    const mmDots = (lm) => {
+        const ops = [], c = { save() { }, restore() { }, beginPath() { }, closePath() { }, stroke() { }, strokeText() { }, arc(x, y) { ops.push(['arc', x, y]); }, fill() { ops.push('fill'); }, fillText(t) { ops.push(['text', t]); } };
+        mmBlock.call({ miniMapCtx: c, pi2: 2 * Math.PI }, lm, { top5: [] }, { miniMapMyCellSize: 5, miniMapMyCellStrokeSize: 1, miniMapNickStrokeSize: 0, miniMapTeammatesSize: 5, miniMapNickSize: 9 }, 100, 100, 0.01);
+        return ops;
+    };
+    const old = mmDots({ _connectSeq: 3, arrowFB: [{ x: 60, y: -30, nick: 'pal', visible: true, seq: 2 }] });
+    const cur = mmDots({ _connectSeq: 3, arrowFB: [{ x: 60, y: -30, nick: 'pal', visible: true, seq: 3 }] });
+    const first = mmDots({ arrowFB: [{ x: 60, y: -30, nick: 'pal', visible: true, seq: 0 }] });
+    check('FB arrow, minimap: older connection, no dot', mi > 0 && mj > mi && old.length === 0, JSON.stringify(old));
+    check('FB arrow, minimap: this connection, dot and nick', cur.some((o) => o[0] === 'arc') && cur.some((o) => o[0] === 'text' && o[1].indexOf('pal') >= 0) && first.some((o) => o[0] === 'arc'), JSON.stringify(cur));
+}
 
 /* ---- special effects only ---- */
 reset(); SEP.hatter = 'Hat';

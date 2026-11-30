@@ -1757,7 +1757,7 @@
              * draw it on the overlay canvas so it stays visible above cells. */
             this._glFbArrowActive =
                 defaultmapsettings.FBTracking &&
-                LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible &&
+                LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0) &&
                 (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length));
 
 

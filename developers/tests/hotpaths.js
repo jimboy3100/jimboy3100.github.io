@@ -390,5 +390,15 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     check('ghost match: LM_GHOST_ID_MIN 0.5, LM_GHOST_ID_MAX 1.5, LM_GHOST_REACH 2.5 kept', consts === '0.5,1.5,2.5');
 }
 
+/* AP-17: the friend arrow (opcode 160) is shown only for this connection: each per-frame
+ * reader (minimap, world arrow Canvas2D, WebGL overlay flag) compares the stored seq with
+ * _connectSeq, one comparison and no allocation; the writers only set visible = false. */
+{
+    const reads = src.match(/arrowFB\[0\]\.visible(?! = )[^\n]{0,60}/g) || [];
+    const live = reads.filter((s) => /^arrowFB\[0\]\.visible && LM\.arrowFB\[0\]\.seq === \(LM\._connectSeq \|\| 0\)/.test(s));
+    check('friend arrow: its 3 per-frame readers check the connection (seq === _connectSeq), no other visible read', reads.length === 3 && live.length === 3);
+    check('friend arrow: opcode 160 stores the connection with the position', /fbArrow\.visible = true;[\s\S]{0,700}fbArrow\.seq = this\._connectSeq \|\| 0;/.test(src));
+}
+
 console.log(failed ? 'FAILED: ' + failed : 'all hotpaths checks passed');
 process.exit(failed ? 1 : 0);

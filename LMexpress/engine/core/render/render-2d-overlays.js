@@ -327,9 +327,10 @@
                     /* its Canvas2D fallback (no GL bubble program) goes above the GL cells too */
                     this.drawBCursorTracking((this._gpuSceneActive && this._foregroundCtx) || this.ctx, window.multiboxPlayerEnabled ? lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])) : LM.playerCells, LM.cursorX, LM.cursorY);
                 }
-                if (defaultmapsettings.FBTracking && LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible) {
+                if (defaultmapsettings.FBTracking && LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0)) {
                     /* When WebGL drew the cells, the main canvas is below the GL layer:
-                     * draw the FB arrow on the overlay prepared for this frame. */
+                     * draw the FB arrow on the overlay prepared for this frame. AP-17: only an
+                     * arrow of this connection (opcode 160 stores its _connectSeq). */
                     var _fbCtx = (this._gpuSceneActive && this._foregroundCtx) || this.ctx;
                     this.drawFBTracking(_fbCtx, LM.playerCells, LM.arrowFB[0].x, LM.arrowFB[0].y);
                 }

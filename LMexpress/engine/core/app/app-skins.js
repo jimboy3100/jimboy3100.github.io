@@ -1889,7 +1889,8 @@
                         }
                         LM.arrowFB[0].isIncluded = fbIncluded;
 
-                        if (LM.arrowFB[0].visible && !fbIncluded) { //Yahnych
+                        /* AP-17: an arrow of an older connection (opcode 160 stores its _connectSeq) is not drawn */
+                        if (LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0) && !fbIncluded) { //Yahnych
                             /* opcode 160 already stores the position in the local (mirrored) frame,
                              * so draw it as is (translating again mirrored it back). */
                             var fbX = LM.arrowFB[0].x;
