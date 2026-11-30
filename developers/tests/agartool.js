@@ -202,6 +202,13 @@ const lmtoUses = (str) => lmtoStr.indexOf(str) >= 0 && lmto[0].indexOf('_0xbccd[
 check('LMtoAgartool.js: no Play-click handler (the geobytes report to the missing AN page threw on every Play)', lmtoStr.length > 400 && !lmtoUses('*[data-itr="page_play"]') && !lmtoUses('geobytesipaddress'), lmtoStr.length);
 const lmtoCapture = '$(_0xbccd[' + lmtoStr.indexOf('#ao2t-capture') + '])[_0xbccd[' + lmtoStr.indexOf('click') + ']](';
 check('LMtoAgartool.js: capture (socket.io to minimap.agartool.io) starts only on the player\'s click, no timer clicks it', lmto[0].indexOf(lmtoCapture + 'function(') > 0 && lmto[0].indexOf('setTimeout(function(){' + lmtoCapture + ')') < 0);
+/* my.log puts its text into a toastr toast as HTML: AgarTool names and lines go through the file's escaper */
+const lmtoLogs = lmto[0].split('_0x897ex7[_0xbccd[' + lmtoStr.indexOf('log') + ']](').slice(1).map((s) => s.split(';')[0]).filter((s) => s.indexOf('_0x897ex1d[') >= 0);
+const lmtoRaw = lmtoLogs.filter((s) => ['playerName', 'message', 'name'].some((k) => {
+    const field = '_0x897ex1d[_0xbccd[' + lmtoStr.indexOf(k) + ']]';
+    return s.split(field).length !== s.split('_0x897ex44(String(' + field + '))').length;
+}));
+check('LMtoAgartool.js: AgarTool chat shown in a toast is escaped (name, message)', lmtoLogs.length === 3 && lmtoRaw.length === 0, lmtoRaw);
 
 console.log(fail ? fail + ' failed' : 'all agartool checks passed');
 process.exit(fail ? 1 : 0);
