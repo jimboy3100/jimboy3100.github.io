@@ -37,7 +37,11 @@ g.window = g;
 g.window.LMEvents = { _has: () => false };
 g.legendmod = { gameMode: ':ffa' };
 vm.createContext(g);
-const lb = vm.runInContext('({' + block('        handleLeaderboard() {') + ',' + block('        _lmBuildLbGhostData(') + '})', g);
+/* Load ghost identity functions into the vm BEFORE compiling the leaderboard
+ * methods, because _lmBuildLbGhostData calls lmGhostListExpired / lmGhostAtRow
+ * and _lmRefreshPredictedGhosts calls lmGhostRowOf / lmGhostName at runtime. */
+vm.runInContext(src.slice(src.indexOf('var LM_GHOST_LIST_MAX_AGE'), src.indexOf('/* A ghost is hidden by live cells only')), g);
+const lb = vm.runInContext('({' + block('        handleLeaderboard() {') + ',' + block('        _lmBuildLbGhostData(') + ',' + block('        _lmRefreshPredictedGhosts(') + '})', g);
 
 function run(on) {
     g.defaultmapsettings.lbHideBots = on;
@@ -97,11 +101,17 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     g.LM.multiBoxPlayerExists = false;
 }
 
-/* REVISED 2026-11-28 (FM-02): the mass and sector beside a row (showLbData) and the teamboard's copy
- * of the list (predictedGhostCells) are a ghost's only when the list's own rows say it is that row's
- * player (lmGhostIsRow), never the list's ghost of that rank after the board moved */
+/* REVISED 2026-11-30 (LB-R01..R08): the mass and sector beside a row (showLbData) and the
+ * teamboard's copy of the list (predictedGhostCells) are a ghost's only when the list's own rows
+ * say it is that row's player (lmGhostIsRow), never the list's ghost of that rank after the board
+ * moved. Uses the production lmGhostRowsList / lmGhostRowsBoard to build state (LB-R05). */
 {
-    vm.runInContext(src.slice(src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), src.indexOf('/* A ghost is hidden by live cells only')), g);
+    /* Ghost identity functions already loaded above (before the lb object). */
+    /* Alias production helpers from the vm context into the outer scope so the
+     * ann() helper and inline test blocks can call them directly. */
+    const lmGhostRowsList = g.lmGhostRowsList;
+    const lmGhostRowsBoard = g.lmGhostRowsBoard;
+    const lmGhostListExpired = g.lmGhostListExpired;
     let data = null;
     g.application.displayLeaderboard = (t, d) => { data = d; };
     g.application.shortMassFormat = (m) => String(m);
@@ -109,12 +119,30 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     g.predictedGhostCells = [];
     const R = (n) => ({ nick: n, id: 0 });
     const gh = () => [{ x: 1, y: 0, rawX: 1, mass: 900 }, { x: 2, y: 0, rawX: 2, mass: 800 }, { x: 3, y: 0, rawX: 3, mass: 700 }];
-    /* the board the list came with (rows), the next board (next), the current board (cur), connection numbers */
+    /* LB-R05: the helper uses production lmGhostRowsList / lmGhostRowsBoard to construct
+     * state instead of manufacturing _lmGhostRowsBad. */
     const ann = (rows, next, cur, seqList, seqNow) => {
         g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
         var _ghosts = gh();
-        const o = Object.assign(Object.create(lb), { leaderboard: cur || next || rows, ghostCells: _ghosts, playerPosition: 0, playerNick: 'me',
-            _lmGhostRows: rows, _lmGhostRowsNext: next || null, _lmGhostRowsBad: rows.length !== _ghosts.length, _lmGhostRowsSeq: seqList || 0, _connectSeq: seqNow || 0 });
+        var _seq = seqNow || 0;
+        const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: _ghosts,
+            playerPosition: 0, playerNick: 'me', _connectSeq: _seq,
+            ghostCellsTime: Date.now() /* LB-R02: fresh by default */ });
+        /* LB-R05: use production helpers to build ghost row state */
+        /* First, simulate the leaderboard that was current when the ghost list arrived */
+        o.leaderboard = rows;
+        o._lmLbConn = (seqList || 0); /* as lmGhostRowsBoard would set */
+        lmGhostRowsList(o); /* sets _lmGhostRows, _lmGhostRowsNext, _lmGhostRowsBad, _lmGhostRowsSeq */
+        if (seqList !== undefined && seqList !== seqNow) {
+            /* the ghost list belongs to a different connection: override _lmGhostRowsSeq */
+            o._lmGhostRowsSeq = seqList;
+        }
+        /* Simulate a subsequent board arriving (closes the bracket) */
+        if (next) { o.leaderboard = next; lmGhostRowsBoard(o); }
+        /* The current board (what handleLeaderboard sees) */
+        o.leaderboard = cur || next || rows;
+        /* LB-R04: the leaderboard connection (set by the actual opcode 53 handler) */
+        o._lmLbConn = _seq;
         g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
         data = null;
         o.handleLeaderboard();
@@ -130,7 +158,53 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     const later = ann(abc, [R('a'), R('b'), R('c')], [R('b'), R('a'), R('c')]);
     check('lb data: bracketed list, a later board swaps a and b: the list\'s ghost 0 (a) is not shown on b\'s row; approximate fallback used', later === '~900,~800,700', later);
     check('lb data: the list of an older connection: no row gets a mass', ann(abc, null, null, 3, 4) === ',,', ann(abc, null, null, 3, 4));
-    check('lb data: a list longer than the board: ghost count mismatch, all blank', ann([R('a'), R('b')]) === ',,', ann([R('a'), R('b')]));
+    /* LB-R03: ghost list longer than the rows snapshot (3 ghosts, 2 rows): lmGhostRowLevel
+     * returns 0 for n > a.length, and approximate fallback is blocked for the same reason.
+     * LB-R06: data column has one entry per visible board row (2 rows → 2 blank entries). */
+    check('lb data: a list longer than the board: ghost count mismatch, all blank', ann([R('a'), R('b')]) === ',', ann([R('a'), R('b')]));
+    /* LB-R06: 4 board rows with only 2 ghosts: should produce 4 data positions (2 filled, 2 blank) */
+    {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        var _gh2 = [{ x: 1, y: 0, rawX: 1, mass: 500 }, { x: 2, y: 0, rawX: 2, mass: 400 }];
+        var _r4 = [R('a'), R('b'), R('c'), R('d')];
+        var o6 = Object.assign(Object.create(lb), { leaderboard: _r4, ghostCells: _gh2,
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() });
+        o6._lmLbConn = 0;
+        lmGhostRowsList(o6);
+        g.legendmod = Object.assign(o6, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        data = null;
+        o6.handleLeaderboard();
+        var r6 = (data.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).length;
+        check('lb data: 4 board rows, 2 ghosts: 4 data positions', r6 === 4, r6);
+    }
+    /* LB-R02: expired ghost data should produce blank output */
+    {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        var _ghExp = gh();
+        var oExp = Object.assign(Object.create(lb), { leaderboard: abc, ghostCells: _ghExp,
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0,
+            ghostCellsTime: Date.now() - 10000 /* 10 seconds old: well past LM_GHOST_LIST_MAX_AGE */ });
+        oExp._lmLbConn = 0;
+        lmGhostRowsList(oExp);
+        g.legendmod = Object.assign(oExp, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        data = null;
+        oExp.handleLeaderboard();
+        check('lb data: expired ghost list (10s old): no data shown', !data || data.indexOf('[') === -1, data);
+    }
+    /* LB-R07: NaN coordinates should produce a blank row */
+    {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        var _ghNaN = [{ x: NaN, y: 0, rawX: 1, mass: 900 }, { x: 2, y: 0, rawX: 2, mass: 800 }];
+        var oNaN = Object.assign(Object.create(lb), { leaderboard: [R('a'), R('b')], ghostCells: _ghNaN,
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() });
+        oNaN._lmLbConn = 0;
+        lmGhostRowsList(oNaN);
+        g.legendmod = Object.assign(oNaN, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        data = null;
+        oNaN.handleLeaderboard();
+        var rNaN = (data.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => { var m = s.match(/\[(~?\d+)\]/); return m ? m[1] : ''; }).join(',');
+        check('lb data: NaN x coordinate: row 1 blank, row 2 valid', rNaN === ',800', rNaN);
+    }
     /* the teamboard's copies of the list name a ghost only as the list's rows do */
     ann(abc, [R('b'), R('a'), R('c')]);
     const pg = g.predictedGhostCells.map((p) => p.nick === undefined ? '-' : p.nick).join(',');

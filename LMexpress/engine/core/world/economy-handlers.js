@@ -3655,6 +3655,11 @@
             if (defaultmapsettings.showLbData) {
                 text = this._lmBuildLbGhostData(_lmLbHidden);
             }
+            /* Save the visible-row projection so _lmRefreshLbGhostData can reuse it
+             * without reconstructing it (LB-R01: the original hides own/teammate/friend
+             * rows; a separate reconstruction would mis-align the data column). */
+            this._lmLbHidden = _lmLbHidden;
+            this._lmLbHiddenSeq = this._connectSeq || 0;
             /* optional: toast when you move up 1-3 places while playing (bigger jumps are
              * respawns, multibox swaps or server changes, not passes) */
             if (defaultmapsettings.lbPassToast) {
@@ -3684,61 +3689,54 @@
             //if ($("#ao2t-capture").length && $("#ao2t-capture").hasClass("connected")) { //if existed and connected and visible
             /* Copy instead of aliasing: the map-rotation handler flips ghostCells and
              * predictedGhostCells separately, so shared objects were flipped twice. */
-            /* Each copy names the ghost's player only as the list's rows do (lmGhostRowOf /
-             * lmGhostName): the current board's row of its rank was another player's once ranks
-             * moved (the teamboard showed a teammate's sector from it). Not known: no nick. */
-            for (var e = 0; e < legendmod.ghostCells.length; e++) {
-                var _lmPg = window.predictedGhostCells[e] = Object.assign({}, legendmod.ghostCells[e]);
-                var _lmPgRow = lmGhostRowOf(legendmod, e), _lmPgName = lmGhostName(legendmod, e);
-                if (_lmPgRow) {
-                    _lmPg.id = _lmPgRow.id;
-                    _lmPg.nick = _lmPgRow.nick;
-                    _lmPg.isFriend = _lmPgRow.isFriend;
-                } else if (_lmPgName !== null) {
-                    _lmPg.id = _lmPg.cid;
-                    _lmPg.nick = _lmPgName;
-                }
-            }
-            /* Drop entries beyond the current ghost count (or from the previous server). */
-            window.predictedGhostCells.length = legendmod.ghostCells.length;
+            this._lmRefreshPredictedGhosts();
             if (window.clientProfiler) window.clientProfiler.recordLeaderboard(performance.now() - _tLb);
         },
         /* Build the ghost-dependent mass/sector text for the leaderboard data column.
          * Separated from handleLeaderboard so opcode 69 can refresh it independently.
-         * Returns the HTML string for the data column. */
+         * Returns the HTML string for the data column.
+         * LB-R02: expired ghost data produces blank rows.
+         * LB-R03: size-mismatch uses lmGhostRowLevel's own check (n > a.length).
+         * LB-R04: both _lmGhostRowsSeq and _lmLbConn must match the current connection.
+         * LB-R06: always produces one entry per visible board row.
+         * LB-R07: validates coordinates as well as mass. */
         _lmBuildLbGhostData(_lmLbHidden) {
             var text = '';
             if (!this.ghostCells || !this.ghostCells.length || !this.leaderboard) return text;
-            /* an opcode-69 list is in board order (a line per ghost); Senpa's records are found by
-             * client (lmGhostAtRow), so a line per row */
+            /* LB-R02: expired ghost data should not be shown at all */
+            if (lmGhostListExpired(this, Date.now())) return text;
             var _isRank69 = this.ghostCells[0] && this.ghostCells[0].rawX !== undefined;
-            var _lmLbN = !_isRank69 ? this.leaderboard.length : this.ghostCells.length;
+            /* LB-R06: always one data position per visible board row */
+            var _lmLbN = this.leaderboard.length;
+            /* LB-R03/R04: approximate fallback requires the ghost list to belong to the
+             * current connection (both ghost-list seq and leaderboard seq), and the ghost
+             * count must not exceed the row snapshot's length (the same size check that
+             * lmGhostRowLevel uses: n > a.length => level 0). */
+            var _seq = this._connectSeq || 0;
+            var _approxOk = _isRank69 &&
+                            (this._lmGhostRowsSeq || 0) === _seq &&
+                            (this._lmLbConn || 0) === _seq &&
+                            !!this._lmGhostRows &&
+                            this.ghostCells.length <= this._lmGhostRows.length;
             for (var l2ngth = 0; l2ngth < _lmLbN && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
                 if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
                 var _lmLbGi = lmGhostAtRow(this, l2ngth);
                 var _lmLbG = null, _lmApprox = false;
                 if (_lmLbGi >= 0) {
                     _lmLbG = this.ghostCells[_lmLbGi];
-                } else if (_isRank69 && l2ngth < this.ghostCells.length &&
-                           /* Only fall back to approximate display when the ghost list belongs to
-                            * the current connection, the row identity data isn't flagged bad, and
-                            * the row is within the board.  An older connection's data is stale;
-                            * a flagged-bad list has a size mismatch; a row past the board has no
-                            * player to show it beside. */
-                           this._lmGhostRowsSeq === this._connectSeq &&
-                           !this._lmGhostRowsBad &&
-                           l2ngth < this.leaderboard.length) {
+                } else if (_approxOk && l2ngth < this.ghostCells.length) {
                     /* Approximate fallback: the identity resolver cannot confirm this
                      * ghost belongs to the current row's player (ranks may have changed),
                      * but the server-supplied rank-ordered data is still useful for
                      * display. Show it with a ~ prefix and no click handler. */
-                    var _cand = this.ghostCells[l2ngth];
-                    if (_cand && _cand.rawX !== undefined && Number.isFinite(_cand.mass) && _cand.mass >= 0) {
-                        _lmLbG = _cand;
-                        _lmApprox = true;
-                    }
+                    _lmLbG = this.ghostCells[l2ngth];
+                    _lmApprox = true;
                 }
-                if (!_lmLbG) { text += '<span class=\"lb-data\">&nbsp;</span>'; continue; }
+                /* LB-R07: validate mass and coordinates for both normal and approximate */
+                if (!_lmLbG || !Number.isFinite(_lmLbG.mass) || _lmLbG.mass < 0 ||
+                    !Number.isFinite(_lmLbG.x) || !Number.isFinite(_lmLbG.y)) {
+                    text += '<span class=\"lb-data\">&nbsp;</span>'; continue;
+                }
                 var w = _lmLbG.x;
                 var u = _lmLbG.y;
                 if (_lmApprox) {
@@ -3755,28 +3753,46 @@
         },
         /* Refresh only the ghost-dependent data column of the leaderboard.
          * Called from opcode 69 so newly available ghost data shows immediately
-         * without re-running the full handleLeaderboard. */
+         * without re-running the full handleLeaderboard.
+         * LB-R01: reuses the hidden-row projection saved by handleLeaderboard
+         * instead of reconstructing it (the original protects own/teammate/friend
+         * rows; a separate reconstruction would mis-align the data column). */
         _lmRefreshLbGhostData() {
-            if (!defaultmapsettings.showLbData) return;
-            /* Reconstruct _lmLbHidden from lbHideBots (same logic as handleLeaderboard) */
+            /* LB-R01: reuse the last handleLeaderboard's hidden map if it belongs
+             * to the current connection; otherwise null (no rows hidden). */
             var _lmLbHidden = null;
-            if (defaultmapsettings.lbHideBots && this.leaderboard) {
-                var _lmBotCnt = Object.create(null), _lmBotSeen = Object.create(null);
-                _lmLbHidden = Object.create(null);
-                for (var _lmBi = 0; _lmBi < this.leaderboard.length; _lmBi++) {
-                    var _lmBk = '#' + this.leaderboard[_lmBi].nick;
-                    _lmBotCnt[_lmBk] = (_lmBotCnt[_lmBk] || 0) + 1;
-                }
-                for (var _lmBi2 = 0; _lmBi2 < this.leaderboard.length && _lmBi2 < defaultmapsettings.leaderboardlimit; _lmBi2++) {
-                    var _lmBk2 = '#' + this.leaderboard[_lmBi2].nick;
-                    if (_lmBotCnt[_lmBk2] > 2) {
-                        if (_lmBotSeen[_lmBk2]) { _lmLbHidden[_lmBi2] = 1; continue; }
-                        _lmBotSeen[_lmBk2] = 1;
-                    }
+            if (this._lmLbHidden && (this._lmLbHiddenSeq || 0) === (this._connectSeq || 0)) {
+                _lmLbHidden = this._lmLbHidden;
+            }
+            if (defaultmapsettings.showLbData) {
+                var data = this._lmBuildLbGhostData(_lmLbHidden);
+                application.displayLeaderboardData(data);
+            }
+            /* LB-R08: refresh predictedGhostCells independently of showLbData */
+            this._lmRefreshPredictedGhosts();
+        },
+        /* LB-R08: build predictedGhostCells from the current ghost list.
+         * Each copy names the ghost's player only as the list's rows do (lmGhostRowOf /
+         * lmGhostName): the current board's row of its rank was another player's once
+         * ranks moved. Not known: no nick. Approximate rank-based identities are never
+         * assigned (only strict identity). Called from handleLeaderboard and from
+         * _lmRefreshLbGhostData (opcode 69). */
+        _lmRefreshPredictedGhosts() {
+            if (!legendmod.ghostCells) return;
+            for (var e = 0; e < legendmod.ghostCells.length; e++) {
+                var _lmPg = window.predictedGhostCells[e] = Object.assign({}, legendmod.ghostCells[e]);
+                var _lmPgRow = lmGhostRowOf(legendmod, e), _lmPgName = lmGhostName(legendmod, e);
+                if (_lmPgRow) {
+                    _lmPg.id = _lmPgRow.id;
+                    _lmPg.nick = _lmPgRow.nick;
+                    _lmPg.isFriend = _lmPgRow.isFriend;
+                } else if (_lmPgName !== null) {
+                    _lmPg.id = _lmPg.cid;
+                    _lmPg.nick = _lmPgName;
                 }
             }
-            var data = this._lmBuildLbGhostData(_lmLbHidden);
-            application.displayLeaderboardData(data);
+            /* Drop entries beyond the current ghost count (or from the previous server). */
+            window.predictedGhostCells.length = legendmod.ghostCells.length;
         },
         targetingLead(o) {
             /* the click is on row o's mass and sector: the ghost of that row's player (lmGhostAtRow,
