@@ -29,21 +29,7 @@ let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 
 /* the method starting at `start`, up to its closing brace (braces in comments and strings skipped) */
-function block(text, start, from) {
-    const i = text.indexOf(start, from || 0);
-    if (i < 0) return null;
-    let d = 0;
-    for (let k = text.indexOf('{', i); k < text.length; k++) {
-        const c = text[k];
-        if (c === '/' && text[k + 1] === '/') k = text.indexOf('\n', k);
-        else if (c === '/' && text[k + 1] === '*') k = text.indexOf('*/', k + 2) + 1;
-        else if (c === "'" || c === '"' || c === '`') { for (k++; k < text.length && text[k] !== c; k++) if (text[k] === '\\') k++; }
-        else if (c === '{') d++;
-        else if (c === '}' && !--d) return text.slice(i, k + 1);
-        if (k < 0) return null;
-    }
-    return null;
-}
+const { block, sendSteps, runSendSteps, fixture } = require('./lib/differential');
 const need = [];
 const get = (text, start, from) => { const b = block(text, start, from); if (!b) need.push(start.trim()); return b || ''; };
 const between = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b, i + 1); if (i < 0 || j < 0) { need.push(a.trim()); return ''; } return text.slice(i + a.length, j); };
@@ -450,6 +436,28 @@ function lmEnv() {
         }
     }
     check('NET-01: all ' + calls + ' sendMessage calls in LMexpress/engine send a fresh view once (no retry of an enciphered buffer)', calls > 30 && bad.length === 0, bad.join('; '));
+}
+
+/* ---- QA-01 differential (DUP-02/NET-01, 1bed4d57f): the bytes the old LM.sendBuffer / sendMessage
+ * handed to the socket and the client key after each step (fixtures/diff-sendbuffer.json, recorded
+ * from 1bed4d57f^; 03564db2c only removed commented-out code). Two steps changed on purpose. ---- */
+{
+    const fx = fixture('diff-sendbuffer.json');
+    const parts = lmParts.filter((p) => /^        (sendBuffer\(|sendMessage\(|"shiftMessage"|"shiftKey")/.test(p));
+    const cur = runSendSteps(parts, sendSteps());
+    const K1 = 0x5a5aa5a5 | 0;
+    const corrected = {
+        'socket closed while enciphered': (r) => r.sent.length === 0 && r.key === K1,
+        'a view on part of a bigger buffer': (r) => r.sent.join() === '100102'
+    };
+    const bad = fx.steps.filter((f, i) => {
+        const r = cur[i];
+        if (!r || r.name !== f.name || r.error) return true;
+        if (corrected[f.name]) return !corrected[f.name](r) || JSON.stringify(r) === JSON.stringify(f);
+        return JSON.stringify(r.sent) !== JSON.stringify(f.sent) || r.key !== f.key;
+    }).map((f) => f.name);
+    check('differential: sendMessage / sendBuffer bytes and key = before NET-01 (' + (fx.steps.length - 2) + ' steps); a closed socket no longer steps the key and a subview sends only its bytes',
+        parts.length === 4 && Object.keys(corrected).every((n) => fx.steps.some((f) => f.name === n)) && bad.length === 0, bad.join('; '));
 }
 
 console.log(failed ? failed + ' check(s) failed' : 'all send bounds checks passed');

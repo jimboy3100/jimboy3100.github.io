@@ -611,5 +611,19 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
         !!got && frames <= 30 && !T._lmMassTex.has(stale) && T._lmMassTex.size === 2999 && mb === T._lmMassBytes && tb === T._lmTextBytes);
 }
 
+/* ---- QA-01 differential (DUP-07, 39dab0b86): the solid and dashed gridGl ring batches give the GL
+ * calls and instance data of the two methods before they were merged (fixtures/diff-ringbatch.json,
+ * recorded from 39dab0b86^ on the same mock GL, see lib/differential.js) ---- */
+{
+    const diff = require('./lib/differential');
+    const util = require('util');
+    const proto = new Function('return {' + ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch', '_lmGridRingsBatch', '_lmGridGlBlend', '_lmGridGlView']
+        .map((n) => diff.method(src, n)).join(',\n') + '};')();
+    const fx = diff.fixture('diff-ringbatch.json');
+    const scenes = diff.ringScenes();
+    const bad = fx.scenes.filter((f, i) => !scenes[i] || scenes[i].name !== f.name || !util.isDeepStrictEqual(JSON.parse(JSON.stringify(diff.runRingScene(proto, scenes[i]))), f.result)).map((f) => f.name);
+    check('differential: ring batches = the separate solid / dashed methods before DUP-07 (' + fx.scenes.length + ' scenes: styles, culling, invalid input, fallback, 5000 cap)' + (bad.length ? ' [' + bad.join('; ') + ']' : ''), bad.length === 0);
+}
+
 if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
 console.log('renderbatch ok');

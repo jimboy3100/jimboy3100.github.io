@@ -188,6 +188,25 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     check('every place listed for a known file holds it (case-sensitive)', bad.length === 0, bad.slice(0, 5).join(', '));
 }
 
+/* ---- QA-01 differential (DUP-06, dd11c2e1c): skin kinds and URLs of the removed engine stand-in
+ * and of the resolver before it became the one definition (fixtures/diff-skinkinds.json, recorded
+ * from dd11c2e1c^). The resolver of then asked the mirror for LMexpress/skins/vanilla/<n>, a path
+ * the mirror never had and so missed the registry's aliases (corrected: vanillaskins/<n>, URLs
+ * compared as resources); nothing else changed. ---- */
+{
+    const diff = require('./lib/differential');
+    const fx = diff.fixture('diff-skinkinds.json');
+    const cur = diff.runSkinKinds({ resolverSrc: fs.readFileSync(_lmResolvePath('ogario/skinresolver.js'), 'utf8') }, fx.ids);
+    const mirrorFix = (u) => u.replace(J + 'LMexpress/skins/vanilla/', J + 'vanillaskins/');
+    /* the same resource: an alias spelling (fungi_warlord%20.png) is its canonical file's identity */
+    const same = (u) => u && u !== 'throws' ? R.key(u) : u;
+    const bad = fx.ids.filter((id, i) => cur[i].kind !== fx.resolver[i].kind || cur[i].url !== same(mirrorFix(fx.resolver[i].url))).map(String);
+    check('differential: classify / idUrl = the resolver before DUP-06 (' + fx.ids.length + ' ids, mirror path corrected)', bad.length === 0, bad.join(', '));
+    const lost = fx.ids.filter((id, i) => fx.stub[i].url && fx.stub[i].url !== 'throws' && same(fx.stub[i].url) !== cur[i].url).map(String);
+    const kinds = fx.ids.filter((id, i) => fx.stub[i].kind !== cur[i].kind).length;
+    check('differential: every URL the removed stand-in gave, the resolver gives too (' + kinds + ' ids it classified differently)', lost.length === 0, lost.join(', '));
+}
+
 /* ---- classification ---- */
 {
     const conf = JSON.parse(fs.readFileSync(path.join(ROOT, 'agario', 'live', 'GameConfiguration.json'), 'utf8')).gameConfig;

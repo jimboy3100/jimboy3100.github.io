@@ -157,5 +157,19 @@ check('first tick after reset arms no timer', !win.playerCellsId[80] || win.play
     check('merge timer: no tick while off, one interval while on, stopped when turned off, a spawn starts it when the loaded setting is on', off0 && on1 && still1 && off2 && spawnOn, [off0, on1, still1, off2, spawnOn].join());
 }
 
+/* QA-01 differential (DUP-12, 49de81f1a): the old rules' outputs, recorded from 49de81f1a^
+ * (fixtures/diff-mergetime.json). The merge sound's rule became the one rule; the rings
+ * (30 s + 0.02 s per mass) and the timer's stale cell.mass were corrected on purpose. */
+{
+    const fx = require('./lib/differential').fixture('diff-mergetime.json');
+    const MT = win.MergeTimerController;
+    const cur = fx.cases.map((c) => MT.duration(MT.cellMass(c.cell)));
+    check('differential: merge time = the old merge-sound rule for every recorded cell (' + fx.cases.length + ')', fx.cases.every((c, i) => Math.abs(cur[i] - c.sound) < 1e-9));
+    const steady = fx.cases.filter((c) => c.timer !== null && Math.abs(c.cell.mass - Math.pow(c.cell.targetSize || c.cell.size, 2) / 100) < 0.01);
+    check('differential: = the old seconds timer where cell.mass matched the server size (' + steady.length + ' cells)', steady.length >= 6 && steady.every((c) => Math.abs(MT.duration(MT.cellMass(c.cell)) - c.timer) < 1e-3));
+    const ringDelta = Math.max.apply(null, fx.cases.map((c, i) => Math.abs(cur[i] - c.ring)));
+    check('differential: the rings changed on purpose, every recorded cell (up to ' + ringDelta.toFixed(1) + ' s)', fx.cases.every((c, i) => Math.abs(cur[i] - c.ring) > 0.1));
+}
+
 console.log(fail ? fail + ' failed' : 'all merge timer checks passed');
 process.exit(fail ? 1 : 0);
