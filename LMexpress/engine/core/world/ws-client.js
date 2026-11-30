@@ -2483,8 +2483,13 @@
             // Sigmally: free spectate requires two opcodes: qe[18] + qe[19] with delay
             if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                 this.sendAction(18);
-                var self = this;
-                setTimeout(function () { self.sendAction(19); }, 100);
+                /* the 19 belongs to this socket: a server change or reconnect in the 100 ms sends nothing
+                 * (the new socket has its own opcode map and handshake) */
+                var self = this, _lmFsSock = this.socket, _lmFsSeq = this._connectSeq;
+                setTimeout(function () {
+                    if (self.socket !== _lmFsSock || self._connectSeq !== _lmFsSeq) return;
+                    self.sendAction(19);
+                }, 100);
                 return;
             }
             this.sendAction(18);

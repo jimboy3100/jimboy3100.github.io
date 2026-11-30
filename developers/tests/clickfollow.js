@@ -329,6 +329,17 @@ const cursorOut = lm => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendPos
   const sig = makeLM({ isSpectateEnabled: true, serverType: 'sigmally', sigOpcodeMap: { 1: 101, 18: 118, 19: 119 } });
   sig.targetingLead(1);
   check('Sigmally: the click ends in free spectate (18 + 19 sent once) and follows', sig.isFreeSpectate === true && sig._lmSpecLb === 1 && JSON.stringify(sig.sent) === '[118,119]', JSON.stringify(sig.sent));
+  /* the delayed 19 goes only to the socket of its 18: a reconnect or server change in the 100 ms sends nothing */
+  const later = [], st = ctx.setTimeout;
+  ctx.setTimeout = (fn) => { later.push(fn); return later.length; };
+  try {
+    const s1 = makeLM({ serverType: 'sigmally', sigOpcodeMap: { 18: 118, 19: 119 }, _connectSeq: 3 });
+    s1.sendFreeSpectate(); s1._connectSeq = 4; later.splice(0).forEach((fn) => fn());
+    const s2 = makeLM({ serverType: 'sigmally', sigOpcodeMap: { 18: 118, 19: 119 }, _connectSeq: 3 });
+    s2.sendFreeSpectate(); later.splice(0).forEach((fn) => fn());
+    check('Sigmally free spectate: the 19 after a reconnect within 100 ms is dropped, on the same socket it goes',
+      JSON.stringify(s1.sent) === '[118]' && JSON.stringify(s2.sent) === '[118,119]', JSON.stringify([s1.sent, s2.sent]));
+  } finally { ctx.setTimeout = st; }
   /* Senpa's minimap list: each record names its player's client (cid: his board row's id) */
   const sen = makeLM({ isSpectateEnabled: true, serverType: 'senpa', leaderboard: [{ nick: 'a', id: 5 }, { nick: 'b', id: 6 }],
     ghostCells: [{ x: 10, y: 20, name: 'a', cid: 5, mass: 0 }, { x: 30, y: 40, name: 'b', cid: 6, mass: 0 }] });
