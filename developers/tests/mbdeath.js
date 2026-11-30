@@ -1384,8 +1384,8 @@ function death(o) {
         const clamped = [box.style.left, box.style.top].join();
         /* the press was 40 px right of the box's left edge and 16 px above its top */
         const mv = onWin(ev('pointermove', 1100, 100)), mm = onWin(ev('mousemove', 1100, 100)), tm = onWin(ev('touchmove', 1100, 100));
-        check('    ... the handle: the press, every move kept from the game; under 4 px it stays, then it follows the pointer, kept on the screen (' + clamped + ')',
-            down.stopped && md.stopped && moves.every((e) => e.stopped) && still && clamped === '1080px,696px' && mv.stopped && mm.stopped && tm.stopped &&
+        check('    ... the handle: the press, every move of its mouse kept from the game (a touch move elsewhere is another finger: GP-13); under 4 px it stays, then it follows the pointer, kept on the screen (' + clamped + ')',
+            down.stopped && md.stopped && moves.every((e) => e.stopped) && still && clamped === '1080px,696px' && mv.stopped && mm.stopped && !tm.stopped &&
             box.style.left === '1060px' && box.style.top === '116px' && box.prio.left === 'important', [box.style.left, box.style.top].join());
         const upE = onWin(ev('pointerup', 1100, 100)), lateUp = onWin(ev('mouseup', 1100, 100));
         const L = JSON.parse(store.lmHudLayouts || 'null'), act = L && L.list.find((l) => l.name === L.active);
@@ -1412,6 +1412,68 @@ function death(o) {
         onDoc(ev('pointerdown', 20, 20, gripT));
         onWin(ev('pointermove', 600, 300));
         check('    ... a box locked in the HUD editor does not move', winL.length === n0 && !app._lmMbRosterHeld && JSON.parse(store.lmHudLayouts).list[0].c.mbRoster.x === 9);
+        /* GP-13 (MB-UI-02): the drag is the gesture of the pointer that pressed the handle. Another
+         * finger neither moves nor ends it and keeps its events; the release saves once; afterwards
+         * only that gesture's own mouse / touch copies of the release are kept from the game; a
+         * cancel, a lost capture, the window's blur, a hidden page or a hidden box end it without a
+         * save or a tap and put the box back; every listener goes, and the next drag works */
+        store.lmHudLayouts = JSON.stringify({ active: 'Mine', list: [{ name: 'Mine', c: { mbRoster: { h: 'l', x: 9, v: 't', y: 9, s: 1 } } }] });
+        ctx.LMHudEditor._internal.reset();
+        let places = 0;
+        const place0 = ctx.LMHudEditor.place;
+        ctx.LMHudEditor.place = function () { places++; return place0.apply(this, arguments); };
+        const pe = (type, x, y, id, pt, target) => Object.assign(ev(type, x, y, target), { pointerId: id, pointerType: pt });
+        const drag = () => winL.filter((l) => /^(pointer|mouse|touch|lostpointer|blur|visibility)/.test(l.t)).length;
+        const tails = () => { timers.splice(0).forEach((f) => f()); return drag(); };
+        const saved = () => JSON.stringify(JSON.parse(store.lmHudLayouts).list[0].c.mbRoster);
+        tails();
+        onDoc(pe('pointerdown', 20, 20, 1, 'touch', gripT));
+        onWin(pe('pointermove', 400, 200, 1, 'touch', gripT));
+        const atA = [box.style.left, box.style.top].join();
+        const bMv = onWin(pe('pointermove', 900, 600, 2, 'touch')), bUp = onWin(pe('pointerup', 900, 600, 2, 'touch')), bCn = onWin(pe('pointercancel', 900, 600, 2, 'touch'));
+        const bTm = onWin(ev('touchmove', 900, 600)), bTe = onWin(ev('touchend', 900, 600)), aTm = onWin(ev('touchmove', 400, 200, gripT));
+        check('GP-13 roster drag: a second finger neither moves nor ends the drag, its pointer and touch events reach the game; the first finger\'s own touch moves do not (' + atA + ')',
+            !bMv.stopped && !bUp.stopped && !bCn.stopped && !bTm.stopped && !bTe.stopped && aTm.stopped && !!app._lmMbRosterHeld && [box.style.left, box.style.top].join() === atA && places === 0);
+        onWin(pe('pointermove', 500, 300, 1, 'touch', gripT));
+        const aUp = onWin(pe('pointerup', 500, 300, 1, 'touch', gripT)), aUp2 = onWin(pe('pointerup', 500, 300, 1, 'touch', gripT));
+        const ownTe = onWin(ev('touchend', 500, 300, gripT)), ownMu = onWin(ev('mouseup', 500, 300, gripT)), otherMu = onWin(ev('mouseup', 900, 600)), otherTe = onWin(ev('touchend', 900, 600));
+        check('    ... the first finger\'s release saves the place once; its own touchend / mouse copy is kept from the game, another release is not (' + saved() + ')',
+            aUp.stopped && !aUp2.stopped && places === 1 && !app._lmMbRosterHeld && ownTe.stopped && ownMu.stopped && !otherMu.stopped && !otherTe.stopped &&
+            JSON.parse(saved()).x !== 9, 'places ' + places);
+        const n2 = tails();
+        onDoc(pe('pointerdown', 470, 290, 7, 'mouse', gripT));
+        onWin(pe('pointermove', 600, 400, 7, 'mouse'));
+        const mUp = onWin(pe('pointerup', 600, 400, 7, 'mouse')), mCopy = onWin(ev('mouseup', 600, 400)), mDown = onWin(ev('mousedown', 50, 50)), mLater = onWin(ev('mouseup', 50, 50));
+        check('    ... a mouse drag: its one mouseup copy is kept from the game, the next press and release are not (no 400 ms swallow)',
+            mUp.stopped && mCopy.stopped && !mDown.stopped && !mLater.stopped && places === 2 && n2 === 0, 'places ' + places + ' left ' + n2);
+        tails();
+        const placed = saved(), ends = [];
+        const endBy = (name, fire) => {
+            onDoc(pe('pointerdown', 590, 390, 3, 'touch', gripT));
+            onWin(pe('pointermove', 100, 100, 3, 'touch', gripT));
+            const moved = box.style.left !== undefined;
+            fire();
+            ends.push(name + ':' + [moved, !app._lmMbRosterHeld, box.style.left === undefined && box.style.transform === undefined, drag()].join('/'));
+        };
+        endBy('cancel', () => onWin(pe('pointercancel', 100, 100, 3, 'touch', gripT)));
+        endBy('lostcapture', () => onWin(pe('lostpointercapture', 100, 100, 3, 'touch', gripT)));
+        endBy('blur', () => onWin(ev('blur', 0, 0, vm.runInContext('window', ctx))));
+        endBy('hidden', () => { doc.hidden = true; onWin(ev('visibilitychange', 0, 0, doc)); doc.hidden = false; });
+        endBy('boxhidden', () => { statsShown = false; paint(); statsShown = true; });
+        onDoc(pe('pointerdown', 590, 390, 4, 'touch', gripT)); onWin(ev('blur', 0, 0, {}));
+        const fBlur = !!app._lmMbRosterHeld;
+        onWin(pe('pointercancel', 0, 0, 4, 'touch', gripT));
+        check('    ... cancel, lost capture, window blur, hidden page, hidden box: the drag ends, the box back where it was, nothing saved, every listener gone; a field\'s blur does not end it (' + ends.join(' ') + ')',
+            ends.length === 5 && ends.every((s) => /:true\/true\/true\/0$/.test(s)) && places === 2 && saved() === placed && fBlur && !app._lmMbRosterHeld);
+        const tapG = (id) => { onDoc(pe('pointerdown', 590, 390, id, 'touch', gripT)); onWin(pe('pointerup', 590, 390, id, 'touch', gripT)); };
+        tapG(5); onDoc(pe('pointerdown', 590, 390, 6, 'touch', gripT)); onWin(pe('pointercancel', 590, 390, 6, 'touch', gripT)); tapG(8);
+        const kept = ctx.LMHudEditor.owns('mbRoster');
+        tapG(9);
+        check('    ... a cancelled press is no tap of a double tap; two taps still put the box back', kept && !ctx.LMHudEditor.owns('mbRoster') && places === 3, 'places ' + places);
+        tails();
+        onDoc(pe('pointerdown', 20, 40, 11, 'mouse', gripT)); onWin(pe('pointermove', 300, 300, 11, 'mouse')); onWin(pe('pointerup', 300, 300, 11, 'mouse'));
+        check('    ... and the next drag works and saves', places === 4 && ctx.LMHudEditor.owns('mbRoster') && tails() === 0, 'places ' + places);
+        ctx.LMHudEditor.place = place0;
     }
 }
 /* 5d. multibox off from the hotkey command (hk-multiboxOff, no default key) on the real scene: the

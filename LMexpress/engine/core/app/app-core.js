@@ -1087,6 +1087,8 @@
             var el = h ? this._lmMbRosterBox() : this._lmMbRosterEl, st = this.statsHUD;
             if (!el) return;
             if (!h || !st || !st.getClientRects || !st.getClientRects().length) {
+                /* GP-13: a drag of the box ends with it (put back, nothing saved) */
+                if (this._lmMbRosterHeld && this._lmMbRosterHeld.end) this._lmMbRosterHeld.end(false);
                 if (el.style.display !== 'none') el.style.display = 'none';
                 return;
             }
@@ -1110,26 +1112,74 @@
          * its place goes into the active HUD layout (LMHudEditor.place: the editor's store and
          * stylesheet, a new layout "Custom" when none is active), so the HUD editor shows, moves and
          * resets it like the other boxes and it is there again on the next visit; without the HUD
-         * editor it keeps the place for this visit. While the handle is held no move, release or
-         * press reaches the game (no aim, split or feed). A box locked in the editor, or the editor
-         * open, does not move. Two clicks or taps on the handle without a move (a double click) put
-         * it back under the stats line (_lmMbRosterReset). */
+         * editor it keeps the place for this visit. A box locked in the editor, or the editor open,
+         * does not move. Two clicks or taps on the handle without a move (a double click) put it
+         * back under the stats line (_lmMbRosterReset).
+         * GP-13 (MB-UI-02): the drag is the gesture of the pointer that pressed the handle (its
+         * pointerId, captured on the handle where the browser can): only that pointer's moves and
+         * release move and end it and are kept from the game (no aim, split or feed); another finger
+         * or pointer keeps all its events. Of the mouse / touch copies only that gesture's go to
+         * nobody: a touch's are aimed at the handle (a touch keeps the element it started on), a
+         * mouse's are the moves while it is held and the one mouseup right after its release (a
+         * press ends that wait; before, every release for 400 ms). One end (end): a release saves
+         * the place; a cancel, a lost capture, the window's blur, a hidden page or the box hidden
+         * (_lmMbRosterPaint) put the box back where it was, save nothing and are no tap. */
         _lmMbRosterDrag(e) {
             var el = this._lmMbRosterEl, ed = window.LMHudEditor, app = this;
             if (!el || this._lmMbRosterHeld || e.button > 0 || typeof window.addEventListener !== 'function') return;
             var en = ed && typeof ed.entry === 'function' ? ed.entry('mbRoster') : null;
             if ((en && en.lock) || (ed && typeof ed.isEditing === 'function' && ed.isEditing())) return;
-            var r = el.getBoundingClientRect();
-            var d = this._lmMbRosterHeld = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height, s: en && en.s > 0 ? en.s : 1, left: r.left, top: r.top, moved: false };
+            var r = el.getBoundingClientRect(), grip = el.firstChild, cap = e.target && typeof e.target.setPointerCapture === 'function' ? e.target : null;
+            var d = this._lmMbRosterHeld = { id: e.pointerId, mouse: e.pointerType !== 'touch', x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height,
+                s: en && en.s > 0 ? en.s : 1, left: r.left, top: r.top, moved: false, was: null, end: null };
             var put = function (k, v) { el.style.setProperty(k, v, 'important'); };
-            var MOVE = ['pointermove', 'mousemove', 'touchmove'], UP = ['pointerup', 'pointercancel', 'mouseup', 'touchend', 'touchcancel'];
-            var move = function (ev) {
+            var PLACE = ['left', 'top', 'right', 'bottom', 'margin', 'transform', 'transform-origin'];
+            var HOLD = ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'mousemove', 'mouseup', 'touchmove', 'touchend', 'touchcancel', 'blur', 'visibilitychange'];
+            var TAIL = ['pointerdown', 'mousedown', 'mouseup', 'touchend', 'touchcancel'];
+            var listen = function (list, fn, on) {
+                for (var i = 0; i < list.length; i++) {
+                    if (on) window.addEventListener(list[i], fn, true);
+                    else window.removeEventListener(list[i], fn, true);
+                }
+            };
+            var onGrip = function (ev) { var t = ev.target; return !!(grip && t && t.closest && t.closest('.lm-mb-grip') === grip); };
+            /* the gesture's own mouse / touch copy (see above) */
+            var copy = function (ev) { return onGrip(ev) || (d.mouse && (ev.type === 'mousemove' || ev.type === 'mouseup')); };
+            var tail = 0;
+            var late = function (ev) {
+                if (ev.type === 'pointerdown' || ev.type === 'mousedown') {
+                    if (d.mouse) quit();
+                    return;
+                }
+                if (!copy(ev)) return;
                 ev.stopPropagation();
-                if (ev.type !== 'pointermove') return;
+                if (d.mouse && ev.type === 'mouseup') quit();
+            };
+            var quit = function () {
+                if (!tail) return;
+                clearTimeout(tail);
+                tail = 0;
+                listen(TAIL, late, false);
+            };
+            var hold = function (ev) {
+                var t = ev.type;
+                /* the window's own blur (a field's blur reaches this capture listener too) */
+                if (t === 'blur') { if (ev.target === window) end(false); return; }
+                if (t === 'visibilitychange') { if (typeof document !== 'undefined' && document.hidden) end(false); return; }
+                if (t.charAt(0) === 'm' || t.charAt(0) === 't') {
+                    if (copy(ev)) ev.stopPropagation();
+                    return;
+                }
+                if (ev.pointerId !== d.id) return;
+                ev.stopPropagation();
+                if (t === 'pointerup') return end(true);
+                if (t !== 'pointermove') return end(false);
                 if (!d.moved && Math.abs(ev.clientX - d.x) + Math.abs(ev.clientY - d.y) < 4) return;
                 if (!d.moved) {
-                    /* over the layout's !important place while it moves (the stylesheet takes over on release) */
+                    /* over the layout's !important place while it moves (the stylesheet takes over on
+                     * release); the inline place before it comes back if the drag is cancelled */
                     d.moved = true;
+                    d.was = PLACE.map(function (k) { return [el.style.getPropertyValue(k), el.style.getPropertyPriority(k)]; });
                     put('right', 'auto'); put('bottom', 'auto'); put('margin', '0');
                     put('transform-origin', 'left top'); put('transform', 'scale(' + d.s + ')');
                 }
@@ -1138,13 +1188,25 @@
                 d.top = Math.round(Math.max(0, Math.min(ev.clientY - d.dy, vh - d.h)));
                 put('left', d.left + 'px'); put('top', d.top + 'px');
             };
-            var up = function (ev) {
-                ev.stopPropagation();
-                /* the mouse / touch copies of the release that follow it still go to nobody */
-                if (app._lmMbRosterHeld !== d || (ev.type !== 'pointerup' && ev.type !== 'pointercancel')) return;
+            var end = d.end = function (ok) {
+                if (app._lmMbRosterHeld !== d) return;
                 app._lmMbRosterHeld = null;
-                MOVE.forEach(function (t) { window.removeEventListener(t, move, true); });
-                setTimeout(function () { UP.forEach(function (t) { window.removeEventListener(t, up, true); }); }, 400);
+                listen(HOLD, hold, false);
+                if (cap && typeof cap.releasePointerCapture === 'function') {
+                    try { if (typeof cap.hasPointerCapture !== 'function' || cap.hasPointerCapture(d.id)) cap.releasePointerCapture(d.id); } catch (eR) { }
+                }
+                if (!ok) {
+                    app._lmMbRosterTapAt = 0;
+                    if (d.was) {
+                        for (var i = 0; i < PLACE.length; i++) {
+                            if (d.was[i][0]) el.style.setProperty(PLACE[i], d.was[i][0], d.was[i][1]);
+                            else el.style.removeProperty(PLACE[i]);
+                        }
+                    }
+                    return;
+                }
+                listen(TAIL, late, true);
+                tail = setTimeout(quit, 400);
                 if (!d.moved) {
                     var now = Date.now();
                     if (now - (app._lmMbRosterTapAt || 0) < 400) { app._lmMbRosterTapAt = 0; app._lmMbRosterReset(); }
@@ -1152,15 +1214,15 @@
                     return;
                 }
                 app._lmMbRosterTapAt = 0;
-                var ok = false;
+                var saved = false;
                 if (ed && typeof ed.place === 'function' && ed.core && typeof ed.core.entryFromRect === 'function') {
-                    try { ok = ed.place('mbRoster', ed.core.entryFromRect({ left: d.left, top: d.top, width: d.w, height: d.h }, { w: window.innerWidth || 0, h: window.innerHeight || 0 }, d.s)) === true; } catch (eP) { ok = false; }
+                    try { saved = ed.place('mbRoster', ed.core.entryFromRect({ left: d.left, top: d.top, width: d.w, height: d.h }, { w: window.innerWidth || 0, h: window.innerHeight || 0 }, d.s)) === true; } catch (eP) { saved = false; }
                 }
-                if (ok) { app._lmMbRosterAt = null; app._lmMbRosterFree(); }
+                if (saved) { app._lmMbRosterAt = null; app._lmMbRosterFree(); }
                 else app._lmMbRosterAt = { left: d.left, top: d.top };
             };
-            MOVE.forEach(function (t) { window.addEventListener(t, move, true); });
-            UP.forEach(function (t) { window.addEventListener(t, up, true); });
+            listen(HOLD, hold, true);
+            if (cap) { try { cap.setPointerCapture(e.pointerId); } catch (eC) { cap = null; } }
         },
         /* the roster box back under the stats line: out of the HUD layout (a hidden flag stays) */
         _lmMbRosterReset() {

@@ -1097,7 +1097,14 @@
                     '.lm-mb-slot-tag.lm-mb-slot-off{opacity:.6;border-style:dashed}' +
                     '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;gap:4px;padding:4px 5px;border-radius:6px;background:rgba(16,20,28,.96);border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
                     '.lm-mb-slot-btn{appearance:none;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:2px 6px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer}' +
-                    '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}';
+                    '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}' +
+                    /* GP-13: the six slot controls (_lmMbSlotCfg); the list covers its control, unseen */
+                    '#lm-mb-slot-cfg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 0 6px}' +
+                    '.lm-mb-slot-c{position:relative;display:flex;align-items:center;gap:3px;min-width:0;margin:0;padding:2px 4px;border:1px solid currentColor;border-radius:6px;background:rgba(12,16,24,.6);font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:400;line-height:16px;cursor:pointer}' +
+                    '.lm-mb-slot-c.lm-mb-slot-off{opacity:.6;border-style:dashed}.lm-mb-slot-none .lm-mb-slot-n{font-style:italic;opacity:.75}' +
+                    '.lm-mb-slot-p{flex:none;font-weight:700}.lm-mb-slot-img{flex:none;width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.12) center/cover no-repeat}' +
+                    '.lm-mb-slot-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ddd}' +
+                    '.lm-mb-slot-c select{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}';
                 (document.head || document.documentElement).appendChild(css);
             }
             list.find('.lm-mb-slot-tag').remove();
@@ -1109,17 +1116,24 @@
              * does not open it until the maximum is raised */
             var over = function (sl) { return sl > 2 && sl > cap && !open(sl); };
             var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
-            var byProf = {}, slot, idx;
+            var byProf = {}, slot, idx, rows = [];
             /* MB3: every slot that has a profile is tagged, P1..P6. A profile given to P4..P6 with
              * the right-click menu (it offers P1..P6 whatever the maximum, MB-R07) above the maximum
              * had no tag (only P1..P3 showed with the maximum 3); it is tagged dimmed
-             * (lm-mb-slot-off), in full once the maximum reaches it or its player is open */
-            for (slot = 1; slot <= Math.min(max, Math.max(cap, s.length)); slot++) {
-                idx = slot === 1 ? this.selectedProfile : slot === 2 ? (s[1] != null ? s[1] : this.selectedOldProfile) : s[slot - 1];
-                if (idx == null || !profiles[idx]) continue;
+             * (lm-mb-slot-off), in full once the maximum reaches it or its player is open.
+             * GP-13: each slot's profile is the one its player plays (lmMbProfileIdx, -1 none): P2
+             * without a profile of its own (none was free) is no longer tagged on P1's through the
+             * old selectedOldProfile */
+            for (slot = 1; slot <= max; slot++) {
+                idx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(slot === 1 ? null : { slotId: slot }) :
+                    slot === 1 ? this.selectedProfile : slot === 2 ? (s[1] != null ? s[1] : this.selectedOldProfile) : s[slot - 1];
+                if (idx == null || !profiles[idx]) idx = -1;
+                rows.push(idx);
+                if (idx < 0) continue;
                 if (!byProf[idx]) byProf[idx] = [];
                 byProf[idx].push(slot);
             }
+            this._lmMbSlotCfg(rows, over, cols);
             Object.keys(byProf).forEach(function (k) {
                 var slots = byProf[k], primary = slots[0];
                 var col = (cols && cols[primary]) || '#fff';
@@ -1133,6 +1147,74 @@
                 $t.appendTo($box);
             });
         },
+        /* GP-13 (MB-UI-01): the six player slots P1..P6 always have their own controls on top of the
+         * profile panel (#lm-mb-slot-cfg before #skins), whatever Settings "Maximum Multibox players",
+         * whoever plays, Multibox or Full Map on or off: each shows its profile (picture and nick) or
+         * "Unassigned"; a slot above the maximum that no player has open is dimmed and still editable.
+         * The profile circles stay the library (and keep the right-click P1..P6 menu). A control's
+         * list picks one of the existing profiles through assignMbSlot (a slot that had it takes this
+         * slot's, the menu's rule): it opens, closes, spawns or focuses no player, and gives profiles
+         * only through assignMbSlot / ensureMbSlots. Built again only when what it shows changed (a
+         * refresh does not close an open list). rows: each slot's profile (index slot - 1, -1 none),
+         * over / cols: updateProfileSlotTags'. */
+        _lmMbSlotCfg(rows, over, cols) {
+            var panel = document.getElementById('skins-panel'), skins = document.getElementById('skins');
+            if (!panel || !skins || typeof document.createElement !== 'function') return;
+            var box = document.getElementById('lm-mb-slot-cfg'), app = this, sig = '', i, k, held;
+            for (i = 0; i < rows.length; i++) sig += rows[i] + (over(i + 1) ? '~,' : ',');
+            for (k = 0; k < profiles.length; k++) sig += '|' + (profiles[k] ? profiles[k].nick + '>' + profiles[k].skinURL : '');
+            if (box && box._lmSig === sig && box.parentNode === panel) return;
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'lm-mb-slot-cfg';
+                box.addEventListener('change', function (ev) {
+                    var t = ev.target, sl = t && t.getAttribute ? +t.getAttribute('data-lm-mb-slot') : 0;
+                    if (sl >= 1 && t.value !== '') app.assignMbSlot(sl, t.value);
+                    /* drawn again from the slots (also when the pick was refused) */
+                    box._lmSig = '';
+                    app.updateProfileSlotTags();
+                });
+            }
+            box.title = lmT('game1.hud.mbSlots');
+            box._lmSig = sig;
+            box.textContent = '';
+            var name = function (n) { var p = profiles[n]; return (p && p.nick) || '#' + (n + 1); };
+            var opt = function (v, text, on, off) {
+                var o = document.createElement('option');
+                o.value = v;
+                o.textContent = text;
+                o.selected = on;
+                o.disabled = off;
+                return o;
+            };
+            for (i = 0; i < rows.length; i++) {
+                var sl = i + 1, idx = rows[i], prof = idx >= 0 ? profiles[idx] : null, dim = over(sl);
+                var c = document.createElement('label'), tag = document.createElement('span'), pic = document.createElement('span'), nm = document.createElement('span'), sel = document.createElement('select');
+                c.className = 'lm-mb-slot-c' + (prof ? '' : ' lm-mb-slot-none') + (dim ? ' lm-mb-slot-off' : '');
+                c.style.color = (cols && cols[sl]) || '#fff';
+                c.title = lmT(dim ? 'game1.hud.mbSlotOver' : 'game1.hud.mbSlotPick', [sl]);
+                tag.className = 'lm-mb-slot-p';
+                tag.textContent = 'P' + sl;
+                pic.className = 'lm-mb-slot-img';
+                /* a style value, not markup: only the characters that could end url("...") go */
+                if (prof && prof.skinURL) pic.style.backgroundImage = 'url("' + String(prof.skinURL).replace(/["\\\r\n]/g, '') + '")';
+                nm.className = 'lm-mb-slot-n';
+                nm.textContent = prof ? name(idx) : lmT('game1.hud.mbSlotNone');
+                sel.setAttribute('data-lm-mb-slot', sl);
+                sel.setAttribute('aria-label', 'P' + sl);
+                if (!prof) sel.appendChild(opt('', lmT('game1.hud.mbSlotNone'), true, true));
+                for (k = 0; k < profiles.length; k++) {
+                    held = rows.indexOf(k);
+                    sel.appendChild(opt(String(k), (k + 1) + '. ' + name(k) + (held >= 0 && held !== i ? ' (P' + (held + 1) + ')' : ''), k === idx, false));
+                }
+                c.appendChild(tag);
+                c.appendChild(pic);
+                c.appendChild(nm);
+                c.appendChild(sel);
+                box.appendChild(c);
+            }
+            if (box.parentNode !== panel) panel.insertBefore(box, skins.parentNode === panel ? skins : panel.firstChild);
+        },
         /* Assigns a profile directly to Multibox slot (P1..P6) without cascading other slots;
          * swaps cleanly if another slot already holds that profile. */
         assignMbSlot(slot, value) {
@@ -1144,9 +1226,16 @@
             var s = Array.isArray(this.mbSlots) ? this.mbSlots.slice() : [this.selectedProfile];
             while (s.length < slot) s.push(null);
             if (s[slot - 1] === idx) return true;
-            this._lmHiddenSel = null;
             var prev = s[slot - 1];
             var holder = s.indexOf(idx);
+            /* GP-13: P1's profile given to a slot without one (the slot controls, the right-click
+             * menu): P1 takes the first profile no slot has (ensureMbSlots' rule for a slot without
+             * one) instead of none (selectedProfile null); no profile free: refused */
+            if (holder === 0 && !(prev != null && prev >= 0 && prev < profiles.length)) {
+                for (prev = 0; prev < profiles.length && s.indexOf(prev) !== -1; prev++);
+                if (prev >= profiles.length) return false;
+            }
+            this._lmHiddenSel = null;
             if ((slot === 1 || holder === 0) && typeof this.setPlayerSettings === 'function') {
                 this.setPlayerSettings();
             }
