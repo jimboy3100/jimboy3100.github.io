@@ -1141,5 +1141,76 @@ const ringBody = (() => {
     }
 }
 
+/* ── Senpa: the real world update handler (ws-client.js case 20) commits its accepted updates ──
+ * The Senpa handlers of the core in the Senpa world of privatepackets.js (lib/senpa-world.js), with
+ * the real controller and split reach in that page and its onWorldCommit spied: a whole packet commits
+ * once with the main client's own cells; a refused (cut) one never; only own cells are timed; an own
+ * cell eating a virus in the packet is a pop. Player 1 is ours (client 7), player 2 someone else's. */
+{
+    const { makeWorld, world } = require('./lib/senpa-world');
+    const rg = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js'), ri = rg.indexOf('var lmPhysicsRules = {');
+    const lf = core.replace(/\r\n/g, '\n');
+    const senpa = () => {
+        const w = makeWorld(lf), a = w.app, c = w.ctx, log = [];
+        a.vector = c.legendmod.vector; a.vnr = c.legendmod.vnr;
+        c.legendmod = a; /* the Senpa connection is the main client */
+        c.performance = { now: () => c.clock };
+        c.legendmod5 = { mergeRings: true, mergeTimer: false, hudMergeSound: false };
+        c.playerCellsId = {};
+        vm.runInContext(rg.slice(ri, rg.indexOf('};', ri) + 2), c);
+        vm.runInContext(src, c);
+        const M = c.MergeTimerController, real = M.onWorldCommit;
+        M.onWorldCommit = function (o, cells, pop) { log.push({ o, n: cells ? cells.length : -1, own: cells === a.playerCells, pop }); return real.apply(this, arguments); };
+        a._senpaMyClientID = 7;
+        a._senpaPlayers = { 1: { clientID: 7 }, 2: { clientID: 8 } };
+        const feed = (spec, cut) => {
+            const b = world(Object.assign({ eat: [], add: [], move: [], rem: [] }, spec)).bytes;
+            c.clock += 40;
+            try { a.onMessage({ data: new Uint8Array(cut ? b.slice(0, b.length - cut) : b).buffer }); } catch (e) { }
+        };
+        return { a, c, M, log, feed, cell: (id) => a.indexedCells[id] };
+    };
+    const own = (id, x, y, mass) => ({ id, x, y, size: Math.round(Math.sqrt(mass * 100)), type: 0, pid: 1, color: 0xff0000 });
+
+    /* a split: the parent of mass 400 loses half, a new own piece of the other half 200 away */
+    {
+        const s = senpa();
+        s.feed({ add: [own(201, 1000, 1000, 400), { id: 300, x: 5000, y: 5000, size: 100, type: 1 }] });
+        const spawned = s.log.length === 1 && s.log[0].o === s.a && s.log[0].own && s.log[0].n === 1 && s.log[0].pop === false;
+        s.M.onSplitRequest(s.a);
+        s.feed({ add: [own(202, 1200, 1000, 200)], move: [[201, 1000, 1000, 141]] });
+        const p = s.cell(201), ch = s.cell(202), m = 141 * 141 / 100;
+        check('Senpa (real case 20): an accepted update commits once with the own cells (the spawn, then the split)', spawned && s.log.length === 2 && s.log[1].own && s.log[1].n === 2 && s.log[1].pop === false, JSON.stringify(s.log.map((l) => [l.n, l.own, l.pop])));
+        check('  the split arms both pieces at 29 + 8/300 * mass, a split', !!p && !!ch && near(s.M.remaining(p), 29 + 8 / 300 * m) && near(s.M.remaining(ch), 29 + 8 / 300 * m) && s.M.kind(p) === 'split' && s.M.kind(ch) === 'split', [s.M.remaining(p), s.M.remaining(ch), s.M.kind(ch)].join());
+        s.c.clock += 1000;
+        const left = s.M.remaining(ch);
+        /* the same split once more, cut short in its removals and in its added record: refused (40 ms each) */
+        const n = s.log.length;
+        s.feed({ add: [own(203, 1000, 1200, 100)], move: [[201, 1000, 1000, 100]], rem: [300] }, 2);
+        s.feed({ add: [own(204, 1000, 1200, 100)], move: [[201, 1000, 1000, 100]] }, 21);
+        check('Senpa: a refused (cut) packet commits nothing, arms nothing, the split\'s countdown goes on', s.log.length === n && !s.cell(203) && !s.cell(204) && !!s.cell(300) && near(s.M.remaining(ch), left - 0.08) && near(left, 29 + 8 / 300 * m - 1), JSON.stringify([s.log.length - n, !!s.cell(203), !!s.cell(204), !!s.cell(300), s.M.remaining(ch), left, 29 + 8 / 300 * m - 1]));
+    }
+    /* a new cell of another player where our cell lost mass: not ours, nothing armed */
+    {
+        const s = senpa();
+        s.feed({ add: [own(211, 1000, 1000, 400)] });
+        s.M.onSplitRequest(s.a);
+        s.feed({ add: [{ id: 212, x: 1200, y: 1000, size: 141, type: 0, pid: 2, color: 0x0000ff }], move: [[211, 1000, 1000, 141]] });
+        check('Senpa: a non-own new cell (balanced mass, in reach) arms nothing', s.log.length === 2 && s.log[1].n === 1 && !!s.cell(212) && !s.cell(212).isPlayerCell && s.M.remaining(s.cell(211)) === null && s.M.remaining(s.cell(212)) === null);
+    }
+    /* a virus eaten in the packet: by our cell a pop, by another player's cell not */
+    {
+        const s = senpa();
+        s.feed({ add: [own(221, 1000, 1000, 1000), { id: 222, x: 1100, y: 1000, size: 100, type: 1 },
+            { id: 223, x: 4000, y: 4000, size: 300, type: 0, pid: 2, color: 0x0000ff }, { id: 224, x: 4100, y: 4000, size: 100, type: 1 }] });
+        s.feed({ eat: [[223, 224]] });
+        const other = s.log.length === 2 && s.log[1].pop === false;
+        s.feed({ eat: [[221, 222]], add: [own(225, 1300, 1000, 200), own(226, 1000, 1300, 200)], move: [[221, 1000, 1000, 245]] });
+        const v = s.cell(221);
+        check('Senpa: an own cell eating a virus is a pop (the commit\'s pop, the pieces labelled pop); another player\'s is not', other && s.log.length === 3 && s.log[2].pop === true &&
+            s.M.kind(v) === 'pop' && s.M.kind(s.cell(225)) === 'pop' && near(s.M.remaining(s.cell(225)), 29 + 8 / 300 * (141 * 141 / 100)), JSON.stringify([other, s.log.map((l) => l.pop), s.M.kind(v)]));
+    }
+}
+
 console.log(fail ? fail + ' failed' : 'all merge timer checks passed');
 process.exit(fail ? 1 : 0);

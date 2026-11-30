@@ -19,7 +19,7 @@
    "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**"],
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js"],
    "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves"]
   },
   "render": {
@@ -62,7 +62,7 @@
    "tests": ["replaystudio", "replayload", "replaymemory", "replayviews", "replaywindow", "replaydl"]
   },
   "mergetimer": {
-   "paths": ["LMexpress/engine/mergetimer.js", "developers/types/mergetimer.d.ts", "developers/tests/mergetimer.js", "LMexpress/modules/hudhelpers.js"],
+   "paths": ["LMexpress/engine/mergetimer.js", "developers/types/mergetimer.d.ts", "developers/tests/mergetimer.js", "developers/tests/lib/senpa-world.js", "LMexpress/modules/hudhelpers.js"],
    "tests": ["mergetimer", "hudhelpers"]
   },
   "dyinglight": {

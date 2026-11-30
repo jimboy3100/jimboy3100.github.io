@@ -17,7 +17,7 @@
  * without a new cell (feeding a small cell) and a set that does not add up arm nothing.
  * New cells never wait for a later loss (no pending pieces): a split changes the parent's size
  * in the server tick that makes the new cell, so both come in one world update; each parser
- * (main standard / Garix / Sigmally, Spect.updateCells) reports an update only after applying
+ * (main standard / Garix / Sigmally / Senpa, Spect.updateCells) reports an update only after applying
  * it whole, and an own id (32) only makes own a cell a world update made (packet-dispatcher.js,
  * world-cell-updates.js, spect.js _lmOwnAdd). The parent's loss is seen with its new cell's
  * record or before it, never after; a new own cell seen before any loss stays unknown. Each owner is

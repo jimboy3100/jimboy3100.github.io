@@ -1530,12 +1530,14 @@
                         var senpaFlipX = !!window.legendmod.vector[window.legendmod.vnr][0];
                         var senpaFlipY = !!window.legendmod.vector[window.legendmod.vnr][1];
                         var senpaHex = function (c) { return '#' + ('00000' + (c >>> 0).toString(16)).slice(-6); };
+                        var senpaPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
                         self._lmSenpaWorldWalk(raw, {
                             // Eat events
                             eat: function (eaterID, victimID) {
                                 var eater = self.indexedCells[eaterID];
                                 var victim = self.indexedCells[victimID];
                                 if (victim) {
+                                    if (victim.isVirus && eater && eater.isPlayerCell) senpaPop = true;
                                     if (eater) {
                                         victim.targetX = eater.x;
                                         victim.targetY = eater.y;
@@ -1684,6 +1686,8 @@
                                 }
                             }
                         });
+                        /* merge timing (ogario/mergetimer.js): the whole packet is applied, an accepted update */
+                        if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(self, self.playerCells, senpaPop);
                         // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)
                         try {
                             var ccmst = window.CanvasCaptureMediaStreamTrack;
