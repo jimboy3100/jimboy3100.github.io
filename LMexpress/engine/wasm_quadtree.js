@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * wasm_quadtree.js — collision index for jelly physics (global name WasmQuadTree kept, the
  * game code looks it up by that name)
@@ -40,13 +41,17 @@ var WasmQuadTree = (function () {
      * from it: cellOf[ord] is the cell, no point object is touched. refs: the point objects of
      * other cells (no jellySync), refsHigh past the last one written. */
     var cap = 0;
-    var px = null, py = null, own = null, bucketOf = null, slotOf = null;
-    var packed = null, exact = null;
+    /* (empty until the first build with points: ensureCapacity replaces them before any write, and
+     * every question returns at count === 0 before reading them) */
+    var px = new Float64Array(0), py = new Float64Array(0), own = new Int32Array(0), bucketOf = new Int32Array(0), slotOf = new Int32Array(0);
+    var packed = new Float32Array(0), exact = new Float64Array(0);
+    /** @type {(LmJellyPoint | null)[]} */
     var refs = [];
     var refsHigh = 0;
+    /** @type {(LmCell | null)[]} */
     var cellOf = [];
     var ordHigh = 0;
-    var sortedRef = null, sortedSlot = null;
+    var sortedRef = new Int32Array(0), sortedSlot = new Int32Array(0);
     var count = 0;
 
     /* moved[ord] = 1 once that cell's movePoints() started this frame (beginCell): its points
@@ -55,7 +60,7 @@ var WasmQuadTree = (function () {
     var moved = new Uint8Array(256);
 
     /* start[b] .. start[b + 1] are the sorted points of bucket b = row * cols + col. */
-    var start = null;
+    var start = new Int32Array(0);
     var cols = 0, rows = 0, inv = 0.1;
     var originX = 0, originY = 0;
 
@@ -63,6 +68,7 @@ var WasmQuadTree = (function () {
     var buildId = 0;
     var cellCount = 0;
 
+    /** @param {number} n */
     function ensureCapacity(n) {
         if (n <= cap) return;
         var c = cap || 4096;
@@ -83,6 +89,11 @@ var WasmQuadTree = (function () {
      * Same cells and points as before: cells that are not removed, not food, with at least
      * 3 points; finite points inside the viewport box (compared in float32 like the WASM
      * module did). Always complete.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
+     * @param {ArrayLike<LmCell | null | undefined>} cells
      */
     function rebuild(x, y, w, h, cells) {
         buildId++;
@@ -116,7 +127,7 @@ var WasmQuadTree = (function () {
             if (ord >= ordHigh) ordHigh = ord + 1;
             cellOf[ord] = jn >= 0 ? cell : null;
             if (jn >= 0) {
-                var jp = cell._lmJp;
+                var jp = /** @type {number[]} */ (cell._lmJp); /* jellySync() >= 0: the packed perimeter is there */
                 for (var j3 = 0; j3 < jn; j3++) {
                     var jx = jp[j3 * 3], jy = jp[j3 * 3 + 1];
                     if (!isFinite(jx) || !isFinite(jy)) continue;
@@ -197,7 +208,11 @@ var WasmQuadTree = (function () {
         return true;
     }
 
-    /** The cell's number in the current index, -1 when it is not in it. */
+    /**
+     * The cell's number in the current index, -1 when it is not in it.
+     * @param {LmCell | null | undefined} cell
+     * @returns {number}
+     */
     function ordOf(cell) {
         return cell && cell._lmJellyQtBuild === buildId ? cell._lmJellyQtOrd : -1;
     }
@@ -205,6 +220,7 @@ var WasmQuadTree = (function () {
     /**
      * movePoints() calls this before it changes any of its points: from now on questions read
      * this cell's positions from its point objects. Returns ordOf(cell).
+     * @param {LmCell | null | undefined} cell
      */
     function beginCell(cell) {
         var ord = ordOf(cell);
@@ -217,6 +233,9 @@ var WasmQuadTree = (function () {
      * another cell whose indexed position lies in the 10x10 box around (x, y) and whose current
      * position is within 5 units? (The old quadtree.some(box, test) with the same box and test,
      * stopping at the first point that passes the test, not the first point in the box.)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} ord
      */
     function touches(x, y, ord) {
         if (count === 0) return false;
@@ -246,10 +265,10 @@ var WasmQuadTree = (function () {
                 if (moved[owner] === 1) {
                     var oc = cellOf[owner];
                     if (oc !== null) {
-                        var jo = sortedSlot[k] * 3, jb = oc._lmJp;
+                        var jo = sortedSlot[k] * 3, jb = /** @type {number[]} */ (oc._lmJp); /* cellOf holds only cells with a packed perimeter */
                         dx = jb[jo] - x; dy = jb[jo + 1] - y;
                     } else {
-                        var it = refs[sortedRef[k]];
+                        var it = /** @type {LmJellyPoint} */ (refs[sortedRef[k]]); /* a point object of this build */
                         dx = it.x - x; dy = it.y - y;
                     }
                 } else {
@@ -264,6 +283,11 @@ var WasmQuadTree = (function () {
     /**
      * Broad phase of movePoints(): is there any point of another cell (indexed position) in the
      * box x, y, w, h? Reads one contiguous run per bucket row and only the packed array.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
+     * @param {number} ord
      */
     function anyForeign(x, y, w, h, ord) {
         if (count === 0) return false;
@@ -290,6 +314,7 @@ var WasmQuadTree = (function () {
     }
 
     /* the point object of sorted slot k (a packed cell's own record of that point) */
+    /** @param {number} k */
     function pointAt(k) {
         var oc = cellOf[packed[k * 3 + 2]];
         return oc !== null ? oc.points[sortedSlot[k]] : refs[sortedRef[k]];
@@ -297,6 +322,10 @@ var WasmQuadTree = (function () {
 
     /* Points in the box; visit(point) returning true stops the walk. A box covering more
      * buckets than there are points is answered by scanning all points (same result). */
+    /**
+     * @param {LmQtBox} aabb
+     * @param {(point: LmJellyPoint | null) => unknown} visit
+     */
     function walkBox(aabb, visit) {
         if (count === 0) return false;
         var ax = fround(aabb.x), ay = fround(aabb.y);
@@ -329,6 +358,8 @@ var WasmQuadTree = (function () {
     /**
      * Test if any point in the AABB satisfies the test callback (PointQuadTree.some API;
      * complete, no result limit).
+     * @param {LmQtBox} aabb
+     * @param {(point: LmJellyPoint | null) => unknown} test
      */
     function some(aabb, test) {
         return walkBox(aabb, test);
@@ -336,8 +367,10 @@ var WasmQuadTree = (function () {
 
     /**
      * All points within an AABB (complete, no result limit).
+     * @param {LmQtBox} aabb
      */
     function query(aabb) {
+        /** @type {(LmJellyPoint | null)[]} */
         var results = [];
         walkBox(aabb, function (pt) { results.push(pt); return false; });
         return results;

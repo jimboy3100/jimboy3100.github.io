@@ -58,6 +58,7 @@
     "../LMexpress/engine/skinregistry.js",
     "../LMexpress/engine/skinresolver.js",
     "../LMexpress/engine/wasm_cells.js",
+    "../LMexpress/engine/wasm_quadtree.js",
     "../LMexpress/i18n.js",
     "../LMexpress/modules/accessibility.js",
     "../LMexpress/modules/admin/admin.js",

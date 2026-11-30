@@ -87,3 +87,6 @@ declare var Externalletter2: string, Externalletter6: string, Externalletter7: s
  * food target (unset: no point) and the virus ids it keeps on window and reads by the bare name */
 interface LmApTarget { x?: number; y?: number; }
 declare var FlagVirusCells: CellId[];
+
+/* engine/wasm_quadtree.js (the jelly collision index): a query box */
+interface LmQtBox { x: number; y: number; w: number; h: number; }
