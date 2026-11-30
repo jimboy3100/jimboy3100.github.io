@@ -1386,6 +1386,7 @@ function stopTilt() {
 }
 
 function TweenMaxLM(Variable, sxPos, syPos) {
+    if (typeof TweenMax === 'undefined') return; /* TweenMax.min.js did not load (as stopTilt) */
     TweenMax.to(Variable, 2, {
         rotationY: 0.03 * sxPos,
         rotationX: -0.03 * syPos,

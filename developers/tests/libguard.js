@@ -97,8 +97,9 @@ function make(present) {
   check('perfect-scrollbar never loads: the box keeps scrolling natively', c.has('lm-ps-native') && c.has('lm-ps-native-y'));
 }
 
-/* protobuf.min.js did not load: agar-actions.js (with proto.decoder.js before it) still
- * runs to its end, so what it defines after the protobuf schema exists (buffers, video skins, boosts...) */
+/* protobuf.min.js or TweenMax.min.js did not load: agar-actions.js (with proto.decoder.js before it) still
+ * runs to its end, so what it defines after the protobuf schema exists (buffers, video skins, boosts...),
+ * and the menu tilt does nothing instead of throwing */
 {
   const anyFn = () => { const f = function () { return p; }; const p = new Proxy(f, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : (k === 'then' ? undefined : p), apply: () => p, construct: () => p }); return p; };
   const ctx = { console: { log() { }, warn() { }, error() { }, info() { } }, setTimeout() { }, setInterval() { }, clearTimeout() { }, atob: (x) => Buffer.from(x, 'base64').toString('binary'), Uint8Array, DataView, ArrayBuffer, Float32Array, Math, JSON, Date, Promise, Object, Array, String, Number, Error, RegExp, Map, Set, WeakMap };
@@ -113,6 +114,9 @@ function make(present) {
   const err = run('LMexpress/engine/core/agar-config/agar-actions.js');
   check('no protobuf: agar-actions.js runs to its end' + (err ? ' (' + err.message + ')' : ''), !err);
   check('no protobuf: what follows the schema is defined, mesega is not', ctx.mesega === undefined && ['buffers', 'connectionBots', 'getOfficialAgarXpState', 'buyConfiguredBoost', 'videoSkinPlayer'].every((n) => ctx[n] !== undefined));
+  let tilt = null;
+  try { vm.runInContext('TweenMaxLM({}, 1, 1)', ctx); } catch (e) { tilt = e; }
+  check('no TweenMax: TweenMaxLM does nothing', !tilt);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');
