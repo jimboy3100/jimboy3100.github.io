@@ -127,6 +127,39 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('shop: without a chosen version the reopen follows the live config', shop.MiniclipConfigDestination === shop.LM_CONFIG_URL());
     shop.MiniclipConfigDestination = undefined; shop.LM_CONFIG_URL = undefined; shop.agarversion = undefined;
 }
+/* picking the live version again (version select or URL field) is no longer a chosen version: after an
+ * older version and back, a later agarversion change followed agar.io's config no more and every
+ * coins/DNA purchase was refused (_lmShopShowsLiveConfig false) */
+{
+    const src = rd('LMexpress/modules/shop/shop-modal.js').replace(/\r/g, '');
+    const mark = /        function _lmShopMarkConfigChoice\(url\) \{[\s\S]*?\n        \}\n/.exec(src);
+    const sel = /\$\('#ss-select-agarVersionDestinations'\)\.change\((function \(\) \{[\s\S]*?\n        \})\);/.exec(src);
+    const blur = /\$\('#GameConfigurationUrl'\)\.blur\((function \(\) \{[\s\S]*?\n        \})\);/.exec(src);
+    check('shop: the version select and the URL field handlers found', !!mark && !!sel && !!blur);
+    if (mark && sel && blur) {
+        let picked = '';
+        const old$ = shop.$, oldGet = shop.document.getElementById, oldLoad = shop.LoadGameConfiguration;
+        shop.LoadGameConfiguration = undefined;
+        shop.$ = () => ({ val: (v) => v === undefined ? picked : undefined });
+        shop.document.getElementById = () => null;
+        const h = vm.runInContext('(function () {\n' + mark[0] + 'return [' + sel[1] + ', ' + blur[1] + '];\n})()', shop);
+        shop.LM_CONFIG_CDN = 'https://cdn.test/live'; shop.agarversion = 'v15/12000/';
+        shop.LM_CDN_BASE = () => shop.LM_CONFIG_CDN + '/' + shop.agarversion;
+        shop.LM_CONFIG_URL = () => shop.LM_CDN_BASE() + 'GameConfiguration.json';
+        picked = 'v15/9000/'; h[0]();
+        check('shop: picking an older version keeps it chosen', shop._lmShopConfigUrlChosen === true && !shop._lmShopShowsLiveConfig());
+        picked = 'v15/12000/'; h[0]();
+        check('shop: picking the live version again is no chosen version', shop._lmShopConfigUrlChosen === false && shop._lmShopShowsLiveConfig());
+        shop.agarversion = 'v15/12100/'; shop.LM.shop.initShopEnvironment();
+        check('shop: then a new agarversion is followed (live config, purchases allowed)', shop.MiniclipConfigDestination === shop.LM_CONFIG_URL() && shop._lmShopShowsLiveConfig());
+        picked = shop.LM_CONFIG_CDN + '/v15/9000/GameConfiguration.json'; h[1]();
+        check('shop: an older URL typed in the URL field is chosen', shop._lmShopConfigUrlChosen === true);
+        picked = shop.LM_CONFIG_URL(); h[1]();
+        check('shop: the live URL typed in the URL field is no chosen version', shop._lmShopConfigUrlChosen === false);
+        shop.$ = old$; shop.document.getElementById = oldGet; shop.LoadGameConfiguration = oldLoad;
+        shop._lmShopConfigUrlChosen = false; shop.MiniclipConfigDestination = undefined; shop.LM_CONFIG_URL = undefined; shop.agarversion = undefined;
+    }
+}
 /* the Deals tab's Activate goes through the one boost owner (agar-actions.js useConfiguredBoost, which
  * refuses a second activation while the first waits for the server), not application.activateBoost */
 {

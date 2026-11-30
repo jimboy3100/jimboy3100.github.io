@@ -464,11 +464,18 @@
             window._lmStartPromoRefresh();
         }
 
+        /* a URL other than the live one (LM_CONFIG_URL) is a chosen version that stays; picking the
+         * live one again follows agar.io's later version changes (shop-config-loader.js, shop-auth-state.js) */
+        /** @param {string} url */
+        function _lmShopMarkConfigChoice(url) {
+            window._lmShopConfigUrlChosen = !(typeof window.LM_CONFIG_URL === 'function' && url === window.LM_CONFIG_URL());
+        }
+
         $('#ss-select-agarVersionDestinations').change(function () {
             var selectedVer = $('#ss-select-agarVersionDestinations').val();
             var newUrl = window.LM_CONFIG_CDN + '/' + selectedVer + 'GameConfiguration.json';
             $('#GameConfigurationUrl').val(newUrl);
-            window._lmShopConfigUrlChosen = true;
+            _lmShopMarkConfigChoice(newUrl);
             window.GameConfiguration = null;
             window.LMGameConfiguration = null;
             window.LMGameConfigurationReady = null;
@@ -488,7 +495,7 @@
             var newUrl = $('#GameConfigurationUrl').val();
             if (!newUrl || newUrl === window.MiniclipConfigDestination) return;
             window.MiniclipConfigDestination = newUrl;
-            window._lmShopConfigUrlChosen = true;
+            _lmShopMarkConfigChoice(String(newUrl));
             window.GameConfiguration = null;
             window.LMGameConfiguration = null;
             window.LMGameConfigurationReady = null;
