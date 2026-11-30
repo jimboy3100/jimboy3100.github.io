@@ -177,5 +177,564 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('a replay token that is the box value (joined) is not recorded', n() === 16, n());
 })();
 
+/* 6-10. Realm rejection (reason 11), direct-join logout, party rejoin, scoped disconnect, and stale OAuth callbacks */
+(function () {
+    const coreInitSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'core-init.js'), 'utf8').replace(/\r\n/g, '\n');
+    const mcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-client.js'), 'utf8').replace(/\r\n/g, '\n');
+    const moSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-oauth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const pbr = cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason');
+
+    function createMasterHarness(opts) {
+        opts = opts || {};
+        let now = 1e6;
+        let tid = 0;
+        const timers = [];
+        const toasts = [];
+        const coreConnects = [];
+        const coreSpectates = [];
+        const xhrs = [];
+        const domAttrs = {};
+        const picSrcs = [];
+        const storage = new Map();
+        const fbApiCalls = [];
+        const fbGetLoginCalls = [];
+        const fbLoginCalls = [];
+        const createdEls = [];
+        let gisCfg = null;
+        let gisPrompts = [];
+        const elemMap = {};
+        const mkEl = (id) => (elemMap[id] || (elemMap[id] = {
+            id, value: '', listeners: {}, style: {}, parentNode: { insertBefore() { } }, nextSibling: null,
+            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+        }));
+        const $ = (sel) => ({
+            val(v) { if (v === undefined) return elemMap[sel] ? elemMap[sel].value : 'me'; elemMap[sel] = elemMap[sel] || mkEl(sel); elemMap[sel].value = v; return this; },
+            attr(k, v) { if (v === undefined) return domAttrs[sel + ':' + k]; domAttrs[sel + ':' + k] = String(v); if (k === 'src' && sel === '.agario-profile-picture') picSrcs.push(String(v)); return this; },
+            removeAttr(k) { delete domAttrs[sel + ':' + k]; return this; },
+            width() { return this; },
+            text() { return this; }, html() { return this; },
+            on() { return this; }, each() { return this; }, filter() { return this; }, append() { return this; }, toggle() { return this; }
+        });
+        const gapiListeners = [];
+        const gapiClicks = [];
+        const gapiReloads = [];
+        let gapiSignedIn = false;
+        let gapiUser = {
+            getAuthResponse: () => ({ id_token: 'gapi-tok-1' }),
+            getBasicProfile: () => ({ getImageUrl: () => 'https://img/gapi.png', getGivenName: () => 'G', getFamilyName: () => 'U' }),
+            getId: () => 'gapi-1',
+            reloadAuthResponse: () => new Promise((res, rej) => gapiReloads.push({ res, rej }))
+        };
+        const selfObj = {
+            LMagarioheaders: { endpoint_version: 'v4', master_url: 'master.example', fb_app_id: 'fb1', gplus_client_id: 'gp1', client_version: 31200, client_version_string: '3.12.0', proto_version: 1, protocolVersion: 23 },
+            localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
+            sessionStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+            document: {
+                URL: 'https://www.legendmod.ml/play.html',
+                title: 'Legend Mod',
+                head: { appendChild(el) { if (el && el.onload) selfObj._lastScript = el; } },
+                getElementById: (id) => mkEl(id),
+                createElement: (tag) => {
+                    const el = { tag, id: '', value: '', style: {}, listeners: {}, parentNode: { insertBefore() { } }, nextSibling: null, addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); } };
+                    createdEls.push(el);
+                    return el;
+                }
+            },
+            location: { hostname: opts.gisHost || 'www.legendmod.ml', hash: '', pathname: '/play.html', search: '' },
+            console: { log() { }, warn() { }, error() { } },
+            Date: { now: () => now },
+            Math, Object, Array, String, Number, Boolean, JSON, Promise, RegExp, Error, Set, Map,
+            encodeURIComponent, decodeURIComponent, escape, unescape, atob: (b) => Buffer.from(b, 'base64').toString('binary'), Uint8Array, ArrayBuffer, DataView, TextEncoder,
+            parseInt, isFinite, NaN, undefined,
+            setTimeout: (fn, ms) => { const id = ++tid; timers.push({ id, fn, at: now + (ms || 0) }); return id; },
+            clearTimeout: (id) => { const i = timers.findIndex(x => x.id === id); if (i >= 0) timers.splice(i, 1); },
+            setInterval: () => 1, clearInterval() { },
+            $ ,
+            jQuery: $,
+            toastr: {
+                error: (m) => toasts.push({ kind: 'error', msg: m }),
+                warning: (m) => toasts.push({ kind: 'warning', msg: m }),
+                info: (m) => toasts.push({ kind: 'info', msg: m })
+            },
+            consoleMsgLMMaster: '[Master]',
+            _lmMT: (k, en) => k + ':' + en,
+            _lmMTag: (w) => '[' + (w || 'master') + '] ',
+            _lmRememberMonitorProfile() { },
+            _lmRefreshMonitorProfile() { },
+            _lmSetProfileName() { },
+            setLevelProgressBar() { },
+            potionsLogout() { },
+            fancyCount2: (s) => s.length,
+            regionobj: {},
+            profiles: [],
+            legendmod: { ws: 'wss://init.agar.io:443', serverType: 'agario', socket: { readyState: 3 }, accessTokenSent: false, loginConfirmed: false, connect(u) { this.ws = u; } },
+            core: {
+                connect(u) { coreConnects.push(u); },
+                sendNick() { },
+                sendSpectate() { coreSpectates.push(now); },
+                sendFbToken() { },
+                sendGplusToken() { }
+            },
+            FB: {
+                init() { },
+                getLoginStatus(cb, force) { fbGetLoginCalls.push({ cb, force: !!force }); },
+                login(cb, opts2) { fbLoginCalls.push({ cb, opts: opts2 }); },
+                api(ep, a, b) { const cb = typeof a === 'function' ? a : b; fbApiCalls.push({ ep, cb }); }
+            },
+            google: {
+                accounts: {
+                    id: {
+                        initialize(c) { gisCfg = c; },
+                        prompt(cb) { gisPrompts.push(cb); },
+                        renderButton() { },
+                        disableAutoSelect() { }
+                    }
+                }
+            },
+            gapi: {
+                load(name, cb) { if (name === 'auth2') cb(); },
+                auth2: {
+                    init() {
+                        return {
+                            isSignedIn: { get: () => gapiSignedIn },
+                            currentUser: { get: () => gapiUser, listen: (fn) => gapiListeners.push(fn) },
+                            attachClickHandler(el, _o, _ok, errCb) { gapiClicks.push(errCb); },
+                            signIn() { },
+                            signOut() { gapiSignedIn = false; }
+                        };
+                    }
+                }
+            }
+        };
+        selfObj.window = selfObj;
+        selfObj.self = selfObj;
+        const winProxy = new Proxy(selfObj, {
+            has: () => true,
+            get: (t, k) => (k === Symbol.unscopables ? undefined : t[k])
+        });
+        const mcBoot = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-config.js'), 'utf8').replace(/\r\n/g, '\n');
+        const modHelpers = mcBoot.slice(mcBoot.indexOf('function _lmMT('), mcBoot.indexOf('// ── Centralized URL constants'));
+        new Function('scope', 'with (scope) {\n' + modHelpers + '\n' + mcSrc + '\n' + moSrc + '\n}')(winProxy);
+        const origMakeReq = selfObj.master.makeMasterRequest;
+        selfObj.master.makeMasterRequest = function (key, msg, okCb, errCb) {
+            xhrs.push({ key, msg, okCb, errCb });
+        };
+        const ciConnect = new Function('scope', 'with (scope) {\nreturn {' + coreInitSrc.slice(coreInitSrc.indexOf('        connect(url) {'), coreInitSrc.indexOf('        disconnect() {')) + '};\n}')(
+            new Proxy(Object.assign({}, selfObj, {
+                LM: selfObj.legendmod,
+                window: selfObj
+            }), { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : (k in selfObj ? selfObj[k] : t[k])) })
+        );
+        selfObj.core.connect = ciConnect.connect;
+        selfObj.legendmod.connect = (u) => {
+            coreConnects.push(u);
+            selfObj.legendmod.ws = u;
+            selfObj.legendmod.serverType = 'agario';
+        };
+        const lmPlayBlockReason = new Function('window', pbr + '\nreturn lmPlayBlockReason;')(selfObj);
+        return {
+            s: selfObj,
+            m: selfObj.master,
+            timers, toasts, coreConnects, coreSpectates, xhrs, picSrcs, domAttrs, storage, createdEls,
+            fbApiCalls, fbGetLoginCalls, fbLoginCalls, elemMap,
+            getGisCfg: () => gisCfg, gisPrompts, gapiListeners, gapiClicks, gapiReloads,
+            setGapiSignedIn: (v) => { gapiSignedIn = v; },
+            advance: (ms) => {
+                const end = now + ms;
+                for (; ;) {
+                    timers.sort((a, b) => a.at - b.at);
+                    if (!timers.length || timers[0].at > end) break;
+                    const t = timers.shift();
+                    now = t.at;
+                    t.fn();
+                }
+                now = end;
+            },
+            now: () => now,
+            setNow: (t) => { now = t; },
+            playBlock: (lm) => lmPlayBlockReason(lm || selfObj.legendmod, 0, selfObj.master)
+        };
+    }
+
+    /* 6. AUTH-01: Five consecutive reason-11 rejections issue ONLY 1 findServer, stop in recoverable state, keep valid identity, deduplicate toast */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':ffa';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'valid-fb-token';
+        h.s.loggedIn = true;
+        for (let i = 0; i < 5; i++) {
+            h.s._lmLastDisconnect = { reason: 11, time: h.now(), ws: h.s.legendmod.ws, socket: h.s.legendmod.socket, connectSeq: 1 };
+            h.m.onDisconnect({ ws: h.s.legendmod.ws, socket: h.s.legendmod.socket, connectSeq: 1 });
+            /* Simulate replacement socket opening briefly before next reason 11 (must NOT reset realm episode) */
+            if (i === 0 && h.xhrs[0]) {
+                h.xhrs[0].okCb({ endpoints: { https: 'arena-2.agar.io:443' } });
+                h.m.onConnect();
+            }
+        }
+        h.advance(25000);
+        check('AUTH-01: 5 consecutive reason-11 rejections trigger only 1 findServer (no loop)',
+            h.xhrs.length === 1 && h.m._lmFindGaveUp === true, 'xhrs=' + h.xhrs.length + ' gaveUp=' + h.m._lmFindGaveUp);
+        check('AUTH-01: Play is unlocked in recoverable UI state and preserves valid social identity',
+            h.playBlock() === '' && h.m.accessToken === 'valid-fb-token' && h.m.context === 'facebook' && h.s.loggedIn === true);
+        check('AUTH-01: toast deduplicated per episode and distinguishes realm refusal from loginExpired',
+            h.toasts.length === 1 && h.toasts[0].msg.indexOf('Not authorized by realm') >= 0 && h.toasts[0].msg.indexOf('Your login expired') < 0,
+            JSON.stringify(h.toasts));
+
+        /* Spectate retry after give-up works once and clears _lmFindGaveUp; explicit setRegion resets episode */
+        const x0 = h.xhrs.length;
+        h.m.spectate();
+        check('AUTH-01/P2: Spectate after reason-11 give-up clears _lmFindGaveUp and triggers reconnect once',
+            h.xhrs.length === x0 + 1 && !h.m._lmFindGaveUp && h.coreSpectates.length === 1);
+        h.m.spectate();
+        check('    ... a second Spectate does not trigger another reconnect', h.xhrs.length === x0 + 1);
+
+        /* Guest reason-11 refusal distinguishes guest fallback (noServer) from auth denial */
+        h.advance(600);
+        h.m.setRegion('US-Atlanta', false);
+        h.m.context = '';
+        h.m.accessToken = null;
+        h.s.loggedIn = false;
+        h.toasts.length = 0;
+        const gx0 = h.xhrs.length;
+        for (let i = 0; i < 3; i++) {
+            h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+            h.m.onDisconnect();
+        }
+        check('AUTH-01: setRegion resets episode; guest reason-11 tries once then stops with guest noServer toast',
+            h.xhrs.length === gx0 + 1 && h.m._lmFindGaveUp === true && h.toasts.length === 1 && h.toasts[0].msg.indexOf('Could not find a server') >= 0,
+            JSON.stringify({ xhrs: h.xhrs.length - gx0, toasts: h.toasts }));
+    }
+
+    /* 7. Direct join regression: logout() + reconnect(true) returns to current direct arena instead of stale serverIP */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.serverIP = 'old-arena.agar.io:443';
+        h.m.ws = 'wss://old-arena.agar.io:443';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'tok-direct';
+        h.s.core.connect('wss://direct.agar.io:443');
+        h.coreConnects.length = 0;
+        /* Queue a delayed unexpected disconnect callback before logout */
+        h.m._lastConnectAt = h.now();
+        h.m._unexpectedFails = 2;
+        h.m.onDisconnect();
+        h.m.logout();
+        const r = h.m.reconnect(true, 'logout');
+        h.advance(5000);
+        check('Direct join: logout + reconnect(true) opens wss://direct instead of stale serverIP and clears token cleanly',
+            r === true && h.coreConnects.join() === 'wss://direct.agar.io:443' && h.m.accessToken === null && h.s.loggedIn === false,
+            JSON.stringify(h.coreConnects));
+        /* Website / Private early returns */
+        h.s.legendModFromWebsite = true;
+        check('Reconnect returns false cleanly on legendModFromWebsite', h.m.reconnect(true) === false);
+        h.s.legendModFromWebsite = false;
+        h.m.region = 'Private';
+        check('Reconnect returns false cleanly on Private region', h.m.reconnect(true) === false);
+    }
+
+    /* 8. Party mode reason 11: rejoins existing party once without overwriting partyToken or calling findServer */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':party';
+        h.m.partyToken = 'PARTY_TEST';
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        const after1 = h.xhrs.map(x => x.key + ':' + h.m.partyToken);
+        if (h.xhrs[0]) h.xhrs[0].okCb({ status: 'ok', endpoints: { https: 'party-2.agar.io:443' } });
+        h.m.onConnect();
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        check('Party reason 11: calls getToken rejoin (not findServer), preserves PARTY_TEST, and stops on 2nd rejection',
+            after1.length === 1 && after1[0] === 'v4/getToken:PARTY_TEST' && h.xhrs.length === 1 && h.m.partyToken === 'PARTY_TEST' && h.m._lmFindGaveUp === true,
+            JSON.stringify({ xhrs: h.xhrs.map(x => x.key), token: h.m.partyToken, gaveUp: h.m._lmFindGaveUp }));
+    }
+
+    /* 9. AUTH-05: Stale Facebook (startup getLoginStatus, FB.login, /me, /me/picture), GIS, gapi, and refreshSocialToken callbacks cannot undo logout */
+    {
+        const h = createMasterHarness({ gisHost: 'www.legendmod.ml' });
+        h.s.localStorage.setItem('storeObjectInfo', JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: { picture: 'old.png' } }));
+        h.s.fbAsyncInit();
+        const staleStartupCb = h.fbGetLoginCalls[0].cb;
+        /* User clicks Facebook login (attempt 1), then logs out manually before callbacks complete */
+        h.s.facebookLogin();
+        const stalePopupCb = h.fbLoginCalls[0].cb;
+        h.s._isUserManualLogout = true;
+        h.s.logout();
+        h.s._isUserManualLogout = false;
+        staleStartupCb({ status: 'connected', authResponse: { accessToken: 'stale-startup-fb' } });
+        stalePopupCb({ status: 'connected', authResponse: { accessToken: 'stale-popup-fb' } });
+        check('AUTH-05 (FB): stale startup getLoginStatus & FB.login after logout cannot restore token or UI',
+            h.m.accessToken === null && h.m.context === '' && h.s.loggedIn === false && h.domAttrs['#helloContainer:data-logged-in'] === '0');
+
+        /* Same-provider FB re-login: older /me/picture & /me callbacks from attempt A must not overwrite attempt B */
+        h.s.facebookLogin();
+        const fbA = h.fbLoginCalls[1].cb;
+        fbA({ status: 'connected', authResponse: { accessToken: 'fb-A' } });
+        const picCbA = h.fbApiCalls.find(c => c.ep.indexOf('/me/picture') === 0).cb;
+        const meCbA = h.fbApiCalls.find(c => c.ep === '/me').cb;
+        h.fbApiCalls.length = 0;
+        h.s.facebookLogin();
+        h.fbLoginCalls[2].cb({ status: 'connected', authResponse: { accessToken: 'fb-B' } });
+        picCbA({ data: { url: 'https://stale-A.png' } });
+        meCbA({ id: 'oldA', first_name: 'OldA' });
+        check('AUTH-05 (FB same-provider re-login): stale /me and /me/picture from attempt A ignored after attempt B',
+            h.m.accessToken === 'fb-B' && !h.picSrcs.includes('https://stale-A.png') && h.elemMap['#UserProfileUID1'].value !== 'oldA');
+
+        /* GIS silent/click callbacks & refreshSocialToken after logout */
+        h.s.gapiAsyncInit();
+        h.s._lastScript.onload();
+        const gisCfg = h.getGisCfg();
+        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.s._isUserManualLogout = true;
+        h.s.logout();
+        h.s._isUserManualLogout = false;
+        gisCfg.callback({ credential: 'stale-gis-jwt' });
+        check('AUTH-05 (GIS): stale Google One-Tap callback after logout cannot restore session',
+            h.m.accessToken === null && h.s.loggedIn === false && h.m.context === '');
+
+        /* refreshSocialToken in-flight during logout must invoke cb(false) and not restore accessToken */
+        h.m.context = 'facebook';
+        h.m.accessToken = 'live-tok';
+        let refreshResult = null;
+        h.fbGetLoginCalls.length = 0;
+        h.m.refreshSocialToken(true, (ok) => { refreshResult = ok; });
+        const staleRefreshCb = h.fbGetLoginCalls[0].cb;
+        h.m.logout();
+        staleRefreshCb({ status: 'connected', authResponse: { accessToken: 'zombie-tok' } });
+        check('AUTH-05 (refreshSocialToken): stale FB refresh after logout returns false and does not restore token',
+            refreshResult === false && h.m.accessToken === null);
+    }
+
+    /* 10. Scoped _lmLastDisconnect: disconnect record from another socket/connectSeq is ignored */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.serverIP = 'arena-keep.agar.io:443';
+        h.s._lmLastDisconnect = { reason: 11, time: h.now(), ws: 'wss://old.agar.io', socket: { id: 1 }, connectSeq: 1 };
+        h.m.onDisconnect({ ws: 'wss://new.agar.io', socket: { id: 2 }, connectSeq: 2 });
+        check('Scoped _lmLastDisconnect: mismatching connectSeq/socket does not trigger reason-11 recovery',
+            h.m._lmRealmTries === 0 && !h.m._lmFindGaveUp && h.m.ws === 'wss://arena-keep.agar.io:443',
+            JSON.stringify({ tries: h.m._lmRealmTries, gaveUp: h.m._lmFindGaveUp, ws: h.m.ws }));
+    }
+
+    /* 11. Reason 14/15: refreshSocialToken survives doReconnect's connectionGeneration bump, while logout still blocks it */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.serverIP = 'arena-14.agar.io:443';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'expired-tok';
+        h.s._lmLastDisconnect = { reason: 14, time: h.now() };
+        const genBefore = h.m.connectionGeneration;
+        h.m.onDisconnect();
+        const genAfter = h.m.connectionGeneration;
+        h.fbGetLoginCalls[0].cb({ status: 'connected', authResponse: { accessToken: 'fresh-fb-tok' } });
+        check('Reason 14 refresh: succeeds even after immediate doReconnect bumped connectionGeneration',
+            genAfter > genBefore && h.m.accessToken === 'fresh-fb-tok' && h.s.loggedIn === true,
+            JSON.stringify({ genBefore, genAfter, tok: h.m.accessToken, loggedIn: h.s.loggedIn }));
+
+        h.s._lmLastDisconnect = { reason: 15, time: h.now() };
+        h.m.onDisconnect();
+        const cbAfterLogout = h.fbGetLoginCalls[1].cb;
+        h.m.logout();
+        cbAfterLogout({ status: 'connected', authResponse: { accessToken: 'post-logout-tok' } });
+        check('Reason 15 refresh: still blocked if logout increments authGeneration before FB resolves',
+            h.m.accessToken === null && h.s.loggedIn === false);
+    }
+
+    /* 12. Reason 11 + 3x findServer failure deduplicates error toast and cleans watchdog */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':ffa';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'valid-fb';
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        h.xhrs[0].errCb();
+        h.advance(1500);
+        h.xhrs[1].errCb();
+        h.advance(2500);
+        h.xhrs[2].errCb();
+        h.advance(25000);
+        const errToasts = h.toasts.filter(t => t.kind === 'error');
+        check('Reason 11 + 3x findServer failure: settles on 1 deduplicated stop toast even after 20s watchdog window',
+            h.xhrs.length === 3 && h.m._lmFindGaveUp === true && errToasts.length === 1,
+            JSON.stringify({ xhrs: h.xhrs.length, gaveUp: h.m._lmFindGaveUp, toasts: errToasts }));
+    }
+
+    /* 13. Reason 11 20s watchdog timeout invalidates stalled findServer response */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':ffa';
+        h.m.accessToken = 'valid-fb';
+        h.m.context = 'facebook';
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        h.advance(20000);
+        const connectsBeforeLate = h.coreConnects.length;
+        h.xhrs[0].okCb({ status: 'ok', endpoints: { https: 'stalled-late.agar.io:443' } });
+        check('Reason 11 20s watchdog: gives up and invalidates stalled findServer XHR response',
+            h.m._lmFindGaveUp === true && h.coreConnects.length === connectsBeforeLate &&
+            h.toasts.filter(t => t.kind === 'error').length === 1);
+    }
+
+    /* 14. Party reason 11 getToken failure settles immediately without 5-retry storm */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':party';
+        h.m.partyToken = 'PARTY_FAIL';
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        h.xhrs[0].errCb();
+        h.advance(25000);
+        check('Party reason 11: getToken failure stops cleanly on 1 request without leaving :party or double-toasting',
+            h.xhrs.length === 1 && h.m._lmFindGaveUp === true && h.m.gameMode === ':party' &&
+            h.m.partyToken === 'PARTY_FAIL' && h.toasts.filter(t => t.kind === 'error').length === 1,
+            JSON.stringify({ xhrs: h.xhrs.length, gaveUp: h.m._lmFindGaveUp, mode: h.m.gameMode, toasts: h.toasts }));
+    }
+
+    /* 15. GIS fallback #lm-gis-btn: One Tap skip clears userAsked for _lmGisRefresh, permits fallback click, and logout hides/invalidates it + clears MultiPending */
+    {
+        const h = createMasterHarness({ gisHost: 'www.legendmod.ml' });
+        h.s.gapiAsyncInit();
+        h.s._lastScript.onload();
+        const gisCfg = h.getGisCfg();
+
+        /* Click Google -> One Tap skipped -> fallback #lm-gis-btn shown */
+        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.gisPrompts[0]({ isSkippedMoment: () => true });
+        const fbEl = h.createdEls.find(el => el.id === 'lm-gis-btn');
+        check('GIS One Tap skip creates & shows #lm-gis-btn fallback button',
+            !!fbEl && fbEl.style.display === 'flex');
+
+        /* _lmGisRefresh must NOT steal interactive login from the prior skipped click */
+        let refreshedTok = null;
+        h.s._lmGisRefresh((tok) => { refreshedTok = tok; });
+        gisCfg.callback({ credential: 'silent-refresh-only' });
+        check('GIS _lmGisRefresh after skipped One Tap receives token without logging player in',
+            refreshedTok === 'silent-refresh-only' && h.m.accessToken === null && h.s.loggedIn !== true);
+
+        /* Clicking inside visible fallback button logs player in cleanly */
+        gisCfg.callback({ credential: 'fallback-login-jwt' });
+        check('GIS visible #lm-gis-btn fallback completes main-player login',
+            h.m.accessToken === 'fallback-login-jwt' && h.m.context === 'google' && h.s.loggedIn === true);
+
+        /* Logout hides #lm-gis-btn, clears MultiPending, and blocks stale fallback credential */
+        h.s.logout();
+        h.m.accessToken = null; h.m.context = ''; h.s.loggedIn = false;
+        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.gisPrompts[h.gisPrompts.length - 1]({ isSkippedMoment: () => true });
+        h.s.MultiPending = { unit: 'mb1' };
+        h.s._isUserManualLogout = true;
+        h.s.logout();
+        h.s._isUserManualLogout = false;
+        gisCfg.callback({ credential: 'stale-fallback-after-logout' });
+        check('GIS logout hides #lm-gis-btn, clears MultiPending, and blocks post-logout fallback credential',
+            fbEl.style.display === 'none' && h.s.MultiPending === null && h.m.accessToken === null && h.s.loggedIn === false);
+
+        h.s.MultiPending = { unit: 'mb2' };
+        h.m.logout();
+        check('master.logout() directly clears window.MultiPending', h.s.MultiPending === null);
+    }
+
+    /* 16. GAPI late attachClickHandler error after logout is ignored cleanly */
+    {
+        const h = createMasterHarness({ gisHost: 'agar.io' });
+        h.s.localStorage.setItem('storeObjectInfo', JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: {} }));
+        h.s.gapiAsyncInit();
+        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.s._isUserManualLogout = true;
+        h.s.logout();
+        h.s._isUserManualLogout = false;
+        h.gapiClicks[0]({ error: 'popup_closed_by_user' });
+        const storedAfter = JSON.parse(h.s.localStorage.getItem('storeObjectInfo') || '{}');
+        check('GAPI stale attachClickHandler cancel after logout ignores toast and does not restore facebook context',
+            h.toasts.filter(t => t.kind === 'error').length === 0 && storedAfter.context !== 'facebook');
+    }
+
+    /* 17. Discord _lwBeginLogin, ws-client closeConnection timer cleanup, and EL -> direct agar.io switch */
+    {
+        const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+        const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+
+        /* Discord _lwBeginLogin bumps master.authGeneration */
+        const beginFnSrc = cut(authSrc, '    window._lwBeginLogin = function (provider) {', '    /* Accept one OAuth result');
+        const authScope = {
+            window: {
+                master: { authGeneration: 3 },
+                _lwAuth: { attemptId: 0 },
+                _lwResetAuthState() { },
+                _lwCancelAuthAsync() { }
+            },
+            console: { log() { } },
+            Date
+        };
+        new Function('window', 'console', 'Date', '_lwTabId', beginFnSrc)(authScope.window, authScope.console, Date, 'tab-1');
+        authScope.window._lwBeginLogin('discord');
+        check('Discord _lwBeginLogin increments master.authGeneration to invalidate overlapping OAuth callbacks',
+            authScope.window.master.authGeneration === 4);
+
+        /* ws-client closeConnection() clears _reconnStabilityTimer */
+        const closeSrc = cut(wsSrc, '        closeConnection() {', '        isSocketOpen() {');
+        const cleared = [];
+        const wsObj = Object.assign({
+            _reconnStabilityTimer: 987,
+            socket: null,
+            _lmResetFreezeDetector() { },
+            _lmNetDiagEnd() { }
+        }, new Function('window', 'clearInterval', 'clearTimeout', 'return {' + closeSrc + '};')(
+            { _lmRecLive: true },
+            () => { },
+            (id) => cleared.push(id)
+        ));
+        wsObj.closeConnection();
+        check('ws-client closeConnection() clears pending _reconnStabilityTimer',
+            wsObj._reconnStabilityTimer === null && cleared.includes(987));
+
+        /* EL -> direct agar.io switch preserves _lmDirectGen & _lmDirectWs across window.logout() */
+        const connectPrefix = cut(wsSrc, '        connect(t) {', '            if (_nextDomain) this._lmLastAccountDomain = _nextDomain;') +
+            '\n            this.ws = t; this.serverType = _earlyType; }\n';
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.ws = 'wss://old-bouncer.agar.io:443';
+        h.m.serverIP = 'wss://old-bouncer.agar.io:443';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'el-tok';
+        h.s.expandingLandUID = 'el-123';
+        const lmConnectObj = new Function('window', 'setTimeout', 'clearTimeout', 'console',
+            'return {' + connectPrefix + '};')(h.s, h.s.setTimeout, h.s.clearTimeout, h.s.console);
+        const origLmConnect = lmConnectObj.connect;
+        Object.assign(h.s.legendmod, {
+            ws: 'wss://eu.expanding.land:443',
+            serverType: 'expandingland',
+            _lmLastAccountDomain: 'expandingland',
+            connect(u) { h.coreConnects.push(u); return origLmConnect.call(this, u); }
+        });
+        h.s.logout = () => {
+            h.s._isUserManualLogout = true;
+            h.m.logout();
+            h.s.expandingLandUID = '';
+            h.s._isUserManualLogout = false;
+        };
+        h.s.core.connect('wss://direct-el-switch.agar.io:443');
+        h.advance(500);
+        h.coreConnects.length = 0;
+        check('EL -> direct agar.io join preserves _lmDirectGen & _lmDirectWs after deferred logout reconnect',
+            h.s.legendmod.ws === 'wss://direct-el-switch.agar.io:443' &&
+            h.m._lmDirectGen === h.m.connectionGeneration &&
+            h.m._lmDirectWs === 'wss://direct-el-switch.agar.io:443' &&
+            h.m.reconnect(true) === true &&
+            h.coreConnects[h.coreConnects.length - 1] === 'wss://direct-el-switch.agar.io:443',
+            JSON.stringify({ lmWs: h.s.legendmod.ws, dg: h.m._lmDirectGen, cg: h.m.connectionGeneration, dWs: h.m._lmDirectWs, connects: h.coreConnects }));
+    }
+})();
+
 console.log(fail ? 'FAILED ' + fail : 'all ok');
 process.exit(fail ? 1 : 0);

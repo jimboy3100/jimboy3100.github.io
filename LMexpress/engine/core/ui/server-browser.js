@@ -865,7 +865,8 @@
             m.curValidFindServer++;
             clearTimeout(m.findServerTimer);
             m.findServerTimer = null;
-            m._lmFindGaveUp = false;
+            if (typeof m._lmResetRealmRecovery === 'function') m._lmResetRealmRecovery(true);
+            else m._lmFindGaveUp = false;
             m.backoffPeriod = 500;
             m.serverIP = entry.endpoint;
             m.connect(entry.endpoint, generation);

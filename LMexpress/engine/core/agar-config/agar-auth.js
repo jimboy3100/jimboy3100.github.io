@@ -87,6 +87,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     window._lwBeginLogin = function (provider) {
         if (!window._lwAuth) window._lwResetAuthState();
         window._lwCancelAuthAsync();
+        if (!window.MultiPending && window.master && typeof window.master.authGeneration === 'number') {
+            window.master.authGeneration += 1;
+        }
         window._lwAuth.attemptId += 1;
         window._lwAuth.provider = provider;
         window._lwAuth.state = 'waiting_oauth';

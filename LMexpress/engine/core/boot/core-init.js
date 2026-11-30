@@ -24,8 +24,11 @@
                 clearTimeout(_lmMaster.findServerTimer);
                 _lmMaster.findServerTimer = null;
                 _lmMaster._lmFindGaveUp = false;
+                if (typeof _lmMaster._lmResetRealmRecovery === 'function') _lmMaster._lmResetRealmRecovery(true);
                 /* master.reconnect(true) reopens this server instead of master.serverIP */
                 _lmMaster._lmDirectGen = _lmMaster.connectionGeneration;
+                _lmMaster._lmDirectWs = url;
+                _lmMaster._lastConnectAt = Date.now();
             }
             LM.connect(url);
             //LM.connect(url); //for multibox with new Protocol and Client

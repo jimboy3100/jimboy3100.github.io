@@ -18,6 +18,12 @@
         pendingConnection: null,
         findServerTimer: null,
         connectionGeneration: 0,
+        authGeneration: 0,
+        _lmDirectGen: null,
+        _lmDirectWs: null,
+        _lmRealmTries: 0,
+        _lmRealmToasted: false,
+        _lmRealmTimer: null,
         regionNames: {},
         context: "",
         accessToken: null,
@@ -280,6 +286,10 @@
                 return;
             }
 
+            if (typeof this._lmResetRealmRecovery === "function") {
+                this._lmResetRealmRecovery(true);
+            }
+
             if (typeof LM !== "undefined" && LM) LM.isLegendWorld = false;
             if (typeof ogario !== "undefined" && ogario) ogario.isLegendWorld = false;
 
@@ -383,6 +393,10 @@
             if (this.gameMode === val && this.connectionActive) {
                 this.applyGameMode(val);
                 return;
+            }
+
+            if (opt_validate && typeof this._lmResetRealmRecovery === "function") {
+                this._lmResetRealmRecovery(true);
             }
 
             if (typeof LM !== "undefined" && LM) LM.isLegendWorld = false;
@@ -542,8 +556,14 @@
             this.findServerTimer = null;
             this.backoffPeriod = 500;
             this._lmFindGaveUp = true;
+            if (this._lmRealmTimer) {
+                clearTimeout(this._lmRealmTimer);
+                this._lmRealmTimer = null;
+            }
             console.warn("[Master] No server found after 3 attempts");
-            if (window.toastr) {
+            if ((this._lmRealmTries || 0) >= 1 && typeof this._lmShowRealmStopToast === "function") {
+                this._lmShowRealmStopToast(!!(this.accessToken || this.context || window.loggedIn));
+            } else if (window.toastr) {
                 toastr.error(_lmMTag() + _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."));
             }
             return true;
@@ -651,6 +671,9 @@
             });
         },
         createParty() {
+            if (typeof this._lmResetRealmRecovery === "function") {
+                this._lmResetRealmRecovery(true);
+            }
             this.setPartyState("3");
             /*
              * Already connected in party mode: setGameMode() returns early, so no
@@ -669,7 +692,11 @@
         joinParty(d, joinOptions) {
             joinOptions = joinOptions || {};
             if (window.legendModFromWebsite) {
-                return;
+                return false;
+            }
+
+            if (!joinOptions._lmRealmRecovery && !joinOptions.rejoin && typeof this._lmResetRealmRecovery === "function") {
+                this._lmResetRealmRecovery(true);
             }
 
             d = String(
@@ -748,6 +775,18 @@
                             );
                         }
                         scopeHeaderOverrides.setPartyState("6");
+                        if (joinOptions._lmRealmRecovery) {
+                            if (scopeHeaderOverrides._lmRealmTimer) {
+                                clearTimeout(scopeHeaderOverrides._lmRealmTimer);
+                                scopeHeaderOverrides._lmRealmTimer = null;
+                            }
+                            scopeHeaderOverrides._lmFindGaveUp = true;
+                            if (window.toastr) scopeHeaderOverrides._lmRealmToasted = true;
+                            else if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
+                                scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
+                            }
+                            return;
+                        }
                         scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
                         return;
                     }
@@ -767,6 +806,17 @@
 
                         scopeHeaderOverrides
                             .setPartyState("6");
+                        if (joinOptions._lmRealmRecovery) {
+                            if (scopeHeaderOverrides._lmRealmTimer) {
+                                clearTimeout(scopeHeaderOverrides._lmRealmTimer);
+                                scopeHeaderOverrides._lmRealmTimer = null;
+                            }
+                            scopeHeaderOverrides._lmFindGaveUp = true;
+                            if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
+                                scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
+                            }
+                            return;
+                        }
                         scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
 
                         return;
@@ -783,9 +833,10 @@
                     if (joinGeneration !== scopeHeaderOverrides.connectionGeneration) return;
                     /* A rejoin after a disconnect whose getToken request failed (network
                      * still down) retries with backoff instead of dropping the party code
-                     * and sending the player to a random FFA arena. */
+                     * and sending the player to a random FFA arena. During realm-11 recovery,
+                     * settle cleanly within bounds instead of spinning 5x across 30s. */
                     var rejoinTries = scopeHeaderOverrides._lmPartyRejoinTries || 0;
-                    if (joinOptions.rejoin && rejoinTries < 5) {
+                    if (!joinOptions._lmRealmRecovery && joinOptions.rejoin && rejoinTries < 5) {
                         scopeHeaderOverrides._lmPartyRejoinTries = rejoinTries + 1;
                         var rejoinDelay = 2000 * (rejoinTries + 1);
                         console.warn("[Master] Party rejoin failed, retrying in " + rejoinDelay + " ms");
@@ -802,9 +853,21 @@
                     scopeHeaderOverrides._lmPartyRejoinTries = 0;
                     scopeHeaderOverrides
                         .setPartyState("6");
+                    if (joinOptions._lmRealmRecovery) {
+                        if (scopeHeaderOverrides._lmRealmTimer) {
+                            clearTimeout(scopeHeaderOverrides._lmRealmTimer);
+                            scopeHeaderOverrides._lmRealmTimer = null;
+                        }
+                        scopeHeaderOverrides._lmFindGaveUp = true;
+                        if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
+                            scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
+                        }
+                        return;
+                    }
                     scopeHeaderOverrides._lmPartyJoinFailed(previousMode);
                 }
             );
+            return true;
         },
         /* A party join that fails (expired code, network error) must not leave the
          * client without a connection or stuck on :party (a later reconnect would
@@ -879,6 +942,7 @@
             }
 
             this.ws = nextWs;
+            this._lmDirectWs = null;
 
             /*
              * Do not call core.disconnect() here.
@@ -922,11 +986,11 @@
         },
         reconnect(table, reason) {
             if (window.legendModFromWebsite) {
-                return;
+                return false;
             }
 
             if (!this.region || this.region === "Private") {
-                return;
+                return false;
             }
 
             /* reconnect(true) means "same server" (client/protocol version change, logout).
@@ -937,15 +1001,15 @@
             if (table && currentLm && currentLm.ws && currentLm.serverType) {
                 if (currentLm.serverType !== "agario") {
                     console.log("[Master] reconnect(true) skipped on a " + currentLm.serverType + " server:", reason || "unspecified");
-                    return;
+                    return false;
                 }
-                if (this._lmDirectGen === this.connectionGeneration && currentLm.ws !== this.ws && self.core) {
+                if (this._lmDirectGen === this.connectionGeneration && (currentLm.ws !== this.ws || this._lmDirectWs === currentLm.ws) && self.core) {
                     this.reconnectReason = reason || "unspecified";
                     self.core.connect(currentLm.ws);
                     /* Without this the failure counter in onDisconnect reset on every
                      * drop of a ?sip=/token arena: endless reconnects with no delay. */
                     this._lastConnectAt = Date.now();
-                    return;
+                    return true;
                 }
             }
 
@@ -963,7 +1027,7 @@
              * code; rejoin the current one instead. */
             if (!table && this.gameMode === ":party" && this.partyToken) {
                 this.joinParty(this.partyToken, { rejoin: true });
-                return;
+                return true;
             }
 
             if (table && this.serverIP) {
@@ -977,6 +1041,30 @@
                     this.gameMode,
                     generation
                 );
+            }
+            return true;
+        },
+        _lmNextAuthGen() {
+            this.authGeneration = (this.authGeneration || 0) + 1;
+            return this.authGeneration;
+        },
+        _lmResetRealmRecovery(clearGiveUp) {
+            this._lmRealmTries = 0;
+            this._lmRealmToasted = false;
+            this._lmFindGen = null;
+            if (this._lmRealmTimer) {
+                clearTimeout(this._lmRealmTimer);
+                this._lmRealmTimer = null;
+            }
+            if (clearGiveUp) this._lmFindGaveUp = false;
+        },
+        _lmShowRealmStopToast(hasAuth) {
+            if (this._lmRealmToasted || typeof toastr === "undefined") return;
+            this._lmRealmToasted = true;
+            if (hasAuth) {
+                toastr.error(_lmMTag('server') + _lmMT("game2.disc.realmAuth", "Not authorized by realm") + ". " + _lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again."));
+            } else {
+                toastr.error(_lmMTag() + _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."));
             }
         },
         onConnect() {
@@ -1032,8 +1120,21 @@
              * 14 invalid token, 15 expired token: reconnect as guest instead of
              * resending the same dead token in a loop.
              */
+            var dcCtx = arguments[0];
             var lastDisconnect = window._lmLastDisconnect;
-            window._lmLastDisconnect = null;
+            var dcMismatch = !!(dcCtx && lastDisconnect && (
+                (lastDisconnect.connectSeq != null && dcCtx.connectSeq != null && lastDisconnect.connectSeq !== dcCtx.connectSeq) ||
+                (lastDisconnect.socket && dcCtx.socket && lastDisconnect.socket !== dcCtx.socket) ||
+                (lastDisconnect.ws && dcCtx.ws && lastDisconnect.ws !== dcCtx.ws)
+            ));
+            if (dcMismatch) {
+                lastDisconnect = null;
+            } else {
+                window._lmLastDisconnect = null;
+                if (self.legendmod && self.legendmod._lmLastDisconnect === lastDisconnect) {
+                    self.legendmod._lmLastDisconnect = null;
+                }
+            }
             var serverReason =
                 lastDisconnect && Date.now() - lastDisconnect.time < 10000
                     ? lastDisconnect.reason
@@ -1058,33 +1159,59 @@
                 return;
             }
 
-            /* AUTH-01 fix: reason 11 (not authorized by realm) means the token is
-             * rejected for this arena/realm. Retrying the same server loops forever.
-             * Try ONE fresh findServer (new arena); if that also fails, give up. */
+            /* AUTH-01 fix: reason 11 (not authorized by realm) means the realm
+             * rejected this connection/session. Try AT MOST ONE fresh arena (or
+             * party rejoin); if rejected again, stop in a recoverable UI state
+             * instead of looping forever. Keep valid social identity distinct from
+             * expired-token (14/15) logout. */
             if (serverReason === 11) {
-                console.warn("[Master] Realm auth rejected (reason 11), trying a fresh server");
-                this._unexpectedFails = 0;
+                var hasAuth = !!(this.accessToken || this.context || window.loggedIn);
                 window._lwReconnecting = false;
+                this._unexpectedFails = 0;
+                if (this._lmRealmTimer) {
+                    clearTimeout(this._lmRealmTimer);
+                    this._lmRealmTimer = null;
+                }
+                if ((this._lmRealmTries || 0) >= 1) {
+                    console.warn("[Master] Realm rejected again (reason 11), stopping recovery (" + (hasAuth ? "auth denial" : "guest refusal") + ")");
+                    clearTimeout(this.findServerTimer);
+                    this.findServerTimer = null;
+                    this._lmFindGen = null;
+                    this._lmFindGaveUp = true;
+                    ++this.connectionGeneration;
+                    if (window.legendmod) window.legendmod.accessTokenSent = false;
+                    if (typeof this._lmShowRealmStopToast === "function") {
+                        this._lmShowRealmStopToast(hasAuth);
+                    }
+                    return;
+                }
+                this._lmRealmTries = 1;
+                console.warn("[Master] Realm rejected connection (reason 11), trying one recovery server (" + (hasAuth ? "authenticated" : "guest") + ")");
                 var realmMaster = this;
-                var realmGeneration = ++this.connectionGeneration;
-                /* Clear auth: the token is not valid for this realm. The player
-                 * can still play as guest or re-login. */
-                this.accessToken = null;
-                window.loggedIn = false;
-                if (window.legendmod) window.legendmod.accessTokenSent = false;
-                /* One attempt to find a different server. */
-                this._lmFindGen = null;
+                var realmGeneration;
                 clearTimeout(this.findServerTimer);
                 this.findServerTimer = null;
-                this.findServer(this.region, this.gameMode, realmGeneration);
-                /* After findServer's own give-up (3 attempts), if no connection
-                 * was established, enable Play so the user can retry manually. */
-                setTimeout(function () {
+                this._lmFindGen = null;
+                if (window.legendmod) window.legendmod.accessTokenSent = false;
+                if (this.gameMode === ":party" && this.partyToken) {
+                    this.joinParty(this.partyToken, { rejoin: true, _lmRealmRecovery: true });
+                    realmGeneration = this.connectionGeneration;
+                } else {
+                    realmGeneration = ++this.connectionGeneration;
+                    this.findServer(this.region, this.gameMode, realmGeneration);
+                }
+                this._lmRealmTimer = setTimeout(function () {
+                    realmMaster._lmRealmTimer = null;
                     if (realmMaster.connectionGeneration !== realmGeneration) return;
                     if (!realmMaster.connectionActive) {
+                        clearTimeout(realmMaster.findServerTimer);
+                        realmMaster.findServerTimer = null;
+                        realmMaster._lmFindGen = null;
                         realmMaster._lmFindGaveUp = true;
-                        if (typeof toastr !== "undefined") {
-                            toastr.error(_lmMTag('server') + _lmMT("loginExpired", "Your login expired. Please log in again."));
+                        ++realmMaster.connectionGeneration;
+                        var stillHasAuth = !!(realmMaster.accessToken || realmMaster.context || window.loggedIn);
+                        if (typeof realmMaster._lmShowRealmStopToast === "function") {
+                            realmMaster._lmShowRealmStopToast(stillHasAuth);
                         }
                     }
                 }, 20000);
@@ -1097,21 +1224,22 @@
 
             window._lwReconnecting = true;
 
-            var savedToken = this.accessToken;
-            var savedContext = this.context;
-            var savedLoggedIn = window.loggedIn;
-
             if (dropToken) {
                 this.accessToken = null;
                 window.loggedIn = false;
-                savedToken = null;
                 /*
                  * Reason 14/15: the token expired, but the Google/FB session is
                  * usually still valid (Delta requests a refresh here). Get a fresh
                  * token silently and log in again; only ask the user if that fails.
+                 * Check authGeneration (not connectionGeneration, because doReconnect
+                 * below bumps connectionGeneration immediately).
                  */
+                var dropAuthGen = this.authGeneration || 0;
                 var refreshMaster = this;
                 this.refreshSocialToken(true, function (ok) {
+                    if ((refreshMaster.authGeneration || 0) !== dropAuthGen) {
+                        return;
+                    }
                     if (ok) {
                         window.loggedIn = true;
                         if (window.legendmod) window.legendmod.accessTokenSent = false;
@@ -1155,18 +1283,6 @@
                 var sameServer = onAgario && master._unexpectedFails <= 2 &&
                     (!!master.serverIP || master._lmDirectGen === master.connectionGeneration);
                 master.reconnect(sameServer, sameServer ? "unexpected-disconnect-same-server" : "unexpected-disconnect");
-
-                /* AUTH-02 fix: only restore the saved token if the user has NOT
-                 * logged out (or otherwise cleared the token) between the moment
-                 * we captured savedToken and now. If master.accessToken was cleared
-                 * (e.g. by master.logout()), restoring it would undo the logout. */
-                if (savedToken && savedContext && !master.accessToken) {
-                    /* connectionGeneration was checked above (reconnectGeneration);
-                     * if it still matches, no logout happened. */
-                    master.accessToken = savedToken;
-                    master.context = savedContext;
-                    window.loggedIn = savedLoggedIn;
-                }
             };
             var reconnectDelay = this._unexpectedFails <= 1 ? 0 : Math.min(30000, 1000 * Math.pow(2, this._unexpectedFails - 2));
             if (reconnectDelay > 0) {
@@ -1197,7 +1313,8 @@
         },
         setNick() {
             if (this._lmFindGaveUp) {
-                this._lmFindGaveUp = false;
+                if (typeof this._lmResetRealmRecovery === "function") this._lmResetRealmRecovery(true);
+                else this._lmFindGaveUp = false;
                 this.reconnect(false, "play-after-no-server");
             }
             this.login();
@@ -1226,6 +1343,11 @@
         },	
 */		
         spectate() {
+            if (this._lmFindGaveUp) {
+                if (typeof this._lmResetRealmRecovery === "function") this._lmResetRealmRecovery(true);
+                else this._lmFindGaveUp = false;
+                this.reconnect(false, "spectate-after-no-server");
+            }
             if (self.core) {
                 self.core.sendSpectate();
             }
@@ -1320,12 +1442,14 @@
             };
             if (!force && (!this.accessToken || Date.now() - (this._tokenTime || 0) < 40 * 60 * 1000)) return;
             var m = this;
+            var refreshAuthGen = this.authGeneration || 0;
             try {
                 if (this.context === "google" && self.gapi && self.gapi.auth2) {
                     var authInstance = self.gapi.auth2.getAuthInstance();
                     var googleUser = authInstance && authInstance.isSignedIn.get() ? authInstance.currentUser.get() : null;
                     if (googleUser && typeof googleUser.reloadAuthResponse === "function") {
                         googleUser.reloadAuthResponse().then(function (auth) {
+                            if (refreshAuthGen !== (m.authGeneration || 0)) { done(false); return; }
                             if (auth && auth.id_token && m.context === "google") {
                                 _lmRefreshMonitorProfile(m, "google", auth.id_token);
                                 m.accessToken = auth.id_token;
@@ -1344,6 +1468,7 @@
                 } else if (this.context === "google" && typeof window._lmGisRefresh === "function") {
                     /* our domains (Google Identity Services): silent re-sign-in of a returning user */
                     window._lmGisRefresh(function (idToken) {
+                        if (refreshAuthGen !== (m.authGeneration || 0)) { done(false); return; }
                         if (idToken && m.context === "google") {
                             _lmRefreshMonitorProfile(m, "google", idToken);
                             m.accessToken = idToken;
@@ -1355,6 +1480,7 @@
                     });
                 } else if (this.context === "facebook" && self.FB && typeof self.FB.getLoginStatus === "function") {
                     self.FB.getLoginStatus(function (res) {
+                        if (refreshAuthGen !== (m.authGeneration || 0)) { done(false); return; }
                         if (res && res.status === "connected" && res.authResponse && res.authResponse.accessToken && m.context === "facebook") {
                             _lmRefreshMonitorProfile(m, "facebook", res.authResponse.accessToken, res.authResponse.userID);
                             m.accessToken = res.authResponse.accessToken;
@@ -1383,6 +1509,8 @@
             }
         },
         logout() {
+            this.authGeneration = (this.authGeneration || 0) + 1;
+            if (typeof window.MultiPending !== "undefined") window.MultiPending = null;
             this._lmMonitorProfile = null;
             this.accessToken = null;
             /* Multibox tokens belong to the session that is ending too. */
@@ -1398,19 +1526,34 @@
 			}
 			this._tokenTime = 0;
 
-			/* AUTH-02/AUTH-04 fix: invalidate every pending reconnect callback
-			 * (doReconnect, findServer timers, _lwReconnectingTimer) so a delayed
-			 * callback can never restore the token we just cleared. */
+			/* Preserve active direct-server identity (?sip=/token join) across logout
+			 * so reconnect(true, 'logout') returns to that joined arena instead of a
+			 * stale master.serverIP while still invalidating pre-logout callbacks. */
+			var lmBeforeLogout = self.legendmod;
+			var wasDirectJoin = this._lmDirectGen != null &&
+				this._lmDirectGen === this.connectionGeneration &&
+				lmBeforeLogout && lmBeforeLogout.serverType === "agario" &&
+				lmBeforeLogout.ws && (lmBeforeLogout.ws !== this.ws || this._lmDirectWs === lmBeforeLogout.ws);
 			++this.connectionGeneration;
+			if (wasDirectJoin) {
+				this._lmDirectGen = this.connectionGeneration;
+				this._lmDirectWs = lmBeforeLogout.ws;
+			} else {
+				this._lmDirectWs = null;
+			}
 			clearTimeout(this.findServerTimer);
 			this.findServerTimer = null;
+			if (typeof this._lmResetRealmRecovery === "function") {
+				this._lmResetRealmRecovery(true);
+			} else {
+				this._lmFindGaveUp = false;
+			}
 			if (this._lwReconnectingTimer) {
 				clearTimeout(this._lwReconnectingTimer);
 				this._lwReconnectingTimer = null;
 			}
 			window._lwReconnecting = false;
 			this._unexpectedFails = 0;
-			this._lmFindGaveUp = false;
 
             console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " logout called, not reconnecting");
 			window.loggedIn=false;
@@ -1464,9 +1607,12 @@
 			}
         },
 		findFacebookFriends() {
+			var friendsAuthGen = this.authGeneration || 0;
+			var friendsMaster = this;
 			FB.api("me/friends","GET",{
                     fields: "id, name, picture"
                     }, function(response) {
+						if (friendsAuthGen !== (friendsMaster.authGeneration || 0) || friendsMaster.context !== "facebook") return;
 						if (response != null && response.data != null) {
 							window.facebookFriends=response.data;							
                             var _g = 0;

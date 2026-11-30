@@ -163,6 +163,15 @@
                      * wrapper must therefore execute its cleanup branch rather
                      * than its unexpected-disconnect recovery branch.
                      */
+                    var _wasDirectMasterTarget = Boolean(
+                        this === window.legendmod &&
+                        _earlyType === 'agario' &&
+                        !this._lmAutoReconnect &&
+                        window.master &&
+                        (t !== window.master.ws ||
+                            (window.master._lmDirectGen === window.master.connectionGeneration &&
+                             window.master._lmDirectWs === t))
+                    );
                     window._isChangingToPrivateServer = true;
 
                     window.logout();
@@ -180,6 +189,18 @@
 
                             if (_crossingAccountDomain) {
                                 self._resumeAccountDomainSwitchTarget = t;
+                            }
+
+                            if (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number') {
+                                window.master.connectionGeneration++;
+                                window.master.curValidFindServer++;
+                                clearTimeout(window.master.findServerTimer);
+                                window.master.findServerTimer = null;
+                                window.master._lmFindGaveUp = false;
+                                if (typeof window.master._lmResetRealmRecovery === 'function') window.master._lmResetRealmRecovery(true);
+                                window.master._lmDirectGen = window.master.connectionGeneration;
+                                window.master._lmDirectWs = t;
+                                window.master._lastConnectAt = Date.now();
                             }
 
                             console.log(
@@ -378,6 +399,8 @@
              */
             this._connectSeq = (this._connectSeq || 0) + 1;
             var _connectSeq = this._connectSeq;
+            this._lmLastDisconnect = null;
+            window._lmLastDisconnect = null;
             this.closeConnection();
             this.flushCellsData();
             this.protocolKey = null;
@@ -908,6 +931,9 @@
                 self._reconnAttempts = 0;
                 self._reconnStartTime = 0;
                 self._reconnStabilityTimer = null;
+                if (self === window.legendmod && window.master && typeof window.master._lmResetRealmRecovery === 'function') {
+                    window.master._lmResetRealmRecovery();
+                }
                 if (self.serverType === 'deltio') {
                     console.log('%c[delt.io]%c Connection stable for 30s — reconnect counter reset', 'color:#0a0', 'color:inherit');
                 }
@@ -1887,7 +1913,11 @@
 
             /* Master reconnect — only for official agar.io, NOT private servers */
             if (this.integrity && window.master && window.master.onDisconnect && !_isPrivateServer && !_lmRoomWs) {
-                window.master.onDisconnect();
+                window.master.onDisconnect({
+                    ws: lastWs,
+                    connectSeq: this._connectSeq,
+                    socket: (t && (t.currentTarget || t.target)) || this.socket || null
+                });
             }
 
             /* ── Private server auto-reconnect with proper backoff ── */
@@ -2046,6 +2076,10 @@
             if (this.sigPingInterval) {
                 clearInterval(this.sigPingInterval);
                 this.sigPingInterval = null;
+            }
+            if (this._reconnStabilityTimer) {
+                clearTimeout(this._reconnStabilityTimer);
+                this._reconnStabilityTimer = null;
             }
             if (this.socket) {
                 /* no close event comes (handlers dropped below): the freeze detector starts again here */

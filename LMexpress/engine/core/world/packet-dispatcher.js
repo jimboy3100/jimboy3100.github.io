@@ -2294,7 +2294,10 @@
                     LM.loginConfirmed = true;
                     /* Lets the auto-login retry tell a fresh login from stale flags. */
                     window._lmLoginResponseAt = Date.now();
-                    if (window.master) window.master._reason3Retried = false;
+                    if (window.master) {
+                        window.master._reason3Retried = false;
+                        if (typeof window.master._lmResetRealmRecovery === 'function') window.master._lmResetRealmRecovery(true);
+                    }
                     var u = r.uncompressedData.loginResponseField;
                     /* Field 19: the official client enables Leagues only when the login carries it. */
                     window._lmLoginHasLeaguesInfo = !!(u && u.userLeaguesInfo);
@@ -2471,7 +2474,15 @@
                     var u = r.uncompressedData.disconnectField;
                     /* Read by master.onDisconnect() to avoid reconnect loops on fatal reasons.
                      * Record it first: a missing sub-message must not throw before this. */
-                    window._lmLastDisconnect = { reason: u && u.reason, time: Date.now() };
+                    var _lmDcRecord = {
+                        reason: u && u.reason,
+                        time: Date.now(),
+                        ws: LM.ws,
+                        socket: LM.socket,
+                        connectSeq: LM._connectSeq
+                    };
+                    LM._lmLastDisconnect = _lmDcRecord;
+                    window._lmLastDisconnect = _lmDcRecord;
                     if (!u) {
                         console.warn('[LM] Disconnect (type 20) without disconnectField');
                         break;

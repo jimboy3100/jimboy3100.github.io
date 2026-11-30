@@ -51,7 +51,26 @@ check('Expanding Land closed: closed', R(conn(3, { serverType: 'expandingland' }
 check('Battle Royale silent: not judged', R(conn(1, { gameMode: ':battleroyale' }), 60000) === '');
 check('tab hidden, or shown again under 3 s ago: not judged', R(conn(1, { _lmND: nd({ hidden: true }) }), 60000) === '' && R(conn(1, { _lmND: nd({ visAt: 58000 }) }), 60000) === '' && R(conn(1, { _lmND: nd({ visAt: 50000 }) }), 60000) === 'stalled');
 check('connection ended (diagnostics not live) while open: not judged', R(conn(1, { _lmND: nd({ live: false }) }), 60000) === '');
-check("master's \"no server found\": Play stays (it retries)", R(conn(3), 0, { _lmFindGaveUp: true }) === '');
+check("master's \"no server found\" / realm-11 give-up: Play & Spectate stay enabled",
+  R(conn(3), 0, { _lmFindGaveUp: true }) === '' &&
+  buttons.slice(0, 4).every((b) => { ctx.legendmod = conn(3); b.disabled = true; return R(conn(3), 0, { _lmFindGaveUp: true }) === ''; }));
+ctx.legendmod = conn(3); ctx.lmPlayGate(false);
+check('realm-11 terminal give-up unlocks both Play and Spectate buttons cleanly',
+  (() => {
+    const prevMaster = ctx.master;
+    ctx.master = { _lmFindGaveUp: true };
+    const reason = ctx.lmPlayGate(true);
+    ctx.master = prevMaster;
+    return reason === '' && !buttons[0].disabled && !buttons[3].disabled;
+  })());
+check('non-gave-up closed socket keeps Play & Spectate gated',
+  (() => {
+    const prevMaster = ctx.master;
+    ctx.master = { _lmFindGaveUp: false };
+    const reason = ctx.lmPlayGate(true);
+    ctx.master = prevMaster;
+    return reason === 'closed' && buttons[0].disabled && buttons[3].disabled;
+  })());
 check('replay address / Practice stand-in socket: not judged', R(conn(3, { ws: 'imsolo.pro.replay' }), 0) === '' && R(conn(1, { socket: { readyState: 1, _lmPractice: true } }), 60000) === '');
 ctx._lmEvReplayOn = true; check('a replay plays: not judged', R(conn(3), 0) === ''); ctx._lmEvReplayOn = false;
 ctx.LMPractice = { on: true }; check('Practice on: not judged', R(conn(3), 0) === ''); ctx.LMPractice = null;
