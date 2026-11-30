@@ -1,3 +1,4 @@
+// @ts-check
 /* skinsAndDeals.js — Thin bootloader for LMexpress/modules/shop/*.
  *
  * Preserves public URL contract (https://www.legendmod.ml/LMexpress/skinsAndDeals.js)
@@ -20,7 +21,9 @@
         if (document.body) document.body.classList.remove('modal-open');
     };
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
     if (LM.shop._modalReady && typeof LM.shop.bootstrap === 'function') {
@@ -63,7 +66,8 @@
     var base = 'https://www.legendmod.ml/LMexpress/modules/';
     var ver = '';
     try {
-        var cs = document.currentScript;
+        /* a classic <script> (this file), never an SVG script */
+        var cs = /** @type {HTMLScriptElement | null} */ (document.currentScript);
         if (!cs || !cs.src) {
             var scripts = document.scripts || [];
             for (var i = scripts.length - 1; i >= 0; i--) {

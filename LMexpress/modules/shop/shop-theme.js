@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-theme.js — Theme color helper for the skin shop.
  *
  * Extracts: getShopTheme.
@@ -11,9 +12,12 @@
     if (window._lmShopThemeLoaded) return;
     window._lmShopThemeLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
+    /** @returns {LmShopTheme} */
     function getShopTheme() {
         var ds = (typeof window.lmThemeEffective === 'function' && window.lmThemeEffective()) ||
                  window.defaultSettings || {};

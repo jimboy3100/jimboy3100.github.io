@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-image-loader.js — Lazy image loading for the skin shop grid.
  *
  * Extracts: loadSkinShopImage, observeSkinShopImages, resumeSkinGridImages.
@@ -11,9 +12,12 @@
     if (window._lmShopImageLoaderLoaded) return;
     window._lmShopImageLoaderLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
+    /** @param {HTMLImageElement | null} image */
     function loadSkinShopImage(image) {
         if (!image) return;
         var source = image.getAttribute('data-src');
@@ -22,6 +26,7 @@
         image.src = source;
     }
 
+    /** @param {HTMLElement | null} grid */
     function observeSkinShopImages(grid) {
         if (!grid) return;
 
@@ -30,13 +35,15 @@
             window._skinShopImageObserver.disconnect();
         }
 
-        var pendingImages = grid.querySelectorAll('img[data-src]');
+        /* the selector finds <img> only */
+        var pendingImages = /** @type {NodeListOf<HTMLImageElement>} */ (grid.querySelectorAll('img[data-src]'));
 
         if (!('IntersectionObserver' in window)) {
             for (var i = 0; i < pendingImages.length; i++) {
                 loadSkinShopImage(pendingImages[i]);
             }
-            window._skinShopImageObserver = null;
+            /* the `in` test above narrows window to never here (the DOM types always have IntersectionObserver) */
+            /** @type {Window} */ (window)._skinShopImageObserver = null;
             return;
         }
 
@@ -46,7 +53,7 @@
                     var entry = entries[j];
                     if (entry.isIntersecting || entry.intersectionRatio > 0) {
                         observer.unobserve(entry.target);
-                        loadSkinShopImage(entry.target);
+                        loadSkinShopImage(/** @type {HTMLImageElement} */ (entry.target)); /* observed below: pendingImages */
                     }
                 }
             },

@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-config-validation.js — Live config & IAP purchase validation.
  *
  * Extracts: _lmShopShowsLiveConfig, _lmIAPBundleMap,
@@ -12,7 +13,9 @@
     if (window._lmShopConfigValidationLoaded) return;
     window._lmShopConfigValidationLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ---- _lmShopShowsLiveConfig ---- */
@@ -23,7 +26,9 @@
     }
 
     /* ---- _lmIAPBundleMap ---- */
+    /** @param {LmGameConfiguration | null | undefined} config @returns {Record<string, string> | null} id -> bundle id */
     function _lmIAPBundleMap(config) {
+        /** @type {Record<string, string>} */
         var map = {};
         var rows = config && config.gameConfig && config.gameConfig['Wallet - In-App Purchases'];
         if (!rows || !rows.length) return null;
@@ -38,12 +43,14 @@
     }
 
     /* ---- _lmRememberLiveIAPs ---- */
+    /** @param {LmGameConfiguration | null | undefined} config */
     function _lmRememberLiveIAPs(config) {
         var map = _lmIAPBundleMap(config);
         if (map) window._lmLiveIAPMap = map;
     }
 
     /* ---- _lmPurchaseAllowedForShownConfig ---- */
+    /** @param {string} purchaseId @returns {boolean} */
     function _lmPurchaseAllowedForShownConfig(purchaseId) {
         if (_lmShopShowsLiveConfig()) return true;
         var live = window._lmLiveIAPMap;

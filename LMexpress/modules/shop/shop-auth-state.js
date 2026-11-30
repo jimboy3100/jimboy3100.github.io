@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-auth-state.js — Login, UID, connection validation, and live shop UI sync.
  *
  * Extracted from skinsAndDeals.js (`SpecialDeals` auth/state helpers + CDN env init).
@@ -16,21 +17,28 @@
     if (window._lmShopAuthStateLoaded) return;
     window._lmShopAuthStateLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
+    /* the encoded 512x512 PNG8 of the upload tab (shop-uploader.js handleEncodedPNG8), null: none */
+    /** @type {Uint8Array | null} */
     var _processedBufferModal = null;
 
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _t(key, vars) {
         if (typeof window._lmsdT === 'function') return window._lmsdT(key, vars);
         return window.lmT ? window.lmT(key, vars) : String(key);
     }
 
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _e(key, vars) {
         if (typeof window._lmsdE === 'function') return window._lmsdE(key, vars);
         return _t(key, vars);
     }
 
+    /** @param {string} tag @param {string} key @param {LmShopI18nVars} [vars] @param {boolean} [html] @returns {string} */
     function _msg(tag, key, vars, html) {
         if (typeof window.lmShopMsg === 'function') return window.lmShopMsg(tag, key, vars, html);
         return _t(key, vars);
@@ -55,6 +63,7 @@
         return _processedBufferModal;
     }
 
+    /** @param {Uint8Array | null} [buf] */
     function setProcessedSkinBuffer(buf) {
         _processedBufferModal = buf || null;
     }
@@ -94,6 +103,7 @@
         return uid.length >= 8;
     }
 
+    /** @param {string} [actionName] the action's i18n name (skin-equip.js _sdActionLabel) @returns {boolean} */
     function validateShopIntegrity(actionName) {
         var label = (typeof window._sdActionLabel === 'function')
             ? window._sdActionLabel(actionName)

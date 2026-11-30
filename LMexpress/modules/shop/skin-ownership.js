@@ -1,3 +1,4 @@
+// @ts-check
 /* skin-ownership.js — Skin ownership lookup helpers.
  *
  * Extracts: getOwnedSkinsMap, isSkinOwned, getOwnedCustomSkinEntries.
@@ -11,9 +12,12 @@
     if (window._lmSkinOwnershipLoaded) return;
     window._lmSkinOwnershipLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
+    /** @returns {LmOwnedSkinsMap} */
     function getOwnedSkinsMap() {
         if (window.legendmod && window.legendmod.user && window.legendmod.user.skins) {
             return window.legendmod.user.skins;
@@ -24,6 +28,7 @@
         return {};
     }
 
+    /** @param {LmShopSkinEntry | null | undefined} s @param {LmOwnedSkinsMap | null} [ownedSkinsObj] @returns {boolean} */
     function isSkinOwned(s, ownedSkinsObj) {
         if (!s || !s.productId) return false;
         if (!ownedSkinsObj) ownedSkinsObj = getOwnedSkinsMap();
@@ -31,6 +36,7 @@
         var modId = s.productId ? s.productId.replace('skin_', '%') : '';
         var cleanId = s.productId ? s.productId.replace('skin_', '') : '';
 
+        /** @param {LmOwnedSkinItem | null | undefined} item @returns {item is LmOwnedSkinItem} */
         function active(item) {
             return !!item && !(typeof item.amount === 'number' && item.amount <= 0);
         }
@@ -56,7 +62,9 @@
         return false;
     }
 
+    /** @param {LmOwnedSkinsMap | null | undefined} ownedSkinsObj @returns {LmShopSkinEntry[]} */
     function getOwnedCustomSkinEntries(ownedSkinsObj) {
+        /** @type {LmShopSkinEntry[]} */
         var entries = [];
         var seen = Object.create(null);
         if (!ownedSkinsObj) return entries;

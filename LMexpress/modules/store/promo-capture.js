@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Early Official Promotion Capture Hooks.
  *
  * Captures Agar.io daily/promo badge offers at two levels:
@@ -44,6 +45,7 @@
         mainUI._lmShowPromoBadgeHooked = true;
 
         var origShowPromoBadge = mainUI.showPromoBadge;
+        /** @this {unknown} @param {any} pBadge the agar.io promo badge (untyped game object) */
         mainUI.showPromoBadge = function (pBadge) {
             try {
                 if (pBadge && typeof pBadge.get_offerId === 'function') {

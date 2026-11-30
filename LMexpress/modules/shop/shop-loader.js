@@ -1,3 +1,4 @@
+// @ts-check
 /* Shop Loader — lazy-loads skinsAndDeals.js and shop.js.
  * Extracted from frozen LMexpress.js (L6991–7211) — LOW risk since these
  * are only called from HTML onclick handlers.
@@ -11,12 +12,15 @@
     if (window._lmShopLoaderLoaded) return;
     window._lmShopLoaderLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
     /**
      * Gate-check login/UID then lazy-load skinsAndDeals.js and open the shop.
      * @param {string=} tab  Which tab to open: 'skins', 'upload', 'deals'
+     * @returns {false | void}  false: the shop is off or the account is not ready (an onclick handler, the value is not used)
      */
     function BeforeSpecialDeals(tab) {
         if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;

@@ -1,3 +1,4 @@
+// @ts-check
 /* Shop Button Helpers — shared disable/enable toggle for deal grid buttons.
  * Replaces 7+ identical copy-pasted blocks that do:
  *   allBtns[i].disabled = true;
@@ -16,7 +17,9 @@
     if (window._lmShopButtonHelpersLoaded) return;
     window._lmShopButtonHelpersLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
     /**
@@ -26,7 +29,8 @@
      * @param {string=} selector Optional custom selector (defaults to '#dealsGrid .btn')
      */
     function setDealButtonsEnabled(enabled, selector) {
-        var btns = document.querySelectorAll(selector || '#dealsGrid .btn');
+        /* the deal grid's .btn are <button>s (a custom selector names buttons too) */
+        var btns = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(selector || '#dealsGrid .btn'));
         for (var i = 0; i < btns.length; i++) {
             btns[i].disabled = !enabled;
             btns[i].style.opacity = enabled ? '1' : '0.5';
@@ -38,8 +42,9 @@
      * Wraps a purchase callback: disables buttons before, re-enables + updates
      * balance after the callback resolves (success, failure, or timeout).
      *
-     * @param {Function} purchaseFn  Called with no args to trigger the purchase
-     * @param {Object=}  opts        { onDone: fn, selector: string }
+     * @param {(reenable: () => void) => void} purchaseFn  Called with the re-enable callback to trigger the purchase
+     * @param {LmShopButtonOpts} opts  may be left out (the first line makes it {}; typed without
+     *   undefined so reenable below sees the object)
      */
     function withDisabledButtons(purchaseFn, opts) {
         opts = opts || {};

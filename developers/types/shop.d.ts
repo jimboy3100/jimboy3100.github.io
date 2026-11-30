@@ -1,0 +1,207 @@
+/* The shop area for the type check: LMexpress/modules/shop/* (loaded by skinsAndDeals.js, the
+ * shop-loader.js entry by LMexpress.js), modules/economy/*, modules/leagues/*, modules/store/*
+ * (lm_extended_ui.js). Each module fills its part of one namespace on window.LM; the shared helpers
+ * have one owner each (developers/tests/helperowners.js): shop-i18n.js (translate / escape),
+ * shop-theme.js (getShopTheme), deal-utils.js (escHtml); the other modules take them with one
+ * line, `var _lmsdT = (LM.shop && LM.shop._lmsdT) || function ...`.
+ *
+ * The namespaces' members are optional: a module adds its own when it loads, so a module that
+ * calls another module's member checks it first (or the loader order guarantees it, see
+ * LmShopModules). The agar.io GameConfiguration and the shop's server replies are server JSON:
+ * they are typed below only by the fields the code reads, the rest stays unknown / any (marked). */
+
+/* lmT's vars (languages/lm-i18n.js): an array of positional values or an object of named ones,
+ * passed on as they are */
+type LmShopI18nVars = unknown;
+type LmShopTranslate = (key: string, vars?: LmShopI18nVars) => string;
+
+/* getShopTheme() (shop/shop-theme.js): the effective LM theme's 12 colour slots */
+interface LmShopTheme {
+    mc: string; pc: string; pc2: string; tc: string; tc2: string;
+    b1: string; b1h: string; b2: string; b3: string; b4: string; b4h: string; btc: string;
+}
+/* getModalTheme() (theme/modal-chrome.js): the shop theme plus the storefront aliases */
+interface LmModalTheme extends LmShopTheme {
+    bg: string; panelBg: string; cardBg: string; tc1: string; border: string;
+}
+
+/* ---- what the area calls on other areas' namespaces (their owners load first) ---- */
+/* theme/modal-chrome.js */
+interface LmShopUsesTheme {
+    getModalTheme(): LmModalTheme;
+    getWalletBalances(): { dna: number; coins: number; trophies: number };
+    formatPrice(price: unknown, currency?: unknown, fallbackText?: string): string;
+}
+interface LmShopStoreHeaderOptions {
+    theme?: LmModalTheme; title?: string; onBack?: () => void; backTitle?: string; backColor?: string;
+    showDna?: boolean; showCoins?: boolean; onClose?: () => void;
+}
+interface LmShopUsesUi {
+    ensureModalCSS(): void;
+    createModalOverlay(id: string, zIndex?: number | null): HTMLDivElement;
+    createStoreHeader(opts: LmShopStoreHeaderOptions): HTMLDivElement;
+    restoreWhenPurchaseSettled(purchaseId: string | number, restore: () => void): void;
+}
+/* auth/auth.js; getAppUser: application.user / legendmod.user (page objects, any) or {} */
+interface LmShopUsesAuth {
+    getAppUser(): any;
+    isLoggedIn(): boolean;
+    hasValidUID(): boolean;
+}
+/* utils/html-escape.js */
+interface LmShopUsesUtils {
+    escapeHtml(value: unknown): string;
+}
+
+/* window.LM as the area's modules see it: each makes its own namespace at load (LM.shop =
+ * LM.shop || {} ...), and theme / ui / auth / utils are filled by modal-chrome.js, auth.js and
+ * html-escape.js, which every loader list loads before these modules (lm_extended_ui.js,
+ * skinsAndDeals.js, LMexpress.js; developers/tests/loadorder.js). */
+type LmShopModules = LmModules & {
+    shop: LmShop; economy: LmEconomy; leagues: LmLeagues; store: LmStore;
+    theme: LmShopUsesTheme; ui: LmShopUsesUi; auth: LmShopUsesAuth; utils: LmShopUsesUtils;
+};
+
+/* ---- the agar.io GameConfiguration (window.GameConfiguration, shop-config-loader.js) ----
+ * Server JSON. A row field is the value itself or { _value: value } (the code reads
+ * (f && f._value) || f), so a field the code reads that way is LmGcField: any, the server boundary.
+ * Only the sheets and fields the area reads are listed; every other sheet is unknown. */
+type LmGcField = any;
+/* 'Wallet - In-App Purchases' */
+interface LmGcIapRow {
+    id?: LmGcField; bundleId?: LmGcField; productId?: LmGcField; price?: LmGcField; [field: string]: unknown;
+}
+interface LmGameConfigSheets {
+    'Wallet - In-App Purchases'?: LmGcIapRow[];
+    [sheet: string]: unknown;
+}
+interface LmGameConfiguration {
+    gameConfig?: LmGameConfigSheets;
+    [key: string]: unknown;
+}
+/* the skin entries the shop lists and checks (gameplay / shop rows, getOwnedCustomSkinEntries) */
+interface LmShopSkinEntry {
+    productId?: string; image?: string; skinType?: string; [field: string]: unknown;
+}
+/* application.user.skins / legendmod.user.skins (server JSON): product id -> owned item */
+interface LmOwnedSkinItem { amount?: number; productId?: string; [field: string]: unknown; }
+type LmOwnedSkinsMap = Record<string, LmOwnedSkinItem | null | undefined>;
+
+/* ---- LM.shop ---- */
+/* createModal / confirmModal options (shop-modal-factory.js); the ...Html fields are HTML already */
+interface LmShopModalButton {
+    id?: string; label?: string; style?: string; css?: string;
+    /* 'close' closes; a function runs after the modal is removed */
+    action?: 'close' | (() => void);
+}
+interface LmShopModalOpts {
+    theme?: Partial<LmShopTheme>; overlayBg?: string; backdropFilter?: string; zIndex?: number;
+    aria?: boolean; ariaLabelledBy?: string; borderColor?: string | null; width?: string;
+    headerBg?: string | null; headerColor?: string; headerHtml?: string; bodyPadding?: string; bodyHtml?: string;
+    footerButtons?: LmShopModalButton[]; footerHtml?: string; rawInnerHtml?: string;
+}
+interface LmShopConfirmModalOpts {
+    theme?: Partial<LmShopTheme>; escapeHtml?: (s: unknown) => string; i18n?: LmShopTranslate;
+    title?: string; priceLabel?: string; subtitle?: string; width?: string; zIndex?: number; headerHtml?: string;
+    borderColor?: string | null; headerBg?: string | null; headerColor?: string; onConfirm?: () => void;
+}
+/* dealCard / dealBuyButton options (shop-deal-card.js); the ...Html fields are HTML already */
+interface LmShopDealCardOpts {
+    theme?: Partial<LmShopTheme>; borderColor?: string; titleColor?: string; transition?: boolean;
+    iconHtml?: string; titleHtml?: string; subtitleHtml?: string; extraHtml?: string;
+    priceHtml?: string; buttonHtml?: string;
+}
+interface LmShopDealButtonOpts { label?: string; bg?: string; color?: string; classes?: string; attrs?: string; padding?: string; }
+interface LmShopButtonOpts { onDone?: () => void; selector?: string; }
+interface LmShop {
+    /* shop-i18n.js: the translate / escape owners (t, te, esc are the short names) */
+    _lmsdT?: LmShopTranslate;
+    _lmsdE?: LmShopTranslate;
+    _lmsdEsc?: (s: unknown) => string;
+    t?: LmShopTranslate;
+    te?: LmShopTranslate;
+    esc?: (s: unknown) => string;
+    shopT?: (name: string, vars?: LmShopI18nVars) => string;
+    shopTH?: (name: string, vars?: LmShopI18nVars) => string;
+    span?: (key: string, vars?: LmShopI18nVars) => string;
+    attr?: (attr: string, key: string) => string;
+    msg?: LmShopMsg;
+    lmShopMsg?: LmShopMsg;
+    /* shop-theme.js */
+    getShopTheme?: () => LmShopTheme;
+    /* deal-utils.js */
+    escHtml?: (value: unknown) => string;
+    letterCount?: (string: string, letter: string, caseSensitive?: boolean) => number;
+    populateLibConfig?: () => void;
+    /* shop-auth-state.js: login / UID / connection checks and the upload tab's PNG */
+    initShopEnvironment?: () => void;
+    getProcessedSkinBuffer?: () => Uint8Array | null;
+    setProcessedSkinBuffer?: (buf?: Uint8Array | null) => void;
+    checkUserLoggedIn?: () => boolean;
+    checkUserUID?: () => boolean;
+    validateShopIntegrity?: (actionName?: string) => boolean;
+    updateShopLoginState?: () => void;
+    startShopLoginSync?: () => void;
+    /* shop-config-validation.js: purchases only for the live config's IAP bundles */
+    _lmShopShowsLiveConfig?: () => boolean;
+    _lmIAPBundleMap?: (config: LmGameConfiguration | null | undefined) => Record<string, string> | null;
+    _lmRememberLiveIAPs?: (config: LmGameConfiguration | null | undefined) => void;
+    _lmPurchaseAllowedForShownConfig?: (purchaseId: string) => boolean;
+    /* shop-image-loader.js: lazy skin images (img[data-src]) */
+    loadSkinShopImage?: (image: HTMLImageElement | null) => void;
+    observeSkinShopImages?: (grid: HTMLElement | null) => void;
+    resumeSkinGridImages?: () => void;
+    /* shop-button-helpers.js */
+    setDealButtonsEnabled?: (enabled: boolean, selector?: string) => void;
+    /* a method (bivariant opts): the function's JSDoc types opts without undefined, see there */
+    withDisabledButtons?(purchaseFn: (reenable: () => void) => void, opts?: LmShopButtonOpts): void;
+    integrityOk?: (actionName: string) => boolean;
+    /* shop-balance.js */
+    updateDealsBalance?: () => void;
+    updateUploadBalance?: () => void;
+    claimFreeCoins?: () => void;
+    /* shop-deal-card.js: deal card HTML */
+    dealCard?: (opts: LmShopDealCardOpts) => string;
+    dealIconCircle?: (emoji: string, t: Partial<LmShopTheme>, borderColor?: string, bgColor?: string) => string;
+    dealBuyButton?: (opts: LmShopDealButtonOpts) => string;
+    /* shop-loader.js (loaded by LMexpress.js): the menu buttons' entry */
+    beforeSpecialDeals?: (tab?: string) => false | void;
+    beforeLegendmodShop?: () => void;
+    /* shop-modal-factory.js */
+    createModal?: (id: string, opts: LmShopModalOpts) => HTMLDivElement;
+    confirmModal?: (id: string, opts: LmShopConfirmModalOpts) => HTMLDivElement;
+    /* skin-ownership.js */
+    getOwnedSkinsMap?: () => LmOwnedSkinsMap;
+    isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
+    getOwnedCustomSkinEntries?: (ownedSkinsObj: LmOwnedSkinsMap | null | undefined) => LmShopSkinEntry[];
+}
+/* lmShopMsg(tag, key, vars, html): "<b>Tag:</b> text"; tag: shop, upload, skin, server or error (others: shop); html: the text is HTML already */
+type LmShopMsg = (tag: string, key: string, vars?: LmShopI18nVars, html?: boolean) => string;
+
+/* ---- LM.economy, LM.leagues, LM.store ---- */
+interface LmEconomy {
+}
+interface LmLeagues {
+}
+interface LmStore {
+}
+
+/* ---- page globals the area uses by bare name ---- */
+/* jQuery (vendor, untyped: the compatibility boundary) */
+declare var $: any;
+/* the agar.io client's game object (store/promo-capture.js: Core.ui.mainUI; untyped game code) */
+declare var Core: any;
+/* i18n/i18n-bridge.js (window._lmxT): lmT for the LMexpress.js modules */
+declare function _lmxT(key: string, vars?: LmShopI18nVars): string;
+/* the owners' window globals (shop-i18n.js, shop-theme.js, deal-utils.js); the modules that use
+ * the bare names test them with typeof first */
+declare var _lmsdT: LmShopTranslate;
+declare var _lmsdE: LmShopTranslate;
+declare var getShopTheme: () => LmShopTheme;
+declare var _sdEscHtml: (value: unknown) => string;
+
+/* expando properties the area sets on its own DOM elements */
+interface HTMLElement {
+    /* shop-modal-factory.js createModal: closes the modal */
+    _lmClose?: (e?: Event) => void;
+}

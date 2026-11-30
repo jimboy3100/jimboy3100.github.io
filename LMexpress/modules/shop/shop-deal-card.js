@@ -1,3 +1,4 @@
+// @ts-check
 /* Shop Deal Card Builder — parameterised HTML builder for deal cards.
  * Replaces 4 near-identical deal card HTML blocks in populateDealsGrid()
  * (IAP, Soft Purchase, Owned Boost, Offerable Bundle) with one function.
@@ -22,13 +23,15 @@
     if (window._lmShopDealCardLoaded) return;
     window._lmShopDealCardLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
     /**
      * Build a single deal card HTML string.
      *
-     * @param {Object} opts  Card options (see header)
+     * @param {LmShopDealCardOpts} opts  Card options (see header)
      * @returns {string}     HTML string
      */
     function dealCard(opts) {
@@ -84,7 +87,7 @@
      * Build an emoji/icon circle (used as the left icon in many deal cards).
      *
      * @param {string}  emoji       Emoji or text to show
-     * @param {Object}  t           Shop theme
+     * @param {Partial<LmShopTheme>} t  Shop theme
      * @param {string=} borderColor Border color (defaults to t.mc)
      * @param {string=} bgColor     Background (defaults to t.pc2)
      * @returns {string}            HTML string
@@ -101,7 +104,7 @@
     /**
      * Build a standard deal buy button.
      *
-     * @param {Object}  opts  { label, bg, color, classes, attrs }
+     * @param {LmShopDealButtonOpts} opts  { label, bg, color, classes, attrs }
      * @returns {string}      HTML string
      */
     function dealBuyButton(opts) {

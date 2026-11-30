@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-balance.js — Deals & upload balance display helpers.
  *
  * Extracts: updateDealsBalance, updateUploadBalance, claimFreeCoins.
@@ -10,7 +11,9 @@
     if (window._lmShopBalanceLoaded) return;
     window._lmShopBalanceLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ---- Helpers (may come from other modules) ---- */
@@ -81,7 +84,7 @@
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolPlay'));
             return;
         }
-        var btn = document.getElementById('claimFreeCoinsBtn');
+        var btn = /** @type {HTMLButtonElement | null} */ (document.getElementById('claimFreeCoinsBtn'));
         if (btn) {
             btn.disabled = true;
             btn.textContent = _lmsdT('lmx.sd.claiming');

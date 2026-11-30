@@ -1,3 +1,4 @@
+// @ts-check
 /* Shop Modal Factory — shared overlay/modal builder for skinsAndDeals.js.
  * Replaces 4 near-identical modal creation blocks with one parameterised
  * factory.  Each caller was copy-pasting: createElement → id → className →
@@ -28,7 +29,9 @@
     if (window._lmShopModalFactoryLoaded) return;
     window._lmShopModalFactoryLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
     /* ---- overlay CSS (shared by every modal) ---- */
@@ -43,6 +46,7 @@
     };
 
     /* ---- button styles ---- */
+    /** @param {Partial<LmShopTheme>} t @returns {string} */
     function ghostBtnCss(t) {
         return 'flex:1;padding:10px;border-radius:var(--lm-radius,6px);' +
             'font-weight:800;font-size:14px;cursor:pointer;' +
@@ -50,6 +54,7 @@
             ';border:1px solid rgba(255,255,255,0.15);';
     }
 
+    /** @param {Partial<LmShopTheme>} t @returns {string} */
     function primaryBtnCss(t) {
         return 'flex:1;padding:10px;border-radius:var(--lm-radius,6px);' +
             'font-weight:900;font-size:14px;cursor:pointer;' +
@@ -60,7 +65,7 @@
      * Create and append a themed modal overlay.
      *
      * @param {string}  id       DOM id (old modal with same id is removed first)
-     * @param {Object}  opts     Configuration (see header comment)
+     * @param {LmShopModalOpts}  opts     Configuration (see header comment)
      * @returns {HTMLDivElement}  The modal overlay element
      */
     function createModal(id, opts) {
@@ -159,6 +164,7 @@
         document.body.appendChild(modal);
 
         /* ---- Event wiring ---- */
+        /** @param {Event} [e] */
         function closeModal(e) {
             if (e) { e.preventDefault(); e.stopPropagation(); }
             modal.remove();
@@ -176,6 +182,7 @@
                 var el = document.getElementById(btn.id);
                 if (!el) return;
 
+                /** @type {(e?: Event) => void} */
                 var handler;
                 if (btn.action === 'close') {
                     handler = closeModal;
@@ -183,7 +190,7 @@
                     handler = function (e) {
                         if (e) { e.preventDefault(); e.stopPropagation(); }
                         modal.remove();
-                        btn.action();
+                        /** @type {() => void} */ (btn.action)(); /* a function: tested above */
                     };
                 } else {
                     return;
@@ -203,6 +210,9 @@
     /**
      * Convenience: show a confirm/cancel modal.
      * Returns the modal element.
+     * @param {string} id
+     * @param {LmShopConfirmModalOpts} opts
+     * @returns {HTMLDivElement}
      */
     function confirmModal(id, opts) {
         opts = opts || {};

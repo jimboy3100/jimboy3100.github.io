@@ -35,8 +35,22 @@
     "../LMexpress/engine/mergetimer.js",
     "../LMexpress/engine/skinregistry.js",
     "../LMexpress/engine/skinresolver.js",
+    "../LMexpress/modules/shop/deal-utils.js",
+    "../LMexpress/modules/shop/shop-auth-state.js",
+    "../LMexpress/modules/shop/shop-balance.js",
+    "../LMexpress/modules/shop/shop-button-helpers.js",
+    "../LMexpress/modules/shop/shop-config-validation.js",
+    "../LMexpress/modules/shop/shop-deal-card.js",
+    "../LMexpress/modules/shop/shop-i18n.js",
+    "../LMexpress/modules/shop/shop-image-loader.js",
+    "../LMexpress/modules/shop/shop-loader.js",
+    "../LMexpress/modules/shop/shop-modal-factory.js",
+    "../LMexpress/modules/shop/shop-theme.js",
+    "../LMexpress/modules/shop/skin-ownership.js",
+    "../LMexpress/modules/store/promo-capture.js",
     "../LMexpress/modules/utils/_namespace.js",
     "../LMexpress/modules/utils/html-escape.js",
+    "../LMexpress/skinsAndDeals.js",
     "types/lm-globals.d.ts"
   ]
 }
