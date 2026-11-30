@@ -2683,17 +2683,10 @@ window.ogarbasicassembly = ogarbasicassembly;
                     var y = this.isFood ? this.size + defaultSettings.foodSize : this.size;
 
                     /* ── Eater scale pulse ──
-                     * Brief visual size overshoot when this cell eats another.
+                     * Brief visual size overshoot when this cell eats another (not viruses),
+                     * the rule of the WebGL batch (drawRender._lmEatPulseK).
                      * Purely cosmetic — does not affect this.size or game logic. */
-                    if (this._eatPulseTime) {
-                        var _pulseElapsed = Date.now() - this._eatPulseTime;
-                        if (_pulseElapsed < _EAT_PULSE_DURATION) {
-                            var _pT = 1 - _pulseElapsed / _EAT_PULSE_DURATION;
-                            y *= 1 + _EAT_PULSE_MAGNITUDE * _pT * _pT; /* quadratic ease-out */
-                        } else {
-                            this._eatPulseTime = 0; /* clear — no longer pulsing */
-                        }
-                    }
+                    if (this._eatPulseTime) y *= drawRender._lmEatPulseK(this, Date.now());
 
                     /* WebGL2 hybrid: if body+text were already drawn on the GPU, skip body+text.
                      * Depth testing in WebGL handles z-ordering, no Canvas2D mask needed. */
@@ -2748,12 +2741,14 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 if (_fg1) _fg1.restore();
                             }
                         }
-                        var _mbRingFg = _onFg ? lmMultiboxRing(this, y, drawRender.scale) : null;
+                        /* the GL body's radius: a jelly perimeter does not pulse */
+                        var _glBodyR = defaultmapsettings.jellyPhisycs ? this.size : y;
+                        var _mbRingFg = _onFg ? lmMultiboxRing(this, _glBodyR, drawRender.scale) : null;
                         if (_mbRingFg) {
                             var _fgR = drawRender._lmFgFor(style);
                             if (_fgR) {
                                 try {
-                                    drawRender.strokeMultiboxRing(_fgR, this.x, this.y, y, _mbRingFg);
+                                    drawRender.strokeMultiboxRing(_fgR, this.x, this.y, _glBodyR, _mbRingFg);
                                 } finally {
                                     _fgR.restore();
                                 }
@@ -3775,9 +3770,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                         }
                         /* Multibox ring: over the skin, under the nick and mass.
                          * Cells drawn by WebGL get theirs in drawWebGLMultiboxRings(). */
-                        var _mbRing = lmMultiboxRing(this, y, drawRender.scale);
+                        /* around the body as drawn: a jelly perimeter does not pulse */
+                        var _bodyR = _useDynamicJellyPath ? this.size : y;
+                        var _mbRing = lmMultiboxRing(this, _bodyR, drawRender.scale);
                         if (_mbRing) {
-                            drawRender.strokeMultiboxRing(style, this.x, this.y, y, _mbRing);
+                            drawRender.strokeMultiboxRing(style, this.x, this.y, _bodyR, _mbRing);
                         }
                     } /* end of else-block for non-WebGL body rendering */
                     /* (a WebGL cell's indicator may be drawn by the GL text pass already) */

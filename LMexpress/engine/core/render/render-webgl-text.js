@@ -932,13 +932,7 @@
                     /* read only by which 0 and 1 (set here); undefined in the type: the checker does not follow which */
                     /** @type {number | undefined} */
                     var y = cell.size;
-                    if (cell._eatPulseTime) {
-                        var el = Date.now() - cell._eatPulseTime;
-                        if (el < _EAT_PULSE_DURATION) {
-                            var t = 1 - el / _EAT_PULSE_DURATION;
-                            y *= 1 + _EAT_PULSE_MAGNITUDE * t * t;
-                        }
-                    }
+                    if (cell._eatPulseTime) y *= this._lmEatPulseK(cell, Date.now());
                 }
                 if (which === 0) {
                     if (deform && !ms.jellyPhisycs) {

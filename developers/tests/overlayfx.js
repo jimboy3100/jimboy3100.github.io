@@ -2589,5 +2589,65 @@ if (rm) {
     }
 }
 
+/* Eat pulse (Expanding Land, eatPulse): the multibox ring is drawn around the body at the radius
+ * the body is drawn with, in WebGL (_lmMbRingPut, the cell batch) and Canvas2D (the real
+ * cell.draw); jelly perimeters do not pulse; viruses do not pulse in either renderer. */
+{
+    reset(); setSettings({});
+    window.legendmod = LM; LM.multiBoxPlayerExists = true;
+    const t0 = Date.now() - 30, k = 1 + 0.08 * (1 - 30 / 150) * (1 - 30 / 150), eps = 0.01, keepNow = Date.now;
+    /* 30 ms into the pulse for every draw below */
+    Date.now = () => t0 + 30;
+    const own = (o) => makeCell(Object.assign({ x: 5, y: 8, size: 60, isPlayerCell: true, _eatPulseTime: t0, _webglZ: 0.5, _lmDrawNoText: true }, o));
+    const kOf = (c) => R._lmEatPulseK(c, t0 + 30);
+    /* WebGL: the cell batch's body radius rule and the ring instance */
+    const batch = src.slice(src.indexOf('drawWebGLCellBatch(cellsArray) {'));
+    check('eat pulse: the WebGL cell batch pulses its bodies by _lmEatPulseK (the rule the rings use)', /r \*=\s*this\._lmEatPulseK\(\s*cell,\s*_eatPulseRenderNow\s*\)/.test(batch));
+    const d9 = new Float32Array(9), glR = {};
+    for (const jelly of [false, true]) {
+        ms.jellyPhisycs = jelly;
+        const c = own({});
+        R._lmMbRingPut(c, d9, 0, 1);
+        glR[jelly ? 'jelly' : 'circle'] = d9[2];
+    }
+    check('eat pulse: the WebGL ring follows the pulsed circle body (size x ' + k.toFixed(4) + '), stays at the size of a jelly body (' + JSON.stringify(glR) + ')',
+        Math.abs(glR.circle - 60 * k) < 0.05 && glR.jelly === 60);
+    /* Canvas2D: the real cell.draw, the body arc and the ring it strokes */
+    class ArcCtx extends RecCtx { constructor(c) { super(c); this.arcs = []; } arc(x, y, r) { this.arcs.push(r); super.arc.apply(this, arguments); } }
+    const ac = new ArcCtx(recCv);
+    const keepStroke = R.strokeMultiboxRing;
+    let ringR = null;
+    R.strokeMultiboxRing = function (ctx, x, y, radius) { ringR = radius; };
+    function draw2d(c) {
+        ringR = null; ac.arcs.length = 0;
+        ac.setTransform(1, 0, 0, 1, 0, 0); worldTransform(ac, S1);
+        c._webglRendered = false;
+        c.draw(ac, false);
+        return { body: ac.arcs[0], ring: ringR };
+    }
+    try {
+        ms.jellyPhisycs = false;
+        const circ = draw2d(own({}));
+        ms.jellyPhisycs = true;
+        const jc = own({ maxPointRad: 60 }), n = 12;
+        jc.points = [];
+        for (let i = 0; i < n; i++) jc.points.push({ x: 5 + 60 * Math.cos(i / n * 2 * Math.PI), y: 8 + 60 * Math.sin(i / n * 2 * Math.PI) });
+        jc._jellyFrameId = R._jellyFrameId = (R._jellyFrameId || 0) + 1;
+        jc.jellySync = function () { this._lmJp = []; for (const p of this.points) this._lmJp.push(p.x, p.y, 0); return this.points.length; };
+        const jel = draw2d(jc);
+        /* a virus with Jelly physics off: a circle at the drawn radius (then its spikes) */
+        ms.jellyPhisycs = false;
+        const vir = own({ isPlayerCell: false, isVirus: true, size: 100, createStrokeVirusPath() { } });
+        const virus = draw2d(vir);
+        check('eat pulse: Canvas2D circle body and its ring at the pulsed radius (' + JSON.stringify(circ) + ')',
+            Math.abs(circ.body - 60 * k) < eps && Math.abs(circ.ring - circ.body) < eps);
+        check('eat pulse: Canvas2D jelly body: its ring at the size, as the perimeter (' + JSON.stringify(jel) + ')', jel.ring === 60);
+        check('eat pulse: a virus does not pulse (Canvas2D body ' + virus.body + ', the rule ' + kOf(vir) + ', as the WebGL batch)',
+            kOf(vir) === 1 && Math.abs(virus.body - 100) < eps);
+        const old = own({ _eatPulseTime: t0 - 1000 });
+        check('eat pulse: an expired pulse is 1 and cleared', kOf(old) === 1 && old._eatPulseTime === 0);
+    } finally { R.strokeMultiboxRing = keepStroke; ms.jellyPhisycs = true; LM.multiBoxPlayerExists = false; Date.now = keepNow; }
+}
+
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');
 process.exit(failed ? 1 : 0);

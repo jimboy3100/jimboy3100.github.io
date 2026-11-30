@@ -886,6 +886,8 @@ interface DrawRender {
     /* the skin of a jelly cell (one reused result object) */
     _resolveWebGLJellySkin(cell: LmCell, isParty: boolean, skinArrayAtStart: LmSkinArray | null): LmJellySkinResult;
     _lmSkinFades(cell: LmCell): boolean;
+    /* the eat pulse scale of a body (1 when none; viruses do not pulse; clears an expired pulse) */
+    _lmEatPulseK(cell: LmCell, now: number): number;
     /* [fill, stroke] colours of a virus (one reused array) */
     _lmGlVirus(cell: LmCell): string[];
     drawWebGLCellBatch(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;

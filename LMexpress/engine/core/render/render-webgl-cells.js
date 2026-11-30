@@ -1987,6 +1987,22 @@
             return result;
         },
 
+        /* The eat pulse of a body (Expanding Land, setting eatPulse): its drawn radius is
+         * cell.size times this, 1 + _EAT_PULSE_MAGNITUDE * t * t with t from 1 at the eat to 0
+         * _EAT_PULSE_DURATION ms later (cell._eatPulseTime). Viruses do not pulse; an expired
+         * pulse is cleared. Cell.draw (Canvas2D), the WebGL cell batch and the multibox rings
+         * use it, so a ring follows the body it is drawn around. A jelly perimeter does not
+         * pulse: its ring stays at cell.size. */
+        _lmEatPulseK(cell, now) {
+            if (!cell._eatPulseTime || cell.isVirus) return 1;
+            var el = now - cell._eatPulseTime;
+            if (el >= 0 && el < _EAT_PULSE_DURATION) {
+                var t = 1 - el / _EAT_PULSE_DURATION;
+                return 1 + _EAT_PULSE_MAGNITUDE * t * t;
+            }
+            cell._eatPulseTime = 0;
+            return 1;
+        },
         /* Whether the skin of a cell of the cell or the jelly batch is drawn at the skins alpha
          * (Transparent skins; own cells: My transparent skin). The body alpha is separate. */
         _lmSkinFades(cell) {
@@ -3655,71 +3671,16 @@
                     cell.size;
 
 
-                /*
-                 * ========================================================
-                 * EXPANDING LAND — EATER BODY PULSE
-                 * ========================================================
-                 *
-                 * The eat parser stores:
-                 *
-                 *      eater._eatPulseTime = Date.now()
-                 *
-                 * Cell.draw() already understands this for Canvas2D.
-                 *
-                 * GPU cell bodies bypass that Canvas radius, therefore
-                 * reproduce the exact same +8% spring-back here.
-                 *
-                 * Do not change cell.size itself. `r` is render-only.
-                 */
+                /* EXPANDING LAND eater pulse: the radius of the body, not cell.size
+                 * (render-only; _lmEatPulseK, the rule of every pulsed body and ring) */
                 if (
-                    !cell.isVirus &&
                     cell._eatPulseTime
                 ) {
-                    var _gpuPulseElapsed =
-                        _eatPulseRenderNow -
-                        cell._eatPulseTime;
-
-
-                    if (
-                        _gpuPulseElapsed >= 0 &&
-                        _gpuPulseElapsed <
-                            _EAT_PULSE_DURATION
-                    ) {
-                        /*
-                         * 1.0 at impact -> 0.0 at pulse end.
-                         */
-                        var _gpuPulseT =
-                            1 -
-                            (
-                                _gpuPulseElapsed /
-                                _EAT_PULSE_DURATION
-                            );
-
-
-                        /*
-                         * Quadratic spring-back.
-                         *
-                         * With _EAT_PULSE_MAGNITUDE = 0.08:
-                         *
-                         *      impact: radius * 1.08
-                         *      end:    radius * 1.00
-                         */
-                        r *=
-                            1 +
-                            (
-                                _EAT_PULSE_MAGNITUDE *
-                                _gpuPulseT *
-                                _gpuPulseT
-                            );
-                    }
-                    else {
-                        /*
-                         * Expired pulse. Clear the transient marker so this
-                         * branch becomes free on subsequent frames.
-                         */
-                        cell._eatPulseTime =
-                            0;
-                    }
+                    r *=
+                        this._lmEatPulseK(
+                            cell,
+                            _eatPulseRenderNow
+                        );
                 }
 
 
