@@ -128,6 +128,21 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('an unknown private host (no beacon) still does not auto-reconnect', !w.LM._reconnTimer);
 })();
 
+/* 4b2. A script's LMEvents 'disconnect' handler connects to another private server inside onClose:
+ * the private retry is not armed for the closed one, and no later retry reopens either server (the
+ * closed server and _connectSeq are read before the event, not after the handler's connect) */
+(function () {
+    const w = world({ loggedIn: false }), L = w.LM, PICK = 'wss://picked.legendmod.ml:8080';
+    w.win.legendmod = L; /* LMEvents disconnect is the main connection's */
+    L.connect(EL); const s = L.socket; s.readyState = 1;
+    w.win.LMEvents = { _has: () => true, emit: () => { w.win.LMEvents = undefined; L.connect(PICK); } };
+    w.now = 10000; s.readyState = 3; s.onclose({ code: 1006 });
+    const opened = w.sockets.length;
+    check("'disconnect' handler connects elsewhere inside onClose: no retry is armed", !L._reconnTimer && L.ws === PICK && w.sockets[opened - 1].url === PICK);
+    w.run(200000);
+    check('...and no retry opens a socket later (the handler\'s connection is left alone)', w.sockets.length === opened && L.ws === PICK, JSON.stringify(w.sockets.slice(opened).map(x => x.url)));
+})();
+
 /* 4c. Connection state (ws-client _lmConnTable): the real connect, _finishConnect, onOpen, onMessage
  * and onClose walk connect > open > close > retries > give-up and a replay with no illegal step;
  * an illegal step is counted and still applied */
@@ -183,15 +198,13 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('state: escape window._lmConnLenient: an illegal step is counted and applied', applied === true && counts.illegalConnTransitions === 4 && L._lmConnState === 'open');
     w.win._lmConnLenient = false;
     check('state: escape off again: refused', L._lmConnTo('replay', 'replay url') === false && L._lmConnState === 'open' && counts.illegalConnTransitions === 5);
-    /* refusing keeps the state right where count-and-apply broke it: a script's 'disconnect'
-     * handler (LMEvents, emitted inside onClose) connects elsewhere; onClose then arms its retry
-     * of the old server: that step (connecting > reconnect-wait) is refused, the new connect's
-     * state stays */
+    /* a script's 'disconnect' handler (LMEvents, emitted inside onClose) connects elsewhere: the new
+     * connect owns the connection, onClose arms no retry for it and makes no state step after it */
     w.win.LMEvents = { _has: () => true, emit: () => L.connect('wss://picked.legendmod.ml:8080') };
     w.win.legendmod = L; /* LMEvents disconnect is the main connection's */
     L.connect(EL); const ev = L.socket; ev.readyState = 1; L._lmConnTo('handshaking', 'socket open'); L._lmConnTo('open', 'server data');
     w.now = 60000; ev.readyState = 3; ev.onclose({ code: 1006 });
-    check('state: a connect inside onClose keeps connecting (the late retry-timer step is refused)', L._lmConnState === 'connecting' && L.ws === 'wss://picked.legendmod.ml:8080' && counts.illegalConnTransitions === 6, L._lmConnState + ' ' + L.ws);
+    check('state: a connect inside onClose keeps connecting (onClose tries no retry step after it)', L._lmConnState === 'connecting' && L.ws === 'wss://picked.legendmod.ml:8080' && counts.illegalConnTransitions === 5 && !L._reconnTimer, L._lmConnState + ' ' + L.ws + ' ' + counts.illegalConnTransitions);
     w.win.LMEvents = undefined; w.win.legendmod = undefined;
 })();
 

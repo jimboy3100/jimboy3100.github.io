@@ -1919,6 +1919,10 @@
                 t ? ('code ' + t.code + (t.reason ? ' reason "' + t.reason + '"' : '') + (t.wasClean === false ? ' (not clean)' : '')) : '',
                 this._connOpenTime ? ('after ' + (Date.now() - this._connOpenTime) + ' ms open') : 'before open',
                 this.clientKey ? '(241 key ok)' : '(no 241 key)', LM.loginConfirmed ? '(logged in)' : '(not logged in)');
+            /* the closed connection, read before the LMEvents 'disconnect' below: a script's handler
+             * may connect elsewhere inside it (a new ws and _connectSeq) */
+            var lastWs = this.ws;
+            var closeSeq = this._connectSeq;
             this._lmConnCloseStart();
             if (this === window.legendmod) this._lmResetFreezeDetector();
             if (this === window.legendmod && this._lmND) this._lmNetDiagEnd();
@@ -1967,8 +1971,11 @@
              * Only ONE should fire per disconnect. For Expanding Land with integrity,
              * prefer the private server path since master.onDisconnect() would try
              * to find a new agar.io server instead of reconnecting to the same one.
+             *
+             * A connect made inside this onClose (a 'disconnect' handler) owns the connection:
+             * neither reconnect runs for the closed one.
              */
-            var lastWs = this.ws;
+            var _lmSuperseded = (this._connectSeq || 0) !== (closeSeq || 0);
             /* serverType: an Expanding Land server reached through another host name (the beacon) */
             var _isPrivateServer = lastWs && (this.serverType === 'expandingland' || lastWs.indexOf('legendmod.ml') !== -1 ||
                 lastWs.indexOf('expanding.land') !== -1 ||
@@ -1988,7 +1995,7 @@
              * _lmClientOutdated = its _connectSeq): no automatic reconnect or server hop, and no
              * generic connection-lost message (the "Incompatible client" toast told why). A new
              * connection the user starts has another _connectSeq and works as usual. */
-            var _lmOutdated = this._lmClientOutdated !== undefined && this._lmClientOutdated === (this._connectSeq || 0);
+            var _lmOutdated = this._lmClientOutdated !== undefined && this._lmClientOutdated === (closeSeq || 0);
             if (_lmOutdated) {
                 console.log(consoleMsgLM + ' Not reconnecting: the server rejected this client version');
                 if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
@@ -2002,17 +2009,17 @@
             }
 
             /* Master reconnect — only for official agar.io, NOT private servers */
-            if (this.integrity && window.master && window.master.onDisconnect && !_isPrivateServer && !_lmRoomWs) {
+            if (this.integrity && window.master && window.master.onDisconnect && !_isPrivateServer && !_lmRoomWs && !_lmSuperseded) {
                 window.master.onDisconnect({
                     ws: lastWs,
-                    connectSeq: this._connectSeq,
+                    connectSeq: closeSeq,
                     socket: (t && (t.currentTarget || t.target)) || this.socket || null,
                     clientOutdated: _lmOutdated
                 });
             }
 
             /* ── Private server auto-reconnect with proper backoff ── */
-            if (_isPrivateServer && !_lmOutdated) {
+            if (_isPrivateServer && !_lmOutdated && !_lmSuperseded) {
                 /* Cancel any pending reconnect timer to prevent parallel chains */
                 if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
 
@@ -2048,10 +2055,9 @@
                     var self = this;
                     /* kept for the 'online' listener (lastWs is local here) */
                     this._lmReconnWs = lastWs;
-                    /* the connection this retry is for: a connect made meanwhile (also one a script's
-                     * 'disconnect' handler made inside this onClose, before the timer was armed) owns the
-                     * connection now, and the retry must not take it back to the old server */
-                    var retrySeq = this._connectSeq;
+                    /* the connection this retry is for: a connect made meanwhile owns the connection
+                     * now, and the retry must not take it back to the old server */
+                    var retrySeq = closeSeq;
                     this._reconnTimer = setTimeout(function () {
                         /* fired: no retry is pending any more (the id was never cleared) */
                         self._reconnTimer = null;
