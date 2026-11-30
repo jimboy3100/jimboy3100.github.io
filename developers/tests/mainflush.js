@@ -212,5 +212,52 @@ for (const [what, n] of [['a cell record', 1 + 2 + 8 + 6], ['the remove list', n
     check('a cut update without an own eat leaves the life on', L.play === true && L.playerCells.length === 1);
 }
 
+/* ---- 4. EL2-1: Expanding Land refuses the join (room full, join throttle, failed spawn: no
+ * opcode 32). The view the server re-sends falls under the gate; its 3 s timer asks for a resync
+ * (opcode 206) so the pellets, viruses and still mass the server counts as known come back ---- */
+{
+    const gateSrc = cut('            var _lmIsLegend = legendmod.serverType === "expandingland"', '            this.play();');
+    const resyncSrc = cut('        sendResyncRequest() {\n', '        flushSkinsMap() {');
+    const isElSrc = cut('function _isExpandingLandClient(', '\n}\n');
+    check('(EL2-1 sources: onPlay spawn gate, sendResyncRequest, _isExpandingLandClient)', !!gateSrc && !!resyncSrc && !!isElSrc);
+    const run = (setup) => {
+        const L = client(), g = L.g;
+        const timers = [], sent = [];
+        g.setTimeout = (fn) => { timers.push(fn); return 5000 + timers.length; };
+        vm.runInContext(isElSrc + '\n}\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
+        g.application = Object.assign(vm.runInContext('({' + resyncSrc + '})', g), { teamPlayers: [], customSkinsMap: {}, deaths: 0 });
+        g.lmFoodRebuild = undefined;
+        Object.assign(L, {
+            ws: 'wss://ffa.legendmod.ml:8080', socket: { id: 1 }, isSocketOpen: () => true,
+            createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v.getUint8(0))
+        });
+        const view = () => feed(L, [], [
+            { id: 11, x: 100, y: 200, size: 120, color: [200, 50, 50], name: 'Bot' },
+            { id: 13, x: 10, y: 10, size: 100, color: [20, 200, 20] },
+            { id: 900, x: 5, y: 6, size: 12, color: [10, 20, 30], food: true }
+        ], []);
+        view(); /* dead, spectating: a bot, a virus and a pellet in view */
+        vm.runInContext('(function () {' + gateSrc + '})', g).call({ ws: L.ws }); /* Play pressed */
+        view(); /* the refused join: the re-sent view falls under the gate (dropped) */
+        if (setup) setup(L);
+        timers.forEach((f) => f()); /* the 3 s timer */
+        /* what the server answers a resync: ClearAll, then every cell added again */
+        if (sent.includes(206)) { L.handleMessage(dv([18])); view(); }
+        return { L, sent };
+    };
+    const a = run();
+    check('EL2-1: after a refused join the gate timer requests a resync (opcode 206)', a.sent.join() === '206' && a.L._spawnTransitGate === false, a.sent);
+    check('EL2-1: ...and the pellet, the virus and the bot come back', !!a.L.indexedCells[900] && a.L.food.some(c => c.id === 900) && !!a.L.indexedCells[13] && !!a.L.indexedCells[11],
+        Object.keys(a.L.indexedCells));
+    const b = run((L) => { L.socket = { id: 2 }; });
+    check('EL2-1: no resync when the socket changed meanwhile', b.sent.length === 0, b.sent);
+    const c = run((L) => { L.play = true; });
+    check('EL2-1: no resync when the player is alive', c.sent.length === 0, c.sent);
+    const d = run((L) => { L._spawnTransitGate = false; });
+    check('EL2-1: no resync when the gate already ended (spawn or connection flush)', d.sent.length === 0, d.sent);
+    const e = run((L) => { L.serverType = 'agar'; L.isLegendWorld = false; });
+    check('EL2-1: no resync off Expanding Land (opcode 206 is Expanding Land only)', e.sent.length === 0, e.sent);
+}
+
 console.log(fail ? fail + ' FAILED' : 'all main flush checks passed');
 process.exit(fail ? 1 : 0);

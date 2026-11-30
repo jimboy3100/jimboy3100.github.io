@@ -3612,11 +3612,20 @@
 
                 /* Safety timeout: auto-clear the gate after 3s in case the server
                  * never responds with opcode 32 (e.g. spawn failure, packet loss).
-                 * Without this, a failed spawn would permanently block cell updates. */
+                 * Without this, a failed spawn would permanently block cell updates.
+                 * A refused join (room full, join throttle, failed spawn: no opcode 32) let the
+                 * server re-send its view under the gate, which dropped it: the server counts
+                 * those cells as known and sends no pellet, virus or still mass again. Still
+                 * dead on the same socket, the timer asks Expanding Land for a resync (opcode
+                 * 206: ClearAll, the border and every cell added again). */
                 if (legendmod._spawnGateTimer) clearTimeout(legendmod._spawnGateTimer);
+                var _lmGateSocket = legendmod.socket;
                 legendmod._spawnGateTimer = setTimeout(function () {
+                    var _lmGateWasOn = !!legendmod._spawnTransitGate;
                     legendmod._spawnTransitGate = false;
                     legendmod._spawnGateTimer = null;
+                    if (_lmGateWasOn && !legendmod.play && _lmGateSocket && legendmod.socket === _lmGateSocket &&
+                        String(legendmod.ws || '').indexOf('replay') === -1) application.sendResyncRequest();
                 }, 3000);
             }
 
