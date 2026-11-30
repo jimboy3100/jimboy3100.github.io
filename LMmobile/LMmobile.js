@@ -1658,7 +1658,7 @@
 
         /* ═══════════════════════════════════════════════════════
          *  PINCH-TO-ZOOM  (dual mode)
-         *    Menu visible  → scale HUD  (hudScale, 0.3 – 1.0)
+         *    Menu visible  → scale HUD  (hudScale, 0.3 – the screen's top, _lmHudScaleLimit)
          *    In-game       → zoom map   (WheelEvent)
          *    Spread fingers = zoom IN for both
          * ═══════════════════════════════════════════════════════ */
@@ -1719,7 +1719,10 @@
                 /* from the scale shown on this screen: a larger value saved on a bigger screen is shown
                  * at this screen's limit, so the gesture starts there (not from the saved value) */
                 var cur = typeof window.lmHudScale === 'function' ? window.lmHudScale() : defaultSettings.hudScale;
-                var ns = Math.min(1, Math.max(0.3, cur + step));
+                /* up to the Theme slider's top for this screen (input-handlers.js): a fixed 1 was below
+                 * the default 1.1, so spreading the fingers shrank the HUD and saved that */
+                var hi = typeof window._lmHudScaleLimit === 'function' ? window._lmHudScaleLimit() : 1.5;
+                var ns = Math.min(hi, Math.max(0.3, cur + step));
                 defaultSettings.hudScale = ns;
                 if (typeof ogario !== 'undefined') ogario.hudScale = ns;
                 /* the Theme > HUD scale path: the in-game HUD follows (only the menu did) and the value

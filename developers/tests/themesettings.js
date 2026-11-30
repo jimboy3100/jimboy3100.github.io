@@ -156,6 +156,15 @@ check('slider: a call cannot widen the hudScale range', /min="0.3"/.test(el('#t5
   vm.runInContext('(function (hudScaleLimit) { ' + call[0] + ' })', ctx).call({ addSliderBox: (sel, ...r) => Settings.addSliderBox('#t7', ...r) }, 0.9);
   const min = +/min="([\d.]+)"/.exec(el('#t7').html)[1];
   check('Theme tab HUD scale slider starts at the phone pinch minimum (' + min + ' / ' + pc.defaultSettings.hudScale + '): a pinched value sits on the thumb', min === pc.defaultSettings.hudScale && min === 0.3);
+  /* the pinch's top is the slider's top for the screen: a fixed 1 shrank the default 1.1 on a spread */
+  pc._lmHudScaleLimit = () => 1.1; pc.lmHudScale = () => Math.min(pc.defaultSettings.hudScale, pc._lmHudScaleLimit());
+  pc.defaultSettings.hudScale = 1.1;
+  pc.hudPinch(50);
+  const kept = pc.defaultSettings.hudScale;
+  pc._lmHudScaleLimit = () => 1.5;
+  pc.hudPinch(100);
+  check('phone pinch: spreading keeps the default 1.1 at a 1.1 screen top (' + kept + ') and grows up to a 1.5 top (' + pc.defaultSettings.hudScale + ')',
+    kept === 1.1 && Math.abs(pc.defaultSettings.hudScale - 1.4) < 1e-9);
 }
 Settings.addSliderBox('#t3', 'chatScale', 1, 9, 0.01, 'cbTest');
 check('slider: a call above the schema top gets the schema top', /max="2"/.test(el('#t3').html));
