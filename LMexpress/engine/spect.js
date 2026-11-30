@@ -422,7 +422,7 @@ function lmFoodReference(now) {
  * or being opened count, Full Map tiles never; checked before a slot is held or a socket made,
  * so a lower maximum closes no open player, it only refuses the next one; the same check as
  * application.mbAddPlayer, for direct callers), when six players are there or another one is
- * being made. Its number is max + 1 of what spects holds now (Full Map tiles included), so callers take
+ * being made. Its number is the lowest free one (Spect._lmFreeNumber: Full Map tiles included), so callers take
  * unit.number from the object returned, never a guessed 1. The slot is held before the unit is
  * made and freed again when making it fails. */
 function addBox() {
@@ -693,9 +693,7 @@ spects = window.spects;
 class Spect {
     constructor(options) {
         options = options || {};
-        this.number = spects.reduce(function (max, spect) {
-            return spect && spect.number > max ? spect.number : max;
-        }, 0) + 1;
+        this.number = Spect._lmFreeNumber();
         this.player = options.player === true;
         /* the player slot (2..6) and its occupancy (lmMbPlayers, addBox); 0 for a spectator */
         this.slotId = this.player && options.slotId >= 2 ? options.slotId : 0;
@@ -868,6 +866,25 @@ class Spect {
         if (!lm) return false;
         return !!((typeof window._lmIsRoomUrl === 'function' && window._lmIsRoomUrl(lm.ws)) ||
             (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal()));
+    }
+
+    /* REVISED 2026-11-30 (GP-11): a new connection's number (its source number: cell.spectator, the
+     * per-connection tables of the hide step, the food list and the ghosts, all as long as the highest
+     * number) is the lowest one free: no connection in spects holds it, no player slot names it
+     * (lmMbPlayers.bySource) and no observation of an earlier connection under it is still listed
+     * (lmObsOfSource; a connection's close removes them, flushCellsData, and forgets its food
+     * feed / transform / stale state). It was max + 1 of the open ones: a unit started with Full Map
+     * on and Full Map off / on put the next grid above the unit, the next unit above that grid, 31
+     * more a round (143 after 8 rounds). The socket generation (one counter for every connection)
+     * still tells an old socket's cells and callbacks from the new one's. */
+    static _lmFreeNumber() {
+        var list = window.spects || [], reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null, n, i, used, obs;
+        for (n = 1; ; n++) {
+            for (i = 0, used = false; i < list.length && !used; i++) used = !!list[i] && list[i].number === n;
+            if (used || (reg && reg.bySource.has(n))) continue;
+            obs = typeof lmObsOfSource === 'function' ? lmObsOfSource(n) : null;
+            if (!obs || !obs.size) return n;
+        }
     }
 
     connect() {
@@ -3423,11 +3440,22 @@ class Spect {
      * neighbour with a wrong d neither sets nor moves it. Every second until the orientation
      * is verified, every 3 s until d is, then every 15 s as a watch; one odd pellet moves
      * nothing.
+     * REVISED 2026-11-30 (GP-09): a Full Map tile's 15 s watch runs in its own slot of a 15 s grid
+     * shared by all connections (number % 16 times Spect._lmCalibSlot, 60 ms, after the grid's start), once
+     * per period: the tiles open together and verify within the same second, so every 15 s all 15
+     * watches ran within 30-40 ms (up to 9 checks, 11-19 ms of work in one frame:
+     * developers/bench/calibbench.js). The 16 slots span 960 ms, inside the reference's 1 s life
+     * (lmFoodReference is still built once a round), and a watch never waits longer than 15 s after
+     * the one before (the first after d is verified may come sooner). The checks before that (1 s, 3 s)
+     * and a unit's (a player's own placement) keep their time.
      */
     _lmCalibrate(now) {
         if (!this.mapOffsetFixed || this._lmSameFrame || !this._lmAnchors || this._lmAnchors.length < 8) return;
         var every = this._lmOri !== 'VERIFIED' ? 1000 : this.foodCalibrated ? 15000 : 3000;
-        if (now - (this._lmCalibAt || 0) < every) return;
+        if (every === 15000 && !this.player) {
+            var off = (this.number % 16) * Spect._lmCalibSlot;
+            if (Math.floor((now - off) / every) === Math.floor(((this._lmCalibAt || 0) - off) / every)) return;
+        } else if (now - (this._lmCalibAt || 0) < every) return;
         this._lmCalibAt = now;
         /* every live anchor (at most LM_ANCHOR_MAX), newest first (the ring is in arrival
          * order: no sort); the newest 128 no orientation vote used yet are the evidence for the
@@ -4745,6 +4773,8 @@ Spect.LM_TILE_GROUP_TICK_MS = 100;
 Spect.LM_TILE_GROUP_HOLD_MS = 10000;
 Spect.LM_TILE_RENEW_GAP_MS = 1000;
 /* the group health of the last round (Spect._lmTileGroupNow; lmFullMapHealth().group) */
+/* a Full Map tile's 15 s calibration watch: the gap between two slots (_lmCalibrate) */
+Spect._lmCalibSlot = 60;
 Spect._lmTileGroup = { at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 };
 
 window.sendAction = action => {

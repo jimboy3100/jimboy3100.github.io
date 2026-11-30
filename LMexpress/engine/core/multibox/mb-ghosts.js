@@ -730,26 +730,91 @@ var _lmGhostGBn = -1, _lmGhostGBV = new Float64Array(48), _lmGhostGridN = 0;
  * ghost j's time is set back by (j % k) / k of ms, so about 1 / k of them come due each frame instead
  * of all in one. at: when judged; due: judged this frame; kind / me / names / alt: its row then;
  * feed / gen: per connection then; judged: verdicts judged (tests); ds / dl: per grid square the ghosts
- * judged this frame (_lmGhostMatch); pick: fills due (one global for all of it). */
+ * judged this frame (_lmGhostMatch); pick: fills due (one global for all of it).
+ * REVISED 2026-11-30 (GP-08): the cells array is the same object while cells leave and come in place
+ * (removeCell, indexedPush), so a ghost whose player was eaten, split, merged or came into view kept
+ * its verdict up to ms. Each cell that can be a player (size 40+, no pellet, virus or ejected mass)
+ * that leaves or joins LM.cells is noted where it was (mark: x, y, its size and 1 for an own or unit
+ * cell in pts, the cell and its server name then in pc / pm, pn of them; past dmax (64) one
+ * box round the rest, bo / box); pick judges again only the held ghosts whose reach (LM_GHOST_REACH
+ * radii) plus that size holds one of them and that it can stand for (_lmGhostMatch's name rule, its
+ * name then or now: a new cell's name is set after it is listed; an own or unit cell: any), and
+ * forgets them. A cell far from every ghost or of another nick judges nothing again (in a crowd every
+ * ghost is near every change), and movement still does not (no packet count: 400+ world updates a
+ * second with Full Map). A spectator's new transform (_lmXfRev: its cells placed again) judges all
+ * again, as a new socket does (xf: per connection then). */
 var _lmGhostHold = {
     ms: 100, k: 6, at: new Float64Array(16), due: new Uint8Array(16), kind: new Int32Array(16), me: new Uint8Array(16), names: [], alt: [],
-    cells: null, conn: -1, main: null, hi: NaN, feed: new Uint8Array(16), gen: new Float64Array(16), judged: 0,
-    ds: new Int32Array(64), dl: new Int32Array(64), pick: null
+    cells: null, conn: -1, main: null, hi: NaN, feed: new Uint8Array(16), gen: new Float64Array(16), xf: new Float64Array(16), judged: 0,
+    ds: new Int32Array(64), dl: new Int32Array(64), dmax: 64, pts: new Float64Array(4 * 64), pc: [], pm: [], pn: 0, bo: false, box: new Float64Array(4),
+    pick: null, mark: null
+};
+/* removeCell / indexedPush (cell-model.js): a cell that left or joined LM.cells */
+_lmGhostHold.mark = function (c) {
+    if (c.isFood || c.isVirus || c.isEjected || !(c.size >= 40)) return;
+    var H = _lmGhostHold, x = c.x, y = c.y, r = c.size, p, b;
+    /* no place known: every held verdict near anything, as the box of the whole world */
+    if (!(x > -Infinity && x < Infinity && y > -Infinity && y < Infinity)) { x = 0; y = 0; r = Infinity; }
+    if (H.pn < H.dmax) {
+        p = H.pts;
+        p[H.pn * 4] = x;
+        p[H.pn * 4 + 1] = y;
+        p[H.pn * 4 + 2] = r;
+        p[H.pn * 4 + 3] = c.isPlayerCell || c.isPlayerCellMulti ? 1 : 0;
+        H.pc[H.pn] = c;
+        H.pm[H.pn] = c._lmSrvName || '';
+        H.pn++;
+        return;
+    }
+    b = H.box;
+    if (!H.bo) { H.bo = true; b[0] = b[1] = Infinity; b[2] = b[3] = -Infinity; }
+    if (x - r < b[0]) b[0] = x - r;
+    if (y - r < b[1]) b[1] = y - r;
+    if (x + r > b[2]) b[2] = x + r;
+    if (y + r > b[3]) b[3] = y + r;
 };
 /* _lmGhostMatch, before the grid: which ghosts are judged this frame (_lmGhostHold.due); their number */
 _lmGhostHold.pick = function (cells, n, conn, hiR, mainOk) {
     var H = _lmGhostHold, now = Date.now(), gen = _lmGhostGen, j, s, f, g, m = 0;
     var all = H.cells !== cells || H.conn !== conn || H.main !== mainOk || !(hiR >= H.hi) || !_lmGhostGridKept(n);
-    var fd = H.feed = _lmMbGrow(H.feed, conn), gn = H.gen = _lmMbGrow(H.gen, conn);
+    var fd = H.feed = _lmMbGrow(H.feed, conn), gn = H.gen = _lmMbGrow(H.gen, conn), xf = H.xf = _lmMbGrow(H.xf, conn);
     for (s = 0; s < conn; s++) {
         f = _lmMbFeed[s] === true ? 1 : 0;
         g = s < gen.length ? gen[s] : NaN;
         if (fd[s] !== f || gn[s] !== g && (g === g || gn[s] === gn[s])) { all = true; fd[s] = f; gn[s] = g; }
     }
+    var sps = window.spects, sp;
+    for (s = 0; sps && s < sps.length; s++) {
+        sp = sps[s];
+        if (!sp || !(sp.number > 0 && sp.number < conn)) continue;
+        g = sp._lmXfRev || 0;
+        if (xf[sp.number] !== g) { all = true; xf[sp.number] = g; }
+    }
     var at = H.at = _lmMbGrow(H.at, n), due = H.due = _lmMbGrow(H.due, n), hk = H.kind = _lmMbGrow(H.kind, n), hm = H.me = _lmMbGrow(H.me, n);
     var kind = _lmGhostKind, me = _lmGhostMe, names = _lmGhostNames, alt = _lmGhostAlt, hn = H.names, ha = H.alt;
+    var pn = all ? 0 : H.pn * 4, bo = !all && H.bo, pts = H.pts, pc = H.pc, pm = H.pm, box = H.box, gX = _lmGhostX, gY = _lmGhostY, gR2 = _lmGhostR2;
+    var q, dx, dy, rr, rj, near, k, c, nm, n0;
     for (j = 0; j < n; j++) {
-        if (all || !(now >= at[j] && now - at[j] < H.ms) || kind[j] !== hk[j] || me[j] !== hm[j] || names[j] !== hn[j] || alt[j] !== ha[j]) {
+        /* a cell that can be a player left or came within its reach since it was judged */
+        near = false;
+        if (pn || bo) {
+            rj = Math.sqrt(gR2[j]) * LM_GHOST_REACH;
+            k = kind[j];
+            for (q = 0; q < pn && !near; q += 4) {
+                dx = pts[q] - gX[j];
+                dy = pts[q + 1] - gY[j];
+                rr = rj + pts[q + 2];
+                if (!(dx * dx + dy * dy < rr * rr)) continue;
+                c = pc[q >> 2];
+                nm = c && c._lmSrvName || '';
+                n0 = pm[q >> 2];
+                near = pts[q + 3] === 1 || !!c && !!(c.isPlayerCell || c.isPlayerCellMulti) ||
+                    (k === 1 ? nm === names[j] || n0 === names[j] || nm !== '' && nm === alt[j] || n0 !== '' && n0 === alt[j] :
+                        k === 3 ? nm === names[j] || n0 === names[j] || !nm || !n0 : k !== 2 || !nm || !n0);
+            }
+            if (!near && bo) near = gX[j] + rj > box[0] && gX[j] - rj < box[2] && gY[j] + rj > box[1] && gY[j] - rj < box[3];
+        }
+        if (all || near || !(now >= at[j] && now - at[j] < H.ms) || kind[j] !== hk[j] || me[j] !== hm[j] || names[j] !== hn[j] || alt[j] !== ha[j]) {
             at[j] = all ? now - (j % H.k) * H.ms / H.k : now;
             hk[j] = kind[j];
             hm[j] = me[j];
@@ -763,6 +828,10 @@ _lmGhostHold.pick = function (cells, n, conn, hiR, mainOk) {
     H.conn = conn;
     H.main = mainOk;
     H.hi = hiR;
+    /* the cells noted let go (a removed cell is not kept alive by them) */
+    for (q = 0; q < H.pn; q++) pc[q] = pm[q] = null;
+    H.pn = 0;
+    H.bo = false;
     H.judged += m;
     return m;
 };

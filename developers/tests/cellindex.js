@@ -471,14 +471,26 @@ reset();
     gens.push(a.number + ':' + a.connectionGeneration);
     a.updateCells(packet([], [{ id: 77, x: 5, y: 5, size: 50 }], []), 0);
     const left = LM.indexedCells[g.lmUnitCellId(77, a.number)];
-    /* a dropped without its flush (the number is free again): b is made with the same number */
+    /* a dropped without its flush, its cell still listed under its number (lmObsOfSource): GP-11, b
+     * is made with another number, and b's close leaves a's cell alone */
     const b = new g.Spect({ player: true });
     gens.push(b.number + ':' + b.connectionGeneration);
     b.closeConnection();
     gens.push(b.number + ':' + b.connectionGeneration);
-    check('a new Spect with the same number: its generations repeat none of the old object\'s',
-        a.number === b.number && new Set(gens).size === gens.length && b.connectionGeneration > a.connectionGeneration, gens.join(' '));
-    check('...and the old object\'s cell under the same key is dropped, not taken as the new one\'s', !!left && left.removed && !LM.indexedCells[g.lmUnitCellId(77, b.number)]);
+    check("a new Spect while the old object's observations are listed: another number (GP-11), its generations repeat none of the old object's",
+        a.number !== b.number && new Set(gens).size === gens.length && b.connectionGeneration > a.connectionGeneration, gens.join(' '));
+    check("...and b's close does not take the old object's cell for its own", !!left && !left.removed && LM.indexedCells[g.lmUnitCellId(77, a.number)] === left);
+    /* the index forgot it, the cell is still keyed (the number is free again): c is made with the same
+     * number, and its record of id 77 drops the old object's cell (an older socket generation) */
+    g.lmObsUntrack(left);
+    const c = new g.Spect({ player: true });
+    c.connect();
+    gens.push(c.number + ':' + c.connectionGeneration);
+    c.updateCells(packet([], [{ id: 77, x: 5, y: 5, size: 50 }], []), 0);
+    const now77 = LM.indexedCells[g.lmUnitCellId(77, c.number)];
+    check('a new Spect with the same number: its generations repeat none of the old ones', c.number === a.number && new Set(gens).size === gens.length, gens.join(' '));
+    check("...and the old object's cell under the same key is dropped, not taken as the new one's", left.removed && !!now77 && now77 !== left && now77._lmGen === c.connectionGeneration);
+    c.closeConnection();
     delete g.createLegendWebSocket;
 }
 

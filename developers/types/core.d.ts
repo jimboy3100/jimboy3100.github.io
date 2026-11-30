@@ -29,6 +29,8 @@ declare var _lmMbFrame: number;
 declare var _lmMbGoneT: number;
 declare function lmFoodRemove(cell: LmCell, eaten?: boolean): void;
 declare function lmObsUntrack(cell: LmCell): void;
+/* multibox/mb-ghosts.js (not checked): the ghost verdict hold; mark notes a cell that left or joined LM.cells */
+declare var _lmGhostHold: { mark(cell: LmCell): void };
 /* agar-config/agar-actions.js: plays a video skin (engine/anti.js CellTimerTrigger is checked) */
 declare function checkVideos(url: string, nick: string, slot?: number): void;
 /* Implicit globals: cell-model.js drawSpecialSkinDancer assigns node2 and c without declaring them

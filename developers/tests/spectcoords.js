@@ -722,6 +722,27 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
         const done = tiles.filter((t) => t.at >= 0).length;
         check('11h 3 x 5 tiles, main view in a corner: ' + done + ' / 15 verify d within 10 simulated s (latest ' + Math.max(...tiles.map((t) => t.at)) + ' s), d 0',
             done === 15 && tiles.every((t) => t.sp.fix3x === 0 && t.sp.fix3y === 0), tiles.map((t) => t.at).join(','));
+        /* GP-09 (gameplay-quality handoff 2026-11-30 section 9): then the 15 s watch, each tile's world
+         * updates every 40 ms at its own phase. The tiles verified within the same seconds, so all 15
+         * watches came within 30-40 ms every 15 s (9 checks in one frame); each now has its own slot
+         * (60 ms apart, all within the reference's 1 s), still once per 15 s */
+        const evs = [];
+        for (let k = 0; k * 40 < 46000; k++) tiles.forEach((t, i) => evs.push([11000 + k * 40 + ((i * 37) % 40), t]));
+        evs.sort((x, y) => x[0] - y[0]);
+        const runs = [];
+        for (const [dt, t] of evs) { const a0 = t.sp._lmCalibAt; t.sp._lmCalibrate(t0 + dt); if (t.sp._lmCalibAt !== a0) runs.push([dt, t.sp.number]); }
+        const late = runs.filter((r) => r[0] >= 16000).sort((x, y) => x[0] - y[0]);
+        let close = 0, gapMax = 0, spread = 0;
+        for (let i = 1; i < late.length; i++) if (late[i][0] - late[i - 1][0] < 34) close++;
+        for (const t of tiles) {
+            const mine = late.filter((r) => r[1] === t.sp.number).map((r) => r[0]);
+            for (let i = 1; i < mine.length; i++) gapMax = Math.max(gapMax, mine[i] - mine[i - 1]);
+        }
+        const byRound = new Map();
+        for (const r of late) { const k = Math.floor((r[0] - late[0][0] + 500) / 15000); const e = byRound.get(k) || [Infinity, -Infinity]; e[0] = Math.min(e[0], r[0]); e[1] = Math.max(e[1], r[0]); byRound.set(k, e); }
+        for (const e of byRound.values()) spread = Math.max(spread, e[1] - e[0]);
+        check('11h then the 15 s watch: no two tiles\' checks within two frames (' + close + ' close of ' + late.length + '), each tile every 15 s (longest gap ' + gapMax + ' ms), a round within 1 s (' + spread + ' ms)',
+            late.length >= 30 && close === 0 && gapMax > 0 && gapMax <= 15040 && spread < 1000);
     }
     /* 11i. a verified neighbour with a wrong d (6) and no verified d, sharing 40 pellets and
      *      nothing shared with the main view: d is neither verified nor moved */

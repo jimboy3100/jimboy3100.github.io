@@ -1400,7 +1400,8 @@ for (const withUnit of [false, true]) {
         const grid2 = e.tiles();
         check('    ... Full Map on again: 15 new tiles beside it (the unit not counted as a tile), unit and focus kept' + tag, grid2.length === 15 &&
             e.ctx.spects.filter((s) => !s.player).length === 15 && e.units().length === 1 && e.units()[0] === unit && !unit.socket.closed && unit.number === 16 && e.focus() === 16 &&
-            grid2.every((t) => t.number > 16), grid2.length);
+            /* GP-11: the lowest free numbers (the closed grid's 1-15), never the unit's */
+            grid2.map((t) => t.number).sort((a, b) => a - b).join() === Array.from({ length: 15 }, (_, i) => i + 1).join(), grid2.map((t) => t.number).join());
         grid2.forEach(e.handshake);
         const socks2 = e.sockOf(grid2);
         /* the unit's orientation not verified yet: the switch key to it is a choice that waits (handoff
@@ -1448,6 +1449,38 @@ for (const withUnit of [false, true]) {
             e.tiles().map((t) => t.number).sort((a, b) => a - b).join() === Array.from({ length: 15 }, (_, i) => i + 2).join() && e.ctx.lmMultiboxControlledPlayer() === 2);
         e.app.setShowFullSpectator();
         check('    ... Full Map off: only the tiles close, unit 1 and its focus stay', e.tiles().length === 0 && e.units()[0] === unit && !unit.closedByUser && e.focus() === 1);
+    }
+    /* GP-11 (gameplay-quality handoff 2026-11-30 section 11): a long session's churn. A unit started with
+     * Full Map on, Full Map off / on, multibox off, again and again: each connection's number was max + 1
+     * of the open ones, so the unit above the tiles pushed the next grid above it and the next unit above
+     * that (31 more a round); every per-connection table (_lmMbFeed, the hide step's buckets, the ghost
+     * counts) is as long as the highest number. Numbers stay within the connections open at once, never
+     * one still open or one with observations left (lmObsOfSource) */
+    {
+        const e = mk();
+        e.app.setShowFullSpectator(); e.LM.addSpect();
+        e.tiles().forEach(e.handshake);
+        let top = 0, dup = 0;
+        for (let k = 0; k < 8; k++) {
+            e.app.multiboxchange();
+            e.app.setShowFullSpectator(); e.app.setShowFullSpectator(); e.LM.addSpect();
+            e.tiles().forEach(e.handshake);
+            const ns = e.ctx.spects.map((s) => s.number);
+            top = Math.max(top, ...ns);
+            if (new Set(ns).size !== ns.length) dup++;
+            e.LM._lmMbStop();
+        }
+        check('GP-11: 8 rounds of a unit with Full Map off / on and multibox off: numbers within the 16 open at once, none twice', top <= 16 && dup === 0 && e.tiles().length === 15, 'highest ' + top + ', rounds with a number twice ' + dup);
+        /* the per-source index cut out of ogario.v4.js (mb-food-dedup.js) */
+        const obsSrc = ['function lmObsTrack(', 'function lmObsUntrack(', 'function lmObsOfSource('].map((m) => block(m));
+        if (obsSrc.every(Boolean)) vm.runInContext('var _lmSrcObs = new Map();\n' + obsSrc.join('\n'), e.ctx);
+        const held = typeof e.ctx.lmObsTrack === 'function' ? { spectator: 1, _lmRawId: 7 } : null;
+        e.app.setShowFullSpectator();
+        if (held) e.ctx.lmObsTrack(held, 1);
+        e.app.setShowFullSpectator(); e.LM.addSpect();
+        const ns2 = e.tiles().map((t) => t.number);
+        check('    ... a number whose observations are still listed (lmObsTrack) is not given again', !!held && ns2.length === 15 && ns2.indexOf(1) === -1 && Math.max(...ns2) === 16, ns2.join());
+        if (held) e.ctx.lmObsUntrack(held);
     }
     /* the in-game spectator ends when multibox starts (a mode change; real spect.js) */
     {

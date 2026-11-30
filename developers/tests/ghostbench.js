@@ -72,6 +72,7 @@
  *                   too and print the verdict differences between the two
  *     --spect FILE  the spect.js for --src (default: the repo's)
  *     --runs N (3)  --warm N (300)  --frames N (600)  --check N (60)  --scenes a,b  --json FILE
+ *     --churn N     N cells a frame noted as gone / come where they are (GP-08 invalidation cost)
  * Bench mode runs one process per scene, run and source (interleaved). */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -86,7 +87,7 @@ const PROBE_LIST = 'cap128,cap129,cap-amb129,cap-own-amb129,own-amb,cap-self129,
     'merge-separated,merge-crosscolour,merge-crosssame,merge-permuted,merge-crossheavy,merge-stale,merge-own,merge-boundary-lo,merge-boundary-hi';
 
 function parseArgs(argv) {
-    const o = { bench: false, src: '', spect: '', runs: 3, warm: 300, frames: 600, check: 60, scenes: SCENE_LIST, json: '', child: false, out: '' };
+    const o = { bench: false, src: '', spect: '', runs: 3, warm: 300, frames: 600, check: 60, scenes: SCENE_LIST, json: '', child: false, out: '', churn: 0 };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--bench') o.bench = true;
@@ -95,6 +96,7 @@ function parseArgs(argv) {
         else if (a === '--frames') { o.frames = +v; i++; } else if (a === '--check') { o.check = +v; i++; }
         else if (a === '--scenes') { o.scenes = v; i++; } else if (a === '--json') { o.json = v; i++; }
         else if (a === '--child') o.child = true; else if (a === '--out') { o.out = v; i++; }
+        else if (a === '--churn') { o.churn = +v; i++; }
         else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
         else throw new Error('unknown argument ' + a);
     }
@@ -159,6 +161,7 @@ const EPILOGUE = '\nreturn { drawRender: drawRender,' +
     ' feed: typeof _lmMbFeed !== "undefined" ? _lmMbFeed : null,' +
     ' hit: function () { return typeof _lmGhostHit !== "undefined" ? _lmGhostHit : null; },' +
     ' hold: typeof _lmGhostHold !== "undefined" ? _lmGhostHold : null,' +
+    ' idxPush: typeof indexedPush === "function" ? indexedPush : null,' +
     ' massMax: typeof lmGhostMassMax === "function" ? lmGhostMassMax : null,' +
     ' rowsBoard: typeof lmGhostRowsBoard === "function" ? lmGhostRowsBoard : null,' +
     ' rowsList: typeof lmGhostRowsList === "function" ? lmGhostRowsList : null,' +
@@ -839,6 +842,10 @@ function runFixture(S, name, o) {
         if (sc.listAge !== undefined) LM.ghostCellsTime = clock.t - sc.listAge;
         const ph = f * 0.05;
         for (let i = 0; i < cells.length; i++) { const c = cells[i]; c.x = c._bx + 12 * Math.sin(ph + c._ph); c.y = c._by + 12 * Math.cos(ph + c._ph); }
+        /* o.churn (--churn N): N cells a frame noted as gone or come where they are (_lmGhostHold.mark,
+         * what removeCell / indexedPush do), the scene itself unchanged: the cost of judging again
+         * the ghosts near them (GP-08); a source without the note judges nothing again */
+        if (o.churn && api.hold && typeof api.hold.mark === 'function') for (let k = 0; k < o.churn; k++) api.hold.mark(cells[(f * 7919 + k * 104729) % cells.length]);
         const rec = f >= WARM && f < WARM + FR, checkOn = f >= WARM + FR;
         if (f === WARM && FR && typeof global.gc === 'function') global.gc();
         const t0 = process.hrtime.bigint();
@@ -888,6 +895,43 @@ function runFixture(S, name, o) {
         frame: stats(times, nt), hidden: stats(hidF, nt).p50, cand: { p50: cand.p50, p95: cand.p95, max: cand.max }, capShare: nc ? capHits / nc : 0, capGhosts: capGhosts.size,
         groupMax: GMAX, poolMax: PMAX, corr, flips, verdicts, checkFrames: CK, ghostVerdicts: ghosts, errors: env.errors.slice(0, 3),
         judged: api.hold ? api.hold.judged - judged0 : G * total };
+}
+
+/* GP-08: the verdict hold with cells changing in place (the same LM.cells array: removeCell() and
+ * indexedPush(), as the connections' updateCells do). Probe o.probe (cap128: his player of 8 pieces
+ * in the ghost, 120 implausible X pieces left of it), still cells, the list just come in every frame.
+ * At frame 20 + o.ph his pieces are eaten (removeCell(true)); at 40 + o.ph he comes back (8 new
+ * cells); o.far: a cell 9000 away (o.far 'nick': one of another nick in the ghost) comes at 60 and is
+ * eaten at 64; o.xf: at frame o.xf the first
+ * spectator's transform changes (_lmXfRev). Per frame: ghost 0's verdict, the ghosts judged. */
+function runHoldEdit(S, o) {
+    const name = o.probe || 'cap128', sc = SCENES[name];
+    const env = makeEnv(S), { LM, W, api, clock } = env, D = api.drawRender;
+    const info = buildProbe(env, sc, rng(777 + name.length * 13));
+    if (o.hold !== undefined && api.hold) api.hold.ms = o.hold;
+    sortGhosts(env, info);
+    LM.cells.forEach((c, i) => { c._cellsIdx = i; });
+    const T = info.truth[0], ph = o.ph || 0, his = LM.cells.filter((c) => c._bpid === T && c.spectator === 0);
+    /* newCell pushes; the connections push with indexedPush */
+    const push = (c) => { LM.cells.pop(); if (api.idxPush) api.idxPush(LM.cells, c, '_cellsIdx'); else LM.cells.push(c); return c; };
+    if (api.rowsBoard) api.rowsBoard(LM);
+    LM.ghostCellsTime = clock.t;
+    if (api.rowsList) api.rowsList(LM);
+    const out = { hit: '', judged: [], errors: env.errors };
+    let far = null;
+    for (let f = 0; f < 80; f++) {
+        clock.t += 1000 / 60; LM.time = clock.t; LM._lmLastWorldUpdate = clock.t - 8; LM.ghostCellsTime = clock.t;
+        if (f === 20 + ph) for (const c of his) c.removeCell(true);
+        if (f === 40 + ph) for (const c of his) push(newCell(env, c.id + 5000, c._bx, c._by, c.size, { s: 0, name: 'X', pid: T, col: colOf(T) }));
+        if (o.far && f === 60) far = push(newCell(env, 99999, o.far === 'nick' ? 60 : 9000, o.far === 'nick' ? 60 : 9000, 120, { s: 0, name: 'Y', pid: 999, col: '#123456' }));
+        if (far && f === 64) far.removeCell(true);
+        if (o.xf === f && W.spects[0]) W.spects[0]._lmXfRev = (W.spects[0]._lmXfRev || 0) + 1;
+        const j0 = api.hold ? api.hold.judged : 0;
+        try { D.drawGhostCells(); } catch (e) { env.errors.push('drawGhostCells threw: ' + (e && e.message)); break; }
+        out.hit += api.hit()[0] === 1 ? '1' : '0';
+        out.judged.push(api.hold ? api.hold.judged - j0 : -1);
+    }
+    return out;
 }
 
 /* ---------------------------------------------------------------- temporal ghost tracker (Idea 02) */
@@ -1014,6 +1058,28 @@ function quickCheck(OPT) {
         const rw = runFixture(A, n, { warm: 1, frames: 120, check: 0, timed: false }), per = rw.judged / 121;
         check('scene ' + n + ': ghosts judged per frame at most a third of ' + rw.ghosts + ' (verdict hold)', per <= rw.ghosts / 3, per.toFixed(1) + ' a frame');
     }
+    /* GP-08 (gameplay-quality handoff 2026-11-30 section 8): a held verdict ends at once when a cell
+     * that can be a player leaves or comes within the ghost's reach in the same LM.cells array (his
+     * pieces eaten, his player back), whatever the hold's phase; a cell far from every ghost and the
+     * cells' movement judge nothing again; a spectator's new transform judges all again */
+    {
+        const bad = [];
+        let refOk = true;
+        for (let ph = 0; ph < 6; ph++) {
+            const rh = runHoldEdit(A, { ph }), r0 = runHoldEdit(A, { ph, hold: 0 });
+            refOk = refOk && r0.hit[19] === '1' && r0.hit[20 + ph] === '0' && r0.hit[39 + ph] === '0' && r0.hit[40 + ph] === '1' && !r0.errors.length;
+            if (rh.hit !== r0.hit || rh.errors.length) bad.push('phase ' + ph + ': ' + rh.hit.slice(18, 50) + ' vs ' + r0.hit.slice(18, 50) + (rh.errors.length ? ' ' + rh.errors[0] : ''));
+        }
+        check('GP-08: hold 0 sees his pieces eaten and back (the probe is live)', refOk);
+        check('GP-08: held verdicts follow his pieces eaten and back in the same frame (same LM.cells array, all 6 phases)', !bad.length, bad.join('; '));
+        const nf = runHoldEdit(A, {}), wf = runHoldEdit(A, { far: true });
+        check('GP-08: a cell coming and going 9000 away judges no ghost again', nf.judged.slice(55, 70).join() === wf.judged.slice(55, 70).join(), wf.judged.slice(55, 70).join() + ' vs ' + nf.judged.slice(55, 70).join());
+        const wn = runHoldEdit(A, { far: 'nick' });
+        check('GP-08: a cell of another nick coming and going inside the ghost judges it not again', nf.judged.slice(55, 70).join() === wn.judged.slice(55, 70).join(), wn.judged.slice(55, 70).join() + ' vs ' + nf.judged.slice(55, 70).join());
+        const xs = [];
+        for (let f = 64; f < 70; f++) xs.push(runHoldEdit(A, { probe: 'cap-copies', xf: f }).judged[f]);
+        check('GP-08: a spectator\'s new transform (_lmXfRev) judges the ghosts again in that frame (6 phases)', xs.every((v) => v >= 1), xs.join());
+    }
     /* Idea 02: the tracker in the dense case (clusters of 5, rank swaps): it gives "~" where the
      * rows say nothing, and never the wrong player's ghost */
     const tr = runTracker(A, { lists: 40 });
@@ -1027,7 +1093,7 @@ function quickCheck(OPT) {
 /* ---------------------------------------------------------------- bench (--bench) */
 function spawnChild(OPT, name, src, spect) {
     const tmp = path.join(os.tmpdir(), 'ghostbench-' + process.pid + '-' + name + '-' + Math.random().toString(36).slice(2) + '.json');
-    const a = ['--expose-gc', '--stack-size=4000', __filename, '--child', '--src', src, '--spect', spect, '--warm', String(OPT.warm), '--frames', String(OPT.frames), '--check', String(OPT.check), '--scenes', name, '--out', tmp];
+    const a = ['--expose-gc', '--stack-size=4000', __filename, '--child', '--src', src, '--spect', spect, '--warm', String(OPT.warm), '--frames', String(OPT.frames), '--check', String(OPT.check), '--scenes', name, '--churn', String(OPT.churn), '--out', tmp];
     const c = cp.spawnSync(process.execPath, a, { stdio: ['ignore', 'inherit', 'inherit'] });
     if (c.status !== 0) return { name, error: 'child exit ' + c.status };
     const r = JSON.parse(fs.readFileSync(tmp, 'utf8')); fs.unlinkSync(tmp);
@@ -1054,7 +1120,7 @@ function bench(OPT) {
     const prs = {};
     for (const n of PROBE_LIST.split(',')) for (const s of srcs) prs[n + '|' + s.key] = spawnChild(OPT, n, s.file, s.spect);
     const L = [];
-    L.push('ghostbench ' + OPT.runs + ' runs x (' + OPT.warm + ' warm-up + ' + OPT.frames + ' timed drawGhostCells calls; ' + OPT.check + ' untimed check frames), one process per scene / run / source, ' + process.version + ', ' + os.cpus()[0].model.trim());
+    L.push('ghostbench ' + OPT.runs + ' runs x (' + OPT.warm + ' warm-up + ' + OPT.frames + ' timed drawGhostCells calls; ' + OPT.check + ' untimed check frames' + (OPT.churn ? ', ' + OPT.churn + ' cells a frame noted gone / come' : '') + '), one process per scene / run / source, ' + process.version + ', ' + os.cpus()[0].model.trim());
     L.push(srcs.map((s) => s.key + ' = ' + s.label).join('; '));
     L.push('');
     L.push('ms per drawGhostCells call (median over runs). cand = harness candidates per (check frame, ghost), copies included; cap = (frame, ghost) over 128 drawn / 256 in all, ghosts over cap.');
@@ -1124,7 +1190,7 @@ function main() {
     if (OPT.child) {
         const S = loadSource(OPT.src, OPT.spect);
         if (!S.factory) { console.error(OPT.src + ': ' + (S.missing.join(', ') || S.compileError)); process.exit(2); }
-        const r = runFixture(S, OPT.scenes, { warm: OPT.warm, frames: OPT.frames, check: OPT.check, timed: true });
+        const r = runFixture(S, OPT.scenes, { warm: OPT.warm, frames: OPT.frames, check: OPT.check, timed: true, churn: OPT.churn });
         fs.writeFileSync(OPT.out, JSON.stringify(r));
         return;
     }

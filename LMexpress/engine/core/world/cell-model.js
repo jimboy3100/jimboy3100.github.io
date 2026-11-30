@@ -223,6 +223,9 @@
             if (typeof lmFoodBoxAdd === 'function') lmFoodBoxAdd(arr, cell);
             /* a main-socket pellet joins the reconciled food list while other connections have food */
             if (typeof _lmFood !== 'undefined' && _lmFood.on) lmFoodAdd(cell);
+        } else if (idxProp === '_cellsIdx' && typeof _lmGhostHold !== 'undefined') {
+            /* a cell that can be a player came: the ghosts held near it are judged again (mb-ghosts.js) */
+            _lmGhostHold.mark(cell);
         }
     }
     /* Slot of cell in an indexed list, or -1. Every insert, move and drop keeps the
@@ -1424,7 +1427,8 @@ window.ogarbasicassembly = ogarbasicassembly;
              * lists they were never in (no scan of LM.cells, the virus list or either
              * player list).
              */
-            lmIdxRemove(LM.cells, this, '_cellsIdx');
+            /* a cell that can be a player gone: the ghosts held near it are judged again (mb-ghosts.js) */
+            if (lmIdxRemove(LM.cells, this, '_cellsIdx') && typeof _lmGhostHold !== 'undefined') _lmGhostHold.mark(this);
             lmIdxRemove(LM.viruses, this, '_virusIdx');
             lmIdxRemove(LM.food, this, '_foodIdx');
             lmIdxRemove(LM.foodMulti, this, '_foodMultiIdx');
