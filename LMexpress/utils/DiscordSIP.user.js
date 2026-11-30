@@ -11,18 +11,25 @@
 // @grant        GM_registerMenuCommand
 // @connect      agar.io
 // ==/UserScript==
+// @ts-check
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
 //Written by σмg ι ℓσνє уσυ! (Joe Bigglesworth), published by Jimboy3100 on general form
 //Put your webhook for generalChannel and serverChannel (2nd webhook) for the script to work
 
+/** @type {string | null} (a saved webhook: localStorage) */
 var generalChannel = ""; /* your own webhook URL; none is built in */
+/** @type {string | null} */
 var serverChannel = "";
 ///////////////////////////////////////////////////////////////////////////////////////////////		
 
 window.messageone;
 var discordcodetosend;
 
+/**
+ * @param {string} key
+ * @param {string} fallback
+ */
 function _lmDiscordT(key, fallback) {
 	var value = typeof window.lmT === 'function' ? window.lmT(key) : key;
 	return value === key ? fallback : value;
@@ -46,25 +53,29 @@ var previousUrl = "";
 /* Callbacks waiting for the next WebSocket send. The hook is installed once and removed on the
  * first send: a second webhook used to wrap the first wrapper, which then stayed installed and
  * posted again on the next send. */
+/** @type {((serverlinks: string) => void)[]} */
 var _lmSipPending = [];
 
+/** @param {(serverlinks: string) => void} fun */
 function popAgarURL(fun) {
 	_lmSipPending.push(fun);
 	if (_lmSipPending.length > 1) return;
 	var a = WebSocket.prototype.send;
 	window.__WS_send = WebSocket.prototype.send
-	WebSocket.prototype.send = function(b) {
+	WebSocket.prototype.send = /** @this {WebSocket} @param {string | ArrayBufferLike | Blob | ArrayBufferView} b */ function(b) {
 		WebSocket.prototype.send = a;
 		var pending = _lmSipPending;
 		_lmSipPending = [];
+		/** @type {string | null} */
 		var serverlinks = null;
-		var vanilla;
+		var vanilla; /* never set: the Vanilla branch below is not taken (kept as it was) */
 		var ogartest = $('#menu-footer').text();
 		try {
 			var d = /[^:\/]+\.agar\.io/.exec(this.url);
 			//var c = /((?:[0-9]{1,3}(?:\.|\-)){1,3}[0-9]{1,3})(?:.*?)?(\:[0-9]{1,5})/,
 			//d = c.exec(this.url);
 			//ogario support
+			/** @type {string | null} (the same variable, declared again) */
 			var serverlinks;
 			if (window.messageone == "0" || window.messageone == "1") { //IF using Legend Mod
 				serverlinks = window.location.href + "&?pass=" + $("#clantag").val();
@@ -74,11 +85,11 @@ function popAgarURL(fun) {
 				var maketheserver = $("#btn-dc-input").val();
 				maketheserver = maketheserver.split('live', 2).pop();
 				maketheserver = 'live' + maketheserver;
-				maketheserver.replace(':80', '');
+				maketheserver = maketheserver.replace(':80', '');
 				serverlinks = "https://agar.io/?sip=" + maketheserver;
 			} else if (~ogartest.indexOf("ogario")) {
 				serverlinks = "https://agar.io/?sip=" + "live-arena-" + $("#server-token").val() + ".agar.io" + "&?pass=" + $("#clantag").val();
-			} else {
+			} else if (d) { /* not an *.agar.io socket: no link (it threw on null) */
 				serverlinks = "https://agar.io/?sip=" + d[0];
 			}
 			//console.log(serverlinks);
@@ -89,15 +100,19 @@ function popAgarURL(fun) {
 			//        serverlinks += "\r\n"+$('#btn-dc-input')[0].value+" = Ally"+"\r\n";
 			//    }
 		} catch (e) {
-			console.log('exception: ' + e.message);
+			console.log('exception: ' + /** @type {Error} */ (e).message); /* read as an Error, as before */
 		}
 		if (serverlinks != null) pending.forEach(function(f) {
-			try { f(serverlinks); } catch (e) { console.log('exception: ' + e.message); }
+			try { f(/** @type {string} */ (serverlinks)); } catch (e) { console.log('exception: ' + /** @type {Error} */ (e).message); } /* serverlinks: checked above; e read as an Error, as before */
 		});
 		return a.apply(this, [b]);
 	};
 }
 
+/**
+ * @param {string | null} url
+ * @returns {url is string}
+ */
 function _lmIsDiscordWebhook(url) {
 	return /^https:\/\/(discord|discordapp|ptb\.discord|canary\.discord)\.com\/api\/webhooks\//i.test(String(url || ''));
 }
@@ -120,6 +135,10 @@ function _lmPostServerToDiscord() {
 	if (sent) displayDiscordNotification();
 }
 
+/**
+ * @param {string | null} discordUrl
+ * @param {boolean} isGeneralChannel
+ */
 function postToDiscord(discordUrl, isGeneralChannel) {
 	/* An empty optional webhook (null) made xhr.open POST the team password and
 	 * profile to <origin>/null; only post to real Discord webhook URLs. */
@@ -303,8 +322,8 @@ function postToDiscord(discordUrl, isGeneralChannel) {
 			};
 		}
 		// menu function
-		var GM_registerMenuCommand;
-		if (GM_registerMenuCommand) {
+		/* the userscript manager's function (@grant); a var here hid it, so the command never registered */
+		if (typeof GM_registerMenuCommand === 'function') {
 			GM_registerMenuCommand(_lmDiscordT('discord.postAgar', 'Post Agar Server IP to Discord'), function() {
 				_lmPostServerToDiscord();
 			}, 'r');

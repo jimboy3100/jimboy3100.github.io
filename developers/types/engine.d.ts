@@ -90,3 +90,7 @@ declare var FlagVirusCells: CellId[];
 
 /* engine/wasm_quadtree.js (the jelly collision index): a query box */
 interface LmQtBox { x: number; y: number; w: number; h: number; }
+
+/* utils/DiscordSIP.user.js: the userscript manager function it registers its menu command with
+ * (@grant; absent when the page loads the file itself) */
+declare var GM_registerMenuCommand: ((caption: string, fn: () => void, accessKey?: string) => unknown) | undefined;
