@@ -146,6 +146,20 @@ if (OLD) check('golden: the same world as --old step by step', JSON.stringify(go
         gm === '0,14142,10000,-7071,-5000,14142,7071,14142,10000' && g._lmServerBorder && g._lmServerBorder.maxY === 10000 && g.mapMaxY === 10000);
 }
 {
+    /* Sigmally 18 (ClearAll) flushes the world; 20 (ClearOwned) only forgets which cells are ours
+     * (_lmClearOwned, as agar.io's 20): the cells stay, no flush */
+    const sig = makeWorld(SRC), g = sig.app;
+    const inv = new Uint8Array(256); for (let i = 0; i < 256; i++) inv[i] = i;
+    let flushes = 0;
+    Object.assign(g, { serverType: 'sigmally', sigHandshakeDone: true, sigOpcodeMap: inv, sigOpcodeMapInverse: inv, flushCellsData() { flushes++; } });
+    const own = { id: 5, isPlayerCell: true };
+    g.cells.push(own); g.playerCells.push(own); g.playerCellIDs.push(5); g._playerCellIDSet.add(5);
+    g.onMessage({ data: new Uint8Array([20]).buffer });
+    const co = flushes === 0 && g.cells.length === 1 && g.playerCells.length === 0 && g.playerCellIDs.length === 0 && g._playerCellIDSet.size === 0 && own.isPlayerCell === false;
+    g.onMessage({ data: new Uint8Array([18]).buffer });
+    check('Sigmally: ClearOwned (20) keeps the world and drops only the own cells; ClearAll (18) flushes', co && flushes === 1);
+}
+{
     /* the board (case 21): own row 'isPlayer' with its rank, the others by client id, then the board is drawn */
     const w = senpaSession(SRC, SENPA.findIndex(([n]) => n === 'leaderboard')), a = w.app;
     let drawn = 0;

@@ -12,6 +12,21 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
+        /* ClearOwned (opcode 20 of agar.io and the Ogar servers, Sigmally's too): forget which cells
+         * are ours; the world itself stays (ClearAll is 18). */
+        _lmClearOwned() {
+            if (this.playerCells) {
+                for (var _lmCo = 0; _lmCo < this.playerCells.length; _lmCo++) {
+                    if (this.playerCells[_lmCo]) this.playerCells[_lmCo].isPlayerCell = false;
+                }
+            }
+            this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
+            this.playerCellIDs = [];
+            if (this._playerCellIDSet) this._playerCellIDSet.clear();
+            /* no own cell left: no merge countdown either (the units keep theirs) */
+            if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
+            lmTimeAlive(this, 0); /* no own cell left: the time alive stops */
+        },
         /* Opcode 178 (Battle Royale state) read into a new object; null when the packet is cut
          * inside a part its flags announce. Extra bytes at the end are allowed. */
         _lmParseBr178(data) {
@@ -171,18 +186,7 @@
                     if (this._lmCellIdentity) this._lmCellIdentity.clear();
                     break;
                 case 20:
-                    /* ClearOwned: forget which cells are ours; the world itself stays (ClearAll is 18). */
-                    if (this.playerCells) {
-                        for (var _lmCo = 0; _lmCo < this.playerCells.length; _lmCo++) {
-                            if (this.playerCells[_lmCo]) this.playerCells[_lmCo].isPlayerCell = false;
-                        }
-                    }
-                    this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
-                    this.playerCellIDs = [];
-                    if (this._playerCellIDSet) this._playerCellIDSet.clear();
-                    /* no own cell left: no merge countdown either (the units keep theirs) */
-                    if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
-                    lmTimeAlive(this, 0); /* no own cell left: the time alive stops */
+                    this._lmClearOwned();
                     break;
                 case 32:
                     if (data.byteLength < 5) {

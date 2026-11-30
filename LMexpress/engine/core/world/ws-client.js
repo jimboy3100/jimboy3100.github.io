@@ -1272,9 +1272,12 @@
                         break;
                     }
                     case 18:
-                    case 20:
-                        // Clear cells
+                        // ClearAll: the whole world goes
                         this.flushCellsData(false);
+                        break;
+                    case 20:
+                        // ClearOwned: only which cells are ours (as agar.io's 20)
+                        this._lmClearOwned();
                         break;
                     case 254: {
                         // Pong response

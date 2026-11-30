@@ -23,6 +23,8 @@ function makeWorld(src) {
         body += ',\n' + ['_lmBorderValid(minX, minY, maxX, maxY) {', '_lmOnServerBorder(minX, minY, maxX, maxY, src) {', 'setMapOffset(left, top, right, bottom) {']
             .map((h) => block(src, '\n        ' + h)).join(',\n');
     }
+    /* ClearOwned (packet-dispatcher.js), which Sigmally's opcode 20 takes */
+    if (src.indexOf('\n        _lmClearOwned() {') >= 0) body += ',\n' + require('./differential').block(src, '\n        _lmClearOwned() {');
     const ctx = {
         console: { log() { }, warn: (...a) => ctx.warns.push(a.join(' ')), error: (...a) => ctx.warns.push('ERROR ' + a.join(' ')) },
         warns: [], Math, JSON, Uint8Array, DataView, ArrayBuffer, TextDecoder, RangeError, TypeError, Error, String, Number, Object, Array, Map, Set,
@@ -44,6 +46,7 @@ function makeWorld(src) {
         function lmTimeAlive() { return 0; } /* the time alive (timealive.js tests it) */
         function lmMbSteersLiving() { return false; } /* no multibox unit here (mbdeath.js tests it) */
         function lmIdxRemove(arr, c) { var i = arr.indexOf(c); if (i >= 0) arr.splice(i, 1); }
+        function lmIdxClear(arr) { if (arr) arr.length = 0; return arr || []; }
         function ogarbasicassembly(id, x, y, size, color, isFood, isVirus, a, b, c) {
             this.id = id; this.x = x; this.y = y; this.size = size; this.color = color;
             this.isFood = !!isFood; this.isVirus = !!isVirus; this.isPlayerCell = false; this.targetNick = '';
