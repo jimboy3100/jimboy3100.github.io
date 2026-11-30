@@ -232,12 +232,29 @@
         });
 
         $('#VoiceBtn').click(function () {
-            var currentIP2 = $('#server-token').val();
-            var pass2 = $('#clantag').val();
-            window.semiurl2 = pass2 !== '' ? currentIP2 + 'pass=' + pass2 : currentIP2;
-            window.url2 = 'https://talky.io/' + window.semiurl2;
+            var currentIP2 = String($('#server-token').val() || '');
+            var pass2 = String($('#clantag').val() || '');
             setTimeout(function () { $('#VoiceBtn').focusout(); }, 100);
-            window.open(window.url2, '_blank');
+            if (pass2 === '') {
+                window.semiurl2 = currentIP2;
+                window.url2 = 'https://talky.io/' + window.semiurl2;
+                window.open(window.url2, '_blank');
+                return;
+            }
+            /* the clan tag is the team's password: talky.io gets a room named after a SHA-256 of
+             * server + tag (the same room for the whole team), never the tag itself */
+            var subtle = window.crypto && window.crypto.subtle;
+            if (!subtle || typeof TextEncoder !== 'function') { console.warn('[LM] voice chat: no SHA-256 in this page'); return; }
+            /* opened now, in the click: a window opened after the hash would be a blocked popup */
+            var win = window.open('', '_blank');
+            subtle.digest('SHA-256', new TextEncoder().encode(currentIP2 + '\n' + pass2)).then(function (buf) {
+                var hex = '', b = new Uint8Array(buf);
+                for (var i = 0; i < 16; i++) hex += ('0' + b[i].toString(16)).slice(-2);
+                window.semiurl2 = 'lm-' + hex;
+                window.url2 = 'https://talky.io/' + window.semiurl2;
+                if (win && !win.closed) { try { win.opener = null; } catch (e) { } win.location.href = window.url2; }
+                else window.open(window.url2, '_blank');
+            }, function () { if (win) win.close(); });
         });
 
         $('#clantag').css('width', '95.5px');
