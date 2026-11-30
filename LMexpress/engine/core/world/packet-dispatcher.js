@@ -1,8 +1,9 @@
+// @ts-check
 /* packet-dispatcher.js — Protocol packet parser & message dispatcher (_lmHandlePacket / unpackageMessage).
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (_lmHandlePacket..updateProducts).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;
@@ -16,6 +17,7 @@
         _lmParseBr178(data) {
             var n = data.byteLength, s = 1;
             if (n < 3) return null;
+            /** @type {LmBr178} */
             var v = { players: data.getUint16(s, true), flags: 0 };
             s += 2;
             /* AP-14: the flags field is either absent (3-byte packet: players only) or whole;
@@ -103,7 +105,7 @@
 
                     /* {u32 id, fbId\0} records: stop at a record cut short (no id left) */
                     for (; s + 4 <= data.byteLength;) {
-                        let user = {};
+                        let user = /** @type {LmFbOnlineUser} */ ({});
 
                         user.id = data.getUint32(s, true);
                         s += 4;
@@ -195,6 +197,7 @@
                     if (this._spawnTransitGate) {
                         /* Multibox/spectator unit cells (spectator > 0) belong to other sockets: keep them. */
                         this.cells = lmIdxFilter(this.cells, '_cellsIdx', function (c) { return c && c.spectator > 0; });
+                        /** @type {Record<string, LmCell>} */
                         var _lmKept32 = {};
                         for (var _lmK32 in this.indexedCells) {
                             if (this.indexedCells[_lmK32] && this.indexedCells[_lmK32].spectator > 0) _lmKept32[_lmK32] = this.indexedCells[_lmK32];
@@ -213,7 +216,8 @@
                             this._spawnGateTimer = null;
                         }
                     }
-                    var _lmOwnId = data.getUint32(s, true), _lmOwnC = this.indexedCells[_lmOwnId];
+                    /* the id the server gave the cell (cell.id, world-cell-updates.js) */
+                    var _lmOwnId = /** @type {CellId} */ (data.getUint32(s, true)), _lmOwnC = this.indexedCells[_lmOwnId];
                     /* listed once: removeCell takes one copy out, a second one stayed as a stale own id */
                     if (this.playerCellIDs.indexOf(_lmOwnId) === -1) this.playerCellIDs.push(_lmOwnId);
                     if (this._playerCellIDSet) this._playerCellIDSet.add(_lmOwnId);
@@ -265,6 +269,7 @@
                         break;
                     }
                     var _pieNew = [];
+                    /** @type {string[] | null} */
                     var _pieRgb = _pieStride === 7 ? [] : null;
                     for (var n = 0; n < a; n++) {
                         var _pieV = data.getFloat32(s, true);
@@ -308,11 +313,14 @@
                     for (let position = 0; !_lbCut && s < data.byteLength;) {
                         var flags = data.getUint8(s++);
                         let nick = '';
+                        /** @type {number | 'isPlayer'} */
                         let id = 0;
                         /* the id as sent (flag 4), kept beside id, which the own row replaces with
                          * 'isPlayer': 0 is an id when sent; no flag 4, no wire id (hasWireId false) */
                         let wireId = 0, hasWireId = false;
                         let isFriend = false;
+                        /* the friend's fbId (LmFbFriend: the server's value) or false */
+                        /** @type {unknown} */
                         let isFBFriend = false;
                         position++;
                         if (flags & 2) {
@@ -434,6 +442,7 @@
                             } catch (e) {
                                 nick = rawNick;
                             }
+                            /** @type {string | null} */
                             var temp = null;
 
                             if (nick.includes('}')) {
@@ -627,7 +636,7 @@
                     console.log('case 87');
                     window.testobjectsOpcode87 = data;
                     var _lmCaptchaSelf = this;
-                    window.agarCaptcha.requestCaptchaV3("play", function (a) {
+                    window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the token */ function (a) {
                         if (!a) return;
                         var b = _lmCaptchaSelf.createView(2 + a.length);
                         b.setUint8(0, 88);
@@ -1085,7 +1094,10 @@
                      * the relay and Delta chat (readChatMessage); the restart check below still runs */
                     var _lmChatOn = !defaultmapsettings.disableChat;
                     if (_lmChatOn && !_lmOwnTeamEcho && message != "WWW.IMSOLO.PRO " && message != "WWW.IMSOLO.PRO" && ($("#clantag").val() === "" || server || admin || mod)) {
-                        var _lmSrvChatId = _lmOwnEcho ? application.playerID : application.serverChatUserId(name);
+                        /* playerID is null until the relay gives us an id: displayChatMessage then takes the line as
+                         * our own (null == playerID), isChatUserMuted finds no null in the list; app.d.ts types
+                         * the id without null */
+                        var _lmSrvChatId = _lmOwnEcho ? /** @type {LmChatUserId} */ (application.playerID) : application.serverChatUserId(name);
                         /* Expanding Land Teams without a tag: a team mate's team chat (202) comes back as plain
                          * 99 whose text already starts with "nick: " (shown like tagged team chat) */
                         var _lmTeamNoTag = this.isLegendWorld && !(flag & 0xE0) && _lmElTeamsActive(this) && message.indexOf(name + ': ') === 0;
@@ -1170,6 +1182,7 @@
                         var enc = new TextDecoder();
                         window.testobjects2 = enc.decode(sampleBytes);
                         try {
+                            /** @type {string | null} */
                             var temp = !_lmRawAgario ? '' : window.testobjects2.split('').pop().split('R')[0].replace('', "");
                             if (temp && temp.includes("Uskin_custom")) {
                                 //window.UserVanillaSkin = EnvConfig.custom_skins_url + temp.substring(1).charAt(0).toUpperCase() + temp.substring(1).slice(1) + '.png'
@@ -1199,7 +1212,7 @@
                             }
                         } catch (error) {
                             if (window.expandingLand || window.legendModFromWebsite) {
-                                console.warn('[LW 102 DBG] Agar.io-style parse error:', error.message);
+                                console.warn('[LW 102 DBG] Agar.io-style parse error:', /** @type {Error} */ (error).message); /* a thrown value, read like an Error */
                             }
                         }
                         /* LW: Fallback extraction for our server's protobuf format.
@@ -1287,7 +1300,8 @@
                         var response = node.readFlag();
                         var response_2 = node.readUint32();
                         //if (defaultmapsettings.showDevConsole) console.log(option, response, response_2); //see dis
-                        for (var ai = 0; ai < data.length; ai++) console.log(data.getUint8(ai));
+                        /* a DataView has no length (undefined): this dump never runs (never: no value of its own) */
+                        for (var ai = 0; ai < /** @type {DataView & { length: never }} */ (data).length; ai++) console.log(data.getUint8(ai));
                         switch (option) {
                             case 1:
                                 window.testobjects1021 = node;
@@ -1878,7 +1892,8 @@
                     this.battleRoyale.startTime = data.getUint32(s, true);
                     if (!this.battleRoyale.countdown && !this.battleRoyale.started && this === window.legendmod && this.battleRoyale.players >= 2) {
                         try {
-                            var _lmBrLearned = parseInt(localStorage.getItem('lmBrStartPlayers'), 10);
+                            /* nothing stored (null) parses as NaN: not learned below */
+                            var _lmBrLearned = parseInt(/** @type {string} */ (localStorage.getItem('lmBrStartPlayers')), 10);
                             if (!(_lmBrLearned >= 2) || this.battleRoyale.players < _lmBrLearned) localStorage.setItem('lmBrStartPlayers', String(this.battleRoyale.players));
                         } catch (e) { }
                     }
@@ -1965,6 +1980,7 @@
                     this.battleRoyale.countdown = false;
                     this.battleRoyale.playerRank = brOwnRank;
                     this.battleRoyale.rank = brRanks;
+                    /** @type {string | null} */
                     var temp = '<b>[' + Premadeletter123 + ']:</b> <b class="main-color">' + lmT('game2.brRanks') + '</b>';
                     for (var i = 0; i < legendmod.battleRoyale.rank.length; i++) {
                         temp += '<br>' + legendmod.battleRoyale.rank[i].place + ". " + application.escapeHTML(String(legendmod.battleRoyale.rank[i].name || ''));
@@ -2382,11 +2398,11 @@
                 var inflateEpoch = this._lmProtoEpoch || 0;
                 /* the protocol inventory's session when the inflation began (undefined: off) */
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
-                window.decodeCompressedMobileData(response.compressedData).then(function (req) {
+                window.decodeCompressedMobileData(response.compressedData).then(/** @param {LmProtoMessage | null | undefined} req the inflated message */ function (req) {
                     if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                     if (!req) return;
                     selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit });
-                }).catch(function (inflateErr) {
+                }).catch(/** @param {unknown} inflateErr */ function (inflateErr) {
                     if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                     console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
                 });
@@ -2543,7 +2559,7 @@
                      */
                     try {
                         var _hasActiveQuest = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
-                        var _hasDailyEvent = Array.isArray(u.userTimedEvents) && u.userTimedEvents.some(function (te) { return te && te.eventId === 'dailyQuest'; });
+                        var _hasDailyEvent = Array.isArray(u.userTimedEvents) && u.userTimedEvents.some(/** @param {LmProtoFields | null | undefined} te */ function (te) { return te && te.eventId === 'dailyQuest'; });
                         var _isNewUser = !!(u.userInfo && u.userInfo.isNewUser);
                         if (!_hasActiveQuest && !_hasDailyEvent && !_isNewUser && typeof window.questActivationReq === 'function') {
                             window.questActivationReq();
@@ -3818,7 +3834,7 @@
                             }
                             /* Field 8 is a realmInfo message; keep the flat avatarUrl/realm/realmId the UI reads. */
                             ['league', 'country', 'world', 'friends'].forEach(function (listName) {
-                                (lr[listName] || []).forEach(function (entry) {
+                                (lr[listName] || []).forEach(/** @param {LmProtoFields} entry a decoded list entry */ function (entry) {
                                     var ri = entry && entry.realmInfo;
                                     if (!ri) return;
                                     if (entry.avatarUrl == null) entry.avatarUrl = ri.avatarUrl;
@@ -3847,13 +3863,16 @@
                             var passedBy = lpu.playerThatPassed;
                             var passedWho = lpu.playerThatWasPassed;
                             /* Compare ids without a "provider$" prefix (login userId is "google$<id>"). */
+                            /** @param {string | null | undefined} id a userId ("provider$<id>") */
                             var lpuId = function (id) { id = String(id || '').trim(); var k = id.lastIndexOf('$'); return k >= 0 ? id.slice(k + 1) : id; };
                             var myUserId = lpuId(this.user && this.user.userId);
+                            /** @param {LmProtoFields | null | undefined} p */
                             var isMe = function (p) { return !!(p && myUserId && p.userId && lpuId(p.userId) === myUserId); };
                             /* Name the leaderboard like the official notifications (leagueType 1 world,
                              * 2 country, 3 league, 4 friends); other values keep the generic text. */
                             var lpuType = Number(lpu.leagueType);
                             if (!(lpuType >= 1 && lpuType <= 4)) lpuType = 0;
+                            /** @param {string} key @param {string} en @param {string} name */
                             var lpuSay = function (key, en, name) { return _lmTH(key + lpuType, en).replace('{name}', function () { return name; }); };
                             if (isMe(passedBy) && passedWho && passedWho.displayName) {
                                 if (lpuType) toastr.info(_lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))));
@@ -4387,7 +4406,7 @@
                             toastr.info(_lmG2Tag('server') + lmT('game2.adTokenEmpty'));
                         }
                         // Reset ad reward button UI
-                        var arBtn = document.getElementById('adRewardBtn');
+                        var arBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('adRewardBtn'));
                         if (arBtn) { arBtn.disabled = false; arBtn.textContent = '📺 ' + lmT('game2.adReward'); arBtn.style.opacity = '1'; arBtn.style.pointerEvents = 'auto'; }
                         if (window._adRewardTimeout) { clearTimeout(window._adRewardTimeout); window._adRewardTimeout = null; }
                     } catch (vatrErr) {

@@ -83,6 +83,7 @@
   "developers/types/mobile.d.ts": 1,
   "developers/types/modules.d.ts": 8,
   "developers/types/multibox.d.ts": 1,
+  "developers/types/packets.d.ts": 1,
   "developers/types/render.d.ts": 1,
   "developers/types/runtime-globals.d.ts": 1,
   "developers/types/shop.d.ts": 10

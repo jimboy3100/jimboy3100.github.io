@@ -11,7 +11,8 @@
  *   (utils/dyinglight.js, window.LMDyingLight), misc.d.ts (shop/shop.js,
  *   engine/captcha.js, utils/foggy.js), input.d.ts (engine/core/input: window.hotkeysSetup, the
  *   hotkeys, the key and mouse handlers), app-core.d.ts (window.core of boot/core-init.js, the
- *   application members of app/app-core.js). */
+ *   application members of app/app-core.js), packets.d.ts (world/packet-dispatcher.js: its members of
+ *   window.legendmod, the records its parsers build, the decoded protobuf messages). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />
@@ -32,6 +33,7 @@
 /// <reference path="input.d.ts" />
 /// <reference path="shop.d.ts" />
 /// <reference path="core.d.ts" />
+/// <reference path="packets.d.ts" />
 /// <reference path="modules.d.ts" />
 /// <reference path="engine.d.ts" />
 /// <reference path="extension.d.ts" />
