@@ -901,7 +901,8 @@ const ccReset = (o) => {
 const ccDrawn = [];
 /* Checks that fail on master b1e70e9ec (reported with the guard, possibly part of the split
  * colour bug): not counted by default, so this file passes on master; --cc-known runs them as
- * they are. They are left unchanged for the fix to decide on. */
+ * they are. They are left unchanged for the fix to decide on. The six found with the guard pass
+ * since the split colour fix (CC-1..8) and are normal checks now; none is parked. */
 const CC_KNOWN = ARGS.indexOf('--cc-known') >= 0;
 let ccKnownSkipped = 0;
 const ccKnown = (name, ok, info) => { if (CC_KNOWN) check(name + ' (failed on master)', ok, info); else ccKnownSkipped++; };
@@ -910,9 +911,11 @@ const ccCols = (ids) => ids.map(C);
 function ccGuardNode() {
     const GREEN = [40, 200, 40], RED = [200, 40, 40], BLUE = [10, 10, 250];
     /* the shared colours of Full Map / multibox copies (real lmMbShareLook, _lmMbLookSet, lmMbLookOf) */
+    /* (with what a shared look reads of a cell: its size and server name, _lmMbSameCell) */
     const lookSrc = cut('function lmMbShareLook(hidden, drawn) {', '/* Nearest copy to `cell` in idx');
-    if (!lookSrc) { check('CC-guard: lmMbShareLook / lmMbLookOf found in ogario.v4.js', false); return; }
-    vm.runInContext('var _lmMbBuildT = 0;\n' + lookSrc + '\nthis.lmMbShareLook = lmMbShareLook; this.lmMbLookOf = lmMbLookOf; this._lmMbLookSet = _lmMbLookSet; this.lmMbLooksReset = lmMbLooksReset;', g);
+    const lookCell = [cut('function _lmMbCellRadius(', '/* Bucket size of the search index'), cut('function _lmMbSrvName(', '/* How far apart two copies')];
+    if (!lookSrc || !lookCell[0] || !lookCell[1]) { check('CC-guard: lmMbShareLook / lmMbLookOf found in ogario.v4.js', false); return; }
+    vm.runInContext('var _lmMbBuildT = 0;\n' + lookCell.join('\n') + '\n' + lookSrc + '\nthis.lmMbShareLook = lmMbShareLook; this.lmMbLookOf = lmMbLookOf; this._lmMbLookSet = _lmMbLookSet; this.lmMbLooksReset = lmMbLooksReset;', g);
     const lookSet = (src, raw, name, color) => g._lmMbLookSet({ spectator: src, _lmGen: 0, _lmRawColor: raw, _lmSrvName: name, color: color, _lmMbLookT: 1 });
 
     /* 1. food, viruses and ejected mass keep their server colour whatever nick, raw-colour, team
@@ -921,6 +924,9 @@ function ccGuardNode() {
     g.application.teamPlayers = [mate('Pat', '#3366ff')];
     /* Pat: team colour; Foe: first seen in red, a later cell of it with a blue server colour in red */
     ccFeed([{ id: 101, color: GREEN, name: 'Pat', skin: '' }, { id: 102, color: RED, name: 'Foe', skin: '' }]);
+    /* Foe died and came back with a blue server colour (with its red cell still alive the blue
+     * one is another player of that nick, which keeps its own colour: section 6) */
+    L.indexedCells[102].removeCell();
     ccFeed([{ id: 103, color: BLUE, name: 'Foe', skin: '' }]);
     check('CC-guard: setup: the teammate in its team colour, the nick in its first colour', C(101) === '#3366ff' && C(103) === hex(...RED), [C(101), C(103)]);
     ccFeed([{ id: 104, color: GREEN, food: true, size: 10 }, { id: 105, color: BLUE, food: true, size: 10 },
@@ -930,7 +936,7 @@ function ccGuardNode() {
     ccFeed([{ id: 106, color: RED }, { id: 104, color: RED }]);
     check('CC-guard: a later colour for a virus or a pellet is not applied (as before)', C(106) === hex(...GREEN) && C(104) === hex(...GREEN), ccCols([106, 104]));
     ccFeed([{ id: 108, color: GREEN, ejected: true, size: 38 }, { id: 109, color: BLUE, ejected: true, size: 38 }]);
-    ccKnown('CC-guard: ejected mass with a teammate\'s / a nick\'s server colour keeps its server colour', C(108) === hex(...GREEN) && C(109) === hex(...BLUE), ccCols([108, 109]));
+    check('CC-guard: ejected mass with a teammate\'s / a nick\'s server colour keeps its server colour', C(108) === hex(...GREEN) && C(109) === hex(...BLUE), ccCols([108, 109]));
     /* the same with Full Map / multibox on and a shared colour stored for those server colours */
     ccReset();
     g.lmMbLooksReset();
@@ -940,7 +946,7 @@ function ccGuardNode() {
     ccFeed([{ id: 111, color: GREEN, food: true, size: 10 }, { id: 112, color: BLUE, virus: true, size: 100 }, { id: 113, color: GREEN, ejected: true, size: 38 }]);
     check('CC-guard: Full Map shared colour: food keeps its server colour', C(111) === hex(...GREEN), C(111));
     check('CC-guard: Full Map shared colour: a virus keeps its server colour', C(112) === hex(...BLUE), C(112));
-    ccKnown('CC-guard: Full Map shared colour: ejected mass keeps its server colour', C(113) === hex(...GREEN), C(113));
+    check('CC-guard: Full Map shared colour: ejected mass keeps its server colour', C(113) === hex(...GREEN), C(113));
     {
         const vir = { isVirus: true, color: '#33ff33', _lmRawColor: '#33ff33', spectator: 1, _lmGen: 0 }, cell = { color: '#ff0000', _lmRawColor: '#ff0000', spectator: 0, _lmGen: 0 };
         g.lmMbShareLook(vir, cell); g.lmMbShareLook(cell, vir);
@@ -959,9 +965,9 @@ function ccGuardNode() {
     check('CC-guard: own cells: the named and the nameless split piece in the profile colour', ccAll([121, 122, 123], '#123456'), ccCols([121, 122, 123]));
     ccFeed([{ id: 121, size: 120 }, { id: 124, size: 50 }]);
     ccFeed([{ id: 124, color: RED }]);
-    ccKnown('CC-guard: own cells: records without colour keep it, a piece whose colour comes later takes it', ccAll([121, 122, 123, 124], '#123456'), ccCols([121, 122, 123, 124]));
+    check('CC-guard: own cells: records without colour keep it, a piece whose colour comes later takes it', ccAll([121, 122, 123, 124], '#123456'), ccCols([121, 122, 123, 124]));
     ccFeed([{ id: 121, color: RED, name: 'Me' }, { id: 123, color: RED }]);
-    ccKnown('CC-guard: own cells: a later record with the same server colour keeps the profile colour', ccAll([121, 123], '#123456'), ccCols([121, 123]));
+    check('CC-guard: own cells: a later record with the same server colour keeps the profile colour', ccAll([121, 123], '#123456'), ccCols([121, 123]));
     /* drawn in the profile colour while my custom colour is on (lmOwnBodyColor), whatever colour the cell has */
     ccDrawn.push(['own cell (P1), my custom colour on', C(121), { isPlayerCell: true }, '#123456']);
     g.profiles = [];
@@ -1013,8 +1019,8 @@ function ccGuardNode() {
     ccFeed([{ id: 171, color: RED, name: 'Dup', skin: '' }]);
     ccFeed([{ id: 172, color: BLUE, name: 'Dup', skin: '' }]);
     ccFeed([{ id: 173, color: RED, size: 50 }, { id: 174, color: BLUE, size: 50 }]);
-    ccKnown('CC-guard: plain play: two players of one nick keep their own server colours', C(171) === hex(...RED) && C(172) === hex(...BLUE), ccCols([171, 172]));
-    ccKnown('CC-guard: plain play: their nameless pieces keep their own server colours', C(173) === hex(...RED) && C(174) === hex(...BLUE), ccCols([173, 174]));
+    check('CC-guard: plain play: two players of one nick keep their own server colours', C(171) === hex(...RED) && C(172) === hex(...BLUE), ccCols([171, 172]));
+    check('CC-guard: plain play: their nameless pieces keep their own server colours', C(173) === hex(...RED) && C(174) === hex(...BLUE), ccCols([173, 174]));
     /* the shared colours are kept per server colour too: one nick's two players do not share one */
     g.lmMbLooksReset();
     lookSet(2, '#110000', 'Dup', '#ff0000');
@@ -1036,6 +1042,8 @@ function ccGuardNode() {
         sl('function _lmMbStalled(sp, now) {', '/* the speed taken for a copy with one packet so far'),
         sl('var _lmSrcObs = new Map();', 'var LM_MB_RING_MIN_SCREEN_PX'),
         'var _lmMbBuildT = 0;',
+        sl('function _lmMbCellRadius(', '/* Bucket size of the search index'),
+        sl('function _lmMbSrvName(', '/* How far apart two copies'),
         sl('function lmMbShareLook(hidden, drawn) {', '/* Nearest copy to `cell` in idx'),
         sl('var _lmMbDoCov = [], _lmMbDoRect', 'function lmMbFrameHide() {'),
         sl('/* Does the main connection or a verified spectator (_lmMbDoCov) see this cell? */', 'var _lmMbPosC = '),
@@ -1088,7 +1096,11 @@ function ccGuardNode() {
     check('CC-guard: multibox: a second unit with another profile keeps its own colour', [11, 12].every((r) => ucol(u3, r) === '#00aa00'), [11, 12].map((r) => ucol(u3, r)));
     {
         const own2 = h.LM.cells.find((x) => x._lmRawId === 11 && x.spectator === 1);
-        const mainCopy = { color: '#b42424', _lmRawColor: '#b42424', _lmSrvName: 'U2', spectator: 0, _lmGen: 0 };
+        /* the main copy at the own cell's place and size, both inside both connections' fresh
+         * views: a look is shared only between copies proven to be one cell (_lmMbSameCell) */
+        const mainCopy = { color: '#b42424', _lmRawColor: '#b42424', _lmSrvName: 'U2', spectator: 0, _lmGen: 0, x: own2.x, y: own2.y, size: own2.size, targetSize: own2.targetSize };
+        Object.assign(h.LM, { srvViewMinX: -1e5, srvViewMinY: -1e5, srvViewMaxX: 1e5, srvViewMaxY: 1e5, _lmLastWorldUpdate: Date.now() });
+        Object.assign(u2, { time: Date.now(), _lmCoverageOk: () => true, _lmServerViewDisplay: (out) => { out[0] = out[1] = -1e5; out[2] = out[3] = 1e5; return out; } });
         h.lmMbShareLook(mainCopy, own2);
         u3.updateCells(spPacket([{ id: 14, color: 0xc80000, size: 40 }]), 0);
         check('CC-guard: multibox: the main copy of a unit\'s own cell takes that unit\'s colour', mainCopy.color === '#aa0000' && own2.color === '#aa0000', [mainCopy.color, own2.color]);
