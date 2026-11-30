@@ -290,7 +290,10 @@ message disconnectField {
 }
   
 message reconnectField {
-///
+  optional string host = 1;
+  optional uint32 tcpPort = 2;
+  int32 reconnectWith = 3;
+  optional string connectToken = 4;
 }
   
 message noProperResponseField {
@@ -302,7 +305,7 @@ message pingField {
 }
 
 message pongField {
-///
+  uint32 pingId = 1;
 }
 
 message udpHandshakeField {
@@ -314,7 +317,7 @@ message configurationChangeField {
 }
 
 message serverGoingOfflineField {
-///
+  uint32 secondsRemaining = 1;
 }
 
 message gameEnterRequestField {
@@ -322,11 +325,16 @@ message gameEnterRequestField {
 }
 
 message gameEnterResponseField {
-///
+  int32 result = 1;
 }
 
 message gameJoinedField {
-///
+  int32 gameType = 1;
+  gameArenaStateField gameArenaState = 2;
+  float gameArenaSideLength = 3;
+  optional uint32 secondsRemaining = 4;
+  uint32 playersAlive = 5;
+  gameBattleRoyaleArenaPhaseField battleRoyaleArenaPhase = 6;
 }
 
 message gameLobbyEnterRequestField {
@@ -334,15 +342,18 @@ message gameLobbyEnterRequestField {
 }
 
 message gameLobbyEnterResponseField {
-///
+  int32 result = 1;
 }
 
 message gameLobbyQueueUpdateField {
-///
+  int32 lobbyType = 1;
+  uint32 playersWaitingToBeMatched = 2;
+  optional uint32 matchingOccursInSeconds = 3;
 }
  
 message gameArenaDirectionVectorField {
-///
+  float x = 1;
+  float y = 2;
 }
 
 message gameContinueUpdateRequestField {
@@ -350,15 +361,22 @@ message gameContinueUpdateRequestField {
 }
 
 message gameContinueUpdateResponseField {
-///
+  repeated productUpdates productUpdates = 1;
+  gameOverField gameOver = 2;
 }
 
 message gameArenaLeaderboardField {
-///
+  repeated leaderboardEntries leaderboardEntries = 1;
+  uint32 playerPosition = 2;
 }
 
 message gameArenaStateField {
-///
+  uint32 orderId = 1;
+  repeated lmArenaCellState appeared = 2;
+  repeated lmArenaCellState changed = 3;
+  repeated uint32 disappeared = 4;
+  repeated lmArenaCellDeath died = 5;
+  optional bool isDead = 6;
 }
 
 message gameOverField {
@@ -458,31 +476,75 @@ message gameSessionStats {
   uint32 playersEaten = 12;
 }
 message gameArenaPartyCellUpdatesField {
-///
+  repeated lmArenaPartyCell gameArenaPartyCells = 1;
+  uint32 totalPartyMembersInArena = 2;
 }
 
 message gameArenaPartyLeaderboardEntriesUpdatesField {
-///
+  repeated leaderboardEntries gameArenaPartyLeaderboardEntries = 1;
 }
 
 message gameArenaEventField {
-///
+  int32 reason = 1;
+  lmArenaAttacker gameArenaAttacker = 2;
+  string victimNickname = 3;
+  uint32 playersAlive = 4;
 }
 
 message gameArenaCurrentSafeAreaField {
-///
+  lmArenaSafeArea area = 1;
 }
 
 message gameContinueInfoField {
-///
+  uint32 massUponContinue = 1;
+  bool massIsKept = 2;
+  string gameContinueToken = 3;
 }
 
 message gameBattleRoyaleArenaPhaseField {
-///
+  int32 phaseId = 1;
+  optional uint32 timeToNext = 2;
+  lmArenaSafeArea currentSafeArea = 3;
+  lmArenaSafeArea nextSafeArea = 4;
 }
 
+// Layouts read from the original client's serialisers (agario/mc/agario.js).
+message lmArenaPoint {
+  float x = 1;
+  float y = 2;
+}
+message lmArenaSafeArea {
+  lmArenaPoint center = 1;
+  float radius = 2;
+}
+message lmArenaPartyCell {
+  uint32 ownerId = 1;
+  lmArenaPoint coordinate = 2;
+  optional string nickname = 4;
+  members userPartyMember = 5;
+}
+message lmArenaAttacker {
+  string nickname = 1;
+  bool itsMe = 2;
+}
+message lmArenaCellState {
+  int32 type = 1;
+  uint32 cellId = 2;
+  lmArenaPoint coordinate = 3;
+  float radius = 4;
+  optional string nickname = 5;
+  optional uint32 userLevel = 6;
+  optional uint32 skinGameplayId = 7;
+  optional string skinId = 8;
+  optional bool playerOwned = 9;
+  optional uint32 ownerId = 10;
+}
+message lmArenaCellDeath {
+  uint32 victimId = 1;
+  uint32 attackerId = 2;
+}
 message gameSessionHighestMassField {
-///
+  uint32 highestMass = 1;
 }
 
 message softPurchaseRequestField {

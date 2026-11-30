@@ -841,13 +841,15 @@
                         named = true;
                         if (!LM.integrity && name && name.includes('}')) name = name.split('}')[1];
                     }
-                    if (ext & 4) { view.readUInt32LE(offset); offset += 4; } /* (throws when cut short, like updateCells) */
-                    if (ext & 1 || !(color || skin !== null || named)) continue;
+                    var acc = null, accKnown = !!(ext & 4);
+                    if (accKnown) { acc = view.readUInt32LE(offset); offset += 4; } /* (throws when cut short, like updateCells) */
+                    if (ext & 1 || !(color || skin !== null || named || accKnown)) continue;
                     var e = mem.get(id);
                     if (!e) mem.set(id, e = { color: null, srv: null, skin: null, name: '', named: false });
                     if (color) { e.color = color; e.srv = srv; }
                     if (skin !== null) e.skin = skin;
                     if (named) { e.name = name; e.named = true; }
+                    if (accKnown) { e.acc = acc; e.accKnown = true; }
                 }
                 n = view.readUInt16LE(offset);
                 offset += 2;
@@ -1455,24 +1457,28 @@
                     if (!_pcEnd) throw new RangeError('World update: party code cut short');
                     imsoloPartyCode = _pc;
                 }
-                if (extendedFlags & 4) {
+                var accountPresent = !!(extendedFlags & 4);
+                if (accountPresent) {
                     accountID = view.readUInt32LE(offset);
                     offset += 4;
                 }
-                /* (_lmIdMem) keep the colour, skin and name of each non-food cell; a cell we no
-                 * longer have gets them back when the server only sends an update for it */
+                /* (_lmIdMem) keep the colour, skin, name and account id of each non-food cell; a
+                 * cell we no longer have gets them back when the server only sends an update for
+                 * it (the account id finds its Facebook friend again: fbID) */
                 if (_lmIdMem && !(extendedFlags & 1)) {
                     var _lmId = _lmIdMem.get(id);
-                    if (color || skin !== null || namePresent) {
+                    if (color || skin !== null || namePresent || accountPresent) {
                         if (!_lmId) _lmIdMem.set(id, _lmId = { color: null, srv: null, skin: null, name: '', named: false });
                         if (color) { _lmId.color = color; _lmId.srv = serverColor; }
                         if (skin !== null) _lmId.skin = skin;
                         if (namePresent) { _lmId.name = name; _lmId.named = true; }
+                        if (accountPresent) { _lmId.acc = accountID; _lmId.accKnown = true; }
                     }
                     if (_lmId && !this.indexedCells[id]) {
                         if (!color) { color = _lmId.color; serverColor = _lmId.srv; }
                         if (skin === null) skin = _lmId.skin;
                         if (!namePresent && _lmId.named) { name = _lmId.name; namePresent = true; }
+                        if (!accountPresent && _lmId.accKnown) { accountID = _lmId.acc; accountPresent = true; }
                     }
                 }
                 if (skin || namePresent) {
@@ -1699,8 +1705,8 @@
                     cellUpdateCells.isFood = false;
                     name = '';
                 }
-                if (extendedFlags & 4) {
-                    /* (accountID: read with the record above) */
+                if (accountPresent) {
+                    /* (accountID: read with the record above, or kept by _lmIdMem) */
                     cellUpdateCells.accID = accountID;
                     let friend = LM.fbOnline.length ? _lmFbFriend(LM.fbOnline, accountID) : undefined;
                     friend != undefined ? cellUpdateCells.fbID = friend.fbId : void (0);

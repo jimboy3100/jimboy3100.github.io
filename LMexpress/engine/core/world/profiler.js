@@ -22,6 +22,50 @@
             LM._lmAutoReconnect = false;
         }
     });
+    /* Protocol inventory (developer tool, off unless window._lmProtocolAuditEnabled = true in the
+     * console): which raw opcodes and protobuf (102) types an official agar.io server really
+     * sends, per game mode, with min/max size; the last byte of each opcode-69 ghost record
+     * and the u16 after the opcode-54 header as value counts. Counts only: no payloads, names,
+     * ids, tokens or coordinates. Read with lmProtocolAudit.report(), clear with .reset(). */
+    window.lmProtocolAudit = (function () {
+        var rows = new Map(), overflow = 0, ghostByte = null, lb54 = new Map();
+        function official(lm) {
+            return !!lm && lm.serverType === 'agario' && !lm.isLegendWorld &&
+                String(lm.ws || '').indexOf('replay') === -1;
+        }
+        return {
+            add: function (lm, layer, op, size) {
+                if (!window._lmProtocolAuditEnabled || !official(lm)) return;
+                var key = (lm.gameMode || '?') + '/' + layer + '/' + op;
+                var r = rows.get(key);
+                if (!r) {
+                    if (rows.size >= 512) { overflow++; return; }
+                    rows.set(key, r = { mode: lm.gameMode || '?', layer: layer, op: op, count: 0, min: size, max: size });
+                }
+                r.count++;
+                if (size < r.min) r.min = size;
+                if (size > r.max) r.max = size;
+            },
+            ghostByte: function (lm, v) {
+                if (!window._lmProtocolAuditEnabled || !official(lm)) return;
+                (ghostByte || (ghostByte = new Uint32Array(256)))[v & 255]++;
+            },
+            lb54: function (lm, v) {
+                if (!window._lmProtocolAuditEnabled || !official(lm)) return;
+                if (lb54.size < 64 || lb54.has(v)) lb54.set(v, (lb54.get(v) || 0) + 1);
+            },
+            report: function () {
+                var g = {};
+                if (ghostByte) for (var i = 0; i < 256; i++) if (ghostByte[i]) g[i] = ghostByte[i];
+                return {
+                    rows: Array.from(rows.values(), function (r) { return Object.assign({}, r); })
+                        .sort(function (a, b) { return a.layer < b.layer ? -1 : a.layer > b.layer ? 1 : a.op - b.op; }),
+                    overflow: overflow, ghostLastByte: g, lb54Header: Object.fromEntries(lb54)
+                };
+            },
+            reset: function () { rows.clear(); overflow = 0; ghostByte = null; lb54.clear(); }
+        };
+    })();
     // ── Garix fingerprint: generated lazily on first Garix connection ──
     LM._generateGarixFingerprint = async function () {
         if (LM.garixFingerprint) return; // already generated

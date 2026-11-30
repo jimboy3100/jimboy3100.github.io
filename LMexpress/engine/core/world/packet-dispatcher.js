@@ -11,6 +11,32 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
+        /* Opcode 178 (Battle Royale state) read into a new object; null when the packet is cut
+         * inside a part its flags announce. Extra bytes at the end are allowed. */
+        _lmParseBr178(data) {
+            var n = data.byteLength, s = 1;
+            if (n < 3) return null;
+            var v = { players: data.getUint16(s, true), flags: 0 };
+            s += 2;
+            if (n < s + 2) return v;
+            v.flags = data.getUint16(s, true);
+            s += 2;
+            if (v.flags & 3) {
+                if (n < s + 17) return null;
+                v.state = data.getUint8(s++);
+                v.x = data.getInt32(s, true); s += 4;
+                v.y = data.getInt32(s, true); s += 4;
+                v.radius = data.getUint32(s, true); s += 4;
+                v.shrinkTime = 1000 * data.getUint32(s, true); s += 4;
+            }
+            if (v.flags & 2) {
+                if (n < s + 12) return null;
+                v.targetX = data.getInt32(s, true); s += 4;
+                v.targetY = data.getInt32(s, true); s += 4;
+                v.targetRadius = data.getUint32(s, true);
+            }
+            return v;
+        },
         _lmHandlePacket(data) {
             //this.pingTimer();
             /* Removed: every packet was copied and posted to the worker, which only
@@ -64,6 +90,7 @@
             var _lmStrCut = false;
             var s = 0;
             var opcode = data.getUint8(s++);
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'raw', opcode, data.byteLength);
 
             switch (54 === opcode && (opcode = 53), opcode) {
 
@@ -239,7 +266,8 @@
                         else {
                             const pos = data.getUint16(s, true);
                             s += 2;
-                            //console.log('Friends:', pos)
+                            /* meaning not known (friends? position?): counted by the protocol inventory */
+                            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.lb54(this, pos);
                         }
                     }
                     for (let position = 0; !_lbCut && s < data.byteLength;) {
@@ -468,6 +496,8 @@
                         s += 4;
 
                         var m = data.getUint32(s, true);
+                        /* the 13th byte of a record is not known (counted by the protocol inventory) */
+                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s + 4 < data.byteLength) window.lmProtocolAudit.ghostByte(this, data.getUint8(s + 4));
                         s += 5;
 
                         var g = ~~Math.sqrt(100 * m);
@@ -1787,6 +1817,7 @@
                      * agar.io never sends the required count, so remember the fewest players a
                      * countdown started with; Fill lobby (bots panel) uses it as the lobby size. */
                     window.testobjectsOpcode176 = data;
+                    if (data.byteLength < 5) break;
                     this.battleRoyale.startTime = data.getUint32(s, true);
                     if (!this.battleRoyale.countdown && !this.battleRoyale.started && this === window.legendmod && this.battleRoyale.players >= 2) {
                         try {
@@ -1806,60 +1837,68 @@
                     if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
                     break;
                 case 178:
+                    /* Battle Royale state: u16 players [u16 flags [flags&3: u8 state, i32 x, i32 y,
+                     * u32 radius, u32 shrink time (s)] [flags&2: i32 target x, i32 y, u32 radius]].
+                     * The packet may end after the player count (lobby). Read all of it first: a
+                     * packet cut inside the ring left half of the old and half of the new ring. */
                     window.testobjectsOpcode178 = data;
-                    this.battleRoyale.players = data.getUint16(s, true);
-                    //$('#btl-players-count').text(this.battleRoyale.players),
-                    s += 2;
-                    /* The packet may end after the player count (lobby). */
-                    var y = data.byteLength >= s + 2 ? data.getUint16(s, true) : 0;
-                    s += 2,
-                        y || (this.battleRoyale.state = 0, this.battleRoyale.joined = false),
-                        3 & y && (this.battleRoyale.state = data.getUint8(s++),
-                            this.battleRoyale.x = data.getInt32(s, true),
-                            s += 4,
-                            this.battleRoyale.y = data.getInt32(s, true),
-                            s += 4,
-                            this.battleRoyale.radius = data.getUint32(s, true),
-                            s += 4,
-                            this.battleRoyale.shrinkTime = 1000 * data.getUint32(s, true),
-                            s += 4,
-                            this.battleRoyale.shrinkTime &&
-                            (this.battleRoyale.timeLeft = ~~((this.battleRoyale.shrinkTime - Date.now() + this.serverTimeDiff) / 1000),
-                                this.battleRoyale.timeLeft < 0 && (this.battleRoyale.timeLeft = 0))),
-                        2 & y && (this.battleRoyale.targetX = data.getInt32(s, true),
-                            s += 4,
-                            this.battleRoyale.targetY = data.getInt32(s, true),
-                            s += 4,
-                            this.battleRoyale.targetRadius = data.getUint32(s, true));
+                    var br178 = this._lmParseBr178(data);
+                    if (!br178) break;
+                    var brSt = this.battleRoyale;
+                    brSt.players = br178.players;
+                    if (!br178.flags) { brSt.state = 0; brSt.joined = false; }
+                    if (br178.flags & 3) {
+                        brSt.state = br178.state;
+                        brSt.x = br178.x;
+                        brSt.y = br178.y;
+                        brSt.radius = br178.radius;
+                        brSt.shrinkTime = br178.shrinkTime;
+                        if (brSt.shrinkTime) {
+                            brSt.timeLeft = ~~((brSt.shrinkTime - Date.now() + this.serverTimeDiff) / 1000);
+                            if (brSt.timeLeft < 0) brSt.timeLeft = 0;
+                        }
+                    }
+                    if (br178.flags & 2) {
+                        brSt.targetX = br178.targetX;
+                        brSt.targetY = br178.targetY;
+                        brSt.targetRadius = br178.targetRadius;
+                    }
                     if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
                     this.handleLeaderboard();
                     break;
                 case 179:
+                    /* Battle Royale event (a byte, then one or two names). Nothing uses it yet.
+                     * The old reader started the name at that byte and decoded the already
+                     * decoded text again (a URIError, uncaught, for every non-ASCII name). */
                     window.testobjectsOpcode179 = data;
-                    y = data.getUint8(s);
-                    window.decodeURIComponent(escape(encode()));
-                    y || window.decodeURIComponent(escape(encode()));
                     break;
                 case 180:
+                    /* Battle Royale results: u32 own rank, 4 unknown bytes, u16 count, then count
+                     * {name , u32 place}. Names are UTF-8 already (encode()); decoding them again
+                     * threw a URIError for non-ASCII names and the toast never came. */
                     window.testobjectsOpcode180 = data;
                     this.battleRoyale.joined = false;
                     this.battleRoyale.started = false;
                     this.battleRoyale.countdown = false;
                     this.battleRoyale.rank = [];
-                    this.battleRoyale.playerRank = data.getUint32(s, true);
+                    if (data.byteLength < 11) {
+                        if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
+                        break;
+                    }
+                    var brOwnRank = data.getUint32(s, true);
                     s += 8;
                     var profiles = data.getUint16(s, true);
                     s += 2;
+                    var brRanks = [];
                     for (n = 0; n < profiles; n++) {
-                        var ogarcopythelb = window.decodeURIComponent(escape(encode()));
+                        var brName = encode();
+                        if (_lmStrCut || s + 4 > data.byteLength) break;
                         v = data.getUint32(s, true);
                         s += 4;
-                        this.battleRoyale.rank.push({
-                            //'place': defaultmapsettings,
-                            'place': v,
-                            'name': ogarcopythelb
-                        });
+                        brRanks.push({ 'place': v, 'name': brName });
                     }
+                    this.battleRoyale.playerRank = brOwnRank;
+                    this.battleRoyale.rank = brRanks;
                     var temp = '<b>[' + Premadeletter123 + ']:</b> <b class="main-color">' + lmT('game2.brRanks') + '</b>';
                     for (var i = 0; i < legendmod.battleRoyale.rank.length; i++) {
                         temp += '<br>' + legendmod.battleRoyale.rank[i].place + ". " + application.escapeHTML(String(legendmod.battleRoyale.rank[i].name || ''));
@@ -2256,19 +2295,28 @@
             /* Compressed envelope: inflate first, then handle it like an uncompressed one. */
             if (response && !response.uncompressedData && response.compressedData && response.compressedData.length) {
                 var selfLM = this;
+                /* Inflation is asynchronous: remember which connection the message
+                 * belongs to, so a reply of an old socket never changes the new one. */
+                var inflateSeq = this._connectSeq || 0;
+                var inflateSock = this.socket;
                 window.decodeCompressedMobileData(response.compressedData).then(function (req) {
+                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || !req) return;
                     selfLM.unpackageMessage({ contentType: 1, uncompressedData: req });
                 }).catch(function (inflateErr) {
+                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock) return;
                     console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
                 });
                 return;
             }
-            if (LM.isLegendWorld) console.log('[LW 102 TRACE] onMobileData decoded, type=' + (response && response.uncompressedData ? response.uncompressedData.type : 'null'));
+            if (!response || !response.uncompressedData) return;
+            if (LM.isLegendWorld) console.log('[LW 102 TRACE] onMobileData decoded, type=' + response.uncompressedData.type);
             this.unpackageMessage(response);
         },
         unpackageMessage: function (r) {
             //var returnMessage = r;
+            if (!r || !r.uncompressedData || !Number.isInteger(r.uncompressedData.type)) return;
             var type = r.uncompressedData.type;
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'proto', type, 0);
             if (LM.isLegendWorld) console.log('[LW 102 TRACE] unpackageMessage type=' + type);
             if (defaultmapsettings.showDevConsole) console.log(r);
             switch (type) {
@@ -2517,8 +2565,15 @@
                     break;
                 case 31:
                     /* a replay's recorded pong: not a ping of this page, the live value stays */
-                    if (window.agarpingstarted && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) {
-                        drawRender.ping = Date.now() - window.agarpingstarted;
+                    if (this === window.legendmod && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) {
+                        /* the pong names its ping: the time of that ping, not of the last one sent */
+                        var pongRtt = typeof window.lmNativePongRtt === 'function'
+                            ? window.lmNativePongRtt(this, r.uncompressedData.pongField, performance.now()) : null;
+                        if (pongRtt !== null) drawRender.ping = Math.round(pongRtt);
+                        else if (window.agarpingstarted && !(r.uncompressedData.pongField && Object.prototype.hasOwnProperty.call(r.uncompressedData.pongField, 'pingId'))) {
+                            /* a pong without an id (server not sending one): the old estimate */
+                            drawRender.ping = Date.now() - window.agarpingstarted;
+                        }
                     }
                     break;
                 //ping 30 pong 31
@@ -3800,14 +3855,20 @@
                         console.warn("[LM] Error parsing friend list update:", fluErr);
                     }
                     break;
-                case 24:
-                    // Battle Royale safe area current ring
+                case 66:
+                    /* Battle Royale current safe area. The original client's type is 66 (there is
+                     * no type 24, so the old case never ran) and the circle is nested:
+                     * area.center.x / .y and area.radius. Kept as data only: whether web servers
+                     * send it and in which coordinates is not verified, so LM.safeAreaRing (the
+                     * minimap ring) stays fed by nothing, as before; the BR ring of opcode 178 is
+                     * the one drawn. */
                     try {
-                        var sa = r.uncompressedData.gameArenaCurrentSafeAreaField;
-                        if (sa) {
-                            LM.safeAreaRing = { x: sa.x || 0, y: sa.y || 0, radius: sa.radius || 0 };
-                            console.log("[LM] Battle Royale Safe Area Ring updated:", LM.safeAreaRing);
-                            try { document.dispatchEvent(new CustomEvent('battleRoyaleSafeAreaUpdate', { detail: sa })); } catch (e) { }
+                        var saMsg = r.uncompressedData.gameArenaCurrentSafeAreaField;
+                        var saArea = saMsg && saMsg.area, saCenter = saArea && saArea.center;
+                        if (saCenter && Number.isFinite(saCenter.x) && Number.isFinite(saCenter.y) &&
+                            Number.isFinite(saArea.radius) && saArea.radius >= 0) {
+                            this._lmNativeSafeArea = { seq: this._connectSeq || 0, at: performance.now(),
+                                x: saCenter.x, y: saCenter.y, radius: saArea.radius };
                         }
                     } catch (saErr) {
                         console.warn("[LM] Error parsing Battle Royale safe area:", saErr);

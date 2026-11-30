@@ -46,6 +46,26 @@ check('a whole board: received on this connection', () => (h._connectSeq = 8, h.
 check('truncated leaderboard 54 header', () => (h.handleMessage(pkt([54, 1])), h.leaderboard.length === 1));
 check('truncated private leaderboard 49', () => (h.handleMessage(pkt([49, 1, 0])), h.leaderboard.length === 1));
 check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0, 0])), true));
+/* Battle Royale (opcodes 176-180): a cut-short state keeps the old ring, names are read once (UTF-8) */
+{
+    const u16 = (v) => [v & 255, v >> 8], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    const utf8 = (t) => [...Buffer.from(t, 'utf8'), 0];
+    h.battleRoyale = { players: 0, state: 0, rank: [] }; h.serverTimeDiff = 0;
+    check('BR 176 cut short: no throw, no countdown', () => (h.handleMessage(pkt([176, 1, 2])), !h.battleRoyale.countdown));
+    check('BR 178 lobby (players only)', () => (h.handleMessage(pkt([178, ...u16(12)])), h.battleRoyale.players === 12 && h.battleRoyale.state === 0));
+    check('BR 178 whole ring + target', () => (h.handleMessage(pkt([178, ...u16(9), ...u16(3), 2, ...u32(100), ...u32(200), ...u32(5000), ...u32(0), ...u32(110), ...u32(210), ...u32(2500)])),
+        h.battleRoyale.players === 9 && h.battleRoyale.state === 2 && h.battleRoyale.radius === 5000 && h.battleRoyale.targetRadius === 2500));
+    check('BR 178 cut inside the target: the old ring and players stay', () => (h.handleMessage(pkt([178, ...u16(4), ...u16(3), 1, ...u32(1), ...u32(2), ...u32(3), ...u32(0), ...u32(7)])),
+        h.battleRoyale.players === 9 && h.battleRoyale.radius === 5000 && h.battleRoyale.x === 100 && h.battleRoyale.targetX === 110));
+    check('BR 179 with a Greek name: no URIError', () => (h.handleMessage(pkt([179, 0, ...utf8('Δημήτρης'), ...utf8('Ζ')])), true));
+    const toasts = []; ctx.toastr = { info: (t) => toasts.push(t) }; ctx.lmT = (k) => k; ctx.Premadeletter123 = 'LM';
+    ctx.legendmod = h; h.battleRoyale.started = true;
+    ctx.application.escapeHTML = (t) => String(t).replace(/</g, '&lt;');
+    check('BR 180 results with non-ASCII names: ranks and toast', () => (h.handleMessage(pkt([180, ...u32(3), ...u32(0), ...u16(2), ...utf8('Δημήτρης'), ...u32(1), ...utf8('😀x'), ...u32(2)])),
+        h.battleRoyale.rank.length === 2 && h.battleRoyale.rank[0].name === 'Δημήτρης' && h.battleRoyale.rank[1].name === '😀x' && h.battleRoyale.playerRank === 3 && !h.battleRoyale.started && toasts.length === 1));
+    check('BR 180 cut inside a row: whole rows only, no throw', () => (h.handleMessage(pkt([180, ...u32(5), ...u32(0), ...u16(3), ...utf8('a'), ...u32(1), 98])), h.battleRoyale.rank.length === 1 && h.battleRoyale.playerRank === 5));
+    check('BR 180 too short: state reset, no throw', () => (h.battleRoyale.started = true, h.handleMessage(pkt([180, 1, 2])), !h.battleRoyale.started && h.battleRoyale.rank.length === 0));
+}
 check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR')));
 
 /* FB friend lookup (_lmFbFriend): the same entry as list.find(e => e.id === id), from an index */

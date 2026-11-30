@@ -876,11 +876,11 @@ function ReqPing() {
      * previousRoundtrip = 1. The old random 31-bit previousRoundtrip told
      * the server the last round trip took up to ~24 days.
      */
+    /* The pong (type 31) answers with the same pingId: count up so each
+     * pong is matched to its own ping (lmNativePingSent / lmNativePongRtt). */
     var pingId =
-        Math.floor(
-            Math.random() *
-            1000
-        );
+        (legendmod._lmPingId || 0) % 999 + 1; /* 1..999, never 0 (the proto3 default) */
+    legendmod._lmPingId = pingId;
 
     var previousRoundtrip =
         1;
@@ -922,11 +922,40 @@ function ReqPing() {
 
     window.agarpingstarted =
         Date.now();
+    lmNativePingSent(legendmod, pingId, performance.now());
 
     window.core.proxyMobileData(
         new Uint8Array(packet)
     );
 }
+
+/* Pings still waiting for their pong, per connection (the reconnect counter and socket
+ * of the connection that sent them). At most 8 are kept, so pongs that never come
+ * cannot grow the table; a pong of an old connection or an unknown id changes nothing. */
+function lmNativePingSent(lm, id, now) {
+    var t = lm._lmPingWait;
+    if (!t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) {
+        t = lm._lmPingWait = { seq: lm._connectSeq || 0, socket: lm.socket, sent: {}, count: 0 };
+    }
+    if (!Object.prototype.hasOwnProperty.call(t.sent, id)) {
+        if (t.count >= 8) { t.sent = {}; t.count = 0; }
+        t.count++;
+    }
+    t.sent[id] = now;
+}
+function lmNativePongRtt(lm, pong, now) {
+    var t = lm._lmPingWait;
+    if (!pong || !t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) return null;
+    if (!Object.prototype.hasOwnProperty.call(pong, 'pingId')) return null;
+    var id = pong.pingId;
+    if (!Number.isInteger(id) || !Object.prototype.hasOwnProperty.call(t.sent, id)) return null;
+    var rtt = now - t.sent[id];
+    delete t.sent[id];
+    t.count--;
+    if (!Number.isFinite(rtt) || rtt < 0 || rtt > 30000) return null;
+    return rtt;
+}
+window.lmNativePongRtt = lmNativePongRtt;
 
 
         /*const pingId = ~~(Math.random()*1000);const ping = Date.now();

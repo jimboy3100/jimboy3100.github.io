@@ -83,12 +83,14 @@ function packet(eats, recs, removes) {
     u8(16); u16(eats.length);
     eats.forEach(e => { u32(e[0]); u32(e[1]); });
     recs.forEach(r => {
-        const flags = (r.food ? 0x80 : 0) | (r.color ? 2 : 0) | (r.skin != null ? 4 : 0) | (r.name != null ? 8 : 0);
+        const ext = (r.food ? 1 : 0) | (r.acc != null ? 4 : 0);
+        const flags = (ext ? 0x80 : 0) | (r.color ? 2 : 0) | (r.skin != null ? 4 : 0) | (r.name != null ? 8 : 0);
         u32(r.id); u32(r.x || 0); u32(r.y || 0); u16(r.size || 100); u8(flags);
-        if (r.food) u8(1);
+        if (ext) u8(ext);
         if (r.color) r.color.forEach(u8);
         if (r.skin != null) str(r.skin);
         if (r.name != null) str(r.name);
+        if (r.acc != null) u32(r.acc);
     });
     u32(0); u16(removes.length); removes.forEach(u32);
     return new DataView(new Uint8Array(b).buffer);
@@ -139,6 +141,13 @@ feed([[101, 104]], [], [103]);
 const mem = L._lmCellIdentity;
 check('removed, eaten and gate-removed cells are forgotten', !!mem && !mem.has(103) && !mem.has(104) && !mem.has(102) && mem.has(101) && !mem.has(900));
 check('a removed id seen again in a plain update has nothing to restore', (feed([], [{ id: 103 }], []), cell(103) && cell(103).targetNick === '' && !cell(103).color));
+
+/* the account id (extended flag 4) is kept too: a wiped cell gets it back (its Facebook friend
+ * lookup, fbID, runs on it as for a sent account id) */
+feed([], [{ id: 401, size: 100, color: [200, 50, 50], name: 'Friend', acc: 7001 }], []);
+L.flushCellsData(true);
+feed([], [{ id: 401, size: 101 }], []);
+check('after the wipe a plain update brings the account id back', !!cell(401) && cell(401).accID === 7001 && cell(401).targetNick === 'Friend');
 
 /* another connection: everything kept is dropped */
 L.flushCellsData();
