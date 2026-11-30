@@ -3526,14 +3526,17 @@
             } //
         },
         generateClientKey(ip, options) {
-            /* a null ip (closed meanwhile) throws here: the opcode 241 caller catches it */
-            if (!/** @type {string} */ (ip).length || !options.byteLength) {
+            /* no server URL (ws null: closed meanwhile) is a failed key, not a missing one: the opcode
+             * 241 caller closes the socket on a throw (its reconnect runs), a null key would leave it
+             * silent (sendMessage sends nothing without a key) until the server times it out */
+            if (ip == null) throw new Error('generateClientKey: no server URL');
+            if (!ip.length || !options.byteLength) {
                 return null;
             }
             var x = null;
             var suggestedValue = 1540483477;
             /* key input: host + path (no trailing slash) of the server URL */
-            var parsedUrl = new URL(/** @type {string} */ (ip));
+            var parsedUrl = new URL(ip);
             var ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
 
             var newLength = ipCheck.length + options.byteLength;

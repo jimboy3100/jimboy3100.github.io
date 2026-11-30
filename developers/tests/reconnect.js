@@ -1109,6 +1109,15 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         check('sendNick2 on a page without the server box (#server-token): the join goes out (0, "me")',
             r === 'ok' && sent.length === 1 && bytes.join() === '0,109,101', r + ' ' + bytes.join());
     }
+    {
+        /* opcode 241 closes the socket on a throw: a null server URL must throw, an empty one or key keeps its null */
+        const kb = block(src, '        generateClientKey(ip, options) {');
+        const lm = new Function('window', 'return ({' + kb + '});')({});
+        const k = new Uint8Array([1, 2, 3, 4, 5]);
+        check('generateClientKey: no server URL (ws null) throws for the opcode 241 close; "" or no key bytes give null; a URL gives a number',
+            tries(() => lm.generateClientKey(null, k)) !== 'ok' && lm.generateClientKey('', k) === null && lm.generateClientKey('wss://a.b', new Uint8Array(0)) === null &&
+            typeof lm.generateClientKey('wss://live-arena-x.agar.io:443', k) === 'number');
+    }
 })();
 
 console.log(fail ? 'FAILED ' + fail : 'all ok');
