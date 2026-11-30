@@ -20,7 +20,8 @@ type LmPlayerEvent = LmEventBase & {
     readonly life: number;
     readonly role: 'main' | 'unit';
     readonly active: boolean;
-    readonly living: boolean;
+    /* how many of your players live (lmMbLiving) */
+    readonly living: number;
     readonly reason?: string;
 };
 /* event name -> its data (developers/LMEvents.md "Events") */

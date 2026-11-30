@@ -1,3 +1,4 @@
+// @ts-check
 /* Dying Light expansion for Legend Mod (by Jimboy3100), loaded on demand by LMexpress.js
  * (opendyinglight). It only changes how the game looks while it is on and can be turned on and
  * off without a reload: nothing of the player's theme, settings, profiles, hotkeys or chat
@@ -41,6 +42,7 @@
      * name, so all of its cells and its copies from other connections (Full Map, multibox) look
      * the same and nothing changes with its mass; a design says nothing about how dangerous a
      * player is. */
+    /** @param {string} id @param {string} file @returns {LmDlVariant} */
     function design(id, file) {
         return Object.freeze({ id: id, key: IMG + 'dyinglight/skins/' + file + '-512.webp', small: IMG + 'dyinglight/skins/' + file + '-256.webp' });
     }
@@ -52,6 +54,7 @@
     var PARTICLES = Object.freeze(['#a12b30', '#6e1a1d', '#3b0d10']);
     var SPAWN_COLOUR = '#a12b30';
     /* each effect can be suppressed on its own (setEffect); none of them does any work while off */
+    /** @type {Record<string, boolean>} */
     var FX = { variants: true, particles: true, spawn: true, gameOver: true, threat: true, virus: true };
     /* the infected virus picture (manifest effects: virus, 150 px), drawn by the renderers
      * inside the virus body over its colour; the virus shape, colour, mass and ranges stay */
@@ -61,13 +64,15 @@
     var MINIMAP_URL = IMG + 'dyinglight/interface/teamboard-323.webp';
     /* a picture that does not come is skipped, it never holds the theme back */
     var ASSET_WAIT_MS = 8000;
+    /** @type {Record<string, number>} */
     var INTENSITIES = { competitive: 1, immersive: 1, nightmare: 1 };
 
-    var state = 'off', generation = 0, intensityV = 'immersive', intensityFrom;
+    var state = 'off', generation = 0, intensityV = 'immersive', /** @type {string | undefined} */ intensityFrom;
     /* the player's choice (setting dyingLightIntensity, changed by its control under the banner,
      * an import or Undo preset): followed when the setting changes, at the start, at each enable
      * and while on; setIntensity alone (a script) holds until the setting changes again */
     function syncIntensity() {
+        /** @type {string} */
         var si;
         try { si = W.defaultmapsettings && W.defaultmapsettings.dyingLightIntensity; } catch (e) { return false; }
         if (si === intensityFrom) return false;
@@ -77,21 +82,31 @@
         return true;
     }
     syncIntensity();
+    /** @type {Promise<boolean> | null} */
     var job = null;           /* the enable in progress (one at a time) */
     /* url -> Image: the fixed scene, released by the turn-off (the browser's cache has it for the
      * next enable); the zombie skins are loaded by the skin cache like any other skin */
+    /** @type {Record<string, LmDlAsset>} */
     var assets = {};
     /* a phone or a weak device (decided at each enable): the small scene and the 256 px skins */
     var lite = false;
     /* the switch as last written: true kept, 'flag' kept in the old flag only, false not kept */
+    /** @type {boolean | 'flag' | null} */
     var saved = null;
+    /** @type {LmDlBackground | null} */
     var bg = null;            /* frozen { url, img, alpha } while on */
+    /** @type {LmDlPart[]} */
     var parts = [];           /* optional parts other files add (addPart) */
+    /** @type {LmDlPart[]} */
     var running = [];         /* the parts started by this activation, stopped in reverse order */
-    var styleEl = null, onSettings = null;
+    /** @type {HTMLStyleElement | null} */
+    var styleEl = null, /** @type {((d: LmEventMap['settingsChange']) => void) | null} */ onSettings = null;
+    /** @type {Map<string, string>} */
     var byNick = new Map();   /* nick -> design key, at most 512 names, emptied on disable */
+    /** @type {Map<unknown, string>} */
     var byCell = new Map();   /* lmCellIdentity -> design key, at most 4096 cells, emptied with byNick */
-    var onSpawn = null, spawnEv = 'spawn', spawnTimer = 0, burstAt = 0;
+    /** @type {((e: LmEventBase & { readonly source?: ConnectionId }) => void) | null} */
+    var onSpawn = null, /** @type {'spawn' | 'playerSpawned'} */ spawnEv = 'spawn', spawnTimer = 0, burstAt = 0;
     /* A replay recorded with the theme on (replayLook): rp is its recorded look { i, cy, ck } (the
      * intensity, the Day and night setting, the director's clock at the replay position), read by
      * the director instead of the player's. scoped: this activation was made only for the replay
@@ -100,9 +115,12 @@
      * look ends). rpSess: a replay look was given and its session has not ended (replayLook(null)
      * without off); rpHeld: the player turned the theme off in that session, so it stays off
      * across the recording's off and on points until the session ends. */
+    /** @type {LmDlReplayLook | null} */
     var rp = null, scoped = false, rpTried = false, rpSess = false, rpHeld = false;
 
+    /** @param {string} key */
     function tx(key) { return typeof W.lmT === 'function' ? W.lmT(key) : key; }
+    /** @param {string} what @param {unknown} e */
     function warn(what, e) { try { console.warn('[Dying Light] ' + what, e); } catch (e2) { } }
 
     function emit() {
@@ -112,6 +130,7 @@
             }
         } catch (e) { warn('dyingLightChange', e); }
     }
+    /** @param {string} s */
     function setState(s) {
         if (state === s) return;
         state = s;
@@ -125,6 +144,7 @@
      * dyinglight1load, which the next start reads before the setting (lmDyingLightStartup in
      * LMexpress.js moves it into dyingLight), false not kept. A turn-off that is not kept at all is
      * told to the player (it would be back after a reload). */
+    /** @param {boolean} on */
     function persist(on) {
         var s = W.defaultmapsettings, ok = true;
         /* Restore defaults / an import is reloading the page: a save now would put the old
@@ -157,8 +177,9 @@
 
     /* a phone (Legend's isMobile: a coarse pointer only) or a device that reports little memory
      * or few cores; small also a small screen (as the director's small scenes) */
+    /** @param {boolean} screenToo */
     function weak(screenToo) {
-        var n = W.navigator, dm = n && +n.deviceMemory, hc = n && +n.hardwareConcurrency;
+        var n = W.navigator, dm = n && +/** @type {number} absent: NaN, which the tests below reject */ (n.deviceMemory), hc = n && +n.hardwareConcurrency;
         if (W.isMobile === true || (dm > 0 && dm <= 2) || (hc > 0 && hc <= 2)) return true;
         if (!screenToo) return false;
         var sc = W.screen, px = sc ? Math.max(+sc.width || 0, +sc.height || 0) * (+W.devicePixelRatio || 1) : 0;
@@ -167,6 +188,7 @@
 
     /* one wait per picture, shared by every enable that needs it; a failed one is tried again
      * only by a later enable (no retry loop); the turn-off settles a wait still open */
+    /** @param {string} url @returns {Promise<HTMLImageElement | null>} */
     function preload(url) {
         var im = assets[url];
         if (im && im._lmOk) return Promise.resolve(im);
@@ -176,6 +198,7 @@
         assets[url] = im;
         im._lmWait = new Promise(function (resolve) {
             var t = setTimeout(function () { end(false); }, ASSET_WAIT_MS);
+            /** @param {boolean} ok */
             function end(ok) {
                 if (!t) return;
                 clearTimeout(t);
@@ -276,6 +299,7 @@
      * With the multibox players' events (playerSpawned) it is the player that spawned: src is its
      * connection number (0 the main player) and its own cells give the point, so a unit's spawn
      * is not drawn at the main player. */
+    /** @param {number} g @param {boolean} again @param {number} src */
     function spawnBurst(g, again, src) {
         spawnTimer = 0;
         if (g !== generation || state !== 'on' || !FX.spawn) return;
@@ -302,6 +326,7 @@
     /* the own cells of a multibox unit (its connection number) from the players' registry
      * (lmMbPlayers; else window.spects for a unit of an older spect.js), once its cells are on
      * this map (transformReady); else null */
+    /** @param {number} src */
     function unitCells(src) {
         var reg = W.lmMbPlayers, sp = reg && typeof reg.getBySource === 'function' ? reg.getBySource(src) : null, list = W.spects;
         for (var i = 0; !sp && list && i < list.length; i++) if (list[i] && list[i].player === true && +list[i].number === src) sp = list[i];
@@ -311,7 +336,9 @@
     }
     /* the players' spawn event: playerSpawned (every player of ours, with its connection number),
      * else (an older core) spawn, the main player's */
+    /** @returns {'playerSpawned' | 'spawn'} */
     function spawnEvent() { return typeof W.lmMbPlayerEvent === 'function' ? 'playerSpawned' : 'spawn'; }
+    /** @param {number} g */
     function startFx(g) {
         syncGameOver();
         if (onSpawn || !W.LMEvents || typeof W.LMEvents.on !== 'function') return;
@@ -321,7 +348,8 @@
             spawnTimer = 0;
             /* the event's own context (practice / replay); older cores: the flags in spawnBurst */
             if (e && e.context && e.context !== 'live') return;
-            spawnBurst(g, false, e && +e.source > 0 ? +e.source : 0);
+            /* source: absent before the multibox players' events (NaN: not > 0) */
+            spawnBurst(g, false, e && +/** @type {number} */ (e.source) > 0 ? +/** @type {number} */ (e.source) : 0);
         };
         W.LMEvents.on(spawnEv, onSpawn);
     }
@@ -341,6 +369,7 @@
 
     /* a player's design: by name (the same for all of its cells and copies), kept for the
      * activation; a short FNV-1a over the name, once per name */
+    /** @param {string} nick @returns {string} */
     function designKey(nick) {
         if (!FX.variants) return lite ? VARIANTS[0].small : SKIN_KEY;
         var k = byNick.get(nick);
@@ -358,6 +387,7 @@
      * ogario.v4.js: one key while the drawn copy changes between the main socket, multibox units
      * and Full Map tiles), so a switch to a copy whose name differs or comes later keeps it. Without
      * lmCellIdentity (an older core) or with the designs suppressed: by name only. */
+    /** @param {LmCell} cell @param {string} nick @returns {string} */
     function cellDesign(cell, nick) {
         var idf = W.lmCellIdentity, id = FX.variants && typeof idf === 'function' ? idf(cell) : 0;
         if (!id) return designKey(nick);
@@ -371,6 +401,7 @@
 
     /* a part whose start throws is stopped at once (what it made before the throw goes; its stop
      * must accept a half start) and is not running; false then */
+    /** @param {LmDlPart} p @param {number} g */
     function startPart(p, g) {
         try {
             if (typeof p.start === 'function') p.start(g, api);
@@ -391,7 +422,7 @@
     }
     function stopParts() {
         while (running.length) {
-            var p = running.pop();
+            var p = /** @type {LmDlPart} the loop runs while the list has one */ (running.pop());
             try { if (typeof p.stop === 'function') p.stop(); } catch (e) { warn('part ' + (p.name || '?') + ' did not stop', e); }
         }
     }
@@ -399,6 +430,7 @@
     /* true when applied; false when this activation was ended meanwhile (a listener of something
      * a part started turned it off or on anew). Throws when an essential part could not start:
      * the caller undoes everything. An optional part (an effect) may fail alone. */
+    /** @param {number} g @param {HTMLImageElement | null} scene @param {string} url */
     function apply(g, scene, url) {
         /* the global flag older scripts may read (cleared by teardown); the zombie pictures are
          * drawn through getFallbackSkinKey, no global image is left behind after disable */
@@ -437,6 +469,7 @@
         if (f && W.LMEvents && typeof W.LMEvents.off === 'function') W.LMEvents.off('settingsChange', f);
     }
     /* one cleanup step: a step that throws does not keep the next ones from running */
+    /** @param {string} what @param {() => void} fn */
     function safeCleanup(what, fn) {
         try { fn(); } catch (e) { warn('turn-off: ' + what, e); }
     }
@@ -457,7 +490,8 @@
      * dyingLightIntensity, as the control under the banner) and that the gameplay settings stay.
      * One at a time; Cancel, Esc, a click beside it or a turn-off meanwhile answer no. Resolves
      * true or false. With no page to show it on, the browser's question. */
-    var asking = null, askEnd = null;
+    /** @type {Promise<boolean> | null} */
+    var asking = null, /** @type {((yes: boolean) => void) | null} */ askEnd = null;
     function confirmed() {
         if (asking) return asking;
         var d = W.document, body = d && d.body;
@@ -467,14 +501,17 @@
         /* broke: the dialog could not be shown and the browser's question answered at once (the
          * promise is settled already, so it is not kept as the open question) */
         var broke = false;
+        /** @type {Promise<boolean>} */
         var p = new Promise(function (resolve) {
-          var ov = null, unkey = null;
+          /** @type {(HTMLElement & { _lmEsc?: boolean }) | null} */
+          var ov = null, /** @type {(() => void) | null} */ unkey = null;
           try {
             try {
                 if (typeof W._lmEnsureModalCSS === 'function') W._lmEnsureModalCSS();
                 else if (typeof W.lmUiKit === 'function') W.lmUiKit();
             } catch (e) { }
             var s = W.defaultmapsettings, pick = s && INTENSITIES[s.dyingLightIntensity] === 1 ? s.dyingLightIntensity : intensityV;
+            /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} cls @param {string | null} text @param {string} css */
             var mk = function (tag, cls, text, css) {
                 var n = d.createElement(tag);
                 if (cls) n.className = cls;
@@ -501,6 +538,7 @@
             var group = mk('div', null, null, 'display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px'); // i18n-ok: CSS
             group.setAttribute('role', 'group');
             group.setAttribute('aria-label', tx('pkg.dlv3dir.intensity'));
+            /** @type {(HTMLButtonElement & { _lmV?: string })[]} */
             var opts = [], names = ['competitive', 'immersive', 'nightmare'];
             var mark = function () {
                 for (var i = 0; i < opts.length; i++) {
@@ -512,7 +550,7 @@
             };
             names.forEach(function (v) {
                 /* i18n-ok: CSS */
-                var b = mk('button', null, null, 'flex:1 1 120px;min-height:var(--lm-w-ctl,28px);padding:6px 8px;text-align:left;cursor:pointer;color:inherit;border:1px solid;border-radius:var(--lm-radius-s,4px)');
+                var b = /** @type {HTMLButtonElement & { _lmV?: string }} */ (mk('button', null, null, 'flex:1 1 120px;min-height:var(--lm-w-ctl,28px);padding:6px 8px;text-align:left;cursor:pointer;color:inherit;border:1px solid;border-radius:var(--lm-radius-s,4px)'));
                 b.type = 'button';
                 b._lmV = v;
                 b.appendChild(mk('div', null, tx('pkg.dlv3dir.' + v), 'font-weight:700'));
@@ -538,6 +576,7 @@
             ov.appendChild(box);
             /* Esc answers no and goes no further (the game's Esc opened the menu, an older window
              * closed under this one: winstack.js, as the other Legend windows) */
+            /** @param {KeyboardEvent} e */
             function onKey(e) {
                 if (!e || (e.key !== 'Escape' && e.keyCode !== 27)) return;
                 if (W.LMWinStack && typeof W.LMWinStack.escFor === 'function' && !W.LMWinStack.escFor(ov, e)) return;
@@ -546,18 +585,22 @@
                 end(false);
             }
             /* keys pressed in it never reach the game hotkeys (Enter on a button opened the chat) */
+            /** @param {KeyboardEvent} e */
             var keep = function (e) { if (e && e.key !== 'Escape' && e.keyCode !== 27 && e.stopPropagation) e.stopPropagation(); };
+            /** @param {MouseEvent} e */
             function onBack(e) { if (e && e.target === ov) end(false); }
+            /** @param {boolean} yes */
             function end(yes) {
                 if (askEnd !== end) return;
                 askEnd = null;
                 asking = null;
                 if (unkey) unkey();
-                if (ov.parentNode) ov.parentNode.removeChild(ov);
+                /* ov is made before end can be called (askEnd = end below) */
+                if (/** @type {HTMLElement} */ (ov).parentNode) /** @type {ParentNode} */ (/** @type {HTMLElement} */ (ov).parentNode).removeChild(/** @type {HTMLElement} */ (ov));
                 /* the intensity chosen is its setting, saved like the control under the banner does */
                 var ms = W.defaultmapsettings;
                 if (yes && ms && typeof ms === 'object' && ms.dyingLightIntensity !== pick && !W._lmSettingsReload) {
-                    ms.dyingLightIntensity = pick;
+                    ms.dyingLightIntensity = /** @type {LmDlIntensity} one of INTENSITIES (names or the setting) */ (pick);
                     try { W.application.saveSettings(ms, 'ogarioSettings'); } catch (e) { }
                 }
                 resolve(!!yes);
@@ -567,7 +610,7 @@
             ok.addEventListener('click', function () { end(true); });
             ov.addEventListener('click', onBack);
             ov._lmEsc = true;
-            ['keydown', 'keyup', 'keypress'].forEach(function (t) { ov.addEventListener(t, keep); });
+            /** @type {('keydown' | 'keyup' | 'keypress')[]} */ (['keydown', 'keyup', 'keypress']).forEach(function (t) { /** @type {HTMLElement} made above */ (ov).addEventListener(t, keep); });
             try {
                 d.addEventListener('keydown', onKey, true);
                 unkey = function () { unkey = null; try { d.removeEventListener('keydown', onKey, true); } catch (e) { } };
@@ -580,7 +623,7 @@
             askEnd = null;
             asking = null;
             broke = true;
-            if (unkey) unkey();
+            if (unkey) /** @type {() => void} set in the try above (the flow analysis does not see it there) */ (unkey)();
             try { if (ov && ov.parentNode) ov.parentNode.removeChild(ov); } catch (e2) { }
             resolve(nativeAsk());
           }
@@ -594,8 +637,10 @@
 
     /* opts.confirm: ask first (a new activation); a start with the switch saved on does not ask.
      * Resolves true when on, false when refused, cancelled or failed (then everything is as before). */
+    /** @param {LmDlEnableOpts | null} [opts] */
     function enable(opts) { return begin(opts, false); }
     /* the player turns on the theme a replay shows: from now on it is the player's own (saved) */
+    /** @param {LmDlEnableOpts | null | undefined} opts @returns {Promise<boolean>} */
     function own(opts) {
         return (opts && opts.confirm ? confirmed() : Promise.resolve(true)).then(function (yes) {
             if (!yes) return false;
@@ -609,6 +654,7 @@
         });
     }
     /* forReplay: an activation for a replay only (replayLook), never saved */
+    /** @param {LmDlEnableOpts | null | undefined} opts @param {boolean} forReplay @returns {Promise<boolean>} */
     function begin(opts, forReplay) {
         if (state === 'on') return forReplay || !scoped ? Promise.resolve(true) : own(opts);
         if (state === 'loading' && job) return !forReplay && scoped ? own(opts) : job;
@@ -708,6 +754,7 @@
      * replayLook(null, true): a recorded off point only, the session goes on (a turn-off by the
      * player in it holds until replayLook(null), the end of the session). Sounds and scares stay
      * silent in a replay (the director's replay check). Returns true when the look is (being) shown. */
+    /** @param {LmDlReplayLookIn | null} o @param {boolean} [off] */
     function replayLook(o, off) {
         if (o && typeof o === 'object') {
             var i = INTENSITIES[o.i] === 1 ? o.i : intensityV, cy = o.cy === 0 || o.cy === false ? 0 : 1;
@@ -732,17 +779,19 @@
         return true;
     }
 
+    /** @param {LmCell | null | undefined} cell @returns {string | null} */
     function getFallbackSkinKey(cell) {
         /* the mass from the size (cell.mass is only kept while its mass label is drawn) */
         var mass = cell && cell.size > 0 ? ~~(cell.size * cell.size / 100) : cell && cell.mass;
         if (state !== 'on' || !cell || cell.isFood || cell.isVirus || cell.isEjected || cell.removed ||
-            cell.isPlayerCell || cell.isPlayerCellMulti || cell._lmOwnProxy || !(mass > 12) || !cell.targetNick) return null;
+            cell.isPlayerCell || cell.isPlayerCellMulti || cell._lmOwnProxy || !(/** @type {number} the cell was checked above */ (mass) > 12) || !cell.targetNick) return null;
         if (typeof W.lmSkinsShown === 'function' && !W.lmSkinsShown()) return null;
         var lm = W.legendmod;
         if (lm && lm.gameMode === ':teams') return null;
         var nick = cell.targetNick;
         return cellDesign(cell, typeof nick === 'string' ? nick : String(nick));
     }
+    /** @param {'fx' | 'threat'} flag */
     function anyRunning(flag) {
         if (state !== 'on') return false;
         for (var i = 0; i < running.length; i++) {
@@ -752,7 +801,7 @@
         return false;
     }
 
-    var api = {
+    var api = /** @type {LmDyingLight} */ ({
         _lm: 1,
         isEnabled: function () { return state === 'on'; },
         saved: function () { return saved; },
@@ -820,7 +869,7 @@
             if (state === 'on') startPart(p, generation);
             return true;
         }
-    };
+    });
     Object.defineProperty(api, 'state', { get: function () { return state; }, enumerable: true });
     Object.defineProperty(api, 'generation', { get: function () { return generation; }, enumerable: true });
     Object.freeze(api);
@@ -851,7 +900,7 @@
  * menu and HUD show its colours over the player's theme (lmThemeOverride, never saved). */
 (function () {
     'use strict';
-    var W = window, DL = W.LMDyingLight;
+    var W = window, /** @type {LmDyingLight} */ DL = W.LMDyingLight;
     if (!DL || DL._lm !== 1 || typeof DL.addPart !== 'function' || W.LMDyingLightDirector) return;
 
     var BASE = 'https://www.legendmod.ml/';
@@ -873,14 +922,17 @@
     ];
     var NIGHT = PHASES[2];
     /* [full, small] widths of the manifest's variants (1920 / 1280 unless listed) */
+    /** @type {Record<string, number[]>} */
     var SCENE_W = { back7: [1800, 1200], back8: [1800, 1200] };
     /* The figures: silhouettes drawn for this theme here (SVG, transparent, nothing copied): a
      * hunched lurker that leans in from the side and draws back, and a tall still watcher with
      * two faint eyes; both dark with a thin crimson rim, fading out at the feet. Made into
      * picture addresses once, at the first figure. */
+    /** @type {{ lurker: string, watcher: string } | null} */
     var SIL = null;
     function silhouettes() {
         if (SIL) return SIL;
+        /** @param {string} vb @param {string} body @param {string} [extra] */
         var svg = function (vb, body, extra) {
             /* i18n-ok: SVG */
             return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + vb + '">' +
@@ -899,16 +951,19 @@
     /* the HUD and the phone controls a figure keeps clear of */
     var HUD_IDS = ['minimap-hud', 'leaderboard-hud', 'top5-hud', 'stats-hud', 'time-hud', 'target-hud', 'chat-box', 'lm-notif-panel', 'lm-mc-l', 'lm-mc-r', 'lm-mc-sm'];
     /* the manifest's suggestedGain (levels the files to one loudness) ... */
+    /** @type {Record<string, number>} */
     var SOUNDS = { 'radio-join': 0.5, 'radio-spectate': 0.39, 'radio-profile': 0.87, chime: 0.24, 'death-1': 0.15, 'death-2': 1, 'death-3': 1, 'signal-lost': 1 };
     var RADIO = ['radio-join', 'radio-spectate', 'radio-profile'];
     /* ... times the level of its kind (inside the Gameplay channel and master volume) */
     var LEVEL = { radio: 0.32, nightfall: 0.38, death: 0.42 };
+    /** @type {Record<string, LmDlProfile>} */
     var PROFILES = {
         competitive: { cycle: false, events: false, toasts: false, threat: false, amb: false, hb: false },
         immersive: { cycle: true, events: true, toasts: true, threat: true, rollMs: 30000, chance: 0.35, gapMs: 150000, amb: true, hb: true },
         nightmare: { cycle: true, events: true, toasts: true, threat: true, rollMs: 20000, chance: 0.6, gapMs: 75000, amb: true, hb: true, rich: true }
     };
     /* cooldown of each event and its weight in each phase (none = not then); visual = a scare */
+    /** @type {Record<string, LmDlEvent>} */
     var EVENTS = {
         radio: { cooldownMs: 120000, w: { day: 1, dusk: 2, night: 2, deepNight: 1, dawn: 1 } },
         shadow: { cooldownMs: 120000, visual: true, sudden: true, w: { dusk: 1, night: 2, deepNight: 3 } },
@@ -960,19 +1015,25 @@
         '70%{opacity:var(--lm-dl-a,.3);transform:scale(1.02) rotate(-1deg)}100%{opacity:0;transform:scale(1)}}' +
         '@keyframes lm-dl-fade{0%{opacity:0}40%{opacity:var(--lm-dl-a,.3)}70%{opacity:var(--lm-dl-a,.3)}100%{opacity:0}}';
 
+    /** @param {string} key */
     function tx(key) { return typeof W.lmT === 'function' ? W.lmT(key) : key; }
+    /** @param {string} what @param {unknown} e */
     function warn(what, e) { try { console.warn('[Dying Light] ' + what, e); } catch (e2) { } }
     function rnd() { return Math.random(); }
+    /** @param {LmSettingKey} k */
     function setting(k) { var s = W.defaultmapsettings; return s && typeof s === 'object' ? s[k] : undefined; }
+    /** @param {number} ms @returns {LmDlPhase} */
     function phaseAt(ms) {
         var t = ((ms % CYCLE_MS) + CYCLE_MS) % CYCLE_MS;
         for (var i = PHASES.length - 1; i > 0; i--) if (t >= PHASES[i].at) return PHASES[i];
         return PHASES[0];
     }
     /* a replay recorded with the theme on: its look (LMDyingLight.replayLook), else null */
+    /** @returns {LmDlReplayLook | null} */
     function rec() {
         try { return DL.replay(); } catch (e) { return null; }
     }
+    /** @param {LmDlReplayLook | null} [r] @returns {LmDlProfile} */
     function profile(r) {
         var p = null;
         try { p = PROFILES[r ? r.i : DL.intensity()]; } catch (e) { }
@@ -981,13 +1042,18 @@
 
     /* -- state of one activation (reset by start and stop) -- */
     var on = false, live = false, gen = 0, timer = 0, acc = 0, runAt = 0, lastTick = 0, late = 0, okTicks = 0, busy = false;
-    var phase = null, nextRollAt = 0, lastEventAt = -Infinity, lastAt = {}, lastMajorAt = -Infinity;
+    /** @type {LmDlPhase | null} */
+    var phase = null, nextRollAt = 0, lastEventAt = -Infinity, /** @type {Record<string, number>} */ lastAt = {}, lastMajorAt = -Infinity;
     var quietUntil = 0, lastDeathAt = -Infinity, lastSignalAt = -Infinity, deathN = 0, radioN = 0;
-    var shown = null, look = null, pend = null, failed = {}, wasRec = false, shownAt = -Infinity, gradeAt = 0, fogEaseAt = 0;
-    var audios = [], subs = [], onVis = null, styleEl = null, ghostEl = null, ghostUntil = 0, toastEls = [], topEl = null;
+    /** @type {LmDlScene | null} */
+    var shown = null, /** @type {LmDlLook | null} */ look = null, /** @type {LmDlPending | null} */ pend = null, /** @type {Record<string, number>} */ failed = {}, wasRec = false, shownAt = -Infinity, gradeAt = 0, fogEaseAt = 0;
+    /** @type {LmDlAudio[]} */
+    var audios = [], /** @type {LmDlSub[]} */ subs = [], /** @type {(() => void) | null} */ onVis = null, /** @type {HTMLStyleElement | null} */ styleEl = null,
+        /** @type {HTMLElement | null} */ ghostEl = null, ghostUntil = 0, /** @type {ArrayLike<HTMLElement>[]} the toasts toastr gave */ toastEls = [], /** @type {ArrayLike<HTMLElement> | null} */ topEl = null;
 
     function now() { return W.performance.now(); }
     /* the director's clock: ms of visible time since this activation */
+    /** @param {number} t */
     function clock(t) { return acc + (live ? t - runAt : 0); }
     function hidden() { var d = W.document; return !!(d && d.hidden); }
     /* a phone or a weak device (LMDyingLight.lite, decided at the turn-on) */
@@ -1002,6 +1068,7 @@
         clearTimeout(timer);
         timer = setTimeout(tick, TICK_MS);
     }
+    /** @param {number} t */
     function pause(t) {
         if (live) { acc += t - runAt; live = false; }
         clearTimeout(timer);
@@ -1010,6 +1077,7 @@
         hideGhost();
         acHold();
     }
+    /** @param {number} t */
     function resume(t) {
         if (!on || live) return;
         live = true;
@@ -1038,15 +1106,17 @@
         if (on && live) arm();
     }
 
+    /** @param {number} E @param {boolean} constrained */
     function step(E, constrained) {
         var r = rec(), p = profile(r);
         if (r) {
             /* a replay: the scene of its recorded clock and Day and night, no events */
+            /* rc: r.ck is a number (the casts below) */
             var rc = p.cycle && r.cy !== 0 && r.ck != null;
             wasRec = true;
-            phase = rc ? phaseAt(r.ck) : NIGHT;
-            scenes(rc ? r.ck : E, rc, phase, constrained);
-            light(rc ? r.ck : E, rc);
+            phase = rc ? phaseAt(/** @type {number} */ (r.ck)) : NIGHT;
+            scenes(rc ? /** @type {number} */ (r.ck) : E, rc, phase, constrained);
+            light(rc ? /** @type {number} */ (r.ck) : E, rc);
             phaseHud(rc ? phase : null);
             hideGhost();
             return;
@@ -1074,7 +1144,9 @@
      * only its text, so the word stays), shown by the theme's style; set by this tick only when
      * it changes. None in Competitive, on the fixed scene and in Stream mode; gone at the turn-off.
      * A clock that is off is hidden, and the word with it. */
+    /** @type {string | null} */
     var hudPh = null;
+    /** @param {LmDlPhase | null} ph */
     function phaseHud(ph) {
         var w = ph && !setting('streamMode') ? tx('pkg.dluiww.' + ph.id) : null;
         if (w === hudPh) return;
@@ -1089,9 +1161,12 @@
     }
 
     /* -- scenes -- */
+    /** @param {LmDlPhase} ph @param {number} E */
     function sceneFor(ph, E) { return ph.scenes[Math.floor(E / CYCLE_MS) % ph.scenes.length]; }
     /* each scene's address made once ([full, small] by id; the tick asks every second) */
+    /** @type {Record<string, string>[]} */
     var SCENE_URLS = [{}, {}], SCENE_W_DEF = [1920, 1280];
+    /** @param {string} id @param {boolean} small */
     function sceneUrl(id, small) {
         var m = SCENE_URLS[small ? 1 : 0], u = m[id];
         if (u === undefined) {
@@ -1102,10 +1177,12 @@
     }
     /* the small scenes on a phone or a weak device too (as the first scene and the skins): a
      * phone's screen times its pixel ratio is often over 1500 */
+    /** @param {boolean} constrained */
     function small(constrained) {
         var s = W.screen, px = s ? Math.max(+s.width || 0, +s.height || 0) * (+W.devicePixelRatio || 1) : 0;
         return constrained || lite() || !(px > 1500);
     }
+    /** @param {number} E @param {boolean} cyc @param {LmDlPhase} ph @param {boolean} constrained */
     function scenes(E, cyc, ph, constrained) {
         /* a scene that does not come within LOAD_MS of visible time is skipped like a failed one
          * (visible time, read by the tick: no timer of its own) */
@@ -1152,6 +1229,7 @@
     /* the light at ms into lightC (its colour, a new string only when the colour changed) and
      * lightA (its alpha): nothing made in the seconds the colour stays */
     var lightC = '', lightR = -1, lightG = -1, lightB = -1, lightA = 0;
+    /** @param {number} ms */
     function lightAt(ms) {
         var t = ((ms % CYCLE_MS) + CYCLE_MS) % CYCLE_MS, i = 1;
         while (i < LIGHT.length - 1 && LIGHT[i][0] <= t) i++;
@@ -1166,7 +1244,9 @@
      * background canvas only, still with Reduced motion (fogStill). None on the fixed scene, on a
      * phone or a weak device. [cycle ms, alpha] */
     var FOG = [[0, 0], [180000, 0], [240000, 0.12], [480000, 0.18], [540000, 0.24], [600000, 0]], FOG_PX = 256;
+    /** @type {HTMLCanvasElement | null} */
     var fogCv = null, fogNo = false;
+    /** @param {number} ms */
     function fogAt(ms) {
         var t = ((ms % CYCLE_MS) + CYCLE_MS) % CYCLE_MS, i = 1;
         while (i < FOG.length - 1 && FOG[i][0] <= t) i++;
@@ -1207,6 +1287,7 @@
         return (fogCv = c);
     }
     /* the scene shown with its light and fog (no cycle: none, the fixed scene as it is) */
+    /** @param {number} E @param {boolean} cyc */
     function light(E, cyc) {
         var t = clock(now()), dt = t - gradeAt, dtf = t - fogEaseAt;
         gradeAt = fogEaseAt = t;
@@ -1244,6 +1325,7 @@
         look = Object.freeze({ url: shown.url, img: shown.img, alpha: shown.alpha, grade: c, gradeA: a, fog: fg, fogA: fa, fogStill: still });
     }
     /* one picture at a time besides the one shown; a failed one is not asked again this activation */
+    /** @param {string} url */
     function load(url) {
         if (failed[url]) return;
         dropPend();
@@ -1280,6 +1362,7 @@
      * players' lifecycle, lmMbAlive / lmMbUnits: the player you control is one of them, and a
      * unit still plays while the main player is dead or in the menu); an older core: the main
      * player */
+    /** @type {LmMbUnit[]} */
     var gameUnits = [];
     function inGame() {
         var lm = W.legendmod;
@@ -1290,13 +1373,15 @@
         for (var i = 0; u && i < u.length; i++) if (W.lmMbAlive(u[i])) return true;
         return false;
     }
+    /** @param {number} E */
     function quiet(E) {
         if (hidden() || E < quietUntil || replay()) return true;
         if (!inGame()) return true;
         var d = W.document, a = d && d.activeElement;
-        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true;
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || /** @type {HTMLElement} */ (a).isContentEditable)) return true;
         return !!(d && typeof d.getElementById === 'function' && d.getElementById('lm-gameover-modal'));
     }
+    /** @param {number} E @param {LmDlEventProfile} p @param {LmDlPhase} ph @param {boolean} constrained */
     function roll(E, p, ph, constrained) {
         if (E - lastEventAt < p.gapMs || quiet(E) || rnd() >= p.chance) return;
         /* Stream mode (what viewers see stays plain): no figures */
@@ -1305,7 +1390,7 @@
         var calm = !!setting('reducedMotion');
         /* the made sounds: not with the system's reduced motion or a busy page either */
         var made = madeOk(constrained), rich = !!p.rich;
-        var total = 0, k, pick = null;
+        var total = 0, k, /** @type {string | null} */ pick = null;
         for (k in EVENTS) total += weight(k, E, ph, scares, calm, made, rich);
         if (!(total > 0)) return;
         var r = rnd() * total;
@@ -1313,7 +1398,7 @@
             var w = weight(k, E, ph, scares, calm, made, rich);
             if (w > 0) { pick = k; if (r < w) break; r -= w; }
         }
-        k = pick;
+        k = /** @type {string} total > 0: one was picked */ (pick);
         lastAt[k] = E;
         lastEventAt = E;
         if (k === 'radio') {
@@ -1326,11 +1411,13 @@
         } else if (EVENTS[k].made) sfx(k, rich);
         else ghost(k === 'watcher', E);
     }
+    /** @param {string} k @param {number} E @param {LmDlPhase} ph @param {boolean} scares @param {boolean} calm @param {boolean} made @param {boolean} rich */
     function weight(k, E, ph, scares, calm, made, rich) {
         var ev = EVENTS[k], w = ((rich && ev.nw) || ev.w)[ph.id] || 0;
         if (!w || (ev.made && !made) || (ev.jolt && setting('dyingLightScares') === false) || (ev.visual && !scares) || (ev.sudden && calm) || (lastAt[k] != null && E - lastAt[k] < ev.cooldownMs)) return 0;
         return w;
     }
+    /** @param {number} E @param {LmDlProfile} p */
     function nightfall(E, p) {
         if (E - lastMajorAt < NIGHTFALL_MS || quiet(E)) return;
         lastMajorAt = E;
@@ -1338,6 +1425,7 @@
         if (p.toasts) toast(tx('pkg.dlv3dir.nightfall'));
     }
     /* a short story line in the Legend toasts (info, its own colours while on) */
+    /** @param {string} text */
     function toast(text) {
         var t = W.toastr;
         /* none in Stream mode (the sound alone) */
@@ -1381,12 +1469,13 @@
      * parts or phone controls on the screen (measured at that moment, rare). Its box: the
      * class sizes above. null: no free place (no figure this time). An unknown screen size:
      * the middle height of the side. */
+    /** @param {boolean} watcher @param {string} side @returns {LmDlPlace | null} */
     function place(watcher, side) {
         var vw = +W.innerWidth || 0, vh = +W.innerHeight || 0;
         if (!(vw > 0 && vh > 0)) return { side: side, top: null };
         var m = Math.min(vw, vh) / 100;
         var h = watcher ? Math.min(17 * m, 120) : Math.min(34 * m, 240), w = watcher ? Math.min(7.7 * m, 55) : Math.min(20.4 * m, 144);
-        var d = W.document, boxes = [];
+        var d = W.document, /** @type {DOMRect[]} */ boxes = [];
         for (var i = 0; i < HUD_IDS.length; i++) {
             var el = typeof d.getElementById === 'function' ? d.getElementById(HUD_IDS[i]) : null, r = null;
             try { r = el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null; } catch (e) { r = null; }
@@ -1410,6 +1499,7 @@
     /* Its layer: just above the map background canvas (same stacking, the next element), so it
      * stands in the scene, under the grid, the cells, the viruses, their labels and the HUD; with
      * no such canvas, low on the page (z-index 1) as before. */
+    /** @param {Document} d @param {HTMLElement} el */
     function mount(d, el) {
         var dr = W.drawRender, bc = dr && dr.backgroundCanvas, par = bc && bc.parentNode, z = bc && bc.style ? parseInt(bc.style.zIndex, 10) : NaN;
         if (par && typeof par.insertBefore === 'function' && isFinite(z)) {
@@ -1422,6 +1512,7 @@
     }
     /* a figure at the side of the screen (decorative, no clicks); Legend's Reduced motion: it only
      * fades (no movement) */
+    /** @param {boolean} watcher @param {number} E */
     function ghost(watcher, E) {
         var d = W.document;
         if (!d || !d.body || typeof d.createElement !== 'function') return;
@@ -1461,11 +1552,13 @@
         return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
     }
     /* force: a real death / lost connection takes the oldest element when both play */
+    /** @param {string} id @param {number} level @param {boolean} [force] */
     function play(id, level, force) {
         var mix = W.LMNotifications;
         if (!on || !mix || typeof mix.play !== 'function' || hidden() || !SOUNDS[id]) return false;
         var base = SOUNDS[id] * level, gain = base * userGain();
         if (!(gain > 0)) return false;
+        /** @type {LmDlAudio | null} */
         var a = null;
         for (var i = 0; i < audios.length; i++) if (audios[i].paused || audios[i].ended) { a = audios[i]; break; }
         if (!a && force && audios.length >= MAX_SOUNDS) {
@@ -1487,6 +1580,7 @@
     }
     /* the mixer's volume of a Gameplay sound of this gain: soundVolume('gameplay') x gain, as
      * LMNotifications.play sets it */
+    /** @param {number} g */
     function mixVolume(g) {
         var mix = W.LMNotifications, v = NaN;
         try { if (mix && typeof mix.soundVolume === 'function') v = Number(mix.soundVolume('gameplay')); } catch (e) { }
@@ -1497,14 +1591,17 @@
     }
     /* Settings > Sounds (master, Gameplay) or the Dying Light sound level changed while a sound
      * plays: it goes on at the new volume (a slider is announced when it rests) */
+    /** @type {Record<string, number>} */
     var VOL_KEYS = { volMaster: 1, volGameplay: 1, dyingLightVolume: 1 };
+    /** @param {LmEventMap['settingsChange']} d */
     function onVolume(d) {
         if (!on || !d || VOL_KEYS[d.key] !== 1) return;
         var u = userGain();
         for (var i = 0; i < audios.length; i++) {
             var a = audios[i];
-            if (a.paused || a.ended || !(a._lmGain >= 0)) continue;
-            var v = mixVolume(a._lmGain * u);
+            /* _lmGain: null only after releaseSounds, which empties the list */
+            if (a.paused || a.ended || !(/** @type {number} */ (a._lmGain) >= 0)) continue;
+            var v = mixVolume(/** @type {number} */ (a._lmGain) * u);
             try { if (v === v && a.volume !== v) a.volume = v; } catch (e) { }
         }
         acLevel();
@@ -1532,6 +1629,7 @@
     /* levels inside the output (the handoff's ranges: ambience 0.1-0.15, heartbeat 0.1-0.3) */
     var AMB = 0.12, HB_GAIN = [0, 0.16, 0.26], HB_BPM = [72, 82, 124], HB_STEP = 10, HB_AHEAD = 1.3, AMB_FADE = 4;
     /* each phase's bed: wind [band Hz, Q, level, gusts Hz], a low drone [Hz, level], high air */
+    /** @type {Record<string, LmDlBedSpec>} */
     var BEDS = {
         day: { wind: [420, 0.8, 0.5, 0.05], drone: null, air: 0.05 },
         dusk: { wind: [330, 0.9, 0.5, 0.07], drone: [49, 0.1], air: 0.04 },
@@ -1540,7 +1638,11 @@
         dawn: { wind: [480, 0.8, 0.45, 0.05], drone: [55, 0.07], air: 0.05 }
     };
     /* acVol: the output level set last (only a change is handed to the audio clock); held: resting */
-    var ac = null, acOut = null, acNoise = null, acVol = -1, held = false, bed = null, oldBeds = [];
+    /* ac, acOut, acNoise: null while there is no context; the sound helpers below read them unchecked,
+     * each reached only after acRun() / acMake() or an ac check (the casts there) */
+    /** @type {AudioContext | null} */
+    var ac = null, /** @type {GainNode | null} */ acOut = null, /** @type {AudioBuffer | null} */ acNoise = null, acVol = -1, held = false, /** @type {LmDlBed | null} */ bed = null, /** @type {LmDlBed[]} */ oldBeds = [];
+    /** @type {LmDlHeart} */
     var hb = { lvl: 0, bpm: HB_BPM[0], vol: 0, next: 0, offAt: 0, beats: 0, g: null };
     /* the browser refused a context: not asked again (and no warning) each second of this activation */
     var acFailed = false;
@@ -1548,13 +1650,14 @@
      * context only inside a touch or a key press, and the tick is a timer: while sound is wanted
      * and the context is not running (or not made yet: the page was not touched), the next touch,
      * click or key press makes or resumes it (onTouch, one check while on; nothing while off) */
-    var acWant = false, onTouch = null;
+    var acWant = false, /** @type {(() => void) | null} */ onTouch = null;
     function acUnlock() {
         if (!on || !acWant || held || (ac && ac.state === 'running')) return;
         try { acRun(); } catch (e) { }
     }
 
     function acMake() {
+        /** @type {typeof AudioContext | undefined} webkitAudioContext: old Safari */
         var C = W.AudioContext || W.webkitAudioContext;
         if (acFailed || typeof C !== 'function') return null;
         /* the browser keeps a context silent until the page was touched: wait for that */
@@ -1581,7 +1684,8 @@
         hb.lvl = 0; hb.bpm = HB_BPM[0]; hb.vol = 0; hb.next = 0; hb.offAt = 0; hb.g = null;
         if (c) { try { var pr = c.close(); if (pr && typeof pr.catch === 'function') pr.catch(function () { }); } catch (e) { } }
     }
-    function glide(prm, v, tc) { try { prm.setTargetAtTime(v, ac.currentTime, tc); } catch (e) { try { prm.value = v; } catch (e2) { } } }
+    /** @param {AudioParam} prm @param {number} v @param {number} tc */
+    function glide(prm, v, tc) { try { prm.setTargetAtTime(v, /** @type {AudioContext} */ (ac).currentTime, tc); } catch (e) { try { prm.value = v; } catch (e2) { } } }
     /* the output at the mixer's volume (a change while it plays: onVolume) */
     function acLevel() {
         if (!ac || !acOut) return;
@@ -1604,18 +1708,20 @@
         if (!ac && !acMake()) return null;
         held = false;
         /* suspended, or interrupted (iOS: a call, another app) */
-        if (ac.state === 'suspended' || ac.state === 'interrupted') { try { var pr = ac.resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+        /* ac: there, or made by acMake() just above */
+        if (/** @type {AudioContext} */ (ac).state === 'suspended' || /** @type {string} iOS: 'interrupted', not in this lib's AudioContextState */ (/** @type {AudioContext} */ (ac).state) === 'interrupted') { try { var pr = /** @type {AudioContext} */ (ac).resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
         acLevel();
-        return ac.state === 'closed' ? null : ac;
+        return /** @type {AudioContext} */ (ac).state === 'closed' ? null : ac;
     }
     function noiseSrc() {
-        var s = ac.createBufferSource();
+        var s = /** @type {AudioContext} */ (ac).createBufferSource();
         s.buffer = acNoise;
         s.loop = true;
         return s;
     }
+    /** @param {number} hz @param {number} depth @param {AudioParam} prm @param {AudioScheduledSourceNode[]} srcs */
     function lfo(hz, depth, prm, srcs) {
-        var o = ac.createOscillator(), g = ac.createGain();
+        var o = /** @type {AudioContext} */ (ac).createOscillator(), g = /** @type {AudioContext} */ (ac).createGain();
         o.frequency.value = hz;
         g.gain.value = depth;
         o.connect(g);
@@ -1624,14 +1730,15 @@
     }
     /* a bed: a few nodes that run by themselves (no script per sample), faded in over AMB_FADE s.
      * rich (Nightmare): a dissonant high whine and whispers on top */
+    /** @param {string} id @param {boolean} rich @returns {LmDlBed | null} */
     function bedMake(id, rich) {
         var c = BEDS[id];
         if (!c) return null;
-        var t = ac.currentTime, g = ac.createGain(), srcs = [];
+        var t = /** @type {AudioContext} */ (ac).currentTime, g = /** @type {AudioContext} */ (ac).createGain(), /** @type {AudioScheduledSourceNode[]} */ srcs = [];
         g.gain.setValueAtTime(0, t);
         g.gain.linearRampToValueAtTime(AMB, t + AMB_FADE);
-        g.connect(acOut);
-        var n = noiseSrc(), f = ac.createBiquadFilter(), wg = ac.createGain();
+        g.connect(/** @type {GainNode} */ (acOut));
+        var n = noiseSrc(), f = /** @type {AudioContext} */ (ac).createBiquadFilter(), wg = /** @type {AudioContext} */ (ac).createGain();
         f.type = 'bandpass'; f.frequency.value = c.wind[0]; f.Q.value = c.wind[1];
         wg.gain.value = c.wind[2];
         n.connect(f); f.connect(wg); wg.connect(g);
@@ -1640,11 +1747,11 @@
         lfo(c.wind[3], c.wind[2] * 0.6, wg.gain, srcs);
         lfo(c.wind[3] * 0.37, c.wind[0] * 0.35, f.frequency, srcs);
         if (c.drone) {
-            var lp = ac.createBiquadFilter(), dg = ac.createGain();
+            var lp = /** @type {AudioContext} */ (ac).createBiquadFilter(), dg = /** @type {AudioContext} */ (ac).createGain();
             lp.type = 'lowpass'; lp.frequency.value = 160; lp.Q.value = 0.7;
             dg.gain.value = c.drone[1];
             for (var k = 0; k < 2; k++) {
-                var o = ac.createOscillator();
+                var o = /** @type {AudioContext} */ (ac).createOscillator();
                 o.type = 'sawtooth';
                 o.frequency.value = c.drone[0] * (k ? 1.007 : 1);
                 o.connect(lp);
@@ -1654,7 +1761,7 @@
             lfo(0.031, 60, lp.frequency, srcs);
         }
         if (c.air) {
-            var an = noiseSrc(), hp = ac.createBiquadFilter(), ag = ac.createGain();
+            var an = noiseSrc(), hp = /** @type {AudioContext} */ (ac).createBiquadFilter(), ag = /** @type {AudioContext} */ (ac).createGain();
             hp.type = 'highpass'; hp.frequency.value = 3200;
             ag.gain.value = c.air;
             an.connect(hp); hp.connect(ag); ag.connect(g);
@@ -1662,17 +1769,17 @@
             lfo(0.043, c.air * 0.8, ag.gain, srcs);
         }
         if (rich) {
-            var wh = ac.createGain();
+            var wh = /** @type {AudioContext} */ (ac).createGain();
             wh.gain.value = 0.018;
             [1480, 2093].forEach(function (hz) {
-                var o2 = ac.createOscillator();
+                var o2 = /** @type {AudioContext} */ (ac).createOscillator();
                 o2.frequency.value = hz;
                 o2.connect(wh);
                 srcs.push(o2);
             });
             lfo(0.2, 0.014, wh.gain, srcs);
             wh.connect(g);
-            var sn = noiseSrc(), bp = ac.createBiquadFilter(), sg = ac.createGain();
+            var sn = noiseSrc(), bp = /** @type {AudioContext} */ (ac).createBiquadFilter(), sg = /** @type {AudioContext} */ (ac).createGain();
             bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 3;
             sg.gain.value = 0;
             sn.connect(bp); bp.connect(sg); sg.connect(g);
@@ -1684,8 +1791,9 @@
         for (var i = 0; i < srcs.length; i++) srcs[i].start(t);
         return { id: id, rich: rich, g: g, srcs: srcs, end: 0 };
     }
+    /** @param {LmDlBed} b @param {number} s */
     function bedFade(b, s) {
-        var t = ac.currentTime;
+        var t = /** @type {AudioContext} */ (ac).currentTime;
         try {
             /* from the level it has now (also in the middle of its fade-in) */
             var gp = b.g.gain;
@@ -1698,6 +1806,7 @@
         oldBeds.push(b);
     }
     /* the phase's bed, cross-faded from the one before (no cut) */
+    /** @param {string | null} id @param {boolean} rich */
     function bedTo(id, rich) {
         if (bed && bed.id === id && bed.rich === rich) return;
         if (bed) bedFade(bed, AMB_FADE);
@@ -1709,6 +1818,7 @@
         sweep(true);
     }
     /* faded beds let go once silent */
+    /** @param {boolean} all */
     function sweep(all) {
         for (var i = oldBeds.length - 1; i >= 0; i--) {
             var b = oldBeds[i];
@@ -1722,6 +1832,7 @@
     /* The heartbeat: the threat look's level (the snapshot compareCells keeps, with its rise and
      * fall), 0 silent, 1 about 82 BPM, 2 about 124 BPM; the tempo glides at most HB_STEP BPM a
      * second and the volume fades, so a change of level never restarts it. */
+    /** @param {boolean} cut */
     function hbQuiet(cut) {
         hb.lvl = 0;
         hb.vol = 0;
@@ -1729,12 +1840,13 @@
         hb.offAt = cut || !ac ? 0 : ac.currentTime + 2.5;
         if (cut) { hb.next = 0; hb.bpm = HB_BPM[0]; }
     }
+    /** @param {LmDlProfile} p */
     function heart(p) {
-        var want = p.hb && DL.effect('threat') ? (tLvl >= 2 ? 2 : tLvl === 1 ? 1 : 0) : 0, t = ac.currentTime;
+        var want = p.hb && DL.effect('threat') ? (tLvl >= 2 ? 2 : tLvl === 1 ? 1 : 0) : 0, t = /** @type {AudioContext} */ (ac).currentTime;
         if (want !== hb.lvl) {
             if (!want) hbQuiet(false);
             else {
-                if (!hb.g) { hb.g = ac.createGain(); hb.g.gain.value = 0; hb.g.connect(acOut); }
+                if (!hb.g) { hb.g = /** @type {AudioContext} */ (ac).createGain(); hb.g.gain.value = 0; hb.g.connect(/** @type {GainNode} */ (acOut)); }
                 hb.lvl = want;
                 hb.vol = HB_GAIN[want];
                 glide(hb.g.gain, hb.vol, 0.5);
@@ -1746,15 +1858,17 @@
         var beat = 60 / hb.bpm, at = Math.max(hb.next, t + 0.05);
         for (; at < t + HB_AHEAD; at += beat) {
             /* lub - dub */
-            knock(at, 1, hb.g);
-            knock(at + Math.min(0.3, beat * 0.36), 0.6, hb.g);
+            /* hb.g: made with the first level over 0 (a beat is due only from then until offAt) */
+            knock(at, 1, /** @type {GainNode} */ (hb.g));
+            knock(at + Math.min(0.3, beat * 0.36), 0.6, /** @type {GainNode} */ (hb.g));
             hb.beats++;
         }
         hb.next = at;
     }
     /* one soft low knock (a triangle: its overtones are heard on small speakers too) */
+    /** @param {number} t0 @param {number} a @param {AudioNode} dest */
     function knock(t0, a, dest) {
-        var o = ac.createOscillator(), g = ac.createGain();
+        var o = /** @type {AudioContext} */ (ac).createOscillator(), g = /** @type {AudioContext} */ (ac).createGain();
         o.type = 'triangle';
         o.frequency.setValueAtTime(64, t0);
         o.frequency.exponentialRampToValueAtTime(38, t0 + 0.14);
@@ -1770,17 +1884,18 @@
      * into the same output; Nightmare plays fuller variants (rich: two voices, closer, coming
      * nearer, a garbled voice in the static, a second blow). A spawn, a server change and every
      * rest of the context cut the one playing. Levels inside the output: 0.15-0.35. -- */
-    var fx = null, sfxN = {};
+    /** @type {LmDlFxBus | null} */
+    var fx = null, /** @type {Record<string, number>} */ sfxN = {};
     function fxMake() {
         if (fx) return fx;
-        var out = ac.createGain(), dry = ac.createGain(), wet = ac.createGain(), dl = ac.createDelay(1), fb = ac.createGain(), lp = ac.createBiquadFilter();
+        var out = /** @type {AudioContext} */ (ac).createGain(), dry = /** @type {AudioContext} */ (ac).createGain(), wet = /** @type {AudioContext} */ (ac).createGain(), dl = /** @type {AudioContext} */ (ac).createDelay(1), fb = /** @type {AudioContext} */ (ac).createGain(), lp = /** @type {AudioContext} */ (ac).createBiquadFilter();
         dry.connect(out);
         wet.connect(dl);
         dl.delayTime.value = 0.32;
         lp.type = 'lowpass'; lp.frequency.value = 1800;
         fb.gain.value = 0.35;
         dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(out);
-        out.connect(acOut);
+        out.connect(/** @type {GainNode} */ (acOut));
         fx = { out: out, parts: [dry, wet, dl, fb, lp], end: 0 };
         return fx;
     }
@@ -1793,27 +1908,31 @@
         fx = null;
     }
     /* where one sound enters the bus: its side (-1..1), how much of it is heard near and far */
+    /** @param {number} near @param {number} far @param {number} x */
     function voice(near, far, x) {
-        var inp = ac.createGain(), at = inp, dg = ac.createGain(), wg = ac.createGain();
-        if (typeof ac.createStereoPanner === 'function') {
-            var pn = ac.createStereoPanner();
+        var inp = /** @type {AudioContext} */ (ac).createGain(), /** @type {AudioNode} */ at = inp, dg = /** @type {AudioContext} */ (ac).createGain(), wg = /** @type {AudioContext} */ (ac).createGain();
+        if (typeof /** @type {AudioContext} */ (ac).createStereoPanner === 'function') {
+            var pn = /** @type {AudioContext} */ (ac).createStereoPanner();
             pn.pan.value = x;
             inp.connect(pn);
             at = pn;
         }
         dg.gain.value = near; wg.gain.value = far;
         at.connect(dg); at.connect(wg);
-        dg.connect(fx.parts[0]); wg.connect(fx.parts[1]);
+        /* fx: sfx() made the bus before the sound */
+        dg.connect(/** @type {LmDlFxBus} */ (fx).parts[0]); wg.connect(/** @type {LmDlFxBus} */ (fx).parts[1]);
         return inp;
     }
+    /** @param {AudioParam} prm @param {number} t @param {number} a @param {number} peak @param {number} hold @param {number} rel */
     function env(prm, t, a, peak, hold, rel) {
         prm.setValueAtTime(0.0001, t);
         prm.exponentialRampToValueAtTime(peak, t + a);
         prm.setValueAtTime(peak, t + a + hold);
         prm.exponentialRampToValueAtTime(0.0001, t + a + hold + rel);
     }
+    /** @param {OscillatorType} type @param {number} hz @param {number} t @param {number} end */
     function osc(type, hz, t, end) {
-        var o = ac.createOscillator();
+        var o = /** @type {AudioContext} */ (ac).createOscillator();
         o.type = type;
         o.frequency.setValueAtTime(hz, t);
         o.start(t);
@@ -1821,8 +1940,9 @@
         return o;
     }
     /* noise through one filter, with its own envelope; gives the filter (for a sweep) */
+    /** @param {number} t @param {number} a @param {number} hold @param {number} rel @param {BiquadFilterType} type @param {number} hz @param {number} q @param {number} peak @param {AudioNode} dest */
     function burst(t, a, hold, rel, type, hz, q, peak, dest) {
-        var s = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
+        var s = noiseSrc(), f = /** @type {AudioContext} */ (ac).createBiquadFilter(), g = /** @type {AudioContext} */ (ac).createGain();
         f.type = type; f.frequency.setValueAtTime(hz, t); f.Q.value = q;
         s.connect(f); f.connect(g); g.connect(dest);
         env(g.gain, t, a, peak, hold, rel);
@@ -1830,16 +1950,17 @@
         s.stop(t + a + hold + rel + 0.05);
         return f;
     }
+    /** @param {number} t @param {boolean} rich */
     function scream(t, rich) {
         var dur = rich ? 2.2 : 1.5, inp = voice(0.45, 0.9, rnd() * 1.6 - 0.8);
-        var bp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), g = ac.createGain();
+        var bp = /** @type {AudioContext} */ (ac).createBiquadFilter(), lp = /** @type {AudioContext} */ (ac).createBiquadFilter(), g = /** @type {AudioContext} */ (ac).createGain();
         bp.type = 'bandpass'; bp.frequency.value = 1150; bp.Q.value = 2.5;
         /* far away: the top of it is lost */
         lp.type = 'lowpass'; lp.frequency.value = 1900;
         bp.connect(lp); lp.connect(g); g.connect(inp);
         env(g.gain, t, 0.18, 0.34, dur - 0.7, 0.5);
         for (var i = 0; i < (rich ? 2 : 1); i++) {
-            var f0 = 520 + 90 * i + 60 * rnd(), o = osc('sawtooth', f0, t, t + dur + 0.1), vib = osc('sine', 5.2 + 1.3 * i, t, t + dur + 0.1), vg = ac.createGain();
+            var f0 = 520 + 90 * i + 60 * rnd(), o = osc('sawtooth', f0, t, t + dur + 0.1), vib = osc('sine', 5.2 + 1.3 * i, t, t + dur + 0.1), vg = /** @type {AudioContext} */ (ac).createGain();
             o.frequency.linearRampToValueAtTime(f0 * 1.9, t + 0.32);
             o.frequency.exponentialRampToValueAtTime(f0 * 0.8, t + dur);
             vg.gain.value = 18 + 10 * i;
@@ -1848,24 +1969,26 @@
         }
         return dur + 1.2;
     }
+    /** @param {number} t @param {boolean} rich */
     function growl(t, rich) {
-        var dur = rich ? 2.1 : 1.5, inp = voice(rich ? 0.8 : 0.5, rich ? 0.3 : 0.6, rnd() * 1.4 - 0.7), g = ac.createGain();
+        var dur = rich ? 2.1 : 1.5, inp = voice(rich ? 0.8 : 0.5, rich ? 0.3 : 0.6, rnd() * 1.4 - 0.7), g = /** @type {AudioContext} */ (ac).createGain();
         g.connect(inp);
         env(g.gain, t, 0.25, rich ? 0.34 : 0.26, dur - 0.65, 0.4);
         /* a rough throat: noise in a low band, shaken about 25 times a second, over a low voice */
-        var s = noiseSrc(), f = ac.createBiquadFilter(), am = ac.createGain(), m = osc('sawtooth', 22 + 6 * rnd(), t, t + dur + 0.1), mg = ac.createGain();
+        var s = noiseSrc(), f = /** @type {AudioContext} */ (ac).createBiquadFilter(), am = /** @type {AudioContext} */ (ac).createGain(), m = osc('sawtooth', 22 + 6 * rnd(), t, t + dur + 0.1), mg = /** @type {AudioContext} */ (ac).createGain();
         f.type = 'bandpass'; f.frequency.value = 150; f.Q.value = 2.5;
         am.gain.value = 0.6; mg.gain.value = 0.5;
         m.connect(mg); mg.connect(am.gain);
         s.connect(f); f.connect(am); am.connect(g);
         s.start(t, rnd() * 0.9); s.stop(t + dur + 0.1);
-        var o = osc('sawtooth', rich ? 52 : 60, t, t + dur + 0.1), lp = ac.createBiquadFilter(), og = ac.createGain();
+        var o = osc('sawtooth', rich ? 52 : 60, t, t + dur + 0.1), lp = /** @type {AudioContext} */ (ac).createBiquadFilter(), og = /** @type {AudioContext} */ (ac).createGain();
         o.frequency.linearRampToValueAtTime(rich ? 41 : 48, t + dur);
         lp.type = 'lowpass'; lp.frequency.value = 280;
         og.gain.value = 0.35;
         o.connect(lp); lp.connect(og); og.connect(g);
         return dur + 0.8;
     }
+    /** @param {number} t @param {boolean} rich */
     function footsteps(t, rich) {
         var n = rich ? 7 : 5, gap = rich ? 0.5 : 0.6, x0 = rnd() < 0.5 ? -0.8 : 0.8;
         for (var i = 0; i < n; i++) {
@@ -1879,6 +2002,7 @@
         }
         return n * gap + 0.8;
     }
+    /** @param {number} t @param {boolean} rich */
     function breathing(t, rich) {
         var n = rich ? 3 : 2, cyc = rich ? 2.1 : 2.8, inp = voice(rich ? 0.9 : 0.45, rich ? 0.2 : 0.7, rnd() * 1.2 - 0.6);
         for (var i = 0; i < n; i++) {
@@ -1887,7 +2011,7 @@
             burst(at + 1, 0.3, 0.3, 0.7, 'bandpass', rich ? 600 : 750, 0.7, rich ? 0.26 : 0.17, inp);
             if (rich) {
                 /* a rasp in the breath out */
-                var o = osc('sawtooth', 85, at + 1, at + 2.4), lp = ac.createBiquadFilter(), g = ac.createGain();
+                var o = osc('sawtooth', 85, at + 1, at + 2.4), lp = /** @type {AudioContext} */ (ac).createBiquadFilter(), g = /** @type {AudioContext} */ (ac).createGain();
                 lp.type = 'lowpass'; lp.frequency.value = 300;
                 o.connect(lp); lp.connect(g); g.connect(inp);
                 env(g.gain, at + 1, 0.3, 0.05, 0.3, 0.7);
@@ -1896,16 +2020,17 @@
         return n * cyc + 0.6;
     }
     /* radio static, a broadcast tone heard where it drops; rich: a garbled voice in it */
+    /** @param {number} t @param {boolean} rich @param {number} [len] */
     function crackle(t, rich, len) {
         var dur = len || (rich ? 2.6 : 1.8), end = t + dur, inp = voice(0.9, 0.15, rnd() * 0.6 - 0.3);
-        var s = noiseSrc(), hp = ac.createBiquadFilter(), bp = ac.createBiquadFilter(), g = ac.createGain(), cg = ac.createGain();
+        var s = noiseSrc(), hp = /** @type {AudioContext} */ (ac).createBiquadFilter(), bp = /** @type {AudioContext} */ (ac).createBiquadFilter(), g = /** @type {AudioContext} */ (ac).createGain(), cg = /** @type {AudioContext} */ (ac).createGain();
         hp.type = 'highpass'; hp.frequency.value = 1200;
         bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.6;
         s.connect(hp); hp.connect(bp); bp.connect(g); g.connect(inp);
         s.start(t, rnd() * 0.9); s.stop(end + 0.05);
         osc('sine', 1000, t, end + 0.05).connect(cg);
         if (rich) {
-            var vo = osc('sawtooth', 135, t, end + 0.05), vf = ac.createBiquadFilter(), vv = osc('sine', 3.1, t, end + 0.05), vg = ac.createGain();
+            var vo = osc('sawtooth', 135, t, end + 0.05), vf = /** @type {AudioContext} */ (ac).createBiquadFilter(), vv = osc('sine', 3.1, t, end + 0.05), vg = /** @type {AudioContext} */ (ac).createGain();
             vf.type = 'bandpass'; vf.frequency.value = 850; vf.Q.value = 6;
             vg.gain.value = 30;
             vv.connect(vg); vg.connect(vo.frequency);
@@ -1924,13 +2049,14 @@
         return dur + 0.3;
     }
     /* a far blow on metal; rich: a second one */
+    /** @param {number} t @param {boolean} rich */
     function impact(t, rich) {
         var inp = voice(0.35, 1, rnd() * 1.6 - 0.8);
         for (var i = 0; i < (rich ? 2 : 1); i++) {
             var at = t + 0.45 * i, lvl = i ? 0.7 : 1;
             burst(at, 0.005, 0, 0.4, 'lowpass', 2600, 0.7, 0.32 * lvl, inp).frequency.exponentialRampToValueAtTime(180, at + 0.35);
             knock(at, 0.5 * lvl, inp);
-            var rg = ac.createGain();
+            var rg = /** @type {AudioContext} */ (ac).createGain();
             rg.connect(inp);
             env(rg.gain, at, 0.003, 0.05 * lvl, 0, 0.9);
             osc('sine', 310 * (i ? 0.9 : 1), at, at + 1).connect(rg);
@@ -1938,11 +2064,14 @@
         }
         return (rich ? 0.45 : 0) + 1.5;
     }
+    /** @type {Record<string, LmDlSynth>} */
     var SFX = { scream: scream, growl: growl, footsteps: footsteps, breathing: breathing, 'static': crackle, impact: impact };
     /* the made sounds can play now: the context runs, none plays, a free page, no reduced motion */
+    /** @param {boolean} constrained */
     function madeOk(constrained) {
         return !!(ac && !held && ac.state === 'running' && !(fx && ac.currentTime < fx.end)) && !constrained && !noMotion();
     }
+    /** @param {string} k @param {boolean} rich @param {number} [len] @param {string} [as] */
     function sfx(k, rich, len, as) {
         if (!ac || held || ac.state !== 'running' || typeof SFX[k] !== 'function') return false;
         var t = ac.currentTime;
@@ -1964,6 +2093,7 @@
     }
 
     /* -- game events -- */
+    /** @param {LmDlLifeEvent} d */
     function onDeath(d) {
         /* a multibox unit lost while another lives is no Game Over (playerDied: the last of your
          * players, also when the main player died first; death: the main player's) */
@@ -1975,6 +2105,7 @@
         hbQuiet(true);
         play('death-' + deathN, LEVEL.death, true);
     }
+    /** @param {LmDlLifeEvent} d */
     function onSpawn(d) {
         /* a quick respawn ends the last life's sound and figure; a short calm after. playerSpawned:
          * the first of your players alive again (a new game) or the one you control */
@@ -1990,6 +2121,7 @@
         if (!on || !live) return;
         try { step(clock(now()), busy); } catch (e) { warn('director', e); }
     }
+    /** @param {LmEventMap['disconnect']} d */
     function onDisconnect(d) {
         if (!on || !live || !d || !d.playing || replay()) return;
         var E = clock(now());
@@ -2003,11 +2135,13 @@
         hbQuiet(true);
         fxCut();
     }
+    /** @template {LmEventName} K @param {K} name @param {(data: LmEventMap[K]) => void} fn */
     function sub(name, fn) {
         var ev = W.LMEvents;
         if (!ev || typeof ev.on !== 'function') return;
         ev.on(name, fn);
-        subs.push([name, fn]);
+        /* kept to be taken off under the same name (off compares the listener only) */
+        subs.push([name, /** @type {(data: LmEventMap[LmEventName]) => void} */ (fn)]);
     }
 
     function reset() {
@@ -2018,6 +2152,7 @@
         shown = null; look = null; dropPend(); failed = {}; sfxN = {}; acFailed = false; acWant = false; fogCv = null; fogNo = false; shownAt = -Infinity; gradeAt = 0; fogEaseAt = 0;
     }
     var TOUCH_EVS = ['touchend', 'pointerup', 'mousedown', 'keydown'];
+    /** @param {number} g */
     function start(g) {
         var d = W.document;
         /* needs a monotonic clock and a page to listen to */
@@ -2048,6 +2183,7 @@
         if (!hidden()) resume(now());
     }
     /* one step of the turn-off: one that throws does not keep the next ones from running */
+    /** @param {string} what @param {() => void} fn */
     function safe(what, fn) {
         try { fn(); } catch (e) { warn('turn-off: ' + what, e); }
     }
@@ -2059,7 +2195,7 @@
         live = false;
         var ev = W.LMEvents;
         while (subs.length) {
-            var s = subs.pop();
+            var s = /** @type {LmDlSub} the loop runs while the list has one */ (subs.pop());
             try { ev.off(s[0], s[1]); } catch (e) { }
         }
         var d = W.document, f = onVis;
@@ -2098,7 +2234,7 @@
  * director's late ticks) the level is not asked for. Decorative, under the HUD, no clicks;
      * the element is made only when first needed. -- */
     var THR_TICK = 250, THR_TICK_LITE = 500, THR_RISE = 250, THR_FALL = 1500, THR_STALE = 1000, THR_A = [0, 0.45, 0.85];
-    var tOn = false, tTimer = 0, tEl = null, tLvl = 0, tWant = 0, tSince = 0, tUnit = -1, tSubs = [], tVis = null;
+    var tOn = false, tTimer = 0, /** @type {HTMLElement | null} */ tEl = null, tLvl = 0, tWant = 0, tSince = 0, tUnit = -1, /** @type {LmDlSub[]} */ tSubs = [], /** @type {(() => void) | null} */ tVis = null;
     /* the look can show (not Competitive, not suppressed): else its timer does not run; a change
      * of either comes through changed() */
     function tLive() {
@@ -2110,6 +2246,7 @@
     function tAsk() {
         return tLive() && !replay() && !busy;
     }
+    /** @param {number} l @param {boolean} fast */
     function tShow(l, fast) {
         var prev = tLvl;
         tLvl = l;
@@ -2134,6 +2271,7 @@
     }
     /* starting: the activation is not 'on' yet (its parts start first), only the intensity is
      * asked then; the first tick asks the rest */
+    /** @param {boolean} [starting] */
     function tArm(starting) {
         clearTimeout(tTimer);
         /* a phone or a weak device: half as many wake-ups (the core judges the level at most every
@@ -2150,7 +2288,7 @@
         tTimer = 0;
         if (!tOn) return;
         if (hidden() || !tLive()) { tReset(); return; }
-        var t = now(), s = null, want = 0;
+        var t = now(), /** @type {LmDlThreatSnapshot | null} */ s = null, want = 0;
         if (tAsk()) {
             try { s = typeof W.lmDlThreat === 'function' ? W.lmDlThreat() : null; } catch (e) { s = null; }
         }
@@ -2163,14 +2301,16 @@
         if (want !== tLvl && t - tSince >= (want > tLvl ? THR_RISE : THR_FALL)) tShow(want, false);
         tArm();
     }
+    /** @template {LmEventName} K @param {K} name @param {(data: LmEventMap[K]) => void} [fn] */
     function tSub(name, fn) {
         var ev = W.LMEvents;
         if (!ev || typeof ev.on !== 'function') return;
         ev.on(name, fn || tReset);
-        tSubs.push([name, fn || tReset]);
+        tSubs.push([name, /** @type {(data: LmEventMap[LmEventName]) => void} */ (fn || tReset)]);
     }
     /* playerDied / playerSpawned: only the player you control resets it (the main player's death
      * or spawn left the level of the unit you control blank for half a second) */
+    /** @param {LmDlLifeEvent} d */
     function tLife(d) {
         if (d && d.role && !d.active) return;
         tReset();
@@ -2194,7 +2334,7 @@
         clearTimeout(tTimer);
         tTimer = 0;
         var ev = W.LMEvents;
-        while (tSubs.length) { var s = tSubs.pop(); try { ev.off(s[0], s[1]); } catch (e) { } }
+        while (tSubs.length) { var s = /** @type {LmDlSub} the loop runs while the list has one */ (tSubs.pop()); try { ev.off(s[0], s[1]); } catch (e) { } }
         var d = W.document;
         if (tVis && d && typeof d.removeEventListener === 'function') d.removeEventListener('visibilitychange', tVis);
         tVis = null;
@@ -2222,7 +2362,7 @@
     DL.addPart({ name: 'threat', start: tStart, stop: tStop, threat: tAsk, changed: tChanged });
     /* read-only view for diagnostics and tests */
     W.LMDyingLightDirector = Object.freeze({
-        phaseAt: function (ms) { return phaseAt(+ms || 0).id; },
+        phaseAt: /** @param {number} ms */ function (ms) { return phaseAt(+ms || 0).id; },
         info: function () {
             return {
                 running: on && live, on: on, clock: on ? clock(now()) : 0, phase: phase ? phase.id : null, replay: !!(on && rec()),

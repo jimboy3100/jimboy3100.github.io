@@ -690,10 +690,11 @@ interface LmAnimatedSkin { id?: string; color: string; frames: { id: string; del
 interface LmAnimSkinJob { nick: string; skin: LmAnimatedSkin; at: number[]; shown: number }
 interface LmAnimSkinsState { gen: number; timer: number | null; t0: number; period: number; jobs: LmAnimSkinJob[] }
 /* animateCustomSkin keeps its by-id index on itself */
-interface LmAnimateCustomSkinFn { _idx?: Record<string, LmAnimatedSkin>; _src?: Record<string, LmAnimatedSkin> }
+interface LmAnimateCustomSkinFn { _idx?: Record<string, LmAnimatedSkin>; _src?: Record<string, LmAnimatedSkin | null> }
 /* Date.prototype.yyyymmdd, added by PreLcCelebration */
 interface LmDateMmDd extends Date { yyyymmdd(): string }
-declare var animatedskins: Record<string, LmAnimatedSkin>; /* modules/skins/animated-skins.js (window.animatedskins) */
+/* null: an effect skin the shop turned off for that nick (shop/shopscript.js); the readers skip it */
+declare var animatedskins: Record<string, LmAnimatedSkin | null>; /* modules/skins/animated-skins.js (window.animatedskins) */
 declare var Premadeletter123: string;     /* the language packs */
 /* vendor/context-menu.min.js */
 declare class ContextMenu {

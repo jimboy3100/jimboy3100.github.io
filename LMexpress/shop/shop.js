@@ -69,19 +69,20 @@
 	window.tempAnimatedCool=""
 	if (animatedskins){
 		Object.keys(animatedskins).forEach(function(key) {	
-			if (animatedskins[key] && animatedskins[key].id && animatedskins[key].frames[0] && animatedskins[key].frames[0].id){
-				if (animatedskins[key].id=="Only_For_Shiro" || animatedskins[key].id=="Only_For_Shiro_1" || animatedskins[key].id=="Only_For_Shiro_2"){
+			/* animatedskins[key] is null for a skin the shop turned off: the first test skips it, the casts below rely on it */
+			if (animatedskins[key] && /** @type {LmAnimatedSkin} */ (animatedskins[key]).id && /** @type {LmAnimatedSkin} */ (animatedskins[key]).frames[0] && /** @type {LmAnimatedSkin} */ (animatedskins[key]).frames[0].id){
+				if (/** @type {LmAnimatedSkin} */ (animatedskins[key]).id=="Only_For_Shiro" || /** @type {LmAnimatedSkin} */ (animatedskins[key]).id=="Only_For_Shiro_1" || /** @type {LmAnimatedSkin} */ (animatedskins[key]).id=="Only_For_Shiro_2"){
 					if (typeof ProLicenceUsersTable !== "undefined" && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID] && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Shiro"){
-						window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + animatedskins[key].id + '" data-original="https://i.imgur.com/' + animatedskins[key].frames[0].id + '.png"></div>'	
+						window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + /** @type {LmAnimatedSkin} */ (animatedskins[key]).id + '" data-original="https://i.imgur.com/' + /** @type {LmAnimatedSkin} */ (animatedskins[key]).frames[0].id + '.png"></div>'	
 					}					 
 				}	
-				else if (animatedskins[key].id=="Just_Watch_Pro"){
+				else if (/** @type {LmAnimatedSkin} */ (animatedskins[key]).id=="Just_Watch_Pro"){
 					if (typeof ProLicenceUsersTable !== "undefined" && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID] && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "LMauthor"){
-						window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + animatedskins[key].id + '" data-original="https://i.imgur.com/' + animatedskins[key].frames[0].id + '.png"></div>'
+						window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + /** @type {LmAnimatedSkin} */ (animatedskins[key]).id + '" data-original="https://i.imgur.com/' + /** @type {LmAnimatedSkin} */ (animatedskins[key]).frames[0].id + '.png"></div>'
 					}					
 				}				
 				else{
-					window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + animatedskins[key].id + '" data-original="https://i.imgur.com/' + animatedskins[key].frames[0].id + '.png"></div>'
+					window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + /** @type {LmAnimatedSkin} */ (animatedskins[key]).id + '" data-original="https://i.imgur.com/' + /** @type {LmAnimatedSkin} */ (animatedskins[key]).frames[0].id + '.png"></div>'
 					window.tempAnimatedCoolArray.push(key)
 				}
 			}

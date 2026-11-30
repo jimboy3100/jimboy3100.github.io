@@ -7,7 +7,8 @@
  *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), loader.d.ts (_lmLoader), mergetimer.d.ts, config.d.ts
  *   (settings, agar config and master files: jQuery, profiles, master headers), core.d.ts (LmCell
  *   from world/cell-model.js, the jelly point index and the globals of the core world files),
- *   extension.d.ts (the extension's own pages: the chrome.* calls they make), misc.d.ts (shop/shop.js,
+ *   extension.d.ts (the extension's own pages: the chrome.* calls they make), dyinglight.d.ts
+ *   (utils/dyinglight.js, window.LMDyingLight), misc.d.ts (shop/shop.js,
  *   engine/captcha.js, utils/foggy.js). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
@@ -28,6 +29,7 @@
 /// <reference path="engine.d.ts" />
 /// <reference path="extension.d.ts" />
 /// <reference path="mobile.d.ts" />
+/// <reference path="dyinglight.d.ts" />
 /// <reference path="misc.d.ts" />
 /// <reference path="runtime-globals.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
