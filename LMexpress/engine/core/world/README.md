@@ -53,6 +53,12 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `lmProtocolAudit.report()` (counts only, no payloads): also `breakdown` (102 type x role x mode: field
   presence, list record shapes) and `research` (opcode-69 last byte, raw-54 header correlations);
   `reset()` starts a new session. Leaderboard rows (53/54) carry `wireId` / `hasWireId` beside `id`.
+- Role timing (off by default; on with the developer mode or `clientProfiler.net.start()`):
+  `clientProfiler.net.report()` (also in `printClientProfile()`): per connection role (main, unit in
+  control, unit, spectator, Full Map tile) message and world-update ms with p50/p95/p99/max and the
+  gap between updates; the controlled player's cursor timer delay, input-to-send and input delay; a
+  50 ms event-loop probe; render CPU and frame interval. Synthetic baseline:
+  `node developers/bench/netbench.js`.
 
 ## Verification
 

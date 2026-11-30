@@ -957,6 +957,9 @@ class Spect {
     onmessage(message) {
         /* the whole decode in the one error boundary: a payload that is no binary buffer or a
          * failed protocol shift is counted and reported as any unreadable packet (_lmDecodeError) */
+        /* the role timing of this connection (core/world/profiler.js clientProfiler.net; off: this
+         * one check) */
+        const t0 = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
         try {
             message = new DataView(message.data);
             //if (this.buffersKey) message.data = algorithm.rotateBufferBytes(message.data, this.buffersKey)
@@ -968,6 +971,7 @@ class Spect {
         } catch (e) {
             this._lmDecodeError(e);
         }
+        if (t0 >= 0) window.clientProfiler.net.packet(this, t0, message);
     }
 
     /* A packet this connection could not read: counted (_lmDecodeErrors), and at most one
@@ -975,6 +979,7 @@ class Spect {
      * Any other error is a fault in the handler: logged with its stack, once per message. */
     _lmDecodeError(e) {
         this._lmDecodeErrors = (this._lmDecodeErrors || 0) + 1;
+        if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.error(this);
         if (e && typeof e === 'object' && !(e instanceof RangeError)) {
             const seen = this._lmFaultsSeen || (this._lmFaultsSeen = new Set()), key = String(e.message);
             if (seen.has(key) || seen.size >= 32) return;
@@ -1681,6 +1686,10 @@ class Spect {
     sendCursor() {
         if (this.positionController) clearInterval(this.positionController);
         this.positionController = setInterval(() => {
+            /* role timing (clientProfiler.net; off: this one check): this timer's delay and, for the
+             * unit in control, the input-to-send of its cursor */
+            const net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
+            if (net) net.tick(this, window.multiboxPlayerEnabled === this.number);
             /* a playing unit without the centre of this life (_lmCentreOk: its first own cell came
              * by opcode 32 and no world update computed it yet; playerX/Y are still where the
              * last life ended, or none): nothing goes out until the next update, the hold, pause,
@@ -1701,7 +1710,8 @@ class Spect {
                  * Same rules as the main cell (_lmAimSend): line lock / dance aim, no update while
                  * its crazy double split holds the position, Pause. The keep-moving offset
                  * is the aim that went out (_lmAimSend, _lmKeepAim), not the raw cursor. */
-                this._lmAimSend();
+                const went = this._lmAimSend();
+                if (net && me) net.sent(went === true);
             } else {
                 /* "Inactive players" (lmMbInactiveMoves, the rule of the inactive main player in
                  * LM.sendPosition): Stay still holds it at its own centre, Keep moving runs on by
@@ -3851,6 +3861,8 @@ class Spect {
         let cell;
         let length;
         let id;
+        /* role timing of the check + apply (clientProfiler.net; off: this one check) */
+        const tApply = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
         const encode = () => {
             let text;
             for (text = ''; ;) {
@@ -4278,6 +4290,7 @@ class Spect {
         /* the merge timing state of this unit's own cells: only an update applied whole (a
          * refused one returned false above); its own state apart from every other owner's */
         if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(this, this.getOwnPlayerCells(), mtPop);
+        if (tApply >= 0) window.clientProfiler.net.apply(this, tApply);
         return true;
     }
 

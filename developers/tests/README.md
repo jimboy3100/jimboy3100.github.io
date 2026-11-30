@@ -259,6 +259,18 @@ update every 40 ms, and each frame runs every cell's moveCell, sortCells and lmM
 of drawRender's frame), each timed alone (p50 / p95 ms), with the observations (all, drawn, hidden,
 on the camera). Compare runs of one machine only.
 
+## Connection-role baseline
+
+```
+node developers/bench/netbench.js [--runs N] [--scenarios single,2p,6p,single-fm,2p-fm,6p-fm] [--root DIR]
+```
+
+Plain Node: the real spect.js socket path (shift, LZ4 block, updateCells) of every connection of
+single, 2P, 6P and each with Full Map (15 tiles), on one seeded workload per connection, 25 updates a
+second. Prints per role the message ms (p50/p95/p99/max), the cost of one update round of all
+connections and per simulated second, and the overhead of `clientProfiler.net`; `--root` runs
+another checkout for before/after numbers.
+
 `overlayfx.js` checks the marks drawn above WebGL cells on the overlay canvas (teammate indicator,
 chat bubble, FB badge and arrow, special effects): the real frame block of renderFrame, its late
 overlay pass, canUseWebGLScene and the cell methods run on a small software 2D canvas, and each

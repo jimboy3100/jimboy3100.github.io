@@ -225,6 +225,58 @@ vm.runInContext(prof.slice(lca, lcb + 7), cctx);
 Object.assign(cctx.legendmod, { _lmConnState: 'open', _lmConnWhy: 'server data', _lmConnAt: Date.now() - 20, _lmConnLog: ['connecting', 'handshaking', 'open'] });
 const cst = C.report().connection.state;
 ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server data' && cst.forMs >= 20 && cst.recent === 'connecting > handshaking > open', 'report has the connection state (lmConnState)');
+// role timing (handoff GP-04/05): clientProfiler.net, fixed buffers per connection role and the input path
+{
+    const prof = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler.js'), 'utf8').replace(/\r\n/g, '\n');
+    const na = prof.indexOf('        net: (function () {'), nb = prof.indexOf('        })(),\n        netOn: false,', na);
+    ok(na > 0 && nb > na, 'clientProfiler.net found (profiler.js, netOn off by default)');
+    let now = 1000;
+    const ivs = [], nctx = { Math, Uint32Array, Float64Array, performance: { now: () => now }, setInterval: (f, ms) => { ivs.push([f, ms]); return 7; }, clearInterval: (id) => { ivs.push(['clear', id]); } };
+    nctx.window = nctx; vm.createContext(nctx);
+    vm.runInContext('this.clientProfiler = { netOn: false, net: ' + (nb > na ? prof.slice(na + '        net: '.length, nb + '        })()'.length) : 'null') + ' };', nctx);
+    const P = nctx.clientProfiler, N = P.net || {}, main = {}, ctl = { player: true, number: 2 }, unit = { player: true, number: 3 }, spect = { player: false, tile: null }, tile = { player: false, tile: 4 };
+    nctx.legendmod = main; nctx.multiboxPlayerEnabled = 2;
+    try {
+        N.start();
+        ok(P.netOn === true && ivs.length === 1 && ivs[0][1] === 50, 'start: on, one 50 ms event-loop probe');
+        now += 80; ivs[0][0]();
+        // 100 tile packets of 1..100 ms, 8 bytes each; two applied updates 40 ms apart
+        for (let i = 1; i <= 100; i++) { now += i; N.packet(tile, now - i, { byteLength: 8 }); }
+        const T = now; N.apply(tile, T); now = T + 42; N.apply(tile, T + 40);
+        [main, ctl, unit, spect].forEach((c) => { now += 1; N.packet(c, now - 1, { byteLength: 1 }); });
+        let r = N.report();
+        const t = r.roles.tile;
+        ok(t && t.cb.n === 100 && t.bytes === 800 && t.cb.max === 100 && Math.abs(t.cb.mean - 50.5) < 1e-9, 'per role: count, bytes, mean and max exact');
+        ok(t.cb.p50 >= 50 && t.cb.p50 <= 50 * 1.19 && t.cb.p95 >= 95 && t.cb.p95 <= 100 && t.cb.p99 >= 99 && t.cb.p99 <= 100, 'percentiles within a bucket (19 %): ' + [t.cb.p50, t.cb.p95, t.cb.p99]);
+        ok(t.apply.n === 2 && t.apply.max === 2 && t.gap.n === 1 && t.gap.max === 40, 'apply time and the gap between two applied updates of one connection');
+        ok(['main', 'unitCtl', 'unit', 'spect', 'tile'].every((k) => r.roles[k] && r.roles[k].cb.n === (k === 'tile' ? 100 : 1)), 'roles: main, the unit in control, another unit, spectator, Full Map tile');
+        // input: a mouse move 3 ms old at its handler, the controlled player's timer 55 ms after its last run, the send 65 ms after the first unsent move
+        now = 5000; N.input({ timeStamp: 4997 }); N.input({ timeStamp: 4999 });
+        N.tick(ctl, true); now += 55; N.tick(ctl, true); N.tick(unit, false); now += 7; N.sent(true); N.sent(false);
+        r = N.report();
+        ok(r.inputDelay.n === 2 && r.inputDelay.max === 3 && r.cursorLate.n === 1 && r.cursorLate.max === 15 && r.inputToSend.n === 1 && r.inputToSend.max === 65 && r.cursorSends === 1 && r.cursorNoSend === 1,
+            'input: event delay, cursor timer past 40 ms, input-to-send from the first unsent move: ' + JSON.stringify([r.inputDelay, r.cursorLate, r.inputToSend]));
+        N.frame(4); now += 16; N.frame(6);
+        r = N.report();
+        ok(r.loopLag.n === 1 && r.loopLag.max === 30 && r.renderCpu.n === 2 && r.frameGap.n === 1 && r.frameGap.max === 16, 'event-loop probe delay, render CPU and frame interval');
+        for (let i = 0; i < 20000; i++) N.packet(spect, now - 1e6, null);
+        ok(N.report().roles.spect.cb.max === 1e6 && N.report().roles.spect.cb.p99 === 1e6, 'a sample past the last bucket is counted there (bounded), max exact');
+        N.stop(true);
+        ok(P.netOn === true, 'the developer-mode switch leaves a capture started by hand on');
+        N.stop();
+        ok(P.netOn === false && ivs[ivs.length - 1][0] === 'clear', 'stop: off, the probe cleared');
+        N.start(true);
+        ok(P.netOn === true && N.report().roles.tile === undefined && N.report().cursorSends === 0, 'a new capture starts empty');
+    } catch (e) { ok(false, 'role timing: ' + e.message); }
+}
+// the hooks: one guarded check each where the role timing is off
+{
+    const rd = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
+    const sp = rd('spect.js'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
+    const on = 'window.clientProfiler && window.clientProfiler.netOn';
+    ok(sp.split(on).length - 1 === 4 && sp.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && sp.indexOf('if (net && me) net.sent(went === true);') > 0, 'spect.js: message, decode error, world update and cursor timer hooks');
+    ok(eh.split(on).length - 1 === 1 && wc.split(on).length - 1 === 2, 'main: its world update, mouse move and cursor timer hooks');
+}
 // the increments are one guarded line at each point
 const src = f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', ...f.split('/')), 'utf8');
 const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');

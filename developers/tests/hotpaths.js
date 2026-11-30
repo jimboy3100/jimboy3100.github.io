@@ -194,9 +194,10 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     });
 }
 
-/* ---- the message handler of a multibox / spectator unit (spect.js onmessage) reads no
- * global (the Performance diagnostics recorder it checked is gone) and handles the message
- * as before ---- */
+/* ---- the message handler of a multibox / spectator unit (spect.js onmessage) reads one
+ * global, the role timing's off switch (clientProfiler.netOn, handoff GP-04: the old
+ * Performance diagnostics recorder it checked is gone), and handles the message as before;
+ * with the role timing on, the message's time and size reach clientProfiler.net ---- */
 {
     const spect = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
     const om = spect.slice(spect.indexOf('\n    onmessage(message) {'), spect.indexOf('\n    onerror(socket, generation) {'));
@@ -208,7 +209,18 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     U.prototype.handleMessage = function (v) { handled = v; };
     const buf = new ArrayBuffer(8);
     new U().onmessage({ data: buf });
-    check('a unit message reads no window global and is handled as before', om.length > 0 && reads.length === 0 && handled instanceof DataView && handled.buffer === buf);
+    check('a unit message reads only the role timing switch (' + reads.join() + ') and is handled as before', om.length > 0 && reads.join() === 'clientProfiler' && handled instanceof DataView && handled.buffer === buf);
+    const got = [], nctx = vm.createContext({ DataView, RangeError, console, performance: { now: () => 5 } });
+    nctx.window = { clientProfiler: { netOn: true, net: { packet: (c, t0, v) => got.push(['packet', c.number, t0, v.byteLength]), error: (c) => got.push(['error', c.number]) } } };
+    const N = vm.runInContext('(class {' + om + '\n})', nctx);
+    N.prototype.handleMessage = function () { };
+    const nu = new N();
+    nu.number = 3;
+    nu.onmessage({ data: buf });
+    N.prototype.handleMessage = function () { throw new RangeError('short'); };
+    nu.onmessage({ data: buf });
+    check('role timing on: each unit message (a refused one too, with its error) is recorded with its start and size (' + JSON.stringify(got) + ')',
+        JSON.stringify(got) === JSON.stringify([['packet', 3, 5, 8], ['error', 3], ['packet', 3, 5, 8]]));
     U.prototype.handleMessage = function () { throw new RangeError('short'); };
     let thrown = false;
     try { new U().onmessage({ data: buf }); } catch (e) { thrown = true; }

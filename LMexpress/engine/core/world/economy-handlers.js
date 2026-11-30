@@ -3519,6 +3519,8 @@
                     this.updateCells(message, e);
                     this.countPps();
                     if (window.clientProfiler) window.clientProfiler.recordPacket(performance.now() - _tPkt);
+                    /* the main role's world update in the role timing (profiler.js clientProfiler.net) */
+                    if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.apply(this, _tPkt);
                     break;
                 case 64:
                     /* a cut-short border is dropped whole instead of half-stored */

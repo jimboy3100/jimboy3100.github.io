@@ -477,6 +477,114 @@
                 }
             };
         })(),
+        /* Role timing (handoff GP-04/05): where the main thread's time goes per connection role,
+         * and how late the controlled player's input goes out. Off until net.start() (or the
+         * developer mode, as the HUD: sync); off, each packet / input path checks netOn only.
+         * Fixed buffers, nothing made per sample: per metric a count, sum, max and a histogram
+         * (4 buckets per octave, 0.01 .. ~650 ms; percentiles are bucket tops). performance.now()
+         * only. Roles: main (P1), unitCtl (the unit in control), unit, spect (in-game spectator),
+         * tile (Full Map). Per role: cb (a socket message: shift, decode, handling; spect.js
+         * onmessage, not the main socket's), apply (a whole world update: check + apply; main: its
+         * compressed updates), gap (between two applied updates of one connection). Input of the
+         * player in control: cursorLate (its 40 ms cursor timer past 40 ms), inputToSend (first
+         * unsent mouse move to the cursor send), inputDelay (event timeStamp to handler); loopLag (a
+         * 50 ms probe's delay), renderCpu / frameGap (renderFrame CPU, time between frames). */
+        net: (function () {
+            var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
+            var EXTRA = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap'];
+            var NB = 64, NM = X + EXTRA.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
+            var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
+            var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
+            function put(m, ms) {
+                if (!(ms >= 0)) return;
+                var b = ms < 0.01 ? 0 : (Math.log2(ms * 100) * 4) | 0;
+                hist[m * NB + (b < NB ? b : NB - 1)]++;
+                agg[m * 3]++; agg[m * 3 + 1] += ms;
+                if (ms > agg[m * 3 + 2]) agg[m * 3 + 2] = ms;
+            }
+            function role(c) {
+                return c === window.legendmod ? 0 : c.player === true ? (window.multiboxPlayerEnabled === c.number ? 1 : 2) : c.tile != null ? 4 : 3;
+            }
+            function bucketTop(m, q) {
+                for (var b = 0, k = Math.ceil(agg[m * 3] * q), s = 0; b < NB; b++) {
+                    /* the last bucket has no top: the max */
+                    if ((s += hist[m * NB + b]) >= k) return b === NB - 1 ? agg[m * 3 + 2] : Math.min(agg[m * 3 + 2], Math.pow(2, (b + 1) / 4) / 100);
+                }
+                return 0;
+            }
+            function row(m) {
+                var n = agg[m * 3], f = function (v) { return Math.round(v * 1000) / 1000; };
+                return n ? { n: n, mean: f(agg[m * 3 + 1] / n), p50: f(bucketTop(m, 0.5)), p95: f(bucketTop(m, 0.95)), p99: f(bucketTop(m, 0.99)), max: f(agg[m * 3 + 2]) } : null;
+            }
+            function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
+            var api = {
+                roles: ROLES.slice(), extra: EXTRA.slice(),
+                /* a new capture; auto: the developer mode's switch (sync), which leaves one started
+                 * by hand on */
+                start: function (auto) {
+                    if (!auto) manual = true;
+                    api.reset();
+                    if (window.clientProfiler.netOn) return;
+                    window.clientProfiler.netOn = true;
+                    probeAt = performance.now();
+                    probe = setInterval(onProbe, 50);
+                },
+                stop: function (auto) {
+                    if (auto && manual) return;
+                    manual = false;
+                    window.clientProfiler.netOn = false;
+                    if (probe) clearInterval(probe);
+                    probe = 0;
+                },
+                /* a socket message of connection c done (t0: its start; v: its view, for the bytes) */
+                packet: function (c, t0, v) { var r = role(c); put(r * 3, performance.now() - t0); bytes[r] += v && v.byteLength > 0 ? v.byteLength : 0; },
+                error: function (c) { errs[role(c)]++; },
+                /* a whole world update of connection c applied (t0: its start) */
+                apply: function (c, t0) {
+                    var r = role(c);
+                    put(r * 3 + 1, performance.now() - t0);
+                    if (c._lmNetAt > since) put(r * 3 + 2, t0 - c._lmNetAt);
+                    c._lmNetAt = t0;
+                },
+                input: function (e) {
+                    var now = performance.now(), ts = e && e.timeStamp;
+                    if (ts > 0 && ts <= now) put(X + 2, now - ts); else ts = now;
+                    if (!inAt) inAt = ts;
+                },
+                /* a run of connection c's cursor timer (ctl: of the player in control); its time */
+                tick: function (c, ctl) {
+                    var now = performance.now();
+                    if (ctl && c._lmNetTick > since) put(X, now - c._lmNetTick - 40 > 0 ? now - c._lmNetTick - 40 : 0);
+                    c._lmNetTick = now;
+                    return now;
+                },
+                /* the controlled player's cursor timer sent (went) or not */
+                sent: function (went) {
+                    sends[went ? 0 : 1]++;
+                    if (went && inAt) { put(X + 1, performance.now() - inAt); inAt = 0; }
+                },
+                frame: function (ms) {
+                    var now = performance.now();
+                    put(X + 4, ms);
+                    if (lastFrame > since) put(X + 5, now - lastFrame);
+                    lastFrame = now;
+                },
+                report: function () {
+                    var o = { on: !!(window.clientProfiler && window.clientProfiler.netOn), sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1] };
+                    for (var r = 0; r < ROLES.length; r++) {
+                        if (agg[r * 9] || agg[r * 9 + 3] || errs[r]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2) };
+                    }
+                    for (var k = 0; k < EXTRA.length; k++) o[EXTRA[k]] = row(X + k);
+                    return o;
+                },
+                reset: function () {
+                    hist.fill(0); agg.fill(0); bytes.fill(0); errs.fill(0); sends.fill(0);
+                    since = performance.now(); inAt = 0; lastFrame = 0;
+                }
+            };
+            return api;
+        })(),
+        netOn: false,
         isEnabled() {
             return this.enabled || (typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings.showDevConsole);
         },
@@ -484,6 +592,8 @@
             var want = this.isEnabled();
             if (want && !this.hudVisible) { this.hudVisible = true; this._createHUD(); }
             if (!want && this.hudVisible) { this.hudVisible = false; if (this.hudEl) { this.hudEl.remove(); this.hudEl = null; } }
+            /* the role timing follows the developer mode (a capture started by hand stays on) */
+            if (want !== this.netOn) { if (want) this.net.start(true); else this.net.stop(true); }
         },
         stats: {
             frameMs: 0, frameAvgMs: '0.00', frameMinMs: 999, frameMaxMs: 0,
@@ -534,6 +644,7 @@
         },
         recordFrame(ms) {
             this.sync();
+            if (this.netOn) this.net.frame(ms);
             if (!this.isEnabled()) return;
             var now = performance.now();
             var delta = this._lastFrameTs > 0 ? (now - this._lastFrameTs) : 16.67;
@@ -612,6 +723,7 @@
             });
             console.log('Total Frames Sampled:', this.stats.frameCount, '| Packets Processed:', this.stats.packetCount);
             console.log('Counters:', this.counters.report());
+            if (this.netOn) console.log('Roles:', this.net.report());
             console.groupEnd();
         }
     };

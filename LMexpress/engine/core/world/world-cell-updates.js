@@ -3676,6 +3676,9 @@
                         e.clientY;
 
                     app.getCursorPosition();
+                    /* input delay and the start of input-to-send (profiler.js clientProfiler.net;
+                     * off: this one check) */
+                    if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.input(e);
                 },
                 true
             );
@@ -3731,7 +3734,13 @@
             }, false) : document.body.onmousewheel = function (e) {
                 app.setZoom(e);
             }, setInterval(function () {
+                /* role timing (profiler.js clientProfiler.net; off: this one check): this timer's
+                 * delay and, P1 in control, its input-to-send (a cursor went out: sendPosition
+                 * stamped _lmLastCursorAt) */
+                var net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, at = net ? app._lmLastCursorAt : 0;
+                if (net) net.tick(app, !window.multiboxPlayerEnabled);
                 app.sendPosition(undefined, undefined, undefined, true);
+                if (net && !window.multiboxPlayerEnabled) net.sent(app._lmLastCursorAt !== at);
             }, 40), window.master && window.master.clientVersion && this.setClientVersion(window.master.clientVersion, window.master.clientVersionString);
         }
     });
