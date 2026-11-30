@@ -127,7 +127,7 @@ function page(opts) {
     ctx.window = ctx;
     /* a script element added at run time: run the local copy of its file */
     const runUrl = (src) => {
-        const m = /^https:\/\/(www\.legendmod\.ml|jimboy3100\.github\.io)\/([^?#]+)/.exec(src);
+        const m = /^https:\/\/(www\.legendmod\.ml|jimboy3100\.github\.io|cdn\.jsdelivr\.net\/gh\/jimboy3100\/jimboy3100\.github\.io@master)\/([^?#]+)/.exec(src);
         const file = m && path.join(repo, m[2]);
         if (!file || !fs.existsSync(file) || (opts.failUrl && opts.failUrl(src))) return false;
         if (opts.emptyUrl && opts.emptyUrl(src)) return true;
