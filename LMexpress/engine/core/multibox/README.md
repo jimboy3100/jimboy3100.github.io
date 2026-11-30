@@ -102,6 +102,12 @@ stay the source of every decision, so the written state equals `unitState(u)` af
 (`lmMbPlayers.stateDrift()` counts the units where it does not). `stateNames[n]` / `stateName(p)` are
 for debugging. P1 has no written state (its connection machine `_lmConnState` and `LM.play`); a
 Full Map tile or the in-game spectator (`player` false) never has a life and is not written.
+Its own spectator state `_lmTileState` (`lmFullMapHealth`: connecting / stalled / calibrating / moving /
+live / failed / refused / captcha) has one writer, `Spect#_lmTileTo(next, why, reason)`, with the table
+`Spect._lmTileTable` (`new`, `connect`, `view`: `_lmTileStateNow`, `retries over`, `stop`: 114 / 85;
+failed / refused / captcha leave only by `connect`); an illegal step is counted (`lmCounters`
+`illegalTileSteps`, `Spect._lmTileIllegal`, `_lmTileIllegalLast`) and still applied. Test:
+`ingamespect.js` 35 (every step of section 11's tile scenes is a row).
 
 | # | State | Unit (P2-P6) read from |
 |---|---|---|

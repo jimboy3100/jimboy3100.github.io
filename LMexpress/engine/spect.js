@@ -721,9 +721,9 @@ class Spect {
         this.fixY = 1
         this.closedByUser = false
         /* spectator state (_lmTileStateNow): failed / refused / captcha are kept here, with
-         * the reason, by the code that stopped the connection; the others are read live */
-        this._lmTileState = 'connecting'
-        this._lmTileReason = ''
+         * the reason, by the code that stopped the connection; the others are read live. Written
+         * only by _lmTileTo (table Spect._lmTileTable) */
+        this._lmTileTo('connecting', 'new', '')
         if (!legendmod.playerCellsMulti) legendmod.playerCellsMulti = []
         this.integrity = null;
         /* this unit's own cells (_lmAdoptOwn / _lmOwnDrop) and its lives (spawns), never reset */
@@ -903,7 +903,7 @@ class Spect {
         }
         this.resetConnectionState()
         this.closedByUser = false
-        if (!this.player) { this._lmTileState = 'connecting'; this._lmTileReason = ''; }
+        if (!this.player) this._lmTileTo('connecting', 'connect', '');
         this.timeStarted = Date.now()
         this.ws = legendmod.ws
         /* A second connect() (Tab on a unit that is still connecting) left the old socket
@@ -1157,7 +1157,7 @@ class Spect {
                  * it is tried again every 3 min with a new budget, on this timer (connect() and
                  * closeConnection() clear it: lmFullMapRetry, Full Map off, a server change) */
                 if (!this.player) {
-                    this._lmTileState = 'failed'; this._lmTileReason = 'gave up after 8 reconnects';
+                    this._lmTileTo('failed', 'retries over', 'gave up after 8 reconnects');
                     this.reconnectTimer = setTimeout(() => {
                         this.reconnectTimer = null;
                         if (this.closedByUser || this.connectionGeneration !== generation || this.socket) return;
@@ -2080,7 +2080,7 @@ class Spect {
         else if (!this._lmFeedOk()) st = 'calibrating';
         else if (this.tile != null && !this._lmTileArrived(null, now)) st = 'moving';
         else st = 'live';
-        this._lmTileState = st;
+        this._lmTileTo(st, 'view');
         return st;
     }
 
@@ -2090,8 +2090,7 @@ class Spect {
     _lmSpectStop(state, reason, text) {
         var first = !spects.some(function (s) { return s && s !== this && !s.player && s._lmTileState === state; }, this);
         this.closeConnection();
-        this._lmTileState = state;
-        this._lmTileReason = reason;
+        this._lmTileTo(state, 'stop', reason);
         if (first) toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT(text));
     }
 
@@ -2105,6 +2104,48 @@ class Spect {
             if (this.closedByUser || this.connectionGeneration !== gen || this._lmFresh()) return;
             this._lmSpectStop('refused', 'spectate mode is full (opcode 114)', 'pkg.fmg4w.spRefused');
         }, LM_TILE_STALE_MS);
+    }
+
+    /* The one writer of _lmTileState (and _lmTileReason when reason is given; _lmTileWhy /
+     * _lmTileAt: the last change), built as lmMbPlayers.unitTo / ws-client _lmConnTo: a step not in
+     * Spect._lmTileTable is counted (lmCounters 'illegalTileSteps', Spect._lmTileIllegal,
+     * _lmTileIllegalLast), warned once per pair in developer mode and still applied. Returns whether
+     * the state changed. Nothing allocated unless an illegal pair is warned. */
+    _lmTileTo(next, why, reason) {
+        if (reason !== undefined) this._lmTileReason = reason;
+        var from = this._lmTileState === undefined ? 'none' : this._lmTileState;
+        if (from === next) return false;
+        if (!Spect._lmTileStepOk(from, why, next)) {
+            Spect._lmTileIllegal++;
+            if (window.lmCounters) window.lmCounters.inc('illegalTileSteps');
+            var pair = from + ' > ' + next + ' (' + why + ')';
+            Spect._lmTileIllegalLast = 'spectator ' + this.number + ': ' + pair;
+            if (!Spect._lmTileWarned[pair] && (window._lmCountersStrict === true || (window.clientProfiler && typeof window.clientProfiler.isEnabled === 'function' && window.clientProfiler.isEnabled()))) {
+                Spect._lmTileWarned[pair] = true;
+                console.warn('[SPECT] tile state ' + pair + ' is not in Spect._lmTileTable');
+            }
+        }
+        this._lmTileState = next;
+        this._lmTileWhy = why;
+        this._lmTileAt = Date.now();
+        return true;
+    }
+
+    /* Is from > to by why a row of Spect._lmTileTable ('*': any state, '~': any not stopped)? */
+    static _lmTileStepOk(from, why, to) {
+        if (from === to) return true;
+        var rows = Spect._lmTileTable;
+        for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            if (r[1] === why && Spect._lmTileIs(r[2], to) && (r[0] === '*' || Spect._lmTileIs(r[0], from))) return true;
+        }
+        return false;
+    }
+
+    /* state st matches the table's pattern p (a state, or '~': connecting / stalled / calibrating /
+     * moving / live, the states _lmTileStateNow reads live) */
+    static _lmTileIs(p, st) {
+        return p === st || (p === '~' && st !== 'failed' && st !== 'refused' && st !== 'captcha' && st !== 'none');
     }
 
     /* The last valid packet of this socket that shows the server still serves it: a whole world
@@ -4926,6 +4967,24 @@ Spect.LM_TILE_Q_MS = 2;
 Spect.LM_TILE_Q_LAG_MS = 80;
 Spect.LM_TILE_Q_MAX = 1500;
 Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, flushes: 0, late: 0, dropped: 0, lagMax: 0 };
+/* A spectator's (Full Map tile, in-game spectator) _lmTileState transitions, rows [from, why, to] as
+ * ws-client _lmConnTable ('*': any state, 'none' the unset one; '~': any of connecting / stalled /
+ * calibrating / moving / live). A step from a state to itself is always legal. The one writer is
+ * Spect#_lmTileTo:
+ *   none      new (constructor)                                   connecting
+ *   *         connect (connect: a reconnect, lmFullMapRetry, the 3-min retry)   connecting
+ *   ~         view (_lmTileStateNow, the state read live)         ~
+ *   ~         retries over (onclose, 8 reconnects failed)         failed
+ *   ~         stop (_lmSpectStop: 114 not served, 85 captcha)     refused / captcha
+ * failed / refused / captcha leave only by connect. _lmTileIllegal: the illegal steps counted
+ * (_lmTileIllegalLast the last one), _lmTileWarned: the pairs warned. */
+Spect._lmTileTable = [
+    ['none', 'new', 'connecting'], ['*', 'connect', 'connecting'], ['~', 'view', '~'],
+    ['~', 'retries over', 'failed'], ['~', 'stop', 'refused'], ['~', 'stop', 'captcha']
+];
+Spect._lmTileIllegal = 0;
+Spect._lmTileIllegalLast = '';
+Spect._lmTileWarned = {};
 
 window.sendAction = action => {
     legendmod.sendAction(action);

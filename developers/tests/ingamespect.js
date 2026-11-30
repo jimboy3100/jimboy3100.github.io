@@ -503,8 +503,11 @@ function realEnv() {
  * Practice (no integrity) keeps Full Map on quietly */
 for (const withUnit of [false, true]) {
     const tag = withUnit ? ' (with a live unit)' : ' (no unit)';
+    /* every scene of this section, for the tile state table check (35) at its end */
+    const envs = [];
     const mk = () => {
         const e = realEnv();
+        envs.push(e);
         let unit = null;
         if (withUnit) {
             e.ctx.addBox(); unit = e.ctx.spects[0]; unit.socket.readyState = 1; unit.active = true;
@@ -1433,6 +1436,42 @@ for (const withUnit of [false, true]) {
         const before = r._lmCamAt;
         pump();
         check('    ... a real camera (17): not applied while queued, stamped when handled' + tag, before === 0 && r._lmCamAt > 0 && r.viewX === 1200 && r.viewY === -800, [before, r._lmCamAt, r.viewX].join());
+        e.app.setShowFullSpectator();
+    }
+    /* (35) plan 12B: a spectator's _lmTileState has one writer, Spect#_lmTileTo, and the table
+     * Spect._lmTileTable. Every step of the scenes (1)-(34) above (stall renewal, failed and its slow
+     * retry, 114 / 85, private server, replay, group delay, tile queue, server change, Full Map off /
+     * on) is a row; the states written are the table's and equal what lmFullMapHealth reads; a stopped
+     * one has no socket. An illegal step is counted (lmCounters illegalTileSteps) and still applied. */
+    {
+        const names = ['connecting', 'stalled', 'calibrating', 'moving', 'live', 'failed', 'refused', 'captcha'];
+        const cls = (e) => vm.runInContext('typeof Spect === "function" ? Spect : null', e.ctx);
+        const illegal = envs.map((e) => { const C = cls(e); return C && typeof C.prototype._lmTileTo === 'function' && typeof C._lmTileIllegal === 'number' ? C._lmTileIllegal : -1; });
+        check('(35) plan 12B: every tile state step of (1)-(34) is a row of Spect._lmTileTable, none illegal' + tag,
+            envs.length > 20 && illegal.every((n) => n === 0), illegal.filter((n) => n !== 0).join() + ' ' + envs.map((e) => (cls(e) || {})._lmTileIllegalLast).filter(Boolean).join(' / '));
+        let bad = '';
+        for (const e of envs) {
+            const h = e.ctx.lmFullMapHealth();
+            for (const s of e.ctx.spects) {
+                if (s.player) continue;
+                const p = h.perTile.find((x) => x.number === s.number);
+                const st = s._lmTileState, stopped = st === 'failed' || st === 'refused' || st === 'captcha';
+                if (!names.includes(st) || (p && p.state !== st) || (stopped && s.socket)) bad += s.number + ':' + st + '/' + (p && p.state) + ' ';
+            }
+        }
+        check('    ... the states written are the table\'s, equal lmFullMapHealth\'s, a stopped one has no socket' + tag, !bad, bad);
+        const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js')));
+        check('    ... spect.js writes _lmTileState only in _lmTileTo' + tag, spectSrc.split(/\._lmTileState\s*=[^=]/).length - 1 === 1 && spectSrc.indexOf('this._lmTileState = next;') > 0);
+        const e = mk(), C = cls(e), cnt = {};
+        e.ctx.lmCounters = { inc(n) { cnt[n] = (cnt[n] || 0) + 1; } };
+        e.app.setShowFullSpectator();
+        const t = e.tiles()[0];
+        const okStep = t && t._lmTileTo('failed', 'retries over', 'r') && t._lmTileTo('connecting', 'connect', '');
+        const ill = t && t._lmTileTo('captcha', 'retries over');
+        const fromStop = t && t._lmTileTo('live', 'view');
+        check('    ... an illegal step (connecting > captcha by retries over, captcha > live by view) is counted and still applied' + tag,
+            okStep === true && ill === true && fromStop === true && t._lmTileState === 'live' && C._lmTileIllegal === 2 && cnt.illegalTileSteps === 2 &&
+            /captcha > live \(view\)/.test(C._lmTileIllegalLast) && t._lmTileWhy === 'view', [C && C._lmTileIllegal, cnt.illegalTileSteps, C && C._lmTileIllegalLast].join());
         e.app.setShowFullSpectator();
     }
 }

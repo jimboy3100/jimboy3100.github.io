@@ -461,10 +461,11 @@
          * breakdown): mbHandoffs (a drawn copy handed to another, lmMbHandoff), ghostRejudged /
          * ghostHeld (per frame the ghosts judged again / kept from the verdict cache,
          * _lmGhostMatch), calibChecks (a Full Map / unit food calibration check that ran,
-         * Spect#_lmCalibrate). */
+         * Spect#_lmCalibrate), illegalTileSteps (a spectator's tile state step not in
+         * Spect._lmTileTable, Spect#_lmTileTo). */
         counters: (function () {
             var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
-                'mbHandoffs', 'ghostRejudged', 'ghostHeld', 'calibChecks'];
+                'mbHandoffs', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps'];
             var v = Object.create(null), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {
