@@ -55,7 +55,7 @@ const spectMethods = ['    getX(x) {', '    getY(y) {', '    convertX(x) {', '  
     '    _lmXf() {', '    worldToRawX(x) {', '    worldToRawY(y) {', '    rawToWorldX(x) {', '    rawToWorldY(y) {', '    _lmTileArrived(raw, now) {',
     '    _lmWorldRectDisplay(r, out) {', '    _lmServerViewDisplay(out, anyAge) {', '    _lmServerViewWorld(out, anyAge) {', '    _lmFeedOk() {',
     '    _lmCamFresh(now) {', '    _lmWorldStamp() {', '    _lmFresh(now) {', '    _lmCoverageOk(now) {', '    isSocketOpen() {',
-    '    _lmRxStamp() {', '    _lmSilent(now) {', '    _lmRenewOk(now) {', '    static _lmTileGroupNow(now) {']
+    '    _lmRxStamp() {', '    _lmSilent(now) {', '    _lmRenewOk(now) {', '    static _lmTileGroupNow(now) {', '    static _lmTileGroupScope() {']
     .map((m) => [m, block(m, 0, spectSrc)]);
 /* the tile renewal's constants and group health (Spect.LM_TILE_RENEW_MS ... Spect._lmTileGroup), after the class */
 const grp0 = spectSrc.indexOf('/* Full Map tile renewal (Spect._lmTileTick'), grp1 = spectSrc.indexOf('window.sendAction', grp0);

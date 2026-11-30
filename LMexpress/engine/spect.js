@@ -599,6 +599,9 @@ function lmFullMapTilePlan() {
 function addFullSpectator(index) {
     var plan = lmFullMapTilePlan(), t = plan && plan.tiles[index];
     if (!t) return null;
+    /* OP-R09: the first tile of a grid (none open) starts a new grid (Spect._lmGridEpoch); a tile
+     * opened beside open ones (a missing index) is of the same grid */
+    if (!spects.some(function (s) { return s && !s.player && s.tile != null && !s.closedByUser; })) Spect._lmGridEpoch++;
     var spect = new Spect({ staticX: t.x, staticY: t.y, tile: t.index });
     spects.push(spect);
     return spect;
@@ -664,7 +667,9 @@ window.lmFullMapHealth = function () {
     for (var t = 0; t < h.planned; t++) if (!seen[t]) h.missing++;
     h.perTile.sort(function (a, b) { return a.tile - b.tile; });
     /* the tiles' group health as the last tick round saw it (Spect._lmTileGroupNow): a correlated
-     * delay holds and spaces the renewals; the states and tests above stay what they are */
+     * delay holds and spaces the renewals; the states and tests above stay what they are. Not of
+     * an old grid (_lmTileGroupScope, no scan) */
+    Spect._lmTileGroupScope();
     var g = Spect._lmTileGroup;
     h.group = { age: g.at > 0 ? now - g.at : -1, eligible: g.eligible, silent: g.silent, stalled: g.stalled, mainSilent: g.mainSilent, gap: g.gap,
         correlated: g.correlated, delayMs: g.since > 0 ? now - g.since : 0, holdMs: g.holdAt > 0 ? Math.max(0, Spect.LM_TILE_GROUP_HOLD_MS - (now - g.holdAt)) : 0 };
@@ -2130,10 +2135,11 @@ class Spect {
      * that come together are the page, the network or the server, not one tile: renewing every
      * tile at once is a burst of new sockets that does not help. The episode starts at the first
      * correlated round and ends when at most one tile is silent (an isolated stall). Nothing here
-     * changes a tile's state, coverage or contribution: a silent tile stays stalled. */
+     * changes a tile's state, coverage or contribution: a silent tile stays stalled. The state is of
+     * one grid (_lmTileGroupScope): a new one starts with none, also within a round. */
     static _lmTileGroupNow(now) {
         var g = Spect._lmTileGroup;
-        if (now >= g.at && now - g.at < Spect.LM_TILE_GROUP_TICK_MS) return g;
+        if (!Spect._lmTileGroupScope() && now >= g.at && now - g.at < Spect.LM_TILE_GROUP_TICK_MS) return g;
         var gap = g.at > 0 && g.eligible > 0 && now - g.at > LM_TILE_STALE_MS;
         var LM = typeof legendmod !== 'undefined' ? legendmod : null, list = window.spects || [];
         var eligible = 0, silent = 0, stalled = 0;
@@ -2156,6 +2162,23 @@ class Spect {
         g.at = now; g.eligible = eligible; g.silent = silent; g.stalled = stalled;
         g.mainSilent = mainSilent; g.gap = gap; g.correlated = correlated;
         return g;
+    }
+
+    /* OP-R09: the group state (Spect._lmTileGroup) is of one grid: the main connection's server
+     * (ws), its connection (_connectSeq: the same URL connected again is another one) and the grid
+     * (Spect._lmGridEpoch: Full Map off and on, a grid closed and opened again). When one of them
+     * changed, every field is reset before a round of the old grid can be returned: a new grid
+     * does not take an old episode, hold, spacing or tick gap. A tile reconnected on its own (onclose's
+     * backoff, a renewal) or a focus change is the same grid: its episode and bound go on.
+     * Returns true when it reset. */
+    static _lmTileGroupScope() {
+        var g = Spect._lmTileGroup, LM = typeof legendmod !== 'undefined' ? legendmod : null;
+        var ws = LM && LM.ws ? String(LM.ws) : '', seq = LM ? +LM._connectSeq || 0 : 0, grid = Spect._lmGridEpoch;
+        if (g.ws === ws && g.seq === seq && g.grid === grid) return false;
+        g.ws = ws; g.seq = seq; g.grid = grid;
+        g.at = 0; g.eligible = 0; g.silent = 0; g.stalled = 0; g.mainSilent = false; g.gap = false; g.correlated = false;
+        g.since = 0; g.holdAt = 0; g.renewAt = 0;
+        return true;
     }
 
     /* May this stalled tile be renewed now (its LM_TILE_RENEW_MS are over)? Yes as before when
@@ -4883,10 +4906,15 @@ Spect.LM_TILE_RENEW_MS = 10000;
 Spect.LM_TILE_GROUP_TICK_MS = 100;
 Spect.LM_TILE_GROUP_HOLD_MS = 10000;
 Spect.LM_TILE_RENEW_GAP_MS = 1000;
-/* the group health of the last round (Spect._lmTileGroupNow; lmFullMapHealth().group) */
 /* a Full Map tile's 15 s calibration watch: the gap between two slots (_lmCalibrate) */
 Spect._lmCalibSlot = 60;
-Spect._lmTileGroup = { at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 };
+/* the group health of the last round (Spect._lmTileGroupNow; lmFullMapHealth().group) and its
+ * scope (ws, seq, grid: Spect._lmTileGroupScope) */
+Spect._lmTileGroup = { ws: '', seq: 0, grid: 0, at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 };
+/* the Full Map grid: raised when its first tile opens with no other tile open (addFullSpectator):
+ * Full Map on, back on after off, a grid opened again after it was closed (server change, Teams,
+ * private server, crowd, replay / Practice) */
+Spect._lmGridEpoch = 0;
 /* The Full Map tile queue (Spect#_lmTQPut, Spect._lmTQRun). LM_TILE_Q_MS: the time of one slice
  * (0: off, each tile message handled in its own socket event as before); LM_TILE_Q_LAG_MS: a message
  * that waited this long is handled in the current slice; LM_TILE_Q_MAX: messages queued that are

@@ -66,7 +66,11 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   camera or ghost list for `LM_TILE_STALE_MS`: a frozen page, an outage) a silent tile's renewal waits
   `LM_TILE_GROUP_HOLD_MS` (10 s), then one per `LM_TILE_RENEW_GAP_MS` (1 s); an isolated stall is renewed
   as before. The tile states, coverage and contribution are not changed by it (stalled stays stalled), and
-  failed / refused / captcha tiles and players are never counted or reconnected by it.
+  failed / refused / captcha tiles and players are never counted or reconnected by it. That state is of
+  one grid (`Spect._lmTileGroupScope`): a new main server (`ws`), a new main connection (`_connectSeq`,
+  the same URL too) or a new grid (`Spect._lmGridEpoch`, raised by `addFullSpectator` when no tile is
+  open: Full Map off and on, a grid closed and opened again) resets it before a cached round is returned;
+  a tile's own reconnect or a tile reopened beside open ones does not.
 - The socket messages of the Full Map tiles (not the players, the main connection or the in-game
   spectator) wait in one queue in arrival order (`Spect#_lmTQPut`, from the socket's onmessage of
   `connect()`) and are handled in MessageChannel slices of `Spect.LM_TILE_Q_MS` (2 ms; 0: off, each

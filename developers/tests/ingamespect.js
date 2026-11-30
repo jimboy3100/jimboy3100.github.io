@@ -1168,7 +1168,7 @@ for (const withUnit of [false, true]) {
             /* when a tile live at t0 and stalled since is due for renewal: its first tick past the camera / world
              * freshness (t0 + 3100) plus LM_TILE_RENEW_MS */
             const due = t0 + 3100 + K(e).renew + 100;
-            return { e, tiles, t0, fresh, closed, run, due, k: K(e), times: () => [...closed.values()].sort((a, b) => a - b) };
+            return { e, tiles, t0, fresh, closed, run, due, k: K(e), times: () => [...closed.values()].sort((a, b) => a - b), setClock: (v) => { clock = v; } };
         };
         const spaced = (times, gap) => times.slice(1).every((v, i) => v - times[i] >= gap);
         {
@@ -1260,6 +1260,85 @@ for (const withUnit of [false, true]) {
             const g = G(s.e);
             check('(33) a private server in the hold: the tiles closed quietly (mode kept); back on agar.io the new grid starts with no delay episode' + tag,
                 held && quiet && g2.length === 15 && g.eligible === 0 && g.since === 0 && g.holdAt === 0 && s.e.unitOk(), [held, quiet, g2.length, g.since, g.holdAt].join());
+        }
+        /* OP-R09: the group state is of one grid (Spect._lmTileGroupScope: the main server, its connection,
+         * the grid epoch). An episode with its hold over and its spaced renewals going (since, holdAt,
+         * renewAt set), then the scope changed in the same tick round (the cached round is not returned) */
+        const S = (e) => vm.runInContext('Spect', e.ctx);
+        const episode = () => {
+            const s = start(), n = s.due + s.k.hold + 1500;
+            s.run(s.t0 + 100, n);
+            const g = G(s.e), on = s.closed.size === 2 && g.since > 0 && g.holdAt === s.due && g.renewAt === s.due + s.k.hold + 1000 && g.at === n;
+            const cached = S(s.e)._lmTileGroupNow(n + 20).at === n;
+            return Object.assign(s, { n, on: on && cached, epoch: S(s.e)._lmGridEpoch });
+        };
+        const reset = (g, at) => g.at === at && g.holdAt === 0 && g.renewAt === 0 && g.gap === false;
+        {
+            const s = episode();
+            s.e.LM.ws = 'wss://test-2';
+            const g = S(s.e)._lmTileGroupNow(s.n + 50);
+            check('(33) OP-R09 an episode in its renewals, then a new arena (main ws) within the tick round: reset, the old tiles not counted' + tag,
+                s.on && reset(g, s.n + 50) && g.since === 0 && g.eligible === 0 && g.ws === 'wss://test-2', JSON.stringify(g));
+        }
+        {
+            const s = episode();
+            s.e.LM._connectSeq = (s.e.LM._connectSeq || 0) + 1;
+            const at = s.n + 50;
+            s.setClock(at);
+            const g = S(s.e)._lmTileGroupNow(at), g0 = Object.assign({}, g);
+            const h = s.e.ctx.lmFullMapHealth();
+            /* the 13 still silent: a new episode, its own hold from its first held renewal */
+            s.run(s.n + 100, s.n + s.k.hold + 3000);
+            const later = s.times().slice(2);
+            check('(33) OP-R09 same URL, a new main connection (_connectSeq): reset in the round; a new episode with its own hold, then one per gap' + tag,
+                s.on && reset(g0, at) && g0.since === at && g0.correlated === true && g0.eligible === 13 &&
+                later.length > 0 && later[0] === s.n + 100 + s.k.hold && spaced(s.times(), s.k.gap),
+                [JSON.stringify(g0), later.map((v) => v - s.n)].join(' / '));
+            check('    ... the coverage stays truthful: the silent tiles stalled, none covering; the health shows the new episode, not the old hold' + tag,
+                h.stalled === 13 && h.covering === 0 && h.group.delayMs === 0 && h.group.holdMs === 0, JSON.stringify(h.group));
+        }
+        {
+            const s = episode();
+            s.e.app.setShowFullSpectator(); s.e.app.setShowFullSpectator();
+            /* before the new grid's first tick: the health reports no round and no episode of the old grid */
+            const hg = s.e.ctx.lmFullMapHealth().group;
+            const g = S(s.e)._lmTileGroupNow(s.n + 50);
+            check('(33) OP-R09 Full Map off and on within the round: a new grid (epoch), the old episode, hold and spacing gone' + tag,
+                s.on && S(s.e)._lmGridEpoch === s.epoch + 1 && s.e.tiles().length === 15 && reset(g, s.n + 50) && g.since === 0 && g.grid === s.epoch + 1 && s.e.unitOk(), JSON.stringify(g));
+            check('    ... lmFullMapHealth before its first round: no age, nothing counted, no delay or hold' + tag,
+                hg.age === -1 && hg.eligible === 0 && hg.silent === 0 && hg.correlated === false && hg.delayMs === 0 && hg.holdMs === 0, JSON.stringify(hg));
+        }
+        {
+            const s = episode();
+            Object.assign(s.e.LM, { _lmFullMapCrowd: true }); s.e.LM.addSpect();
+            const closed = s.e.tiles().length === 0 && s.e.ctx.lmSpecMode === 'full';
+            Object.assign(s.e.LM, { _lmFullMapCrowd: false }); s.e.LM.addSpect();
+            /* the grid opened again 60 s later: no tick gap carried from the old grid */
+            const at = s.n + 60000, g = S(s.e)._lmTileGroupNow(at);
+            check('(33) OP-R09 the grid closed (crowd) and replaced 60 s later: a new epoch, no false tick gap, no episode or spacing' + tag,
+                s.on && closed && s.e.tiles().length === 15 && S(s.e)._lmGridEpoch === s.epoch + 1 && reset(g, at) && g.since === 0 && s.e.unitOk(), JSON.stringify(g));
+        }
+        {
+            /* a tile renewed in the episode reconnects (onclose's backoff, a new socket) and one tile of the grid
+             * is reopened beside the others (LM.addSpect): the same grid, the episode, its hold and spacing go on;
+             * continuous silence still renews the silent ones within the bound (14: tile 11 was replaced) */
+            const s = episode(), r = [...s.closed.keys()][0], sock0 = r.socket;
+            s.e.drop(r);
+            const rt = r.reconnectTimer && s.e.timers.get(r.reconnectTimer);
+            if (rt) { s.e.timers.delete(r.reconnectTimer); rt.fn(); }
+            s.e.handshake(r, r.tile);
+            const t = s.tiles[11];
+            s.e.ctx.spects.splice(s.e.ctx.spects.indexOf(t), 1); t.closeConnection();
+            s.e.LM.addSpect();
+            const again = s.e.tiles().filter((x) => x.tile === t.tile);
+            const g = S(s.e)._lmTileGroupNow(s.n + 50);
+            const kept = r.socket !== sock0 && again.length === 1 && again[0] !== t && S(s.e)._lmGridEpoch === s.epoch && g.at === s.n && g.holdAt === s.due && g.renewAt === s.due + s.k.hold + 1000 && g.since > 0;
+            s.run(s.n + 100, s.due + s.k.hold + 16 * s.k.gap);
+            const times = s.times();
+            check('(33) OP-R09 a tile reconnect and a tile reopened in the grid during the episode: not reset (same epoch, hold and spacing kept)' + tag,
+                s.on && kept, JSON.stringify(g));
+            check('    ... continuous silence: the silent ones renewed one per gap within the bound (hold + 14 gaps)' + tag,
+                times.length === 14 && spaced(times, s.k.gap) && times[13] <= s.due + s.k.hold + 14 * s.k.gap + 100 && s.e.unitOk(), times.map((v) => v - s.due).join());
         }
     }
     /* (34) the Full Map tile queue (Spect#_lmTQPut / Spect._lmTQRun): a tile's socket messages wait in

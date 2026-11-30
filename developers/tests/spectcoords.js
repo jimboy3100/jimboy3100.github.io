@@ -1139,6 +1139,19 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
     check('  ... one silent left: the episode ends (an isolated stall, renewed as before)', g.silent === 1 && g.since === 0 && g.holdAt === 0, JSON.stringify(g));
     g = S._lmTileGroupNow(n1 + 350);
     check('  ... computed once per tick round (100 ms): the same result within it', g.at === n1 + 300);
+    /* OP-R09: the state is of one grid; within the same round a new main connection (same URL) or a new
+     * grid epoch is computed again, not the old round returned; then cached again */
+    t.slice(0, 4).forEach((s) => { s._lmCamAt = s._lmWorldAt = n1 - 5000; });
+    g = S._lmTileGroupNow(n1 + 400);
+    const ep0 = g.since;
+    LM._connectSeq = (LM._connectSeq || 0) + 1;
+    g = S._lmTileGroupNow(n1 + 420);
+    const seqOk = g.at === n1 + 420 && g.since === n1 + 420 && g.seq === LM._connectSeq;
+    S._lmGridEpoch++;
+    g = S._lmTileGroupNow(n1 + 440);
+    const gridOk = g.at === n1 + 440 && g.since === n1 + 440 && g.grid === S._lmGridEpoch;
+    check('  ... OP-R09 a new main connection, then a new grid, in the round: computed again each time (a new episode), then the round cached',
+        ep0 === n1 + 400 && seqOk && gridOk && S._lmTileGroupNow(n1 + 460).at === n1 + 440, JSON.stringify(g));
 }
 
 console.log(failed ? 'FAILED ' + failed : 'all spectcoords checks passed');
