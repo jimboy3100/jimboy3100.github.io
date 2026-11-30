@@ -243,6 +243,23 @@ function pluginsPage(store) {
     pg2.leave('Userscripttexture2');
     check('R8-1: leaving the box of a slot that keeps its code stops nothing', stops2 === 0 && pg2.ctx.LMPlugins.list()[1].status === 'running');
 })();
+/* R8-2: a slot whose URL the start refuses (not a plain http(s) address) with pasted code: its switch
+ * does not turn on (no confirm, nothing stored), the view says why, Load says so too */
+(function () {
+    const pg = pluginsPage({ Userscript2: '//evil.example/x.js', Userscripttexture2: 'x()', UserscriptEnabled2: '0' });
+    const find = (t) => { const w = (e) => e._t === t || e.children.some(w); return w(pg.byId('lm-us-ext')); };
+    check('R8-2: the switch of a refused URL cannot be turned on', !!pg.toggle(2) && pg.toggle(2).disabled === true);
+    const r = pg.ctx.LMPlugins.setEnabled(2, true);
+    pg.flush();
+    check('R8-2: turning it on anyway: refused, not asked, not stored', r === false && pg.confirms() === 0 && pg.store.UserscriptEnabled2 === '0', { r, confirms: pg.confirms(), on: pg.store.UserscriptEnabled2 });
+    check('R8-2: Load of a refused URL: not run and a message says why', pg.ctx._lmUsGate(2, 'x()', true) === false && pg.confirms() === 0 &&
+        pg.toasts.join('|') === 'warning:' + i18n.t('modules.plugins.badUrlToast', [2]), pg.toasts);
+    const on = pluginsPage({ Userscript3: 'https://ex.com/my script.js', Userscripttexture3: 'x()', UserscriptEnabled3: '1' });
+    const findOn = (t) => { const w = (e) => e._t === t || e.children.some(w); return w(on.byId('lm-us-ext')); };
+    check('R8-2: a slot still on with a refused URL says it does not run and can be turned off', findOn(i18n.t('modules.plugins.stBadUrl')) &&
+        on.toggle(3).disabled === false && on.ctx.LMPlugins.setEnabled(3, false) === false && on.store.UserscriptEnabled3 === '0');
+    check('R8-2: a slot that is off with a refused URL shows "off"', find(i18n.t('modules.plugins.stOff')));
+})();
 
 /* ---- the User Scripts window (userscripts/userscripts.js) in a small fake jQuery ---- */
 (function () {

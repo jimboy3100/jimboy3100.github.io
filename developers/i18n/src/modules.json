@@ -11284,5 +11284,41 @@
     "id": "Game di server ini tidak direkam: tidak ada replay di sini.",
     "ja": "このサーバーのゲームは録画されません：ここにはリプレイがありません。",
     "it": "Le partite su questo server non vengono registrate: qui non ci sono replay."
+  },
+  "modules.plugins.stBadUrl": {
+    "en": "not run: the URL is not a plain http(s) address",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "modules.plugins.badUrlToast": {
+    "en": "User Script {0} was not run: its URL is not a plain http(s) address.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

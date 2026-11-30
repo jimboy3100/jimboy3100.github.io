@@ -479,7 +479,7 @@
          * https:\\host/x.js, a tab in the scheme) can still be fetched by the browser from a third
          * party, so it is refused as a declined confirm is, never run unchecked ('null': an old
          * empty value, as _lmUserscriptEnabled reads it) */
-        if (raw && raw !== 'null' && !url) { refresh(); return false; }
+        if (raw && raw !== 'null' && !url) { toast('warning', tx('badUrlToast', n)); refresh(); return false; }
         if (pm.ok) {
             var c = compat(pm.meta, ogVer());
             if (!c.ok) {
@@ -579,6 +579,8 @@
         var s = slot(n), r = R(n);
         if (s.empty) { refresh(); return false; }
         if (on) {
+            /* a URL the start refuses (gate): not turned on, so no switch stays on with nothing run */
+            if (s.badUrl) { refresh(); return false; }
             if (s.meta) {
                 var c = compat(s.meta, ogVer());
                 if (!c.ok) { toast('warning', tx('notCompat', s.meta.name, needText(c))); refresh(); return false; }
@@ -699,6 +701,7 @@
         var st = r ? r.status : '';
         if (st === 'stopped') return { t: tx('stStopped') };
         if (!s.enabled) return { t: tx('stOff') };
+        if (s.badUrl && st !== 'running') return { t: tx('stBadUrl'), bad: true };
         if (st === 'reloadOn') return { t: tx('stReloadOn') };
         if (st === 'running' || ranCode(s.n) !== null) return { t: tx('stRunning'), good: true };
         return { t: tx('stNotRun') };
@@ -777,7 +780,8 @@
         var tg = el('label', 'lm-us-tg'), cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = s.enabled;
-        cb.disabled = s.empty;
+        /* a refused URL cannot be turned on (a slot still on with one can be turned off) */
+        cb.disabled = s.empty || (s.badUrl && !s.enabled);
         cb.setAttribute('data-slot-toggle', String(s.n));
         tg.appendChild(cb);
         tg.appendChild(document.createTextNode(tx('atStart')));
