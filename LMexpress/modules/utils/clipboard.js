@@ -45,23 +45,16 @@
      * @returns {boolean}
      */
     function legacyCopy(text) {
-        /* Prefer the existing #tempCopy element if present (created by LMexpress.js) */
-        var el = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('tempCopy'));
-        var created = false;
-        if (!el) {
-            el = document.createElement('textarea');
-            el.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
-            document.body.appendChild(el);
-            created = true;
-        }
-        el.style.display = '';
+        /* its own off-screen textarea: the #tempCopy input dropped the line breaks, and inside the
+         * hidden leaderboard HUD nothing could be selected (#tempCopy stays for addons) */
+        var el = document.createElement('textarea');
+        el.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
+        document.body.appendChild(el);
         el.value = text;
         el.select();
         var ok = false;
         try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-        el.style.display = 'none';
-        el.value = '';
-        if (created) el.remove();
+        el.remove();
         return ok;
     }
 

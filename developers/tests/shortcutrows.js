@@ -175,6 +175,22 @@ ctx.LM.boot.bindEvents();
     check('joined by token: Tk&Pw and TkAll copy the token with the password, Token without it',
         copied.join('|') === 'https://agar.io/?sip=abc123&pass=p%26w|https://agar.io/?sip=abc123&pass=p%26w|https://agar.io/?sip=abc123', copied.join('|'));
 }
+/* 8b. utils/clipboard.js copy(): its own off-screen textarea, not the #tempCopy input (an input
+ * drops the line breaks; inside the hidden leaderboard HUD it could not be selected) */
+{
+    let selected = null;
+    const made = [];
+    const mk = (tag) => { const e = { tagName: tag.toUpperCase(), style: {}, value: '', select() { selected = e; }, remove() { e.gone = true; } }; made.push(e); return e; };
+    const tempCopy = mk('input'); made.length = 0;
+    const cc = { navigator: {}, document: { getElementById: (id) => (id === 'tempCopy' ? tempCopy : null), createElement: mk, body: { appendChild() { } },
+        execCommand: () => { cc.got = selected && selected.tagName === 'TEXTAREA' ? selected.value : null; return true; } } };
+    cc.window = cc;
+    vm.createContext(cc);
+    vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'utils', 'clipboard.js')), cc);
+    const ok = cc.copy('1. Bob\n2. Eve');
+    check('copy(): a textarea of its own keeps the line breaks, removed after, #tempCopy untouched',
+        ok === true && cc.got === '1. Bob\n2. Eve' && made.length === 1 && made[0].gone === true && tempCopy.value === '', JSON.stringify(cc.got));
+}
 {
     const sho = node('#SHOSHOBtn');
     sho.click();                                    /* shortcut bar on */
