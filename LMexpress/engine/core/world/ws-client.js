@@ -846,6 +846,7 @@
             var _lmSock = this.socket;
             var _lmSeq = this._connectSeq;
             var _lmLive = function () { if (app.socket === _lmSock && app._connectSeq === _lmSeq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
+            /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
             this.connectionIntegrity = typeof this.socket._lwIntegrity === "boolean" ? this.socket._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
             this.socket.binaryType = 'arraybuffer';
             /* ── delt.io connection timeout: if still CONNECTING after 8s, close and retry ── */

@@ -79,8 +79,8 @@ interface LmLz4Exports {
     memory: WebAssembly.Memory;
 }
 
-/* a socket wrapper may say whether its server speaks the agar.io protocol with keys (_finishConnect,
- * spect.js; nothing in this repository sets it) */
+/* a socket wrapper may say whether its server speaks the agar.io protocol with keys (read by connect
+ * and spect.js; play.html's P2P WebSocket proxy sets false on its hash:// sockets) */
 interface WebSocket {
     _lwIntegrity?: boolean;
 }
