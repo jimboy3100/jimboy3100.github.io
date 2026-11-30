@@ -19,6 +19,7 @@
 /// <reference path="render.d.ts" />
 /// <reference path="app.d.ts" />
 /// <reference path="shop.d.ts" />
+/// <reference path="core.d.ts" />
 /// <reference path="modules.d.ts" />
 /// <reference path="engine.d.ts" />
 /// <reference path="mobile.d.ts" />

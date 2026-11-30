@@ -45,6 +45,7 @@
     "../LMexpress/engine/core/ui/gui-context-chat.js",
     "../LMexpress/engine/core/ui/server-browser.js",
     "../LMexpress/engine/core/ui/team-panels.js",
+    "../LMexpress/engine/core/world/cell-model.js",
     "../LMexpress/engine/master/master-client.js",
     "../LMexpress/engine/master/master-config.js",
     "../LMexpress/engine/master/master-oauth.js",

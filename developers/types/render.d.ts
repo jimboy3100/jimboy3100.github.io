@@ -24,22 +24,7 @@ interface Window {
     _lmMergeDescriptors<T>(target: T, source: NoInfer<LmMergeSource<T>>): T;
 }
 
-/* A cell (engine/core/world/cell-model.js, not checked): the world, multibox, skin and render code
- * add ~150 fields to it and the renderer reads most of them defensively, so the other fields stay
- * `any` (the compatibility boundary until cell-model.js has its own contract). */
-interface LmCell {
-    [key: string]: any;
-    x: number;
-    y: number;
-    size: number;
-    /* jelly perimeter (cell-model.js): the point records, their packed slots (_lmJp, point i at
-     * 3 * i: x, y, rl), the point count of _lmJp and the records array it belongs to (_lmJa) */
-    /* (every Cell gets them in its constructor) */
-    points: LmJellyPoint[];
-    _lmJp: number[] | null;
-    _lmJn: number;
-    _lmJa: LmJellyPoint[] | null;
-}
+/* A cell (LmCell): core.d.ts and the constructor of engine/core/world/cell-model.js */
 /* a point getLegendWorldMapRenderPoint / getLegendWorldAttachedRenderPoint fills (render-el-map.js) */
 interface LmElMapPoint {
     x: number;
@@ -333,9 +318,7 @@ declare function lmMbFrameHide(): void;
 /* boot/runtime-globals.js: Dying Light (_lmDl and getActiveSpect: config.d.ts / app.d.ts) */
 declare function lmDlSync(): void;
 declare function lmDlBackground(): { url?: string; img?: HTMLImageElement | null; alpha?: number } | null;
-/* world/cell-model.js: indexed cell lists (the slot kept on the cell under idxProp) */
-declare function lmIdxOf(arr: LmCell[] | null | undefined, cell: LmCell, idxProp: string): number;
-declare function indexedPush(arr: LmCell[], cell: LmCell, idxProp: string): void;
+/* world/cell-model.js: indexed cell lists (lmIdxOf, indexedPush ...): typed where they are defined */
 /* (settings/theme-presets.js is checked: its screen shake, death particles, team pie and death
  * cinematic are typed where they are defined) */
 interface DrawRender {

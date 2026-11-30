@@ -1,3 +1,4 @@
+// @ts-check
 /* cell-model.js — Cell class, object pool, indexed array ops, and 2D cell text renderer.
  * Extracted from LMexpress/engine/ogario.v4.js (L39921-L43566).
  */
@@ -6,10 +7,13 @@
      * §5  CELL RENDERING — irenderfromagario
      *     Canvas text renderer for nick labels, mass labels, and stroke effects.
      * ═══════════════════════════════════════════════════════════════════════════ */
+    /* the label canvas of a nick, mass, merge timer or chat line (cell.nickCanvas ...) */
     function irenderfromagario() {
         this.txt = '',
-            this.txtCanvas = null,
-            this.txtCtx = null,
+            /* both made by createCanvas(), which drawTxt() (the only caller of the measure
+             * methods) calls first: typed as made, like a definite assignment */
+            this.txtCanvas = /** @type {LmTxtCanvas} */ (/** @type {unknown} */ (null)),
+            this.txtCtx = /** @type {LmOgarioCtx} */ (/** @type {unknown} */ (null)),
             this.color = '#FFFFFF',
             this.stroke = false,
             this.strokeWidth = 2,
@@ -24,38 +28,38 @@
             this.measuredWidth = 0,
             this.redraw = false,
             this.remeasure = false,
-            this.setTxt = function (ogariosettxtsetter) {
+            this.setTxt = /** @this {irenderfromagario} @param {string} ogariosettxtsetter */ function (ogariosettxtsetter) {
                 if (this.txt !== ogariosettxtsetter) {
                     this.txt = ogariosettxtsetter;
                     this.redraw = true;
                     this.remeasure = true;
                 }
             },
-            this.setColor = function (ogariocolorsetter) {
+            this.setColor = /** @this {irenderfromagario} @param {string} ogariocolorsetter */ function (ogariocolorsetter) {
                 this.color !== ogariocolorsetter && (this.color = ogariocolorsetter,
                     this.redraw = true);
             },
-            this.setStroke = function (ogariostrokesetter) {
+            this.setStroke = /** @this {irenderfromagario} @param {boolean} ogariostrokesetter */ function (ogariostrokesetter) {
                 this.stroke !== ogariostrokesetter && (this.stroke = ogariostrokesetter,
                     this.redraw = true);
             },
-            this.setStrokeWidth = function (ogariostrokewidthsetter) {
+            this.setStrokeWidth = /** @this {irenderfromagario} @param {number} ogariostrokewidthsetter */ function (ogariostrokewidthsetter) {
                 this.stroke && this.strokeWidth !== ogariostrokewidthsetter && (this.strokeWidth = ogariostrokewidthsetter,
                     this.redraw = true,
                     this.remeasure = true);
             },
-            this.setStrokeColor = function (ogariostrokecolorsetter) {
+            this.setStrokeColor = /** @this {irenderfromagario} @param {string} ogariostrokecolorsetter */ function (ogariostrokecolorsetter) {
                 this.stroke && this.strokeColor !== ogariostrokecolorsetter && (this.strokeColor = ogariostrokecolorsetter,
                     this.redraw = true);
             },
-            this.setFont = function () {
+            this.setFont = /** @this {irenderfromagario} */ function () {
                 var family = this.fontFamily || 'Ubuntu';
                 if (!family.includes('sans-serif')) {
                     family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
                 }
                 this.font = this.fontWeight + ' ' + this.fontSize + 'px ' + family;
             },
-            this.setFontFamily = function (ogariofontfamilysetter) {
+            this.setFontFamily = /** @this {irenderfromagario} @param {string} ogariofontfamilysetter */ function (ogariofontfamilysetter) {
                 if (this.fontFamily !== ogariofontfamilysetter) {
                     this.fontFamily = ogariofontfamilysetter;
                     this.setFont();
@@ -63,7 +67,7 @@
                     this.remeasure = true;
                 }
             },
-            this.setFontWeight = function (ogariofontweightsetter) {
+            this.setFontWeight = /** @this {irenderfromagario} @param {number} ogariofontweightsetter */ function (ogariofontweightsetter) {
                 if (this.fontWeight !== ogariofontweightsetter) {
                     this.fontWeight = ogariofontweightsetter;
                     this.setFont();
@@ -71,7 +75,7 @@
                     this.remeasure = true;
                 }
             },
-            this.setFontSize = function (
+            this.setFontSize = /** @this {irenderfromagario} @param {number | string} ogariofontsizesetter */ function (
                 ogariofontsizesetter
             ) {
                 var nextFontSize =
@@ -126,24 +130,28 @@
                 this.redraw =
                     true;
             },
-            this.setMargin = function (ogariomarginsetter) {
+            this.setMargin = /** @this {irenderfromagario} @param {number} ogariomarginsetter */ function (ogariomarginsetter) {
                 if (this.margin !== ogariomarginsetter) {
                     this.margin = ogariomarginsetter;
                     this.redraw = true;
                 }
             },
-            this.setScale = function (ogarioscalesetter) {
+            this.setScale = /** @this {irenderfromagario} @param {number} ogarioscalesetter */ function (ogarioscalesetter) {
                 // drawTxt() never reads this.scale (raster size depends only on
                 // fontSize/margin/DPR), so a scale change must not force a
                 // re-rasterization; the eased zoom changes it every frame.
                 this.scale = ogarioscalesetter;
             },
-            this.createCanvas = function () {
+            this.createCanvas = /** @this {irenderfromagario} */ function () {
                 this.txtCanvas || (this.txtCanvas = document.createElement('canvas'),
-                    this.txtCtx = this.txtCanvas.getContext('2d'),
+                    /* a new canvas: its 2d context */
+                    this.txtCtx = /** @type {LmOgarioCtx} */ (this.txtCanvas.getContext('2d')),
                     this.txtCtx.ogarioCtx = true);
             },
-            this.setDrawing = function (ogarsetDrawinglabel1, ogarsetDrawinglabel2, ogarsetDrawinglabel3, ogarsetDrawinglabel4, ogarsetDrawinglabel5, ogarsetDrawinglabel6) {
+            this.setDrawing = /** @this {irenderfromagario} @param {string} ogarsetDrawinglabel1 colour
+             * @param {string} ogarsetDrawinglabel2 font family @param {number} ogarsetDrawinglabel3 font weight
+             * @param {boolean} ogarsetDrawinglabel4 stroke @param {number} ogarsetDrawinglabel5 stroke width
+             * @param {string} ogarsetDrawinglabel6 stroke colour */ function (ogarsetDrawinglabel1, ogarsetDrawinglabel2, ogarsetDrawinglabel3, ogarsetDrawinglabel4, ogarsetDrawinglabel5, ogarsetDrawinglabel6) {
                 this.setColor(ogarsetDrawinglabel1);
                 this.setFontFamily(ogarsetDrawinglabel2);
                 this.setFontWeight(ogarsetDrawinglabel3);
@@ -151,7 +159,7 @@
                 this.setStrokeWidth(ogarsetDrawinglabel5);
                 this.setStrokeColor(ogarsetDrawinglabel6);
             },
-            this.measureWidth = function () {
+            this.measureWidth = /** @this {irenderfromagario} @returns {number} */ function () {
                 var family = this.fontFamily || 'Ubuntu';
                 if (!family.includes('sans-serif')) family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
                 return this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + family,
@@ -160,7 +168,7 @@
                     ~~(this.fontSize / 10 * this.measuredWidth) + 2 * this.strokeWidth;
             },
             //
-            this.measureWidthCustom = function (customTxt) {
+            this.measureWidthCustom = /** @this {irenderfromagario} @param {string} customTxt @returns {number} */ function (customTxt) {
                 var family = this.fontFamily || 'Ubuntu';
                 if (!family.includes('sans-serif')) family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
                 return customTxt && this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + family,
@@ -169,7 +177,7 @@
                     ~~(this.fontSize / 10 * this.measuredWidth) + 2 * this.strokeWidth;
             },
             //
-            this.drawTxt = function (customTxt) {
+            this.drawTxt = /** @this {irenderfromagario} @param {string} [customTxt] @returns {LmTxtCanvas} */ function (customTxt) {
                 var _dpr = window.LM_DPR || 1;
                 return this.createCanvas(),
                     this.redraw && (this.redraw = false,
@@ -197,6 +205,7 @@
     /* O(1) array removal: swap target with last element, then pop.
      * Only safe for unordered arrays (cells, food, viruses, playerCells).
      * When idxProp is given, the swapped element's stored index is updated. */
+    /** @param {LmCell[]} arr @param {number} index @param {string} [idxProp] */
     function quickSwapDelete(arr, index, idxProp) {
         var last = arr[arr.length - 1];
         if (index !== arr.length - 1) {
@@ -206,6 +215,7 @@
         arr.pop();
     }
     /* Push and store the array index on the cell for O(1) removal. */
+    /** @param {LmCell[]} arr @param {LmCell} cell @param {string} idxProp */
     function indexedPush(arr, cell, idxProp) {
         cell[idxProp] = arr.length;
         arr.push(cell);
@@ -218,6 +228,7 @@
     /* Slot of cell in an indexed list, or -1. Every insert, move and drop keeps the
      * stored slot right and -1 means "not in the list", so the common case never scans.
      * Only a slot that is unknown or stale (a list replaced by a reset) falls back to a scan. */
+    /** @param {LmCell[] | null | undefined} arr @param {LmCell} cell @param {string} idxProp @returns {number} */
     function lmIdxOf(arr, cell, idxProp) {
         var i = cell[idxProp];
         if (i === -1 || !arr) return -1;
@@ -227,16 +238,19 @@
         return i;
     }
     /* Remove cell from an indexed list if it is there; it is marked absent either way. */
+    /** @param {LmCell[] | null | undefined} arr @param {LmCell} cell @param {string} idxProp @returns {boolean} */
     function lmIdxRemove(arr, cell, idxProp) {
         var i = lmIdxOf(arr, cell, idxProp);
         if (i !== -1) {
-            quickSwapDelete(arr, i, idxProp);
-            if (idxProp === '_foodIdx' && typeof lmFoodBoxDrop === 'function') lmFoodBoxDrop(arr, cell);
+            /* found in it: lmIdxOf gives -1 for no list */
+            quickSwapDelete(/** @type {LmCell[]} */ (arr), i, idxProp);
+            if (idxProp === '_foodIdx' && typeof lmFoodBoxDrop === 'function') lmFoodBoxDrop(/** @type {LmCell[]} */ (arr), cell);
         }
         cell[idxProp] = -1;
         return i !== -1;
     }
     /* filter() for an indexed list: kept cells get their new slot, dropped ones the absent mark */
+    /** @param {LmCell[]} arr @param {string} idxProp @param {(cell: LmCell) => unknown} keep @returns {LmCell[]} */
     function lmIdxFilter(arr, idxProp, keep) {
         var out = [];
         for (var i = 0; i < arr.length; i++) {
@@ -250,15 +264,20 @@
     }
     /* A list about to be replaced by []: its cells are marked absent first, so a later
      * removeCell() of a cell kept elsewhere (a multibox unit's) does not scan the new list. */
+    /** @param {LmCell[] | null | undefined} arr @param {string} idxProp @returns {LmCell[]} */
     function lmIdxClear(arr, idxProp) {
         if (arr) for (var i = 0; i < arr.length; i++) if (arr[i]) arr[i][idxProp] = -1;
         return [];
     }
 
+    /** @type {LmCell[]} */
     var ogarCellPool = [];
+    /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+     * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+     * @param {boolean} shortMass @param {boolean} virusMassShots @returns {LmCell} */
     function getPooledCell(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
         if (ogarCellPool.length > 0) {
-            var cell = ogarCellPool.pop();
+            var cell = /** @type {LmCell} */ (ogarCellPool.pop()); /* length > 0 */
             cell.reset(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots);
             return cell;
         }
@@ -271,6 +290,11 @@
      *     Constructor for every cell in the game. Handles position interpolation
      *     (moveCell), removal (removeCell), rendering (draw), and jelly physics.
      * ═══════════════════════════════════════════════════════════════════════════ */
+    /* id: the u32 the server sent (main connection); e, s: x, y; isFood: 1 / 0 from some connections;
+     * shortMass, virusMassShots: the Mass format and virus shots settings */
+    /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+     * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+     * @param {boolean} shortMass @param {boolean} virusMassShots */
     function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
         /*
          * Jelly physics state.
@@ -287,10 +311,14 @@
         var _lmPts = this.points, _lmPtsV = this.pointsVel;
         if (_lmPts) _lmPts.length = 0;
         if (_lmPtsV) _lmPtsV.length = 0;
+        /** @type {LmJellyPoint[]} */
         this.points = _lmPts || [];
+        /** @type {number[]} */
         this.pointsVel = _lmPtsV || [];
+        /** @type {number[] | null} */
         this._lmJp = this._lmJp || null;
         this._lmJn = 0;
+        /** @type {LmJellyPoint[] | null} */
         this._lmJa = this.points;
         this.maxPointRad = 0;
         /* centre the last movePoints() placed the points around (NaN: none yet) and
@@ -299,6 +327,7 @@
         this._lmJellyCY = NaN;
         this._lmJellyHeld = false;
         /* Multibox: the copy it was last hidden behind (LM.prepareJellyCells) */
+        /** @type {LmCell | null} */
         this._lmJellyFrom = null;
 
 
@@ -309,20 +338,25 @@
         this.targetX = e;
         this.targetY = s;
         this.color = color;
+        /** @type {string | null} */
         this.oppColor = null;
         this.size = size;
         this.targetSize = size;
         this.alpha = 1;
         this.nick = '';
         this.targetNick = '';
+        /** @type {irenderfromagario | null} */
         this.nickCanvas = null;
         this.mass = 0;
         //			this.historyMass = [];
         //			this.historyX = [];
         //			this.historyY = [];
         this.kMass = 0;
+        /** @type {irenderfromagario | null} */
         this.massCanvas = null;
+        /** @type {irenderfromagario | null} */
         this.mergeCanvas = null;
+        /** @type {irenderfromagario | null} */
         this.chatCanvas = null;
         this.massTxt = '';
         this.margin = 0;
@@ -358,15 +392,20 @@
         this.strokeMass = false;
 
         this.removed = false;
+        /* frames drawn (reset() writes false, which counts as 0) */
+        /** @type {number} */
         this.redrawed = 0;
 
         this.time = 0;
 
+        /** @type {string | null} */
         this.skin = null;
 
         this.pi2 = 2 * Math.PI;
 
+        /** @type {string | null} */
         this.virusColor = null;
+        /** @type {string | null} */
         this.virusStroke = null;
 
         /*
@@ -393,41 +432,46 @@
             0;
         /* not in any indexed list yet (see lmIdxOf) */
         this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;
-        this._lmFoodEnt = this._lmObsSet = null;
+        /* the multibox food list's entry and observer set (mb-food-dedup.js, not checked: any) */
+        this._lmFoodEnt = this._lmObsSet = /** @type {any} */ (null);
         /* the food list's fields (_lmFoodAttach), there from the start: one object shape */
         this._lmFoodX = this._lmFoodY = this._lmFoodS = this._lmFoodSrcN = 0;
         /* _lmFoodEaten: another connection saw this pellet eaten (lmFoodRemove) */
         this._lmFoodInv = this._lmFoodEaten = false;
+        /** @type {string | null} */
         this._lmFoodCol = null;
         this._playerIdx = this._playerMultiIdx = this._removedIdx = -1;
         /* a multibox unit's own cell: its slot in that unit's own list and the unit (spect.js) */
         this._lmOwnIdx = -1;
+        /** @type {LmMbUnit | null} */
         this._lmOwner = null;
         /* the fields the connections' updateCells, the twin search and removeCell() set later,
          * there from the start in one order (undefined: not set yet, as before). Set one by one
          * in another order per connection and per path, they gave some 25 object shapes and the
-         * hide step's reads went generic (each one a new heap number). */
-        this.spectator = this._lmSrc = this._lmGen = this._lmRawId = undefined;
-        this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = undefined;
-        this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = undefined;
-        this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
-        this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
-        this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
+         * hide step's reads went generic (each one a new heap number).
+         * Typed any: most are written by the connection, multibox and spectator files (not checked),
+         * which give them more than one type (the compatibility boundary). */
+        this.spectator = this._lmSrc = this._lmGen = this._lmRawId = /** @type {any} */ (undefined);
+        this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = /** @type {any} */ (undefined);
+        this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = /** @type {any} */ (undefined);
+        this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = /** @type {any} */ (undefined);
+        this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = /** @type {any} */ (undefined);
+        this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = /** @type {any} */ (undefined);
         /* _lmMbLookE: the player's look this piece has, _lmMbLookI: its place on that look's list
          * (mb-food-dedup.js lmMbApplyLook) */
-        this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = undefined;
-        this._lmMbGB =this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
-        this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
-        this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
+        this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = /** @type {any} */ (undefined);
+        this._lmMbGB =this._lmMbGS = this._lmMbGO = this._lmMbCI = /** @type {any} */ (undefined);
+        this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = /** @type {any} */ (undefined);
+        this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = /** @type {any} */ (undefined);
         /* the own cell a main copy stands for this frame (lmOwnProxy) and the physical cell's key (lmCellIdentity) */
-        this._lmOwnProxy = this._lmCanonId = undefined;
+        this._lmOwnProxy = this._lmCanonId = /** @type {any} */ (undefined);
         /* and the drawing's caches (nick and chat textures, colour, virus path and sound, effects) */
-        this._lmNickW = this._lmNickH = this._lmNickR = this._lmNickS = this._lmNickT = this._lmNickQ = this._lmFbNick = this._lmFbKey = undefined;
-        this._lmChatAt = this._lmChatW = this._lmChatH = this._lmChatDy = undefined;
-        this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = undefined;
-        this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = undefined;
-        this._virusSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = undefined;
-        this.splitTime = undefined;
+        this._lmNickW = this._lmNickH = this._lmNickR = this._lmNickS = this._lmNickT = this._lmNickQ = this._lmFbNick = this._lmFbKey = /** @type {any} */ (undefined);
+        this._lmChatAt = this._lmChatW = this._lmChatH = this._lmChatDy = /** @type {any} */ (undefined);
+        this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = /** @type {any} */ (undefined);
+        this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = /** @type {any} */ (undefined);
+        this._virusSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = /** @type {any} */ (undefined);
+        this.splitTime = /** @type {any} */ (undefined);
         /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
         this._lmGlowFg = 0;
         //this.nHeight = 6;
@@ -447,11 +491,15 @@ window.getPooledCell = getPooledCell;
 window.ogarbasicassembly = ogarbasicassembly;
 
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;
-    (function () {
+    (/** @this {LmCell} */ function () {
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+         * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+         * @param {boolean} shortMass @param {boolean} virusMassShots
+         * @returns {LmCell} */
         this.reset = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
             this.id = id;
 
@@ -479,7 +527,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             this.mass = 0;
 
             this.removed = false;
-            this.redrawed = false;
+            /* false: counted as 0 by the next draw's ++ */
+            this.redrawed = /** @type {number} */ (/** @type {unknown} */ (false));
 
             this.splitTime = 0;
 
@@ -594,6 +643,10 @@ window.ogarbasicassembly = ogarbasicassembly;
          * (Spect._lmFoodRelease): the constructor runs again on it, so every field starts as on a
          * new cell and in the same order (one object shape); the jelly point arrays are kept, empty
          * (the constructor empties and keeps them: it makes no array, no closure for a reused one). */
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+         * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+         * @param {boolean} shortMass @param {boolean} virusMassShots
+         * @returns {LmCell} */
         this._lmRenew = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
             ogarbasicassembly.call(this, id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots);
             return this;
@@ -615,6 +668,7 @@ window.ogarbasicassembly = ogarbasicassembly;
          * This is intentionally global. It has absolutely no dependency on
          * Expanding Land or any particular server type.
          */
+        /** @this {LmCell} */
         this.updateNumPoints = function () {
             var numPoints =
                 this.size *
@@ -659,7 +713,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 var removeIndex = Math.random() * len | 0;
                 /* detached with its values before its slot is overwritten */
                 this.jellyRetire(points[removeIndex]);
-                buf = this._lmJp;
+                buf = /** @type {number[]} */ (this._lmJp); /* points.length > numPoints >= 5: packed */
                 for (k = removeIndex; k + 1 < len; k++) {
                     points[k] = points[k + 1];
                     points[k]._i = k;
@@ -710,6 +764,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
 
 
+        /** @this {LmCell} @param {{ x: number, y: number }} a @param {{ x: number, y: number }} b @returns {number} */
         this.sqDist = function (a, b) {
             var dx =
                 a.x -
@@ -731,13 +786,15 @@ window.ogarbasicassembly = ogarbasicassembly;
          * JELLY PHYSICS — SIMULATION
          * ═══════════════════════════════════════════════════════════════
          */
+        /** @this {LmCell} */
         this.movePoints = function () {
             /* the packed perimeter: point i at 3 * i (x, y, rl) */
             var len =
                 this.jellySync();
 
+            /* packed by jellySync (len 0 returns below before any read) */
             var jp =
-                this._lmJp;
+                /** @type {number[]} */ (this._lmJp);
 
             var velocity =
                 this.pointsVel;
@@ -857,11 +914,14 @@ window.ogarbasicassembly = ogarbasicassembly;
                     ? collisionGrid.beginCell(this)
                     : -1;
 
-            var collisionProbe = null;
-            var collisionPoint = null;
+            /* probe, point, test and at are set below whenever collisionIndex is a JS PointQuadTree
+             * (no collisionGrid), the only path that reads them: typed as set */
+            var collisionProbe = /** @type {{ x: number, y: number, w: number, h: number }} */ (/** @type {unknown} */ (null));
+            var collisionPoint = /** @type {{ x: number, y: number }} */ (/** @type {unknown} */ (null));
+            /** @type {((item: LmJellyPoint | null | undefined) => unknown) | null} */
             var collisionTest = null;
             /* the point a JS PointQuadTree question is about */
-            var collisionAt = null;
+            var collisionAt = /** @type {{ x: number, y: number }} */ (/** @type {unknown} */ (null));
 
             /*
              * Broad phase: one query over the bounding box of all this cell's
@@ -884,7 +944,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             ) {
                 collisionProbe = { x: 0, y: 0, w: 10, h: 10 };
                 collisionAt = { x: 0, y: 0 };
-                collisionTest = function (item) {
+                collisionTest = /** @param {LmJellyPoint | null | undefined} item */ function (item) {
                     return (
                         item &&
                         item.parent !== self &&
@@ -917,7 +977,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                         );
                 }
                 else if (broadOk) {
-                    var broadTest = function (item) {
+                    var broadTest = /** @param {LmJellyPoint | null | undefined} item */ function (item) {
                         return !!item && item.parent !== self;
                     };
                     collisionProbe.x = broadMinX - 6;
@@ -1127,6 +1187,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
 
         /* cos/sin of 2*PI*i/len, one shared table per point count (built once per count). */
+        /** @this {LmCell} @param {number} len @returns {{ c: Float64Array, s: Float64Array }} */
         this.jellyTrig = function (len) {
             var _lmTrig = window._lmJellyTrig && window._lmJellyTrig[len];
             if (!_lmTrig) {
@@ -1145,10 +1206,11 @@ window.ogarbasicassembly = ogarbasicassembly;
          * plus the virus spike on even points), with the same expressions as the end of
          * movePoints(): around the step's own centre this gives back exactly the points
          * that step left. Changes no radius, velocity or point count. */
+        /** @this {LmCell} @param {number} cx @param {number} cy */
         this.placeJellyPoints = function (cx, cy) {
             var len = this.jellySync();
             if (len === 0) return;
-            var jp = this._lmJp;
+            var jp = /** @type {number[]} */ (this._lmJp); /* packed by jellySync (len > 0) */
             var _lmTrig = this.jellyTrig(len);
             var isVirus = this.isVirus;
             for (var i = 0; i < len; i++) {
@@ -1168,6 +1230,7 @@ window.ogarbasicassembly = ogarbasicassembly;
          * length changed is taken over (jellyAdopt). Returns the point count.
          * Other readers keep using this.points: each record is a view of its slot.
          */
+        /** @this {LmCell} @returns {number} */
         this.jellySync = function () {
             var pts = this.points;
             if (pts && pts === this._lmJa && pts.length === this._lmJn) return this._lmJn;
@@ -1176,6 +1239,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         /* Copy the records of this.points into the packed slots, then make each record a view
          * of its slot (a record that is not already this cell's view of that slot is
          * replaced in the array; its values are those it had). */
+        /** @this {LmCell} @returns {number} */
         this.jellyAdopt = function () {
             var pts = this.points;
             this._lmJa = pts || null;
@@ -1203,6 +1267,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* the packed array with room for n points (grown by doubling, values kept; filled
          * with NaN, a double, so it stays an array of unboxed doubles) */
+        /** @this {LmCell} @param {number} n @returns {number[]} */
         this.jellyCap = function (n) {
             var b = this._lmJp;
             if (b && b.length >= n * 3) return b;
@@ -1214,6 +1279,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* The point record type, one per window: x, y and rl read and write slot _i of the
          * cell _c; a detached record (_c null: retired to the pool) keeps its last values. */
+        /** @this {LmCell} */
         this.jellyPointType = function () {
             var View = LM._lmJellyPointType;
             if (View) return View;
@@ -1225,11 +1291,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                 this._rl = 0;
                 this.parent = null;
             };
-            var slot = function (k, own) {
+            /* a bound record's cell has its packed array (jellyBind comes after jellyCap) */
+            var slot = /** @param {number} k @param {'_x' | '_y' | '_rl'} own */ function (k, own) {
                 return {
                     enumerable: true,
-                    get: function () { var c = this._c; return c !== null ? c._lmJp[this._i * 3 + k] : this[own]; },
-                    set: function (v) { var c = this._c; if (c !== null) c._lmJp[this._i * 3 + k] = v; else this[own] = v; }
+                    get: /** @this {LmJellyView} @returns {number} */ function () { var c = this._c; return c !== null ? /** @type {number[]} */ (c._lmJp)[this._i * 3 + k] : this[own]; },
+                    set: /** @this {LmJellyView} @param {number} v */ function (v) { var c = this._c; if (c !== null) /** @type {number[]} */ (c._lmJp)[this._i * 3 + k] = v; else this[own] = v; }
                 };
             };
             Object.defineProperties(View.prototype, { x: slot(0, '_x'), y: slot(1, '_y'), rl: slot(2, '_rl') });
@@ -1237,6 +1304,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             return View;
         };
         /* a record for slot i of this cell, from the shared pool when it has one */
+        /** @this {LmCell} @param {number} i @returns {LmJellyView} */
         this.jellyBind = function (i) {
             var View = this.jellyPointType();
             var pool = window._lmJellyPointPool || (window._lmJellyPointPool = []);
@@ -1249,6 +1317,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* A record leaves the perimeter: it keeps its values, holds no cell (never retain the
          * old logical cell) and goes back to the bounded pool. */
+        /** @this {LmCell} @param {LmJellyView | null | undefined} p */
         this.jellyRetire = function (p) {
             if (!p) return;
             var c = p._c;
@@ -1265,6 +1334,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* drop the whole perimeter: its records go back to the pool, points and the packed
          * count are empty (velocities are the caller's) */
+        /** @this {LmCell} */
         this.jellyClear = function () {
             var pts = this.points;
             if (!pts) return;
@@ -1274,6 +1344,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             this._lmJn = 0;
         };
 
+        /** @this {LmCell} @param {number} x @param {number} y @param {number} mass @param {boolean} isVirus
+         * @param {boolean} isPlayer @param {string} nick */
         this.update = function (x, y, mass, isVirus, isPlayer, nick) {
             this.x = x;
             this.y = y;
@@ -1284,6 +1356,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* eaten: an eat record (the cell itself is gone), not a removal record (it left this
          * connection's view) */
+        /** @this {LmCell} @param {boolean} [eaten] */
         this.removeCell = function (eaten) {
             this.removed = true;
             /* off its player's look's list (mb-food-dedup.js: a list kept its gone pieces) */
@@ -1430,6 +1503,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 this.id
             ];
         };
+        /** @this {LmCell} */
         this.moveCell = function () {
             /* Every copy moves from its own connection's packets. Spectator and multibox copies
              * used to be snapped onto the main socket's cell with the same raw id (x, y, size,
@@ -1570,14 +1644,17 @@ window.ogarbasicassembly = ogarbasicassembly;
             if (delay >= 1) this._lmDropRemoved();
         };
         /* Leave removedCells in O(1) (swap with the last entry). */
+        /** @this {LmCell} */
         this._lmDropRemoved = function () {
             lmIdxRemove(LM.removedCells, this, '_removedIdx');
         };
         /* The removal fade is over: the same test as delay >= 1 in moveCell(). */
+        /** @this {LmCell} */
         this._lmFadeDone = function () {
             var anim = this._deathSlowMo ? _DEATH_SLOWMO_ANIM : (defaultmapsettings.animation || 120);
             return LM.time - (this.updateTime || this.time) >= anim;
         };
+        /** @this {LmCell} */
         this.isInView = function () {
             /* the screen, with Full Map too (every cell of the map counted as in view, so jelly
              * ran for the whole map's cells every frame) */
@@ -1588,12 +1665,14 @@ window.ogarbasicassembly = ogarbasicassembly;
                 this.x - this.size - 40 < LM.camMaxX &&
                 this.y - this.size - 40 < LM.camMaxY;
         };
+        /** @this {LmCell} */
         this.isInV = function () {
             if (this.x + this.size < LM.camMinX || this.y + this.size < LM.camMinY || this.x - this.size > LM.camMaxX || this.y - this.size > LM.camMaxY) {
                 return false;
             }
             return true;
         }
+        /** @this {LmCell} @param {number} mass @returns {boolean} */
         this.setMass = function (mass) {
             this.size = mass;
             if (mass <= 40) {
@@ -1654,6 +1733,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             return true;
         };
 
+        /** @this {LmCell} @param {string} nick @returns {boolean} */
         this.setNick = function (nick) {
             this.nick = nick;
             if (!nick || this.isVirus) {
@@ -1666,6 +1746,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             }
             return true;
         };
+        /** @this {LmCell} @param {number} scale @param {number} nickScale @param {number} massScale
+         * @param {number} virusScale @param {number} strokeScale */
         this.setScale = function (scale, nickScale, massScale, virusScale, strokeScale) {
             /* Use exact scale instead of quantizing to 0.1 steps.
              * Quantization caused visible text-size jumping during zoom. */
@@ -1679,6 +1761,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this.virMassScale = virusScale;
             this.strokeScale = strokeScale;
         };
+        /** @this {LmCell} */
         this.setFontSize = function () {
             /*
              * Virus text remains controlled by the dedicated Virus Mass Scale
@@ -1786,6 +1869,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this.redrawNick =
                 true;
         };
+        /** @this {LmCell} */
         this.setStrokeSize = function () {
             if (this.strokeNick && !this.isVirus) {
                 this.nickStrokeSize = ~~(this.nickSize * 0.1 * this.strokeScale);
@@ -1794,6 +1878,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 this.massStrokeSize = ~~(this.massSize * 0.1 * this.strokeScale);
             }
         };
+        /** @this {LmCell} */
         this.setDrawing = function () {
             /* Read from per-frame cached settings (hoisted in renderFrame) */
             var _ds = drawRender._drawSettings;
@@ -1811,6 +1896,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 this.strokeMass = defaultmapsettings.massStroke;
             }
         };
+        /** @this {LmCell} */
         this.setDrawingScale = function () {
             this.setScale(ogario.viewScale, defaultSettings.namesScale, defaultSettings.massScale, defaultSettings.virMassScale, defaultSettings.strokeScale);
             this.setFontSize();
@@ -1819,8 +1905,10 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* Rasterises the nick and sets this.margin from it (the chat bubble and merge timer are
          * placed with it); also used for WebGL cells, whose nick itself is a GPU label. */
+        /** @this {LmCell} */
         this.layoutNick = function () {
-            var nickCanvas = this.nickCanvas;
+            /* the callers check setNick() first, which makes it */
+            var nickCanvas = /** @type {irenderfromagario} */ (this.nickCanvas);
             nickCanvas.setDrawing(defaultSettings.namesColor, defaultSettings.namesFontFamily, defaultSettings.namesFontWeight, this.strokeNick, this.nickStrokeSize, defaultSettings.namesStrokeColor);
             nickCanvas.setTxt(this.nick);
             if (this.redrawNick) {
@@ -1841,6 +1929,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this.margin = ~~(this._lmNickH / 2);
             return nickImg;
         };
+        /** @this {LmCell} @param {CanvasRenderingContext2D} ctx */
         this.drawNick = function (ctx) {
             if (!this.nick || !this.nickCanvas || this.isVirus) {
                 return;
@@ -1855,6 +1944,7 @@ window.ogarbasicassembly = ogarbasicassembly;
          * the mass (the merge timer only comes with it); 0 = no text block.
          * node = its custom skin (hideTeammatesNames). Shared with the WebGL cells so the
          * merge timer shows on exactly the same cells in both renderers. */
+        /** @this {LmCell} @param {number} y @param {unknown} node @returns {number} */
         this.lmLabels = function (y, node) {
             var ms = defaultmapsettings;
             if (ms.noNames && !ms.showMass || this._lmDrawNoText) return 0;
@@ -1869,6 +1959,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* The Facebook friend badge the Canvas2D branch of draw() puts on this cell, or null:
          * only over a custom skin, not in Teams, once the image has loaded. */
+        /** @this {LmCell} */
         this.lmFbBadge = function () {
             var app = application;
             if (!defaultmapsettings.FBTracking || !defaultmapsettings.customSkins || !LM.showCustomSkins ||
@@ -1890,6 +1981,7 @@ window.ogarbasicassembly = ogarbasicassembly;
          * showChatMyOwn, applied when the lookup is built) decide it, not the nick or mass
          * labels. Keyed by targetNick: this.nick is only refreshed where a nick is laid out.
          * Removed cells drawn without text (_lmDrawNoText) show none. */
+        /** @this {LmCell} */
         this.lmChatLine = function () {
             var map = defaultmapsettings.showChat ? drawRender._chatLookup : null;
             if (!map || !map.size || this._lmDrawNoText || !(this.size > 40) || !this.targetNick) return null;
@@ -1902,6 +1994,8 @@ window.ogarbasicassembly = ogarbasicassembly;
          * nick layout whether or not the nick is shown, so hiding names does not move it.
          * ready: the text block already ran in this draw (sizes set, textAlpha applied);
          * nickDone: it laid out the nick. */
+        /** @this {LmCell} @param {CanvasRenderingContext2D} ctx @param {LmChatBubbleLine | null} ce
+         * @param {boolean} ready @param {boolean} nickDone */
         this.lmChatBubble = function (ctx, ce, ready, nickDone) {
             if (!ready) {
                 this.setDrawing();
@@ -1914,6 +2008,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             }
             this.drawChat(ctx, ce);
         };
+        /** @this {LmCell} @param {CanvasRenderingContext2D} context @param {LmChatBubbleLine | null} [ce] */
         this.drawChat = function (context, ce) {
             var _ce = ce || this.lmChatLine();
             if (_ce) {
@@ -1954,6 +2049,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 context.globalAlpha = chatBaseAlpha;
             }
         };
+        /** @this {LmCell} @param {CanvasRenderingContext2D} context */
         this.drawMerge = function (context) {
             if (this.mergeCanvas && !(this.size <= 40)) {
                 var mergeCanvas = this.mergeCanvas;
@@ -1975,11 +2071,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                     if (window.legendmod.playerCells.length > 1 && window.playerCellsId[this.id].mergeTime && window.playerCellsId[this.id].mergeTime > 1) {
                         var customTxt = Math.round(window.playerCellsId[this.id].mergeTime);
 
+                        /* the seconds as a number: the canvas text calls take its decimal string */
                         if (this.redrawMerge) {
-                            mergeCanvas.setTxt(customTxt);
+                            mergeCanvas.setTxt(/** @type {string} */ (/** @type {unknown} */ (customTxt)));
                             //this.lastMass = this.mass;
                         }
-                        var data = mergeCanvas.drawTxt(customTxt);
+                        var data = mergeCanvas.drawTxt(/** @type {string} */ (/** @type {unknown} */ (customTxt)));
                         var _dpr3 = window.LM_DPR || 1;
                         var width = ~~(data.width / (this.scale * _dpr3));
                         //console.log(data.width, this.scale, width, this.x - width / 2);
@@ -2007,6 +2104,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 //window.counterCell++;
             }
         };
+        /** @this {LmCell} @param {CanvasRenderingContext2D} context */
         this.drawMass = function (
             context
         ) {
@@ -2117,6 +2215,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             ) {
             }
         };
+        /** @this {LmCell} @param {number} shadowXpos @param {number} shadowYpos @param {number} zeroSizeMax
+         * @param {number} pixelSizeTargetMax @returns {Path2D} */
         this.createStrokeVirusPath = function (shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax) {
             /* Cache Path2D on the cell — only rebuild when size changes */
             var cacheKey = zeroSizeMax * 10000 + pixelSizeTargetMax;
@@ -2148,6 +2248,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this._virusCachedPathY = shadowYpos;
             return ctxfx;
         };
+        /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {number} y */
         this.drawSpecialSkinDancer = function (style, y) {
             let tempcolor;
             if (LM.gameMode !== ":party") {
@@ -2213,6 +2314,9 @@ window.ogarbasicassembly = ogarbasicassembly;
 
             }
         };
+        /* imageSpecial: the window global of the effect's image (loadIconSpecialSkins makes it) */
+        /** @this {LmCell} @param {string} imageSpecial @param {number} b @param {number} c @param {number} d
+         * @param {number} e @param {CanvasRenderingContext2D} style */
         this.drawImageSpecialSkin = function (imageSpecial, b, c, d, e, style) {
             var tempImgSp = window[imageSpecial];
             if (!tempImgSp) {
@@ -2226,6 +2330,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 }
             }
         };
+        /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {number} y */
         this.drawSpecialSkin = function (style, y) {
             /* effect strings only: the list is an Array, so a nick such as "map" or "at" found one
              * of its methods (split threw in every frame and the cell lost its labels) */
@@ -2238,7 +2343,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     this._specialEffectRaw = SpecialEffectPlayers[this.targetNick];
                     this.SpecialEffect = null;
                     this.SpecialEffect2 = null;
-                    var temp = SpecialEffectPlayers[this.targetNick].split(';');
+                    var temp = /** @type {string} */ (SpecialEffectPlayers[this.targetNick]).split(';'); /* a string: _spRaw */
                     for (var i = 0; i < temp.length; i++) {
                         if (!this.SpecialEffect) this.SpecialEffect = temp[i];
                         else if (this.SpecialEffect !== temp[i]) this.SpecialEffect2 = temp[i];
@@ -2516,7 +2621,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                 }
             }
         }
-        this.drawCircle = function (ctx, x, y, radius, color) {
+        /* (one statement with draw below: the types sit on the function) */
+        this.drawCircle = /** @this {LmCell} @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y
+         * @param {number} radius @param {string} color */ function (ctx, x, y, radius, color) {
             //ctx.lineWidth = radius * 2;
             //ctx.lineCap = 'round';
             ctx.beginPath();
@@ -2530,7 +2637,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             //ctx.stroke();
 
         },
-            this.draw = function (style, cellMoved) { //this function draws each cell/virus/food 1 time only
+            this.draw = /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {boolean} [cellMoved] */ function (style, cellMoved) { //this function draws each cell/virus/food 1 time only
                 if ((LM.hideSmallBots && this.size <= 36) || this.invisible === true) {
                     return;
                 }
@@ -2637,7 +2744,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                         }
                         //style.filter='grayscale(100%)';
                         //
-                        var node = null, _lmSkinKey = null, _lmDlFb = false;
+                        /* _lmDlFb: undefined on the WebGL path, which skips this block */
+                        var node = null, _lmSkinKey = null, /** @type {boolean | undefined} */ _lmDlFb = false;
                         if (lmSkinsShown() && !this.isEjected) {
                             /* getCustomSkin in two steps: the key also names the video skin below */
                             /* a main copy drawn for a unit's own cell: that cell's skin (_lmOwnProxy) */
@@ -2827,7 +2935,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 this.jellySync();
 
                             var jellyXY =
-                                this._lmJp;
+                                /** @type {number[]} */ (this._lmJp); /* packed by jellySync */
 
                             style.moveTo(
                                 jellyXY[0],
@@ -3616,6 +3724,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                                                     "_cached4"
                                                 ]
                                         ) {
+                                            /** @type {string | number} */
                                             var temp =
                                                 nodeFb +
                                                 "_cached4";
@@ -3681,6 +3790,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                                             var vidElement = window.videoSkinPlayer[node2];
                                             if (vidElement && (vidElement.videoWidth > 0 || vidElement.width > 0)) {
                                                 if (defaultmapsettings.videoDestorted) {
+                                                    /** @type {string | number} */
                                                     var temp = vidElement.videoWidth / vidElement.videoHeight;
                                                     style.drawImage(vidElement, this.x - y, this.y - y * temp, 2 * y, 2 * y * temp);
                                                 } else {

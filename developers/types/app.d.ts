@@ -1,28 +1,9 @@
 /* The application area (engine/core/app, boot, loader, stats, rooms, ui, replay): window.application
- * as merged from its files, the cell objects of cell-model.js, and the page globals these files use
- * by their bare name (with the file that defines them). */
+ * as merged from its files and the page globals these files use by their bare name (with the file
+ * that defines them). The cells (LmCell): core.d.ts. */
 
 /* window._lmMergeDescriptors: typed in render.d.ts (LmMergeSource): an object merged into the
  * target gets the target's member types; the app files cast their `application` to LmApplication. */
-
-/* A cell (engine/core/world/cell-model.js ogarbasicassembly): render.d.ts declares the base (index
- * signature, x, y, size, the jelly points); these are the other fields its constructor sets that
- * the app files read (interfaces merge). */
-interface LmCell {
-    /* the u32 the server sent (main connection) */
-    id: CellId;
-    targetX: number;
-    targetY: number;
-    targetSize: number;
-    color: string;
-    nick: string;
-    targetNick: string;
-    mass: number;
-    isFood: boolean;
-    isVirus: boolean;
-    isPlayerCell: boolean;
-    removed: boolean;
-}
 
 /* window.application as the checked app files see it (each casts its local `application` to
  * LmApplication): the members of the descriptor objects merged into it (one block per file below;
