@@ -140,7 +140,7 @@
 				'#LMShop #LMShop3::-webkit-scrollbar { width: 8px; } #LMShop #LMShop3::-webkit-scrollbar-thumb { background: var(--lm-pc2,#002f52); border-radius: var(--lm-radius-s,4px); }' +
 				'</style>' +
 				'<div class="modal-backdrop fade in" style="z-index: 1040;"></div>' +
-				'<div class="modal-dialog" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 900px; max-height: 85vh; margin: 0; z-index: 1050;">' +
+				'<div class="modal-dialog" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 900px; max-width: calc(100vw - 16px); max-height: 85vh; margin: 0; z-index: 1050;">' +
                 '<div class="modal-content" style="overflow: hidden; position: relative; z-index: 1051; max-height: 85vh; display: flex; flex-direction: column;">' +
                 '<div id="CloseLMShop2" class="modal-header">' +
                 '<button id="CloseLMShop" type="button" class="close" data-dismiss="modal" title="Close" data-i18n-title="shop.close" onclick="jQuery(\'#LMShop\').remove(); jQuery(\'.modal-backdrop\').remove(); jQuery(\'body\').removeClass(\'modal-open\');"><span aria-hidden="true">&times;</span><span class="sr-only" data-i18n="shop.close">Close</span></button>' +
