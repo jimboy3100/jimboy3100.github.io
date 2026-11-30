@@ -117,7 +117,11 @@
                 tDc.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank'); });
             }
         } else if (MSGCOMMANDS.includes('Legend.Mod&?player=')) {
-            window.playerMsg  = window.getParameterByName('player', MSGCOMMANDS);
+            /* the Script commands (Team5, Hello, HideAll, NamePerm, dTroll2): team mates only, as
+             * [Dos*]; a line not from the team (AgarTool, a replay) changed the team board and
+             * asked to take a nick, hide everything or troll */
+            if (trusted === false) return;
+            window.playerMsg  =window.getParameterByName('player', MSGCOMMANDS);
             window.commandMsg = window.getParameterByName('com', MSGCOMMANDS);
             window.otherMsg   = window.getParameterByName('do', MSGCOMMANDS);
             _lmRemoveCmdMsg();
@@ -131,9 +135,9 @@
                 }, 12000);
             } else if (window.commandMsg == 'Hello') {
                 /* the commander's "Hello" (Script commands row, sent on the team chat): team mates
-                 * only, one at a time (a repeated Hello does not keep the nick or press Play again),
-                 * and a toast says who renamed you */
-                if (trusted !== false && window._lmHelloNick == null && $('#message-box').css('display') == 'none' && $('#clantag').val() != '') {
+                 * only (the gate above), one at a time (a repeated Hello does not keep the nick or
+                 * press Play again), and a toast says who renamed you */
+                if (window._lmHelloNick == null && $('#message-box').css('display') == 'none' && $('#clantag').val() != '') {
                     window._lmHelloNick = $('#nick').val();
                     clearTimeout(window._lmHelloT);
                     $('#nick').val('Hello Team'); /* the command's nick (protocol value, not a text) */

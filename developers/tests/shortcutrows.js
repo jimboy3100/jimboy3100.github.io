@@ -136,5 +136,15 @@ ctx.MsgCommands1('[DosAttack]100,200[/DosAttack]', 'Eve', node('m6'), false);
 check('a line not from the team (AgarTool, replay) draws no commander target', !ctx.legendmod.drawCommander2 && toasts.length === t3);
 ctx.MsgCommands1('[DosAttack]100,200[/DosAttack]', 'Bob', node('m7'));
 check('a team line draws it with its toast', ctx.legendmod.drawCommander2 === true && ctx.targetingLeadX === 100 && toasts.length === t3 + 1);
+
+/* 7. the Script commands (Legend.Mod&?player=..&?com=..): team lines only, as [Dos*] */
+{
+    const t4 = toasts.length; node('#top5-hud').cssv = {}; ctx.playerMsg = ''; ctx.commandMsg = '';
+    for (const com of ['Team5', 'NamePerm', 'dTroll2', 'HideAll', 'Hello']) ctx.MsgCommands1('Legend.Mod&?player=Eve&?com=' + com + '&?do=', 'Eve', node('m8-' + com), false);
+    check('a Script command line not from the team (AgarTool, replay): no toast, no team board change, no command read',
+        toasts.length === t4 && !node('#top5-hud').cssv['background-image'] && ctx.playerMsg === '' && ctx.commandMsg === '', toasts.length - t4);
+    ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=NamePerm&?do=', 'Bob', node('m9'), true);
+    check('a team line (trusted) still asks with its toast', toasts.length === t4 + 1 && /Bob/.test(toasts[t4].msg));
+}
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
