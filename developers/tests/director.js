@@ -422,6 +422,11 @@ const sizeOf = m => Math.sqrt(m * 100);
       b && c && Math.abs(b.x - 1000) < 2 && Math.abs(c.x - 1000) < 2);
     frame(4500);
     check('watch: two ghosts known as X: after the hold the camera is left alone, never the other X', D.camPoint(LM) === null);
+    /* DUP-04: identity first (lmGhostOfName), then the position: a second X without a position
+     * still makes the nick no identity; the placed one is not taken */
+    LM.ghostCells[0].x = NaN;
+    for (let i = 0; i < 30; i++) { frame(16); D.camPoint(LM); }
+    check('watch: two ghosts known as X, one without a position: neither is followed', D.camPoint(LM) === null);
     D.removeWatch('X');
     /* the #1 by his row: Senpa's records name their client (cid = the row's id), in any order */
     LM.leaderboard = [{ nick: 'X', id: 5 }, { nick: 'X', id: 9 }]; LM._lmGhostRows = null;
@@ -561,12 +566,9 @@ const sizeOf = m => Math.sqrt(m * 100);
     lm.ghostCells = [{ x: 1, y: 1, name: 'Beta', cid: 9, mass: 3300 }, { x: 2, y: 2, name: 'Alpha', cid: 5, mass: 5200 }];
     tick();
     check('director lb: Senpa records out of board order: each row its client\'s mass (they were blank)', masses() === '5200|3300');
-    const core = ctx.lmGhostOfRow;
-    ctx.lmGhostOfRow = undefined;
     lm.ghostCells = lm.ghostCells.slice().reverse(); tick();
     lm.ghostCells = lm.ghostCells.slice().reverse(); lm.ghostCells[0].mass = 3400; tick();
-    check('director lb: an older core without lmGhostOfRow: the same by lmGhostIsRow', masses() === '5200|3400');
-    ctx.lmGhostOfRow = core;
+    check('director lb: the list reordered: each row still its client mass', masses() === '5200|3400');
     lm.ghostCells[0].cid = 5; tick();
     check('director lb: two records of one client: that row shows no mass', masses() === '|');
     D.disable();

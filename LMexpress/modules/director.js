@@ -466,58 +466,21 @@
         for (var i = 0; i < LM.leaderboard.length; i++) if (lbNick(LM, i) === nick) return i + 1;
         return 0;
     }
-    /* Who ghost cell i is: the name the list's own rows give it (lmGhostName in ogario.v4.js: the
-     * board in effect when the list came, while nothing says the order changed), null not known.
-     * Never the current board's row of its rank: once ranks move that row is another player's. */
-    function ghostName(LM, i) {
-        var f = W.lmGhostName;
-        return typeof f === 'function' && LM ? f(LM, i) : null;
-    }
-    /* ghost cell i is the player of the current board's row i (its mass may be shown on that row) */
-    function ghostIsRow(LM, i) {
-        var f = W.lmGhostIsRow;
-        return typeof f === 'function' && !!(LM && LM.leaderboard) && f(LM, i, LM.leaderboard[i]);
-    }
-    /* the ghost of `row`'s player now (lmGhostOfRow in ogario.v4.js): its index, -1 none of the list
-     * is his, -2 maybe one (a ghost nobody is known for, or two ghosts of that row). No index hint:
-     * every record is looked at, so two of one client are never taken for one (an older core
-     * returned a matching hint before looking further). An older core without it: the same rule
-     * from lmGhostIsRow / lmGhostName. */
-    function ghostOfRow(LM, row) {
-        var f = W.lmGhostOfRow;
-        if (typeof f === 'function') return LM && row ? f(LM, row, -1) : -1;
-        var is = W.lmGhostIsRow, gc = LM && LM.ghostCells, n = gc ? gc.length : 0, at = -1, open = false;
-        if (typeof is !== 'function' || !row) return -1;
-        for (var i = 0; i < n; i++) {
-            if (!gc[i]) continue;
-            if (is(LM, i, row)) { if (at >= 0) return -2; at = i; }
-            else if (gc[i].rawX !== undefined ? ghostName(LM, i) === null : gc[i].cid == null) open = true;
-        }
-        return at >= 0 ? at : open ? -2 : -1;
-    }
-    /* the ghost of the current board's row i's player, null not known. A list whose records name
-     * their player's client (Senpa: cid, no rawX) by that identity at any index (its records need not
-     * keep the board's order); the rank-ordered opcode-69 list only by its own ghost of that rank. */
+    /* Who a ghost is: the core's ghost identity (mb-ghosts.js: lmGhostName, lmGhostAtRow,
+     * lmGhostOfName), the same answer the leaderboard, the ghost labels and a click give. The
+     * director only takes the cell and, for the camera, its position (placed: finite coordinates;
+     * none: the camera keeps its last spot, held). Identity first, then the position. */
+    /* the ghost cell of the current board's row i's player (lmGhostAtRow), null not known */
     function rowGhost(LM, i) {
-        var gc = LM && LM.ghostCells, row = LM && LM.leaderboard && LM.leaderboard[i], k;
-        if (!gc || !row) return null;
-        for (k = 0; k < gc.length && !gc[k]; k++);
-        if (k < gc.length && gc[k].rawX === undefined) { k = ghostOfRow(LM, row); return k >= 0 ? gc[k] : null; }
-        return ghostIsRow(LM, i) ? gc[i] : null;
+        var k = W.lmGhostAtRow(LM, i);
+        return k >= 0 ? LM.ghostCells[k] : null;
     }
     function placed(g) { return g && fin(g.x) && fin(g.y) ? g : null; }
-    /* the ghost of the player with this nick: only while exactly one ghost is known as him (two
-     * players of one nick are not told apart by it; the camera keeps its last spot: held) */
+    /* the placed ghost of the player with this nick: only while exactly one ghost is known as him
+     * (lmGhostOfName; two players of one nick are not told apart by it) */
     function ghostOf(LM, nick) {
-        var gc = LM && LM.ghostCells, found = null;
-        if (!nick || !gc) return null;
-        for (var i = 0; i < gc.length; i++) {
-            var g = gc[i];
-            if (!g || !fin(g.x) || !fin(g.y) || ghostName(LM, i) !== nick) continue;
-            if (found) return null;
-            found = g;
-        }
-        return found;
+        var k = nick && LM ? W.lmGhostOfName(LM, nick) : -1;
+        return k >= 0 ? placed(LM.ghostCells[k]) : null;
     }
     /* centre and mass of one group (nick + colour) or, with color === undefined, of the biggest group
      * with that nick (prefer: the colour followed last). Fresh every frame: no stale positions. */
@@ -968,7 +931,7 @@
         if (st.auto && !st.sel.key && !st.manual && camMode(LM) === 'cam' && lbNick(LM, 0) && placed(rowGhost(LM, 0))) return lbNick(LM, 0);
         if (LM && LM._lmSpecCell) return LM._lmSpecCell.nick || '';
         /* a clicked row: that row's player; the hotkey's (a rank of the list): its ghost's player, if known */
-        if (LM && LM._lmSpecLb != null) return LM._lmSpecLbRow ? String(LM._lmSpecLbRow.nick || '') : ghostName(LM, LM._lmSpecLb);
+        if (LM && LM._lmSpecLb != null) return LM._lmSpecLbRow ? String(LM._lmSpecLbRow.nick || '') : W.lmGhostName(LM, LM._lmSpecLb);
         return null;
     }
 
