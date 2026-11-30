@@ -1,0 +1,59 @@
+# World: connection, protocol, world update
+
+The main client's game connection (`window.legendmod`, `LM`), its packet parsers and the world they
+build. Multibox units and Full Map tiles have their own parser in `../../spect.js`
+([multibox README](../multibox/README.md)). Server protocols: `LMexpress/protocols/`.
+
+## Owner
+
+- `ws-client.js`: socket lifecycle, senders, `handleMessage`.
+- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`) and protobuf messages (`unpackageMessage`).
+- `world-cell-updates.js`: world updates of every protocol family, Rotate Map flip, death detection, `LM.init`.
+- `world-state.js` (base state, jelly preparation), `cell-model.js` (the `Cell` class and pool),
+  `economy-handlers.js` (wallet, leaderboard, map border and flush, Full Map reconcile),
+  `profiler.js` (`lmCounters`, `lmProtocolAudit`, auto-reconnect helper).
+- The agar.io reconnect after a drop: `master.onDisconnect` in `../../master/master-client.js`.
+
+## Responsibilities
+
+- Open, replace and close the one main socket for every server family (agar.io, Expanding Land /
+  LegendWorld, delt.io, Imsolo / Agar2, Garix, Senpa, Sigmally, MultiOgar, private servers).
+- Parse each incoming packet once and apply it to `LM` state; send input and login packets.
+
+## Invariants
+
+- Each `connect` bumps `this._connectSeq` and closes the old socket first. Socket callbacks check that
+  their socket and `_connectSeq` are still current; stale ones are dropped and counted
+  (`lmCounters` `obsoleteSocketCallbacks`).
+- One reconnect path per disconnect (`onClose`): `master.onDisconnect` for official agar.io servers,
+  the private-server auto reconnect otherwise. Do not restructure `onClose`; observe it.
+- Every game packet (live and replay) enters `handleMessage`. A handler that reads past the end throws a
+  RangeError; `_lmBadPacket` counts it (`invalidPackets`), logs it at most once per 5 s and drops the
+  packet. Any other error is rethrown. The Sigmally and Senpa parsers in `onMessage` use the same guard.
+- World updates (opcode 16) are all or nothing: `updateCells`, `garixUpdateCells` and
+  `_handleSigmallyCellUpdate` first walk the whole packet with `_lmWorldWalk` and the family's layout
+  (`_lmWuLay`: `agar`, `legacy` (protocol 6-10), `garix`, `sigmally`); if any section does not fit,
+  nothing changes (no eat, record, removal or own death) and the packet is counted once
+  (`_lmWuIncomplete`, or `handleMessage`).
+  `_lmWorldWalk` is the one walk over that layout: a new family adds a layout, not a second walker.
+- Protocol families stay separate. The LegendWorld protocol changes only backward compatibly; relay
+  packets of Legend Mod and Delta keep their own formats.
+- Cells stay in this connection's raw frame; Rotate Map is a display flip (`translateX/Y`,
+  `untranslateX/Y`) on top.
+
+## Entry points
+
+- `ws-client.js`: `connect`, `_finishConnect`, `onOpen`, `onMessage`, `onClose`, `closeConnection`,
+  `isSocketOpen`, `sendMessage`, `sendBuffer`, `sendNick`, `sendSpectate`, `handleMessage`, `_lmBadPacket`.
+- `packet-dispatcher.js`: `_lmHandlePacket(data)`, `unpackageMessage(r)`.
+- `world-cell-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `_lmWuLay`, `updateCells`,
+  `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
+- `economy-handlers.js`: `flushCellsData`, `setMapOffset`, `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
+- Diagnostics: `window.lmCounters.report()`; `window._lmProtocolAuditEnabled = true`, then
+  `lmProtocolAudit.report()` (counts only, no payloads).
+
+## Verification
+
+`node developers/tests/<name>.js`: `packets.js`, `malformed.js`, `cellparsers.js`, `privatepackets.js`,
+`sendbounds.js`, `reconnect.js`, `mapborder.js`, `nativeproto.js`, `elidentity.js`, `cellindex.js`,
+`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`.

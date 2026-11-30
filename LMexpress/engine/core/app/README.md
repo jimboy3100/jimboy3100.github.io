@@ -1,0 +1,50 @@
+# Application and skins
+
+The `window.application` object: menus, settings UI, profiles, minimap, stats overlays, chat upload and
+the skin pipeline. Each file adds its methods with `window._lmMergeDescriptors(application, {...})`.
+Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
+
+## Owner
+
+- `app-core.js`: base state, targeting getters, stats and top-5 overlays, `saveSettings`, `_lmMbFocus`.
+- `app-menu.js`: menu and UI setup, settings and profile switching, `ensureMbSlots`, spawn and death hooks.
+- `app-skins.js`: skin loading, CPU skin cache, skin lookup, minimap drawing, server tokens.
+- `app-helpers.js`: skin layer table (`lmSkinLayersNew`), text atlas, jelly index and mass label budgets.
+- `app-ppv7.js` (protocol v7 / SLG relay reader, waves, Rotate Map), `app-chat-upload.js` (Delta chat,
+  targeting, custom skin upload, `application.init`).
+- Skin URLs and identities: `LMexpress/engine/skinresolver.js` (`window.LMSkinResolver`) with the
+  generated registry `LMexpress/engine/skinregistry.js`.
+
+## Skins pipeline
+
+1. Which skin: `customSkinKey(nick, color, skinKey, nameOnly, own)` gives the `customSkinsCache` key and
+   starts the download when needed; Canvas2D (`getCustomSkin`) and the WebGL batch share it. A player's
+   profile skin comes from `lmMbProfileIdx` ([multibox README](../multibox/README.md)).
+2. Where from: `LMSkinResolver.resolve` / `key` / `next` (the URL to load, the identity it is cached
+   under, real fallbacks). Identical files under several names are one resource.
+3. Load and decode: `loadSkin(img, url, animated, isPriority)` queues one job per URL
+   (`_lmSkinJobAdd`, `_lmSkinJobsSchedule`, `_lmSkinDecodeNext`: a frame budget, at most
+   `_lmSkinDecodeMax` decodes at once, on-screen skins first).
+4. CPU cache: `cacheSkin` draws the canvases into `customSkinsCache`; `_lmTrimSkinCache` bounds it.
+5. GPU: `drawRender._lmScheduleSkinUploads` and `_lmSkinGpuPut` put them into the skin texture array
+   layers (`../render/render-webgl-shaders.js`, [render README](../render/README.md)).
+   Video skins: `lmVideoSkinRegistry` (`../agar-config/agar-actions.js`).
+
+## Invariants
+
+- One lookup (`customSkinKey`) for every renderer; no renderer keeps its own copy.
+- One resolver (`LMSkinResolver`) for skin URLs; never edit `skinregistry.js` by hand
+  (`node developers/skins/build-registry.js`, `--check` to verify).
+- A player without a name shows no skin.
+- A job dropped from the queue keeps its image in memory: asking again needs no download.
+
+## Entry points
+
+`application.init()`, `loadSkin`, `customSkinKey`, `getCustomSkin`, `cacheCustomSkin`, `teamSkinUrl`,
+`saveSettings`, `ensureMbSlots`, `_lmMbFocus`, `drawMiniMap`.
+
+## Verification
+
+`node developers/tests/<name>.js`: `skinresolver.js`, `skincache.js`, `teamskins.js`, `skintoggles.js`,
+`videoskins.js`, `specialskins.js`, `animskins.js`, `textskin.js`, `playerkeys.js`, `minimaptrail.js`,
+`timealive.js`; `node developers/skins/build-registry.js --check`.

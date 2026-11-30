@@ -1,0 +1,125 @@
+# Legend Mod architecture
+
+How the game client is put together today, and which code owns which state. Working rules:
+[developers/REPOSITORY.md](developers/REPOSITORY.md), tests: [developers/tests/README.md](developers/tests/README.md). Folder map: [developers/LIFECYCLE.md](developers/LIFECYCLE.md).
+Paths are relative to the repository root.
+
+## Layers
+
+```
+compatibility   LMexpress.user.js, extension/content.js, LMexpress.js window.init, LMexpress.sniff*.js,
+                legend.sniff2.js, lm_extended_ui.js, skinsAndDeals.js, window.* APIs, LMEvents
+features        LMexpress/modules/* (domain modules and lazy features)
+engine core     engine/core/{world, render, multibox, app, settings, agar-config, input, ui, replay,
+                rooms, stats}, engine/master/, engine/spect.js, engine/hotkeysCommand.js
+boot, loaders   play.html, engine/core/boot/*, engine/core/loader/feature-loaders.js,
+                engine/ogario.v4.js, ogario.v4.master.js, ogario.v4.static.js
+```
+
+- **Boot and loaders.** `play.html` lists the scripts in order (below); `LMexpress/LMexpress.html` is
+  the legacy page with the same mandatory order (`developers/tests/loader-contract.js`).
+  `engine/ogario.v4.js` and `engine/ogario.v4.master.js` are compatibility bootloaders for the old
+  URLs; the code lives in `engine/core/` and `engine/master/`. `core/boot/lib-guard.js` sets up the
+  library guards and the `LMEvents` bus, `core/boot/runtime-globals.js` shared runtime helpers,
+  `core/boot/core-init.js` `window.core` and `thelegendmodproject()`, which `engine/ogario.v4.static.js`
+  starts: each step (`Settings.init`, `application.init`, `application.connect`, `hotkeysSetup.init`,
+  `LM.init`, `drawRender.init`, `master.init`) runs in its own try/catch.
+- **Engine core.** Four shared objects carry the engine, each spread over several files through
+  `window._lmMergeDescriptors(obj, {...})`:
+  `window.legendmod` (`LM`: connection, protocol, world; `core/world/*`),
+  `window.drawRender` (= `window.legendmod2`: canvas, WebGL, frame; `core/render/*`),
+  `window.application` (menus, skins, profiles, minimap; `core/app/*`),
+  `window.Settings` (theme; `core/settings/settings-theme.js`).
+  Multibox units and Full Map tiles are `Spect` objects (`engine/spect.js`), each with its own socket,
+  listed in `window.spects` and, for players, in the `lmMbPlayers` registry (`core/multibox/mb-players.js`).
+  `engine/master/` is the agar.io master API (`window.master`: versions, regions, `findServer`, login).
+- **Features.** `LMexpress/modules/`: plain IIFEs with a load guard that register on `window.LM`
+  (convention: [developers/REPOSITORY.md](developers/REPOSITORY.md#extracted-modules-lmexpressmodules)).
+  Domain modules are queued in order by `LMexpress/LMexpress.js`; optional features load through
+  `L.load` ([loader README](LMexpress/engine/core/loader/README.md)).
+- **Compatibility layer.** Public entry points other code loads by URL: the userscript
+  `LMexpress/LMexpress.user.js` and the extension `LMexpress/extension/content.js` (one shared
+  bootstrap, `developers/loader/shared.js`), `LMexpress/LMexpress.js` (`window.init(modVersion,
+  loaderName)` stays synchronous), the thin `LMexpress.sniff*.js` / `legend.sniff2.js` /
+  `lm_extended_ui.js` / `skinsAndDeals.js` loaders, the `window.*` globals scripts use (`window.core`,
+  `window.legendmod`, `window.application`, `window.drawRender`) and `window.LMEvents`
+  ([developers/LMEvents.md](developers/LMEvents.md)). Public URLs: `developers/audit/public-urls.json`,
+  checked by `developers/tests/public-url-contract.js`.
+
+## play.html load order (short)
+
+All tags are parser-blocking classic scripts, in this order:
+
+1. delt.io P2P socket, `LMexpress/standby-server.js`, vendor libraries (jQuery, protobuf, jQuery UI
+   draggable, Bootstrap, colour picker, toastr, Switchery, rangeslider, perfect-scrollbar), small utils.
+2. Translations: `languages/lm-i18n.js`, `languages/lm-en.js`, then `modules/utils/_namespace.js` and a
+   few early modules, `LMexpress/i18n.js`, `LMexpress/proto.decoder.js`.
+3. Master: `engine/ogario.v4.master.regionobj.js`, `engine/master/master-config.js`, `master-client.js`,
+   `master-oauth.js`, `engine/ogario.v4.master.js`.
+4. Emoji and animation vendors, `utils/buffer.js`, `modules/boot/launch-params.js`, `engine/quadtree.js`,
+   `engine/wasm_quadtree.js`, `engine/skinregistry.js`, `engine/skinresolver.js`.
+5. Engine core: `boot/lib-guard.js`, `multibox/mb-players.js`, `stats/`, `rooms/`, `multibox/mb-ghosts.js`,
+   `mb-food-dedup.js`, `mb-camera-hud.js`, `agar-config/agar-identity.js`, `agar-auth.js`,
+   `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `config-*.js`, `settings/theme-presets.js`,
+   `map-settings.js`, `settings-theme.js`, `app/*` (helpers, core, menu, skins, ppv7, chat-upload),
+   `world/*` (cell-model, world-state, ws-client, packet-dispatcher, economy-handlers,
+   world-cell-updates, profiler), `render/*` (el-map, webgl-init, shaders, land, shapes, text, cells,
+   frame, 2d-overlays), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
+   `loader/feature-loaders.js` (starts the `L.load` features).
+6. `engine/ogario.v4.js` (bootloader), `hotkeysCommand.js`, `captcha.js`, `spect.js`, `autoplay.js`,
+   `mergetimer.js`, `anti.js`, `ogario.v4.static.js` (runs `thelegendmodproject()`).
+7. `LMexpress/LMexpress.js` (queues the domain modules in order), `modules/voice/voice-chat.js`,
+   `modules/boot/post-boot.js`, reCAPTCHA.
+
+`developers/tests/loadorder.js` checks that nothing needs a global at load time that an earlier
+script does not define.
+
+## State ownership
+
+One owner per state domain; other code reads it or calls the owner. Files are under
+`LMexpress/engine/` unless the path says otherwise.
+
+| Domain | Owner (file: function) | Invariants |
+| --- | --- | --- |
+| Selected player | `core/multibox/mb-players.js`: `lmSetMbUnit`; `core/app/app-core.js`: `application._lmMbFocus` | `lmSetMbUnit` is the only writer of `window.multiboxPlayerEnabled`; it sets `lmMbPlayers.activeSlot`, bumps `lmMbPlayers.focusSeq` and emits `multiboxSwap`. Routes: `_lmMbFocus` = user selection and manual respawn; `lmSetMbUnit` = any focus change, no spawn. Details: [multibox README](LMexpress/engine/core/multibox/README.md) |
+| Player slots | `core/multibox/mb-players.js`: `lmMbPlayers` (`reserve`, `attach`, `release`) | P1 = `window.legendmod`, P2-P6 = `Spect` units; at most `LM_MB_MAX_PLAYERS` (6); a slot keeps its unit for life; only `player === true` units get one |
+| Profiles per player | `core/app/app-menu.js`: `application.ensureMbSlots` (allocator of `application.mbSlots`); `lmMbProfileIdx` (read-only) | `lmMbProfileIdx` returns -1 for an unassigned slot; no slot plays another slot's profile |
+| Player lifecycle | no single owner yet (owner's decision): flags `LM.play`, `Spect.player` / `active`, read through `lmMbAlive`, `lmMbStatus` | describe, don't add new respawn timers or flags |
+| Socket lifecycle | `core/world/ws-client.js`: `connect`, `_finishConnect`, `onOpen`, `onClose`, `closeConnection`; units/tiles: `spect.js` `Spect.connect` / `closeConnection` | each `connect` bumps `_connectSeq`; callbacks of a replaced socket or older connect are dropped (counter `obsoleteSocketCallbacks`); one reconnect path per disconnect (`master.onDisconnect` in `master/master-client.js` or the private-server reconnect in `onClose`) |
+| Protocol adapters | `ws-client.js`: `handleMessage`, `_lmBadPacket`; `core/world/packet-dispatcher.js`: `_lmHandlePacket`, `unpackageMessage` | a packet read past its end throws a RangeError that `_lmBadPacket` counts (`invalidPackets`) and drops; protocol families stay separate |
+| World update | `core/world/world-cell-updates.js`: `_lmWorldWalk` with `_lmWuLay` (agar, legacy, garix, sigmally); `updateCells`, `garixUpdateCells`, `_handleSigmallyCellUpdate` | all or nothing: the packet is walked whole first, else nothing changes |
+| Coordinates | `spect.js`: `lmRawToWorld`, `lmWorldToRaw`, `Spect._lmXf`, `detectOrientation`, `_lmCalibrate`; Rotate Map: `LM.translateX/Y` (`world-cell-updates.js`), `lmDisplayFlip` | one transform per connection, `world = s*k*(raw - C) + d`; orientation `_lmOri` WAITING_BORDER -> PROVISIONAL -> VERIFIED (<-> CONFLICTED); raw and world values are never flipped or rounded, rounding only when sent |
+| Ghost identity | `core/multibox/mb-ghosts.js`: `lmGhost*` (`lmGhostOfRow`, `lmGhostOfName`, `lmGhostObsAtRow`, `lmGhostListExpired`), `lmCellIdentity` | one resolver for every consumer; an agar.io ghost list older than `LM_GHOST_LIST_MAX_AGE` (3 s) is unavailable |
+| Full Map coverage | `core/world/economy-handlers.js`: `LM._lmSpecReconcile`, `_lmSpecSetMode`; `spect.js`: `addFullSpectator`, `_lmTileStateNow`; `core/multibox/mb-food-dedup.js`: `lmSrcContributes` | tiles open only from the validated main border; tiles are `Spect` with `player` false (never slots); a source contributes from its first world update, not while stalled or dead |
+| Keyboard bindings | `hotkeysCommand.js`: `hotkeysCommand`; `core/input/hotkeys-setup.js`: `hotkeysSetup.loadHotkeys` / `saveHotkeys` / `migrateMouseControls`; `core/input/input-handlers.js`: key dispatch | every binding is a `hotkeysCommand` entry, edited only in the Hotkeys window |
+| Settings values | `core/settings/map-settings.js`: `defaultmapsettings`, `LM_SETTINGS_SCHEMA`, `lmSettingValue`, `lmSettingsCommit` | [settings README](LMexpress/engine/core/settings/README.md) |
+| Textures | `core/app/app-skins.js`: `application.loadSkin`, `cacheSkin`, `customSkinsCache`; `skinresolver.js`: `window.LMSkinResolver`; `core/render/render-webgl-shaders.js`: `_lmScheduleSkinUploads`, `_lmSkinGpuPut` | [app README](LMexpress/engine/core/app/README.md) |
+| Camera | `core/render/render-frame.js`: `drawRender.setView` (from `renderFrame`) | once per frame, scaled by the frame time |
+| Frame scheduling | `core/render/render-2d-overlays.js`: `drawRender.render` (started by `drawRender.init`); `render-frame.js`: `renderFrame` | the one `requestAnimationFrame` loop; it always schedules the next frame, also after an exception |
+| Feature loading | `core/loader/feature-loaders.js`: `window._lmLoader`, `L.load` / `isLoaded` / `retry` | [loader README](LMexpress/engine/core/loader/README.md) |
+| Diagnostics | `core/world/profiler.js`: `window.clientProfiler`, `window.lmCounters` (`inc`, `report`), `window.lmProtocolAudit` | counts only; the protocol audit is off unless `window._lmProtocolAuditEnabled` |
+| Script events | `core/boot/lib-guard.js`: `window.LMEvents` | non-writable; emit only while a script listens (`_has`) |
+
+## Known debts
+
+- **Shared globals.** Modules still read and write each other's state on `window` (`legendmod`,
+  `application`, `drawRender`, `spects`, `defaultmapsettings`, ...). The owners above are a
+  convention; only load-time dependencies (`loadorder.js`), duplicate names and bodies
+  (`duplication.js`), helper owners (`helperowners.js`) and setting owners (`settings.js` S9) are checked.
+- **No TypeScript build.** GitHub Pages serves the files as they are. Types are checked without a build
+  (`developers/tools/typecheck.js`, checkJs) on three files so far; page globals are declared in
+  `developers/types/lm-globals.d.ts`.
+- **Large files.** `engine/spect.js`, `core/world/ws-client.js`, `packet-dispatcher.js`,
+  `economy-handlers.js` and several render files are thousands of lines.
+
+Migration plan (phases in order) and status:
+
+| Phase | Status |
+| --- | --- |
+| 1. Canonical source and module extraction | engine split by domain into `engine/core/` and `LMexpress/modules/` as classic scripts; no ES modules or build yet |
+| 2. TypeScript | checkJs pilot (`developers/tsconfig.check.json`); no conversion in progress |
+| 3. State ownership and lifecycle | single writers in place for the selected player and profile slots; a player lifecycle state machine and one `selectPlayer` operation are not decided |
+| 4. Agent infrastructure | these documents and the architecture checks |
+| 5. Startup and rendering | lazy features through `L.load` (Replay Studio, Practice on first open); WebGL state cache `_lmGlPass` |
+| 6. Data-oriented optimisation | targeted, measured with `developers/tests/bench.js` and `ghostbench.js` |
+| 7. Workers and WebAssembly | not started: `engine/wasm_quadtree.js` is a plain JS index now (the name stays), `wasm/` and `engine/wasm_cells.js` are not loaded (only `engine/senpa_module.js` runs Senpa's own `.wasm`); workers only where measured |

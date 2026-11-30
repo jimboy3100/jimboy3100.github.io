@@ -1,0 +1,52 @@
+# Settings
+
+Gameplay settings (`defaultmapsettings`) and theme settings (`defaultSettings`, the `Settings` object).
+Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
+
+## Owner
+
+- `map-settings.js`: `defaultmapsettings`, `LM_SETTINGS_DEFAULTS` (frozen shipped defaults),
+  `LM_SETTINGS_SCHEMA`, `lmSettingValue`, the folds of old keys (`lmFoldLegacySettings` and the other
+  `lmFold*` functions), `lmSettingsCommit`, export keys (`LM_EXPORT_KEYS`).
+- `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`.
+- `settings-theme.js`: `window.Settings` (theme load, save, apply).
+- Saving: `application.saveSettings(option, name)` in `../app/app-core.js`.
+- Export / import and cloud copies: `LMexpress/modules/settings/` (`settings-io.js`, `settings-ui.js`,
+  `cloud-settings.js`).
+
+## Responsibilities
+
+- One definition per setting: its default next to its schema entry.
+- Validate every stored, imported, profile, cloud or Theme Workshop value before it reaches the game.
+- Announce changes to scripts: one LMEvents `settingsChange` per changed key.
+
+## Invariants
+
+- Every key of `defaultmapsettings` has one `LM_SETTINGS_SCHEMA` entry: `owner` (the feature),
+  `consumers` (each runtime file that uses it), `range` [min, max, step] or `choices`, optional `from`
+  (old keys folded in once) and `alias` (a copy kept for scripts and older versions).
+- S9 (`developers/tests/settings.js`): fails for a setting nothing uses, a listed consumer that no longer
+  uses it, and a file that reads a setting without being listed. Adding a use means adding the file to
+  `consumers`.
+- `range` and `choices` are the one rule for loading, importing, profiles, the Theme Workshop, the cloud
+  download and the sliders (`application.addSliderBox` builds its range from the schema).
+  `lmSettingValue` fits a value onto it or returns undefined (the default stays).
+- Migrations: old keys are folded once on load and import, before the values are checked
+  (`lmFoldLegacySettings`, `from`; old mouse switches: `hotkeysSetup.migrateMouseControls` in
+  `../input/hotkeys-setup.js`). A new migration is another fold of this kind (and a `from` entry),
+  never a second loader; an old key read by scripts stays as an `alias`.
+- Every change path (switch, slider, text box, select, hotkey toggle, preset, gamepad, import) saves
+  through `application.saveSettings(defaultmapsettings, 'ogarioSettings')`; `lmSettingsCommit` compares
+  with the last save and emits `settingsChange` only for changed keys.
+- Control bindings are not settings: they live in the Hotkeys window only.
+- Theme values follow the same pattern with `LM_THEME_SCHEMA` and `lmThemeValue`.
+
+## Entry points
+
+`lmSettingValue(key, value)`, `lmFoldLegacySettings(s)`, `lmSettingsCommit(view)`,
+`application.saveSettings(option, name)`, `lmThemeValue(key, value)`, `Settings.init()`.
+
+## Verification
+
+`node developers/tests/<name>.js`: `settings.js` (schema, S9, change path, profile count),
+`settingsmerge.js`, `themesettings.js`, `importlive.js`, `cloudsettings.js`, `profiles.js`, `toolstab.js`.
