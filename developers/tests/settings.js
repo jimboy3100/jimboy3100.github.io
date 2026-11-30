@@ -953,9 +953,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
   /* direct reads: defaultmapsettings.x / legendmod5.x / defaultmapsettings['x'] */
   const READ = /\b(?:defaultmapsettings|legendmod5)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([\w$]+)['"]\s*\])/g;
   /* values kept on the settings object that are no settings (never saved, no default): the debug
-   * switch of the top bar, Stream mode's "fog is on" mark, the potion auto-brew that only a script
-   * can switch on (no default, no menu row; economy-handlers.js autobrew) */
-  const NOT_SETTINGS = ['debug', 'streamModeFlag', 'autobrewing'];
+   * switch of the top bar, Stream mode's "fog is on" mark */
+  const NOT_SETTINGS = ['debug', 'streamModeFlag'];
   const METHODS = ['hasOwnProperty'];
   const unlisted = [], missing = [];
   files.forEach(f => {

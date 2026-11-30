@@ -14,6 +14,9 @@ var defaultmapsettings = {
     virusSound: false,
     onlineStatus: true,
     potionsDrinker: true,
+    /* agar.io, Facebook/Google login: brew an obtained potion as soon as no slot is brewing
+     * (economy-handlers.js newPotion / autobrew; opcode 122, free: only starts the slot's timer) */
+    autobrewing: false,
     //massBooster: false,
     quickResp: true,
     autoResp: false,
@@ -292,6 +295,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'world-cell-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
+    autobrewing: { owner: 'mass', consumers: ['app-menu', 'economy-handlers'] },
     quickResp: { owner: 'respawn', consumers: ['app-core', 'gamepad', 'hotkeysCommand', 'LMmobile'] },
     autoResp: { owner: 'respawn', consumers: ['app-core', 'app-menu', 'packet-dispatcher', 'world-cell-updates', 'hotkeysCommand', 'auto-join'] },
     deathParticles: { owner: 'effects', consumers: ['theme-presets'] },

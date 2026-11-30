@@ -482,6 +482,11 @@
                             this._lmOptionUi('cursorTracking');
                         }
                         break;
+                    /* switched on: brew now if a slot holds an obtained potion and none is brewing (the
+                     * potion events and their timers call it later); off: autobrew() returns at once */
+                    case 'autobrewing':
+                        if (checked && typeof LM.autobrew === 'function') LM.autobrew();
+                        break;
                     /* one merge countdown or the other: the seconds merge timer (ogario/mergetimer.js)
                      * and the merge progress rings are never on together */
                     case 'mergeTimer':
@@ -1859,7 +1864,7 @@
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
             this.addOptions(["quickResp", "autoResp"], "respGroup");
             this.addOptions(["noNames", "optimizedNames", "autoHideNames", "hideMyName", "hideTeammatesNames", "namesStroke"], "namesGroup");
-            this.addOptions(["showMass", "mergeTimer", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "virMassShots", "massStroke", "potionsDrinker", "hudRelativeMass"], "massGroup");
+            this.addOptions(["showMass", "mergeTimer", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "virMassShots", "massStroke", "potionsDrinker", "autobrewing", "hudRelativeMass"], "massGroup");
             this.addOptions(["noSkins", "customSkins", "vanillaSkins", "ownVanillaSkin", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
@@ -1980,7 +1985,7 @@
                 /* option -> the server types it works on (checked against the code): the merge sound
                  * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
                  * LM.integrity || LM.isLegendWorld) */
-                var SRV = { hudMergeSound: ['agario', 'expandingland'] };
+                var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario'] };
                 /* server type (window.legendmod.serverType) -> its name; private servers: pkg.n56.protoPriv */
                 // i18n-ok: server proper names
                 var SRV_NAMES = { agario: 'agar.io', expandingland: 'Expanding Land', senpa: 'Senpa', garix: 'Garix', sigmally: 'Sigmally', imsolo: 'Imsolo', agar2: 'Agar2', deltio: 'delt.io', private: '' };

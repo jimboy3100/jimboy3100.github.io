@@ -10009,5 +10009,23 @@
     "id": "Multibox mati (tutup pemain lain)",
     "ja": "マルチボックスをオフ（ほかのプレイヤーを閉じる）",
     "it": "Multibox disattivato (chiudi gli altri giocatori)"
+  },
+  "settings.autobrewing": {
+    "en": "Auto-brew potions (agar.io, Facebook or Google login)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
