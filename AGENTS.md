@@ -1,0 +1,116 @@
+# Working on Legend Mod
+
+Instructions for coding agents and contributors. Short on purpose: follow the links for detail.
+
+## What this repository is
+
+The Legend Mod website and game (an agar.io client mod), served as it is by GitHub Pages at
+https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on the site:
+
+- every file is loaded by its public URL as a classic `<script>` (no ES modules, no bundler);
+- `play.html` is the game page; the userscript, the browser extension, the mobile app, Expanding Land
+  and older installed copies load the same files by URL;
+- every public URL must keep serving a working classic script. Moving, renaming or deleting a file
+  is a dependency migration: follow [developers/REPOSITORY.md](developers/REPOSITORY.md) (deletion rules
+  and the public URL safety gate).
+
+## Where to start reading
+
+1. [ARCHITECTURE.md](ARCHITECTURE.md): layers, load order, who owns which state.
+2. The README of the area you change:
+   [multibox](LMexpress/engine/core/multibox/README.md),
+   [world (connection, protocol, world update)](LMexpress/engine/core/world/README.md),
+   [render](LMexpress/engine/core/render/README.md),
+   [settings](LMexpress/engine/core/settings/README.md),
+   [app and skins](LMexpress/engine/core/app/README.md),
+   [feature loading](LMexpress/engine/core/loader/README.md).
+3. Folder map and lifecycle: [developers/LIFECYCLE.md](developers/LIFECYCLE.md); module convention
+   (`LMexpress/modules/`): [developers/REPOSITORY.md](developers/REPOSITORY.md#extracted-modules-lmexpressmodules).
+4. Tests: [developers/tests/README.md](developers/tests/README.md). Tools: [developers/tools/README.md](developers/tools/README.md).
+   Script hooks: [developers/LMEvents.md](developers/LMEvents.md). Protocols: `LMexpress/protocols/`.
+
+## Working rules
+
+- **No second implementation.** Before adding or changing a feature, find what already exists for it:
+  settings and translations, public and internal functions, event handlers, renderers, resource
+  managers, UI controls, tests and compatibility shims. If an equivalent exists, extend or fix that one;
+  never add a parallel system or another local forwarding wrapper (translation, escaping, shop
+  helpers, script loaders, ghost identity, skin resolution, ring or shader setup). Merge shared
+  behaviour, not independent state: P1-P6, Full Map sources, Practice and Replay, protocol families,
+  Canvas2D and WebGL, and public userscript URLs stay separate. One place per purpose: every input
+  binding lives in the Hotkeys window only.
+- **No new features** unless the owner asked for them.
+- **Work in a separate checkout**: a git worktree under `C:\Github_repos\lm-folders-to-be-merged\<branch>`
+  (or any other separate clone), never in a checkout another session edits.
+- **Quick, focused tests only**: `node --check` on each changed file and the 1-3 node tests that cover
+  it (see [Verification](#verification)). No full suites (`run.js`, `run.js --node`), no `smoke.js`,
+  `bench.js` or other headless Chrome runs per change. A new test must take seconds; prefer adding
+  checks to an existing one.
+- **Never edit generated files**; edit the source and run its generator:
+  - language packs `languages/lm-*.js`: from `developers/i18n/src/*.json` by `developers/i18n/build.js`
+    and `developers/i18n/extension.js`;
+  - `LMexpress/engine/skinregistry.js`: by `developers/skins/build-registry.js`;
+  - the shared bootstrap between the `lmx-shared` markers of `LMexpress/LMexpress.user.js` and
+    `LMexpress/extension/content.js`: from `developers/loader/shared.js` by `developers/loader-build.js`;
+  - the `lm-loader bootstrap` block is copied identically into every public loader
+    (`developers/tests/loader-contract.js` keeps the copies equal): change all of them together.
+- **New user-visible text**: English only, added with `developers/i18n/add.js` and used through
+  `lmT(...)` / `data-i18n` (see [developers/i18n/README.md](developers/i18n/README.md)); the other
+  languages fall back to English. `node developers/i18n/scan.js --strict` stays at 0.
+- **Never hide player UI** to fix an overlap or a tap problem: disable taps (`pointer-events`) or move it.
+- **Delta is read-only.** The LegendWorld (Expanding Land) protocol changes only backward compatibly:
+  Delta and Agar2 clients use it too. Relay packets of Legend Mod and Delta keep their own formats.
+- **Authorship**: commits, comments and documents name no coding assistant or tool and carry no
+  co-author lines; the configured git author stays.
+- **Types are comments only.** GitHub Pages serves the `.js` files exactly as committed, so there is no
+  TypeScript source and no build or compile step. Types are JSDoc (`@typedef`, `@param`, `@type`) plus
+  `// @ts-check` on line 1, checked by `node developers/tools/typecheck.js` against
+  `developers/tsconfig.check.json` and the contracts in `developers/types/`. A JSDoc change must not
+  change the code: no `@ts-ignore`, and `any` only at a commented compatibility boundary.
+- **No new GitHub Actions** and no changes to the existing workflows.
+- Keep the file's line endings and encoding (`node developers/tests/crlf.js <repoDir>` restores them).
+  Engine helpers go inside the file's existing `window._lmMergeDescriptors(obj, {...})` call:
+  `developers/tests/lib/source-paths.js` rebuilds the old monolith paths from those blocks.
+
+## Verification
+
+Every changed JS file: `node --check <file>`. Then the node tests of the area (each runs in seconds,
+`node developers/tests/<name>.js`):
+
+| Area | Tests |
+| --- | --- |
+| Multibox, Full Map, spectators | [multibox README](LMexpress/engine/core/multibox/README.md#verification) |
+| Connection, protocol, world update | [world README](LMexpress/engine/core/world/README.md#verification) |
+| Rendering (WebGL2, Canvas2D) | [render README](LMexpress/engine/core/render/README.md#verification) |
+| Settings, themes, profiles | [settings README](LMexpress/engine/core/settings/README.md#verification) |
+| Skins, application | [app README](LMexpress/engine/core/app/README.md#verification) |
+| Feature loading, loaders, public URLs | [loader README](LMexpress/engine/core/loader/README.md#verification) |
+| Leaderboard, director | `director.js`, `lbbots.js`, `serverlist.js` |
+| Hotkeys, input, gamepad | `hotkeysautosave.js`, `hotkeysrestore.js`, `zoomlevels.js`, `deadhotkeys.js`, `gamepad.js`, `splitmacros.js`, `scantrick.js` |
+| Feature modules (`LMexpress/modules/*.js`) | the test of the same name: `replaystudio.js`, `practice.js`, `hudeditor.js`, `notifications.js`, `plugins.js`, `winstack.js`, `discovery.js`, `analytics.js`, `deathrecap.js`, `smalltools.js`, `themeworkshop.js`, `agartool.js`, `a11ypoll.js` |
+| HUD | `hudhelpers.js`, `hudscale.js`, `hudhide.js`, `massformat.js`, `menufit.js` |
+| Phones (`LMmobile/`) | `phonejoystick.js`, `phoneextras.js`, `mobileeditor.js`, `minimaprows.js`, `mobilestatsping.js` |
+| Translations | `i18n.js` and `node developers/i18n/scan.js --strict` |
+| Deleting or moving files | `repo-integrity.js` and the audit in [developers/REPOSITORY.md](developers/REPOSITORY.md#public-url-and-deletion-safety-gate) |
+
+Chrome tests (`glbatch.js`, `skinbanks.js`, `skinqueue.js`, `agarloader.js`, `menuhudtaps.js`,
+`dlphones.js`, `bench.js`, `smoke.js`, `run.js`) are for releases, not for each change.
+
+## Architecture checks
+
+Run the ones your change touches (all are node scripts, a few seconds each):
+
+| Check | What it enforces |
+| --- | --- |
+| `node developers/tests/duplication.js` | no new duplicate function name across files or copied function body (baseline `developers/tests/fixtures/duplication-baseline.json`; `--update` only lowers it) |
+| `node developers/tests/loadorder.js` | no file needs a global at load time that no earlier script is sure to define |
+| `node developers/tests/settings.js` | S9: each setting of `LM_SETTINGS_SCHEMA` names its owner and every file that uses it |
+| `node developers/tests/helperowners.js` | modules take the translation, escaping and shop helpers from their one owner module |
+| `node developers/tools/typecheck.js` | type check (checkJs) of the files in `developers/tsconfig.check.json` with `developers/types/lm-globals.d.ts`; exits 0 when no TypeScript checker is installed |
+| `node developers/tests/globals.js` | no new `window.*` global without an entry and a reason in `developers/tests/fixtures/globals-allowlist.json` |
+| `node developers/tests/boundaries.js` | no new dependency in a forbidden direction (`developers/tests/fixtures/boundaries.json`: DOM in parsers, multibox calling render internals, ...) |
+| `node developers/tests/publicapi.js` | no removal of a `window` API, member or LMEvents event that addons and userscripts use |
+| `node developers/tests/generated.js` | generated files equal what their generator writes (language packs, skin registry, settings types, loader bootstrap) |
+
+Shortcut: `node developers/tools/verify.js --changed` runs the quick tests of the features your changed
+files belong to plus these checks (`node developers/tools/verify.js <feature>` for one feature).

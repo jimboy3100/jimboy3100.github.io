@@ -1,5 +1,7 @@
 .agents/AGENTS.md
 AGENTS.md
+!/AGENTS.md
+# (the root AGENTS.md is the repository's working rules, tracked on the owner's decision 2026-11-30; nested ones stay ignored)
 
 # IDE
 .idea/
