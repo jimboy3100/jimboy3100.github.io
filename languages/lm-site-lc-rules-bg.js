@@ -6,7 +6,7 @@
 "site.lc.rules.legendAgarIoClan": "Legend клан в agar.io",
 "site.lc.rules.theseAreTheGolden": "Това са златните правила на Lc",
 "site.lc.rules.timeWasUsedAs": "Времето беше филтърът, който показа кои са истинските - те са нашите герои. <s>Който веднъж напусне Lc</s><sup>Истинските Lc останаха и се бориха</sup>, няма връщане назад. Наричаме ги „предатели“ и се сбогувахме с тях завинаги.",
-"site.lc.rules.modWeAllUse": "Модът, който ВСИЧКИ ползваме за agar.io, е Legend Mod, <a href=\"http://jimboy3100.github.io\">http://jimboy3100.github.io</a>, в браузъра Google Chrome. Той е задължителен за комуникацията в играта. Ползвай тага на клана в мода.",
+"site.lc.rules.modWeAllUse": "Модът, който ВСИЧКИ ползваме за agar.io, е Legend Mod, <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>, в браузъра Google Chrome. Той е задължителен за комуникацията в играта. Ползвай тага на клана в мода.",
 "site.lc.rules.clanWebsiteIsHttp": "Сайтът на клана е <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a> . Разгледай го добре - ТРЯБВА да знаеш основната стратегия, нашите админи и техните задачи.",
 "site.lc.rules.communicationIsOnDiscord": "Комуникацията е в <a href=\"https://discord.com/invite/JUfpR9k\">Discord</a>.",
 "site.lc.rules.noRandomFriendsPolicy": "<mark>Политика без случайни приятели</mark>. Играчите с ℄ убиват всички, включително случайните приятели.",

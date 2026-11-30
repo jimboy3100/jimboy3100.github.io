@@ -6,7 +6,7 @@
 "site.lc.rules.legendAgarIoClan": "Clã Legend de agar.io",
 "site.lc.rules.theseAreTheGolden": "Estas são as regras de ouro do Lc",
 "site.lc.rules.timeWasUsedAs": "O tempo serviu de filtro para provar quem era de verdade, e esses são os nossos heróis. <s>Saiu do Lc uma vez</s><sup>Os verdadeiros Lc ficaram e lutaram</sup>, não tem volta. Chamamos esses de \"traidores\" e demos adeus para sempre.",
-"site.lc.rules.modWeAllUse": "O mod que TODOS nós usamos no agar.io é o Legend mod, <a href=\"http://jimboy3100.github.io\">http://jimboy3100.github.io</a>, no navegador Google Chrome. Ele é essencial para a comunicação dentro do jogo. Use a tag do nosso clã no mod.",
+"site.lc.rules.modWeAllUse": "O mod que TODOS nós usamos no agar.io é o Legend mod, <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>, no navegador Google Chrome. Ele é essencial para a comunicação dentro do jogo. Use a tag do nosso clã no mod.",
 "site.lc.rules.clanWebsiteIsHttp": "O site do clã é <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a> . Dê uma boa olhada nele: você PRECISA conhecer a estratégia básica, os nossos admins e as funções deles.",
 "site.lc.rules.communicationIsOnDiscord": "A comunicação é pelo <a href=\"https://discord.com/invite/JUfpR9k\">discord</a>.",
 "site.lc.rules.noRandomFriendsPolicy": "<mark>Política de zero amigos aleatórios</mark>. Quem usa ℄ come todo mundo, inclusive amigos aleatórios.",

@@ -6,7 +6,7 @@
 "site.lc.rules.legendAgarIoClan": "كلان Legend في agar.io",
 "site.lc.rules.theseAreTheGolden": "هذه هي القواعد الذهبية لـ Lc",
 "site.lc.rules.timeWasUsedAs": "كان الزمن هو المصفاة التي أثبتت من هم الحقيقيون، وهم أبطالنا. <s>من غادر Lc مرة</s><sup>أبناء Lc الحقيقيون بقوا وقاتلوا</sup>، فلا عودة له. نسمّيهم \"خونة\" وودّعناهم إلى الأبد.",
-"site.lc.rules.modWeAllUse": "المود الذي نستخدمه جميعًا في agar.io هو Legend Mod، <a href=\"http://jimboy3100.github.io\">http://jimboy3100.github.io</a>، على متصفح Google Chrome. إنه أساسي للتواصل داخل اللعبة. استخدم تاغ كلاننا في المود.",
+"site.lc.rules.modWeAllUse": "المود الذي نستخدمه جميعًا في agar.io هو Legend Mod، <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>، على متصفح Google Chrome. إنه أساسي للتواصل داخل اللعبة. استخدم تاغ كلاننا في المود.",
 "site.lc.rules.clanWebsiteIsHttp": "موقع الكلان هو <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a> . اطّلع عليه جيدًا، يجب أن تعرف الاستراتيجية الأساسية وأدمنزنا ومهامهم.",
 "site.lc.rules.communicationIsOnDiscord": "التواصل يتم على <a href=\"https://discord.com/invite/JUfpR9k\">Discord</a>.",
 "site.lc.rules.noRandomFriendsPolicy": "<mark>سياسة بلا أصدقاء عشوائيين</mark>. اللاعبون الذين يحملون ℄ يقتلون الجميع، بمن فيهم الأصدقاء العشوائيون.",

@@ -6,7 +6,7 @@
 "site.lc.rules.legendAgarIoClan": "Legend agar.io clan",
 "site.lc.rules.theseAreTheGolden": "These are the golden rules of Lc",
 "site.lc.rules.timeWasUsedAs": "Time was used as a filter, to prove who were the real, they are our heroes. <s>Once left Lc</s><sup>Real Lc stayed and fighted</sup>, there is no coming back. We call them \"traitors\" and said goodbye forever.",
-"site.lc.rules.modWeAllUse": "Mod we ALL use for agar.io is Legend mod, <a href=\"http://jimboy3100.github.io\">http://jimboy3100.github.io</a>, on google chrome browser. It is essential for in-game communication. Use our clan’s Tag in the mod.",
+"site.lc.rules.modWeAllUse": "Mod we ALL use for agar.io is Legend mod, <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>, on google chrome browser. It is essential for in-game communication. Use our clan’s Tag in the mod.",
 "site.lc.rules.clanWebsiteIsHttp": "Clan website is <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a> . Take a good look at it, you MUST know basic strategy, our admins and their tasks.",
 "site.lc.rules.communicationIsOnDiscord": "Communication is on <a href=\"https://discord.com/invite/JUfpR9k\">discord</a>.",
 "site.lc.rules.noRandomFriendsPolicy": "<mark>No random friends policy</mark>. Players using ℄ are killing everyone, including random friends.",

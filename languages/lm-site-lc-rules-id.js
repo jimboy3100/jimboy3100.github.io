@@ -6,7 +6,7 @@
 "site.lc.rules.legendAgarIoClan": "Klan agar.io Legend",
 "site.lc.rules.theseAreTheGolden": "Inilah aturan emas Lc",
 "site.lc.rules.timeWasUsedAs": "Waktu jadi penyaring untuk membuktikan siapa yang benar-benar setia, dan merekalah pahlawan kami. <s>Sekali keluar dari Lc</s><sup>Lc sejati tetap bertahan dan berjuang</sup>, tidak ada jalan kembali. Kami menyebut mereka \"pengkhianat\" dan mengucapkan selamat tinggal untuk selamanya.",
-"site.lc.rules.modWeAllUse": "Mod yang KITA SEMUA pakai untuk agar.io adalah Legend mod, <a href=\"http://jimboy3100.github.io\">http://jimboy3100.github.io</a>, di browser Google Chrome. Mod ini wajib untuk komunikasi di dalam game. Pakai tag klan kita di mod.",
+"site.lc.rules.modWeAllUse": "Mod yang KITA SEMUA pakai untuk agar.io adalah Legend mod, <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>, di browser Google Chrome. Mod ini wajib untuk komunikasi di dalam game. Pakai tag klan kita di mod.",
 "site.lc.rules.clanWebsiteIsHttp": "Website klan ada di <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a> . Pelajari baik-baik, kamu WAJIB tahu strategi dasar, admin kita, dan tugas mereka.",
 "site.lc.rules.communicationIsOnDiscord": "Komunikasi dilakukan di <a href=\"https://discord.com/invite/JUfpR9k\">Discord</a>.",
 "site.lc.rules.noRandomFriendsPolicy": "<mark>Tidak ada teman acak</mark>. Pemain yang memakai ℄ memakan semua orang, termasuk teman acak.",

@@ -6,7 +6,7 @@
 "site.lc.rules.legendAgarIoClan": "Legend Agar.io-clan",
 "site.lc.rules.theseAreTheGolden": "Dit zijn de gouden regels van Lc",
 "site.lc.rules.timeWasUsedAs": "De tijd was het filter dat bewees wie echt was; zij zijn onze helden. <s>Wie Lc eenmaal verliet</s><sup>Echte Lc bleef en vocht</sup>, kan nooit meer terug. We noemen hen \"verraders\" en namen voorgoed afscheid.",
-"site.lc.rules.modWeAllUse": "De mod die we ALLEMAAL gebruiken voor Agar.io is Legend Mod, <a href=\"http://jimboy3100.github.io\">http://jimboy3100.github.io</a>, in de browser Google Chrome. Die is onmisbaar voor communicatie in de game. Gebruik de Tag van onze clan in de mod.",
+"site.lc.rules.modWeAllUse": "De mod die we ALLEMAAL gebruiken voor Agar.io is Legend Mod, <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>, in de browser Google Chrome. Die is onmisbaar voor communicatie in de game. Gebruik de Tag van onze clan in de mod.",
 "site.lc.rules.clanWebsiteIsHttp": "De clanwebsite is <a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a> . Bekijk hem goed: je MOET de basisstrategie, onze admins en hun taken kennen.",
 "site.lc.rules.communicationIsOnDiscord": "Communicatie gaat via <a href=\"https://discord.com/invite/JUfpR9k\">Discord</a>.",
 "site.lc.rules.noRandomFriendsPolicy": "<mark>Geen random vrienden</mark>. Spelers met ℄ killen iedereen, ook random vrienden.",

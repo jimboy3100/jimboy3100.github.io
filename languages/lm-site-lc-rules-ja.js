@@ -6,7 +6,7 @@
 "site.lc.rules.legendAgarIoClan": "Legend agar.io クラン",
 "site.lc.rules.theseAreTheGolden": "これがLcの鉄の掟です",
 "site.lc.rules.timeWasUsedAs": "本物が誰なのかは、時間がふるいにかけて証明してくれました。残った彼らこそ私たちのヒーローです。<s>一度Lcを抜けた者</s><sup>本物のLcは残って戦い続けました</sup>に、戻る道はありません。私たちは彼らを「裏切り者」と呼び、永遠に別れを告げました。",
-"site.lc.rules.modWeAllUse": "agar.ioでは全員がLegend mod（<a href=\"http://jimboy3100.github.io\">http://jimboy3100.github.io</a>）をGoogle Chromeブラウザで使います。ゲーム内のコミュニケーションに欠かせません。Modではクランのタグを使ってください。",
+"site.lc.rules.modWeAllUse": "agar.ioでは全員がLegend mod（<a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>）をGoogle Chromeブラウザで使います。ゲーム内のコミュニケーションに欠かせません。Modではクランのタグを使ってください。",
 "site.lc.rules.clanWebsiteIsHttp": "クランのWebサイトは<a href=\"https://www.legendmod.ml/\">www.legendmod.ml</a>です。しっかり目を通してください。基本的な戦略、管理者とその役割は必ず知っておく必要があります。",
 "site.lc.rules.communicationIsOnDiscord": "連絡は<a href=\"https://discord.com/invite/JUfpR9k\">Discord</a>で行います。",
 "site.lc.rules.noRandomFriendsPolicy": "<mark>野良との協力は禁止</mark>。℄を付けたプレイヤーは、野良の味方も含めて全員を倒します。",
