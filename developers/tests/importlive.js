@@ -186,7 +186,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         const c = { localStorage: ls, String, Object, Array, confirm: () => true, $: () => ({ length: 0 }) };
         c.window = { LegendJSON: { legendSettings: legend }, _lmImportReload: [], toastr: { error: (m) => shown.push(m) }, _lmG1tag: (t, k, v) => k + ':' + v.join(), LMi18n: { setLang: n => langs.push(n) } };
         vm.createContext(c);
-        vm.runInContext(io + '\nthis._save = saveLegendJSON; this._takeTx = importTx;', c);
+        vm.runInContext(io + '\nthis._save = saveLegendJSON; this._takeTx = importTx; this._switchOff = importSwitchOff;', c);
         return { c, shown, langs };
     };
     const legend = { languagemod: '3', note1: 'new', note3: 'big', Userscript1: 'alert(1)' };
@@ -228,9 +228,14 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         const stopped = [];
         bK.c.window.LMPlugins = { setEnabled: (n, on) => { stopped.push(n + ':' + on); } };
         const okK = bK.c._save();
+        /* R9-2: the plugin stops once the main import is written (importTx hands the slot over), not
+         * while the part is written: a rolled-back import left the switch on and the plugin stopped */
+        const stoppedEarly = stopped.join(), tK = bK.c._takeTx();
+        bK.c._switchOff(tK.off);
         check('R8-4: an imported switch off applies to an unchanged slot and stops its plugin; an imported switch on does not', okK === true &&
-            lsK.st.UserscriptEnabled1 === '0' && lsK.st.UserscriptEnabled2 === '0' && stopped.join() === '1:false' && lsK.st.Userscripttext11 === 'Theirs' &&
-            bK.c.window._lmImportReload.indexOf('userscripts') === -1, { st: lsK.st, stopped, reload: bK.c.window._lmImportReload });
+            lsK.st.UserscriptEnabled1 === '0' && lsK.st.UserscriptEnabled2 === '0' && stoppedEarly === '' && JSON.stringify(Array.from(tK.off)) === '[1]' &&
+            stopped.join() === '1:false' && lsK.st.Userscripttext11 === 'Theirs' &&
+            bK.c.window._lmImportReload.indexOf('userscripts') === -1, { st: lsK.st, stoppedEarly, stopped, reload: bK.c.window._lmImportReload });
         const lsD = mk({ Userscripttexture2: 'two()', UserscriptEnabled2: '1', Userscripttext12: 'Mine' });
         const bD = boot(lsD, { Userscripttexture2: 'evil()', UserscriptEnabled2: '0', Userscripttext12: 'Evil' });
         let asked = 0;
@@ -256,8 +261,9 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     const c = { JSON, Object, Array, clearTimeout() { }, toastr: { error: (m) => shown.push(m) }, _lmG1tag: (t, k, v) => k + ':' + (v || []).join(),
         lmFoldLegacySettings() { }, lmSettingValue: (k, v) => v, lmThemeValue: (k, v) => v, lmImportExtras() { } };
     c.$ = (sel) => ({ blur() { }, val: () => '{"ogarioCommands":{"a":"b"}}', prop: () => sel === '#import-ogarioCommands', text(t) { return { html: () => t }; } });
-    const switched = [];
-    c.window = { localStorage: ls, LM: { settings: { importTx: () => t, importLanguage: (n) => switched.push(n) } } };
+    const switched = [], offs = [];
+    t.off = [4];
+    c.window = { localStorage: ls, LM: { settings: { importTx: () => t, importLanguage: (n) => switched.push(n), importSwitchOff: (o) => offs.push(o.join()) } } };
     const full = ls.setItem; ls.setItem = (k, v) => { if (k === 'ogarioCommands') throw new Error('QuotaExceededError'); full(k, v); };
     vm.createContext(c);
     vm.runInContext('this.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ' };', c);
@@ -265,12 +271,14 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     check('S4: the main import fails: the Legend Mod part is rolled back too ("all changes rolled back" is true)', impM.length > 0 &&
         JSON.stringify(ls.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && shown.join() === 'game1.import.fullRolledBack:ogarioCommands', { st: ls.st, shown });
     check('S4: the main import fails: the UI language stays (not switched to the rolled-back one)', switched.length === 0, switched);
+    check('R9-2: the main import fails: the plugin of a slot it switched off keeps running (its switch is back on)', offs.length === 0, offs);
     /* the main import succeeds: the language of the Legend Mod part is switched once */
     ls.setItem = full;
     c.app._lmImportLive = () => []; c.app._lmImportDone = () => { };
     c.window._lmImportReload = null;
     c.app.importSettings();
     check('S4: the main import is written: the language switches once', switched.join() === '3' && ls.st.ogarioCommands === '{"a":"b"}', { switched, st: ls.st });
+    check('R9-2: the main import is written: the plugin of a slot it switched off stops, once', offs.join('|') === '4', offs);
 }
 
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it

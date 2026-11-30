@@ -137,8 +137,9 @@
      * value is kept the first time it is written (null: none). A full storage rolls the part back
      * here; once written, the main import takes the backup (importTx) and a failure of its own
      * rolls back both. The language is switched by the main import once it succeeded (importTx hands
- * it over): a rolled-back import leaves the language as it was. */
-    /** @type {{ backup: Record<string, string | null>, touched: string[], lang: string | null } | null} */
+ * it over): a rolled-back import leaves the language as it was. The same for the plugins of the
+ * user script slots the import switches off (off: stopped by importSwitchOff). */
+    /** @type {{ backup: Record<string, string | null>, touched: string[], lang: string | null, off: number[] } | null} */
     var tx = null;
     /** @param {string} key @param {string} value */
     function txSet(key, value) {
@@ -255,12 +256,19 @@
             var on = ls['UserscriptEnabled' + slot];
             if (v !== '' && v !== 'null') txSet('UserscriptEnabled' + slot, on === undefined || on === null || String(on) === '1' ? '1' : '0');
         });
-        /* a plugin running in this page stops as when it is switched off in the Plugins view */
-        var pl = window.LMPlugins;
-        if (pl && typeof pl.setEnabled === 'function') off.forEach(function (k) { pl.setEnabled(k, false); });
+        /* a plugin running in this page stops as when it is switched off in the Plugins view; in an
+         * import, once it is written (importTx hands the slots over): a rolled-back import leaves
+         * the switch on and the plugin running */
+        if (tx) tx.off = tx.off.concat(off); else importSwitchOff(off);
         if (!changed.length) return;
         /* a user script runs when the page loads: the import offers a Reload */
         if (Array.isArray(window._lmImportReload)) window._lmImportReload.push('userscripts');
+    }
+
+    /** @param {number[]} slots user script slots (1-based) whose running plugin stops */
+    function importSwitchOff(slots) {
+        var pl = window.LMPlugins;
+        if (pl && typeof pl.setEnabled === 'function') slots.forEach(function (k) { pl.setEnabled(k, false); });
     }
 
     /* ---- import (saveLegendJSONAPI) ------------------------------------ */
@@ -270,7 +278,7 @@
     function saveLegendJSON() {
         var json = window.LegendJSON;
         if (!json || typeof json !== 'object' || json.legendSettings == undefined) return;
-        var t = tx = { backup: {}, touched: [], lang: null };
+        var t = tx = { backup: {}, touched: [], lang: null, off: [] };
         try {
             writeLegend(json.legendSettings);
         } catch (err) {
@@ -292,12 +300,13 @@
         }
         return true;
     }
-    /* the main import takes the backup of the part just written (once; null when none) and the
-     * language it switches to once it succeeded (null: unchanged) */
+    /* the main import takes the backup of the part just written (once; null when none), the
+     * language it switches to once it succeeded (null: unchanged) and the user script slots whose
+     * plugins it stops then (importSwitchOff) */
     function importTx() {
         var t = tx;
         tx = null;
-        return t ? { backup: t.backup, touched: t.touched, lang: t.lang } : null;
+        return t ? { backup: t.backup, touched: t.touched, lang: t.lang, off: t.off } : null;
     }
 
     /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON; each value checked by importSet) */
@@ -344,6 +353,7 @@
     LM.settings.importSet         = importSet;
     LM.settings.importLanguage    = importLanguage;
     LM.settings.importTx          = importTx;
+    LM.settings.importSwitchOff   = importSwitchOff;
     LM.settings.importUserscripts = importUserscripts;
     LM.settings.IMPORT_LIVE_KEYS  = IMPORT_LIVE_KEYS;
 

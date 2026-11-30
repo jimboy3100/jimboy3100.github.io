@@ -17,9 +17,10 @@
             this._lmSettingsSaveT = null;
             /* the Legend Mod part of this import, written just before (settings-io.js): the keys it
              * wrote and their old values, rolled back with the rest when the import fails, and the
-             * language it brought, switched to once the import is written */
+             * language it brought, switched to once the import is written, as the plugins of the user
+             * script slots it switched off are stopped then */
             var _impIo = window.LM && window.LM.settings;
-            /** @type {{ backup: Record<string, string | null>, touched: string[], lang?: string | null } | null} */
+            /** @type {{ backup: Record<string, string | null>, touched: string[], lang?: string | null, off?: number[] } | null} */
             var _impLegend = _impIo && typeof _impIo.importTx === 'function' ? _impIo.importTx() : null;
             $('#import-settings').blur();
             let importValue = $('#import-settings').val();
@@ -154,6 +155,7 @@
                     return;
                 }
                 if (_impLegend && typeof _impLegend.lang === 'string' && _impIo && typeof _impIo.importLanguage === 'function') _impIo.importLanguage(_impLegend.lang);
+                if (_impLegend && _impLegend.off && _impLegend.off.length && _impIo && typeof _impIo.importSwitchOff === 'function') _impIo.importSwitchOff(_impLegend.off);
                 /* Applied at once, without reloading the page (owner, 2026-11-28): what was just
                  * written is put into the running game (_lmImportLive); a part that only takes
                  * effect at the next load offers a Reload button (_lmImportDone) */
