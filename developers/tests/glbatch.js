@@ -24,6 +24,7 @@
  *   node developers/tests/glbatch.js --dlvirus    only the Dying Light virus picture, WebGL against Canvas2D (a few seconds)
  *   node developers/tests/glbatch.js --pixi [FILE] branch pixi-renderer: only the PixiJS cell bodies against the WebGL batch
  *                                                 (no skins, labels or rings; FILE: the PixiJS bundle, default the vendored one)
+ *   node developers/tests/glbatch.js --pixi --labels  only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608)
  *     --old FILE     reference ogario.v4.js from a file instead of git
  *     --bodies a,b   body counts for --bench (default 100,500,1000,2000)
@@ -1462,13 +1463,41 @@ function pageLib() {
      * working copy's irenderfromagario and cell methods, cellLabels() of the node part), one cell per frame:
      * nick red and mass blue (strokes darker), the ink centre (weighted by that channel) of each
      * in both pictures. A frame that falls back to Canvas2D must not move the labels.
-     * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus. */
-    function labelAlign(src, defaults, cfg, c2d) {
+     * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus; pixi (--pixi, branch
+     * pixi-renderer): the labels of the PixiJS scene (drawPixiCellScene, window.PIXI injected) over
+     * black bodies (no red or blue ink of their own) instead of the WebGL text pass. */
+    async function labelAlign(src, defaults, cfg, c2d) {
         var dpr = cfg.dpr || 1, sc = cfg.scale * dpr;
-        var o = setup(src, defaults, { scale: cfg.scale, jelly: false,
-            map: Object.assign({ noNames: false, showMass: true, namesStroke: true, massStroke: true, shortMass: false }, cfg.map || {}),
-            settings: Object.assign({ namesColor: '#ff0000', namesStrokeColor: '#800000', massColor: '#0000ff', massStrokeColor: '#000080', textAlpha: 1 }, cfg.settings || {}) }, []);
-        var R = o.R, env = o.env, gl = R.gl;
+        var lcfg = { scale: cfg.scale, jelly: false,
+            map: Object.assign({ noNames: false, showMass: true, namesStroke: true, massStroke: true, shortMass: false }, cfg.pixi ? { virusGlow: false } : {}, cfg.map || {}),
+            settings: Object.assign({ namesColor: '#ff0000', namesStrokeColor: '#800000', massColor: '#0000ff', massStrokeColor: '#000080', textAlpha: 1 },
+                cfg.pixi ? { virusColor: '#000000', virusStrokeColor: '#000000', mVirusColor: '#000000', mVirusStrokeColor: '#000000' } : {}, cfg.settings || {}) };
+        var o, R, env, gl, P = null, host = null;
+        if (cfg.pixi) {
+            env = makeEnv(defaults, lcfg);
+            env.window.PIXI = window.PIXI;
+            window.__glbScale = cfg.scale;
+            R = (0, eval)('(' + src + ')')(env);
+            host = document.createElement('div');
+            document.body.appendChild(host);
+            var mc = document.createElement('canvas');
+            mc.width = W; mc.height = H;
+            host.appendChild(mc);
+            R.canvas = mc;
+            /* the PixiJS screen W x H device pixels at this pixel ratio */
+            R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
+            R.scale = cfg.scale; R.camX = 0; R.camY = 0;
+            R._skinHalf = false;
+            if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) { host.remove(); return { rows: [], glError: -1, why: 'no _lmPixiSetCanvas' }; }
+            await R._lmPixiStart();
+            P = R._lmPixi;
+            if (!P || P.state !== 'ready') { host.remove(); return { rows: [], glError: -1, why: 'PixiJS not ready' }; }
+            R._lmPixiResize();
+            gl = P.renderer.gl;
+        } else {
+            o = setup(src, defaults, lcfg, []);
+            R = o.R; env = o.env; gl = R.gl;
+        }
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
         env.application.setAutoHideCellInfo = function () { return false; };
         env.window.LM_DPR = dpr;
@@ -1499,11 +1528,20 @@ function pageLib() {
                 _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; } };
             env.LM.cells = [cell];
             R._glSkinFrame = (R._glSkinFrame || 0) + 1;
-            gl.clearColor(0, 0, 0, 0);
-            gl.depthMask(true);
-            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-            R.drawWebGLTextPass(gl, [cell]);
-            var g = pixels(R);
+            var g;
+            if (P) {
+                R._lmPixiFrameStart();
+                R.drawPixiCellScene([cell]);
+                R._lmPixiPresent();
+                g = new Uint8Array(W * H * 4);
+                gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, g);
+            } else {
+                gl.clearColor(0, 0, 0, 0);
+                gl.depthMask(true);
+                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+                R.drawWebGLTextPass(gl, [cell]);
+                g = pixels(R);
+            }
             /* the constructor's virMassSize (cell-model.js) */
             var c = make({ x: cell.x, y: cell.y, size: r, isVirus: cell.isVirus, targetNick: nick, nick: nick, isPlayerCell: false, isPlayerCellMulti: false, margin: 0, virMassSize: 26 });
             x.setTransform(1, 0, 0, 1, 0, 0);
@@ -1521,7 +1559,10 @@ function pageLib() {
                 massGl: gm && +gm.y.toFixed(2), mass2d: cm && +cm.y.toFixed(2), massDy: gm && cm ? +(gm.y - cm.y).toFixed(2) : null, massH: [gm && gm.h, cm && cm.h] });
         }
         var res = { rows: out, glError: gl.getError() };
-        gl.getExtension('WEBGL_lose_context').loseContext();
+        if (P) {
+            try { P.renderer.destroy(); } catch (e) { }
+            host.remove();
+        } else gl.getExtension('WEBGL_lose_context').loseContext();
         return res;
     }
     return {
@@ -2249,12 +2290,54 @@ async function main() {
             'window.__glbOld = ' + JSON.stringify(OLD.factory) + '; window.__glbNew = ' + JSON.stringify(NEW.factory) + '; ' +
             'window.__glbDefaults = ' + NEW.defaults + '; true');
 
+        /* nick and mass where Cell.draw's Canvas2D puts them (c2d: cellLabels of the working copy): the
+         * GPU text pass, or (pixi) the PixiJS scene's labels; returns the failed checks */
+        const labelChecks = async (c2d, pixi) => {
+            await evaluate('window.__glbC2d = ' + JSON.stringify(c2d) + '; true');
+            let nf = 0;
+            for (const lc of [{ scale: 0.35, dpr: 1, sizes: [100, 300, 800, 1500] }, { scale: 1, dpr: 1, sizes: [45, 120, 300, 600] }, { scale: 1, dpr: 2, sizes: [45, 120, 300] },
+                { scale: 0.6, dpr: 3, sizes: [45, 120, 300] }, { scale: 2, dpr: 1, sizes: [45, 150, 300] }, { scale: 1, dpr: 1, sizes: [60, 250], map: { namesStroke: false, massStroke: false } },
+                { scale: 1, dpr: 2, sizes: [60, 250], settings: { namesScale: 1.5, massScale: 4, strokeScale: 2 } }, { scale: 1, dpr: 1, sizes: [60, 250], settings: { namesFontFamily: 'Arial', massFontFamily: 'Arial' } },
+                { scale: 1, dpr: 1, sizes: [60, 250], map: { noNames: true } }, { scale: 0.8, dpr: 1.25, sizes: [45, 140, 400] }, { scale: 0.7, dpr: 1.5, sizes: [45, 140, 400] },
+                { scale: 1, dpr: 1, sizes: [100, 150], virus: true }, { scale: 0.5, dpr: 2, sizes: [100, 150], virus: true }]) {
+                const la = await evaluate('__glb.labelAlign(__glbNew, __glbDefaults, ' + JSON.stringify(Object.assign({ pixi: pixi }, lc)) + ', __glbC2d)');
+                const nm = (pixi ? 'PixiJS ' : '') + 'labels where Canvas2D has them ' + JSON.stringify(Object.assign({}, lc, { sizes: undefined }));
+                if (la.why) { console.log('FAIL ' + nm + ': ' + la.why); nf++; continue; }
+                let worst = 0, drawn = la.glError === 0;
+                for (const r of la.rows) {
+                    console.log('     ' + nm + ' size ' + r.size + ' (nick ' + r.font + ' px): nick ink centre GPU ' + r.nickGl + ' / Canvas2D ' + r.nick2d + ' (dy ' + r.nickDy + ', ink rows ' + r.nickH.join('/') +
+                        '), mass GPU ' + r.massGl + ' / Canvas2D ' + r.mass2d + ' (dy ' + r.massDy + ', ink rows ' + r.massH.join('/') + ')');
+                    if (!lc.virus && !(lc.map && lc.map.noNames)) { if (r.nickDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.nickDy)); }
+                    if (r.massDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.massDy));
+                }
+                /* 1 px; when a world unit is more than a pixel, a world unit and a half pixel more:
+                 * Canvas2D (layoutNick) cuts the nick box and its half to whole world units */
+                const wu = lc.scale * lc.dpr, tol = wu > 1 ? +(wu + 0.5).toFixed(2) : 1;
+                const okl = drawn && worst <= tol;
+                if (!okl) nf++;
+                console.log((okl ? 'ok   ' : 'FAIL ') + nm + ': drawn by both, nick and mass at most ' + tol + ' px above or below the Canvas2D ones (worst ' + worst.toFixed(2) + ' px)');
+            }
+            return nf;
+        };
         /* ---- --pixi [FILE] (branch pixi-renderer): the PixiJS cell bodies against the WebGL batch ---- */
         if (PIXI) {
             const pf = (args[args.indexOf('--pixi') + 1] && !args[args.indexOf('--pixi') + 1].startsWith('--')) ? args[args.indexOf('--pixi') + 1] :
                 path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js');
             await evaluate(fs.readFileSync(pf, 'utf8') + '\n;typeof PIXI');
             let pf2 = 0;
+            /* the PixiJS labels where Cell.draw's Canvas2D has them (--pixi --labels: only these) */
+            const pixiLabels = async () => {
+                const c2dp = cellLabels(_lmReadSource('ogario/ogario.v4.js'));
+                if (c2dp) return labelChecks(c2dp, true);
+                console.log('FAIL PixiJS label alignment: irenderfromagario or a cell label method could not be cut out of the source');
+                return 1;
+            };
+            if (LABELS) {
+                pf2 += await pixiLabels();
+                if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
+                console.log(pf2 ? pf2 + ' check(s) failed (--pixi --labels)' : 'glbatch ok (--pixi --labels)');
+                return done(pf2 ? 1 : 0);
+            }
             const pcases = [
                 { name: 'jelly off, labels off', jelly: false, map: { noNames: true, showMass: false } },
                 { name: 'jelly off, labels off, zoomed in', jelly: false, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } },
@@ -2530,6 +2613,7 @@ async function main() {
                 console.log((okL ? 'ok   ' : 'FAIL ') + lc.name + ': PixiJS land = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
                 if (!okL) pf2++;
             }
+            if (!ONLY || 'labels where Canvas2D has them'.indexOf(ONLY) >= 0) pf2 += await pixiLabels();
             if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
             console.log(pf2 ? pf2 + ' check(s) failed (--pixi)' : 'glbatch ok (--pixi)');
             return done(pf2 ? 1 : 0);
@@ -2575,28 +2659,7 @@ async function main() {
                 labelFailed++;
                 console.log('FAIL label alignment: irenderfromagario or a cell label method could not be cut out of the source');
             } else {
-                await evaluate('window.__glbC2d = ' + JSON.stringify(c2d) + '; true');
-                for (const lc of [{ scale: 0.35, dpr: 1, sizes: [100, 300, 800, 1500] }, { scale: 1, dpr: 1, sizes: [45, 120, 300, 600] }, { scale: 1, dpr: 2, sizes: [45, 120, 300] },
-                    { scale: 0.6, dpr: 3, sizes: [45, 120, 300] }, { scale: 2, dpr: 1, sizes: [45, 150, 300] }, { scale: 1, dpr: 1, sizes: [60, 250], map: { namesStroke: false, massStroke: false } },
-                    { scale: 1, dpr: 2, sizes: [60, 250], settings: { namesScale: 1.5, massScale: 4, strokeScale: 2 } }, { scale: 1, dpr: 1, sizes: [60, 250], settings: { namesFontFamily: 'Arial', massFontFamily: 'Arial' } },
-                    { scale: 1, dpr: 1, sizes: [60, 250], map: { noNames: true } }, { scale: 0.8, dpr: 1.25, sizes: [45, 140, 400] }, { scale: 0.7, dpr: 1.5, sizes: [45, 140, 400] },
-                    { scale: 1, dpr: 1, sizes: [100, 150], virus: true }, { scale: 0.5, dpr: 2, sizes: [100, 150], virus: true }]) {
-                    const la = await evaluate('__glb.labelAlign(__glbNew, __glbDefaults, ' + JSON.stringify(lc) + ', __glbC2d)');
-                    const nm = 'labels where Canvas2D has them ' + JSON.stringify(Object.assign({}, lc, { sizes: undefined }));
-                    let worst = 0, drawn = la.glError === 0;
-                    for (const r of la.rows) {
-                        console.log('     ' + nm + ' size ' + r.size + ' (nick ' + r.font + ' px): nick ink centre GPU ' + r.nickGl + ' / Canvas2D ' + r.nick2d + ' (dy ' + r.nickDy + ', ink rows ' + r.nickH.join('/') +
-                            '), mass GPU ' + r.massGl + ' / Canvas2D ' + r.mass2d + ' (dy ' + r.massDy + ', ink rows ' + r.massH.join('/') + ')');
-                        if (!lc.virus && !(lc.map && lc.map.noNames)) { if (r.nickDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.nickDy)); }
-                        if (r.massDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.massDy));
-                    }
-                    /* 1 px; when a world unit is more than a pixel, a world unit and a half pixel more:
-                     * Canvas2D (layoutNick) cuts the nick box and its half to whole world units */
-                    const wu = lc.scale * lc.dpr, tol = wu > 1 ? +(wu + 0.5).toFixed(2) : 1;
-                    const okl = drawn && worst <= tol;
-                    if (!okl) labelFailed++;
-                    console.log((okl ? 'ok   ' : 'FAIL ') + nm + ': drawn by both, nick and mass at most ' + tol + ' px above or below the Canvas2D ones (worst ' + worst.toFixed(2) + ' px)');
-                }
+                labelFailed += await labelChecks(c2d, false);
             }
             if (LABELS) {
                 if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); labelFailed++; }

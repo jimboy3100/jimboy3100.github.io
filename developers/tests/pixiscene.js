@@ -329,6 +329,10 @@ FD.getOrCreateTextTexture = (t, font, fill, stroke, sw) => ({ w: t.length * 10 +
 FD._lmTextOk = () => true;
 FD._lmTextCached = (key, src, t, font, fill, stroke, sw, premul) => ({ w: t.length * 10 + 2, h: Math.ceil(1.4 * +/(\d+)px/.exec(font)[1]), slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw, premul });
 FD._lmTextQuadAt = (e, x, y, hw, hh) => quads.push([x, y, hw, hh, e.fill, e]);
+/* where the label rasterizer puts the alphabetic baseline: its own method (render-webgl-text.js) */
+const lbSrc = /\n {8}_lmLabelBase\(px\) \{[\s\S]*?\n {8}\},/.exec(R('LMexpress/engine/core/render/render-webgl-text.js'));
+FD._lmLabelBase = lbSrc ? vm.runInNewContext('({' + lbSrc[0].slice(0, -1) + '})')._lmLabelBase : null;
+check('render-webgl-text.js: _lmLabelBase found', !!FD._lmLabelBase);
 FD._lmTextFlush = () => { FD._lmTextBatchN = 0; };
 const Ctx = FD._lmPixiCtxClass(), fxL = { c: { kids: [], addChild(m) { this.kids.push(m); } }, tgt: { segs: [], n: 0 } };
 const cx = new Ctx(FD, 1);
@@ -373,16 +377,17 @@ rb = batches[batches.length - 1];
 const gAt = (dy) => rb.data[11] + (rb.data[12] - rb.data[11]) * Math.min(1, Math.max(0, dy * rb.data[9] + rb.data[10]));
 check('stand-in: a two-stop linear gradient fill of a disc (opponent / cursor bubble, FB arrow): soft disc, alpha 1 at its top, 0.5 at its centre, 0 at its bottom',
     rb.kind === 'sdisc' && rb.data[0] === 500 && rb.data[1] === 240 && near(gAt(-30), 1) && near(gAt(0), 0.5) && near(gAt(30), 0) && cx.m[4] === 0);
-/* text: the label raster centred, moved to where Canvas2D puts this align and baseline */
+/* text: the label raster centred, its alphabetic baseline (_lmLabelBase below its middle) moved to where
+ * Canvas2D puts the alphabetic baseline for this align and baseline */
 cx.globalAlpha = 1; cx.fillStyle = '#ffffff'; cx.font = '64px sans-serif'; cx.textAlign = 'end'; cx.textBaseline = 'top';
 cx.fillText('Viewport', 1000, 500); cx._close();
 const q = quads[quads.length - 1];
-check('stand-in: fillText (align end, baseline top) is one atlas quad left of x and below y (text metrics of its font)', q && near(q[0], 1000 - 40) && near(q[1], 500 + 5) && q[4] === '#ffffff');
+check('stand-in: fillText (align end, baseline top) is one atlas quad left of x, its baseline below y (text metrics of its font)', q && near(q[0], 1000 - 40) && near(q[1], 500 + 8 - FD._lmLabelBase(64)) && q[4] === '#ffffff');
 check('stand-in: its text rasters are kept with premultiplied texels (filtered as Canvas2D filters them)', q && q[5].premul === true);
 /* zoom standing still: the raster at the whole pixel size of the text on screen, its baseline on a pixel row */
 FD._lmPixi.zoomStill = true; FD.scale = 0.984; cx.font = '100px sans-serif'; cx.textBaseline = 'top';
 cx.fillText('Abc', 0, 500); cx._close();
-const qs = quads[quads.length - 1], qk = 98.4 / 98, qrb = Math.round(qs[5].h / 2 + 3), dev = qs[1] * 0.984 + 300 - (qs[5].h / 2 - qrb) * qk;
+const qs = quads[quads.length - 1], qk = 98.4 / 98, qrb = Math.round(qs[5].h / 2 + FD._lmLabelBase(98)), dev = qs[1] * 0.984 + 300 - (qs[5].h / 2 - qrb) * qk;
 check('stand-in: while the zoom stands still, text is rastered at its whole pixel size (98 px for 98.4) with its baseline on a pixel row',
     qs[5].font === '98px sans-serif' && Math.abs(dev - Math.round(dev)) < 1e-6 && Math.round(dev) === Math.round(500 * 0.984 + 300 + 8 * 0.984));
 FD._lmPixi.zoomStill = false; FD.scale = 1; cx.font = '64px sans-serif'; cx.textBaseline = 'top';

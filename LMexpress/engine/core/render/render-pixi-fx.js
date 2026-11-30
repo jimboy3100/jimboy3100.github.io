@@ -678,17 +678,19 @@
                 var e = R._lmTextOk() ? R._lmTextCached('\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, t, rfont, fill, sc, sw, true) : null;
                 if (!e) return this._miss('text raster');
                 if (!e.slot) return this._miss('text atlas full');
-                var off = R._lmPixiTextOff(t, rfont, this.textAlign, this.textBaseline);
-                var wx = this._tx(x, y) + off[0] * ratio, wy = this._ty(x, y) + off[1] * ratio;
+                /* the raster's alphabetic baseline is lb below its middle (_lmRasterText draws the
+                 * labels where Cell.draw's Canvas2D has them) */
+                var off = R._lmPixiTextOff(t, rfont, this.textAlign, this.textBaseline), lb = R._lmLabelBase(rp);
+                var wx = this._tx(x, y) + off[0] * ratio, wy = this._ty(x, y) + (off[1] - lb) * ratio;
                 /* device pixels per raster pixel */
                 var q = spx / rp;
                 if (still && Math.abs(q - 1) < 0.03 && e.h === Math.ceil(rp * 1.4)) {
                     /* the baseline row: Canvas2D's (the alphabetic baseline of this one, from the
-                     * metrics of this font size transformed, rounded), the raster's (its middle at
-                     * h / 2) on it */
+                     * metrics of this font size transformed, rounded), the raster's (lb below its
+                     * middle at h / 2) on it */
                     var H = R.canvasHeight || window.innerHeight, cy = R.camY;
                     var offU = R._lmPixiTextOff(t, this.font, this.textAlign, this.textBaseline);
-                    var yb = Math.round(((this._ty(x, y) - cy) * s + H / 2) * dpr + offU[2] * k * s * dpr), rb = Math.round(e.h / 2 + off[3]);
+                    var yb = Math.round(((this._ty(x, y) - cy) * s + H / 2) * dpr + offU[1] * k * s * dpr), rb = Math.round(e.h / 2 + lb);
                     wy = cy + ((yb + (e.h / 2 - rb) * q) / dpr - H / 2) / s;
                 }
                 var ga = this.globalAlpha;
@@ -1140,32 +1142,29 @@
             if (sp.texture !== tex) sp.texture = tex;
             return sp;
         },
-        /* where Canvas2D puts text of this align and baseline, from the centred and middle box the
-         * label rasterizer draws: the offset in raster pixels (text metrics of the font, cached) */
+        /* where Canvas2D puts text of this align and baseline, from the centred text on the
+         * alphabetic baseline the label rasterizer draws: the offset in raster pixels (text metrics
+         * of the font, cached) */
         _lmPixiTextOff(t, font, align, base) {
             var m = this._lmPxOff || (this._lmPxOff = new Map()), key = t + '\u0001' + font + '\u0001' + align + '\u0001' + base;
             var v = m.get(key);
             if (v) return v;
-            /* [2]: from this baseline down to the alphabetic one, [3]: from the middle one (the
-             * raster's) down to it, in raster pixels */
-            v = [0, 0, 0, 0];
+            /* [0]: from this align to the centred text, [1]: from this baseline down to the
+             * alphabetic one, in raster pixels */
+            v = [0, 0];
             var c = this._textCtx;
             if (c) {
                 c.font = font;
                 c.textAlign = 'center';
-                c.textBaseline = 'middle';
+                c.textBaseline = 'alphabetic';
                 var a = c.measureText(t);
                 c.textAlign = align;
                 c.textBaseline = base;
                 var b = c.measureText(t);
-                c.textBaseline = 'alphabetic';
-                var z = c.measureText(t);
                 v[0] = a.actualBoundingBoxLeft - b.actualBoundingBoxLeft;
                 v[1] = a.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
-                v[2] = z.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
-                v[3] = z.actualBoundingBoxAscent - a.actualBoundingBoxAscent;
                 c.textAlign = 'center';
-                c.textBaseline = 'middle';
+                c.textBaseline = 'alphabetic';
             }
             if (m.size > 1024) m.clear();
             m.set(key, v);
