@@ -120,10 +120,14 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 
 `lmMbPlayers.unitState(p)` (`mb-players.js`) derives one state number from the flags the code keeps;
 it writes nothing. Each unit (`player === true`) also carries its written state `_lmUnitState`
-(`_lmUnitWhy`, `_lmUnitAt`), with one writer, `lmMbPlayers.unitTo(u, next, why)`, built as the main
-connection's `_lmConnTo` (ws-client.js): a step not in `unitTable` is counted (`lmCounters`
-`mbIllegalUnitStep`, `lmMbPlayers.illegalSteps`, `illegalLast`), warned once per pair in developer
-mode and still applied. spect.js calls it through `Spect._lmUnitSync(why)` (= `unitSync`: the state
+(`_lmUnitWhy`, `_lmUnitAt`), with one writer, `lmMbPlayers.unitTo(u, next, why)`, built like the main
+connection's `_lmConnTo` (ws-client.js), but count-and-apply: a step not in `unitTable` is counted
+(`lmCounters` `mbIllegalUnitStep`, `lmMbPlayers.illegalSteps`, `illegalLast`), warned once per pair in
+developer mode and still applied. The main connection's `_lmConnTo` now ENFORCES its table (a step not
+in `_lmConnTable` is refused and counted in `illegalConnTransitions`; `window._lmConnLenient = true`
+restores count-and-apply); the unit machine is not enforcing yet. P1's derived state (`p1State`) reads
+the main connection's written `_lmConnState` directly, because it needs its finer states
+(connecting / handshaking / closing / gave-up), not only `LM._lmConnIs('live')`. spect.js calls it through `Spect._lmUnitSync(why)` (= `unitSync`: the state
 the flags give now) right where those flags change: connect, onopen, the cipher key (241) and hello
 (242), onerror's close, onclose (also its give-up), closeConnection, `_lmPendLogin` / the reconnect's
 takeover / `_lmLoginEnd` / `lmMbLoginDone`, `_lmSpawn`, `_lmArmAutoResp` (and each run of its timer),
