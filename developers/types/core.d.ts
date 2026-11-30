@@ -1,7 +1,7 @@
 /* The core area: engine/core/world/cell-model.js and world-state.js (checked) and the page globals they
- * use by their bare name, with the file that defines them. Not checked yet: boot/core-init.js (the null
- * checks of the multibox session's act() need casts inside it). (ui/server-browser.js is checked with its
- * own JSDoc only; boot/runtime-globals.js too: runtime-globals.d.ts.) */
+ * use by their bare name, with the file that defines them. (boot/core-init.js: app-core.d.ts;
+ * ui/server-browser.js is checked with its own JSDoc only; boot/runtime-globals.js too:
+ * runtime-globals.d.ts.) */
 
 /* A cell: an ogarbasicassembly of engine/core/world/cell-model.js. Its constructor declares the fields
  * with their JSDoc types (the jelly perimeter, position, size, flags, the indexed list slots); its

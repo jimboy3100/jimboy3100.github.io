@@ -1,13 +1,15 @@
+// @ts-check
 /* core-init.js — window.core public API and thelegendmodproject() initialization pipeline.
  * Extracted from LMexpress/engine/ogario.v4.js (L90720-L90991).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core = window.core || {};
+    /* window.core is untyped on Window (the userscripts and addons call it): its API is LmCore (app-core.d.ts) */
+    var core = /** @type {LmCore} */ (window.core = window.core || {});
 
     window._lmMergeDescriptors(core, {
         connect(url) {
@@ -41,7 +43,7 @@
             ) {
                 /* a new connection generation: an async connect still starting (Garix fingerprint,
                  * Senpa WASM) sees it is stale and does not open after this disconnect */
-                LM._connectSeq = (LM._connectSeq || 0) + 1;
+                LM._connectSeq = /** @type {ConnectionGeneration} */ ((LM._connectSeq || 0) + 1);
                 LM.closeConnection();
                 if (typeof LM._lmConnTo === "function") LM._lmConnTo('idle', 'disconnect');
                 return;
@@ -77,13 +79,14 @@
             var u = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null, t = u && u.target;
             if (!t || typeof t[m] !== 'function') return false;
             /* focus: a switch since the press ends it, also one away and back (lmMbPlayers.focusSeq) */
-            if (bound && !(u.target === bound.target && u.sock === bound.sock && u.gen === bound.gen && u.life === bound.life && u.lifeGen === bound.lifeGen && u.focus === bound.focus)) return false;
+            /* u is not null below: t (u && u.target) was checked */
+            if (bound && !(/** @type {LmActiveUnitLite} */ (u).target === bound.target && /** @type {LmActiveUnitLite} */ (u).sock === bound.sock && /** @type {LmActiveUnitLite} */ (u).gen === bound.gen && /** @type {LmActiveUnitLite} */ (u).life === bound.life && /** @type {LmActiveUnitLite} */ (u).lifeGen === bound.lifeGen && /** @type {LmActiveUnitLite} */ (u).focus === bound.focus)) return false;
             if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen())) return false;
-            if (!u.alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
+            if (!/** @type {LmActiveUnitLite} */ (u).alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
             /* a feed or split aims (the unit's send* sends its aim first): a unit whose orientation
              * is not verified holds on its own centre (_lmAimSend), so the action would go where
              * nobody aimed. Refused until its place is known; the bot commands do not aim. */
-            if (u.transport === 'spect' && typeof t.transformReady === 'function' && !t.transformReady() && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
+            if (/** @type {LmActiveUnitLite} */ (u).transport === 'spect' && typeof t.transformReady === 'function' && !t.transformReady() && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
             t[m]();
             return true;
         },
@@ -155,6 +158,7 @@
              * took it), false when it was refused or dropped (AP-03: ReqPing).
              */
             var src = Array.isArray(arr) ? arr : (arr && typeof arr.length === 'number' ? Array.prototype.slice.call(arr) : []);
+            /** @type {Uint8Array} */
             var data;
             if (src[0] === 8) {
                 data = new Uint8Array(src.length + 1);
@@ -200,7 +204,8 @@
                     customskinanimated: d
                 };
                 if (c) {
-                    var targetObj = (typeof application !== "undefined" && application && application.cacheCustomSkin) ? application : ((typeof drawRender !== "undefined" && drawRender && drawRender.cacheCustomSkin) ? drawRender : null);
+                    /* application may still be an empty object (app-skins.js not merged yet) */
+                    var targetObj = (typeof application !== "undefined" && application && /** @type {Partial<LmApplication>} */ (application).cacheCustomSkin) ? application : ((typeof drawRender !== "undefined" && drawRender && drawRender.cacheCustomSkin) ? drawRender : null);
                     if (targetObj) {
                         targetObj.cacheCustomSkin(a, '#000000', c);
                         if (targetObj.loadSkin && targetObj.customSkinsCache) {
@@ -237,6 +242,7 @@
         window._lmEngineProjectStarted = true;
         /* One throwing step (a missing #skin, a DOM part of setMenu/setUI) skipped every later
          * step and the started flag blocked a retry: each step now logs its error and the rest run. */
+        /** @param {string} name @param {() => void} fn */
         var _lmBootStep = function (name, fn) {
             try { fn(); } catch (e) { console.error('[Boot] ' + name + ' failed:', e); }
         };
@@ -291,7 +297,7 @@
         window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
         window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
     });
-    _lmBootStep('skin context menu', function () { document.getElementById("skin").addEventListener('contextmenu', openContextMenu4, false); });
+    _lmBootStep('skin context menu', function () { /* a page without #skin throws here, and _lmBootStep logs it */ /** @type {HTMLElement} */ (document.getElementById("skin")).addEventListener('contextmenu', openContextMenu4, false); });
     _lmBootStep('PreLcCelebration', function () { PreLcCelebration(); });
     _lmBootStep('consoleNotice', function () { consoleNotice(); });
     _lmBootStep('overlays z-index', function () { $("#overlays").css("z-index", "100"); });

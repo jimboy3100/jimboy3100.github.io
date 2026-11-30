@@ -33,6 +33,7 @@
     "../LMexpress/engine/core/app/app-helpers.js",
     "../LMexpress/engine/core/app/app-ppv7.js",
     "../LMexpress/engine/core/app/app-skins.js",
+    "../LMexpress/engine/core/boot/core-init.js",
     "../LMexpress/engine/core/boot/lib-guard.js",
     "../LMexpress/engine/core/boot/runtime-globals.js",
     "../LMexpress/engine/core/input/hotkeys-setup.js",
