@@ -1,7 +1,9 @@
+// @ts-check
 //v1.4
 var RECAPTCHA_V2_KEY = "6LfjUBcUAAAAAF6y2yIZHgHIOO5Y3cU5osS2gbMl";
 var RECAPTCHA_V3_KEY = "6LcEt74UAAAAAIc_T6dWpsRufGCvvau5Fd7_G1tY";
 
+/** @param {unknown} [arg] passed on to Recaptcha (which does not use it); called without one */
 function CaptchaRouter(arg) {
     function load() {
         //var t = document.createElement("script");
@@ -19,6 +21,7 @@ function CaptchaRouter(arg) {
      * Also handle a missing/failed reCAPTCHA instead of hanging silently.
      */
     var _captchaV3Busy = false;
+    /** @type {[string, LmCaptchaCallback, LmCaptchaOwner | undefined][]} the waiting requests: action, callback, owner */
     var _captchaV3Queue = [];
 
     /* _retried: a failed or timed-out check is tried once more, then the player is told
@@ -33,6 +36,13 @@ function CaptchaRouter(arg) {
     /* owner (optional, a Spect's request, spect.js opcode 87): alive() false once the socket that
      * asked is gone: the request is dropped before it runs (a dropped Full Map tile held the queue
      * for the next one); quiet: a spectator's failure neither toasts nor reopens the main menu */
+    /**
+     * @param {string} t the reCAPTCHA action ("play")
+     * @param {LmCaptchaCallback} e gets the token
+     * @param {number} [_tries] the waits for reCAPTCHA to load so far
+     * @param {boolean} [_retried]
+     * @param {LmCaptchaOwner} [owner]
+     */
     function requestCaptchaV3(t, e, _tries, _retried, owner) {
         if (owner && !owner.alive()) return;
         var quiet = !!(owner && owner.quiet);
@@ -89,11 +99,11 @@ function CaptchaRouter(arg) {
             window.grecaptchaV3.reset(window.recaptchaClientId)
             window.grecaptchaV3.execute(window.recaptchaClientId, {
                 action: t
-            }).then(function(t) {
+            }).then(/** @param {string} t the token */ function(t) {
                 if (settled) return; /* timed out; a newer request owns the widget */
                 next();
                 e(t)
-            }, function(err) {
+            }, /** @param {unknown} err */ function(err) {
                 console.warn("[Captcha] reCAPTCHA v3 execute failed:", err);
                 fail();
             })
@@ -134,17 +144,24 @@ function CaptchaRouter(arg) {
     }
 }
 
+/**
+ * @constructor
+ * @param {string} curtin the id of the captcha window element
+ * @param {string} e the id of the element the v2 widget is rendered in
+ * @param {unknown} [n] not used
+ */
 function Recaptcha(curtin, e, n) {
+    /** @type {Recaptcha & { sessionExpired?: boolean }} show() / validateExpire() keep the v2 session state on it */
     var i = this;
     this.init = function() {
         this.ready = true
     }
     this.show = function() {
         i.sessionExpired = !1,
-            document.getElementById(this.curtin).style.display = "block"
+            /** @type {HTMLElement} #captchaWindow is in the page (play.html) */ (document.getElementById(this.curtin)).style.display = "block"
     }
     this.hide = function() {
-        document.getElementById(this.curtin).style.display = "none"
+        /** @type {HTMLElement} as in show() */ (document.getElementById(this.curtin)).style.display = "none"
     }
     this.reset = function() {
 		//if (window.captchawidget){
@@ -154,6 +171,7 @@ function Recaptcha(curtin, e, n) {
         console.log('grecaptcha.reset()')
         //grecaptcha.reset()		
     }
+    /** @param {string} t the v2 token */
     this.onRender = function(t) {
         window.cookieCaptchaOK = true;
         if (legendmod.botscaptcha) {
@@ -196,6 +214,7 @@ function Recaptcha(curtin, e, n) {
         console.log('EXPIRE')
         //i.ready && i.widget && (window.core.playerHasCells() ? i.sessionExpired = !0 : i.show())
     }
+    /** @this {Recaptcha} */
     this.render = function() {
         if (this.ready) {
             this.show()
@@ -212,7 +231,7 @@ function Recaptcha(curtin, e, n) {
     }
     this.id = e,
         this.curtin = curtin,
-        this.widget = null,
+        this.widget = /** @type {number | null} the v2 widget id (grecaptcha.render) */ (null),
         this.ready = !1,
         window.recaptchaClientId = null,
         this.hide()

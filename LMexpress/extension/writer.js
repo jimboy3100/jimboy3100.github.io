@@ -1,3 +1,4 @@
+// @ts-check
 // writer.js for Legend Express Agar.io Extension
 /*MIT License*/
 
@@ -10,8 +11,9 @@
  */
 (function () {
     var EVENT = 'lmx-write-page';
+    /** @param {Event} e */
     function onWrite(e) {
-        var html = e.detail;
+        var html = /** @type {CustomEvent} content.js dispatches lmx-write-page as one; the detail is checked next */ (e).detail;
         if (typeof html !== 'string') return;
         e.preventDefault();
         e.stopImmediatePropagation();

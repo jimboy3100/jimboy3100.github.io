@@ -1,3 +1,4 @@
+// @ts-check
 // Background Service Worker for LMexpress Extension
 // Fetches the Legend Mod pages for content.js (cross-origin requests are blocked in content scripts)
 /*MIT License*/
@@ -6,6 +7,7 @@
 const allowedHosts = ['www.legendmod.ml', 'jimboy3100.github.io'];
 const requestTimeoutMs = 30000;
 
+/** @param {string} url */
 function isAllowedUrl(url) {
     try {
         const u = new URL(url);
@@ -22,6 +24,7 @@ function isAllowedUrl(url) {
  * The rule follows the on/off switch, so with the switch off agar.io/ is agar.io's page again.
  */
 const legendRuleset = 'legend_page';
+/** @returns {Promise<boolean>} the switch is on */
 function syncLegendRules() {
     return new Promise((resolve) => {
         chrome.storage.local.get({ enabled: true }, (result) => {

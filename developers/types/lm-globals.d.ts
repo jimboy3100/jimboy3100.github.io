@@ -6,7 +6,9 @@
  *   connection.d.ts (window.legendmod's socket lifecycle), multibox.d.ts, settings.d.ts
  *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), loader.d.ts (_lmLoader), mergetimer.d.ts, config.d.ts
  *   (settings, agar config and master files: jQuery, profiles, master headers), core.d.ts (LmCell
- *   from world/cell-model.js, the jelly point index and the globals of the core world files). */
+ *   from world/cell-model.js, the jelly point index and the globals of the core world files),
+ *   extension.d.ts (the extension's own pages: the chrome.* calls they make), misc.d.ts (shop/shop.js,
+ *   engine/captcha.js, utils/foggy.js). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />
@@ -23,7 +25,9 @@
 /// <reference path="core.d.ts" />
 /// <reference path="modules.d.ts" />
 /// <reference path="engine.d.ts" />
+/// <reference path="extension.d.ts" />
 /// <reference path="mobile.d.ts" />
+/// <reference path="misc.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part); the page also keeps other UI fields on it (gameMode, user ...), so any other key stays any */
 interface LmModules {

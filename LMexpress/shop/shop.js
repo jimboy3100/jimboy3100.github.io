@@ -1,3 +1,4 @@
+// @ts-check
 //v0.13c
 
 
@@ -14,13 +15,13 @@
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Splash" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSplash.png"></div>'	
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="PanicAtDisco" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPanicAtDisco.png"></div>'			
 	}		
-	if (typeof ProLicenceUsersTable !== "undefined" && ProLicenceUsersTable.ProLicenceUsers[window.agarioUID]){		
+	if (typeof ProLicenceUsersTable !== "undefined" && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID]){		
 		//localStorage.setItem("ProLicenceUsersreason", ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason);
-		if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "Moderator"){
+		if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Moderator"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Moderator" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsModerator.png"></div>'
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Ddev" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsDdev.png"></div>'
 		}
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "LMauthor"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "LMauthor"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="RedArrow" data-original="https://www.legendmod.ml/LMexpress/assets/icons/drawCommander5.png"></div>'
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="WhiteArrow" data-original="https://www.legendmod.ml/LMexpress/assets/icons/drawCommander5.png"></div>'
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="BabyBoss" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBabyBoss.png"></div>'
@@ -34,34 +35,34 @@
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Survivor" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSurvivor.png"></div>'
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Tiger" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsTiger.png"></div>'						
 		}
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "Hano"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Hano"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="BabyBoss" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBabyBoss.png"></div>'
 		}			
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "Junky"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Junky"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Survivor" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSurvivor.png"></div>'
 		}		
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "Hilde"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Hilde"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="PeaceMaker" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPeaceMaker.png"></div>'
 		}		
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "Dabous"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Dabous"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Tiger" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsTiger.png"></div>'
 		}				
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "Shiro"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Shiro"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Shiro" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsShiro.png"></div>'
 		}	
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "WinnerPrizeAccountAge"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "WinnerPrizeAccountAge"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Hero1" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero1.png"></div>'			
 		}	
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "WinnerPrizeQuestsCompleted"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "WinnerPrizeQuestsCompleted"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Key" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsKey.png"></div>'
 		}			
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "WinnerPrizeLongestTimeAlive"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "WinnerPrizeLongestTimeAlive"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Hero" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero.png"></div>'
 		}	
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "WinnerPrizeMassDisputeOverPrizes"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "WinnerPrizeMassDisputeOverPrizes"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="Hero2" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero2.png"></div>'
 		}
-		else if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "WinnerPrizeMassConsumedMassCellsEaten"){
+		else if (/** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "WinnerPrizeMassConsumedMassCellsEaten"){
 			window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="MetalOfHonor" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMetalOfHonor.png"></div>'
 		}		
 	}	
@@ -70,12 +71,12 @@
 		Object.keys(animatedskins).forEach(function(key) {	
 			if (animatedskins[key] && animatedskins[key].id && animatedskins[key].frames[0] && animatedskins[key].frames[0].id){
 				if (animatedskins[key].id=="Only_For_Shiro" || animatedskins[key].id=="Only_For_Shiro_1" || animatedskins[key].id=="Only_For_Shiro_2"){
-					if (typeof ProLicenceUsersTable !== "undefined" && ProLicenceUsersTable.ProLicenceUsers[window.agarioUID] && ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "Shiro"){
+					if (typeof ProLicenceUsersTable !== "undefined" && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID] && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "Shiro"){
 						window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + animatedskins[key].id + '" data-original="https://i.imgur.com/' + animatedskins[key].frames[0].id + '.png"></div>'	
 					}					 
 				}	
 				else if (animatedskins[key].id=="Just_Watch_Pro"){
-					if (typeof ProLicenceUsersTable !== "undefined" && ProLicenceUsersTable.ProLicenceUsers[window.agarioUID] && ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason == "LMauthor"){
+					if (typeof ProLicenceUsersTable !== "undefined" && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID] && /** @type {LmProLicenceUsers} */ (ProLicenceUsersTable.ProLicenceUsers)[window.agarioUID].reason == "LMauthor"){
 						window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + animatedskins[key].id + '" data-original="https://i.imgur.com/' + animatedskins[key].frames[0].id + '.png"></div>'
 					}					
 				}				
@@ -219,14 +220,14 @@
 			if (window.LMi18n) window.LMi18n.apply(document.getElementById("LMShop"));
 			$("#animatedLikeGif").children().css("width", "55px");	
 			$("#animatedLikeGif").css("padding-right", "100px");
-            $("#CloseLMShop").off('click').on('click', function(e) {
+            $("#CloseLMShop").off('click').on('click', /** @param {Event} e */ function(e) {
                 if (e) e.stopPropagation();
                 if (window._lmShopUnbindLazy) window._lmShopUnbindLazy();
                 $("#LMShop").remove();
                 $(".modal-backdrop").remove();
                 $("body").removeClass("modal-open");
             });
-            $("#FAQLMShop").off('click').on('click', function(e) {
+            $("#FAQLMShop").off('click').on('click', /** @param {Event} e */ function(e) {
                 if (e) e.stopPropagation();
                 /* one handler only (an inline onclick opened the page a second time); the page gets the theme */
                 var _lmDeals = 'https://www.legendmod.ml/LMexpress/olddeals.html';
