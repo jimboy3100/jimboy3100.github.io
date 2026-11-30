@@ -274,9 +274,13 @@ const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pk
 /* ---- 1. golden packets: the same world as the parser before these checks ---- */
 const JIM = jimPackets();
 /* expandingland: the kept identities also hold the server's unscaled colour (srv) since then;
- * without it the world is the one before (b9657b526225ee96) */
+ * without it the world is the one before (b9657b526225ee96).
+ * jim: since CC-1 (nick colours per live player) the private server's bots of one nick
+ * (www.jimboy3100.github.io, one server colour each) keep their own server colours instead of the
+ * first one's (cef000da50f4a2d2: 27 cells of other players drawn #06e5dc). Here the look registry
+ * (mb-food-dedup.js) is the harness's noop, so no nick colour is given at all. */
 const GOLDEN = {
-    jim: 'cef000da50f4a2d2', agario: '4bc3eda8a9df831f', expandingland: 'aac74d720d4b719e', private: '90ca56fe22df407e', board: 'e3c0a026c75535fc'
+    jim: '5060a4a5d9049a8c', agario: '4bc3eda8a9df831f', expandingland: 'aac74d720d4b719e', private: '90ca56fe22df407e', board: 'e3c0a026c75535fc'
 };
 const goldens = {};
 {
