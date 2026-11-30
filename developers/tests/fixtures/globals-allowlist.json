@@ -3,6 +3,7 @@
  "allow": {
   "lmNativePingDrop": "protocol session",
   "lmNativeServerNow": "protocol session",
+  "lmReplayClockMs": "replay-runtime.js owns the replay timeline; read by lmNativeServerNow (runtime-globals.js) and the opcode 242 handler (packet-dispatcher.js) so a replayed server clock follows the recording, not real time",
   "lmGhostObsAtRow": "protocol session",
   "LM_OBS_UNAVAILABLE": "protocol session",
   "LM_OBS_RESOLVED": "protocol session",
@@ -678,7 +679,6 @@
   "_lmFoodW",
   "_lmFormatChallengeGoal",
   "_lmFormatChallengeValue",
-  "_lmFriendPosLogged",
   "_lmFriendsBtnRevealBound",
   "_lmFriendsLoaded",
   "_lmG1a",

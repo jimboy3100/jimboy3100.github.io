@@ -246,9 +246,22 @@
                      * client (agario.core.wasm, the opcode-50 handler) reads exactly that and fills
                      * the slice with "rgb(" + byte0 + "," + byte1 + "," + byte2 + ")". MultiOgar,
                      * Imsolo/Agar2 and Expanding Land (protocol 6) send float32 only (4 bytes): those
-                     * keep the legacy red / green / blue. */
-                    var _pieStride = a > 0 && (data.byteLength - s) >= a * 7 ? 7 : 4;
-                    if ((data.byteLength - s) < a * 4) break; /* cut inside the records */
+                     * keep the legacy red / green / blue. The layout comes from the protocol family,
+                     * never from the length alone (a cut 7-byte packet passed as 4-byte records and
+                     * replaced the pie): official agar.io live takes exactly count * 7 bytes; other
+                     * servers and replays (an older official recording may hold 4-byte records) take
+                     * exactly count * 7 or count * 4. Anything else (cut records, trailing bytes)
+                     * keeps the previous pie and is counted as an invalid packet. */
+                    var _pieLeft = data.byteLength - s, _pieStride = 0;
+                    var _pieOfficial = this.serverType === 'agario' && !this.isLegendWorld && !LM.isLegendWorld &&
+                        String(this.ws || '').indexOf('imsolo.pro.replay') === -1;
+                    if (a === 0) _pieStride = _pieLeft === 0 ? 4 : 0;
+                    else if (_pieLeft === a * 7) _pieStride = 7;
+                    else if (!_pieOfficial && _pieLeft === a * 4) _pieStride = 4;
+                    if (!_pieStride) {
+                        window.lmCounters && window.lmCounters.inc('invalidPackets');
+                        break;
+                    }
                     var _pieNew = [];
                     var _pieRgb = _pieStride === 7 ? [] : null;
                     for (var n = 0; n < a; n++) {
@@ -1775,15 +1788,9 @@
                      * optional UTF-8 nick. AP-17: still one arrow (the last record, as before: the
                      * multi-friend layout is not confirmed). The whole packet is read into locals
                      * first; 1-3 bytes left for a record is a cut packet and keeps the previous
-                     * arrow. A record without a nick clears the old nick (it was reused for a new
-                     * position). The raw bytes are logged only while the protocol audit is on. */
-                    if (window._lmProtocolAuditEnabled && !window._lmFriendPosLogged) {
-                        window._lmFriendPosLogged = true;
-                        try {
-                            console.log('[LM] opcode 160 (friend position) bytes:',
-                                Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)).join(','));
-                        } catch (e160) { }
-                    }
+                     * arrow, and so does a nick without its terminator. A record without a nick clears
+                     * the old nick (it was reused for a new position). AP-23: the packet's bytes are
+                     * never logged (a friend's position); the protocol audit only counts the opcode. */
                     var friendX = 0, friendY = 0, friendNick = '', friendOk = false, friendCut = false;
                     for (; s < data.byteLength;) {
                         if (s + 4 > data.byteLength) { friendCut = true; break; }
@@ -1794,6 +1801,7 @@
                         var friendRy = data.getInt16(s, true);
                         s += 2;
                         var friendRn = s < data.byteLength ? encode() : '';
+                        if (_lmStrCut) { friendCut = true; break; }
                         friendX = friendRx;
                         friendY = friendRy;
                         friendNick = friendRn;
@@ -2028,6 +2036,9 @@
                     _lmClk.generation = this._connectSeq || 0;
                     _lmClk.serverMs = this.serverTime;
                     _lmClk.receivedMono = performance.now();
+                    /* in a replay: the recording's time of this packet (lmReplayClockMs), so a
+                     * countdown follows the playback (seek, speed, pause), not the real time */
+                    _lmClk.replayMs = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(this) : null;
                     break;
                 case 255:
                     window.testobjectsOpcode255 = data;

@@ -138,6 +138,47 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
         const fresh = { _lmServerClock: anchorOf(0) };
         return live && ctx.lmNativeServerNow(odd, 600) === null && ctx.lmNativeServerNow(fresh, 600) === 1000500 && ctx.lmNativeServerNow({}, 600) === null;
     });
+    /* AP-04 replay: a world reset (seek, a new replay) drops the anchor; during playback the age is
+     * the recording's time at the playback position (lmReplayClockMs), not the real time */
+    const rsA = src.indexOf('function lmReplayResetWorld() {'), rsB = src.indexOf('window.lmReplayResetWorld = lmReplayResetWorld;', rsA);
+    const rcA = src.indexOf('function lmReplayClockMs(lm) {'), rcB = src.indexOf('window.lmReplayClockMs = lmReplayClockMs;', rcA);
+    check('lmReplayResetWorld and lmReplayClockMs found', () => rsA > 0 && rsB > rsA && rcA > 0 && rcB > rcA);
+    vm.runInContext(src.slice(rsA, rsB) + '\n' + src.slice(rcA, rcB), ctx);
+    ctx.application.flushData = () => { };
+    check('replay reset: the 242 anchor is cleared (null), the next 242 makes a new one', () => {
+        h._connectSeq = 62; h.handleMessage(pkt([242, ...u32(S)]));
+        const had = !!h._lmServerClock; ctx.lmReplayResetWorld();
+        const cleared = h._lmServerClock === null && ctx.lmNativeServerNow(h, mono) === null;
+        h.handleMessage(pkt([242, ...u32(S)]));
+        return had && cleared && h._lmServerClock && h._lmServerClock.generation === 62 && ctx.lmNativeServerNow(h, mono) === S * 1000;
+    });
+    /* a recording: packet i at i * 500 ms; the 242 is packet 2 (1000 ms) */
+    const rec = []; rec._lm = { t: Array.from({ length: 40 }, (_, i) => i * 500) };
+    ctx.RecordedProtocol = { k: rec };
+    const liveWs = h.ws;
+    h.ws = 'wss://imsolo.pro.replay:2000'; h.playingReplayServer = 'k'; h.playingReplayRecord = 0;
+    ctx.lmReplayResetWorld();
+    ctx._lmRpAt = 2; mono = 10000; h.handleMessage(pkt([242, ...u32(S)])); ctx._lmRpAt = -1;
+    check('replay 242: anchored at the recording\'s time of its packet', () => h._lmServerClock.replayMs === 1000);
+    check('replay countdown: 20 s of real time do not move it, 2 s of the recording do', () => {
+        mono = 30000; ctx._lmRpAt = 6; brRing(S + 60); ctx._lmRpAt = -1;
+        return h.battleRoyale.timeLeft === 58;
+    });
+    check('replay paused (no packet handled): the last handled packet\'s time, however much real time passes', () => {
+        h.playingReplayRecord = 7; mono = 90000; /* packet 6 handled last: 3000 ms */
+        return econ() === 58 && ctx.lmNativeServerNow(h, mono) === S * 1000 + 2000;
+    });
+    check('replay further on (a later packet, any speed): the recording\'s time decides (packet 14: 6 s after the 242)', () => {
+        h.playingReplayRecord = 15; mono = 90001; /* packet 14: 7000 ms */
+        return econ() === 54;
+    });
+    check('replay seek back before the 242: reset, no anchor, no native time', () => (ctx.lmReplayResetWorld(), h.playingReplayRecord = 1, ctx.lmNativeServerNow(h, mono) === null));
+    check('replay without packet times: no native time (the caller\'s fallback), not real time', () => {
+        ctx.lmReplayResetWorld(); delete rec._lm; ctx._lmRpAt = 2; h.handleMessage(pkt([242, ...u32(S)])); ctx._lmRpAt = 6;
+        const r = ctx.lmNativeServerNow(h, mono + 1000); ctx._lmRpAt = -1;
+        return h._lmServerClock.replayMs === null && r === null;
+    });
+    h.ws = liveWs; h.playingReplayServer = null; delete ctx.RecordedProtocol; h._lmServerClock = null;
     ctx.Date = RealDate;
 }
 /* AP-18: opcode 128 (client outdated): remembered on the connection, one toast per connection, no debug global */
@@ -161,6 +202,20 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
         h.arrowFB[0].x === 10 && h.arrowFB[0].y === 20 && h.arrowFB[0].nick === ''));
     check('160: an empty packet keeps the previous arrow', () => (h.handleMessage(pkt([160])), h.arrowFB[0].x === 10));
     check('160: the raw bytes are not logged outside the protocol audit', () => logged === 0);
+    /* a nick without its terminator is a cut packet: the previous position and nick stay */
+    const inv = {}; ctx.lmCounters = { inc: (k) => { inv[k] = (inv[k] || 0) + 1; } };
+    check('160: an unterminated nick keeps the previous arrow and is counted invalid', () => {
+        h.handleMessage(pkt([160, ...i16(1), ...i16(2), ...utf8('A')]));
+        const set = h.arrowFB[0].x === 1 && h.arrowFB[0].y === 2 && h.arrowFB[0].nick === 'A' && h.arrowFB[0].visible === true;
+        h.handleMessage(pkt([160, 3, 0, 4, 0, 66]));
+        return set && h.arrowFB[0].x === 1 && h.arrowFB[0].y === 2 && h.arrowFB[0].nick === 'A' && h.arrowFB[0].visible === true && inv.invalidPackets === 1;
+    });
+    /* AP-23: with the protocol audit on the opcode is counted (aggregate), its bytes never logged */
+    const allLogs = []; ctx.console.log = (...a) => allLogs.push(a.join(' '));
+    const audited = []; ctx._lmProtocolAuditEnabled = true; ctx.lmProtocolAudit = { add: (lm, kind, op, n) => audited.push(kind + ':' + op + ':' + n) };
+    check('160 with the protocol audit on: counted, nothing logged (no friend position bytes)', () => (h.handleMessage(pkt([160, ...i16(7), ...i16(8), ...utf8('Fr')])),
+        audited.length === 1 && audited[0] === 'raw:160:8' && allLogs.length === 0 && h.arrowFB[0].x === 7 && h.arrowFB[0].nick === 'Fr'));
+    delete ctx._lmProtocolAuditEnabled; delete ctx.lmProtocolAudit; delete ctx.lmCounters;
     ctx.console.log = log0;
 }
 /* AP-16: opcode 50 (teams pie): agar.io's 7-byte records keep their R, G, B (agario.core.wasm reads
@@ -175,6 +230,40 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
         h.pieChart === prev && h.pieChartRgb[0] === 'rgb(200,10,30)'));
     check('50: 4-byte records (private servers): shares, no colours (legacy fallback)', () => (h.handleMessage(pkt([50, ...u32(2), ...f32(0.4), ...f32(0.6)])),
         h.pieChart.length === 2 && Math.abs(h.pieChart[1] - 0.6) < 1e-6 && h.pieChartRgb === null));
+    /* the layout comes from the protocol family, not from the length alone: official agar.io live
+     * takes exactly count * 7 bytes; other servers and replays exactly count * 7 or count * 4 */
+    const inv = {}; ctx.lmCounters = { inc: (k) => { inv[k] = (inv[k] || 0) + 1; } };
+    const ws0 = h.ws, type0 = h.serverType;
+    const seven = () => pkt([50, ...u32(2), ...f32(0.25), 200, 10, 30, ...f32(0.75), 1, 2, 3]);
+    const kept = (p, rgb) => h.pieChart === p && h.pieChartRgb === rgb;
+    h.serverType = 'agario'; h.ws = 'wss://live-arena-abc.agar.io:443';
+    check('50 official: exact 7-byte records give the colours', () => (h.handleMessage(seven()),
+        h.pieChart.length === 2 && h.pieChartRgb[0] === 'rgb(200,10,30)' && h.pieChartRgb[1] === 'rgb(1,2,3)'));
+    let p = h.pieChart, rgb = h.pieChartRgb;
+    check('50 official: a truncated 7-byte record is rejected, the previous pie kept, counted', () => (h.handleMessage(pkt([50, 1, 0, 0, 0, 0, 0, 128, 63, 1, 2])),
+        kept(p, rgb) && inv.invalidPackets === 1));
+    check('50 official live: 4-byte records are rejected (previous pie kept)', () => (h.handleMessage(pkt([50, ...u32(2), ...f32(0.4), ...f32(0.6)])), kept(p, rgb) && inv.invalidPackets === 2));
+    check('50 official: trailing bytes after the records are rejected', () => (h.handleMessage(pkt([50, ...u32(1), ...f32(1), 1, 2, 3, 9])), kept(p, rgb) && inv.invalidPackets === 3));
+    check('50 official: no teams (count 0, nothing after) is an empty pie', () => (h.handleMessage(pkt([50, ...u32(0)])), h.pieChart.length === 0 && h.pieChartRgb === null));
+    h.handleMessage(seven()); p = h.pieChart; rgb = h.pieChartRgb;
+    h.serverType = 'private'; h.ws = 'wss://example.tld:443';
+    check('50 private server: 4-byte records are the legacy layout', () => (h.handleMessage(pkt([50, ...u32(2), ...f32(0.4), ...f32(0.6)])),
+        h.pieChart.length === 2 && Math.abs(h.pieChart[0] - 0.4) < 1e-6 && h.pieChartRgb === null));
+    p = h.pieChart; rgb = h.pieChartRgb;
+    check('50 private server: the truncated 7-byte record is not taken as 4-byte records', () => (h.handleMessage(pkt([50, 1, 0, 0, 0, 0, 0, 128, 63, 1, 2])), kept(p, rgb) && inv.invalidPackets === 4));
+    check('50 private server: trailing bytes after 4-byte records are rejected', () => (h.handleMessage(pkt([50, ...u32(1), ...f32(1), 9])), kept(p, rgb) && inv.invalidPackets === 5));
+    check('50 private server: exact 7-byte records give the colours', () => (h.handleMessage(seven()), h.pieChartRgb && h.pieChartRgb[1] === 'rgb(1,2,3)'));
+    /* an older official recording may hold 4-byte records: in a replay the exact-match rule */
+    h.serverType = 'agario'; h.ws = 'wss://imsolo.pro.replay:2000';
+    check('50 replay of an official recording: 4-byte records accepted (legacy)', () => (h.handleMessage(pkt([50, ...u32(2), ...f32(0.4), ...f32(0.6)])),
+        h.pieChart.length === 2 && h.pieChartRgb === null));
+    p = h.pieChart; rgb = h.pieChartRgb;
+    check('50 replay: a truncated record is still rejected', () => (h.handleMessage(pkt([50, 1, 0, 0, 0, 0, 0, 128, 63, 1, 2])), kept(p, rgb) && inv.invalidPackets === 6));
+    check('50 replay: 7-byte records give the colours', () => (h.handleMessage(seven()), h.pieChartRgb && h.pieChartRgb[0] === 'rgb(200,10,30)'));
+    /* an Expanding Land server (the beacon) on an agar.io-looking type: not the official layout rule */
+    h.ws = 'wss://example.tld:443'; h.isLegendWorld = true;
+    check('50 Expanding Land (isLegendWorld): 4-byte records accepted', () => (h.handleMessage(pkt([50, ...u32(1), ...f32(1)])), h.pieChart.length === 1 && h.pieChartRgb === null));
+    delete h.isLegendWorld; h.ws = ws0; h.serverType = type0; delete ctx.lmCounters;
 }
 /* AP-01: a compressed 102 message still inflating when Replay Studio resets the world
  * (lmReplayResetWorld) is dropped, counted as obsoleteAsyncProto */

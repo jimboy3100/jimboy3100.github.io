@@ -46,13 +46,22 @@ function lmRecRoom(count, bytes, full) {
  * connection (generation), is missing, or is older than 30 s (or the age is not a real one): the
  * caller then uses the wall-clock estimate (Date.now() - serverTimeDiff). The generation is the
  * instance's own connection counter, the one its 242 handler stores: the main client's _connectSeq
- * (packet-dispatcher), a Spect unit's connectionGeneration (spect.js; a Spect has no _connectSeq). */
+ * (packet-dispatcher), a Spect unit's connectionGeneration (spect.js; a Spect has no _connectSeq).
+ * During a replay the age is the recording's time between the anchor packet and the playback
+ * position (lmReplayClockMs, replay-runtime.js), never the real time since the packet was handled
+ * (a seek, another speed or a pause would move the countdown): null when the recording has no
+ * packet times, so the caller's fallback applies. */
 function lmNativeServerNow(lm, nowMono) {
     var c = lm && lm._lmServerClock;
     if (!c) return null;
     var gen = lm._connectSeq === undefined && typeof lm.connectionGeneration === 'number' ? lm.connectionGeneration : (lm._connectSeq || 0);
     if (c.generation !== gen) return null;
-    var age = nowMono - c.receivedMono;
+    var age;
+    if (typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1) {
+        var rpNow = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(lm) : null;
+        if (rpNow === null || typeof c.replayMs !== 'number') return null;
+        age = rpNow - c.replayMs;
+    } else age = nowMono - c.receivedMono;
     if (!isFinite(age) || age < 0 || age > 30000) return null;
     return c.serverMs + age;
 }

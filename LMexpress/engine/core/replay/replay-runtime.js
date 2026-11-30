@@ -25,8 +25,27 @@ function lmReplayResetWorld() {
     /* AP-01: a compressed 102 message still inflating belongs to the world before (onMobileData
      * checks the epoch it started in): its reply is dropped instead of changing the reset world */
     legendmod._lmProtoEpoch = (legendmod._lmProtoEpoch || 0) + 1;
+    /* AP-04: the opcode-242 server clock was the world before's (a seek handles the recording's
+     * 242 again; readers treat null as no anchor and the 242 handler makes a new one) */
+    legendmod._lmServerClock = null;
 }
 window.lmReplayResetWorld = lmReplayResetWorld;
+/* AP-04: the recording's time (ms) at the playback position: the packet being handled
+ * (window._lmRpAt, set by Replay Studio's handle) or else the last one handled
+ * (playingReplayRecord: packets handled). The times are the recording's own (the Studio's
+ * sidecar times, or those of a recording made in this visit, ._lm.t). null outside a replay or
+ * when the recording has no time for that packet: lmNativeServerNow then gives no server time. */
+function lmReplayClockMs(lm) {
+    if (!lm || typeof lm.ws !== 'string' || lm.ws.indexOf('imsolo.pro.replay') === -1) return null;
+    var arr = lm.playingReplayServer && window.RecordedProtocol ? window.RecordedProtocol[lm.playingReplayServer] : null;
+    if (!arr) return null;
+    var side = arr._lmSide, t = side && side.t && side.t.length ? side.t : arr._lm && arr._lm.t;
+    if (!t) return null;
+    var at = typeof window._lmRpAt === 'number' && window._lmRpAt >= 0 ? window._lmRpAt : (lm.playingReplayRecord | 0) - 1;
+    var v = at >= 0 ? t[at] : undefined;
+    return typeof v === 'number' && isFinite(v) ? v : null;
+}
+window.lmReplayClockMs = lmReplayClockMs;
 /* Replay Studio (ogario/modules/replaystudio.js seekTo) rebuilds a seek or a step backwards by
  * handling the recording's packets again. While it does, window._lmReplayQuiet is set and the
  * packets change only the world: no sounds (playSound), LMEvents, toasts (the Studio puts a silent
