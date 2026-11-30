@@ -312,8 +312,7 @@
       "description": "Camera zoom settings.",
       "settings": [
         "autoZoom",
-        "massWeightedCamera",
-        "precisionZoom"
+        "massWeightedCamera"
       ]
     },
     {
@@ -341,7 +340,7 @@
     {
       "id": "mass",
       "name": "Mass",
-      "description": "Mass number display settings.",
+      "description": "Mass number display settings, and brewing potions (agar.io).",
       "settings": [
         "showMass",
         "mergeTimer",
@@ -352,7 +351,8 @@
         "virusSpikes",
         "virusMassShots",
         "massStroke",
-        "relativeMass"
+        "relativeMass",
+        "autobrewing"
       ]
     },
     {

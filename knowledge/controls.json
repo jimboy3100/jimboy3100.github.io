@@ -142,14 +142,14 @@
     },
     {
       "input": "A",
-      "action": "Toggle all skins",
-      "notes": "Show/hide all cell skins",
+      "action": "Toggle skins (custom/default)",
+      "notes": "Cycles custom and agar.io skins, custom skins only, agar.io skins only",
       "category": "toggle"
     },
     {
       "input": "S",
-      "action": "Toggle custom skins",
-      "notes": "Show/hide custom skins only",
+      "action": "Show/hide skins",
+      "notes": "Turns No skins on or off (all cell skins)",
       "category": "toggle"
     },
     {
@@ -160,8 +160,8 @@
     },
     {
       "input": "D",
-      "action": "Toggle cells (ghost cells)",
-      "notes": "Show/hide ghost cells",
+      "action": "Toggle own cells (smallest/biggest)",
+      "notes": "Split ranges, opponent and virus colours compare with your biggest or your smallest cell",
       "category": "toggle"
     },
     {

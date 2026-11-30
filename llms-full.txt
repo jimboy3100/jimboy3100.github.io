@@ -44,10 +44,10 @@ Legend Mod (entity: https://www.legendmod.ml/#app) is a SoftwareApplication and 
 | I | Toggle split indicators |
 | Alt+I | Toggle teammates indicators |
 | O | Toggle opponent colours |
-| A | Toggle skins (all) |
-| S | Toggle custom skins |
+| A | Toggle skins (custom/default) |
+| S | Show/hide skins |
 | Alt+S | Toggle stats HUD |
-| D | Toggle cells (ghost cells) |
+| D | Toggle own cells (smallest/biggest) |
 | F | Toggle food visibility |
 | G | Toggle grid |
 | Alt+G | Toggle minimap guides |
