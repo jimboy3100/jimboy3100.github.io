@@ -354,8 +354,8 @@ const usDamaged = runUs('/', null, { saved: savedRelease('CACHEDPAGE', { sum: 1 
 check('userscript: a damaged saved release is dropped, never run', usDamaged.gets.indexOf('drop') >= 0 && !/CACHEDPAGE/.test(usDamaged.writes.join('')) && usDamaged.boot.conflict === 'cache-damaged');
 /* the userscript's version: managers update an install by @version; the fallbacks name the same version */
 const usVersion = (/\/\/ @version\s+(\S+)/.exec(us) || [])[1];
-check('userscript @version 1.9.1 (after the 1.9 fixes), the same in its GM_info fallbacks', usVersion === '1.9.1' &&
-    (us.match(/version: '([\d.]+)' \}/g) || []).join() === "version: '1.9.1' }" && /\|\| '1\.9\.1'\);/.test(us));
+check('userscript @version 1.9.2 (1.9.2: AdinPlay interstitial off on a late start), the same in its GM_info fallbacks', usVersion === '1.9.2' &&
+    (us.match(/version: '([\d.]+)' \}/g) || []).join() === "version: '1.9.2' }" && /\|\| '1\.9\.2'\);/.test(us));
 /* git keeps the extension packages byte for byte (no line-ending conversion of the zips) */
 const attrs = fs.readFileSync(path.join(__dirname, '..', '..', '.gitattributes'), 'utf8');
 check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Express Agar.io Extension
 // @namespace    Legend Express Agario Mod
-// @version      1.9.1
+// @version      1.9.2
 // @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -347,10 +347,10 @@ setLoadingText('lmx-loading-text', lmxText('boot.loading'));
 
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var hasGM = typeof GM !== 'undefined' && GM;
-var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (hasGM && GM.info) || { script: { version: '1.9.1' } };
+var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (hasGM && GM.info) || { script: { version: '1.9.2' } };
 var gmXhr = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : hasGM && typeof GM.xmlHttpRequest === 'function' ? function (o) { return GM.xmlHttpRequest(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.1');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.2');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;
