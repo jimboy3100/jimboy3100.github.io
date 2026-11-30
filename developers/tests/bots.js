@@ -1755,7 +1755,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         q.app.toggleQuickPanel('bots');
         check('quick HUDs: opening the bots panel writes its players line', plBefore === 0 && plRef === 1);
         check('quick HUDs: one click handler for the three buttons, blurred after a click', /on\("click", "\.quick-menu, \.quick-bots, \.quick-br", function \(event\) \{[\s\S]{0,120}this\.blur\(\)[\s\S]{0,200}app\.toggleQuickPanel\(/.test(ogSrc));
-        check('quick HUDs: the open button\'s ring in the theme colour', ogSrc.includes(".quick.lm-quick-on{box-shadow:0 0 0 2px ' + S.menuMainColor + '}"));
+        check('quick HUDs: the open button\'s ring in the theme colour', ogSrc.includes(".quick.lm-quick-on{box-shadow:0 0 0 2px ' + _lmCssVal(S.menuMainColor, '') + '}"));
         check('bots button: LM.connect still stops running bots on a server switch (they follow, serverChange)', /window\._lmBotsStop\(true\)\s*\r?\n\s*window\.userBots\.isAlive = false/.test(ogSrc));
     }
 
@@ -1870,7 +1870,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     const ogSrc = readEngineCore(rootDir);
     // 177 means the battle began (not 'joined'): the fill is refused only during the countdown or the battle
     check('ogario: BR fill refused during countdown or battle', ogSrc.includes('if (br.started || br.countdown)') && !ogSrc.includes('!br.joined || br.state !== 0'));
-    check('ogario: BR 178 without flags (lobby) is read safely', ogSrc.includes('data.byteLength >= s + 2 ? data.getUint16(s, true) : 0'));
+    check('ogario: BR 178 without flags (lobby) is read safely', ogSrc.includes('_lmParseBr178(data)') && ogSrc.includes('if (n < s + 2) return v;'));
     check('ogario: BR fill shows not-waiting message', ogSrc.includes("_lmTH('game2.brNotWaiting'"));
 }
 
