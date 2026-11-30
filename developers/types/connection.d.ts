@@ -40,3 +40,138 @@ interface LmConnection {
     /* the main player is alive (playing) */
     play: boolean;
 }
+/* The members ws-client.js defines (its _lmMergeDescriptors block: the methods take these parameter
+ * types) and the fields only it writes; its records: ws-client.d.ts. */
+interface LmConnection {
+    /* opens the game server socket of URL t (closes the old one, resets the per-server state) */
+    connect(t: string): void;
+    /* the WebSocket of connect(), now or after the old agar.io socket closed; app: the connection */
+    _finishConnect(url: string, app: LmConnection): void;
+    onOpen(): void;
+    onMessage(message: LmSocketMessage): void;
+    /* the walk over a Senpa world update (raw: the packet with its opcode): the offset after its
+     * removals, -1 when a part does not fit; on: hands over each part (null: only check) */
+    _lmSenpaWorldWalk(raw: Uint8Array, on: LmSenpaWorldHandlers | null): number;
+    onError(t?: unknown): void;
+    onClose(t?: LmSocketClose | null): void;
+    _lmResetFreezeDetector(): void;
+    _lmNetDiagStart(): void;
+    _lmNetDiagEnd(): void;
+    /* a world update was received (callers check _lmND first) */
+    _lmWuRx(): void;
+    /* the connection state machine (ws-client.js above _lmConnTable): the one writer of _lmConnState;
+     * onlyFrom: apply only from that state; whether it was applied */
+    _lmConnTable: LmConnRow[];
+    _lmConnTo(next: LmConnState, why: LmConnWhy, onlyFrom?: LmConnState): boolean;
+    _lmConnCloseStart(): void;
+    _lmConnCloseEnd(): void;
+    _lmConnRx(): void;
+    _lmConnState?: LmConnState;
+    _lmConnWhy?: LmConnWhy;
+    _lmConnAt?: number;
+    /* the last 8 states */
+    _lmConnLog?: LmConnState[];
+    /* illegal steps warned once ('from > to') */
+    _lmConnWarned?: Record<string, boolean>;
+    _lmConnMs?: LmConnMasterSnap | null;
+    /* a server joined: the replay left, a new recording slot */
+    replayfunctions(): void;
+    closeConnection(): void;
+    isSocketOpen(): this is LmOpenConnection;
+    _startGarixPing(): void;
+    /* Senpa's WASM socket can send (it may have no readyState) */
+    _senpaCanSend(): this is LmOpenConnection;
+    createView(t: number): DataView;
+    /* true when the view's bytes were queued on the open socket */
+    sendBuffer(data: DataView): boolean;
+    /* through the cipher when the connection has keys; true when it went out */
+    sendMessage(message: DataView): boolean;
+    /* a one-byte opcode (Sigmally: mapped, Garix 17 / 21: with the tab id); true when it went out */
+    sendAction(action: number): boolean;
+    _lmSplitSent(): void;
+    sendSpectate(): void;
+    _lmSpawnEndsSpectate(): void;
+    sendFreeSpectate(): void;
+    sendBotEject(): void;
+    sendBotSplit(): void;
+    sendEject(): void;
+    sendSplit(): void;
+    sendDoubleSplit(): void;
+    sendTripleSplit(): void;
+    sendQuadSplit(): void;
+    sendPlayerFreeze(): void;
+    /* opcode 5: the Facebook friends (data: the friends list; nothing without it) */
+    sendFBIDS(data: ArrayLike<{ id: string | number }> | null | undefined): void;
+    /* the spawn of the main player (each protocol's own); sendNick2: the <skin>nick / Imsolo form */
+    sendNick(nick: string): void;
+    sendNick2(nick: string): void;
+    /* the mouse target (autoplay: cell / target2, world coordinates); false or nothing when none went out */
+    sendPosition(cell?: { x: number; y: number } | null, target2?: LmApTarget | null, specialcommand?: unknown, periodic?: boolean): false | void;
+    /* the login token (opcode oW, default 102; options: 2 Facebook, 4 Google), once per connection */
+    sendAccessToken(shapes: string, options: number, oW?: number): void;
+    sendFbToken(token: string): void;
+    sendGplusToken(token: string): void;
+    sendRecaptcha(token: string): void;
+    setClientVersion(version: number, string: string): void;
+    /* the client key from the server URL and the opcode 241 bytes (null: none; a null ip throws) */
+    generateClientKey(ip: string | null, options: Uint8Array): number | null;
+    /* the packet cipher (runtime-globals.js lmShiftKey / lmShiftMessage) */
+    shiftKey(key: number): number;
+    shiftMessage<T extends DataView | LmCipherBuffer>(view: T, key: number, write?: boolean): T;
+    pingTimer(): void;
+    /* opcode 255: the LZ4 block after its size; throws on a packet that does not decode whole */
+    decompressMessage(message: DataView): LmPacketBuffer;
+    /* Expanding Land opcode 200 (sizes and centre in world units, durations in 25 Hz ticks, tier -1: none) */
+    handleMapEvent(eventType: number, currentSize: number, targetSize: number, centerX: number, centerY: number, transitionDur: number, warningDur: number, currentTier: number): void;
+    /* every game packet (live and replay), after the cipher */
+    handleMessage(data: DataView): void;
+    /* a parser threw: a RangeError (cut-short packet) is counted and logged, anything else rethrown */
+    _lmBadPacket(tag: string, opcode: number, bytes: number, e: unknown): void;
+    _lmBadPacketAt?: number;
+    _lmND?: LmNetDiag;
+    /* reconnect (onClose's private-server backoff; connect keeps it for its own retries) */
+    _reconnTimer?: number | null;
+    _reconnAttempts?: number;
+    _reconnStartTime?: number;
+    _reconnStabilityTimer?: number | null;
+    _lmReconnWs?: string | null;
+    /* the server the retries gave up on (the 'online' listener reopens it) */
+    _lmReconnGaveUpWs?: string | null;
+    _lmAutoReconnect?: boolean;
+    _connOpenTime?: number;
+    /* account-domain switch (official agar.io <-> Expanding Land): the logout wait and its target */
+    _accountDomainSwitchTimer?: number | null;
+    _resumeAccountDomainSwitchTarget?: string;
+    _lmLastAccountDomain?: 'official' | 'expandingland';
+    /* keepalive and connect timers (cleared on close) */
+    pingInterval?: number | null;
+    garixPingInterval?: number | null;
+    sigPingInterval?: number | null;
+    _senpaPingInterval?: number | null;
+    imsoloHeartbeatInterval?: number | null;
+    _deltioHeartbeatInterval?: number | null;
+    _deltioConnTimeout?: number | null;
+    /* the client version sent to delt.io (a real one: version 0 turns its cipher off) */
+    _deltioClientVersion?: number;
+    /* Sigmally: the outgoing opcode map and its inverse (from the hello answer, null before it), the
+     * ping id; this and the Senpa state below are reset by every connect() */
+    sigOpcodeMap: Uint8Array | null;
+    sigOpcodeMapInverse: Uint8Array | null;
+    sigHandshakeDone: boolean;
+    sigPingId: number;
+    /* Senpa: the clients and players by id, our client id (-1: none yet) */
+    _senpaClients: Record<number, LmSenpaClient>;
+    _senpaPlayers: Record<number, LmSenpaPlayer>;
+    _senpaMyClientID: number;
+    _senpaSpectate: boolean;
+    /* the cursor packet's spectate mode: 2 follow top, 1 free roam */
+    _senpaSpecMode?: 1 | 2;
+    _senpaAuthSent: boolean;
+    _senpaSend?: WebSocket['send'];
+    /* the last cursor sendPosition sent (server space) and when (Date.now()) */
+    _lmLastCursorX?: number;
+    _lmLastCursorY?: number;
+    _lmLastCursorAt?: number;
+    /* the last feed (opcode 21) told to Replay Studio */
+    _lmRecFeedAt?: number;
+}

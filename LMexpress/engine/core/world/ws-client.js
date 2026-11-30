@@ -1,8 +1,9 @@
+// @ts-check
 /* ws-client.js — WebSocket lifecycle, nick/position/accessToken senders, LZ4 decompression.
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (connect..handleMessage).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;
@@ -21,10 +22,11 @@
              * wss://example.tld/?agario.miniclippt counted as agar.io and got the login token. */
             var _lmHost = '';
             try { _lmHost = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : 'wss://' + t).hostname.toLowerCase().replace(/\.$/, ''); } catch (e) { _lmHost = ''; }
-            var _lmHostIs = function (d) { return _lmHost === d || _lmHost.slice(-(d.length + 1)) === '.' + d; };
+            var _lmHostIs = /** @param {string} d */ function (d) { return _lmHost === d || _lmHost.slice(-(d.length + 1)) === '.' + d; };
             var _lmOfficialHost = _lmHostIs('agar.io') || _lmHostIs('miniclippt.com');
             /* the only hosts that may get a login token after an Expanding Land beacon */
             var _lmElHost = _lmHostIs('expanding.land') || _lmHostIs('legendmod.ml');
+            /** @type {LmServerType} */
             var _earlyType = _lmHostIs('miniclippt.com') ? 'agario'
                 : t.includes('imsolo.pro') ? 'imsolo'
                     : t.includes('agar2.com') ? 'agar2'
@@ -96,6 +98,7 @@
                             : window.agarioUID
                                 ? 'official'
                                 : null;
+            /** @type {'official' | 'expandingland' | null} */
             var _nextDomain =
                 _earlyType === 'agario'
                     ? 'official'
@@ -406,7 +409,7 @@
              * Connection sequence: a delayed resume from an older connect()
              * (the close-wait below) must not open a second agar.io socket.
              */
-            this._connectSeq = (this._connectSeq || 0) + 1;
+            this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);
             var _connectSeq = this._connectSeq;
             this._lmConnTo('connecting', 'connect');
             this._lmLastDisconnect = null;
@@ -611,7 +614,7 @@
                     application.setAnimatedRainbowColor();
                     if (window.master && window.master.onConnect) window.master.onConnect();
                     self.play = false;
-                    self.totalPlayerMass = parseInt(localStorage.getItem("totalPlayerMass"), 10) || 0;
+                    self.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
                     self.replayfunctions();
                 })();
                 return;
@@ -637,7 +640,7 @@
                 application.setAnimatedRainbowColor();
                 if (window.master && window.master.onConnect) window.master.onConnect();
                 self.play = false;
-                self.totalPlayerMass = parseInt(localStorage.getItem("totalPlayerMass"), 10) || 0;
+                self.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
                 self.replayfunctions();
                 /* Sigmally can require a captcha before play (Delta ProtocolSigmally.captchaFlow2:
                  * GET https://<host>/server/recaptcha/v3 -> {version: none|turnstile|v2|v3}).
@@ -652,7 +655,7 @@
                     _lmCaptchaUrl.pathname = '/server/recaptcha/v3';
                     _lmCaptchaUrl.search = '';
                     _lmCaptchaUrl.hash = '';
-                    if (window.fetch) {
+                    if (/** @type {typeof fetch | undefined} */ (window.fetch)) { /* an old browser may lack it */
                         fetch(_lmCaptchaUrl.toString(), { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (res) {
                             var version = res && res.version ? String(res.version) : 'none';
                             if (version === 'none' || self.socket !== _lmSigSocket) return;
@@ -698,25 +701,30 @@
                     if (location.pathname.startsWith('/web/mobile') && !senpaPo.startsWith('mobile.')) senpaPo += '/mobile';
                     var senpaUrl = t + '?' + new URLSearchParams({ po: senpaPo, tid: window._senpaTid }).toString();
                     // Module.create() wraps WebSocket with anti-cheat WASM layer
+                    /** @type {WebSocket | null} the WASM socket (a WebSocket-like object of senpa_module.js) */
                     var senpaSock = null;
                     var _senpaOurs = function () {
                         return _senpaLive() && (senpaSock === null || self.socket === senpaSock);
                     };
                     senpaSock = SenpaModule.create(
                         senpaUrl,
+                        /** @param {unknown} a */
                         function onOpen(a) {
                             // Defer to microtask so socket is fully initialized
                             queueMicrotask(function() { if (_senpaOurs()) app.onOpen(); });
                         },
+                        /** @param {LmSocketClose} a */
                         function onClose(a) {
                             if (_senpaOurs()) app.onClose(a);
                         },
+                        /** @param {ArrayBuffer} a the frame's bytes */
                         function onMessage(a) {
                             if (!_senpaOurs()) return;
                             // WASM passes raw data, wrap in MessageEvent
                             var msg = { data: a };
                             app.onMessage(msg);
                         },
+                        /** @param {unknown} a */
                         function onError(a) {
                             if (_senpaOurs()) app.onError(a);
                         }
@@ -736,7 +744,7 @@
                     /* Load the script once (shared promise); every connect() waits on it. */
                     if (!window._senpaModuleLoad) {
                         console.log('%c[Senpa]%c Loading WASM module...', 'color:#fa3', 'color:inherit');
-                        window._senpaModuleLoad = new Promise(function (resolve, reject) {
+                        window._senpaModuleLoad = /** @type {Promise<void>} */ (new Promise(function (resolve, reject) {
                             var script = document.createElement('script');
                             script.src = 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js';
                             script.onload = function() {
@@ -757,13 +765,13 @@
                                 reject(new Error(lmT('game1.senpa.noLoad')));
                             };
                             document.head.appendChild(script);
-                        });
+                        }));
                         /* A failed load may be retried by the next connect(). */
                         window._senpaModuleLoad.catch(function () {
                             window._senpaModuleLoad = null;
                         });
                     }
-                    window._senpaModuleLoad.then(_senpaDoConnect, function (err) {
+                    window._senpaModuleLoad.then(_senpaDoConnect, /** @param {Error} err */ function (err) {
                         console.error('%c[Senpa]%c ' + err.message, 'color:#fa3', 'color:inherit');
                         if (_senpaLive() && window.toastr) toastr.error(err.message);
                     });
@@ -776,7 +784,7 @@
                 application.setAnimatedRainbowColor();
                 if (window.master && window.master.onConnect) window.master.onConnect();
                 self.play = false;
-                self.totalPlayerMass = parseInt(localStorage.getItem("totalPlayerMass"), 10) || 0;
+                self.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
                 self.replayfunctions();
                 return;
             }
@@ -790,7 +798,8 @@
              * Non-agario paths and first connections (_needCloseWait=false)
              * proceed immediately.
              */
-            if (_needCloseWait && _oldSocket.readyState !== WebSocket.CLOSED) {
+            /* _needCloseWait: _oldSocket is there */
+            if (_needCloseWait && /** @type {WebSocket} */ (_oldSocket).readyState !== WebSocket.CLOSED) {
                 var _self = this;
                 var _connectUrl = t;
                 var _resumed = false;
@@ -799,14 +808,14 @@
                     if (_resumed) return;
                     _resumed = true;
                     clearTimeout(_fallbackTimer);
-                    _oldSocket.onclose = null;
+                    /** @type {WebSocket} */ (_oldSocket).onclose = null;
                     /* A newer connect() already replaced this one. */
                     if (_self._connectSeq !== _connectSeq) return;
                     //console.log('[LM] Old socket closed, creating new connection to: ' + _connectUrl);
                     _self._finishConnect(_connectUrl, app);
                 }
 
-                _oldSocket.onclose = _resumeConnect;
+                /** @type {WebSocket} */ (_oldSocket).onclose = _resumeConnect;
                 var _fallbackTimer = setTimeout(_resumeConnect, 300);
                 return;
             }
@@ -940,7 +949,7 @@
 
             this.play = false //fix
 
-            this.totalPlayerMass = parseInt(localStorage.getItem("totalPlayerMass"), 10) || 0;
+            this.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
             this.replayfunctions();
         },
         onOpen() {
@@ -998,7 +1007,7 @@
                 var hArr = new Uint8Array(hBuf);
                 for (var hi = 0; hi < hello.length; hi++) hArr[hi] = hello.charCodeAt(hi);
                 hArr[hello.length] = 0; // null terminator
-                this.socket.send(hBuf);
+                /** @type {WebSocket} */ (this.socket).send(hBuf); /* the socket that just opened */
                 this.connectionOpened = true;
                 // Start Sigmally ping interval (every 5 seconds)
                 var self = this;
@@ -1069,7 +1078,7 @@
                     view.setUint32(1, window.customClient, true);
                     window.gameBots.clientVersion = window.customClient
 
-                    if (LM.ws.includes("cellz.io")) {
+                    if (/** @type {string} */ (LM.ws).includes("cellz.io")) { /* set by connect() */
                         this.sendMessage(view);
                         view.setUint8(0, 80);
                     }
@@ -1146,6 +1155,7 @@
              * may be empty at the time setMainButtons() first checks it. */
             if (window._lwUpdateWorldSpecBtn) window._lwUpdateWorldSpecBtn();
         },
+        /** @param {LmSocketMessage | DataView} message the socket's message; reused below for the DataView of its bytes */
         onMessage(message) {
             /* when the page handled the last message (the play gate, lmPlayBlockReason) */
             var _lmNd = this._lmND;
@@ -1156,7 +1166,7 @@
 
             // ===== Sigmally Protocol Handling =====
             if (this.serverType === 'sigmally') {
-                var raw = new Uint8Array(message.data);
+                var raw = new Uint8Array(/** @type {LmSocketMessage} */ (message).data);
                 if (!this.sigHandshakeDone) {
                     // First message: hello echo + 256-byte opcode mapping table
                     // Read zero-terminated hello string
@@ -1166,14 +1176,14 @@
                     var helloStr = textDec.decode(raw.subarray(0, helloEnd));
                     if (helloStr !== 'SIG 0.0.1') {
                         console.warn('%c[Sigmally]%c Invalid hello response: "' + helloStr + '", disconnecting', 'color:#3af', 'color:inherit');
-                        this.socket.close();
+                        /** @type {WebSocket} */ (this.socket).close(); /* the socket the message came from */
                         return;
                     }
                     // Next 256 bytes are the opcode mapping table (qe)
                     var mapStart = helloEnd + 1; // skip null terminator
                     if (raw.length < mapStart + 256) {
                         console.warn('%c[Sigmally]%c Hello response too short for opcode map', 'color:#3af', 'color:inherit');
-                        this.socket.close();
+                        /** @type {WebSocket} */ (this.socket).close(); /* the socket the message came from */
                         return;
                     }
                     this.sigOpcodeMap = new Uint8Array(256); // qe: outgoing encode
@@ -1192,7 +1202,7 @@
                 // Subsequent messages: decode opcode byte 0 through inverse map
                 // Modify in-place before creating DataView
                 if (raw.length === 0) return; // empty frame: getUint8(0) would throw
-                raw[0] = this.sigOpcodeMapInverse[raw[0]];
+                raw[0] = /** @type {Uint8Array} */ (this.sigOpcodeMapInverse)[raw[0]]; /* set with sigHandshakeDone */
                 var data = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
                 var opcode = data.getUint8(0);
 
@@ -1301,7 +1311,7 @@
 
             // ===== Senpa Protocol Handling =====
             if (this.serverType === 'senpa') {
-                var raw = new Uint8Array(message.data);
+                var raw = new Uint8Array(/** @type {LmSocketMessage} */ (message).data);
                 if (raw.length < 1) return;
                 // Simple Reader for sequential binary parsing
                 var _off = { v: 0 };
@@ -1384,7 +1394,7 @@
                                 authDV.setUint16(ao, authToken.charCodeAt(ai), true);
                                 ao += 2;
                             }
-                            self.socket.send(authBuf);
+                            /** @type {WebSocket} */ (self.socket).send(authBuf); /* the socket the message came from */
                             self._senpaAuthSent = true;
                         }
 
@@ -1436,7 +1446,7 @@
                                 authDV.setUint16(ao, authToken.charCodeAt(ai), true);
                                 ao += 2;
                             }
-                            self.socket.send(authBuf);
+                            /** @type {WebSocket} */ (self.socket).send(authBuf); /* the socket the message came from */
                             self._senpaAuthSent = true;
                         }
                         console.log('%c[Senpa]%c Handshake done, auth sent', 'color:#fa3', 'color:inherit');
@@ -1447,7 +1457,9 @@
                         while (added-- > 0) {
                             var cid = rU16();
                             var isBot = rU8();
+                            /** @type {string | null} */
                             var nick = rUTF16Len();
+                            /** @type {string | null} */
                             var team = rUTF16Len();
                             var color = rU24();
                             var hasReserved = rU8();
@@ -1486,6 +1498,7 @@
                             var pid = rU16();
                             var cid = rU16();
                             var color = rU24();
+                            /** @type {string | null} */
                             var skin = rZTStringLen();
                             rU32(); /* senpa.io client 2026: hat id after the skin */
                             self._senpaPlayers[pid] = { clientID: cid, color: color, skin: skin };
@@ -1529,7 +1542,7 @@
                         self.removePlayerCell = false;
                         var senpaFlipX = !!window.legendmod.vector[window.legendmod.vnr][0];
                         var senpaFlipY = !!window.legendmod.vector[window.legendmod.vnr][1];
-                        var senpaHex = function (c) { return '#' + ('00000' + (c >>> 0).toString(16)).slice(-6); };
+                        var senpaHex = /** @param {number} c */ function (c) { return '#' + ('00000' + (c >>> 0).toString(16)).slice(-6); };
                         var senpaPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
                         self._lmSenpaWorldWalk(raw, {
                             // Eat events
@@ -1626,7 +1639,7 @@
                                 // Create/update cell
                                 var cell = self.indexedCells[cellID];
                                 if (!cell) {
-                                    cell = new ogarbasicassembly(cellID, cx, cy, cSize, cellColor, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                                    cell = new ogarbasicassembly(/** @type {CellId} */ (cellID), cx, cy, cSize, cellColor, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                                     cell.time = self.time;
                                     cell.spectator = false;
                                     if (!isFood) {
@@ -1690,7 +1703,7 @@
                         if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(self, self.playerCells, senpaPop);
                         // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)
                         try {
-                            var ccmst = window.CanvasCaptureMediaStreamTrack;
+                            var ccmst = /** @type {LmSenpaAcStash | undefined} */ (window.CanvasCaptureMediaStreamTrack);
                             if (ccmst && ccmst.contextBufferFactory && window._SenpaModule && window._SenpaModule._alloc) {
                                 window._SenpaModule._alloc(9, ccmst.contextBufferFactory);
                                 ccmst.contextBufferFactory = null;
@@ -1809,7 +1822,7 @@
                 return;
             }
 
-            message = new DataView(message.data);
+            message = new DataView(/** @type {LmSocketMessage} */ (message).data);
             if (this.protocolKey) {
                 message = this.shiftMessage(message, this.protocolKey ^ (this.serverType === 'deltio' ? this._deltioClientVersion : this.clientVersion));
             }
@@ -1832,12 +1845,13 @@
         _lmSenpaWorldWalk(raw, on) {
             var len = raw.length, o = 1, n, t, e, id,
                 dv = on ? new DataView(raw.buffer, raw.byteOffset, raw.byteLength) : null,
-                r = on ? { id: 0, x: 0, y: 0, size: 0, type: 0, player: -1, color: 0, ac: null } : null;
+                r = on ? /** @type {LmSenpaAddRecord} */ ({ id: 0, x: 0, y: 0, size: 0, type: 0, player: -1, color: 0, ac: null }) : null;
             if (o + 2 > len) return -1;
             n = raw[o] | raw[o + 1] << 8;
             o += 2;
             if (o + 8 * n > len) return -1;
-            if (dv) for (; n--; o += 8) on.eat(dv.getUint32(o, true), dv.getUint32(o + 4, true));
+            /* dv and r are made only with on */
+            if (dv) for (; n--; o += 8) /** @type {LmSenpaWorldHandlers} */ (on).eat(dv.getUint32(o, true), dv.getUint32(o + 4, true));
             else o += 8 * n;
             if (o + 2 > len) return -1;
             n = raw[o] | raw[o + 1] << 8;
@@ -1857,14 +1871,14 @@
                     id = t === 0 ? o + 17 : o + 15;
                     r.color = t === 0 || t === 2 ? raw[id] << 16 | raw[id + 1] << 8 | raw[id + 2] : 0;
                     r.ac = t === 5 ? raw.slice(o + 17, e) : null;
-                    on.add(r);
+                    /** @type {LmSenpaWorldHandlers} */ (on).add(r);
                 }
             }
             if (o + 2 > len) return -1;
             n = raw[o] | raw[o + 1] << 8;
             o += 2;
             if (o + 14 * n > len) return -1;
-            if (dv) for (; n--; o += 14) on.move(dv.getUint32(o, true), dv.getInt32(o + 4, true), dv.getInt32(o + 8, true), dv.getUint16(o + 12, true));
+            if (dv) for (; n--; o += 14) /** @type {LmSenpaWorldHandlers} */ (on).move(dv.getUint32(o, true), dv.getInt32(o + 4, true), dv.getInt32(o + 8, true), dv.getUint16(o + 12, true));
             else o += 14 * n;
             if (o + 2 > len) return -1;
             n = raw[o] | raw[o + 1] << 8;
@@ -1911,7 +1925,8 @@
                 d = this._lmND = { live: false, t0: 0, hidden: false, visAt: 0, msgAt: 0, wMsgAt: 0 };
                 try {
                     d.hidden = !!document.hidden;
-                    document.addEventListener('visibilitychange', function () { d.hidden = !!document.hidden; d.visAt = performance.now(); });
+                    /* d: the record made above */
+                    document.addEventListener('visibilitychange', function () { /** @type {LmNetDiag} */ (d).hidden = !!document.hidden; /** @type {LmNetDiag} */ (d).visAt = performance.now(); });
                 } catch (e) { }
             }
             d.msgAt = 0;
@@ -1930,7 +1945,7 @@
         },
         /* a world update packet (opcode 16, Senpa 20) was received */
         _lmWuRx() {
-            var d = this._lmND;
+            var d = /** @type {LmNetDiag} */ (this._lmND); /* the callers check it */
             d.wMsgAt = d.msgAt;
         },
         onClose(t) {
@@ -2239,7 +2254,7 @@
                 window._lmRecLive = true;
                 window.RecordedProtocol[window.temporaryRecordedProtocol]._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: [], s: [], e: [], c: [] };
                 /* the server's protocol, so a replay is read the same way whatever its file is called */
-                if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(this.serverType) !== -1) window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;
+                if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmServerType} */ (this.serverType)) !== -1) /* undefined: not in it */ window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;
                 /* Dying Light at the start (window._lmRecDl): nothing when it is off */
                 if (typeof window._lmRecDl === 'function') window._lmRecDl();
                 window.RecordedProtocolArenas.push(window.temporaryRecordedProtocol)
@@ -2556,7 +2571,7 @@
         // Multi-protocol split macros for Imsolo/Agar2/Garix (opcodes 0x1A, 0x1B, 0x1C)
         sendDoubleSplit() {
             /* the fallback below sends single splits, which emit their own "split" events */
-            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(this.serverType)) window.LMEvents.emit('split', { time: Date.now(), count: 2, before: this.playerCells ? this.playerCells.length : 0 });
+            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(/** @type {string} */ (this.serverType))) window.LMEvents.emit('split', { time: Date.now(), count: 2, before: this.playerCells ? this.playerCells.length : 0 });
             if (this.serverType === 'senpa') {
                 this.sendPosition();
                 var spBuf = new ArrayBuffer(3);
@@ -2574,7 +2589,7 @@
         },
         sendTripleSplit() {
             /* the fallback below sends single splits, which emit their own "split" events */
-            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(this.serverType)) window.LMEvents.emit('split', { time: Date.now(), count: 3, before: this.playerCells ? this.playerCells.length : 0 });
+            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(/** @type {string} */ (this.serverType))) window.LMEvents.emit('split', { time: Date.now(), count: 3, before: this.playerCells ? this.playerCells.length : 0 });
             if (this.serverType === 'senpa') {
                 this.sendPosition();
                 var spBuf = new ArrayBuffer(3);
@@ -2592,7 +2607,7 @@
         },
         sendQuadSplit() {
             /* the fallback below sends single splits, which emit their own "split" events */
-            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(this.serverType)) window.LMEvents.emit('split', { time: Date.now(), count: 4, before: this.playerCells ? this.playerCells.length : 0 });
+            if (this.play && window.LMEvents._has('split') && /^(senpa|imsolo|agar2|garix|private)$/.test(/** @type {string} */ (this.serverType))) window.LMEvents.emit('split', { time: Date.now(), count: 4, before: this.playerCells ? this.playerCells.length : 0 });
             if (this.serverType === 'senpa') {
                 this.sendPosition();
                 var spBuf = new ArrayBuffer(3);
@@ -2617,7 +2632,8 @@
             if (data) {
                 var friendsIDs = "";
 
-                var pIDs = application.FacebookIDs.split(',');
+                /* not checked: no FacebookIDs (null) throws here */
+                var pIDs = /** @type {string} */ (application.FacebookIDs).split(',');
                 for (let length = 0; length < pIDs.length; length++) {
                     if (friendsIDs.length === 0) {
                         friendsIDs += pIDs[length].split(':')[0];
@@ -2698,7 +2714,8 @@
                 sjArr[0] = this.sigOpcodeMap[0]; // opcode 0 = spawn, encoded
                 sjArr.set(sjBytes, 1);
                 sjArr[1 + sjBytes.length] = 0; // null terminator
-                this.socket.send(sjBuf);
+                /* not checked: after core.disconnect the map stays and the socket is null (throws) */
+                /** @type {WebSocket} */ (this.socket).send(sjBuf);
                 console.log('%c[Sigmally]%c Spawn sent: ' + nick, 'color:#3af', 'color:inherit');
                 return;
             }
@@ -2752,7 +2769,7 @@
              * Only applied to ExpandingLand — other servers are unaffected. */
             var _getSkinPrefix = function () {
                 var isEL = self.isLegendWorld || self.serverType === 'expandingland' ||
-                    (document.getElementById('server-token') && document.getElementById('server-token').value.includes('expanding.land'));
+                    (document.getElementById('server-token') && /** @type {HTMLInputElement} */ (document.getElementById('server-token')).value.includes('expanding.land'));
                 if (!isEL) return '';
                 var skinForJoin = ogarcopythelb.skinURL || '';
                 if (!skinForJoin && window.UserVanillaSkin) {
@@ -2780,7 +2797,7 @@
              * moment when that has happened.
              * ================================================================
              */
-            var sendSpawn = function (token) {
+            var sendSpawn = /** @param {string} token */ function (token) {
                 var skinPrefix =
                     _getSkinPrefix();
 
@@ -2816,9 +2833,9 @@
                 ) {
                     view.setUint8(
                         pos,
-                        nick.codePointAt(
+                        /** @type {number} */ (nick.codePointAt(
                             length
-                        )
+                        ))
                     );
                 }
 
@@ -2837,9 +2854,9 @@
                 ) {
                     view.setUint8(
                         pos,
-                        token.codePointAt(
+                        /** @type {number} */ (token.codePointAt(
                             length
-                        )
+                        ))
                     );
                 }
 
@@ -2851,9 +2868,9 @@
                  * But DO NOT start the join visual effect here.
                  */
                 var serverTokenElement =
-                    document.getElementById(
+                    /** @type {HTMLInputElement | null} */ (document.getElementById(
                         'server-token'
-                    );
+                    ));
 
 
                 var isExpandingLandSpawnRequest =
@@ -2934,9 +2951,9 @@
                     ) {
                         view.setUint8(
                             pos,
-                            nick.codePointAt(
+                            /** @type {number} */ (nick.codePointAt(
                                 length
-                            )
+                            ))
                         );
                     }
 
@@ -2955,17 +2972,17 @@
                     ) {
                         view.setUint8(
                             pos,
-                            token.codePointAt(
+                            /** @type {number} */ (token.codePointAt(
                                 length
-                            )
+                            ))
                         );
                     }
 
 
                     var serverTokenElement =
-                        document.getElementById(
+                        /** @type {HTMLInputElement | null} */ (document.getElementById(
                             'server-token'
-                        );
+                        ));
 
 
                     var isExpandingLandSpawnRequest =
@@ -3090,7 +3107,7 @@
                 return;
             }
             // Default (agar.io / Expanding Land / other): <skin>nick format
-            if (this.isLegendWorld || this.serverType === 'expandingland' || document.getElementById('server-token').value.includes('expanding.land')) {
+            if (this.isLegendWorld || this.serverType === 'expandingland' || /** @type {HTMLInputElement} */ (document.getElementById('server-token')).value.includes('expanding.land')) { /* play.html's server box (not checked) */
                 this.flushCellsData(true);
             }
             /* Include skin in the join packet as <skin>nick format.
@@ -3109,6 +3126,7 @@
             for (var length = 0; length < joinStr.length; length++) view.setUint8(length + 1, joinStr.charCodeAt(length));
             this.sendMessage(view);
         },
+        /** @returns {false | void} false: nothing went out (no aim, held); nothing otherwise */
         sendPosition(cell, target2, specialcommand, periodic) {
             /* _lmKeep: this send is a movement of the controlled main player, its offset is what
              * "Keep moving" runs on by once it is inactive (distX/Y) */
@@ -3266,8 +3284,9 @@
                         var _apT2X = target2 && Number.isFinite(target2.x);
                         var _apT2Y = target2 && Number.isFinite(target2.y);
                         if (cell || _apT2X || _apT2Y) {
-                            var _apX = _apT2X ? target2.x : (cell ? cell.x : this.playerX);
-                            var _apY = _apT2Y ? target2.y : (cell ? cell.y : this.playerY);
+                            /* _apT2X / _apT2Y: target2 is there */
+                            var _apX = _apT2X ? /** @type {LmApTarget} */ (target2).x : (cell ? cell.x : this.playerX);
+                            var _apY = _apT2Y ? /** @type {LmApTarget} */ (target2).y : (cell ? cell.y : this.playerY);
                             cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_apX) : _apX; //Sonia3
                             cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_apY) : _apY; //Sonia3
                             // var cursorX = cell.x;
@@ -3349,7 +3368,7 @@
                     view.setUint8(0, 16);
                     view.setInt32(1, cursorX, true);
                     view.setInt32(5, cursorY, true);
-                    view.setUint32(9, this.protocolKey, true);
+                    view.setUint32(9, /** @type {number} */ (this.protocolKey), true); /* none (null): 0 */
                     this.sendMessage(view);
                 }
             }
@@ -3440,6 +3459,7 @@
             }
             var curr = shapes.length;
             var count = this.clientVersionString.length;
+            /** @type {number[] | Uint8Array} the bytes, then the Uint8Array made of them */
             var data = [oW, 8, 1, 18];
             //this.writeUint32(data, curr + count + 23);
             application.writeUint32(data, curr + count + 23);
@@ -3500,13 +3520,14 @@
             } //
         },
         generateClientKey(ip, options) {
-            if (!ip.length || !options.byteLength) {
+            /* a null ip (closed meanwhile) throws here: the opcode 241 caller catches it */
+            if (!/** @type {string} */ (ip).length || !options.byteLength) {
                 return null;
             }
             var x = null;
             var suggestedValue = 1540483477;
             /* key input: host + path (no trailing slash) of the server URL */
-            var parsedUrl = new URL(ip);
+            var parsedUrl = new URL(/** @type {string} */ (ip));
             var ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
 
             var newLength = ipCheck.length + options.byteLength;
@@ -3665,7 +3686,7 @@
                         WebAssembly.instantiate(
                             bin.buffer, {}
                         ).then(function(result) {
-                            var exp = result.instance.exports;
+                            var exp = /** @type {LmLz4Exports} */ (/** @type {unknown} */ (result.instance.exports)); /* WASM_B64's exports */
                             window._lz4wasm = {
                                 decode: exp.lz4_decode_block,
                                 srcPtr: exp.get_src_ptr(),
@@ -3863,7 +3884,7 @@
                     me.phase = 2;
                     me.active = true;
                     console.log('%c[LW]%c Warning: shrink in ' + Math.round(warningDur / 25) + 's', 'color:#ff0', 'color:inherit');
-                    if (typeof toastr !== 'undefined') toastr.warning(_lmTH('mapShrinking', 'Map shrinking in {0}s — move inward').replace('{0}', Math.round(warningDur / 25)));
+                    if (typeof toastr !== 'undefined') toastr.warning(_lmTH('mapShrinking', 'Map shrinking in {0}s — move inward').replace('{0}', /** @type {string} */ (/** @type {unknown} */ (Math.round(warningDur / 25))))); /* replace turns the number into text */
                     break;
                 case 3: // MAP_CONTRACTION_DANGER
                     me.phase = 3;
@@ -3906,7 +3927,7 @@
             if (!(e instanceof RangeError)) throw e;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
             var _lmNow = Date.now();
-            if (!(this._lmBadPacketAt > _lmNow - 5000)) {
+            if (!(/** @type {number} */ (this._lmBadPacketAt) > _lmNow - 5000)) { /* undefined: false, the first one logs */
                 this._lmBadPacketAt = _lmNow;
                 console.warn('[' + tag + '] Ignoring a truncated packet (opcode ' + opcode + ', ' + bytes + ' bytes):', e.message);
             }

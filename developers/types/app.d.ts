@@ -479,7 +479,8 @@ interface LmApplication {
     sendResyncRequest(): void;
     flushSkinsMap(): void;
     flushChatData(): void;
-    getWS(ws: string): void;
+    /* the connected server (null / empty: nothing changes; ws-client.js passes legendmod.ws) */
+    getWS(ws: string | null): void;
     /* the address of a server token (null: none) */
     recreateWS(token: string): string | null;
     createServerToken(): void;
