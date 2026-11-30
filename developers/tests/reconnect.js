@@ -329,6 +329,20 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     L.connect(EL); L.closeConnection(); L.socket = { readyState: 1, OPEN: 1, _lmPractice: true, close() { } }; L.connectionOpened = true; L._lmConnTo('practice', 'practice start');
     const practiceArmed = !!L._lmConnWatchTimer; after(120000);
     check('watchdog: Practice started while connecting ends it and arms none (practice, 2 minutes later still practice)', !practiceArmed && L._lmConnState === 'practice' && seq.join() === 'connecting,practice', seq.join());
+    /* Senpa: the WASM socket's callbacks are closures given to create(); one whose close() calls its
+     * close callback at once must not run onClose a second time (the watchdog detaches it first) */
+    reset();
+    w.win._senpaTid = 'x';
+    w.win._SenpaModule = { create(u, onOpen, onClose) { return { readyState: 0, send() { }, close() { this.readyState = 3; onClose({ code: 1006, reason: '' }); } }; } };
+    const oc = L.onClose; let closes = 0;
+    L.onClose = function (t) { closes++; return oc.call(this, t); };
+    L._reconnAttempts = 0; L._reconnStartTime = 0;
+    L.connect('wss://eu.senpa.io:443'); L.socket.readyState = 1; L.onOpen(); after(15000);
+    L.onClose = oc;
+    check('watchdog: a Senpa socket whose close() calls its close callback: onClose once, one retry (handshaking > closing > reconnect-wait)',
+        closes === 1 && L._reconnAttempts === 1 && !!L._reconnTimer && seq.join() === 'connecting,handshaking,closing,reconnect-wait',
+        closes + ' / ' + L._reconnAttempts + ' / ' + seq.join());
+    w.win._SenpaModule = undefined;
     check('watchdog: no illegal transition in these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
 })();
 

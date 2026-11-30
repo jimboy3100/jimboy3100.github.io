@@ -968,8 +968,13 @@
                 if (phase === 'open' ? !(sock.readyState === WebSocket.CONNECTING && app._lmConnState === 'connecting') : app._lmConnState !== 'handshaking') return;
                 var why = phase === 'open' ? 'connection timeout: not open after ' + ms / 1000 + ' s' : 'no data from the server ' + ms / 1000 + ' s after it opened';
                 console.warn('[LM] ' + (app.ws || '') + ': ' + why + ', closing and retrying');
-                try { sock.onopen = null; sock.onmessage = null; sock.onerror = null; sock.onclose = null; sock.close(); } catch (e) { }
-                app.onClose({ code: 4408, reason: why });
+                /* detached before onClose as closeConnection does: a Senpa WASM socket's callbacks are
+                 * closures (_senpaOurs: app.socket is that socket), so its own close callback after
+                 * close() would have run onClose a second time; ws stays for the retry, target for master */
+                try { sock.onopen = null; sock.onmessage = null; sock.onerror = null; sock.onclose = null; } catch (e) { }
+                app.socket = null;
+                try { sock.close(); } catch (e) { }
+                app.onClose({ code: 4408, reason: why, target: sock });
             }, ms);
         },
         onOpen() {
