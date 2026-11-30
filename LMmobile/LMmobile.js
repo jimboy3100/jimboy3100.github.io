@@ -260,6 +260,12 @@
         '#time-hud{position:fixed!important;top:4px!important;bottom:auto!important;left:50%!important;right:auto!important;' +
         'transform:translateX(-50%) scale(0.75)!important;transform-origin:top center!important}' +
         '#chat-box,#messages{position:fixed!important;left:4px!important}' +
+        /* the chat box (300 px high, 92 px from the bottom) ran off the top of a landscape phone
+         * and took every touch on that part of the left side, where the joystick starts: it ends
+         * below the top HUD, and while playing taps go through it (it still shows; in the menu
+         * it scrolls and its mute links work) */
+        '#chat-box{max-height:calc(100vh - 140px)!important}' +
+        'body:not(.lm-menu) #chat-box{pointer-events:none!important}' +
         '#message-box{position:fixed!important;left:50%!important;bottom:72px!important;transform:translate(-50%,0)!important}' +
         '#toast-container{position:fixed!important}' +
         /* a chat popup's mute button: on desktop it shows on hover, which a touch never gives
