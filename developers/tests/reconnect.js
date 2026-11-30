@@ -360,7 +360,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
  * a socket of any server still connecting after 10 s, and an open one with no server data for 15 s, close
  * through onClose (connecting / handshaking > closing > reconnect-wait, no illegal step); the first data ends
  * it; a replay and Practice arm none (a black-holed server waited for the OS TCP timeout, or for ever) */
-(function () {
+pending.push((async function () {
     const w = world({ loggedIn: false }), L = w.LM, counts = {}, seq = [];
     w.win.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
     const stub = mkStub(), noop = () => { };
@@ -442,10 +442,28 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     L.connect('wss://eu.senpa.io:443');
     check('Senpa: a failed module load and a module without create(): connecting > closing > reconnect-wait (retried), not connecting for good',
         sFailed === 'connecting,closing,reconnect-wait' && sFailRetry && seq.join() === 'connecting,closing,reconnect-wait' && !!L._reconnTimer, sFailed + ' / ' + seq.join());
+    /* the load fails later, as in the browser (a real Promise rejected after connect() returned):
+     * connecting until then, then the failure handler: closing > reconnect-wait, onClose once */
+    reset();
+    L._reconnAttempts = 0; L._reconnStartTime = 0; closes = 0;
+    w.win._SenpaModule = undefined;
+    let rejectLoad = (e) => { };
+    w.win._senpaModuleLoad = new Promise((ok, bad) => { rejectLoad = bad; });
+    L.onClose = function (t) { closes++; return oc.call(this, t); };
+    L.connect('wss://eu.senpa.io:443');
+    const sReturned = seq.join(), cReturned = closes;
+    await tick();
+    const sStill = seq.join();
+    rejectLoad(new Error('no load'));
+    await tick();
+    L.onClose = oc;
+    check('Senpa: a module load rejected after connect() returned: connecting until then, then closing > reconnect-wait, onClose once',
+        sReturned === 'connecting' && cReturned === 0 && sStill === 'connecting' && seq.join() === 'connecting,closing,reconnect-wait' && closes === 1 && !!L._reconnTimer,
+        sReturned + ' / ' + sStill + ' / ' + seq.join() + ' / ' + closes);
     w.win._senpaModuleLoad = undefined;
     w.win._SenpaModule = undefined;
     check('watchdog: no illegal transition in these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
-})();
+})());
 
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
 (function () {
