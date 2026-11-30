@@ -199,6 +199,9 @@
                 var item = tactical[ti];
                 if (!MSGCOMMANDS.includes('[' + item.tag + ']')) continue;
                 if ($('#nick').val().includes(item.nickFlag) == false) _lmRemoveCmdMsg();
+                /* team mates only (as Hello): a line not from the team (AgarTool, a replay) drew a
+                 * commander target and its toast */
+                if (trusted === false) return;
                 var coords = /** @type {string} */ (MSGCOMMANDS.split('[' + item.tag + ']').pop()).split('[/' + item.tag + ']')[0].split(',');
                 if (!isFinite(parseFloat(coords[0])) || !isFinite(parseFloat(coords[1]))) return;
                 window.targetingLeadclientX = coords[0];

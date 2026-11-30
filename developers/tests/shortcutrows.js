@@ -127,5 +127,14 @@ check('disconnect in 2 minutes / now type their command line', typed.includes('h
 const t2 = toasts.length; node('#nick').v = 'Bob';
 ctx.MsgCommands1('https://agar.io/sip=151.80.91.73:1511&?do=&?com=EU-London', 'Admin', node('m5'));
 check('a teammate gets the reconnect toast', toasts.length === t2 + 1 && /asksReconnect/.test(toasts[t2].msg));
+
+/* 6. the commander's target ([DosAttack] ...): team lines only, as Hello */
+ctx.legendmod = { mapOffsetX: 0, mapOffsetY: 0, drawCommander2: false };
+ctx.application.calculateMapSector = () => 'C3';
+const t3 = toasts.length;
+ctx.MsgCommands1('[DosAttack]100,200[/DosAttack]', 'Eve', node('m6'), false);
+check('a line not from the team (AgarTool, replay) draws no commander target', !ctx.legendmod.drawCommander2 && toasts.length === t3);
+ctx.MsgCommands1('[DosAttack]100,200[/DosAttack]', 'Bob', node('m7'));
+check('a team line draws it with its toast', ctx.legendmod.drawCommander2 === true && ctx.targetingLeadX === 100 && toasts.length === t3 + 1);
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
