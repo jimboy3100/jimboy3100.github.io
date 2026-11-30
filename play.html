@@ -170,18 +170,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-    <!-- Stylesheets: order matters, later files override earlier ones -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Ubuntu:700">
+    <!-- Stylesheets: order matters, later files override earlier ones. The third-party ones (Google Fonts,
+         cdnjs) do not block the page (media="print", all once loaded; each keeps its place in the order):
+         on a network that black-holes those hosts the render-blocking ones froze the boot. The fonts were
+         @import-ed by ogario.v3.css, which blocked that file as well (this link had Ubuntu 700 only). -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Ubuntu:400,700|Roboto:400,700|Shojumaru:400,700|Allura:400,700|Oswald:400,700&amp;subset=cyrillic,cyrillic-ext,greek,greek-ext,latin-ext,vietnamese" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Ubuntu:400,700|Roboto:400,700|Shojumaru:400,700|Allura:400,700|Oswald:400,700&amp;subset=cyrillic,cyrillic-ext,greek,greek-ext,latin-ext,vietnamese"></noscript>
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/master.css?v=3.709">
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/bootstrap-colorpicker.min.css?v=3.709">
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/toastr.min.css?v=3.709">
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/switchery.min.css?v=3.709">
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/rangeslider.css?v=3.709">
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/perfect-scrollbar.min.css?v=3.709">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"></noscript>
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/css/ogario.v3.css?v=3.709">
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/context-menu.min.css?v=3.709">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.2.1/css/flag-icon.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.2.1/css/flag-icon.min.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.2.1/css/flag-icon.min.css"></noscript>
 
     <!-- Optional P2P helper (the proxy below checks P2PWebSocket at connect time). Added by a script, in order
          (async = false), not as defer tags: a defer script holds DOMContentLoaded, so an unreachable delt.io

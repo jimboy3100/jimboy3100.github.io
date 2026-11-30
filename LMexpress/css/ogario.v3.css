@@ -1,10 +1,7 @@
 /*v0.15*/
 @import url(ogicomoon.css);
-@import url(https://fonts.googleapis.com/css?family=Ubuntu:400,700&subset=cyrillic,cyrillic-ext,greek,greek-ext,latin-ext);
-@import url(https://fonts.googleapis.com/css?family=Roboto:400,700&subset=cyrillic,cyrillic-ext,greek,greek-ext,latin-ext,vietnamese);
-@import url(https://fonts.googleapis.com/css?family=Shojumaru:400,700&subset=latin-ext);
-@import url(https://fonts.googleapis.com/css?family=Allura:400,700&subset=latin-ext);
-@import url(https://fonts.googleapis.com/css?family=Oswald:400,700&subset=latin-ext);
+/* Ubuntu, Roboto, Shojumaru, Allura and Oswald (Google Fonts) are loaded by the page (play.html, LMexpress.html)
+   without blocking it: @import-ed here they held this whole file (and the boot) where Google is unreachable */
 
 /*emojis*/
 .emoji-picker {
