@@ -257,7 +257,7 @@ check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmR
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before',
     /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
     /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
-check('grid and rings: the straight-alpha look of gridGl from one wrapper (_lmPixiStraight)', (pworld.match(/this\._lmPixiStraight\(/g) || []).length === 3);
+check('grid and rings: the straight-alpha look of gridGl from one wrapper (_lmPixiStraight)', (pworld.match(/this\._lmPixiStraight\(/g) || []).length === 4);
 /* ---- P2: the skins ---- */
 const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
 const glCalls = [];
@@ -307,7 +307,7 @@ check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines,
 check('renderFrame: the callers of #canvas under the cells and of the overlay draw on the stand-in contexts when PixiJS draws (else as before)',
     /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /\(!defaultmapsettings\.borderGlow && this\._lmPixi && this\._lmPixiCtxFor\(1\)\) \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
     /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\) this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\) this\.drawGhostCells\(\);/.test(frameSrc) &&
-    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_lmFxReal\);/.test(frameSrc));
+    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_lmFxReal\);/.test(frameSrc) && /this\._lmPixiBackground\(\)/.test(frameSrc));
 /* the stand-in 2D context on stand-ins of its batches (no PixiJS) */
 const fxPage = page('?renderer=pixi', makeStorage());
 const FD = fxPage.dr, batches = [], groups = [], quads = [];
@@ -377,5 +377,20 @@ check('stand-in: what it cannot draw (rotated text) is counted, not drawn', FD._
 check('stand-in: save / restore keep the transform and the styles', (cx.save(), cx.translate(5, 6), cx.fillStyle = '#123456', cx.restore(), cx.m[4] === 0 && cx.fillStyle === '#ffffff'));
 check('stand-in: colours with their alpha (#rrggbbaa, rgba())', JSON.stringify(FD._lmPixiRgba('#ff000080').map((v) => Math.round(v * 100))) === '[100,0,0,50]' &&
     JSON.stringify(FD._lmPixiRgba('rgba(0, 230, 255, 0.4)').map((v) => Math.round(v * 100))) === '[0,90,100,40]');
+/* the land (P6): the triangles of the material / debris flushed into a mesh of its layer */
+const LD = page('?renderer=pixi', makeStorage()).dr;
+const upd = [];
+const fakeSeg = () => ({ buf: { data: new Float32Array(64), update(b) { upd.push(b); } }, ib: { data: new Uint32Array(64) }, geom: { indexCount: 0 }, mesh: { visible: false } });
+Object.assign(LD, { scale: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600 });
+LD._lmPixi = { land: true, landSegs: [[fakeSeg()], [fakeSeg()]], landN: [0, 0], landTo: 1, landU: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } } };
+LD._elMapTriangleData = new Float32Array([1, 2, 1, 0, 0, 1, 3, 4, 0, 1, 0, 1, 5, 6, 0, 0, 1, 1]);
+LD._elMapTriangleWrite = 18;
+LD._lmPixiLandFlush();
+const ls2 = LD._lmPixi.landSegs[1][0];
+check('land: a flush of the material / debris triangles copies them into the next mesh of its layer (debris), indexCount = vertices',
+    LD._lmPixi.landN[1] === 1 && ls2.buf.data[12] === 5 && ls2.geom.indexCount === 3 && ls2.mesh.visible === true && upd[0] === 72 && LD._lmPixi.landN[0] === 0);
+check('land: ensureLegendWorldMapMaterialWebGL / _flushLegendWorldMapTriangleBatch / _drawLegendWorldMapFoodInstances go to PixiJS when it is chosen',
+    /ensureLegendWorldMapMaterialWebGL\(\) \{\n\s+\/\*[^*]*\*\/\n\s+if \(this\._lmPixi\) return this\._lmPixiLandReady\(\);/.test(land) && /if \(this\._lmPixi\) return this\._lmPixiLandFlush\(\);/.test(land) &&
+    /if \(this\._lmPixi\) return this\._lmPixiElFood\(instanceCount\);/.test(land));
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

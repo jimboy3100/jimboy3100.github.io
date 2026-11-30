@@ -81,10 +81,24 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
 - `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`), helper rings (`_lmGlslHelperRings`,
   `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge; grid and rings
-  keep the straight-alpha look of `gridGl` (`_lmPixiStraight`).
+  keep the straight-alpha look of `gridGl` (`_lmPixiStraight`). Expanding Land: the triangles
+  `drawLegendWorldMapMaterialWebGL` / `drawLegendWorldMapDebrisWebGL` write, one mesh per
+  `_flushLegendWorldMapTriangleBatch` with the material GLSL (`_lmGlslElMap`); the deformed food.
+- `render-pixi-fx.js`: what Canvas2D draws around the cells. The routed callers of renderFrame
+  (sectors, borders, virus ranges, the Canvas2D parts of `drawHelpers`, ghosts, viewports, the
+  background, and over the cells the split guide, merge rings, HUD arrow, particles, selected ring,
+  pings, FB arrow) draw as before on a stand-in 2D context (`_lmPixiCtxFor(k)`, layers bg, map, help,
+  under, over in the Canvas2D order) that turns paths, texts and images into instances of the shared
+  GLSL (`_lmGlslLine`, `_lmGlslMbRing`, `_lmGlslFood`, `_lmGlslElMap`, the label atlas); a soft disc
+  GLSL of its own draws Canvas2D shadows and two-stop linear gradients of discs. What it cannot draw
+  (rotated text, radial gradients, clips) is counted (`P.fxMiss`): those callers stay on `#canvas`
+  (waves, battle royale, the border glow) or the overlay (spawn burst, death cinematic, team pie, the
+  marks `Cell.draw` puts there). The fading removed cells stay on `#canvas` as on WebGL. The bridge is
+  uploaded only in a frame that drew on `#canvas` (`P.ink` counts its 2D calls).
 - `canUseWebGLScene` keeps its rules; `_lmPixiCan` gives what PixiJS cannot draw yet: `pixiLoading`,
   and `pixiTodo` while a part is not made (label meshes, skin arrays, jelly meshes) (those frames are Canvas2D on `#canvas`, seen through the
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.
 - Tests: `node developers/tests/pixiscene.js` (quick), `node developers/tests/glbatch.js --pixi`
-  (Chrome: bodies against the WebGL batch, grid and food against `gridGl`). Play it locally:
+  (Chrome: bodies against the WebGL batch, grid and food against `gridGl`, the stand-in context's
+  layers against Canvas2D, the Expanding Land land against `gridGl`). Play it locally:
   `node developers/tests/lib/bench-client.js --visible --query renderer=pixi`.

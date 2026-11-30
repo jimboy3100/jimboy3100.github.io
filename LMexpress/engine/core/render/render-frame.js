@@ -1353,11 +1353,19 @@
                  * They are the lowest background layer and are NOT the
                  * deformation geometry itself.
                  */
-                if (
+                /* branch pixi-renderer: the PixiJS background layer (render-pixi-fx.js); a picture it
+                 * cannot upload (no CORS) stays on backgroundCanvas (_lmPixiBackground false) */
+                var _pxBgOk = !!(this._lmPixi && this.backgroundCtx && (defaultSettings.customBackground || (_lmDl && lmDlBackground())) &&
+                    this._lmPixiBackground());
+                if (_pxBgOk) {
+                    this._lmBgDirty = true;
+                }
+                else if (
                     this.backgroundCtx &&
                     /* the same background drawCustomBackgrounds draws (Dying Light's scene) */
                     (defaultSettings.customBackground || (_lmDl && lmDlBackground()))
                 ) {
+                    if (this._lmPixi) this._lmBgPx = false;
                     this.backgroundCtx.clearRect(
                         0,
                         0,

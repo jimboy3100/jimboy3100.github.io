@@ -91,6 +91,127 @@
             P.ringSegs = [];
             P.ringN = 0;
             P.rings = true;
+            this._lmPixiLandBuild(P);
+        },
+        /* P6, Expanding Land: the map material (deformed grid, sectors, border, glow) and the debris
+         * are the triangles drawLegendWorldMapMaterialWebGL / drawLegendWorldMapDebrisWebGL write
+         * (_writeLegendWorldMapSegment...), drawn by the material GLSL (_lmGlslElMap) with the
+         * straight-alpha look of gridGl; one mesh per flush (_flushLegendWorldMapTriangleBatch), the
+         * material in the grid layer, the debris over the food. The deformed food: the food GLSL
+         * with the Expanding Land edge (u_pad, u_px 0), the instances _elMapFoodData holds. */
+        _lmPixiLandBuild(P) {
+            var X = window.PIXI, G = this._lmGlslElMap();
+            P.landProg = new X.GlProgram({ vertex: G.vs, fragment: this._lmPixiStraight(G.fs), name: 'lm-land' });
+            P.landU = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            P.landSegs = [[], []];
+            P.landN = [0, 0];
+            P.landTo = 0;
+            var F = this._lmGlslFood();
+            P.elFoodU = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_pad: { value: 0, type: 'f32' },
+                u_px: { value: 0, type: 'f32' }
+            });
+            var buf = new X.Buffer({ data: new Float32Array(8192 * 7), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset, format) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: { a_unitPosition: { buffer: P.ringQuad, format: 'float32x2' }, i_center: inst(0, 'float32x2'), i_radius: inst(8, 'float32'), i_color: inst(12, 'float32x4') },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-el-food' }), resources: { lmElFood: P.elFoodU } }) });
+            m.blendMode = 'normal-npm';
+            m.state = X.State.for2d();
+            m.label = 'lm-el-food';
+            m.visible = false;
+            P.layers.food.addChild(m);
+            P.parts.push(m);
+            P.elFood = { buf: buf, geom: geom, mesh: m };
+            P.land = true;
+        },
+        /* ensureLegendWorldMapMaterialWebGL with PixiJS: its CPU arrays (as made for gridGl) */
+        _lmPixiLandReady() {
+            var P = this._lmPixi;
+            if (!P || !P.land || !this._lmPixiActive()) return false;
+            if (!this._elMapTriangleData) {
+                this._elMapTriangleData = new Float32Array(65536);
+                this._elMapTriangleWrite = 0;
+            }
+            if (!this._elMapFoodData) this._elMapFoodData = new Float32Array(8192 * 7);
+            if (!this._elMapFoodColorCache) this._elMapFoodColorCache = new Map();
+            if (!this._elMapScratchColor) this._elMapScratchColor = [1, 1, 1, 1];
+            return true;
+        },
+        /* the view of this frame in a uniform group of u_viewCenter / u_viewScale */
+        _lmPixiViewU(G) {
+            var s = this.scale || 1, u = G.uniforms;
+            u.u_viewCenter[0] = this.camX || 0;
+            u.u_viewCenter[1] = this.camY || 0;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            G.update();
+        },
+        /* _flushLegendWorldMapTriangleBatch with PixiJS: the triangles written so far as the next
+         * mesh of the material (P.landTo 0) or debris (1) layer */
+        _lmPixiLandFlush() {
+            var P = this._lmPixi, used = this._elMapTriangleWrite || 0;
+            if (used <= 0) return true;
+            var X = window.PIXI, k = P.landTo ? 1 : 0, pool = P.landSegs[k], S = pool[P.landN[k]];
+            if (!S) {
+                var buf = new X.Buffer({ data: new Float32Array(Math.max(used, 6 * 1024)), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+                var ib = new X.Buffer({ data: new Uint32Array(1024), usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
+                for (var q = 0; q < ib.data.length; q++) ib.data[q] = q;
+                var at = function (offset, format) { return { buffer: buf, format: format, stride: 24, offset: offset }; };
+                var geom = new X.Geometry({ attributes: { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') }, indexBuffer: ib, topology: 'triangle-list' });
+                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.landProg, resources: { lmLand: P.landU } }) });
+                m.blendMode = 'normal';
+                m.state = X.State.for2d();
+                m.label = k ? 'lm-el-debris' : 'lm-el-land';
+                m.visible = false;
+                (k ? P.layers.debris : P.layers.grid).addChild(m);
+                P.parts.push(m);
+                S = pool[P.landN[k]] = { buf: buf, ib: ib, geom: geom, mesh: m };
+            }
+            P.landN[k]++;
+            var src = this._elMapTriangleData.subarray(0, used);
+            if (S.buf.data.length < used) {
+                var big = new Float32Array(Math.max(used, S.buf.data.length * 2));
+                big.set(src);
+                S.buf.data = big;
+            } else {
+                S.buf.data.set(src);
+                S.buf.update(used * 4);
+            }
+            var n = used / 6;
+            if (S.ib.data.length < n) {
+                var idx = new Uint32Array(Math.max(n, S.ib.data.length * 2));
+                for (var i = 0; i < idx.length; i++) idx[i] = i;
+                S.ib.data = idx;
+            }
+            S.geom.indexCount = n;
+            this._lmPixiViewU(P.landU);
+            S.mesh.visible = true;
+            return true;
+        },
+        /* _drawLegendWorldMapFoodInstances with PixiJS: the deformed pellets of _elMapFoodData */
+        _lmPixiElFood(n) {
+            var P = this._lmPixi, E = P.elFood, used = n * 7;
+            if (E.buf.data.length < used) {
+                var big = new Float32Array(Math.max(used, E.buf.data.length * 2));
+                big.set(this._elMapFoodData.subarray(0, used));
+                E.buf.data = big;
+            } else {
+                E.buf.data.set(this._elMapFoodData.subarray(0, used));
+                E.buf.update(used * 4);
+            }
+            E.geom.instanceCount = n;
+            this._lmPixiViewU(P.elFoodU);
+            E.mesh.visible = true;
+            return true;
         },
         /* one helper ring pool entry (instances: the 8 floats of _lmRingsPack) */
         _lmPixiRingSeg(P) {

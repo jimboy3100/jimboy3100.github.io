@@ -204,6 +204,8 @@
             };
         },
         ensureLegendWorldMapMaterialWebGL() {
+            /* branch pixi-renderer: the PixiJS land meshes (render-pixi-world.js) */
+            if (this._lmPixi) return this._lmPixiLandReady();
             var gl =
                 this.gridGl;
 
@@ -1143,6 +1145,7 @@
             ) {
                 return false;
             }
+            if (this._lmPixi) return this._lmPixiLandFlush();
 
             var usedFloats =
                 this._elMapTriangleWrite ||
@@ -1239,6 +1242,8 @@
          * ================================================================
          */
         drawLegendWorldMapMaterialWebGL() {
+            /* (PixiJS: the material meshes go to the grid layer) */
+            if (this._lmPixi) this._lmPixi.landTo = 0;
             if (
                 !this.isLegendWorldMapDeformationVisible ||
                 !this.isLegendWorldMapDeformationVisible()
@@ -2821,6 +2826,7 @@
                  */
                 return true;
             }
+            if (this._lmPixi) return this._lmPixiElFood(instanceCount);
 
             /* ensureLegendWorldMapMaterialWebGL() returned true above: gridGl is set */
             var gl =
@@ -3585,6 +3591,8 @@
          * converts that motion into short physical terrain streaks.
          */
         drawLegendWorldMapDebrisWebGL() {
+            /* (PixiJS: the debris meshes go over the food) */
+            if (this._lmPixi) this._lmPixi.landTo = 1;
             if (
                 !this.isLegendWorldMapDeformationVisible ||
                 !this.isLegendWorldMapDeformationVisible()

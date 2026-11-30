@@ -96,7 +96,7 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
     'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
-    'pickPlayerCellBySize', 'lmLabelFamily'];
+    'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
     'lmPhysicsRules'];
 
@@ -1784,6 +1784,71 @@ function pageLib() {
             B.host.remove();
             return res;
         },
+        /* --pixi (P6): the Expanding Land map material (deformed grid, sectors, border) and debris on
+         * gridGl (ensureLegendWorldMapMaterialWebGL, _flushLegendWorldMapTriangleBatch) and on the
+         * PixiJS land meshes: the same triangles, premultiplied as the page composites gridGl */
+        pixiLandCompare: async function (newSrc, defaults, cfg) {
+            var mk = function () {
+                var env = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: true, showBgSectors: true, showMapBorders: true }, cfg.map || {}) }));
+                env.window.PIXI = window.PIXI;
+                var LM = env.LM;
+                LM.isLegendWorld = true; LM.serverType = 'expandingland';
+                LM.mapMinX = -7071; LM.mapMinY = -7071; LM.mapMaxX = 7071; LM.mapMaxY = 7071; LM.mapOffsetFixed = true;
+                var R = (0, eval)('(' + newSrc + ')')(env);
+                var host = document.createElement('div');
+                document.body.appendChild(host);
+                var main = document.createElement('canvas');
+                main.width = W; main.height = H;
+                host.appendChild(main);
+                R.canvas = main;
+                R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+                R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+                R._elMapPointA = { x: 0, y: 0 }; R._elMapPointB = { x: 0, y: 0 }; R._elMapScratch = { x: 0, y: 0 };
+                R._elMapDeform = { visible: true, centerX: 0, centerY: 0, halfW: 7071, halfH: 7071, strain: cfg.strain || 160, waveEnergy: 0.4, wavePhase: 1.3, direction: 1,
+                    phase: 1, filteredVelocity: 0, strainVelocity: 0, targetStrain: 0, lastFrameTime: 0, lastMapSize: 14142 };
+                if (cfg.debris) {
+                    var seed = 777, rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+                    R._elMapDebris = [];
+                    for (var i = 0; i < 160; i++) R._elMapDebris.push({ x: (rnd() - 0.5) * 9000, y: (rnd() - 0.5) * 9000, vx: (rnd() - 0.5) * 300, vy: (rnd() - 0.5) * 300, life: 0.5 + rnd() * 0.5, maxLife: 1, size: 4 + rnd() * 10, alpha: 0.8, born: Date.now(), color: '#ffcc66' });
+                }
+                return { R: R, env: env, host: host };
+            };
+            var A = mk(), Ra = A.R;
+            Ra.initGridWebGL();
+            if (!Ra.gridGl || !Ra.ensureLegendWorldMapMaterialWebGL()) return { why: 'no gridGl / land program' };
+            Ra.gridCanvas.width = W; Ra.gridCanvas.height = H;
+            Ra._lmGlViewport(Ra.gridGl, W, H);
+            Ra.clearWebGLGrid();
+            var okA = Ra.drawLegendWorldMapMaterialWebGL(), okAd = !cfg.debris || Ra.drawLegendWorldMapDebrisWebGL();
+            var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
+            g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, pa);
+            for (var k = 0; k < pa.length; k += 4) { var al = pa[k + 3]; pa[k] = Math.round(pa[k] * al / 255); pa[k + 1] = Math.round(pa[k + 1] * al / 255); pa[k + 2] = Math.round(pa[k + 2] * al / 255); }
+            var B = mk(), Rb = B.R;
+            if (!Rb._lmPixiSetCanvas()) return { why: 'no PixiJS canvas' };
+            await Rb._lmPixiStart();
+            var P = Rb._lmPixi;
+            if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+            Rb._lmPixiFrameStart();
+            Rb.clearWebGLGrid();
+            var okB = Rb.drawLegendWorldMapMaterialWebGL(), okBd = !cfg.debris || Rb.drawLegendWorldMapDebrisWebGL();
+            Rb._lmPixiPresent();
+            var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
+            g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
+            var n = 0, bad = 0, max = 0;
+            for (var q = 0; q < pa.length; q += 4) {
+                if (pa[q + 3] <= 32 && pb[q + 3] <= 32) continue;
+                n++;
+                var d = Math.max(Math.abs(pa[q] - pb[q]), Math.abs(pa[q + 1] - pb[q + 1]), Math.abs(pa[q + 2] - pb[q + 2]), Math.abs(pa[q + 3] - pb[q + 3]));
+                if (d > max) max = d;
+                if (d > 8) bad++;
+            }
+            var res = { ok: okA && okAd && okB && okBd, okParts: [okA, okAd, okB, okBd], n: n, bad: bad, max: max, meshes: P.landN.slice(), glError: g.getError(), pixiGlError: g2.getError() };
+            if (cfg.dump) { res.pngGl = png(pa); res.pngPixi = png(pb); }
+            try { P.renderer.destroy(); } catch (e) { }
+            g.getExtension('WEBGL_lose_context').loseContext();
+            A.host.remove(); B.host.remove();
+            return res;
+        },
         /* for other page tests (developers/tests/skinbanks.js) */
         setup: setup,
         frame: frame,
@@ -1966,6 +2031,30 @@ async function main() {
                 { name: 'sector labels', text: true, scale: 0.12, layer: 1, scene: function (ctx, R) {
                     R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, 'rgba(0,0,0,0)', '#e6e6e6', 6, true);
                 } },
+                { name: 'background picture over the map, Dying Light grade and fog (as drawCustomBackgrounds draws them)', scale: 0.12, layer: 0, scene: function (ctx) {
+                    var pic = window.__glbBg, fog = window.__glbFog;
+                    if (!pic) {
+                        pic = window.__glbBg = document.createElement('canvas');
+                        pic.width = pic.height = 1100;
+                        var x = pic.getContext('2d'), g = x.createLinearGradient(0, 0, 1100, 1100);
+                        g.addColorStop(0, '#203060'); g.addColorStop(1, '#a04020');
+                        x.fillStyle = g; x.fillRect(0, 0, 1100, 1100);
+                        x.fillStyle = '#ffffff';
+                        for (var i = 0; i < 40; i++) x.fillRect(i * 27, (i * 53) % 1100, 12, 12);
+                        fog = window.__glbFog = document.createElement('canvas');
+                        fog.width = fog.height = 64;
+                        var f = fog.getContext('2d');
+                        f.fillStyle = 'rgba(200,220,255,0.5)'; f.fillRect(0, 0, 32, 32); f.fillRect(32, 32, 32, 32);
+                    }
+                    ctx.save();
+                    ctx.globalAlpha = 0.8;
+                    ctx.drawImage(pic, -7071, -7071, 14142, 14142);
+                    ctx.globalAlpha = 0.25; ctx.fillStyle = '#ff8800'; ctx.fillRect(-7071, -7071, 14142, 14142);
+                    var pat = ctx.createPattern(fog, 'repeat'), k = 9, ox = 170, oy = 70;
+                    ctx.globalAlpha = 0.6; ctx.fillStyle = pat; ctx.translate(-7071 + ox, -7071 + oy); ctx.scale(k, k);
+                    ctx.fillRect(-ox / k, -oy / k, 14142 / k, 14142 / k);
+                    ctx.restore();
+                } },
                 { name: 'map border corner, zoomed in', scale: 0.6, camX: 6600, camY: 6700, layer: 1, scene: function (ctx, R) {
                     R.drawMapBorders(ctx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);
                 } },
@@ -2026,6 +2115,22 @@ async function main() {
                 console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
                     'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, no 2D call');
                 if (!okF) pf2++;
+            }
+            /* P6: the Expanding Land land on gridGl and on the PixiJS land meshes */
+            /* (no MSAA on either: gridGl has none, PixiJS's one context follows the Anti-aliasing setting) */
+            for (const lc of [{ name: 'Expanding Land land: deformed grid, sectors, border', scale: 0.08 }, { name: 'Expanding Land land, zoomed in', scale: 0.45, camX: 3000, camY: 500 },
+                { name: 'Expanding Land land and debris', scale: 0.15, debris: true }].map((c) => Object.assign(c, { map: { glAntialias: false } }))) {
+                const cfg = Object.assign({ dump: !!opt('--dump', null) }, lc);
+                const r = await evaluate('__glb.pixiLandCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                if (r.pngGl) {
+                    for (const k of ['pngGl', 'pngPixi']) fs.writeFileSync(path.join(opt('--dump'), 'pixiland-' + lc.scale + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
+                    delete r.pngGl; delete r.pngPixi;
+                }
+                if (r.why) { console.log('FAIL ' + lc.name + ': ' + r.why); pf2++; continue; }
+                console.log('     ' + lc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * r.bad / Math.max(1, r.n)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + ', PixiJS meshes ' + JSON.stringify(r.meshes));
+                const okL = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01;
+                console.log((okL ? 'ok   ' : 'FAIL ') + lc.name + ': PixiJS land = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
+                if (!okL) pf2++;
             }
             if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
             console.log(pf2 ? pf2 + ' check(s) failed (--pixi)' : 'glbatch ok (--pixi)');

@@ -215,6 +215,10 @@
             if (P.state === 'idle' && defaultmapsettings.webgl2Acceleration !== false) this._lmPixiStart();
             for (var i = 0; i < P.parts.length; i++) P.parts[i].visible = false;
             if (P.fx) this._lmPixiFxFrame(P);
+            if (P.land) {
+                P.landN[0] = P.landN[1] = 0;
+                P.landTo = 0;
+            }
             P.inkN = (P.inkN || 0) + (P.ink || 0);
             P.ink = 0;
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */

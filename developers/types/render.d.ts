@@ -775,9 +775,17 @@ interface DrawRender {
     /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
     _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
     _lmPixiGhosts(): boolean;
+    /* drawCustomBackgrounds on the PixiJS background layer; false: on backgroundCanvas */
+    _lmPixiBackground(): boolean;
+    /* backgroundCanvas was cleared for the PixiJS background layer */
+    _lmBgPx: boolean | undefined;
     drawPixiBubbles(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     drawPixiLines(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     _lmPixiRingOne(cell: LmCell): void;
+    /* render-pixi-world.js: the Expanding Land land meshes */
+    _lmPixiLandReady(): boolean;
+    _lmPixiLandFlush(): boolean;
+    _lmPixiElFood(n: number): boolean;
     GLW_IDS: string[];
     _lmNoGL(why: number): boolean;
     /* virus: the virus glow shadow (none: a cell body) */
