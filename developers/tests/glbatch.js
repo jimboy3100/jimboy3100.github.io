@@ -22,6 +22,8 @@
  *   node developers/tests/glbatch.js --labels     only the nick and mass of the GPU text pass against Cell.draw's Canvas2D ones
  *                                                 (where their ink is; a few seconds)
  *   node developers/tests/glbatch.js --dlvirus    only the Dying Light virus picture, WebGL against Canvas2D (a few seconds)
+ *   node developers/tests/glbatch.js --pixi [FILE] branch pixi-renderer: only the PixiJS cell bodies against the WebGL batch
+ *                                                 (no skins, labels or rings; FILE: the PixiJS bundle, default the vendored one)
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608)
  *     --old FILE     reference ogario.v4.js from a file instead of git
  *     --bodies a,b   body counts for --bench (default 100,500,1000,2000)
@@ -47,6 +49,7 @@ const BENCH = args.indexOf('--bench') >= 0;
 const FX = args.indexOf('--fx') >= 0;
 const DLVIRUS = args.indexOf('--dlvirus') >= 0;
 const LABELS = args.indexOf('--labels') >= 0;
+const PIXI = args.indexOf('--pixi') >= 0;
 
 function findChrome() {
     if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -1532,6 +1535,138 @@ function pageLib() {
         cellPixel: cellPixel,
         dlVirus: dlVirus,
         skinUploads: skinUploads,
+        /* --pixi (branch pixi-renderer): the cell bodies of the working copy drawn by its WebGL batch
+         * and by its PixiJS scene (render-pixi-*.js, window.PIXI injected), no skins, no labels,
+         * no rings: the same _lmCellPack instances and the same shader, so the pictures must match */
+        pixiCompare: async function (newSrc, defaults, cfg, scene) {
+            var keep = window.__glbSkinned;
+            window.__glbSkinned = {};
+            var a;
+            try { a = setup(newSrc, defaults, cfg, scene); } finally { window.__glbSkinned = keep; }
+            var drawGl = function () {
+                var gl = a.R.gl;
+                a.R._jellyFrameId = (a.R._jellyFrameId || 0) + 1;
+                gl.clearColor(0, 0, 0, 0);
+                gl.depthMask(true);
+                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+                return a.R.drawWebGLCellBatch(a.env.LM.cells);
+            };
+            drawGl();
+            var okGl = drawGl(), pxGl = pixels(a.R), glErr = a.R.gl.getError();
+            a.R.gl.getExtension('WEBGL_lose_context').loseContext();
+            /* the PixiJS side: its own renderer object, env and cells from the same scene */
+            var env = makeEnv(defaults, cfg);
+            env.window.PIXI = window.PIXI;
+            var R = (0, eval)('(' + newSrc + ')')(env);
+            var host = document.createElement('div');
+            document.body.appendChild(host);
+            var main = document.createElement('canvas');
+            main.width = W; main.height = H;
+            host.appendChild(main);
+            R.canvas = main;
+            R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+            R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+            R._skinHalf = false;
+            if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) return { ok: false, why: 'no _lmPixiSetCanvas' };
+            await R._lmPixiStart();
+            var P = R._lmPixi;
+            if (!P || P.state !== 'ready') return { ok: false, why: 'PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'failed (default renderer set up)') };
+            makeCells(env, scene);
+            var drawPx = function () {
+                R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                R._lmPixiFrameStart();
+                var ok = R.drawPixiCellScene(env.LM.cells);
+                R._lmPixiPresent();
+                return ok;
+            };
+            drawPx();
+            var okPx = drawPx(), gl2 = P.renderer.gl, pxPx = new Uint8Array(W * H * 4);
+            gl2.readPixels(0, 0, W, H, gl2.RGBA, gl2.UNSIGNED_BYTE, pxPx);
+            var res = diff(pxGl, pxPx, null);
+            res.okGl = okGl; res.okPixi = okPx; res.glError = glErr; res.pixiGlError = gl2.getError();
+            res.bodies = 0;
+            env.LM.cells.forEach(function (c) { if (c._webglZ !== undefined) res.bodies++; });
+            if (cfg.dump) { res.pngGl = png(pxGl); res.pngPixi = png(pxPx); }
+            try { P.renderer.destroy(); } catch (e) { }
+            host.remove();
+            return res;
+        },
+        /* --pixi: the grid and the food of the working copy on gridGl (drawWebGLGridShader,
+         * drawFoodWebGL) and on its PixiJS layers (drawPixiGrid, drawPixiFood), premultiplied */
+        pixiWorldCompare: async function (newSrc, defaults, cfg) {
+            var seed = 12345, rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+            var cols = ['#ff3b3b', '#33ff66', '#3388ff', '#ffcc00', '#cc33ff', '#00e5ff'], food = [];
+            for (var i = 0; i < 3000; i++) food.push({ id: i + 1, x: (rnd() - 0.5) * 6000, y: (rnd() - 0.5) * 3400, size: 10 + rnd() * 3, color: cols[i % cols.length], invisible: false, isFood: true });
+            var mk = function () {
+                var env = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: true, rainbowFood: true }, cfg.map || {}) }));
+                env.window.PIXI = window.PIXI;
+                env.LM.mapMinX = -7071; env.LM.mapMinY = -7071; env.LM.mapMaxX = 7071; env.LM.mapMaxY = 7071;
+                var R = (0, eval)('(' + newSrc + ')')(env);
+                var host = document.createElement('div');
+                document.body.appendChild(host);
+                var main = document.createElement('canvas');
+                main.width = W; main.height = H;
+                host.appendChild(main);
+                R.canvas = main;
+                R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+                R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+                return { R: R, env: env, host: host };
+            };
+            var A = mk(), Ra = A.R;
+            Ra.initGridWebGL();
+            if (!Ra.gridGl || !Ra.ensureLegendWorldMapMaterialWebGL()) return { why: 'no gridGl / food program' };
+            Ra.gridCanvas.width = W; Ra.gridCanvas.height = H;
+            Ra._lmGlViewport(Ra.gridGl, W, H);
+            var noGrid = !!(cfg.map && cfg.map.showGrid === false);
+            var okG = noGrid || Ra.drawWebGLGridShader(), okF = Ra.drawFoodWebGL(food);
+            var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
+            g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, pa);
+            /* gridGl keeps straight alpha: premultiplied as the page composites it */
+            for (var k = 0; k < pa.length; k += 4) { var al = pa[k + 3]; pa[k] = Math.round(pa[k] * al / 255); pa[k + 1] = Math.round(pa[k + 1] * al / 255); pa[k + 2] = Math.round(pa[k + 2] * al / 255); }
+            var B = mk(), Rb = B.R;
+            if (!Rb._lmPixiSetCanvas()) return { why: 'no PixiJS canvas' };
+            await Rb._lmPixiStart();
+            var P = Rb._lmPixi;
+            if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+            Rb._lmPixiFrameStart();
+            var okG2 = noGrid || Rb.drawPixiGrid(), okF2 = Rb.drawPixiFood(food);
+            Rb._lmPixiPresent();
+            var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
+            g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
+            /* the Canvas2D reference (drawGrid, drawCachedFood) in GL row order, premultiplied */
+            var C = mk(), Rc = C.R, c2 = document.createElement('canvas');
+            c2.width = W; c2.height = H;
+            var x2 = c2.getContext('2d'), s2 = cfg.scale;
+            x2.setTransform(s2, 0, 0, s2, W / 2 - Rc.camX * s2, H / 2 - Rc.camY * s2);
+            if (!noGrid) Rc.drawGrid(x2);
+            x2.setTransform(s2, 0, 0, s2, W / 2 - Rc.camX * s2, H / 2 - Rc.camY * s2);
+            Rc.drawCachedFood(x2, food, s2);
+            var id2 = x2.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
+            for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+                var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a2 = id2[si + 3];
+                pc[di] = Math.round(id2[si] * a2 / 255); pc[di + 1] = Math.round(id2[si + 1] * a2 / 255); pc[di + 2] = Math.round(id2[si + 2] * a2 / 255); pc[di + 3] = a2;
+            }
+            C.host.remove();
+            /* pixels with alpha > 32 in either picture, and how many of them differ by more than 8 */
+            var cmp = function (u, v) {
+                var n = 0, bad = 0, max = 0;
+                for (var q = 0; q < u.length; q += 4) {
+                    if (u[q + 3] <= 32 && v[q + 3] <= 32) continue;
+                    n++;
+                    var d = Math.max(Math.abs(u[q] - v[q]), Math.abs(u[q + 1] - v[q + 1]), Math.abs(u[q + 2] - v[q + 2]), Math.abs(u[q + 3] - v[q + 3]));
+                    if (d > max) max = d;
+                    if (d > 8) bad++;
+                }
+                return { n: n, bad: bad, max: max };
+            };
+            var c1 = cmp(pa, pb), cg = cmp(pa, pc), cp = cmp(pb, pc);
+            var res = { ok: okG && okF && okG2 && okF2, okParts: [okG, okF, okG2, okF2], n: c1.n, bad: c1.bad, max: c1.max, gl2d: cg, pixi2d: cp, glError: g.getError(), pixiGlError: g2.getError() };
+            if (cfg.dump) { res.pngGl = png(pa); res.pngPixi = png(pb); }
+            try { P.renderer.destroy(); } catch (e) { }
+            g.getExtension('WEBGL_lose_context').loseContext();
+            A.host.remove(); B.host.remove();
+            return res;
+        },
         /* for other page tests (developers/tests/skinbanks.js) */
         setup: setup,
         frame: frame,
@@ -1645,6 +1780,56 @@ async function main() {
         await evaluate('window.__glbSkinned = ' + JSON.stringify(SKINNED) + '; window.__glb = (' + pageLib.toString() + ')(); ' +
             'window.__glbOld = ' + JSON.stringify(OLD.factory) + '; window.__glbNew = ' + JSON.stringify(NEW.factory) + '; ' +
             'window.__glbDefaults = ' + NEW.defaults + '; true');
+
+        /* ---- --pixi [FILE] (branch pixi-renderer): the PixiJS cell bodies against the WebGL batch ---- */
+        if (PIXI) {
+            const pf = (args[args.indexOf('--pixi') + 1] && !args[args.indexOf('--pixi') + 1].startsWith('--')) ? args[args.indexOf('--pixi') + 1] :
+                path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js');
+            await evaluate(fs.readFileSync(pf, 'utf8') + '\n;typeof PIXI');
+            let pf2 = 0;
+            const pcases = [
+                { name: 'jelly off, labels off', jelly: false, map: { noNames: true, showMass: false } },
+                { name: 'jelly off, labels off, zoomed in', jelly: false, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } },
+                { name: 'jelly off, labels off, cell contours', jelly: false, map: { noNames: true, showMass: false, cellContours: true } },
+                { name: 'jelly off, labels off, no virus glow / spikes', jelly: false, map: { noNames: true, showMass: false, virusGlow: false, virusSpikes: false } },
+                { name: 'jelly off, labels off, transparent viruses', jelly: false, map: { noNames: true, showMass: false, transparentViruses: true }, settings: { virusAlpha: 0.4 } }
+            ];
+            for (const c of pcases) {
+                const cfg = Object.assign({ scale: 0.35, dump: !!opt('--dump', null) }, c);
+                const sc = await buildScene(J, 500, 777);
+                const r = await evaluate('__glb.pixiCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ')');
+                if (r.pngGl) {
+                    for (const k of ['pngGl', 'pngPixi']) {
+                        fs.writeFileSync(path.join(opt('--dump'), 'pixi' + pcases.indexOf(c) + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
+                        delete r[k];
+                    }
+                }
+                if (r.why) { console.log('FAIL ' + c.name + ': ' + r.why); pf2++; continue; }
+                const pct = (100 * r.differing / (1920 * 1080 * 4)).toFixed(3);
+                console.log('     ' + c.name + ': ' + r.bodies + ' GPU bodies, max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels);
+                const okDraw = r.okGl && r.okPixi && r.glError === 0 && r.pixiGlError === 0 && r.bodies > 0;
+                const okPx = r.max <= 8 || r.over8 < 1920 * 1080 * 4 * 0.0005;
+                console.log((okDraw ? 'ok   ' : 'FAIL ') + c.name + ': WebGL and PixiJS both draw the bodies, no GL error');
+                console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
+                if (!okDraw || !okPx) pf2++;
+            }
+            for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }]) {
+                const cfg = Object.assign({ dump: !!opt('--dump', null) }, wc);
+                const r = await evaluate('__glb.pixiWorldCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                if (r.pngGl) {
+                    for (const k of ['pngGl', 'pngPixi']) fs.writeFileSync(path.join(opt('--dump'), 'pixiworld-' + wc.scale + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
+                    delete r.pngGl; delete r.pngPixi;
+                }
+                if (r.why) { console.log('FAIL ' + wc.name + ': ' + r.why); pf2++; continue; }
+                console.log('     ' + wc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * r.bad / Math.max(1, r.n)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + '; against Canvas2D (drawGrid / drawCachedFood): gridGl ' + r.gl2d.bad + ' / ' + r.gl2d.n + ', PixiJS ' + r.pixi2d.bad + ' / ' + r.pixi2d.n);
+                const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01;
+                console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
+                if (!okW) pf2++;
+            }
+            if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
+            console.log(pf2 ? pf2 + ' check(s) failed (--pixi)' : 'glbatch ok (--pixi)');
+            return done(pf2 ? 1 : 0);
+        }
 
         /* ---- the Dying Light virus picture: WebGL against Canvas2D (--dlvirus: only this) ---- */
         const dlFactory = NEW.factory.replace(/return R;\n\}$/, 'R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }; return R;\n}');
