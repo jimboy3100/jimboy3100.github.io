@@ -1012,9 +1012,12 @@ function lmThemeValue(key, value) {
     }
     if (typeof def === 'string') {
         if (typeof value !== 'string') return undefined;
-        if (rule && rule.choices) return rule.choices.indexOf(value) >= 0 ? value : undefined;
-        if (rule && rule.color) return LM_THEME_COLOR.test(value) ? value : undefined;
-        return value;
+        /* the cursors moved from cursors/ to LMexpress/assets/cursors/ (2026-11-29, same 42 files):
+         * saved themes and imported settings may still hold the old address, which is gone */
+        var s = key === 'customCursor' ? value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/cursors\/(cursor_\d+\.cur)$/, '$1/LMexpress/assets/cursors/$2') : value;
+        if (rule && rule.choices) return rule.choices.indexOf(s) >= 0 ? s : undefined;
+        if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;
+        return s;
     }
     if (typeof def === 'boolean') {
         if (typeof value === 'boolean') return value;
