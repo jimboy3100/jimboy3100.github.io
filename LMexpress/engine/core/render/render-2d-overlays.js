@@ -2705,16 +2705,23 @@
             }
         },
         drawPieChart() {
-            this.pieChart || (this.pieChart = document.createElement('canvas'));
-            var ctx = /** @type {CanvasRenderingContext2D} */ (this.pieChart.getContext('2d')), /* a 2d canvas (made here) */
-                /* also at most 40% of the height: a phone in landscape had the pie over the zoom buttons */
-                mincanvasWidth = Math.min(200, 0.3 * this.canvasWidth, 0.4 * (this.canvasHeight || 600)) / 200;
-            this.pieChart.width = 200 * mincanvasWidth;
-            this.pieChart.height = 240 * mincanvasWidth;
-            ctx.scale(mincanvasWidth, mincanvasWidth);
+            /* also at most 40% of the height: a phone in landscape had the pie over the zoom buttons */
+            var mincanvasWidth = Math.min(200, 0.3 * this.canvasWidth, 0.4 * (this.canvasHeight || 600)) / 200;
             /* AP-16: agar.io's own team colours (opcode 50 7-byte records, R G B) when they belong to
              * this pie; otherwise (4-byte records of private servers, a replay copy) the legacy ones */
             var rgb = LM.pieChartRgb && LM._lmPieRgbOf === LM.pieChart && LM.pieChartRgb.length === LM.pieChart.length ? LM.pieChartRgb : null;
+            /* OVL-06: the Agar2 Teams frame calls this every frame, and setting the canvas size
+             * reallocates and clears it: drawn again only when the shares (a new list per opcode 50),
+             * their colours or the size changed, or the canvas is empty */
+            if (this.pieChart && this.pieChart.width > 0 && this._lmPieDrawn === LM.pieChart && this._lmPieDrawnRgb === rgb && this._lmPieDrawnScale === mincanvasWidth) return;
+            this.pieChart || (this.pieChart = document.createElement('canvas'));
+            var ctx = /** @type {CanvasRenderingContext2D} */ (this.pieChart.getContext('2d')); /* a 2d canvas (made here) */
+            this.pieChart.width = 200 * mincanvasWidth;
+            this.pieChart.height = 240 * mincanvasWidth;
+            ctx.scale(mincanvasWidth, mincanvasWidth);
+            this._lmPieDrawn = LM.pieChart;
+            this._lmPieDrawnRgb = rgb;
+            this._lmPieDrawnScale = mincanvasWidth;
             for (var colors = ['#333333', '#FF3333', '#33FF33', '#3333FF'], time = 0, length = 0; length < LM.pieChart.length; length++) {
                 var currentPie = time + LM.pieChart[length] * this.pi2;
                 ctx.fillStyle = rgb ? rgb[length] : colors[(length % 3) + 1]; /* legacy: red, green, blue (repeated past 3 teams) */

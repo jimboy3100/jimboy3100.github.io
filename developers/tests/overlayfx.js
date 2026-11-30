@@ -881,6 +881,35 @@ reset();
     R.pieChart = null;
     R._lmPieOverlayShown = false;
 }
+/* OVL-06: the Agar2 Teams frame calls drawPieChart every frame; setting the canvas size
+ * reallocates it, so it is drawn again only when the shares, their colours or the size changed,
+ * or the canvas is empty */
+{
+    let sized = 0, slices = 0;
+    const pieCanvas = () => {
+        let w = 0, h = 0;
+        return { get width() { return w; }, set width(v) { w = v; sized++; }, get height() { return h; }, set height(v) { h = v; },
+            getContext: () => ({ scale() { }, beginPath() { }, moveTo() { }, arc() { }, fill() { slices++; } }) };
+    };
+    globalThis.document = { createElement: () => pieCanvas() };
+    const keep = [R.canvasWidth, R.canvasHeight, LM.pieChart];
+    R.pieChart = null; R.canvasWidth = 800; R.canvasHeight = 600;
+    LM.pieChart = [0.5, 0.3, 0.2];
+    for (let i = 0; i < 5; i++) R.drawPieChart();
+    check('OVL-06 the same pie five frames: drawn once (one canvas resize)', sized === 1 && slices === 3, sized + ' resizes ' + slices + ' slices');
+    LM.pieChart = [0.4, 0.4, 0.2]; /* opcode 50: a new list */
+    R.drawPieChart(); R.drawPieChart();
+    check('  new shares: drawn again once', sized === 2, sized);
+    R.canvasWidth = 400;
+    R.drawPieChart(); R.drawPieChart();
+    check('  another canvas size: drawn again once', sized === 3, sized);
+    R.pieChart.width = 0;
+    R.drawPieChart();
+    check('  an empty canvas: drawn again', sized === 5 && R.pieChart.width > 0, sized); /* (5: the test's own width = 0 counts) */
+    [R.canvasWidth, R.canvasHeight, LM.pieChart] = keep;
+    R.pieChart = null;
+    delete globalThis.document;
+}
 
 /* nicks that name an Array member ("at", "map"...) or an effect that is not a string: no
  * effect, no draw error, the labels stay where they are (they were moved to the overlay and

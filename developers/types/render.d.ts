@@ -337,6 +337,10 @@ interface DrawRender {
     battleAreaMapCtx: CanvasRenderingContext2D | null;
     /* _failed: drawing it threw (not drawn again); naturalWidth: read defensively (a canvas has none) */
     pieChart: (HTMLCanvasElement & { _failed?: boolean; naturalWidth?: number }) | null;
+    /* what the pie canvas shows (drawPieChart draws again only when one changed): the shares list, its colours, the scale */
+    _lmPieDrawn?: number[] | null;
+    _lmPieDrawnRgb?: string[] | null;
+    _lmPieDrawnScale?: number;
     pellet: HTMLImageElement | null;
     indicator: HTMLImageElement | null;
     counterTime: number;
