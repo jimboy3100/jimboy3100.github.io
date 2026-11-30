@@ -204,6 +204,8 @@ window._lmRoomErr = _lmRoomErr;
  * @param {{ mode?: unknown, name?: unknown } | null | undefined} data the broker's reply (server JSON) or the create form's values
  */
 function _lmRoomGo(url, code, pass, data) {
+    /* another room: the idle-close minutes (known only from this device's create reply) were the old room's */
+    if (code !== _lmRoomState.code) _lmRoomState.idleMin = 0;
     _lmRoomState.code = code;
     _lmRoomState.pass = pass || '';
     _lmRoomState.url = url;
@@ -620,8 +622,8 @@ function _lmRoomOpen(tab, code) {
             setBusy(false);
             var d = res.data, c = d && _lmRoomCode(d.code);
             if (res.status === 200 && c && _lmRoomUrlOk(d.url)) {
-                _lmRoomState.idleMin = Math.max(0, +d.expiresIdleMin | 0);
                 _lmRoomGo(d.url, c, pass, { mode: d.mode, name: name });
+                _lmRoomState.idleMin = Math.max(0, +d.expiresIdleMin | 0);
                 _lmRoomKeepKey(c, d.ownerKey);
                 connected('create');
             } else say(_lmRoomErr(res.status === 200 ? 500 : res.status, true), true);
@@ -640,7 +642,6 @@ function _lmRoomOpen(tab, code) {
         _lmRoomJoin({ code: c }, pw, function (err) {
             setBusy(false);
             if (err) { say(err, true); return; }
-            if (_lmRoomState.code !== c) _lmRoomState.idleMin = 0;
             connected();
         });
     };

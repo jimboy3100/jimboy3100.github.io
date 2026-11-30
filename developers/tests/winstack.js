@@ -253,5 +253,70 @@ check('empty list', order([]).length === 0);
       r.before.shop && r.before.leagues && !r.one.shop && r.one.leagues && !r.two.leagues, JSON.stringify(r));
 }
 
-console.log(fail ? fail + ' FAILED' : 'all ok');
-process.exit(fail ? 1 : 0);
+/* ── the room window after a create and a join (the real room code of ogario/ogario.v4.js, argv[3]) with a
+ * fake broker: EN-2 the idle-close minutes of a created room belong to that room only (joining another one
+ * showed room A's minutes for room B); a Rejoin of the same room keeps them ── */
+const roomsDone = (async () => {
+  const main = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+  const a = main.indexOf('\nvar _lmRoomApi = '), b = main.indexOf('\nwindow._lmRoomOpen = _lmRoomOpen;');
+  const roomSrc = main.slice(a, b + 35);
+  const all = [];
+  class El {
+    constructor(tag) { this.tagName = tag.toUpperCase(); this.style = { cssText: '' }; this.children = []; this._l = {}; this.attrs = {}; this.parentNode = null; this.id = ''; this.value = ''; this.textContent = ''; all.push(this); }
+    appendChild(c) { this.children.push(c); c.parentNode = this; return c; }
+    insertBefore(c) { return this.appendChild(c); }
+    removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; }
+    get firstChild() { return this.children[0] || null; }
+    addEventListener(t, f) { (this._l[t] = this._l[t] || []).push(f); }
+    removeEventListener() { }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    getAttribute(k) { return this.attrs[k]; }
+    querySelectorAll() { return []; }
+    focus() { }
+    fire(t) { (this._l[t] || []).forEach((f) => f({ type: t, stopPropagation() { }, preventDefault() { }, key: '', keyCode: 0 })); }
+  }
+  const body = new El('body');
+  const attached = (e) => { for (; e; e = e.parentNode) if (e === body) return true; return false; };
+  const store = {};
+  const D = { readyState: 'complete', body, createElement: (t) => new El(t), getElementById: (id) => all.find((e) => e.id === id && attached(e)) || null, querySelectorAll: () => [], addEventListener() { } };
+  /* the broker: create -> room AAAAAA closing after 10 idle minutes, with an owner key; join -> the asked code */
+  let pending = [];
+  const fetch = (url, opt) => new Promise((res) => {
+    const q = opt.body ? JSON.parse(opt.body) : {};
+    const data = /create$/.test(url) ? { code: 'AAAAAA', url: 'wss://api.legendmod.ml/el-room/AAAAAA?t=tk1', mode: 'ffa', expiresIdleMin: 10, ownerKey: 'k'.repeat(20) }
+      : { url: 'wss://api.legendmod.ml/el-room/' + (q.code || 'CCCCCC') + '?t=tk2', mode: 'ffa', name: 'friend' };
+    pending.push(() => res({ status: 200, text: () => Promise.resolve(JSON.stringify(data)) }));
+  });
+  const W = {
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    document: D, fetch, legendmod: { ws: '', socket: null }, addEventListener() { }, removeEventListener() { }, navigator: {},
+    setTimeout, clearTimeout, console, JSON, Date, Math, Object, Array, String, Number, Promise, RegExp, Error
+  };
+  W.window = W;
+  W.core = { connect: (u) => { W.legendmod.ws = u; W.legendmod.socket = { readyState: 1 }; } };
+  vm.createContext(W);
+  vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrc, W);
+  const flush = async () => { for (let i = 0; i < 5; i++) { const p = pending; pending = []; p.forEach((f) => f()); await new Promise((r) => setImmediate(r)); } };
+  const byId = (id) => D.getElementById(id);
+  const S = W._lmRoomState;
+  W._lmRoomOpen('create');
+  byId('lm-room-create').fire('click');
+  await flush();
+  check('room AAAAAA created: its window shows its idle-close minutes (10)', S.code === 'AAAAAA' && S.idleMin === 10);
+  W.legendmod.socket.readyState = 3;
+  W._lmRoomOpen('rejoin');
+  byId('lm-room-rejoin').fire('click');
+  await flush();
+  check('EN-2: a Rejoin of the same room keeps its idle-close minutes', S.code === 'AAAAAA' && S.idleMin === 10);
+  W._lmRoomOpen('join');
+  byId('lm-room-code').value = 'BBBBBB';
+  byId('lm-room-join').fire('click');
+  await flush();
+  check('EN-2: joining another room (BBBBBB) clears room AAAAAA\'s idle-close minutes', S.code === 'BBBBBB' && S.idleMin === 0);
+  return { W, S, byId, flush, store };
+})().catch((e) => { check('the room window checks ran to the end', false); console.log(e && e.stack); });
+
+roomsDone.then(() => {
+  console.log(fail ? fail + ' FAILED' : 'all ok');
+  process.exit(fail ? 1 : 0);
+});
