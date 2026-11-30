@@ -156,9 +156,9 @@
                     }
                 }
 
-                /* Triple split range: 3 * size + 760 around enemies >= 8x your mass */
+                /* Triple split range: 3 * size + 760 around enemies >= 8x your mass (lmPhysicsRules) */
                 if (defaultmapsettings.tripleSplitRange && LM.biggerTSTECellsCache && LM.biggerTSTECellsCache.length) {
-                    this.drawWebGLRingsBatch(LM.biggerTSTECellsCache, 760, '#4000ff', 0.8, 3.0, 8);
+                    this.drawWebGLRingsBatch(LM.biggerTSTECellsCache, lmPhysicsRules.SPLIT_DISTANCE, '#4000ff', 0.8, lmPhysicsRules.TRIPLE_SPLIT_MULT, 8);
                 }
             }
         },
@@ -2133,7 +2133,10 @@
              *
              * Own split range:
              *     selected.size + 760
+             *
+             * (offset and multiplier: lmPhysicsRules, runtime-globals.js)
              */
+            var rules = lmPhysicsRules;
 
             if (
                 biggestCell &&
@@ -2141,10 +2144,10 @@
             ) {
                 this.drawWebGLRingsBatch(
                     biggestCell,
-                    760,
+                    rules.SPLIT_DISTANCE,
                     defaultSettings.enemyBSTEColor,
                     0.8,
-                    1.0,
+                    rules.SINGLE_SPLIT_MULT,
                     8
                 );
             }
@@ -2166,10 +2169,10 @@
 
                 this.drawWebGLRingsBatch(
                     this._lmOneCell(selected),
-                    760,
+                    rules.SPLIT_DISTANCE,
                     defaultSettings.splitRangeColor,
                     splitAlpha,
-                    1.0,
+                    rules.SINGLE_SPLIT_MULT,
                     6
                 );
             }
@@ -2196,7 +2199,10 @@
              * Quick double split:
              *
              *     2 * size + 760
+             *
+             * (offsets and multipliers: lmPhysicsRules, runtime-globals.js)
              */
+            var rules = lmPhysicsRules;
             if (
                 biggestCell &&
                 biggestCell.length &&
@@ -2204,10 +2210,10 @@
             ) {
                 this.drawWebGLRingsBatch(
                     biggestCell,
-                    760,
+                    rules.SPLIT_DISTANCE,
                     defaultSettings.enemyBSTEDColor,
                     0.8,
-                    2.0,
+                    rules.QUICK_DOUBLE_SPLIT_MULT,
                     8
                 );
             }
@@ -2228,10 +2234,10 @@
             ) {
                 this.drawWebGLDashedRingsBatch(
                     biggestCell,
-                    1520,
+                    rules.TWO_SPLIT_DISTANCE,
                     defaultSettings.enemyBSTEDColor,
                     0.8,
-                    1.5,
+                    rules.SLOW_DOUBLE_SPLIT_MULT,
                     8
                 );
             }
@@ -2257,10 +2263,10 @@
 
                 this.drawWebGLRingsBatch(
                     this._lmOneCell(selected),
-                    760,
+                    rules.SPLIT_DISTANCE,
                     defaultSettings.splitRangeColor,
                     doubleSplitAlpha,
-                    2.0,
+                    rules.QUICK_DOUBLE_SPLIT_MULT,
                     6
                 );
             }
@@ -2565,7 +2571,9 @@
             color
         ) {
             /*
-             * WEBGL-ONLY compatibility wrapper.
+             * WEBGL-ONLY compatibility wrapper: the double split rings around
+             * the caller's split distance (scale), the multipliers of
+             * lmPhysicsRules.
              */
 
             if (
@@ -2587,7 +2595,7 @@
                         scale,
                         color,
                         alpha,
-                        2.0,
+                        lmPhysicsRules.QUICK_DOUBLE_SPLIT_MULT,
                         width
                     ) &&
                     ok;
@@ -2602,7 +2610,7 @@
                         2 * scale,
                         color,
                         alpha,
-                        1.5,
+                        lmPhysicsRules.SLOW_DOUBLE_SPLIT_MULT,
                         2 * width
                     ) &&
                     ok;

@@ -739,12 +739,35 @@ function lmDlSync() {
     _lmDlThr = thr;
     return on;
 }
+/* The split reach of the indicators, one place for every user: a cell of radius r reaches
+ * r * mult + offset with a split. An indicator model (the ring sizes the mod always drew), not the
+ * server's exact eat boundary, the same on every server. Users: the split range rings
+ * (render-2d-overlays.js drawSplitRange, drawDoubleSplitRange, the triple split range and the
+ * draw2Circles wrapper: the ring batches take (offset, mult) as before), the Dying Light threat
+ * level below and the special-skin split waves (cell-model.js drawSpecialSkinDancer). Plain numbers
+ * and functions: nothing is built per cell. Not here, on purpose: the split guide's 700 (the cursor
+ * line's length cap), the mass ratios (Domination rate settings, compareCells), the merge time
+ * (mergetimer.js), autoplay / bot distances and Practice's own physics. */
+var lmPhysicsRules = {
+    SPLIT_DISTANCE: 760,         /* one split's reach beyond the radius */
+    TWO_SPLIT_DISTANCE: 1520,    /* two split distances (2 x 760): the slow double split, Dying Light's "near" */
+    SINGLE_SPLIT_MULT: 1,        /* single split: r + 760 */
+    QUICK_DOUBLE_SPLIT_MULT: 2,  /* quick double split: 2r + 760 */
+    SLOW_DOUBLE_SPLIT_MULT: 1.5, /* slow double split: 1.5r + 1520 */
+    TRIPLE_SPLIT_MULT: 3,        /* triple split: 3r + 760 */
+    /* the radius of each ring, as the ring batches compute it (r * mult + offset) */
+    singleSplitReach: function (r) { return r * lmPhysicsRules.SINGLE_SPLIT_MULT + lmPhysicsRules.SPLIT_DISTANCE; },
+    quickDoubleSplitReach: function (r) { return r * lmPhysicsRules.QUICK_DOUBLE_SPLIT_MULT + lmPhysicsRules.SPLIT_DISTANCE; },
+    slowDoubleSplitReach: function (r) { return r * lmPhysicsRules.SLOW_DOUBLE_SPLIT_MULT + lmPhysicsRules.TWO_SPLIT_DISTANCE; },
+    tripleSplitReach: function (r) { return r * lmPhysicsRules.TRIPLE_SPLIT_MULT + lmPhysicsRules.SPLIT_DISTANCE; }
+};
 /* The threat level of one other player's cell (size = its mass) for the own cells: 2 when it can
  * split onto one of them and that cell is inside its split reach (its size + 760, or 2 x size +
- * 760 for a double split, the split range rings), 1 when it is bigger than one of them and that
- * cell is within its size + 1520 (two split distances), else 0. The ratios are the opponent colours' (Domination rate). */
+ * 760 for a double split, the split range rings: lmPhysicsRules), 1 when it is bigger than one of
+ * them and that cell is within its size + 1520 (two split distances), else 0. The ratios are the
+ * opponent colours' (Domination rate). */
 function lmDlThreatLevel(cell, size, own, domRate) {
-    var lvl = 0, cs = cell.size;
+    var lvl = 0, cs = cell.size, split = lmPhysicsRules.SPLIT_DISTANCE, near = lmPhysicsRules.TWO_SPLIT_DISTANCE;
     for (var i = 0; i < own.length; i++) {
         var c = own[i];
         if (!c || c.removed || !(c.size > 0)) continue;
@@ -753,11 +776,12 @@ function lmDlThreatLevel(cell, size, own, domRate) {
         /* the reach is from the own cell's edge: compared squared from its centre */
         var dx = cell.x - c.x, dy = cell.y - c.y, d2 = dx * dx + dy * dy, e;
         if (r >= domRate * 2) {
-            e = cs + 760 + c.size;
+            e = cs + split + c.size;
             if (d2 <= e * e) return 2;
+            /* the quick double split: one radius more (2 x size + 760) */
             if (r >= domRate * 4) { e += cs; if (d2 <= e * e) return 2; }
         }
-        if (!lvl) { e = cs + 1520 + c.size; if (d2 <= e * e) lvl = 1; }
+        if (!lvl) { e = cs + near + c.size; if (d2 <= e * e) lvl = 1; }
     }
     return lvl;
 }

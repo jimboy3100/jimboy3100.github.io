@@ -19,7 +19,8 @@
   "_lmMbNearPiece": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
   "_lmMbNewGroup": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
   "lmConnState": "connection state readout for diagnostics (profiler.js, lmCounters.report)",
-  "lmPlayerPoint": "the controlled player's / P1's own place (world or screen px) for input with the camera between the players: read by engine/gamepad.js and LMmobile/LMmobile.js (separate files), and by lmMyPosition"
+  "lmPlayerPoint": "the controlled player's / P1's own place (world or screen px) for input with the camera between the players: read by engine/gamepad.js and LMmobile/LMmobile.js (separate files), and by lmMyPosition",
+  "lmPhysicsRules": "the split reach rules of the indicators (runtime-globals.js), read by separate classic scripts: the split range rings (render-2d-overlays.js), the Dying Light threat level and the special-skin waves (cell-model.js)"
  },
  "baseline": [
   "AddAgarBannedUIDs",

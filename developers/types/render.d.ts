@@ -172,6 +172,15 @@ interface LmTextAtlas {
 declare var LM_MB_RING_DEFAULT_COLORS: Record<PlayerSlotId, string>;
 declare function lmMultiboxRing(cell: LmCell, radius: number, scale: number): LmMbRing | null;
 declare function lmMultiboxRingPlayer(cell: LmCell | null | undefined): PlayerSlotId | 0;
+/* boot/runtime-globals.js: the split reach of the indicators (a ring of radius r * mult + offset);
+ * the ring batches take its (offset, mult) pairs */
+interface LmPhysicsRules {
+    SPLIT_DISTANCE: number; TWO_SPLIT_DISTANCE: number;
+    SINGLE_SPLIT_MULT: number; QUICK_DOUBLE_SPLIT_MULT: number; SLOW_DOUBLE_SPLIT_MULT: number; TRIPLE_SPLIT_MULT: number;
+    singleSplitReach(r: number): number; quickDoubleSplitReach(r: number): number;
+    slowDoubleSplitReach(r: number): number; tripleSplitReach(r: number): number;
+}
+declare var lmPhysicsRules: LmPhysicsRules;
 /* app/app-helpers.js */
 /* Navigator.deviceMemory (GB), Chromium only */
 interface Navigator { readonly deviceMemory?: number; }

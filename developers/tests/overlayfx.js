@@ -2253,5 +2253,126 @@ try {
 }
 }
 
+/* section: split range rings (drawHelpers: drawSplitRange, drawDoubleSplitRange, the triple split
+ * range) through both ring writers: the gridGl instance data (WebGL) and the Canvas2D fallback's
+ * arcs. Every ring has the radius of its rule as the literals gave it before lmPhysicsRules held
+ * them (single r + 760, quick double 2r + 760, slow double 1.5r + 1520 dashed, triple 3r + 760),
+ * at its cell's place, for many sizes, every switch on and off, both themes, smallest / biggest
+ * own cell (by targetSize; the own quick ring from size 400), a multibox unit and the Rotate Map
+ * flip (the cells' display places mirrored). lmPhysicsRules' reach functions give the same
+ * numbers as the old expressions (rings, Dying Light threat, special-skin waves). */
+{
+const F = rendererFactory(src);
+const D = new Function('return ' + F.defaults)();
+const LMr = { play: true, playerCells: [], playerCellsMulti: [], selectBiggestCell: false, isLegendWorld: false,
+    biggerSTECellsCache: [], biggerSTEDCellsCache: [], biggerTSTECellsCache: [] };
+const env = { window: { navigator: {}, devicePixelRatio: 1, legendmod: LMr }, LM: LMr, application: {}, defaultSettings: D.defaultSettings,
+    defaultmapsettings: D.defaultmapsettings, ogarcopythelb: {}, ogario: {} };
+const R = new Function('return (' + F.factory + ')')()(env);
+const S = D.defaultmapsettings, T = D.defaultSettings;
+S.oppRings = false; S.jellyPhisycs = false;
+T.enemyBSTEColor = '#ff1100'; T.enemyBSTEDColor = '#11ff00'; T.splitRangeColor = '#ffffff';
+/* the rule of each ring as the old literals had it: [mult, offset], by its drawer, colour and dash */
+const RULE = { 'single #ff1100 solid': [1.0, 760], 'single #ffffff solid': [1.0, 760], 'double #11ff00 solid': [2.0, 760],
+    'double #11ff00 dashed': [1.5, 1520], 'double #ffffff solid': [2.0, 760], ' #4000ff solid': [3.0, 760] };
+/* the drawer a ring comes from, its colour and dash (the writer's arguments, only read) */
+let phase = '', cur = null, out = [], mode = 'gl';
+for (const [k, p] of [['drawSplitRange', 'single'], ['drawDoubleSplitRange', 'double']]) {
+    const orig = R[k];
+    R[k] = function () { phase = p; try { return orig.apply(this, arguments); } finally { phase = ''; } };
+}
+const origBatch = R._lmGridRingsBatch;
+R._lmGridRingsBatch = function (dashed, players, off, color, alpha, mult, lw) {
+    cur = { kind: phase + ' ' + color + ' ' + (dashed ? 'dashed' : 'solid'), lw: lw };
+    return origBatch.apply(this, arguments);
+};
+/* WebGL: a stub gridGl; the rings are the instance data uploaded for the draw */
+let upload = null;
+R.gridGl = { ARRAY_BUFFER: 1, TRIANGLE_STRIP: 5, uniform2f() { }, bindBuffer() { },
+    bufferSubData(t, o, d) { upload = Array.from(d); },
+    drawArraysInstanced(m, f, n, count) {
+        for (let i = 0; i < count; i++) out.push({ kind: cur.kind, x: upload[i * 8], y: upload[i * 8 + 1], outer: upload[i * 8 + 2], lw: cur.lw });
+    } };
+R.gridGlSolidRingData = new Float32Array(5000 * 8);
+R.gridGlDashedRingData = new Float32Array(5000 * 8);
+R._lmGlPass = () => { };
+R.scale = 0.1; R.canvasWidth = 1920; R.canvasHeight = 1080;
+/* Canvas2D (no gridGl): the fallback's arcs on a recording context */
+let lineWidth = 0;
+R.ctx = { save() { }, restore() { }, beginPath() { }, moveTo() { }, stroke() { }, setLineDash() { },
+    set lineWidth(v) { lineWidth = v; }, set globalAlpha(v) { }, set strokeStyle(v) { },
+    arc(x, y, r) { out.push({ kind: cur.kind, x: x, y: y, r: r, lw: lineWidth }); } };
+R.ensureGridHelperRings = () => mode === 'gl';
+
+const SIZES = [10, 32.5, 87.3, 150, 263.7, 399.99, 400, 400.01, 612.7, 1000, 1500.25];
+const pool = (n, k) => { const a = []; for (let i = 0; i < n; i++) a.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: SIZES[(i + k) % SIZES.length] }); return a; };
+const place = (a, k, flip) => a.forEach((c, i) => {
+    const x = -2900 + (i * 571 + k * 137) % 5800 + 0.37, y = -2800 + (i * 389 + k * 211) % 5600 + 0.61;
+    c.x = flip ? 4142 - x : x; c.y = flip ? 2142 - y : y;
+});
+/* own cells: targetSize decides the smallest / biggest, size (>= 400) the own quick ring */
+const ownMain = [{ x: 0, y: 0, size: 120.5, targetSize: 121 }, { x: 0, y: 0, size: 399.5, targetSize: 401 }, { x: 0, y: 0, size: 64, targetSize: 64.2 }];
+const ownUnit = [{ x: 0, y: 0, size: 812.25, targetSize: 812 }, { x: 0, y: 0, size: 233, targetSize: 233.5 }];
+const pick = (list, big) => list.reduce((s, c) => (!s || (big ? c.targetSize > s.targetSize : c.targetSize < s.targetSize) ? c : s), null);
+const bad = [];
+let runs = 0, total = 0;
+const keepSpects = globalThis.spects;
+globalThis.spects = [null, { player: true, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
+try {
+    for (let bits = 0; bits < 16; bits++) for (const dark of [false, true]) for (const big of [false, true]) for (const flip of [false, true]) for (const m of ['gl', 'canvas']) {
+        S.splitRange = !!(bits & 1); S.qdsplitRange = !!(bits & 2); S.sdsplitRange = !!(bits & 4); S.tripleSplitRange = !!(bits & 8);
+        T.darkTheme = dark; LMr.selectBiggestCell = big; mode = m;
+        const STE = pool(3, bits), STED = pool(4, bits + 3), TSTE = pool(2, bits + 7);
+        place(STE, 1, flip); place(STED, 2, flip); place(TSTE, 3, flip); place(ownMain, 4, flip); place(ownUnit, 5, flip);
+        LMr.biggerSTECellsCache = STE; LMr.biggerSTEDCellsCache = STED; LMr.biggerTSTECellsCache = TSTE; LMr.playerCells = ownMain;
+        R.camX = flip ? 4142 : 0; R.camY = flip ? 2142 : 0;
+        out = [];
+        R.drawHelpers();
+        runs++;
+        /* what the old code drew: the enemy rings once, each player's own rings */
+        const want = [];
+        const add = (kind, list) => list.forEach((c) => want.push({ kind, c }));
+        if (S.splitRange) {
+            for (const own of [ownMain, ownUnit]) {
+                const first = own === ownMain, sel = pick(own, big);
+                if (first) add('single #ff1100 solid', STE);
+                add('single #ffffff solid', [sel]);
+                if (first) add('single #ff1100 solid', STED);
+                if (first && S.qdsplitRange) add('double #11ff00 solid', STED);
+                if (first && S.sdsplitRange) add('double #11ff00 dashed', STED);
+                if (sel.size >= 400 && S.qdsplitRange) add('double #ffffff solid', [sel]);
+            }
+        }
+        if (S.tripleSplitRange) add(' #4000ff solid', TSTE);
+        const tag = [bits, dark, big, flip, m].join('/');
+        if (out.length !== want.length) { bad.push(tag + ' rings ' + out.length + ' vs ' + want.length); continue; }
+        for (let i = 0; i < want.length; i++) {
+            const w = want[i], o = out[i], rule = RULE[w.kind], path = w.c.size * rule[0] + rule[1];
+            total++;
+            const ok = o.kind === w.kind && (m === 'gl' ?
+                o.x === Math.fround(w.c.x) && o.y === Math.fround(w.c.y) && o.outer === Math.fround(path + o.lw * 0.5) :
+                o.x === w.c.x && o.y === w.c.y && o.r === path);
+            if (!ok) { bad.push(tag + ' #' + i + ' ' + w.kind + ' size ' + w.c.size + ': ' + JSON.stringify(o) + ' want ' + path); break; }
+        }
+    }
+} finally { globalThis.spects = keepSpects; }
+check('split range rings: ' + total + ' rings in ' + runs + ' frames (WebGL and Canvas2D, every switch, both themes, smallest / biggest, a unit, Rotate Map) have their rule\'s radius at their cell',
+    bad.length === 0 && total > 1000, bad.slice(0, 3).join(' | '));
+/* the reach functions (from lmPhysicsRules on): the old expressions, exactly */
+const rm = /\nvar lmPhysicsRules = \{/.exec(src);
+if (rm) {
+    const P = new Function(block(src, rm.index + 1) + '; return lmPhysicsRules;')();
+    const off = [];
+    for (let k = 0; k < 2000; k++) {
+        const r = k === 0 ? 0 : (k * 7.31 + k * k * 0.0137) % 2300 + (k % 7) / 3;
+        if (P.singleSplitReach(r) !== r + 760 || P.quickDoubleSplitReach(r) !== 2 * r + 760 || P.slowDoubleSplitReach(r) !== 1.5 * r + 1520 ||
+            P.tripleSplitReach(r) !== 3 * r + 760 || P.singleSplitReach(r) !== r * 1.0 + 760 || P.quickDoubleSplitReach(r) !== r * 2.0 + 760) off.push(r);
+    }
+    check('lmPhysicsRules: the reach of single / quick / slow / triple split is r + 760, 2r + 760, 1.5r + 1520, 3r + 760 exactly (the rings, the waves)', off.length === 0, off.slice(0, 5).join());
+    check('lmPhysicsRules: the ring parameters are the old literals', P.SPLIT_DISTANCE === 760 && P.TWO_SPLIT_DISTANCE === 1520 && P.SINGLE_SPLIT_MULT === 1 &&
+        P.QUICK_DOUBLE_SPLIT_MULT === 2 && P.SLOW_DOUBLE_SPLIT_MULT === 1.5 && P.TRIPLE_SPLIT_MULT === 3);
+}
+}
+
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');
 process.exit(failed ? 1 : 0);

@@ -2191,7 +2191,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                         if (application.teamPlayers[c].nick === this.targetNick) tempcolor = application.teamPlayers[c].color
                     }
                 }
-                LM.sendWaves(this.x, this.y, tempcolor, this.size + 760, this.targetNick, true)
+                /* the waves reach as far as the split range (lmPhysicsRules) */
+                LM.sendWaves(this.x, this.y, tempcolor, lmPhysicsRules.singleSplitReach(this.size), this.targetNick, true)
                 //application.teamPlayers[0].color
             }
             else if (LM.Waves && LM.Waves.length > 0) {
@@ -2204,10 +2205,10 @@ window.ogarbasicassembly = ogarbasicassembly;
                     }
                 }
                 if (this.mass && this.mass >= 1560 && defaultmapsettings.qdsplitRange) {
-                    LM.changeWaves(this.x, this.y, tempcolor, 2 * this.size + 760, this.targetNick, true)
+                    LM.changeWaves(this.x, this.y, tempcolor, lmPhysicsRules.quickDoubleSplitReach(this.size), this.targetNick, true)
                 }
                 else {
-                    LM.changeWaves(this.x, this.y, tempcolor, this.size + 760, this.targetNick, true)
+                    LM.changeWaves(this.x, this.y, tempcolor, lmPhysicsRules.singleSplitReach(this.size), this.targetNick, true)
                 }
 
             }
