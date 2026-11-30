@@ -52,13 +52,8 @@ $(document).ready(function() {
         $(window).scrollTop(0).trigger("scroll");
         return false;
     });
-    $("#PosttoNonIframe").on("click", function(e) {
-        try {
-        //    window.parent.postMessage("CustomSkins&?skin="+$("#skin-url").val(), "*"); 
-		copy($("#skin-url").val());
-        } catch (e) {}
-    });
-	$("#PosttoNonIframe").hide();	
+	/* #PosttoNonIframe stays hidden (its click called copy(), which no script defines) */
+	$("#PosttoNonIframe").hide();
 	$(".lazy2").parent().click(function() {
 		var hello=this;
 		/*$("video").each(function() {
