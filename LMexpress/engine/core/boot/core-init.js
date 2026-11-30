@@ -40,6 +40,7 @@
                 "function"
             ) {
                 LM.closeConnection();
+                if (typeof LM._lmConnTo === "function") LM._lmConnTo('idle', 'disconnect');
                 return;
             }
 

@@ -214,10 +214,17 @@ let cthrew = false; try { C.inc('noSuchCounter'); } catch (e) { cthrew = true; }
 ok(cthrew, 'unknown name throws in strict (test) mode');
 const snap = C.snapshotAndReset();
 ok(snap.invalidPackets === 2 && C.snapshot().invalidPackets === 0 && C.snapshot().textureUploads === 0, 'snapshotAndReset returns the values and clears them');
-ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 6, 'the set of names is fixed');
+ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 7, 'the set of names is fixed');
 cctx.legendmod = { lastPacketReceived: Date.now() - 50, lastValidPacket: 0, _lmLastWorldUpdate: Date.now() - 100 };
 const crep = C.report();
 ok(crep.connection.lastPacketReceivedMsAgo >= 50 && crep.connection.lastValidPacketMsAgo === null && crep.connection.lastSuccessfulWorldUpdateMsAgo >= 100, 'report has the connection timing');
+// the connection state (ws-client _lmConnTable) through lmConnState(): a copy in the report
+const lca = prof.indexOf('    window.lmConnState = function () {'), lcb = prof.indexOf('\n    };', lca);
+ok(lca > 0 && lcb > lca, 'lmConnState found (profiler.js)');
+vm.runInContext(prof.slice(lca, lcb + 7), cctx);
+Object.assign(cctx.legendmod, { _lmConnState: 'open', _lmConnWhy: 'server data', _lmConnAt: Date.now() - 20, _lmConnLog: ['connecting', 'handshaking', 'open'] });
+const cst = C.report().connection.state;
+ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server data' && cst.forMs >= 20 && cst.recent === 'connecting > handshaking > open', 'report has the connection state (lmConnState)');
 // the increments are one guarded line at each point
 const src = f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', ...f.split('/')), 'utf8');
 const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');

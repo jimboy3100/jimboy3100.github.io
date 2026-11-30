@@ -203,6 +203,7 @@
         l.integrity = false;
         l.connectionIntegrity = false;
         l.connectionOpened = true;
+        if (typeof l._lmConnTo === 'function') l._lmConnTo('practice', 'practice start');
         l.protocolKey = 0;
         l.clientKey = null;
         l.isLegendWorld = false;
@@ -235,7 +236,7 @@
         ses = null;
         P.on = false;
         if (l) {
-            if (l.socket === s.sock) { l.socket = null; l.ws = null; l.connectionOpened = false; }
+            if (l.socket === s.sock) { l.socket = null; l.ws = null; l.connectionOpened = false; if (!byClose && typeof l._lmConnTo === 'function') l._lmConnTo('idle', 'practice end'); }
             if (!byClose) {
                 try { l.flushCellsData(); } catch (e) { }
             }

@@ -562,6 +562,7 @@
             this.findServerTimer = null;
             this.backoffPeriod = 500;
             this._lmFindGaveUp = true;
+            if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
             if (this._lmRealmTimer) {
                 clearTimeout(this._lmRealmTimer);
                 this._lmRealmTimer = null;
@@ -787,6 +788,7 @@
                                 scopeHeaderOverrides._lmRealmTimer = null;
                             }
                             scopeHeaderOverrides._lmFindGaveUp = true;
+                            if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
                             if (window.toastr) scopeHeaderOverrides._lmRealmToasted = true;
                             else if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
                                 scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
@@ -818,6 +820,7 @@
                                 scopeHeaderOverrides._lmRealmTimer = null;
                             }
                             scopeHeaderOverrides._lmFindGaveUp = true;
+                            if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
                             if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
                                 scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
                             }
@@ -865,6 +868,7 @@
                             scopeHeaderOverrides._lmRealmTimer = null;
                         }
                         scopeHeaderOverrides._lmFindGaveUp = true;
+                        if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
                         if (typeof scopeHeaderOverrides._lmShowRealmStopToast === "function") {
                             scopeHeaderOverrides._lmShowRealmStopToast(!!(scopeHeaderOverrides.accessToken || scopeHeaderOverrides.context || window.loggedIn));
                         }
@@ -1222,6 +1226,7 @@
                         realmMaster.findServerTimer = null;
                         realmMaster._lmFindGen = null;
                         realmMaster._lmFindGaveUp = true;
+                        if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
                         ++realmMaster.connectionGeneration;
                         var stillHasAuth = !!(realmMaster.accessToken || realmMaster.context || window.loggedIn);
                         if (typeof realmMaster._lmShowRealmStopToast === "function") {

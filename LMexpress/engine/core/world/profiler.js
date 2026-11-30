@@ -242,7 +242,7 @@
          * lastSuccessfulWorldUpdate, as ms ago). Read on demand: "Copy debug info" and
          * printClientProfile() show report(). */
         counters: (function () {
-            var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates'];
+            var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions'];
             var v = Object.create(null), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {
@@ -275,7 +275,8 @@
                         connection: lm ? {
                             lastPacketReceivedMsAgo: ago(lm.lastPacketReceived),
                             lastValidPacketMsAgo: ago(lm.lastValidPacket),
-                            lastSuccessfulWorldUpdateMsAgo: ago(lm._lmLastWorldUpdate)
+                            lastSuccessfulWorldUpdateMsAgo: ago(lm._lmLastWorldUpdate),
+                            state: typeof window.lmConnState === 'function' ? window.lmConnState() : null
                         } : null
                     };
                 }
@@ -421,6 +422,13 @@
     };
 
     window.lmCounters = window.clientProfiler.counters;
+    /* Read-only copy of the main connection's state (ws-client.js _lmConnTable): the state, the
+     * event that set it, for how long, and the last steps. Shown by lmCounters.report(). */
+    window.lmConnState = function () {
+        var lm = window.legendmod;
+        if (!lm) return null;
+        return { state: lm._lmConnState || 'idle', why: lm._lmConnWhy || '', forMs: lm._lmConnAt ? Date.now() - lm._lmConnAt : null, recent: (lm._lmConnLog || []).join(' > ') };
+    };
     window.toggleClientProfilerHUD = function () {
         if (window.clientProfiler) window.clientProfiler.toggleHUD();
     };

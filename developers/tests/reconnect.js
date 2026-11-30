@@ -128,6 +128,50 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('an unknown private host (no beacon) still does not auto-reconnect', !w.LM._reconnTimer);
 })();
 
+/* 4c. Connection state (ws-client _lmConnTable): the real connect, _finishConnect, onOpen, onMessage
+ * and onClose walk connect > open > close > retries > give-up and a replay with no illegal step;
+ * an illegal step is counted and still applied */
+(function () {
+    const w = world({ loggedIn: false }), L = w.LM, counts = {}, seq = [];
+    w.win.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
+    /* the real onOpen and onMessage (handleMessage, the packet switch, is not part of this) */
+    const stub = mkStub(), noop = () => { };
+    const base = { window: w.win, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0, clearTimeout: noop,
+        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, undefined };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
+    const real = new Function('scope', 'with (scope) { return ({' + cut(src, '        onOpen() {\n', '        onError(t) {') + '}); }')(scope);
+    Object.assign(L, { onOpen: real.onOpen, onMessage: real.onMessage, handleMessage: noop, _lmNetDiagStart: noop });
+    const to = L._lmConnTo;
+    L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
+    L.connect(EL); const s = L.socket;
+    s.readyState = 1; s.onopen();
+    const opened = L._lmConnState;
+    s.onmessage({ data: new ArrayBuffer(4) });
+    w.now = 10000; s.readyState = 3; s.onclose({ code: 1006 });
+    w.failAll();
+    const head = seq.slice(0, 5).join(), tail = seq.slice(-3).join(), mid = seq.slice(5, -3).join();
+    check('state: connect > handshaking (onOpen) > open (first packet) > closing > reconnect-wait',
+        opened === 'handshaking' && head === 'connecting,handshaking,open,closing,reconnect-wait', seq.join());
+    check('state: each retry is connecting > closing > reconnect-wait, the last one ends in gave-up',
+        tail === 'connecting,closing,gave-up' && /^(connecting,closing,reconnect-wait,?)*$/.test(mid) && L._lmConnState === 'gave-up' && !L._reconnTimer, seq.join());
+    seq.length = 0;
+    L.connect('wss://imsolo.pro.replay:2000');
+    const rs = L.socket; rs.readyState = 3; rs.onerror({}); rs.onclose({ code: 1006 });
+    const inReplay = L._lmConnState;
+    L.connect('wss://unknown-host.example.org:443');
+    check('state: a replay is connecting > replay, its failing socket leaves it there, the next connect leaves it',
+        inReplay === 'replay' && seq.join() === 'connecting,replay,connecting', seq.join());
+    /* the server rejected the client version on this connection (opcode 128), no reconnect path */
+    L._lmClientOutdated = L._connectSeq; const u = L.socket; u.readyState = 3; u.onclose({ code: 1000 });
+    check('state: a close after opcode 128 of this connection is outdated', L._lmConnState === 'outdated', L._lmConnState);
+    check('state: no illegal transition in all of the above', !counts.illegalConnTransitions, JSON.stringify(counts));
+    L.connect(EL);
+    const applied = L._lmConnTo('open', 'server data');
+    check('state: an illegal step (connecting > open) is counted once and still applied', applied === true && counts.illegalConnTransitions === 1 && L._lmConnState === 'open');
+    check('state: a master give-up only applies in reconnect-wait', L._lmConnTo('gave-up', 'master gave up', 'reconnect-wait') === false && L._lmConnState === 'open');
+    check('state: a known pair with another event is illegal too', L._lmConnTo('closing', 'retry timer') && counts.illegalConnTransitions === 2);
+})();
+
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
 (function () {
     const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
