@@ -1,3 +1,4 @@
+// @ts-check
 /* Anti-cheat mass monitoring — v2.0
  * Replaced recursive setTimeout polling with a single managed interval.
  * Fixed: .tofixed -> .toFixed, optimizedmass -> optimizedMass case mismatch,
@@ -8,7 +9,9 @@ var mybiggercell = {}; //your biggest cell
 var mysmallercell = {}; //your smallest cell
 mybiggercell.mass = 0;
 mysmallercell.mass = 25000;
+/** @type {number | null} */
 var _antiTimerInterval = null;
+/** @type {number | null} */
 var _antiPauseResetTimer = null;
 var _antiPauseText = ''; /* the text we put in #pause-hud, in the chosen language */
 
@@ -82,7 +85,7 @@ function celltimer() {
                 if (window.lastejected) {
                     window.lastejected = false;
                 } else if (1 - mycellshistoryMassbottom / mycellshistoryMasstop < 1000) {
-                    var tempshow = (1 - mycellshistoryMassbottom / mycellshistoryMasstop).toFixed(5) * 100;
+                    var tempshow = Number((1 - mycellshistoryMassbottom / mycellshistoryMasstop).toFixed(5)) * 100; /* the rounded text as a number (it was coerced by the *) */
                     if (tempshow < 10 && tempshow > 0.1) {
                         // Cancel previous reset timer before setting new one
                         if (_antiPauseResetTimer) clearTimeout(_antiPauseResetTimer);
