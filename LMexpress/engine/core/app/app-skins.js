@@ -2384,7 +2384,7 @@
                 const matchPartyId = this.ws.match(/party_id=([A-Z0-9]{6})/);
                 if (matchPartyId) {
                     this.partyToken = matchPartyId[1];
-                    changeUrl('/#' + window.encodeURIComponent(this.partyToken));
+                    changeUrl();
                 }
             }
         },

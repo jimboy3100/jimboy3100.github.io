@@ -2259,7 +2259,7 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {number} y */
         this.drawSpecialSkinDancer = function (style, y) {
-            let tempcolor;
+            let tempcolor, node2, c;
             if (LM.gameMode !== ":party") {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
                     application.customSkinsMap[this.targetNick] = "https://dkyriak.github.io/VideoFloRidaLow.mp4"

@@ -458,8 +458,8 @@ interface LmSkinResolver {
 declare var _RE_CLAN_TAG: RegExp;                                              /* engine/core/boot/runtime-globals.js */
 /* window.RecordedArenasSpecifications (runtime-globals.js): an array used as a map, protocol key -> recorded data */
 declare var RecordedArenasSpecifications: Record<string, unknown[]>;
-/* window.changeUrl (engine/core/input/input-handlers.js): takes no argument (the one createServerToken passes is ignored) */
-declare function changeUrl(ignored?: string): void;
+/* window.changeUrl (engine/core/input/input-handlers.js): /legendmod becomes / (the hash kept) */
+declare function changeUrl(): void;
 /* self.master (engine/master/master-client.js): the agar.io master client, untyped (compatibility boundary) */
 /* window.LMHudHelpers (modules/hudhelpers.js): the Mass format text; massText, worldActive and frame:
  * the mass label and the world HUD the renderer draws (render-frame.js, render-webgl-text.js) */
@@ -666,7 +666,6 @@ interface LmFullscreenElement extends HTMLElement {
 
 /* Legacy page globals: assigned without a declaration (or only as window.X) by several old files,
  * or set by the language packs; strings / objects of no contract (the page's compatibility boundary) */
-declare var temp: any;                    /* repeatSendingSpecialSkins, many old handlers */
 declare var Socket3: any;                 /* engine/core/agar-config/agar-actions.js: the team relay socket */
 declare var customLMID: number;           /* engine/core/agar-config/agar-actions.js */
 declare var clanpass: string | null;      /* modules/boot/boot-state.js (?pass=) */

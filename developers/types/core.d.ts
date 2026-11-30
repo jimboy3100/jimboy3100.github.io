@@ -35,11 +35,6 @@ declare function lmObsUntrack(cell: LmCell): void;
 declare var _lmGhostHold: { mark(cell: LmCell): void };
 /* agar-config/agar-actions.js: plays a video skin (engine/anti.js CellTimerTrigger is checked) */
 declare function checkVideos(url: string, nick: string, slot?: number): void;
-/* Implicit globals: cell-model.js drawSpecialSkinDancer assigns node2 and c without declaring them
- * (sloppy mode makes them window properties; a bug, left as it is in this comments-only pass).
- * Declared so the file checks: drop these once that code declares its own variables. */
-declare var node2: string;
-declare var c: number;
 /* world-state.js updateQuadtree: the jelly point index of a frame (LM.quadtree) */
 interface LmJellyBox { x: number; y: number; w: number; h: number; }
 /* engine/wasm_quadtree.js (checked) declares WasmQuadTree, the packed point grid, itself */
