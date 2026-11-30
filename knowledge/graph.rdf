@@ -194,7 +194,7 @@
     <rdf:type rdf:resource="https://www.legendmod.ml/knowledge/vocabulary.ttl#GameMechanic"/>
     <schema:name>Dynamic circular arena</schema:name>
     <schema:description>Server-controlled circular boundary that expands and contracts (0.25x to 8x).</schema:description>
-    <schema:url rdf:resource="https://help.expanding.land/dynamic-map.html"/>
+    <schema:url rdf:resource="https://help.expanding.land/guide.html#el-tips"/>
   </rdf:Description>
   <rdf:Description rdf:about="https://help.expanding.land/knowledge/#mechanic-cell-growth">
     <rdf:type rdf:resource="https://schema.org/DefinedTerm"/>

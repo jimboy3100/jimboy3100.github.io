@@ -468,7 +468,7 @@ Official website: https://expanding.land/
 Help and documentation: https://help.expanding.land/
 Strategy guide: https://help.expanding.land/guide.html
 Glossary: https://help.expanding.land/glossary.html
-Dynamic map guide: https://help.expanding.land/dynamic-map.html
+Dynamic map guide: https://help.expanding.land/guide.html#el-tips
 Bots and fair play: https://help.expanding.land/no-bots.html
 Game changelog: https://help.expanding.land/changelog.html
 Discord: https://discord.com/invite/JUfpR9k
@@ -623,7 +623,7 @@ Settings > Sounds has each sound's switch, sound file and volume: chat message a
 - [Game help](https://help.expanding.land/) — documentation
 - [Strategy guide](https://help.expanding.land/guide.html) — how to play
 - [Glossary](https://help.expanding.land/glossary.html) — 40+ game terms
-- [Dynamic map](https://help.expanding.land/dynamic-map.html) — map mechanics
+- [Dynamic map](https://help.expanding.land/guide.html#el-tips) — map mechanics
 - [Bots and fair play](https://help.expanding.land/no-bots.html) — player vs bot info
 - [Game updates](https://help.expanding.land/changelog.html) — EL changelog
 - [Best IO games 2026](https://help.expanding.land/best-io-games.html) — IO games ranking

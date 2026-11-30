@@ -100,7 +100,7 @@ An optional night-of-the-infected look for the game. It changes only how the gam
 
 [Expanding Land](https://expanding.land/) is a free multiplayer browser cell game with a dynamic circular arena that expands and contracts. Human and server-controlled bot populations vary by arena. The game uses a C-based server.
 
-[Play](https://expanding.land/) · [Help](https://help.expanding.land/) · [Dynamic map](https://help.expanding.land/dynamic-map.html)
+[Play](https://expanding.land/) · [Help](https://help.expanding.land/) · [Dynamic map](https://help.expanding.land/guide.html#el-tips)
 
 ---
 

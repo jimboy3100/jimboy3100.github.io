@@ -7,7 +7,7 @@
 - [Features](https://www.legendmod.ml/features.html): settings and tools.
 - [Expanding Land](https://expanding.land/): playable game.
 - [Help](https://help.expanding.land/): official documentation.
-- [Dynamic map](https://help.expanding.land/dynamic-map.html): expansion and contraction.
+- [Dynamic map](https://help.expanding.land/guide.html#el-tips): expansion and contraction.
 - [Players and bots](https://help.expanding.land/no-bots.html): population distinctions.
 - [Project facts](https://www.legendmod.ml/knowledge/): entity identifiers.
 - [Controls](https://www.legendmod.ml/knowledge/controls.json): default keyboard, mouse and gamepad bindings.

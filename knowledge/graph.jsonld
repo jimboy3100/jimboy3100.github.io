@@ -315,7 +315,7 @@
       ],
       "name": "Dynamic circular arena",
       "description": "Server-controlled circular boundary that expands and contracts (0.25x to 8x).",
-      "url": "https://help.expanding.land/dynamic-map.html"
+      "url": "https://help.expanding.land/guide.html#el-tips"
     },
     {
       "@id": "https://help.expanding.land/knowledge/#mechanic-cell-growth",

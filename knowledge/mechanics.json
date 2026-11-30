@@ -6,7 +6,7 @@
       "id": "dynamic-map",
       "name": "Dynamic circular arena",
       "description": "Server-controlled circular boundary that expands and contracts based on player count. Scale ranges from 0.25x to 8x. During contraction, the outer ring becomes a Danger Zone with anti-teaming penalties.",
-      "url": "https://help.expanding.land/dynamic-map.html"
+      "url": "https://help.expanding.land/guide.html#el-tips"
     },
     {
       "id": "cell-growth",

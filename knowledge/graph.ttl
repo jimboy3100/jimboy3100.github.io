@@ -98,7 +98,7 @@
 <https://help.expanding.land/knowledge/#mechanic-dynamic-map> a schema:DefinedTerm, lm:GameMechanic ;
   schema:name "Dynamic circular arena" ;
   schema:description "Server-controlled circular boundary that expands and contracts (0.25x to 8x)." ;
-  schema:url <https://help.expanding.land/dynamic-map.html> .
+  schema:url <https://help.expanding.land/guide.html#el-tips> .
 
 <https://help.expanding.land/knowledge/#mechanic-cell-growth> a schema:DefinedTerm, lm:GameMechanic ;
   schema:name "Cell growth" ;
