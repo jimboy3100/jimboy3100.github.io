@@ -54,7 +54,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   presence, list record shapes) and `research` (opcode-69 last byte, raw-54 header correlations);
   `reset()` starts a new session. Research measures, it does not identify: `ghost69.ownOverlap`
   (`overlapOwn` / `noOverlap` / `notPlaying` / `unknown`) is geometry, a ghost point inside a main
-  own cell at its last server position received within `alignMs` of the ghost list (else `unknown`),
+  own cell at its last server position received at most `alignMs` before the ghost list (else, or if
+  dated after it, `unknown`),
   so another player's ghost over an own cell counts too; it was `ghost69.owner` (`self` / `other`)
   until 2026-11-30, read by nothing but its test. `ghost69.ranks` transitions compare list slots, not
   the same physical ghost. Not established and not implemented (they need independent evidence):

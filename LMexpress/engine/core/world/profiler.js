@@ -70,7 +70,8 @@
          * 2026-11-30 ghost69.owner with self / other, read by nothing but its test) */
         var RANKS = 16, OVERLAP = ['overlapOwn', 'noOverlap', 'notPlaying', 'unknown'];
         /* an own cell's last server position counts for a ghost list only when received within
-         * ALIGN_MS of it (about 5 server ticks); older or later, it may have moved */
+         * ALIGN_MS before it (about 5 server ticks; same Date.now() clock); older, it may have moved,
+         * and a time after the list's arrival (a clock step) is not aligned either */
         var ALIGN_MS = 200;
         var gx = null, states = null;
         /* 54: per role LB_W counters (see lb54Board) */
@@ -103,7 +104,8 @@
          * by its last server position (targetX / targetY / targetSize, received at updateTime; not
          * the drawn interpolation, a mix of two times); one frame: the cell update and the ghost
          * list are both translated by the map vector at their arrival, so a cell received more
-         * than ALIGN_MS away (or without a time or server position) is not aligned.
+         * than ALIGN_MS before now, or after it (or without a time or server position), is not
+         * aligned.
          * 0 overlapOwn: inside an aligned cell; 1 noOverlap: every live own cell aligned, none
          * contains it; 3 unknown: no place, or no overlap while a cell was not aligned (it may
          * have covered the ghost). */
@@ -113,8 +115,9 @@
             for (var i = 0; i < cells.length; i++) {
                 var c = cells[i];
                 if (!c || c.removed || c.targetSize <= 0) continue; /* gone, or shrunk away */
-                var t = c.updateTime, dx = g.x - c.targetX, dy = g.y - c.targetY;
-                if (!Number.isFinite(t) || Math.abs(now - t) > ALIGN_MS || !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(c.targetSize)) { misaligned = true; continue; }
+                var t = c.updateTime, age = now - t, dx = g.x - c.targetX, dy = g.y - c.targetY;
+                /* directional: received before the list, at most ALIGN_MS; a later (future) time is not aligned */
+                if (!Number.isFinite(t) || t <= 0 || age < 0 || age > ALIGN_MS || !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(c.targetSize)) { misaligned = true; continue; }
                 if (dx * dx + dy * dy <= c.targetSize * c.targetSize) return 0;
             }
             return misaligned ? 3 : 1;

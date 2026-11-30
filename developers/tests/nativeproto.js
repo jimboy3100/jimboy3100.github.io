@@ -466,6 +466,24 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   main.playerCells = [Object.assign(cell(0, 0, 100), { x: 900, y: 900 })];
   P.ghostByte(main, 1, 0, { x: 10, y: 10 }); P.ghostByte(main, 1, 1, { x: 900, y: 900 });
   ok(dOv(b0, ov()) === 'overlapOwn+1 noOverlap+1', 'Idea 10 69: measured at the server position of the update, not the drawn one ' + dOv(b0, ov()));
+  // OP-R13: alignment is directional on one fixed clock: received 0..alignMs before the list; a cell dated after it is not aligned
+  {
+    const realNow = vm.runInContext('Date.now', c), T = vm.runInContext('Date.now()', c);
+    vm.runInContext('Date.now = function () { return __lmT; }', Object.assign(c, { __lmT: T }));
+    const at = (age) => Object.assign(cell(0, 0, 100), { updateTime: T - age });
+    const both = (age) => { main.playerCells = [at(age)]; P.ghostByte(main, 1, 0, { x: 10, y: 10 }); P.ghostByte(main, 1, 1, { x: 900, y: 0 }); };
+    for (const fut of [1, 100, 199]) {
+      b0 = ov(); both(-fut);
+      ok(dOv(b0, ov()) === 'unknown+2', 'OP-R13 69: an own cell ' + fut + ' ms in the future is not aligned (unknown, inside or outside) ' + dOv(b0, ov()));
+    }
+    for (const past of [0, 199, 200]) {
+      b0 = ov(); both(past);
+      ok(dOv(b0, ov()) === 'overlapOwn+1 noOverlap+1', 'OP-R13 69: an own cell ' + past + ' ms before the list is aligned ' + dOv(b0, ov()));
+    }
+    b0 = ov(); both(201);
+    ok(dOv(b0, ov()) === 'unknown+2', 'OP-R13 69: an own cell 201 ms before the list is not aligned ' + dOv(b0, ov()));
+    vm.runInContext('Date.now = __lmNow', Object.assign(c, { __lmNow: realNow }));
+  }
   main.playerCells = [cell(0, 0, 100)];
   // 54: header vs rows, own row, friends; delta of the source's previous header, per socket
   P.lb54Board(main, 5, 10, 3, 2); P.lb54Board(main, 6, 6, 0, 6); P.lb54Board(main, 6, 1, 6, 0);
