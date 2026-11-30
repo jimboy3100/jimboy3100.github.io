@@ -69,6 +69,8 @@
         if (!banner) {
             banner = document.createElement('div');
             banner.id = 'br-hud-banner';
+            /* an information banner: taps go through to the HUD controls under it */
+            banner.style.pointerEvents = 'none';
             document.body.appendChild(banner);
         }
 

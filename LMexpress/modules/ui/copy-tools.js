@@ -87,16 +87,19 @@
                             if (!(e in t.l.prototypes.old)) t.l.prototypes.old[e] = {};
                             if (!(fn in t.l.prototypes.old[e])) t.l.prototypes.old[e][fn] = t.l.prototypes[e][fn];
                             t.l.prototypes[e][fn] = function () {
-                                if (s === 'before') a(this, arguments);
+                                /* a failing collector must never stop the text from being drawn */
+                                if (s === 'before') { try { a(this, arguments); } catch (err) { } }
                                 t.l.prototypes.old[e][fn].apply(this, arguments);
-                                if (s === 'after') a(this, arguments);
+                                if (s === 'after') { try { a(this, arguments); } catch (err) { } }
                             };
                         },
                         filltext_override: function () {
                             t.f.prototype_override('canvas', 'fillText', 'before', function (e, args) {
-                                var s = args[0];
-                                var tcmPanel = document.getElementById('tcm');
+                                /* the panel is looked up once (fillText runs for every text of every frame) */
+                                var tcmPanel = t.l.panel || (t.l.panel = document.getElementById('tcm'));
                                 if (!tcmPanel || tcmPanel.style.display === 'none') return;
+                                if (args[0] == null) return;
+                                var s = String(args[0]);
                                 if (s.match(/^(1|2|3|4|5|6|7|8|9|10)\.(.+?)$/)) {
                                     var a = '';
                                     var n = s.split(/\.(.+)?/);

@@ -197,7 +197,7 @@
             '.lm-status-online{background:#00ff88;box-shadow:0 0 8px #00ff88;}' +
             '.lm-status-offline{background:#ff3355;}' +
             '#br-hud-banner{' +
-                'position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99990;padding:10px 24px;' +
+                'position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99990;padding:10px 24px;pointer-events:none;' +
                 'border-radius:30px;background:rgba(20,0,10,0.85);border:2px solid #ff2255;' +
                 'box-shadow:0 0 20px rgba(255,34,85,0.4);color:#ffffff;font-weight:700;font-size:15px;' +
                 'letter-spacing:1px;display:none;align-items:center;gap:10px;animation:lmPulseBR 2s infinite ease-in-out;' +

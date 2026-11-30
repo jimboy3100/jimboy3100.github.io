@@ -35,7 +35,7 @@
             else if (typeof window.copy === 'function') window.copy($('#leaderboard-positions').text());
         };
         $('#copyLBBtn').click(copyLb);
-        $('#dropDown>#copyLBBtn').click(copyLb);
+        $('#copyLBBtn2').click(copyLb);
 
         $('#lastIPBtn').click(function () {
             window.lastIP = localStorage.getItem('lastIP');

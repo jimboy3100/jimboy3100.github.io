@@ -309,7 +309,7 @@ $("#copySIPBtn").text(Languageletter291).attr('data-original-title',Languagelett
         });
 $("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () {$("#dropDown")[0].style.setProperty("display","none","important");$("#dropDown2")[0].style.setProperty("display","none","important");$("#dropDown3")[0].style.setProperty("display","none","important");$("#copySIPBtn").text(Languageletter291);});
 $("#copyLBBtn").text(Languageletter290a).attr('data-original-title', Languageletter291a);
-$("#dropDown>#copyLBBtn").text(Languageletter290a).attr('data-original-title', Languageletter291a);
+$("#copyLBBtn2").text(Languageletter290a).attr('data-original-title', Languageletter291a);
 $("#copySIPandPass").text(Languageletter290b).attr('data-original-title', Languageletter291b);
 $("#copySIPPassLB").text(Languageletter290c).attr('data-original-title', Languageletter291c);
 

@@ -23,7 +23,7 @@
             }
         };
         applyBg();
-        $('#copyLBBtn, #dropDown>#copyLBBtn, #copySIPandPass, #copySIPPassLB').blur(applyBg);
+        $('#copyLBBtn, #copyLBBtn2, #copySIPandPass, #copySIPPassLB').blur(applyBg);
 
         if (window.SHOSHOBtn == 'true') $('#SHOSHOBtn').click();
 

@@ -30,7 +30,7 @@
         '#dropDown3>#checkServerBots',
         '#copySIPBtn',
         '#copyLBBtn',
-        '#dropDown>#copyLBBtn',
+        '#copyLBBtn2',
         '#copySIPandPass',
         '#copySIPPassLB',
         '#reconnectBtn',
