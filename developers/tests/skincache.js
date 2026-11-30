@@ -174,6 +174,16 @@ check('unpremultiply table: rounds half to even in 32-bit floats (p 5 at alpha 6
     touched.length = 0;
     const jd = R._resolveWebGLJellySkin(cells[1], false, R.glSkinArray);
     check('  and in the jelly resolver', jd.requested && jd.layer === 4 && touched.join() === 'key:dl', JSON.stringify(jd));
+    /* every layer taken, the least recently drawn one (3) holds the skin of one of our players
+     * (application._lmActiveSkinKeys, e.g. an off-screen unit): another layer is reused */
+    R._glSkinFrame = 50;
+    R._glSkinLayers = { max: 128, next: 128, used: new Array(128).fill(10), owner: new Array(128).fill(null) };
+    R._glSkinLayers.used[3] = 2; R._glSkinLayers.used[7] = 5;
+    const freeNoAct = R._lmSkinLayerFree();
+    app._lmActiveSkinKeys = () => ['key:own'];
+    const freeAct = R._lmSkinLayerFree();
+    delete app._lmActiveSkinKeys;
+    check('GPU layer reuse: the skin of one of our players keeps its layer while not drawn', freeNoAct === 3 && freeAct === 7, freeNoAct + ',' + freeAct);
 }
 check('getCustomSkin goes through customSkinKey', /getCustomSkin\(nick, color, skinKey, nameOnly, own\) \{\s*var key = this\.customSkinKey\(nick, color, skinKey, nameOnly, own\);/.test(src));
 

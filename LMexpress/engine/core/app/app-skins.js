@@ -1280,6 +1280,41 @@
             this._lmSkinUse.set(url, this._lmTouchNow || Date.now());
         },
         /*
+         * The cache keys of the skins our players are assigned: P1's profile skin and the
+         * profile skin of every multibox unit (window.spects, player true; Full Map tiles show
+         * other players' cells, which are kept by being drawn). An off-screen unit draws
+         * nothing, so the touch stamps alone let its skin go: it came back in view skinless
+         * until it was read and uploaded again. The cache trim (_lmTrimSkinCache), the GPU
+         * layer reuse (drawRender._lmSkinLayerFree) and the video skins (lmVideoSkinRegistry)
+         * keep these as in use. Same keys as customSkinKey (checkSkinURL, then the loadSkin
+         * aliases). Built at most every 500 ms.
+         */
+        _lmActiveSkinKeys() {
+            var now = Date.now();
+            if (this._lmActKeys && now - this._lmActKeysAt < 500) return this._lmActKeys;
+            var out = [], self = this;
+            var add = function (u) {
+                if (!u || typeof u !== 'string') return;
+                u = self.checkSkinURL ? self.checkSkinURL(u) : u.trim();
+                if (!u) return;
+                u = self._lmSkinCacheKey(u);
+                if (out.indexOf(u) < 0) out.push(u);
+            };
+            try {
+                if (typeof ogarcopythelb !== 'undefined' && ogarcopythelb) add(ogarcopythelb.skinURL);
+                var list = window.spects, idx = window.lmMbProfileIdx;
+                if (list && typeof idx === 'function' && typeof profiles !== 'undefined' && profiles) {
+                    for (var i = 0; i < list.length; i++) {
+                        var p = list[i] && list[i].player === true ? profiles[idx(list[i])] : null;
+                        if (p) add(p.skinURL);
+                    }
+                }
+            } catch (e) { }
+            this._lmActKeys = out;
+            this._lmActKeysAt = now;
+            return out;
+        },
+        /*
          * Map key strings for a nick (clean nick, nick/clean nick + colour, + "#000000")
          * and for a skin URL ('_cached3', '_cached'), built once instead of for every
          * skinned cell in every frame. Only the strings are kept, never what they look
@@ -1328,6 +1363,11 @@
              * at once when the URL count runs well past the limit */
             if (use.size <= this._lmSkinCacheMax + 50 && this._lmSkinTrimAt && now - this._lmSkinTrimAt < 1000) return;
             this._lmSkinTrimAt = now;
+            /* the skins our players are assigned count as used now, drawn or not */
+            var act = this._lmActiveSkinKeys();
+            for (var a = 0; a < act.length; a++) {
+                if (cache[act[a]]) use.set(act[a], now);
+            }
             var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4'];
             var held = [];
             use.forEach(function (t, u) {

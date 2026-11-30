@@ -2401,7 +2401,17 @@
          * frame (more than 128 skins on screen): a second texture array instead of leaving the
          * rest body-only; layers 128-255 are in it */
         _lmSkinLayerFree() {
-            var st = this._lmSkinLayers(), layer = lmSkinLayerPick(st, this._glSkinFrame || 0);
+            var st = this._lmSkinLayers(), frame = this._glSkinFrame || 0, map = this.glSkinMap;
+            /* every layer taken: the layers of the skins our players are assigned count as drawn
+             * in this frame (application._lmActiveSkinKeys), so an off-screen unit keeps its skin */
+            if (st.next >= st.max && map && typeof application !== 'undefined' && application && application._lmActiveSkinKeys) {
+                var act = application._lmActiveSkinKeys();
+                for (var i = 0; i < act.length; i++) {
+                    lmSkinLayerTouch(st, map[act[i]], frame);
+                    lmSkinLayerTouch(st, map[act[i] + '_cached3'], frame);
+                }
+            }
+            var layer = lmSkinLayerPick(st, frame);
             if (layer < 0 && st.max === (this.glSkinMaxLayers || 128) && this._lmSkinBankAdd()) {
                 lmSkinLayersGrow(st, this.glSkinMaxLayers || 128);
                 layer = lmSkinLayerPick(st, this._glSkinFrame || 0);

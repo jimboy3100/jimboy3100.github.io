@@ -2433,7 +2433,8 @@ function lmVideoSkinRegistry(env) {
         var now = env.now(), ctx = null;
         urls.forEach(function (st, url) {
             var idle = now - st.lastDraw;
-            if (idle > FREE_IDLE) { free(url, st); return; }
+            /* env.keep: the video skin of one of our players stays (only paused while not drawn) */
+            if (idle > FREE_IDLE && !(env.keep && env.keep(url))) { free(url, st); return; }
             /* !paused, not "playing": a video stalled while buffering was never paused */
             if (idle > PAUSE_IDLE && st.video && !st.video.paused) {
                 try { st.video.pause(); } catch (e) { }
@@ -2552,6 +2553,10 @@ var _lmVideoSkins = lmVideoSkinRegistry({
         return v;
     },
     onFree: function (url) { delete window.videoSkinPlayer[url]; },
+    keep: function (url) {
+        var app = window.application;
+        return !!(app && app._lmActiveSkinKeys && app._lmActiveSkinKeys().indexOf(url) >= 0);
+    },
     startTimer: function (fn, ms) {
         return (window.videoSkinSweeper = setInterval(fn, ms));
     },
