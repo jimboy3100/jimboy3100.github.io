@@ -148,6 +148,7 @@ interface LmSettingsValues {
     rainbowMapBorders: boolean; /* owner map */
     hudBlur: number; /* owner hud, range [0,8,1] */
     showStatsPPS: boolean; /* owner stats */
+    showStatsFrameTime: boolean; /* owner stats */
     showStatsServerHz: boolean; /* owner expanding land */
     blockPopups: boolean; /* owner extras */
     gameOverStats: boolean; /* owner death recap (modules/deathrecap) */

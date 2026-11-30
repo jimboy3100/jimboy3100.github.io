@@ -3,47 +3,96 @@
  "generators": [
   {
    "id": "i18n",
-   "outputs": ["languages/**", "lib/lm-i18n.js", "play.html"],
-   "inputs": ["developers/i18n/**"],
-   "check": ["developers/i18n/build.js", "--check"],
+   "outputs": [
+    "languages/**",
+    "lib/lm-i18n.js",
+    "play.html"
+   ],
+   "inputs": [
+    "developers/i18n/**"
+   ],
+   "check": [
+    "developers/i18n/build.js",
+    "--check"
+   ],
    "fix": "change the texts in developers/i18n/src and run: node developers/i18n/build.js"
   },
   {
    "id": "i18n-extension",
-   "outputs": ["LMexpress/extension/texts.js", "LMexpress/extension/_locales/**"],
-   "inputs": ["developers/i18n/**"],
-   "check": ["developers/i18n/extension.js", "--check"],
+   "outputs": [
+    "LMexpress/extension/texts.js",
+    "LMexpress/extension/_locales/**"
+   ],
+   "inputs": [
+    "developers/i18n/**"
+   ],
+   "check": [
+    "developers/i18n/extension.js",
+    "--check"
+   ],
    "fix": "change the texts in developers/i18n/src and run: node developers/i18n/extension.js"
   },
   {
    "id": "loader-shared",
-   "outputs": ["LMexpress/LMexpress.user.js", "LMexpress/extension/content.js"],
-   "inputs": ["developers/loader/**"],
-   "check": ["developers/loader/build.js", "--check"],
+   "outputs": [
+    "LMexpress/LMexpress.user.js",
+    "LMexpress/extension/content.js"
+   ],
+   "inputs": [
+    "developers/loader/**"
+   ],
+   "check": [
+    "developers/loader/build.js",
+    "--check"
+   ],
    "fix": "change developers/loader/shared.js (the region between the lmx-shared markers) and run: node developers/loader-build.js"
   },
   {
    "id": "skin-registry",
-   "outputs": ["LMexpress/engine/skinregistry.js"],
-   "inputs": ["developers/skins/**", "LMexpress/skins/vanilla/**", "LMexpress/skins/lowres/**", "agario/live/flags/**"],
-   "check": ["developers/skins/build-registry.js", "--check"],
+   "outputs": [
+    "LMexpress/engine/skinregistry.js"
+   ],
+   "inputs": [
+    "developers/skins/**",
+    "LMexpress/skins/vanilla/**",
+    "LMexpress/skins/lowres/**",
+    "agario/live/flags/**"
+   ],
+   "check": [
+    "developers/skins/build-registry.js",
+    "--check"
+   ],
    "fix": "run: node developers/skins/build-registry.js"
   },
   {
    "id": "src-build",
    "header": "Generated from src/",
    "outputs": [],
-   "inputs": ["src/**", "developers/build/**"],
-   "check": ["developers/build/build.js", "--check"],
+   "inputs": [
+    "src/**",
+    "developers/build/**"
+   ],
+   "check": [
+    "developers/build/build.js",
+    "--check"
+   ],
    "needs": "developers/node_modules",
    "fix": "change the source in src/ and run: node developers/build/build.js (tooling: npm ci in developers/)"
   },
   {
    "id": "settings-types",
-   "outputs": ["developers/types/settings.generated.d.ts"],
-   "inputs": [],
-   "check": null,
-   "fix": "register the generator of developers/types/settings.generated.d.ts here: its compare-only command in \"check\" and its inputs"
+   "outputs": [
+    "developers/types/settings.generated.d.ts"
+   ],
+   "inputs": [
+    "LMexpress/engine/core/settings/map-settings.js",
+    "developers/tools/gen-settings-types.js"
+   ],
+   "check": [
+    "developers/tools/gen-settings-types.js",
+    "--check"
+   ],
+   "fix": "run: node developers/tools/gen-settings-types.js (after changing LM_SETTINGS_SCHEMA / DEFAULTS in map-settings.js)"
   }
  ]
 }
