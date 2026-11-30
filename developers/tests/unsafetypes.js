@@ -5,7 +5,8 @@
  *   - `any` in a type: in a .js file each `any` inside the {...} type of a JSDoc tag (@type {any},
  *     @param {Record<string, any>} x, @typedef {{ slot: any }} ...) and its JSDoc spellings {*} and
  *     {?}, also as a part (Object<string, *>, Array<?>, {*=}); in a .d.ts each `any` of the code
- *     (comments and quoted strings left out).
+ *     (comments and quoted strings left out). The type `Function` counts as an `any` too in both (it
+ *     takes any arguments and returns any; write the signature: function(string): void, () => void).
  * The `any` counts per file are compared with developers/tests/fixtures/unsafetypes-baseline.json:
  * a file with more than its baseline fails (a file not in it has 0). Fewer is printed as an
  * improvement; then lower the baseline: node developers/tests/unsafetypes.js --update (it never
@@ -33,8 +34,10 @@ const count = (s, re) => (s.match(re) || []).length;
 /* the JSDoc spellings of any: {*} and {?} (the unknown type), also as a part ({Object<string, *>},
  * {Array<?>}, {*=}, {function(*): *}); ?string (nullable) and string? are not */
 const JSDOC_ANY = /(?:^|[<,|(:\[{])\s*[*?]\s*(?=$|[>,|)\]}=])/g;
+/* the type Function: callable with anything, returns any (a property such as x.Function is not it) */
+const FUNCTION = /(?<![\w$.])Function\b(?![\w$])/g;
 /* a JSDoc type: its \n * continuation marks out, strings blanked; the number of any in it */
-const jsdocAny = (t) => { const s = noStrings(t.replace(/\n\s*\*(?!\/)/g, '\n')); return count(s, ANY) + count(s, JSDOC_ANY); };
+const jsdocAny = (t) => { const s = noStrings(t.replace(/\n\s*\*(?!\/)/g, '\n')); return count(s, ANY) + count(s, JSDOC_ANY) + count(s, FUNCTION); };
 
 /* the type expressions of the JSDoc tags of a .js file: the balanced {...} after @tag */
 function jsdocTypes(src) {
@@ -64,7 +67,7 @@ for (const f of [...files].sort()) {
     const d = count(src, DIRECTIVE);
     if (d) directives.push(f + ': ' + d);
     const n = /\.d\.ts$/.test(f)
-        ? count(noStrings(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), ANY)
+        ? ((c) => count(c, ANY) + count(c, FUNCTION))(noStrings(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')))
         : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0);
     if (n) anyCounts[f] = n;
 }
