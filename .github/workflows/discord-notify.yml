@@ -9,28 +9,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Send Discord notification
+        # commit message and author come in as environment values, never as shell code; jq builds the JSON
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          COMMIT_MSG_FULL: ${{ github.event.head_commit.message }}
+          AUTHOR: ${{ github.event.head_commit.author.name }}
+          REPO: ${{ github.repository }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
+          SHA: ${{ github.sha }}
         run: |
-          COMMIT_MSG=$(echo '${{ github.event.head_commit.message }}' | head -1)
-          AUTHOR="${{ github.event.head_commit.author.name }}"
-          REPO="${{ github.repository }}"
-          COMMIT_URL="${{ github.event.head_commit.url }}"
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          COMMIT_MSG=$(printf '%s\n' "$COMMIT_MSG_FULL" | head -n 1)
+          SHORT_SHA=${SHA:0:7}
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-          curl -s -H "Content-Type: application/json" \
-            -d "{
-              \"embeds\": [{
-                \"title\": \"📦 Push to ${REPO}\",
-                \"description\": \"**${COMMIT_MSG}**\",
-                \"url\": \"${COMMIT_URL}\",
-                \"color\": 5814783,
-                \"fields\": [
-                  {\"name\": \"Author\", \"value\": \"${AUTHOR}\", \"inline\": true},
-                  {\"name\": \"Commit\", \"value\": \"[\`${SHORT_SHA}\`](${COMMIT_URL})\", \"inline\": true}
+          jq -n \
+            --arg repo "$REPO" \
+            --arg msg "$COMMIT_MSG" \
+            --arg url "$COMMIT_URL" \
+            --arg author "$AUTHOR" \
+            --arg sha "$SHORT_SHA" \
+            --arg now "$NOW" \
+            '{
+              embeds: [{
+                title: ("📦 Push to " + $repo),
+                description: ("**" + $msg + "**"),
+                url: $url,
+                color: 5814783,
+                fields: [
+                  {name: "Author", value: $author, inline: true},
+                  {name: "Commit", value: ("[`" + $sha + "`](" + $url + ")"), inline: true}
                 ],
-                \"footer\": {\"text\": \"GitHub Actions\"},
-                \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"
+                footer: {text: "GitHub Actions"},
+                timestamp: $now
               }]
-            }" \
-            "$DISCORD_WEBHOOK"
+            }' > payload.json
+
+          curl -s -H "Content-Type: application/json" --data @payload.json "$DISCORD_WEBHOOK"
