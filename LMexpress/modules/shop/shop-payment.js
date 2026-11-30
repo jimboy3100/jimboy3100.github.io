@@ -1193,6 +1193,12 @@
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
             return;
         }
+        /* the price shown comes from the shown config, the server charges today's price: an older
+         * library version or a custom config does not buy (shop-config-validation.js) */
+        if (typeof LM.shop._lmShopShowsLiveConfig === 'function' && !LM.shop._lmShopShowsLiveConfig()) {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+            return;
+        }
 
         var title = purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
         var priceText = (currencyType || '').indexOf('dna') !== -1

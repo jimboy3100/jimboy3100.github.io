@@ -142,6 +142,16 @@
             return false;
         }
 
+        /* the price and purchase id below come from the shown config, the server charges today's price:
+         * an older library version or a custom config does not buy (shop-config-validation.js) */
+        if (typeof LM.shop._lmShopShowsLiveConfig === 'function' && !LM.shop._lmShopShowsLiveConfig()) {
+            toastr.error(
+                lmShopMsg('shop', 'lmx.sd.liveConfigOnly')
+            );
+
+            return false;
+        }
+
         var skinData =
             findSkinInConfig(
                 productId

@@ -156,6 +156,23 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('auth: the account-domain reset drops the encoded upload image too', !!reset && /_lmSkinEncodeJobId = \(window\._lmSkinEncodeJobId \|\| 0\) \+ 1/.test(reset[0]) &&
         /setProcessedSkinBuffer\(null\)/.test(reset[0]));
 }
+/* coins/DNA purchases need the live config: an older library version or a custom config shows its own
+ * price and purchase id, the server charges today's price */
+{
+    const errors = [], opened = [];
+    shop.toastr = { info() {}, warning() {}, success() {}, error: (m) => errors.push(String(m)) };
+    shop.document.getElementById = () => null;
+    shop.document.createElement = () => { const e = { style: {}, setAttribute() {}, addEventListener() {}, remove() {} }; opened.push(e); return e; };
+    shop.validateShopIntegrity = () => true; shop.softPurchase = () => true;
+    shop.loggedIn = true; shop.agarioEncodedUID = 'x'.repeat(12); shop.core = { proxyMobileData() {} };
+    shop.LM_CONFIG_URL = () => 'https://cdn.test/live/v15/12000/GameConfiguration.json';
+    shop.MiniclipConfigDestination = 'https://cdn.test/live/v15/9000/GameConfiguration.json';
+    shop.buyDealSoft('com.miniclip.agar.io.z', 5, 'coins');
+    shop.buySkin('skin_x');
+    check('shop: an older version or custom config buys no deal or skin with coins/DNA (no confirmation, one reason each)',
+        opened.length === 0 && errors.length === 2 && errors.every((m) => m.indexOf('lmx.sd.liveConfigOnly') !== -1));
+    shop.MiniclipConfigDestination = undefined; shop.LM_CONFIG_URL = undefined; shop.loggedIn = undefined; shop.agarioEncodedUID = undefined; shop.core = undefined;
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');
