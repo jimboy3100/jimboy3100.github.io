@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * LM Mobile control editor: move, resize, fade or hide the touch controls of LMmobile.js.
  *
@@ -13,20 +14,24 @@
  *   cx / cy: centre as a fraction of the screen; s: size factor of the button; o: its opacity
  *   (missing = the gear panel's opacity); w / h: joystick zone size as a fraction of the screen.
  *   A control missing from a layout stays in its usual place.
+ * The shapes for the type check are the LmMobile* types (LmMobileLayoutStore, LmMobileLayout ...).
  */
-(function () {
+(/** @this {unknown} */ function () {
     'use strict';
-    var W = typeof window !== 'undefined' ? window : this;
+    /* without a window: the function's this (undefined here in strict mode) */
+    var W = typeof window !== 'undefined' ? window : /** @type {Window} */ (this);
     if (W._lmMobileEditorLoaded) return;
     W._lmMobileEditorLoaded = true;
 
     var KEY = 'lm-mobile-layouts';
+    /** @type {LmMobileOrient[]} */
     var ORIENTS = ['landscape', 'portrait'];
     /* hide: the player may hide it in the editor (the menu button stays: without it the game menu
      * cannot be reached; the joystick zone is not a button). act: no taps while the main menu is
      * open once the control is moved out of its group (a moved one can lie over the menu and took
      * its taps); only the menu button and the gear (the phone settings) stay usable there. */
     /* lk: the name's key in the language packs (developers/i18n/src/misc.json), lv: its {0} */
+    /** @type {LmMobileControlDef[]} */
     var CONTROLS = [
         { id: 'joystick', lk: 'misc.editor.ctlJoystick', zone: true },
         { id: 'split', lk: 'misc.editor.ctlSplit', icon: '⚔', hide: true, act: true },
@@ -52,25 +57,33 @@
         { id: 'respawn', lk: 'pkg.agm.ctlRespawn', icon: '↻', hide: true, act: true },
         { id: 'menu', lk: 'misc.editor.ctlMenu', icon: '☰' }
     ];
+    /** @type {{ [id: string]: LmMobileControlDef }} */
     var CTL = {};
     CONTROLS.forEach(function (c) { CTL[c.id] = c; });
+    /** @type {LmMobileLimits} */
     var LIM = { s: [0.4, 2.5], o: [0.15, 1], zw: [0.1, 1], zh: [0.15, 1] };
     var MAX_NAMED = 12, NAME_MAX = 24;
     var GRID = 16, EDGE = 12, MARGIN = 4;
 
     /* ═══ Pure parts (unit tested in developers/tests/mobileeditor.js) ═══ */
 
+    /* the stored JSON is checked field by field: isObj tells a plain object, its fields stay unknown */
+    /** @param {unknown} v @returns {v is { [key: string]: unknown }} */
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+    /** @param {unknown} o @param {string} k */
     function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+    /** @param {unknown} v @param {number} min @param {number} max @returns {number | null} */
     function num(v, min, max) {
         v = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
         return typeof v === 'number' && isFinite(v) ? Math.min(max, Math.max(min, v)) : null;
     }
+    /** @param {string} id @param {unknown} e @returns {LmMobileControlPos | null} */
     function cleanEntry(id, e) {
         var c = own(CTL, id) ? CTL[id] : null;
         if (!c || !isObj(e)) return null;
         var cx = num(e.cx, 0, 1), cy = num(e.cy, 0, 1);
         if (cx === null || cy === null) return null;
+        /** @type {LmMobileControlPos} */
         var out = { cx: cx, cy: cy };
         if (c.zone) {
             var w = num(e.w, LIM.zw[0], LIM.zw[1]), h = num(e.h, LIM.zh[0], LIM.zh[1]);
@@ -86,30 +99,37 @@
         if (c.hide && e.hide === true) out.hide = true;
         return out;
     }
+    /** @param {unknown} l @returns {LmMobileLayout | null} */
     function cleanLayout(l) {
         if (!isObj(l) || !isObj(l.controls)) return null;
-        var out = { controls: {} }, n = 0;
+        var out = /** @type {LmMobileLayout} */ ({ controls: {} }), n = 0;
         CONTROLS.forEach(function (c) {
             if (!own(l.controls, c.id)) return;
-            var e = cleanEntry(c.id, l.controls[c.id]);
+            /* l.controls: an object (isObj above) */
+            var e = cleanEntry(c.id, /** @type {{ [id: string]: unknown }} */ (l.controls)[c.id]);
             if (e) { out.controls[c.id] = e; n++; }
         });
         return n ? out : null;
     }
+    /* (the casts: n is a string from the check on, which the checker loses at the assignment) */
+    /** @param {unknown} n @returns {string | null} */
     function cleanName(n) {
         if (typeof n !== 'string') return null;
         n = n.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
         /* P2 fix #103: also block 'constructor' and 'prototype' to prevent prototype pollution */
-        if (!n || n.length > NAME_MAX || n === '__proto__' || n === 'constructor' || n === 'prototype') return null;
-        return n;
+        if (!n || /** @type {string} */ (n).length > NAME_MAX || n === '__proto__' || n === 'constructor' || n === 'prototype') return null;
+        return /** @type {string} */ (n);
     }
+    /** @param {unknown} p @returns {LmMobileLayoutPair} */
     function cleanPair(p) {
         if (!isObj(p)) return { landscape: null, portrait: null };
         return { landscape: cleanLayout(p.landscape), portrait: cleanLayout(p.portrait) };
     }
+    /** @returns {LmMobileLayoutStore} */
     function emptyStore() {
         return { v: 1, current: { landscape: null, portrait: null }, named: {}, active: null, snap: true, barBottom: false };
     }
+    /** @param {unknown} raw the stored text or its parsed JSON @returns {LmMobileLayoutStore} */
     function cleanStore(raw) {
         var st = emptyStore();
         if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { return st; } }
@@ -120,8 +140,9 @@
             Object.keys(raw.named).forEach(function (k) {
                 if (n >= MAX_NAMED) return;
                 var nm = cleanName(k);
-                if (!nm || own(st.named, nm) || !isObj(raw.named[k])) return;
-                st.named[nm] = cleanPair(raw.named[k]);
+                /* raw.named: an object (isObj above) */
+                if (!nm || own(st.named, nm) || !isObj(/** @type {{ [name: string]: unknown }} */ (raw.named)[k])) return;
+                st.named[nm] = cleanPair(/** @type {{ [name: string]: unknown }} */ (raw.named)[k]);
                 n++;
             });
         }
@@ -131,13 +152,17 @@
         if (typeof raw.barBottom === 'boolean') st.barBottom = raw.barBottom;
         return st;
     }
+    /** @param {LmMobileLayoutStore | null | undefined} st */
     function hasLayout(st) {
         return !!(st && st.current && (st.current.landscape || st.current.portrait));
     }
+    /** @template T @param {T} v @returns {T | null} */
     function copy(v) { return v == null ? null : JSON.parse(JSON.stringify(v)); }
+    /** @param {number} vw @param {number} vh @returns {LmMobileOrient} */
     function orientOf(vw, vh) { return vw >= vh ? 'landscape' : 'portrait'; }
 
     /* rectangles: { x, y, w, h } in px, x / y = left / top */
+    /** @param {LmMobileRect} r @param {number} vw @param {number} vh @param {number} [m] @returns {LmMobileRect} */
     function clampRect(r, vw, vh, m) {
         m = m || 0;
         var w = Math.max(0, Math.min(r.w, vw - 2 * m)), h = Math.max(0, Math.min(r.h, vh - 2 * m));
@@ -147,6 +172,7 @@
         return { x: x, y: y, w: w, h: h };
     }
     /* grid first, then the screen edges win: a control dropped near an edge sits at the edge margin */
+    /** @param {LmMobileRect} r @param {number} vw @param {number} vh @param {number} grid @param {number} edge @param {number} m */
     function snapRect(r, vw, vh, grid, edge, m) {
         var x = r.x, y = r.y;
         if (grid > 0) { x = Math.round(x / grid) * grid; y = Math.round(y / grid) * grid; }
@@ -159,6 +185,7 @@
         return clampRect({ x: x, y: y, w: r.w, h: r.h }, vw, vh, 0);
     }
     /* round buttons are tested as circles, anything else as rectangles; touching is no overlap */
+    /** @param {LmMobileRect & { round?: boolean }} a @param {LmMobileRect & { round?: boolean }} b @param {number} [pad] */
     function overlaps(a, b, pad) {
         pad = pad || 0;
         if (a.round && b.round) {
@@ -169,6 +196,7 @@
         return a.x < b.x + b.w - pad && b.x < a.x + a.w - pad && a.y < b.y + b.h - pad && b.y < a.y + a.h - pad;
     }
     /* items: [{ id, x, y, w, h, round?, fixed? }]; two fixed items (things the editor does not move) are not compared */
+    /** @param {LmMobileOverlapItem[]} items @param {number} [pad] @returns {string[][]} */
     function findOverlaps(items, pad) {
         var out = [];
         for (var i = 0; i < items.length; i++) {
@@ -180,19 +208,24 @@
         return out;
     }
     /* a button no larger than the screen */
+    /** @param {number} s @param {LmMobileSize | null | undefined} nat @param {number} vw @param {number} vh */
     function fitScale(s, nat, vw, vh) {
         if (!nat || !nat.w || !nat.h) return s;
         return Math.max(0.05, Math.min(s, vw / nat.w, vh / nat.h));
     }
     /* layout entry -> on-screen rectangle (always fully on the screen) */
+    /* (casts: a zone entry has both w and h, a button's has s and comes with its size nat; cleanEntry) */
+    /** @param {LmMobileControlPos} e @param {LmMobileSize | null} nat @param {number} vw @param {number} vh */
     function entryRect(e, nat, vw, vh) {
         var w, h;
-        if (e.w !== undefined) { w = e.w * vw; h = e.h * vh; }
-        else { var s = fitScale(e.s, nat, vw, vh); w = nat.w * s; h = nat.h * s; }
+        if (e.w !== undefined) { w = e.w * vw; h = /** @type {number} */ (e.h) * vh; }
+        else { var s = fitScale(/** @type {number} */ (e.s), nat, vw, vh); w = /** @type {LmMobileSize} */ (nat).w * s; h = /** @type {LmMobileSize} */ (nat).h * s; }
         return clampRect({ x: e.cx * vw - w / 2, y: e.cy * vh - h / 2, w: w, h: h }, vw, vh, 0);
     }
     /* on-screen rectangle -> layout entry (keeps the size factor, opacity and hide of base) */
+    /** @param {string} id @param {LmMobileRect} r @param {number} vw @param {number} vh @param {Partial<LmMobileControlPos> | null} [base] */
     function rectEntry(id, r, vw, vh, base) {
+        /** @type {LmMobileControlPos} */
         var e = { cx: (r.x + r.w / 2) / vw, cy: (r.y + r.h / 2) / vh };
         if (CTL[id] && CTL[id].zone) { e.w = r.w / vw; e.h = r.h / vh; }
         else {
@@ -203,6 +236,7 @@
         return cleanEntry(id, e);
     }
 
+    /** @type {LmMobileEditorApi} */
     var api = W.LMMobileEditor = {
         KEY: KEY,
         CONTROLS: CONTROLS,
@@ -215,7 +249,8 @@
         ready: false
     };
 
-    var H = W._lmMobileHost, D = W.document;
+    /* the host LMmobile.js puts on window (checked just below) */
+    var H = /** @type {LmMobileEditorHost} */ (W._lmMobileHost), D = W.document;
     if (!H || !D || typeof D.createElement !== 'function') return;
 
     /* ═══ Storage ═══ */
@@ -230,16 +265,22 @@
         try { W.localStorage.setItem(KEY, JSON.stringify(store)); return true; }
         catch (e) { toast('error', T('misc.editor.saveFailed')); return false; }
     }
+    /** @param {string} kind a toastr kind @param {string} text */
     function toast(kind, text) {
         try { if (W.toastr && typeof W.toastr[kind] === 'function') W.toastr[kind](esc(text)); } catch (e) { }
     }
     /* the texts, in the language chosen in Legend Mod (lmT falls back to English) */
+    /** @param {string} key @param {unknown} [vars] lmT's {0} values @returns {string} */
     function T(key, vars) { return W.lmT ? W.lmT(key, vars) : key; }
     /* the shown name of a control or of a fixed part of the screen */
+    /** @param {{ id: string, lk?: string, lv?: number[] } | null | undefined} o */
     function lab(o) { return o ? (o.lk ? T(o.lk, o.lv) : o.id) : ''; }
+    /* (the cast: the pattern only matches these five characters) */
+    /** @param {unknown} s */
     function esc(s) {
-        return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+        return String(s).replace(/[&<>"']/g, function (c) { return /** @type {{ [ch: string]: string }} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; });
     }
+    /** @returns {LmMobileSize} */
     function vwh() { return { w: W.innerWidth || 1, h: W.innerHeight || 1 }; }
 
     /* ═══ CSS ═══ */
@@ -298,15 +339,18 @@
 
     /* ═══ Applying a layout to the real controls ═══ */
 
+    /** @type {{ [id: string]: HTMLDivElement }} */
     var slots = {};     /* id -> wrapper on body holding a moved control */
+    /** @type {{ [id: string]: LmMobileSize }} */
     var natCache = {};  /* id -> { w, h } layout size of the control (without any scale) */
     var editing = false;
 
     /* the used size without any transform (offsetWidth is rounded: a button sized in vmin is
      * 82.4 px, and a 2.5x one then reached 1 px over the screen edge) */
+    /** @param {HTMLElement} el @returns {LmMobileSize} */
     function boxSize(el) {
         if (!el || !el.offsetWidth) return { w: 0, h: 0 };
-        var cs = W.getComputedStyle(el), f = function (p) { return parseFloat(cs[p]) || 0; };
+        var cs = W.getComputedStyle(el), f = /** @param {LmMobileBoxProp} p */ function (p) { return parseFloat(cs[p]) || 0; };
         var w = f('width'), h = f('height');
         if (cs.boxSizing !== 'border-box') {
             w += f('paddingLeft') + f('paddingRight') + f('borderLeftWidth') + f('borderRightWidth');
@@ -314,6 +358,7 @@
         }
         return w > 0 && h > 0 ? { w: w, h: h } : { w: el.offsetWidth, h: el.offsetHeight };
     }
+    /** @param {string} id @param {HTMLElement} el */
     function natSize(id, el) {
         var b = boxSize(el), w = b.w, h = b.h;
         if (w > 0 && h > 0) natCache[id] = { w: w, h: h };
@@ -323,6 +368,7 @@
         var v = vwh();
         return editing ? null : store.current[orientOf(v.w, v.h)];
     }
+    /** @param {HTMLElement} el @param {LmMobileSlotStyle} prop @param {string} val */
     function setStyle(el, prop, val) { if (el.style[prop] !== val) el.style[prop] = val; }
 
     function apply() {
@@ -376,27 +422,39 @@
 
     /* ═══ Editor ═══ */
 
-    var ov = null, bar = null, layDlg = null;
+    /* the overlay, its bar and the named layouts dialog: there only while the editor is open
+     * (the casts to HTMLElement below: places that only run inside the open editor) */
+    var ov = /** @type {HTMLElement | null} */ (null), bar = /** @type {HTMLElement | null} */ (null), layDlg = /** @type {HTMLElement | null} */ (null);
+    /** @type {LmMobileLayoutPair | null} */
     var work = null;      /* { landscape, portrait } being edited */
+    /** @type {LmMobileOrient} */
     var orient = 'landscape';
+    /** @type {{ [id: string]: LmMobileRect }} */
     var defs = {};        /* id -> default rectangle (where LMmobile.js puts it) in this orientation */
+    /** @type {{ [id: string]: boolean }} */
     var ctxOff = {};      /* id -> true: the control is not shown at the moment (no usual place to measure) */
+    /** @type {LmMobileOverlapItem[]} */
     var fixedRects = [];  /* things that stay: minimap, the other left-row buttons */
+    /** @type {{ [id: string]: LmMobileProxy }} */
     var px = {};          /* id -> proxy element */
+    /** @type {string | null} */
     var sel = null;
+    /** @type {LmMobileDrag | null} */
     var drag = null;
 
+    /** @returns {LmMobileControlDef[]} */
     function present() {
-        var els = H.controls(), out = [];
+        var els = H.controls(), out = /** @type {LmMobileControlDef[]} */ ([]);
         CONTROLS.forEach(function (c) { if (c.zone || els[c.id]) out.push(c); });
         return out;
     }
+    /** @param {Element} el @returns {LmMobileRect} */
     function rectOf(el) {
         var r = el.getBoundingClientRect();
         return { x: r.left, y: r.top, w: r.width, h: r.height };
     }
     function measure() {
-        var v = vwh(), els = H.controls(), off = [];
+        var v = vwh(), els = H.controls(), off = /** @type {string[]} */ ([]);
         defs = {};
         fixedRects = [];
         ctxOff = {};
@@ -435,7 +493,7 @@
             }
             if (lr.w >= 10 && lr.h >= 10 && lr.x < v.w && lr.y < v.h) fixedRects.push({ id: 'leaderboard', lk: 'modules.hudeditor.comp.leaderboard', x: lr.x, y: lr.y, w: lr.w, h: lr.h, fixed: true });
         }
-        var mine = [];
+        var mine = /** @type {(Element | null)[]} */ ([]);
         for (var k in els) if (els[k]) mine.push(els[k]);
         var left = H.root && H.root.drawer ? H.root.drawer.children : [];
         for (var i = 0; i < left.length; i++) {
@@ -445,14 +503,20 @@
             if (br.w > 0 && br.h > 0) fixedRects.push({ id: 'left' + i, lk: 'misc.editor.ctlLeft', x: br.x, y: br.y, w: br.w, h: br.h, round: true, fixed: true });
         }
     }
-    function layoutOf(o) { return work[o] || (work[o] = { controls: {} }); }
-    function entryOf(id) { var l = work[orient]; return l && l.controls[id] ? l.controls[id] : null; }
+    /* (work: the layouts being edited, there while the editor is open) */
+    /** @param {LmMobileOrient} o @returns {LmMobileLayout} */
+    function layoutOf(o) { return /** @type {LmMobileLayoutPair} */ (work)[o] || (/** @type {LmMobileLayoutPair} */ (work)[o] = { controls: {} }); }
+    /** @param {string} id @returns {LmMobileControlPos | null} */
+    function entryOf(id) { var l = /** @type {LmMobileLayoutPair} */ (work)[orient]; return l && l.controls[id] ? l.controls[id] : null; }
+    /** @param {string} id @returns {LmMobileRect} */
     function rectFor(id) {
         var v = vwh(), e = entryOf(id);
         if (!e) return defs[id];
         return entryRect(e, CTL[id].zone ? null : natCache[id] || { w: 52, h: 52 }, v.w, v.h);
     }
     /* a control the player has not touched yet gets an entry where it is now, at its current size */
+    /* (the casts: a known control on a finite rectangle, which cleanEntry keeps) */
+    /** @param {string} id @returns {LmMobileControlPos} */
     function ensureEntry(id) {
         var e = entryOf(id);
         if (e) return e;
@@ -461,15 +525,20 @@
          * in the DOM (or measure() not called) would crash on r.w */
         if (!r || !r.w) r = { x: v.w / 2 - 26, y: v.h / 2 - 26, w: 52, h: 52 };
         var nat = natCache[id] || { w: r.w, h: r.h };
-        e = rectEntry(id, r, v.w, v.h, CTL[id].zone ? null : { s: r.w / nat.w });
+        e = /** @type {LmMobileControlPos} */ (rectEntry(id, r, v.w, v.h, CTL[id].zone ? null : { s: r.w / nat.w }));
         layoutOf(orient).controls[id] = e;
         return e;
     }
+    /** @param {string} id @param {LmMobileRect} r */
     function setRect(id, r) {
         var v = vwh(), base = ensureEntry(id);
-        layoutOf(orient).controls[id] = rectEntry(id, clampRect(r, v.w, v.h, 0), v.w, v.h, base);
+        layoutOf(orient).controls[id] = /** @type {LmMobileControlPos} */ (rectEntry(id, clampRect(r, v.w, v.h, 0), v.w, v.h, base));
     }
 
+    /**
+     * @template {keyof HTMLElementTagNameMap} K
+     * @param {K} tag @param {string} [cls] @param {string} [text] @returns {HTMLElementTagNameMap[K]}
+     */
     function el(tag, cls, text) {
         var e = D.createElement(tag);
         if (cls) e.className = cls;
@@ -478,6 +547,7 @@
     }
     /* text: a pack key ("misc.editor.save") or a symbol; title: a pack key. The data-i18n marks
      * let a language change while the editor is open update them (LMi18n.apply). */
+    /** @param {string} text @param {string} title @param {() => void} fn @param {string} [cls] @param {number[]} [vars] */
     function btn(text, title, fn, cls, vars) {
         var isKey = /^misc\./.test(text);
         var b = el('button', cls, isKey ? T(text, vars) : text);
@@ -502,7 +572,8 @@
             work = { landscape: copy(store.current.landscape), portrait: copy(store.current.portrait) };
             /* the handles stand in for the real controls while editing */
             var els = H.controls();
-            for (var k in els) if (els[k]) els[k].style.visibility = 'hidden';
+            /* (the casts: checked just before) */
+            for (var k in els) if (els[k]) /** @type {HTMLElement} */ (els[k]).style.visibility = 'hidden';
             D.body.classList.add('lm-ed-on');
             buildUI();
             render();
@@ -513,14 +584,16 @@
             toast('error', T('misc.editor.openFailed'));
         }
     }
+    /** @param {boolean} [keep] save the edited layouts */
     function close(keep) {
         if (!editing) return;
         if (keep && work) {
             /* P1 fix #75: clone the work layouts into a temporary object first;
              * only commit them to store.current after save() succeeds, so a
              * failed write (storage full) does not leave corrupted state. */
+            /** @type {{ [orient: string]: LmMobileLayout | null }} */
             var pending = {};
-            ORIENTS.forEach(function (o) { pending[o] = cleanLayout(work[o]); });
+            ORIENTS.forEach(function (o) { pending[o] = cleanLayout(/** @type {LmMobileLayoutPair} */ (work)[o]); });
             var prev = { landscape: store.current.landscape, portrait: store.current.portrait };
             ORIENTS.forEach(function (o) { store.current[o] = pending[o]; });
             if (save()) {
@@ -538,7 +611,7 @@
         editing = false;
         D.body.classList.remove('lm-ed-on');
         var els = H.controls();
-        for (var k in els) if (els[k]) els[k].style.visibility = '';
+        for (var k in els) if (els[k]) /** @type {HTMLElement} */ (els[k]).style.visibility = '';
         syncHook();
         try { H.reposition(); } catch (e) { }
     }
@@ -559,7 +632,8 @@
         }, 250);
     }
 
-    var ui = {};
+    var ui = /** @type {LmMobileEditorUi} */ ({});  /* filled by buildUI */
+    /* (the casts in the handlers: they only run while the editor is open) */
     function buildUI() {
         ov = el('div');
         ov.id = 'lm-ed';
@@ -571,19 +645,19 @@
         r1.appendChild(btn('misc.editor.save', 'misc.editor.saveTitle', function () { close(true); }, 'pri'));
         r1.appendChild(btn('misc.editor.cancel', 'misc.editor.cancelTitle', function () { close(false); }));
         r1.appendChild(btn('misc.editor.reset', 'misc.editor.resetTitle', function () {
-            work[orient] = null;
+            /** @type {LmMobileLayoutPair} */ (work)[orient] = null;
             render();
         }));
         ui.snap = btn('', 'misc.editor.snapTitle', function () {
             store.snap = !store.snap;
-            ov.classList.toggle('grid', store.snap);
+            /** @type {HTMLElement} */ (ov).classList.toggle('grid', store.snap);
             render();
         }, '', [GRID]);
         r1.appendChild(ui.snap);
         r1.appendChild(btn('misc.editor.layouts', 'misc.editor.layoutsTitle', function () { showLayouts(); }));
         r1.appendChild(btn('⇅', 'misc.editor.barEdge', function () {
             store.barBottom = !store.barBottom;
-            bar.classList.toggle('bottom', store.barBottom);
+            /** @type {HTMLElement} */ (bar).classList.toggle('bottom', store.barBottom);
         }));
         ui.orient = el('span');
         ui.orient.id = 'lm-ed-o';
@@ -615,8 +689,8 @@
         });
         r2.appendChild(ui.hide);
         ui.def = btn('misc.editor.def', 'misc.editor.defTitle', function () {
-            if (!sel || !work[orient]) return;
-            delete work[orient].controls[sel];
+            if (!sel || !/** @type {LmMobileLayoutPair} */ (work)[orient]) return;
+            delete /** @type {LmMobileLayout} */ (/** @type {LmMobileLayoutPair} */ (work)[orient]).controls[sel];
             render();
         });
         r2.appendChild(ui.def);
@@ -633,27 +707,29 @@
         D.body.appendChild(ov);
     }
 
+    /* (the casts in render: ov is there (checked first), each other value was checked just before
+     * or, _tab / _h, is the joystick zone's) */
     function render() {
         if (!ov) return;
         var v = vwh(), list = present();
         /* drop proxies of controls that went away */
         for (var k in px) {
             if (!list.some(function (c) { return c.id === k; })) {
-                if (px[k].parentNode) px[k].parentNode.removeChild(px[k]);
-                if (px[k]._tab && px[k]._tab.parentNode) px[k]._tab.parentNode.removeChild(px[k]._tab);
-                if (px[k]._h && px[k]._h.parentNode) px[k]._h.parentNode.removeChild(px[k]._h);
+                if (px[k].parentNode) /** @type {Node} */ (px[k].parentNode).removeChild(px[k]);
+                if (px[k]._tab && /** @type {HTMLDivElement} */ (px[k]._tab).parentNode) /** @type {Node} */ (/** @type {HTMLDivElement} */ (px[k]._tab).parentNode).removeChild(/** @type {HTMLDivElement} */ (px[k]._tab));
+                if (px[k]._h && /** @type {HTMLDivElement} */ (px[k]._h).parentNode) /** @type {Node} */ (/** @type {HTMLDivElement} */ (px[k]._h).parentNode).removeChild(/** @type {HTMLDivElement} */ (px[k]._h));
                 delete px[k];
             }
         }
         var old = ov.querySelectorAll('.lm-ed-fix');
-        for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
+        for (var i = 0; i < old.length; i++) /** @type {Node} */ (old[i].parentNode).removeChild(old[i]);
         fixedRects.forEach(function (f) {
             var d = el('div', 'lm-ed-fix');
             place(d, f);
             if (f.round) d.style.borderRadius = '50%';
-            ov.insertBefore(d, ov.firstChild);
+            /** @type {HTMLElement} */ (ov).insertBefore(d, /** @type {HTMLElement} */ (ov).firstChild);
         });
-        var items = [];
+        var items = /** @type {LmMobileOverlapItem[]} */ ([]);
         list.forEach(function (c) {
             var r = rectFor(c.id), e = entryOf(c.id), p = px[c.id];
             if (!r) return;
@@ -667,14 +743,14 @@
                     p._h = el('div', 'lm-ed-zh', '⇲');
                     p._h.setAttribute('data-ed', c.id);
                     p._h.setAttribute('data-ed-act', 'size');
-                    ov.insertBefore(p, bar);
-                    ov.insertBefore(p._tab, bar);
-                    ov.insertBefore(p._h, bar);
+                    /** @type {HTMLElement} */ (ov).insertBefore(p, bar);
+                    /** @type {HTMLElement} */ (ov).insertBefore(p._tab, bar);
+                    /** @type {HTMLElement} */ (ov).insertBefore(p._h, bar);
                 } else {
                     p = px[c.id] = el('div', 'lm-ed-px', c.icon);
                     p.setAttribute('data-ed', c.id);
                     p.setAttribute('data-ed-act', 'move');
-                    ov.insertBefore(p, bar);
+                    /** @type {HTMLElement} */ (ov).insertBefore(p, bar);
                 }
             }
             /* names in the chosen language (render runs again after a language change) */
@@ -682,10 +758,10 @@
             place(p, r);
             p.classList.toggle('sel', sel === c.id);
             if (c.zone) {
-                p._tab.style.left = (r.x + r.w / 2) + 'px';
-                p._tab.style.top = (r.y + r.h / 2) + 'px';
-                p._h.style.left = (r.x + r.w - 30) + 'px';
-                p._h.style.top = (r.y + r.h - 30) + 'px';
+                /** @type {HTMLDivElement} */ (p._tab).style.left = (r.x + r.w / 2) + 'px';
+                /** @type {HTMLDivElement} */ (p._tab).style.top = (r.y + r.h / 2) + 'px';
+                /** @type {HTMLDivElement} */ (p._h).style.left = (r.x + r.w - 30) + 'px';
+                /** @type {HTMLDivElement} */ (p._h).style.top = (r.y + r.h - 30) + 'px';
                 return;
             }
             p.style.fontSize = Math.max(11, Math.round(r.h * 0.36)) + 'px';
@@ -695,10 +771,11 @@
             if (!(e && e.hide) && !(ctxOff[c.id] && !e)) items.push({ id: c.id, lk: c.lk, lv: c.lv, x: r.x, y: r.y, w: r.w, h: r.h, round: true });
         });
         var pairs = findOverlaps(items.concat(fixedRects), 2);
+        /** @type {{ [id: string]: number }} */
         var bad = {};
         pairs.forEach(function (pr) { bad[pr[0]] = 1; bad[pr[1]] = 1; });
         list.forEach(function (c) { if (px[c.id] && !c.zone) px[c.id].classList.toggle('bad', !!bad[c.id]); });
-        var names = function (id) { return CTL[id] ? lab(CTL[id]) : lab(fixedRects.filter(function (f) { return f.id === id; })[0] || { id: id }); };
+        var names = /** @param {string} id */ function (id) { return CTL[id] ? lab(CTL[id]) : lab(fixedRects.filter(function (f) { return f.id === id; })[0] || { id: id }); };
         ui.warn.textContent = pairs.length ? '⚠ ' + pairs.slice(0, 2).map(function (pr) { return T('misc.editor.overlaps', [names(pr[0]), names(pr[1])]); }).join(', ') +
             (pairs.length > 2 ? ' (+' + (pairs.length - 2) + ')' : '') : '';
         ui.warn.title = ui.warn.textContent;
@@ -718,20 +795,23 @@
         ui.sel.value = sel || '';
         var se = sel ? entryOf(sel) : null, isZone = sel && CTL[sel].zone;
         ui.minus.disabled = ui.plus.disabled = !sel;
-        ui.op.disabled = !sel || isZone;
+        ui.op.disabled = /** @type {boolean} */ (!sel || isZone);  /* undefined (a button): false */
         ui.op.value = String(Math.round(100 * (se && se.o !== undefined ? se.o : H.prefs.btnOpacity)));
         ui.hide.disabled = !sel || !CTL[sel].hide;
         ui.hide.textContent = T(se && se.hide ? 'misc.editor.show' : 'misc.editor.hide');
         ui.def.disabled = !se;
     }
+    /** @param {HTMLElement} d @param {LmMobileRect} r */
     function place(d, r) {
         d.style.left = r.x + 'px'; d.style.top = r.y + 'px';
         d.style.width = r.w + 'px'; d.style.height = r.h + 'px';
     }
+    /** @param {string | null} id */
     function select(id) {
         sel = id && CTL[id] ? id : null;
         render();
     }
+    /** @param {number} f the size factor */
     function resizeSel(f) {
         if (!sel) return;
         var e = ensureEntry(sel), v = vwh();
@@ -739,7 +819,8 @@
             var r = rectFor(sel), w = Math.min(v.w, Math.max(LIM.zw[0] * v.w, r.w * f)), h = Math.min(v.h, Math.max(LIM.zh[0] * v.h, r.h * f));
             setRect(sel, { x: r.x + r.w / 2 - w / 2, y: r.y + r.h / 2 - h / 2, w: w, h: h });
         } else {
-            e.s = Math.min(LIM.s[1], Math.max(LIM.s[0], fitScale(e.s * f, natCache[sel], v.w, v.h)));
+            /* (the cast: a button's entry has s, cleanEntry sets it) */
+            e.s = Math.min(LIM.s[1], Math.max(LIM.s[0], fitScale(/** @type {number} */ (e.s) * f, natCache[sel], v.w, v.h)));
             /* keep it on the screen at the new size */
             setRect(sel, rectFor(sel));
         }
@@ -747,23 +828,30 @@
     }
 
     /* ── touch: one finger drags, a second finger pinches the dragged control ── */
+    /* (the cast: a node with getAttribute is an element) */
+    /** @param {{ target: EventTarget | null }} e @returns {Element | null} */
     function target(e) {
-        var t = e.target;
+        var t = /** @type {LmMobileHitNode | null} */ (e.target);
         while (t && t !== ov) {
-            if (t.getAttribute && t.getAttribute('data-ed')) return t;
+            if (t.getAttribute && t.getAttribute('data-ed')) return /** @type {Element} */ (t);
             t = t.parentNode;
         }
         return null;
     }
+    /** @param {TouchEvent} e */
     function inUi(e) {
-        var t = e.target;
+        var t = /** @type {Node | null} */ (e.target);  /* a touch on the overlay: a node */
         return (bar && bar.contains(t)) || (layDlg && layDlg.contains(t));
     }
+    /** @param {Touch} a @param {Touch} b */
     function tDist(a, b) { var dx = a.clientX - b.clientX, dy = a.clientY - b.clientY; return Math.sqrt(dx * dx + dy * dy); }
+    /** @param {TouchList} list @param {number} id @returns {Touch | null} */
     function touchById(list, id) {
         for (var i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
         return null;
     }
+    /* (the casts: target() only gives elements with a data-ed; ov is there while its touches come) */
+    /** @param {TouchEvent} e */
     function onStart(e) {
         if (inUi(e)) return;   /* the bar's buttons get their click */
         e.preventDefault();
@@ -784,12 +872,12 @@
             var hit0 = target({ target: document.elementFromPoint(t0.clientX, t0.clientY) || e.target });
             var hit1 = target({ target: document.elementFromPoint(t1.clientX, t1.clientY) || e.target });
             if (hit0 && hit1 && hit0.getAttribute('data-ed') === hit1.getAttribute('data-ed')) {
-                var id = hit0.getAttribute('data-ed');
+                var id = /** @type {string} */ (hit0.getAttribute('data-ed'));
                 sel = id;
                 drag = { id: id, act: hit0.getAttribute('data-ed-act'), tid: t0.identifier, sx: t0.clientX, sy: t0.clientY, r0: rectFor(id), pinch: null, moved: false };
                 var en2 = ensureEntry(id);
                 drag.pinch = { tid2: t1.identifier, d0: Math.max(10, tDist(t0, t1)), s0: en2.s, r0: rectFor(id) };
-                ov.classList.add('drag');
+                /** @type {HTMLElement} */ (ov).classList.add('drag');
                 render();
                 return;
             }
@@ -797,12 +885,13 @@
         if (drag) return;
         var hit = target(e);
         if (!hit) { select(null); return; }
-        var id = hit.getAttribute('data-ed');
+        var id = /** @type {string} */ (hit.getAttribute('data-ed'));
         sel = id;
         drag = { id: id, act: hit.getAttribute('data-ed-act'), tid: t.identifier, sx: t.clientX, sy: t.clientY, r0: rectFor(id), pinch: null, moved: false };
-        ov.classList.add('drag');
+        /** @type {HTMLElement} */ (ov).classList.add('drag');
         render();
     }
+    /** @param {TouchEvent} e */
     function onMove(e) {
         if (!drag) return;
         e.preventDefault();
@@ -811,14 +900,15 @@
         if (drag.pinch) {
             var b = touchById(e.touches, drag.pinch.tid2);
             if (!a || !b) return;
+            /* (the casts: a button's entry has s, so its pinch has s0) */
             var f = tDist(a, b) / drag.pinch.d0, r0 = drag.pinch.r0, nr;
             if (c.zone) {
                 var w = Math.min(v.w, Math.max(LIM.zw[0] * v.w, r0.w * f)), h = Math.min(v.h, Math.max(LIM.zh[0] * v.h, r0.h * f));
                 nr = { x: r0.x + r0.w / 2 - w / 2, y: r0.y + r0.h / 2 - h / 2, w: w, h: h };
             } else {
                 var en = ensureEntry(drag.id);
-                en.s = Math.min(LIM.s[1], Math.max(LIM.s[0], fitScale(drag.pinch.s0 * f, natCache[drag.id], v.w, v.h)));
-                var k = en.s / drag.pinch.s0;
+                en.s = Math.min(LIM.s[1], Math.max(LIM.s[0], fitScale(/** @type {number} */ (drag.pinch.s0) * f, natCache[drag.id], v.w, v.h)));
+                var k = en.s / /** @type {number} */ (drag.pinch.s0);
                 nr = { x: r0.x + r0.w / 2 - r0.w * k / 2, y: r0.y + r0.h / 2 - r0.h * k / 2, w: r0.w * k, h: r0.h * k };
             }
             setRect(drag.id, nr);
@@ -845,6 +935,8 @@
         setRect(drag.id, out);
         render();
     }
+    /* (the casts: ov is there while its touches come) */
+    /** @param {TouchEvent} e */
     function onEnd(e) {
         if (!drag) return;
         if (drag.pinch && touchById(e.changedTouches, drag.pinch.tid2)) {
@@ -856,7 +948,7 @@
             if (!a) {
                 e.preventDefault();
                 drag = null;
-                ov.classList.remove('drag');
+                /** @type {HTMLElement} */ (ov).classList.remove('drag');
                 render();
                 return;
             }
@@ -866,13 +958,14 @@
         if (!touchById(e.changedTouches, drag.tid)) return;
         e.preventDefault();
         drag = null;
-        ov.classList.remove('drag');
+        /** @type {HTMLElement} */ (ov).classList.remove('drag');
         render();
     }
 
     /* ── named layouts ── */
+    /* (the casts: the dialog made here and the open editor's overlay it sits in; work: being edited) */
     function showLayouts() {
-        if (layDlg) { layDlg.parentNode.removeChild(layDlg); layDlg = null; return; }
+        if (layDlg) { /** @type {Node} */ (layDlg.parentNode).removeChild(layDlg); layDlg = null; return; }
         layDlg = el('div');
         layDlg.id = 'lm-ed-lay';
         var hd = el('div', 'hd');
@@ -902,7 +995,7 @@
                 save();
                 showLayouts();
             }));
-            layDlg.appendChild(it);
+            /** @type {HTMLElement} */ (layDlg).appendChild(it);
         });
         var row = el('div', 'it');
         var inp = el('input');
@@ -931,17 +1024,21 @@
             pit.appendChild(btn('misc.editor.load', 'misc.editor.loadTitle', function () {
                 /* A5: only replace the current orientation, preserve the other; each orientation has
                  * its own positions (a portrait screen got the landscape ones) */
+                /** @type {LmMobileOrient} */
                 var orient = window.innerWidth >= window.innerHeight ? 'landscape' : 'portrait';
+                /** @type {LmMobileOrient} */
                 var other = orient === 'landscape' ? 'portrait' : 'landscape';
-                work[orient] = copy(p[orient]);
-                if (work[other] === undefined) work[other] = null;
+                /** @type {LmMobileLayoutPair} */ (work)[orient] = copy(p[orient]);
+                if (/** @type {LmMobileLayoutPair} */ (work)[other] === undefined) /** @type {LmMobileLayoutPair} */ (work)[other] = null;
                 showLayouts();
                 render();
             }));
-            layDlg.appendChild(pit);
+            /** @type {HTMLElement} */ (layDlg).appendChild(pit);
         });
-        ov.appendChild(layDlg);
+        /** @type {HTMLElement} */ (ov).appendChild(layDlg);
     }
+    /* (the casts: only called while the editor is open, with work) */
+    /** @param {string} name */
     function saveNamed(name) {
         var n = cleanName(name);
         if (!n) { toast('warning', T('misc.editor.nameNeeded', [NAME_MAX])); return null; }
@@ -952,7 +1049,7 @@
         /* P1 fix #76: save previous state so a failed persist can be rolled back */
         var prevNamed = own(store.named, n) ? store.named[n] : undefined;
         var prevActive = store.active;
-        store.named[n] = { landscape: cleanLayout(work.landscape), portrait: cleanLayout(work.portrait) };
+        store.named[n] = { landscape: cleanLayout(/** @type {LmMobileLayoutPair} */ (work).landscape), portrait: cleanLayout(/** @type {LmMobileLayoutPair} */ (work).portrait) };
         store.active = n;
         if (!save()) {
             if (prevNamed === undefined) delete store.named[n]; else store.named[n] = prevNamed;
@@ -972,6 +1069,7 @@
      * mobile-presets). Right-handed ones keep the combat buttons left of the minimap and below the
      * leaderboard; in portrait the combat buttons are in the lower half, above the minimap. */
     var JOY_L = { cx: 0.25, cy: 0.5, w: 0.5, h: 1 }, JOY_P = { cx: 0.3, cy: 0.7, w: 0.6, h: 0.6 };
+    /** @type {LmMobilePreset[]} */
     var PRESETS = [
         { id: 'classic', lk: 'pkg.agm.presetClassic',
             landscape: { controls: {
@@ -1014,7 +1112,8 @@
     if (W.LMi18n && typeof W.LMi18n.onChange === 'function') W.LMi18n.onChange(function () {
         if (!ov) return;
         if (ui.sel) ui.sel._ids = null;
-        for (var k in px) if (px[k] && px[k]._tab) px[k]._tab.textContent = lab(CTL[k]);
+        /* (the cast: checked just before) */
+        for (var k in px) if (px[k] && px[k]._tab) /** @type {HTMLDivElement} */ (px[k]._tab).textContent = lab(CTL[k]);
         if (layDlg) { showLayouts(); showLayouts(); }
         render();
     });

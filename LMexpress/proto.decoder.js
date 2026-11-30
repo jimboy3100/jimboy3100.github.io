@@ -1,3 +1,4 @@
+// @ts-check
 // Welcome! require() some modules from npm (like you were using browserify)
 // and then hit Run Code to run your code on the right side.
 // Modules get downloaded from browserify-cdn and bundled in your browser.
@@ -1045,6 +1046,7 @@ var AwesomeMessage = root.lookupType("Data");
 
   //var buffer = AwesomeMessage.encode(message).finish();
   //console.log(`buffer `,buffer);
+  /** @param {Uint8Array} data */
   function decodeMobileData(data){
         return AwesomeMessage.decode(data)//ag))
   }
