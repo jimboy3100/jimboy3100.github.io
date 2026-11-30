@@ -72,7 +72,8 @@
         act(m, bound) {
             var u = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null, t = u && u.target;
             if (!t || typeof t[m] !== 'function') return false;
-            if (bound && !(u.target === bound.target && u.sock === bound.sock && u.gen === bound.gen && u.life === bound.life && u.lifeGen === bound.lifeGen)) return false;
+            /* focus: a switch since the press ends it, also one away and back (lmMbPlayers.focusSeq) */
+            if (bound && !(u.target === bound.target && u.sock === bound.sock && u.gen === bound.gen && u.life === bound.life && u.lifeGen === bound.lifeGen && u.focus === bound.focus)) return false;
             if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen())) return false;
             if (!u.alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
             /* a feed or split aims (the unit's send* sends its aim first): a unit whose orientation

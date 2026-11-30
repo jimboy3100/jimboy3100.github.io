@@ -1790,7 +1790,7 @@ function death(o) {
     const MB = require('./lib/mbplayers');
     const opt = { v4: process.argv[2], sp: process.argv[3], app: true };
     const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
-    const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', 'macroFeedPerm(', 'macroFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(', 'split(', 'split16(', 'crazyDoubleSplit(']
+    const ms = ['_lmLifeInputEnd(', '_lmFocusInputEnd(', 'feed(', '_lmFeedTick(', 'macroFeedPerm(', 'macroFeed(', 'macrobotFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(', 'split(', 'split16(', 'crazyDoubleSplit(']
         .map((m) => block(v4, '\n        ' + m));
     const au = block(v4, 'function lmActiveUnit(');
     if (ca < 0 || cb < 0 || !au || ms.some((m) => !m)) check('input code found (lmActiveUnit, window.core.act, _lmLifeInputEnd, feeds, split macros)', false);
@@ -1897,10 +1897,11 @@ function death(o) {
         }
         /* the phone's held Feed (LMmobile.js: _lmMobileFeedHeld, _lmMobileFeedStop = feedStop) */
         const phone = (W) => {
+            /* P2 controlled first, then the button pressed (a switch ends a held Feed) */
+            W.ctx.lmSetMbUnit(W.unit(2).number);
             let held = true;
             W.ctx._lmMobileFeedHeld = () => held;
             W.ctx._lmMobileFeedStop = () => { held = false; W.app.macroFeed(false); };
-            W.ctx.lmSetMbUnit(W.unit(2).number);
             W.app.macroFeed(true);
             W.advance(100);
             return () => held;
@@ -1922,12 +1923,14 @@ function death(o) {
                 'held ' + held() + ', P2 ' + W.n('P2', at));
         }
         {
-            /* a switch by hand keeps the phone Feed's old behaviour: it feeds the player switched to */
+            /* a switch by hand ends the phone Feed too (application._lmFocusInputEnd): held input never
+             * goes on with the player switched to (it fed P3 before) */
             const W = make(), held = phone(W);
             W.ctx.lmSetMbUnit(W.unit(3).number);
             const at = W.log.length;
             W.advance(300);
-            check('phone Feed held on P2, switched to P3 by hand: it feeds P3 (its old behaviour)', held() && W.n('P3', at) >= 10 && W.n('P2', at) === 0, 'P3 ' + W.n('P3', at));
+            check('phone Feed held on P2, switched to P3 by hand: the held Feed ends, P3 and P2 are not fed', !held() && !W.app.macroFeedActive && W.log.length === at,
+                'held ' + held() + ', after: ' + W.log.slice(at).join());
         }
     }
 }

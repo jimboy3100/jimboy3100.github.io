@@ -26,6 +26,10 @@ var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lm
     bySource: new Map(),
     ordered: [],
     activeSlot: 1,
+    /* one more at each change of the player you control (lmSetMbUnit): lmActiveUnit(true) carries
+     * it, so an action bound at a press (window.core.act, a split macro) ends at any switch, also
+     * at one away and back before its next step */
+    focusSeq: 0,
     tokenSlot: 0,
     revision: 0,
     _epoch: 0,
@@ -139,7 +143,16 @@ function lmSetMbUnit(unit, sp) {
     window.multiboxPlayerEnabled = unit || null;
     var slot = unit ? lmMbSlotOf(getActiveSpect(unit) || {}) : 1;
     if (reg) reg.activeSlot = slot;
-    if (unit !== prev && window.LMEvents._has('multiboxSwap')) window.LMEvents.emit('multiboxSwap', { unit: unit, previous: prev, slot: slot, previousSlot: prevSlot });
+    if (unit === prev) return;
+    if (reg) reg.focusSeq = (+reg.focusSeq || 0) + 1;
+    /* held input (a held feed, Pause, dance, Limit position, Scan Trick, a line split, the phone's
+     * held Feed) ends on the player switched away from and does not go on with the one switched
+     * to: it starts there at its next press (application._lmFocusInputEnd) */
+    var app = window.application;
+    if (app && typeof app._lmFocusInputEnd === 'function') {
+        try { app._lmFocusInputEnd(); } catch (e) { }
+    }
+    if (window.LMEvents._has('multiboxSwap')) window.LMEvents.emit('multiboxSwap', { unit: unit, previous: prev, slot: slot, previousSlot: prevSlot });
 }
 /* scope of a death for LMEvents 'death' (unit: 0 = the main player, else a multibox unit number):
  * 'unit' while the main player or another multibox unit still lives (only that one is lost, the

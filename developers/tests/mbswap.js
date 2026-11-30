@@ -537,5 +537,124 @@ for (const how of ['terminate', 'beforecalculation']) {
     }
 }
 
+/* Held Multibox input and a switch of the player you control (the switch key, lmSetMbUnit; part III
+ * "held actions must not affect the wrong player"): with the real lmActiveUnit, window.core.act and
+ * the application's feeds, macros, Pause, dance and application._lmFocusInputEnd. What is held on P1
+ * (macro feed held with E, the phone's held Feed, Pause, a 16 split under way, dance and Limit
+ * position) ends there at the switch and nothing of it reaches P2; the key still held is no new press,
+ * a new press acts on P2. Away and back before the next feed or split ends it too. */
+{
+    const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
+    const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', 'macroFeed(', 'macrobotFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
+        'split(', 'split16(', 'setPause(', 'dance('].map((m) => block(v4, '\n        ' + m));
+    const au = block(v4, 'function lmActiveUnit(');
+    /* (a file without _lmFocusInputEnd runs the same checks without it) */
+    const fe = block(v4, '\n        _lmFocusInputEnd(');
+    if (fe) ms.push(fe);
+    if (ca < 0 || cb < 0 || !au || ms.some((m) => !m)) check('held input code found (lmActiveUnit, window.core.act, feeds, macros, Pause, dance)', false);
+    else {
+        const make = () => {
+            const e = env({ focus: null, mainAlive: true, units: 1, slots: true }), c = e.ctx;
+            let now = 0, frames = [];
+            const timers = [], sent = [];
+            c.performance = { now: () => now };
+            c.setTimeout = (f, d) => { timers.push({ f, at: now + Math.max(0, d || 0) }); return timers.length; };
+            c.clearTimeout = () => { };
+            c.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
+            c.cancelAnimationFrame = () => { frames = []; };
+            vm.runInContext(au + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
+                'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
+                'window._lmSplitDelay = function (n) { return 40 * n; };', c);
+            const who = (name, o) => Object.assign(o, { socket: {}, sendEject() { sent.push(name + ':feed'); }, sendSplit() { sent.push(name + ':split'); } });
+            who('P1', c.legendmod); c.legendmod.serverType = 'agario'; c.legendmod.resetTargetPosition = () => { };
+            who('P2', e.unit(1));
+            c.application._lmLifeStartAt = 1;
+            const run = (ms2) => {
+                const end = now + ms2;
+                for (let g = 0; g < 100000 && now < end; g++) {
+                    timers.sort((x, y) => x.at - y.at);
+                    const nf = (Math.floor(now / 16) + 1) * 16, nt = timers.length ? timers[0].at : Infinity;
+                    now = Math.max(now, Math.min(nt, nf, end));
+                    if (timers.length && timers[0].at <= now) { timers.shift().f(); continue; }
+                    if (now === nf) { const f = frames; frames = []; f.forEach((cb2) => cb2(now)); }
+                }
+            };
+            /* the switch key (Tab): P1 <-> P2 */
+            const tab = () => c.application.multiboxchange();
+            return { e, c, app: c.application, sent, run, tab, n: (name, from) => sent.slice(from || 0).filter((s) => s.indexOf(name + ':') === 0).length };
+        };
+        {
+            const t = make();
+            t.c._lmMacroFeedHeld = () => true; /* E stays held */
+            t.app.macroFeed(true); t.run(100);
+            const fed = t.n('P1');
+            t.tab();
+            const ok = t.c.multiboxPlayerEnabled === 1 && !t.app.macroFeedActive, at = t.sent.length;
+            t.run(300);
+            check('macro feed held on P1, the switch key to P2: P1 feed stopped at the switch, P2 receives no feed while E stays held', fed >= 5 && ok && t.sent.length === at,
+                'P1 ' + fed + ', focus ' + t.c.multiboxPlayerEnabled + ', active ' + t.app.macroFeedActive + ', after: ' + t.sent.slice(at).join());
+            t.c._lmMacroFeedHeld = () => false; t.app.macroFeed(false); /* E let go */
+            t.app.macroFeed(true); t.run(300);
+            check('    ... E pressed again: it feeds P2 (the player you control now)', t.n('P2', at) >= 5 && t.n('P1', at) === 0, t.sent.slice(at).join());
+        }
+        {
+            const t = make();
+            t.c._lmMacroFeedHeld = () => true;
+            t.app.macroFeed(true); t.run(100);
+            t.tab(); t.tab(); /* away to P2 and back to P1 before the next feed */
+            const at = t.sent.length;
+            t.run(300);
+            check('macro feed held on P1, switched to P2 and back before the next feed: it does not go on (a new press needed)', t.c.multiboxPlayerEnabled == null && t.sent.length === at && !t.app.macroFeedActive,
+                'focus ' + t.c.multiboxPlayerEnabled + ', after: ' + t.sent.slice(at).join());
+        }
+        {
+            /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld, _lmMobileFeedStop) */
+            const t = make();
+            let held = true;
+            t.c._lmMobileFeedHeld = () => held;
+            t.c._lmMobileFeedStop = () => { held = false; t.app.macroFeed(false); };
+            t.app.macroFeed(true); t.run(100);
+            const fed = t.n('P1');
+            t.tab();
+            const at = t.sent.length;
+            t.run(300);
+            check('phone Feed held on P1, the switch to P2: the held Feed ends, P2 is not fed (it used to follow the focus)', fed >= 5 && !held && !t.app.macroFeedActive && t.sent.length === at,
+                'held ' + held + ', after: ' + t.sent.slice(at).join());
+        }
+        {
+            /* freeze: Pause (R) holds the player you control (and the inactive ones, LM.sendPosition / spect.js sendCursor) */
+            const t = make();
+            t.app.setPause();
+            const on = t.app.pause === true && t.c.legendmod.pause === true;
+            t.tab();
+            check('Pause (freeze) on P1, the switch to P2: it ends at the switch, P2 is not frozen by it', on && t.c.multiboxPlayerEnabled === 1 && !t.app.pause && !t.c.legendmod.pause,
+                'on ' + on + ', pause ' + t.app.pause + '/' + t.c.legendmod.pause);
+            t.app.setPause();
+            check('    ... pressed again: P2 (now controlled) is paused', t.app.pause === true);
+        }
+        {
+            /* a held split macro: the 16 split's 4 splits 40 ms apart */
+            const t = make();
+            t.app.split16(); t.run(10);
+            t.tab();
+            t.run(500);
+            check('16 split on P1, the switch to P2 after its first split: P2 receives none of the rest, P1 none either', t.sent.join() === 'P1:split', t.sent.join());
+            const u = make();
+            u.app.split16(); u.run(10);
+            u.tab(); u.tab();
+            u.run(500);
+            check('16 split on P1, switched to P2 and back before its second split: the rest is not sent (to anyone)', u.sent.join() === 'P1:split', u.sent.join());
+        }
+        {
+            /* dance (ALT+R) and Limit position held: both aim the player you control (spect.js _lmAimSend, LM.sendPosition) */
+            const t = make();
+            t.app.dance(true); t.c.followStraight = true;
+            t.tab();
+            check('dance and Limit position held on P1, the switch to P2: both end at the switch (P2 does not dance / keep the line)', t.c.legendmod.dance === false && t.c.followStraight === false,
+                'dance ' + t.c.legendmod.dance + ', straight ' + t.c.followStraight);
+        }
+    }
+}
+
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

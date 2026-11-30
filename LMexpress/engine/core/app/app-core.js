@@ -147,17 +147,18 @@
         },
         /* One feed of a held or permanent feed. It feeds the player it started on (bind.to,
          * lmActiveUnit(true) at the press) and ends (false) when that player is gone: switched
-         * away, dead, reconnected (window.core.act refuses). The phone's held Feed button keeps
-         * following the player you control (the main player died while a unit plays: it feeds
-         * that unit); it ends on its own at a game over or server change (LMmobile.js feedDeath)
-         * and when the life of the player you control ends otherwise (_lmLifeInputEnd(true)). It
-         * moves only to the player the focus names: a unit number no one has any more (a removed
-         * or closed unit) feeds nobody until the focus is on a player again. */
+         * away, dead, reconnected (window.core.act refuses). The phone's held Feed button ends
+         * at a switch too (application._lmFocusInputEnd), at a game over or server change
+         * (LMmobile.js feedDeath) and when the life of the player you control ends otherwise
+         * (_lmLifeInputEnd(true)); without a switch it waits on the same player (a new socket or
+         * life of it): a unit number no one has any more (a removed or closed unit) feeds nobody
+         * until the focus is on a player again. */
         _lmFeedTick(bind, mode) {
             var send = mode === 'bot' ? 'Botseject' : 'feed';
             if (this[send](bind.to)) return true;
             if (mode !== 'held' || typeof window._lmMobileFeedHeld !== 'function' || !window._lmMobileFeedHeld()) return false;
             var n = +window.multiboxPlayerEnabled || 0, to = lmActiveUnit(true);
+            if (to && bind.to && to.focus !== bind.to.focus) return false;
             if (!to || to.target !== (n ? getActiveSpect(n) : window.legendmod)) return true;
             bind.to = to;
             this[send](bind.to);
@@ -341,17 +342,17 @@
         },
         _lmMacroSame(a, b) {
             return a.target === b.target && a.sock === b.sock && a.gen === b.gen && a.main === b.main &&
-                a.life === b.life && a.lifeGen === b.lifeGen && a.session === b.session;
+                a.life === b.life && a.lifeGen === b.lifeGen && a.session === b.session && a.focus === b.focus;
         },
         /* The splits of a split macro, one after the other. gaps[k]: ms from the first split to
          * split k (gaps[0] = 0). Split k is due at its time from the start, as when all timers
          * were set at once (same timing when nothing stalls), but never closer than half its gap
          * to the split really sent before it. A split more than 150 ms late (a stalled tab) ends
          * the macro instead of sending the rest at once; with guard, so does another unit,
-         * socket, connection, life or session (a reconnect, server switch, death or replay).
-         * That is checked when each split is due: switched away and back between two splits (the
-         * same player, socket and life again) the rest still goes to that player, never to
-         * another one. done() runs once at the end, also when the macro is ended early. */
+         * socket, connection, life or session (a reconnect, server switch, death or replay), and
+         * any switch of the player you control (focus, lmMbPlayers.focusSeq): switched away and
+         * back between two splits the rest is not sent either, to anyone. That is checked when
+         * each split is due. done() runs once at the end, also when the macro is ended early. */
         _lmSplitRun(gaps, send, guard, done) {
             var app = this, id = guard ? this._lmMacroId() : null;
             var now = function () { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); };

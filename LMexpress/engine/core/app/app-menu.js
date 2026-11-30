@@ -3759,6 +3759,32 @@
             }
             resetonkeydown();
         },
+        /* The player you control changed (lmSetMbUnit: the switch keys, a roster choice, the switch
+         * after a death, a removed unit): what is held ends on the player switched away from and
+         * nothing of it goes on with the one switched to. As at the end of a life (Pause, permanent
+         * feed, the crazy split's aim lock, the phone's held Feed), and the held macro feed and bot
+         * feed loops, dance, Limit position, Scan Trick and a running line split. The keys, mouse
+         * and pad buttons and the finger stay held (keyBlind, holdActive): that gives no new press,
+         * so the action starts on the new player only when pressed again. Split macros and other
+         * bound actions are refused by window.core.act / _lmMacroSame (focus). */
+        _lmFocusInputEnd() {
+            this._lmLifeInputEnd(true);
+            if (this.macroFeedActive) {
+                this.macroFeedActive = false;
+                if (this.macroFeedFrame != null) {
+                    window.cancelAnimationFrame(this.macroFeedFrame);
+                    this.macroFeedFrame = null;
+                }
+            }
+            if (this.macrobotFeedActive) this.macrobotFeed(false);
+            var lm = window.legendmod;
+            if (lm) {
+                lm.dance = false;
+                if (lm.lineSplitActive && typeof lm.stopLineSplit === 'function') lm.stopLineSplit();
+                if (lm.scanTrickHeld && typeof lm.setScanTrickHeld === 'function') lm.setScanTrickHeld(false);
+            }
+            window.followStraight = false;
+        },
         findOwnedVanillaSkin() {
             let player, freeImage = '';
             const isFlag = legendflags.includes(LowerCase(ogarcopythelb.nick));

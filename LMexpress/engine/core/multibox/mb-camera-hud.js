@@ -63,8 +63,10 @@ function lmActiveUnit(lite) {
     }
     var n = window.multiboxPlayerEnabled || 0, sp = n ? getActiveSpect(n) : null, src, i;
     if (lite === true) {
-        if (sp) return { target: sp, transport: 'spect', slotId: sp.slotId >= 2 ? sp.slotId : 2, sourceId: n, sock: sp.socket, gen: sp.connectionGeneration, life: sp.playerCellIDs, lifeGen: +sp._lmLife || 0, alive: sp.player === true && sp.active === true };
-        return { target: LM, transport: 'lm', slotId: LM.slotId || 1, sourceId: 0, sock: LM.socket, gen: LM._connectSeq || 0, life: window.application ? window.application._lmLifeStartAt : 0, lifeGen: +LM._lmLife || 0, alive: !!LM.play };
+        /* focus: the switch counter (lmMbPlayers.focusSeq), one more at each change of the player you control */
+        var fq = window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0;
+        if (sp) return { target: sp, transport: 'spect', slotId: sp.slotId >= 2 ? sp.slotId : 2, sourceId: n, sock: sp.socket, gen: sp.connectionGeneration, life: sp.playerCellIDs, lifeGen: +sp._lmLife || 0, alive: sp.player === true && sp.active === true, focus: fq };
+        return { target: LM, transport: 'lm', slotId: LM.slotId || 1, sourceId: 0, sock: LM.socket, gen: LM._connectSeq || 0, life: window.application ? window.application._lmLifeStartAt : 0, lifeGen: +LM._lmLife || 0, alive: !!LM.play, focus: fq };
     }
     /* one result and one cells list per client, filled again on each call (they were made new
      * on every call) */
