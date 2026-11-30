@@ -1,10 +1,9 @@
 /* Types of the top-level engine files (LMexpress/engine/*.js) and the page helpers in LMexpress/utils/
- * that are type-checked (developers/tsconfig.check.json). Left unchecked (they need code changes, not
- * comments): wasm_quadtree.js and dyinglight.js (module variables that start as null and are read
- * without a check), autoplay.js (duplicate parameter, implicit global target2), anti.js (arithmetic on
- * a toFixed string), legendhelper.js (unchecked getElementById, pushState(null, null)), DiscordSIP.user.js,
- * BleedingMod.js, ProLicenceUsersTableJS.js (duplicate keys); minified or vendor code: quadtree.js,
- * foggy.js, buffer.js, senpa_module.js (Emscripten glue); the loader bootstrap copy in ogario.v4.js. */
+ * that are type-checked (developers/tsconfig.check.json). Left unchecked: utils/dyinglight.js (446
+ * errors, mostly untyped parameters and variables; its Web Audio context `ac` starts as null and the
+ * sound helpers read it unchecked, each reached only after acRun() or an ac check); minified or vendor
+ * code: quadtree.js, foggy.js, buffer.js, senpa_module.js (Emscripten glue); the loader bootstrap copy
+ * in ogario.v4.js. */
 
 /* engine/wasm_cells.js: the exports of cell_parser.wasm (the module's own contract, read once after
  * instantiate) and the records parse() builds from its output buffers */
