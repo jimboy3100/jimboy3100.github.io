@@ -180,7 +180,7 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('packet-dispatcher: the purchase-OK toast escapes the server purchase id (_lmG1e)', i !== -1 && pd.slice(i, i + 160).indexOf('_lmG1e(spId') !== -1);
 }
 /* New Skins: the default All view marks the skins as seen, so the New list is taken before it (New
- * always said up to date) */
+ * always said up to date); the Owned (N) label follows a refresh (purchase, wallet update) */
 {
     const store = {}, labels = {};
     shop.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
@@ -202,6 +202,10 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     shop.populateSkins();
     check('shop: New Skins counts the skins added since the last visit although the All view marks them seen',
         /newSkinsN:\[10\]/.test(labels.new || '') && store.lm_lastSeenMaxGameplayId === '1000');
+    const before = labels.owned;
+    shop.application.user.skins.skin_6 = { amount: 1 }; /* bought */
+    shop._skinShopRefresh();
+    check('shop: a refresh updates the Owned (N) label', before !== labels.owned && /ownedSkinsN:\[2\]/.test(labels.owned || ''));
     [shop.$, shop.jQuery] = saved; shop.application = undefined; shop.GameConfiguration = undefined;
 }
 const ext = load('lm_extended_ui.js');

@@ -424,6 +424,8 @@
         window._skinShopRefresh =
             function() {
                 applySkinFilters(false);
+                /* the Owned (N) count follows a purchase or a wallet update */
+                window._lmsdFilterLabels();
             };
 
         window._skinShopBuilt = true;
