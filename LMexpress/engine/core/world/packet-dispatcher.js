@@ -4267,6 +4267,21 @@
                     toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.deleted')]))
                     break;
                 case 11:
+                    /* AUTH-R02: when master owns realm-11 recovery, let master._lmShowRealmStopToast
+                     * emit the single deduplicated notification once recovery stops instead of
+                     * flashing separate error toasts on every packet 20. */
+                    var _realmMaster = window.master;
+                    if (
+                        _realmMaster &&
+                        typeof _realmMaster._lmShowRealmStopToast === 'function' &&
+                        !window.legendModFromWebsite &&
+                        !_realmMaster.intentionalDisconnect &&
+                        _realmMaster.region &&
+                        _realmMaster.region !== 'Private' &&
+                        (!LM.serverType || LM.serverType === 'agario')
+                    ) {
+                        break;
+                    }
                     toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realmAuth')]))
                     break;
                 case 12:

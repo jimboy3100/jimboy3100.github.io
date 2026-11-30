@@ -932,7 +932,23 @@
                 self._reconnStartTime = 0;
                 self._reconnStabilityTimer = null;
                 if (self === window.legendmod && window.master && typeof window.master._lmResetRealmRecovery === 'function') {
-                    window.master._lmResetRealmRecovery();
+                    /* AUTH-R01: opening a socket for 5 s without world data or server login
+                     * is not recovery; require loginConfirmed for accounts or a fresh world
+                     * update on this socket for guests before rearming the reason-11 budget. */
+                    var _hasRealmAuth = !!(
+                        self.accessTokenSent ||
+                        window.master.accessToken ||
+                        window.master.context ||
+                        window.loggedIn
+                    );
+                    var _freshWorldUpdate =
+                        typeof self._lmLastWorldUpdate === 'number' &&
+                        self._lmLastWorldUpdate > 0 &&
+                        (!self._connOpenTime || self._lmLastWorldUpdate >= self._connOpenTime);
+                    var _realmReady = _hasRealmAuth ? (self.loginConfirmed === true) : _freshWorldUpdate;
+                    if (_realmReady) {
+                        window.master._lmResetRealmRecovery();
+                    }
                 }
                 if (self.serverType === 'deltio') {
                     console.log('%c[delt.io]%c Connection stable for 30s — reconnect counter reset', 'color:#0a0', 'color:inherit');

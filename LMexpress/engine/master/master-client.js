@@ -1064,7 +1064,7 @@
             if (hasAuth) {
                 toastr.error(_lmMTag('server') + _lmMT("game2.disc.realmAuth", "Not authorized by realm") + ". " + _lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again."));
             } else {
-                toastr.error(_lmMTag() + _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."));
+                toastr.error(_lmMTag('server') + _lmMT("game2.disc.realmAuth", "Not authorized by realm") + ". " + _lmMT("noServer", "Could not find a server. Press Play, or change the region or mode, to try again."));
             }
         },
         onConnect() {

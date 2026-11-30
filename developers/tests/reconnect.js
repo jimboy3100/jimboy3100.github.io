@@ -734,6 +734,139 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
             h.coreConnects[h.coreConnects.length - 1] === 'wss://direct-el-switch.agar.io:443',
             JSON.stringify({ lmWs: h.s.legendmod.ws, dg: h.m._lmDirectGen, cg: h.m.connectionGeneration, dWs: h.m._lmDirectWs, connects: h.coreConnects }));
     }
+
+    /* 18. AUTH-R01: 5s open socket without world update (guest) or loginConfirmed (account) must NOT reset realm recovery */
+    {
+        const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+        const onOpenPrefix = cut(wsSrc, '        onOpen() {', '            this.time = Date.now();') + '\n        }\n';
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':ffa';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'valid-fb';
+        h.s.loggedIn = true;
+        const lmOpenObj = new Function('window', 'Date', 'setTimeout', 'clearTimeout', 'console',
+            'return {' + onOpenPrefix + '};')(h.s, h.s.Date, h.s.setTimeout, h.s.clearTimeout, h.s.console);
+        Object.assign(h.s.legendmod, {
+            _reconnAttempts: 4,
+            _reconnStartTime: h.now(),
+            loginConfirmed: false,
+            _lmLastWorldUpdate: 0,
+            _lmResetFreezeDetector() { this._lmLastWorldUpdate = 0; },
+            _lmNetDiagStart() { },
+            onOpen: lmOpenObj.onOpen
+        });
+
+        /* 18a: Account socket stays open 6s with loginConfirmed=false (even with world updates): recovery budget stays armed */
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        h.xhrs[0].okCb({ endpoints: { https: 'arena-r01-auth.agar.io:443' } });
+        h.s.legendmod.onOpen();
+        h.m.onConnect();
+        h.advance(200);
+        h.s.legendmod._lmLastWorldUpdate = h.now();
+        h.advance(6000);
+        check('AUTH-R01 (account): 5s open without loginConfirmed resets generic _reconnAttempts but NOT _lmRealmTries',
+            h.s.legendmod._reconnAttempts === 0 && h.m._lmRealmTries === 1 && h.m._lmRealmTimer !== null);
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        check('AUTH-R01 (account): delayed reason-11 after 6s stops without a second findServer',
+            h.xhrs.length === 1 && h.m._lmFindGaveUp === true && h.toasts.length === 1);
+
+        /* 18b: Guest socket stays open 6s with NO world update (_lmLastWorldUpdate=0): recovery budget stays armed */
+        h.m.setRegion('US-Atlanta', false);
+        h.m.context = '';
+        h.m.accessToken = null;
+        h.s.loggedIn = false;
+        h.toasts.length = 0;
+        const gx0 = h.xhrs.length;
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        h.xhrs[gx0].okCb({ endpoints: { https: 'arena-r01-guest.agar.io:443' } });
+        h.s.legendmod.onOpen();
+        h.m.onConnect();
+        h.advance(6000);
+        check('AUTH-R01 (guest idle): 5s open with zero world updates does NOT reset _lmRealmTries',
+            h.m._lmRealmTries === 1 && h.m._lmRealmTimer !== null);
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        check('AUTH-R01 (guest idle): delayed reason-11 after 6s stops immediately without extra findServer',
+            h.xhrs.length === gx0 + 1 && h.m._lmFindGaveUp === true && h.toasts.length === 1);
+
+        /* 18c: Guest socket that receives a fresh world update after onOpen DOES reset realm recovery at 5s */
+        h.m.setRegion('EU-London', false);
+        const gx1 = h.xhrs.length;
+        h.s._lmLastDisconnect = { reason: 11, time: h.now() };
+        h.m.onDisconnect();
+        h.xhrs[gx1].okCb({ endpoints: { https: 'arena-r01-ok.agar.io:443' } });
+        h.s.legendmod.onOpen();
+        h.m.onConnect();
+        h.advance(300);
+        h.s.legendmod._lmLastWorldUpdate = h.now();
+        h.advance(5500);
+        check('AUTH-R01 (guest healthy): 5s open with fresh world update resets _lmRealmTries and clears watchdog',
+            h.m._lmRealmTries === 0 && h.m._lmRealmTimer === null);
+    }
+
+    /* 19. AUTH-R02: End-to-end packet-dispatcher type-20 (reason 11) + master.onDisconnect notification deduplication */
+    {
+        const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
+        const case20Body = cut(pdSrc, '                case 20:\n                    var u = r.uncompressedData.disconnectField;', '                case 22:\n                    /* No proper response:');
+        const discMsgSrc = cut(pdSrc, '        disconnectMessage(type) {', '        updateProducts(prod) {');
+        function makePd(h) {
+            const code = 'return { handle20(r) { switch (20) {\n' + case20Body + '\n} }, ' + discMsgSrc + ' };';
+            return new Function('window', 'LM', 'toastr', 'Premadeletter123', 'lmT', 'Date', 'console', code)(
+                h.s, h.s.legendmod, h.s.toastr, 'Server', (k, args) => k + (args ? ':' + args.join(',') : ''), h.s.Date, h.s.console
+            );
+        }
+
+        /* 19a: Authenticated: 1st packet-20 + onDisconnect + 2nd packet-20 + onDisconnect -> 1 actionable toast with realmAuth */
+        const hAuth = createMasterHarness();
+        hAuth.m.region = 'EU-London';
+        hAuth.m.context = 'facebook';
+        hAuth.m.accessToken = 'valid-fb';
+        hAuth.s.loggedIn = true;
+        const pdAuth = makePd(hAuth);
+        pdAuth.handle20({ uncompressedData: { disconnectField: { reason: 11 } } });
+        hAuth.m.onDisconnect({ ws: hAuth.s.legendmod.ws, socket: hAuth.s.legendmod.socket, connectSeq: 1 });
+        check('AUTH-R02 (auth): 1st packet-20 reason 11 during active recovery produces 0 premature error toasts',
+            hAuth.toasts.length === 0 && hAuth.m._lmRealmTries === 1);
+        hAuth.xhrs[0].okCb({ endpoints: { https: 'arena-r02-auth.agar.io:443' } });
+        hAuth.m.onConnect();
+        pdAuth.handle20({ uncompressedData: { disconnectField: { reason: 11 } } });
+        hAuth.m.onDisconnect({ ws: hAuth.s.legendmod.ws, socket: hAuth.s.legendmod.socket, connectSeq: 1 });
+        check('AUTH-R02 (auth): 1st + 2nd packet-20 episode emits exactly 1 combined realmAuth + actionable toast',
+            hAuth.toasts.length === 1 &&
+            hAuth.toasts[0].msg.indexOf('Not authorized by realm') >= 0 &&
+            hAuth.toasts[0].msg.indexOf('Press Play') >= 0 &&
+            hAuth.m._lmFindGaveUp === true,
+            JSON.stringify(hAuth.toasts));
+
+        /* 19b: Guest: 1st packet-20 + onDisconnect + 2nd packet-20 + onDisconnect -> 1 actionable toast retaining realmAuth */
+        const hGuest = createMasterHarness();
+        hGuest.m.region = 'EU-London';
+        const pdGuest = makePd(hGuest);
+        pdGuest.handle20({ uncompressedData: { disconnectField: { reason: 11 } } });
+        hGuest.m.onDisconnect();
+        pdGuest.handle20({ uncompressedData: { disconnectField: { reason: 11 } } });
+        hGuest.m.onDisconnect();
+        check('AUTH-R02 (guest): 1st + 2nd packet-20 episode emits exactly 1 toast with realmAuth + noServer action',
+            hGuest.toasts.length === 1 &&
+            hGuest.toasts[0].msg.indexOf('Not authorized by realm') >= 0 &&
+            hGuest.toasts[0].msg.indexOf('Could not find a server') >= 0 &&
+            hGuest.m._lmFindGaveUp === true,
+            JSON.stringify(hGuest.toasts));
+
+        /* 19c: Private / website context still uses packet-dispatcher disconnectMessage(11) directly */
+        const hPriv = createMasterHarness();
+        hPriv.m.region = 'Private';
+        hPriv.s.legendmod.serverType = 'imsolo';
+        const pdPriv = makePd(hPriv);
+        pdPriv.handle20({ uncompressedData: { disconnectField: { reason: 11 } } });
+        check('AUTH-R02 (private): private server still shows packet-dispatcher disconnectMessage toast',
+            hPriv.toasts.length === 1 && hPriv.toasts[0].msg.indexOf('game2.disconnected:game2.disc.realmAuth') >= 0,
+            JSON.stringify(hPriv.toasts));
+    }
 })();
 
 console.log(fail ? 'FAILED ' + fail : 'all ok');
