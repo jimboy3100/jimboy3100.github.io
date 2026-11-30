@@ -1021,7 +1021,9 @@
             for (i = -1; i < units.length; i++) {
                 p = i < 0 ? legendmod : units[i];
                 slot = lmMbSlotOf(p);
-                st = lmMbStatus(p);
+                /* a unit's offline (grey dot) is its written lifecycle state, FAILED / REMOVED
+                 * (lmMbPlayers.unitTo), no longer its flags (ingamespect.js 36 keeps both equal) */
+                st = lmMbStatus(p, true);
                 mass = st === 'alive' ? Math.round(+p.playerMass || 0) : 0;
                 var col = LM_MB_RING_DEFAULT_COLORS[slot] || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
                 h += '<span class="lm-mb-chip lm-mb-' + st + (slot === cur ? ' lm-mb-sel' : slot === pendSlot ? ' lm-mb-pend' : '') + '" data-lm-mb-slot="' + slot + '" role="button" title="' + _lmG1e(tip) + '" aria-label="' + _lmG1e(tip) +

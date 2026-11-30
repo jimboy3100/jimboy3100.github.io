@@ -104,8 +104,9 @@ the flags give now) right where those flags change: connect, onopen, the cipher 
 (242), onerror's close, onclose (also its give-up), closeConnection, `_lmPendLogin` / the reconnect's
 takeover / `_lmLoginEnd` / `lmMbLoginDone`, `_lmSpawn`, `_lmArmAutoResp` (and each run of its timer),
 `_lmFocusDrop`, `_lmWorldReset`, `_lmOwnLost` (cells back, a death), `_lm102` (a game over),
-`respawn`, the life start (`_lmAdoptOwn`); `lmMbRemoveUnit` after a removal. This round the flags
-stay the source of every decision, so the written state equals `unitState(u)` after every step
+`respawn`, the life start (`_lmAdoptOwn`); `lmMbRemoveUnit` after a removal. The flags stay the
+source of every decision but the reads listed under "Authority" below, and the written state equals
+`unitState(u)` after every step
 (`lmMbPlayers.stateDrift()` counts the units where it does not). `stateNames[n]` / `stateName(p)` are
 for debugging. P1 has no written state (its connection machine `_lmConnState` and `LM.play`); a
 Full Map tile or the in-game spectator (`player` false) never has a life and is not written.
@@ -178,7 +179,7 @@ reproductions; the written state equals the derived one after every step, no ill
 Player, Full Map off / on; every selection through `selectPlayer`; the operation itself),
 `ingamespect.js` 27 (real spect.js and multibox start: socket, login popup, give-up, guest unit,
 Full Map tiles, removal; written equals derived, no illegal step).
-The lifecycle matrix (before any decision reads the written state): `ingamespect.js` 36 (reconnect,
+The lifecycle matrix: `ingamespect.js` 36 (reconnect,
 spawn, death, respawn, auto-respawn, 18 / 20, server and mode change, private server, Practice,
 replay, multibox off, Full Map beside units, Add Player and the maximum, captcha 85 / 87),
 `mbdeath.js` 10d, `mbswap.js` "AUTH-1" (profile swaps, the maximum changed): after every step the
@@ -186,7 +187,26 @@ written state equals the derived one, no illegal unit or tile step, no invariant
 (`developers/tests/lib/lifecycle-cover.js`, which also prints the rows of `unitTable` /
 `Spect._lmTileTable` used; `LM_LC_COVER=<file>` collects them across suites). A tile's live states
 (`~`) are written when read (`_lmTileStateNow`, called by `lmFullMapHealth` only), so they may lag
-its socket; only failed / refused / captcha are written at once.
+its socket; only failed / refused / captcha are written at once. The same suites also run the L1
+reproduction (`ingamespect.js` 36: a respawn whose socket dropped, the reconnect's login answer
+within 2 s of that request; and the respawn asked for while that socket connects): the login answer
+is a socket's first spawn as its hello is (`_lmSpawn`, `_lmSpawnGen`), not refused by the 2 s limit
+of the last socket's request. Who may spawn is unchanged (MB-R12: dead with Background auto-respawn
+off and nothing asked for, or asked for on an earlier socket: nothing).
+
+### Authority
+
+The machines become the source of decisions one read at a time (owner plan "authoritative
+lifecycle"); an illegal step is still counted and applied (instrumentation). Every read switched
+keeps a test that the old flag test and the written state agree after every step of the matrix
+above (`lib/lifecycle-cover.js` and `mbdeath.js` 10c / 10d: a drift fails).
+
+| Read | Source | Since |
+|---|---|---|
+| roster chip "offline" (`application._lmMbRosterHtml`, `lmMbStatus(p, true)`) | written: `_lmUnitState` FAILED or REMOVED (a unit not written yet: its flags) | AUTH-2 |
+| `lmMbStatus(p)` (no second argument), `lmSetMbUnit`'s `takes` | flags (no socket, no reconnect timer): runs before that step's state is written | - |
+| `_lmDeadIdle` (`_lmSpawn`, `_lmOwnLost`, `respawn`), spawn eligibility, the 2 s limit | flags: written after them | - |
+| P1 (`_lmConnState`, `LM.play`), Full Map tiles (`_lmTileState`, `lmFullMapHealth`) | their own machines, as before | - |
 
 ## Entry points
 
@@ -197,7 +217,8 @@ its socket; only failed / refused / captcha are written at once.
   `release(slot, epoch)`.
 - Lifecycle: `lmMbPlayers.unitState(p)`, `stateName(p)`, `unitTo(u, next, why)`, `unitSync(u, why)`,
   `unitTable`, `unitStepOk`, `stateDrift()`, `checkInvariants()`, `watchInvariants(ms)`.
-- `lmMbAlive(p)`, `lmMbStatus(p)` ('alive', 'dead', 'connecting', 'offline'), `lmDeathScope(unit)`.
+- `lmMbAlive(p)`, `lmMbStatus(p, written)` ('alive', 'dead', 'connecting', 'offline'; written: a
+  unit's offline from its written state, see "Authority"), `lmDeathScope(unit)`.
 - `lmMbProfileIdx(p)`, `application.ensureMbSlots()`, `application.mbSlots`.
 - Events for scripts: `multiboxSwap`, `death` ([developers/LMEvents.md](../../../../developers/LMEvents.md)).
 

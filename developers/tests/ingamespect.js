@@ -3571,14 +3571,14 @@ function sec36() {
         T('socket open', () => open(w));
         T('hello: guest', () => hello(w));
         end(t, 'token refused, guest');
-        /* AUTH-1 finding L1: a respawn that went out, its socket drops before the life, the reconnect
-         * logs in with the cached token and its login answer (102 type 11) comes within 2 s of that
-         * request: _lmSpawn('login') is refused by the 2 s limit (only a socket's first 'hello' is
-         * exempt) and nothing waits for the limit (_lm102 defers only a game over): the unit stays
-         * dead in LOBBY (not DEAD_IDLE, nothing pending) and the respawn asked for is lost. Written
-         * = derived (the tables do not see it). AUTH1_L1_OPEN: still open on this master (the check
-         * expects that state); once fixed set it false: the check then requires the spawn. */
-        const AUTH1_L1_OPEN = true;
+        /* AUTH-1 finding L1 (fixed by AUTH-2): a respawn that went out, its socket drops before the
+         * life, the reconnect logs in with the cached token and its login answer (102 type 11) comes
+         * within 2 s of that request. _lmSpawn('login') was refused by the 2 s limit (only a socket's
+         * first 'hello' was exempt) and nothing waited for the limit (_lm102 defers only a game over):
+         * dead in LOBBY, nothing pending, the respawn lost. Asked for while the next socket connects
+         * (_lmIdleReq of that socket) it stuck in RESPAWN_REQUESTED instead. The login answer is now
+         * the socket's first spawn as the hello is (_lmSpawnGen). MB-R12 still: a dead unit nothing
+         * was asked for, or asked for on an earlier socket, is not spawned by the login answer. */
         const l = mk(), L = l.rec.step;
         l.c.master.accessTokenFB = 'fb'; l.c.master.accessTokenFBAt = Date.now();
         const x = add(l, true);
@@ -3589,9 +3589,36 @@ function sec36() {
         L('reconnect: hello sends the token', () => { fire(l, x.reconnectTimer); open(x); hello(x); });
         const n1 = x.nicks;
         L('login answer within 2 s of the request', () => x._lm102(11));
-        const lost = x.nicks === n1 && l.R.stateName(x) === 'LOBBY' && !x._lmAutoRespTimer;
-        if (AUTH1_L1_OPEN) check('36. AUTH-1 L1 EXPECTED (open on this master): the login answer within 2 s of the last request spawns nothing and nothing waits: dead in LOBBY, the respawn lost', lost, l.R.stateName(x));
-        else check('36. AUTH-1 L1: the login answer within 2 s of the last request spawns the unit (now or once the limit allows)', !lost, l.R.stateName(x));
+        const sent1 = x.nicks - n1, st1 = l.R.stateName(x);
+        check('36. AUTH-1 L1: the login answer within 2 s of the last request spawns the unit (' + sent1 + ' sent, ' + st1 + ')', sent1 === 1 && st1 === 'RESPAWN_REQUESTED', sent1 + ' ' + st1);
+        L('own cell', () => own(l, x));
+        /* the variant: dead (Background auto-respawn off), the respawn asked for while the next socket connects */
+        L('death', () => lose(x));
+        L('drop while dead', () => drop(x));
+        L('retry: connecting', () => fire(l, x.reconnectTimer));
+        L('respawn while connecting, 2 s after a request', () => { x._lmLastSpawnReq = Date.now(); x.respawn(); });
+        L('socket open, hello sends the token', () => { open(x); hello(x); });
+        const asked = l.R.stateName(x), n2 = x.nicks;
+        L('login answer within 2 s of the request', () => x._lm102(11));
+        const sent2 = x.nicks - n2, st2 = l.R.stateName(x);
+        check('36. AUTH-1 L1: a respawn asked for while connecting (' + asked + ') is spawned by that socket\'s login answer within 2 s (' + sent2 + ' sent, ' + st2 + ')',
+            asked === 'RESPAWN_REQUESTED' && sent2 === 1 && st2 === 'RESPAWN_REQUESTED', asked + ' ' + sent2 + ' ' + st2);
+        L('own cell', () => own(l, x));
+        /* MB-R12: nothing asked for (dead, a reconnect), then asked for on a socket that dropped before its login */
+        L('death', () => lose(x));
+        L('drop, reconnect, hello', () => { drop(x); fire(l, x.reconnectTimer); open(x); hello(x); });
+        const n3 = x.nicks;
+        L('login answer within 2 s, nothing asked for', () => { x._lmLastSpawnReq = Date.now(); x._lm102(11); });
+        const st3 = l.R.stateName(x);
+        L('drop', () => drop(x));
+        L('retry: connecting', () => fire(l, x.reconnectTimer));
+        L('respawn while connecting', () => x.respawn());
+        L('that socket drops before its login', () => drop(x));
+        L('reconnect, hello', () => { fire(l, x.reconnectTimer); open(x); hello(x); });
+        L('login answer of the next socket', () => x._lm102(11));
+        const st4 = l.R.stateName(x);
+        check('36. AUTH-1 L1 / MB-R12: no spawn by the login answer with nothing asked for (' + st3 + ') or asked for on an earlier socket (' + st4 + ')',
+            x.nicks === n3 && st3 === 'DEAD_IDLE' && st4 === 'DEAD_IDLE', (x.nicks - n3) + ' ' + st3 + ' ' + st4);
         end(l, 'L1 login answer inside the 2 s limit');
     }
     /* sessions: a server change (every unit closed with the connection), a mode change and a private

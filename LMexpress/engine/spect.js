@@ -1412,8 +1412,8 @@ class Spect {
      *            auto-respawn (mbAutoRespawn).
      *   'manual' respawn() (Tab, roster, Respawn): always, the setting is for background deaths.
      * Only when its socket takes it (_lmSpawnOk). At most one every 2 s (_lmSpawnWait), except the
-     * socket's first ('hello' before any spawn went out on this socket, _lmSpawnGen: the last
-     * request may be the old socket's). Never while it lives
+     * socket's first ('hello' or 'login' before any spawn went out on this socket, _lmSpawnGen: the
+     * last request may be the old socket's). Never while it lives
      * (sendNick sends none then). Returns true only when the request was queued on the socket
      * (handleSendNick: a socket not open, before its client key or a send that threw sends none):
      * only that one takes the 2 s limit, ends the dead wait and the death's pending recovery (the
@@ -1437,8 +1437,11 @@ class Spect {
         if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn === false) return false;
         if (!this._lmSpawnOk(kind)) return false;
         /* only the socket's first spawn skips the 2 s limit: a 'hello' after a spawn that went
-         * out on this socket (_lmSpawnGen: a repeated hello, a later guest fallback) waits for it */
-        if (!(kind === 'hello' && this._lmSpawnGen !== this.connectionGeneration) && this._lmSpawnWait(now) > 0) return false;
+         * out on this socket (_lmSpawnGen: a repeated hello, a later guest fallback) waits for it.
+         * The login answer is that first spawn of a socket that logged in (its hello sent the token,
+         * no spawn): refused inside the limit of the last socket's request, nothing waited for it
+         * and the respawn asked for was lost (AUTH-1 L1). Who may spawn is decided above (MB-R12). */
+        if (!((kind === 'hello' || kind === 'login') && this._lmSpawnGen !== this.connectionGeneration) && this._lmSpawnWait(now) > 0) return false;
         if (!this.handleSendNick()) return false;
         this._lmSpawnGen = this.connectionGeneration;
         this._lmLastSpawnReq = now;

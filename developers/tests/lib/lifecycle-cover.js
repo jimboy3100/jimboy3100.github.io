@@ -5,7 +5,10 @@
  * it checks: the written unit state equals the derived one (lmMbPlayers.stateDrift() for the units in
  * spects, and the same test for every unit recorded, also one already out of spects), no illegal unit
  * step (lmMbPlayers.illegalSteps), no illegal tile step (Spect._lmTileIllegal), no invariant broken
- * (lmMbPlayers.checkInvariants()). It also counts the tiles whose written state is not the one
+ * (lmMbPlayers.checkInvariants()), and (AUTH-2) the roster's status of every unit it shows read from the
+ * written state (lmMbStatus(u, true): offline is FAILED / REMOVED) equals the one its flags give
+ * (lmMbStatus(u): no socket, no reconnect timer), so a drift of that first authoritative read fails
+ * loudly (rosterReads / rosterOffline: how many were compared / offline). It also counts the tiles whose written state is not the one
  * _lmTileStateNow would write now (lag: a tile's state is written when it is read, by design; counted,
  * not failed). report() gives which rows of lmMbPlayers.unitTable / Spect._lmTileTable were used, which
  * never (dead in these scenes) and the steps no row allows (missing). Nothing the code does changes:
@@ -24,7 +27,7 @@ function attach(ctx) {
     const C0 = vm.runInContext('typeof Spect === "function" ? Spect : null', ctx);
     const C = C0 && Array.isArray(C0._lmTileTable) && typeof C0.prototype._lmTileTo === 'function' ? C0 : null;
     const units = new Set(), unitSteps = new Map(), tileSteps = new Map(), problems = [];
-    let lagSteps = 0, lagMax = 0, steps = 0;
+    let lagSteps = 0, lagMax = 0, steps = 0, rosterReads = 0, rosterOffline = 0;
     const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
     const sync0 = R.unitSync;
     R.unitSync = function (u, why) {
@@ -66,6 +69,19 @@ function attach(ctx) {
         }
         if (R.stateDrift()) drift.push('stateDrift ' + R.stateDrift());
         if (drift.length) problems.push(label + ': drift ' + drift.join(', '));
+        /* AUTH-2: the roster's offline from the written state = the one from the flags: the units it
+         * shows (lmMbUnits) and every unit recorded (also one removed, or a scene's unit kept out of the slots) */
+        if (typeof ctx.lmMbStatus === 'function') {
+            const roster = [], seen = new Set(units);
+            if (typeof ctx.lmMbUnits === 'function') for (const u of ctx.lmMbUnits([])) seen.add(u);
+            for (const u of seen) {
+                const a = ctx.lmMbStatus(u), b = ctx.lmMbStatus(u, true);
+                rosterReads++;
+                if (b === 'offline') rosterOffline++;
+                if (a !== b) roster.push(u.number + ' flags ' + a + ', written ' + b + ' (' + name(u._lmUnitState) + ')');
+            }
+            if (roster.length) problems.push(label + ': roster status ' + roster.join(', '));
+        }
         const ill = (R.illegalSteps || 0) - ill0;
         if (ill) problems.push(label + ': ' + ill + ' illegal unit step(s), last ' + R.illegalLast);
         ill0 = R.illegalSteps || 0;
@@ -105,7 +121,7 @@ function attach(ctx) {
                 else tile.missing[from + ' -' + why + '-> ' + to] = n;
             }
         }
-        const out = { tag: tag || '', steps, unit, tile, tileLagSteps: lagSteps, tileLagMax: lagMax, problems: problems.slice() };
+        const out = { tag: tag || '', steps, unit, tile, tileLagSteps: lagSteps, tileLagMax: lagMax, rosterReads, rosterOffline, problems: problems.slice() };
         if (process.env.LM_LC_COVER) fs.appendFileSync(process.env.LM_LC_COVER, JSON.stringify(out) + '\n');
         return out;
     }
@@ -120,7 +136,8 @@ function attach(ctx) {
 function summary(rep) {
     const used = (t) => t.rows.filter((r) => r[3] > 0).length + '/' + t.rows.length;
     return 'unit rows ' + used(rep.unit) + ', tile rows ' + used(rep.tile) + ', missing ' +
-        (Object.keys(rep.unit.missing).concat(Object.keys(rep.tile.missing)).join('; ') || 'none') + ', tile lag steps ' + rep.tileLagSteps + '/' + rep.steps;
+        (Object.keys(rep.unit.missing).concat(Object.keys(rep.tile.missing)).join('; ') || 'none') + ', tile lag steps ' + rep.tileLagSteps + '/' + rep.steps +
+        ', roster status written vs flags ' + (rep.rosterReads || 0) + ' reads (offline ' + (rep.rosterOffline || 0) + ')';
 }
 /* the per-row sums of several reports (rows by their index: one table version) */
 function merge(reps) {
@@ -135,6 +152,7 @@ function merge(reps) {
         for (const p in r.tile.pairs) out.tile.pairs[p] = (out.tile.pairs[p] || 0) + r.tile.pairs[p];
         out.tileLagSteps += r.tileLagSteps;
         out.tileLagMax = Math.max(out.tileLagMax, r.tileLagMax);
+        out.rosterReads += r.rosterReads; out.rosterOffline += r.rosterOffline;
         out.problems = out.problems.concat(r.problems);
     }
     return out;

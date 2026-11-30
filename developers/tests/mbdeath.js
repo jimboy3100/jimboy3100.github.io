@@ -2508,6 +2508,7 @@ function death(o) {
         /* the steps of one scenario: each state change checked against the table, the invariants after
          * each; the state the real code wrote (_lmUnitState, its one writer lmMbPlayers.unitTo) equals
          * the one its flags give (unitState), and the writer counted no illegal step */
+        const roster = [0, 0];
         const run = (title, body) => {
             const bad = [], broken = [], drift = [], ill0 = R.illegalSteps;
             const step = (u, why, fn) => {
@@ -2518,11 +2519,15 @@ function death(o) {
                 const n = R.checkInvariants();
                 if (n) broken.push(why + ': ' + R.invNames[R.invFirst]);
                 if (u._lmUnitState !== s1 || R.stateDrift()) drift.push(why + ': written ' + nm(u._lmUnitState) + ', flags ' + nm(s1));
+                /* AUTH-2: the roster's status from the written state (offline: FAILED / REMOVED) = from the flags */
+                const st = ctx.lmMbStatus(u, true);
+                roster[0]++; if (st === 'offline') roster[1]++;
+                if (st !== ctx.lmMbStatus(u)) drift.push(why + ': roster status written ' + st + ', flags ' + ctx.lmMbStatus(u));
                 return s1;
             };
             const out = body(step);
             check('LC ' + title + ': invariants 0 after every step, every step in the planned table', !bad.length && !broken.length, bad.concat(broken).join('; '));
-            check('    ... SM: the written state equals the derived one after every step, no illegal step counted', !drift.length && R.illegalSteps === ill0,
+            check('    ... SM: the written state equals the derived one after every step (also the roster\'s status read from it), no illegal step counted', !drift.length && R.illegalSteps === ill0,
                 drift.join('; ') + ' illegal ' + (R.illegalSteps - ill0) + ' ' + Object.keys(ctx.stepWarned || {}).join());
             return out;
         };
@@ -2691,7 +2696,7 @@ function death(o) {
         });
         const cov = rec.report('mbdeath 10c+10d');
         rec.detach();
-        console.log('info 10d. AUTH-1 coverage: ' + LC.summary(cov));
+        console.log('info 10d. AUTH-1 coverage: ' + LC.summary(cov) + '; 10c / 10d steps: roster status written vs flags ' + roster[0] + ' reads (offline ' + roster[1] + ')');
         check('10d. AUTH-1: no step of 10c / 10d outside lmMbPlayers.unitTable (missing rows: none)', !Object.keys(cov.unit.missing).length, Object.keys(cov.unit.missing).join('; '));
     }
 }

@@ -465,13 +465,18 @@ function lmMbSyncExists() {
 }
 window.lmMbSyncExists = lmMbSyncExists;
 /** 'alive', 'dead', 'connecting' (no life on this socket yet) or 'offline' (it gave up
- * reconnecting)
- * @param {LmConnection | LmMbUnit | null | undefined} p @returns {'alive' | 'dead' | 'connecting' | 'offline'} */
-function lmMbStatus(p) {
+ * reconnecting). written (the roster, application._lmMbRosterHtml): a unit's offline is its
+ * written lifecycle state (_lmUnitState FAILED or REMOVED, lmMbPlayers.unitTo), not its flags (no
+ * socket, no reconnect timer); a unit not written yet: its flags. Without it the flags as always
+ * (lmSetMbUnit's takes: it runs before the state of that step is written).
+ * @param {LmConnection | LmMbUnit | null | undefined} p @param {boolean=} written
+ * @returns {'alive' | 'dead' | 'connecting' | 'offline'} */
+function lmMbStatus(p, written) {
     if (!p) return 'offline';
     if (p === window.legendmod) return p.play ? 'alive' : 'dead';
     if (lmMbAlive(p)) return 'alive';
-    if (!p.socket && !p.reconnectTimer) return 'offline';
+    var w = written ? /** @type {LmMbUnit} */ (p)._lmUnitState : undefined;
+    if (w !== undefined ? w === lmMbPlayers.ST.FAILED || w === lmMbPlayers.ST.REMOVED : !p.socket && !p.reconnectTimer) return 'offline';
     if (!p.connectionOpened || (p.active == null && !p._lmSpawnedOnce)) return 'connecting';
     return 'dead';
 }
