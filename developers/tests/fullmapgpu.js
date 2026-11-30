@@ -11,11 +11,19 @@
  *   - "Show viewports": 15 Full Map spectators per round (numbered from the highest number still
  *     there, as spect.js does, with a multibox unit staying), then none: the boxes drawn per round
  *     and the per-connection boxes and grid entries kept stay the same.
- * node developers/tests/fullmapgpu.js */
+ * node developers/tests/fullmapgpu.js
+ * Branch pixi-renderer: node developers/tests/fullmapgpu.js --pixi runs the same rounds on the PixiJS
+ * scene in headless Chrome (its Chrome counterpart: glbatch.js --pixi --only "Full Map rounds"): live
+ * GL objects of PixiJS's context, PixiJS textures, the LM meshes and canvases, atlas pages, skin arrays. */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
+/* --pixi: the Chrome counterpart (no stand-in context: PixiJS needs a real WebGL2 one) */
+if (process.argv.indexOf('--pixi') >= 0) {
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'glbatch.js'), '--pixi', '--only', 'Full Map rounds'], { stdio: 'inherit' });
+    process.exit(r.status === null ? 1 : r.status);
+}
 const { rendererFactory } = require('./glbatch.js');
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));

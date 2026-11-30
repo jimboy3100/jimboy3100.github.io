@@ -116,5 +116,7 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.
 - Tests: `node developers/tests/pixiscene.js` (quick), `node developers/tests/glbatch.js --pixi`
   (Chrome: bodies against the WebGL batch, grid and food against `gridGl`, the stand-in context's
-  layers against Canvas2D, the Expanding Land land against `gridGl`). Play it locally:
+  layers against Canvas2D, the Expanding Land land against `gridGl`, the ordered mode, Full Map rounds:
+  no GL object, PixiJS texture, mesh or atlas page more from round to round; `--only TEXT` for some
+  cases), `node developers/tests/fullmapgpu.js --pixi` (those Full Map rounds). Play it locally:
   `node developers/tests/lib/bench-client.js --visible --query renderer=pixi`.

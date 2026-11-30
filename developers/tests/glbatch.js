@@ -1752,6 +1752,109 @@ function pageLib() {
                 host.remove();
             }
         },
+        /* --pixi (P9, the Chrome counterpart of fullmapgpu.js): Full Map on and off in rounds on the PixiJS
+         * scene: on, 1500 new cells over the whole map (600 nicks and 300 skins never seen before, mass
+         * texts changing) and 10000 food for 30 frames, every other round in the ordered mode (transparent
+         * cells); off, the 30 own cells for 60 frames. After every round the live GL objects of PixiJS's
+         * context (textures, buffers, vertex arrays, framebuffers, renderbuffers), the meshes and canvases
+         * of the LM pools, the label atlas, the skin arrays and caches are counted */
+        pixiFullMap: async function (newSrc, defaults, cfg) {
+            var keep = window.__glbSkinned;
+            window.__glbSkinned = {};
+            var env = makeEnv(defaults, cfg);
+            env.window.PIXI = window.PIXI;
+            var R = (0, eval)('(' + newSrc + ')')(env);
+            var host = document.createElement('div');
+            document.body.appendChild(host);
+            var main = document.createElement('canvas');
+            main.width = W; main.height = H;
+            host.appendChild(main);
+            R.canvas = main;
+            R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+            R._skinHalf = false;
+            try {
+                if (!R._lmPixiSetCanvas()) return { why: 'no PixiJS canvas' };
+                await R._lmPixiStart();
+                var P = R._lmPixi;
+                if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+                var g = P.renderer.gl, live = {};
+                /* the live GL objects of the context: every create adds, every delete removes */
+                ['Texture', 'Buffer', 'VertexArray', 'Framebuffer', 'Renderbuffer'].forEach(function (k) {
+                    var set = live[k] = new Set(), c = g['create' + k].bind(g), d = g['delete' + k].bind(g);
+                    g['create' + k] = function () { var o = c(); if (o) set.add(o); return o; };
+                    g['delete' + k] = function (o) { set.delete(o); return d(o); };
+                });
+                var rnd = (function (a) { return function () { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; })(12345);
+                var pos = [], fpos = [];
+                for (var i = 0; i < 1500; i++) pos.push([(rnd() * 2 - 1) * 6900, (rnd() * 2 - 1) * 6900, 40 + Math.pow(rnd(), 3) * 500]);
+                for (i = 0; i < 10000; i++) fpos.push([(rnd() * 2 - 1) * 7000, (rnd() * 2 - 1) * 7000]);
+                var COL = ['#ff4040', '#40a0ff', '#50dc78', '#ffc828', '#be5aff', '#ff8228'];
+                var cell = function (id, x, y, size, nick) {
+                    return { id: id, x: x, y: y, size: size, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: [], color: COL[id % 6],
+                        targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } };
+                };
+                var own = [];
+                for (i = 0; i < 30; i++) own.push(cell(i + 1, (i % 6) * 150 - 400, Math.floor(i / 6) * 150 - 300, 60 + i * 3, 'own' + (i % 20)));
+                var food = fpos.map(function (p, k) { return { id: 900000 + k, x: p[0], y: p[1], size: 10, isFood: true, color: COL[k % 6], invisible: false, removed: false }; });
+                var frame = function (cells, fm, ord) {
+                    R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                    R._lmPixiFrameStart();
+                    R.scale = fm ? 0.13 : 0.35; R.camX = 0; R.camY = 0;
+                    env.LM.cells = cells;
+                    env.defaultmapsettings.transparentCells = !!ord;
+                    env.defaultSettings.cellsAlpha = ord ? 0.6 : 1;
+                    R._lmPxOrd = !!ord;
+                    var ok;
+                    try { ok = R.drawPixiCellScene(cells); } finally { R._lmPxOrd = false; }
+                    if (fm) R.drawPixiFood(food);
+                    R._lmPixiPresent();
+                    for (var c = 0; c < cells.length; c++) cells[c].mass++;
+                    return ok;
+                };
+                var count = function () {
+                    var n = function (a) { return a ? a.length : 0; }, fxm = 0;
+                    (P.fx || []).forEach(function (L) { for (var k in L.pools) fxm += L.pools[k].length; fxm += L.tgt.segs.length + L.groups.length; });
+                    var a = R._lmTextAtlas, layers = 0, ok = true, keys = 0;
+                    for (var k in R.glSkinMap) { var l = R.glSkinMap[k]; if (l < 0) continue; keys++; var o = R._glSkinLayers && R._glSkinLayers.owner[l]; if (!o || o.keys.indexOf(k) < 0) ok = false; }
+                    return { tex: live.Texture.size, buf: live.Buffer.size, vao: live.VertexArray.size, fb: live.Framebuffer.size, rb: live.Renderbuffer.size,
+                        managed: P.renderer.texture.managedTextures ? P.renderer.texture.managedTextures.length : -1,
+                        meshes: n(P.textSegs) + n(P.ordSegs) + n(P.ordSh) + n(P.ringOne) + fxm, slots: n(P.slots), banks: a ? a.banks.length : 0, pages: a ? a.layers : 0,
+                        nicks: R.glTextCache.size, mass: R._lmMassTex ? R._lmMassTex.size : 0, skinArrays: (R.glSkinArray ? 1 : 0) + (R.glSkinArray2 ? 1 : 0), skinKeys: keys, skinOk: ok };
+                };
+                var on = [], off = [], drawn = 0, frames = 0, nodes = [];
+                for (var r = 0; r < cfg.rounds; r++) {
+                    var fm = own.slice();
+                    for (i = 0; i < 1500; i++) {
+                        var nk = 'r' + r + 'p' + (i % 600), url = 'https://skins.test/r' + r + 's' + (i % 300) + '.png';
+                        fm.push(cell(100000 * (r + 1) + i, pos[i][0], pos[i][1], pos[i][2], nk));
+                        if (!env.application.customSkinsCache[url]) {
+                            var cv = nodes[i % 300] || (nodes[i % 300] = document.createElement('canvas'));
+                            cv.width = cv.height = 64;
+                            var x = cv.getContext('2d');
+                            x.fillStyle = COL[(i + r) % 6]; x.fillRect(0, 0, 64, 64); x.fillStyle = '#fff'; x.fillRect(16, 16, 32, 32);
+                            var copy = document.createElement('canvas');
+                            copy.width = copy.height = 64;
+                            copy.getContext('2d').drawImage(cv, 0, 0);
+                            env.application.customSkinsCache[url] = copy;
+                        }
+                        env.application.customSkinsMap[nk] = url;
+                    }
+                    /* (a task between frames: the skin upload queue runs as in the page) */
+                    for (var q = 0; q < 30; q++) { frames++; if (frame(fm, true, r % 2 === 1)) drawn++; await new Promise(function (d) { setTimeout(d, 0); }); }
+                    on.push(count());
+                    /* the skins of the round are forgotten by the page (new ones next round) */
+                    env.application.customSkinsCache = {};
+                    for (q = 0; q < 60; q++) { frames++; if (frame(own, false, false)) drawn++; await new Promise(function (d) { setTimeout(d, 0); }); }
+                    off.push(count());
+                }
+                var ge = g.getError();
+                try { P.renderer.destroy(); } catch (e) { }
+                return { on: on, off: off, drawn: drawn, frames: frames, ordFrames: P.ordFrames || 0, glError: ge };
+            } finally {
+                window.__glbSkinned = keep;
+                host.remove();
+            }
+        },
         /* --pixi: the grid and the food of the working copy on gridGl (drawWebGLGridShader,
          * drawFoodWebGL) and on its PixiJS layers (drawPixiGrid, drawPixiFood), premultiplied */
         pixiWorldCompare: async function (newSrc, defaults, cfg) {
@@ -2148,6 +2251,27 @@ async function main() {
                 console.log((okDraw ? 'ok   ' : 'FAIL ') + c.name + ': WebGL and PixiJS both draw the bodies, no GL error');
                 console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
                 if (!okDraw || !okPx) pf2++;
+            }
+            /* P9: Full Map rounds on PixiJS (the GPU objects and pools do not grow from round to round) */
+            if (!ONLY || 'Full Map rounds'.indexOf(ONLY) >= 0) {
+                const fmName = 'Full Map rounds on PixiJS: 1500 new cells, 600 nicks, 300 skins, 10000 food on, 30 cells off (every other round ordered)';
+                const r = await evaluate('__glb.pixiFullMap(__glbNew, __glbDefaults, ' + JSON.stringify({ scale: 0.13, rounds: 6, labels: true }) + ')');
+                if (r.why) { console.log('FAIL ' + fmName + ': ' + r.why); pf2++; }
+                else {
+                    const show = (c) => 'GL textures ' + c.tex + ', buffers ' + c.buf + ', vertex arrays ' + c.vao + ', framebuffers ' + c.fb + ', renderbuffers ' + c.rb + ', PixiJS textures ' + c.managed +
+                        ', meshes ' + c.meshes + ', canvases ' + c.slots + ', atlas banks ' + c.banks + ' (' + c.pages + ' pages), nicks ' + c.nicks + ', mass ' + c.mass + ', skin arrays ' + c.skinArrays + ', skin keys ' + c.skinKeys;
+                    r.on.forEach((c, i) => console.log('     round ' + (i + 1) + ' on:  ' + show(c) + '\n     round ' + (i + 1) + ' off: ' + show(r.off[i])));
+                    const GPU = ['tex', 'buf', 'vao', 'fb', 'rb', 'managed', 'meshes', 'slots', 'banks', 'pages', 'skinArrays'];
+                    /* rounds 1 and 2 (plain, ordered) set the pools; from round 3 on nothing grows */
+                    const okDraw = r.drawn === r.frames && r.glError === 0 && r.ordFrames > 0;
+                    const okOff = r.off.slice(2).every((c) => GPU.every((k) => c[k] <= r.off[1][k]));
+                    const okOn = r.on.slice(2).every((c, i) => GPU.every((k) => c[k] <= Math.max(r.on[0][k], r.on[1][k])));
+                    const okSk = r.on.concat(r.off).every((c) => c.skinArrays <= 2 && c.skinOk && c.skinKeys <= 256) && r.off.every((c) => c.nicks <= 500);
+                    console.log((okDraw ? 'ok   ' : 'FAIL ') + fmName + ': every frame drawn by PixiJS (' + r.drawn + ' / ' + r.frames + ', ' + r.ordFrames + ' ordered), no GL error');
+                    console.log((okOff && okOn ? 'ok   ' : 'FAIL ') + fmName + ': from round 3 on no more GL objects, PixiJS textures, meshes, canvases or atlas pages than in rounds 1 and 2');
+                    console.log((okSk ? 'ok   ' : 'FAIL ') + fmName + ': at most the two skin arrays (256 layers), every skin key on a layer that holds it, the nick cache back to 500 when off');
+                    if (!okDraw || !okOff || !okOn || !okSk) pf2++;
+                }
             }
             /* P7: the ordered mode */
             const ocases = [
