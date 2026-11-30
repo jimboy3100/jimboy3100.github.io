@@ -3602,9 +3602,11 @@
                 teamText += html + (temp + 1) + '. <bdi>' + application.escapeHTML(this.leaderboard[temp].nick) + '</bdi>' + _lmBotSuffix + '</span>';
             }
             /* own rows past the shown limit, in rank order: the main player's (playerPosition is
-             * 1-based) and each unit's (0-based rows, shown as +1); playerPositionMulti = the first unit row */
+             * 1-based) and each unit's (0-based rows, shown as +1); playerPositionMulti = the first unit row.
+             * A row is an extra row exactly when it is not visible: 0-based row >= limit (the name loop
+             * shows row < limit), so a fractional limit never lists the own row twice */
             this.playerPositionMulti = _lmMbRows.length ? _lmMbRows[0] : null;
-            var _lmLbLimit = defaultmapsettings.leaderboardlimit, _lmMainPos = this.playerPosition > _lmLbLimit ? this.playerPosition : 0;
+            var _lmLbLimit = defaultmapsettings.leaderboardlimit, _lmMainPos = this.playerPosition > 0 && this.playerPosition - 1 >= _lmLbLimit ? this.playerPosition : 0;
             /* LB-R12: collect the extra row indexes (in name-column order) so the data
              * column can produce corresponding entries for owned players beyond the limit. */
             var _lmLbExtra = null, _lmLbNoRows = false;

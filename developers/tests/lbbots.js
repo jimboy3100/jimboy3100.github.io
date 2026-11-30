@@ -454,6 +454,25 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
         check('LB-R16 integer limit 3: 3 name rows, 3 data entries (unchanged)', nameRows(r3.team) === 3 && spans(r3.data) === 3);
     }
 
+    /* 2b. the own row is an extra row exactly when it is not visible (0-based row >= limit):
+     * a fractional limit that shows the own row never lists it a second time */
+    {
+        const board = (n, me) => Array.from({ length: n }, (_, i) => (i === me - 1 ? { nick: 'me', id: 'isPlayer' } : R('p' + i)));
+        const ghosts = (n) => Array.from({ length: n }, (_, i) => ({ x: i + 1, y: 0, rawX: i + 1, mass: 3000 - 100 * i }));
+        const ownRows = (t, pos) => (t.match(new RegExp('>' + pos + '\\. <bdi>me<', 'g')) || []).length;
+        const ids = (d, row) => (d.match(new RegExp('id= "leaderboardtargeting' + row + '"', 'g')) || []).length;
+        const tag = (limit, pos) => 'LB-R16 limit ' + limit + ', own at ' + pos;
+        for (const [limit, pos, rowsN, extra] of [[12.5, 13, 13, false], [12, 13, 13, true], [12, 12, 12, false]]) {
+            set(limit, false);
+            const o = mk(board(14, pos), ghosts(14), { playerPosition: pos });
+            const r = runLb(o);
+            check(tag(limit, pos) + ': own row listed once in names and data (' + rowsN + ' rows, ' + rowsN + ' entries)', ownRows(r.team, pos) === 1 && nameRows(r.team) === rowsN && spans(r.data) === rowsN && ids(r.data, pos - 1) === 1, ownRows(r.team, pos) + ' own, ' + nameRows(r.team) + ' rows, ' + spans(r.data) + ' spans, ' + ids(r.data, pos - 1) + ' ids');
+            const ex = o._lmLbExtra;
+            check(tag(limit, pos) + (extra ? ': listed as the extra row' : ': a visible row, no extra row'), extra ? (ex && ex.length === 1 && ex[0] === pos - 1) : ex === null, JSON.stringify(ex));
+            check(tag(limit, pos) + ': opcode 69 refresh identical', runRefr(o) === r.data);
+        }
+    }
+
     /* 3. "xN" excludes the never-collapsed rows of that nick */
     {
         set(10, true);
