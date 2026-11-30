@@ -907,7 +907,9 @@
         var out;
         try {
             l.cells.forEach(function (c) { if (c && c.points) { c.points.length = 0; if (c.pointsVel) c.pointsVel.length = 0; } });
-            for (var f = 0; f < frames; f++) dr.renderFrame();
+            /* (branch pixi-renderer: the PixiJS stage drawn after each frame, as render() does, so the
+             * composite below reads this frame from its canvas) */
+            for (var f = 0; f < frames; f++) { dr.renderFrame(); if (dr._lmPixi) dr._lmPixiPresent(); }
             out = composite();
         } finally { Math.random = s.random; }
         out.world = worldCounts();

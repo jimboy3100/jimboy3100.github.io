@@ -48,8 +48,9 @@
             if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) T.source.resize(w, h, 1);
             P.renderer.render({ container: G, target: T, clear: true, clearColor: [0, 0, 0, 0] });
             var cw = this.canvasWidth || w, ch = this.canvasHeight || h;
-            P.gridSprite.width = cw;
-            P.gridSprite.height = -ch;
+            /* y up (a render texture): the scale set itself, as PixiJS's height setter keeps the sign
+             * the scale had (height -ch on a flipped sprite flipped it back, every other frame) */
+            P.gridSprite.scale.set(cw / w, -ch / h);
             P.gridSprite.y = ch;
         },
         /* the grid quad and the two food meshes, made once with the renderer (_lmPixiBuild) */

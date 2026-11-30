@@ -1937,9 +1937,15 @@ function pageLib() {
             await Rb._lmPixiStart();
             var P = Rb._lmPixi;
             if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
-            Rb._lmPixiFrameStart();
-            var okG2 = (noGrid || Rb.drawPixiGrid()) && rings(Rb), okF2 = !!cfg.nofood || Rb.drawPixiFood(food);
-            Rb._lmPixiPresent();
+            /* two frames in a row, the second one read (it must look as the first: the sprite of
+             * these layers once flipped back every other frame) */
+            var okG2, okF2;
+            for (var fr = 0; fr < 2; fr++) {
+                Rb._lmPixiFrameStart();
+                okG2 = (noGrid || Rb.drawPixiGrid()) && rings(Rb);
+                okF2 = !!cfg.nofood || Rb.drawPixiFood(food);
+                Rb._lmPixiPresent();
+            }
             var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
             g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
             /* the Canvas2D reference (drawGrid, drawCachedFood) in GL row order, premultiplied */
