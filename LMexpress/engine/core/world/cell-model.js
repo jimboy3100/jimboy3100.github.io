@@ -507,6 +507,9 @@ window.ogarbasicassembly = ogarbasicassembly;
          * @param {boolean} shortMass @param {boolean} virusMassShots
          * @returns {LmCell} */
         this.reset = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
+            /* an own cell object reused for a new cell: not the old one's merge countdown, even
+             * under the same id (mergetimer.js) */
+            if (this.isPlayerCell && window.MergeTimerController && window.MergeTimerController.forgetCell) window.MergeTimerController.forgetCell(this);
             this.id = id;
 
             this.x = e;

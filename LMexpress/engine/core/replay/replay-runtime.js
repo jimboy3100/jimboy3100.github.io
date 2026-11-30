@@ -26,6 +26,9 @@ function lmReplayResetWorld() {
     /* AP-01: a compressed 102 message still inflating belongs to the world before (onMobileData
      * checks the epoch it started in): its reply is dropped instead of changing the reset world */
     legendmod._lmProtoEpoch = (legendmod._lmProtoEpoch || 0) + 1;
+    /* the merge timing of the world before (a seek, also to the same time, rebuilds it quietly
+     * from the packets; the readers already see the new epoch as unknown) */
+    if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
     /* AP-04: the opcode-242 server clock was the world before's (a seek handles the recording's
      * 242 again; readers treat null as no anchor and the 242 handler makes a new one) */
     legendmod._lmServerClock = null;

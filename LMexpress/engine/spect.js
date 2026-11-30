@@ -781,6 +781,8 @@ class Spect {
 
     resetConnectionState() {
         this.clearAsyncState();
+        /* the merge timing of the old socket's cells ends now, not at the next accepted update */
+        if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function') window.MergeTimerController.resetOwner(this);
         /* the packet path's raw id index is checked again against LM.indexedCells (_lmIdsFor);
          * the old socket's spare pellets go */
         this._lmIdxSeen = null
@@ -4780,6 +4782,8 @@ class Spect {
         idx.remove(this.getOwnPlayerCells(), cell, '_lmOwnIdx');
         idx.remove(legendmod.playerCellsMulti, cell, '_playerMultiIdx');
         this._lmOwnForget(cell.id);
+        /* its merge countdown goes with it (the unit's other pieces keep theirs) */
+        if (window.MergeTimerController && typeof window.MergeTimerController.forgetCell === 'function') window.MergeTimerController.forgetCell(cell);
         return true;
     }
 
@@ -4803,6 +4807,8 @@ class Spect {
         }
         own.length = 0;
         this.playerCellIDs = [];
+        /* and this unit's merge timing (the other units and the main player keep theirs) */
+        if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function') window.MergeTimerController.resetOwner(this);
     }
 
     /* This connection's raw id -> cell index (lmObsIds, ogario.v4.js), or null (an older core:

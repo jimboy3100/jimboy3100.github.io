@@ -178,6 +178,8 @@
                     this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
                     this.playerCellIDs = [];
                     if (this._playerCellIDSet) this._playerCellIDSet.clear();
+                    /* no own cell left: no merge countdown either (the units keep theirs) */
+                    if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
                     lmTimeAlive(this, 0); /* no own cell left: the time alive stops */
                     break;
                 case 32:

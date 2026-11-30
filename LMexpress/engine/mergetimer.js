@@ -23,6 +23,13 @@
  * record or before it, never after; a new own cell seen before any loss stays unknown. Each owner is
  * apart, scoped to its connection generation and life; a death, a new life or a reconnect
  * starts it again, a focus change does nothing.
+ * Every reader checks the record on each read (recFor, O(1), nothing written): a removed cell,
+ * a cell no longer its owner's, every merge feature off, or an owner whose state, connection,
+ * life, time domain or replay world (_lmProtoEpoch) is no longer the record's gives unknown
+ * (null) at once, before the next accepted update. The owners also reset at their lifecycle
+ * boundaries (resetOwner / reset / forgetCell: ClearAll, ClearOwned, flushes, a closed socket,
+ * a death, a replay reset, a pooled cell reused) and settingsChanged (Settings) ends the
+ * tracking when every merge feature goes off, so turning one on again starts unknown.
  * Cells first seen without an observed split (a setting turned on mid-life) are unknown (null):
  * no countdown is guessed for them. Nothing is observed while every merge feature is off.
  * Time: live, the monotonic clock (performance.now); in a replay, the recording's time of the
@@ -60,6 +67,8 @@ window.ExternalScripts = true;
     /** @type {WeakMap<LmMergeOwnCell, LmMergeRec>} */
     var recs = new WeakMap();
     var armSeqNext = 0;
+    /* raised when every merge feature went off (settingsChanged): the states of before are dropped */
+    var fxEpoch = 0;
 
     /* The legacy projection of the main player's cells (window.playerCellsId[id]): idle, or
      * counting down to a deadline. */
@@ -188,6 +197,16 @@ window.ExternalScripts = true;
 
     /* ───────── per-owner state ───────── */
 
+    /* The state is still its owner's current one: same connection, life, time domain, replay
+     * world (lmReplayResetWorld raises the main client's _lmProtoEpoch), and the merge features
+     * were not all switched off since. O(1), writes nothing (the readers call it on every read). */
+    /** @param {LmMergeOwnerState} st @returns {boolean} */
+    function current(st) {
+        var owner = st.owner;
+        return st.fx === fxEpoch && st.gen === genOf(owner) && st.life === (owner._lmLife || 0) &&
+            st.ep === (owner._lmProtoEpoch || 0) && st.dom === domainOf(owner);
+    }
+
     /** @param {LmMergeOwner} owner @param {LmMergeOwnerState} st */
     function drop(owner, st) {
         /* (a cell armed again by another owner since keeps that owner's record) */
@@ -202,15 +221,15 @@ window.ExternalScripts = true;
     /* The owner's state of its current connection, life and time domain (another one: dropped). */
     /** @param {LmMergeOwner} owner @param {boolean} create @returns {LmMergeOwnerState | undefined} */
     function stateFor(owner, create) {
-        var dom = domainOf(owner), gen = genOf(owner), life = owner._lmLife || 0;
+        var dom = domainOf(owner), gen = genOf(owner), life = owner._lmLife || 0, ep = owner._lmProtoEpoch || 0;
         var st = states.get(owner);
-        if (st && (st.gen !== gen || st.life !== life || st.dom !== dom)) {
+        if (st && !current(st)) {
             drop(owner, st);
             st = undefined;
         }
         if (!st && create) {
             st = {
-                owner: owner, dom: dom, gen: gen, life: life, lastT: -Infinity,
+                owner: owner, dom: dom, gen: gen, life: life, ep: ep, fx: fxEpoch, lastT: -Infinity,
                 pIds: [], pMass: [], pCell: [], pX: [], pY: [], pT: -Infinity,
                 cIds: [], cMass: [], cCell: [], cX: [], cY: [],
                 upd: 0, fresh: [], pend: [], uf: [], reqs: [], armed: []
@@ -481,18 +500,67 @@ window.ExternalScripts = true;
         if (owner && st) drop(owner, st);
     }
 
-    /* death or a closed connection of the main player: its next life starts with no merge state */
+    /* One cell leaves its owner before the next accepted update (a multibox unit's _lmOwnDrop: eaten,
+     * removed, given up; a pooled own cell object reused for a new cell): its record goes, its
+     * owner's other pieces keep theirs. */
+    /** @param {LmMergeOwnCell | null | undefined} cell */
+    function forgetCell(cell) {
+        var rec = cell ? recs.get(cell) : undefined;
+        if (!cell || !rec) return;
+        recs.delete(cell);
+        var armed = rec.st.armed, i = armed.indexOf(cell);
+        if (i !== -1) { armed[i] = armed[armed.length - 1]; armed.length--; }
+    }
+
+    /* The legacy projection after a reset or with the seconds timer off: no entry counts any more.
+     * Only the merge fields of the entries this file set counting change; the entries and their
+     * other fields (historyMass) stay. */
+    /** @param {Record<string, LmMergeCellData> | undefined} playerCellsId */
+    function idleTable(playerCellsId) {
+        if (!playerCellsId) return;
+        for (var id in playerCellsId) {
+            if (!Object.prototype.hasOwnProperty.call(playerCellsId, id)) continue;
+            var e = playerCellsId[id];
+            if (e && e._mergeState === "counting") clearCellMergeState(e);
+        }
+    }
+
+    /* death, a closed connection, ClearAll / ClearOwned or a replay reset of the main player: its
+     * next update starts with no merge state; the multibox units keep theirs */
     function reset() {
         resetOwner(window.legendmod);
-        pruneTable(window.playerCellsId);
+        var table = /** @type {Record<string, LmMergeCellData> | undefined} */ (window.playerCellsId);
+        idleTable(table);
+        pruneTable(table);
+    }
+
+    /* A merge setting changed (Settings, app-menu.js setSettings: mergeTimer, mergeRings,
+     * hudMergeSound). Every merge feature off: the tracking ends now, also when no world update
+     * comes before one is turned on again (it then starts unknown: no countdown of a split it did
+     * not see). The seconds timer off: the legacy projection stops counting. */
+    function settingsChanged() {
+        if (!needed()) fxEpoch++;
+        if (!enabled()) idleTable(/** @type {Record<string, LmMergeCellData> | undefined} */ (window.playerCellsId));
     }
 
     /* ───────── readers ───────── */
 
+    /* The record of every reader (remaining, progress, seconds, armSeq, kind, the projection),
+     * valid now, or null (unknown): the cell is not removed, has the id it was armed with and is
+     * still its owner's (not given up: ClearOwned, a unit's _lmOwnDrop; not another unit's), a merge
+     * feature is on, and the record's state is its owner's current one (current). A focus change
+     * changes none of it, and no raw id is compared across connections. O(1), writes and
+     * allocates nothing. */
     /** @param {LmMergeOwnCell | null | undefined} cell @returns {LmMergeRec | null} */
     function recFor(cell) {
-        var rec = cell ? recs.get(cell) : undefined;
-        if (!cell || !rec || rec.id !== cell.id) return null; /* (one own cell left: observe dropped every record) */
+        if (!cell || cell.removed || !needed()) return null;
+        var rec = recs.get(cell);
+        if (!rec || rec.id !== cell.id) return null; /* (one own cell left: observe dropped every record) */
+        var st = rec.st, owner = st.owner;
+        if (states.get(owner) !== st || !current(st)) return null;
+        /* a main player's cell has no unit (_lmOwner null), a unit's cell carries its unit (spect.js) */
+        var by = cell._lmOwner;
+        if (cell.isPlayerCell === false || (by !== undefined && by !== (owner === window.legendmod ? null : owner))) return null;
         return rec;
     }
 
@@ -577,6 +645,8 @@ window.ExternalScripts = true;
         onSplitRequest: onSplitRequest,
         onWorldCommit: onWorldCommit,
         resetOwner: resetOwner,
+        forgetCell: forgetCell,
+        settingsChanged: settingsChanged,
         remaining: remaining,
         progress: progress,
         seconds: seconds,

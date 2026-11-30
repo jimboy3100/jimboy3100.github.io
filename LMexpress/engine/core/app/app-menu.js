@@ -559,6 +559,12 @@
                         else this.eraseProfileboxShadow();
                         break;
                 }
+                /* a merge feature switched (after the switch above: it may turn the other countdown
+                 * off): with all of them off the merge tracking ends now, so one turned on again
+                 * starts unknown, also without a world update in between (mergetimer.js
+                 * settingsChanged); the seconds timer off stops its projection */
+                if (!_lmSame && (id === 'mergeTimer' || id === 'mergeRings' || id === 'hudMergeSound') &&
+                    window.MergeTimerController && typeof window.MergeTimerController.settingsChanged === 'function') window.MergeTimerController.settingsChanged();
                 /* a setting with a slider (addSliderBox): the slider and its value show the value
                  * (no event), and the slider's callback runs, also for a script or a preset */
                 var _lmSlCb = this._lmSliderCb;

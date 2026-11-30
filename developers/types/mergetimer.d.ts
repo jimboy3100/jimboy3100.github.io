@@ -30,15 +30,19 @@ interface LmMergeOwnCell extends LmMassCell {
     targetY?: number | null;
     isPlayerCell?: boolean;
     isPlayerCellMulti?: boolean;
+    /* the multibox unit (a Spect) that owns the cell, null when none (spect.js _lmAdoptOwn / _lmOwnDrop) */
+    _lmOwner?: unknown;
 }
 
 /* Whose cells: the main client (window.legendmod: _connectSeq) or a multibox unit (a Spect:
- * connectionGeneration); _lmLife counts the lives of either; ws names a replay. */
+ * connectionGeneration); _lmLife counts the lives of either; ws names a replay; _lmProtoEpoch:
+ * the main client's world resets (lmReplayResetWorld). */
 interface LmMergeOwner {
     ws?: unknown;
     _connectSeq?: number;
     connectionGeneration?: number;
     _lmLife?: number;
+    _lmProtoEpoch?: number;
 }
 
 /* live: performance.now(); replay: the recording's time (lmReplayClockMs) */
@@ -53,6 +57,9 @@ interface LmMergeOwnerState {
     dom: LmMergeDomain;
     gen: number;
     life: number;
+    /* the owner's _lmProtoEpoch, and the merge features' epoch (all off raises it) at its start */
+    ep: number;
+    fx: number;
     lastT: number;
     /* the last accepted update's own cells (prior snapshot, its time pT) and this one's, swapped
      * per update; x / y: the server's position (targetX / targetY), NaN when unknown */
@@ -117,8 +124,10 @@ interface LmMergeRec {
 }
 
 /* window.MergeTimerController: the public API. Writers: the main client's world update parsers
- * and Spect.updateCells (onWorldCommit), the split sends (onSplitRequest), app-menu.js and
- * ws-client.js (reset). Readers: cell-model.js and render-webgl-init.js (seconds),
+ * and Spect.updateCells (onWorldCommit), the split sends (onSplitRequest), the lifecycle resets
+ * (reset: app-menu.js death, ws-client.js close, economy-handlers.js flushCellsData, packet-dispatcher.js
+ * ClearOwned, replay-runtime.js lmReplayResetWorld; resetOwner / forgetCell: spect.js; forgetCell:
+ * cell-model.js pool reuse) and app-menu.js setSettings (settingsChanged). Readers: cell-model.js and render-webgl-init.js (seconds),
  * render-2d-overlays.js (remaining, progress), modules/hudhelpers.js (remaining, armSeq). */
 interface LmMergeTimerApi {
     start(): void;
@@ -132,6 +141,8 @@ interface LmMergeTimerApi {
     onSplitRequest(owner: LmMergeOwner | null | undefined, sentAt?: number): void;
     onWorldCommit(owner: LmMergeOwner | null | undefined, cells: ArrayLike<LmMergeOwnCell | null | undefined> | null | undefined, pop?: boolean): void;
     resetOwner(owner: LmMergeOwner | null | undefined): void;
+    forgetCell(cell: LmMergeOwnCell | null | undefined): void;
+    settingsChanged(): void;
     remaining(cell: LmMergeOwnCell | null | undefined, now?: number): number | null;
     progress(cell: LmMergeOwnCell | null | undefined, now?: number): number | null;
     seconds(cell: LmMergeOwnCell | null | undefined, now?: number): number | null;

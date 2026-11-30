@@ -552,9 +552,14 @@ const ringBody = (() => {
     }
     check('table never holds more than the live cells (max ' + maxSeen + ')', maxSeen <= 17);
     check('after 30 lives only the multibox unit cell is left', Object.keys(ctx.playerCellsId).length === 1 && !!ctx.playerCellsId[unitCell.id]);
-    /* the core's death and close lines call reset: a dead cell's entry goes, the unit's stays */
-    const lines = core.split(/\r?\n/).filter((l) => /MergeTimerController\.reset/.test(l)).map((l) => l.trim());
-    check('death and close each reset the merge timer (' + lines.length + ' lines)', lines.length === 2);
+    /* the core's lifecycle lines call reset: a dead cell's entry goes, the unit's stays. The main
+     * player's death (app-menu.js), closed socket (ws-client.js), flush (ClearAll, respawn,
+     * connection change: economy-handlers.js flushCellsData), ClearOwned (packet-dispatcher.js 20)
+     * and replay world reset (replay-runtime.js lmReplayResetWorld) */
+    const lines = core.split(/\r?\n/).filter((l) => /MergeTimerController\.reset\b/.test(l)).map((l) => l.trim());
+    const resetFiles = ['core/app/app-menu.js', 'core/world/ws-client.js', 'core/world/economy-handlers.js', 'core/world/packet-dispatcher.js', 'core/replay/replay-runtime.js'];
+    const resetIn = resetFiles.filter((f) => _lmReadSource('LMexpress/engine/' + f).split(/\r?\n/).some((l) => /MergeTimerController\.reset\(\)/.test(l)));
+    check('death, close, flush, ClearOwned and replay reset each reset the merge timer (' + lines.length + ' lines)', lines.length === 5 && resetIn.length === 5, resetIn.join());
     for (const line of lines) {
         ctx.playerCellsId[42] = { historyMass: [100], _mergeState: 'counting' };
         vm.runInContext(line, ctx);
@@ -575,8 +580,212 @@ const ringBody = (() => {
     check('main: the standard parser commits before the death check', /onWorldCommit\(this, this\.playerCells, _lmMtPop\);[^\n]*\n\s*this\._lmOwnDeathCheck\(\);/.test(wu));
     const u0 = spectSrc.indexOf('    updateCells(view, offset) {'), u1 = spectSrc.indexOf('\n    }\n', u0) > 0 ? spectSrc.indexOf('\n    }\n', u0) : spectSrc.indexOf('\n    }\r\n', u0);
     const up = spectSrc.slice(u0, u1);
-    check('Spect.updateCells: commits once, right before its only return true (an accepted update)', (up.match(/onWorldCommit\(/g) || []).length === 1 && (up.match(/return true/g) || []).length === 1 &&
-        /onWorldCommit\(this, this\.getOwnPlayerCells\(\), mtPop\);\s*\r?\n\s*return true;/.test(up) && (spectSrc.match(/onWorldCommit\(/g) || []).length === 1);
+    /* OP-R11: between the commit and the return only the known profiling statement (the role
+     * timing of the apply, clientProfiler.net.apply) may stand, nothing else (the real handler
+     * runs below: one commit after the whole apply, none for a refused update) */
+    check('Spect.updateCells: commits once, right before its only return true (an accepted update; only the profiler\'s apply timing between)', (up.match(/onWorldCommit\(/g) || []).length === 1 && (up.match(/return true/g) || []).length === 1 &&
+        /onWorldCommit\(this, this\.getOwnPlayerCells\(\), mtPop\);[ \t]*\r?\n(?:[ \t]*if \(tApply >= 0\) window\.clientProfiler\.net\.apply\(this, tApply\);[ \t]*\r?\n)?[ \t]*return true;/.test(up) && (spectSrc.match(/onWorldCommit\(/g) || []).length === 1);
+
+    /* OP-R11 / OP-R04: the real multibox unit packet handler (spect.js updateCells, handleMessage)
+     * and own-cell lifecycle with the real cell class (as cellindex.js loads them) and the real
+     * controller, its onWorldCommit spied: a whole update commits once, after it is applied; a
+     * refused one never; the profiler's apply timing on or off changes nothing */
+    {
+        const lf = (s) => s.replace(/\r\n/g, '\n');
+        const csrc = lf(core);
+        const cut = (from, to, plus) => {
+            const a = csrc.indexOf(from), b = csrc.indexOf(to, a + 1);
+            if (a < 0 || b < 0) throw new Error('not found in ogario.v4.js: ' + (a < 0 ? from : to));
+            return csrc.slice(a, b + (plus ? to.length : 0));
+        };
+        let hnow = 1000;
+        const g = { console: { log() { }, warn() { }, error: console.error }, Date, Math, JSON, Buffer, performance: { now: () => hnow } };
+        g.window = g;
+        vm.createContext(g);
+        vm.runInContext([
+            cut('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
+            cut('var _lmSrcObs = new Map();', 'var LM_MB_RING_MIN_SCREEN_PX'),
+            'var _DEATH_SLOWMO_ANIM = 600;',
+            'var defaultmapsettings = { virusesRange: true, animation: 120, shortMass: false, virMassShots: false };',
+            'var defaultSettings = { foodColor: "#5000ff" };',
+            'var application = { mbSlots: [], selectedOldProfile: 0 }, profiles = [];',
+            'function lmMultiboxPositionTwin() { return null; }',
+            cut('    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true),
+            'window.legendmod1 = ogarbasicassembly;',
+            'window.lmCellIdx = typeof lmIdxOf === "function" ? { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter } : undefined;',
+            'this.C = ogarbasicassembly; this.pool = ogarCellPool; this.getPooledCell = getPooledCell;',
+            'var LM = { cells: [], food: [], viruses: [], foodMulti: [], playerCells: [], playerCellIDs: [], playerCellsMulti: [], removedCells: [], indexedCells: {}, fbOnline: [], time: 0,',
+            cut('        sortCells() {', '        calculatePlayerMassAndPosition() {'),
+            '};',
+            'window.legendmod = LM; var legendmod = LM; this.LM = LM;'
+        ].join('\n'), g);
+        vm.runInContext(lf(spectSrc) + '\nthis.Spect = Spect;', g);
+        g.legendmod5 = { mergeRings: true, mergeTimer: false, hudMergeSound: false };
+        g.playerCellsId = {};
+        vm.runInContext(src, g);
+        const M = g.MergeTimerController, L = g.LM;
+        /* the unit packet body: eats, records (id, x, y, size, flags), 0, removes (cellindex.js) */
+        const packet = (eats, cells, removes) => {
+            const b = Buffer.alloc(4 + eats.length * 8 + cells.length * 16 + 4 + 2 + removes.length * 4);
+            let o = 0;
+            b.writeUInt16LE(eats.length, o); o += 2;
+            for (const [a, v] of eats) { b.writeUInt32LE(a, o); b.writeUInt32LE(v, o + 4); o += 8; }
+            for (const c of cells) {
+                b.writeUInt32LE(c.id, o); b.writeInt32LE(c.x, o + 4); b.writeInt32LE(c.y, o + 8); b.writeUInt16LE(c.size, o + 12); o += 14;
+                b.writeUInt8(c.virus ? 1 : 0, o++);
+            }
+            b.writeUInt32LE(0, o); o += 4;
+            b.writeUInt16LE(removes.length, o); o += 2;
+            for (const id of removes) { b.writeUInt32LE(id, o); o += 4; }
+            return b.slice(0, o);
+        };
+        const mkU = (n) => {
+            const u = Object.create(g.Spect.prototype);
+            Object.assign(u, { number: n, player: true, integrity: true, foodCalibrated: true, nick: 'U' + n, time: 0, connectionGeneration: 70 + n });
+            u.resetConnectionState();
+            u.sendCursor = function () { };
+            u._lmFeedOk = function () { return true; };
+            return u;
+        };
+        const op = (sp, code, id) => { const d = new DataView(new ArrayBuffer(id === undefined ? 1 : 5)); d.setUint8(0, code); if (id !== undefined) d.setUint32(1, id, true); sp.handleMessage(d); };
+        const cellOf = (sp, id) => L.indexedCells[g.lmUnitCellId(id, sp.number)];
+        /* the spy: each commit with the state of the world at that moment */
+        const log = [];
+        let probe = () => null;
+        const realCommit = M.onWorldCommit;
+        M.onWorldCommit = function (o, cells, pop) { log.push({ o, cells, pop, at: probe() }); return realCommit.apply(this, arguments); };
+        const upd = (sp, eats, recs, removes) => sp.updateCells(packet(eats, recs, removes), 0);
+        const unknownG = (c) => M.remaining(c) === null && M.progress(c) === null && M.seconds(c) === null && M.armSeq(c) === 0 && M.kind(c) === null;
+        let rid = 3000;
+        /* a unit splits through its real packets: a parent of mass 400, then it and a new own piece
+         * of about 200 each (opcode 32 first) */
+        const split = (sp) => {
+            const a = rid++, b = rid++;
+            op(sp, 32, a); upd(sp, [], [{ id: a, x: 100, y: 100, size: 200 }], []);
+            hnow += 40;
+            op(sp, 32, b); upd(sp, [], [{ id: a, x: 100, y: 100, size: 141 }, { id: b, x: 300, y: 100, size: 141 }], []);
+            return [cellOf(sp, a), cellOf(sp, b), a, b];
+        };
+
+        const u = mkU(2);
+        const n0 = log.length;
+        const [pa, ch, , chRaw] = split(u);
+        check('OP-R11 real unit handler: one commit per accepted update, owner and its own cells (the unit\'s own list)',
+            log.length - n0 === 2 && log[n0].o === u && log[n0 + 1].cells === u.getOwnPlayerCells() && log[n0 + 1].cells.length === 2 && log[n0 + 1].pop === false);
+        check('  the split through the real packets is armed: 29 + 8/300 * mass of the size sent', !!pa && !!ch && near(M.remaining(ch), M.duration(M.cellMass(ch))) && near(M.remaining(pa), M.duration(141 * 141 / 100)));
+
+        /* a whole update: a new record and a remove; the commit comes after both (no commit while
+         * the eats are read: _lmCellOf runs in the eat section) */
+        const tmp = rid++;
+        upd(u, [], [{ id: tmp, x: 900, y: 900, size: 40 }], []);
+        let midParse = -1;
+        const realCellOf = u._lmCellOf;
+        u._lmCellOf = function () { if (midParse < 0) midParse = log.length; return realCellOf.apply(this, arguments); };
+        const newRec = rid++;
+        probe = () => ({ added: !!cellOf(u, newRec), removed: !cellOf(u, tmp) });
+        const n1 = log.length;
+        const ok1 = upd(u, [[rid + 50, rid + 51]], [{ id: newRec, x: 800, y: 800, size: 40 }], [tmp]);
+        check('OP-R11 a valid packet: true, exactly one commit, after the whole apply (its record stored and its remove done), none mid-parse',
+            ok1 === true && log.length - n1 === 1 && log[n1].at.added && log[n1].at.removed && midParse === n1, JSON.stringify([ok1, log.length - n1, log[n1] && log[n1].at, midParse, n1]));
+        u._lmCellOf = realCellOf;
+        probe = () => null;
+        const n2 = log.length;
+        const whole = packet([], [{ id: rid++, x: 5, y: 5, size: 40 }], []);
+        const r1 = u.updateCells(whole.slice(0, whole.length - 3), 0);
+        const r2 = u.updateCells(packet([], [{ id: rid++, x: 5, y: 5, size: 40 }], []).slice(0, 9), 0);
+        check('OP-R11 a refused packet (cut short in the records, in the removes): false, no commit', r1 === false && r2 === false && log.length === n2);
+        check('  and the countdown of the accepted split is unchanged', near(M.remaining(ch), M.duration(M.cellMass(ch))));
+
+        /* the profiler's apply timing on: still one commit, and the apply timing after it */
+        const order = [];
+        g.clientProfiler = { netOn: true, net: { stage() { }, apply(o) { order.push('apply:' + (o === u)); } } };
+        const n3 = log.length;
+        probe = () => { order.push('commit'); return null; };
+        upd(u, [], [{ id: rid++, x: 700, y: 700, size: 40 }], []);
+        const onOk = log.length - n3 === 1 && order.join() === 'commit,apply:true';
+        order.length = 0;
+        g.clientProfiler = { netOn: false, net: { stage() { order.push('stage'); }, apply() { order.push('apply'); } } };
+        upd(u, [], [{ id: rid++, x: 700, y: 700, size: 40 }], []);
+        delete g.clientProfiler;
+        upd(u, [], [{ id: rid++, x: 700, y: 700, size: 40 }], []);
+        check('OP-R11 profiler on: one commit, then its apply timing; off (or absent): one commit each, no timing', onOk && log.length - n3 === 3 && order.join() === 'commit,commit', order.join());
+        probe = () => null;
+
+        /* a virus eaten by an own piece in the update: the commit's pop */
+        const vir = rid++;
+        upd(u, [], [{ id: vir, x: 150, y: 100, size: 100, virus: true }], []);
+        const n4 = log.length;
+        upd(u, [[chRaw, vir]], [], []);
+        check('OP-R11 an own piece eats a virus: the commit says pop', log.length - n4 === 1 && log[n4].pop === true && log[n0 + 1].pop === false);
+
+        /* OP-R04 with the real unit: lifecycle boundaries before the next accepted update */
+        const v = mkU(6);
+        const [vp, vc] = split(v);
+        const vRem = () => [M.remaining(vp, 50000), M.remaining(vc, 50000)].join(); /* (its deadline: at one fixed time) */
+        const vBefore = vRem();
+        const [p2, c2] = split(u);
+        const armedNow = M.remaining(c2) !== null && M.remaining(p2) !== null;
+        c2.removeCell();
+        check('OP-R04 a unit piece removed (removeCell -> _lmOwnDrop): unknown at once; its sibling and the other unit keep theirs', armedNow && unknownG(c2) && M.remaining(p2) !== null && vRem() === vBefore);
+        p2._lmOwner = v;
+        check('OP-R04 a unit piece now another unit\'s: unknown under either', unknownG(p2));
+        p2._lmOwner = u;
+        /* given up (_lmOwnDrop, not removed) and owned again (opcode 32) before the next update: the
+         * same object under the same id is a new own cell, not the old countdown */
+        const [p2b, c2b, , c2bRaw] = split(u);
+        const armed2b = M.remaining(c2b) !== null;
+        u._lmOwnDrop(c2b);
+        op(u, 32, c2bRaw);
+        check('OP-R04 a unit piece given up and owned again before the next update (same object, same id): unknown, its sibling keeps its countdown',
+            armed2b && c2b._lmOwner === u && !c2b.removed && unknownG(c2b) && M.remaining(p2b) !== null);
+        const [p3, c3] = split(u);
+        const armed3 = M.remaining(c3) !== null;
+        op(u, 20);
+        check('OP-R04 ClearOwned (opcode 20, _lmOwnClear): the unit\'s pieces unknown at once, the other unit unchanged', armed3 && unknownG(p3) && unknownG(c3) && vRem() === vBefore);
+        /* the same cells owned again after the ClearOwned, with a new piece and a parent smaller
+         * than before it: the first update after the reset is a baseline, no split across it */
+        const y = mkU(3), ya = rid++, yb = rid++;
+        op(y, 32, ya); upd(y, [], [{ id: ya, x: 100, y: 100, size: 200 }], []);
+        op(y, 20);
+        op(y, 32, ya); op(y, 32, yb); hnow += 40;
+        upd(y, [], [{ id: ya, x: 100, y: 100, size: 141 }, { id: yb, x: 300, y: 100, size: 141 }], []);
+        check('  owned again after it: the first update is a baseline (no split paired across the ClearOwned)', cellOf(y, ya)._lmOwner === y && cellOf(y, yb)._lmOwner === y && unknownG(cellOf(y, ya)) && unknownG(cellOf(y, yb)));
+        const [p4, c4] = split(u);
+        const armed4 = M.remaining(c4) !== null;
+        u.resetConnectionState();
+        check('OP-R04 resetConnectionState: unknown at once (no accepted update needed), the other unit unchanged', armed4 && unknownG(p4) && unknownG(c4) && vRem() === vBefore);
+        const w = mkU(4);
+        const [p5, c5] = split(w);
+        const armed5 = M.remaining(c5) !== null;
+        w.flushCellsData();
+        check('OP-R04 flushCellsData: unknown at once, the other unit unchanged', armed5 && unknownG(p5) && unknownG(c5) && vRem() === vBefore);
+        const x = mkU(5);
+        const [p6, c6] = split(x);
+        const armed6 = M.remaining(c6) !== null;
+        x._lmLife++;
+        check('OP-R04 a unit\'s new life: unknown at once', armed6 && unknownG(p6) && unknownG(c6) && vRem() === vBefore);
+        const [p7, c7] = split(x);
+        const armed7 = M.remaining(c7) !== null;
+        x.connectionGeneration++;
+        check('OP-R04 a unit\'s new connection generation: unknown at once', armed7 && unknownG(p7) && unknownG(c7) && vRem() === vBefore);
+
+        /* the main player's cell object reused from the pool under the same id */
+        Object.assign(L, { ws: 'wss://live.test', _connectSeq: 1, _lmLife: 1 });
+        const mp = new g.C(81001, 0, 0, 200, '#f00', false, false, true, false, false);
+        M.onWorldCommit(L, [mp]);
+        hnow += 40;
+        mp.targetSize = mp.size = 141;
+        const mc = new g.C(81002, 300, 0, 141, '#f00', false, false, true, false, false);
+        M.onWorldCommit(L, [mp, mc]);
+        const mArmed = M.remaining(mc) !== null && M.remaining(mp) !== null;
+        mc.removeCell();
+        const goneOk = unknownG(mc);
+        g.pool.push(mc);
+        const again = g.getPooledCell(81002, 300, 0, 141, '#f00', false, false, true, false, false);
+        check('OP-R04 a main own cell removed, then its object reused from the pool under the same id: unknown (not the old countdown)',
+            mArmed && goneOk && again === mc && !mc.removed && mc.id === 81002 && unknownG(mc) && M.remaining(mp) !== null);
+        M.onWorldCommit = realCommit;
+    }
 
     /* main sendAction / sendSplit (real code) with a spy MergeTimerController */
     const m0 = core.indexOf('        sendAction(action) {'), m1 = core.indexOf('        sendSpectate() {', m0);
@@ -691,6 +900,181 @@ const ringBody = (() => {
     check('differential: = the old seconds timer where cell.mass matched the server size (' + steady.length + ' cells)', steady.length >= 6 && steady.every((c) => Math.abs(MT.duration(MT.cellMass(c.cell)) - c.timer) < 1e-3));
     const ringDelta = Math.max.apply(null, fx.cases.map((c, i) => Math.abs(cur[i] - c.ring)));
     check('differential: the rings changed on purpose, every recorded cell (up to ' + ringDelta.toFixed(1) + ' s)', fx.cases.every((c, i) => Math.abs(cur[i] - c.ring) > 0.1));
+}
+
+/* ── OP-R04: every reader checks the record on each read, before the next accepted update ── */
+{
+    const unknown = (c) => MT.remaining(c) === null && MT.progress(c) === null && MT.seconds(c) === null && MT.armSeq(c) === 0 && MT.kind(c) === null;
+    const known = (c) => MT.remaining(c) !== null && MT.progress(c) !== null && MT.armSeq(c) > 0 && MT.kind(c) !== null;
+    let seq = 200;
+    /* an owner (a new one unless given) with a confirmed split: [owner, parent, child] */
+    const armedSplit = (owner) => {
+        const o = owner || { ws: 'wss://live.test', _connectSeq: seq++, _lmLife: 1 };
+        const p = mk(400); commit(o, [p]);
+        tick(40); setMass(p, 200);
+        const c = mk(200); MT.onSplitRequest(o); commit(o, [p, c]);
+        return [o, p, c];
+    };
+    {
+        const [, p, c] = armedSplit();
+        check('a normal split: 34.333 s for mass 200 (29 + 8/300 * 200); the five readers agree', near(MT.remaining(c), 29 + 8 / 300 * 200) && near(MT.remaining(c), 34.333333333333336) &&
+            near(MT.remaining(p), MT.remaining(c)) && MT.seconds(c) === 35 && near(MT.progress(c), 0) && MT.armSeq(c) === MT.armSeq(p) && MT.armSeq(c) > 0 && MT.kind(c) === 'split');
+    }
+    const changes = [
+        ['the connection generation changed (main: _connectSeq)', (o) => { o._connectSeq++; }],
+        ['the life changed (a death, a new life)', (o) => { o._lmLife++; }],
+        ['the time domain changed (live -> replay)', (o) => { o.ws = 'wss://imsolo.pro.replay/9'; }],
+        ['the replay world was reset (_lmProtoEpoch)', (o) => { o._lmProtoEpoch = (o._lmProtoEpoch || 0) + 1; }],
+        ['resetOwner', (o) => { MT.resetOwner(o); }],
+        ['a unit\'s connection generation changed (connectionGeneration)', (o) => { o.connectionGeneration++; }, () => unit(7)]
+    ];
+    for (const [name, change, make] of changes) {
+        const [o, p, c] = armedSplit(make ? make() : undefined);
+        const was = known(p) && known(c);
+        change(o);
+        check('OP-R04 ' + name + ', no update since: every reader unknown at once', was && unknown(p) && unknown(c));
+    }
+    {
+        const [, p, c] = armedSplit();
+        c.removed = true;
+        check('OP-R04 a removed cell: unknown at once; its sibling keeps its countdown', unknown(c) && known(p));
+        p.isPlayerCell = false;
+        check('OP-R04 an own cell given up (ClearOwned: isPlayerCell false): unknown at once', unknown(p));
+    }
+    {
+        const [o, p, c] = armedSplit(unit(8));
+        const other = unit(9);
+        c._lmOwner = other;
+        p._lmOwner = o;
+        check('OP-R04 a unit\'s piece taken by another unit (_lmOwner): unknown; the piece still the unit\'s keeps its countdown', unknown(c) && known(p));
+        p._lmOwner = null;
+        check('  a unit\'s piece dropped (_lmOwnDrop: _lmOwner null): unknown', unknown(p));
+        const [, mp, mc] = armedSplit();
+        mc._lmOwner = other;
+        check('  a main player\'s piece carrying a unit: unknown; the main pieces (no unit) keep theirs', unknown(mc) && known(mp));
+    }
+    {
+        /* the same object, the same id, reused for a new cell before the next update: the cell pool's
+         * reset (cell-model.js) forgets its record; dropped from the owner, the others stay */
+        const [o, p, c] = armedSplit();
+        c.removed = true; c.removed = false;
+        const revived = known(c);
+        MT.forgetCell(c);
+        check('OP-R04 forgetCell (a pooled own cell reused under the same id): unknown, the sibling keeps its countdown', revived && unknown(c) && known(p));
+        tick(40); setMass(p, 100); const c2 = mk(100); commit(o, [p, c, c2]);
+        check('  the owner goes on (the next split counts)', near(MT.remaining(c2), d100) && unknown(c));
+    }
+    {
+        /* settings: all off, then on, with no world update between */
+        const [o, p, c] = armedSplit();
+        S.mergeRings = false; S.mergeTimer = false; S.hudMergeSound = false;
+        const offNow = unknown(p) && unknown(c);
+        MT.settingsChanged();
+        S.mergeRings = true; MT.settingsChanged();
+        check('OP-R04 every merge feature off, before any update: every reader unknown at once', offNow);
+        check('OP-R04 off, then on again (Settings) with no world update between: the old split stays unknown', unknown(p) && unknown(c));
+        tick(40); commit(o, [p, c]);
+        check('  the next update is a baseline: still unknown (no countdown guessed)', unknown(p) && unknown(c));
+        tick(40); setMass(p, 100); const c2 = mk(100); commit(o, [p, c, c2]);
+        check('  and the next split counts', near(MT.remaining(c2), d100));
+        const [, q, r] = armedSplit();
+        S.mergeTimer = true; S.mergeRings = false; MT.settingsChanged();
+        check('OP-R04 rings -> seconds timer (a merge feature stays on): the countdown is kept', known(q) && known(r));
+        S.mergeTimer = false; S.mergeRings = true; MT.settingsChanged();
+        check('  and back', known(r));
+        /* the Settings path (app-menu.js setSettings) tells the controller of each real change of the
+         * three merge settings, after its switch (which may turn the other countdown off) */
+        const menu = _lmReadSource('LMexpress/engine/core/app/app-menu.js').replace(/\r\n/g, '\n');
+        const ss = menu.slice(menu.indexOf('        setSettings(id, checked) {'), menu.indexOf('/* a setting with a slider (addSliderBox)'));
+        check('  Settings (setSettings): settingsChanged on a real change of mergeTimer / mergeRings / hudMergeSound, after the switch',
+            /\n {16}\}\n(?: {16}\/\*[^]*?\*\/\n)? {16}if \(!_lmSame && \(id === 'mergeTimer' \|\| id === 'mergeRings' \|\| id === 'hudMergeSound'\) &&\n[^\n]*MergeTimerController\.settingsChanged\(\);\n {16}$/.test(ss));
+    }
+    {
+        /* the legacy projection: disabled or reset, it stops counting; the entry and other scripts' fields stay */
+        S.mergeTimer = true; S.mergeRings = false; MT.settingsChanged();
+        LM._lmLife++;
+        const [, p, c] = armedSplit(LM);
+        const e = ctx.playerCellsId[c.id];
+        e.lmOtherScript = 'kept';
+        const counting = !!e && e._mergeState === 'counting' && e.mergeTime === Math.ceil(d200);
+        S.mergeTimer = false; S.mergeRings = true; MT.settingsChanged();
+        check('OP-R04 seconds timer off (Settings): the projection stops counting at once; the entry and other fields stay',
+            counting && e._mergeState === 'idle' && e.mergeTime === null && e._mergeDeadline === null && ctx.playerCellsId[c.id] === e && e.lmOtherScript === 'kept' && Array.isArray(e.historyMass));
+        check('  the rings (still on) keep the countdown', known(c) && known(p));
+        S.mergeTimer = true; S.mergeRings = false; MT.settingsChanged();
+        commit(LM, [p, c]);
+        const again = e._mergeState === 'counting';
+        MT.reset();
+        check('OP-R04 reset (main death, ClearAll, replay reset): unknown, the live cells\' entries stop counting, other fields stay', again && unknown(c) && e._mergeState === 'idle' && e.mergeTime === null && e.lmOtherScript === 'kept');
+        S.mergeTimer = false; S.mergeRings = true; MT.settingsChanged();
+    }
+    {
+        /* P1 and P6 keep their countdowns while another owner resets in every way */
+        LM._lmLife++;
+        const [, p1, c1] = armedSplit(LM);
+        const [, p6, c6] = armedSplit(unit(6));
+        const [o2, p2] = armedSplit(unit(2));
+        const at = () => [MT.remaining(p1), MT.remaining(c1), MT.remaining(p6), MT.remaining(c6), MT.armSeq(c1), MT.armSeq(c6)].join();
+        const before = at();
+        MT.resetOwner(o2); o2.connectionGeneration++; o2._lmLife++; o2._lmProtoEpoch = 3;
+        commit(o2, [p2]);
+        check('OP-R04 P2 resets (resetOwner, generation, life, epoch, an update): P1 and P6 unchanged', before === at() && MT.remaining(c1) !== null && MT.remaining(c6) !== null);
+        ctx.multiboxPlayerEnabled = 6;
+        check('  a focus switch: unchanged', before === at());
+        ctx.multiboxPlayerEnabled = null;
+    }
+    {
+        /* the sound: a split made obsolete before its deadline never beeps */
+        const run = (obsolete) => {
+            const o = unit(8);
+            const p = mk(400); commit(o, [p]);
+            const so = { prevCount: 0, beep: false, seq: -1, beepSeq: 0, beepReady: false };
+            HP.trackMerge(so, [p], 1);
+            tick(40); setMass(p, 200);
+            const c = mk(200); commit(o, [p, c]);
+            HP.trackMerge(so, [p, c], 2);
+            const set = so.beep && so.beepSeq > 0;
+            obsolete(o);
+            tick(d200 * 1000 + 10);
+            const ready = HP.trackMerge(so, [p, c], 2);
+            /* hudhelpers mergeFrame beeps on beep && ready >= 2 && beepReady */
+            return set && so.beep && ready >= 2 && so.beepReady;
+        };
+        const beeps = run(() => { });
+        check('the sound: a valid split beeps at its deadline; one made obsolete (new life, reset, all off) never does',
+            beeps && !run((o) => { o._lmLife++; }) && !run((o) => { MT.resetOwner(o); }) && !run(() => { S.mergeRings = false; MT.settingsChanged(); S.mergeRings = true; MT.settingsChanged(); }));
+    }
+    {
+        /* replay: pause, a seek to the same time, the real lmReplayResetWorld */
+        const rr = _lmReadSource('LMexpress/engine/core/replay/replay-runtime.js').replace(/\r\n/g, '\n');
+        const f0 = rr.indexOf('function lmReplayResetWorld() {'), f1 = rr.indexOf('\n}\n', f0) + 2;
+        let rpT = 8000;
+        ctx.lmReplayClockMs = (lm) => lm && typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1 ? rpT : null;
+        ctx.application = { flushData() { } };
+        vm.runInContext(rr.slice(f0, f1) + '\nthis._lmRRW = lmReplayResetWorld;', ctx);
+        const ws = LM.ws;
+        LM.ws = 'wss://imsolo.pro.replay/2'; LM._lmLife++;
+        const p = mk(400); commit(LM, [p]);
+        rpT += 40; setMass(p, 200);
+        const c = mk(200); commit(LM, [p, c]);
+        const armedR = near(MT.remaining(c), d200);
+        tick(5000);
+        check('replay: armed in the recording\'s time; paused (the real clock runs): no change', armedR && near(MT.remaining(c), d200) && near(MT.progress(p), 0));
+        /* Replay Studio's seek, also to the same time: the world reset first, then the packets again (quietly) */
+        ctx._lmRRW();
+        check('OP-R04 lmReplayResetWorld (a seek, also to the same time), before any packet: every reader unknown at once', unknown(p) && unknown(c) && LM._lmProtoEpoch > 0);
+        ctx._lmReplayQuiet = true;
+        rpT = 8000; setMass(p, 400); commit(LM, [p]);
+        const mid = unknown(p);
+        rpT = 8040; setMass(p, 200); commit(LM, [p, c]);
+        ctx._lmReplayQuiet = false;
+        check('  the packets again up to the same time: rebuilt from them (the same deadline), no merge sound for it (history)', mid && near(MT.remaining(c), d200) && MT.armSeq(c) === 0);
+        rpT = 8040;
+        commit(LM, [p, c]);
+        check('  a seek to the same time without a reset keeps the rebuilt state (t not back)', near(MT.remaining(c), d200));
+        LM.ws = ws; LM._lmLife++;
+        delete ctx.lmReplayClockMs; delete ctx.application; delete ctx._lmRRW;
+    }
 }
 
 console.log(fail ? fail + ' failed' : 'all merge timer checks passed');

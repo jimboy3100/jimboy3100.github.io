@@ -4153,6 +4153,9 @@
             if (!_lmKeepSp) this.playerCellsMulti = []; //for multi fix
             this.playerCellIDs = [];
             if (this._playerCellIDSet) this._playerCellIDSet.clear();
+            /* the merge timing of the cells that left ends here, also when no accepted update
+             * follows (ClearAll, a respawn flush, a connection change; the units: their own flush) */
+            if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
             /* Clear stale server-color → team-color mappings to prevent
              * colors from a previous server leaking into a new one */
             if (this._colorByRawMap) this._colorByRawMap.clear();
