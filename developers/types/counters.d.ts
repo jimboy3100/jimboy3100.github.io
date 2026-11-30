@@ -1,7 +1,8 @@
 /* window.lmCounters = clientProfiler.counters (core/world/profiler.js): fixed diagnostic counters.
  * inc of an unknown name throws while window._lmCountersStrict is set, else it is ignored. */
 type LmCounterName = 'invalidPackets' | 'obsoleteSocketCallbacks' | 'obsoleteAsyncProto' | 'textureUploads' | 'duplicateLoadRequests' | 'leaderboardUpdates' | 'illegalConnTransitions' | 'mbInvariantViolations' | 'mbIllegalUnitStep'
-    | 'mbHandoffs' | 'ghostRejudged' | 'ghostHeld' | 'calibChecks' | 'illegalTileSteps';
+    | 'mbHandoffs' | 'ghostRejudged' | 'ghostHeld' | 'calibChecks' | 'illegalTileSteps'
+    | 'tileQOverdue' | 'tileQRenewals' | 'tileQShed';
 type LmCounterValues = Record<LmCounterName, number>;
 interface LmCounters {
     readonly names: LmCounterName[];

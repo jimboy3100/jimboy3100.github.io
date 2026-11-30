@@ -156,9 +156,11 @@ interface LmNetRoleReport {
     cb: LmNetRow | null; apply: LmNetRow | null; gap: LmNetRow | null;
     shift: LmNetRow | null; lz4: LmNetRow | null; check: LmNetRow | null;
 }
-type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 'renderCpu' | 'frameGap';
+type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 'renderCpu' | 'frameGap'
+    | 'tileQWait' | 'tileQDepth' | 'tileQSlice' | 'tileQSlices';
+/* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture */
 type LmNetReport = {
-    on: boolean; sinceMs: number; roles: Record<string, LmNetRoleReport>; cursorSends: number; cursorNoSend: number;
+    on: boolean; sinceMs: number; roles: Record<string, LmNetRoleReport>; cursorSends: number; cursorNoSend: number; tileQOverdue: number;
 } & Record<LmNetExtraName, LmNetRow | null>;
 interface LmClientNet {
     roles: string[];
@@ -177,6 +179,10 @@ interface LmClientNet {
     tick(c: LmNetSource, ctl: boolean): number;
     sent(went: boolean): void;
     frame(ms: number): void;
+    /* the Full Map tile queue (spect.js Spect._lmTQRun): a message's wait (ms) at the start of its
+     * handling; a slice: messages queued at its start, its ms, its overdue messages */
+    tileQWait(ms: number): void;
+    tileQSlice(depth: number, ms: number, late: number): void;
     report(): LmNetReport;
     reset(): void;
 }

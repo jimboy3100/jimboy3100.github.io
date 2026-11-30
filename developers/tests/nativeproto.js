@@ -214,7 +214,7 @@ let cthrew = false; try { C.inc('noSuchCounter'); } catch (e) { cthrew = true; }
 ok(cthrew, 'unknown name throws in strict (test) mode');
 const snap = C.snapshotAndReset();
 ok(snap.invalidPackets === 2 && C.snapshot().invalidPackets === 0 && C.snapshot().textureUploads === 0, 'snapshotAndReset returns the values and clears them');
-ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 14, 'the set of names is fixed');
+ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 17, 'the set of names is fixed');
 cctx.legendmod = { lastPacketReceived: Date.now() - 50, lastValidPacket: 0, _lmLastWorldUpdate: Date.now() - 100 };
 const crep = C.report();
 ok(crep.connection.lastPacketReceivedMsAgo >= 50 && crep.connection.lastValidPacketMsAgo === null && crep.connection.lastSuccessfulWorldUpdateMsAgo >= 100, 'report has the connection timing');
@@ -279,7 +279,8 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
     const rd = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
     const sp = rd('spect.js'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
     const on = 'window.clientProfiler && window.clientProfiler.netOn';
-    ok(sp.split(on).length - 1 === 5 && sp.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && sp.indexOf('if (net && me) net.sent(went === true);') > 0, 'spect.js: message, decode error, decompression, world update and cursor timer hooks');
+    ok(sp.split(on).length - 1 === 6 && sp.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && sp.indexOf('if (net && me) net.sent(went === true);') > 0 &&
+        sp.indexOf('if (P) P.tileQWait(w);') > 0 && sp.indexOf('if (P) P.tileQSlice(depth, now - t0, late);') > 0, 'spect.js: message, decode error, decompression, world update, cursor timer and tile queue (GQ-R05: one check per slice) hooks');
     ok(sp.indexOf('if (t0 >= 0) window.clientProfiler.net.stage(this, 0, t0);') > 0 && sp.indexOf('if (tz >= 0) window.clientProfiler.net.stage(this, 1, tz);') > 0 && sp.indexOf('if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);') > 0,
         'spect.js: the stage split (shift, lz4, check) behind the same checks');
     ok(eh.split(on).length - 1 === 1 && wc.split(on).length - 1 === 2, 'main: its world update, mouse move and cursor timer hooks');

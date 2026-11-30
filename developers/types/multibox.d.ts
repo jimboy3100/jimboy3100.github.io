@@ -121,7 +121,9 @@ interface LmMbUnit {
     _lmAutoRespGen?: ConnectionGeneration;
     _lmPendGen?: number;
     _lmAutoRespTimer?: number | null;
-    /* Date.now() of its last accepted world update (0: none on this socket) */
+    /* Date.now() when the socket delivered its last accepted world update (its observation time; a
+     * Full Map tile's may then wait in the tile queue: _lmWorldApplyAt is when it was applied); 0:
+     * none on this socket */
     _lmWorldAt: number;
     /* its own cells (getOwnPlayerCells gives the same list) */
     _lmOwn?: LmCell[];

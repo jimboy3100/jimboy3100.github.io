@@ -622,7 +622,9 @@ window.lmFullMapHealth = function () {
         if (contributes) h.contributing++;
         if (seen && s.tile >= 0 && s.tile < h.planned) seen[s.tile] = true;
         h.perTile.push({ tile: s.tile, number: s.number, state: st, reason: s._lmTileReason || '', connected: connected, calibrated: calibrated,
-            covers: covers, contributes: contributes, camAge: s._lmCamAt > 0 ? now - s._lmCamAt : -1, worldAge: w > 0 ? now - w : -1 });
+            covers: covers, contributes: contributes, camAge: s._lmCamAt > 0 ? now - s._lmCamAt : -1, worldAge: w > 0 ? now - w : -1,
+            /* GQ-R02: its last world update's wait in the tile queue (receive to applied, ms) */
+            worldWait: w > 0 && s._lmWorldApplyAt >= w ? Math.round(s._lmWorldApplyAt - w) : -1 });
     }
     for (var t = 0; t < h.planned; t++) if (!seen[t]) h.missing++;
     h.perTile.sort(function (a, b) { return a.tile - b.tile; });
@@ -775,6 +777,12 @@ class Spect {
         /* the last world packet (_lmWorldStamp) was the old socket's */
         this.time = 0
         this._lmWorldAt = 0
+        /* GQ-R02 (see _lmTQPut): when its last world update was applied, and the receive time of
+         * the queued message being handled (0: none); the socket the tile queue renewed */
+        this._lmWorldApplyAt = 0
+        this._lmMsgRx = 0
+        /** @type {unknown} */
+        this._lmTQShut = null
         /* ownership is the socket's: none of the old one's ids is pending on the new one */
         this.playerCellIDs = []
         if (!this._lmOwn) this._lmOwn = []
@@ -970,14 +978,22 @@ class Spect {
      * in slices (Spect._lmTQRun). Each socket event only queues; the input, the cursor timers, the
      * frame and the other sockets' messages that came meanwhile run between two slices. Nothing is
      * dropped or merged (world updates are deltas): a message of a socket closed or replaced since
-     * (onclose, connect, closeConnection: Full Map off, a server change) is not handled. Every stamp
-     * (_lmWorldAt, _lmCamAt, _lmGhostTime, so _lmRxStamp, lmSrcContributes, the source ranks, the
-     * calibration) stays the time the message is handled, as it was the time the page ran the socket
-     * event: the queue only adds its wait, bounded by LM_TILE_Q_LAG_MS (below the 400 ms of
-     * LM_SRC_STALE_MS and the seconds of the stall rules). false: handle it now (the queue is off
+     * (onclose, connect, closeConnection: Full Map off, a server change) is not handled, nor one of a
+     * tile the queue renewed (_lmTQShed). GQ-R02, three times of a message: its receive time (the
+     * socket event: queued here; the protocol has no server time, so it is also the observation
+     * time), the start of its handling (its wait: clientProfiler.net tileQWait) and the time its
+     * world update was applied (_lmWorldApplyAt). The stamps that say how recent the server's view
+     * is (_lmWorldAt, _lmCamAt, _lmGhostTime: coverage, lmSrcContributes, the source ranks of
+     * _lmMbSrcQ, the stale sweep, _lmRxStamp's silence and group rules, the ghost list pairing) are
+     * the receive time (_lmMsgRx while a queued message is handled; Date.now() in the socket event
+     * otherwise); the animation and calibration clock (this.time) is the handling time: a cell
+     * moves on screen from when its update is applied. false: handle it now (the queue is off
      * and empty: Spect.LM_TILE_Q_MS 0, or no MessageChannel). */
     _lmTQPut(message) {
         var Q = Spect._lmTQ, q = Q.q;
+        /* a socket the queue renewed and closed: what it still delivers follows deltas that were
+         * not applied (its world is flushed by its close) */
+        if (this._lmTQShut === this.socket) { Q.dropped++; return true; }
         if (q.length === Q.head) {
             if (!(Spect.LM_TILE_Q_MS > 0)) return false;
             if (!Q.port) {
@@ -991,43 +1007,98 @@ class Spect {
         }
         q.push(this, this.socket, this.connectionGeneration, message, performance.now());
         Q.n++;
-        /* the bound: a queue this long (the page did not run its slices) is handled at once */
-        if (q.length - Q.head >= 5 * Spect.LM_TILE_Q_MAX) Spect._lmTQRun(true);
-        else if (!Q.posted) { Q.posted = true; Q.port.postMessage(0); }
+        /* the memory backstop: a queue this long (the page did not run its slices) renews the tile
+         * with the most queued messages (_lmTQShed), never handles the whole queue at once (that
+         * held the page for as long as the queue was) */
+        if (q.length - Q.head >= 5 * Spect.LM_TILE_Q_MAX) Spect._lmTQShed(performance.now(), true);
+        if (!Q.posted && q.length > Q.head) { Q.posted = true; Q.port.postMessage(0); }
         return true;
     }
 
     /* One slice of the tile queue (a MessageChannel task, behind what the page queued meanwhile):
      * messages in order until LM_TILE_Q_MS of the slice are spent (one at least), then the next
-     * slice is posted. A message that waited LM_TILE_Q_LAG_MS is handled in this slice whatever its
-     * cost (the tiles never fall further behind; normally the queue is empty well before). all:
-     * the whole queue now. */
-    static _lmTQRun(all) {
-        var Q = Spect._lmTQ, q = Q.q, B = Spect.LM_TILE_Q_MS, t0 = performance.now(), now = t0;
-        if (all !== true) { Q.posted = false; Q.slices++; } else Q.flushes++;
+     * slice is posted. GQ-R01: a message that waited LM_TILE_Q_LAG_MS still goes in this slice, but
+     * only until LM_TILE_Q_HARD_MS of it are spent (a backlog never holds the page longer: before,
+     * 100 overdue messages of 1 ms ran as one 100 ms task). A queue that cannot keep up (its oldest
+     * message waited LM_TILE_Q_SHED_MS) renews one tile at the start of a slice (_lmTQShed); the
+     * order of the others' messages holds. */
+    static _lmTQRun() {
+        var Q = Spect._lmTQ, q = Q.q, B = Spect.LM_TILE_Q_MS, H = Spect.LM_TILE_Q_HARD_MS, t0 = performance.now(), now = t0;
+        /* the live queue timing (clientProfiler.net; off: this one check per slice) */
+        var P = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
+        var head0 = Q.head, depth = (q.length - Q.head) / 5, late = 0, sp = null;
+        Q.posted = false; Q.slices++;
+        if (depth > 0 && t0 - q[Q.head + 4] >= Spect.LM_TILE_Q_SHED_MS) Spect._lmTQShed(t0, false);
         /* finally: a handler that throws past onmessage's own boundary leaves the rest to the next slice */
         try {
             while (Q.head < q.length) {
-                var i = Q.head, sp = q[i], at = q[i + 4];
-                if (all !== true && B > 0 && now - t0 >= B) {
-                    if (now - at < Spect.LM_TILE_Q_LAG_MS) break;
-                    Q.late++;
+                var i = Q.head, at = q[i + 4], el = now - t0;
+                if (i > head0 && el >= (B > 0 ? B : H)) {
+                    if (el >= H || now - at < Spect.LM_TILE_Q_LAG_MS) break;
+                    late++;
                 }
-                var sock = q[i + 1], gen = q[i + 2], m = q[i + 3];
+                var sock = q[i + 1], gen = q[i + 2], m = q[i + 3], w = now - at;
+                sp = q[i];
                 q[i] = q[i + 1] = q[i + 3] = null;
                 Q.head = i + 5;
-                if (now - at > Q.lagMax) Q.lagMax = now - at;
-                if (sp.socket === sock && sp.connectionGeneration === gen) sp.onmessage(m);
-                else Q.dropped++;
+                if (w > Q.lagMax) Q.lagMax = w;
+                if (sp.socket === sock && sp.connectionGeneration === gen) {
+                    if (P) P.tileQWait(w);
+                    /* its receive time on the Date.now() clock of the stamps (GQ-R02) */
+                    sp._lmMsgRx = Date.now() - w;
+                    sp.onmessage(m);
+                    sp._lmMsgRx = 0;
+                } else Q.dropped++;
                 now = performance.now();
             }
         } finally {
+            if (sp) sp._lmMsgRx = 0;
+            if (late > 0) {
+                Q.late += late;
+                if (window.lmCounters) window.lmCounters.inc('tileQOverdue', late);
+            }
+            if (P) P.tileQSlice(depth, now - t0, late);
             if (Q.head >= q.length) { q.length = 0; Q.head = 0; }
             else {
                 if (Q.head >= 4096) { q.splice(0, Q.head); Q.head = 0; }
                 if (!Q.posted && Q.port) { Q.posted = true; Q.port.postMessage(0); }
             }
         }
+    }
+
+    /* GQ-R01, the tile queue's overload rule: the passive tile with the most messages queued (ties:
+     * the one first in the queue) is renewed, as a stalled one (_lmTileTick): its socket closed, so
+     * its close event flushes its world, resets its state and takes onclose's backoff and budget
+     * (its lifecycle steps: _lmUnitSync / _lmTileTo). Its queued messages are taken out, not handled
+     * (world updates are deltas: applying the ones after a gap would build a wrong world), counted
+     * (Spect._lmTQ.shed, lmCounters tileQShed / tileQRenewals) and logged once; the other tiles'
+     * order holds. At most one per LM_TILE_RENEW_GAP_MS, the spacing of the grid's renewals (force:
+     * the memory backstop, LM_TILE_Q_MAX queued). Deterministic: the queue alone decides. Returns
+     * whether one was renewed. */
+    static _lmTQShed(now, force) {
+        var Q = Spect._lmTQ, q = Q.q, i, sp, best = null;
+        if (!force && Q.shedAt > 0 && now - Q.shedAt < Spect.LM_TILE_RENEW_GAP_MS) return false;
+        for (i = Q.head; i < q.length; i += 5) q[i]._lmTQN = 0;
+        for (i = Q.head; i < q.length; i += 5) {
+            sp = q[i];
+            if (sp.socket !== q[i + 1] || sp.connectionGeneration !== q[i + 2]) continue;
+            if (++sp._lmTQN > (best ? best._lmTQN : 0)) best = sp;
+        }
+        if (!best) return false;
+        var sock = best.socket, gen = best.connectionGeneration, k = Q.head, n = 0;
+        /* its messages out, the rest moved up in order (nothing allocated) */
+        for (i = Q.head; i < q.length; i += 5) {
+            if (q[i] === best && q[i + 1] === sock && q[i + 2] === gen) { n++; continue; }
+            if (k !== i) { q[k] = q[i]; q[k + 1] = q[i + 1]; q[k + 2] = q[i + 2]; q[k + 3] = q[i + 3]; q[k + 4] = q[i + 4]; }
+            k += 5;
+        }
+        q.length = k;
+        Q.shed += n; Q.renewed++; Q.shedAt = now;
+        if (window.lmCounters) { window.lmCounters.inc('tileQRenewals'); window.lmCounters.inc('tileQShed', n); }
+        console.warn('[SPECT] Full Map tile ' + best.tile + ' renewed: ' + n + ' of its messages waited too long in the tile queue');
+        best._lmTQShut = sock;
+        try { if (sock) sock.close(); } catch (e) { }
+        return true;
     }
 
     /* A packet this connection could not read: counted (_lmDecodeErrors), and at most one
@@ -2035,7 +2106,8 @@ class Spect {
     }
 
     /* time of the last whole world update (_lmWorldAt, set by updateCells once it is parsed to
-     * its end; 0 before the first one of this socket) */
+     * its end; 0 before the first one of this socket): when the socket delivered it, not when the
+     * tile queue let it be applied (GQ-R02, see _lmTQPut) */
     _lmWorldStamp() {
         return this._lmWorldAt || 0;
     }
@@ -2528,7 +2600,7 @@ class Spect {
                     if (camScale > 0.01 && camScale <= 4) this.scale = camScale;
                     else if (!(this.scale > 0.01 && this.scale <= 4)) this.scale = LM_SPECT_FREE_SCALE;
                 }
-                this._lmCamAt = Date.now();
+                this._lmCamAt = this._lmMsgRx || Date.now();
                 break;
             case 18:
                 /* No key rotation on 18 (same as the main client since PROTO-3 and Delta). */
@@ -2720,7 +2792,7 @@ class Spect {
                     /* the record's last byte (not known), with its rank and ghost, as the main connection */
                     if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);
                 }
-                this._lmGhostTime = Date.now();
+                this._lmGhostTime = this._lmMsgRx || Date.now();
                 this.GhostFix()
                 break;
 
@@ -4302,8 +4374,10 @@ class Spect {
             if (legendmod.ghostCellsTime && (!this._lmGhostPair || this._lmGhostPair[0] !== legendmod.ghostCellsTime)) this.detectOrientation();
             this._lmCalibrate(this.time);
         }
-        /* a whole world update arrived (Full Map coverage reads it) */
-        this._lmWorldAt = Date.now();
+        /* a whole world update arrived (Full Map coverage reads it): when the socket delivered it
+         * (a tile's waited in the tile queue: its age counts) and when it was applied (GQ-R02) */
+        this._lmWorldApplyAt = Date.now();
+        this._lmWorldAt = this._lmMsgRx || this._lmWorldApplyAt;
         this._lmBadRun = 0;
         /* AUTH-3: a spectator's written state follows it (fresh, calibrated, arrived) */
         this._lmTileSync(this._lmWorldAt);
@@ -4801,15 +4875,21 @@ Spect._lmTileGroup = { ws: '', seq: 0, grid: 0, at: 0, eligible: 0, silent: 0, s
 Spect._lmGridEpoch = 0;
 /* The Full Map tile queue (Spect#_lmTQPut, Spect._lmTQRun). LM_TILE_Q_MS: the time of one slice
  * (0: off, each tile message handled in its own socket event as before); LM_TILE_Q_LAG_MS: a message
- * that waited this long is handled in the current slice; LM_TILE_Q_MAX: messages queued that are
- * handled at once (a safety bound: the lag rule keeps the queue far shorter). _lmTQ: the queue (5
- * entries per message: unit, socket, generation, event, performance.now() when queued from), the
- * MessageChannel and, for the debug console, n queued, slices, flushes (the bound), late (handled
- * past the slice time), dropped (their socket gone), lagMax (ms). */
+ * that waited this long is handled in the current slice, while the slice is under LM_TILE_Q_HARD_MS
+ * (GQ-R01: half a 60 Hz frame, so a backlog is worked off at most 8 ms per task, the input and the
+ * frame between); LM_TILE_Q_SHED_MS: a message waited this long, the queue renews a tile
+ * (_lmTQShed; it is the age at which a source stops being drawn, LM_MB_STALL_MS: its view is of no
+ * use by then); LM_TILE_Q_MAX: messages queued that renew a tile at once (the memory backstop).
+ * _lmTQ: the queue (5 entries per message: unit, socket, generation, event, performance.now() when
+ * queued), the MessageChannel and, for the debug console, n queued, slices, late (handled past the
+ * slice time), dropped (their socket gone), shed (not handled: their tile renewed), renewed (tiles),
+ * shedAt (performance.now() of the last renewal), lagMax (ms). */
 Spect.LM_TILE_Q_MS = 2;
 Spect.LM_TILE_Q_LAG_MS = 80;
+Spect.LM_TILE_Q_HARD_MS = 8;
+Spect.LM_TILE_Q_SHED_MS = 1000;
 Spect.LM_TILE_Q_MAX = 1500;
-Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, flushes: 0, late: 0, dropped: 0, lagMax: 0 };
+Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, late: 0, dropped: 0, shed: 0, renewed: 0, shedAt: 0, lagMax: 0 };
 /* A spectator's (Full Map tile, in-game spectator) _lmTileState transitions, rows [from, why, to] as
  * ws-client _lmConnTable ('*': any state, 'none' the unset one; '~': any of connecting / stalled /
  * calibrating / moving / live). A step from a state to itself is always legal. The one writer is

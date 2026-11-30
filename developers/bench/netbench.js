@@ -36,7 +36,7 @@
  *   node developers/bench/netbench.js --check   every scenario plain and --loop, a few rounds (seconds)
  *     --root DIR   another checkout (e.g. a worktree of the revision before) for BEFORE numbers;
  *                  without clientProfiler.net every round runs off
- *   node developers/bench/netbench.js --loop [--budgets 0,2 (0,2,3,4)] [--cpu K (1)] [--render MS (4)]
+ *   node developers/bench/netbench.js --loop [--budgets 0,2 (0,2,3,4)] [--cpu K (1)] [--render MS (4)] [--model MS]
  *     the simulated event loop around the real handlers (runLoop below): input delay, cursor
  *     lateness, frame delay and apply lag with the Full Map tile queue off (0) and per slice time
  * One child process per scenario and run, interleaved; medians over the runs.
@@ -69,13 +69,13 @@ function plan(name) {
 }
 
 function parseArgs(argv) {
-    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1 };
+    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0 };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--runs') { o.runs = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; } else if (a === '--ticks') { o.ticks = +v; i++; }
         else if (a === '--scenarios') { o.scenarios = v; i++; } else if (a === '--json') { o.json = v; i++; }
         else if (a === '--check') o.check = true; else if (a === '--loop') o.loop = true; else if (a === '--budget') { o.budget = +v; i++; } else if (a === '--budgets') { o.budgets = v; i++; }
-        else if (a === '--render') { o.render = +v; i++; } else if (a === '--cpu') { o.cpu = +v; i++; }
+        else if (a === '--render') { o.render = +v; i++; } else if (a === '--cpu') { o.cpu = +v; i++; } else if (a === '--model') { o.model = +v; i++; }
         else if (a === '--child') { o.child = v; i++; } else if (a === '--root') { o.root = path.resolve(v); i++; }
         else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
         else throw new Error('unknown argument ' + a);
@@ -137,7 +137,7 @@ function makeEnv(factory, perf) {
         rgb2Hex: function (r, g, b) { return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }, vanillaskins: function () { }
     };
     const W = {
-        legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: 1,
+        legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: 1, _lz4wasmLoading: true,
         LMEvents: { _has: () => false, emit() { } }, addEventListener() { },
         buffer: { Buffer: function (ab, o, l) { return Buffer.from(ab, o, l); } },
         decodeURIComponent: decodeURIComponent, master: { clientVersion: 31116, protocolVersion: 23 },
@@ -296,15 +296,19 @@ function runChild(o) {
  * round the 40 ms in 400 rounds: every phase a session may have), a frame per 16.7 ms vsync
  * (--render ms, default 4; one pending at most, a vsync with a frame still waiting is a dropped
  * frame), clientProfiler.net's 50 ms loop probe. --cpu k: the real code's time counts k times (a
- * slower machine; the fixed costs stay). Reported: inputDelay (event to handler), cursorLate (due to
+ * slower machine; the fixed costs stay). --model MS: every connection message costs MS ms of simulated
+ * time and its handler is not run (deterministic: the queue policy alone, as the GQ-R01 probe; the
+ * real-time runs vary with the machine's load). Reported: inputDelay (event to handler), cursorLate (due to
  * run), frameDelay (vsync to frame), loopLag, applyLag per role (arrival to the start of its
  * handling: main is the controlled player's packets), dropped frames, busy ms per simulated second.
  * Not modelled: Chrome's boost of a frame waiting > 100 ms, the main socket's own handler (its
  * stand-in is the playing Spect, number 1, not queued). */
 function runLoop(o) {
     const cs = plan(o.child);
-    const S = { t: 0, base: 0, real: 0, inTask: false }, cpu = o.cpu;
-    const perf = { now: () => S.inTask ? S.base + (realPerf.now() - S.real) * cpu : S.t };
+    const S = { t: 0, base: 0, real: 0, acc: 0, inTask: false }, cpu = o.cpu, model = o.model > 0 ? o.model : 0;
+    /* --model: a task's time is the modelled cost of what it handled (deterministic), not the real one */
+    const spent = () => model ? S.acc : (realPerf.now() - S.real) * cpu;
+    const perf = { now: () => S.inTask ? S.base + spent() : S.t };
     const env = makeEnv(loadSource(o.root || ROOT), perf);
     const { W, LM, api, clock } = env;
     const Spect = api.Spect, hasQ = 'LM_TILE_Q_MS' in Spect;
@@ -342,7 +346,7 @@ function runLoop(o) {
             playerCellIDs: player && api.unitId ? st.own.map((id) => api.unitId(id, k + 1)) : []
         });
         /* the arrival-to-handling lag, at the start of the real onmessage */
-        sp.onmessage = function (m) { if (m.at >= warmT) lag[role].push(perf.now() - m.at); return protoMsg.call(this, m); };
+        sp.onmessage = function (m) { if (m.at >= warmT) lag[role].push(perf.now() - m.at); if (model) { S.acc += model; return; } return protoMsg.call(this, m); };
         W.spects.push(sp);
         conns.push({ sp, sock, role, packets: st.packets.map((p) => wire(p, KEY)) });
     }
@@ -355,7 +359,8 @@ function runLoop(o) {
     for (let t = 50; t < endT; t += 50) ev.push({ t, kind: 'probe' });
     ev.sort((a, b) => a.t - b.t);
     const m = { inputDelay: [], cursorLate: [], frameDelay: [], loopLag: [] }, input = [];
-    let framePending = false, dropped = 0, busy = 0, ei = 0;
+    let framePending = false, dropped = 0, busy = 0, ei = 0, sliceMax = 0;
+    const sliceMs = [];
     const rec = (name, t, v) => { if (t >= warmT) m[name].push(v); };
     while (ei < ev.length || ready.length || input.length) {
         /* the task boundary: what arrived or fell due is queued */
@@ -374,17 +379,19 @@ function runLoop(o) {
         if (input.length) { const e = input.shift(); task = { cost: 0.02, fn: () => rec('inputDelay', e.t, S.t - e.t) }; }
         else if (ready.length) task = ready.shift();
         else { S.t = ev[ei].t; continue; }
-        S.base = S.t; S.real = realPerf.now(); S.inTask = true; clock.t = T0 + Math.floor(S.t);
+        S.base = S.t; S.real = realPerf.now(); S.acc = 0; S.inTask = true; clock.t = T0 + Math.floor(S.t);
         task.fn();
-        const dt = (realPerf.now() - S.real) * cpu + task.cost;
+        const dt = spent() + task.cost;
         S.inTask = false;
         S.t += dt;
         if (S.t >= warmT) busy += dt;
+        /* the longest tile queue slice (GQ-R01: bounded by LM_TILE_Q_HARD_MS plus one message) */
+        if (S.t >= warmT && task.kind === 'post') { sliceMs.push(dt); if (dt > sliceMax) sliceMax = dt; }
     }
     let errs = 0;
     for (const c of conns) errs += c.sp._lmDecodeErrors || 0;
     const res = { scenario: o.child, budget: hasQ ? o.budget : null, conns: conns.length, errors: errs, consoleErrors: env.errors, dropped, busyMsPerSec: busy / (o.ticks * 0.04), m: {}, lag: {},
-        q: hasQ ? { n: Spect._lmTQ.n, slices: Spect._lmTQ.slices, late: Spect._lmTQ.late, flushes: Spect._lmTQ.flushes, dropped: Spect._lmTQ.dropped, lagMax: Spect._lmTQ.lagMax } : null,
+        q: hasQ ? { n: Spect._lmTQ.n, slices: Spect._lmTQ.slices, late: Spect._lmTQ.late, dropped: Spect._lmTQ.dropped, renewed: Spect._lmTQ.renewed || 0, shed: Spect._lmTQ.shed || 0, lagMax: Spect._lmTQ.lagMax, sliceMax, sliceP99: sliceMs.length ? quantiles(sliceMs).p99 : 0 } : null,
         cells: LM.cells.length };
     for (const k in m) res.m[k] = quantiles(m[k]);
     for (const k in lag) if (lag[k].length) res.lag[k] = quantiles(lag[k]);
@@ -393,15 +400,15 @@ function runLoop(o) {
 function loopMain(o, list) {
     const budgets = o.budgets.split(',').map(Number), raw = {};
     for (let r = 0; r < o.runs; r++) for (const s of list) for (const b of budgets) {
-        const args = [__filename, '--child', s, '--loop', '--budget', String(b), '--render', String(o.render), '--cpu', String(o.cpu), '--warm', String(o.warm), '--ticks', String(o.ticks)]
+        const args = [__filename, '--child', s, '--loop', '--budget', String(b), '--render', String(o.render), '--cpu', String(o.cpu), '--model', String(o.model), '--warm', String(o.warm), '--ticks', String(o.ticks)]
             .concat(o.root ? ['--root', o.root] : []);
         (raw[s + ' ' + b] || (raw[s + ' ' + b] = [])).push(JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 }))));
     }
     /* a role the scenario has not (no tile without Full Map, no unit in single): '-' */
     const f = (v) => (v === v ? v.toFixed(2) : '-').padStart(6), rows = [];
-    console.log('netbench --loop' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, cpu x' + o.cpu +
+    console.log('netbench --loop' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, ' + (o.model ? 'model ' + o.model + ' ms/message' : 'cpu x' + o.cpu) +
         ', medians of p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets');
-    console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late');
+    console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max');
     for (const s of list) for (const b of budgets) {
         const runs = raw[s + ' ' + b], med = (get) => median(runs.map(get));
         const row = { scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, q: runs[0].q };
@@ -412,7 +419,7 @@ function loopMain(o, list) {
         rows.push(row);
         console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
             '  |' + f(row.tile.p50) + f(row.tile.p95) + f(row.tile.max) + '  | ' + String(row.dropped).padStart(4) + ' | ' + row.busy.toFixed(0).padStart(6) +
-            ' | ' + (row.q ? row.q.late : '-') + (row.errors ? ' errors ' + row.errors : ''));
+            ' | ' + (row.q ? row.q.late + ' ' + row.q.renewed + ' ' + (row.q.sliceP99 || 0).toFixed(1) + ' ' + row.q.sliceMax.toFixed(1) : '-') + (row.errors ? ' errors ' + row.errors : ''));
         if (row.consoleErrors.length) console.log('   console errors: ' + row.consoleErrors.join(' | '));
     }
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ args: o, node: process.version, rows }, null, 1));

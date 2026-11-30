@@ -491,11 +491,14 @@
          * ghostHeld (per frame the ghosts judged again / kept from the verdict cache,
          * _lmGhostMatch), calibChecks (a Full Map / unit food calibration check that ran,
          * Spect#_lmCalibrate), illegalTileSteps (a spectator's tile state step not in
-         * Spect._lmTileTable, Spect#_lmTileTo). */
+         * Spect._lmTileTable, Spect#_lmTileTo); the Full Map tile queue (spect.js Spect._lmTQRun /
+         * _lmTQShed, GQ-R01): tileQOverdue (messages handled past a slice's budget, having waited
+         * LM_TILE_Q_LAG_MS), tileQRenewals (tiles renewed because the queue could not keep up),
+         * tileQShed (their queued messages, not handled). */
         counters: (function () {
             /** @type {LmCounterName[]} */
             var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
-                'mbHandoffs', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps'];
+                'mbHandoffs', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed'];
             var v = /** @type {LmCounterValues} */ (Object.create(null)), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {
@@ -550,15 +553,21 @@
          * 50 ms probe's delay), renderCpu / frameGap (renderFrame CPU, time between frames).
          * Stages of a spect.js message per role (no main: its decoder is ws-client.js'): shift
          * (DataView + protocol shift), lz4 (opcode 255's decompression), check (Spect.updateCells'
-         * walk over a world update with LM._lmWorldWalk, before it is applied); the rest of cb is the parse + apply. */
+         * walk over a world update with LM._lmWorldWalk, before it is applied); the rest of cb is the parse + apply.
+         * The Full Map tile queue (spect.js Spect._lmTQRun, GQ-R05): tileQWait (a message's wait,
+         * receive to the start of its handling), tileQDepth (messages queued at a slice's start;
+         * the unit is a message, not ms), tileQSlice (a slice's ms), tileQSlices (slices per frame,
+         * once the capture had one) and tileQOverdue (messages handled past a slice's budget). */
         net: (function () {
             var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
             /** @type {LmNetExtraName[]} */
-            var EXTRA =['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap'];
+            var EXTRA =['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices'];
             var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
             var NB = 64, NM = Y + ROLES.length * STAGES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
             var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
             var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
+            /* the tile queue's slices since the last frame and its overdue messages (GQ-R05) */
+            var tqSlices = 0, tqLate = 0;
             /** @param {number} m the metric @param {number} ms */
             function put(m, ms) {
                 if (!(ms >= 0)) return;
@@ -641,11 +650,17 @@
                     var now = performance.now();
                     put(X + 4, ms);
                     if (lastFrame > since) put(X + 5, now - lastFrame);
+                    if (lastFrame > since && agg[(X + 8) * 3] > 0) put(X + 9, tqSlices);
+                    tqSlices = 0;
                     lastFrame = now;
                 },
+                /* a tile queue message's wait (ms) at the start of its handling */
+                tileQWait: function (ms) { put(X + 6, ms); },
+                /* a tile queue slice: messages queued at its start, its ms, its overdue messages */
+                tileQSlice: function (depth, ms, late) { put(X + 7, depth); put(X + 8, ms); tqSlices++; tqLate += late; },
                 report: function () {
                     /* the EXTRA rows are added below */
-                    var o = /** @type {LmNetReport} */ ({ on: !!(window.clientProfiler && window.clientProfiler.netOn), sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1] });
+                    var o = /** @type {LmNetReport} */ ({ on: !!(window.clientProfiler && window.clientProfiler.netOn), sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate });
                     for (var r = 0; r < ROLES.length; r++) {
                         if (agg[r * 9] || agg[r * 9 + 3] || errs[r]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
                             shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2) };
@@ -655,7 +670,7 @@
                 },
                 reset: function () {
                     hist.fill(0); agg.fill(0); bytes.fill(0); errs.fill(0); sends.fill(0);
-                    since = performance.now(); inAt = 0; lastFrame = 0;
+                    since = performance.now(); inAt = 0; lastFrame = 0; tqSlices = 0; tqLate = 0;
                 }
             };
             return api;

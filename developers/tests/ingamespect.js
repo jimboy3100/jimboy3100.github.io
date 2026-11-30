@@ -1387,11 +1387,31 @@ for (const withUnit of [false, true]) {
         check('(34) tile messages queued, a unit\'s handled at once; a 3 ms slice handles 2 of 2 ms, the rest in the next slices, each socket in order' + tag,
             queued && unitNow && slice1 === want.split(',').slice(0, 2).join() && log.join() === want && posted.length === 0 && Q.q.length === 0, [queued, unitNow, slice1, log.join()].join(' / '));
         log.length = 0;
-        const late0 = Q.late;
-        for (let k = 0; k < 6; k++) send(T[3 + k], 'w');
+        /* GQ-R01, the re-audit's probe on these functions: 100 messages that all waited past
+         * LM_TILE_Q_LAG_MS, 1 ms each, a 3 ms slice. Before: one slice handled all 100 (100 ms
+         * without a yield). Now overdue messages go on past the slice's budget only up to
+         * LM_TILE_Q_HARD_MS (8 ms), then the next slice is posted; each socket's order holds */
+        const late0 = Q.late, rec1 = function (m) { log.push(this.number + ':' + m.tag); clock += 1; };
+        T.forEach((t) => { t.onmessage = rec1; });
+        for (let k = 0; k < 100; k++) send(T[3 + (k % 6)], 'w' + k);
         clock += 100;
+        /* GQ-R05: with the role timing on, every wait and slice reaches clientProfiler.net */
+        const waits = [], sl = [];
+        e.ctx.clientProfiler = { netOn: true, net: { tileQWait: (w) => waits.push(w), tileQSlice: (d, ms, late) => sl.push([d, ms, late]) } };
+        let c0 = clock;
         pump(1);
-        check('    ... messages that waited LM_TILE_Q_LAG_MS (80 ms) are handled in one slice' + tag, log.length === 6 && Q.late - late0 === 4 && posted.length === 0, log.length + ' / ' + (Q.late - late0));
+        const first = log.length, firstMs = clock - c0, firstPosted = posted.length;
+        let slices = 1, worst = firstMs;
+        while (posted.length && slices < 200) { c0 = clock; pump(1); slices++; worst = Math.max(worst, clock - c0); }
+        delete e.ctx.clientProfiler;
+        check('    ... GQ-R05 clientProfiler.net: each message\'s wait, each slice\'s depth, ms and overdue count' + tag,
+            waits.length === 100 && waits[0] === 100 && sl.length === slices && sl[0][0] === 100 && sl[0][1] === 8 && sl.reduce((n, x) => n + x[2], 0) === Q.late - late0,
+            [waits.length, waits[0], sl.length, JSON.stringify(sl[0])].join(' / '));
+        const inOrder = T.slice(3, 9).every((t, j) => log.filter((x) => x.startsWith(t.number + ':')).join() === Array.from({ length: 100 }, (v, k) => k).filter((k) => k % 6 === j).map((k) => t.number + ':w' + k).join());
+        check('(34) GQ-R01 100 overdue messages of 1 ms: a slice ends at LM_TILE_Q_HARD_MS (8 ms), the rest in the next slices, each socket in order' + tag,
+            K.LM_TILE_Q_HARD_MS === 8 && first === 8 && firstMs <= 8 && firstPosted === 1 && worst <= 8 && log.length === 100 && inOrder && Q.late - late0 > 0 && Q.q.length === 0,
+            [first, firstMs, firstPosted, worst, slices, log.length, inOrder, Q.late - late0].join(' / '));
+        T.forEach((t) => { t.onmessage = rec; });
         log.length = 0;
         const d0 = Q.dropped, oldA = a.socket;
         send(c, 'x'); send(a, 'y'); send(c, 'x2');
@@ -1426,14 +1446,35 @@ for (const withUnit of [false, true]) {
         check('    ... LM_TILE_Q_MS 0: handled in the socket event; switched off with messages queued, later ones still wait behind them' + tag,
             offNow && keptOrder && log.join() === [U[0].number + ':off', U[0].number + ':q1', U[1].number + ':q2'].join(), log.join());
         log.length = 0;
-        const f0 = Q.flushes;
-        K.LM_TILE_Q_MAX = 2;
-        send(U[2], 'm1');
-        const one = log.length === 0;
-        send(U[3], 'm2');
+        /* GQ-R01 memory backstop: LM_TILE_Q_MAX messages queued renew the tile with the most of them
+         * (its socket closed, its queued messages not handled, counted), nothing is handled in the
+         * socket event (before: the whole queue at once) */
+        const sh0 = Q.shed || 0, rn0 = Q.renewed || 0, s3 = U[3].socket;
+        K.LM_TILE_Q_MAX = 3;
+        send(U[2], 'm1'); send(U[3], 'm2'); send(U[3], 'm3');
+        const none = log.length === 0;
         K.LM_TILE_Q_MAX = 1500;
+        send(U[3], 'm4');
         pump();
-        check('    ... LM_TILE_Q_MAX messages queued: all handled at once' + tag, one && Q.flushes - f0 === 1 && log.join() === [U[2].number + ':m1', U[3].number + ':m2'].join(), log.join());
+        check('    ... LM_TILE_Q_MAX messages queued: the tile with the most renewed (socket closed, its 2 queued and a later message not handled), the rest in order' + tag,
+            none && s3.closed === true && Q.renewed - rn0 === 1 && Q.shed - sh0 === 2 && log.join() === U[2].number + ':m1', [none, s3.closed, Q.renewed - rn0, Q.shed - sh0, log.join()].join(' / '));
+        e.drop(U[3]);
+        log.length = 0;
+        /* GQ-R01 overload: the oldest queued message waited LM_TILE_Q_SHED_MS (1 s, the age at which a
+         * source stops being drawn): the next slice renews the tile with the most queued (ties: the
+         * first in the queue); at most one per LM_TILE_RENEW_GAP_MS, the others catch up in bounded
+         * slices */
+        const sh1 = Q.shed, rn1 = Q.renewed, s7 = U[7].socket;
+        for (let k = 0; k < 7; k++) { send(U[7], 'b' + k); if (k < 6) send(U[6], 'a' + k); }
+        clock += 1000;
+        pump(1);
+        const after1 = log.length, renewedOne = s7.closed === true && Q.renewed - rn1 === 1 && Q.shed - sh1 === 7;
+        pump();
+        check('    ... a message 1 s in the queue: the tile with the most queued renewed, the other one handled in order in 8 ms slices, no second renewal within the gap' + tag,
+            renewedOne && after1 === 4 && Q.renewed - rn1 === 1 && U[6].socket.closed !== true && log.join() === [0, 1, 2, 3, 4, 5].map((k) => U[6].number + ':a' + k).join(),
+            [renewedOne, after1, Q.renewed - rn1, Q.shed - sh1, log.join()].join(' / '));
+        e.drop(U[7]);
+        log.length = 0;
         const r = U[5];
         delete r.onmessage;
         r.protocolKey = null;
@@ -1442,8 +1483,13 @@ for (const withUnit of [false, true]) {
         cam.setUint8(0, 17); cam.setFloat32(1, 1200, true); cam.setFloat32(5, -800, true); cam.setFloat32(9, 0.3, true);
         r.socket.onmessage({ data: cam.buffer });
         const before = r._lmCamAt;
+        /* GQ-R02: it waits 50 ms in the queue; its stamp is when the socket delivered it (the
+         * observation: the protocol has no server time), not when it was handled */
+        clock += 50;
         pump();
-        check('    ... a real camera (17): not applied while queued, stamped when handled' + tag, before === 0 && r._lmCamAt > 0 && r.viewX === 1200 && r.viewY === -800, [before, r._lmCamAt, r.viewX].join());
+        const camAge = Date.now() - r._lmCamAt;
+        check('    ... a real camera (17): not applied while queued, applied when handled, stamped with its receive time (GQ-R02: 50 ms in the queue)' + tag,
+            before === 0 && r._lmCamAt > 0 && camAge >= 50 && camAge < 80 && r.viewX === 1200 && r.viewY === -800, [before, camAge, r.viewX].join());
         e.app.setShowFullSpectator();
     }
     /* (35) plan 12B: a spectator's _lmTileState has one writer, Spect#_lmTileTo, and the table

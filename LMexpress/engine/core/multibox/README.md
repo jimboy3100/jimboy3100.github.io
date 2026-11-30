@@ -95,11 +95,24 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   handled in its own socket event), so the input, the cursor timers, the frame and the players' packets
   run between two slices. Every message is handled in order (world updates are deltas: nothing is
   dropped or merged); one of a socket closed or replaced since (onclose, connect, closeConnection: Full
-  Map off, a server change) is not. Its stamps (`_lmWorldAt`, `_lmCamAt`, `_lmGhostTime`) are the time
-  it is handled, as before the time the page ran its socket event; the wait is bounded: a message that
-  waited `Spect.LM_TILE_Q_LAG_MS` (80 ms, under `LM_SRC_STALE_MS` and the stall rules) is handled in the
-  current slice, `Spect.LM_TILE_Q_MAX` messages queued are handled at once. Timing:
-  `developers/bench/netbench.js --loop`.
+  Map off, a server change) is not. Overload (GQ-R01): a message that waited `Spect.LM_TILE_Q_LAG_MS`
+  (80 ms) is handled past the slice's 2 ms, but a slice never runs past `Spect.LM_TILE_Q_HARD_MS` (8 ms);
+  when the oldest message waited `Spect.LM_TILE_Q_SHED_MS` (1 s, the age at which a source stops being
+  drawn) or `Spect.LM_TILE_Q_MAX` messages are queued (the memory backstop), the tile with the most
+  queued messages is renewed (`Spect._lmTQShed`: its socket closed as a stalled tile's, its queued
+  messages taken out unhandled and counted, at most one per `Spect.LM_TILE_RENEW_GAP_MS` except the
+  backstop); no delta of a live socket is ever skipped. Timing: `developers/bench/netbench.js --loop`.
+- Freshness times of a spect.js connection (GQ-R02). The protocol has no server time, so a message's
+  observation time is its receive time (the socket event; a queued tile message carries it in
+  `_lmMsgRx` while it is handled). Receive / observation time: `_lmWorldAt` (`_lmWorldStamp`), `_lmCamAt`,
+  `_lmGhostTime`; their readers: coverage (`_lmFresh`, `_lmCoverageOk`, `lmFullMapHealth`), the frame's
+  source rules (`lmSrcContributes`, `_lmMbSrcQ.low` with its hysteresis, `_lmMbStalled`), the food
+  stale sweep, the silence and group renewal rules (`_lmRxStamp`, `_lmSilent`, `_lmTileGroupNow`), the
+  ghost list pairing (`detectOrientation`) and the own-cell vote. Apply time: `_lmWorldApplyAt` (when
+  the world update was applied; `lmFullMapHealth().perTile[].worldWait` = apply - receive). Handling
+  time: `this.time`, the clock of the cells' animation (`cell.time`, `updateTime`, `lmObsVelocity`) and
+  of the calibration slots (`_lmCalibrate`): what a packet changes moves on screen from when it is
+  applied, and pellets do not move. The queue wait itself: `clientProfiler.net` `tileQWait`.
 - Each unit's lifecycle state (`_lmUnitState`) has one writer, `lmMbPlayers.unitTo` (see
   "Lifecycle" below); do not write it anywhere else.
 
@@ -256,8 +269,12 @@ Per role (`main` P1, `unitCtl` the unit in control, `unit`, `spect` the in-game 
 for spect.js connections also the stages `shift` (view + protocol shift), `lz4` (opcode 255) and
 `check` (`Spect.updateCells`' walk with `LM._lmWorldWalk`); the rest of `cb` is parse + apply. P1's decoder is ws-client.js
 and is not split. Input of the player in control: `cursorLate`, `inputToSend`, `inputDelay`; and
-`loopLag`, `renderCpu`, `frameGap`. `lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`),
-`ghostRejudged` / `ghostHeld` (the ghost verdict cache per frame), `calibChecks` (`_lmCalibrate`).
+`loopLag`, `renderCpu`, `frameGap`. The Full Map tile queue (GQ-R05): `tileQWait` (receive to the
+start of handling, ms), `tileQDepth` (messages queued at a slice's start), `tileQSlice` (a slice's ms),
+`tileQSlices` (slices per frame) and `tileQOverdue` (messages handled past a slice's budget).
+`lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`), `ghostRejudged` / `ghostHeld` (the ghost
+verdict cache per frame), `calibChecks` (`_lmCalibrate`), `tileQOverdue`, `tileQRenewals` and
+`tileQShed` (tiles the queue renewed and their messages not handled).
 
 Synthetic (plain Node, the real code, `new Function` scope; `--help` of each):
 `developers/bench/netbench.js` (packet cost per role; `--loop` the event loop with the tile queue;
@@ -267,10 +284,18 @@ matrix of section 15: A single, B single-sp / single+sp, C single-fm / single+FM
 F 6p, G 6p-fm, H spect (the main connection spectating + the in-game spectator), I fm-spect /
 'FM spect' (spectating + the 15 tiles).
 
-- Tile queue (see Invariants): the passive tiles' messages run in `Spect.LM_TILE_Q_MS` (2 ms) slices;
-  a message waits at most `Spect.LM_TILE_Q_LAG_MS` (80 ms, below `LM_SRC_STALE_MS` and the stall
-  rules), and `Spect.LM_TILE_Q_MAX` queued are handled at once. `netbench.js --loop` reports input,
-  cursor, frame and apply lag per budget (0: off).
+- Tile queue (see Invariants): the passive tiles' messages run in `Spect.LM_TILE_Q_MS` (2 ms) slices,
+  overdue ones (`LM_TILE_Q_LAG_MS`, 80 ms) up to `LM_TILE_Q_HARD_MS` (8 ms) a slice; a queue a second
+  behind (or `LM_TILE_Q_MAX` long) renews its heaviest tile. `netbench.js --loop` reports input, cursor,
+  frame and apply lag per budget (0: off), the tiles renewed and the slices' p99 / max; `--model MS`
+  gives every message a fixed simulated cost (deterministic: real-time runs move with the machine's
+  load by more than the policies differ). GQ-R01, base vs bounded, `--model`, p95 / max ms: at 0.5 ms
+  a message every mode is identical; 6p-fm at 1.5 ms (the page saturated) input 12.0 / 20.8 -> 8.2 /
+  9.0, frame 21.3 / 27.2 -> 16.5 / 18.4, the controlled player's packets 23.8 / 27.9 -> 18.1 / 20.0,
+  slices max 22.5 -> 9.0, tiles 106 -> 967 ms p95 (one renewed); at 2.5 ms (overloaded) the old queue
+  ran 0.9-3 s slices and every lag went to seconds, the bounded one keeps input under 10 ms, slices at
+  10 ms and renews 7-12 tiles. The controlled player and the frame come first; under overload the
+  tiles are what falls behind.
 - GP-12, passive decode in a worker: not done. A tile message costs ~0.16 ms on the main thread, its
   decode ~8 % of it (shift 0.006, LZ4 0.002, parse 0.005 ms; the stage split of `netbench.js`, means
   per role: shift 0.002-0.005, lz4 0.002-0.007, check 0.001 ms); the rest is applying the world update,
