@@ -1228,7 +1228,14 @@
             this.sendPlayerData(15, 'lastSentPartyToken', this.partyToken);
         },
         sendServerToken() {
-            var serverToken = this.tokenNeedToBtoa ? btoa(this.serverToken) : this.serverToken
+            var serverToken = this.serverToken;
+            if (this.tokenNeedToBtoa) {
+                /* btoa takes Latin-1 only and threw for other characters (sendPartyData stopped here):
+                 * those go as UTF-8; a token btoa takes is sent exactly as before */
+                try { serverToken = btoa(serverToken); } catch (eB) {
+                    try { serverToken = btoa(unescape(encodeURIComponent(serverToken))); } catch (eU) { serverToken = ''; }
+                }
+            }
             this.sendPlayerData(16, 'lastSentServerToken', serverToken);
         },
         /*sendServerToken() {
