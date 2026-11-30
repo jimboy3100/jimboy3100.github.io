@@ -144,7 +144,7 @@
          * window (commands newer than the export get their default keys), commands and player
          * profiles read again, the phone controls and their layout through their reload. Returns
          * what takes effect only at the next load: anti-aliasing, the gamepad buttons, the voice
-         * prefix / language and HUD layouts when they changed. failed (optional array): the
+         * prefix / language and the director's options and bookmarks when they changed. failed (optional array): the
          * settings that threw while applied (stored, so also read at the next load) and an
          * anti-aliasing the browser refused. */
         _lmImportLive(v, sel, backup, touched, failed) {
@@ -240,7 +240,16 @@
                     if (typeof NF.reloadPrefs === 'function') { try { NF.reloadPrefs(); } catch (e) { need.push('lmNotificationPrefs'); } }
                     else need.push('lmNotificationPrefs');
                 }
-                ['lmGamepad', 'prefix', 'lang', 'lmHudLayouts'].forEach(function (k) { if (changed(k)) need.push(k); });
+                /* the HUD layouts: the editor keeps its store in memory and its next save (a layout
+                 * picked, the roster dragged) wrote the old layouts back; read again and drawn */
+                var HE = window.LMHudEditor;
+                if (changed('lmHudLayouts') && HE) {
+                    if (HE._internal && typeof HE._internal.reset === 'function' && typeof HE.applyLayout === 'function') {
+                        try { HE._internal.reset(); HE.applyLayout(HE.active(), true); } catch (e) { need.push('lmHudLayouts'); }
+                    } else need.push('lmHudLayouts');
+                }
+                /* the director reads its options and camera bookmarks once, at load */
+                ['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });
                 /* the Multibox players' profiles: P1 / P2 of the import become the selected pair,
                  * the open players keep playing (nothing opens or closes) */
                 if (changed('lmMbProfileSlots')) {

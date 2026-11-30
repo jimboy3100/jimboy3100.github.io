@@ -534,5 +534,25 @@ const J = o => JSON.parse(JSON.stringify(o));
   }
 }
 
+/* An import (or cloud download) writes lmHudLayouts while the editor holds its store in memory:
+ * app-menu.js _lmImportLive reads it again (_internal.reset) and draws its active layout
+ * (applyLayout(active(), true)); the next save (layout picked, roster dragged, prefs) keeps the
+ * imported layouts instead of writing the old ones back */
+{
+  const old = { active: 'Old', list: [{ name: 'Old', c: { leaderboard: { h: 'r', x: 10, v: 't', y: 12 } } }], prefs: { snap: true, grid: 0 } };
+  const imp = { active: 'Imported', list: [{ name: 'Imported', c: { minimap: { h: 'l', x: 5, v: 'b', y: 5 } } }], prefs: { snap: true, grid: 0 } };
+  const b = boot({ stored: old });
+  b.api.list();
+  b.storage.setItem('lmHudLayouts', JSON.stringify(imp));
+  b.api._internal.reset();
+  const drawn = b.api.applyLayout(b.api.active(), true);
+  const mm = b.api.components.find(c => c.id === 'minimap'), lb = b.api.components.find(c => c.id === 'leaderboard');
+  check('import: the layouts read again, the imported active one drawn', drawn === true && JSON.stringify(b.api.list()) === '["Imported"]' &&
+    b.api.active() === 'Imported' && (b.css() || '').includes(mm.sel) && !(b.css() || '').includes(lb.sel));
+  b.api.setPrefs({ grid: 8 });
+  const after = JSON.parse(b.storage.getItem('lmHudLayouts'));
+  check('import: the next save keeps the imported layouts', after.active === 'Imported' && after.list.length === 1 && after.list[0].name === 'Imported' && after.prefs.grid === 8);
+}
+
 console.log(fail ? fail + ' FAILED' : 'all ok');
 process.exit(fail ? 1 : 0);

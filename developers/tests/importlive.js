@@ -34,8 +34,8 @@ check('import: no reload by itself, only from the Reload now button', (imp.match
 check('import: settings through setSettings, theme, hotkeys with new defaults, commands, player profiles', imp.includes('        _lmImportLive(v, sel, backup, touched, failed) {') &&
     imp.includes('app.setSettings(k, sv[k]);') && !imp.includes('performanceMode') && !imp.includes('lmPerfBackup') && imp.includes('Settings.setTheme(); Settings.saveThemeSettings();') &&
     imp.includes("if (typeof dk === 'string' && dk && !own(h, dk)) h[dk] = c;") && imp.includes('this._lmImportCommandsLive()') && imp.includes('this._lmImportProfilesLive()'));
-check('import: anti-aliasing, gamepad, voice and HUD layouts offer Reload when they changed', imp.includes("need.push('glAntialias')") &&
-    imp.includes("['lmGamepad', 'prefix', 'lang', 'lmHudLayouts'].forEach(function (k) { if (changed(k)) need.push(k); });"));
+check('import: anti-aliasing, gamepad, voice and the director offer Reload when they changed', imp.includes("need.push('glAntialias')") &&
+    imp.includes("['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });"));
 check('import: a part read at the next load offers Reload (button), else a done notice', imp.includes('        _lmImportDone(need, failed) {') && imp.includes("'game1.import.needsReload'") && imp.includes("'game1.import.done'"));
 check('no settings profiles module to depend on', !og.includes('LMProfiles') && !fs.existsSync(_lmResolvePath('ogario/modules/' + 'profiles.js')));
 
@@ -287,7 +287,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
 }
 
 /* Modules that keep their stored data in memory read what the import wrote again (the real
- * _lmImportLive): their next save wrote the old values back (S1 notification prefs) */
+ * _lmImportLive): their next save wrote the old values back (S1 notification prefs, S2 HUD layouts) */
 {
     const liveCut = cut(og, '        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {');
     const liveSrc = liveCut.slice(0, liveCut.lastIndexOf('return need;')) + 'return need; }';
@@ -296,7 +296,8 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     const c = { clearTimeout: () => { }, defaultmapsettings: {}, JSON, Object, Array };
     c.window = {
         localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
-        LMNotifications: { reloadPrefs: () => calls.push('nf') }
+        LMNotifications: { reloadPrefs: () => calls.push('nf') },
+        LMHudEditor: { _internal: { reset: () => calls.push('he.reset') }, active: () => 'Imported', applyLayout: (n, q) => { calls.push('he.apply ' + n + ' ' + q); return true; } }
     };
     vm.createContext(c);
     vm.runInContext('this.app = { ' + liveSrc + ', saveSettings() { } };', c);
@@ -305,6 +306,14 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     check('live import: changed muted notification categories are read again by the centre, no Reload', calls.join() === 'nf' && need.indexOf('lmNotificationPrefs') === -1, { calls, need });
     need = run(['lmNotificationPrefs'], { lmNotificationPrefs: store.lmNotificationPrefs });
     check('live import: unchanged notification prefs are left alone', calls.length === 0 && need.length === 0, { calls, need });
+    /* S2: the HUD layouts read again and the imported active one drawn, no Reload; the director
+     * (it reads its options once) offers one */
+    store.lmHudLayouts = '{"active":"Imported"}';
+    need = run(['lmHudLayouts'], { lmHudLayouts: '{"active":"Old"}' });
+    check('live import: changed HUD layouts are read again and drawn (no Reload)', calls.join() === 'he.reset,he.apply Imported true' && need.indexOf('lmHudLayouts') === -1, { calls, need });
+    store['lm-director'] = '{"a":1}';
+    need = run(['lm-director'], { 'lm-director': null });
+    check('live import: changed director options offer Reload', calls.length === 0 && need.join() === 'lm-director', { calls, need });
 }
 
 console.log(fail ? fail + ' failed' : 'all import checks passed');
