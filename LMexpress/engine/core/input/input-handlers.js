@@ -559,12 +559,6 @@
             return;
         }
     };
-        window.addEventListener('mouseup', function (event) {
-            if (!_lmMouseHeld[event.which]) return;
-            setTimeout(function () {
-                if (!event._lmMouseupDone && _lmMouseHeld[event.which] && typeof window.onmouseup === 'function') window.onmouseup(event);
-            }, 0);
-        }, true);
         window.ogario = window.legendmod;
         if ('/legendmod' === window.location.pathname) {
             changeUrl('/' + window.location.hash);
@@ -650,6 +644,6 @@
             return this.readUint32() >>> 3;
         };
     }
-    window.Node = Node;
+    window._lmPbNode = Node;
     window._lmCore_input_handlers = true;
 })();

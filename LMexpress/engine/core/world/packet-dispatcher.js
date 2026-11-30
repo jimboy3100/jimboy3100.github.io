@@ -1223,7 +1223,7 @@
 
 
 
-                    const node = new Node(data, s);
+                    const node = new window._lmPbNode(data, s);
 
                     var key_or_value = node.readFlag();
                     if (key_or_value === 1) {
