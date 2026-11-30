@@ -163,15 +163,9 @@
                 if (!nick || !tag) return;
                 installNamePermission();
                 var name = syncNamePermission();
-                var first = name ? name.first : (localStorage.getItem('userfirstname') || '');
-                var last  = name ? name.last  : (localStorage.getItem('userlastname')  || '');
-                if (!first && !last && window.agarioProfileName) {
-                    var parts = String(window.agarioProfileName).trim().split(/\s+/);
-                    first = parts[0] || '';
-                    last = parts.slice(1).join(' ') || '';
-                    if (first) try { localStorage.setItem('userfirstname', first); } catch (e) { }
-                    if (last) try { localStorage.setItem('userlastname', last); } catch (e) { }
-                }
+                /* names only with the "share my name" checkbox ticked: no stored or profile fallback */
+                var first = name ? (name.first || '') : '';
+                var last  = name ? (name.last || '') : '';
                 var skin = _lmPresenceSkinURL();
                 var tagHash = _lmTagHash(tag.value);
                 var hideCountry = !!(window.defaultmapsettings && window.defaultmapsettings.hidecountry);
