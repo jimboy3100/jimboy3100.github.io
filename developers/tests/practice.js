@@ -221,7 +221,7 @@ check('determinism: every exercise runs and repeats exactly', allEx);
     const NL = src.includes('\r\n') ? '\r\n' : '\n';
     const cut = (from, to) => { const a = src.indexOf(from.replace(/\n/g, NL)), b = src.indexOf(to, a); return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, ''); };
     const hm = cut('        handleMessage(data) {\n', '        countPps() {');
-    const uc = cut('        updateCells(view, offset) {\n', '        sortCells() {');
+    const uc = cut('        _lmWuLegacy() {\n', '        sortCells() {');
     const se = cut('        _lmSpawnEndsSpectate() {\n', '        sendFreeSpectate() {'); /* the spawn ends spectating */
     if (!hm || !uc) check('game handler found in ogario.v4.js', false);
     else {
