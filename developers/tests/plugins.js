@@ -175,6 +175,75 @@ check('sha256 matches the standard digest', P.sha256('abc') === require('crypto'
     check('an old "null" URL value counts as no URL', ctx._lmUsGate(3, 'five()', false) === true);
 })();
 
+/* ---- the Plugins view in a small fake page (plugins.js mounted on the User Scripts panel) ---- */
+function pluginsPage(store) {
+    const timers = [], toasts = [], els = [];
+    let confirms = 0;
+    const mk = (tag) => {
+        const e = {
+            tagName: String(tag).toUpperCase(), children: [], attrs: {}, on: {}, style: {}, className: '', id: '', value: '', checked: false, disabled: false, scrollTop: 0, _t: '',
+            get textContent() { return this._t; }, set textContent(v) { this._t = String(v); this.children = []; },
+            classList: { toggle() { }, add() { }, remove() { } },
+            appendChild(c) { this.children.push(c); return c; }, insertBefore(c) { this.children.push(c); return c; },
+            setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, hasAttribute(k) { return k in this.attrs; },
+            addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }, querySelector: () => null, closest: () => null
+        };
+        els.push(e);
+        return e;
+    };
+    const byId = (id) => els.find((e) => e.id === id) || null;
+    ['Userscriptshud2', 'userscripts'].concat([1, 2, 3, 4, 5].map((n) => 'Userscripttexture' + n)).forEach((id) => { mk('div').id = id; });
+    for (let n = 1; n <= 5; n++) byId('Userscripttexture' + n).value = store['Userscripttexture' + n] || '';
+    const ctx = {
+        console, JSON, URL, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => { },
+        localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+        document: { getElementById: byId, querySelector: () => null, querySelectorAll: () => [], createElement: mk, createTextNode: (t) => mk('#text'), head: mk('head'), currentScript: null },
+        confirm: () => { confirms++; return true; },
+        toastr: { info: (m) => toasts.push('info:' + m), warning: (m) => toasts.push('warning:' + m), error: (m) => toasts.push('error:' + m), success: (m) => toasts.push('success:' + m) },
+        _lmUsRan: {}
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    i18n(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'plugins.js'), 'utf8'), ctx);
+    const flush = () => { for (let i = 0; i < 20 && timers.length; i++) timers.splice(0).forEach((f) => f()); };
+    flush();
+    const walk = (e, f) => { if (f(e)) return e; for (const c of e.children) { const r = walk(c, f); if (r) return r; } return null; };
+    return {
+        ctx, store, toasts, flush, byId, confirms: () => confirms,
+        /* the "Runs at start" switch of slot n in the Plugins view (null: none drawn) */
+        toggle: (n) => walk(byId('lm-us-ext'), (e) => e.getAttribute('data-slot-toggle') === String(n)),
+        /* the editor's box of slot n loses focus (the panel's focusout) */
+        leave: (id) => { byId('userscripts').on.focusout.forEach((f) => f({ target: byId(id) })); flush(); }
+    };
+}
+/* R8-1: clearing the code of a slot without a URL whose plugin runs stops it as Erase does (the slot
+ * is empty then: the Plugins view has no switch for it) */
+(function () {
+    const pg = pluginsPage({ Userscripttexture1: HDR, UserscriptEnabled1: '1' });
+    let stops = 0;
+    pg.ctx._lmUsRan[1] = HDR;
+    pg.ctx.document.currentScript = { text: HDR };
+    pg.ctx.LMPlugins.ready({ onDisable: () => { stops++; } });
+    pg.ctx.document.currentScript = null;
+    pg.flush();
+    const before = pg.ctx.LMPlugins.list()[0].status;
+    pg.byId('Userscripttexture1').value = ''; pg.store.Userscripttexture1 = ''; pg.store.UserscriptEnabled1 = '0';
+    pg.leave('Userscripttexture1');
+    check('R8-1: cleared code of a running pasted plugin: stopped (onDisable), the off message, no switch left', before === 'running' && stops === 1 &&
+        pg.ctx.LMPlugins.list()[0].status === '' && pg.toasts.join('|') === 'info:' + i18n.t('modules.plugins.offToast', [1]) && pg.toggle(1) === null, { before, stops, toasts: pg.toasts });
+    pg.leave('Userscripttexture1');
+    check('R8-1: leaving the empty box again stops nothing more', stops === 1 && pg.toasts.length === 1);
+    const pg2 = pluginsPage({ Userscripttexture2: HDR, UserscriptEnabled2: '1' });
+    let stops2 = 0;
+    pg2.ctx._lmUsRan[2] = HDR;
+    pg2.ctx.document.currentScript = { text: HDR };
+    pg2.ctx.LMPlugins.ready({ onDisable: () => { stops2++; } });
+    pg2.ctx.document.currentScript = null;
+    pg2.leave('Userscripttexture2');
+    check('R8-1: leaving the box of a slot that keeps its code stops nothing', stops2 === 0 && pg2.ctx.LMPlugins.list()[1].status === 'running');
+})();
+
 /* ---- the User Scripts window (userscripts/userscripts.js) in a small fake jQuery ---- */
 (function () {
     const store = { UserscriptEnabledInit: '1', Userscripttexture1: 'old()', UserscriptEnabled1: '1', Userscripttext11: 'Mine' };

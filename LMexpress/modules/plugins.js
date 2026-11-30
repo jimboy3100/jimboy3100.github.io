@@ -992,8 +992,9 @@
             else if (t && t.hasAttribute && t.hasAttribute('data-lab-id')) { if (window.LMLab && typeof window.LMLab.set === 'function') window.LMLab.set(t.getAttribute('data-lab-id'), t.checked); }
             else if (t && (t.id === 'Userscriptpages3' || /^Userscript/.test(t.id || ''))) refresh();
         });
-        /* the header line follows what is typed or erased in the editor */
-        panel.addEventListener('focusout', function (e) { if (e.target && /^Userscript/.test(/** @type {Element} */ (e.target).id || '')) setTimeout(refresh, 50); });
+        /* the header line follows what is typed or erased in the editor; code cleared from a slot
+         * whose script runs stops it as Erase does (the slot is empty then: no switch to turn it off) */
+        panel.addEventListener('focusout', function (e) { if (e.target && /^Userscript/.test(/** @type {Element} */ (e.target).id || '')) setTimeout(function () { erased(); refresh(); }, 50); });
         /* the menu's User Scripts button opens the list of slots again (not the last slot edited) */
         var ob = document.getElementById('OpenuserScripts');
         if (ob) ob.addEventListener('click', function () { if (!opening && view === 'editor') { view = 'plugins'; settingsFor = 0; render(); } });
