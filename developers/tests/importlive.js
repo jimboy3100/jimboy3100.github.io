@@ -167,7 +167,7 @@ delete w.LMi18n.code;
     lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other' });
     check('Legend: an unchanged webhook is not asked about', asked.length === 2);
 }
-check('Legend: new user scripts offer Reload',/txSet\('UserscriptEnabled' \+ slot, [^;]*\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
+check('Legend: new user scripts offer Reload',/txSet\('UserscriptEnabled' \+ slot, [^;]*\);\s*\}\);[^]{0,400}?if \(!changed\.length\) return;\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
 check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{ window\._lmImportReload = null; return; \}/.test(lmx) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(lmx));
 /* S4: the Legend Mod part is written in the import's transaction. A full storage rolls it back with
  * the storage-full error (and the main import does not run); once written, the main import takes
@@ -218,6 +218,26 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         const lsO = mk({});
         boot(lsO, { Userscripttexture3: 'three()' }).c._save();
         check('MS-2: an older export without the switch still turns the imported script on', lsO.st.UserscriptEnabled3 === '1', lsO.st);
+    }
+    /* R8-4: a switch the file has off turns off a slot whose code is unchanged too (a running plugin
+     * stops as in the Plugins view; no Reload for it), a switch on there does not turn one on; a
+     * declined import of the scripts leaves the names of the slots as they were */
+    {
+        const lsK = mk({ Userscripttexture1: 'one()', UserscriptEnabled1: '1', Userscripttexture2: 'two()', UserscriptEnabled2: '0', Userscripttext11: 'Mine' });
+        const bK = boot(lsK, { Userscripttexture1: 'one()', UserscriptEnabled1: '0', Userscripttexture2: 'two()', UserscriptEnabled2: '1', Userscripttext11: 'Theirs' });
+        const stopped = [];
+        bK.c.window.LMPlugins = { setEnabled: (n, on) => { stopped.push(n + ':' + on); } };
+        const okK = bK.c._save();
+        check('R8-4: an imported switch off applies to an unchanged slot and stops its plugin; an imported switch on does not', okK === true &&
+            lsK.st.UserscriptEnabled1 === '0' && lsK.st.UserscriptEnabled2 === '0' && stopped.join() === '1:false' && lsK.st.Userscripttext11 === 'Theirs' &&
+            bK.c.window._lmImportReload.indexOf('userscripts') === -1, { st: lsK.st, stopped, reload: bK.c.window._lmImportReload });
+        const lsD = mk({ Userscripttexture2: 'two()', UserscriptEnabled2: '1', Userscripttext12: 'Mine' });
+        const bD = boot(lsD, { Userscripttexture2: 'evil()', UserscriptEnabled2: '0', Userscripttext12: 'Evil' });
+        let asked = 0;
+        bD.c.confirm = () => { asked++; return false; };
+        bD.c._save();
+        check('R8-4: declining the imported scripts keeps the names, code and switches of the slots', asked === 1 &&
+            lsD.st.Userscripttext12 === 'Mine' && lsD.st.Userscripttexture2 === 'two()' && lsD.st.UserscriptEnabled2 === '1', { asked, st: lsD.st });
     }
     /* an error that is not a full storage rolls the part back with its own message, not "storage full" */
     {

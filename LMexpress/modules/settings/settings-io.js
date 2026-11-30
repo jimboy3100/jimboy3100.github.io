@@ -215,8 +215,6 @@
     function importUserscripts(ls) {
         /** @type {string[]} */
         var changed = [];
-        /* the slot names are text, no code: imported as any setting */
-        for (var m = 1; m <= SCRIPT_COUNT; m++) importSet('Userscripttext1' + m, ls['Userscripttext1' + m]);
         for (var n = 1; n <= SCRIPT_COUNT; n++) {
             ['Userscript' + n, 'Userscripttexture' + n].forEach(function (k) {
                 var v = ls[k];
@@ -226,16 +224,29 @@
                 changed.push(k);
             });
         }
-        if (!changed.length) return;
-        var confirmed = window._lmCloudConfirmedScripts || {};
-        var ask = changed.some(function (k) {
-            var v = String(ls[k]);
-            return v !== '' && v !== 'null' && confirmed[k] !== v;
-        });
-        var askMsg = typeof window._lmxT === 'function'
-            ? window._lmxT('lmx.ex.importScriptsAsk', [changed.join(', ')])
-            : 'Import user scripts: ' + changed.join(', ') + '?';
-        if (ask && !confirm(askMsg)) return;
+        if (changed.length) {
+            var confirmed = window._lmCloudConfirmedScripts || {};
+            var ask = changed.some(function (k) {
+                var v = String(ls[k]);
+                return v !== '' && v !== 'null' && confirmed[k] !== v;
+            });
+            var askMsg = typeof window._lmxT === 'function'
+                ? window._lmxT('lmx.ex.importScriptsAsk', [changed.join(', ')])
+                : 'Import user scripts: ' + changed.join(', ') + '?';
+            /* declined: the slots stay as they are, their names and switches too */
+            if (ask && !confirm(askMsg)) return;
+        }
+        /* the slot names are text, no code: imported as any setting, with the scripts */
+        for (var m = 1; m <= SCRIPT_COUNT; m++) importSet('Userscripttext1' + m, ls['Userscripttext1' + m]);
+        /* a switch the file has off turns the slot off even when its code is unchanged (turning off
+         * runs nothing; turning on is asked about, above or in the Plugins view) */
+        /** @type {number[]} */
+        var off = [];
+        for (var s = 1; s <= SCRIPT_COUNT; s++) {
+            var f = ls['UserscriptEnabled' + s];
+            if (f !== undefined && f !== null && String(f) === '0' && localStorage.getItem('UserscriptEnabled' + s) !== '0') off.push(s);
+        }
+        off.forEach(function (k) { txSet('UserscriptEnabled' + k, '0'); });
         changed.forEach(function (k) {
             txSet(k, ls[k]);
             var slot = k.charAt(k.length - 1);
@@ -244,6 +255,10 @@
             var on = ls['UserscriptEnabled' + slot];
             if (v !== '' && v !== 'null') txSet('UserscriptEnabled' + slot, on === undefined || on === null || String(on) === '1' ? '1' : '0');
         });
+        /* a plugin running in this page stops as when it is switched off in the Plugins view */
+        var pl = window.LMPlugins;
+        if (pl && typeof pl.setEnabled === 'function') off.forEach(function (k) { pl.setEnabled(k, false); });
+        if (!changed.length) return;
         /* a user script runs when the page loads: the import offers a Reload */
         if (Array.isArray(window._lmImportReload)) window._lmImportReload.push('userscripts');
     }
