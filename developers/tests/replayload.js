@@ -205,10 +205,10 @@ async function downloads() {
 function servers() {
     /* ---- 5. source server ---- */
     const G = ctx.lmReplayGuessType, S = ctx.lmReplaySourceType, P = ctx.LM_REPLAY_PROTOCOLS || [];
-    check('protocols: the servers Legend Mod reads', same(Array.from(P), ['agario', 'imsolo', 'agar2', 'garix', 'sigmally', 'senpa', 'deltio', 'expandingland', 'private']));
+    check('protocols: the servers Legend Mod records and reads (not Sigmally, Senpa: onMessage reads them, not handleMessage)', same(Array.from(P), ['agario', 'imsolo', 'agar2', 'garix', 'deltio', 'expandingland', 'private']));
     /* legacy names guess as before */
     const names = { 'wss://live-arena-1abc.agar.io:443': 'agario', 'wss://eu.imsolo.pro:2102/': 'imsolo', 'wss://agar2.com:7000': 'agar2', 'wss://garix.io/s1': 'garix',
-        'wss://eu.sigmally.com/ws/': 'sigmally', 'wss://senpa.io:9000': 'senpa', 'wss://eu.delt.io/ffa': 'deltio', 'wss://eu.expanding.land/ws.lm': 'expandingland',
+        'wss://eu.sigmally.com/ws/': 'private', 'wss://senpa.io:9000': 'private', 'wss://eu.delt.io/ffa': 'deltio', 'wss://eu.expanding.land/ws.lm': 'expandingland',
         'wss://www.legendmod.ml:8443': 'expandingland', '1.2.3.4:443.lm': 'private', 'match.lm': 'agario' };
     check('legacy: names guess the server as before', typeof G === 'function' && Object.keys(names).every(k => G(k) === names[k]));
     const inf1 = {}, inf2 = {};
@@ -225,11 +225,12 @@ function servers() {
         /* the same file under a misleading name (match.lm guesses agario, the other guesses Imsolo) */
         return back.side.p === p && S('match.lm', rec) === p && S('wss://eu.imsolo.pro:2102.lm', rec) === p;
     });
-    check('new files: every server survives a renamed file', P.length === 9 && perServer);
+    check('new files: every server survives a renamed file', P.length === 7 && perServer);
     const lib = L.sideOut ? L.sideOut(L.readSidecar({ lmrs: 1, s: [], e: [], c: [], p: 'garix' }, 2), 2) : {};
     check('new files: kept in library entries and exports (stored form)', lib.p === 'garix' && lib.lmrs === 1);
-    const est = L.sideOut ? L.sideOut(L.readSidecar({ lmrs: 1, p: 'senpa' }, 2), 2) : {};
-    check('new files: kept even without packet times', est.p === 'senpa' && !('t' in est));
+    const est = L.sideOut ? L.sideOut(L.readSidecar({ lmrs: 1, p: 'deltio' }, 2), 2) : {};
+    check('new files: kept even without packet times', est.p === 'deltio' && !('t' in est));
+    check('metadata Sigmally / Senpa (no replay reader): ignored', ['sigmally', 'senpa'].every(p => L.readSidecar({ lmrs: 1, p }, 2).p === ''));
     const liveRec = pk.slice(); liveRec._lm = { v: 1, t: [], s: [], e: [], c: [], p: 'expandingland' };
     check('recording in memory: its stored type is used', S && S('wss://10.0.0.5:8080', liveRec) === 'expandingland');
     check('recording in memory: written into its file', L.makeSidecar(liveRec._lm, 2).p === 'expandingland');
@@ -237,7 +238,7 @@ function servers() {
     const bad = ['EXPANDINGLAND', 'constructor', '__proto__', 'toString', 5, {}, ['agario'], null, ''];
     check('metadata invalid: ignored', bad.every(p => L.readSidecar({ lmrs: 1, p }, 2).p === '' && !('p' in L.makeSidecar({ t: [0, 1], p }, 2))));
     const noMeta = pk.slice(); noMeta._lmSide = L.readSidecar({ lmrs: 1, p: 'nope' }, 2);
-    check('metadata invalid: the name decides', S('wss://eu.sigmally.com/ws', noMeta) === 'sigmally' && S('match.lm', noMeta) === 'agario');
+    check('metadata invalid: the name decides', S('wss://eu.garix.io/ws', noMeta) === 'garix' && S('match.lm', noMeta) === 'agario');
     check('metadata absent (old file): the name decides', S('wss://eu.delt.io/x.lm', pk.slice()) === 'deltio' && L.parseLmText(fileOf(['\u0010'])).side.p === '');
     /* the Studio alone (no list from the core) stores nothing it cannot check */
     const keep = ctx.LM_REPLAY_PROTOCOLS;

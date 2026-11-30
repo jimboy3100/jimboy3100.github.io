@@ -10,6 +10,11 @@ interface LmCipherBuffer {
     writeUInt8(value: number, offset: number): unknown;
 }
 type LmServerType = 'agario' | 'imsolo' | 'agar2' | 'garix' | 'sigmally' | 'senpa' | 'deltio' | 'expandingland' | 'private';
+/* the servers whose games are not recorded: onMessage reads their packets, never handleMessage, which
+ * records (packet-dispatcher.js) and plays back (Replay Studio) every packet */
+type LmUnrecordedServerType = 'sigmally' | 'senpa';
+/* the protocols a replay is recorded and read as (LM_REPLAY_PROTOCOLS, replay-runtime.js) */
+type LmReplayProtocol = Exclude<LmServerType, LmUnrecordedServerType>;
 interface LmConnection {
     [key: string]: any;
     /* the game server socket; null before the first connect and after closeConnection */

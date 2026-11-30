@@ -111,18 +111,21 @@ window._lmEvReplay = _lmEvReplay;
  * with the MultiOgar layout (flag 0x80 = cell type + party code instead of the extended flags
  * byte) and food/ejected cells broke them. New recordings store the type (._lm.p, written to
  * files and the Replay Studio library as the Studio data's p); for older ones it is guessed from
- * the key (that server's token, or the file name, which a renamed file fools). */
-/** @type {readonly LmServerType[]} */
-var LM_REPLAY_PROTOCOLS = Object.freeze(['agario', 'imsolo', 'agar2', 'garix', 'sigmally', 'senpa', 'deltio', 'expandingland', 'private']);
+ * the key (that server's token, or the file name, which a renamed file fools).
+ * Sigmally and Senpa are not in it: onMessage reads their packets, never handleMessage, which
+ * records them (packet-dispatcher.js) and plays them back (Replay Studio), so replayfunctions opens
+ * no recording there (LmUnrecordedServerType). */
+/** @type {readonly LmReplayProtocol[]} */
+var LM_REPLAY_PROTOCOLS = Object.freeze(['agario', 'imsolo', 'agar2', 'garix', 'deltio', 'expandingland', 'private']);
 window.LM_REPLAY_PROTOCOLS = LM_REPLAY_PROTOCOLS;
-/** @type {[LmServerType, string[]][]} */
+/** @type {[LmReplayProtocol, string[]][]} */
 var LM_REPLAY_HOSTS = [['agario', ['agario', 'agar.io']], ['imsolo', ['imsolo.pro']], ['agar2', ['agar2.com']], ['garix', ['garix.io']],
-    ['sigmally', ['sigmally.com']], ['senpa', ['senpa.io', 'mi.com']], ['deltio', ['delt.io']], ['expandingland', ['legendmod.ml', 'expanding.land']]];
+    ['deltio', ['delt.io']], ['expandingland', ['legendmod.ml', 'expanding.land']]];
 /* info.unsure: the key names none of the servers (the type is only the default) */
 /**
  * @param {unknown} key
  * @param {{ unsure?: boolean }} [info]
- * @returns {LmServerType}
+ * @returns {LmReplayProtocol}
  */
 function lmReplayGuessType(key, info) {
     var k = String(key == null ? '' : key).replace(/\.lm$/i, '').toLowerCase();
@@ -137,7 +140,7 @@ function lmReplayGuessType(key, info) {
  * @param {unknown} key
  * @param {any} arr a RecordedProtocol entry: an array of DataViews with expando fields (no contract yet)
  * @param {{ unsure?: boolean }} [info]
- * @returns {LmServerType}
+ * @returns {LmReplayProtocol}
  */
 function lmReplaySourceType(key, arr, info) {
     var s = arr && arr._lmSide, m = arr && arr._lm;

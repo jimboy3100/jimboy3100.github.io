@@ -540,6 +540,17 @@
             }
             recapEl.appendChild(row);
         }
+        /* no replay links: the server's games are not recorded (Sigmally, Senpa: not in
+         * LM_REPLAY_PROTOCOLS, see replayfunctions in ws-client.js) */
+        var lmc = window.legendmod;
+        /** @type {readonly string[] | undefined} */
+        var recd = window.LM_REPLAY_PROTOCOLS;
+        if (!rc.slot && lmc && recd && typeof lmc.serverType === 'string' && recd.indexOf(lmc.serverType) === -1) {
+            var nr = document.createElement('div');
+            nr.style.cssText = 'font-size:var(--lm-w-fs-s,11px);color:' + th.v.tc2 + ';margin-top:2px;';
+            nr.textContent = typeof window.lmT === 'function' ? window.lmT('modules.replaystudio.notRecorded') : '';
+            recapEl.appendChild(nr);
+        }
     }
     /* Called by showSessionStats after the card is in the page. */
     /** @param {HTMLElement | null | undefined} modal @param {DrThemeIn | null | undefined} theme */

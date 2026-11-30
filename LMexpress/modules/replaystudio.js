@@ -842,6 +842,14 @@
         return window._lmRecLive && a ? k : null;
     }
     function inReplay() { var l = LM(); return !!(l && String(l.ws || '').indexOf('replay') !== -1); }
+    /* the live server's games are not recorded (Sigmally, Senpa: not in LM_REPLAY_PROTOCOLS, see
+     * replayfunctions in ws-client.js) */
+    function liveUnrecorded() {
+        var l = LM();
+        /** @type {readonly string[] | undefined} */
+        var list = window.LM_REPLAY_PROTOCOLS;
+        return !!(l && list && !inReplay() && typeof l.serverType === 'string' && list.indexOf(l.serverType) === -1);
+    }
     /** @param {string} key */
     function inReplayOf(key) {
         var l = LM();
@@ -2344,7 +2352,7 @@
         var lb = document.getElementById('lm-replay-bar');
         W.style.bottom = lb && lb.style.display !== 'none' && W.offsetHeight < innerHeight - 80 ? (parseInt(lb.style.bottom, 10) || 14) + 16 + 'px' : '';
         if (!REC) {
-            W.info.textContent = T('noRecYet');
+            W.info.textContent = T(liveUnrecorded() ? 'notRecorded' : 'noRecYet');
             W.time.textContent = '';
             W.marks.textContent = '';
             W.chips.textContent = '';

@@ -10,7 +10,8 @@
  *   - developers/types/settings.generated.d.ts is up to date with LM_SETTINGS_SCHEMA / DEFAULTS
  *     (node developers/tools/gen-settings-types.js writes it);
  *   - the contracts list what the code has: LmCounterName = the counter NAMES of profiler.js,
- *     LmServerType = LM_REPLAY_PROTOCOLS (replay-runtime.js, every serverType connect() sets).
+ *     LmServerType (every serverType connect() sets) less LmUnrecordedServerType = LM_REPLAY_PROTOCOLS
+ *     (replay-runtime.js).
  *
  * The checker must be the TypeScript version pinned in developers/package.json (devDependencies).
  * It is looked for, in this order: a typescript package Node finds from developers/ (cd developers &&
@@ -53,7 +54,10 @@ function contracts() {
     const same = (what, a, b) => { if (!a.length || a.join() !== b.join()) problems.push(what + ': ' + a.join(',') + ' (types) vs ' + b.join(',') + ' (code)'); };
     same('LmCounterName (types/counters.d.ts) != profiler.js NAMES', unionOf('counters.d.ts', 'LmCounterName'),
         arrayAfter('LMexpress/engine/core/world/profiler.js', 'var NAMES = '));
-    same('LmServerType (types/connection.d.ts) != LM_REPLAY_PROTOCOLS', unionOf('connection.d.ts', 'LmServerType'),
+    const unrecorded = unionOf('connection.d.ts', 'LmUnrecordedServerType');
+    if (!unrecorded.length) problems.push('LmUnrecordedServerType (types/connection.d.ts) not found');
+    same('LmServerType less LmUnrecordedServerType (types/connection.d.ts) != LM_REPLAY_PROTOCOLS',
+        unionOf('connection.d.ts', 'LmServerType').filter((t) => unrecorded.indexOf(t) === -1),
         arrayAfter('LMexpress/engine/core/replay/replay-runtime.js', 'var LM_REPLAY_PROTOCOLS = '));
     return problems;
 }

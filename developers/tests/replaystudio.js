@@ -529,6 +529,16 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check("seek back: the recording's skins stay and the live recording's game info gets nothing", e.st().pos === 1 && e.g.application.customSkinsMap.bob === 'https://rec.example/bob.png' && e.g.RecordedArenasSpecifications['wss://live.example:443'].length === 4);
   }
   {
+    /* R2: Sigmally and Senpa are not recorded (onMessage reads them, not handleMessage): no slot, and
+     * nothing of that game goes to the recording before; other servers get theirs */
+    const e = driverEnv();
+    e.l.serverType = 'agario'; e.connect('wss://live-a.agar.io:443'); e.advance(10);
+    const before = e.g.temporaryRecordedProtocol;
+    const bad = ['sigmally', 'senpa'].filter(t => { e.l.serverType = t; e.connect('wss://x.' + t + '.example/'); e.advance(10); return e.g.temporaryRecordedProtocol !== null || e.g._lmRecLive !== false || e.g.RecordedProtocolArenas.some(k => k.indexOf(t) !== -1); });
+    e.l.serverType = 'garix'; e.connect('wss://garix.io/s1'); e.advance(10);
+    check('Sigmally / Senpa: no recording slot (' + bad.join() + '); a recorded server gets one', before === 'wss://live-a.agar.io:443' && !bad.length && e.g.temporaryRecordedProtocol === 'wss://garix.io/s1' && e.g.RecordedProtocol['wss://garix.io/s1']._lm.p === 'garix');
+  }
+  {
     /* paused replay -> a live server: everything is back at once (nothing ticks while paused) */
     const e = driverEnv();
     const k = e.add('wss://f.example/1', small);

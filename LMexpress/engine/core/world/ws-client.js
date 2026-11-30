@@ -2216,6 +2216,15 @@
                     delete window.RecordedProtocol[_lmPrevArena];
                     delete window.RecordedArenasSpecifications[_lmPrevArena];
                 }
+                /* Sigmally and Senpa: no recording (not in LM_REPLAY_PROTOCOLS: onMessage reads their
+                 * packets, never handleMessage, which records and plays back). No slot either, so
+                 * nothing of this game (skins, nick, Studio samples, Death recap links) goes to the
+                 * recording before; Replay Studio and the Death recap say there are no replays. */
+                if (typeof this.serverType === 'string' && window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} indexOf is the membership test */ (this.serverType)) === -1) {
+                    window.temporaryRecordedProtocol = null;
+                    window._lmRecLive = false;
+                    return;
+                }
                 if (window.RecordedArenasSpecifications[_lmTok]) {
                     /* Fallback when all 9 numbered slots are taken, so an older recording is never overwritten. */
                     window.temporaryRecordedProtocol = _lmTok + '(' + Date.now() + ')'
@@ -2240,7 +2249,7 @@
                 window._lmRecLive = true;
                 window.RecordedProtocol[window.temporaryRecordedProtocol]._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: [], s: [], e: [], c: [] };
                 /* the server's protocol, so a replay is read the same way whatever its file is called */
-                if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmServerType} */ (this.serverType)) !== -1) /* undefined: not in it */ window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;
+                if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} */ (this.serverType)) !== -1) /* undefined: not in it */ window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;
                 /* Dying Light at the start (window._lmRecDl): nothing when it is off */
                 if (typeof window._lmRecDl === 'function') window._lmRecDl();
                 window.RecordedProtocolArenas.push(window.temporaryRecordedProtocol)
