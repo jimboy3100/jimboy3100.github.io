@@ -1071,7 +1071,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
             window: { unescape, encodeURIComponent }, ogario: { play: false }, ogarcopythelb: { skinURL: '' },
             application: { FacebookIDs: null }, document: { getElementById: () => null },
             console: { log() { }, warn() { }, error() { } }, clearInterval() { }, clearTimeout() { },
-            ArrayBuffer, Uint8Array, DataView, TextEncoder, JSON, String, Object, Array, undefined
+            unescape, encodeURIComponent, ArrayBuffer, Uint8Array, DataView, TextEncoder, JSON, String, Object, Array, undefined
         };
         const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
         const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }')(scope), {
@@ -1088,6 +1088,13 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         const r = tries(() => lm.sendNick('me'));
         check('Sigmally: Play after a disconnect sends no spawn and throws nothing (closeConnection drops the handshake with the socket)',
             r === 'ok' && sent.length === 0 && lm.sigOpcodeMap === null && lm.sigOpcodeMapInverse === null && lm.sigHandshakeDone === false, r);
+    }
+    {
+        const text = (v) => String.fromCharCode(...new Uint8Array(v.buffer, 1, v.byteLength - 2));
+        const a = mk({}), r = tries(() => a.lm.sendFBIDS([{ id: 12 }, { id: 34 }]));
+        const b = mk({}); b.base.application.FacebookIDs = '111:John K,222:Jimbo'; b.lm.sendFBIDS([{ id: 12 }]);
+        check('sendFBIDS: no FacebookIDs (null) sends the master\'s friends only; set ones go first',
+            r === 'ok' && a.sent.length === 1 && text(a.sent[0]) === '12|34' && b.sent.length === 1 && text(b.sent[0]) === '111|222|12', r);
     }
 })();
 

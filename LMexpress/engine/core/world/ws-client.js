@@ -2637,8 +2637,8 @@
             if (data) {
                 var friendsIDs = "";
 
-                /* not checked: no FacebookIDs (null) throws here */
-                var pIDs = /** @type {string} */ (application.FacebookIDs).split(',');
+                /* FacebookIDs is null until setFBIDs: only the friends the master gave go out then */
+                var pIDs = application.FacebookIDs ? application.FacebookIDs.split(',') : [];
                 for (let length = 0; length < pIDs.length; length++) {
                     if (friendsIDs.length === 0) {
                         friendsIDs += pIDs[length].split(':')[0];
