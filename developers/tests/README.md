@@ -247,6 +247,18 @@ heap growth, draw order and the pixel difference of the pictures (`--scenes`, `-
 `--no-images`). Writes `out/pixi-mesh-<label>.json`/`.md` and the pictures. play.html loads neither
 this nor PixiJS.
 
+## Frame start with several connections (Multibox / Full Map)
+
+```
+node developers/bench/mbframe.js                    # single, 2P, 6P, single+FM, 2P+FM, 6P+FM
+node developers/bench/mbframe.js --skip-hidden      # most a frame saves by not moving hidden copies
+```
+
+Plain Node, the real code in one function scope (as ghostbench.js): every connection sends a world
+update every 40 ms, and each frame runs every cell's moveCell, sortCells and lmMbFrameHide (the start
+of drawRender's frame), each timed alone (p50 / p95 ms), with the observations (all, drawn, hidden,
+on the camera). Compare runs of one machine only.
+
 `overlayfx.js` checks the marks drawn above WebGL cells on the overlay canvas (teammate indicator,
 chat bubble, FB badge and arrow, special effects): the real frame block of renderFrame, its late
 overlay pass, canUseWebGLScene and the cell methods run on a small software 2D canvas, and each

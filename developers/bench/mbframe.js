@@ -1,0 +1,217 @@
+/* Frame-start cost of Multibox / Full Map observations (plain Node, no browser, no server).
+ *
+ * Loads the real code (the multibox block with lmMbFrameHide, the cell class with moveCell, LM's
+ * sortCells and the whole of spect.js) into one function scope with a simulated clock, as
+ * developers/tests/ghostbench.js does, and runs the start of drawRender's frame over seeded worlds:
+ * every cell's moveCell, sortCells, lmMbFrameHide (render-frame.js), each part timed alone. Every
+ * connection sends a world update every 40 ms (phases spread); a copy of one entity on two
+ * connections gets the same server position. Reports per part median / p95 ms per frame and the
+ * observations: all cells (n), drawn after the hide step (vis), hidden copies (hid), cells of the
+ * frame's camera (cam), observations per drawn cell (n / vis).
+ *
+ * Scenes (main view 4400 x 2475; units round it; Full Map: 15 tiles over the 14142 map):
+ *   single  2P  6P  single+FM  2P+FM  6P+FM
+ *
+ *   node developers/bench/mbframe.js [--frames N (600)] [--warm N (240)] [--runs N (3)]
+ *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
+ *   --skip-hidden  moveCell only for the cells drawn last frame: the most a frame could save by not
+ *                  interpolating hidden copies (NOT the same result: a measurement only)
+ * Each scene and run in its own process. Timings are of this machine; compare runs of one
+ * machine only. */
+'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('../tests/lib/source-paths');
+const fs = require('fs');
+const path = require('path');
+const cp = require('child_process');
+const { performance: realPerf } = require('perf_hooks');
+
+const SCENES = {
+    'single': { units: 0, fm: 0 },
+    '2P': { units: 1, fm: 0 },
+    '6P': { units: 5, fm: 0 },
+    'single+FM': { units: 0, fm: 15 },
+    '2P+FM': { units: 1, fm: 15 },
+    '6P+FM': { units: 5, fm: 15 }
+};
+function parseArgs(argv) {
+    const o = { frames: 600, warm: 240, runs: 3, scenes: Object.keys(SCENES).join(','), src: '', spect: '', json: '', child: '', skipHidden: false };
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i], v = argv[i + 1];
+        if (a === '--frames') { o.frames = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; }
+        else if (a === '--runs') { o.runs = +v; i++; } else if (a === '--scenes') { o.scenes = v; i++; }
+        else if (a === '--src') { o.src = v; i++; } else if (a === '--spect') { o.spect = v; i++; }
+        else if (a === '--json') { o.json = v; i++; } else if (a === '--skip-hidden') o.skipHidden = true;
+        else if (a === '--child') { o.child = v; i++; }
+        else throw new Error('unknown argument ' + a);
+    }
+    return o;
+}
+function between(src, a, b, inclB) {
+    const i = src.indexOf(a);
+    if (i < 0) return null;
+    const j = src.indexOf(b, i + a.length);
+    return j < 0 ? null : src.slice(i, inclB ? j + b.length : j);
+}
+const PRELUDE = [
+    'var window = __W, Date = __Date, performance = __perf, console = __console;',
+    'var setTimeout = function () { return 0; }, clearTimeout = function () { }, setInterval = function () { return 0; }, clearInterval = function () { };',
+    'var WebSocket = { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 }, toastr = { info: function () { }, warning: function () { }, error: function () { }, success: function () { } };',
+    'var $ = function () { return { val: function () { return ""; }, on: function () { }, each: function () { } }; };',
+    'var LM = __W.legendmod, legendmod = LM, application = __W.application, profiles = __W.profiles;',
+    'var defaultmapsettings = __W.defaultmapsettings, defaultSettings = __W.defaultSettings, spects = __W.spects;',
+    'var _DEATH_SLOWMO_ANIM = 600;',
+    'function lmTimeAlive() { } function lmSkinsShown() { return false; } function removeEmojis(s) { return s; } function lmT(k) { return k; }',
+    'function lmDlSync() { } function escape(s) { return s; }'
+].join('\n');
+function load(file, spectFile) {
+    const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+    const core = read(file), spect = read(spectFile);
+    const mb = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
+    const cls = between(core, '    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true);
+    const sort = between(core, '        sortCells() {', '        calculatePlayerMassAndPosition() {');
+    if (!mb || !cls || !sort || mb.indexOf('function lmMbFrameHide(') < 0) throw new Error('code not found in ' + file);
+    const body = PRELUDE + '\n' + mb + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
+        'var _lmSortOwner = {\n' + sort + '};\nLM.sortCells = _lmSortOwner.sortCells; LM._lmCellOrder = _lmSortOwner._lmCellOrder; LM._lmRebuildCellsIdx = _lmSortOwner._lmRebuildCellsIdx;\n' +
+        spect + '\nreturn { hide: lmMbFrameHide, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed };';
+    return new Function('__W', '__Date', '__perf', '__console', body);
+}
+const T0 = 1764300000000, HALF = 7071, VIEW_W = 4400, VIEW_H = 2475;
+function rng(seed) {
+    let s = (seed >>> 0) || 1;
+    return () => { s = (Math.imul(s, 48271) % 2147483647 + 2147483647) % 2147483647; return (s - 1) / 2147483646; };
+}
+function run(o, name) {
+    const sc = SCENES[name];
+    const factory = load(o.src || _lmResolvePath('ogario/ogario.v4.js'), o.spect || _lmResolvePath('ogario/spect.js'));
+    const clock = { t: T0 };
+    class SimDate extends Date { constructor(...a) { super(...(a.length ? a : [clock.t])); } static now() { return clock.t; } }
+    const quiet = { log() { }, warn() { }, info() { }, debug() { }, error() { } };
+    const LM = { cells: [], removedCells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], indexedCells: {}, time: 0, gameMode: ':ffa', integrity: true,
+        serverType: 'agario', ghostCells: [], leaderboard: [], play: true, _lmLastWorldUpdate: 0, camMinX: NaN, camMinY: NaN, camMaxX: NaN, camMaxY: NaN };
+    const W = { legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: null, LMEvents: { _has: () => false, emit() { } },
+        application: { mbSlots: [0, 1, 2, 3, 4, 5, 6], teamPlayers: [], customSkinsCache: {} },
+        defaultmapsettings: { animation: 120, suckAnimation: true, showGhostCells: true, middleMultiViewWhenClose: true },
+        defaultSettings: {} };
+    W.window = W;
+    for (let k = 0; k <= 6; k++) W.profiles.push({ nick: k ? 'Unit' + k : 'Main', color: '#ffffff', skinURL: '' });
+    const api = factory(W, SimDate, { now: () => clock.t - T0 }, quiet);
+    /* views: main, units round it, Full Map tiles (5 x 3, 10 % overlap) */
+    const c0 = { x: 600, y: -400 }, views = [[c0.x - VIEW_W / 2, c0.y - VIEW_H / 2, c0.x + VIEW_W / 2, c0.y + VIEW_H / 2]];
+    for (let u = 1; u <= sc.units; u++) {
+        const a = 2 * Math.PI * (u - 1) / sc.units, x = c0.x + 900 * Math.cos(a), y = c0.y + 600 * Math.sin(a);
+        views.push([x - VIEW_W / 2, y - VIEW_H / 2, x + VIEW_W / 2, y + VIEW_H / 2]);
+    }
+    const tw = 2 * HALF / 5, th = 2 * HALF / 3;
+    for (let t = 0; t < sc.fm; t++) {
+        const cx = -HALF + tw * (t % 5 + 0.5), cy = -HALF + th * (Math.floor(t / 5) + 0.5);
+        views.push([cx - tw * 0.55, cy - th * 0.55, cx + tw * 0.55, cy + th * 0.55]);
+    }
+    const nConn = views.length;
+    for (let k = 1; k < nConn; k++) {
+        const v = views[k], player = k <= sc.units;
+        W.spects.push({ number: k, player, active: player ? true : undefined, time: clock.t, isSocketOpen: () => true, _lmFeedOk: () => true, _lmCoverageOk: () => true,
+            transformReady: () => true, _lmWorldStamp: () => clock.t - 8,
+            _lmServerViewDisplay(out) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; return out; } });
+    }
+    Object.assign(LM, { srvViewMinX: views[0][0], srvViewMinY: views[0][1], srvViewMaxX: views[0][2], srvViewMaxY: views[0][3] });
+    /* entities: 1500 over the map, 400 round the players; each moves on a circle */
+    const rnd = rng(4242), ents = [];
+    const ent = (x, y, r, virus, own) => ents.push({ x0: x, y0: y, r, virus, own, A: virus ? 0 : 40 + rnd() * 200, w: (0.3 + rnd()) * 2 * Math.PI / 4000, ph: rnd() * 6.3, copies: [] });
+    for (let i = 0; i < 1500; i++) ent((rnd() - 0.5) * 2 * (HALF - 400), (rnd() - 0.5) * 2 * (HALF - 400), Math.round(rnd() < 0.8 ? 32 + rnd() * 60 : 92 + rnd() * 300), rnd() < 0.06, -1);
+    for (let i = 0; i < 400; i++) ent(c0.x + (rnd() - 0.5) * 5000, c0.y + (rnd() - 0.5) * 3000, Math.round(32 + rnd() * 120), rnd() < 0.05, -1);
+    for (let k = 0; k <= sc.units; k++) for (let p = 0; p < 3; p++) ent(views[k][0] + VIEW_W / 2 + 150 * p, views[k][1] + VIEW_H / 2, 120 - 15 * p, false, k);
+    const pos = (e, t, out) => { const a = e.ph + e.w * (t - T0); out.x = e.x0 + e.A * Math.cos(a); out.y = e.y0 + e.A * Math.sin(a); return out; };
+    const inV = (v, x, y) => x > v[0] && x < v[2] && y > v[1] && y < v[3];
+    let id = 1;
+    const P = { x: 0, y: 0 };
+    for (const e of ents) {
+        pos(e, clock.t, P);
+        for (let k = 0; k < nConn; k++) {
+            if (!inV(views[k], P.x, P.y)) continue;
+            const c = new W.legendmod1(id++, P.x, P.y, e.r, '#33aa66', false, !!e.virus, false, false, false);
+            c.targetX = c.startX = P.x; c.targetY = c.startY = P.y; c.targetSize = c.startSize = c.size = e.r;
+            c.updateTime = clock.t; c.spectator = k; c._lmSrvName = e.virus ? '' : 'E' + (e.own >= 0 ? 'own' + e.own : ents.indexOf(e) % 300);
+            c.isPlayerCell = e.own === 0 && k === 0; c.isPlayerCellMulti = e.own > 0 && e.own === k;
+            c._cellsIdx = LM.cells.length;
+            LM.cells.push(c);
+            e.copies.push(c);
+        }
+    }
+    for (let k = 0; k < nConn; k++) api.feed[k] = true;
+    /* one world update of connection k: each copy starts where it is drawn, goes to the server place */
+    const Q = { x: 0, y: 0 };
+    function packet(k, t) {
+        for (const e of ents) {
+            pos(e, t, P); pos(e, t - 40, Q);
+            for (const c of e.copies) {
+                if (c.spectator !== k) continue;
+                c.startX = c.x; c.startY = c.y; c.startSize = c.size;
+                c.targetX = P.x; c.targetY = P.y; c.targetSize = e.r + 2 * Math.sin((t - T0) / 900 + e.ph);
+                c._lmVX = (P.x - Q.x) / 40; c._lmVY = (P.y - Q.y) / 40; c.updateTime = t;
+            }
+        }
+        if (k === 0) LM._lmLastWorldUpdate = t;
+        api.packet();
+    }
+    const frameMs = 1000 / 60, total = o.warm + o.frames;
+    const tMove = [], tSort = [], tHide = [], st = { n: 0, vis: 0, hid: 0, cam: 0, camVis: 0 };
+    let nextPkt = new Array(nConn).fill(0).map((_, k) => clock.t + (k * 7) % 40);
+    for (let f = 0; f < total; f++) {
+        const t1 = T0 + Math.round((f + 1) * frameMs);
+        for (let k = 0; k < nConn; k++) while (nextPkt[k] <= t1) { clock.t = nextPkt[k]; packet(k, nextPkt[k]); nextPkt[k] += 40; }
+        clock.t = t1;
+        const cells = LM.cells;
+        let a = realPerf.now();
+        LM.time = clock.t;
+        for (let i = 0; i < cells.length; i++) { if (!cells[i] || (o.skipHidden && cells[i].invisible)) continue; cells[i].moveCell(); }
+        let b = realPerf.now();
+        LM.camMinX = c0.x - 1920; LM.camMaxX = c0.x + 1920; LM.camMinY = c0.y - 1080; LM.camMaxY = c0.y + 1080;
+        LM.sortCells();
+        let c = realPerf.now();
+        api.hide();
+        let d = realPerf.now();
+        if (f >= o.warm) {
+            tMove.push(b - a); tSort.push(c - b); tHide.push(d - c);
+            let vis = 0, cam = 0, camVis = 0;
+            for (const x of cells) {
+                if (!x) continue;
+                const inCam = x.x + x.size > LM.camMinX && x.x - x.size < LM.camMaxX && x.y + x.size > LM.camMinY && x.y - x.size < LM.camMaxY;
+                if (!x.invisible) { vis++; if (inCam) camVis++; }
+                if (inCam) cam++;
+            }
+            st.n += cells.length; st.vis += vis; st.hid += cells.length - vis; st.cam += cam; st.camVis += camVis;
+        }
+    }
+    const q = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+    const F = o.frames;
+    return { scene: name, conn: nConn, n: st.n / F, vis: st.vis / F, hid: st.hid / F, cam: st.cam / F, camVis: st.camVis / F,
+        move: [q(tMove, 0.5), q(tMove, 0.95)], sort: [q(tSort, 0.5), q(tSort, 0.95)], hide: [q(tHide, 0.5), q(tHide, 0.95)] };
+}
+function main() {
+    const o = parseArgs(process.argv.slice(2));
+    if (o.child) { process.stdout.write(JSON.stringify(run(o, o.child))); return; }
+    const names = o.scenes.split(',').filter(Boolean), results = [];
+    for (const name of names) {
+        if (!SCENES[name]) throw new Error('unknown scene ' + name);
+        const rs = [];
+        for (let r = 0; r < o.runs; r++) {
+            const args = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm)];
+            if (o.src) args.push('--src', o.src);
+            if (o.spect) args.push('--spect', o.spect);
+            if (o.skipHidden) args.push('--skip-hidden');
+            rs.push(JSON.parse(cp.execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 })));
+        }
+        /* the median run of each part */
+        const med = (k, i) => rs.map((x) => x[k][i]).sort((x, y) => x - y)[rs.length >> 1];
+        const x = rs[0];
+        const row = { scene: name, conn: x.conn, n: Math.round(x.n), vis: Math.round(x.vis), hid: Math.round(x.hid), cam: Math.round(x.cam), camVis: Math.round(x.camVis),
+            move: [med('move', 0), med('move', 1)], sort: [med('sort', 0), med('sort', 1)], hide: [med('hide', 0), med('hide', 1)] };
+        results.push(row);
+        const f = (v) => v.toFixed(3);
+        console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  n ' + String(row.n).padStart(5) + '  vis ' + String(row.vis).padStart(5) +
+            '  hid ' + String(row.hid).padStart(5) + '  cam ' + String(row.cam).padStart(4) + ' (vis ' + row.camVis + ')  n/vis ' + (row.n / Math.max(1, row.vis)).toFixed(2) +
+            '  | ms p50/p95  move ' + f(row.move[0]) + '/' + f(row.move[1]) + '  sort ' + f(row.sort[0]) + '/' + f(row.sort[1]) + '  hide ' + f(row.hide[0]) + '/' + f(row.hide[1]));
+    }
+    if (o.json) fs.writeFileSync(o.json, JSON.stringify(results, null, 1));
+}
+main();
