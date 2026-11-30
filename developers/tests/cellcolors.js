@@ -499,7 +499,9 @@ function cellMethod(name) {
 }
 const F = rendererFactory(src);
 /* the whole cell prototype (draw with its labels, skins and rings) and the text canvases, when found */
-const protoA = src.indexOf('    (function () {\n        this.reset = function'), txtA = src.indexOf('    function irenderfromagario() {');
+/* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
+const protoM = /\n    \((?:\/\*\*[^\n]*?\*\/ )?function \(\) \{\n(?: *\/\*\*[^]*?\*\/\n)? *this\.reset = function/.exec(src);
+const protoA = protoM ? protoM.index + 1 : -1, txtA = src.indexOf('    function irenderfromagario() {');
 const wholeProto = protoA > 0 && protoA < cellEnd && txtA > 0 && txtA < cellStart;
 const protoSrc = '(function (env) {\n' +
     'var window = env.window, LM = env.LM, legendmod = env.LM, application = env.application, defaultSettings = env.defaultSettings,\n' +
