@@ -633,3 +633,426 @@ Each idea was built in its own worktree, rebased onto the current master, tested
 
 ### Still pending on live evidence (unchanged policy)
 01 beyond §2.1, 07, the native side of 08 (protobuf 65, 61 died/ownerId, raw 179) and 09 §10.2 all wait for live captures. Collect them with the inventory while playing normally: `window._lmProtocolAuditEnabled = true; lmProtocolAudit.reset();`, play FFA, Experimental, Party, Teams and Battle Royale, then `lmProtocolAudit.report()`. report().breakdown and report().research now hold the evidence those ideas need.
+
+
+---
+
+# Independent ChatGPT implementation audit and corrective handoff (2026-11-30, 12:30 Athens)
+
+## A. Scope and evidence
+
+Owner agrees with deferring the four live-evidence-dependent items: native ID matching (01 beyond wire ID preservation), native party tracking (07), authoritative native elimination (08), actual physics measurement/calibration (09 §10.2). DO NOT treat these as open implementation defects, activate them speculatively, or redesign the completed architecture. This audit concerns the implemented items.
+
+Published source inspected: 1b17ff112eab44e3df1d7f153b6606b9f392f675.
+Local checkout tested: 8958780c28a23300917a274b18b0dc870858879a (clean status at initial check).
+Original architecture handoff: e0c03e270839d8c386a37a3cb16ffcf1a44b6e21.
+Claude's response in this file was read and compared with current source, not merely screenshot claims.
+
+Evidence terminology:
+- REPRODUCED: executed the actual function/production parsing branch locally with an additional independent fixture. For parser branch extraction, the full network wrapper was not executed; verify in actual handler harness before claiming live regression.
+- SOURCE: concrete source defect/inconsistency, not independently reproduced end-to-end.
+- CONDITIONAL: plausible limitation requiring a fixture or live evidence before changing behaviour.
+- PASS: existing suite actually executed locally; not a claim that every imaginable scenario is correct.
+- Prior limitations deliberately accepted by owner are not blockers.
+
+Existing suites executed independently: 7/8 passed.
+
+| Test | Result |
+|---|---|
+| developers/tests/mergetimer.js | FAIL: 1 source-adjacency assertion |
+| developers/tests/lbbots.js | PASS |
+| developers/tests/dlthreat.js | PASS |
+| developers/tests/nativeproto.js | PASS |
+| developers/tests/ingamespect.js | PASS |
+| developers/tests/fullmaptwin.js | PASS |
+| developers/tests/overlayfx.js | PASS |
+| developers/tests/spectcoords.js | PASS |
+
+No production edits, no manually triggered CI, no live game capture, no independent reproduction of Claude's performance benchmarks. The local checkout and published revision differ; inspect the latest master before fixing. The relevant faulty code was also inspected at the published revision. Preserve independently successful changes. New unrelated Full Map ordered tile processing (GQ-TQ) exists at published HEAD; consider its timing interactions, but do not rewrite it based on this audit alone.
+
+## B. Executive disposition
+
+| ID | Finding | Evidence | Priority |
+|---|---|---|---|
+| OP-R01 | Secondary 53/54 parser replaces board before validating complete packet | REPRODUCED | High |
+| OP-R02 | Secondary valid board without self leaves old playerPosition | REPRODUCED | High |
+| OP-R03 | Unterminated nickname accepted as an empty-name row | REPRODUCED in extracted branch with equivalent string reader; verify production wrapper | High |
+| OP-R04 | Merge record readers lack owner life/generation/removal/settings validation | REPRODUCED at controller API, visibility impact depends on callbacks | High |
+| OP-R05 | Split evidence is asymmetric and can correlate unrelated loss/new pieces | REPRODUCED reverse order; false pairing SOURCE/CONDITIONAL | Medium |
+| OP-R06 | Velocity age uses cell-update time, even when velocity unchanged | SOURCE | Medium |
+| OP-R07 | Motion extrapolation mixes interpolated geometry with observed velocity | SOURCE | Medium |
+| OP-R08 | Future-dated observation receives full trust despite stated rejection | REPRODUCED | Medium |
+| OP-R09 | Static group recovery cache lacks explicit arena/grid scope | SOURCE/CONDITIONAL | Medium |
+| OP-R10 | Research own-ghost classification is geometric, not proven identity | SOURCE | Low |
+| OP-R11 | Merge suite source-adjacency check broke with intervening profiling statement | REPRODUCED | Required test integrity |
+
+No large new architecture is justified. Fix targeted problems, consolidate into substantial verified changes, extend current tests and avoid unnecessary GitHub Actions. Keep P1–P6, default 2, simultaneous Full Map, Rotate Map, Replay, Practice, official and private modes, both renderers, existing settings and public contracts.
+
+## C. OP-R01/02/03: secondary leaderboard parser
+
+File: LMexpress/engine/spect.js, around 2745–2798 at published revision.
+Main reference: LMexpress/engine/core/world/packet-dispatcher.js around 294–365.
+Claude correctly fixed raw54's two-byte header skip and retained wireId/hasWireId independently of display id. Keep those changes.
+
+Current secondary branch:
+```js
+case 53:
+    var _lm54H = -1, _lm54Own = 0;
+    if (view.getUint8(0) === 54) {
+        if (offset + 2 > view.byteLength) break;
+        _lm54H = view.getUint16(offset, true);
+        offset += 2;
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
+            window.lmProtocolAudit.lb54(this, _lm54H);
+    }
+    this.leaderboard = [];
+    this.friends = 0;
+    // no reset of this.playerPosition
+    for (let position = 0; offset < view.byteLength;) {
+        const flags = view.getUint8(offset++);
+        let nick = '', id = 0, wireId = 0, hasWireId = false;
+        let isFriend = false, isFBFriend = false;
+        position++;
+        if (flags & 2) {
+            try { nick = window.decodeURIComponent(window.escape(encode())); }
+            catch (e) { nick = ''; }
+        }
+        if (flags & 4) {
+            id = wireId = view.getUint32(offset, true); // no 4-byte check here
+            hasWireId = true;
+            offset += 4;
+        }
+        if (flags & 8) {
+            nick = this.playerNick;
+            id = 'isPlayer';
+            this.playerPosition = _lm54Own = position;
+        }
+        if (flags & 16) { isFriend = true; this.friends++; }
+        this.leaderboard.push({nick,id,wireId,hasWireId,isFriend,isFBFriend});
+    }
+    // lb54Board research hook
+    break;
+```
+
+### C.1 Independent reproduction
+
+Executed extracted local case53 branch with DataView inputs and a zero-terminated byte reader equivalent to encode's expected contract. Actual production network wrapper not included. Outputs:
+```text
+own rank 1
+no own row rank 1
+truncated id throws RangeError
+previous board preserved false
+unterminated name preserved false [{"nick":"","id":0,"wireId":0,"hasWireId":false,"isFriend":false,"isFBFriend":false}]
+```
+Fixtures:
+- [53,8] -> self row, rank 1.
+- [53,0] -> complete board without self, expected rank 0; actual retains 1.
+- After valid board, [53,0,4,1] -> second row declares 4-byte ID but contains one byte. Expected preserve previous rows/friends/position; actual RangeError and partial replacement.
+- [53,2,65] -> declares nick, lacks zero terminator. Expected reject whole board and preserve previous state; actual empty-name row accepted in extracted fixture.
+
+Need full Spect handler regression checks with real encode and actual opcode aliasing/dispatch. Outer try/catch catching RangeError does not restore already-mutated state.
+
+### C.2 Required correction: atomic replacement, same semantics as main
+
+Stage nextRows, nextFriends, nextPosition locally. Parse raw53/raw54 header, flags, bounded strings, IDs. Verify complete packet before assigning any of three public fields. On valid empty/no-self board, nextPosition=0. If malformed, leave previous array and all metadata intact. Do not reject valid zero-valued wireId; hasWireId is presence, independent of value. Keep id='isPlayer' for self, existing friend semantics, UTF-8 conversion and valid legacy/private paths. Do not guess semantics of unknown flag bits or add speculative checks against undocumented extensions. Keep current decoder error reporting conventions, no repeated noisy logs.
+
+Suggested implementation skeleton (adapt exact encode(), offset and decoder types to source):
+```js
+var nextRows = [], nextFriends = 0, nextPosition = 0;
+var cut = false, header = -1;
+if (view.getUint8(0) === 54) {
+    if (offset + 2 > view.byteLength) cut = true;
+    else {
+        header = view.getUint16(offset, true);
+        offset += 2;
+    }
+}
+for (let position = 0; !cut && offset < view.byteLength;) {
+    const flags = view.getUint8(offset++);
+    let nick = '', id = 0, wireId = 0, hasWireId = false;
+    let isFriend = false, isFBFriend = false;
+    position++;
+    if (flags & 2) {
+        // Find terminator within view BEFORE conversion or use existing
+        // bounded reader with explicit structural-cut indication.
+        const begin = offset;
+        let end = begin;
+        while (end < view.byteLength && view.getUint8(end) !== 0) end++;
+        if (end === view.byteLength) { cut = true; break; }
+        // Reuse existing encode() only if it reads this exact validated string.
+        // Conversion failure is separate from missing terminator.
+        try { nick = window.decodeURIComponent(window.escape(encode())); }
+        catch (e) { nick = ''; }
+        // Ensure parser consumed exactly the validated field.
+        offset = end + 1;
+    }
+    if (flags & 4) {
+        if (offset + 4 > view.byteLength) { cut = true; break; }
+        id = wireId = view.getUint32(offset, true);
+        hasWireId = true;
+        offset += 4;
+    }
+    if (flags & 8) {
+        nick = this.playerNick;
+        id = 'isPlayer';
+        nextPosition = position;
+    }
+    if (flags & 16) { isFriend = true; nextFriends++; }
+    nextRows.push({nick,id,wireId,hasWireId,isFriend,isFBFriend});
+}
+if (cut) {
+    // Existing bounded diagnostic/error mechanism; do not renew a socket
+    // just because a single leaderboard was truncated.
+    break;
+}
+this.leaderboard = nextRows;
+this.friends = nextFriends;
+this.playerPosition = nextPosition;
+if (header >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
+    window.lmProtocolAudit.lb54(this, header);
+    if (window.lmProtocolAudit.lb54Board)
+        window.lmProtocolAudit.lb54Board(this, header, nextRows.length, nextPosition, nextFriends);
+}
+break;
+```
+Prefer a shared bounded string reader or existing cut flag so there is no need to scan every string twice; the above skeleton emphasizes structural validity, not a mandatory implementation. Preserve audit histogram contract if raw header counts are intentionally observed even on malformed boards, but mark it as raw header observation; lb54Board research must never use incomplete board. Main parser already stages/rolls back; do not break it. Check main 54 audit own position/friend delta uses current complete board, not stale counts.
+
+Tests in nativeproto.js / ingamespect.js / leaderboard fixtures:
+- 53 and 54 valid header, normal names, UTF-8, empty name, sent wireId=0 and nonzero.
+- no flag4 -> hasWireId false; preserve display self sentinel.
+- 53/54 valid self -> no self -> empty board: playerPosition=0, friends current.
+- truncated header, missing string terminator, 1/2/3-byte remaining ID, truncated later row after valid first row: same previous array/contents/friends/position, no partial research board.
+- structurally valid but invalid UTF-8: existing fallback, no subsequent misalignment.
+- no change to 49/legacy boards or Full Map population/lifecycle.
+- actual secondary dispatcher tests, not only extracted source assertion.
+
+## D. OP-R04: merge state read-side lifecycle correctness
+
+File LMexpress/engine/mergetimer.js.
+One authoritative controller is the correct architecture. Preserve removal of 100ms polling, renderer splitTime writer, separate _lmHHEnd/_lmHHDur/_lmHHPm inference. Keep existing duration formula, timer/rings/sound readers, existing public projection contract, owner independence and replay timing.
+
+Current recFor:
+```js
+function recFor(cell) {
+    var rec = cell ? recs.get(cell) : undefined;
+    if (!cell || !rec || rec.id !== cell.id) return null;
+    return rec;
+}
+```
+It does not check removed, feature state, current owner generation/life/domain/state. stateFor drops old state only on a subsequent writer call. resetOwner exists but readers must also fail closed in between events, including unusual lifecycle ordering. Reproduced actual controller directly via vm with performance.now controlled, owner {connectionGeneration:1,_lmLife:1}, mergeRings=true, baseline one cell mass400, then parent200 and new child200 at +40 ms.
+```text
+armed 34.333333333333336
+old generation read 34.333333333333336
+removed cell read 34.333333333333336
+all off read 34.333333333333336
+child before parent loss null null
+```
+After arming, increment owner.connectionGeneration WITHOUT new world update; remaining still old. Mark cell removed; remaining still old. Turn all three merge features off; remaining still old. These are API-level failures, not proof the old value is always visibly drawn. Existing ownership/cell cleanup often prevents display; still correct central reader invariants.
+
+Suggested centralized guard (not applied/tested):
+```js
+function recFor(cell) {
+    if (!cell || cell.removed || !needed()) return null;
+    var rec = recs.get(cell);
+    if (!rec || rec.id !== cell.id) return null;
+    var st = rec.st, owner = st.owner;
+    if (states.get(owner) !== st ||
+        st.gen !== genOf(owner) ||
+        st.life !== (owner._lmLife || 0) ||
+        st.dom !== domainOf(owner)) return null;
+    return rec;
+}
+```
+Also check actual ownership incarnation where safe and consistent with test mocks, existing own membership fields, and replay epoch/reset. Do not require raw cell ID equal across sources or invalidate a valid own piece due to focus switch. A pooled/reused same object/same ID may require incarnation evidence, not object equality alone. Keep readers read-only; do not perform full owner scans or state writes on render.
+
+Review additional lifecycle:
+- Spect._lmOwnClear, _lmOwnDrop, resetConnectionState, flushCellsData, explicit death/new life, main ClearAll/ClearOwned, replay reset: reset owner at correct boundary even before next accepted update. Avoid resetting surviving players.
+- Current domainOf recognizes replay URL; use established replay predicate and _lmProtoEpoch where appropriate, not new independent URL heuristics.
+- Rewind before next packet or seek to same timestamp should not retain later armed state; explicit replay reset is stronger than t<lastT alone.
+- Settings off/on without a packet between them: ensure stale tracking cannot reactivate. Use existing settings/lifecycle event (no new timer), preserve unknown for unseen split. Guard legacy playerCellsId projection too; audit external scripts reading mergeTime/_mergeDeadline (monotonic domain now). Keep legacy projection consistent when feature disabled or owner reset; don't delete other scripts' unrelated fields.
+- Keep read-time validation O(1), avoid new allocation in rings/text/sound.
+- Audit public armSeq/kind too, since recFor feeds all five functions.
+
+Tests: existing mergetimer.js extend with generation/life/domain/reset before commit; removed cell; settings all-off before update; off/on without world update; same object reused and same ID (if possible actual pooling); own removal/transfer before update; replay pause/seek including same-time seek; P1/P6 unaffected when other owner resets. Existing normal split remains 34.333 s for mass200. All readers consistently unknown for invalid record. Sound cannot beep from obsolete split. Ensure live/practice/replay clocks remain consistent.
+
+## E. OP-R05: strengthen split evidence; symmetric ordering only if justified
+
+Current observe(st,cells,n,t,pop) identifies fresh indices (new id/object) and lost indices (previous mass > current*1.4). st.stash stores lost cell objects for 2 accepted updates to await new own IDs; no reciprocal fresh-child stash. On any fresh + lost/stashed, arms ALL fresh and lost cells, and all present stashed parents if no current loss. REQ_TTL=2000 ms and REQ_MAX=8; request labels cause but does not prove split. Virus evidence labels pop. No parent-child mass or spatial validation.
+
+Independent fixture actual controller:
+1. baseline parent id10 mass400.
+2. +40 ms new child id11 mass200 appears while parent mass400.
+3. +40 ms parent drops to200 while child remains.
+Actual remaining(parent)=null, remaining(child)=null. Reverse ordering coverage missing. Determine whether actual supported protocols can deliver this sequence before treating it as mandatory; do not introduce speculation or false confirmation simply to pass synthetic case.
+
+Separate source-level risk: an unrelated new own observation (ownership adoption, reappearance, takeover) plus unrelated large mass loss arms everything despite no relationship. A lost-parent stash combined with later new cell can also misclassify. Multiple simultaneous changes and partial observations compound ambiguity. Current source comments call these confirmed splits, but this is an inference. No live proof of frequency. Do not claim exact server execution time.
+
+Required design:
+- Record bounded per-owner pending parent and, only if justified, pending child evidence across a small accepted-update window. Keep generation/life/arena/incarnation and observation timestamps, previous authoritative mass/coordinates, current mass/coords, provenance.
+- Match only physically plausible parent/child sets; compare prior parent mass to retained mass plus children within a conservative tolerance; don't demand exact conservation (food/consumption/virus/ejection can happen in same update).
+- Manual request success and explicit virus eat improve evidence but do not establish acceptance/lineage alone.
+- Do not assume one request maps to one piece (multiple parents split simultaneously); don't consume all pending requests when none accepted.
+- Unrelated new pieces/loss, stale observations, first baseline, respawn, ClearAll, reappearance and ownership transfer should remain unknown, not arm.
+- Use authoritative targetSize/targetX/Y, not renderer interpolation. Do not introduce global identity or full world scan. Per-owner max pieces small.
+- When ambiguous, leave affected timing unknown instead of guessing. If reverse ordering not supported, document why it remains deliberately unarmed. No speculative state complexity solely for hypothetical ordering.
+- For stashed split evidence, distinguish first observed loss timestamp from later confirmation; decide conservative deadline policy explicitly and use one for all readers. No claim exact server split time.
+- Actual merge/consumption clears relevant record but not proof of eligibility timestamp. Keep duration formula.
+
+Tests: normal same-update split, loss-before-child (existing), child-before-loss if supported, false pairing (unrelated new cell and mass loss, stale stash, reused object/id), several parents/children, simultaneous merge+split, partial virus pop, failed send and expired requests, unknown ownership, owner switch, replay seek. Preserve independent P1–P6. Don't simply weaken test expectation to make it pass.
+
+## F. OP-R11: real merge test failure (not proven gameplay regression)
+
+Local mergetimer.js suite output:
+```text
+FAIL Spect.updateCells: commits once, right before its only return true (an accepted update)
+1 failed
+```
+All other checks in that run passed. The assertion at developers/tests/mergetimer.js ~388–391 extracts Spect.updateCells and requires exact adjacency:
+```js
+/onWorldCommit\(this, this\.getOwnPlayerCells\(\), mtPop\);\s*\r?\n\s*return true;/.test(up)
+```
+New profiling inserted between call and return in spect.js ~4404–4408:
+```js
+if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function')
+    window.MergeTimerController.onWorldCommit(this, this.getOwnPlayerCells(), mtPop);
+if (tApply >= 0) window.clientProfiler.net.apply(this, tApply);
+return true;
+```
+This is brittle source-adjacency check, not evidence that commit moved into rejected paths. Preserve profiling and accepted update guard. Prefer actual handler fixture spy: valid packet -> one commit after whole apply; invalid/refused -> zero; no commit during partial parse; correct per-owner cells and pop, profiler on/off. Retain source structural check if useful but tolerate precisely the known profiling statement or verify relative order/branch, not arbitrary whitespace wildcard permitting false paths. Run mergetimer suite again and make it green. Do not delete the safety assertion.
+
+## G. Idea02 temporal ghosts: keep implementation, no major correction
+
+Actual mb-ghosts.js _lmGhostTrk inspected thoroughly: two swapped buffers per source, CAP32/H4, raw coordinates, same connection and replay epoch, age cap, one-to-one matching of connected candidate components at most 5x5, unmatched option, two-pass exhaustive search and margin, anchor hops<=3, estimated-only output LM_OBS_NEAR and at=-1, after existing strict and LB-R17 near paths, never clickable. No new frame loop. lbbots.js PASS.
+
+Parameters jump1000, speed0.6 units/ms, mass growth4 +250, reach=1000+0.6*dt+10*sqrt(mass), cost normalized position +0.5 mass log +0.1 rank, unmatched cost0.5, margin0.15. These are heuristic assumptions, not measured physics. Large/old ghosts may have broad candidate envelopes. Do not expand confidence or promote to authoritative identity. Approximate rows only; no skin/target/suppression use. Keep existing timestamp and expiry. Existing tests explicitly allow qualified approximate attribution from earlier anchor when current leaderboard bracket is cut; acceptable if stale board never renews observation time or creates new anchor. Real-world accuracy still unverified. No new rewrite requested.
+
+## H. Idea03 eaten-copy reconciliation: keep targeted correction
+
+Commit b8c7acdfe FX-eathold, actual _lmMbEatHeld(tw,LM) centralizes existing 200ms/removed animation hold. Retain _lmMbTwin, _lmEaten, _lmEatenT, _lmMbHandTo and prior hold guards. fullmaptwin.js PASS. Claude documented same-tick handover/eat, id reuse, feed gap, draw-only correction. Current bounded hold can leave a late (>200ms) or first-after-eat weakly matched copy; intentional conservative limit, not a reason to indiscriminately suppress legitimate cells. Do not add persistent global tombstones based on nickname or position. Never recursively remove own/other source authoritative cells. No further change unless reproduce a real remaining case with strong identity evidence.
+
+## I. OP-R06/07/08: motion-aware threat refinement
+
+Files: core/multibox/mb-food-dedup.js (lmObsVelocity, lmObsMotionConf, lmClosestApproach, lmThrOwnConf); core/boot/runtime-globals.js lmDlThreatLevel; core/world/world-cell-updates.js compareCells; core/render/render-2d-overlays.js ring alpha; cell-model reset, spect.js reproject, source-quality handoff.
+
+Architecture is correct: reuse existing velocity, compareCells traversal and pools; 120ms horizon; adjust alpha only, preserve position/radius/width, static level never lowered, no automatic inputs, 192-ring judgment budget. dlthreat and overlayfx independently PASS. Claude-reported compareCells median 160 players 0.008->0.055 ms, stress2016 cells 0.06–0.10->0.21 ms; no-speed unchanged. Not independently benchmarked. Keep current feature.
+
+### I.1 OP-R08 future observation confidence
+
+Actual lmObsMotionConf:
+```js
+var vx=c._lmVX, vy=c._lmVY, age=now-c.updateTime, s=c.targetSize;
+if (typeof vx !== 'number' || typeof vy !== 'number' || !isFinite(vx) || !isFinite(vy)) return 0;
+if (!(age > -250 && age < 250) || !(s > 0) ||
+    !(Math.abs(s-c.startSize) <= 0.1*s)) return 0;
+// speed threshold 3*2.2*r^-0.44
+return age > 0 ? 1-age/250 : 1;
+```
+Direct execution extracted real function:
+```js
+lmObsMotionConf({
+    _lmVX:0.1,_lmVY:0,targetSize:100,startSize:100,updateTime:1100
+},1000);
+// actual 1
+```
+100ms future sample gets full confidence contrary to Claude's documented "future observations rejected". May be intentionally tolerating differing packet/render clock stamps; verify actual reason. Normalize clocks or reject genuinely negative ages. If small intentional tolerance for clock sampling, document bounded tolerance and reduced trust, not full confidence for up to 249ms future. Do not simply clamp every negative age to zero. Test -100ms, tiny skew, age0, 249ms, 250ms, nonfinite, clock jumps, queued packet delivery. Do not affect existing geometric twin velocity matching.
+
+### I.2 OP-R06 velocity sample freshness
+
+Existing lmObsVelocity ignores dt<8ms and keeps previous speed. The next accepted cell update can advance updateTime even though no velocity was recomputed. Repeated very short packet intervals can make an old speed appear fresh indefinitely. New ordered tile queue at published HEAD may make arrival/application bursts more common; not a measured live regression.
+
+Proposed distinct _lmVelocityAt or _lmMotionAt field:
+```js
+// after valid velocity recomputation only:
+cell._lmVX = (x - cell.targetX) / dt;
+cell._lmVY = (y - cell.targetY) / dt;
+cell._lmVelocityAt = now;
+```
+Reset timestamp together with invalid velocity (missing previous sample, nonfinite dt, long gaps, reset/pool reuse). A skipped tiny dt must NOT renew velocity timestamp. Ensure matching semantics remain intact; if needed separate motion-only confidence timestamp from existing match velocity. Consider actual packet receive timestamps vs processing stamps for deferred queue; do not treat queue drain cadence as server movement cadence. Existing main LM.time and Spect.time/updateTime must have consistent units/time domain. Avoid applying performance.now to Date.now fields. Propagate or invalidate timestamp with validated source-quality handoff and coordinate rotation/reprojection. Inspect GQ-B lmMbHandoff: preserves drawing trajectory; don't accidentally overwrite authoritative motion samples with rendering state. No per-cell timestamp allocation beyond scalar, maintain shape/JSDoc.
+
+Threat trust should use both velocity sample age and position observation age; if either stale, unavailable, invalid or from untrusted source, static fallback. startSize is interpolated prior drawing size; size-jump rejection may be affected by lag, use actual previous authoritative targetSize if needing robust discontinuity classification. Keep existing conservative speed bound, measure before changing.
+
+### I.3 OP-R07 authoritative predictive geometry, static parity
+
+Current lmDlThreatLevel uses dx=cell.x-c.x, dy=cell.y-c.y, cs=cell.size; these are interpolated positions/radii. Velocity originates from accepted target coordinates. Motion prediction from animated coordinates with packet-derived velocity mixes representations, especially with differing update ages across main and tile. Static classification must remain byte/geometry equivalent. Do not move rings or make static danger smaller.
+
+Suggested shared motion path:
+```js
+// static path unchanged:
+var dx = cell.x - c.x, dy = cell.y - c.y;
+var d2 = dx*dx + dy*dy;
+// only when both speed and authoritative positions are valid/fresh:
+var ea = now - cell.updateTime, oa = now - c.updateTime;
+var ex = cell.targetX + cell._lmVX * ea;
+var ey = cell.targetY + cell._lmVY * ea;
+var ox = c.targetX + c._lmVX * oa;
+var oy = c.targetY + c._lmVY * oa;
+var md2 = lmClosestApproach(ex-ox, ey-oy,
+    cell._lmVX-c._lmVX, cell._lmVY-c._lmVY, horizon);
+var m2 = Math.min(d2, md2);
+```
+This is illustrative, not drop-in. Cap allowed ages and combined extrapolation; use finite checks and same calibrated coordinate frame. Do not extrapolate stale data or turn an estimated position into authoritative fact. For urgency, distinguish true closing displacement from difference between drawn and authoritative positions; current _lmThrConf uses sqrt(d2)-sqrt(m2)>=24, which can conflate interpolation lag with actual movement if adopted blindly. Compute relative closest-approach improvement from its own common-time baseline and ensure actual motion is closing, use both trusted samples. Keep static radii/thresholds for compatibility or separately validated authoritative radius model; no hidden physics changes. On invalid/stale, replay paused, source transform uncertainty, split/virus/large discontinuity: static fallback. Keep relative motion strictly visual.
+
+192 budget: currently _thrLeft decremented before lmDlThreatLevel for qualifying traversal entries, not necessarily nearest/relevant. Dying Light static threat path can also consume budget, so cap refers to rings, not total calls. Keep bound, cheaply reject distant impossible threats using existing viewport/mass and L1 reach test BEFORE spending motion budget; do not add full sort or second full-world scan. If prioritization needed use existing spatial/cache structures or cheap fixed candidate capacity, measure benefit. No new ring geometry. Test many far opponents followed by near credible enemy; static and Dying Light behaviour preserved.
+
+Tests dlthreat.js/overlayfx.js/frametime and netbench existing:
+- future time, valid age0, stale sample even if updateTime refreshed by dt<8, invalidation on long gap/pool/reset.
+- two sources different observation times, target vs interpolated coordinates differ significantly, common clock, rotation/reprojection, source handoff, split/virus discontinuity.
+- same static output with unknown velocity, retreat never safer, both valid closing, no false urgency solely from animation lag, own cells/proxies excluded, P1/P6 switch.
+- delayed queue batches and rendering profiler on/off, bounded workload and no extra allocation.
+- both renderers alpha parity, no altered ring positions/radii/width or additional input actions.
+
+## J. OP-R09 Full Map group recovery lifecycle scope
+
+spect.js _lmTileGroupNow around 2132–2156, _lmRenewOk 2167+, _lmTileTick 2181+, static state at ~4864.
+Existing implementation correct in broad design: group computed once/100ms using existing valid world/camera/ghost times; eligibility excludes players/refused/captcha/failed/closed and checks same ws; correlated delays defer first renewal 10s then one tile/sec existing backoff. _lmFresh/_lmCoverageOk/lmSrcContributes unchanged; stale coverage remains stale. ingamespect and spectcoords PASS.
+
+Source concern: Spect._lmTileGroup static object has at/eligible/silent/stalled/mainSilent/gap/correlated/since/holdAt/renewAt but no explicit arena or grid generation. Cached result returned before current arena identity checked. New grid might inherit prior episode, recovery spacing, gap detection or hold timestamp, especially disable/re-enable same URL or same URL reconnect. Source-level lifecycle concern, not reproduced live. Correlation is heuristic, not proof outage cause.
+
+Fix only recovery state scope, not stale coverage:
+- Use current main arena/connection generation and established Full Map lifecycle/grid epoch; reset group state before cached-round return when changed.
+- Reset when Full Map fully disabled / grid replaced, not on normal individual tile reconnect or focus change (would reset bound and cause reconnect storm).
+- Distinguish same arena URL but new generation. Use existing lifecycle events, no extra timer, no per-tile scan.
+- Reset at/eligible/silent/stalled/mainSilent/gap/correlated/since/holdAt/renewAt and scope consistently; ensure no false page-gap carry between grids.
+- Preserve bounded hold and staggering, refusal/captcha/incompatibility handling, active playing connections and existing budgets. A tile with messages but invalid/missing world is not equivalent to silent grid.
+- Test old group episode with hold pending, new arena and same-URL generation, disable/re-enable, grid replacement, single tile reconnect in correlated episode (does NOT reset), cache round boundary, continuous silence recovery bounded, truthful stale coverage. Use existing ingamespect/spectcoords. No change to contribution predicate.
+
+## K. Idea08 and 09 §10.1: retain completed work
+
+08: b54b69c9c fixes own-unit feeding misclassification; public kill event remains piece consumption, no new event system needed. Replay Studio 02b9b8e99 labels grouped k as Eaten ×n +mass (16 languages), keeps existing key/event format/old recording compatibility. Claude's report that server totals feed whole-player stats is accepted subject to existing source/test contracts. No native elimination changes without evidence. Do not duplicate death recap, history, badges or kill-feed.
+
+09: lmPhysicsRules in runtime-globals shared single/quick-double/slow-double/triple split formulas. Preserve 760/1520 and existing multipliers and exact expression order. Separate split-guide 700 cap is not same quantity; don't unify it. Keep settings, practice simulation, autoplay/botcore rules, actual physics unaffected. overlayfx PASS. Claude reports byte-identical parity, not independently rerun full browser differential. No reason for further rewrite. Actual calibration remains explicitly deferred.
+
+## L. OP-R10 research interpretation and remaining correlation limitations
+
+profiler.js new breakdown by role/mode/type, bounded fields/list shapes, per-bit 69, rank-slot transitions, 54 correlations, reset epoch/staleAsync. Nativeproto PASS. Keep opt-in, aggregate-only, bounded caps and AP-23 guards.
+
+Current ownGhost(cells,g) tests geometric overlap:
+```js
+if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y)) return 3;
+for (...) {
+    var c = cells[i];
+    if (!c || c.removed || !(c.size > 0)) continue;
+    var dx = g.x-c.x, dy = g.y-c.y;
+    if (dx*dx + dy*dy <= c.size*c.size) return 0;
+}
+return 1;
+```
+This is overlap with own drawn cell, not verified ghost ownership. It can overlap unrelated cells, multiple pieces or time-misaligned observations. Change report documentation/labels to explicitly say geometric overlap/not overlap/unknown, or add a new correctly labelled metric while preserving existing report consumers. Do not call it confirmed own player. Use appropriate same-coordinate/time checks and real independent identity only if available. Avoid circularly using unknown byte/rank association as ownership ground truth.
+
+Already implemented: role/mode, per-bit distribution, rank-slot transitions, 54 header vs row count, own rank, flag16 friends. Rank-slot transition is NOT same physical ghost transition. Remaining requested research correlations (verified viewport visibility, independently complete piece count, corresponding same physical ghost across sockets) are not established. These are evidence-dependent research, not requirements to guess identities. Diagnostic infrastructure can be extended when independent evidence exists; owner agrees to defer native features. If adding a metric now, label it strictly as geometry/proxy and don't treat it as fact.
+
+Related to OP-R01/02/03: secondary malformed leaderboard cannot enter lb54Board aggregate or retain previous rank for current board. Validate complete packet first. Keep raw header histogram distinction explicit. Audit session reset must invalidate in-flight results; no raw payloads, names, IDs, positions or tokens retained/reported. No extra sockets, packets or network capture tools.
+
+## M. Completion gate and order
+
+1. OP-R01/02/03 together: secondary 53/54 staged parser, preserve raw wire fields, main parity, actual handler fixtures.
+2. OP-R04 and OP-R11: controller reader lifecycle guards and robust accepted-commit test. Keep actual profiling, existing public contracts. Ensure all merge readers and sound agree.
+3. OP-R05: strengthen inference; investigate reverse order and only implement supported evidence. Keep uncertain splits unknown, avoid speculative lineage.
+4. OP-R06/07/08: consistent timestamps and prediction geometry; preserve static parity and bounded cost.
+5. OP-R09: group cache scope, bounded recovery.
+6. OP-R10: accurate diagnostic labels, no speculative identity research.
+7. Re-run existing eight suites plus targeted existing probes; use same local/published revision where possible. Record exact commits and results. Keep earlier protocol AP tests, Full Map, 1–6 Multibox, Rotate Map, replay/practice/private and WebGL/Canvas2D working. Do not repeat huge test matrix unnecessarily; use changed-file verifier and targeted test additions. No manual Actions.
+
+Do not rewrite temporal ghost tracker, consumed-copy mechanism, physics rules or completed elimination/label work. Reproduce remaining edge case before modifying those. All proposed patches are specifications, not applied/tested changes. User has approved deferral of native ID/party/elimination/calibration pending real observations. No additional settings, sockets or competing world/physics/timer systems.
+
+END OF INDEPENDENT CORRECTIVE AUDIT
