@@ -132,6 +132,10 @@
                 if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));
                 return;
             }
+            /* a transaction left by a direct saveLegendJSONAPI() call (a userscript or addon) that
+             * no main import took: dropped, or this file's part would not be written and the main
+             * import would take the stale one (no import of ours waits here: importPending is false) */
+            if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx();
             window._lmImportReload = [];
             /* false: the browser storage is full, the Legend Mod part was rolled back and the
              * error shown (settings-io.js); the main import does not run */

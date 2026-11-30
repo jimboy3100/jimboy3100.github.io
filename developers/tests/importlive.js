@@ -338,6 +338,17 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     c._imp(sw);
     timers.splice(0).forEach(f => f());
     check('an import no main import took does not block the next one', st.languagemod === '5' && langs[langs.length - 1] === '5', { st, langs });
+    /* R11-1: a userscript calls the public saveLegendJSONAPI() and no main import follows: the next
+     * Import button import writes its file and its main import takes the new transaction */
+    c.LegendJSON = { legendSettings: { note1: 'script' } };
+    const ws = c.saveLegendJSONAPI();
+    file = { legendSettings: { languagemod: '6', note1: 'file' } };
+    runs.length = 0;
+    c._imp(sw);
+    timers.splice(0).forEach(f => f());
+    check('R11-1: a direct saveLegendJSONAPI() no main import took does not keep the next import from being written',
+        ws === true && st.note1 === 'file' && st.languagemod === '6' && runs.length === 1 && !!runs[0] && runs[0].lang === '6' &&
+        runs[0].backup.note1 === 'script' && langs[langs.length - 1] === '6', { st, runs, langs });
 }
 
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it
