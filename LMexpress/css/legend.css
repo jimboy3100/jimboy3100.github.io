@@ -1193,6 +1193,12 @@ input.stream-mode::selection {
     display: block
 }
 
+/* the "xN" count of a collapsed bot row (lbHideBots) stays on its name's line: as a block it
+   made the row two lines tall and every data entry below sat one line above its name */
+#leaderboard-positions span.top5-mass-color {
+    display: inline
+}
+
 #message,
 #message-box {
     padding: 10px;

@@ -1187,6 +1187,11 @@ input.hide-url::selection,input.stream-mode::selection{
     font-size:17px;
     padding:0 10px 6px 
 }
+/* the "xN" count of a collapsed bot row (lbHideBots) stays on its name's line: as a block it
+   made the row two lines tall and every data entry below sat one line above its name */
+#leaderboard-positions span.top5-mass-color{
+    display:inline
+}
 /* decorative names (stacked accents, tall scripts) drew into the rows above and below: each row
    clips its text at its own top and bottom; long names still run out at the sides as before */
 #leaderboard-positions>span{
