@@ -309,10 +309,14 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
     const reset = () => { L._connectSeq++; L.closeConnection(); L._lmConnTo('idle', 'disconnect'); w.timers.length = 0; seq.length = 0; };
     const after = (ms) => w.run(w.now + ms);
+    /* the real play gate (mb-camera-hud.js): Play waits while the closed socket is kept */
+    const playGate = new Function('window', cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason') + '\nreturn lmPlayBlockReason;')({ LMPractice: null });
 
-    L.connect(EL); after(9999); const early = seq.join(); after(1);
+    L.connect(EL); const s0 = L.socket; after(9999); const early = seq.join(); after(1);
     check('watchdog: a private server still connecting after 10 s: connecting > closing > reconnect-wait (not at 9.999 s)',
         early === 'connecting' && seq.join() === 'connecting,closing,reconnect-wait', early + ' / ' + seq.join());
+    check("watchdog: the closed socket stays LM.socket during the retry wait, as after any close (Play waits: 'closed')",
+        L.socket === s0 && !!s0 && s0.readyState !== 1 && playGate(L, 0, null) === 'closed', (L.socket === s0) + ' / ' + JSON.stringify(playGate(L, 0, null)));
     reset();
     L.connect(EL); let s = L.socket; s.readyState = 1; s.onopen(); after(14999); const opened = seq.join(); after(1);
     check('watchdog: open with no server data for 15 s: handshaking > closing > reconnect-wait (not at 14.999 s)',
@@ -337,11 +341,13 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     const oc = L.onClose; let closes = 0;
     L.onClose = function (t) { closes++; return oc.call(this, t); };
     L._reconnAttempts = 0; L._reconnStartTime = 0;
-    L.connect('wss://eu.senpa.io:443'); L.socket.readyState = 1; L.onOpen(); after(15000);
+    L.connect('wss://eu.senpa.io:443'); const ss = L.socket; ss.readyState = 1; L.onOpen(); after(15000);
     L.onClose = oc;
     check('watchdog: a Senpa socket whose close() calls its close callback: onClose once, one retry (handshaking > closing > reconnect-wait)',
         closes === 1 && L._reconnAttempts === 1 && !!L._reconnTimer && seq.join() === 'connecting,handshaking,closing,reconnect-wait',
         closes + ' / ' + L._reconnAttempts + ' / ' + seq.join());
+    check("watchdog: the closed Senpa socket stays LM.socket during the retry wait (Play waits: 'closed')",
+        L.socket === ss && playGate(L, 0, null) === 'closed', (L.socket === ss) + ' / ' + JSON.stringify(playGate(L, 0, null)));
     w.win._SenpaModule = undefined;
     check('watchdog: no illegal transition in these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
 })();

@@ -712,8 +712,10 @@
                     // Module.create() wraps WebSocket with anti-cheat WASM layer
                     /** @type {WebSocket | null} the WASM socket (a WebSocket-like object of senpa_module.js) */
                     var senpaSock = null;
+                    /* not ours either once the connection watchdog closed it (_lmConnWatchClosed): it stays
+                     * app.socket, as after any close, but onClose already ran for it */
                     var _senpaOurs = function () {
-                        return _senpaLive() && (senpaSock === null || self.socket === senpaSock);
+                        return _senpaLive() && (senpaSock === null || (self.socket === senpaSock && self._lmConnWatchClosed !== senpaSock));
                     };
                     senpaSock = SenpaModule.create(
                         senpaUrl,
@@ -968,11 +970,13 @@
                 if (phase === 'open' ? !(sock.readyState === WebSocket.CONNECTING && app._lmConnState === 'connecting') : app._lmConnState !== 'handshaking') return;
                 var why = phase === 'open' ? 'connection timeout: not open after ' + ms / 1000 + ' s' : 'no data from the server ' + ms / 1000 + ' s after it opened';
                 console.warn('[LM] ' + (app.ws || '') + ': ' + why + ', closing and retrying');
-                /* detached before onClose as closeConnection does: a Senpa WASM socket's callbacks are
-                 * closures (_senpaOurs: app.socket is that socket), so its own close callback after
-                 * close() would have run onClose a second time; ws stays for the retry, target for master */
+                /* its handlers dropped before onClose, as closeConnection does; it stays app.socket, as after
+                 * any close (the play gate reads its readyState: 'closed' until the retry, lmPlayBlockReason).
+                 * A Senpa WASM socket's callbacks are closures (_senpaOurs: app.socket is that socket), so
+                 * its own close callback after close() would run onClose a second time: _lmConnWatchClosed
+                 * marks it closed here. ws stays for the retry, target for master */
                 try { sock.onopen = null; sock.onmessage = null; sock.onerror = null; sock.onclose = null; } catch (e) { }
-                app.socket = null;
+                app._lmConnWatchClosed = sock;
                 try { sock.close(); } catch (e) { }
                 app.onClose({ code: 4408, reason: why, target: sock });
             }, ms);

@@ -19,6 +19,9 @@ interface LmConnection {
     [key: string]: any;
     /* the game server socket; null before the first connect and after closeConnection */
     socket: WebSocket | null;
+    /* the socket the connection watchdog (_lmConnWatch) closed: it stays socket until the retry, and a
+     * Senpa WASM socket's own close callback after it is not ours (_senpaOurs, onClose ran already) */
+    _lmConnWatchClosed?: WebSocket | null;
     /* the URL connect() was given (this.ws = t), null after closeConnection */
     ws: string | null;
     /* one more at each connect(); a delayed step of an older connect() compares it (undefined before the first) */
