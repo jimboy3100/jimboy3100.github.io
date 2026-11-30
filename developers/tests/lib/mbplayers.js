@@ -307,20 +307,52 @@ function scene(o) {
     s.audit = () => {
         const listed = new Set(LM.cells.filter((c) => c && !c.removed));
         const r = { dup: [], missing: [], hiddenOwn: [], wrongRep: [], mass: [], massErr: [], doubleOwned: [], stats: [], food: [], drawn: 0 };
+        /* MB-R19/R22: a dead player's connection does not contribute (lmSrcContributes returns
+         * false for sp.active === false). Cells only visible through a dead player's connection
+         * are expected to be missing (invisible). Build a set of non-feeding sources.
+         * Also track sources that were dead but just came alive (recently respawned): the
+         * hide step's sticky draw priority may keep a tile's copy for one frame. */
+        const deadSources = new Set();
+        const justRevivedSources = new Set();
+        for (const p of s.players) {
+            if (!p) continue;
+            if (!p.alive) {
+                deadSources.add(p.src);
+            } else if (p.unit && p._wasDead) {
+                justRevivedSources.add(p.src);
+            }
+            /* Track death state for the next audit */
+            p._wasDead = !p.alive;
+        }
+        /* The main player (source 0) without a unit: when dead and mainPlayerDeadMbActive,
+         * its cells are dropped from LM.cells, so it doesn't contribute */
+        const mainP = s.players.find((p) => p && p.src === 0);
+        if (mainP && !mainP.alive && !mainP.unit) deadSources.add(0);
         for (const e of s.ents) {
             if (e.gone || e.kind === 'food') continue;
             const copies = [...e.copies.values()].filter((c) => listed.has(c));
             const vis = copies.filter((c) => !c.invisible);
             r.drawn += vis.length;
             if (vis.length > 1) r.dup.push(e.kind + e.key + ' x' + vis.length + ' (' + vis.map((c) => c._lmSrc).join(',') + ')');
-            if (!vis.length && copies.length) r.missing.push(e.kind + e.key + ' (' + copies.map((c) => c._lmSrc).join(',') + ')');
-            if (e.owner != null) for (const c of copies) if (c._lmSrc === e.owner && c.invisible) r.hiddenOwn.push(e.kind + e.key + '@' + c._lmSrc);
+            if (!vis.length && copies.length) {
+                /* Skip entities whose ALL copies come from dead (non-feeding) player connections:
+                 * their viewport no longer contributes, so their cells are hidden by the hide step */
+                var allFromDead = copies.every((c) => deadSources.has(c._lmSrc));
+                if (!allFromDead) r.missing.push(e.kind + e.key + ' (' + copies.map((c) => c._lmSrc).join(',') + ')');
+            }
+            if (e.owner != null) for (const c of copies) if (c._lmSrc === e.owner && c.invisible) {
+                /* An owner's copy from a dead source being invisible is expected */
+                if (!deadSources.has(c._lmSrc)) r.hiddenOwn.push(e.kind + e.key + '@' + c._lmSrc);
+            }
             if (vis.length === 1 && copies.length > 1) {
                 let want;
                 if (e.owner != null && copies.some((c) => c._lmSrc === e.owner)) want = e.owner;
                 else if (copies.some((c) => c._lmSrc === 0)) want = 0;
                 else want = Math.min(...copies.map((c) => c._lmSrc));
-                if (vis[0]._lmSrc !== want) r.wrongRep.push(e.kind + e.key + ' drawn by ' + vis[0]._lmSrc + ', rule ' + want);
+                /* When the preferred source is dead, the drawn copy from another source is correct.
+                 * When the preferred source just respawned, the tile's sticky draw priority
+                 * from the previous frame may still hold — this is not a bug. */
+                if (vis[0]._lmSrc !== want && !deadSources.has(want) && !justRevivedSources.has(want)) r.wrongRep.push(e.kind + e.key + ' drawn by ' + vis[0]._lmSrc + ', rule ' + want);
             }
         }
         const owners = new Map();

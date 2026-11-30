@@ -3788,7 +3788,7 @@
             if (lmMultiboxControlledPlayer() !== 1) return false;
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if (this._isWorldSpectating) this.sendSpectate();
-            if (!this.isFreeSpectate) this.sendFreeSpectate();
+            this.sendFreeSpectate(true);
             return !!this.isFreeSpectate;
         },
         /* the leaderboard follow (_lmSpecLb = ghostCells index) ends when free spectate ends or the
@@ -3899,7 +3899,7 @@
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible')) application.onSpectate();
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if ((!this.isSpectateEnabled || this._isWorldSpectating) && !this.isFreeSpectate) this.sendSpectate();
-            if (!this.isFreeSpectate) this.sendFreeSpectate(); /* both stop a previous follow */
+            this.sendFreeSpectate(true); /* both stop a previous follow */
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             this._lmSpecCell = best ? { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now(), seq: this._connectSeq || 0 } :
@@ -4087,6 +4087,10 @@
         _lmSpecSetMode(mode) {
             if (mode !== 'ingame' && mode !== 'full') mode = 'off';
             if (mode !== 'off' && !this._lmSpecEligible()) return;
+            /* MB-R28: block in-game spectator while multibox units are open.
+             * Full Map is compatible (it feeds the dedup engine); in-game
+             * spectator conflicts with multibox camera and input routing. */
+            if (mode === 'ingame' && window.multiBoxPlayerExists) return;
             if (mode === 'full' && window.lmSpecMode !== 'full') {
                 if (this._lmSpecLocal()) return;
                 if (this._lmFullMapModeOff()) {
@@ -4157,7 +4161,21 @@
          * removed (captcha) the grid stayed one short. */
         _lmSpecReconcile() {
             var mode = window.lmSpecMode, sp = window.spects || [], i, s;
-            if (mode !== 'ingame' && mode !== 'full') return;
+            /* MB-R26: mode 'off' — close all residual non-player spectator connections that
+             * somehow survived. A mode switch to 'off' (_lmSpecSetMode) already closes them,
+             * but a reconciliation call in mode 'off' should clean up any leak. */
+            if (mode !== 'ingame' && mode !== 'full') {
+                if (mode === 'off' || !mode) {
+                    var _offKeep = [];
+                    for (i = 0; i < sp.length; i++) {
+                        s = sp[i];
+                        if (s && !s.player) { if (typeof s.closeConnection === 'function') s.closeConnection(); }
+                        else if (s) _offKeep.push(s);
+                    }
+                    if (_offKeep.length !== sp.length) window.spects = _offKeep;
+                }
+                return;
+            }
             /* a replay or Practice is no game server: open nothing and keep the mode quietly (the
              * "private server" toast turned Full Map off, so it stayed off back on agar.io; an
              * in-game spectator threw on every Practice border or connected to the replay URL).
@@ -4175,6 +4193,17 @@
                 return;
             }
             if (mode === 'ingame') {
+                /* MB-R27: close any Full Map tiles that shouldn't be here in in-game mode
+                 * (a stale tile from a mode switch that didn't clean up) */
+                var _igCleaned = false;
+                for (i = 0; i < sp.length; i++) {
+                    s = sp[i];
+                    if (s && !s.player && s.tile != null) {
+                        if (typeof s.closeConnection === 'function') s.closeConnection();
+                        sp[i] = null; _igCleaned = true;
+                    }
+                }
+                if (_igCleaned) { sp = window.spects = sp.filter(Boolean); }
                 for (i = 0; i < sp.length; i++) if (sp[i] && !sp[i].player && sp[i].tile == null) return;
                 addSpectator();
                 return;

@@ -89,7 +89,10 @@ function lmSrcMainFresh(now) {
     return mw > 0 && now - mw <= LM_SRC_STALE_MS;
 }
 function lmSrcStale(sp, now) {
-    if (sp.player === true) return false;
+    /* MB-R24: a dead player's viewport is stale (centred on death location).
+     * Only active === false (died / disconnected) counts; null / undefined
+     * (not yet spawned, initial) does not. */
+    if (sp.player === true) return sp.active === false;
     var w = typeof sp._lmWorldStamp === 'function' ? sp._lmWorldStamp() : 0;
     if (!(w > 0)) return false;
     if (lmSrcMainFresh(now)) return window.legendmod._lmLastWorldUpdate - w > LM_SRC_STALE_MS;

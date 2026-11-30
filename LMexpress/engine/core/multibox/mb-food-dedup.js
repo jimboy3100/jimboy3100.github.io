@@ -293,6 +293,11 @@ function _lmMbStalled(sp, now) {
 function lmSrcContributes(sp, now) {
     now = now || Date.now();
     if (!lmSrcFeeds(sp, now) || _lmMbStalled(sp, now)) return false;
+    /* MB-R19: a dead player's viewport contributes nothing (its cells stay drawn for the death
+     * animation via lmSrcFeeds / _lmMbFeeds, but its view is no longer authoritative for
+     * deduplication or food reconciliation). active is true (alive), false (dead) or undefined
+     * (not yet spawned — still contributes if its world updates arrived). */
+    if (sp.player === true && sp.active === false) return false;
     return typeof sp._lmWorldStamp !== 'function' || sp._lmWorldStamp() > 0;
 }
 /* the speed taken for a copy with one packet so far, when the other copy has none either
@@ -691,7 +696,7 @@ function lmMbFrameHide() {
          * the player could be eaten by a cell he does not see) but take no part in the matching;
          * not while it is stalled. A PROVISIONAL unit has no place yet (the camera is not on it):
          * the cells round it are not drawn */
-        if (!_lmMbFeed[sp.number] && !stalled && sp.player === true && sp.active === true && typeof sp.transformReady === 'function' && sp.transformReady()) _lmMbDrawOnly[sp.number] = drawOnly = true;
+        if (!_lmMbFeed[sp.number] && !stalled && sp.player === true && sp.active !== false && typeof sp.transformReady === 'function' && sp.transformReady()) _lmMbDrawOnly[sp.number] = drawOnly = true;
         else if (!_lmMbFeed[sp.number] && sp.player === true && typeof sp.transformReady === 'function' && !sp.transformReady()) _lmMbUnplaced[sp.number] = true;
     }
     if (drawOnly) _lmMbDrawOnlyCover(sps, now);
@@ -1934,7 +1939,11 @@ var _lmFoodCov = [], _lmFoodCovR = [0, 0, 0, 0], _lmFoodFreshAt = [], _lmFoodFre
  * of the drawn list for them (_lmFoodMainBack brings them back) */
 var _lmFoodCovM = [], _lmFoodMainOut = false;
 function _lmFoodFeeds(sp) {
-    return !!sp && (typeof sp._lmFeedOk !== 'function' || !!sp._lmFeedOk());
+    if (!sp || (typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk())) return false;
+    /* MB-R22: a dead player's connection does not feed the food reconciliation (its pellets
+     * are from before the death; active is false when dead, undefined when not yet spawned). */
+    if (sp.player === true && sp.active === false) return false;
+    return true;
 }
 function _lmFoodContributes(sp, now) {
     return typeof lmSrcContributes === 'function' ? lmSrcContributes(sp, now) : lmSrcFeeds(sp, now);

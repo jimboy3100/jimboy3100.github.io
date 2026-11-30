@@ -1588,7 +1588,10 @@
             try {
                 /* the same key as Cell.draw and the cell batch (lmWorldSkinKey) */
                 var _wLk = cell._lmOwnProxy || cell;
-                var _wKey = lmWorldSkinKey(cell, application.customSkinKey(
+                var _wKey = lmWorldSkinKey(cell,
+                    /* MB-R02: empty profile skin = no skin; skip nick-based fallback */
+                    (_wLk._lmProfileSkin && !_wLk.skin) ? null :
+                    application.customSkinKey(
                     _wLk.targetNick,
                     _wLk.color,
                     _wLk.skin,

@@ -801,6 +801,7 @@ class Spect {
         this._lmOriStreakC = -1
         this._lmOriStreakN = 0
         this._lmOriVerifiedC = -1
+        this._lmOriConflictAt = 0
         this._lmGhostTime = 0
         this._lmGhostPair = null
         this._lmGhostVoteT = 0
@@ -1608,8 +1609,14 @@ class Spect {
         this.sendAction(1);
     }
 
-    sendFreeSpectate() {
-        this.isFreeSpectate = !this.isFreeSpectate
+    /* MB-R30: accepts an optional desired state so callers that need
+     * idempotency (e.g. tile handshake, spectator reconciliation) can set
+     * free-spectate without toggling back and forth.  Called without an
+     * argument it still toggles (the user hotkey uses that). */
+    sendFreeSpectate(want) {
+        var next = typeof want === 'boolean' ? want : !this.isFreeSpectate;
+        if (next === this.isFreeSpectate) return;
+        this.isFreeSpectate = next;
         /* In-game spectator (no static tile position): free spectate follows the
          * cursor. staticX is null for it, never 0, so this branch was dead. */
         if (this.staticX == null) {
@@ -2531,7 +2538,7 @@ class Spect {
                     this.startStaticPositionController();
                     if (!this.player) {
 
-                        this.sendFreeSpectate()
+                        this.sendFreeSpectate(true)
                     }
                 }
                 break;
@@ -2665,6 +2672,13 @@ class Spect {
         }
         this._lmOri = state;
         this.ghostFixed = state === 'VERIFIED';
+        /* MB-R14: record when CONFLICTED was entered so the vote function
+         * can reset calibration after a timeout. */
+        if (state === 'CONFLICTED') {
+            if (!this._lmOriConflictAt) this._lmOriConflictAt = Date.now();
+        } else {
+            this._lmOriConflictAt = 0;
+        }
     }
 
     _lmOriIndex() {
@@ -2678,8 +2692,19 @@ class Spect {
      * (the cells stay where they are until a candidate is verified again).
      */
     _lmOriVote(c, why) {
-        if (this._lmOriStreakC === c) this._lmOriStreakN++;
-        else { this._lmOriStreakC = c; this._lmOriStreakN = 1; }
+        /* MB-R14: if CONFLICTED for more than 10 s (alternating votes, no streak),
+         * reset the streak and accept the current vote's candidate with 2 votes
+         * (the same threshold as PROVISIONAL). */
+        if (this._lmOri === 'CONFLICTED' && this._lmOriConflictAt &&
+            Date.now() - this._lmOriConflictAt > 10000) {
+            this._lmOriStreakC = c;
+            this._lmOriStreakN = 2;
+            this._lmOriConflictAt = 0;
+            console.warn('[SPECT] Unit ' + this.number + ': CONFLICTED for >10 s, accepting ' + why);
+        } else {
+            if (this._lmOriStreakC === c) this._lmOriStreakN++;
+            else { this._lmOriStreakC = c; this._lmOriStreakN = 1; }
+        }
         if (this._lmOri === 'VERIFIED') {
             if (c !== this._lmOriIndex()) {
                 this._lmOriSet('CONFLICTED');
@@ -3186,7 +3211,7 @@ class Spect {
             if (this.staticX != null && this.staticY != null) {
                 this.startStaticPositionController();
                 if (!this.player) {
-                    this.sendFreeSpectate();
+                    this.sendFreeSpectate(true);
                 }
             }
         }
@@ -3925,6 +3950,31 @@ class Spect {
         if (i !== -1) list.splice(i, 1);
     }
 
+    /* MB-R06: re-apply the profile skin to every live own cell.
+     * Called when the player's assigned profile changes mid-game. */
+    _lmRefreshProfileSkin() {
+        var prof = typeof profiles !== 'undefined' && profiles ? profiles[lmUnitProfileIdx(this)] : null;
+        var own = this.getOwnPlayerCells();
+        if (!own || !own.length) return;
+        var url = prof && prof.skinURL ? prof.skinURL : '';
+        for (var i = 0; i < own.length; i++) {
+            var c = own[i];
+            if (!c || c.removed || c._lmOwner !== this) continue;
+            if (url) {
+                c.skin = url;
+                c._lmProfileSkin = true;
+                lmPreloadUnitSkin(url);
+            } else {
+                c.skin = '';
+                c._lmProfileSkin = true;
+            }
+            if (prof) {
+                if (prof.color) c.color = prof.color;
+                if (prof.nick) c.targetNick = prof.nick;
+            }
+        }
+    }
+
     /*
      * One own cell joins this unit: its index, the aggregate playerCellsMulti, the profile look
      * and, the first one, the life. From the new-cell record and from opcode 32 (whichever comes
@@ -3996,6 +4046,10 @@ class Spect {
         if (!cell || cell._lmOwner !== this) return false;
         const idx = lmSpectIdx();
         cell._lmOwner = null;
+        /* MB-R34: clear ownership flags so a removed / reused cell is not
+         * mistaken for a multibox player cell by later code paths. */
+        cell.isPlayerCellMulti = false;
+        cell._lmProfileSkin = false;
         idx.remove(this.getOwnPlayerCells(), cell, '_lmOwnIdx');
         idx.remove(legendmod.playerCellsMulti, cell, '_playerMultiIdx');
         this._lmOwnForget(cell.id);
@@ -4010,6 +4064,10 @@ class Spect {
             const c = own[i];
             if (!c) continue;
             if (c._lmOwner === this) c._lmOwner = null;
+            /* MB-R34: clear ownership flags (also done in _lmOwnDrop for
+             * individual removals; here for the bulk flush path). */
+            c.isPlayerCellMulti = false;
+            c._lmProfileSkin = false;
             c._lmOwnIdx = -1;
             if (legendmod.playerCellsMulti) idx.remove(legendmod.playerCellsMulti, c, '_playerMultiIdx');
         }

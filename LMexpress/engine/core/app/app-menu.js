@@ -1090,6 +1090,15 @@
             this.mbSlots = s;
             this.syncFromMbSlots();
             this.setProfile();
+            /* MB-R06: re-apply the profile skin to the unit's existing cells
+             * so a mid-game profile change shows immediately. */
+            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers) {
+                var _unit = slot === 1 ? window.legendmod
+                    : (slot >= 2 && lmMbPlayers.slots[slot]) || null;
+                if (_unit && typeof _unit._lmRefreshProfileSkin === 'function') {
+                    _unit._lmRefreshProfileSkin();
+                }
+            }
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
             else this.eraseProfileboxShadow();
             return true;

@@ -873,7 +873,10 @@
                 this.drawViewport(ctx, 'map', LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, '#808080', 15);
             }
             var mbOn = !!legendmod.multiBoxPlayerExists;
-            if (Number.isFinite(LM.srvViewMinX)) this.drawViewport(ctx, 'P1', LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY, mbOn ? LM_MB_RING_DEFAULT_COLORS[1] : seenColor, 15);
+            /* MB-R21: skip drawing the main viewport rectangle when the main player is dead
+             * and multibox is active (its world updates are suppressed, so the rectangle
+             * would show a stale position and clutter the viewport display) */
+            if (Number.isFinite(LM.srvViewMinX) && !(mbOn && window.mainPlayerDeadMbActive)) this.drawViewport(ctx, 'P1', LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY, mbOn ? LM_MB_RING_DEFAULT_COLORS[1] : seenColor, 15);
             var list = window.spects || (typeof spects !== "undefined" ? spects : null);
             if (!list || !list.length) return;
             var sizeOf = typeof window.lmServerViewSize === 'function' ? window.lmServerViewSize : null;
@@ -3134,16 +3137,14 @@
                     if (_lmGhostHit[_gj] === 1) {
                         continue;
                     }
-                    /* no cell of his: a ghost inside the verified coverage is stale.
-                     * But when the matcher found cells near the ghost that it could not
-                     * conclusively identify as his player (cnt or cntH > 0 but hit 0),
-                     * the coverage must not declare the ghost stale: there ARE player
-                     * cells nearby, the matcher was simply too uncertain to hide the
-                     * ghost (two players of one nick, row level 0, own cells without
-                     * a confirmed row). The ghost stays drawn. Only when no cell at all
-                     * was found near the ghost can coverage call it stale (the player
-                     * died or moved away since the list). */
-                    if (_ghostLag === _ghostLag && _lmGhostCnt[_gj] === 0 && _lmGhostCntH[_gj] === 0) {
+                    /* The main view is authoritative: the server sends every cell in it.
+                     * If the main view is fresh and covers the ghost, and the matcher did
+                     * not identify the ghost's player, the ghost is stale — either the
+                     * player died or the cells nearby are other players. Spectator views
+                     * are not authoritative (they may miss cells), so the conservative
+                     * "no cells nearby" check applies only to them. */
+                    if (_ghostLag === _ghostLag) {
+                        /* Build the coverage arrays once per frame */
                         if (!_ghostCovF) {
                             _ghostCovF = true;
                             _ghostCov.length = 0;
@@ -3153,9 +3154,11 @@
                              * LM_GHOST_COV_SLACK before the list: four finite numbers were taken
                              * as coverage through a stall of the main socket */
                             var _gMw = LM._lmLastWorldUpdate;
+                            this._lmGhostMainCov = false;
                             if (Number.isFinite(LM.srvViewMinX) && Number.isFinite(LM.srvViewMinY) && Number.isFinite(LM.srvViewMaxX) && Number.isFinite(LM.srvViewMaxY) &&
                                 lmSrcMainFresh(_ghostNow) && _gMw >= LM.ghostCellsTime - LM_GHOST_COV_SLACK) {
                                 _ghostCov.push(LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY);
+                                this._lmGhostMainCov = true;
                             }
                             /* one array kept between frames (it made two new ones per spectator) */
                             var _gRect = this._lmGhostCovR || (this._lmGhostCovR = [0, 0, 0, 0]);
@@ -3180,12 +3183,23 @@
                                 if (_gR) _ghostCov.push(_gR[0], _gR[1], _gR[2], _gR[3]);
                             }
                         }
-                        var _ghostStale = false;
-                        for (var _gk = 0; _gk < _ghostCov.length; _gk += 4) {
-                            if (x > _ghostCov[_gk] + _ghostLag && y > _ghostCov[_gk + 1] + _ghostLag &&
-                                x < _ghostCov[_gk + 2] - _ghostLag && y < _ghostCov[_gk + 3] - _ghostLag) { _ghostStale = true; break; }
+                        /* The main view is authoritative (every cell there): if it covers
+                         * the ghost, the ghost is stale regardless of nearby cells */
+                        if (this._lmGhostMainCov) {
+                            if (x > _ghostCov[0] + _ghostLag && y > _ghostCov[1] + _ghostLag &&
+                                x < _ghostCov[2] - _ghostLag && y < _ghostCov[3] - _ghostLag) continue;
                         }
-                        if (_ghostStale) continue;
+                        /* For spectator-only coverage: only stale when no cell was found
+                         * near the ghost (cells nearby means the matcher was uncertain,
+                         * not that the player left). */
+                        if (_lmGhostCnt[_gj] === 0 && _lmGhostCntH[_gj] === 0) {
+                            var _ghostStale = false;
+                            for (var _gk = 0; _gk < _ghostCov.length; _gk += 4) {
+                                if (x > _ghostCov[_gk] + _ghostLag && y > _ghostCov[_gk + 1] + _ghostLag &&
+                                    x < _ghostCov[_gk + 2] - _ghostLag && y < _ghostCov[_gk + 3] - _ghostLag) { _ghostStale = true; break; }
+                            }
+                            if (_ghostStale) continue;
+                        }
                     }
 
                     /* EXPANDING LAND: deform ghost cell position (jelly ON = no-op) */

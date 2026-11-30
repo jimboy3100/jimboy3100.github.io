@@ -1799,6 +1799,9 @@
              * Dying Light skin while it is on (lmWorldSkinKey, as Cell.draw). */
             var _lk = cell._lmOwnProxy || cell;
             var skinUrl = lmWorldSkinKey(cell,
+                /* MB-R02: a cell with _lmProfileSkin and no skin URL explicitly chose no skin;
+                 * skip the nick-based lookup to prevent inheriting another player's skin */
+                (_lk._lmProfileSkin && !_lk.skin) ? null :
                 application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
 
 
@@ -3845,7 +3848,7 @@
                 if (defaultmapsettings.videoSkins && cell.targetNick) {
                     var _vsCell = cell._lmOwnProxy || cell;
                     var _vsUrl = _vsCell._lmProfileSkin
-                        ? (_vsCell.skinURL || '')
+                        ? (_vsCell.skin || _vsCell.skinURL || '')
                         : _isParty
                             ? application.customSkinsMap[cell.targetNick + cell.color]
                             : application.customSkinsMap[cell.targetNick];
@@ -4153,7 +4156,10 @@
                      * such skins showed only in frames drawn by Canvas2D. No own skin: the Dying
                      * Light skin while it is on (lmWorldSkinKey, as Cell.draw). */
                     var _lk = cell._lmOwnProxy || cell;
-                    var skinUrl = lmWorldSkinKey(cell, application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
+                    var skinUrl = lmWorldSkinKey(cell,
+                        /* MB-R02: empty profile skin = no skin; skip nick-based fallback */
+                        (_lk._lmProfileSkin && !_lk.skin) ? null :
+                        application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
                     if (skinUrl) {
                         /* A video URL found through an alternate skin-map key must
                          * also force the complete batch to Canvas2D. */
