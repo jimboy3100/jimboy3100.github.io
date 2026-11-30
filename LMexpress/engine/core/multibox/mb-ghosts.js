@@ -451,6 +451,52 @@ var _lmGhostGB = new Float64Array(5);
  * 30 us drawGhostCells of a single player with 5 big ghosts in view). _lmGhostGBn: the number of
  * ghosts it holds (-1: none); _lmGhostGBV their x, y and size squared; _lmGhostGridN: builds (tests). */
 var _lmGhostGBn = -1, _lmGhostGBV = new Float64Array(48), _lmGhostGridN = 0;
+/* REVISED 2026-11-30 (PFA): a ghost's verdict is held. Judged, its _lmGhostHit (and _lmGhostCnt /
+ * _lmGhostCntH) stays for ms (100) unless what it was judged on changes: the ghosts in view
+ * (_lmGhostGridKept), that ghost's row (kind, names, mark), a new list (the bound hiR drops), the cells
+ * array, the connections (number, feeding, socket generation) or the main connection's freshness;
+ * then all ghosts are judged again. Only the cells' movement within those ms is not seen (the list
+ * itself is up to 1 s old). Judging every ghost every frame cost 2-4 ms a frame with same-nick crowds
+ * (a multiboxer's 6-12 players, each ghost grouping the same 100-256 pieces). After judging them all,
+ * ghost j's time is set back by (j % k) / k of ms, so about 1 / k of them come due each frame instead
+ * of all in one. at: when judged; due: judged this frame; kind / me / names / alt: its row then;
+ * feed / gen: per connection then; judged: verdicts judged (tests); ds / dl: per grid square the ghosts
+ * judged this frame (_lmGhostMatch); pick: fills due (one global for all of it). */
+var _lmGhostHold = {
+    ms: 100, k: 6, at: new Float64Array(16), due: new Uint8Array(16), kind: new Int32Array(16), me: new Uint8Array(16), names: [], alt: [],
+    cells: null, conn: -1, main: null, hi: NaN, feed: new Uint8Array(16), gen: new Float64Array(16), judged: 0,
+    ds: new Int32Array(64), dl: new Int32Array(64), pick: null
+};
+/* _lmGhostMatch, before the grid: which ghosts are judged this frame (_lmGhostHold.due); their number */
+_lmGhostHold.pick = function (cells, n, conn, hiR, mainOk) {
+    var H = _lmGhostHold, now = Date.now(), gen = _lmGhostGen, j, s, f, g, m = 0;
+    var all = H.cells !== cells || H.conn !== conn || H.main !== mainOk || !(hiR >= H.hi) || !_lmGhostGridKept(n);
+    var fd = H.feed = _lmMbGrow(H.feed, conn), gn = H.gen = _lmMbGrow(H.gen, conn);
+    for (s = 0; s < conn; s++) {
+        f = _lmMbFeed[s] === true ? 1 : 0;
+        g = s < gen.length ? gen[s] : NaN;
+        if (fd[s] !== f || gn[s] !== g && (g === g || gn[s] === gn[s])) { all = true; fd[s] = f; gn[s] = g; }
+    }
+    var at = H.at = _lmMbGrow(H.at, n), due = H.due = _lmMbGrow(H.due, n), hk = H.kind = _lmMbGrow(H.kind, n), hm = H.me = _lmMbGrow(H.me, n);
+    var kind = _lmGhostKind, me = _lmGhostMe, names = _lmGhostNames, alt = _lmGhostAlt, hn = H.names, ha = H.alt;
+    for (j = 0; j < n; j++) {
+        if (all || !(now >= at[j] && now - at[j] < H.ms) || kind[j] !== hk[j] || me[j] !== hm[j] || names[j] !== hn[j] || alt[j] !== ha[j]) {
+            at[j] = all ? now - (j % H.k) * H.ms / H.k : now;
+            hk[j] = kind[j];
+            hm[j] = me[j];
+            hn[j] = names[j];
+            ha[j] = alt[j];
+            due[j] = 1;
+            m++;
+        } else due[j] = 0;
+    }
+    H.cells = cells;
+    H.conn = conn;
+    H.main = mainOk;
+    H.hi = hiR;
+    H.judged += m;
+    return m;
+};
 function _lmGhostGridKept(n) {
     var gX = _lmGhostX, gY = _lmGhostY, gR2 = _lmGhostR2, v = _lmGhostGBV, j, k;
     if (n !== _lmGhostGBn) return false;
@@ -516,16 +562,35 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
     var head = _lmGhostHead = _lmMbGrow(_lmGhostHead, n), cnt = _lmGhostCnt = _lmMbGrow(_lmGhostCnt, n);
     var cntH = _lmGhostCntH = _lmMbGrow(_lmGhostCntH, n), rr = _lmGhostRR = _lmMbGrow(_lmGhostRR, n);
     var hit = _lmGhostHit = _lmMbGrow(_lmGhostHit, n);
+    /* the ghosts judged this frame (_lmGhostHold.pick); the others keep their verdict and counts */
+    var H = _lmGhostHold, nd = H.pick(cells, n, conn, hiR, mainOk), due = H.due;
+    if (nd === 0) return;
     acc.fill(0, 0, n * ns);
     head.fill(-1, 0, n);
-    cnt.fill(0, 0, n);
-    cntH.fill(0, 0, n);
+    for (j = 0; j < n; j++) {
+        if (due[j]) cnt[j] = cntH[j] = 0;
+    }
     var m = 0, cc = _lmGhostCC;
     var reach2 = LM_GHOST_REACH * LM_GHOST_REACH, j, e;
     for (j = 0; j < n; j++) rr[j] = gR2[j] * reach2;
     /* the grid of the ghosts' reach boxes */
     _lmGhostGrid(n);
     var gb = _lmGhostGB, gs = _lmGhostGS, gl = _lmGhostGL, bx0 = gb[0], by0 = gb[1], inv = gb[2], nx = gb[3], ny = gb[4];
+    /* some ghosts held: each square's ghosts judged this frame (H.ds starts, H.dl ghosts, in the
+     * grid's order); a cell looks only at those (it looked at every ghost of its square, held ones
+     * too: 0.7 ms a frame with 36 ghosts over one crowd) */
+    if (nd < n) {
+        var nb = nx * ny, ds = H.ds = _lmMbGrow(H.ds, nb + 1), dl = H.dl = _lmMbGrow(H.dl, gs[nb]), nk = 0, qs;
+        for (qs = 0; qs < nb; qs++) {
+            ds[qs] = nk;
+            for (e = gs[qs]; e < gs[qs + 1]; e++) {
+                if (due[gl[e]]) dl[nk++] = gl[e];
+            }
+        }
+        ds[nb] = nk;
+        gs = ds;
+        gl = dl;
+    }
     for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (!c || c.isFood || c.isVirus || !(c.size >= 40)) continue;
@@ -606,6 +671,7 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
         }
     }
     for (j = 0; j < n; j++) {
+        if (!due[j]) continue;
         var gLo = LM_GHOST_ID_MIN * gR2[j], gHi = hiR * gR2[j], h = 0, may = false;
         for (q = j * ns, e = q + ns; q < e; q += 3) {
             if (acc[q] >= gLo && acc[q] <= gHi || acc[q] > 0 && acc[q + 1] >= gLo && acc[q + 1] <= gHi) { h = 1; break; }
@@ -651,17 +717,36 @@ function _lmGhostGroups(j) {
     var gR2 = _lmGhostR2[j], gap = LM_GHOST_LINK * Math.sqrt(gR2), CK = LM_GHOST_CONN_KEY;
     /* sorted by connection, then x (at most LM_GHOST_POOL_MAX): the pairs of one connection end where
      * x is too far or the connection's run ends; maxR over the pieces that can be linked (none
-     * heavier than the ghost) */
+     * heavier than the ghost). REVISED 2026-11-30 (PFA): each piece inserted within its run of 8, the
+     * runs merged after (one insertion into all of up to 256 pieces was 40 % of this function) */
     for (p = _lmGhostHead[j]; p >= 0; p = _lmGhostCN[p]) {
         var sz = cc[p].size;
         if (sz > maxR && sz * sz <= gR2) maxR = sz;
         key = cs[p] * CK + cc[p].x;
-        for (b = m++; b > 0 && xs[b - 1] > key; b--) {
+        for (b = m, x = m & ~7, m++; b > x && xs[b - 1] > key; b--) {
             xs[b] = xs[b - 1];
             idx[b] = idx[b - 1];
         }
         xs[b] = key;
         idx[b] = p;
+    }
+    /* merged two runs at a time, stable (equal keys keep the list's order, as the one insertion did);
+     * scratch _lmGhostSX / _lmGhostOrd (filled only after) */
+    var fx = xs, fi = idx, tx = _lmGhostSX, ti = _lmGhostOrd, tf, tn, w, q1, q2, ql, qr, qk;
+    for (w = 8; w < m; w *= 2) {
+        for (qk = 0; qk < m; qk = q2) {
+            q1 = Math.min(qk + w, m);
+            q2 = Math.min(qk + 2 * w, m);
+            for (ql = qk, qr = q1; qk < q2; qk++) {
+                if (qr < q2 && (ql >= q1 || fx[qr] < fx[ql])) { tx[qk] = fx[qr]; ti[qk] = fi[qr++]; }
+                else { tx[qk] = fx[ql]; ti[qk] = fi[ql++]; }
+            }
+        }
+        tf = fx; fx = tx; tx = tf;
+        tn = fi; fi = ti; ti = tn;
+    }
+    if (fx !== xs) {
+        for (qk = 0; qk < m; qk++) { xs[qk] = fx[qk]; idx[qk] = fi[qk]; }
     }
     var sx = _lmGhostSX, sy = _lmGhostSY, sr = _lmGhostSR, ss = _lmGhostSS, so = _lmGhostSO, sc = _lmGhostSC;
     for (a = 0; a < m; a++) {

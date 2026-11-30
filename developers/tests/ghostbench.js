@@ -62,8 +62,11 @@
  *   node developers/tests/ghostbench.js            quick correctness check (< 10 s, no timing): no
  *                                                  wrong positive on the probes, each probe's outcome
  *                                                  and reference class, verdicts the same
- *                                                  in two fresh runs of every scene and probe
- *   node developers/tests/ghostbench.js --bench    timing: per scene median / p95 / p99 / max ms per
+ *                                                  in two fresh runs of every scene and probe;
+ *                                                  the verdict hold (_lmGhostHold): verdicts those of
+ *                                                  judging every frame at most 100 ms late (probes: the
+ *                                                  same), about a sixth of the ghosts judged a frame
+ *   node developers/tests/ghostbench.js --bench   timing: per scene median / p95 / p99 / max ms per
  *                                                  drawGhostCells call, candidates, cap hits, verdicts
  *     --src FILE    another ogario.v4.js (git show <commit>:ogario/ogario.v4.js > old.js): run it
  *                   too and print the verdict differences between the two
@@ -155,6 +158,7 @@ const PRELUDE = [
 const EPILOGUE = '\nreturn { drawRender: drawRender,' +
     ' feed: typeof _lmMbFeed !== "undefined" ? _lmMbFeed : null,' +
     ' hit: function () { return typeof _lmGhostHit !== "undefined" ? _lmGhostHit : null; },' +
+    ' hold: typeof _lmGhostHold !== "undefined" ? _lmGhostHold : null,' +
     ' massMax: typeof lmGhostMassMax === "function" ? lmGhostMassMax : null,' +
     ' rowsBoard: typeof lmGhostRowsBoard === "function" ? lmGhostRowsBoard : null,' +
     ' rowsList: typeof lmGhostRowsList === "function" ? lmGhostRowsList : null,' +
@@ -802,6 +806,9 @@ function runFixture(S, name, o) {
     const build = { mixed: buildMixed, overlap: buildOverlap, split: buildSplit, conc: buildConc, twins: buildTwins, probe: buildProbe }[sc.kind];
     const info = build(env, sc, rnd);
     if (info.mainPid === undefined) info.mainPid = 0;
+    /* o.hold: the verdict hold's ms (0: every ghost judged every frame, as before 2026-11-30) */
+    if (o.hold !== undefined && api.hold) api.hold.ms = o.hold;
+    const judged0 = api.hold ? api.hold.judged : 0;
     sortGhosts(env, info);
     const WARM = probe ? PROBE_FRAMES.warm : o.warm, FR = probe ? PROBE_FRAMES.frames : o.frames, CK = probe ? PROBE_FRAMES.check : o.check;
     const cells = LM.cells, FRAME = 1000 / 60, G = LM.ghostCells.length, GMAX = api.groupMax, PMAX = api.poolMax;
@@ -876,7 +883,8 @@ function runFixture(S, name, o) {
     for (let g = 0; g < G; g++) ghosts.push({ nick: LM.leaderboard[g].nick || '', exp: expFirst[g], hid: hidCount[g], wp: wpG[g], fr: frG[g] });
     return { name, desc: sc.desc, probe, cells: cells.length, drawnCells, conns: 1 + env.W.spects.length, ghosts: G, gone: info.truth.filter((t) => t < 0).length,
         frame: stats(times, nt), hidden: stats(hidF, nt).p50, cand: { p50: cand.p50, p95: cand.p95, max: cand.max }, capShare: nc ? capHits / nc : 0, capGhosts: capGhosts.size,
-        groupMax: GMAX, poolMax: PMAX, corr, flips, verdicts, checkFrames: CK, ghostVerdicts: ghosts, errors: env.errors.slice(0, 3) };
+        groupMax: GMAX, poolMax: PMAX, corr, flips, verdicts, checkFrames: CK, ghostVerdicts: ghosts, errors: env.errors.slice(0, 3),
+        judged: api.hold ? api.hold.judged - judged0 : G * total };
 }
 
 /* ---------------------------------------------------------------- output */
@@ -894,6 +902,23 @@ function verdictDiff(a, b) {
         if (x.hid !== y.hid) out.push('ghost ' + g + ' ' + (x.nick || '(unnamed)') + ' expected ' + x.exp + ': A hidden ' + x.hid + ' / B hidden ' + y.hid + ' of ' + a.checkFrames);
     }
     return out;
+}
+
+/* held (a run with the verdict hold) against ref (hold 0): per (frame, ghost) late (not ref's verdict of
+ * that frame) and bad (not ref's verdict of that frame or of one of the k before) */
+function verdictLag(held, ref, k) {
+    const h = held.verdicts.split('|'), r = ref.verdicts.split('|');
+    let late = 0, bad = 0;
+    for (let f = 0; f < h.length; f++) {
+        for (let g = 0; g < h[f].length; g++) {
+            if (h[f][g] === r[f][g]) continue;
+            late++;
+            let ok = false;
+            for (let b = Math.max(0, f - k); b < f && !ok; b++) ok = r[b][g] === h[f][g];
+            if (!ok) bad++;
+        }
+    }
+    return { late, bad };
 }
 
 /* ---------------------------------------------------------------- quick check (default) */
@@ -921,10 +946,23 @@ function quickCheck(OPT) {
         if (sc.same) { const rs = runFixture(A, sc.same, q); check(tag + ': verdicts as ' + sc.same, r1.verdicts === rs.verdicts && rs.verdicts.length > 0); }
         console.log('     ' + n + ': ' + r1.conns + ' conns, ' + r1.cells + ' cells, ' + r1.ghosts + ' ghosts | WP ' + r1.corr.wp + ' FR ' + r1.corr.fr + ' | ' + outcomes(r1));
         if (n === 'dist') check('scene dist: the matcher hides the ghosts of present players (the harness is live)', (r1.corr.byExp['hide:hidden'] || 0) > 0);
+        /* the verdict hold (_lmGhostHold, 2026-11-30): each frame's verdict of a ghost is the one judging
+         * every ghost every frame (hold 0) gives in that frame or one of the 6 before (100 ms at 60 fps):
+         * late, never another; probes (still cells): the same */
+        const qh = sc.kind === 'probe' ? q : { warm: 0, frames: 0, check: 12, timed: false };
+        const rh = sc.kind === 'probe' ? r1 : runFixture(A, n, qh), r0 = runFixture(A, n, Object.assign({ hold: 0 }, qh)), lag = verdictLag(rh, r0, 6);
+        check(tag + ': verdicts as judged every frame, at most 100 ms late (hold 0: ' + r0.judged + ' judged, held: ' + rh.judged + ', ' + lag.late + ' late)',
+            !lag.bad && (sc.kind !== 'probe' || rh.verdicts === r0.verdicts), lag.bad + ' (frame, ghost) verdicts not judged in the 6 frames before');
         if (B) {
             const rb = runFixture(B, n, q), d = verdictDiff(r1, rb);
             console.log('     --src ' + n + ': ' + (rb.errors.length ? 'errors ' + rb.errors.join('; ') : 'WP ' + rb.corr.wp + ' FR ' + rb.corr.fr + ', ' + (d.length ? d.length + ' ghost(s) differ: ' + d.slice(0, 4).join('; ') : 'verdicts as HEAD')));
         }
+    }
+    /* the work: a same-nick crowd scene over 2 s of frames (2 lists, 4 boards); judging every ghost every
+     * frame cost 2-4 ms a frame; held 100 ms, about a sixth of them are judged a frame */
+    for (const n of ['split', 'conc']) {
+        const rw = runFixture(A, n, { warm: 1, frames: 120, check: 0, timed: false }), per = rw.judged / 121;
+        check('scene ' + n + ': ghosts judged per frame at most a third of ' + rw.ghosts + ' (verdict hold)', per <= rw.ghosts / 3, per.toFixed(1) + ' a frame');
     }
     const secs = (Date.now() - t0) / 1000;
     if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }
