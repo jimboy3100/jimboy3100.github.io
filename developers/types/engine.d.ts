@@ -1,6 +1,10 @@
 /* Types of the top-level engine files (LMexpress/engine/*.js) and the page helpers in LMexpress/utils/
- * that are type-checked (developers/tsconfig.check.json). Files of this area left unchecked and why:
- * see the commit that added this file. */
+ * that are type-checked (developers/tsconfig.check.json). Left unchecked (they need code changes, not
+ * comments): wasm_quadtree.js and dyinglight.js (module variables that start as null and are read
+ * without a check), autoplay.js (duplicate parameter, implicit global target2), anti.js (arithmetic on
+ * a toFixed string), legendhelper.js (unchecked getElementById, pushState(null, null)), DiscordSIP.user.js,
+ * BleedingMod.js, ProLicenceUsersTableJS.js (duplicate keys); minified or vendor code: quadtree.js,
+ * foggy.js, buffer.js, senpa_module.js (Emscripten glue); the loader bootstrap copy in ogario.v4.js. */
 
 /* engine/wasm_cells.js: the exports of cell_parser.wasm (the module's own contract, read once after
  * instantiate) and the records parse() builds from its output buffers */
