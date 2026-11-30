@@ -681,6 +681,19 @@ async function dyingLightLifecycle() {
     check('key-event: the last keyup has no modifier still held', !last.shiftKey && !last.ctrlKey && !last.altKey && !last.metaKey);
 }
 
+/* ═══ store/shop-hub.js: before skinsAndDeals.js is loaded (SpecialDeals undefined), the Coins/DNA
+ * tiles, the "+" buttons and openShop('deals') hand their tab to BeforeSpecialDeals (it opened Skins) ═══ */
+{
+    const calls = [];
+    const ctx = { LM: {}, BeforeSpecialDeals: tab => { calls.push(tab); } };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(rd('LMexpress/modules/store/shop-hub.js'), ctx);
+    const opened = ['coins', 'dna', 'deals', 'skins'].map(c => { calls.length = 0; ctx.openShop(c); return calls.join(); });
+    check('shop-hub: openShop coins/dna/deals/skins before the shop is loaded opens deals, deals, deals, skins (' + opened.join(' ') + ')',
+        opened.join(' ') === 'deals deals deals skins');
+}
+
 dyingLightLifecycle().catch(e => { check('Dying Light lifecycle ran: ' + (e && e.stack), false); }).then(() => {
     if (fail) { console.log(fail + ' failure(s)'); process.exit(1); }
     console.log('all legacy extras checks passed');

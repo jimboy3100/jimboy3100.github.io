@@ -36,11 +36,11 @@
     /** @param {string} tab */
     function openSpecialDeals(tab) {
         if (typeof window.BeforeSpecialDeals === 'function' && tab === 'skins') {
-            window.BeforeSpecialDeals();
+            window.BeforeSpecialDeals(tab);
         } else if (typeof window.SpecialDeals === 'function') {
             window.SpecialDeals(tab);
         } else if (typeof window.BeforeSpecialDeals === 'function') {
-            window.BeforeSpecialDeals();
+            window.BeforeSpecialDeals(tab);
         }
     }
 
