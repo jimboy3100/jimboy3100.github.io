@@ -72,7 +72,9 @@ check('empty list', order([]).length === 0);
 /* ── Esc with the Private room window (the real room code of ogario/ogario.v4.js, argv[3]) and another
  * window that closes on Esc as the module windows do (root._lmEsc + escFor): only the one in front
  * closes. The room window had no _lmEsc and closed on every Esc: under a newer window it closed
- * unseen (and that window too), over an older one the older one closed instead ── */
+ * unseen (and that window too), over an older one the older one closed instead. The store overlays
+ * (modal-chrome.js createModalOverlay: the shop hub at z 100000, Boost/Potions at 1000000) take part
+ * too: over a window that closes on Esc, Esc closed that window and the shop stayed ── */
 {
   const main = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
   const chk = (n, c, info) => check(n + (c || info === undefined ? '' : '  [' + info + ']'), c);
@@ -80,6 +82,7 @@ check('empty list', order([]).length === 0);
   const a = main.indexOf('\nvar _lmRoomApi = '), b = main.indexOf('\nwindow._lmRoomOpen = _lmRoomOpen;');
   if (a < 0 || b < 0) { console.log('FAIL room code not found'); process.exit(1); }
   const roomSrc = main.slice(a, b + 35);
+  const chromeSrc = _lmReadSource('LMexpress/modules/theme/modal-chrome.js');
 
   function run(order) {
       let observer = null;
@@ -111,7 +114,7 @@ check('empty list', order([]).length === 0);
               contains(n) { for (; n; n = n.parentElement) if (n === this) return true; return false; },
               getClientRects() { return this.style.display === 'none' ? [] : [1]; },
               getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; },
-              focus() { }, select() { }
+              focus() { }, select() { }, remove() { if (this.parentElement) this.parentElement.removeChild(this); }
           };
           return el;
       };
@@ -137,6 +140,26 @@ check('empty list', order([]).length === 0);
       vm.createContext(W);
       vm.runInContext(src, W);
       vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrc, W);
+      /* modal-chrome.js with a jQuery stand-in: its keydown.lmModal handler on document runs after the
+       * window's capture listeners when none of them stopped the Esc (only with a store overlay: the room
+       * code runs without jQuery here) */
+      let docKey = null;
+      if (order.indexOf('shop') >= 0 || order.indexOf('boost') >= 0) {
+          W.$ = sel => {
+              if (sel === D) return { off() { return this; }, on(n, a, b) { if (n === 'keydown.lmModal') docKey = a; return this; } };
+              const list = sel === '.lm-modal-overlay' ? D.body.children.filter(x => (' ' + x.className + ' ').indexOf(' lm-modal-overlay ') >= 0) : [sel];
+              return { toArray: () => list.slice(), last: () => ({ remove() { const x = list[list.length - 1]; if (x) x.remove(); } }), remove() { list.forEach(x => x.remove()); } };
+          };
+          vm.runInContext(chromeSrc, W);
+      }
+      const openStore = (id, z) => {
+          const m = W.LM.ui.createModalOverlay(id, z), box = mkEl('div');
+          box.className = 'lm-modal-container';
+          m.appendChild(box);
+          m.querySelector = q => q === '.lm-modal-container' ? box : null;
+          m.style.cssText = 'position:fixed;z-index:' + z + ';';
+          D.body.appendChild(m);
+      };
 
       /* a window that closes on Esc as the module windows do (practice.js) */
       const macros = mkEl('div');
@@ -152,13 +175,20 @@ check('empty list', order([]).length === 0);
               e.preventDefault(); e.stopImmediatePropagation(); D.body.removeChild(macros);
           }, true);
       };
-      for (const w of order) w === 'room' ? W._lmRoomOpen('rejoin') : openMacros();
+      for (const w of order) {
+          if (w === 'room') W._lmRoomOpen('rejoin');
+          else if (w === 'shop') openStore('lm-main-shop-modal', 100000);
+          else if (w === 'boost') openStore('lm-boost-modal', 1000000);
+          else openMacros();
+      }
       const esc = () => {
           const e = { type: 'keydown', key: 'Escape', keyCode: 27, target: D.body, _stop: false,
               preventDefault() { }, stopPropagation() { }, stopImmediatePropagation() { this._stop = true; } };
           for (const l of listeners.slice()) { if (l.t !== 'keydown' || !l.c || !listeners.includes(l)) continue; l.f(e); if (e._stop) break; }
+          if (!e._stop && docKey) docKey({ which: 27, key: 'Escape', originalEvent: e });
       };
-      const state = () => ({ macros: macros.isConnected, room: !!D.getElementById('lm-room-modal') });
+      const state = () => ({ macros: macros.isConnected, room: !!D.getElementById('lm-room-modal'),
+          shop: !!D.getElementById('lm-main-shop-modal'), boost: !!D.getElementById('lm-boost-modal') });
       const before = state();
       esc();
       const one = state();
@@ -178,6 +208,19 @@ check('empty list', order([]).length === 0);
 
   r = run(['room']);
   chk('the room window alone still closes on Esc', r.before.room && !r.one.room);
+
+  r = run(['macros', 'shop']);
+  chk('Custom Macros, then the shop hub over it: one Esc closes the shop, Custom Macros stays; a second one closes it',
+      r.before.shop && !r.one.shop && r.one.macros && !r.two.macros, JSON.stringify(r));
+  r = run(['macros', 'boost']);
+  chk('Custom Macros, then a Boost modal (z 1000000) over it: one Esc closes the Boost modal, Custom Macros stays',
+      r.before.boost && !r.one.boost && r.one.macros, JSON.stringify(r));
+  r = run(['shop', 'macros']);
+  chk('the shop hub, then Custom Macros over it: one Esc closes Custom Macros, the shop stays', r.before.shop && r.one.shop && !r.one.macros, JSON.stringify(r));
+  r = run(['shop', 'boost']);
+  chk('the shop hub, then a Boost modal: Esc closes the Boost modal first, then the shop', !r.one.boost && r.one.shop && !r.two.shop, JSON.stringify(r));
+  r = run(['shop']);
+  chk('the shop hub alone still closes on Esc', r.before.shop && !r.one.shop);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all ok');
