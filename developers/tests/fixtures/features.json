@@ -1,8 +1,8 @@
 {
- "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed picks the features whose paths match the changed files, and always runs architecture). tsconfig: the feature also owns the files that tsconfig checks. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. Keep the lists to existing tests; add a test of a feature here when you add it.",
+ "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed picks the features whose paths match the changed files, and always runs architecture; architecture's own paths are only the check scripts, so a source file without a feature of its own is listed as having no feature tests). tsconfig: the feature also owns the files that tsconfig checks. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. Keep the lists to existing tests; add a test of a feature here when you add it.",
  "features": {
   "architecture": {
-   "paths": ["LMexpress/**/*.js", "play.html", "developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/tools/verify.js"],
+   "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/tools/verify.js"],
    "tests": ["duplication", "loadorder", "globals", "boundaries", "publicapi", "generated", "helperowners", "unsafetypes"]
   },
   "types": {
@@ -33,8 +33,8 @@
    "chrome": ["skinqueue", "skinbanks"]
   },
   "settings": {
-   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js"],
-   "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat"]
+   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "lib/lm-theme-bridge.js"],
+   "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat", "themebridge"]
   },
   "shop": {
    "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**"],
@@ -45,8 +45,8 @@
    "tests": ["i18n", "generated", "helperowners"]
   },
   "loaders": {
-   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "developers/audit/public-urls.json"],
-   "tests": ["loader-contract", "loadorder", "public-url-contract", "loadernotice", "extension", "libguard", "publicapi"],
+   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "developers/audit/public-urls.json", "developers/audit/manifest.json"],
+   "tests": ["loader-contract", "loadorder", "public-url-contract", "loadernotice", "extension", "libguard", "publicapi", "repo-integrity"],
    "chrome": ["agarloader"]
   },
   "bots": {
@@ -72,12 +72,68 @@
   },
   "mobile": {
    "paths": ["LMmobile/**"],
-   "tests": ["mobileeditor", "mobilestatsping", "phoneextras", "phonejoystick", "minimaprows", "shortcutrows"],
+   "tests": ["mobileeditor", "mobilestatsping", "phoneextras", "phonejoystick", "minimaprows", "shortcutrows", "clickfollow"],
    "chrome": ["menuhudtaps"]
   },
   "plugins": {
    "paths": ["LMexpress/modules/plugins.js", "LMexpress/modules/lab.js", "LMexpress/modules/userscripts/**", "developers/LMEvents.md"],
    "tests": ["plugins", "publicapi"]
+  },
+  "app": {
+   "paths": ["LMexpress/engine/core/app/**", "LMexpress/engine/core/stats/**", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/core/ui/gui-context-chat.js"],
+   "tests": ["playerkeys", "minimaptrail", "timealive", "massformat", "skinresolver", "skincache", "teamskins", "skintoggles", "videoskins", "specialskins", "animskins", "textskin"]
+  },
+  "hud": {
+   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/world/economy-handlers.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js"],
+   "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit"]
+  },
+  "director": {
+   "paths": ["LMexpress/modules/director.js", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/world/economy-handlers.js"],
+   "tests": ["director", "lbbots", "serverlist"]
+  },
+  "practice": {
+   "paths": ["LMexpress/modules/practice.js", "LMexpress/modules/practice-sim.js"],
+   "tests": ["practice"]
+  },
+  "hudeditor": {
+   "paths": ["LMexpress/modules/hudeditor.js", "LMexpress/modules/hudeditor-ui.js"],
+   "tests": ["hudeditor"]
+  },
+  "notifications": {
+   "paths": ["LMexpress/modules/notifications.js"],
+   "tests": ["notifications", "notifpoll"]
+  },
+  "winstack": {
+   "paths": ["LMexpress/modules/winstack.js"],
+   "tests": ["winstack"]
+  },
+  "discovery": {
+   "paths": ["LMexpress/modules/discovery.js"],
+   "tests": ["discovery"]
+  },
+  "analytics": {
+   "paths": ["LMexpress/modules/analytics.js"],
+   "tests": ["analytics", "anpoll"]
+  },
+  "deathrecap": {
+   "paths": ["LMexpress/modules/deathrecap.js"],
+   "tests": ["deathrecap"]
+  },
+  "smalltools": {
+   "paths": ["LMexpress/modules/smalltools.js"],
+   "tests": ["smalltools"]
+  },
+  "themeworkshop": {
+   "paths": ["LMexpress/modules/themeworkshop.js"],
+   "tests": ["themeworkshop", "themepreview"]
+  },
+  "agartool": {
+   "paths": ["LMexpress/modules/agartool.js"],
+   "tests": ["agartool"]
+  },
+  "accessibility": {
+   "paths": ["LMexpress/modules/accessibility.js"],
+   "tests": ["a11ypoll"]
   }
  }
 }
