@@ -116,8 +116,14 @@
         return LegendJSON;
     }
 
+    /* an import waiting for its 100 ms timer: a second click (a double click on Import) wrote the
+     * Legend Mod part again over the first one's transaction (no language switch, no Reload offer,
+     * the wrong backup) and ran the main import twice */
+    var importPending = false;
+
     /** @param {{ isChecked(): boolean } | undefined} switcheryLegendSwitch2 a Switchery instance */
     function LegendSettingsImport(switcheryLegendSwitch2) {
+        if (importPending) return;
         if (switcheryLegendSwitch2 && switcheryLegendSwitch2.isChecked()) {
             try {
                 window.LegendJSON = JSON.parse(/** @type {HTMLTextAreaElement} */ (document.getElementById('import-settings')).value);
@@ -130,8 +136,15 @@
             /* false: the browser storage is full, the Legend Mod part was rolled back and the
              * error shown (settings-io.js); the main import does not run */
             if (typeof window.saveLegendJSONAPI === 'function' && window.saveLegendJSONAPI() === false) { window._lmImportReload = null; return; }
+            importPending = true;
             setTimeout(function () {
-                $('#import-settings-btn').click();
+                importPending = false;
+                try { $('#import-settings-btn').click(); }
+                finally {
+                    /* the main import takes the part's transaction first thing; one it did not
+                     * take (no import ran) must not keep the next import's part from being written */
+                    if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx();
+                }
             }, 100);
         } else {
             window._lmImportReload = null;

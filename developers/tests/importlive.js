@@ -281,6 +281,62 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     check('R9-2: the main import is written: the plugin of a slot it switched off stops, once', offs.join('|') === '4', offs);
 }
 
+/* a double click on Import (settings-ui.js LegendSettingsImport twice within its 100 ms timer): the
+ * Legend Mod part was written twice, the second transaction replaced the first (its backup held the
+ * values just imported), so the language did not switch, the plugins were not stopped, no Reload
+ * was offered and the main import ran twice. The real settings-io.js and settings-ui.js run here. */
+{
+    const ioSrc = cut(lmx, '    if (window._lmSettingsIOLoaded) return;', '    /* ---- backward-compat window globals');
+    const uiSrc = cut(lmx, '    if (window._lmSettingsUILoaded) return;', '    LM.settings.initUI');
+    const st = { languagemod: '1', note1: 'old', Userscripttexture2: 'two()', UserscriptEnabled2: '1' };
+    const timers = [], langs = [], stopped = [], runs = [];
+    let file = { legendSettings: { languagemod: '7', note1: 'new', Userscripttexture2: 'two()', UserscriptEnabled2: '0' } };
+    let handler = true;
+    const c = { String, Object, Array, JSON, console, confirm: () => true };
+    c.window = c;
+    c.localStorage = { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } };
+    c.setTimeout = (f) => { timers.push(f); return timers.length; };
+    c.document = { getElementById: () => ({ value: JSON.stringify(file) }) };
+    c.LMi18n = { setLang: n => langs.push(n), code: v => /^\d+$/.test(v) };
+    c.LMPlugins = { setEnabled: (k, on) => stopped.push(k + ':' + on) };
+    /* the main import (app-menu.js importSettings) takes the part's transaction first thing */
+    c.$ = (sel) => ({ length: 0, click() {
+        if (sel !== '#import-settings-btn' || !handler) return;
+        const t = c.LM.settings.importTx();
+        runs.push(t);
+        if (t && typeof t.lang === 'string') c.LM.settings.importLanguage(t.lang);
+        if (t && t.off.length) c.LM.settings.importSwitchOff(t.off);
+    } });
+    vm.createContext(c);
+    vm.runInContext('(function () {\n' + ioSrc + '\nwindow.saveLegendJSONAPI = saveLegendJSON;\n})();\n(function () {\n' + uiSrc + '\nwindow._imp = LegendSettingsImport;\n})();', c);
+    const sw = { isChecked: () => true };
+    c._imp(sw); c._imp(sw);
+    const timersAfterClicks = timers.length;
+    timers.splice(0).forEach(f => f());
+    check('double click on Import: one import, the language switched, the plugin stopped, Reload offered, the old values backed up',
+        ioSrc.length > 0 && uiSrc.length > 0 && timersAfterClicks === 1 && runs.length === 1 && JSON.stringify(langs) === '["7"]' && JSON.stringify(stopped) === '["2:false"]' &&
+        Array.isArray(c._lmImportReload) && c._lmImportReload.indexOf('note1') !== -1 && !!runs[0] && runs[0].backup.languagemod === '1' && runs[0].backup.note1 === 'old',
+        { timersAfterClicks, runs, langs, stopped, reload: c._lmImportReload });
+    /* the part written again while its transaction waits: nothing written over it */
+    c.LegendJSON = { legendSettings: { languagemod: '9' } };
+    const w1 = c.LM.settings.saveLegendJSON();
+    c.LegendJSON = { legendSettings: { languagemod: '3' } };
+    const w2 = c.LM.settings.saveLegendJSON(), t2 = c.LM.settings.importTx();
+    check('saveLegendJSON while a transaction waits: not written again (the first one\'s backup and language kept)', w1 === true && w2 === true && st.languagemod === '9' &&
+        !!t2 && t2.lang === '9' && t2.backup.languagemod === '7', { st, t2 });
+    /* an import whose main import did not take the transaction (no import ran): the timer drops it,
+     * so the next import is written */
+    handler = false;
+    file = { legendSettings: { languagemod: '4' } };
+    c._imp(sw);
+    timers.splice(0).forEach(f => f());
+    handler = true;
+    file = { legendSettings: { languagemod: '5' } };
+    c._imp(sw);
+    timers.splice(0).forEach(f => f());
+    check('an import no main import took does not block the next one', st.languagemod === '5' && langs[langs.length - 1] === '5', { st, langs });
+}
+
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it
  * (need), setSettings's own "reload for anti-aliasing" toast is not shown during the import.
  * The real _lmImportLive and the real glAntialias case of setSettings run here. */

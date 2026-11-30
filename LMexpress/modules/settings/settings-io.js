@@ -278,6 +278,10 @@
     function saveLegendJSON() {
         var json = window.LegendJSON;
         if (!json || typeof json !== 'object' || json.legendSettings == undefined) return;
+        /* the part of an import still waiting for its main import (importTx): written again, its
+         * backup held the values just imported and the language it brings was lost. The import
+         * button's timer drops a transaction no main import took (settings-ui.js). */
+        if (tx) return true;
         var t = tx = { backup: {}, touched: [], lang: null, off: [] };
         try {
             writeLegend(json.legendSettings);
