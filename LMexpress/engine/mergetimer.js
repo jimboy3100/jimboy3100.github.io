@@ -204,7 +204,7 @@ window.ExternalScripts = true;
     }
 
     /** @param {LmMergeOwnerState} st @param {LmMergeOwnCell} cell @param {number} mass @param {number} t @param {number} seq @param {LmMergeKind} kind */
-    function arm(st, cell, mass, t, seq, kind) {
+    function armCell(st, cell, mass, t, seq, kind) {
         var rec = recs.get(cell);
         var dur = duration(mass);
         if (!rec) {
@@ -266,13 +266,13 @@ window.ExternalScripts = true;
             if (k > 1 && fresh.length && (lost.length || stashed)) {
                 var kind = /** @type {LmMergeKind} */ (pop || (!lost.length && st.stashPop) ? 'pop' : takeRequest(st, t) ? 'split' : 'unknown');
                 var seq = ++armSeqNext;
-                for (i = 0; i < fresh.length; i++) arm(st, cCell[fresh[i]], cMass[fresh[i]], t, seq, kind);
-                for (i = 0; i < lost.length; i++) arm(st, cCell[lost[i]], cMass[lost[i]], t, seq, kind);
+                for (i = 0; i < fresh.length; i++) armCell(st, cCell[fresh[i]], cMass[fresh[i]], t, seq, kind);
+                for (i = 0; i < lost.length; i++) armCell(st, cCell[lost[i]], cMass[lost[i]], t, seq, kind);
                 /* the parents of an earlier update whose new cells came only now (id after record) */
                 if (!lost.length) {
                     for (i = 0; i < st.stash.length; i++) {
                         j = cCell.indexOf(st.stash[i]);
-                        if (j !== -1) arm(st, cCell[j], cMass[j], t, seq, kind);
+                        if (j !== -1) armCell(st, cCell[j], cMass[j], t, seq, kind);
                     }
                 }
                 st.stash.length = 0; st.stashLeft = 0;

@@ -812,7 +812,6 @@
    "LMexpress/modules/notifications.js"
   ],
   "sync": [
-   "LMexpress/engine/mergetimer.js",
    "LMexpress/modules/accessibility.js",
    "LMexpress/modules/agartool.js",
    "LMexpress/modules/deathrecap.js"
