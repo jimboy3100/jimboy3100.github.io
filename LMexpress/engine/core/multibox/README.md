@@ -51,6 +51,13 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   no slot is renumbered. `lmMbPlayers.attach` refuses a unit that is not `player === true`.
 - Each connection has its own coordinate transform (`spect.js` "Coordinates" comment); a Full Map source
   contributes only from its first world update and not while stalled or dead (`lmSrcContributes`).
+- Which copy of a matched cell is drawn is decided apart from the matching (`_lmMbOutranks`, the hide
+  step's ranks `_lmMbSrcQ.rank`): own cells always; then, of the sources whose world update is not
+  more than `LM_SRC_STALE_MS` behind the newest one (`_lmMbSrcQ.low`), the controlled unit
+  (`_lmMbSrcQ.ctl`), the main connection, the copy drawn last frame, the lower number; a source
+  behind only after those, and its unmatched copies are not drawn inside a fresh view of a source in
+  step. A change of the drawn copy keeps the drawn trajectory (`lmMbHandoff`). Input
+  (`lmMbCanSteer`) does not read packet age.
 - A Full Map tile stalled for `Spect.LM_TILE_RENEW_MS` (10 s) is renewed (its socket closed, onclose's
   backoff reconnects it). The grid's health is computed once per tile tick round (`Spect._lmTileGroupNow`,
   no timer of its own; `lmFullMapHealth().group`): when at least half of the tiles go silent together (3 or more, or 2 with the main socket

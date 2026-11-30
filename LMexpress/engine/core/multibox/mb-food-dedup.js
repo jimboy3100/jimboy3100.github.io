@@ -19,8 +19,8 @@ function _lmMbFeeds(c) {
  * connection's observation (spectator / _lmSrc, _lmGen, _lmRawId) and keeps
  * its own position, size and mass. Which copy is drawn (_lmMbOutranks): the
  * main player's and a unit's own cells always; otherwise, of the connections
- * whose world updates are not behind (_lmMbLow), the controlled unit's
- * (_lmMbCtl), then the main connection's, then the copy that was already drawn
+ * whose world updates are not behind (_lmMbSrcQ.low), the controlled unit's
+ * (_lmMbSrcQ.ctl), then the main connection's, then the copy that was already drawn
  * last frame (a copy that comes into another connection's view later hides
  * behind it, so the drawn copy does not switch to every new lower-numbered
  * spectator), then the lowest unit number's; the copies of a connection that is
@@ -327,7 +327,7 @@ function _lmMbReachSpeed(c) {
  * (lmMbFrameHide) from facts of this frame, separate from the matching (which copies are one cell)
  * and from what a source may do otherwise (lmSrcContributes: are its cells drawn at all; lmMbCanSteer:
  * the input; the fresh coverage below: may it say a cell is gone):
- * _lmMbLow[n] (0: the main connection): its last whole world update is more than LM_SRC_STALE_MS
+ * _lmMbSrcQ.low[n] (0: the main connection): its last whole world update is more than LM_SRC_STALE_MS
  * older than the newest one of any contributing source (the same bound that stops a Full Map tile,
  * lmSrcStale: about ten of agar.io's 40 ms ticks, three times the 99th percentile of packet ages in
  * the live capture, so the lag of a source in step is never near it and a source that catches up is
@@ -335,32 +335,52 @@ function _lmMbReachSpeed(c) {
  * not the clock: a busy page that delays every socket at once puts none behind. Such a copy is
  * drawn only where no copy of a source in step is (it hid the fresh copy behind it, the frozen cell
  * drawn for a whole stall of the main socket).
- * _lmMbCtl: the number of the unit you control while it contributes and is not behind (0: P1 or
+ * _lmMbSrcQ.ctl: the number of the unit you control while it contributes and is not behind (0: P1 or
  * none). Its view is the one the player reacts to: the cells round it come from the same packets as
  * its own cells, before the main connection's and before a copy already drawn. With P1 in control
  * (playing or spectating, also with Full Map: the main socket follows the camera) the main
- * connection is that primary view. */
-var _lmMbCtl = 0, _lmMbLow = [];
+ * connection is that primary view.
+ * One object (no more globals of this classic script's top level): ctl, low, cov and their two
+ * readers rank and inCover (below). */
+var _lmMbSrcQ = {
+    ctl: 0,
+    low: [],
+    /* GP-01 / 07: where a source in step says what is there now (the fresh views of the sources not
+     * behind, shrunk by LM_MB_MAINVIEW_EDGE as the main view's rule for a tile copy; minX minY maxX
+     * maxY each): a copy of a source behind that matches no copy there shows a cell that moved on or
+     * is gone (the frozen main copy was drawn next to the tile's live one for a whole stall). Filled
+     * once per frame, only while a source is behind; a view that is not fresh says nothing. */
+    cov: [],
+    /* The hide step's rank of copy c of connection s (0: main) in the order of _lmMbOutranks, m the
+     * highest connection number of the frame (4 m + 4 ranks): 0 the controlled unit, 1 the main
+     * connection, 1 + s drawn last frame, 1 + m + s the others; behind (low): the same plus 2 m + 2. */
+    rank: function (c, s, m) {
+        var r = s === 0 ? 1 : s === _lmMbSrcQ.ctl ? 0 : c._lmMbSticky === _lmMbFrame ? 1 + s : 1 + m + s;
+        return _lmMbSrcQ.low[s] === true ? r + 2 * m + 2 : r;
+    },
+    /* is the cell inside such a view (or, mainAll, well inside the fresh main view) */
+    inCover: function (cell, mainAll) {
+        if (mainAll && _lmMbInMainView(cell)) return true;
+        var x = cell.x, y = cell.y, v = _lmMbSrcQ.cov;
+        for (var k = 0; k < v.length; k += 4) {
+            if (x > v[k] && y > v[k + 1] && x < v[k + 2] && y < v[k + 3]) return true;
+        }
+        return false;
+    }
+};
 /* Is copy a (connection ca) drawn rather than copy b (connection cb)? Own cells are decided by
- * the caller. A connection in step before one behind (_lmMbLow), then the controlled unit
- * (_lmMbCtl), the main connection, the copy drawn last frame (hysteresis), the lower connection
+ * the caller. A connection in step before one behind (_lmMbSrcQ.low), then the controlled unit
+ * (_lmMbSrcQ.ctl), the main connection, the copy drawn last frame (hysteresis), the lower connection
  * number. A total order: of two copies exactly one outranks the other; the hide step's ranks
- * (_lmMbRank) are this order. */
+ * (_lmMbSrcQ.rank) are this order. */
 function _lmMbOutranks(a, ca, b, cb) {
-    var la = _lmMbLow[ca] === true, lb = _lmMbLow[cb] === true;
+    var la = _lmMbSrcQ.low[ca] === true, lb = _lmMbSrcQ.low[cb] === true;
     if (la !== lb) return lb;
-    if (_lmMbCtl && (ca === _lmMbCtl) !== (cb === _lmMbCtl)) return ca === _lmMbCtl;
+    if (_lmMbSrcQ.ctl && (ca === _lmMbSrcQ.ctl) !== (cb === _lmMbSrcQ.ctl)) return ca === _lmMbSrcQ.ctl;
     if (!ca !== !cb) return !ca;
     var sa = a._lmMbSticky === _lmMbFrame, sb = b._lmMbSticky === _lmMbFrame;
     if (sa !== sb) return sa;
     return ca < cb;
-}
-/* The hide step's rank of copy c of connection s (0: main) in that order, m the highest connection
- * number of the frame (4 m + 4 ranks): 0 the controlled unit, 1 the main connection, 1 + s drawn
- * last frame, 1 + m + s the others; behind (_lmMbLow): the same plus 2 m + 2. */
-function _lmMbRank(c, s, m) {
-    var r = s === 0 ? 1 : s === _lmMbCtl ? 0 : c._lmMbSticky === _lmMbFrame ? 1 + s : 1 + m + s;
-    return _lmMbLow[s] === true ? r + 2 * m + 2 : r;
 }
 /* Squared distance between two copies of one cell, or -1 when they are not copies of one
  * cell. With anyOrder the drawing order (which copy is drawn, hidden copies) is not checked:
@@ -1024,8 +1044,8 @@ function _lmMbNoteHide(tw, cell) {
  * colour or identity. Not for own cells (always drawn), an eat (no hand-over: the cell is gone),
  * a death animation, a copy without that interpolation, one in the last quarter of it (it stands
  * still: copies are drawn at their packets' places, a tolerance apart at most) or a gap wider
- * than twice the twin tolerance (a real move: Rotate Map, a source's offset corrected). */
-var LM_MB_HANDOFF_LATE = 0.75;
+ * than twice the twin tolerance (a real move: Rotate Map, a source's offset corrected). Called by
+ * the hide step (_lmMbNoteHide) and by cell-model.js removeCell (the hand-over). */
 function lmMbHandoff(from, to) {
     var LM = window.legendmod;
     if (!LM || !from || !to || from === to || to.removed || to.isFood || to._deathSlowMo || to.startX == null || to.targetX == null) return;
@@ -1035,7 +1055,7 @@ function lmMbHandoff(from, to) {
     /* moveCell's animation time */
     var anim = (typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.animation) || 120;
     var d = (LM.time - (to.updateTime || to.time)) / anim;
-    if (!(d < LM_MB_HANDOFF_LATE)) return;
+    if (!(d < 0.75)) return;
     if (d < 0) d = 0;
     to.startX = (from.x - to.targetX * d) / (1 - d);
     to.startY = (from.y - to.targetY * d) / (1 - d);
@@ -1063,14 +1083,14 @@ function _lmMbFreshView(sp, now, out) {
     return r;
 }
 /* the fresh views of the verified spectators into out (_lmMbDoCov), each shrunk by edge
- * (LM_MB_DRAWONLY_EDGE); inStep: only of those not behind (_lmMbLow) */
+ * (LM_MB_DRAWONLY_EDGE); inStep: only of those not behind (_lmMbSrcQ.low) */
 function _lmMbDrawOnlyCover(sps, now, out, edge, inStep) {
     var n = 0;
     if (!out) out = _lmMbDoCov;
     if (edge === undefined) edge = LM_MB_DRAWONLY_EDGE;
     for (var i = 0; i < sps.length; i++) {
         var sp = sps[i];
-        if (!sp || !(sp.number > 0) || _lmMbFeed[sp.number] !== true || (inStep && _lmMbLow[sp.number] === true)) continue;
+        if (!sp || !(sp.number > 0) || _lmMbFeed[sp.number] !== true || (inStep && _lmMbSrcQ.low[sp.number] === true)) continue;
         var r = _lmMbFreshView(sp, now, _lmMbDoRect);
         if (!r) continue;
         out[n++] = r[0] + edge;
@@ -1079,20 +1099,6 @@ function _lmMbDrawOnlyCover(sps, now, out, edge, inStep) {
         out[n++] = r[3] - edge;
     }
     out.length = n;
-}
-/* GP-01 / 07: where a source in step says what is there now (its fresh view shrunk by
- * LM_MB_MAINVIEW_EDGE, as the main view's rule for a tile copy): a copy of a source behind that
- * matches no copy there shows a cell that moved on or is gone (the frozen main copy was drawn next
- * to the tile's live one for a whole stall). Filled once per frame, only while a source is behind;
- * a view that is not fresh says nothing (never the stale views as evidence). */
-var _lmMbStepCov = [];
-function _lmMbInStepCover(cell, mainAll) {
-    if (mainAll && _lmMbInMainView(cell)) return true;
-    var x = cell.x, y = cell.y, v = _lmMbStepCov;
-    for (var k = 0; k < v.length; k += 4) {
-        if (x > v[k] && y > v[k + 1] && x < v[k + 2] && y < v[k + 3]) return true;
-    }
-    return false;
 }
 /*
  * The frame's hide step (drawRender, right after sortCells and before compareCells, so opponent
@@ -1113,8 +1119,8 @@ function lmMbFrameHide() {
         else LM._lmMbProxyCells = [];
     }
     if (!cells || !sps || !sps.length) {
-        _lmMbCtl = 0;
-        _lmMbLow.length = 0;
+        _lmMbSrcQ.ctl = 0;
+        _lmMbSrcQ.low.length = 0;
         /* the last connection closed: the search index lets go of the last frame's cells */
         if (_lmMbGridBuilt) {
             _lmMbSortInto(_lmMbAll, 0, false);
@@ -1148,7 +1154,7 @@ function lmMbFrameHide() {
     _lmMbDrawOnly.length = 0;
     _lmMbUnplaced.length = 0;
     _lmMbTile.length = 0;
-    _lmMbLow.length = 0;
+    _lmMbSrcQ.low.length = 0;
     var drawOnly = false, now = Date.now();
     /* the newest whole world update of the main socket and the contributing sources (Date.now
      * clock, as lmSrcStale), and whether the unit in control is one of them */
@@ -1181,16 +1187,16 @@ function lmMbFrameHide() {
         if (!_lmMbFeed[sp.number] && !stalled && sp.player === true && sp.active !== false && typeof sp.transformReady === 'function' && sp.transformReady()) _lmMbDrawOnly[sp.number] = drawOnly = true;
         else if (!_lmMbFeed[sp.number] && sp.player === true && typeof sp.transformReady === 'function' && !sp.transformReady()) _lmMbUnplaced[sp.number] = true;
     }
-    /* the sources behind the newest update (_lmMbLow; a source with no stamp, as an older
-     * spect.js, never) and the unit in control while in step (_lmMbCtl) */
+    /* the sources behind the newest update (_lmMbSrcQ.low; a source with no stamp, as an older
+     * spect.js, never) and the unit in control while in step (_lmMbSrcQ.ctl) */
     var lowAny = false;
-    if (LM._lmLastWorldUpdate > 0 && newest - LM._lmLastWorldUpdate > LM_SRC_STALE_MS) _lmMbLow[0] = lowAny = true;
+    if (LM._lmLastWorldUpdate > 0 && newest - LM._lmLastWorldUpdate > LM_SRC_STALE_MS) _lmMbSrcQ.low[0] = lowAny = true;
     for (i = 0; i < sps.length; i++) {
         sp = sps[i];
         if (!sp || !(sp.number > 0) || _lmMbFeed[sp.number] !== true || typeof sp._lmWorldStamp !== 'function') continue;
-        if (newest - sp._lmWorldStamp() > LM_SRC_STALE_MS) _lmMbLow[sp.number] = lowAny = true;
+        if (newest - sp._lmWorldStamp() > LM_SRC_STALE_MS) _lmMbSrcQ.low[sp.number] = lowAny = true;
     }
-    _lmMbCtl = ctlUnit && _lmMbFeed[ctl] === true && _lmMbLow[ctl] !== true ? ctl : 0;
+    _lmMbSrcQ.ctl = ctlUnit && _lmMbFeed[ctl] === true && _lmMbSrcQ.low[ctl] !== true ? ctl : 0;
     if (drawOnly) _lmMbDrawOnlyCover(sps, now);
     else _lmMbDoCov.length = 0;
     var vx0 = LM.srvViewMinX, vy0 = LM.srvViewMinY, vx1 = LM.srvViewMaxX, vy1 = LM.srvViewMaxY;
@@ -1204,8 +1210,8 @@ function lmMbFrameHide() {
         _lmMbView[2] = vx1;
         _lmMbView[3] = vy1;
     }
-    if (lowAny) _lmMbDrawOnlyCover(sps, now, _lmMbStepCov, LM_MB_MAINVIEW_EDGE, true);
-    else _lmMbStepCov.length = 0;
+    if (lowAny) _lmMbDrawOnlyCover(sps, now, _lmMbSrcQ.cov, LM_MB_MAINVIEW_EDGE, true);
+    else _lmMbSrcQ.cov.length = 0;
     var n = cells.length, maxConn = 0, late = 0;
     /* the search index kept from an earlier frame (_lmMbGridFor): only while it holds exactly the
      * cells it would hold now (held: their count) on their connections; how far they moved from
@@ -1281,7 +1287,7 @@ function lmMbFrameHide() {
     }
     _lmMbGridOkF = kept && held === _lmMbAll.n ? _lmMbFrame : -1;
     _lmMbGridRev = _lmMbPktRev;
-    /* rank (_lmMbRank, 0 .. 4M + 3): the order of _lmMbOutranks; one count more for the prefix sums */
+    /* rank (_lmMbSrcQ.rank, 0 .. 4M + 3): the order of _lmMbOutranks; one count more for the prefix sums */
     var nb = 4 * maxConn + 5;
     if (_lmMbOrdCnt.length < nb) _lmMbOrdCnt = new Int32Array(nb * 2);
     var cnt = _lmMbOrdCnt, idx = _lmMbOrdIdx;
@@ -1289,7 +1295,7 @@ function lmMbFrameHide() {
     for (i = 0; i < n; i++) {
         s = key[i];
         if (s < 0) continue;
-        s = _lmMbRank(cells[i], s, maxConn);
+        s = _lmMbSrcQ.rank(cells[i], s, maxConn);
         key[i] = s;
         cnt[s + 1]++;
     }
@@ -1317,9 +1323,9 @@ function lmMbFrameHide() {
             cell._lmMbPosDup = true;
             cell.invisible = true;
             cell._lmMbTwin = null;
-        } else if (lowAny && _lmMbLow[cell.spectator > 0 ? cell.spectator : 0] === true && _lmMbInStepCover(cell, mainAll)) {
+        } else if (lowAny && _lmMbSrcQ.low[cell.spectator > 0 ? cell.spectator : 0] === true && _lmMbSrcQ.inCover(cell, mainAll)) {
             /* a copy of a source behind with no match where a source in step sees now
-             * (_lmMbInStepCover): it moved on or is gone there, not drawn */
+             * (_lmMbSrcQ.inCover): it moved on or is gone there, not drawn */
             cell._lmMbPosDup = true;
             cell.invisible = true;
             cell._lmMbTwin = null;
@@ -1646,7 +1652,7 @@ function lmMultiboxPositionTwin(cell) {
         _lmMbQ[0] = p.x;
         _lmMbQ[1] = p.y;
         _lmMbQ[2] = _lmMbTwinReach(radius, _lmMbReachSpeed(cell));
-        best = _lmMbNearest(mine || _lmMbCtl || _lmMbLow[0] === true ? _lmMbAll : _lmMbOwn, cell, -1, mine, false, false);
+        best = _lmMbNearest(mine || _lmMbSrcQ.ctl || _lmMbSrcQ.low[0] === true ? _lmMbAll : _lmMbOwn, cell, -1, mine, false, false);
         amb = _lmMbAmbig && !!_lmMbSrvName(cell);
     }
     cell._lmMbAmb = amb;

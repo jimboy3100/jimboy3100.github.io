@@ -28,6 +28,8 @@ declare function lmMbLookLeave(cell: LmCell): void;
 declare var _lmMbFrame: number;
 declare var _lmMbGoneT: number;
 declare function lmFoodRemove(cell: LmCell, eaten?: boolean): void;
+/* the drawn copy of a cell changes from `from` to `to`: `to` drawn on from where `from` was */
+declare function lmMbHandoff(from: LmCell, to: LmCell): void;
 declare function lmObsUntrack(cell: LmCell): void;
 /* multibox/mb-ghosts.js (not checked): the ghost verdict hold; mark notes a cell that left or joined LM.cells */
 declare var _lmGhostHold: { mark(cell: LmCell): void };

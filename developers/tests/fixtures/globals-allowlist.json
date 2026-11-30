@@ -2,6 +2,8 @@
  "about": "Globals created by LMexpress/ (developers/tests/globals.js). baseline: the ones that existed on 2026-11-30 (lower it with node developers/tests/globals.js --update when they go). allow: globals added since, name: why it must be global (read by userscripts / plugins / another file / tests). Prefer keeping a new name local or a member of its owner object.",
  "allow": {
   "_showDealBuyConfirmationModal": "a page global in skinsAndDeals.js before the module split (deal-utils.js owns it now, LM.shop._showDealBuyConfirmationModal); the shop-payment.js / skin-shop-core.js lookups read window too",
+  "_lmMbSrcQ": "mb-food-dedup.js hide step's per-frame source quality (one object: controlled unit, sources behind, fresh coverage, rank / inCover), read by _lmMbOutranks and lmMultiboxPositionTwin across that classic script's top level like the baseline _lmMb* arrays",
+  "lmMbHandoff": "mb-food-dedup.js: keeps the drawn trajectory when the drawn copy of a cell changes; called by cell-model.js removeCell (the hand-over) as well as the hide step",
   "_lmGhostHold": "mb-ghosts.js ghost matcher's verdict hold state (one object, like the baseline _lmGhost* matcher arrays of that classic script's top level); read by developers/tests/ghostbench.js",
   "_lmGhostTrk": "mb-ghosts.js bounded temporal ghost tracker (Idea 02): one object holding its constants, work arrays and functions, like _lmGhostHold at that classic script's top level; read by lmGhostRowsList / lmGhostObsAtRow and developers/tests/lbbots.js, ghostbench.js",
   "LM_THR_HORIZON": "motion-aware threat (mb-food-dedup.js, next to lmObsVelocity): the horizon compareCells (world-cell-updates.js) passes to lmDlThreatLevel (runtime-globals.js); read by developers/tests/dlthreat.js",
