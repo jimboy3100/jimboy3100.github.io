@@ -29,11 +29,13 @@
     /* The browser's emulated (compatibility) mouse events after a tap are trusted like a real mouse.
      * The one test of the mouse listeners (world-cell-updates.js, render-webgl-init.js,
      * input-handlers.js): a trusted event whose source fires touch events, or, where the browser has
-     * no sourceCapabilities, one within 700 ms of a touch. A mouse or trackpad connected later still
-     * moves the cell; the joystick's own (untrusted) mouseAt events always pass. */
+     * no sourceCapabilities, one within 700 ms of a touch (start, move, end or cancel: a finger held
+     * and dragged keeps the window open). A mouse or trackpad connected later still moves the cell;
+     * the joystick's own (untrusted) mouseAt events always pass. */
     var _lmLastTouchAt = 0;
     var _lmTouchSeen = function () { _lmLastTouchAt = Date.now(); };
     window.addEventListener('touchstart', _lmTouchSeen, { capture: true, passive: true });
+    window.addEventListener('touchmove', _lmTouchSeen, { capture: true, passive: true });
     window.addEventListener('touchend', _lmTouchSeen, { capture: true, passive: true });
     window.addEventListener('touchcancel', _lmTouchSeen, { capture: true, passive: true });
     /** @param {MouseEvent} e @returns {boolean} */

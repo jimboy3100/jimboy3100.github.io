@@ -121,7 +121,11 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
   vm.createContext(hctx);
   vm.runInContext(mob.slice(hi, hj + 7), hctx);
   const emu = hctx.window.lmIsEmulatedMouse;
-  check('LMmobile.js: touchstart, touchend and touchcancel are tracked (capture)', ['touchstart', 'touchend', 'touchcancel'].every((t) => typeof touch[t] === 'function'));
+  check('LMmobile.js: touchstart, touchmove, touchend and touchcancel are tracked (capture)', ['touchstart', 'touchmove', 'touchend', 'touchcancel'].every((t) => typeof touch[t] === 'function'));
+  now += 5000; touch.touchstart(); now += 600; touch.touchmove(); now += 600;
+  check('LMmobile.js: a finger still moving (touchmove) keeps the 700 ms window open', emu({ isTrusted: true }) === true);
+  now += 800;
+  check('LMmobile.js: 800 ms after the last touchmove a trusted mouse is real', emu({ isTrusted: true }) === false);
   mctx.window.lmIsEmulatedMouse = emu;
   const fromTouch = { firesTouchEvents: true }, fromMouse = { firesTouchEvents: false };
   for (const [name, fn] of [['window capture listener', mctx.winMove], ['canvas.onmousemove', mctx.self_.canvas.onmousemove]]) {
