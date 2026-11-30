@@ -29,17 +29,11 @@
                 cell.y - cell.size - 40 - pad < LM.camMaxY;
         },
 
-        initWebGLJellyRenderer(
-            gl,
-            createAndLinkProgram
-        ) {
-            try {
-                /*
-                 * ========================================================
-                 * JELLY FILL + SKIN PROGRAM
-                 * ========================================================
-                 */
-                var jellyVS = `#version 300 es
+        /* GLSL of the jelly fill and perimeter band programs: shared by initWebGLJellyRenderer and the
+         * PixiJS jelly meshes of branch pixi-renderer (render-pixi-cells.js) */
+        _lmGlslJelly() {
+            return {
+                fillVs: `#version 300 es
                 precision highp float;
 
                 in vec2 a_position;
@@ -82,10 +76,8 @@
 
                     v_skinAlpha =
                         a_skinAlpha;
-                }`;
-
-
-                var jellyFS = `#version 300 es
+                }`,
+                fillFs: `#version 300 es
                 precision highp float;
                 precision highp sampler2DArray;
 
@@ -205,7 +197,69 @@
                             rgb,
                             outA
                         );
-                }`;
+                }`,
+                strokeVs: `#version 300 es
+                precision highp float;
+
+                in vec2 a_position;
+                in vec4 a_color;
+                in float a_z;
+
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+
+                out vec4 v_color;
+
+                void main() {
+                    vec2 clip =
+                        (a_position - u_viewCenter) *
+                        u_viewScale;
+
+                    gl_Position =
+                        vec4(
+                            clip.x,
+                            -clip.y,
+                            a_z,
+                            1.0
+                        );
+
+                    v_color =
+                        a_color;
+                }`,
+                strokeFs: `#version 300 es
+                precision highp float;
+
+                in vec4 v_color;
+
+                out vec4 fragColor;
+
+                void main() {
+                    if (
+                        v_color.a <=
+                        0.001
+                    ) {
+                        discard;
+                    }
+
+                    fragColor =
+                        v_color;
+                }`
+            };
+        },
+        initWebGLJellyRenderer(
+            gl,
+            createAndLinkProgram
+        ) {
+            try {
+                /*
+                 * ========================================================
+                 * JELLY FILL + SKIN PROGRAM
+                 * ========================================================
+                 */
+                var jellyVS = this._lmGlslJelly().fillVs;
+
+
+                var jellyFS = this._lmGlslJelly().fillFs;
 
 
                 var jellyProgram =
@@ -566,54 +620,10 @@
                  * Instead generate real triangle bands from the same current
                  * jelly points.
                  */
-                var strokeVS = `#version 300 es
-                precision highp float;
-
-                in vec2 a_position;
-                in vec4 a_color;
-                in float a_z;
-
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-
-                out vec4 v_color;
-
-                void main() {
-                    vec2 clip =
-                        (a_position - u_viewCenter) *
-                        u_viewScale;
-
-                    gl_Position =
-                        vec4(
-                            clip.x,
-                            -clip.y,
-                            a_z,
-                            1.0
-                        );
-
-                    v_color =
-                        a_color;
-                }`;
+                var strokeVS = this._lmGlslJelly().strokeVs;
 
 
-                var strokeFS = `#version 300 es
-                precision highp float;
-
-                in vec4 v_color;
-
-                out vec4 fragColor;
-
-                void main() {
-                    if (
-                        v_color.a <=
-                        0.001
-                    ) {
-                        discard;
-                    }
-
-                    fragColor =
-                        v_color;
-                }`;
+                var strokeFS = this._lmGlslJelly().strokeFs;
 
 
                 var strokeProgram =
@@ -894,17 +904,14 @@
             needFillIdx,
             needStrokeIdx
         ) {
+            /* branch pixi-renderer: the arrays only (its jelly meshes take them per frame) */
+            var gl =
+                this.gl;
             if (
-                !this.gl
+                !gl && !this._lmPixi
             ) {
                 return false;
             }
-
-
-            var gl =
-                this.gl;
-
-
             try {
                 if (
                     needFill >
@@ -916,8 +923,6 @@
                                 65536,
                             65536
                         );
-
-
                     while (
                         fillCap <
                         needFill
@@ -925,34 +930,24 @@
                         fillCap *=
                             2;
                     }
-
-
                     this.glJellyVertexCapacity =
                         fillCap;
-
-
                     this.glJellyVertexData =
                         new Float32Array(
                             fillCap *
                             this.glJellyStride
                         );
-
-
-                    gl.bindBuffer(
+                    if (gl) gl.bindBuffer(
                         gl.ARRAY_BUFFER,
                         this.glJellyVBO
                     );
-
-
-                    gl.bufferData(
+                    if (gl) gl.bufferData(
                         gl.ARRAY_BUFFER,
                         this.glJellyVertexData
                             .byteLength,
                         gl.DYNAMIC_DRAW
                     );
                 }
-
-
                 if (
                     needStroke >
                     this.glJellyStrokeVertexCapacity
@@ -963,8 +958,6 @@
                                 131072,
                             131072
                         );
-
-
                     while (
                         strokeCap <
                         needStroke
@@ -972,34 +965,24 @@
                         strokeCap *=
                             2;
                     }
-
-
                     this.glJellyStrokeVertexCapacity =
                         strokeCap;
-
-
                     this.glJellyStrokeVertexData =
                         new Float32Array(
                             strokeCap *
                             this.glJellyStrokeStride
                         );
-
-
-                    gl.bindBuffer(
+                    if (gl) gl.bindBuffer(
                         gl.ARRAY_BUFFER,
                         this.glJellyStrokeVBO
                     );
-
-
-                    gl.bufferData(
+                    if (gl) gl.bufferData(
                         gl.ARRAY_BUFFER,
                         this.glJellyStrokeVertexData
                             .byteLength,
                         gl.DYNAMIC_DRAW
                     );
                 }
-
-
                 /*
                  * Index buffers: a new size drops their contents, so every
                  * cell's indices are made and uploaded again (_glJellyIdxCells).
@@ -1015,8 +998,6 @@
                                 196608,
                             196608
                         );
-
-
                     while (
                         fillIdxCap <
                         needFillIdx
@@ -1024,37 +1005,25 @@
                         fillIdxCap *=
                             2;
                     }
-
-
                     this.glJellyIndexCapacity =
                         fillIdxCap;
-
-
                     this.glJellyIndexData =
                         new Uint32Array(
                             fillIdxCap
                         );
-
-
+                    if (gl) {
                     this._lmGlVao(gl, this.glJellyVAO);
-
-
                     gl.bufferData(
                         gl.ELEMENT_ARRAY_BUFFER,
                         this.glJellyIndexData
                             .byteLength,
                         gl.DYNAMIC_DRAW
                     );
-
-
                     this._lmGlVao(gl, null);
-
-
+                    }
                     this._glJellyIdxCells =
                         0;
                 }
-
-
                 if (
                     needStrokeIdx >
                     this.glJellyStrokeIndexCapacity
@@ -1065,8 +1034,6 @@
                                 393216,
                             393216
                         );
-
-
                     while (
                         strokeIdxCap <
                         needStrokeIdx
@@ -1074,37 +1041,25 @@
                         strokeIdxCap *=
                             2;
                     }
-
-
                     this.glJellyStrokeIndexCapacity =
                         strokeIdxCap;
-
-
                     this.glJellyStrokeIndexData =
                         new Uint32Array(
                             strokeIdxCap
                         );
-
-
+                    if (gl) {
                     this._lmGlVao(gl, this.glJellyStrokeVAO);
-
-
                     gl.bufferData(
                         gl.ELEMENT_ARRAY_BUFFER,
                         this.glJellyStrokeIndexData
                             .byteLength,
                         gl.DYNAMIC_DRAW
                     );
-
-
                     this._lmGlVao(gl, null);
-
-
+                    }
                     this._glJellyIdxCells =
                         0;
                 }
-
-
                 if (
                     needDraws >
                     this.glJellyDrawCapacity
@@ -1115,8 +1070,6 @@
                                 8192,
                             8192
                         );
-
-
                     while (
                         drawCap <
                         needDraws
@@ -1124,24 +1077,16 @@
                         drawCap *=
                             2;
                     }
-
-
                     this.glJellyDrawCapacity =
                         drawCap;
-
-
                     this.glJellyDrawStarts =
                         new Int32Array(
                             drawCap
                         );
-
-
                     this.glJellyDrawCounts =
                         new Int32Array(
                             drawCap
                         );
-
-
                     this.glJellyDrawBands =
                         new Int32Array(
                             drawCap
@@ -1150,31 +1095,21 @@
                         new Int32Array(
                             drawCap
                         );
-
-
                     this.glJellyDrawStrokeStarts =
                         new Int32Array(
                             drawCap
                         );
-
-
                     this.glJellyFillIdxStarts =
                         new Int32Array(
                             drawCap
                         );
-
-
                     this.glJellyStrokeIdxStarts =
                         new Int32Array(
                             drawCap
                         );
-
-
                     this._glJellyIdxCells =
                         0;
                 }
-
-
                 return true;
             }
             catch (
@@ -1184,8 +1119,6 @@
                     '[WEBGL JELLY] capacity growth failed:',
                     e
                 );
-
-
                 return false;
             }
         },
@@ -2155,6 +2088,404 @@
                  * because these are separate DOM layers and global
                  * small->large ordering would become impossible.
                  */
+                /* the vertices and indices of every jelly body (_lmJellyPack); -1: the frame goes to
+                 * Canvas2D, 0: no body to draw */
+                var jellyN = this._lmJellyPack(cellsArray);
+                if (jellyN < 0) {
+                    return false;
+                }
+                if (jellyN === 0) {
+                    return true;
+                }
+                var JU = /** @type {LmJellyFrame} */ (this._lmJellyU);
+                var idxRange = JU.idx, jellyViewScale = JU.viewScale, jellyDrawCount = JU.draws;
+                /*
+                 * ========================================================
+                 * PASS 3
+                 *
+                 * ONE DYNAMIC VBO UPLOAD + ONE INDEXED DRAW FOR ALL BODIES
+                 * ========================================================
+                 */
+                /*
+                 * Body Z and border Z are intentionally identical.
+                 *
+                 * LEQUAL:
+                 *
+                 *      lets a cell's own border render over its own body;
+                 *
+                 * while the global sorted Z values still stop smaller cells
+                 * from drawing over larger foreground cells.
+                 */
+                /* ---------------- JELLY FILL ---------------- (depth writes on, the frame blend) */
+                this._lmGlPass(gl, this.glJellyProgram, this.glJellyVAO, 1, gl.LEQUAL, true);
+
+
+                /*
+                 * Shared custom-skin texture arrays (unit 0, the second one on unit 11).
+                 */
+                this._lmSkinBind(gl);
+
+
+                gl.uniform2f(
+                    this
+                        .u_jelly_viewCenter,
+
+                    this.camX,
+                    this.camY
+                );
+
+
+                gl.uniform2f(
+                    this
+                        .u_jelly_viewScale,
+
+                    2.0 *
+                    jellyViewScale /
+                    this.canvasWidth,
+
+                    2.0 *
+                    jellyViewScale /
+                    this.canvasHeight
+                );
+
+
+                gl.uniform1i(
+                    this
+                        .u_jelly_skinArray,
+
+                    0
+                );
+                gl.uniform1i(this.u_jelly_skinArray2, 11);
+
+
+                gl.bindBuffer(
+                    gl.ARRAY_BUFFER,
+                    this.glJellyVBO
+                );
+
+
+                gl.bufferSubData(
+                    gl.ARRAY_BUFFER,
+                    0,
+
+                    this
+                        .glJellyVertexData
+                        .subarray(
+                            0,
+
+                            this
+                                ._glJellyVertexCount *
+                            this
+                                .glJellyStride
+                        )
+                );
+
+
+                /*
+                 * The fan triangles of every body, in cell order: one draw keeps
+                 * the order of the triangles, so depth and blending come out as
+                 * with one fan per cell. The element buffer belongs to the VAO.
+                 */
+                if (
+                    idxRange.fillTo >
+                    idxRange.fillFrom
+                ) {
+                    gl.bufferSubData(
+                        gl.ELEMENT_ARRAY_BUFFER,
+                        idxRange.fillFrom * 4,
+                        this.glJellyIndexData
+                            .subarray(
+                                idxRange.fillFrom,
+                                idxRange.fillTo
+                            )
+                    );
+                }
+
+
+                gl.drawElements(
+                    gl.TRIANGLES,
+                    idxRange.fillTotal,
+                    gl.UNSIGNED_INT,
+                    0
+                );
+
+
+                /*
+                 * ---------------- PERIMETER BANDS ----------------
+                 */
+                if (
+                    this
+                        ._glJellyStrokeVertexCount >
+                    0
+                ) {
+                    /*
+                     * Test against existing body depths but don't modify them.
+                     */
+                    gl.depthMask(
+                        false
+                    );
+
+
+                    this._lmGlProgram(gl, this.glJellyStrokeProgram);
+
+
+                    gl.uniform2f(
+                        this
+                            .u_jellyStroke_viewCenter,
+
+                        this.camX,
+                        this.camY
+                    );
+
+
+                    gl.uniform2f(
+                        this
+                            .u_jellyStroke_viewScale,
+
+                        2.0 *
+                        jellyViewScale /
+                        this.canvasWidth,
+
+                        2.0 *
+                        jellyViewScale /
+                        this.canvasHeight
+                    );
+
+
+                    gl.bindBuffer(
+                        gl.ARRAY_BUFFER,
+                        this
+                            .glJellyStrokeVBO
+                    );
+
+
+                    gl.bufferSubData(
+                        gl.ARRAY_BUFFER,
+                        0,
+
+                        this
+                            .glJellyStrokeVertexData
+                            .subarray(
+                                0,
+
+                                this
+                                    ._glJellyStrokeVertexCount *
+                                this
+                                    .glJellyStrokeStride
+                            )
+                    );
+
+
+                    this._lmGlVao(gl, this.glJellyStrokeVAO);
+
+
+                    if (
+                        idxRange.strokeTo >
+                        idxRange.strokeFrom
+                    ) {
+                        gl.bufferSubData(
+                            gl.ELEMENT_ARRAY_BUFFER,
+                            idxRange.strokeFrom * 4,
+                            this.glJellyStrokeIndexData
+                                .subarray(
+                                    idxRange.strokeFrom,
+                                    idxRange.strokeTo
+                                )
+                        );
+                    }
+
+
+                    gl.drawElements(
+                        gl.TRIANGLES,
+                        idxRange.strokeTotal,
+                        gl.UNSIGNED_INT,
+                        0
+                    );
+                }
+
+
+                this._glJellyIdxCells =
+                    jellyDrawCount;
+
+
+                if (
+                    window.clientProfiler
+                ) {
+                    window.clientProfiler
+                        .recordWebGL(
+                            performance.now() -
+                            _tGL
+                        );
+                }
+
+
+                /*
+                 * IMPORTANT:
+                 *
+                 * Return here.
+                 *
+                 * Do NOT fall through into the fixed-circle instance path.
+                 */
+                return true;
+            }
+
+
+            /*
+             * ============================================================
+             * NORMAL NON-JELLY GEOMETRY
+             * ============================================================
+             *
+             * SAME authoritative function.
+             *
+             * Only the geometry backend below differs.
+             */
+            if (
+                !this.glCellProgram
+            ) {
+                return false;
+            }
+
+
+            var data =
+                this.glCellInstanceData;
+            var count = this._lmCellPack(cellsArray, data, this.glCellMaxInstances, false);
+            if (count < 0) return false;
+            var U = /** @type {LmCellUniforms} */ (this._lmCellU);
+            var viewScale = U.viewScale;
+            var _virusExtraRadius = U.virusExtraRadius, _virusStrokeWidth = U.virusStrokeWidth, _virusSpikesRatio = U.virusSpikesRatio,
+                _virusSpikesSize = U.virusSpikesSize, _virusGlowSize = U.virusGlowSize, _virusGlowRGB = U.virusGlowRGB;
+
+            if (count === 0) return true;
+
+            // Depth testing: closer fragments (lower Z) occlude farther ones; the frame blend
+            this._lmGlPass(gl, this.glCellProgram, this.glCellVAO, 1, gl.LESS, true);
+
+            // Bind skin texture arrays (unit 0, the second one on unit 11)
+            this._lmSkinBind(gl);
+
+            gl.uniform2f(
+                this.u_cell_viewCenter,
+                this.camX,
+                this.camY
+            );
+
+            gl.uniform2f(
+                this.u_cell_viewScale,
+                2.0 *
+                    viewScale /
+                    this.canvasWidth,
+                2.0 *
+                    viewScale /
+                    this.canvasHeight
+            );
+
+            gl.uniform1i(
+                this.u_skinArray,
+                0
+            );
+            gl.uniform1i(this.u_skinArray2, 11);
+
+            /*
+             * ============================================================
+             * VIRUS SHADER SETTINGS
+             * ============================================================
+             */
+
+            gl.uniform1f(
+                this.u_cell_virusExtraRadius,
+                _virusExtraRadius
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusStrokeWidth,
+                _virusStrokeWidth
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusSpikesEnabled,
+                defaultmapsettings
+                    .virusSpikes
+                    ? 1.0
+                    : 0.0
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusSpikesRatio,
+                _virusSpikesRatio
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusSpikesSize,
+                _virusSpikesSize
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusGlowEnabled,
+                defaultmapsettings
+                    .virusGlow
+                    ? 1.0
+                    : 0.0
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusGlowSize,
+                _virusGlowSize
+            );
+
+            gl.uniform3f(
+                this.u_cell_virusGlowColor,
+                _virusGlowRGB[0],
+                _virusGlowRGB[1],
+                _virusGlowRGB[2]
+            );
+
+            /* Cell contours (0: filled bodies): the quad of an ordinary cell grows by
+             * the outer half of the stroke and 1.5 px for its antialiased edge. */
+            if (this.u_cell_contour) {
+                gl.uniform2f(this.u_cell_contour, U.contour[0], U.contour[1]);
+            }
+
+            gl.bindBuffer(
+                gl.ARRAY_BUFFER,
+                this.glCellInstanceVBO
+            );
+            gl.bufferSubData(
+                gl.ARRAY_BUFFER,
+                0,
+                data.subarray(
+                    0,
+                    count * 10
+                )
+            );
+
+            if (this.u_cell_glowPass) gl.uniform1f(this.u_cell_glowPass, 0.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+            /*
+             * Virus glow halo: second pass without depth writes (like the jelly
+             * path), so the halo does not hide smaller cells' nick/mass in the
+             * text pass. Pass 1 above discarded the glow-only fragments.
+             */
+            if (
+                this.u_cell_glowPass &&
+                defaultmapsettings.virusGlow &&
+                _virusGlowSize > 0
+            ) {
+                gl.uniform1f(this.u_cell_glowPass, 1.0);
+                gl.depthMask(false);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                gl.depthMask(true);
+                gl.uniform1f(this.u_cell_glowPass, 0.0);
+            }
+
+            if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - _tGL);
+            return true;
+        },
+        /* The jelly half of drawWebGLCellBatch without its GL calls: the fill and band vertices of
+         * every jelly body (glJellyVertexData, glJellyStrokeVertexData), the index lists that changed
+         * (_lmJellyBuildIndices), _webglRendered / _webglZ; this._lmJellyU: the index range, view scale and
+         * draw count of the frame. 1, 0 when no body is drawn, -1 when the frame goes to Canvas2D (every
+         * flag reset). Shared by the WebGL submit and the PixiJS jelly meshes of branch pixi-renderer. */
+        _lmJellyPack(cellsArray) {
                 var abortCellBatch =
                     function () {
                         for (
@@ -2202,7 +2533,7 @@
                         }
 
 
-                        return false;
+                        return -1;
                     };
 
 
@@ -3236,7 +3567,7 @@
                     this._glJellyIdxCells =
                         0;
 
-                    return true;
+                    return 0;
                 }
 
 
@@ -3254,386 +3585,11 @@
                     );
 
 
-                /*
-                 * ========================================================
-                 * PASS 3
-                 *
-                 * ONE DYNAMIC VBO UPLOAD + ONE INDEXED DRAW FOR ALL BODIES
-                 * ========================================================
-                 */
-                /*
-                 * Body Z and border Z are intentionally identical.
-                 *
-                 * LEQUAL:
-                 *
-                 *      lets a cell's own border render over its own body;
-                 *
-                 * while the global sorted Z values still stop smaller cells
-                 * from drawing over larger foreground cells.
-                 */
-                /* ---------------- JELLY FILL ---------------- (depth writes on, the frame blend) */
-                this._lmGlPass(gl, this.glJellyProgram, this.glJellyVAO, 1, gl.LEQUAL, true);
-
-
-                /*
-                 * Shared custom-skin texture arrays (unit 0, the second one on unit 11).
-                 */
-                this._lmSkinBind(gl);
-
-
-                gl.uniform2f(
-                    this
-                        .u_jelly_viewCenter,
-
-                    this.camX,
-                    this.camY
-                );
-
-
-                gl.uniform2f(
-                    this
-                        .u_jelly_viewScale,
-
-                    2.0 *
-                    jellyViewScale /
-                    this.canvasWidth,
-
-                    2.0 *
-                    jellyViewScale /
-                    this.canvasHeight
-                );
-
-
-                gl.uniform1i(
-                    this
-                        .u_jelly_skinArray,
-
-                    0
-                );
-                gl.uniform1i(this.u_jelly_skinArray2, 11);
-
-
-                gl.bindBuffer(
-                    gl.ARRAY_BUFFER,
-                    this.glJellyVBO
-                );
-
-
-                gl.bufferSubData(
-                    gl.ARRAY_BUFFER,
-                    0,
-
-                    this
-                        .glJellyVertexData
-                        .subarray(
-                            0,
-
-                            this
-                                ._glJellyVertexCount *
-                            this
-                                .glJellyStride
-                        )
-                );
-
-
-                /*
-                 * The fan triangles of every body, in cell order: one draw keeps
-                 * the order of the triangles, so depth and blending come out as
-                 * with one fan per cell. The element buffer belongs to the VAO.
-                 */
-                if (
-                    idxRange.fillTo >
-                    idxRange.fillFrom
-                ) {
-                    gl.bufferSubData(
-                        gl.ELEMENT_ARRAY_BUFFER,
-                        idxRange.fillFrom * 4,
-                        this.glJellyIndexData
-                            .subarray(
-                                idxRange.fillFrom,
-                                idxRange.fillTo
-                            )
-                    );
-                }
-
-
-                gl.drawElements(
-                    gl.TRIANGLES,
-                    idxRange.fillTotal,
-                    gl.UNSIGNED_INT,
-                    0
-                );
-
-
-                /*
-                 * ---------------- PERIMETER BANDS ----------------
-                 */
-                if (
-                    this
-                        ._glJellyStrokeVertexCount >
-                    0
-                ) {
-                    /*
-                     * Test against existing body depths but don't modify them.
-                     */
-                    gl.depthMask(
-                        false
-                    );
-
-
-                    this._lmGlProgram(gl, this.glJellyStrokeProgram);
-
-
-                    gl.uniform2f(
-                        this
-                            .u_jellyStroke_viewCenter,
-
-                        this.camX,
-                        this.camY
-                    );
-
-
-                    gl.uniform2f(
-                        this
-                            .u_jellyStroke_viewScale,
-
-                        2.0 *
-                        jellyViewScale /
-                        this.canvasWidth,
-
-                        2.0 *
-                        jellyViewScale /
-                        this.canvasHeight
-                    );
-
-
-                    gl.bindBuffer(
-                        gl.ARRAY_BUFFER,
-                        this
-                            .glJellyStrokeVBO
-                    );
-
-
-                    gl.bufferSubData(
-                        gl.ARRAY_BUFFER,
-                        0,
-
-                        this
-                            .glJellyStrokeVertexData
-                            .subarray(
-                                0,
-
-                                this
-                                    ._glJellyStrokeVertexCount *
-                                this
-                                    .glJellyStrokeStride
-                            )
-                    );
-
-
-                    this._lmGlVao(gl, this.glJellyStrokeVAO);
-
-
-                    if (
-                        idxRange.strokeTo >
-                        idxRange.strokeFrom
-                    ) {
-                        gl.bufferSubData(
-                            gl.ELEMENT_ARRAY_BUFFER,
-                            idxRange.strokeFrom * 4,
-                            this.glJellyStrokeIndexData
-                                .subarray(
-                                    idxRange.strokeFrom,
-                                    idxRange.strokeTo
-                                )
-                        );
-                    }
-
-
-                    gl.drawElements(
-                        gl.TRIANGLES,
-                        idxRange.strokeTotal,
-                        gl.UNSIGNED_INT,
-                        0
-                    );
-                }
-
-
-                this._glJellyIdxCells =
-                    jellyDrawCount;
-
-
-                if (
-                    window.clientProfiler
-                ) {
-                    window.clientProfiler
-                        .recordWebGL(
-                            performance.now() -
-                            _tGL
-                        );
-                }
-
-
-                /*
-                 * IMPORTANT:
-                 *
-                 * Return here.
-                 *
-                 * Do NOT fall through into the fixed-circle instance path.
-                 */
-                return true;
-            }
-
-
-            /*
-             * ============================================================
-             * NORMAL NON-JELLY GEOMETRY
-             * ============================================================
-             *
-             * SAME authoritative function.
-             *
-             * Only the geometry backend below differs.
-             */
-            if (
-                !this.glCellProgram
-            ) {
-                return false;
-            }
-
-
-            var data =
-                this.glCellInstanceData;
-            var count = this._lmCellPack(cellsArray, data, this.glCellMaxInstances, false);
-            if (count < 0) return false;
-            var U = /** @type {LmCellUniforms} */ (this._lmCellU);
-            var viewScale = U.viewScale;
-            var _virusExtraRadius = U.virusExtraRadius, _virusStrokeWidth = U.virusStrokeWidth, _virusSpikesRatio = U.virusSpikesRatio,
-                _virusSpikesSize = U.virusSpikesSize, _virusGlowSize = U.virusGlowSize, _virusGlowRGB = U.virusGlowRGB;
-
-            if (count === 0) return true;
-
-            // Depth testing: closer fragments (lower Z) occlude farther ones; the frame blend
-            this._lmGlPass(gl, this.glCellProgram, this.glCellVAO, 1, gl.LESS, true);
-
-            // Bind skin texture arrays (unit 0, the second one on unit 11)
-            this._lmSkinBind(gl);
-
-            gl.uniform2f(
-                this.u_cell_viewCenter,
-                this.camX,
-                this.camY
-            );
-
-            gl.uniform2f(
-                this.u_cell_viewScale,
-                2.0 *
-                    viewScale /
-                    this.canvasWidth,
-                2.0 *
-                    viewScale /
-                    this.canvasHeight
-            );
-
-            gl.uniform1i(
-                this.u_skinArray,
-                0
-            );
-            gl.uniform1i(this.u_skinArray2, 11);
-
-            /*
-             * ============================================================
-             * VIRUS SHADER SETTINGS
-             * ============================================================
-             */
-
-            gl.uniform1f(
-                this.u_cell_virusExtraRadius,
-                _virusExtraRadius
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusStrokeWidth,
-                _virusStrokeWidth
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusSpikesEnabled,
-                defaultmapsettings
-                    .virusSpikes
-                    ? 1.0
-                    : 0.0
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusSpikesRatio,
-                _virusSpikesRatio
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusSpikesSize,
-                _virusSpikesSize
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusGlowEnabled,
-                defaultmapsettings
-                    .virusGlow
-                    ? 1.0
-                    : 0.0
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusGlowSize,
-                _virusGlowSize
-            );
-
-            gl.uniform3f(
-                this.u_cell_virusGlowColor,
-                _virusGlowRGB[0],
-                _virusGlowRGB[1],
-                _virusGlowRGB[2]
-            );
-
-            /* Cell contours (0: filled bodies): the quad of an ordinary cell grows by
-             * the outer half of the stroke and 1.5 px for its antialiased edge. */
-            if (this.u_cell_contour) {
-                gl.uniform2f(this.u_cell_contour, U.contour[0], U.contour[1]);
-            }
-
-            gl.bindBuffer(
-                gl.ARRAY_BUFFER,
-                this.glCellInstanceVBO
-            );
-            gl.bufferSubData(
-                gl.ARRAY_BUFFER,
-                0,
-                data.subarray(
-                    0,
-                    count * 10
-                )
-            );
-
-            if (this.u_cell_glowPass) gl.uniform1f(this.u_cell_glowPass, 0.0);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            /*
-             * Virus glow halo: second pass without depth writes (like the jelly
-             * path), so the halo does not hide smaller cells' nick/mass in the
-             * text pass. Pass 1 above discarded the glow-only fragments.
-             */
-            if (
-                this.u_cell_glowPass &&
-                defaultmapsettings.virusGlow &&
-                _virusGlowSize > 0
-            ) {
-                gl.uniform1f(this.u_cell_glowPass, 1.0);
-                gl.depthMask(false);
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-                gl.depthMask(true);
-                gl.uniform1f(this.u_cell_glowPass, 0.0);
-            }
-
-            if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - _tGL);
-            return true;
+                var JU = this._lmJellyU || (this._lmJellyU = { idx: idxRange, viewScale: 1, draws: 0 });
+                JU.idx = idxRange;
+                JU.viewScale = jellyViewScale;
+                JU.draws = jellyDrawCount;
+                return 1;
         },
         /* The fixed-circle instance writer of drawWebGLCellBatch (jelly off): the 10 floats of
          * every GPU cell into data (at most max), _webglRendered / _webglZ as the batch sets them,
