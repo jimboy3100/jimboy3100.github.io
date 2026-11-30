@@ -297,6 +297,14 @@ function pluginsPage(store) {
     check('user scripts: a URL that is not http(s) is not fetched and leaves the slot off', gets.length === 0 && store.UserscriptEnabled2 === '0', gets.join());
     user('#UserscriptB', 'https://example.com/p.js');
     check('user scripts: an http(s) URL is fetched and the slot on', gets.join() === 'https://example.com/p.js' && store.UserscriptEnabled2 === '1', gets.join());
+    /* R8-3: with plugins.js loaded the URL box fetches only what its check runs (safeUrl) */
+    ctx.LMPlugins = { _pure: P };
+    gets.length = 0;
+    const refused = ['https://ex.com/my script.js', "https://ex.com/it's.js", 'https://user:pw@ex.com/x.js', 'https://ex.com/' + 'a'.repeat(620)];
+    refused.forEach((u) => user('#UserscriptC', u));
+    check('R8-3: a URL the plugin check refuses is not fetched from the third party and leaves the slot off', gets.length === 0 && store.UserscriptEnabled3 === '0', gets);
+    user('#UserscriptC', ' https://ex.com/x.js?v=1 ');
+    check('R8-3: a plain http(s) URL is still fetched and the slot on', gets.join() === ' https://ex.com/x.js?v=1 ' && store.UserscriptEnabled3 === '1', gets);
 })();
 
 /* ---- Lab storage ---- */

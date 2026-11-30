@@ -175,8 +175,11 @@
             var newUrl = $('#Userscript' + letter).val();
             var prevUrl = window[urlKey];
             /* only a plain http(s) address is fetched (//host, \\host, https:\\host reach a third
-             * party without the check of plugins.js) */
-            var fetchable = /^https?:\/\//i.test(String(newUrl || '').trim());
+             * party without the check of plugins.js): the address plugins.js runs (its safeUrl: no
+             * space, quote, user:password@ or overlong address, refused there only after the fetch);
+             * before plugins.js is loaded, any http(s) address */
+            var pu = window.LMPlugins && window.LMPlugins._pure;
+            var fetchable = pu && typeof pu.safeUrl === 'function' ? !!pu.safeUrl(String(newUrl || '')) : /^https?:\/\//i.test(String(newUrl || '').trim());
             if (!e.isTrigger && newUrl !== '' && newUrl !== prevUrl) {
                 _lmUserscriptSetEnabled(slot, fetchable);
                 window._lmUsAsk[slot] = fetchable;
