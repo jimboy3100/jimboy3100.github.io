@@ -583,6 +583,8 @@ interface LmApplication {
     customSkinsMap: Record<string, string>;
     vanillaSkinKeys: Record<string, string>;
     nickSkinSeen?: Record<string, string>;
+    /* the names in nickSkinSeen (it starts over at 5000) */
+    _lmNickSkinSeenN: number;
     cacheQueue: string[];
     cacheQueue2: string[];
     cacheQueue3: string[];

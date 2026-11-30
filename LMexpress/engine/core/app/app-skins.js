@@ -2225,6 +2225,10 @@
             if (window.temporaryRecordedProtocol && RecordedArenasSpecifications[window.temporaryRecordedProtocol]) window.RecordedArenasSpecifications[window.temporaryRecordedProtocol].push(JSON.stringify(this.customSkinsMap))
             this.customSkinsMap = Object.create(null);
             this.vanillaSkinKeys = Object.create(null);
+            /* the last skin seen per name (vanillaskins) is this server's too: it grew by every name
+             * of every server and gave name-only lookups (ghost cells) a skin from an earlier server */
+            this.nickSkinSeen = Object.create(null);
+            this._lmNickSkinSeenN = 0;
         },
         flushChatData() {
             this.chatUsers = {};

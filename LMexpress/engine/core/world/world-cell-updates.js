@@ -33,13 +33,22 @@
                  *
                  * nickSkinSeen keeps the last skin seen per name for places that only
                  * have a name (ghost cells / top players); it is never used for a cell.
+                 * It belongs to the server: flushSkinsMap starts it over with customSkinsMap,
+                 * and it starts over at 5000 names (_lmNickSkinSeenN) like the other skin memos.
                  *
                  * Fast path: skin id (or, without one, the name) already resolved.
                  */
-                var seen = application.nickSkinSeen || (application.nickSkinSeen = Object.create(null));
+                var seen = application.nickSkinSeen;
+                if (!seen || !(application._lmNickSkinSeenN < 5000)) {
+                    seen = application.nickSkinSeen = /** @type {Record<string, string>} */ (Object.create(null));
+                    application._lmNickSkinSeenN = 0;
+                }
                 var known = g ? application.customSkinsMap[g] : application.customSkinsMap[playerKey];
                 if (known) {
-                    if (y) seen[playerKey] = known;
+                    if (y) {
+                        if (!(playerKey in seen)) application._lmNickSkinSeenN++;
+                        seen[playerKey] = known;
+                    }
                     return;
                 }
 
@@ -126,6 +135,7 @@
                          * replaces a skin already set for the name (a teammate "bait" with a Legend
                          * custom skin showed the "bait" flag once his cell came with a skin id). */
                         if (y && application.customSkinsMap[y]) {
+                            if (!(playerKey in seen)) application._lmNickSkinSeenN++;
                             seen[playerKey] = application.customSkinsMap[y];
                             return;
                         }
@@ -145,7 +155,10 @@
                         }
                         application.cacheCustomSkin(g, '#000000', skinUrl, skinUrl !== g); /* loads it if not yet; a URL sent with the cell is custom */
                     }
-                    if (y) seen[playerKey] = skinUrl;
+                    if (y) {
+                        if (!(playerKey in seen)) application._lmNickSkinSeenN++;
+                        seen[playerKey] = skinUrl;
+                    }
                 }
             } catch (eVanilla) {
                 console.error('[OGARIO SKIN ERROR] Failed resolving skin for name/skin:', y, g, eVanilla);

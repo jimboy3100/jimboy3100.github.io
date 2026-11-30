@@ -504,6 +504,37 @@ const report = {};
         check('knowledge/resources.json: the skin tool links (' + tools.join(', ') + ') open pages that exist', tools.length >= 2 && tools.every(exists));
     }
 
+    /* ---- the last skin seen per name (vanillaskins -> nickSkinSeen, read by ghost cells) ----
+     * belongs to the server: flushSkinsMap (a server change) starts it over with customSkinsMap,
+     * and one long session on one server keeps at most 5000 names. It kept every name of every
+     * server (40002 names after 20 servers x 2000) and gave ghost cells an earlier server's skin. */
+    {
+        const c = { console: { log() { }, warn() { }, error() { } } };
+        c.window = c;
+        vm.createContext(c);
+        const e = require('./lib/skinres-env')(c, src);
+        vm.runInContext(e.accessor + fn('LowerCase') +
+            '\nvar _RE_CLAN_TAG = /^\\[.*?\\]\\s*|^\\u2104[^\\s]*\\s*/g;\nvar legendflags = ["usa"]; window.legendflags = legendflags; window.FreeSkins = [];' +
+            '\nvar RecordedArenasSpecifications = {};\nvar LM = { gameMode: ":ffa" };\nvar core = { registerSkin: function () { } };' +
+            '\nvar application = {' + [method('cacheCustomSkin'), method('_lmSkinSet'), method('flushSkinsMap')].join(',\n') +
+            ', checkSkinURL: function (u) { return u; }, loadSkin: function () { }, customSkinsMap: Object.create(null), vanillaSkinKeys: Object.create(null), customSkinsCache: {} };' +
+            '\nvar legendmod = {' + method('vanillaskins') + '};', c);
+        const A = c.application, V = c.legendmod;
+        const keys = () => Object.keys(A.nickSkinSeen || {}).length;
+        let n = 0, most = 0;
+        const play = (names) => { for (let i = 0; i < names; i++, n++) { V.vanillaskins('p' + n, 'https://i.imgur.com/s' + (n % 40) + '.png', '#123456'); if (i % 100 === 99) most = Math.max(most, keys()); } most = Math.max(most, keys()); };
+        play(300);
+        const first = A.nickSkinSeen.p0;
+        A.flushSkinsMap();
+        check('nickSkinSeen: a server change forgets the names of the previous server (p0 had ' + first + ')', !!first && A.nickSkinSeen.p0 === undefined && keys() === 0);
+        V.vanillaskins('p0', 'https://i.imgur.com/new.png', '#123456');
+        check('  ...and learns them again on the new server', A.nickSkinSeen.p0 === 'https://i.imgur.com/new.png');
+        for (let s = 0; s < 20; s++) { play(300); A.flushSkinsMap(); }
+        check('  20 servers x 300 names: at most one server\'s names at a time (' + most + ')', most <= 301);
+        play(12000);
+        check('  12000 names on one server: never more than 5000 kept (' + most + ', ' + keys() + ' now)', most <= 5000 && keys() > 0 && keys() <= 5000);
+    }
+
     /* ---- nothing per call ---- */
     {
         const u = L + 'lowresskins/fungi_warlord.png';
