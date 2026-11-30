@@ -769,6 +769,8 @@ function lmDebugReport() {
         if (wv) lines.push('Team waves: received ' + wv.received + ', shown ' + wv.shown + ', drawn ' + wv.rendered + ', expired ' + wv.expired +
             ', own echo ' + wv.ownEcho + ', duplicate ' + wv.duplicate + ', before the map ' + wv.noMap + ', malformed ' + wv.malformed +
             '; sent ' + wv.sent + ', not sent ' + wv.notSent + ', route ' + (wv.route || '-'));
+        /* fixed diagnostic counters and connection timing (profiler.js lmCounters.report) */
+        if (window.lmCounters) lines.push('Counters: ' + JSON.stringify(lmCounters.report()));
         var errs = window._lmRecentErrors || [];
         lines.push('Last errors (' + errs.length + '):');
         for (var i = 0; i < errs.length; i++) lines.push('  ' + errs[i]);

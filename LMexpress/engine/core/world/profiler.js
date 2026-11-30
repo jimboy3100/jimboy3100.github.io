@@ -136,6 +136,53 @@
         hudVisible: false,
         hudEl: null,
         _lastFrameTs: 0,
+        /* Fixed diagnostic counters (window.lmCounters): one number per name below, always on.
+         * inc(name[, n]) only adds to that number (no object, no timer, no log); an unknown name
+         * throws while window._lmCountersStrict is set (the tests) and is ignored otherwise.
+         * snapshot() copies them, snapshotAndReset() copies and clears them, report() adds the
+         * main connection's timing (lastPacketReceived / lastValidPacket /
+         * lastSuccessfulWorldUpdate, as ms ago). Read on demand: "Copy debug info" and
+         * printClientProfile() show report(). */
+        counters: (function () {
+            var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates'];
+            var v = Object.create(null), since = Date.now();
+            for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
+            function snapshot() {
+                var o = {};
+                for (var k = 0; k < NAMES.length; k++) o[NAMES[k]] = v[NAMES[k]];
+                return o;
+            }
+            return {
+                names: NAMES.slice(),
+                inc: function (name, n) {
+                    if (!(name in v)) {
+                        if (window._lmCountersStrict) throw new Error('lmCounters: unknown counter ' + name);
+                        return;
+                    }
+                    v[name] += n === undefined ? 1 : n;
+                },
+                snapshot: snapshot,
+                snapshotAndReset: function () {
+                    var o = snapshot();
+                    for (var k = 0; k < NAMES.length; k++) v[NAMES[k]] = 0;
+                    since = Date.now();
+                    return o;
+                },
+                report: function () {
+                    var lm = window.legendmod, now = Date.now();
+                    var ago = function (t) { return t > 0 ? now - t : null; };
+                    return {
+                        counters: snapshot(),
+                        sinceMs: now - since,
+                        connection: lm ? {
+                            lastPacketReceivedMsAgo: ago(lm.lastPacketReceived),
+                            lastValidPacketMsAgo: ago(lm.lastValidPacket),
+                            lastSuccessfulWorldUpdateMsAgo: ago(lm._lmLastWorldUpdate)
+                        } : null
+                    };
+                }
+            };
+        })(),
         isEnabled() {
             return this.enabled || (typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings.showDevConsole);
         },
@@ -270,10 +317,12 @@
                 '8. Physics & Jelly Motion': { 'Last': this.stats.physicsMs.toFixed(2) + 'ms', 'Avg': this.stats.physicsAvgMs + 'ms', 'Min': (this.stats.physicsMinMs === 999 ? 0 : this.stats.physicsMinMs).toFixed(2) + 'ms', 'Max': this.stats.physicsMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.physicsAvgMs) }
             });
             console.log('Total Frames Sampled:', this.stats.frameCount, '| Packets Processed:', this.stats.packetCount);
+            console.log('Counters:', this.counters.report());
             console.groupEnd();
         }
     };
 
+    window.lmCounters = window.clientProfiler.counters;
     window.toggleClientProfilerHUD = function () {
         if (window.clientProfiler) window.clientProfiler.toggleHUD();
     };

@@ -252,6 +252,7 @@
                     if (_lmElTeamsActive(this)) _lmElTeamsBoard(this);
                     break;
                 case 53:
+                    window.lmCounters && window.lmCounters.inc('leaderboardUpdates');
                     window.testobjectsOpcode53 = data;
                     /* Read the whole board first and replace the old one only when it is complete:
                      * a record cut short (id flag without its 4 bytes) keeps the previous board
@@ -2298,6 +2299,7 @@
             try {
                 response = window.decodeMobileData(msg);
             } catch (decodeErr) {
+                window.lmCounters && window.lmCounters.inc('invalidPackets');
                 if (LM.isLegendWorld) {
                     var hex = Array.from(new Uint8Array(msg)).map(function (b) { return b.toString(16).padStart(2, '0') }).join(' ');
                     console.error('[LW 102 DECODE FAIL] len=' + msg.byteLength + ' hex=' + hex, decodeErr);
@@ -2312,10 +2314,11 @@
                 var inflateSeq = this._connectSeq || 0;
                 var inflateSock = this.socket;
                 window.decodeCompressedMobileData(response.compressedData).then(function (req) {
-                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || !req) return;
+                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
+                    if (!req) return;
                     selfLM.unpackageMessage({ contentType: 1, uncompressedData: req });
                 }).catch(function (inflateErr) {
-                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock) return;
+                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                     console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
                 });
                 return;

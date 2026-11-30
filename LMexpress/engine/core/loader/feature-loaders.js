@@ -85,7 +85,7 @@
         var feats = {};
         L.load = function (id, url) {
             var f = feats[id];
-            if (f && f.state !== 'failed') return f.promise;
+            if (f && f.state !== 'failed') { window.lmCounters && window.lmCounters.inc('duplicateLoadRequests'); return f.promise; }
             if (f && f.el) f.el.remove();
             var n = feats[id] = { url: url || (f && f.url), state: 'loading' };
             n.promise = new Promise(function (resolve, reject) {

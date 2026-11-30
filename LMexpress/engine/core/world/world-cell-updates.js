@@ -448,6 +448,7 @@
          * packet bytes. Rare: nothing runs for a complete update. */
         _lmWuIncomplete(server) {
             this._lmWuBadN = (this._lmWuBadN || 0) + 1;
+            window.lmCounters && window.lmCounters.inc('invalidPackets');
             var now = Date.now();
             if (this._lmWuBadAt > now - 5000) return;
             this._lmWuBadAt = now;

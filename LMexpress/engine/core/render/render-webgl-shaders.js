@@ -2166,6 +2166,7 @@
                         /* a canvas without an image: the canvas itself, at the layer size (as the synchronous upload) */
                         if (!bmp) cv = this._lmSkinSized(node, size);
                         /* job.sync: any other picture, uploaded from itself exactly as the synchronous path did */
+                        window.lmCounters && window.lmCounters.inc('textureUploads');
                         if (job.sync || !this._lmSkinGpuPut(cv, layer, !!bmp)) {
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lmSkinArrayOf(layer));
                             gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, cv);

@@ -91,5 +91,43 @@ rep = A.report();
 ok(rep.rows.length === 512 && rep.overflow > 0, 'inventory stays bounded (512 rows)');
 A.reset();
 ok(A.report().rows.length === 0, 'reset clears it');
+// fixed diagnostic counters (profiler.js clientProfiler.counters = window.lmCounters)
+const ca = prof.indexOf('        counters: (function () {'), cb = prof.indexOf('        })(),', ca);
+ok(ca > 0 && cb > ca && prof.indexOf('window.lmCounters = window.clientProfiler.counters;') > cb, 'lmCounters found (part of clientProfiler)');
+const cctx = { Object, Date, Error, JSON }; cctx.window = cctx; vm.createContext(cctx);
+vm.runInContext('this.C = ' + prof.slice(ca + '        counters: '.length, cb + '        })()'.length) + ';', cctx);
+const C = cctx.C;
+C.inc('invalidPackets'); C.inc('invalidPackets'); C.inc('textureUploads', 3);
+ok(C.snapshot().invalidPackets === 2 && C.snapshot().textureUploads === 3 && C.snapshot().leaderboardUpdates === 0, 'inc counts by name');
+C.inc('noSuchCounter');
+ok(!('noSuchCounter' in C.snapshot()), 'unknown name ignored outside tests');
+cctx._lmCountersStrict = true;
+let cthrew = false; try { C.inc('noSuchCounter'); } catch (e) { cthrew = true; }
+ok(cthrew, 'unknown name throws in strict (test) mode');
+const snap = C.snapshotAndReset();
+ok(snap.invalidPackets === 2 && C.snapshot().invalidPackets === 0 && C.snapshot().textureUploads === 0, 'snapshotAndReset returns the values and clears them');
+ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 6, 'the set of names is fixed');
+cctx.legendmod = { lastPacketReceived: Date.now() - 50, lastValidPacket: 0, _lmLastWorldUpdate: Date.now() - 100 };
+const crep = C.report();
+ok(crep.connection.lastPacketReceivedMsAgo >= 50 && crep.connection.lastValidPacketMsAgo === null && crep.connection.lastSuccessfulWorldUpdateMsAgo >= 100, 'report has the connection timing');
+// the increments are one guarded line at each point
+const src = f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', ...f.split('/')), 'utf8');
+const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
+const n = (s, name) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
+ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 2, 'ws-client: three live guards and the two RangeError drops count');
+ok(n(pd, 'obsoleteAsyncProto') === 2 && n(pd, 'invalidPackets') === 1 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops, 102 decode failure, opcode 53/54');
+ok(n(src('render/render-webgl-shaders.js'), 'textureUploads') === 1 && n(src('loader/feature-loaders.js'), 'duplicateLoadRequests') === 1, 'skin upload and loader dedupe count');
+// connection timing: the real handleMessage of ws-client.js
+const ha = wsc.indexOf('        handleMessage(data) {'), hb = wsc.indexOf('\n    });', ha);
+const hctx = { Date, RangeError, console: { warn() { } } }; hctx.window = hctx; vm.createContext(hctx);
+vm.runInContext('this.M = {' + wsc.slice(ha, hb) + '};', hctx);
+const M = hctx.M, pkt = new DataView(new Uint8Array([16, 0]).buffer);
+M._lmHandlePacket = () => { }; M.handleMessage(pkt);
+ok(M.lastPacketReceived > 0 && M.lastValidPacket === M.lastPacketReceived, 'a handled packet: received and valid');
+M.lastValidPacket = 1;
+M._lmHandlePacket = () => { throw new RangeError('cut'); }; M.handleMessage(pkt);
+ok(M.lastPacketReceived > 1 && M.lastValidPacket === 1, 'a cut-short packet: received, not valid');
+M._lmHandlePacket = function () { this._lmWuBadN = (this._lmWuBadN || 0) + 1; }; M.handleMessage(pkt);
+ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not valid');
 console.log(failed ? failed + ' check(s) failed' : 'all native protobuf checks passed');
 process.exit(failed ? 1 : 0);

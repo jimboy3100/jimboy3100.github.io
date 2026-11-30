@@ -589,7 +589,7 @@
                     self.socket.binaryType = 'arraybuffer';
                     /* events of a replaced socket / older connect() do not reach app */
                     var _gxSock = self.socket;
-                    var _gxLive = function () { return self.socket === _gxSock && self._connectSeq === _connectSeq; };
+                    var _gxLive = function () { if (self.socket === _gxSock && self._connectSeq === _connectSeq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
                     self.socket.onopen = function () { if (_gxLive()) app.onOpen(); };
                     self.socket.onmessage = function (t) { if (_gxLive()) app.onMessage(t); };
                     self.socket.onerror = function (t) { if (_gxLive()) app.onError(t); };
@@ -616,7 +616,7 @@
                 self.socket.binaryType = 'arraybuffer';
                 /* events of a replaced socket / older connect() do not reach app */
                 var _sgSock = self.socket;
-                var _sgLive = function () { return self.socket === _sgSock && self._connectSeq === _connectSeq; };
+                var _sgLive = function () { if (self.socket === _sgSock && self._connectSeq === _connectSeq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
                 self.socket.onopen = function () { if (_sgLive()) app.onOpen(); };
                 self.socket.onmessage = function (t) { if (_sgLive()) app.onMessage(t); };
                 self.socket.onerror = function (t) { if (_sgLive()) app.onError(t); };
@@ -827,7 +827,7 @@
             /* events of a replaced socket / older connect() do not reach app (socket and _connectSeq) */
             var _lmSock = this.socket;
             var _lmSeq = this._connectSeq;
-            var _lmLive = function () { return app.socket === _lmSock && app._connectSeq === _lmSeq; };
+            var _lmLive = function () { if (app.socket === _lmSock && app._connectSeq === _lmSeq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
             this.connectionIntegrity = typeof this.socket._lwIntegrity === "boolean" ? this.socket._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
             this.socket.binaryType = 'arraybuffer';
             /* ── delt.io connection timeout: if still CONNECTING after 8s, close and retry ── */
@@ -1812,6 +1812,7 @@
                 }
                 } catch (eSp) {
                     if (!(eSp instanceof RangeError)) throw eSp;
+                    window.lmCounters && window.lmCounters.inc('invalidPackets');
                     var _spNow = Date.now();
                     if (!(this._lmBadPacketAt > _spNow - 5000)) {
                         this._lmBadPacketAt = _spNow;
@@ -1837,10 +1838,19 @@
          * so the last world update and the latches of the previous server do not carry over */
         _lmResetFreezeDetector() {
             this._lmLastWorldUpdate = 0;
+            this.lastPacketReceived = this.lastValidPacket = 0;
             if (window.drawRender) {
                 drawRender._lmStallLogged = 0;
                 drawRender._lmFreezeLogged = 0;
             }
+        },
+        /* Connection timing (Date.now(), 0 before the first one of this connection):
+         * lastPacketReceived - any packet reached handleMessage (a ping reply or a broken one too);
+         * lastValidPacket - a packet handled without a parse error (not a cut-short world update);
+         * lastSuccessfulWorldUpdate - a world update (16, or 255 holding 16) read whole: the same
+         * time as _lmLastWorldUpdate (freeze detector, Full Map freshness), only another name. */
+        get lastSuccessfulWorldUpdate() {
+            return this._lmLastWorldUpdate || 0;
         },
         /* What the play gate (lmPlayBlockReason) knows of the main connection (_lmND): whether one
          * is open (live) and since when (t0), when the page handled its last message (msgAt) and
@@ -3716,11 +3726,16 @@
          * in the socket handler. The handlers below check their lengths where a short packet
          * would leave half-updated state (leaderboard, friends, ghost cells, view). */
         handleMessage(data) {
+            var _lmRx = this.lastPacketReceived = Date.now();
             if (!data || typeof data.getUint8 !== 'function' || !(data.byteLength >= 1)) return;
+            var _lmWuBad = this._lmWuBadN;
             try {
                 this._lmHandlePacket(data);
+                /* a world update read only in part (_lmWuIncomplete counts it) is not a valid packet */
+                if (this._lmWuBadN === _lmWuBad) this.lastValidPacket = _lmRx;
             } catch (e) {
                 if (!(e instanceof RangeError)) throw e;
+                window.lmCounters && window.lmCounters.inc('invalidPackets');
                 var _lmNow = Date.now();
                 if (!(this._lmBadPacketAt > _lmNow - 5000)) {
                     this._lmBadPacketAt = _lmNow;
