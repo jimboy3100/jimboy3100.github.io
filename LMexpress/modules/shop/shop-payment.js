@@ -1325,7 +1325,8 @@
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('activate boost')) {
             return;
         }
-        if (!(window.core && window.core.proxyMobileData) || !window.application || !window.application.activateBoost) {
+        if (!(window.core && window.core.proxyMobileData) || !window.application || !window.application.activateBoost ||
+            typeof window.useConfiguredBoost !== 'function') {
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
             return;
         }
@@ -1337,9 +1338,14 @@
                 LM.shop.setDealButtonsEnabled(false);
             }
 
-            var sent = window.application.activateBoost(productId);
+            /* the one boost owner (agar-actions.js useBoost): it refuses a second activation while the
+             * first waits for the server (opcode 113), so a boost is not used up twice */
+            var sent = window.useConfiguredBoost(productId);
             if (!sent) {
-                toastr.error(lmShopMsg('shop', 'lmx.sd.boostFailed'));
+                /* a pending activation was already reported by the owner */
+                if (!(window._lmBoostPending && window._lmBoostPending[productId])) {
+                    toastr.error(lmShopMsg('shop', 'lmx.sd.boostFailed'));
+                }
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) { LM.shop.setDealButtonsEnabled(true); }
                 return;
             }

@@ -127,6 +127,23 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('shop: without a chosen version the reopen follows the live config', shop.MiniclipConfigDestination === shop.LM_CONFIG_URL());
     shop.MiniclipConfigDestination = undefined; shop.LM_CONFIG_URL = undefined; shop.agarversion = undefined;
 }
+/* the Deals tab's Activate goes through the one boost owner (agar-actions.js useConfiguredBoost, which
+ * refuses a second activation while the first waits for the server), not application.activateBoost */
+{
+    let els = {};
+    const mk = () => ({ style: {}, on: {}, setAttribute() {}, remove() {}, addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); } });
+    shop.document.getElementById = (id) => (els[id] = els[id] || mk());
+    shop.document.createElement = mk;
+    const press = (id) => { const h = els[id] && els[id].on.click; if (h) h[0]({ preventDefault() {}, stopPropagation() {} }); };
+    const used = [], direct = [];
+    shop.core = { proxyMobileData() {} };
+    shop.application = { activateBoost: (id) => { direct.push(id); return true; } };
+    shop.useConfiguredBoost = (id) => { used.push(id); return true; };
+    shop.activateBoost('xp_boost_2x_1h');
+    press('deal-buy-confirm-modal-buy');
+    check('shop: Activate uses the boost owner once, never application.activateBoost directly', used.length === 1 && used[0] === 'xp_boost_2x_1h' && direct.length === 0);
+    shop.core = undefined; shop.application = undefined; shop.useConfiguredBoost = undefined;
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');
