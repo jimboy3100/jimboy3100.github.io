@@ -172,6 +172,82 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('state: a known pair with another event is illegal too', L._lmConnTo('closing', 'retry timer') && counts.illegalConnTransitions === 2);
 })();
 
+/* 4d. Connection state, the other flows: every _lmConnTo call in LMexpress/ names a row of
+ * _lmConnTable and every row has a caller; a server switch while open, core.disconnect (open,
+ * reconnect-wait), Practice (start from open and from reconnect-wait, its end, a connect replacing
+ * it), the delt.io connect timeout, master's recovery and give-up at the end of onClose, a late
+ * master give-up, a connect master makes inside onClose, and a replay all walk the table with no
+ * illegal step */
+(function () {
+    const table = cut(src, '        _lmConnTable: [', '        ],');
+    const rows = [...table.matchAll(/\['([^']+)', '([^']+)', '([^']+)'\]/g)].map(m => ({ from: m[1], why: m[2], to: m[3] }));
+    const calls = [];
+    (function walk(d) {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+            const p = path.join(d, e.name);
+            if (e.isDirectory()) { if (!/^(vendor|extension)$/.test(e.name)) walk(p); continue; }
+            if (!/\.js$/.test(e.name) || /\.min\.js$|ogario\.v4\.js$/.test(e.name)) continue;
+            const s = fs.readFileSync(p, 'utf8');
+            for (const m of s.matchAll(/_lmConnTo\('([^']+)', '([^']+)'/g)) calls.push({ to: m[1], why: m[2], at: path.relative(root, p).replace(/\\/g, '/') });
+        }
+    })(path.join(root, 'LMexpress'));
+    const unknown = calls.filter(c => !rows.some(r => r.to === c.to && r.why === c.why));
+    const unused = rows.filter(r => !calls.some(c => r.to === c.to && r.why === c.why));
+    check('state: every _lmConnTo call names a row of _lmConnTable (' + calls.length + ' calls, ' + rows.length + ' rows)', calls.length >= 15 && rows.length >= 17 && !unknown.length, JSON.stringify(unknown));
+    check('state: every row of _lmConnTable has a caller', !unused.length, JSON.stringify(unused));
+
+    const w = world({ loggedIn: false }), L = w.LM, counts = {}, seq = [];
+    w.win.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
+    const to = L._lmConnTo;
+    L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
+    const open = (u) => { L.connect(u); const s = L.socket; s.readyState = 1; L._lmConnTo('handshaking', 'socket open'); L._lmConnTo('open', 'server data'); return s; };
+    const drop = (s, code) => { s.readyState = 3; s.onclose({ code: code || 1006 }); };
+    /* the calls of core.disconnect (core-init.js) and of Practice's start / teardown (practice.js) */
+    const disconnect = () => { L._connectSeq++; L.closeConnection(); L._lmConnTo('idle', 'disconnect'); };
+    const practiceStart = () => { L.closeConnection(); L.socket = { readyState: 1, OPEN: 1, _lmPractice: true, close() { } }; L.connectionOpened = true; L._lmConnTo('practice', 'practice start'); };
+    const practiceEnd = () => { L.socket = null; L.ws = null; L.connectionOpened = false; L._lmConnTo('idle', 'practice end'); };
+
+    open(EL); open('wss://other.legendmod.ml:8080');
+    check('state: a server switch while open is open > connecting', seq.join() === 'connecting,handshaking,open,connecting,handshaking,open', seq.join());
+    seq.length = 0; disconnect();
+    const s1 = open(EL); w.now = 20000; drop(s1); disconnect();
+    check('state: core.disconnect from open and from reconnect-wait is idle', seq.join() === 'idle,connecting,handshaking,open,closing,reconnect-wait,idle' && L._lmConnState === 'idle', seq.join());
+    seq.length = 0;
+    open(EL); practiceStart(); practiceEnd();
+    const s2 = open(EL); w.now = 40000; drop(s2); practiceStart(); L.connect(EL);
+    check('state: Practice from open and from reconnect-wait, its end, a connect replacing it',
+        seq.join() === 'connecting,handshaking,open,practice,idle,connecting,handshaking,open,closing,reconnect-wait,practice,connecting', seq.join());
+    /* delt.io: its 8 s connect timeout calls onClose while still connecting */
+    disconnect(); seq.length = 0; w.timers.length = 0;
+    L.connect('wss://eu.delt.io:443');
+    const dt = w.timers.find(x => x.at - w.now === 8000);
+    if (dt) w.run(dt.at);
+    check('state: the delt.io connect timeout is connecting > closing > reconnect-wait', !!dt && seq.join() === 'connecting,closing,reconnect-wait', seq.join());
+    disconnect();
+    /* agar.io (master's reconnect): recovery, give-up and a connect made inside onClose */
+    const m = w.win.master = { connectionGeneration: 1, _unexpectedFails: 0, _lmRealmTimer: null, _lmFindGaveUp: false, mode: 'recovery', onDisconnect() {
+        if (this.mode === 'recovery') this._unexpectedFails++;
+        else if (this.mode === 'give-up') this._lmFindGaveUp = true;
+        else if (this.mode === 'reconnect') L.connect(AG);
+    } };
+    seq.length = 0;
+    const a1 = open(AG); drop(a1);
+    const recovered = L._lmConnState;
+    const late = L._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
+    check('state: master recovery in onClose is reconnect-wait, its late give-up gave-up', recovered === 'reconnect-wait' && late && L._lmConnState === 'gave-up', recovered + ' / ' + seq.join());
+    m.mode = 'give-up'; m._lmFindGaveUp = false;
+    const a2 = open(AG); drop(a2);
+    check('state: master giving up in onClose is closing > gave-up', L._lmConnState === 'gave-up' && seq.slice(-2).join() === 'closing,gave-up', seq.join());
+    check('state: a master give-up outside reconnect-wait is ignored (not illegal)', L._lmConnTo('gave-up', 'master gave up', 'reconnect-wait') === false);
+    m.mode = 'reconnect'; m._lmFindGaveUp = false;
+    const a3 = open(AG); seq.length = 0; drop(a3);
+    check('state: a connect master makes inside onClose wins (closing > connecting, onClose ends without a step)', seq.join() === 'closing,connecting' && L._lmConnState === 'connecting', seq.join());
+    m.mode = 'none'; w.win.master = undefined;
+    seq.length = 0; L.connect('wss://imsolo.pro.replay:2000'); practiceStart(); practiceEnd(); L.connect('wss://imsolo.pro.replay:2000'); disconnect();
+    check('state: a replay, Practice over it, a disconnect over it', seq.join() === 'connecting,replay,practice,idle,connecting,replay,idle', seq.join());
+    check('state: no illegal transition in any of these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
+})();
+
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
 (function () {
     const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
