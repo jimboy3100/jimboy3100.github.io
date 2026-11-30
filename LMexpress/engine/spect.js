@@ -2744,19 +2744,25 @@ class Spect {
                 }
                 break;
             //this.handleLeaderboard();
-            case 53:
+            case 53: {
                 /* a raw 54 (aliased to 53 above) starts with a u16 header, as the main connection
-                 * reads it (its rows were read from the header on); one without it keeps the board */
-                var _lm54H = -1, _lm54Own = 0;
+                 * reads it (its rows were read from the header on). As the main connection
+                 * (packet-dispatcher.js case 53) the whole board is read first (rows, friends, own rank)
+                 * and replaces the old one only when complete: a cut header, a name without its 0 or an
+                 * id flag without its 4 bytes keeps the previous board, friends and rank (counted as an
+                 * unreadable packet); a whole board without an own row is rank 0. */
+                let _lm54H = -1, _lmLbCut = '', nextFriends = 0, nextPosition = 0;
+                const nextRows = [];
                 if (view.getUint8(0) === 54) {
-                    if (offset + 2 > view.byteLength) break;
-                    _lm54H = view.getUint16(offset, true);
-                    offset += 2;
-                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.lb54(this, _lm54H);
+                    if (offset + 2 > view.byteLength) _lmLbCut = 'header';
+                    else {
+                        _lm54H = view.getUint16(offset, true);
+                        offset += 2;
+                        /* the raw header as received (the inventory's histogram), also of a board cut later */
+                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.lb54(this, _lm54H);
+                    }
                 }
-                this.leaderboard = [];
-                this.friends = 0;
-                for (let position = 0; offset < view.byteLength;) {
+                for (let position = 0; !_lmLbCut && offset < view.byteLength;) {
                     const flags = view.getUint8(offset++);
                     let nick = '';
                     let id = 0;
@@ -2766,13 +2772,18 @@ class Spect {
                     let isFBFriend = false;
                     position++;
                     if (flags & 2) {
+                        /* encode() reads up to the name's 0 (one pass): a name running past the end of
+                         * the packet throws (cut board); a whole name that is no UTF-8 is an empty one */
+                        let raw;
+                        try { raw = encode(); } catch (e) { _lmLbCut = 'name'; break; }
                         try {
-                            nick = window.decodeURIComponent(window.escape(encode()));
+                            nick = window.decodeURIComponent(window.escape(raw));
                         } catch (e) {
                             nick = '';
                         }
                     }
                     if (flags & 4) {
+                        if (offset + 4 > view.byteLength) { _lmLbCut = 'id'; break; }
                         id = wireId = view.getUint32(offset, true);
                         hasWireId = true;
                         offset += 4;
@@ -2780,14 +2791,13 @@ class Spect {
                     if (flags & 8) {
                         nick = this.playerNick;
                         id = 'isPlayer';
-                        this.playerPosition = _lm54Own = position;
-
+                        nextPosition = position;
                     }
                     if (flags & 16) {
                         isFriend = true;
-                        this.friends++;
+                        nextFriends++;
                     }
-                    this.leaderboard.push({
+                    nextRows.push({
                         nick: nick,
                         id: id,
                         wireId: wireId,
@@ -2796,8 +2806,14 @@ class Spect {
                         isFBFriend: isFBFriend
                     });
                 }
-                if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(this, _lm54H, this.leaderboard.length, _lm54Own, this.friends);
+                if (_lmLbCut) { this._lmDecodeError('opcode ' + view.getUint8(0) + ': leaderboard cut at a ' + _lmLbCut + ' (' + view.byteLength + ' bytes)'); break; }
+                this.leaderboard = nextRows;
+                this.friends = nextFriends;
+                this.playerPosition = nextPosition;
+                /* a whole 54 only: its header beside the board's length, own row and friends (counts only) */
+                if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(this, _lm54H, nextRows.length, nextPosition, nextFriends);
                 break;
+            }
             case 54:
 
                 lmSpectTrace('[SPECT] case 54');

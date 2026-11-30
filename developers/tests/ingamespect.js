@@ -2235,6 +2235,49 @@ async function sec26() {
             off === 0 && seen.join(' ') === 'h7 true,7,2,2,2 true,165,0,true true,60,1,true', seen.join(' '));
     }
     {
+        /* OP-R01/02/03: a unit's 53 / raw 54 board is read whole before it replaces the old one (as the
+         * main connection): names (UTF-8, empty, not UTF-8: empty), wire ids (0 sent, none), the own row;
+         * a whole board without an own row is rank 0; a cut header, a name without its 0, an id flag
+         * without its 4 bytes or a later row cut short keeps the previous rows, friends and rank, is
+         * counted as unreadable and never reaches the inventory's board (its raw header still does) */
+        const keep = { leaderboard: p3.leaderboard, friends: p3.friends, playerPosition: p3.playerPosition, playerNick: p3.playerNick, _lmDecodeErrors: p3._lmDecodeErrors, _lmDecodeWarnAt: p3._lmDecodeWarnAt };
+        const dv = (b) => new DataView(Uint8Array.from(b).buffer);
+        const rows = () => p3.leaderboard.map((r) => [r.nick, r.id, r.wireId, r.hasWireId, r.isFriend].join('/')).join(' ') + ' #' + p3.friends + ' @' + p3.playerPosition;
+        const seen = [], warns = [], warn0 = c.console.warn;
+        c.console.warn = (...a) => { warns.push(a.join(' ')); };
+        c.lmProtocolAudit = { add() { }, lb54(u, v) { seen.push('h' + v); }, lb54Board(u, v, n, own, fr) { seen.push([u === p3, v, n, own, fr].join()); } };
+        c._lmProtocolAuditEnabled = true;
+        p3.playerNick = 'me';
+        let thrown = null;
+        const feed = (b) => { try { p3.handleMessage(dv(b)); } catch (er) { thrown = thrown || er; } return rows(); };
+        /* 'a' wire id 0, 'α' (UTF-8) no flag 4, '' id 7, own row (friend) id 9 */
+        const body = [6, 97, 0, 0, 0, 0, 0, 2, 0xce, 0xb1, 0, 6, 0, 7, 0, 0, 0, 28, 9, 0, 0, 0];
+        const want = 'a/0/0/true/false α/0/0/false/false /7/7/true/false me/isPlayer/9/true/true #1 @4';
+        const v53 = feed([53].concat(body)), v54 = feed([54, 3, 0].concat(body));
+        check('    ... OP-R01: a unit\'s whole 53 and raw 54: names (UTF-8, empty), wire ids (0 sent, none without flag 4), own row \'isPlayer\', friends, rank',
+            v53 === want && v54 === want, v53 + ' | ' + v54);
+        const noSelf = feed([53, 2, 98, 0]), self54 = feed([54, 1, 0, 8]), empty54 = feed([54, 1, 0]), self53 = feed([53, 8]), empty53 = feed([53]);
+        check('    ... OP-R02: own row, then a whole board without it, then an empty one: rank 0 each time (53 and 54)',
+            noSelf === 'b/0/0/false/false #0 @0' && self54 === 'me/isPlayer/0/false/false #0 @1' && empty54 === ' #0 @0' && self53 === 'me/isPlayer/0/false/false #0 @1' && empty53 === ' #0 @0',
+            [noSelf, self54, empty54, self53, empty53].join(' | '));
+        const bad = feed([53, 6, 0xff, 0xfe, 0, 5, 0, 0, 0, 6, 98, 0, 6, 0, 0, 0]);
+        check('    ... a whole name that is no UTF-8: an empty name, the rows after it read in place', bad === '/5/5/true/false b/6/6/true/false #0 @0', bad);
+        feed([53, 22, 97, 0, 5, 0, 0, 0, 28, 1, 0, 0, 0]);
+        const ref = p3.leaderboard, snap = rows(), e0 = p3._lmDecodeErrors || 0, s0 = seen.length;
+        p3._lmDecodeWarnAt = 0;
+        const cuts = [[54], [54, 1], [53, 2, 65], [54, 1, 0, 2, 65, 66], [53, 0, 4, 1], [53, 0, 4, 1, 2], [53, 0, 4, 1, 2, 3],
+            [53, 6, 97, 0, 5, 0, 0, 0, 6, 98, 0, 1, 0], [53, 30, 97, 0, 5, 0, 0, 0, 2, 98], [54, 4, 0, 28, 1, 0, 0, 0, 4, 9]];
+        const kept = cuts.map((b) => feed(b) === snap && p3.leaderboard === ref);
+        const cutSeen = seen.slice(s0).join(' '), errs = (p3._lmDecodeErrors || 0) - e0;
+        c._lmProtocolAuditEnabled = false; delete c.lmProtocolAudit; c.console.warn = warn0;
+        Object.assign(p3, keep);
+        check('    ... OP-R01/03: a cut header, a name without its 0, 1-3 bytes of an id, a later row cut short: the previous rows, friends and rank kept, no throw',
+            snap === 'a/5/5/true/true me/isPlayer/1/true/true #2 @2' && kept.every(Boolean) && !thrown, kept.join() + ' ' + snap + ' ' + (thrown && thrown.message));
+        check('    ... each cut board counted as unreadable (one warning a minute), none in the inventory\'s boards (raw headers only)',
+            errs === cuts.length && cutSeen === 'h1 h4' && warns.length === 1 && seen.slice(0, s0).join(' ') === 'h3 true,3,4,4,1 h1 true,1,1,1,0 h1 true,1,0,0,0',
+            errs + ' / ' + cutSeen + ' / ' + seen.slice(0, s0).join(' ') + ' / ' + warns.length);
+    }
+    {
         /* AP-23: incoming raw opcodes and decoded 102 types of a unit and a spectator, counted by the
          * real inventory (profiler.js) under their roles; off: the audit object is never touched */
         const pf = _lmReadSource(path.join(R, 'LMexpress', 'engine', 'core', 'world', 'profiler.js')).replace(/\r\n/g, '\n');
