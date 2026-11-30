@@ -49,7 +49,7 @@ function env(o) {
         'var application = window.application = { hideMenu() { }, showMenu() { window.menuShown++; }, cacheCustomSkin() { }, mbSlots: [0, 1, 2], selectedOldProfile: 0,\n' +
         appMethods.join(',\n') + '};\n' +
         'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: true }, LM = legendmod;\n' +
-        'var profiles = [], ogarcopythelb = {}; var $ = function () { return { is() { return false; }, click() { legendmod.play = true; } }; };', ctx);
+        'var profiles = [], ogarcopythelb = {}; function play() { legendmod.play = true; }', ctx);
     ctx.legendmod.play = o.mainAlive !== false;
     ctx.spects.length = 0;
     for (let n = 1; n <= (o.units || 2); n++) {

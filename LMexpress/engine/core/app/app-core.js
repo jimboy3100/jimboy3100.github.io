@@ -824,8 +824,7 @@
              * camera sat on its mirrored place, or on the main player that was no longer steered.
              * Until then the main player stays controlled. */
             if (!legendmod.play) {
-                /* the main player spawns as the Play button spawns it (autoResp); no global play() exists */
-                $($('.btn-play-guest').is(':visible') ? '.btn-play-guest' : '.btn-play').click();
+                play();
             }
             return unit;
         },
@@ -944,7 +943,7 @@
                 lmSetMbUnit(0);
                 /* a listener of the swap that chose another player meanwhile keeps its choice */
                 if (!legendmod.play && !window.multiboxPlayerEnabled) {
-                    $($('.btn-play-guest').is(':visible') ? '.btn-play-guest' : '.btn-play').click();
+                    play();
                 }
                 return true;
             }
