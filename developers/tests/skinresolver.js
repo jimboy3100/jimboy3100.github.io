@@ -348,17 +348,17 @@ const report = {};
         check('getImg: a lowres picture is asked as itself (it was turned into vanillaskins/<name> by file name)', got && JSON.stringify(a) === JSON.stringify([L + 'lowresskins/1up-custom-skin.png']), JSON.stringify(a));
         check('getImg: the same places as loadSkin, each once, then brokenSkins (' + b.length + ' requests)', JSON.stringify(b) === JSON.stringify(R.resolve(L + 'vanillaskins/doge.png').cands) && h2.A.brokenSkins[L + 'vanillaskins/doge.png'] === 1, JSON.stringify(b));
     }
-    /* 7. without the resolver (it could not load): the stand-in keeps the old URLs, no exception */
+    /* 7. without the resolver (its download failed): the stand-in loads skins under their own URL,
+     * no exception, and has no second copy of the skin kinds (the resolver is their one definition) */
     if (env.accessor) {
         const h = harness({ resolver: false });
         h.load(J + 'vanillaskins/doge.png');
         await h.settle();
         check('resolver missing: loadSkin still loads (stand-in, no aliases)', h.jobs.length === 1);
         const st = vm.runInContext('_lmSkinRes()', h.ctx);
-        check('  stand-in VanillaSkinUrlMap builder gives the mirror URLs of before', st.buildVanillaMap([{ productId: 'skin_doge', image: 'Doge.png' }], {})['%doge'] === J + 'vanillaskins/Doge.png' && st.version === 0);
-        const ids = ['%custom_ab', 'custom_ab', 'skin_custom_ab_cd', '12345', '%alien_kid_level_2'];
-        const diff = ids.filter((id) => st.idUrl(id) !== R.idUrl(id));
-        check('  stand-in gives uploaded and level skins the same URLs as the resolver', diff.length === 0, diff.map((id) => id + ': ' + st.idUrl(id) + ' / ' + R.idUrl(id)).join('; '));
+        const ids = ['%custom_ab', 'skin_custom_ab_cd', '12345', '%alien_kid_level_2', '%doge'];
+        check('  stand-in knows no skin kinds: no URLs, an empty VanillaSkinUrlMap', st.version === 0 && ids.every((id) => st.idUrl(id) === '' && st.classify(id) === 'unknown') && Object.keys(st.buildVanillaMap([{ productId: 'skin_doge', image: 'Doge.png' }], {})).length === 0);
+        check('  the engine defines no skin kinds itself', !/skin_custom_|_level_|vanillaskins\//.test(env.accessor));
     }
     /* 8. the teammate target HUD (updateTarget) finds a skin loaded under its canonical key: a
      * gallery URL of a lowres copy is cached as vanillaskins/<name> on the mirror; the HUD looked

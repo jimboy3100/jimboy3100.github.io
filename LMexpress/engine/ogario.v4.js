@@ -99,6 +99,9 @@
     });
     /* lm-loader bootstrap (end) */
     var me = L.self(/\/ogario\.v4\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/engine/ogario.v4.js');
+    /* the skin resolver first, as play.html and LMexpress.html load it: the engine has no second
+     * copy of its rules (core/boot/runtime-globals.js _lmSkinRes); it fetches its registry itself */
+    L.add(me.dir, window.LMSkinResolver ? [] : ['skinresolver.js'], me.ver);
     /* entries are [flag, path] */
     L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
 })();

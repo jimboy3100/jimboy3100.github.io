@@ -940,76 +940,27 @@ function makeUpperCaseAfterUnderline(str) {
     });
 }
 
-/* Skin asset resolver (ogario/skinresolver.js, loaded by play.html before this file): skin URLs,
- * their cache identity and the places to try. A page without it gets it fetched once; until then
- * (or if it cannot load) this stand-in keeps the URLs of before: the vanilla mirror, no aliases,
- * no second place to try. */
+/* Skin asset resolver (engine/skinresolver.js): the one definition of skin URLs, their cache
+ * identity, the places to try and the skin kinds (custom, vanilla, premium, level, flag). Every
+ * entry loads it before this file: play.html and LMexpress.html in order
+ * (developers/tests/loader-contract.js), engine/ogario.v4.js first of the modules it adds; it works
+ * without its registry. Only if its download failed is it asked once more; until it arrives
+ * this stand-in loads each skin under its own URL and knows no skin kinds. */
 var _lmSkinResStub = null;
 function _lmSkinRes() {
     if (window.LMSkinResolver) return window.LMSkinResolver;
-    if (_lmSkinResStub) return _lmSkinResStub;
-    try {
-        if (window._lmSkinResAsked) throw 0;
-        window._lmSkinResAsked = 1;
-        var s = document.createElement('script');
-        s.src = 'https://www.legendmod.ml/LMexpress/engine/skinresolver.js?v=' + (window.OgVer || '');
-        s.charset = 'utf-8';
-        s.async = true;
-        (document.head || document.documentElement).appendChild(s);
-    } catch (e) { }
-    var V = 'https://jimboy3000.github.io/vanillaskins/';
-    var vanilla = function (img) { return img ? V + encodeURIComponent(img) : ''; };
-    var level = function (id) {
-        var n = String(id || '').replace(/^%/, '').replace(/^skin_/, '').replace(/_level_\d+$/, '');
-        return n ? vanilla(makeUpperCaseAfterUnderline(n.charAt(0).toUpperCase() + n.slice(1)) + '.png') : '';
-    };
-    _lmSkinResStub = {
-        version: 0,
-        resolve: function (u) { return u ? { key: u, cands: [u], path: '', kind: 'other' } : null; },
-        key: function (u) { return u; },
-        next: function () { return ''; },
-        vanilla: vanilla,
-        level: level,
-        flag: function (n) { return n ? 'https://www.legendmod.ml/agario/live/flags/' + encodeURIComponent(String(n).toLowerCase()) + '.png' : ''; },
-        /* uploaded skins keep the official form ('%x' -> 'skin_x', a number -> skin_custom_<n>) */
-        custom: function (id) {
-            var c = String(id || '').replace(/\.png(?:\?.*)?$/i, '');
-            if (/^\d+$/.test(c)) c = 'skin_custom_' + c;
-            else {
-                if (c.charAt(0) === '%') c = 'skin_' + c.substring(1);
-                if (c.indexOf('skin_custom') !== 0) c = 'skin_custom_' + c.replace(/^skin_/, '').replace(/^custom/, '').replace(/^_+/, '');
-            }
-            return window.LM_CUSTOM_SKINS_CDN + '/' + c + '.png';
-        },
-        classify: function (id) {
-            if (!id || id === '%empty') return 'empty';
-            if (/^https?:\/\//i.test(id)) return 'url';
-            if (/^\d+$/.test(id) || /custom/.test(id)) return 'custom';
-            return /_level_\d+$/.test(id) ? 'level' : 'premium';
-        },
-        idUrl: function (id, map) {
-            var t = this.classify(id);
-            if (t === 'url') return id;
-            if (t === 'custom') return this.custom(id);
-            if (t === 'level') return level(id);
-            map = map || window.VanillaSkinUrlMap;
-            var b = String(id).replace(/^%/, '').replace(/^skin_/, '');
-            return map ? (map[id] || map['%' + b] || map[b] || map[b.toLowerCase()] || '') : '';
-        },
-        buildVanillaMap: function (list, spine) {
-            var map = Object.create(null);
-            for (var i = 0; list && i < list.length; i++) {
-                var sk = list[i], u = '';
-                if (!sk || !sk.productId) continue;
-                if (sk.image && sk.image !== 'uses_spine') u = vanilla(sk.image);
-                else if (spine && spine[sk.productId]) u = vanilla(spine[sk.productId] + '.png');
-                if (!u) continue;
-                var raw = sk.productId.replace('skin_', '');
-                map['%' + raw] = map[('%' + raw).toLowerCase()] = map[sk.productId] = map[sk.productId.toLowerCase()] = map[raw] = map[raw.toLowerCase()] = u;
-            }
-            return map;
-        }
-    };
+    if (!_lmSkinResStub) {
+        try { window._lmLoader.load('skinResolver', 'https://www.legendmod.ml/LMexpress/engine/skinresolver.js?v=' + (window.OgVer || '')); } catch (e) { }
+        var none = function () { return ''; };
+        _lmSkinResStub = {
+            version: 0,
+            resolve: function (u) { return u ? { key: u, cands: [u], path: '', kind: 'other' } : null; },
+            key: function (u) { return u; },
+            next: none, vanilla: none, level: none, flag: none, custom: none, idUrl: none,
+            classify: function () { return 'unknown'; },
+            buildVanillaMap: function () { return Object.create(null); }
+        };
+    }
     return _lmSkinResStub;
 }
 /* The one VanillaSkinUrlMap builder: the agar.io configuration was loaded or replaced, the player
