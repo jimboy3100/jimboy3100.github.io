@@ -19,8 +19,8 @@
    "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js"],
-   "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves"]
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js", "developers/tests/potionquest.js"],
+   "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest"]
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
