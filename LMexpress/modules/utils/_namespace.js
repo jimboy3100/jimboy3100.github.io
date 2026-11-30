@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod shared utilities namespace.
  * Loaded before all other LM modules. Provides window.LM as the shared
  * object for extracted helpers and domain modules so every part of the
@@ -12,6 +13,7 @@
     if (window._lmNamespaceLoaded) return;
     window._lmNamespaceLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
 
     /* Sub-namespace stubs — domain modules enrich these. */

@@ -18,6 +18,7 @@
     "../LMexpress/engine/skinregistry.js",
     "../LMexpress/engine/core/agar-config/config-evaluators.js",
     "../LMexpress/engine/core/agar-config/config-index.js",
+    "../LMexpress/modules/utils/_namespace.js",
     "../LMexpress/modules/utils/html-escape.js"
   ]
 }

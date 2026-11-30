@@ -13,8 +13,22 @@
 /// <reference path="settings.d.ts" />
 /// <reference path="counters.d.ts" />
 /// <reference path="loader.d.ts" />
+/* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
+ * part); the page also keeps other UI fields on it (gameMode, user ...), so any other key stays any */
+interface LmModules {
+    [key: string]: any;
+    utils?: Record<string, unknown>; auth?: Record<string, unknown>; chat?: Record<string, unknown>;
+    skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: Record<string, unknown>;
+    i18n?: Record<string, unknown>; dl?: Record<string, unknown>; server?: Record<string, unknown>;
+    admin?: Record<string, unknown>; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
+    leagues?: Record<string, unknown>; social?: Record<string, unknown>; economy?: Record<string, unknown>;
+    store?: Record<string, unknown>; profile?: Record<string, unknown>; userscripts?: Record<string, unknown>;
+    voice?: Record<string, unknown>; boot?: Record<string, unknown>;
+    VERSION?: string;
+}
 interface Window {
     [key: string]: any;
+    LM?: LmModules;                               /* LMexpress/modules/utils/_namespace.js */
     legendmod: LmConnection;                      /* engine/core/world/world-state.js + ws-client.js */
     application: LmApplicationMultibox & { [key: string]: any }; /* engine/core/app/app-core.js */
     lmMbPlayers: LmMbPlayers;                     /* engine/core/multibox/mb-players.js */
