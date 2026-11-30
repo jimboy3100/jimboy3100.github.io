@@ -257,10 +257,9 @@ check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmR
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before',
     /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
     /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
-check('gridGl layers (grid, rings, food, debris): drawn with its blends (lm-straight, lm-food) into one render texture shown with the straight-alpha blend',
-    /'grid', 'rings', 'food', 'debris'\]\.forEach/.test(pworld) && /map\['lm-straight'\] = \[gl\.SRC_ALPHA, gl\.ONE_MINUS_SRC_ALPHA\];/.test(pworld) &&
-    /map\['lm-food'\] = \[gl\.ONE, gl\.ZERO, gl\.ONE, gl\.ONE_MINUS_SRC_ALPHA\];/.test(pworld) && (pworld.match(/blendMode = 'lm-straight'/g) || []).length === 4 &&
-    /blendMode = 'lm-food'/.test(pworld) && /sp\.blendMode = 'normal-npm';/.test(pworld) && !/_lmPixiStraight\(/.test(pworld));
+check('gridGl layers (grid, rings, food, debris): each mesh with its blend (premultiplied gridGl, _lmGlBlend 1: normal-npm) into one render texture shown premultiplied (normal)',
+    /'grid', 'rings', 'food', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 5 &&
+    /sp\.blendMode = 'normal';/.test(pworld) && /RenderTexture\.create/.test(pworld) && !/blendMode = 'lm-|blendModesMap/.test(pworld));
 /* ---- P2: the skins ---- */
 const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
 const glCalls = [];

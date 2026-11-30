@@ -1984,8 +1984,7 @@ function pageLib() {
             var okG = (noGrid || Ra.drawWebGLGridShader()) && rings(Ra), okF = !!cfg.nofood || Ra.drawFoodWebGL(food);
             var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
             g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, pa);
-            /* gridGl keeps straight alpha: premultiplied as the page composites it */
-            for (var k = 0; k < pa.length; k += 4) { var al = pa[k + 3]; pa[k] = Math.round(pa[k] * al / 255); pa[k + 1] = Math.round(pa[k + 1] * al / 255); pa[k + 2] = Math.round(pa[k + 2] * al / 255); }
+            /* (gridGl is premultiplied: the page composites what it holds) */
             var B = mk(), Rb = B.R;
             if (!Rb._lmPixiSetCanvas()) return { why: 'no PixiJS canvas' };
             await Rb._lmPixiStart();
@@ -2162,7 +2161,7 @@ function pageLib() {
             var okA = Ra.drawLegendWorldMapMaterialWebGL(), okAd = !cfg.debris || Ra.drawLegendWorldMapDebrisWebGL();
             var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
             g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, pa);
-            for (var k = 0; k < pa.length; k += 4) { var al = pa[k + 3]; pa[k] = Math.round(pa[k] * al / 255); pa[k + 1] = Math.round(pa[k + 1] * al / 255); pa[k + 2] = Math.round(pa[k + 2] * al / 255); }
+            /* (gridGl is premultiplied: the page composites what it holds) */
             var B = mk(), Rb = B.R;
             if (!Rb._lmPixiSetCanvas()) return { why: 'no PixiJS canvas' };
             await Rb._lmPixiStart();
