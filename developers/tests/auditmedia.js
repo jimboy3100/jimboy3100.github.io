@@ -176,8 +176,8 @@ Object.keys(PNG).forEach((n) => {
     const js = "$('#x').after('<div><img width=\"16\" src=\"/Lc/articles/c.html\">: ' + n + '</div>');";
     const got2 = R.extract('Lc/x.js', js, { cfg: R.loadConfig(repo), inv }).refs.filter((r) => r.status === 'ok').map((r) => r.target);
     check('references: a src="..." inside a script string is read (' + JSON.stringify(got2) + ')', JSON.stringify(got2) === JSON.stringify(['Lc/articles/c.html']));
-    /* exceptions.json dynamicBases: var IMG = '.../LMexpress/assets/icons/' (extras/dyinglight.js) no longer makes every
-       banners/ file a candidate; the entry narrows it to banners/dyinglight/, other patterns stay */
+    /* exceptions.json dynamicBases: var IMG = '.../LMexpress/assets/' (LMexpress/utils/dyinglight.js) no longer makes every
+       LMexpress/assets/ file a candidate; the entry narrows it to LMexpress/assets/dyinglight/, other patterns stay */
     const A = require(path.join(repo, 'developers', 'audit', 'audit.js'));
     const scan = new Map([['extras/dl.js', { patterns: [{ prefix: 'banners/', suffix: '' }, { prefix: 'banners/', suffix: '.png' }] }], ['x.js', { patterns: [{ prefix: 'banners/', suffix: '' }] }]]);
     const unused = A.narrowBases(scan, [{ from: 'extras/dl.js', prefix: 'banners/', narrowTo: 'banners/dyinglight/' }, { from: 'gone.js', prefix: 'a/' }]);
@@ -185,7 +185,7 @@ Object.keys(PNG).forEach((n) => {
         scan.get('extras/dl.js').patterns.map((p) => p.prefix + '*' + p.suffix).sort().join() === 'banners/*.png,banners/dyinglight/*' &&
         scan.get('x.js').patterns[0].prefix === 'banners/' && unused.join() === 'gone.js a/');
     const ex = JSON.parse(fs.readFileSync(path.join(repo, 'developers', 'audit', 'exceptions.json'), 'utf8'));
-    check('audit: extras/dyinglight.js has its banners/ base narrowed in exceptions.json', (ex.dynamicBases || []).some((e) => e.from === 'extras/dyinglight.js' && e.narrowTo === 'banners/dyinglight/'));
+    check('audit: LMexpress/utils/dyinglight.js has its LMexpress/assets/ base narrowed in exceptions.json', (ex.dynamicBases || []).some((e) => e.from === 'LMexpress/utils/dyinglight.js' && e.prefix === 'LMexpress/assets/' && e.narrowTo === 'LMexpress/assets/dyinglight/'));
     /* a file with a one- or two-character stem is named only by its whole name ('(ok)': 'ok.svg' in the
        chat emoticon table), never by the bare word 'ok' */
     const H = require(path.join(repo, 'developers', 'audit', 'reachability.js'));

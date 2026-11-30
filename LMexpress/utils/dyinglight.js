@@ -32,8 +32,8 @@
     /* loaded twice (an old banner, a cached copy): the first one stays the only one */
     if (W.LMDyingLight && W.LMDyingLight._lm === 1) return;
 
-    var IMG = 'https://www.legendmod.ml/LMexpress/assets/icons/';
-    /* the optimized copies (banners/dyinglight/manifest.json): the zombie of
+    var IMG = 'https://www.legendmod.ml/LMexpress/assets/';
+    /* the optimized copies (LMexpress/assets/icons/dyinglight/manifest.json): the zombie of
      * defaultSettings.commanderImageDyingLight at the 512 px of the WebGL skin layers; the first
      * scene of the old background chain */
     var SKIN_KEY = IMG + 'dyinglight/skins/zombie-512.webp';
@@ -912,7 +912,7 @@
      * change at most GRADE_RATE a second (live play: at most 0.015 a second, so only such jumps
      * are eased) */
     var SCENE_HOLD_MS = 4000, GRADE_RATE = 0.1;
-    /* the scenes of banners/dyinglight/manifest.json for each phase, one per cycle in turn */
+    /* the scenes of LMexpress/assets/icons/dyinglight/manifest.json for each phase, one per cycle in turn */
     var PHASES = [
         { id: 'day', at: 0, scenes: ['back9', 'back8'] },
         { id: 'dusk', at: 180000, scenes: ['back7', 'back3'] },
@@ -1171,7 +1171,7 @@
         var m = SCENE_URLS[small ? 1 : 0], u = m[id];
         if (u === undefined) {
             var w = SCENE_W[id] || SCENE_W_DEF;
-            u = m[id] = BASE + 'banners/dyinglight/backgrounds/' + id + '-' + w[small ? 1 : 0] + '.webp';
+            u = m[id] = BASE + 'LMexpress/assets/dyinglight/backgrounds/' + id + '-' + w[small ? 1 : 0] + '.webp';
         }
         return u;
     }
@@ -1571,7 +1571,7 @@
             a.preload = 'auto';
             audios.push(a);
         }
-        var url = BASE + 'sounds/dyinglight/' + id + '.mp3';
+        var url = BASE + 'LMexpress/assets/sounds/dyinglight/' + id + '.mp3';
         if (a._lmUrl !== url) { a.src = url; a._lmUrl = url; }
         /* its level inside the Dying Light sound level, for a volume change while it plays */
         a._lmGain = base;

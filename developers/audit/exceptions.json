@@ -44,8 +44,7 @@
         { "glob": "agario/bundle_*.js", "class": "HISTORICAL", "why": "other old client snapshots, if any; not an automatic deletion approval" }
     ],
     "dynamicBases": [
-        { "from": "extras/dyinglight.js", "prefix": "banners/", "narrowTo": "banners/dyinglight/", "why": "var IMG = 'https://www.legendmod.ml/LMexpress/assets/icons/'; every use is IMG + 'dyinglight/...' (skins, backgrounds, interface; the files are named in banners/dyinglight/manifest.json)" },
-        { "from": "LMexpress/LMexpress.js", "prefix": "banners/", "narrowTo": "banners/dyinglight/interface/", "why": "the Dying Light banner: 'https://www.legendmod.ml/LMexpress/assets/icons/' + (on ? 'dyinglight/interface/banner3-950.webp' : 'dyinglight/interface/banner2-950.webp'), both names are written there" }
+        { "from": "LMexpress/utils/dyinglight.js", "prefix": "LMexpress/assets/", "narrowTo": "LMexpress/assets/dyinglight/", "why": "var IMG = 'https://www.legendmod.ml/LMexpress/assets/'; every use is IMG + 'dyinglight/...' (skins, effects, backgrounds, interface; the files are named in LMexpress/assets/icons/dyinglight/manifest.json)" }
     ],
     "historicalRoots": [],
     "missingAllowed": [

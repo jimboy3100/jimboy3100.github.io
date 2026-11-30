@@ -1,9 +1,11 @@
-/* Dying Light optimized assets: banners/dyinglight/manifest.json must tell the truth about every file.
+/* Dying Light optimized assets: LMexpress/assets/icons/dyinglight/manifest.json must tell the truth about every file.
  * - each listed file exists, has the listed byte size and (pictures) the listed decoded size read from the
  *   WebP header; sounds are MP3 files;
  * - the budgets: gameplay backgrounds <= 350 KB, menu backgrounds <= 450 KB, small variants <= 180 KB,
  *   skins square 512 (<= 120 KB, the WebGL skin layer size) and 256, sounds <= 100 KB;
- * - the old files they were made from are still in banners/ (public URLs), videos never autoload.
+ * - the files are in LMexpress/assets/dyinglight/ and LMexpress/assets/sounds/dyinglight/ (where
+ *   LMexpress/utils/dyinglight.js loads them), nothing else is in those folders;
+ * - the old files they were made from are still in LMexpress/assets/icons/ (public URLs), videos never autoload.
  * node developers/tests/dyinglightassets.js */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -24,13 +26,13 @@ function webpSize(b) {
     return null;
 }
 
-const man = JSON.parse(fs.readFileSync(path.join(repo, 'banners', 'dyinglight', 'manifest.json'), 'utf8'));
+const man = JSON.parse(fs.readFileSync(path.join(repo, 'LMexpress', 'assets', 'icons', 'dyinglight', 'manifest.json'), 'utf8'));
 check('manifest base and skin texture size', man.base === BASE && man.skinTextureSize === 512);
 let files = 0;
 const KB = 1024;
 function picture(kind, g, v) {
     const id = kind + ' ' + g.id + ' ' + v.url;
-    if (!check('https legendmod URL: ' + id, v.url.indexOf(BASE + 'banners/dyinglight/' + kind + '/') === 0)) return;
+    if (!check('https legendmod URL: ' + id, v.url.indexOf(BASE + 'LMexpress/assets/dyinglight/' + kind + '/') === 0)) return;
     const p = local(v.url);
     if (!check('file exists: ' + id, fs.existsSync(p))) return;
     const b = fs.readFileSync(p), s = webpSize(b);
@@ -62,7 +64,7 @@ check('backgrounds 0..10 are there', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((i
 
 man.sounds.forEach((s) => {
     const p = local(s.url);
-    if (!check('sound file exists: ' + s.url, s.url.indexOf(BASE + 'sounds/dyinglight/') === 0 && fs.existsSync(p))) return;
+    if (!check('sound file exists: ' + s.url, s.url.indexOf(BASE + 'LMexpress/assets/sounds/dyinglight/') === 0 && fs.existsSync(p))) return;
     const b = fs.readFileSync(p);
     files++;
     /* an MP3 starts with an ID3 tag or a frame sync */
@@ -77,7 +79,7 @@ man.videos.forEach((v) => check('video never autoloads, file kept: ' + v.url, v.
 const listed = new Set();
 ['backgrounds', 'skins', 'effects', 'interface'].forEach((k) => man[k].forEach((g) => g.variants.forEach((v) => listed.add(local(v.url)))));
 man.sounds.forEach((s) => listed.add(local(s.url)));
-['banners/dyinglight/backgrounds', 'banners/dyinglight/skins', 'banners/dyinglight/effects', 'banners/dyinglight/interface', 'sounds/dyinglight'].forEach((dir) => {
+['LMexpress/assets/dyinglight/backgrounds', 'LMexpress/assets/dyinglight/skins', 'LMexpress/assets/dyinglight/effects', 'LMexpress/assets/dyinglight/interface', 'LMexpress/assets/sounds/dyinglight'].forEach((dir) => {
     fs.readdirSync(path.join(repo, dir)).forEach((f) => check('listed in the manifest: ' + dir + '/' + f, listed.has(path.join(repo, dir, f))));
 });
 

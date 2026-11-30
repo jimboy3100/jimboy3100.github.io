@@ -127,9 +127,9 @@ async function theme() {
     check('...back in FFA: the themed colours', L.particlePalette() !== null);
 
     /* the infected virus picture (drawn by the renderers inside every virus) */
-    const VT = 'https://www.legendmod.ml/LMexpress/assets/icons/dyinglight/effects/virus-150.webp';
+    const VT = 'https://www.legendmod.ml/LMexpress/assets/dyinglight/effects/virus-150.webp';
     check('virus picture while on: the virus effect of the manifest, the file exists', L.virusTexture() === VT && L.effect('virus') &&
-        fs.existsSync(path.join(root, 'banners/dyinglight/effects/virus-150.webp')));
+        fs.existsSync(path.join(root, 'LMexpress/assets/dyinglight/effects/virus-150.webp')));
     L.setIntensity('competitive');
     check('  also in Competitive (a still look, like the skins and the scene)', L.virusTexture() === VT);
     L.setIntensity('immersive');

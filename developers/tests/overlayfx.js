@@ -1969,7 +1969,7 @@ LMd.gameMode = ':ffa';
  * lmDlVirusDraw clips it to the body path just filled, over the whole virus, at the body
  * alpha times LM_DL_VIRUS_A, without the cell shadow, the context state given back */
 {
-    const VT = 'https://www.legendmod.ml/LMexpress/assets/icons/dyinglight/effects/virus-150.webp';
+    const VT = 'https://www.legendmod.ml/LMexpress/assets/dyinglight/effects/virus-150.webp';
     let vtOn = true;
     const n0 = loads.length;
     check('virus picture: none while LMDyingLight has none to give', X.sync() === true && X.virus() === null && loads.length === n0);
