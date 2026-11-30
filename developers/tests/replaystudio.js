@@ -974,7 +974,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
       toastr: { info() { }, success() { }, warning() { }, error() { } }, navigator: {}, performance: { now: () => Date.now() }, indexedDB: fakeIDB(),
       location: { href: 'https://www.legendmod.ml/play.html' }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() { }, AbortController, TextDecoder,
       RecordedProtocol: {}, RecordedArenasSpecifications: {}, RecordedProtocolArenas: [], confirm: () => true,
-      URL: Object.assign(function () { }, { createObjectURL: () => 'blob:x', revokeObjectURL() { } }),
+      URL: class extends URL { static createObjectURL() { return 'blob:x'; } static revokeObjectURL() { } },
       Blob: class { constructor(parts) { files.push(parts.join('')); } }
     }, extra));
     i18n(e.ctx);
@@ -1011,6 +1011,25 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
       const clip = s.RS.drive.clip(400, 1200);
       check('the recorded game: Save, Export and a clip keep its custom skins, its game info is not changed',
         saved && has(got && got.data && got.data.spec) && has(file && file[file.length - 1]) && has(clip && clip.spec) && s.e.ctx.RecordedArenasSpecifications[key].length === 4);
+    })());
+  }
+  /* RP-6: the same ?replay= link opened again (page reloads, the link shared once more) uses its
+   * library entry: one library copy and one recording in memory; another file under that name is
+   * stored as its own entry */
+  {
+    const file = n => JSON.stringify(Array.from({ length: n }, (_, i) => String.fromCharCode(16, i)).concat([[1700000000000, ':ffa', 'EU', 'n', '{}', { lmrs: 1, t: new Array(n).fill(40), s: [], e: [], c: [] }]]));
+    let body = file(40);
+    const s = studio({ location: { href: 'https://www.legendmod.ml/play.html' },
+      fetch: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, body: null, text: () => Promise.resolve(body) }) });
+    const url = 'https://www.legendmod.ml/replays/final.lm';
+    pending.push((async () => {
+      for (let i = 0; i < 3; i++) { s.RS.run('url', [url]); await wait(40); }
+      const one = await s.RS.store.list(), mem = s.e.ctx.RecordedProtocolArenas.length;
+      body = file(50);
+      s.RS.run('url', [url]); await wait(40);
+      const two = await s.RS.store.list();
+      check('?replay= link opened three times: one library copy, one in memory (' + one.length + ', ' + mem + '); a changed file: its own entry (' + two.length + ')',
+        one.length === 1 && mem === 1 && two.length === 2 && s.RS.state().key === s.e.ctx.RecordedProtocolArenas[1]);
     })());
   }
 }

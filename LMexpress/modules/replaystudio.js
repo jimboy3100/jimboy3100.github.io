@@ -45,7 +45,7 @@
     /** @typedef {{ id?: string, buf: ArrayBufferLike, lens: ArrayBufferLike, spec: RsSpec, side: RsStored }} RsData */
     /** @typedef {{ packets: DataView[], spec: RsSpec, side: RsStored, key: string, name: string, tags?: string[], clip?: boolean }} RsEntryIn */
     /** @typedef {{ url: string, name: string, start?: unknown, end?: unknown }} RsUrlJob */
-    /** @typedef {{ fetch: (url: string, opts: RequestInit) => Promise<Response>, done: (text: string, job: RsUrlJob) => void, fail: (e: any, job: RsUrlJob) => void, limit: () => number }} RsUrlOpts */
+    /** @typedef {{ fetch: (url: string, opts: RequestInit) => Promise<Response>, done: (text: string, job: RsUrlJob, current: () => boolean) => void, fail: (e: any, job: RsUrlJob) => void, limit: () => number }} RsUrlOpts */
     /* window.RecordedProtocol[key]: the packets, with the Studio's fields */
     /** @typedef {DataView[] & { _lm?: RsLive, _lmSide?: RsSide, _lmLib?: string, _lmSaving?: boolean }} RsRecording */
     /** @typedef {{ key: string, arr: RsRecording, spec: RsSpec, side: RsSide, n: number, t: number[], marks: RsMark[], cps: number[], cpSet: Record<number, number>, carry: RsFlat, cpsScan: number, marksAt: number, refAt: number, endT: number }} RsRec */
@@ -693,7 +693,7 @@
     }
     /* one link download at a time: a newer load() or cancel() makes the older one stale (its
      * result is dropped even when it still arrives) and aborts its request.
-     * o: { fetch(url, opts), done(text, job), fail(error, job), limit() } */
+     * o: { fetch(url, opts), done(text, job, current: still the newest link), fail(error, job), limit() } */
     /** @param {RsUrlOpts} o */
     function urlLoader(o) {
         var id = 0, ctl = /** @type {AbortController | null} */ (null), busy = false;
@@ -717,7 +717,7 @@
                 }).then(function (text) {
                     if (!cur()) return false;
                     busy = false; ctl = null;
-                    o.done(text, job);
+                    o.done(text, job, cur);
                     return true;
                 }).catch(function (e) {
                     if (!cur() || (e && (e.name === 'AbortError' || e.lmStale))) return false;
@@ -1810,25 +1810,33 @@
         console.warn('[Replay Studio] replay not opened:', e && e.message);
         toast('error', e && e.lmBig ? T('tooBig') : T('badFile'));
     }
-    /* a .lm file's text: into memory and the library; returns the recording's key or null */
-    /** @param {unknown} text @param {string | null | undefined} name @returns {string | null} */
-    function importText(text, name) {
-        var parsed, side, entry;
-        name = String(name || 'replay.lm');
+    /* a .lm file's text read with its library entry; null: refused (told) */
+    /** @param {unknown} text @param {string} name */
+    function readLm(text, name) {
         try {
-            parsed = parseLmText(String(text || ''));
-            side = sideOut(parsed.side, parsed.packets.length);
+            var parsed = parseLmText(String(text || '')), side = sideOut(parsed.side, parsed.packets.length);
             /* the library copy first: over the budget nothing is kept in memory */
-            entry = buildEntry({ packets: parsed.packets, spec: parsed.spec, side: side, key: name, name: name.replace(/\.lm$/i, ''), clip: parsed.side.start > 0 });
+            return { parsed: parsed, side: side, entry: buildEntry({ packets: parsed.packets, spec: parsed.spec, side: side, key: name, name: name.replace(/\.lm$/i, ''), clip: parsed.side.start > 0 }) };
         } catch (e) { importError(e); return null; }
-        var key = addMemory(name, parsed.packets, parsed.spec, side, null);
-        if (!key) return null;
-        libPut(entry.meta, entry.data).then(function (m) {
+    }
+    /* a read .lm file into memory, and into the library unless it is library entry libId already;
+     * returns the recording's key or null */
+    /** @param {string} name @param {NonNullable<ReturnType<typeof readLm>>} r @param {string | null} libId @returns {string | null} */
+    function keepLm(name, r, libId) {
+        var key = addMemory(name, r.parsed.packets, r.parsed.spec, r.side, libId);
+        if (!key || libId) return key;
+        libPut(r.entry.meta, r.entry.data).then(function (m) {
             var a = recArr(key);
             if (a) a._lmLib = m.id;
             refreshLibrary();
         }, libError);
         return key;
+    }
+    /* a .lm file's text: into memory and the library; returns the recording's key or null */
+    /** @param {unknown} text @param {string | null | undefined} name @returns {string | null} */
+    function importText(text, name) {
+        var n = String(name || 'replay.lm'), r = readLm(text, n);
+        return r ? keepLm(n, r, null) : null;
     }
     /** @param {File | null | undefined} file */
     function importFile(file) {
@@ -1851,9 +1859,21 @@
     var urlJob = urlLoader({
         fetch: function (u, o) { return fetch(u, o); },
         limit: function () { return LIMITS.fileBytes; },
-        done: function (text, job) {
-            var key = importText(text, job.name);
-            if (key) urlOpen(key, job.start, job.end);
+        done: function (text, job, cur) {
+            var name = String(job.name || 'replay.lm'), r = readLm(text, name);
+            if (!r) return;
+            /* the same link opened again (a reload, the link shared once more): its earlier download's
+             * library entry (same name, packets and size) is the one used, no other copy is stored */
+            var got = r, me = validateRecord(r.entry.meta);
+            libList().then(function (list) {
+                for (var i = 0; me && i < list.length; i++) if (list[i].key === me.key && list[i].packets === me.packets && list[i].bytes === me.bytes) return list[i].id;
+                return null;
+            }, function () { return null; }).then(function (id) {
+                /* a newer link, closing the Studio or another replay since: not opened */
+                if (!cur()) return;
+                var key = keepLm(name, got, id);
+                if (key) urlOpen(key, job.start, job.end);
+            });
         },
         fail: function (e, job) {
             console.warn('[Replay Studio] ' + job.url + ':', e);
