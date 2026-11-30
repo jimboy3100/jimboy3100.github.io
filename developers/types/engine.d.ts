@@ -24,6 +24,16 @@ interface LmWasmCellParse {
     rawBuf: Uint8Array;
 }
 
+/* utils/key-event.js: the fields the KeyEvent constructor sets (modifiers set <name>Key) and what it is made from */
+interface LmKeyEvent {
+    [key: string]: unknown;
+    keyCode: number; charCode: number; type: string;
+    ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean;
+}
+interface LmKeyEventData { keyCode: number; charCode: number; modifiers: string[]; }
+/* the page's jQuery under its other name (vendor/jquery; $ is declared in config.d.ts) */
+declare var jQuery: any;
+
 /* utils/rotating500images.js (the "rotating" nick easter egg): one flying copy of the profile picture */
 interface LmRotatingSprite {
     x: number; y: number; xr: number; yr: number; r: number; scale: number; dx: number; dy: number; dr: number;

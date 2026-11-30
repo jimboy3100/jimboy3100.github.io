@@ -169,6 +169,7 @@
     "../LMexpress/skinsAndDeals.js",
     "../LMexpress/utils/LanguagePackHandler.js",
     "../LMexpress/utils/LcHistory/LcHistoryBanner.js",
+    "../LMexpress/utils/key-event.js",
     "../LMexpress/utils/legendformIframe.js",
     "../LMexpress/utils/rotating500images.js",
     "types/lm-globals.d.ts"

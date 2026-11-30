@@ -1,6 +1,13 @@
+// @ts-check
 // 1. key events
 
 (function() {
+    /**
+     * @constructor
+     * @this {LmKeyEvent}
+     * @param {LmKeyEventData} data
+     * @param {string} [type]
+     */
     var KeyEvent = function(data, type) {
         this.keyCode = 'keyCode' in data ? data.keyCode : 0;
         this.charCode = 'charCode' in data ? data.charCode : 0;
@@ -20,7 +27,10 @@
     };
 
     KeyEvent.prototype.toNative = function() {
-        var event = document.createEventObject ? document.createEventObject() : document.createEvent('Events');
+        /* old IE's document.createEventObject first; the key fields are then set on the event
+         * (compatibility boundary: any) */
+        /** @type {any} */
+        var event = /** @type {any} */ (document).createEventObject ? /** @type {any} */ (document).createEventObject() : document.createEvent('Events');
 
         if (event.initEvent) {
             event.initEvent(this.type, true, true);
@@ -36,6 +46,7 @@
         return event;
     };
 
+    /** @param {any} element a DOM element or the document; old IE's fireEvent fallback (compatibility boundary) */
     KeyEvent.prototype.fire = function(element) {
         var event = this.toNative();
         if (element.dispatchEvent) {
@@ -48,6 +59,13 @@
 
     // simulates complete key event as if the user pressed the key in the browser
     // triggers a keydown, then a keypress, then a keyup
+    /**
+     * @param {number} charCode
+     * @param {number} keyCode
+     * @param {string[]} [modifiers] 'shift', 'ctrl', 'alt', 'meta'
+     * @param {any} [element] see fire (default: the document)
+     * @param {number} [repeat]
+     */
     KeyEvent.simulate = function(charCode, keyCode, modifiers, element, repeat) {
         if (modifiers === undefined) {
             modifiers = [];
@@ -61,6 +79,7 @@
             repeat = 1;
         }
 
+        /** @type {Record<string, number>} */
         var modifierToKeyCode = {
             'shift': 16,
             'ctrl': 17,
@@ -74,7 +93,9 @@
             repeat = 0;
         }
 
+        /** @type {string[]} */
         var modifiersToInclude = [];
+        /** @type {KeyEvent[]} */
         var keyEvents = [];
 
         // modifiers would go down first
@@ -136,6 +157,13 @@
 // Gary Haran => gary@talkerapp.com
 // This code is released under MIT licence
 (function($){
+  /**
+   * @param {string | RegExp} finder
+   * @param {string} replacement
+   * @param {Node} element
+   * @param {string} [blackList]
+   * @returns {void}
+   */
   var replacer = function(finder, replacement, element, blackList) {
     if (!finder || typeof replacement === 'undefined') {
       return
@@ -155,12 +183,12 @@
         replacer(finder, replacement, node, list);
       }
 
-      if (node.nodeType !== 3 || !regex.test(node.data)) {
+      if (node.nodeType !== 3 || !regex.test(/** @type {Text} */ (node).data)) { /* nodeType 3: a text node */
         continue;
       }
 
       var frag = (function(){
-        var html = node.data.replace(regex, replacement);
+        var html = /** @type {Text} */ (node).data.replace(regex, replacement); /* a text node (checked above) */
         var wrap = document.createElement('span');
         var frag = document.createDocumentFragment();
 
@@ -173,20 +201,27 @@
         return frag;
       })();
 
-      var parent = node.parentNode;
+      var parent = /** @type {Node} */ (node.parentNode); /* element: node is one of its childNodes */
       parent.insertBefore(frag, node);
       parent.removeChild(node);
     }
   }
 
+  /**
+   * @this {any} a jQuery collection (untyped jQuery, compatibility boundary)
+   * @param {string | RegExp} finder
+   * @param {string} replacement
+   * @param {string} [blackList]
+   */
   $.fn.replace = function(finder, replacement, blackList) {
-    return this.each(function(){
+    return this.each(/** @this {HTMLElement} */ function(){
       replacer(finder, replacement, $(this).get(0), blackList);
     });
   }
 })(jQuery);
 
 //3. Play Music
+/** @param {string} url */
 function playSound(url){
   var audio = document.createElement('audio');
   audio.style.display = "none";
@@ -206,12 +241,20 @@ function playSound(url){
 //4. Copy CSS
 (function($){
 	
+	/**
+	 * @this {any} a jQuery collection (untyped jQuery, compatibility boundary)
+	 * @param {string[]} [only]
+	 * @param {string[]} [except]
+	 */
 	$.fn.getStyles = function(only, except) {
 		
 		// the map to return with requested styles and values as KVP
+		/** @type {Record<string, unknown>} */
 		var product = {};
 		
 		// the style object from the DOM element we need to iterate through
+		/* a CSSStyleDeclaration read by name, or old IE's currentStyle (compatibility boundary: any) */
+		/** @type {any} */
 		var style;
 		
 		// recycle the name of the style attribute
@@ -239,9 +282,11 @@ function playSound(url){
 					
 					// convenience methods to turn css case ('background-image') to camel ('backgroundImage')
 					var pattern = /\-([a-z])/g;
+					/** @param {string} a @param {string} b */
 					var uc = function (a, b) {
 							return b.toUpperCase();
 					};			
+					/** @param {string} string */
 					var camelize = function(string){
 						return string.replace(pattern, uc);
 					};
@@ -251,7 +296,7 @@ function playSound(url){
 						var camel, value;
 						// opera doesn't give back style.length - use truthy since a 0 length may as well be skipped anyways
 						if (style.length) {
-							for (var i = 0, l = style.length; i < l; i++) {
+							for (var i = 0, l = /** @type {number} */ (style.length); i < l; i++) { /* getComputedStyle's CSSStyleDeclaration */
 								name = style[i];
 								camel = camelize(name);
 								value = style.getPropertyValue(name);
@@ -298,6 +343,12 @@ function playSound(url){
 	};
 	
 	// sugar - source is the selector, dom element or jQuery instance to copy from - only and except are optional
+	/**
+	 * @this {any} a jQuery collection (untyped jQuery, compatibility boundary)
+	 * @param {unknown} source a selector, DOM element or jQuery collection
+	 * @param {string[]} [only]
+	 * @param {string[]} [except]
+	 */
 	$.fn.copyCSS = function(source, only, except) {
 		var styles = $(source).getStyles(only, except);
 		this.css(styles);
