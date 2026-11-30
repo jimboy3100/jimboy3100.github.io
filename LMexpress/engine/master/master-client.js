@@ -69,11 +69,17 @@
                     );
                 }
             }
-            if (null !== self.localStorage.getItem("ogarioXProtoVersion")) {
-                this.xsupportprotoversion = self.localStorage.getItem("ogarioXProtoVersion");
+            /* saved values go into a request header and the handshake: only a version
+             * (15.0.3) or an integer (23); anything else is removed */
+            var savedXProto = self.localStorage.getItem("ogarioXProtoVersion");
+            if (null !== savedXProto) {
+                if (/^\d{1,5}(\.\d{1,5}){0,3}$/.test(savedXProto)) this.xsupportprotoversion = savedXProto;
+                else self.localStorage.removeItem("ogarioXProtoVersion");
             }	
-            if (null !== self.localStorage.getItem("ogarioProtocolVersion")) {
-                this.protocolVersion = self.localStorage.getItem("ogarioProtocolVersion");
+            var savedProtocol = self.localStorage.getItem("ogarioProtocolVersion");
+            if (null !== savedProtocol) {
+                if (/^\d{1,9}$/.test(savedProtocol)) this.protocolVersion = Number(savedProtocol);
+                else self.localStorage.removeItem("ogarioProtocolVersion");
             }					
             var window = this;
 			if (!(document.URL && (document.URL.includes('jimboy3100.github.io') || document.URL.includes('expanding.land') || document.URL.includes('legendmod.ml')))){	

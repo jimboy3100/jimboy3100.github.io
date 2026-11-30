@@ -3667,9 +3667,10 @@ window.ogarbasicassembly = ogarbasicassembly;
     window.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };
 
 
-    if (null !== localStorage.getItem("ogarioProtocolVersion")) {
+    /* an integer only (master.getClientVersion removes anything else): it goes into the handshake */
+    if (/^\d{1,9}$/.test(localStorage.getItem("ogarioProtocolVersion") || '')) {
         //console.log('ProtocolVersion changed to,' + localStorage.getItem("ogarioProtocolVersion"))
-        master.protocolVersion = localStorage.getItem("ogarioProtocolVersion");
+        master.protocolVersion = Number(localStorage.getItem("ogarioProtocolVersion"));
     }
 
 })();
