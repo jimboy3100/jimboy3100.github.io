@@ -120,7 +120,8 @@
             /* the Script commands (Team5, Hello, HideAll, NamePerm, dTroll2): team mates only, as
              * [Dos*]; a line not from the team (AgarTool, a replay) changed the team board and
              * asked to take a nick, hide everything or troll */
-            if (trusted === false) return;
+            /* the raw command line leaves the chat either way */
+            if (trusted === false) { _lmRemoveCmdMsg(); return; }
             window.playerMsg  =window.getParameterByName('player', MSGCOMMANDS);
             window.commandMsg = window.getParameterByName('com', MSGCOMMANDS);
             window.otherMsg   = window.getParameterByName('do', MSGCOMMANDS);
