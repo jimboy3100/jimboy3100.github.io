@@ -134,5 +134,28 @@ check('first tick after reset arms no timer', !win.playerCellsId[80] || win.play
     check('merge timer: 29 s + 8/300 s per mass of the size the server sent', Math.abs(MT.duration(MT.cellMass({ size: 10, targetSize: 300 })) - (29 + 8 / 300 * 900)) < 1e-9);
 }
 
+/* lifecycle: with LMEvents the 100 ms tick runs only while Merge timer is on (it ran and returned
+ * at once on every tick while off); a spawn checks again (stored settings load without an event) */
+{
+    const L = {}, timers = new Set();
+    let n = 0;
+    const w = { playerCellsId: {}, legendmod: { playerCells: [], indexedCells: {} }, legendmod5: { mergeTimer: false },
+        LMEvents: { on(k, f) { (L[k] = L[k] || []).push(f); } } };
+    const c = { window: w, performance: { now: () => 0 }, setInterval: () => { const id = ++n; timers.add(id); return id; }, clearInterval: id => { timers.delete(id); }, Number, Math, Object, console };
+    vm.createContext(c);
+    vm.runInContext(src, c);
+    const emit = (k, d) => (L[k] || []).forEach(f => f(d));
+    const off0 = timers.size === 0;
+    w.legendmod5.mergeTimer = true; emit('settingsChange', { key: 'mergeTimer', value: true });
+    const on1 = timers.size === 1 && w.MergeTimerController.isActive();
+    emit('settingsChange', { key: 'mergeTimer', value: true }); emit('spawn', {});
+    const still1 = timers.size === 1;
+    w.legendmod5.mergeTimer = false; emit('settingsChange', { key: 'mergeTimer', value: false });
+    const off2 = timers.size === 0 && !w.MergeTimerController.isActive();
+    w.legendmod5.mergeTimer = true; emit('spawn', {});
+    const spawnOn = timers.size === 1;
+    check('merge timer: no tick while off, one interval while on, stopped when turned off, a spawn starts it when the loaded setting is on', off0 && on1 && still1 && off2 && spawnOn, [off0, on1, still1, off2, spawnOn].join());
+}
+
 console.log(fail ? fail + ' failed' : 'all merge timer checks passed');
 process.exit(fail ? 1 : 0);

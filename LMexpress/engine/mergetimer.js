@@ -13,6 +13,7 @@ window.ExternalScripts = true;
     var TICK_MS = 100;
     var prevMass = {};   // id -> mass at the previous tick
     var prevCount = 0;
+    var followsSetting = false; // true: started and stopped with the setting (LMEvents)
 
     function clearCellMergeState(cellData) {
         if (!cellData) {
@@ -103,11 +104,18 @@ window.ExternalScripts = true;
         pruneTable(window.playerCellsId);
     }
 
+    function enabled() {
+        return !!(window.legendmod5 && window.legendmod5.mergeTimer);
+    }
+
     function CellTimer() {
+        if (!enabled()) {
+            /* switched off without a save (a script): no ticks until it is on again */
+            if (followsSetting) stop();
+            return;
+        }
         if (!window.ExternalScripts ||
             !window.legendmod ||
-            !window.legendmod5 ||
-            !window.legendmod5.mergeTimer ||
             !window.playerCellsId) {
             return;
         }
@@ -175,11 +183,17 @@ window.ExternalScripts = true;
         pruneTable(playerCellsId);
     }
 
+    /* The 100 ms tick runs only while Merge timer is on: started and stopped with the setting
+     * (settingsChange), checked again on each spawn (the stored settings load without an
+     * event). Turned on, it starts with no split history, so pieces from before are not taken
+     * as a split. */
     function start() {
-        if (intervalId !== null) {
+        if (intervalId !== null || !enabled()) {
             return;
         }
 
+        prevMass = {};
+        prevCount = 0;
         intervalId =
             setInterval(CellTimer, TICK_MS);
     }
@@ -215,5 +229,24 @@ window.ExternalScripts = true;
         updateCell: updateCellMergeTimer
     };
 
-    start();
+    function sync() {
+        if (enabled()) {
+            start();
+        } else {
+            stop();
+        }
+    }
+
+    var ev = window.LMEvents;
+    if (ev && typeof ev.on === 'function') {
+        followsSetting = true;
+        ev.on('settingsChange', function (d) {
+            if (d && d.key === 'mergeTimer') sync();
+        });
+        ev.on('spawn', sync);
+        sync();
+    } else {
+        /* no settings events to follow: the tick runs and checks the setting itself */
+        intervalId = setInterval(CellTimer, TICK_MS);
+    }
 })();
