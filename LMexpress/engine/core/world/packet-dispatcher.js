@@ -1095,9 +1095,8 @@
                     var _lmChatOn = !defaultmapsettings.disableChat;
                     if (_lmChatOn && !_lmOwnTeamEcho && message != "WWW.IMSOLO.PRO " && message != "WWW.IMSOLO.PRO" && ($("#clantag").val() === "" || server || admin || mod)) {
                         /* playerID is null until the relay gives us an id: displayChatMessage then takes the line as
-                         * our own (null == playerID), isChatUserMuted finds no null in the list; app.d.ts types
-                         * the id without null */
-                        var _lmSrvChatId = _lmOwnEcho ? /** @type {LmChatUserId} */ (application.playerID) : application.serverChatUserId(name);
+                         * our own (null == playerID), isChatUserMuted finds no null in the list */
+                        var _lmSrvChatId = _lmOwnEcho ? application.playerID : application.serverChatUserId(name);
                         /* Expanding Land Teams without a tag: a team mate's team chat (202) comes back as plain
                          * 99 whose text already starts with "nick: " (shown like tagged team chat) */
                         var _lmTeamNoTag = this.isLegendWorld && !(flag & 0xE0) && _lmElTeamsActive(this) && message.indexOf(name + ': ') === 0;

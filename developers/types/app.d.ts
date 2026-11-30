@@ -50,12 +50,14 @@ interface LmApplication {
     _lmAskedToast(type: LmToastType, message: string, title?: string, options?: Record<string, unknown>): unknown;
     muteChatUser(id: LmChatUserId): void;
     unmuteChatUser(id: LmChatUserId): void;
-    isChatUserMuted(id: LmChatUserId): boolean;
+    /* null: our own id before the relay gave one (never in the list) */
+    isChatUserMuted(id: LmChatUserId | null): boolean;
     /* the chat text as HTML (escaped; an image / video tag or emoticons) */
     parseMessage(string: string): string;
     parseEmoticons(string: string): string;
-    /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none); unnamed / srvName: see the method */
-    displayChatMessage(time: string, caseof: number, plId: LmChatUserId, msg: string, unnamed?: string | null, srvName?: string | null): void;
+    /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
+     * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
+    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null): void;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;
     displayChatActiveUsers(): void;

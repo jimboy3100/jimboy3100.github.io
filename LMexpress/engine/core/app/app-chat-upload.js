@@ -170,7 +170,7 @@
                     _lmSentT.push({ text: fullMsg, at: Date.now(), socket: legendmod.socket, team: true });
                     if (_lmSentT.length > 8) _lmSentT.shift();
                     try {
-                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), 101, /** @type {number} */ (this.playerID), fullMsg, null, currentNick); /* null (no relay id yet) equals this.playerID there: an own line, no id tag */
+                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), 101, this.playerID, fullMsg, null, currentNick); /* null (no relay id yet) equals this.playerID there: an own line, no id tag */
                     } catch (eT) { }
                     return true;
                 }
@@ -282,7 +282,8 @@
             }
         },
         isChatUserMuted(id) {
-            if (this.chatMutedUserIDs.indexOf(id) !== -1) {
+            /* null: our own id before the relay gave one, never muted */
+            if (id != null && this.chatMutedUserIDs.indexOf(id) !== -1) {
                 return true;
             }
             return false;
@@ -377,8 +378,8 @@
                     }
                     var r = '';
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
-                    var _lmIdTag = defaultmapsettings.chatShowId && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
-                    if (0 != plId && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), a = this.escapeHTML(a), 101 === caseof) {
+                    var _lmIdTag = defaultmapsettings.chatShowId && plId != null && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
+                    if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), a = this.escapeHTML(a), 101 === caseof) {
 
                         /* pushed first: the chat-box path returns early, so bubbles never appeared */
                         this.chatHistory.push({
