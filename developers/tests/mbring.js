@@ -125,6 +125,51 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
 }
 
+/* An unverified unit's own cell is hidden and its main copy drawn instead (_lmOwnProxy,
+ * lmMbFrameHide lists it in LM._lmMbProxyCells): the real drawWebGLMultiboxRings rings that copy
+ * as Canvas2D does (lmMultiboxRing resolves _lmOwnProxy), not only playerCells / playerCellsMulti */
+{
+    const dI = main.indexOf('        drawWebGLMultiboxRings() {');
+    let drawn = -1;
+    const D = vm.runInContext('({' + block(mI).trim() + ',\n' + block(pI).trim() + ',\n' + block(dI).trim() +
+        ',\n _lmLabelsOnFg() { return false; }, getLegendWorldAttachedRenderPoint(x, y) { return { x: x, y: y }; },' +
+        ' parseWebGLOverlayColor(c) { return [0, 1, 1, 1]; }, scale: 1, gl: {}, glMbRingProgram: {}, glMbRingVAO: {},' +
+        ' glMbRingData: new Float32Array(9 * 8), glMbRingMax: 8 })', ctx);
+    D._lmMbRingDraw = (gl, count) => { drawn = count; };
+    const u2 = { number: 1, player: true, slotId: 2 };
+    ctx.spects.length = 0; ctx.spects.push(u2); seat(u2);
+    ctx.window.multiboxPlayerEnabled = 1;
+    const own = { spectator: 1, isPlayerCell: true, isPlayerCellMulti: true, size: 80, _lmOwner: u2, invisible: true, _webglRendered: false };
+    const proxy = { spectator: 0, size: 80, x: 10, y: 10, _lmOwnProxy: own, _webglRendered: true };
+    const LM = ctx.window.legendmod;
+    LM.playerCells = []; LM.playerCellsMulti = [own]; LM._lmMbProxyCells = [proxy];
+    D.drawWebGLMultiboxRings();
+    check('Canvas2D rings the main copy drawn for a hidden unit own cell (_lmOwnProxy)', !!ring(proxy));
+    check('...and the WebGL ring pass too (drawWebGLMultiboxRings reads LM._lmMbProxyCells), once', drawn === 1 && D.glMbRingData[2] === 80);
+    /* its labels follow the own-cell rules of the own cell it stands for (Hide my name / mass), in
+     * Canvas2D (the real cell.lmLabels) and in the WebGL text pass (the real drawWebGLCellText) */
+    ctx.defaultmapsettings = { hideMyName: true, hideMyMass: true, showMass: true };
+    ctx.defaultSettings = {};
+    ctx.application = { setAutoHideCellInfo: () => false };
+    const lI = main.indexOf('        this.lmLabels = function (y, node) {');
+    const L = vm.runInContext('(function () { ' + block(lI).trim() + '; return this; }).call({})', ctx);
+    proxy.targetNick = own.targetNick = 'P2';
+    check('Canvas2D labels (cell.lmLabels): the main copy shows no own name / mass, as the own cell, an enemy does',
+        L.lmLabels.call(proxy, 80, null) === 0 && L.lmLabels.call(own, 80, null) === 0 && L.lmLabels.call({ size: 80 }, 80, null) === 3);
+    const tI = main.indexOf('        drawWebGLCellText(cell) {');
+    const texts = [];
+    const T = vm.runInContext('({' + block(tI).trim() + ', glTextProgram: {}, scale: 1, dpr: 1, _lmNickFont() { return "f"; } })', ctx);
+    T.getOrCreateTextTexture = (t) => { texts.push(t); return null; };
+    T.drawWebGLTextQuad = () => { };
+    const glText = (c) => { texts.length = 0; try { T.drawWebGLCellText(c); } catch (e) { texts.push('threw'); } return texts.length; };
+    check('WebGL labels (drawWebGLCellText): no own name / mass on the main copy either, an enemy has its name',
+        glText(proxy) === 0 && glText(Object.assign({}, proxy, { _lmOwnProxy: null })) > 0);
+    delete ctx.defaultmapsettings; delete ctx.defaultSettings; delete ctx.application;
+    delete LM.playerCells; delete LM.playerCellsMulti; delete LM._lmMbProxyCells;
+    ctx.window.multiboxPlayerEnabled = null;
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
+}
+
 /* MB-R35: a cell marked isPlayerCellMulti is ringed only for a valid owner (lmMbUnitValid), never P2
  * by default; a removed proxy (_lmOwnProxy) is not resolved */
 {

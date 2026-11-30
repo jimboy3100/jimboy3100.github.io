@@ -1171,12 +1171,15 @@
 
             /* Match Canvas2D auto-hide: pass cell size (world units), same as Canvas2D's `y` */
             var recursive = false;
+            /* own-cell rules as cell.lmLabels: a main copy drawn for a unit's hidden own cell
+             * (_lmOwnProxy) is that own cell */
+            var ownCell = (cell._lmOwnProxy || cell).isPlayerCell;
 
             /*
              * Canvas viruses never used normal-cell auto-hide rules.
              */
             if (
-                !cell.isPlayerCell &&
+                !ownCell &&
                 !cell.isVirus
             ) {
                 recursive =
@@ -1243,13 +1246,13 @@
                 && cell.targetNick
                 && !defaultmapsettings.noNames
                 && !(recursive && defaultmapsettings.autoHideNames)
-                && !(cell.isPlayerCell && defaultmapsettings.hideMyName)
+                && !(ownCell && defaultmapsettings.hideMyName)
                 && !(defaultmapsettings.hideTeammatesNames && hasSkin);
             var showMass = defaultmapsettings.showMass
                 && cellSize > 40
                 && !(recursive && defaultmapsettings.autoHideMass)
-                && !(cell.isPlayerCell && defaultmapsettings.hideMyMass)
-                && !(defaultmapsettings.hideEnemiesMass && !cell.isPlayerCell && !cell.isVirus);
+                && !(ownCell && defaultmapsettings.hideMyMass)
+                && !(defaultmapsettings.hideEnemiesMass && !ownCell && !cell.isVirus);
 
             if (!showNick && !showMass) return;
 

@@ -661,9 +661,11 @@
             if (!gl || !this.glMbRingProgram || !this.glMbRingVAO) return;
             var LM = window.legendmod;
             if (!LM || !LM.multiBoxPlayerExists) return;
-            var lists = this._lmMbRingLists || (this._lmMbRingLists = [null, null]);
+            var lists = this._lmMbRingLists || (this._lmMbRingLists = [null, null, null]);
             lists[0] = LM.playerCells;
             lists[1] = LM.playerCellsMulti;
+            /* the main copies drawn for a hidden unit own cell this frame (lmMbFrameHide) */
+            lists[2] = LM._lmMbProxyCells;
             var count = this.buildWebGLMultiboxRingData(lists, this.glMbRingData, this.glMbRingMax);
             if (!count) return;
             this._lmMbRingDraw(gl, count, gl.LEQUAL);

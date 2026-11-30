@@ -1716,10 +1716,12 @@ window.ogarbasicassembly = ogarbasicassembly;
             var ms = defaultmapsettings;
             if (ms.noNames && !ms.showMass || this._lmDrawNoText) return 0;
             var hide = false;
-            if (!this.isPlayerCell && (hide = application.setAutoHideCellInfo(y)) && ms.autoHideNames && ms.autoHideMass) return 0;
+            /* the main copy drawn for a unit's hidden own cell (_lmOwnProxy) labels as that own cell */
+            var own = (this._lmOwnProxy || this).isPlayerCell;
+            if (!own && (hide = application.setAutoHideCellInfo(y)) && ms.autoHideNames && ms.autoHideMass) return 0;
             var f = 0;
-            if (!(ms.noNames || hide && ms.autoHideNames || this.isPlayerCell && ms.hideMyName || node && ms.hideTeammatesNames)) f = 2;
-            if (!(!ms.showMass || hide && ms.autoHideMass || this.isPlayerCell && ms.hideMyMass || ms.hideEnemiesMass && !this.isPlayerCell && !this.isVirus)) f |= 1;
+            if (!(ms.noNames || hide && ms.autoHideNames || own && ms.hideMyName || node && ms.hideTeammatesNames)) f = 2;
+            if (!(!ms.showMass || hide && ms.autoHideMass || own && ms.hideMyMass || ms.hideEnemiesMass && !own && !this.isVirus)) f |= 1;
             return f;
         };
         /* The Facebook friend badge the Canvas2D branch of draw() puts on this cell, or null:

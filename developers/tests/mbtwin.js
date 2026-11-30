@@ -448,15 +448,17 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     check('...the mark makes it no own cell: not isPlayerCell / isPlayerCellMulti, playerCellsMulti unchanged',
         !ownM.isPlayerCell && !ownM.isPlayerCellMulti && LM.playerCellsMulti.length === 1 && LM.playerCellsMulti[0] === own);
     check('...lmMbOwnUnitCell ("Eaten by", the death particles) counts it as my unit', ctx.lmMbOwnUnitCell(ownM) === true && ctx.lmMbOwnUnitCell(enemy) === false);
+    /* the WebGL ring pass reads this frame's main copies from LM._lmMbProxyCells (drawWebGLMultiboxRings) */
+    check('...and listed once in LM._lmMbProxyCells for the WebGL ring pass', !!LM._lmMbProxyCells && LM._lmMbProxyCells.length === 1 && LM._lmMbProxyCells[0] === ownM);
     let every = true;
-    for (let f = 0; f < 3; f++) { run(LM.cells, 1, ctx); every = every && ownM._lmOwnProxy === own && !ownM.invisible; }
+    for (let f = 0; f < 3; f++) { run(LM.cells, 1, ctx); every = every && ownM._lmOwnProxy === own && !ownM.invisible && LM._lmMbProxyCells.length === 1; }
     check('...marked again in every frame while unverified', every);
     const idM = ctx.lmCellIdentity(ownM), idE = ctx.lmCellIdentity(enemy), idE2 = ctx.lmCellIdentity(enemy2);
     /* verified: its place is right now, its own cell on the main copy */
     u._lmFeedOk = () => true; u.transformReady = () => true;
     own.x = 5002;
     run(LM.cells, 1, ctx);
-    check('verified: its own cell drawn, the main copy hidden behind it, the mark gone', !own.invisible && ownM.invisible && ownM._lmMbTwin === own && !ownM._lmOwnProxy);
+    check('verified: its own cell drawn, the main copy hidden behind it, the mark gone', !own.invisible && ownM.invisible && ownM._lmMbTwin === own && !ownM._lmOwnProxy && LM._lmMbProxyCells.length === 0);
     check('...lmCellIdentity: the physical cell keeps its key across that switch of the drawn copy (main copy -> own cell)',
         idM > 0 && ctx.lmCellIdentity(own) === idM && ctx.lmCellIdentity(ownM) === idM, ctx.lmCellIdentity(own) + ' / ' + idM);
     check('...distinct cells keep distinct keys', new Set([idM, idE, idE2]).size === 3 && ctx.lmCellIdentity(enemy) === idE && ctx.lmCellIdentity(enemy2) === idE2);
@@ -466,7 +468,7 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     const marked = ownM._lmOwnProxy === own;
     const sps = ctx.window.spects.splice(0);
     run(LM.cells, 1, ctx);
-    check('...the last connection closed: the mark is cleared', marked && !ownM._lmOwnProxy);
+    check('...the last connection closed: the mark is cleared (and the ring pass list)', marked && !ownM._lmOwnProxy && LM._lmMbProxyCells.length === 0);
     ctx.window.spects.push(...sps);
     delete LM.mapMinX; delete LM.mapMinY; delete LM.mapMaxX; delete LM.mapMaxY;
 }

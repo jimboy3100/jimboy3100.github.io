@@ -1012,6 +1012,13 @@ function _lmMbDrawOnlyCover(sps, now) {
  * hidden one (searched in list order, the cell's sort by size decided which copy stayed). */
 function lmMbFrameHide() {
     var LM = window.legendmod, cells = LM && LM.cells, sps = window.spects, i, cell;
+    /* this frame's main copies drawn for a unit's own cell (_lmOwnProxy below), one reused list
+     * on LM: the own cell is hidden, so the WebGL ring pass (it walks playerCells /
+     * playerCellsMulti) reads these too (no new global, nothing called in render) */
+    if (LM) {
+        if (LM._lmMbProxyCells) LM._lmMbProxyCells.length = 0;
+        else LM._lmMbProxyCells = [];
+    }
     if (!cells || !sps || !sps.length) {
         /* the last connection closed: the search index lets go of the last frame's cells */
         if (_lmMbGridBuilt) {
@@ -1219,6 +1226,8 @@ function lmMbFrameHide() {
                  * place): ours for this frame (_lmOwnProxy), and the same physical cell */
                 var px = key[i] === -3 ? _lmMbOwnHit : null;
                 if (px && !px.removed && !px.invisible) {
+                    /* listed once (cleared on every cell at this frame's start) for the ring pass */
+                    if (!px._lmOwnProxy) LM._lmMbProxyCells.push(px);
                     px._lmOwnProxy = cell;
                     if (cell._lmCanonId && !px._lmCanonId) px._lmCanonId = cell._lmCanonId;
                 }

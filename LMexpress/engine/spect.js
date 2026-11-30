@@ -3840,7 +3840,8 @@ class Spect {
                 /* the server's name (copies on other connections are compared by it) */
                 cell._lmSrvName = name;
             }
-            if (cell.isPlayerCell) {
+            /* only a cell this unit owns now (_lmAdoptOwn): a flag left over is no own cell */
+            if (cell.isPlayerCell && cell._lmOwner === this) {
                 cell.targetNick = this.nick
                 cell.isPlayerCellMulti = true
             }
@@ -4222,6 +4223,9 @@ class Spect {
         /* MB-R34: clear ownership flags so a removed / reused cell is not
          * mistaken for a multibox player cell by later code paths. */
         cell.isPlayerCellMulti = false;
+        /* isPlayerCell too (_lmAdoptOwn set it): left on, the next record re-flagged the cell as
+         * a unit cell without owner (drawn twice, profile colour, own-cell labels) */
+        cell.isPlayerCell = false;
         cell._lmProfileSkin = false;
         idx.remove(this.getOwnPlayerCells(), cell, '_lmOwnIdx');
         idx.remove(legendmod.playerCellsMulti, cell, '_playerMultiIdx');
@@ -4240,6 +4244,9 @@ class Spect {
             /* MB-R34: clear ownership flags (also done in _lmOwnDrop for
              * individual removals; here for the bulk flush path). */
             c.isPlayerCellMulti = false;
+            /* and isPlayerCell: ClearOwned (opcode 20) keeps the cell in the world, so a
+             * stale flag made it an own cell again at its next record */
+            c.isPlayerCell = false;
             c._lmProfileSkin = false;
             c._lmOwnIdx = -1;
             if (legendmod.playerCellsMulti) idx.remove(legendmod.playerCellsMulti, c, '_playerMultiIdx');

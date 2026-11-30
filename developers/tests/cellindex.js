@@ -437,6 +437,20 @@ for (let i = 0; i < 50; i++) body();
     check('close: own cells out of the index and the aggregate once, a new generation, the life count kept',
         lives === 2 && u.getOwnPlayerCells().length === 0 && u.playerCellIDs.length === 0 && kept.every((c) => c._lmOwner === null && c.removed) &&
         LM.playerCellsMulti.length === 1 && u.connectionGeneration > gen0 && u._lmLife === 2 && ownOk(v));
+    check('a removed own cell (remove list, eat, core removeCell) is no player cell any more', !old1003.isPlayerCell && !eaten.isPlayerCell && !direct.isPlayerCell);
+
+    /* ClearOwned (opcode 20 of a playing unit): the world stays, the cell is no own cell any more,
+     * and the next record of it does not make it one again (a unit cell without owner was drawn
+     * twice, in the profile colour, with the own-cell labels) */
+    const kept20 = uc(1001, 3);
+    const op20 = new DataView(new ArrayBuffer(1)); op20.setUint8(0, 20);
+    v.handleMessage(op20);
+    const cleared20 = !kept20.removed && !kept20.isPlayerCell && !kept20.isPlayerCellMulti && kept20._lmOwner === null && LM.playerCellsMulti.length === 0;
+    upd(v, [], [rec(1001)], []);
+    check('ClearOwned: the unit\'s cell stays in the world but is no own cell, also after its next record',
+        cleared20 && uc(1001, 3) === kept20 && !kept20.isPlayerCell && !kept20.isPlayerCellMulti && kept20._lmOwner === null &&
+        LM.playerCellsMulti.length === 0 && v.getOwnPlayerCells().length === 0 && consistent() === '',
+        [kept20.removed, kept20.isPlayerCell, kept20.isPlayerCellMulti, LM.playerCellsMulti.length].join());
 
     /* the main player's own cell removed twice leaves playerCells and playerCellIDs once */
     const m1 = body({ own: true }), m2 = body({ own: true });
