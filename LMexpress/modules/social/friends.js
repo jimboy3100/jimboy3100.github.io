@@ -18,7 +18,7 @@
     function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
     function _esc(v) {
         if (typeof v !== 'string' && typeof v !== 'number') return '';
-        return LM.utils && LM.utils.escapeHtml ? LM.utils.escapeHtml(v) : String(v);
+        return LM.utils && LM.utils.escapeHtml ? LM.utils.escapeHtml(v) : String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
     }
 
     function renderFriendsList(data) {

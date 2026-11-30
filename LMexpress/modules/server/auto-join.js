@@ -18,7 +18,7 @@
     function esc(s) {
         if (typeof window._lmEscHtml === 'function') return window._lmEscHtml(s);
         if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);
-        return String(s == null ? '' : s);
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
     }
 
     function _lmRoomShareFor() {
