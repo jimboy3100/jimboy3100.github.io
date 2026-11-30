@@ -71,6 +71,22 @@ type LmGcField = any;
 interface LmGcIapRow {
     id?: LmGcField; bundleId?: LmGcField; productId?: LmGcField; price?: LmGcField; [field: string]: unknown;
 }
+/* 'Visual - Bundles' */
+interface LmGcVisualBundleRow { bundleId?: LmGcField; description?: LmGcField; [field: string]: unknown; }
+/* 'Wallet - Product Bundles' (older configs: 'Wallet - Bundle Products') */
+interface LmGcBundleProductRow { id?: LmGcField; bundleId?: LmGcField; productId?: LmGcField; quantity?: LmGcField; [field: string]: unknown; }
+/* 'Wallet - Offerable Bundles' */
+interface LmGcOfferableBundleRow { bundleId?: LmGcField; availableFrom?: LmGcField; availableTo?: LmGcField; [field: string]: unknown; }
+/* 'Shop - Skins' */
+interface LmGcShopSkinRow {
+    productId?: LmGcField; productIdToQuantify?: LmGcField; referenceValue?: LmGcField; skinType?: LmGcField; type?: LmGcField;
+    [field: string]: unknown;
+}
+/* 'Wallet - Soft Purchases' (live rows: id / currencyProductId; older ones purchaseId / currencyType) */
+interface LmGcSoftPurchaseRow {
+    id?: LmGcField; purchaseId?: LmGcField; productId?: LmGcField; currencyAmount?: LmGcField;
+    currencyProductId?: LmGcField; currencyType?: LmGcField; currency?: LmGcField; [field: string]: unknown;
+}
 interface LmGameConfigSheets {
     'Wallet - In-App Purchases'?: LmGcIapRow[];
     [sheet: string]: unknown;
@@ -81,7 +97,7 @@ interface LmGameConfiguration {
 }
 /* the skin entries the shop lists and checks (gameplay / shop rows, getOwnedCustomSkinEntries) */
 interface LmShopSkinEntry {
-    productId?: string; image?: string; skinType?: string; gameplayId?: LmGcField; [field: string]: unknown;
+    productId?: string; image?: string; skinType?: string; gameplayId?: LmGcField; cellColor?: LmGcField; [field: string]: unknown;
 }
 /* application.user.skins / legendmod.user.skins (server JSON): product id -> owned item */
 interface LmOwnedSkinItem { amount?: number; productId?: string; [field: string]: unknown; }
@@ -95,6 +111,21 @@ interface LmOfficialPromotion {
 interface LmDealSkinEntry { productId: string; cleanProductId: string; name: string; imageUrl: string; }
 /* getSkinDealPacks (skin-discovery.js): an IAP deal that holds a skin */
 interface LmShopDealPack { id: LmGcField; bundleId: LmGcField; desc: string; tier: number; price: string; }
+/* skin-config-resolver.js: a skin's soft purchase route */
+interface LmSkinPurchaseIndex {
+    shopEntriesBySkin: Record<string, LmGcShopSkinRow[]>;
+    softPurchasesById: Record<string, LmGcSoftPurchaseRow>;
+}
+type LmSkinPurchaseType = 'UNAVAILABLE' | 'SOFT' | 'REWARD' | 'INAPP';
+interface LmSkinPurchaseInfo {
+    productId: string; purchasable: boolean; purchaseId: string | null; amount: number | null;
+    currency: string; /* dna, coin or unknown */ type: LmSkinPurchaseType; reason: string;
+    shopEntry: LmGcShopSkinRow | null; purchaseEntry: LmGcSoftPurchaseRow | null;
+}
+interface LmSkinPrice {
+    amount: number | null; currency: string; /* dna, coin, unknown or free */ type: LmSkinPurchaseType;
+    purchasable: boolean; purchaseId: string | null;
+}
 type LmOwnedSkinsMap = Record<string, LmOwnedSkinItem | null | undefined>;
 
 /* ---- LM.shop ---- */
@@ -198,6 +229,43 @@ interface LmShop {
     _lmStartPromoRefresh?: () => void;
     _lmStopPromoRefresh?: () => void;
     _lmCheckForOffersManual?: () => void;
+    /* shop-config-loader.js: loads window.GameConfiguration, then fills the open tab */
+    LoadGameConfiguration?: () => void;
+    /* shop-deals-grid.js */
+    populateDealsGrid?: () => void;
+    refreshDealsTab?: () => void;
+    /* skin-config-resolver.js: skin rows, purchase routes, the cards' buy buttons */
+    findSkinInConfig?: (productId: unknown) => LmShopSkinEntry | null;
+    normalizeSkinProductId?: (productId: unknown) => string;
+    normalizePurchaseLookupId?: (purchaseId: unknown) => string;
+    isInvalidConfiguredPurchaseId?: (purchaseId: unknown) => boolean;
+    getSkinPurchaseIndex?: () => LmSkinPurchaseIndex | null;
+    getSkinPurchaseInfo?: (productId: unknown, gameplaySkin?: LmShopSkinEntry | null) => LmSkinPurchaseInfo;
+    getSkinPrice?: (productId: unknown) => LmSkinPrice | null;
+    getSkinCardByProductId?: (productId: unknown) => Element | null;
+    getSkinBuyButton?: (productId: unknown) => HTMLButtonElement | null;
+    setSkinBuyButtonPending?: (productId: unknown, pending: boolean) => void;
+    resolveSkinAssetUrl?: (productId: unknown, imageName: unknown) => string;
+    /* skin-equip.js */
+    _sdActionLabel?: (action: string | undefined) => string;
+    _sdAccountReadyFor?: (label: string) => boolean;
+    equipSkin?: (productId: string, imageName?: string) => void;
+    unequipSkin?: () => void;
+    updateEquippedSkinUI?: () => void;
+    syncEquippedSkinFromServer?: () => void;
+    deleteCustomSkin?: (skinId: string) => void;
+    openCustomSkinUploader?: () => void;
+    refreshSkinGrid?: () => void;
+    /* skin-grid-helpers.js (loadSkinShopImage, observeSkinShopImages, populateLibConfig: as shop-image-loader.js / deal-utils.js) */
+    updatePaginationUI?: () => void;
+    _showSkinPacksModal?: (skinName: string, productId: string) => void;
+    setNewSkinPackButton?: (button: HTMLButtonElement, productId: string, displayName: string, purchaseInfo: LmSkinPurchaseInfo) => void;
+    populateSDlines?: (select: HTMLSelectElement, i: number) => void;
+    populateSD?: () => void;
+    findSDescription?: () => void;
+    getSkinPurchaseId?: (productId: unknown) => string | null;
+    _lmsdLangChanged?: () => void;
+    _fetchConfigFallback?: (callback: () => void) => void;
     /* skin-ownership.js */
     getOwnedSkinsMap?: () => LmOwnedSkinsMap;
     isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
@@ -259,6 +327,13 @@ declare var _sdEscHtml: (value: unknown) => string;
 interface HTMLElement {
     /* shop-modal-factory.js createModal: closes the modal */
     _lmClose?: (e?: Event) => void;
+    /* shop-deals-grid.js: the delegated listeners are bound once */
+    _lmDealBuyBound?: boolean; _lmDealPriceBound?: boolean; _lmOfferBundleBound?: boolean;
     /* agar.io's Vue UI: the component of an element (untyped vendor object) */
     __vue__?: any;
 }
+/* shop-config-loader.js (window.LoadGameConfiguration) */
+declare function LoadGameConfiguration(): void;
+/* window.GameConfiguration by its bare name: only skin-grid-helpers.js populateSD / populateSDlines /
+ * findSDescription read it so, without checks, after the config loaded (server JSON: any) */
+declare var GameConfiguration: any;

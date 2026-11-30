@@ -1,3 +1,4 @@
+// @ts-check
 /* skin-equip.js — Skin equip, unequip, delete and UI sync.
  *
  * Extracts: equipSkin, unequipSkin, updateEquippedSkinUI,
@@ -15,18 +16,24 @@
     if (window._lmSkinEquipLoaded) return;
     window._lmSkinEquipLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ---- Helpers (may come from other modules) ---- */
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    /* the fallback has 5 of the 12 slots, so a slot may be missing */
+    /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
+    /** @param {unknown} productId @returns {LmShopSkinEntry | null} */
     function findSkinInConfig(productId) {
         if (LM.shop && typeof LM.shop.findSkinInConfig === 'function') return LM.shop.findSkinInConfig(productId);
         if (typeof window.findSkinInConfig === 'function') return window.findSkinInConfig(productId);
         return null;
     }
+    /** @param {unknown} productId @param {unknown} image @returns {string} */
     function resolveSkinAssetUrl(productId, image) {
         if (LM.shop && typeof LM.shop.resolveSkinAssetUrl === 'function') return LM.shop.resolveSkinAssetUrl(productId, image);
         if (typeof window.resolveSkinAssetUrl === 'function') return window.resolveSkinAssetUrl(productId, image);
@@ -35,6 +42,7 @@
     }
 
     /* ---- _SD_ACTIONS map + helpers ---- */
+    /** @type {Record<string, string>} action name -> i18n key */
     var _SD_ACTIONS = {
         'open potions': 'lmx.sd.actOpenPotions', 'choose image file': 'lmx.sd.actChooseImage', 'upload custom skin': 'lmx.sd.actUploadSkin',
         'load custom skin URL': 'lmx.sd.actLoadUrl', 'upload and buy custom skin': 'lmx.sd.actUploadBuy', 'buy deal': 'lmx.sd.actBuyDeal',
@@ -44,11 +52,13 @@
         'claim promo reward': 'lmx.sd.actClaimPromo'
     };
 
+    /** @param {string | undefined} action an _SD_ACTIONS name @returns {string} '' unknown */
     function _sdActionLabel(action) {
         var k = action && Object.prototype.hasOwnProperty.call(_SD_ACTIONS, action) ? _SD_ACTIONS[action] : null;
         return k ? _lmsdT(k) : '';
     }
 
+    /** @param {string} label an _SD_ACTIONS name @returns {boolean} */
     function _sdAccountReadyFor(label) {
         if (typeof window.lmAccountReady === 'function' && !window.lmAccountReady()) {
             if (window.toastr) toastr.warning(lmShopMsg('shop', 'lmx.sd.loginNotConfirmed', [_sdActionLabel(label)]));
@@ -58,6 +68,7 @@
     }
 
     /* ---- equipSkin ---- */
+    /** @param {string} productId @param {string} [imageName] */
     function equipSkin(productId, imageName) {
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('equip skins')) {
             return;
@@ -81,7 +92,7 @@
             window.ogario.customSkinUrl = resolveSkinAssetUrl(productId, imageName);
         }
 
-        var displayName = productId.replace('skin_', '').replace(/_/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+        var displayName = productId.replace('skin_', '').replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} c */ function(c) { return c.toUpperCase(); });
         console.log('[SKIN]: Equipped ' + displayName);
 
         updateEquippedSkinUI();
@@ -164,7 +175,7 @@
         if (equippedId && equippedId !== 'skin_empty' && equippedId !== '') {
             var displayName = equippedId.indexOf('skin_custom_') === 0
                 ? _lmsdT('lmx.sd.customSkin')
-                : equippedId.replace('skin_', '').replace(/_/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+                : equippedId.replace('skin_', '').replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} c */ function(c) { return c.toUpperCase(); });
             bannerName.text(displayName);
 
             var skinData = findSkinInConfig(equippedId);
@@ -228,7 +239,7 @@
 
         if (equippedId) {
             /* attribute compare, not a selector string: a quote or ] in a server id threw */
-            $('.skin-card').filter(function () { return this.getAttribute('data-product-id') === String(equippedId); }).each(function() {
+            $('.skin-card').filter(/** @this {Element} */ function () { return this.getAttribute('data-product-id') === String(equippedId); }).each(/** @this {Element} */ function() {
                 $(this).addClass('equipped');
                 $(this).find('.skin-btn-equip').text(_lmsdT('lmx.sd.equippedShort'));
             });
@@ -236,6 +247,7 @@
     }
 
     /* ---- deleteCustomSkin ---- */
+    /** @param {string} skinId */
     function deleteCustomSkin(skinId) {
         if (!window.loggedIn) {
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.needLoginDelete'));
@@ -251,7 +263,7 @@
         }
         if (!_sdAccountReadyFor('delete the skin')) return;
 
-        var cardBtn = $('.skin-card').filter(function () { return this.getAttribute('data-product-id') === String(skinId); }).find('.skin-btn-delete, .skin-btn-buy');
+        var cardBtn = $('.skin-card').filter(/** @this {Element} */ function () { return this.getAttribute('data-product-id') === String(skinId); }).find('.skin-btn-delete, .skin-btn-buy');
         cardBtn.prop('disabled', true).css({ opacity: 0.5, pointerEvents: 'none' }).text(_lmsdT('lmx.sd.deleting'));
 
         if (window.mesega) {

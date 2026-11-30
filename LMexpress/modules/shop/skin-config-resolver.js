@@ -1,3 +1,4 @@
+// @ts-check
 /* skin-config-resolver.js — Pure data-lookup functions for skin configuration.
  *
  * Extracts: findSkinInConfig, normalizeSkinProductId, normalizePurchaseLookupId,
@@ -17,10 +18,13 @@
     if (window._lmSkinConfigResolverLoaded) return;
     window._lmSkinConfigResolverLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ---- normalizeSkinProductId ---- */
+    /** @param {unknown} productId @returns {string} lower case, shop_skin_ made skin_ */
     function normalizeSkinProductId(productId) {
         var normalized = String(productId || '').trim().toLowerCase();
         if (normalized.indexOf('shop_skin_') === 0) {
@@ -30,12 +34,14 @@
     }
 
     /* ---- normalizePurchaseLookupId ---- */
+    /** @param {unknown} purchaseId @returns {string} lower case, without the com.miniclip.agar.io. prefix */
     function normalizePurchaseLookupId(purchaseId) {
         return String(purchaseId || '').trim().toLowerCase()
             .replace(/^com\.miniclip\.agar\.io\./, '');
     }
 
     /* ---- isInvalidConfiguredPurchaseId ---- */
+    /** @param {unknown} purchaseId @returns {boolean} */
     function isInvalidConfiguredPurchaseId(purchaseId) {
         var normalized = normalizePurchaseLookupId(purchaseId);
         return (!normalized || normalized === 'none' ||
@@ -43,6 +49,7 @@
     }
 
     /* ---- findSkinInConfig ---- */
+    /** @param {unknown} productId @returns {LmShopSkinEntry | null} a copy of the unified row (getAgarUnifiedSkinInfo), else the gameplay row */
     function findSkinInConfig(productId) {
         var id = String(productId || '').trim();
         if (!id) return null;
@@ -53,6 +60,7 @@
             if (unified) {
                 var base = unified.gameplay || unified.free ||
                            unified.visual || unified.shop || {};
+                /** @type {LmShopSkinEntry} */
                 var compatible = {};
                 for (var key in base) {
                     if (Object.prototype.hasOwnProperty.call(base, key)) {
@@ -84,6 +92,7 @@
     }
 
     /* ---- getSkinPurchaseIndex ---- */
+    /** @returns {LmSkinPurchaseIndex | null} null: no config yet */
     function getSkinPurchaseIndex() {
         var configuration = window.GameConfiguration;
         if (!configuration || !configuration.gameConfig ||
@@ -103,6 +112,7 @@
         var shopEntriesBySkin = Object.create(null);
         var softPurchasesById = Object.create(null);
 
+        /** @param {unknown} productId @param {LmGcShopSkinRow} shopEntry */
         function addShopEntry(productId, shopEntry) {
             var k = normalizeSkinProductId(productId);
             if (!k) return;
@@ -112,6 +122,7 @@
             }
         }
 
+        /** @param {unknown} purchaseId @param {LmGcSoftPurchaseRow} purchaseEntry */
         function addSoftPurchaseKey(purchaseId, purchaseEntry) {
             var raw = String(purchaseId || '').trim().toLowerCase();
             var normalized = normalizePurchaseLookupId(purchaseId);
@@ -141,8 +152,10 @@
     }
 
     /* ---- getSkinPurchaseInfo ---- */
+    /** @param {unknown} productId @param {LmShopSkinEntry | null | undefined} [gameplaySkin] @returns {LmSkinPurchaseInfo} */
     function getSkinPurchaseInfo(productId, gameplaySkin) {
-        var _t = typeof _lmsdT === 'function' ? _lmsdT : function (k) { return k; };
+        var _t = typeof _lmsdT === 'function' ? _lmsdT : /** @param {string} k */ function (k) { return k; };
+        /** @type {LmSkinPurchaseInfo} */
         var result = {
             productId: String(productId || '').trim(),
             purchasable: false, purchaseId: null, amount: null,
@@ -236,6 +249,7 @@
     }
 
     /* ---- getSkinPrice ---- */
+    /** @param {unknown} productId @returns {LmSkinPrice | null} null: neither buyable nor a reward */
     function getSkinPrice(productId) {
         var skinData = typeof window.findSkinInConfig === 'function'
             ? window.findSkinInConfig(productId) : null;
@@ -255,6 +269,7 @@
     }
 
     /* ---- getSkinCardByProductId ---- */
+    /** @param {unknown} productId @returns {Element | null} */
     function getSkinCardByProductId(productId) {
         var cards = document.querySelectorAll('.skin-card');
         var requestedId = String(productId || '');
@@ -265,15 +280,17 @@
     }
 
     /* ---- getSkinBuyButton ---- */
+    /** @param {unknown} productId @returns {HTMLButtonElement | null} */
     function getSkinBuyButton(productId) {
         var card = getSkinCardByProductId(productId);
         if (!card) return null;
-        return card.querySelector('.skin-btn-buy[data-skin-action="buy"]');
+        return /** @type {HTMLButtonElement | null} */ (card.querySelector('.skin-btn-buy[data-skin-action="buy"]')); /* the card's buy <button> */
     }
 
     /* ---- setSkinBuyButtonPending ---- */
+    /** @param {unknown} productId @param {boolean} pending */
     function setSkinBuyButtonPending(productId, pending) {
-        var _t = typeof _lmsdT === 'function' ? _lmsdT : function (k) { return k; };
+        var _t = typeof _lmsdT === 'function' ? _lmsdT : /** @param {string} k */ function (k) { return k; };
         var button = getSkinBuyButton(productId);
         if (!button) return;
 
@@ -321,6 +338,7 @@
     }
 
     /* ---- resolveSkinAssetUrl ---- */
+    /** @param {unknown} productId @param {unknown} imageName @returns {string} '' none */
     function resolveSkinAssetUrl(productId, imageName) {
         var id = typeof productId === 'string' ? productId.trim() : '';
         var image = typeof imageName === 'string' ? imageName.trim() : '';
@@ -328,7 +346,7 @@
                            image.indexOf('skin_custom_') !== -1;
 
         if (isCustomSkin) {
-            var fileName = image ? image.split('/').pop().replace(/\?.*$/, '') : '';
+            var fileName = image ? /** @type {string} */ (image.split('/').pop()).replace(/\?.*$/, '') : ''; /* split gives one part at least */
             if (!fileName || fileName === 'uses_spine') fileName = id;
             if (!/\.(?:png|jpe?g|webp)$/i.test(fileName)) fileName += '.png';
             return (window.LM_CUSTOM_SKINS_CDN + '/' + fileName);
@@ -353,6 +371,7 @@
     LM.shop.resolveSkinAssetUrl         = resolveSkinAssetUrl;
 
     /* Backward-compat window globals (only if skinsAndDeals.js hasn't defined them yet) */
+    /** @type {Record<string, Function>} */
     var globals = {
         findSkinInConfig: findSkinInConfig,
         normalizeSkinProductId: normalizeSkinProductId,

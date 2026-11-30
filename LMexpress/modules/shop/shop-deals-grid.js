@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * shop-deals-grid.js — Extracted from skinsAndDeals.js
  * Populates the deals grid with IAP, soft-purchase, boost and offer-bundle cards.
@@ -7,7 +8,9 @@
     if (window._lmShopDealsGridLoaded) return;
     window._lmShopDealsGridLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     // ── Helper bridges ──────────────────────────────────────────────────
@@ -16,89 +19,93 @@
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
 
 
+    /* the fallback has 5 of the 12 slots, so a slot may be missing */
+    /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
+    /* Each bridge passes its own arguments on to the owner as they came (any: a forwarding
+     * boundary, the owner's JSDoc types them). */
     function getDealSkinEntries() {
-        if (LM.shop && typeof LM.shop.getDealSkinEntries === 'function') return LM.shop.getDealSkinEntries.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.getDealSkinEntries === 'function') return LM.shop.getDealSkinEntries.apply(null, /** @type {any} */ (arguments));
         if (typeof window.getDealSkinEntries === 'function') return window.getDealSkinEntries.apply(null, arguments);
         return [];
     }
 
     function getDealSkinImages() {
-        if (LM.shop && typeof LM.shop.getDealSkinImages === 'function') return LM.shop.getDealSkinImages.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.getDealSkinImages === 'function') return LM.shop.getDealSkinImages.apply(null, /** @type {any} */ (arguments));
         if (typeof window.getDealSkinImages === 'function') return window.getDealSkinImages.apply(null, arguments);
         return [];
     }
 
     function renderDealSkinMiniIcons() {
-        if (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') return LM.shop.renderDealSkinMiniIcons.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') return LM.shop.renderDealSkinMiniIcons.apply(null, /** @type {any} */ (arguments));
         if (typeof window.renderDealSkinMiniIcons === 'function') return window.renderDealSkinMiniIcons.apply(null, arguments);
         return '';
     }
 
     function getDealSkinImage() {
-        if (LM.shop && typeof LM.shop.getDealSkinImage === 'function') return LM.shop.getDealSkinImage.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.getDealSkinImage === 'function') return LM.shop.getDealSkinImage.apply(null, /** @type {any} */ (arguments));
         if (typeof window.getDealSkinImage === 'function') return window.getDealSkinImage.apply(null, arguments);
         return '';
     }
 
     function buyDealIAP() {
-        if (LM.shop && typeof LM.shop.buyDealIAP === 'function') return LM.shop.buyDealIAP.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.buyDealIAP === 'function') return LM.shop.buyDealIAP.apply(null, /** @type {any} */ (arguments));
         if (typeof window.buyDealIAP === 'function') return window.buyDealIAP.apply(null, arguments);
     }
 
     function buyDealSoft() {
-        if (LM.shop && typeof LM.shop.buyDealSoft === 'function') return LM.shop.buyDealSoft.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.buyDealSoft === 'function') return LM.shop.buyDealSoft.apply(null, /** @type {any} */ (arguments));
         if (typeof window.buyDealSoft === 'function') return window.buyDealSoft.apply(null, arguments);
     }
 
     function buyDealBundle() {
-        if (LM.shop && typeof LM.shop.buyDealBundle === 'function') return LM.shop.buyDealBundle.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.buyDealBundle === 'function') return LM.shop.buyDealBundle.apply(null, /** @type {any} */ (arguments));
         if (typeof window.buyDealBundle === 'function') return window.buyDealBundle.apply(null, arguments);
     }
 
     function activateBoost() {
-        if (LM.shop && typeof LM.shop.activateBoost === 'function') return LM.shop.activateBoost.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.activateBoost === 'function') return LM.shop.activateBoost.apply(null, /** @type {any} */ (arguments));
         if (typeof window.activateBoost === 'function') return window.activateBoost.apply(null, arguments);
     }
 
     function updateDealsBalance() {
-        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance.apply(null, /** @type {any} */ (arguments));
         if (typeof window.updateDealsBalance === 'function') return window.updateDealsBalance.apply(null, arguments);
     }
 
     function setNewSkinPackButton() {
-        if (LM.shop && typeof LM.shop.setNewSkinPackButton === 'function') return LM.shop.setNewSkinPackButton.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.setNewSkinPackButton === 'function') return LM.shop.setNewSkinPackButton.apply(null, /** @type {any} */ (arguments));
         if (typeof window.setNewSkinPackButton === 'function') return window.setNewSkinPackButton.apply(null, arguments);
     }
 
     function _promoConfigHasSkin() {
-        if (LM.shop && typeof LM.shop._promoConfigHasSkin === 'function') return LM.shop._promoConfigHasSkin.apply(null, arguments);
+        if (LM.shop && typeof LM.shop._promoConfigHasSkin === 'function') return LM.shop._promoConfigHasSkin.apply(null, /** @type {any} */ (arguments));
         if (typeof window._promoConfigHasSkin === 'function') return window._promoConfigHasSkin.apply(null, arguments);
         return false;
     }
 
     function _sdDealPriceLabel() {
-        if (LM.shop && typeof LM.shop._sdDealPriceLabel === 'function') return LM.shop._sdDealPriceLabel.apply(null, arguments);
+        if (LM.shop && typeof LM.shop._sdDealPriceLabel === 'function') return LM.shop._sdDealPriceLabel.apply(null, /** @type {any} */ (arguments));
         if (typeof window._sdDealPriceLabel === 'function') return window._sdDealPriceLabel.apply(null, arguments);
         return '';
     }
 
     function dealCard() {
-        if (LM.shop && typeof LM.shop.dealCard === 'function') return LM.shop.dealCard.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.dealCard === 'function') return LM.shop.dealCard.apply(null, /** @type {any} */ (arguments));
         if (typeof window.dealCard === 'function') return window.dealCard.apply(null, arguments);
         return '';
     }
 
     function dealIconCircle() {
-        if (LM.shop && typeof LM.shop.dealIconCircle === 'function') return LM.shop.dealIconCircle.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.dealIconCircle === 'function') return LM.shop.dealIconCircle.apply(null, /** @type {any} */ (arguments));
         if (typeof window.dealIconCircle === 'function') return window.dealIconCircle.apply(null, arguments);
         return '';
     }
 
     function dealBuyButton() {
-        if (LM.shop && typeof LM.shop.dealBuyButton === 'function') return LM.shop.dealBuyButton.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.dealBuyButton === 'function') return LM.shop.dealBuyButton.apply(null, /** @type {any} */ (arguments));
         if (typeof window.dealBuyButton === 'function') return window.dealBuyButton.apply(null, arguments);
         return '';
     }
@@ -117,8 +124,9 @@
         if (!grid._lmDealBuyBound) {
             grid._lmDealBuyBound = true;
             grid.addEventListener('click', function (ev) {
-                var btn = ev.target && ev.target.closest ? ev.target.closest('.deal-buy-btn[data-deal-id]') : null;
-                if (!btn || !grid.contains(btn)) return;
+                /* a click lands on an element (closest is tested); grid: tested above, a var the listener does not see narrowed */
+                var btn = ev.target && /** @type {Element} */ (ev.target).closest ? /** @type {Element} */ (ev.target).closest('.deal-buy-btn[data-deal-id]') : null;
+                if (!btn || !/** @type {HTMLElement} */ (grid).contains(btn)) return;
                 ev.preventDefault();
                 buyDealIAP(btn.getAttribute('data-deal-id') || '', btn.getAttribute('data-deal-desc') || '');
             });
@@ -149,15 +157,18 @@
 
         var html = '';
         var t = getShopTheme(); // theme-aware colors
-        var _dc = LM.shop.dealCard, _dic = LM.shop.dealIconCircle, _dbb = LM.shop.dealBuyButton;
+        /* shop-deal-card.js loads before this file (skinsAndDeals.js list), so these are set */
+        var _dc = /** @type {NonNullable<LmShop['dealCard']>} */ (LM.shop.dealCard), _dic = /** @type {NonNullable<LmShop['dealIconCircle']>} */ (LM.shop.dealIconCircle), _dbb = /** @type {NonNullable<LmShop['dealBuyButton']>} */ (LM.shop.dealBuyButton);
 
         // Build bundle lookup
+        /** @type {Record<string, LmGcVisualBundleRow>} */
         var bundleLookup = {};
         for (var b = 0; b < bundles.length; b++) {
             bundleLookup[bundles[b].bundleId] = bundles[b];
         }
 
         // Build product lookup for bundle contents
+        /** @type {Record<string, LmGcBundleProductRow[]>} */
         var productLookup = {};
         for (var bp = 0; bp < bundleProducts.length; bp++) {
             var bundleProduct = bundleProducts[bp];
@@ -186,6 +197,7 @@
 
             // Resolve skins via Gameplay - Equippable Skins for proper names
             var resolvedSkins = getDealSkinEntries(deal.bundleId);
+            /** @type {Record<string, boolean>} */
             var resolvedSkinPids = {};
             for (var rs = 0; rs < resolvedSkins.length; rs++) {
                 if (resolvedSkins[rs].productId) resolvedSkinPids[resolvedSkins[rs].productId] = true;
@@ -203,6 +215,7 @@
 
             // Show non-skin products (coins, DNA, boosts, etc.)
             for (var c = 0; c < contents.length; c++) {
+                /** @type {string} */
                 var pid = contents[c].productId || '';
                 var qty = contents[c].quantity || 1;
                 // Skip skin products already shown with resolved names above
@@ -244,16 +257,16 @@
                 iconHtml += '</div>';
             } else {
                 // No skin — show default gem icon
-                iconHtml += LM.shop.dealIconCircle('💎', t);
+                iconHtml += /** @type {NonNullable<LmShop['dealIconCircle']>} */ (LM.shop.dealIconCircle)('💎', t); /* loads first, as _dic */
             }
 
-            html += LM.shop.dealCard({
+            html += /** @type {NonNullable<LmShop['dealCard']>} */ (LM.shop.dealCard)({ /* loads first, as _dc */
                 theme: t, borderColor: t.pc2,
                 iconHtml: iconHtml,
                 titleHtml: _sdEscHtml(desc),
                 subtitleHtml: '<div style="line-height:1.4;margin-top:2px;">' + contentText + skinMiniIconsHtml + '</div>',
                 priceHtml: '<div style="font-size:14px;font-weight:700;color:' + t.mc + ';">' + price + '</div>',
-                buttonHtml: LM.shop.dealBuyButton({ label: _lmsdE('lmx.sd.buy'), bg: t.b1, color: t.btc, classes: 'deal-buy-btn', attrs: 'data-deal-id="' + _sdEscHtml(deal.id) + '" data-deal-desc="' + _sdEscHtml(desc) + '"' })
+                buttonHtml: /** @type {NonNullable<LmShop['dealBuyButton']>} */ (LM.shop.dealBuyButton)({ label: _lmsdE('lmx.sd.buy'), bg: t.b1, color: t.btc, classes: 'deal-buy-btn', attrs: 'data-deal-id="' + _sdEscHtml(deal.id) + '" data-deal-desc="' + _sdEscHtml(desc) + '"' })
             });
         }
 
@@ -294,7 +307,7 @@
         for (var pid in boostSrc) {
             if (pid.indexOf('boost') !== -1 && boostSrc[pid] > 0 && /^[\w.+\-]+$/.test(pid)) {
                 var bQty = Number(boostSrc[pid]) || 0;
-                var bName = pid.replace(/_/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+                var bName = pid.replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} c */ function(c) { return c.toUpperCase(); });
                 boostHtml += _dc({
                     theme: t, borderColor: t.mc + '44',
                     iconHtml: _dic('🚀', t, t.mc, t.mc + '22'),
@@ -314,7 +327,7 @@
         // The server may still reject with opcode 78 result 2 for session-specific
         // reasons, so each card carries a warning and uses "Try Purchase".
         var nowMs = Date.now();
-        var activeOfferBundles = offerableBundles.filter(function (ob) {
+        var activeOfferBundles = offerableBundles.filter(/** @param {LmGcOfferableBundleRow} ob */ function (ob) {
             if (!ob || !ob.availableFrom || !ob.availableTo) return false;
             var from = new Date(ob.availableFrom).getTime();
             var to   = new Date(ob.availableTo).getTime();
@@ -359,8 +372,9 @@
             if (!grid._lmOfferBundleBound) {
                 grid._lmOfferBundleBound = true;
                 grid.addEventListener('click', function (ev) {
-                    var btn = ev.target && ev.target.closest ? ev.target.closest('.deal-offer-btn[data-offer-bundle-id]') : null;
-                    if (!btn || !grid.contains(btn)) return;
+                    /* as the deal buy listener above */
+                    var btn = ev.target && /** @type {Element} */ (ev.target).closest ? /** @type {Element} */ (ev.target).closest('.deal-offer-btn[data-offer-bundle-id]') : null;
+                    if (!btn || !/** @type {HTMLElement} */ (grid).contains(btn)) return;
                     ev.preventDefault();
                     buyDealBundle(btn.getAttribute('data-offer-bundle-id') || '', btn.getAttribute('data-offer-desc') || '');
                 });
@@ -431,10 +445,10 @@
             window._freeCoinsTimeout = null;
         }
         // Reset ad reward button
-        var arBtn = document.getElementById('adRewardBtn');
+        var arBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('adRewardBtn'));
         if (arBtn) { arBtn.disabled = false; arBtn.innerHTML = '📺 ' + _lmsdE('lmx.sd.adReward'); arBtn.style.opacity = '1'; arBtn.style.pointerEvents = 'auto'; }
         // Reset free coins button
-        var fcBtn = document.getElementById('claimFreeCoinsBtn');
+        var fcBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('claimFreeCoinsBtn'));
         if (fcBtn) { fcBtn.disabled = false; fcBtn.textContent = _lmsdT('lmx.sd.claim'); fcBtn.style.opacity = '1'; }
     }
 

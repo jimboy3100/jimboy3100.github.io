@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * skin-grid-helpers.js
  * --------------------
@@ -13,7 +14,9 @@
     if (window._lmSkinGridHelpersLoaded) return;
     window._lmSkinGridHelpersLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ------------------------------------------------------------------ */
@@ -23,6 +26,8 @@
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
     var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    /* the fallback has 5 of the 12 slots, so a slot may be missing */
+    /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
@@ -30,6 +35,7 @@
     /*  1. loadSkinShopImage  (L6951-6966)                                */
     /* ------------------------------------------------------------------ */
 
+    /** @param {HTMLImageElement | null} image */
     function loadSkinShopImage(image) {
         if (!image) return;
 
@@ -52,6 +58,7 @@
     /*     + window.resumeSkinGridImages wrapper (L7056-7063)             */
     /* ------------------------------------------------------------------ */
 
+    /** @param {HTMLElement | null} grid */
     function observeSkinShopImages(grid) {
         if (!grid) return;
 
@@ -64,10 +71,11 @@
                 .disconnect();
         }
 
-        var pendingImages =
+        /* the selector finds <img> only */
+        var pendingImages = /** @type {NodeListOf<HTMLImageElement>} */ (
             grid.querySelectorAll(
                 'img[data-src]'
-            );
+            ));
 
         if (
             !('IntersectionObserver' in window)
@@ -85,7 +93,8 @@
                 );
             }
 
-            window._skinShopImageObserver =
+            /* the `in` test above narrows window to never here (the DOM types always have IntersectionObserver) */
+            /** @type {Window} */ (window)._skinShopImageObserver =
                 null;
 
             return;
@@ -111,9 +120,9 @@
                                 entry.target
                             );
 
-                            loadSkinShopImage(
+                            loadSkinShopImage(/** @type {HTMLImageElement} */ (
                                 entry.target
-                            );
+                            )); /* observed below: pendingImages */
                         }
                     }
                 },
@@ -157,6 +166,7 @@
     /* ------------------------------------------------------------------ */
 
     function updatePaginationUI() {
+        /** @type {LmShopSkinEntry[]} */
         var skinShopFiltered   = window.skinShopFiltered   || [];
         var skinShopLoadedPages = typeof window.skinShopLoadedPages === 'number' ? window.skinShopLoadedPages : 1;
         var skinShopPerPage    = typeof window.skinShopPerPage === 'number' ? window.skinShopPerPage : 60;
@@ -190,6 +200,7 @@
     /*  4. _showSkinPacksModal  (L2932-2976)                              */
     /* ------------------------------------------------------------------ */
 
+    /** @param {string} skinName @param {string} productId */
     function _showSkinPacksModal(skinName, productId) {
         var getSkinDealPacks = typeof LM.shop.getSkinDealPacks === 'function'
             ? LM.shop.getSkinDealPacks
@@ -206,7 +217,8 @@
         if (!packs.length) return;
 
         var t = getShopTheme();
-        var _dc = LM.shop.dealCard, _db = LM.shop.dealBuyButton;
+        /* shop-deal-card.js and shop-modal-factory.js load before this file (skinsAndDeals.js list) */
+        var _dc = /** @type {NonNullable<LmShop['dealCard']>} */ (LM.shop.dealCard), _db = /** @type {NonNullable<LmShop['dealBuyButton']>} */ (LM.shop.dealBuyButton);
         var rows = '';
         for (var i = 0; i < packs.length; i++) {
             var p = packs[i];
@@ -220,7 +232,7 @@
             });
         }
 
-        var modal = LM.shop.createModal('skin-packs-modal', {
+        var modal = /** @type {NonNullable<LmShop['createModal']>} */ (LM.shop.createModal)('skin-packs-modal', {
             theme: t,
             width: '420px',
             headerHtml: '&#x1F381; ' + _lmsdE('lmx.sd.packsWith', [skinName]),
@@ -232,12 +244,13 @@
         });
 
         /* Override body max-height for scrollable pack list */
-        var bodyDiv = modal.querySelector('.lm-modal-container > div:nth-child(2)');
+        var bodyDiv = /** @type {HTMLElement | null} */ (modal.querySelector('.lm-modal-container > div:nth-child(2)'));
         if (bodyDiv) bodyDiv.style.maxHeight = '60vh';
         if (bodyDiv) bodyDiv.style.overflowY = 'auto';
 
         modal.addEventListener('click', function (e) {
-            var btn = e.target && e.target.closest ? e.target.closest('[data-pack-index]') : null;
+            /* a click lands on an element (closest is tested) */
+            var btn = e.target && /** @type {Element} */ (e.target).closest ? /** @type {Element} */ (e.target).closest('[data-pack-index]') : null;
             if (!btn || !modal.contains(btn)) return;
             e.preventDefault();
             e.stopPropagation();
@@ -251,6 +264,7 @@
     /*  5. setNewSkinPackButton  (L3183-3238)                             */
     /* ------------------------------------------------------------------ */
 
+    /** @param {HTMLButtonElement} button @param {string} productId @param {string} displayName @param {LmSkinPurchaseInfo} purchaseInfo */
     function setNewSkinPackButton(button, productId, displayName, purchaseInfo) {
         var getSkinDealPacks = typeof LM.shop.getSkinDealPacks === 'function'
             ? LM.shop.getSkinDealPacks
@@ -280,7 +294,7 @@
             button.style.background = '#ff9800';
             button.title = _lmsdT('lmx.sd.activeOfferTip');
             button.addEventListener('click', (function (cb) {
-                return function (evt) {
+                return /** @param {Event} evt */ function (evt) {
                     evt.preventDefault();
                     evt.stopPropagation();
                     try { cb(); } catch (e) { console.warn('[SHOP] Promo callback error:', e); }
@@ -308,7 +322,7 @@
         button.textContent = packs.length > 1
             ? _lmsdT('lmx.sd.packsN', [packs.length])
             : (packs[0].price === _lmsdT('lmx.sd.priceAtCheckout') ? _lmsdT('lmx.sd.pack') : _lmsdT('lmx.sd.packPrice', [packs[0].price]));
-        button.title = packs.map(function (p) { return p.desc + ' - ' + p.price; }).join('\n');
+        button.title = packs.map(/** @param {LmShopDealPack} p */ function (p) { return p.desc + ' - ' + p.price; }).join('\n');
         button.addEventListener('click', function (event) {
             event.preventDefault();
             event.stopPropagation();
@@ -320,8 +334,10 @@
     /*  6. populateSDlines  (L8768-8773)                                  */
     /* ------------------------------------------------------------------ */
 
+    /** @param {HTMLSelectElement} select @param {number} i an index of the config's IAP rows */
     function populateSDlines(select, i) {
         var item = GameConfiguration.gameConfig["Wallet - In-App Purchases"][i];
+        /** @type {Record<string, string>} tier -> USD */
         var priceMap = { '2': '1.99', '5': '4.99', '10': '9.99', '20': '19.99', '50': '49.99', '60': '99.99' };
         var price = priceMap[item.priceTier];
         var label = price ? item.bundleId + ' = ' + price + ' $' : item.bundleId;
@@ -333,13 +349,14 @@
     /* ------------------------------------------------------------------ */
 
     function populateSD() {
-        var agarVersionSelect = document.getElementById("ss-select-agarVersionDestinations");
+        var agarVersionSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById("ss-select-agarVersionDestinations"));
 
-        var select = document.getElementById("ss-select-purchases");
+        var select = /** @type {HTMLSelectElement | null} */ (document.getElementById("ss-select-purchases"));
         if (!select || !agarVersionSelect) return; // Element no longer exists in new deals UI
         if (agarVersionSelect.options && agarVersionSelect.options[0] && agarVersionSelect.value !== agarVersionSelect.options[0].value) {
             // Check if an option with the same text already exists
 
+            /** @type {Record<string, boolean>} */
             var existingIds = {};
             for (var j = 0; j < window.selectVariable.length; j++) {
                 existingIds[window.selectVariable[j].value] = true;
@@ -388,6 +405,7 @@
     /*  9. getSkinPurchaseId  (L8744-8767)                                */
     /* ------------------------------------------------------------------ */
 
+    /** @param {unknown} productId @returns {string | null} null: no soft purchase route */
     function getSkinPurchaseId(productId) {
         var getSkinPurchaseInfo = typeof LM.shop.getSkinPurchaseInfo === 'function'
             ? LM.shop.getSkinPurchaseInfo
@@ -448,13 +466,14 @@
     /*  11. _fetchConfigFallback  (L9068-9094)                            */
     /* ------------------------------------------------------------------ */
 
+    /** @param {() => void} callback runs once window.GameConfiguration is set */
     function _fetchConfigFallback(callback) {
         var targetUrl = window.MiniclipConfigDestination || window.LM_CONFIG_URL();
         $.ajax({
             url: targetUrl,
             type: 'GET',
             timeout: 8000,
-            success: function(info) {
+            success: /** @param {any} info the reply (server JSON or text, checked below) */ function(info) {
                 if (typeof info === 'string') {
                     try { info = JSON.parse(info); } catch(e) { info = null; }
                 }
@@ -469,7 +488,7 @@
                 window.GameConfiguration = info;
                 callback();
             },
-            error: function(err) {
+            error: /** @param {unknown} err */ function(err) {
                 window._isLoadingGameConfig = false;
                 console.warn('[Shop] Config fetch failed:', err);
             }
@@ -481,7 +500,7 @@
     /* ------------------------------------------------------------------ */
 
     function populateLibConfig() {
-        var x = document.getElementById("ss-select-agarVersionDestinations");
+        var x = /** @type {HTMLSelectElement | null} */ (document.getElementById("ss-select-agarVersionDestinations"));
         if (!window.agarversionDestinations || !x) return;
         /* Rebuild (this runs again when the server history arrives). Newest first. */
         x.innerHTML = '';

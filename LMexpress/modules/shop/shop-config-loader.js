@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * shop-config-loader.js
  * Extracted from skinsAndDeals.js — LoadGameConfiguration orchestrator.
@@ -7,48 +8,52 @@
     if (window._lmShopConfigLoaderLoaded) return;
     window._lmShopConfigLoaderLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ── helper bridges ── */
+    /* Each bridge passes its own arguments on to the owner as they came (any: a forwarding
+     * boundary, the owner's JSDoc types them). */
 
     function _lmShopShowsLiveConfig() {
-        if (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function') return LM.shop._lmShopShowsLiveConfig.apply(null, arguments);
+        if (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function') return LM.shop._lmShopShowsLiveConfig.apply(null, /** @type {any} */ (arguments));
         if (typeof window._lmShopShowsLiveConfig === 'function') return window._lmShopShowsLiveConfig.apply(null, arguments);
     }
 
     function _lmRememberLiveIAPs() {
-        if (LM.shop && typeof LM.shop._lmRememberLiveIAPs === 'function') return LM.shop._lmRememberLiveIAPs.apply(null, arguments);
+        if (LM.shop && typeof LM.shop._lmRememberLiveIAPs === 'function') return LM.shop._lmRememberLiveIAPs.apply(null, /** @type {any} */ (arguments));
         if (typeof window._lmRememberLiveIAPs === 'function') return window._lmRememberLiveIAPs.apply(null, arguments);
     }
 
     function populateSD() {
-        if (LM.shop && typeof LM.shop.populateSD === 'function') return LM.shop.populateSD.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.populateSD === 'function') return LM.shop.populateSD.apply(null, /** @type {any} */ (arguments));
         if (typeof window.populateSD === 'function') return window.populateSD.apply(null, arguments);
     }
 
     function populateDealsGrid() {
-        if (LM.shop && typeof LM.shop.populateDealsGrid === 'function') return LM.shop.populateDealsGrid.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.populateDealsGrid === 'function') return LM.shop.populateDealsGrid.apply(null, /** @type {any} */ (arguments));
         if (typeof window.populateDealsGrid === 'function') return window.populateDealsGrid.apply(null, arguments);
     }
 
     function updateDealsBalance() {
-        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance.apply(null, /** @type {any} */ (arguments));
         if (typeof window.updateDealsBalance === 'function') return window.updateDealsBalance.apply(null, arguments);
     }
 
     function updateUploadBalance() {
-        if (LM.shop && typeof LM.shop.updateUploadBalance === 'function') return LM.shop.updateUploadBalance.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.updateUploadBalance === 'function') return LM.shop.updateUploadBalance.apply(null, /** @type {any} */ (arguments));
         if (typeof window.updateUploadBalance === 'function') return window.updateUploadBalance.apply(null, arguments);
     }
 
     function populateSkins() {
-        if (LM.shop && typeof LM.shop.populateSkins === 'function') return LM.shop.populateSkins.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.populateSkins === 'function') return LM.shop.populateSkins.apply(null, /** @type {any} */ (arguments));
         if (typeof window.populateSkins === 'function') return window.populateSkins.apply(null, arguments);
     }
 
     function _fetchConfigFallback() {
-        if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') return LM.shop._fetchConfigFallback.apply(null, arguments);
+        if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') return LM.shop._fetchConfigFallback.apply(null, /** @type {any} */ (arguments));
         if (typeof window._fetchConfigFallback === 'function') return window._fetchConfigFallback.apply(null, arguments);
     }
 
@@ -174,10 +179,10 @@
 
         window._isLoadingGameConfig = true;
 
-        var selectEl =
+        var selectEl = /** @type {HTMLSelectElement | null} */ (
             document.getElementById(
                 "ss-select-purchases"
-            );
+            ));
 
         if (selectEl) {
             for (
@@ -187,7 +192,7 @@
             ) {
                 selectEl.options[
                     selectIndex
-                ] = null;
+                ] = /** @type {any} */ (null); /* null removes the option: the DOM setter takes it, lib.dom types it without null (any: that boundary) */
             }
         }
 
@@ -209,7 +214,7 @@
                 .then === 'function'
         ) {
             window.LMGameConfigurationReady
-                .then(function(config) {
+                .then(/** @param {LmGameConfiguration | null | undefined} config */ function(config) {
                     if (
                         config &&
                         config.gameConfig
@@ -224,7 +229,7 @@
                         );
                     }
                 })
-                .catch(function(error) {
+                .catch(/** @param {unknown} error */ function(error) {
                     console.warn(
                         '[Shop] Shared config promise failed:',
                         error
