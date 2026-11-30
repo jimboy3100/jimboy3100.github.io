@@ -352,5 +352,54 @@ const msgText = (html) => { const m = /<span class="message-text">(.*?)<\/span>/
   check('EL team chat 202: your chat line is shown as chat', sent.length === 2 && sent[1].getUint8(1) === 101 && b.app.chatHistory.length === 1 && msgText(b.box[1] || '') === 'hello team', b.box.join(' | '));
 }
 
+{
+  /* EN-4: one Up/Down recall of the chat box (gui-context-chat.js over app._lmSentHist, which the real
+   * enterChatMessage fills with each line it sent). private-rooms.js had a second one (a window keydown
+   * capture listener with its own list) on the same key: Up while editing replaced the typed text and
+   * the two lists drifted apart. Run on an Expanding Land private room connection. */
+  const recalls = (src.match(/(?:'#message'|id !== 'message')[\s\S]{0,600}?(?:keyCode|k) === 38/g) || []).length;
+  check('EN-4: the rebuilt source has one Up/Down recall of the chat box', recalls === 1, recalls);
+  const ecm = between(src, '        enterChatMessage() {', '        /* ─── §4.5 Menu & Settings ─── */').replace(/\},\s*$/, '}');
+  const recall = between(src, '/* Chat box: Up/Down recall your last sent messages.', '/* Chat box: click a nick');
+  const roomTail = between(src, 'window._lmTrimChatToasts = function', '/* Last 30 uncaught errors');
+  const box = { id: 'message', value: '', setSelectionRange() { } };
+  const capture = [];
+  let delegated = null;
+  const jq = (sel) => {
+    if (sel === '#message-box') return { is: () => true, hide() { }, show() { } };
+    if (sel === '#message') return { val: (v) => v === undefined ? box.value : (box.value = String(v)), blur() { }, focus() { } };
+    if (sel === '#clantag') return { val: () => '' };
+    return { on: (t, s, f) => { if (t === 'keydown' && s === '#message') delegated = f; } };
+  };
+  const sent = [];
+  const ctx = {
+    console, Date, Math, JSON, String, Array, Object, $: jq, document: {}, toastr: { warning() { } }, _lmG1tag: (a, b) => b, _lmElTeamChat: () => false,
+    LM: { integrity: false, serverType: 'expandingland', isLegendWorld: true, ws: 'wss://api.legendmod.ml/el-room/ABCDEF?t=x' },
+    legendmod: { sendMessage: (v) => sent.push(v) },
+    addEventListener: (t, f, c) => { if (t === 'keydown') capture.push(f); }
+  };
+  ctx.window = ctx;
+  const app = ctx.application = { lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, buildChat99View: (v) => v, sendChatMessage: () => false };
+  vm.createContext(ctx);
+  vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
+  const key = (kc) => { const ev = { keyCode: kc, target: box, preventDefault() { } }; capture.forEach((f) => f(ev)); if (delegated) delegated.call(box, ev); };
+  ['a', 'b', 'c'].forEach((m) => { box.value = m; key(13); app.enterChatMessage(); });
+  check('EN-4: lines sent in a private room are kept for Up/Down (sent as opcode 99), the box is cleared',
+    sent.join() === 'a,b,c' && JSON.stringify(app._lmSentHist) === '["a","b","c"]' && box.value === '', JSON.stringify([sent, app._lmSentHist, box.value]));
+  check('EN-4: the code after the room window adds no keydown listener of its own for the chat box', capture.length === 0, capture.length);
+  key(38);
+  const up1 = box.value;
+  key(38);
+  check('EN-4: Up in the empty chat box recalls the newest line, Up again the one before', up1 === 'c' && box.value === 'b', up1 + ' ' + box.value);
+  box.value = 'hello there';
+  key(38);
+  const typed = box.value;
+  key(40); key(40); key(40);
+  check('EN-4: Up / Down while editing your own text leave the typed text as it is', typed === 'hello there' && box.value === 'hello there', JSON.stringify([typed, box.value]));
+  box.value = '';
+  key(38);
+  check('EN-4: after a recalled line was not sent, Up in the empty box recalls the newest line again', box.value === 'c', box.value);
+}
+
 console.log(failed ? failed + ' FAILED' : 'all ok');
 process.exit(failed ? 1 : 0);

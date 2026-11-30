@@ -771,30 +771,6 @@ window._lmPurchaseFailToast = /** @param {string} what @param {unknown} reason *
     else if (code === 3) toastr.error('<b>[' + what + ']:</b> ' + lmT('game1.purchase.unavailable'));
     else toastr.warning('<b>[' + what + ']:</b> ' + lmT('game1.purchase.failed'));
 };
-/* Chat: Up / Down in the message box recall the last 20 lines you sent. Recorded in the
- * capture phase, before the game's Enter handler clears the box. The game's hotkeys are
- * skipped while a text field has focus, so the arrows never reach them here. */
-(function () {
-    var sent = /** @type {string[]} */ ([]), pos = -1, draft = '';
-    window.addEventListener('keydown', function (ev) {
-        /* only #message (the chat input) is handled: other targets leave at the id check */
-        var t = /** @type {HTMLInputElement | null} */ (ev.target);
-        if (!t || t.id !== 'message') return;
-        var k = ev.keyCode;
-        if (k === 13) {
-            var v = String(t.value || '').trim();
-            if (v && sent[sent.length - 1] !== v) { sent.push(v); if (sent.length > 20) sent.shift(); }
-            pos = -1;
-            draft = '';
-        } else if ((k === 38 || k === 40) && sent.length) {
-            if (pos === -1) { if (k === 40) return; draft = t.value; pos = sent.length; }
-            pos += (k === 38 ? -1 : 1);
-            if (pos < 0) pos = 0;
-            ev.preventDefault();
-            if (pos >= sent.length) { pos = -1; t.value = draft; } else { t.value = sent[pos]; }
-        }
-    }, true);
-})();
 /* Last 30 uncaught errors, kept in memory only for "Copy debug info" (Settings tab). */
 window._lmRecentErrors = window._lmRecentErrors || [];
 (function () {
