@@ -1488,7 +1488,7 @@
 
     /* ═══ Broadcast HUD ═══ */
 
-    var bc = { el: null, main: null, tick: null, sig: '', placedSig: '', placedAt: 0, hidden: '' };
+    var bc = { el: null, main: null, tick: null, mc: null, sig: '', placedSig: '', placedAt: 0, hidden: '' };
     var BC_AVOID = '#overlays-hud > *, #leaderboard-hud, #minimap-hud, #chat-box, #messages, #message-box, #top5-hud, #stats-hud, #time-hud, ' +
         '#target-hud, #target-panel-hud, #pause-hud, #quest-hud, #lm-event-banner, #lm-net-graph, #lm-stats, #lm-mc-l, #lm-mc-r, #lm-mc-sm, ' +
         '#lm-drawer, #lm-sp, #lm-replay-bar, #lm-spec-follow, #lm-notif-bell';
@@ -1515,8 +1515,11 @@
             bc.el.appendChild(bc.main);
             bc.el.appendChild(bc.tick);
             D.body.appendChild(bc.el);
+            bc.mc = null;
         }
-        bc.el.style.setProperty('--lmd-mc', mainColor());
+        /* written only when the colour changes (bcSync runs every 250 ms) */
+        var mc = mainColor();
+        if (mc !== bc.mc) { bc.mc = mc; bc.el.style.setProperty('--lmd-mc', mc); }
         var LM = LMo(), f = followed(LM), parts = [], sig;
         if (f != null) {
             var p = f ? playerPos(LM, f, undefined, st.manual && st.manual.color) : null, g = p ? null : (!st.manual && f === lbNick(LM, 0) ? placed(rowGhost(LM, 0)) : null) || ghostOf(LM, f);
