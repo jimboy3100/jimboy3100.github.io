@@ -44,8 +44,16 @@
                  * that does not fit its setting is dropped too, so the default applies; a number
                  * is put on its range and step (LM_SETTINGS_SCHEMA, LM_THEME_SCHEMA) before it is
                  * stored. */
+                /* An older export's places of the stats line (statsPosition, fpsAtTop, statsAtCenter)
+                 * and the chat notices (theme chatPos): kept aside here (the check below drops them)
+                 * and put into the HUD layout once the import is applied (lmHudAdoptOld, as the load does) */
+                /** @type {LmStoredSettings | null} */
+                var _impOldS = null;
+                /** @type {LmStoredSettings | null} */
+                var _impOldT = null;
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && importValue.ogarioSettings && typeof importValue.ogarioSettings === 'object') {
                     var _impS = importValue.ogarioSettings;
+                    _impOldS = Object.assign({}, _impS);
                     lmFoldLegacySettings(_impS);
                     for (var _impK in _impS) {
                         if (!Object.prototype.hasOwnProperty.call(_impS, _impK)) continue;
@@ -56,6 +64,11 @@
                 }
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings') && importValue.ogarioThemeSettings && typeof importValue.ogarioThemeSettings === 'object') {
                     var _impT = importValue.ogarioThemeSettings;
+                    _impOldT = Object.assign({}, _impT);
+                    /* the old Tools tab button Rounded / Square HUD (MAINBTBtn) of an older export,
+                     * when its theme has no Rounded corners yet (settings-theme.js folds it on load) */
+                    var _impMb = importValue.legendSettings && typeof importValue.legendSettings === 'object' ? importValue.legendSettings.MAINBTBtn : null;
+                    if (!Object.prototype.hasOwnProperty.call(_impT, 'hudRoundedCorners') && (_impMb === 'true' || _impMb === 'false')) _impT.hudRoundedCorners = _impMb === 'true';
                     for (var _impTK in _impT) {
                         if (!Object.prototype.hasOwnProperty.call(_impT, _impTK)) continue;
                         var _impTV = lmThemeValue(_impTK, _impT[_impTK]);
@@ -145,6 +158,9 @@
                 /** @type {string[]} */
                 var _impFailed = [];
                 var _impNeed = this._lmImportLive(importValue, _impSelected, _impBackup, _impTouched, _impFailed);
+                /* after the HUD layouts the import brought were read again (_lmImportLive) */
+                if (_impOldS && _impSelected('ogarioSettings')) { try { lmHudAdoptOld(_impOldS, false); } catch (eHa) { } }
+                if (_impOldT && _impSelected('ogarioThemeSettings')) { try { lmHudAdoptOld(_impOldT, true); } catch (eHa) { } }
                 if (Array.isArray(window._lmImportReload)) _impNeed = _impNeed.concat(window._lmImportReload);
                 window._lmImportReload = null;
                 this._lmImportDone(_impNeed, _impFailed);

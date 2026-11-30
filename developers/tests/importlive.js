@@ -353,6 +353,36 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         els.messageSound.value === 'https://x/chat.mp3' && els.commandSound.value === 'https://x/cmd.mp3' && els.virusSoundurl.value === 'https://x/virus.mp3', c.loaded.join());
 }
 
+/* S5: an older export's places of the stats line (statsPosition / fpsAtTop / statsAtCenter) and the
+ * chat notices (theme chatPos) go into the HUD layout (lmHudAdoptOld, as the load does), after the
+ * import's HUD layouts were read again (_lmImportLive), and only for the parts imported; its old
+ * Rounded / Square HUD button (MAINBTBtn) becomes the theme's Rounded corners when the theme has none.
+ * The real importSettings runs here. */
+{
+    const impM = cut(og, '        importSettings() {', '        /* Import without a reload');
+    const run = (text, checked) => {
+        const order = [], st = {};
+        const c = { order, JSON, Object, Array, clearTimeout() { }, toastr: { error() { } }, _lmG1tag: (t, k) => k,
+            lmFoldLegacySettings() { }, lmSettingValue: (k, v) => (k === 'showMass' ? v : undefined), lmThemeValue: (k, v) => (k === 'chatPos' ? undefined : v), lmImportExtras() { },
+            lmHudAdoptOld: (s, theme) => { order.push('adopt ' + (theme ? 'theme ' + s.chatPos : 'settings ' + s.statsPosition)); return true; } };
+        c.$ = (sel) => ({ blur() { }, val: () => text, prop: () => checked.indexOf(sel.replace('#import-', '')) !== -1 });
+        c.window = { localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } } };
+        vm.createContext(c);
+        vm.runInContext('this.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ',\n' +
+            ' _lmImportLive(v) { order.push("live " + JSON.stringify(v.ogarioThemeSettings || null)); return []; }, _lmImportDone() { } };', c);
+        c.app.importSettings();
+        return { order, st };
+    };
+    const old = JSON.stringify({ ogarioSettings: { showMass: true, statsPosition: 'bottom' }, ogarioThemeSettings: { chatPos: 'topright', hudRadius: 4 }, legendSettings: { MAINBTBtn: 'false' } });
+    let r = run(old, ['ogarioSettings', 'ogarioThemeSettings']);
+    check('S5: old stats and chat places adopted into the HUD layout after the live import; the old square HUD button becomes Rounded corners off', impM.length > 0 &&
+        r.order.join('|') === 'live {"hudRadius":4,"hudRoundedCorners":false}|adopt settings bottom|adopt theme topright' && JSON.parse(r.st.ogarioThemeSettings).hudRoundedCorners === false, r);
+    r = run(old, ['ogarioThemeSettings']);
+    check('S5: a part not imported adopts nothing of it', r.order.join('|') === 'live {"hudRadius":4,"hudRoundedCorners":false}|adopt theme topright', r);
+    r = run(JSON.stringify({ ogarioThemeSettings: { hudRoundedCorners: true }, legendSettings: { MAINBTBtn: 'false' } }), ['ogarioThemeSettings']);
+    check('S5: a theme with Rounded corners keeps it (the old button is not folded over it)', JSON.parse(r.st.ogarioThemeSettings).hudRoundedCorners === true, r);
+}
+
 /* Modules that keep their stored data in memory read what the import wrote again (the real
  * _lmImportLive): their next save wrote the old values back (S1 notification prefs, S2 HUD layouts) */
 {
