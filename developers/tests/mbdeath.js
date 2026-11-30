@@ -1335,7 +1335,7 @@ function death(o) {
             style.getPropertyPriority = (k) => prio[k] || '';
             const el = { tag, style, prio, dataset: {}, children: [], parentNode: null, id: '', className: '', title: '', innerHTML: '', textContent: '', offsetWidth: 200, offsetHeight: 24,
                 appendChild(c) { c.parentNode = el; el.children.push(c); return c; }, removeChild(c) { el.children = el.children.filter((x) => x !== c); c.parentNode = null; },
-                getBoundingClientRect() { const l = parseFloat(style.left) || 0, t = parseFloat(style.top) || 0; return { left: l, top: t, width: 200, height: 24, right: l + 200, bottom: t + 24 }; } };
+                getBoundingClientRect() { const l = parseFloat(style.left) || 0, t = parseFloat(style.top) || 0, w = el.offsetWidth; return { left: l, top: t, width: w, height: 24, right: l + w, bottom: t + 24 }; } };
             if (tag === 'div') { el.firstChild = mkEl('span'); el.lastChild = mkEl('i'); }
             return el;
         };
@@ -1347,7 +1347,7 @@ function death(o) {
             querySelector: (sel) => (sel === '#lm-mb-roster' ? host.children.find((e) => e.id === 'lm-mb-roster') || null : null), querySelectorAll: () => [] };
         const ctx = { console: { log: noop, warn: noop }, Date, Math, JSON, Object, Array, Number, String, isFinite, toastr: {}, document: doc, innerWidth: 1280, innerHeight: 720,
             localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
-            setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: noop, setInterval: () => 1, clearInterval: noop, requestAnimationFrame: (f) => { f(); return 1; },
+            setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: noop, setInterval: () => 1, clearInterval: noop, requestAnimationFrame: (f) => { f(); return 0; },
             addEventListener: (t, fn, cap) => winL.push({ t, fn, cap }), removeEventListener: (t, fn) => { const i = winL.findIndex((l) => l.t === t && l.fn === fn); if (i >= 0) winL.splice(i, 1); } };
         ctx.window = ctx;
         vm.createContext(ctx);
@@ -1474,6 +1474,47 @@ function death(o) {
         onDoc(pe('pointerdown', 20, 40, 11, 'mouse', gripT)); onWin(pe('pointermove', 300, 300, 11, 'mouse')); onWin(pe('pointerup', 300, 300, 11, 'mouse'));
         check('    ... and the next drag works and saves', places === 4 && ctx.LMHudEditor.owns('mbRoster') && tails() === 0, 'places ' + places);
         ctx.LMHudEditor.place = place0;
+        /* GP-13 (MB-UI-02): a placed box stays on the screen when it gets wider (players added, more
+         * mass digits, the HUD scale) or the screen narrower (resize, rotation), and goes back to its
+         * saved place when there is room again. A HUD layout's place: re-clamped by the editor at the
+         * next paint (not on its 1 s check, stopped here); the handle's own place (_lmMbRosterAt, no
+         * layout took it): clamped by the paint itself. Six chips too wide: they wrap */
+        store.lmHudLayouts = JSON.stringify({ active: 'Mine', list: [{ name: 'Mine', c: { mbRoster: { h: 'l', x: 1000, v: 't', y: 50, s: 1 } } }] });
+        ctx.LMHudEditor._internal.reset();
+        ctx.LMHudEditor.refreshNow();
+        paint();
+        const lcss = () => (head.children.find((e) => e.id === 'lm-hud-layout') || {}).textContent || '';
+        const at0 = /left:1000px/.test(lcss());
+        box.offsetWidth = 400; paint();
+        const wide = /left:880px/.test(lcss());
+        box.offsetWidth = 200; paint();
+        const back = /left:1000px/.test(lcss());
+        check('GP-13 roster: a HUD layout place (left 1000 px) re-clamped as soon as the box is wider (400 px: 880 px), back at 1000 px when it is narrow again; the layout unchanged',
+            at0 && wide && back && JSON.parse(store.lmHudLayouts).list[0].c.mbRoster.x === 1000, lcss());
+        store.lmHudLayouts = JSON.stringify({ active: '', list: [] });
+        ctx.LMHudEditor._internal.reset();
+        ctx.LMHudEditor.refreshNow();
+        const placeOff = ctx.LMHudEditor.place;
+        ctx.LMHudEditor.place = () => false;
+        tails();
+        paint();
+        onDoc(pe('pointerdown', 20, 40, 12, 'mouse', gripT)); onWin(pe('pointermove', 1270, 300, 12, 'mouse')); onWin(pe('pointerup', 1270, 300, 12, 'mouse'));
+        ctx.LMHudEditor.place = placeOff;
+        const own = JSON.stringify(app._lmMbRosterAt), atL = [box.style.left, box.style.top].join();
+        box.offsetWidth = 400; paint();
+        const wider = [box.style.left, box.style.top, box.prio.left].join();
+        box.offsetWidth = 200; paint();
+        const narrow = [box.style.left, box.style.top].join();
+        ctx.innerWidth = 800; ctx.innerHeight = 200; paint();
+        const turned = [box.style.left, box.style.top].join();
+        ctx.innerWidth = 1280; ctx.innerHeight = 720; paint();
+        check('    ... the handle\'s own place (no layout): wider 880 px, narrow again 1080 px, a smaller screen (800 x 200) 600 / 176 px, the big one again 1080 / 296 px (' + [atL, wider, narrow, turned].join(' | ') + ')',
+            own === '{"left":1080,"top":296}' && atL === '1080px,296px' && wider === '880px,296px,important' && narrow === atL && turned === '600px,176px' && [box.style.left, box.style.top].join() === atL &&
+            JSON.stringify(app._lmMbRosterAt) === own);
+        const rcss = (head.children.find((e) => e.id === 'lm-mb-roster-css') || {}).textContent || '';
+        check('    ... six chips wider than the screen wrap inside it (the box at most the screen wide, the chips one by one)',
+            /#lm-mb-roster\{[^}]*width:max-content[^}]*max-width:100vw/.test(rcss) && /#lm-mb-roster \.lm-mb-roster\{[^}]*white-space:normal/.test(rcss) && /\.lm-mb-chip\{[^}]*white-space:nowrap/.test(rcss), rcss.slice(0, 80));
+        app._lmMbRosterReset();
     }
 }
 /* 5d. multibox off from the hotkey command (hk-multiboxOff, no default key) on the real scene: the

@@ -1022,7 +1022,7 @@
             var css = document.createElement('style');
             css.id = 'lm-mb-roster-css';
             css.textContent = '.lm-mb-roster{margin-top:2px;white-space:nowrap}' +
-                '.lm-mb-chip{display:inline-block;pointer-events:auto;cursor:pointer;border:1px solid;border-radius:8px;padding:0 6px;margin:0 4px 0 0;line-height:1.6;font-size:90%;touch-action:manipulation;user-select:none}' +
+                '.lm-mb-chip{display:inline-block;white-space:nowrap;pointer-events:auto;cursor:pointer;border:1px solid;border-radius:8px;padding:0 6px;margin:0 4px 0 0;line-height:1.6;font-size:90%;touch-action:manipulation;user-select:none}' +
                 '.lm-mb-chip.lm-mb-sel{box-shadow:0 0 0 2px currentColor inset;font-weight:bold}' +
                 '.lm-mb-chip.lm-mb-pend{outline:2px dashed;outline-offset:-2px}' +
                 '.lm-mb-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:middle;background:#4f4}' +
@@ -1031,6 +1031,10 @@
                 '.lm-mb-x{margin-left:6px;opacity:.8}.lm-mb-x:hover{opacity:1}.lm-mb-add{border-style:dashed;font-weight:bold}' +
                 /* MB3: its own box (_lmMbRosterBox) with a handle to move it (_lmMbRosterDrag) */
                 '#lm-mb-roster{white-space:nowrap}#lm-mb-roster .lm-mb-roster{margin-top:0}.lm-mb-chips{display:inline-block;vertical-align:middle}' +
+                /* GP-13: as wide as its one row, at most the screen: six chips that do not fit wrap
+                 * (chip by chip, the handle first) instead of reaching past the edge; the handle and the
+                 * chips in one line of text, so a row is never broken early by where the box stands */
+                '#lm-mb-roster{width:max-content;max-width:100vw;box-sizing:border-box}#lm-mb-roster .lm-mb-chips,#lm-mb-roster .lm-mb-roster{display:inline;white-space:normal}' +
                 '.lm-mb-grip{display:inline-block;vertical-align:middle;pointer-events:auto;cursor:move;touch-action:none;user-select:none;padding:0 6px 0 0;line-height:1.6;opacity:.7}.lm-mb-grip:hover{opacity:1}';
             (document.head || document.documentElement).appendChild(css);
             var app = this, chip = function (e) { var t = e.target; return t && t.closest ? t.closest('.lm-mb-chip') : null; };
@@ -1099,8 +1103,31 @@
             }
             if (el.style.display !== 'block') el.style.display = 'block';
             var ed = window.LMHudEditor;
-            if (this._lmMbRosterHeld || this._lmMbRosterAt || (ed && typeof ed.owns === 'function' && ed.owns('mbRoster'))) return;
-            var r = st.getBoundingClientRect(), vw = window.innerWidth || 0, vh = window.innerHeight || 0, w = el.offsetWidth || 0, eh = el.offsetHeight || 0;
+            if (this._lmMbRosterHeld) return;
+            var vw = window.innerWidth || 0, vh = window.innerHeight || 0, w = el.offsetWidth || 0, eh = el.offsetHeight || 0;
+            /* GP-13 (MB-UI-02): a placed box stays on the screen when its size changes (a player added or
+             * removed, more mass digits, the HUD scale) or the screen does (resize, rotation). A HUD
+             * layout's place: the editor clamps it (also on resize / rotation), at once on a size change
+             * instead of on its next 1 s check. The handle's own place (_lmMbRosterAt, no layout took
+             * it): clamped here, the saved place kept for when there is room again */
+            if (ed && typeof ed.owns === 'function' && ed.owns('mbRoster')) {
+                var size = w + 'x' + eh;
+                if (this._lmMbRosterSize !== size) {
+                    this._lmMbRosterSize = size;
+                    if (typeof ed.refresh === 'function') ed.refresh();
+                }
+                return;
+            }
+            this._lmMbRosterSize = null;
+            var at = this._lmMbRosterAt;
+            if (at) {
+                var b = el.getBoundingClientRect();
+                var al = Math.round(Math.max(0, Math.min(at.left, vw - b.width))) + 'px', at2 = Math.round(Math.max(0, Math.min(at.top, vh - b.height))) + 'px';
+                if (el.style.getPropertyValue('left') !== al) el.style.setProperty('left', al, 'important');
+                if (el.style.getPropertyValue('top') !== at2) el.style.setProperty('top', at2, 'important');
+                return;
+            }
+            var r = st.getBoundingClientRect();
             var top = r.bottom + 2;
             if (top + eh > vh && r.top - eh - 2 >= 0) top = r.top - eh - 2;
             var left = Math.round(Math.max(0, Math.min(r.left, vw - w))) + 'px';

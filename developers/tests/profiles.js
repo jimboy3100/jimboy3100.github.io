@@ -288,7 +288,7 @@ tplIds.forEach(id => {
           '$ = function (sel) {\n' +
           '  if (sel === "#skins") return { length: 1, find: function () { return { remove: function () { for (var k in tags) delete tags[k]; } }; } };\n' +
           '  var m = /^#profile-(\\d+)$/.exec(sel);\n' +
-          '  if (m) return { length: 1, closest: function () { return { length: 1, k: m[1] }; } };\n' +
+          '  if (m) return { length: 1, closest: function () { return { length: 1, k: m[1], remove: function () { } }; } };\n' +
           '  if (sel.indexOf("<span") === 0) { var t = { off: false, css: function () { return t; }, attr: function () { return t; }, addClass: function (n) { if (/lm-mb-slot-off/.test(n)) t.off = true; return t; },\n' +
           '    text: function (s) { t.label = s; return t; }, appendTo: function (b) { tags[b.k] = t; return t; } }; return t; }\n' +
           '  return { length: 0 };\n' +
@@ -352,6 +352,39 @@ tplIds.forEach(id => {
         swa.selectedProfile === 2 && J(swa.mbSlots) === '[2,1,null,null,0]' && sw.cfg() === 'P1:p2 P2:p1 P3:-~ P4:-~ P5:p0~ P6:-~');
       if (sw.box()) sw.pick(2, 0); else swa.assignMbSlot(2, 0);
       check('    ... picked again for P2: P2 and P5 swap (the right-click menu\'s rule) (' + J(swa.mbSlots) + ')', J(swa.mbSlots) === '[2,0,null,null,1]');
+      /* GP-13 (MB-UI-01 acceptance): the controls follow every change of the canonical slots. The
+       * profile count cuts P6's profile away (setProfileCount, its "delete"): P6 unassigned, its list
+       * without the cut profiles; an import (new profiles and slots, then setProfile as
+       * _lmImportProfilesLive / _lmImportLive run it) and a reload with those slots saved show the
+       * same; Full Map tiles (passive spectators, player false) and Multibox off change nothing:
+       * every control still there, none taken by a tile, no player opened */
+      const dl = tagged(2), dla = dl.application;
+      dla.ensureMbSlots();
+      dl.pick(6, 11);
+      const had = dl.cfg();
+      dl.defaultmapsettings.profileNumber = 10; dla.setProfileCount();
+      const optsN = dl.box().children[5].children.filter((x) => x.tagName === 'select')[0].children.length;
+      check('GP-13 slot controls: P6 given profile 11, the profile count 12 -> 10: P6 unassigned again, its list the 10 profiles left (' + had + ' | ' + dl.cfg() + ')',
+        had === 'P1:p0 P2:p1 P3:-~ P4:-~ P5:-~ P6:p11~' && dl.cfg() === 'P1:p0 P2:p1 P3:-~ P4:-~ P5:-~ P6:-~' && J(dla.mbSlots) === '[0,1]' && optsN === 11);
+      const im = tagged(2), ima = im.application;
+      ima.ensureMbSlots();
+      vm.runInContext('profiles.forEach(function (p, i) { p.nick = "imp" + i; });', im);
+      ima.mbSlots = [3, 4, null, null, null, 2]; ima.selectedProfile = 3; ima.selectedOldProfile = 4;
+      ima.setProfile();
+      const imp = im.cfg();
+      const rl = tagged(2), rla = rl.application;
+      vm.runInContext('profiles.forEach(function (p, i) { p.nick = "imp" + i; });', rl);
+      rla.mbSlots = [3, 4, null, null, null, 2]; rla.selectedProfile = 3; rla.selectedOldProfile = 4;
+      rla.setProfile();
+      check('    ... an import (new nicks, P1 3 / P2 4 / P6 2) and a reload with those slots: the controls show them, no stale name (' + imp + ' | ' + rl.cfg() + ')',
+        imp === 'P1:imp3 P2:imp4 P3:-~ P4:-~ P5:-~ P6:imp2~' && rl.cfg() === imp);
+      const fm = tagged(3), fma = fm.application;
+      fma.ensureMbSlots();
+      const fm0 = fm.cfg(), n0 = fm.lmMbPlayers.count();
+      vm.runInContext('window.multiboxPlayerEnabled = false; for (var t = 0; t < 4; t++) spects.push({ number: 20 + t, player: false, slotId: 3 + t, active: true, socket: {} });', fm);
+      fma.ensureMbSlots();
+      check('    ... Full Map on (four passive tiles), Multibox off: the six controls unchanged, no tile taken for a player, none opened (' + fm.cfg() + ')',
+        fm0 === 'P1:p0 P2:p1 P3:p2 P4:-~ P5:-~ P6:-~' && fm.cfg() === fm0 && fm.lmMbPlayers.count() === n0 && J(fma.mbSlots) === '[0,1,2]');
     }
     /* only P1 plays (P1 controlled): a click gives P1 that profile; a slot that had it takes P1's
      * (assignMbSlot, the one rule of clicks and keys, MB-R08) */
