@@ -406,6 +406,10 @@ for (const how of ['terminate', 'beforecalculation']) {
                 ctx._lmIsRoomUrl = (u) => typeof u === 'string' && u.indexOf('/el-room/') !== -1;
                 ctx._lmRoomOpen = (t) => { log.push('room ' + t); };
             }
+            if (o.session) {
+                ctx.lmSessionType = () => o.session;
+                ctx.LMPractice = { on: o.session === 'practice', restart() { log.push('practice restart'); } };
+            }
             ctx.application.quickResp();
             return { log: log.join(), units: ctx.spects.length, play: ctx.legendmod.play };
         };
@@ -421,6 +425,14 @@ for (const how of ['terminate', 'beforecalculation']) {
         check('quick respawn in a private room, dead: Play on the same connection (no reconnect with the spent ticket)', r.log === 'tryResp', r.log);
         r = run({ mainAlive: true, focus: null, room: true });
         check('quick respawn in a private room, alive: the room window (Rejoin), no reconnect', r.log === 'room rejoin' && r.play === true, r.log);
+        /* Practice and replays: application.ws is still the real server before them, the reconnect
+         * ended the session for Play there */
+        r = run({ mainAlive: false, focus: null, session: 'practice' });
+        check('quick respawn in Practice, dead: the run starts again, no reconnect to the server before it', r.log === 'practice restart', r.log);
+        r = run({ mainAlive: true, focus: null, session: 'practice', units: [{ number: 2 }] });
+        check('quick respawn in Practice, alive (units open): the run starts again, no reconnect, no unit respawn', r.log === 'practice restart' && r.units === 1, r.log);
+        r = run({ mainAlive: false, focus: null, session: 'replay' });
+        check('quick respawn in a replay: nothing (no reconnect, no Play)', r.log === '' && r.play === false, r.log);
     }
 }
 /* decision 8: lmMbSteersLiving, the one test the death menus and the spectate click / tap ask (the

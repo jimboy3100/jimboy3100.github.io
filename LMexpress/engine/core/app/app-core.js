@@ -674,6 +674,17 @@
         },
         quickResp() {
             if (defaultmapsettings.quickResp) {
+                /* Practice and replays run on no server of their own: this.ws is still the real
+                 * server before them, and the reconnect below ended the session for Play there.
+                 * A replay has no player to spawn; Practice starts its run again (Play, the spawn
+                 * packet, restarts it the same way when the player is dead) */
+                var session = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+                if (session === 'replay') return;
+                if (session === 'practice') {
+                    this.hideMenu();
+                    if (window.LMPractice && typeof window.LMPractice.restart === 'function') window.LMPractice.restart();
+                    return;
+                }
                 this.hideMenu();
                 /* multibox units open: the reconnect below (a connection-level flush) closed every
                  * unit. Only the player you control spawns again, when it is dead: a unit with its
