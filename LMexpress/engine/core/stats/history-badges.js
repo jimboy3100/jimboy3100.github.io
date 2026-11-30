@@ -1,3 +1,4 @@
+// @ts-check
 /* history-badges.js — Match history, personal bests, event banner, and badges.
  * Extracted from LMexpress/engine/ogario.v4.js (L658-L1294).
  */
@@ -14,6 +15,7 @@ window._lmLoginHint = function () {
 };
 /* Split macro timing from Settings (Macro group). Defaults are the old fixed values
  * (40 ms between splits, 200 ms for pop split), so nothing changes until a slider is moved. */
+/** @param {number} [n] */
 window._lmSplitDelay = function (n) {
     var d = Number(typeof defaultmapsettings !== 'undefined' && defaultmapsettings.macroSplitDelay);
     if (!(d >= 10 && d <= 500)) d = 40;
@@ -29,15 +31,35 @@ window._lmPopSplitDelay = function () {
 /* escaped window.lmT for HTML (toastr / innerHTML); English when lmT is missing */
 /* game1 texts (developers/i18n/src/game1.json) in HTML built as a string: a span or an attribute that
  * LMi18n.apply fills again when the language changes in Choose Language. _lmG1e escapes for HTML. */
+/** @param {unknown} s */
 function _lmG1e(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/** @param {string} key */
 function _lmG1s(key) { return '<span data-i18n="' + key + '">' + _lmG1e(lmT(key)) + '</span>'; }
+/**
+ * @param {string} attr
+ * @param {string} key
+ */
 function _lmG1a(attr, key) { return ' data-i18n-' + attr + '="' + key + '" ' + attr + '="' + _lmG1e(lmT(key)) + '"'; }
 /* "<b>[TAG]:</b> text" of the toasts (tagKey and key are pack keys; escape player/server values in vars) */
+/**
+ * @param {string} tagKey
+ * @param {string} key
+ * @param {unknown} [vars]
+ */
 function _lmG1tag(tagKey, key, vars) { return '<b>[' + _lmG1e(lmT(tagKey)) + ']:</b> ' + lmT(key, vars); }
 /* an element's text from the packs that follows a language change */
 /* pack HTML (trusted texts with tags) in a span that follows a language change */
+/** @param {string} key */
 function _lmG1h(key) { return '<span data-i18n-html="' + key + '">' + lmT(key) + '</span>'; }
+/**
+ * @param {HTMLElement | null} el
+ * @param {string} key
+ */
 function _lmG1set(el, key) { if (el) { el.setAttribute('data-i18n', key); el.textContent = lmT(key); } return el; }
+/**
+ * @param {string} key
+ * @param {string} en
+ */
 function _lmTH(key, en) { var s = (window.lmT && window.lmT(key)) || en; if (!s || s === key) s = en; return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 /* Theme > HUD / Minimap image of the leaderboard, team list and minimap boxes (saved as leadbimg,
  * teambimg and minimapbckimg). restore() runs as soon as the HUD is built: the images came only from
@@ -45,15 +67,20 @@ function _lmTH(key, en) { var s = (window.lmT && window.lmT(key)) || en; if (!s 
  * for the whole session when anything earlier in that start threw. A fetch that fails is tried again
  * (2 s, 4 s ... 64 s and when the browser is back online) instead of leaving the box bare. */
 window.lmHudBg = (function () {
+    /** @type {[string, string][]} */
     var KEYS = [['#leaderboard-hud', 'leadbimg'], ['#top5-hud', 'teambimg'], ['#minimap-hud', 'minimapbckimg']];
-    var MAX_TRIES = 6, state = {};
+    var MAX_TRIES = 6, /** @type {Record<string, LmHudBgState>} */ state = {};
+    /**
+     * @param {string} sel
+     * @param {LmHudBgState} st
+     */
     function load(sel, st) {
         var img = new Image();
         st.busy = true;
         img.onload = function () {
             if (state[sel] !== st) return;
             st.busy = false; st.failed = false;
-            var el = document.querySelector(sel);
+            var el = /** @type {HTMLElement | null} the HUD boxes of KEYS */ (document.querySelector(sel));
             /* after a failed fetch the box keeps the broken image until its style changes; leave it
              * alone when something else (a chat command's image) is shown there now */
             if (st.n && el && el.style.backgroundImage === st.css) {
@@ -71,8 +98,12 @@ window.lmHudBg = (function () {
         };
         img.src = st.url;
     }
+    /**
+     * @param {string} sel
+     * @param {string | null | undefined} url
+     */
     function apply(sel, url) {
-        var el = document.querySelector(sel), st = state[sel];
+        var el = /** @type {HTMLElement | null} the HUD boxes of KEYS */ (document.querySelector(sel)), st = state[sel];
         if (!el) return;
         /* the same image again (the start, a field losing focus): keep the load or the retries going */
         if (url && st && st.url === url && !st.failed && el.style.backgroundImage === st.css) return;
@@ -108,6 +139,11 @@ window.lmHudBg = (function () {
  * count now (> 0 alive, 0 none left, < 0 forget the life: its connection is gone), omitted to
  * only read. Called where the own cells are added or removed, at a death and a connection
  * change; the stats line reads it. */
+/**
+ * @param {LmConnection | LmMbUnit | null | undefined} p
+ * @param {number} n (undefined: only read; undefined > 0, === 0 and < 0 are all false)
+ * @param {number | null} [now]
+ */
 function lmTimeAlive(p, n, now) {
     if (!p) return 0;
     if (now == null) now = Date.now();
@@ -120,6 +156,7 @@ function lmTimeAlive(p, n, now) {
 }
 /* Session summary under the menu footer: games, best mass and time played in this tab
  * (sessionStorage: resets when the tab closes). Display only. */
+/** @param {{ best: number, ms: number }} [update] */
 function _lmSessionStats(update) {
     var s = { g: 0, b: 0, t: 0 };
     try { var raw = sessionStorage.getItem('lmSessionStats'); if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
@@ -143,13 +180,14 @@ function _lmSessionStats(update) {
     var mins = Math.round(s.t / 60000);
     var played = mins >= 60 ? lmT('game1.unit.h', Math.floor(mins / 60)) + ' ' + lmT('game1.unit.m', mins % 60) : lmT('game1.unit.m', mins);
     var line = String(lmT('sessionLine'));
-    el.textContent = line.replace('{0}', s.g).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
+    el.textContent = line.replace('{0}', /** @type {any} replace() makes the count a string */ (s.g)).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
 }
 window._lmSessionStats = _lmSessionStats;
 /* Expanding Land scheduled events (opcode 102 type 196, sent only after our opcode 240 caps bit 0x04):
  * a small countdown banner near the top of the screen ("Double XP in 12:34" / "Double XP: 05:10 left").
  * Shown while the server has sent events for this connection.
  * Event names come from the server and are only ever set as textContent. */
+/** @param {any} [data] the type 196 message (server JSON; undefined: only redraw) */
 function _lmEventBanner(data) {
     if (data !== undefined) {
         var list = data && Array.isArray(data.events) ? data.events.slice(0, 8) : [];
@@ -163,14 +201,19 @@ function _lmEventBanner(data) {
     if (!st && window._lmEventTimer) { clearInterval(window._lmEventTimer); window._lmEventTimer = null; }
     var lines = [];
     if (st) {
+        /**
+         * @param {string} key
+         * @param {string} en
+         */
         var tr = function (key, en) { var s = window.lmT && window.lmT(key); return (!s || s === key) ? en : s; };
+        /** @param {number} secs */
         var fmt = function (secs) {
             secs = Math.max(0, Math.ceil(secs));
             var h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60;
             return (h ? h + ':' + (m < 10 ? '0' : '') : (m < 10 ? '0' : '')) + m + ':' + (s < 10 ? '0' : '') + s;
         };
-        var now = Date.now() / 1000 - st.off, next = null;
-        st.events.forEach(function (e) {
+        var now = Date.now() / 1000 - st.off, next = /** @type {LmElEvent | null} set in the loop below */ (null);
+        st.events.forEach(/** @param {LmElEvent | null} e */ function (e) {
             if (!e) return;
             var start = +e.start || 0, end = +e.end || 0, name = String(e.name || '').slice(0, 40);
             if (!name) return;
@@ -198,6 +241,7 @@ function _lmEventBanner(data) {
 window._lmEventBanner = _lmEventBanner;
 /* All-time personal bests (always on, no option): kept in this browser only.
  * Returns which records this life broke (never on the very first recorded game). */
+/** @param {{ best: number, ms: number }} [update] */
 function _lmPersonalBests(update) {
     var s = { m: 0, t: 0, g: 0 };
     try { var raw = localStorage.getItem('lmPersonalBests'); if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; } } catch (e) { }
@@ -216,6 +260,10 @@ window._lmPersonalBests = _lmPersonalBests;
 /* Match history: the last 50 lives, every one but practice is recorded (with the game's
  * stats, see analytics.js), kept in this browser only (localStorage 'lmMatchHistory').
  * Shown in the Replays window (Match history view). Corrupt data reads as an empty list. */
+/**
+ * @param {LmMatchRecord} [add]
+ * @returns {LmMatchRecord[]}
+ */
 function _lmMatchHistory(add) {
     var list = [];
     try { var raw = localStorage.getItem('lmMatchHistory'); if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); } } catch (e) { list = []; }
@@ -228,6 +276,7 @@ function _lmMatchHistory(add) {
 }
 window._lmMatchHistory = _lmMatchHistory;
 /* server address without scheme, port, path, query (tokens) or credentials */
+/** @param {string | null | undefined} u */
 function _lmHostOnly(u) {
     u = String(u || '');
     if (!u) return '';
@@ -242,6 +291,11 @@ window._lmHostOnly = _lmHostOnly;
  * record with its slot. Its best mass is its playerScore, its time alive runs from its first own
  * cell to none left (lmTimeAlive). Practice and replays record nothing. Once per life (_lmLife).
  * Returns { mass, msAlive } of that life. */
+/**
+ * @param {LmMbUnit | null | undefined} sp
+ * @param {boolean} active
+ * @param {number} [now]
+ */
 function lmMbUnitLifeEnd(sp, active, now) {
     if (!sp || sp.player !== true) return null;
     now = now || Date.now();
@@ -273,6 +327,10 @@ function lmMbUnitLifeEnd(sp, active, now) {
     return res;
 }
 window.lmMbUnitLifeEnd = lmMbUnitLifeEnd;
+/**
+ * @param {string} k
+ * @param {string} en
+ */
 function _lmMhT(k, en) { var s = window.lmT && window.lmT(k); return s && s !== k ? s : en; }
 /* another language: the session line and the private room link under the menu footer are
  * written again (they kept the language they were first written in) */
@@ -286,30 +344,43 @@ var _lmMhViewWanted = 'local';
 /* an open list after a logout or an account change: drawn again, so the account
  * list of the previous account is never left on screen */
 function _lmMatchHistoryRefreshOpen() {
-    var m = document.getElementById('lm-mh-view');
+    var m = /** @type {LmMhView | null} the list this file makes */ (document.getElementById('lm-mh-view'));
     if (m && m._lmRepaint) m._lmRepaint();
 }
 window._lmMatchHistoryRefreshOpen = _lmMatchHistoryRefreshOpen;
 /* fills host with the list: newest first, built with textContent only; "This device | Account
  * (server)" on Expanding Land while logged in; Clear for this device's list */
+/** @param {HTMLElement | null} host */
 function _lmMatchHistoryPaint(host) {
     if (!host) return;
     var ds = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
     /* var(--lm-*) so the open window follows a theme change; the saved value is the fallback */
+    /**
+     * @param {string} n
+     * @param {string | undefined} v
+     * @param {string} d
+     */
     var V = function (n, v, d) { return 'var(--lm-' + n + ',' + (v || d) + ')'; };
     var mc = V('mc', ds.menuMainColor, '#01d9cc'), pc = V('pc', ds.menuPanelColor, '#00243e'), pc2 = V('pc2', ds.menuPanelColor2, '#002f52');
     var tc2 = V('tc2', ds.menuTextColor2, '#8096a7');
+    /**
+     * @param {string} tag
+     * @param {string} [css]
+     * @param {string} [text]
+     * @returns {HTMLElement}
+     */
     var el = function (tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
+    /** @param {number} ms */
     var fmtTime = function (ms) { var s = Math.max(0, Math.round((+ms || 0) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); s = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s; };
     while (host.firstChild) host.removeChild(host.firstChild);
-    var md = el('div');
+    var md = /** @type {LmMhView} el('div') makes a div */ (el('div'));
     md.id = 'lm-mh-view';
     var bar = el('div', 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;');
     var clr = el('div', 'margin-inline-start:auto;cursor:pointer;font-size:11px;color:' + tc2 + ';line-height:24px;height:24px;padding:0 8px;border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);', _lmMhT('mhClear', 'Clear'));
     clr.id = 'lm-mh-clear';
     md.appendChild(bar);
     /* Expanding Land while logged in: "This device | Account (server)" */
-    var view = 'local', tabs = null;
+    var view = 'local', /** @type {HTMLElement | null} */ tabs = null;
     if (_lmMhServerAvailable()) {
         view = _lmMhViewWanted === 'server' ? 'server' : 'local';
         tabs = el('div', 'display:flex;gap:6px;justify-content:center;');
@@ -318,7 +389,7 @@ function _lmMatchHistoryPaint(host) {
             var b = el('div', 'cursor:pointer;font-size:11px;padding:3px 10px;border-radius:var(--lm-radius-s,4px);border:1px solid ' + pc2 + ';', t[1]);
             b.id = 'lm-mh-tab-' + t[0];
             b.addEventListener('click', function (e) { e.stopPropagation(); if (view === t[0]) return; view = _lmMhViewWanted = t[0]; paint(); });
-            tabs.appendChild(b);
+            /** @type {HTMLElement} set just above */ (tabs).appendChild(b);
         });
         bar.appendChild(tabs);
     }
@@ -337,7 +408,7 @@ function _lmMatchHistoryPaint(host) {
             tr.appendChild(el('th', 'text-align:left;padding:4px 6px;font-size:11px;font-weight:400;color:' + tc2 + ';border-bottom:1px solid ' + pc2 + ';position:sticky;top:0;background:var(--lm-w-bg,' + pc + ');', h));
         });
         tb.appendChild(tr);
-        list.forEach(function (g) {
+        list.forEach(/** @param {LmServerGame} g */ function (g) {
             var t = (+g.time || 0) * 1000, d = t > 0 ? new Date(t) : null;
             var kt = !g.killerKnown ? '—' : g.killerVirus ? lmT('game1.mh.virus') : (String(g.killerNick || '') || '?') + (+g.killerMass ? ' (' + Math.round(+g.killerMass).toLocaleString() + ')' : '');
             var row = el('tr');
@@ -354,9 +425,10 @@ function _lmMatchHistoryPaint(host) {
         if (tabs) {
             for (var i = 0; i < tabs.children.length; i++) {
                 var on = tabs.children[i].id === 'lm-mh-tab-' + view;
-                tabs.children[i].style.background = on ? mc : 'rgba(255,255,255,0.05)';
-                tabs.children[i].style.color = on ? pc : tc2;
-                tabs.children[i].style.fontWeight = on ? '700' : '400';
+                /* the tab divs made above */
+                /** @type {HTMLElement} */ (tabs.children[i]).style.background = on ? mc : 'rgba(255,255,255,0.05)';
+                /** @type {HTMLElement} */ (tabs.children[i]).style.color = on ? pc : tc2;
+                /** @type {HTMLElement} */ (tabs.children[i]).style.fontWeight = on ? '700' : '400';
             }
         }
         clr.style.display = view === 'local' ? '' : 'none';
@@ -365,7 +437,7 @@ function _lmMatchHistoryPaint(host) {
     md._lmServerRefresh = function () { if (view === 'server') { if (_lmMhServerAvailable()) fillServer(); else md._lmRepaint(); } };
     /* the whole list again in the same place (the tabs come and go with the account) */
     md._lmRepaint = function () {
-        var h = md.parentNode;
+        var h = /** @type {HTMLElement | null} the host the list was put in */ (md.parentNode);
         if (!h) return;
         var y = h.scrollTop;
         _lmMatchHistoryPaint(h);
@@ -436,7 +508,7 @@ function _lmMatchHistoryServerRequest() {
         var cur = window._lmServerMatchHistory;
         if (cur && cur.askedAt === asked && cur.state === 'loading') {
             cur.state = 'noreply';
-            var m = document.getElementById('lm-mh-view');
+            var m = /** @type {LmMhView | null} the list this file makes */ (document.getElementById('lm-mh-view'));
             if (m && m._lmServerRefresh) m._lmServerRefresh();
         }
     }, 6000);
@@ -444,9 +516,11 @@ function _lmMatchHistoryServerRequest() {
 }
 window._lmMatchHistoryServerRequest = _lmMatchHistoryServerRequest;
 /* type 1081 reply: keep plain numbers and a cut nick only, then refresh an open window */
+/** @param {{ games?: unknown } | null | undefined} msg the type 1081 reply (server JSON) */
 function _lmMatchHistoryServerReply(msg) {
     var games = (msg && Array.isArray(msg.games) ? msg.games : []).slice(-50).map(function (g) {
         g = g || {};
+        /** @param {number | string | null | undefined} v */
         var n = function (v) { v = Number(v); return isFinite(v) && v > 0 ? Math.floor(v) : 0; };
         return { time: n(g.time), aliveSecs: n(g.aliveSecs), finalMass: n(g.finalMass), highestMass: n(g.highestMass), topPosition: n(g.topPosition),
             playersEaten: n(g.playersEaten), virusesEaten: n(g.virusesEaten), killerNick: String(g.killerNick || '').slice(0, 44), killerMass: n(g.killerMass),
@@ -454,7 +528,7 @@ function _lmMatchHistoryServerReply(msg) {
     });
     var prev = window._lmServerMatchHistory;
     window._lmServerMatchHistory = { state: 'done', askedAt: prev && prev.askedAt || 0, at: Date.now(), games: games };
-    var m = document.getElementById('lm-mh-view');
+    var m = /** @type {LmMhView | null} the list this file makes */ (document.getElementById('lm-mh-view'));
     if (m && m._lmServerRefresh) m._lmServerRefresh();
     /* Champion / Hunter badges read these games */
     _lmBadgesSchedule();
@@ -468,6 +542,7 @@ window._lmMatchHistoryServerReply = _lmMatchHistoryServerReply;
  * id, nothing else of the account) the earned badge ids and which numbers were seen: the first stats
  * of an account and a number seen for the first time never toast; later, one toast per update. */
 var _lmBadgeDefs = (function () {
+    /** @type {[string, string, string, string, string, string, number[]][]} */
     var fams = [
         ['games', 'bdgGames', 'Player', 'bdgReqGames', 'Play {n} games', '🎮', [10, 100, 1000]],
         ['mass', 'bdgMass', 'Heavyweight', 'bdgReqMass', 'Reach {n} mass', '👑', [1000, 10000, 50000]],
@@ -478,6 +553,7 @@ var _lmBadgeDefs = (function () {
         ['top', 'bdgTop', 'Champion', 'bdgReqTop', 'Reach #1 on the leaderboard in one of your last 50 games', '🏆', [1]],
         ['hunt', 'bdgHunt', 'Hunter', 'bdgReqHunt', 'Eat {n} players in one of your last 50 games', '⚔️', [5, 20]]
     ];
+    /** @type {LmBadgeDef[]} */
     var out = [];
     fams.forEach(function (f) {
         f[6].forEach(function (n, i) {
@@ -487,20 +563,35 @@ var _lmBadgeDefs = (function () {
     });
     return out;
 })();
+/**
+ * @param {string} key
+ * @param {string} en
+ */
 function _lmBdgT(key, en) { var s = window.lmT && window.lmT(key); return !s || s === key ? en : String(s); }
+/** @param {unknown} s */
 function _lmBdgEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/**
+ * @param {any} v a number of the server's JSON or protobuf reply (a Long object has toNumber)
+ * @returns {number | null}
+ */
 function _lmBdgNum(v) {
     if (v === undefined || v === null || v === '') return null;
     if (typeof v === 'object' && typeof v.toNumber === 'function') v = v.toNumber();
     v = Number(v);
     return isFinite(v) && v >= 0 ? v : null;
 }
+/** @param {LmBadgeDef} d */
 function _lmBdgName(d) { return _lmBdgT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
+/** @param {LmBadgeDef} d */
 function _lmBdgTip(d) {
     var n = d.m === 'life' || d.m === 'alive' ? (d.n >= 3600 ? d.n / 3600 + ' h' : d.n / 60 + ' min') : d.n.toLocaleString();
     return _lmBdgName(d) + ': ' + _lmBdgT(d.reqKey, d.req).replace('{n}', n);
 }
 /* FNV-1a of the account id: the store never holds the id itself */
+/**
+ * @param {any} user the account object of the login reply (server JSON)
+ * @param {boolean} el
+ */
 function _lmBdgAcct(user, el) {
     var id = user && (user.userId || (user.info && user.info.userId));
     if (!id) return '';
@@ -509,7 +600,9 @@ function _lmBdgAcct(user, el) {
     for (var i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return (el ? 'el' : 'ag') + h.toString(36);
 }
+/** @returns {Record<string, LmBadgeRec>} */
 function _lmBdgLoad() { try { var o = JSON.parse(localStorage.getItem('lmBadges') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+/** @param {Record<string, LmBadgeRec>} o */
 function _lmBdgSave(o) {
     try {
         var keys = Object.keys(o).sort(function (a, b) { return (o[b].t || 0) - (o[a].t || 0); });
@@ -517,8 +610,13 @@ function _lmBdgSave(o) {
         localStorage.setItem('lmBadges', JSON.stringify(o));
     } catch (e) { }
 }
-var _lmBadgeTimer = 0, _lmBadgeStats = null, _lmBadgeStatsUser = null;
+/* the stats and the account object of the last displayStats (server JSON) */
+var _lmBadgeTimer = 0, /** @type {any} */ _lmBadgeStats = null, /** @type {any} */ _lmBadgeStatsUser = null;
 /* displayStats(stats, user) and the 1081 reply call this; one evaluation per burst */
+/**
+ * @param {any} [stats] userStats of the login / game over reply (server JSON)
+ * @param {any} [user] the account object (server JSON)
+ */
 function _lmBadgesSchedule(stats, user) {
     if (stats) { _lmBadgeStats = stats; _lmBadgeStatsUser = user || null; }
     if (_lmBadgeTimer) return;
@@ -528,18 +626,24 @@ function _lmBadgesSchedule(stats, user) {
     }, 0);
 }
 window._lmBadgesSchedule = _lmBadgesSchedule;
+/**
+ * @param {any} user the account object (server JSON)
+ * @returns {{ el: boolean, m: LmBadgeMetrics }}
+ */
 function _lmBadgesMetrics(user) {
     var el = !!(window.legendmod && window.legendmod.isLegendWorld);
     var s = (user && user.stats) || (_lmBadgeStatsUser === user ? _lmBadgeStats : null) || {};
     var t = _lmBdgNum(s.longestTimeAlive), lv = user ? _lmBdgNum(user.level) : null;
+    /** @type {LmBadgeMetrics} */
     var m = { games: _lmBdgNum(s.gamesPlayed), mass: _lmBdgNum(s.highestMass), eat: _lmBdgNum(s.massConsumed),
-        life: el ? null : t, alive: el ? t : null, level: lv > 0 ? lv : null, top: null, hunt: null };
+        life: el ? null : t, alive: el ? t : null, level: /** @type {number} null > 0 is false */ (lv) > 0 ? lv : null, top: null, hunt: null };
     var h = window._lmServerMatchHistory;
     if (el && h && h.at && Array.isArray(h.games)) {
         m.top = 0; m.hunt = 0;
-        h.games.forEach(function (g) {
-            if (+g.topPosition === 1) m.top++;
-            if (+g.playersEaten > m.hunt) m.hunt = +g.playersEaten;
+        /* top and hunt are set to 0 just above */
+        h.games.forEach(/** @param {LmServerGame} g */ function (g) {
+            if (+g.topPosition === 1) /** @type {{ top: number }} */ (m).top++;
+            if (+g.playersEaten > /** @type {number} */ (m.hunt)) m.hunt = +g.playersEaten;
         });
     }
     return { el: el, m: m };
@@ -550,15 +654,16 @@ function _lmBadgesUpdate() {
     var r = _lmBadgesMetrics(user), m = r.m;
     var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rec = acct ? store[acct] : null, first = !rec;
     if (!rec) rec = { e: [], f: [] };
+    /** @type {LmBadgeDef[]} */
     var fresh = [];
     _lmBadgeDefs.forEach(function (d) {
-        if (m[d.m] !== null && m[d.m] >= d.n && rec.e.indexOf(d.id) === -1) fresh.push(d);
+        if (m[d.m] !== null && /** @type {number} not null: checked just before */ (m[d.m]) >= d.n && /** @type {LmBadgeRec} made above when missing */ (rec).e.indexOf(d.id) === -1) fresh.push(d);
     });
     /* toast only for numbers already seen in an earlier update of this account */
-    var toast = first ? [] : fresh.filter(function (d) { return rec.f.indexOf(d.m) !== -1; });
+    var toast = first ? [] : fresh.filter(function (d) { return /** @type {LmBadgeRec} */ (rec).f.indexOf(d.m) !== -1; });
     if (acct) {
-        fresh.forEach(function (d) { rec.e.push(d.id); });
-        Object.keys(m).forEach(function (k) { if (m[k] !== null && rec.f.indexOf(k) === -1) rec.f.push(k); });
+        fresh.forEach(function (d) { /** @type {LmBadgeRec} */ (rec).e.push(d.id); });
+        Object.keys(m).forEach(function (k) { if (m[k] !== null && /** @type {LmBadgeRec} */ (rec).f.indexOf(k) === -1) /** @type {LmBadgeRec} */ (rec).f.push(k); });
         rec.t = Date.now();
         store[acct] = rec;
         _lmBdgSave(store);
@@ -572,15 +677,24 @@ function _lmBadgesUpdate() {
 }
 /* Badges in the profile stats (#user-stats): one small "Badges 3/14" button (the grid took a lot of
  * room in the profile tab); it opens a window with every badge, its name and what it needs. */
+/** @type {{ m: LmBadgeMetrics | null, earned: string[] }} */
 var _lmBadgesState = { m: null, earned: [] };
+/**
+ * @param {LmBadgeMetrics} m
+ * @param {string[]} earned
+ */
 function _lmBadgesShown(m, earned) {
     return _lmBadgeDefs.filter(function (d) { return m[d.m] !== null || earned.indexOf(d.id) !== -1; });
 }
+/**
+ * @param {LmBadgeMetrics} m
+ * @param {string[]} earned
+ */
 function _lmBadgesRender(m, earned) {
     _lmBadgesState = { m: m, earned: earned };
     var host = document.getElementById('user-stats');
     if (!host) return;
-    var box = document.getElementById('lm-badges');
+    var box = /** @type {HTMLButtonElement | null} the button made below */ (document.getElementById('lm-badges'));
     if (!box) {
         box = document.createElement('button');
         box.type = 'button';
@@ -626,7 +740,8 @@ function _lmBadgesOpen() {
     w.style.display = 'block';
     w.innerHTML = html;
     w.addEventListener('click', function (e) {
-        var c = e.target && e.target.closest ? e.target.closest('[data-lm-close]') : null;
+        /* a click in the window: its target is an element (closest is checked) */
+        var c = e.target && /** @type {Element} */ (e.target).closest ? /** @type {Element} */ (e.target).closest('[data-lm-close]') : null;
         if (c) { e.preventDefault(); if (w.parentNode) w.parentNode.removeChild(w); }
     });
     var hc = document.getElementById('helloContainer');

@@ -42,3 +42,31 @@ interface LmTextShelf { y: number; h: number; used: number; free: number[] }
 interface LmTextPage { top: number; shelves: LmTextShelf[] }
 interface LmTextAtlas { w: number; h: number; maxPages: number; pages: LmTextPage[]; freed: number }
 interface LmTextSlot { page: number; x: number; y: number; cw: number; h: number; shelf: LmTextShelf; freed?: boolean }
+
+/* stats/history-badges.js */
+/* lmHudBg: one box image being loaded (n: failed fetches so far, timer: the retry) */
+interface LmHudBgState { url: string; css: string; n: number; timer: number; busy: boolean; failed: boolean }
+/* an Expanding Land scheduled event (type 196, server JSON; start / end in server seconds) */
+/* (server JSON: a missing start or end reads as 0 through +x || 0) */
+interface LmElEvent { start: number | string; end: number | string; name?: string }
+/* a match history record of this browser (localStorage lmMatchHistory) */
+interface LmMatchRecord {
+    t: number; mass: number; ms: number; server: string; mode: string;
+    /* the multibox slot (older records have none: +undefined is NaN, no slot shown) */
+    slot: number;
+    killer: { nick: string; mass: number; virus: boolean } | null;
+}
+/* a game of the server match history (type 1081 reply, as _lmMatchHistoryServerReply keeps it) */
+interface LmServerGame {
+    time: number; aliveSecs: number; finalMass: number; highestMass: number; topPosition: number;
+    playersEaten: number; virusesEaten: number; killerNick: string; killerMass: number;
+    killerVirus: boolean; killerBot: boolean; killerKnown: boolean;
+}
+/* the Replays window's match history list (#lm-mh-view) */
+interface LmMhView extends HTMLElement { _lmRepaint(): void; _lmServerRefresh(): void }
+/* a badge (m: the metric it needs, n: how much) and the numbers they are checked against (null: unknown) */
+interface LmBadgeDef { id: string; m: string; nameKey: string; name: string; reqKey: string; req: string; icon: string; n: number; tier: string; col: string }
+type LmBadgeMetrics = Record<string, number | null>;
+/* localStorage lmBadges per account: earned ids, metrics seen, last update */
+interface LmBadgeRec { e: string[]; f: string[]; t?: number }
+declare function _lmRoomButton(): void;                                         /* engine/core/rooms/private-rooms.js */
