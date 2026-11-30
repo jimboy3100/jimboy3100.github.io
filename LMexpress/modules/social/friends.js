@@ -17,11 +17,11 @@
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
-    /** @param {unknown} v */
-    function _esc(v) {
-        if (typeof v !== 'string' && typeof v !== 'number') return '';
-        return LM.utils && LM.utils.escapeHtml ? /** @type {(v: unknown) => string} */ (LM.utils.escapeHtml)(v) : String(v).replace(/[&<>"']/g, function (c) { return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; });
-    }
+    /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
+     * developers/tests/helperowners.js) */
+    var escapeHtml = /** @type {(v: unknown) => string} */ (LM.utils && LM.utils.escapeHtml);
+    /** server data: only a text or a number is shown @param {unknown} v */
+    function _esc(v) { return typeof v === 'string' || typeof v === 'number' ? escapeHtml(v) : ''; }
 
     /** @param {any} data the friend list (server data) */
     function renderFriendsList(data) {

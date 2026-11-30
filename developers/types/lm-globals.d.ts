@@ -38,8 +38,15 @@
  * with potionsStatus), and legacy fallbacks that the code reads but nothing in this repository
  * writes (gameMode, safeAreaRing, lastGameOver, playerCells: their live copies are on legendmod /
  * window._lmLastGameOverField). A field not listed here is a type error: declare it with its writer. */
+/* LM.utils: escapeHtml / escapeBasic are the one HTML escaper (modules/utils/html-escape.js); the
+ * other utils modules add their own fields */
+interface LmUtils {
+    [key: string]: unknown;
+    escapeHtml?: (value: unknown) => string;
+    escapeBasic?: (value: unknown) => string;
+}
 interface LmModules {
-    utils?: Record<string, unknown>; auth?: Record<string, unknown>; chat?: Record<string, unknown>;
+    utils?: LmUtils; auth?: Record<string, unknown>; chat?: Record<string, unknown>;
     skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: Record<string, unknown>;
     i18n?: Record<string, unknown>; dl?: Record<string, unknown>; server?: Record<string, unknown>;
     admin?: Record<string, unknown>; settings?: Record<string, unknown>; shop?: Record<string, unknown>;

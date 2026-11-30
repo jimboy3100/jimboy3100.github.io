@@ -14,7 +14,7 @@ const rd = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const OWNERS = {
     'window._lmxT': 'i18n/i18n-bridge.js', 'window._lmxE': 'i18n/i18n-bridge.js',
     'window._lmUR': 'theme/modal-chrome.js', 'window._lmUE': 'theme/modal-chrome.js',
-    'LM.utils.escapeHtml': 'utils/html-escape.js',
+    'LM.utils.escapeHtml': 'utils/html-escape.js', 'LM.utils.escapeBasic': 'utils/html-escape.js',
     'LM.shop._lmsdT': 'shop/shop-i18n.js', 'LM.shop._lmsdE': 'shop/shop-i18n.js', 'LM.shop.lmShopMsg': 'shop/shop-i18n.js',
     'LM.shop.getShopTheme': 'shop/shop-theme.js', 'LM.shop.escHtml': 'shop/deal-utils.js'
 };
@@ -29,8 +29,10 @@ for (const [ldr, list] of Object.entries(loaders)) {
     check(ldr + ': module list read (' + list.length + ')', list.length > 3);
     for (const mod of list) {
         const src = fs.readFileSync(path.join(M, mod), 'utf8');
-        for (const m of src.matchAll(/^\s+var [\w$]+ = \(?([\w.$]+)[^;\n]*;\s*$/gm)) {
-            const owner = OWNERS[m[1]];
+        for (const m of src.matchAll(/^\s+var [\w$]+ = (?:\/\*\*[^*]*\*\/ )?\(?([\w.$]+)([^;\n]*);\s*$/gm)) {
+            /* a typed alias of an owner that must be there: var x = /** @type {...} *\/ (LM.utils && LM.utils.escapeHtml); */
+            const and = /^ && ([\w.$]+)\)$/.exec(m[2]);
+            const owner = OWNERS[and ? and[1] : m[1]];
             if (!owner || owner === mod) continue;
             const a = list.indexOf(owner), b = list.indexOf(mod);
             if (!(a >= 0 && a < b)) check(ldr + ': ' + owner + ' loads before ' + mod + ' (' + m[1] + ')', false);
@@ -64,8 +66,10 @@ const shop = load('skinsAndDeals.js');
 check('shop: one translate owner (LM.shop._lmsdT === window._lmsdT)', typeof shop.LM.shop._lmsdT === 'function' && shop.LM.shop._lmsdT === shop._lmsdT);
 check('shop: lmShopMsg / getShopTheme / _sdEscHtml are the owners on window too', shop.LM.shop.lmShopMsg === shop.lmShopMsg &&
     shop.LM.shop.getShopTheme === shop.getShopTheme && shop.LM.shop.escHtml === shop._sdEscHtml);
-check('shop: _lmsdE escapes & < > " (not \')', shop._lmsdE('k', [1]) === 'T[k:[1]]&lt;&amp;&gt;&quot;\'');
-check('shop: _sdEscHtml escapes & < > " \'', shop._sdEscHtml('<a href="x">\'&') === '&lt;a href=&quot;x&quot;&gt;&#039;&amp;' && shop._sdEscHtml(null) === '');
+check('shop: LM.shop.escHtml and _lmsdEsc are the one escaper (LM.utils.escapeHtml)', typeof shop.LM.utils.escapeHtml === 'function' &&
+    shop.LM.shop.escHtml === shop.LM.utils.escapeHtml && shop.LM.shop._lmsdEsc === shop.LM.utils.escapeHtml);
+check('shop: _lmsdE escapes & < > " \'', shop._lmsdE('k', [1]) === 'T[k:[1]]&lt;&amp;&gt;&quot;&#39;');
+check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`') === '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#96;' && shop._sdEscHtml(null) === '');
 /* the deal buy confirmation (lost in the skinsAndDeals.js split): one owner, and buyDealSoft spends nothing
  * until the modal's Confirm button (Cancel spends nothing); the server-given texts are escaped */
 {
@@ -94,5 +98,36 @@ check('shop: _sdEscHtml escapes & < > " \'', shop._sdEscHtml('<a href="x">\'&') 
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');
-check('core: _lmxE escapes & < > " (not \')', core._lmxE('k') === 'T[k]&lt;&amp;&gt;&quot;\'' && core._lmxT('k') === 'T[k]<&>"\'');
+check('core: _lmxE escapes & < > " \' with the one escaper', core._lmxE('k') === core.LM.utils.escapeHtml(core._lmxT('k')) &&
+    core._lmxE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && core._lmxT('k') === 'T[k]<&>"\'');
+check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === core.LM.utils.escapeBasic && core._lmEscLang('<a>"&') === '&lt;a&gt;"&amp;');
+
+/* No new local HTML escaper: a line with an '&amp;' literal is an escaper. Allowed: the owner, a one-line
+ * fallback marked "owner: <file>.js" (a script that can run before its owner, with the owner's output)
+ * and the ones below that are still to be moved (lower a count when one goes; never raise it). */
+{
+    const KNOWN = {
+        'modules/auth/auth.js': 1, 'modules/director.js': 1, 'modules/economy/economy-helpers.js': 1,
+        'modules/economy/economy-panel.js': 1, 'modules/hudeditor.js': 1, 'modules/leagues/leagues-core.js': 1,
+        'modules/leagues/leagues-modal.js': 1, 'modules/leagues/leagues-views.js': 1, 'modules/practice.js': 1,
+        'modules/replaystudio.js': 1, 'modules/shop/shop-modal.js': 2, 'modules/ui/copy-tools.js': 1,
+        'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,
+        'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-chat-upload.js': 1,
+        'engine/core/boot/lib-guard.js': 1, 'engine/core/settings/map-settings.js': 1,
+        'engine/core/settings/theme-presets.js': 1, 'engine/core/stats/history-badges.js': 1,
+        'engine/core/ui/server-browser.js': 1, 'engine/gamepad.js': 1
+    };
+    const OWNER = 'modules/utils/html-escape.js';
+    const walk = (d, out) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, out); else if (/\.js$/.test(e.name)) out.push(p); } return out; };
+    const LMX = path.join(root, 'LMexpress');
+    const files = walk(M, walk(path.join(LMX, 'engine'), [])).map((f) => path.relative(LMX, f).replace(/\\/g, '/')).filter((f) => !/\.min\.js$|^engine\/skinregistry\.js$/.test(f));
+    let extra = [];
+    for (const f of files) {
+        if (f === OWNER) continue;
+        const n = fs.readFileSync(path.join(LMX, f), 'utf8').split('\n').filter((l) => /['"]&amp;['"]/.test(l) && !/owner: [\w/.-]+\.js/.test(l)).length;
+        if (n > (KNOWN[f] || 0)) extra.push(f + ' (' + n + ')');
+        else if (n < (KNOWN[f] || 0)) console.log('     fewer local escapers in ' + f + ' (' + n + '): lower KNOWN');
+    }
+    check('no new local HTML escaper (take LM.utils.escapeHtml, utils/html-escape.js)' + (extra.length ? ': ' + extra.join(', ') : ''), extra.length === 0);
+}
 process.exit(fail ? 1 : 0);

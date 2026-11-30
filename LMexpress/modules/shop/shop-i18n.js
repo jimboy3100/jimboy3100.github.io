@@ -22,11 +22,9 @@
         return window.lmT ? window.lmT(key, vars) : String(key);
     }
 
-    /** @param {unknown} s @returns {string} */
-    function _lmsdEsc(s) {
-        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
+    /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
+     * developers/tests/helperowners.js) */
+    var _lmsdEsc = LM.utils.escapeHtml;
 
     /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _lmsdE(key, vars) {

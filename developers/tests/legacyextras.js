@@ -155,7 +155,7 @@ function makeDom() {
  * real LMEvents, settings defaults and change announcements of ogario.v4.js ═══ */
 async function dyingLightLifecycle() {
     const dl = rd('extras/dyinglight.js');
-    const lmxText = rd('LMexpress/modules/utils/_namespace.js') + '\n' + rd('LMexpress/modules/i18n/i18n-bridge.js') + '\n';
+    const lmxText = rd('LMexpress/modules/utils/_namespace.js') + '\n' + rd('LMexpress/modules/utils/html-escape.js') + '\n' + rd('LMexpress/modules/i18n/i18n-bridge.js') + '\n';
     /* the old payloads are gone: settings imports, history rewrite, fullscreen, Play / disconnect
      * hooks, timer chains, quote toasts, page audio, the old defaults reset, any Discord address */
     check('extras/dyinglight.js has none of the old payloads',

@@ -782,8 +782,8 @@
         if (goal.type === 'playtime') return TF('pkg.coachobj.playtime', [t]);
         return T('gBeatAvg', [fmtNum(t)]);
     }
-    /** @param {unknown} s */
-    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    /* the one HTML escaper (utils/html-escape.js); this feature script can run before it loads: same output */
+    var esc = (window.LM && window.LM.utils && window.LM.utils.escapeHtml) || function (/** @type {unknown} */ s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
 
     /* ------------------------------------------------------------------ storage */
     /** @param {string} k */

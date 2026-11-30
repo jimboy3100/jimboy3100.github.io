@@ -9,7 +9,7 @@
  * Exposes on LM.i18n:
  *   t(key)       — translated string (window.lmT wrapper)
  *   e(key)       — HTML-escaped translated string (_lmxE wrapper)
- *   escLang(s)   — HTML-escape a raw language string
+ *   escLang(s)   — HTML-escape a raw language string (& < >: LM.utils.escapeBasic)
  *   addScript    — load a script with legendmod.ml → github.io fallback
  *   changeLang   — changeModLanguage
  *   langSetup    — languagemodfun
@@ -25,6 +25,11 @@
     var LM = window.LM || (window.LM = {});
     LM.i18n = LM.i18n || {};
 
+    /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
+     * developers/tests/helperowners.js): & < > " ' ` */
+    var escapeHtml = /** @type {(v: unknown) => string} */ (LM.utils && LM.utils.escapeHtml);
+    var escapeBasic = /** @type {(v: unknown) => string} */ (LM.utils && LM.utils.escapeBasic);
+
     /** Return translated string for key k with optional interpolation args.
      * @param {string} k @param {any} [v] lmT's vars (any, as lmT takes them) @returns {string} */
     function _lmxT(k, v) {
@@ -34,7 +39,7 @@
     /** Return HTML-escaped translated string for key k with optional interpolation args.
      * @param {string} k @param {any} [v] @returns {string} */
     function _lmxE(k, v) {
-        return String(_lmxT(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        return escapeHtml(_lmxT(k, v));
     }
 
     /** Build <option> list HTML for the #legendlanguages select dropdown. */
@@ -42,7 +47,7 @@
         var names = (window.LMi18n && window.LMi18n.names) || ['English', 'Greek', 'Spanish', 'Bulgarian', 'French', 'Arabic', 'Chinese', 'Russian', 'German', 'Turkish', 'Polish', 'Dutch', 'Portuguese (Brazil)', 'Indonesian', 'Japanese', 'Italian']; // i18n-ok: native language names
         var html = '';
         for (var i = 0; i < names.length; i++) {
-            html += '<option value="' + (i + 1) + '" data-itr=""' + (i === 0 ? ' selected' : '') + '>' + String(names[i]).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</option>';
+            html += '<option value="' + (i + 1) + '" data-itr=""' + (i === 0 ? ' selected' : '') + '>' + escapeBasic(names[i]) + '</option>';
         }
         return html;
     }
@@ -64,12 +69,6 @@
      * @param {string} key @param {any} [args] @returns {string} */
     function e(key, args) {
         return _lmxE(key, args);
-    }
-
-    /** HTML-escape a raw language string (replaces &, <, >).
-     * @param {unknown} s @returns {string} */
-    function escLang(s) {
-        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
     /* ---- script loading with fallback ---------------------------------- */
@@ -140,7 +139,7 @@
     function showLanguageChooser() {
         if (document.getElementById('lm-lang-first')) return;
         var L = window.LMi18n;
-        var esc = function (/** @type {string} */ k) { return escLang(window.lmT(k)); };
+        var esc = function (/** @type {string} */ k) { return escapeBasic(window.lmT(k)); };
         var box = $('<div class="modal fade in" id="lm-lang-first" role="dialog" aria-modal="true" aria-hidden="false" style="display:block;">' +
             '<div class="modal-backdrop fade in"></div>' +
             '<div class="modal-dialog" style="width:340px;max-width:calc(100vw - 16px);">' +
@@ -202,7 +201,7 @@
         }
         window.LMi18n.setLang(window.languagemod, function () {
             runLanguageHandler();
-            if (fromUser === true && window.toastr) window.toastr.info(escLang(window.lmT('pkg.r23w.langChanged')));
+            if (fromUser === true && window.toastr) window.toastr.info(escapeBasic(window.lmT('pkg.r23w.langChanged')));
         });
     }
 
@@ -221,7 +220,7 @@
 
     LM.i18n.t               = t;
     LM.i18n.e               = e;
-    LM.i18n.escLang         = escLang;
+    LM.i18n.escLang         = escapeBasic;
     LM.i18n.addScript       = addScript;
     LM.i18n.changeLang      = changeLang;
     LM.i18n.langSetup       = langSetup;
@@ -233,7 +232,7 @@
     var globals = {
         languagemodfun:          langSetup,
         changeModLanguage:       changeLang,
-        _lmEscLang:              escLang,
+        _lmEscLang:              escapeBasic,
         _lmAddLanguageScript:    addScript,
         _lmRunLanguageHandler:   runLanguageHandler,
         _lmLangChooserWanted:    langChooserWanted,

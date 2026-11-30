@@ -83,12 +83,8 @@
     }
     function lang() { return W.LMi18n && typeof W.LMi18n.lang === 'function' ? W.LMi18n.lang() : ''; }
     function dir() { return W.LMi18n && typeof W.LMi18n.dir === 'function' ? W.LMi18n.dir() : 'ltr'; }
-    /** @param {unknown} s */
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-        });
-    }
+    /* the one HTML escaper (utils/html-escape.js); this feature script can run before it loads: same output */
+    var esc = (window.LM && window.LM.utils && window.LM.utils.escapeHtml) || function (/** @type {unknown} */ s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     /** @param {unknown} s */
     function stripTags(s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(); }
 

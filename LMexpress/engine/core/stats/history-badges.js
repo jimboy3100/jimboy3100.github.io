@@ -31,8 +31,10 @@ window._lmPopSplitDelay = function () {
 /* escaped window.lmT for HTML (toastr / innerHTML); English when lmT is missing */
 /* game1 texts (developers/i18n/src/game1.json) in HTML built as a string: a span or an attribute that
  * LMi18n.apply fills again when the language changes in Choose Language. _lmG1e escapes for HTML. */
-/** @param {unknown} s */
-function _lmG1e(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/* The one HTML escaper is LM.utils.escapeHtml (modules/utils/html-escape.js, & < > " ' `); the engine
+ * loads before the modules, so a call before it arrived escapes the same way here. */
+/** @param {unknown} s @returns {string} */
+function _lmG1e(s) { var e = window.LM && window.LM.utils && window.LM.utils.escapeHtml; return e ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
 /** @param {string} key */
 function _lmG1s(key) { return '<span data-i18n="' + key + '">' + _lmG1e(lmT(key)) + '</span>'; }
 /**
@@ -568,8 +570,6 @@ var _lmBadgeDefs = (function () {
  * @param {string} en
  */
 function _lmBdgT(key, en) { var s = window.lmT && window.lmT(key); return !s || s === key ? en : String(s); }
-/** @param {unknown} s */
-function _lmBdgEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 /**
  * @param {any} v a number of the server's JSON or protobuf reply (a Long object has toNumber)
  * @returns {number | null}
@@ -671,7 +671,7 @@ function _lmBadgesUpdate() {
     _lmBadgesRender(m, acct ? rec.e : fresh.map(function (d) { return d.id; }));
     if (toast.length && window.toastr) {
         var last = toast[toast.length - 1];
-        toastr.success('<b>' + last.icon + '</b> ' + _lmBdgEsc(_lmBdgT('badgeUnlocked', 'Badge unlocked: {name}').replace('{name}', _lmBdgName(last))) + (toast.length > 1 ? ' (+' + (toast.length - 1) + ')' : ''));
+        toastr.success('<b>' + last.icon + '</b> ' + _lmG1e(_lmBdgT('badgeUnlocked', 'Badge unlocked: {name}').replace('{name}', _lmBdgName(last))) + (toast.length > 1 ? ' (+' + (toast.length - 1) + ')' : ''));
     }
     window._lmBadgesLast = { earned: acct ? rec.e.slice() : fresh.map(function (d) { return d.id; }), toasted: toast.map(function (d) { return d.id; }) };
 }
@@ -723,13 +723,13 @@ function _lmBadgesOpen() {
             '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:16px;border-radius:var(--lm-radius,6px);box-sizing:border-box;' +
             (on ? 'border:2px solid ' + d.col + ';background:rgba(255,255,255,0.08);' : 'border:2px solid rgba(255,255,255,0.15);filter:grayscale(100%);') + '">' + d.icon +
             (d.tier ? '<span style="position:absolute;right:1px;bottom:0;font-size:8px;font-weight:700;color:' + (on ? d.col : '#fff') + ';text-shadow:0 0 2px #000;">' + d.tier + '</span>' : '') + '</span>' +
-            '<span style="min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmBdgEsc(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmBdgEsc(_lmBdgTip(d).slice(_lmBdgName(d).length + 2)) + '</span></span></div>';
+            '<span style="min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmG1e(_lmBdgTip(d).slice(_lmBdgName(d).length + 2)) + '</span></span></div>';
     });
     var got = shown.filter(function (d) { return earned.indexOf(d.id) !== -1; }).length;
     var html = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
         '<div class="modal-dialog" style="width:440px;"><div class="modal-content">' +
         '<div class="modal-header"><button type="button" class="close" data-lm-close="1"><span aria-hidden="true">&#10005;</span></button>' +
-        '<h4 class="modal-title">🏅 ' + _lmBdgEsc(_lmBdgT('badges', 'Badges')) + ' ' + got + '/' + shown.length + '</h4></div>' +
+        '<h4 class="modal-title">🏅 ' + _lmG1e(_lmBdgT('badges', 'Badges')) + ' ' + got + '/' + shown.length + '</h4></div>' +
         '<div class="modal-body" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:calc(100vh - 140px);overflow-y:auto;">' + list + '</div>' +
         '</div></div>';
     if (old) { old.innerHTML = html; return; }

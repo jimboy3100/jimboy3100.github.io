@@ -90,11 +90,9 @@
         s = s.replace(/\s+/g, ' ').trim();
         return max && s.length > max ? s.slice(0, max).trim() : s;
     }
-    /** @param {unknown} s */
-    function escapeHtml(s) {
-        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
+    /* the one HTML escaper (utils/html-escape.js); this feature script can run before it loads (and in
+     * node for its test, no window): same output */
+    var escapeHtml = (typeof window !== 'undefined' && window.LM && window.LM.utils && window.LM.utils.escapeHtml) || function (/** @type {unknown} */ s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     /* "Chat word highlighter!" -> "chat-word-highlighter" */
     /** @param {string} s */
     function slug(s) {

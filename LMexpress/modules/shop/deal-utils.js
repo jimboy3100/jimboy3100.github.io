@@ -24,17 +24,9 @@
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
 
-    /* ---- _sdEscHtml ---- */
-    /** @param {unknown} value @returns {string} */
-    function _sdEscHtml(value) {
-        if (value === null || value === undefined) return '';
-        return String(value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
+    /* ---- _sdEscHtml: the one HTML escaper (utils/html-escape.js loads before this file in every list
+     * that has it, developers/tests/helperowners.js); LM.shop.escHtml is that same function ---- */
+    var _sdEscHtml = LM.utils.escapeHtml;
 
     /* ---- letterCount ---- */
     /** @param {string} string @param {string} letter @param {boolean} [caseSensitive] @returns {number} */

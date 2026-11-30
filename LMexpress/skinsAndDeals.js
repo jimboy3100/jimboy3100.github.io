@@ -33,6 +33,7 @@
 
     var SHOP_MODULES = [
         ['utils/_namespace.js',           '_lmNamespaceLoaded'],
+        ['utils/html-escape.js',          '_lmEscapeHtmlLoaded'],
         ['auth/auth.js',                  '_lmAuthModuleLoaded'],
         ['shop/shop-modal-factory.js',    '_lmShopModalFactoryLoaded'],
         ['shop/shop-button-helpers.js',   '_lmShopButtonHelpersLoaded'],

@@ -28,18 +28,9 @@
         return window.lmT ? window.lmT(k, v) : String(k);
     }
 
-    /** @param {unknown} s @returns {string} */
-    function escapeText(s) {
-        if (LM.utils && typeof LM.utils.escapeHtml === 'function') {
-            return LM.utils.escapeHtml(s);
-        }
-        return String(s == null ? '' : s)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
+    /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
+     * developers/tests/helperowners.js) */
+    var escapeText = /** @type {(v: unknown) => string} */ (LM.utils && LM.utils.escapeHtml);
 
     /** @param {string} k @param {any} [v] @returns {string} */
     function ue(k, v) {

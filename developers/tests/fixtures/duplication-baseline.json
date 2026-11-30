@@ -297,13 +297,7 @@
   ],
   "esc": [
    "LMexpress/engine/gamepad.js",
-   "LMexpress/modules/analytics.js",
-   "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/themeworkshop.js"
-  ],
-  "escapeHtml": [
-   "LMexpress/modules/plugins.js",
-   "LMexpress/modules/utils/html-escape.js"
+   "LMexpress/modules/hudeditor.js"
   ],
   "fetchText": [
    "LMexpress/LMexpress.user.js",

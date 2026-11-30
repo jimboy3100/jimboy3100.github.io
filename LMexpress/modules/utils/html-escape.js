@@ -1,11 +1,13 @@
 // @ts-check
-/* Legend Mod — canonical HTML escaping.
+/* Legend Mod — canonical HTML escaping: the one owner (developers/tests/helperowners.js).
  *
- * Replaces the 3 independent implementations in LMexpress.js:
- *   _lmEscHtml (L2018)   — full escape with null guard
- *   _lmxE      (L10)     — wraps _lmxT then escapes &<>"
- *   _lmEscLang (L3551)   — escapes &<> only
- * and the similar escH() in LMmobile.js (L1818).
+ * The escaping set is & < > " ' ` : safe in text and in quoted attributes of either quote (' gives
+ * &#39;, which reads back as ' in text and in attributes; / is not special in HTML and stays).
+ * The translate-and-escape helpers use it: _lmxE / _lmEscLang (i18n/i18n-bridge.js), _lmUE
+ * (theme/modal-chrome.js), the shop's _lmsdE and LM.shop.escHtml (shop/shop-i18n.js,
+ * shop/deal-utils.js: the same function), and the modules take it by name. A script that can run
+ * before this file (the engine's _lmG1e, the feature scripts started at boot) keeps a one-line
+ * fallback with the same output, marked "owner: utils/html-escape.js".
  *
  * This module exposes:
  *   LM.utils.escapeHtml(value)  — canonical, escapes & < > " ' `
