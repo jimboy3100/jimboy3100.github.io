@@ -42,47 +42,8 @@
                 return false;
             }
 
-            this._elMapMaterialContext =
-                null;
-
-            this.gridGlMapMaterialProgram =
-                null;
-
-            this.gridGlMapMaterialVAO =
-                null;
-
-            this.gridGlMapMaterialVBO =
-                null;
-
-            this.gridGlMapFoodProgram =
-                null;
-
-            this.gridGlMapFoodVAO =
-                null;
-
-            this.gridGlMapFoodQuadVBO =
-                null;
-
-            this.gridGlMapFoodInstanceVBO =
-                null;
-
-            this.grid_u_elMap_viewCenter =
-                null;
-
-            this.grid_u_elMap_viewScale =
-                null;
-
-            this.grid_u_elFood_viewCenter =
-                null;
-
-            this.grid_u_elFood_viewScale =
-                null;
-
-            this._elMapTriangleGpuBytes =
-                0;
-
-            this._elMapFoodGpuBytes =
-                0;
+            this._lmGlDispose(null, this._lmGlSets.elMap, this._lmGlSets.elMapBytes);
+            this._lmGlDispose(null, this._lmGlSets.elMapLoc);
 
             var self =
                 this;
@@ -628,41 +589,10 @@
                 /* delete what was built before the throw, and latch the failure for this context */
                 this._lmGlVao(gl, null);
                 gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                if (this.gridGlMapMaterialProgram) gl.deleteProgram(this.gridGlMapMaterialProgram);
-                if (this.gridGlMapMaterialVAO) gl.deleteVertexArray(this.gridGlMapMaterialVAO);
-                if (this.gridGlMapMaterialVBO) gl.deleteBuffer(this.gridGlMapMaterialVBO);
-                if (this.gridGlMapFoodProgram) gl.deleteProgram(this.gridGlMapFoodProgram);
-                if (this.gridGlMapFoodVAO) gl.deleteVertexArray(this.gridGlMapFoodVAO);
-                if (this.gridGlMapFoodQuadVBO) gl.deleteBuffer(this.gridGlMapFoodQuadVBO);
-                if (this.gridGlMapFoodInstanceVBO) gl.deleteBuffer(this.gridGlMapFoodInstanceVBO);
+                this._lmGlDispose(gl, this._lmGlSets.elMap);
                 if (!gl.isContextLost()) {
                     this._elMapMaterialFail = gl;
                 }
-
-
-                this._elMapMaterialContext =
-                    null;
-
-                this.gridGlMapMaterialProgram =
-                    null;
-
-                this.gridGlMapMaterialVAO =
-                    null;
-
-                this.gridGlMapMaterialVBO =
-                    null;
-
-                this.gridGlMapFoodProgram =
-                    null;
-
-                this.gridGlMapFoodVAO =
-                    null;
-
-                this.gridGlMapFoodQuadVBO =
-                    null;
-
-                this.gridGlMapFoodInstanceVBO =
-                    null;
 
                 return false;
             }

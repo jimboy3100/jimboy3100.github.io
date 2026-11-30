@@ -109,9 +109,11 @@
                         _self.gl = null;
                         /* counted as "contextLost" until a context is back */
                         _self._lmGlLost = true;
+                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
                     }, false);
                     this.glCanvas.addEventListener('webglcontextrestored', function () {
                         console.log('[LegendMod WebGL] Context restored — re-initializing');
+                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
                         _self.gl = null;
                         _self.glSkinMap = {};
                         _self._glSkinLayers = null;
@@ -2017,6 +2019,10 @@
          * Returns false when the node has no size at all (the synchronous upload is used then). */
         _lmSkinBmpMax: 8,
         _lmSkinQueueBytesMax: 32 * 1048576,
+        /* generation of gl, one up on every webglcontextlost and webglcontextrestored: a restored
+         * context is the same object, so a skin job (LmSkinJob.gen) decoded or queued before a
+         * loss is told from one of the current context by this number, not by gl */
+        _lmGlGen: 0,
         _lmQueueSkinUpload(node, key, own) {
             if (!node) return false;
             var src = node._lmSrc || node;
@@ -2033,9 +2039,9 @@
             if (bitmap && ((this._lmSkinBmpN || 0) >= this._lmSkinBmpMax ||
                 (this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax)) return true;
             var pend = this._lmSkinPend || (this._lmSkinPend = { nodes: new WeakMap(), keys: {} });
-            /* seen: the last frame a draw asked for it (_lmSkinStale) */
+            /* seen: the last frame a draw asked for it (_lmSkinStale); gen: the context it was asked in (_lmGlGen) */
             /** @type {LmSkinJob} */
-            var job = { node: node, keys: key ? [key] : [], clip: !!node._lmCircle && node !== src, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own };
+            var job = { node: node, keys: key ? [key] : [], clip: !!node._lmCircle && node !== src, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: this._lmGlGen };
             pend.nodes.set(node, job);
             if (key) pend.keys[key] = job;
             var self = this;
@@ -2060,8 +2066,9 @@
             var p = src._lmBlob ? make(src._lmBlob).catch(function () { return make(src); }) : make(src);
             p.then(function (bmp) {
                 self._lmSkinBmpN--;
-                /* no context, or no draw asked for it lately: closed now, not kept in the queue */
-                if (!self.gl || self._lmSkinStale(job)) {
+                /* no context, the context was lost (or lost and restored) while it decoded, or no
+                 * draw asked for it lately: closed now, not kept in the queue (the next draw asks again) */
+                if (!self.gl || job.gen !== self._lmGlGen || self._lmSkinStale(job)) {
                     self._lmDropSkinJob(job);
                     try { bmp.close(); } catch (e) { }
                     return;
@@ -2140,7 +2147,8 @@
             var keys = job.keys;
             var i;
             try {
-                if (!gl || gl.isContextLost() || !this.glSkinArray) return;
+                /* a job queued before a context loss (or loss and restore): dropped, the next draw asks again */
+                if (!gl || gl.isContextLost() || !this.glSkinArray || job.gen !== this._lmGlGen) return;
                 if (!this.glSkinNodeMap) this.glSkinNodeMap = new WeakMap();
                 var known = this.glSkinNodeMap.get(node);
                 if (typeof known !== 'number') {

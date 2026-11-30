@@ -266,6 +266,15 @@ async function secondFrame() {
             runRaf();
         }
         check('upload frame callback: one function for every frame (no closures made per frame)', rafFns.size === 1 && R.glSkinMap['key:c2'] === 9, rafFns.size);
+        /* a decode that ends after a context loss and restore (the same gl object): closed, not queued for the new context */
+        R._glSkinFrame = 110;
+        const nDec = decodes.length, lostImg = Object.assign(new HTMLImageElement(), { complete: true, naturalWidth: 64, naturalHeight: 64 });
+        R.uploadSkinTexture('key:lost', Object.assign(new HTMLCanvasElement(), { width: 64, height: 64, _lmSrc: lostImg }));
+        const gen0 = R._lmGlGen;
+        R._lmGlGen = gen0 + 2;
+        decodes[nDec].done(); await flush(); runRaf();
+        check('context generation: a skin decoded across a context loss and restore is closed and not uploaded (the next draw asks again)',
+            gen0 === 0 && decodes.length === nDec + 1 && decodes[nDec].bmp.closed && !R._lmSkinPend.keys['key:lost'] && R.glSkinMap['key:lost'] === undefined);
     } finally {
         for (const k in saved) { if (saved[k] === undefined) delete globalThis[k]; else globalThis[k] = saved[k]; }
     }

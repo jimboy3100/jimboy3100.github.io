@@ -64,26 +64,7 @@
                 return false;
             }
 
-            this._gridHelperRingContext =
-                null;
-
-            this.gridGlSolidRingProgram =
-                null;
-
-            this.gridGlSolidRingVAO =
-                null;
-
-            this.gridGlSolidRingInstanceVBO =
-                null;
-
-            this.gridGlDashedRingProgram =
-                null;
-
-            this.gridGlDashedRingVAO =
-                null;
-
-            this.gridGlDashedRingInstanceVBO =
-                null;
+            this._lmGlDispose(null, this._lmGlSets.rings);
 
             var self =
                 this;

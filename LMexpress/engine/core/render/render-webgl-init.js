@@ -36,6 +36,42 @@
             if (gl === this.gridGl) this._lmGlStGrid = null;
             else this._lmGlStMain = null;
         },
+        /*
+         * The gridGl members reset together (_lmGlDispose) by the context-loss and restore
+         * handlers (initGridWebGL), a lazy rebuild and a failed build (ensureGridHelperRings,
+         * ensureLegendWorldMapMaterialWebGL). grid: the context and the grid / zone pipeline;
+         * retry: the contexts a lazy build failed on; rings: helper rings; elMap: Expanding Land
+         * map material and food; elMapLoc: their uniform locations; elMapBytes: their GPU bytes.
+         */
+        _lmGlSets: {
+            grid: ['gridGl', 'gridGlProgram', 'gridGlZoneProgram', 'gridGlVAO', 'gridGlZoneVAO', 'gridGlVBO'],
+            retry: ['_gridHelperRingFail', '_elMapMaterialFail'],
+            rings: ['_gridHelperRingContext', 'gridGlSolidRingProgram', 'gridGlSolidRingVAO', 'gridGlSolidRingInstanceVBO',
+                'gridGlDashedRingProgram', 'gridGlDashedRingVAO', 'gridGlDashedRingInstanceVBO'],
+            elMap: ['_elMapMaterialContext', 'gridGlMapMaterialProgram', 'gridGlMapMaterialVAO', 'gridGlMapMaterialVBO',
+                'gridGlMapFoodProgram', 'gridGlMapFoodVAO', 'gridGlMapFoodQuadVBO', 'gridGlMapFoodInstanceVBO'],
+            elMapLoc: ['grid_u_elMap_viewCenter', 'grid_u_elMap_viewScale', 'grid_u_elFood_viewCenter', 'grid_u_elFood_viewScale'],
+            elMapBytes: ['_elMapTriangleGpuBytes', '_elMapFoodGpuBytes']
+        },
+        /* names set to null, zero (optional) to 0. gl: the context the objects belong to, whose
+         * programs, vertex arrays and buffers (names ending in Program, VAO, VBO) are deleted
+         * first, in the order named; null: nothing deleted (a lost context, or not built yet) */
+        _lmGlDispose(gl, names, zero) {
+            /* members chosen by name (LmGlMember: each holds a GL object, a context or null) */
+            var self = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (this));
+            names.forEach(function (n) {
+                var v = self[n];
+                if (gl && v) {
+                    if (/Program$/.test(n)) gl.deleteProgram(/** @type {WebGLProgram} */ (v));
+                    else if (/VAO$/.test(n)) gl.deleteVertexArray(/** @type {WebGLVertexArrayObject} */ (v));
+                    else if (/VBO$/.test(n)) gl.deleteBuffer(/** @type {WebGLBuffer} */ (v));
+                }
+                self[n] = null;
+            });
+            if (zero) {
+                zero.forEach(function (n) { self[n] = 0; });
+            }
+        },
         _lmGlProgram(gl, prog) {
             var st = this._lmGlSt(gl);
             if (st.prog === prog) return;
@@ -221,57 +257,17 @@
                                 '[LegendMod Grid WebGL] Context lost'
                             );
 
-                            self.gridGl =
-                                null;
-
-                            self.gridGlProgram =
-                                null;
-
-                            self.gridGlZoneProgram =
-                                null;
-
-                            self.gridGlVAO =
-                                null;
-
-                            self.gridGlZoneVAO =
-                                null;
-
-                            self.gridGlVBO =
-                                null;
-
-                            /* Helper ring pipeline — rebuilt lazily by ensureGridHelperRings() */
-                            self._gridHelperRingContext =
-                                null;
+                            self._lmGlDispose(null, self._lmGlSets.grid);
 
                             /* lazy builds that failed in the lost context are tried again */
-                            self._gridHelperRingFail =
-                                null;
+                            self._lmGlDispose(null, self._lmGlSets.retry);
 
                             /* food list buffers of the lost context (_lmFoodSlot) */
                             self._lmFoodGl =
                                 null;
 
-                            self._elMapMaterialFail =
-                                null;
-
-                            self.gridGlSolidRingProgram =
-                                null;
-
-                            self.gridGlSolidRingVAO =
-                                null;
-
-                            self.gridGlSolidRingInstanceVBO =
-                                null;
-
-                            self.gridGlDashedRingProgram =
-                                null;
-
-                            self.gridGlDashedRingVAO =
-                                null;
-
-                            self.gridGlDashedRingInstanceVBO =
-                                null;
-
+                            /* Helper ring pipeline — rebuilt lazily by ensureGridHelperRings() */
+                            self._lmGlDispose(null, self._lmGlSets.rings);
 
                             /*
                              * =================================================
@@ -281,47 +277,8 @@
                              * All WebGL objects belong to the lost gridGl
                              * context. Never reuse them after restoration.
                              */
-                            self._elMapMaterialContext =
-                                null;
-
-                            self.gridGlMapMaterialProgram =
-                                null;
-
-                            self.gridGlMapMaterialVAO =
-                                null;
-
-                            self.gridGlMapMaterialVBO =
-                                null;
-
-                            self.gridGlMapFoodProgram =
-                                null;
-
-                            self.gridGlMapFoodVAO =
-                                null;
-
-                            self.gridGlMapFoodQuadVBO =
-                                null;
-
-                            self.gridGlMapFoodInstanceVBO =
-                                null;
-
-                            self.grid_u_elMap_viewCenter =
-                                null;
-
-                            self.grid_u_elMap_viewScale =
-                                null;
-
-                            self.grid_u_elFood_viewCenter =
-                                null;
-
-                            self.grid_u_elFood_viewScale =
-                                null;
-
-                            self._elMapTriangleGpuBytes =
-                                0;
-
-                            self._elMapFoodGpuBytes =
-                                0;
+                            self._lmGlDispose(null, self._lmGlSets.elMap, self._lmGlSets.elMapBytes);
+                            self._lmGlDispose(null, self._lmGlSets.elMapLoc);
                         },
                         false
                     );
@@ -333,29 +290,9 @@
                                 '[LegendMod Grid WebGL] Context restored'
                             );
 
-                            self._gridHelperRingFail =
-                                null;
-
-                            self._elMapMaterialFail =
-                                null;
-
-                            self.gridGl =
-                                null;
-
-                            self.gridGlProgram =
-                                null;
-
-                            self.gridGlZoneProgram =
-                                null;
-
-                            self.gridGlVAO =
-                                null;
-
-                            self.gridGlZoneVAO =
-                                null;
-
-                            self.gridGlVBO =
-                                null;
+                            /* the failed lazy builds are tried again; the grid pipeline is made again below */
+                            self._lmGlDispose(null, self._lmGlSets.retry);
+                            self._lmGlDispose(null, self._lmGlSets.grid);
 
                             self.initGridWebGL();
                             self.initOverlayCanvas();

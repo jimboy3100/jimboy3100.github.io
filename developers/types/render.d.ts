@@ -252,9 +252,18 @@ type LmSkinCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | nu
 /* a skin texture array; _lmPutOk: its layers can be drawn into (_lmSkinGpuPut) */
 type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean };
 /* one queued skin upload (_lmQueueSkinUpload) */
+/* a DrawRender member _lmGlDispose sets to null: one that holds a GL object, a context or a uniform location */
+type LmGlMember = { [K in keyof DrawRender]-?: null extends DrawRender[K] ? K : never }[keyof DrawRender];
+/* render-webgl-init.js _lmGlSets: the gridGl members reset together */
+interface LmGlSets {
+    grid: LmGlMember[]; retry: LmGlMember[]; rings: LmGlMember[]; elMap: LmGlMember[]; elMapLoc: LmGlMember[];
+    elMapBytes: ('_elMapTriangleGpuBytes' | '_elMapFoodGpuBytes')[];
+}
 interface LmSkinJob {
     node: LmSkinNode; keys: string[]; clip: boolean; seen: number; bytes: number;
     sync: boolean; bmp: ImageBitmap | null; own: boolean;
+    /* DrawRender._lmGlGen when it was queued: a job of an earlier context is dropped */
+    gen: number;
 }
 /* app/app-helpers.js lmSkinLayersNew: which skin each layer holds and when it was last drawn */
 interface LmSkinLayerOwner { node: LmSkinNode | WeakRef<LmSkinNode>; keys: string[]; }
@@ -605,6 +614,9 @@ interface DrawRender {
      * initOverlayCanvas, resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
     _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
     _lmGlStReset(gl: WebGL2RenderingContext): void;
+    _lmGlSets: LmGlSets;
+    /* names to null (programs, vertex arrays, buffers of gl deleted first when gl is given), zero to 0 */
+    _lmGlDispose(gl: WebGL2RenderingContext | null, names: LmGlMember[], zero?: LmGlSets['elMapBytes']): void;
     _lmGlProgram(gl: WebGL2RenderingContext, prog: WebGLProgram | null): void;
     _lmGlVao(gl: WebGL2RenderingContext, vao: WebGLVertexArrayObject | null): void;
     _lmGlCap(gl: WebGL2RenderingContext, cap: GLenum, on: boolean): void;
@@ -737,6 +749,8 @@ interface DrawRender {
     _lmSkinSized(node: LmSkinNode, size: number): LmSkinNode;
     _lmSkinBmpMax: number;
     _lmSkinQueueBytesMax: number;
+    /* generation of gl: one up on every context loss and restore */
+    _lmGlGen: number;
     /* true: queued (or waiting for room); false: upload it now */
     _lmQueueSkinUpload(node: LmSkinNode, key: string | null, own?: boolean): boolean;
     _lmDropSkinJob(job: LmSkinJob): void;
