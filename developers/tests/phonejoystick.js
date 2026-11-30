@@ -62,13 +62,74 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
   const p = at(300, 'linear', 20, 0);
   check('joystick 20 px right with P2 controlled: around P2 on screen (800 + 6000), not the screen centre', p[0] === 800 + 6000 && p[1] === 400, p.join());
   /* the real Stop on release (the joystick's touchend) */
-  const te = cutIn("        canvas.addEventListener('touchend', function (e) {\n            for (var i = 0; i < e.changedTouches.length; i++) {\n                if (e.changedTouches[i].identifier === jId) {", '        canvas.addEventListener(\'touchcancel\'');
+  const te = cutIn("        canvas.addEventListener('touchend', function (e) {\n            for (var di = 0; di < e.changedTouches.length; di++) delete downAt[e.changedTouches[di].identifier];\n            for (var i = 0; i < e.changedTouches.length; i++) {\n                if (e.changedTouches[i].identifier === jId) {", '        canvas.addEventListener(\'touchcancel\'');
   let h = null; ctx.canvas = { addEventListener: (t, f) => { h = f; } };
-  vm.runInContext('var jId = 1, swFiredAt = 0; function jHide() {}\n' + te, ctx);
+  vm.runInContext('var jId = 1, swFiredAt = 0, downAt = {}; function jHide() {}\n' + te, ctx);
   P().stopOnRelease = true; moves.length = 0;
   h({ changedTouches: [{ identifier: 1 }] });
   check('Stop on release with P2 controlled: the cursor goes on P2 (800, 400), it stops', moves.length === 1 && moves[0][0] === 800 && moves[0][1] === 400, moves.join(' / '));
   check("the editor's pause (pauseInput) and Stop on release no longer aim at the screen centre", mob.indexOf('mouseAt(window.innerWidth / 2, window.innerHeight / 2)') < 0 && /pauseInput: function \(\) \{\n\s+releaseHeld\(\);\n\s+mouseAtCell\(\);/.test(mob));
+}
+
+// ── steering thumb and pinch with the real canvas touch listeners (chat dismiss .. pinch end):
+// a thumb put back next to a finger resting on the canvas steers (it zoomed: MO-1), two fingers
+// landing together still pinch, a late second finger while steering is still no pinch
+{
+  const src = cutIn('        var chatDismissId =', '        /* ═══════════════════════════════════════════════════════\n         *  HAPTIC FEEDBACK');
+  const make = () => {
+    const L = {}, log = []; let now = 0;
+    const canvas = { addEventListener(t, f) { (L[t] = L[t] || []).push(f); } };
+    const c = { console, Math, Object, JSON, isFinite, Date: { now: () => now }, setTimeout: () => 0, clearTimeout() {},
+      innerWidth: 800, innerHeight: 400, canvas, addEventListener() {},
+      document: { getElementById: id => (id === 'overlays' ? { style: { display: 'none' }, offsetParent: null, offsetHeight: 0, addEventListener() {} } : null) },
+      prefs: { jsSensitivity: 300, swipeSplit: false, targetMode: false, fixedJoystick: false, stopOnRelease: false, jsResponseCurve: 'linear', jsSize: 1 },
+      chatOn: false, chatClose() {}, joyZone: null, inJoyZone: () => true, jShow() {}, jHide() {}, cellPt: { x: 0, y: 0 },
+      mouseAt: () => log.push('move'), mouseAtCell() {}, wheel: () => log.push('zoom'),
+      tById(list, id) { if (id === null) return null; for (const t of list) if (t.identifier === id) return t; return null; },
+      dist: (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      zP: { classList: { add() {}, remove() {} }, textContent: '' }, zT: null, T: k => k };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(src + '\nthis._st = function () { return { jId: jId, pOn: pOn }; };', c);
+    const fire = (type, changed, target) => {
+      const e = { type, changedTouches: changed, targetTouches: target, touches: target, cancelable: true, target: canvas,
+        preventDefault() {}, stopImmediatePropagation() { this._stop = true; } };
+      for (const f of L[type] || []) { f(e); if (e._stop) break; }
+    };
+    return { fire, log, st: () => c._st(), at: t => { now = t; }, T: (id, x, y) => ({ identifier: id, clientX: x, clientY: y }) };
+  };
+  { /* left thumb steers, right thumb rests on the canvas, the left thumb is lifted and put back */
+    const h = make(); let A = h.T(1, 100, 300); const B = h.T(2, 700, 300);
+    h.at(0); h.fire('touchstart', [A], [A]);
+    h.at(500); h.fire('touchstart', [B], [A, B]);
+    h.at(1000); h.fire('touchend', [A], [B]);
+    h.at(1200); A = h.T(1, 100, 300); h.fire('touchstart', [A], [B, A]);
+    h.at(1250); A = h.T(1, 160, 300); h.log.length = 0; h.fire('touchmove', [A], [B, A]);
+    const s = h.st();
+    check('thumb put back next to a resting finger steers again (no zoom)', s.jId === 1 && !s.pOn && h.log.join() === 'move', JSON.stringify(s) + ' ' + h.log.join());
+  }
+  { /* two fingers landing 80 ms apart */
+    const h = make(); const A = h.T(1, 300, 200); let B = h.T(2, 500, 200);
+    h.at(0); h.fire('touchstart', [A], [A]);
+    h.at(80); h.fire('touchstart', [B], [A, B]);
+    h.at(120); B = h.T(2, 560, 200); h.log.length = 0; h.fire('touchmove', [B], [A, B]);
+    const s = h.st();
+    check('two fingers landing together pinch (zoom)', s.pOn && s.jId === null && h.log.join() === 'zoom', JSON.stringify(s) + ' ' + h.log.join());
+  }
+  { /* both fingers in one touchstart */
+    const h = make(); const A = h.T(1, 300, 200); let B = h.T(2, 500, 200);
+    h.at(0); h.fire('touchstart', [A, B], [A, B]);
+    h.at(40); B = h.T(2, 560, 200); h.fire('touchmove', [B], [A, B]);
+    check('two fingers in one touchstart pinch', h.st().pOn && h.log.join() === 'zoom', JSON.stringify(h.st()) + ' ' + h.log.join());
+  }
+  { /* a second finger 500 ms after the steering thumb (a missed Split) */
+    const h = make(); let A = h.T(1, 100, 300); const B = h.T(2, 700, 300);
+    h.at(0); h.fire('touchstart', [A], [A]);
+    h.at(500); h.fire('touchstart', [B], [A, B]);
+    h.at(550); A = h.T(1, 100, 360); h.log.length = 0; h.fire('touchmove', [A], [A, B]);
+    const s = h.st();
+    check('a late second finger while steering is no pinch, the thumb keeps steering', s.jId === 1 && !s.pOn && h.log.join() === 'move', JSON.stringify(s) + ' ' + h.log.join());
+  }
 }
 
 console.log(fail ? fail + ' FAILED' : 'all phone joystick checks passed');

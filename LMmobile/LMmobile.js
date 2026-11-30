@@ -1349,7 +1349,7 @@
         function releaseHeld() {
             feedStop();
             if (jId !== null) { jId = null; jHide(); }
-            pOn = false; pDist = 0; swStart = null; chatDismissId = null;
+            pOn = false; pDist = 0; swStart = null; chatDismissId = null; downAt = {};
             if (_cancelPing) _cancelPing();
         }
         document.addEventListener('visibilitychange', function () { if (document.hidden) releaseHeld(); });
@@ -1535,11 +1535,14 @@
 
         /* ═══════════════════════════════════════════════════════
          *  JOYSTICK — direction persists after finger lift
-         *  (targetTouches: only fingers on the canvas; a thumb on FEED/SPLIT must not
+         *  (canvas listeners only see fingers on the canvas; a thumb on FEED/SPLIT must not
          *   freeze steering or start a pinch-zoom)
          * ═══════════════════════════════════════════════════════ */
         var org = { x: 0, y: 0 }; // joystick origin
         var jId = /** @type {number | null} */ (null);
+        /* when each finger now on the canvas touched down (by identifier): the pinch starts only when
+         * the two fingers came down together (a finger on a button never comes here) */
+        var downAt = /** @type {Object<number, number>} */ ({});
         var asp = window.innerWidth / window.innerHeight;
         // JS sensitivity now comes from prefs (live-updated by slider)
         var JR = 55 * (prefs.jsSize || 1); /* the knob's travel (joystickLook) */
@@ -1553,12 +1556,17 @@
         });
 
         canvas.addEventListener('touchstart', function (e) {
-            if (chatOn || e.targetTouches.length !== 1) return;
+            for (var di = 0; di < e.changedTouches.length; di++) downAt[e.changedTouches[di].identifier] = Date.now();
+            /* one new finger: alone on the canvas, or next to fingers of which none steers and no
+             * pinch runs. A finger resting on the canvas (a missed Split) no longer stops the thumb
+             * steering again when it is lifted and put back (only one canvas finger was asked for:
+             * the joystick did not start and that thumb zoomed instead) */
+            if (chatOn || e.changedTouches.length !== 1) return;
+            if (e.targetTouches.length !== 1 && (pOn || (jId !== null && tById(e.targetTouches, jId)))) return;
             var t = e.changedTouches[0];
             /* a joystick zone from the control editor: the joystick starts only inside it */
             if (!inJoyZone(t.clientX, t.clientY)) return;
             jId = t.identifier;
-            jStartTime = Date.now();
             /* M4: Fixed joystick uses a constant origin at bottom-left quarter;
              * floating joystick appears where the thumb lands */
             if (prefs.fixedJoystick) {
@@ -1579,6 +1587,7 @@
         }, { passive: true });
 
         canvas.addEventListener('touchend', function (e) {
+            for (var di = 0; di < e.changedTouches.length; di++) delete downAt[e.changedTouches[di].identifier];
             for (var i = 0; i < e.changedTouches.length; i++) {
                 if (e.changedTouches[i].identifier === jId) {
                     jId = null;
@@ -1600,7 +1609,7 @@
             jId = null;
             jHide();
             /* system gesture / call during a pinch left it on (stale zoom jump, frozen steering) */
-            pOn = false; pDist = 0; swStart = null;
+            pOn = false; pDist = 0; swStart = null; downAt = {};
         }, { passive: true });
 
         canvas.addEventListener('touchmove', function (e) {
@@ -1703,7 +1712,6 @@
          *    Spread fingers = zoom IN for both
          * ═══════════════════════════════════════════════════════ */
         var pDist = 0, pOn = false;
-        var jStartTime = 0; /* when the steering finger touched down (set in the joystick touchstart) */
 
         function isMenuVisible() {
             var ov = document.getElementById('overlays');
@@ -1716,8 +1724,10 @@
         canvas.addEventListener('touchstart', function (e) {
             if (e.targetTouches.length === 2) {
                 /* A second finger that only missed the Split button stopped the steering.
-                 * Pinch only when both fingers came down together (within 200 ms). */
-                if (jId !== null && Date.now() - jStartTime > 200) return;
+                 * Pinch only when both fingers came down together (within 200 ms): the finger
+                 * already down, steering or resting (a thumb put back next to a resting finger zoomed) */
+                var pOther = e.targetTouches[0].identifier === e.changedTouches[0].identifier ? e.targetTouches[1] : e.targetTouches[0];
+                if (Date.now() - (downAt[pOther.identifier] || 0) > 200) return;
                 /* one of them is the finger that closed the chat box */
                 if (chatDismissId !== null && tById(e.targetTouches, chatDismissId)) return;
                 pOn = true;
