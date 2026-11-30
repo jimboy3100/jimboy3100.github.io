@@ -392,6 +392,32 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         closes + ' / ' + L._reconnAttempts + ' / ' + seq.join());
     check("watchdog: the closed Senpa socket stays LM.socket during the retry wait (Play waits: 'closed')",
         L.socket === ss && playGate(L, 0, null) === 'closed', (L.socket === ss) + ' / ' + JSON.stringify(playGate(L, 0, null)));
+    /* Senpa: a WASM socket that never opens (and has no readyState) is closed after 10 s like any other
+     * (no watchdog was armed: connecting for good), its own close callback still not a second onClose */
+    reset();
+    L._reconnAttempts = 0; L._reconnStartTime = 0; closes = 0;
+    w.win._SenpaModule = { create(u, onOpen, onClose) { return { send() { }, close() { onClose({ code: 1006, reason: '' }); } }; } };
+    L.onClose = function (t) { closes++; return oc.call(this, t); };
+    L.connect('wss://eu.senpa.io:443'); const sn = L.socket; after(9999); const sEarly = seq.join(); after(1);
+    L.onClose = oc;
+    check('watchdog: a Senpa socket that never opens (no readyState): connecting > closing > reconnect-wait after 10 s, onClose once',
+        sEarly === 'connecting' && seq.join() === 'connecting,closing,reconnect-wait' && closes === 1 && L.socket === sn && !!L._reconnTimer,
+        sEarly + ' / ' + seq.join() + ' / ' + closes);
+    /* a failed module load, and a loaded module without create(): this connect never opens a socket */
+    reset();
+    L._reconnAttempts = 0; L._reconnStartTime = 0;
+    w.win._SenpaModule = undefined;
+    w.win._senpaModuleLoad = { then(ok, bad) { bad(new Error('no load')); } };
+    L.connect('wss://eu.senpa.io:443');
+    const sFailed = seq.join(), sFailRetry = !!L._reconnTimer;
+    reset();
+    L._reconnAttempts = 0; L._reconnStartTime = 0;
+    w.win._SenpaModule = {};
+    w.win._senpaModuleLoad = { then(ok) { ok(); } };
+    L.connect('wss://eu.senpa.io:443');
+    check('Senpa: a failed module load and a module without create(): connecting > closing > reconnect-wait (retried), not connecting for good',
+        sFailed === 'connecting,closing,reconnect-wait' && sFailRetry && seq.join() === 'connecting,closing,reconnect-wait' && !!L._reconnTimer, sFailed + ' / ' + seq.join());
+    w.win._senpaModuleLoad = undefined;
     w.win._SenpaModule = undefined;
     check('watchdog: no illegal transition in these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
 })();

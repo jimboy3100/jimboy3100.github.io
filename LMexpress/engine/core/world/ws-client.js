@@ -694,11 +694,21 @@
                 function _senpaLive() {
                     return self._connectSeq === _connectSeq && self.serverType === 'senpa';
                 }
+                /* the WASM module did not load (toast: the first try only) or has no create(): this
+                 * connect never opens a socket, so it fails as one that never opened (connecting >
+                 * closing > reconnect-wait, the usual retries; it stayed connecting for good) */
+                /** @param {string} msg @param {boolean} toast */
+                function _senpaFail(msg, toast) {
+                    console.error('%c[Senpa]%c ' + msg, 'color:#fa3', 'color:inherit');
+                    if (!_senpaLive()) return;
+                    if (toast && window.toastr && !self._reconnAttempts) toastr.error(msg);
+                    if (self._lmConnState === 'connecting') self.onClose({ code: 1006, reason: msg });
+                }
                 function _senpaDoConnect() {
                     if (!_senpaLive()) return;
                     var SenpaModule = window._SenpaModule;
                     if (!SenpaModule || !SenpaModule.create) {
-                        console.error('%c[Senpa]%c WASM module not loaded or missing create()', 'color:#fa3', 'color:inherit');
+                        _senpaFail('WASM module not loaded or missing create()', false);
                         return;
                     }
                     /* Query as Delta / the official client: po = page host, tid = 32-hex id made once per session. */
@@ -741,6 +751,10 @@
                         }
                     );
                     self.socket = senpaSock;
+                    /* a socket that never opens is closed after 10 s, as on the other servers (_lmConnWatch:
+                     * the state decides when the WASM socket has no readyState); not when create() already
+                     * reported a close (onClose ran) */
+                    if (self._lmConnState === 'connecting') self._lmConnWatch(senpaSock, 'open');
                     // Wrap send to go through WASM socket
                     var _origSenpaSend = self.socket && self.socket.send ? self.socket.send.bind(self.socket) : null;
                     if (_origSenpaSend) {
@@ -783,8 +797,7 @@
                         });
                     }
                     window._senpaModuleLoad.then(_senpaDoConnect, /** @param {Error} err */ function (err) {
-                        console.error('%c[Senpa]%c ' + err.message, 'color:#fa3', 'color:inherit');
-                        if (_senpaLive() && window.toastr) toastr.error(err.message);
+                        _senpaFail(err.message, true);
                     });
                 }
 
@@ -952,8 +965,9 @@
         /* Connection watchdog of the main connection (a multibox unit or spectator is a Spect, spect.js,
          * with its own sockets and handlers: it never calls this). A black-holed server left the player
          * waiting for the OS TCP timeout (minutes) while connecting, or for ever in handshaking. Phase
-         * 'open' (_finishConnect and the Garix / Sigmally sockets): still CONNECTING after 10 s (delt.io
-         * 8 s, as before); phase 'data' (onOpen): no server message 15 s after the socket opened (the
+         * 'open' (_finishConnect and the Garix / Sigmally / Senpa sockets): still CONNECTING after 10 s
+         * (delt.io 8 s, as before; Senpa's WASM socket may have no readyState: the state connecting
+         * alone decides); phase 'data' (onOpen): no server message 15 s after the socket opened (the
          * first message clears it, onMessage). Then the socket is closed through onClose, the usual
          * retry path (connecting / handshaking > closing by socket close). Only for the socket and
          * connect() that armed it; never for the replay URL (not armed, no server) or Practice (its
@@ -967,7 +981,7 @@
             this._lmConnWatchTimer = setTimeout(function () {
                 app._lmConnWatchTimer = null;
                 if (app.socket !== sock || app._connectSeq !== seq) return;
-                if (phase === 'open' ? !(sock.readyState === WebSocket.CONNECTING && app._lmConnState === 'connecting') : app._lmConnState !== 'handshaking') return;
+                if (phase === 'open' ? !(app._lmConnState === 'connecting' && (typeof sock.readyState !== 'number' || sock.readyState === WebSocket.CONNECTING)) : app._lmConnState !== 'handshaking') return;
                 var why = phase === 'open' ? 'connection timeout: not open after ' + ms / 1000 + ' s' : 'no data from the server ' + ms / 1000 + ' s after it opened';
                 console.warn('[LM] ' + (app.ws || '') + ': ' + why + ', closing and retrying');
                 /* its handlers dropped before onClose, as closeConnection does; it stays app.socket, as after
