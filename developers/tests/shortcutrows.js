@@ -5,7 +5,7 @@
  * on it (Team5 board image, NamePerm and Troll on Death after the toast's button, the troll also
  * without the Dying Light script's playSound); the admin row's disconnect buttons type their line
  * and a teammate gets the reconnect toast. The menu buttons of boot/event-bindings.js: Tk&Pw / TkAll copy
- * the password also after a join by token.
+ * the password also after a join by token; turning the shortcut bar off closes its rows, so one press reopens one.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -168,6 +168,16 @@ ctx.LM.boot.bindEvents();
     node('#copySIPandPass').click(); node('#copySIPPassLB').click(); node('#copySIPBtn').click();
     check('joined by token: Tk&Pw and TkAll copy the token with the password, Token without it',
         copied.join('|') === 'https://agar.io/?sip=abc123&pass=p%26w|https://agar.io/?sip=abc123&pass=p%26w|https://agar.io/?sip=abc123', copied.join('|'));
+}
+{
+    const sho = node('#SHOSHOBtn');
+    sho.click();                                    /* shortcut bar on */
+    ctx.setytfunction();
+    sho.click();                                    /* off: its rows close */
+    check('shortcut bar off closes the open row', shown() === '' && ctx.setyt === 'YES', shown() + ' ' + ctx.setyt);
+    sho.click(); ctx.setytfunction();               /* on again, one press on Youtube */
+    check('...and after it is on again one press opens the row', shown() === '#yt-hud', shown());
+    ctx.setytfunction();
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);

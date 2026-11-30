@@ -286,7 +286,7 @@
 
         $('#HideAllBthn').tooltip({ title: function () { return xT('lmx.ex.hideAllTip'); }, placement: 'bottom' });
 
-        $('#SHOSHOBtn').click(/** @this {HTMLElement} @returns {string | void} jQuery handler: the value is ignored */ function () {
+        $('#SHOSHOBtn').click(/** @this {HTMLElement} */ function () {
             var checked = $(this).attr('aria-pressed') !== 'true';
             $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
             if (checked) {
@@ -299,7 +299,9 @@
                 localStorage.setItem('SHOSHOBtn', /** @type {string} */ (/** @type {unknown} */ (false)));
                 $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
                 $(this).html('<i class="fa fa-puzzle-piece"></i>' + window.Premadeletter42);
-                return (window.seticon = 'YES');
+                /* its rows close through panel-toggles.js, which also resets their flags: one press reopens a row */
+                var ui = /** @type {{ hidePanel?: (name: string) => void, PANELS?: Record<string, unknown> }} */ (LM.ui || {});
+                if (ui.hidePanel && ui.PANELS) Object.keys(ui.PANELS).forEach(ui.hidePanel);
             }
         });
 
