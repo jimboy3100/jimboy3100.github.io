@@ -420,6 +420,9 @@ function runSpectScene(g, sc, gen) {
     const sp = Object.create(g.Spect.prototype);
     Object.assign(sp, { number: 1, player: false, integrity: sc.kind.integrity, active: false, foodCalibrated: true, nick: '', playerCellIDs: [], time: 0, connectionGeneration: gen, _lmAnchors: [] });
     sp._lmFeedOk = function () { return true; };
+    /* AUTH-3 (9c3994600): updateCells writes a spectator's tile state (_lmTileSync); these scenes compare
+     * the world only, so the tile lifecycle (with its Full Map grid state) stays out of them */
+    sp._lmTileSync = function () { };
     g.spects.push(sp);
     try { sp.updateCells(sc.base, 0); } catch (e) { /* (the first world of a kind this parser cannot read) */ }
     const world = () => {
