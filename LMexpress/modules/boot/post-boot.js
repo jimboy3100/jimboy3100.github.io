@@ -12,12 +12,10 @@
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
+    /* once, through the one feature loader (feature-loaders.js) */
     function opengamepad() {
-        var s = document.createElement('script');
-        s.type = 'text/javascript';
-        s.src = 'https://jimboy3100.github.io/LMexpress/addons/gamepad.user.js';
-        if (window.$) $('body').append(s);
-        else (document.body || document.documentElement).appendChild(s);
+        var L = window._lmLoader;
+        if (L && L.load) L.load('legacyGamepad', 'https://jimboy3100.github.io/LMexpress/addons/gamepad.user.js');
     }
 
     var isMobileClient = typeof window.isMobile !== 'undefined'

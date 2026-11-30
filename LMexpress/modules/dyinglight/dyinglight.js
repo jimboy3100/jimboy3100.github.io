@@ -38,22 +38,13 @@
         if (window.LMDyingLight && window.LMDyingLight._lm === 1) return Promise.resolve(window.LMDyingLight);
         if (dlScript) return dlScript;
         dlFetching = true;
-        dlScript = new Promise(function (resolve, reject) {
-            var s = document.createElement('script');
-            s.id = 'lm-dyinglight-js';
-            s.charset = 'utf-8';
-            s.src = 'https://www.legendmod.ml/LMexpress/utils/dyinglight.js?v=' + (window.OgVer || '');
-            s.onload = function () {
-                s.onload = s.onerror = null;
-                if (window.LMDyingLight && window.LMDyingLight._lm === 1) resolve(window.LMDyingLight);
-                else reject(new Error('LMexpress/utils/dyinglight.js did not start'));
-            };
-            s.onerror = function () {
-                s.onload = s.onerror = null;
-                if (s.parentNode) s.parentNode.removeChild(s);
-                reject(new Error('LMexpress/utils/dyinglight.js could not be loaded'));
-            };
-            (document.head || document.documentElement).appendChild(s);
+        /* the one feature loader (engine/core/loader/feature-loaders.js): one <script>, a failed one is
+         * loaded again on the next call */
+        var L = window._lmLoader;
+        dlScript = (L && L.load ? L.load('dyingLight', 'https://www.legendmod.ml/LMexpress/utils/dyinglight.js?v=' + (window.OgVer || '')) :
+            Promise.reject(new Error('LMexpress/utils/dyinglight.js: no feature loader'))).then(function () {
+            if (window.LMDyingLight && window.LMDyingLight._lm === 1) return /** @type {LmDyingLightApi} */ (window.LMDyingLight);
+            throw new Error('LMexpress/utils/dyinglight.js did not start');
         });
         dlScript.then(function () {
             dlFetching = false;

@@ -26,6 +26,12 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   its Theme tab button is made by `app-menu.js`) load their file, which then puts its own object in
   their place. Calls made while loading run afterwards in order; a failed download says so and the
   next call loads it again.
+- Scripts a module loads on demand go through `L.load` too, with their own id: `dyingLight`
+  (modules/dyinglight), `specialDeals` (skinsAndDeals.js, shop/shop-loader.js), `legendHelper` then
+  `legendHelperMirror` (Mod Info, engine/core/ui/team-panels.js), `bleedMod` / `rotatingMod`
+  (ui/effects.js), `discordSip` (chat/chat-emphasis.js), `bannedUid` (admin/admin.js), `legacyGamepad`
+  (boot/post-boot.js). `BeforeLegendmodShop` adds shop/shop.js again on every click on purpose (it
+  builds the shop when it runs).
 - Features started at boot: extended UI, HUD helpers, gamepad, notifications, director, AgarTool,
   death recap, analytics, HUD editor (it applies the saved HUD layout at start; its editor window,
   `hudeditor-ui.js`, loads on first open), small tools, accessibility, plugins, lab (`LMLab.register` is

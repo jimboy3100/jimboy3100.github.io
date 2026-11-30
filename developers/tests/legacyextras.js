@@ -11,6 +11,9 @@ const main = rd('ogario/ogario.v4.js'), lmx = rd('LMexpress/LMexpress.js'), help
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
+/* the page's feature loader (window._lmLoader with load) as feature-loaders.js installs it */
+const fl = rd('LMexpress/engine/core/loader/feature-loaders.js');
+const loaderText = '(function () {\n' + fl.slice(fl.indexOf('    /* lm-loader bootstrap (begin)'), fl.indexOf('    var v = function')) + '})();\n';
 
 /* a tiny jQuery stand-in: records html(), clicks, appended scripts and values */
 function makeDom() {
@@ -26,7 +29,7 @@ function makeDom() {
         };
         return api;
     };
-    const document = { getElementById: id => els[id] || null, createElement: () => ({}) };
+    const document = { getElementById: id => els[id] || null, createElement: () => ({}), head: { appendChild: s => { log.scripts.push(s.src); return s; } } };
     const toastr = { info: m => { log.toasts.push(m); return { css: () => { } }; } };
     return { log, els, $, document, toastr };
 }
@@ -80,7 +83,7 @@ function makeDom() {
     ctx.window = ctx;
     vm.createContext(ctx);
     const eb = rd('LMexpress/modules/boot/event-bindings.js');
-    vm.runInContext(rd('LMexpress/modules/ui/effects.js'), ctx);
+    vm.runInContext(loaderText + rd('LMexpress/modules/ui/effects.js'), ctx);
     const eggs = 'function nickPlay(nick) { $("#nick").val(nick); ' + cutIn(eb, "            if ($('#nick').val() === 'EasterEgg1') {", "\n        });\n\n        $('#nick').on('input'") + ' }';
     vm.runInContext(eggs, ctx);
     d.log.scripts.length = 0;
@@ -101,7 +104,7 @@ function makeDom() {
     const ctx2 = { $: d2.$, jQuery: d2.$, document: d2.document, toastr: d2.toastr, Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
     ctx2.window = ctx2;
     vm.createContext(ctx2);
-    vm.runInContext(rd('LMexpress/modules/ui/effects.js'), ctx2);
+    vm.runInContext(loaderText + rd('LMexpress/modules/ui/effects.js'), ctx2);
     vm.runInContext(eggs, ctx2);
     vm.runInContext(cutIn(helper, 'function templatesIframe()', '\n/* openbleedmod'), ctx2);
     vm.runInContext('nickPlay("EasterEgg1"); nickPlay("EasterEgg1")', ctx2);
@@ -155,7 +158,7 @@ function makeDom() {
  * real LMEvents, settings defaults and change announcements of ogario.v4.js ═══ */
 async function dyingLightLifecycle() {
     const dl = rd('extras/dyinglight.js');
-    const lmxText = rd('LMexpress/modules/utils/_namespace.js') + '\n' + rd('LMexpress/modules/utils/html-escape.js') + '\n' + rd('LMexpress/modules/i18n/i18n-bridge.js') + '\n';
+    const lmxText = loaderText + rd('LMexpress/modules/utils/_namespace.js') + '\n' + rd('LMexpress/modules/utils/html-escape.js') + '\n' + rd('LMexpress/modules/i18n/i18n-bridge.js') + '\n';
     /* the old payloads are gone: settings imports, history rewrite, fullscreen, Play / disconnect
      * hooks, timer chains, quote toasts, page audio, the old defaults reset, any Discord address */
     check('extras/dyinglight.js has none of the old payloads',
@@ -186,7 +189,7 @@ async function dyingLightLifecycle() {
     const box = { innerHTML: '' };
     const document = {
         head, documentElement: { classList: { add: c => { if (document.failClass) throw new Error('boom'); cls.add(c); }, remove: c => cls.delete(c) } },
-        createElement: t => (t === 'script' ? { _script: true } : { tag: t }),
+        createElement: t => (t === 'script' ? { _script: true, remove() { if (this.parentNode) this.parentNode.removeChild(this); } } : { tag: t }),
         getElementById: id => (id === 'LEGENDAds2' ? box : null)
     };
     const toasts = [];

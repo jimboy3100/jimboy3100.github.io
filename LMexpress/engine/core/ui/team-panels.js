@@ -335,20 +335,16 @@ function openhelper() {
         lmMenuPanelsHide();
         return;
     }
-    var s = document.createElement("script");
-    s.type = "text/javascript";
-    s.src = "https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=" + (window.OgVer || '');
-    s.onerror = function () {
-        /* legendmod.ml may be blocked or slow: try the GitHub mirror */
-        var s2 = document.createElement("script");
-        s2.type = "text/javascript";
-        s2.src = "https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=" + (window.OgVer || '');
-        s2.onerror = function () {
-            if (window.toastr) toastr.error(lmT('game2.helperFailed'));
-        };
-        document.body.appendChild(s2);
-    };
-    $("body").append(s);
+    /* the one feature loader (feature-loaders.js): each address once, a failed one is loaded again on
+     * the next click; legendmod.ml may be blocked or slow: then the GitHub mirror */
+    var L = window._lmLoader, v = window.OgVer || '';
+    if (!L || !L.load) return;
+    var load = L.load;
+    load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function () {
+        return load('legendHelperMirror', 'https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=' + v);
+    }).catch(function () {
+        if (window.toastr) toastr.error(lmT('game2.helperFailed'));
+    });
 }
 
 function opennamechars() {

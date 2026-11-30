@@ -14,25 +14,17 @@
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
-    /** @param {string} flagKey @param {string} src */
-    function loadOnceScript(flagKey, src) {
-        if (window[flagKey]) return;
-        window[flagKey] = true;
-        var s = document.createElement('script');
-        s.type = 'text/javascript';
-        s.src = src;
-        if (window.jQuery) window.jQuery('body').append(s);
-        else (document.body || document.head || document.documentElement).appendChild(s);
-    }
-
+    /* the easter eggs load once per session through the one feature loader (feature-loaders.js) */
     /** Load BleedingMod easter egg once per session. */
     function openbleedmod() {
-        loadOnceScript('_lmBleedModLoaded', 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js');
+        var L = window._lmLoader;
+        if (L && L.load) L.load('bleedMod', 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js');
     }
 
     /** Load rotating500images easter egg once per session. */
     function openrotatingmod() {
-        loadOnceScript('_lmRotatingModLoaded', 'https://www.legendmod.ml/LMexpress/utils/rotating500images.js');
+        var L = window._lmLoader;
+        if (L && L.load) L.load('rotatingMod', 'https://www.legendmod.ml/LMexpress/utils/rotating500images.js');
     }
 
     /** Trigger temporary troll audio + GIF overlays and restore HUD backgrounds afterwards. */

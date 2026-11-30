@@ -18,13 +18,9 @@
         window[varName] = val;
         if (~val.indexOf('discordapp.com/api/webhooks/') || ~val.indexOf('discord.com/api/webhooks/')) {
             localStorage.setItem(varName, val);
-            if (slot === 1 && !window._lmDiscordSIPLoaded) {
-                window._lmDiscordSIPLoaded = true;
-                var s = document.createElement('script');
-                s.type = 'text/javascript';
-                s.src = 'https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js';
-                $('body').append(s);
-            }
+            /* once per session, through the one feature loader (feature-loaders.js) */
+            var L = window._lmLoader;
+            if (slot === 1 && L && L.load) L.load('discordSip', 'https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js');
         } else if (val === '') {
             localStorage.setItem(varName, val);
         } else if (window.toastr && window.Premadeletter36) {

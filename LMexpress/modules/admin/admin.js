@@ -22,12 +22,9 @@
     function xT(key, args) { return typeof window._lmxT === 'function' ? window._lmxT(key, args) : String(key); }
 
     function adminstuff() {
-        if (!document.getElementById('lm-banneduid-script')) {
-            var bannedScript = document.createElement('script');
-            bannedScript.id = 'lm-banneduid-script';
-            bannedScript.src = 'https://www.legendmod.ml/LMexpress/bannedUID.js';
-            document.head.appendChild(bannedScript);
-        }
+        /* once, through the one feature loader (feature-loaders.js) */
+        var L = window._lmLoader;
+        if (L && L.load) L.load('bannedUid', 'https://www.legendmod.ml/LMexpress/bannedUID.js');
 
         if (typeof window.lmUiKit === 'function') window.lmUiKit();
         if (!document.getElementById('lm-admin-css')) {

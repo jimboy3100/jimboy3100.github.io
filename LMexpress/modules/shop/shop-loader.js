@@ -87,9 +87,10 @@
 
         if (window._specialDealsScriptLoading) return;
 
-        var existingScript = document.getElementById('lm-special-deals-script');
-        if (existingScript) {
-            window._specialDealsScriptLoading = false;
+        /* the one feature loader (engine/core/loader/feature-loaders.js): skinsAndDeals.js is added
+         * once; a failed download is loaded again on the next click */
+        var L = window._lmLoader;
+        if (L && L.isLoaded && L.isLoaded('specialDeals')) {
             if (typeof window.SpecialDeals === 'function') {
                 window.SpecialDeals(targetTab);
             } else {
@@ -100,34 +101,26 @@
 
         window._specialDealsScriptLoading = true;
 
-        var script = document.createElement('script');
-        script.id = 'lm-special-deals-script';
-        script.type = 'text/javascript';
-        script.src = 'https://www.legendmod.ml/LMexpress/skinsAndDeals.js?v=' + (window.OgVer || '');
-
-        script.onload = function () {
+        (L && L.load ? L.load('specialDeals', 'https://www.legendmod.ml/LMexpress/skinsAndDeals.js?v=' + (window.OgVer || '')) :
+            Promise.reject(new Error('[SHOP] no feature loader'))).then(function () {
             window._specialDealsScriptLoading = false;
             var pendingTab = window._pendingShopTab || targetTab;
             if (typeof window.SpecialDeals === 'function' && !$('#specialShopModal').length) {
                 window.SpecialDeals(pendingTab);
             }
-        };
-
-        script.onerror = function () {
+        }, function () {
             window._specialDealsScriptLoading = false;
-            if (script.parentNode) script.parentNode.removeChild(script);
             if (window.toastr) {
                 toastr.error(_lmxT('lmx.ex.shopLoadFailed'));
             } else {
                 console.error('[SHOP] Failed to load skinsAndDeals.js');
             }
-        };
-
-        document.body.appendChild(script);
+        });
     }
 
     /**
-     * Load the legacy shop.js (non-deals shop). Replaces the script tag each time.
+     * Load the legacy shop.js (non-deals shop). Replaces the script tag each time: shop.js builds the
+     * shop when it runs, so every click runs it again (not the once-only feature loader).
      */
     function BeforeLegendmodShop() {
         $('#lm-shop-script').remove();
