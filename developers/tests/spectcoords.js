@@ -87,7 +87,7 @@ function load(LM) {
 /* a connection with the full border b = [minX, minY, maxX, maxY] in its raw frame (no socket) */
 function unitB(ctx, b, opts) {
     const sp = Object.create(ctx.window.Spect.prototype);
-    Object.assign(sp, { number: (opts && opts.number) || 1, player: !!(opts && opts.player), integrity: true, connectionGeneration: 1, staticX: null, staticY: null });
+    Object.assign(sp, { number: (opts && opts.number) || 1, player: !!(opts && opts.player), integrity: true, connectionGeneration: 1, staticX: null, staticY: null, socket: null });
     sp.resetConnectionState();
     sp.setMapOffset(b[0], b[1], b[2], b[3]);
     ctx.window.spects.push(sp);

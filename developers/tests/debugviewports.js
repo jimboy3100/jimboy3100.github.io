@@ -51,11 +51,12 @@ function block(start, from, text) {
     return null;
 }
 const methods = ['        drawViewPorts(ctx) {', '        _lmViewTrim(g, n) {', '        _lmConnFoodBoxes(list) {', '        calMinMax() {'].map((m) => [m, block(m)]);
-const spectMethods = ['    getX(x) {', '    getY(y) {', '    convertX(x) {', '    convertY(y) {', '    _lmTileDisplay() {', '    _lmTileRaw(now) {', '    _lmTileTick(now) {',
+const spectMethods = ['    getX(x) {', '    getY(y) {', '    convertX(x) {', '    convertY(y) {', '    _lmTileDisplay() {', '    _lmTileRaw(now, out) {', '    _lmTileTick(now) {',
     '    _lmXf() {', '    worldToRawX(x) {', '    worldToRawY(y) {', '    rawToWorldX(x) {', '    rawToWorldY(y) {', '    _lmTileArrived(raw, now) {',
     '    _lmWorldRectDisplay(r, out) {', '    _lmServerViewDisplay(out, anyAge) {', '    _lmServerViewWorld(out, anyAge) {', '    _lmFeedOk() {',
     '    _lmCamFresh(now) {', '    _lmWorldStamp() {', '    _lmFresh(now) {', '    _lmCoverageOk(now) {', '    isSocketOpen() {',
-    '    _lmRxStamp() {', '    _lmSilent(now) {', '    _lmRenewOk(now) {', '    static _lmTileGroupNow(now) {', '    static _lmTileGroupScope() {']
+    '    _lmRxStamp() {', '    _lmSilent(now) {', '    _lmRenewOk(now) {', '    static _lmTileGroupNow(now) {', '    static _lmTileGroupScope() {',
+    '    _lmTileSync(now) {', '    _lmTileStateNow(now) {', '    _lmTileTo(next, why, reason) {', '    static _lmTileStepOk(from, why, to) {', '    static _lmTileIs(p, st) {']
     .map((m) => [m, block(m, 0, spectSrc)]);
 /* the tile renewal's constants and group health (Spect.LM_TILE_RENEW_MS ... Spect._lmTileGroup), after the class */
 const grp0 = spectSrc.indexOf('/* Full Map tile renewal (Spect._lmTileTick'), grp1 = spectSrc.indexOf('window.sendAction', grp0);

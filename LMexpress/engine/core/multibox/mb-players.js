@@ -137,7 +137,10 @@ window.lmMbSlotOf = lmMbSlotOf;
  * (lmMbFallbackUnit). A unit of ours that is offline (lmMbStatus: no socket and no reconnect on
  * the way, nothing brings it back by itself) is treated the same: a dead or connecting one (its
  * socket open or opening, or its reconnect pending) still takes it, as the dead unit chosen to
- * spawn again (application._lmMbFocus: respawn opens its socket first). So multiboxPlayerEnabled,
+ * spawn again (application._lmMbFocus: respawn opens its socket first). AUTH-3: offline is read
+ * from the written lifecycle state (lmMbStatus(s, true): FAILED / REMOVED), as the roster reads it;
+ * spect.js writes it before the focus moves inside its handlers (Spect#onclose: no socket yet),
+ * and lib/lifecycle-cover.js compares it with the flags at every such read. So multiboxPlayerEnabled,
  * activeSlot, lmMbFocused and lmActiveUnit name the same player before anything routes an action.
  * Everything is written before the event: a listener that switches, adds or removes players sees
  * the new state and its change stays.
@@ -146,7 +149,7 @@ window.lmMbSlotOf = lmMbSlotOf;
 function lmSetMbUnit(unit, sp) {
     var prev = +/** @type {number} null (the main) gives +null = 0 */ (window.multiboxPlayerEnabled) || 0, reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
     var prevSlot = reg ? reg.activeSlot || 1 : (prev ? 2 : 1);
-    var takes = /** @param {LmMbUnit | null} s */ function (s) { return lmMbUnitValid(s) && lmMbStatus(s) !== 'offline'; };
+    var takes = /** @param {LmMbUnit | null} s */ function (s) { return lmMbUnitValid(s) && lmMbStatus(s, true) !== 'offline'; };
     unit = +/** @type {number} null gives 0 (the main) */ (unit) || 0;
     if (unit) {
         var want = getActiveSpect(unit);
@@ -467,8 +470,8 @@ window.lmMbSyncExists = lmMbSyncExists;
 /** 'alive', 'dead', 'connecting' (no life on this socket yet) or 'offline' (it gave up
  * reconnecting). written (the roster, application._lmMbRosterHtml): a unit's offline is its
  * written lifecycle state (_lmUnitState FAILED or REMOVED, lmMbPlayers.unitTo), not its flags (no
- * socket, no reconnect timer); a unit not written yet: its flags. Without it the flags as always
- * (lmSetMbUnit's takes: it runs before the state of that step is written).
+ * socket, no reconnect timer); a unit not written yet: its flags. Without it the flags as always.
+ * lmSetMbUnit's takes reads it written (AUTH-3).
  * @param {LmConnection | LmMbUnit | null | undefined} p @param {boolean=} written
  * @returns {'alive' | 'dead' | 'connecting' | 'offline'} */
 function lmMbStatus(p, written) {

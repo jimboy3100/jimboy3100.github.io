@@ -58,7 +58,7 @@ const handler = (() => {
 const recVars = ['\nvar LM_REC_PKT_OVERHEAD = ', '\nvar _lmTokGen = 0, '].map((a) => { const i = src.indexOf(a); if (i < 0) { need.push(a.trim()); return ''; } return src.slice(i, src.indexOf('\n', i + 1)); });
 const recHelpers = [...recVars, get(src, '\nfunction _lmTokChanged('), get(src, '\nfunction _lmRecTokenOk('), get(src, '\nfunction lmRecRoom('), get(src, '\nfunction lmRecPacketBytes('), get(src, '\nfunction _lmTokenBoxValue(')];
 const spectParts = ['    isSocketOpen() {', '    createView(value) {', '    sendBuffer(data) {', '    sendMessage(message) {', '    sendAction(action) {',
-    '    sendPosition(x, y, hold) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {', '    _lmUnitSync(why) {'].map((m) => get(spectSrc, m));
+    '    sendPosition(x, y, hold) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {', '    _lmUnitSync(why) {', '    _lmTileSync(now) {'].map((m) => get(spectSrc, m));
 const standbySend = (() => { const i = standbySrc.indexOf('        this.send = function (data) {'); return i < 0 ? (need.push('standby send'), '') : block(standbySrc, 'function (data) {', i); })();
 if (need.length) { console.log('FAIL code not found: ' + need.join(', ')); process.exit(1); }
 

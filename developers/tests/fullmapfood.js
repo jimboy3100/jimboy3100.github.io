@@ -100,7 +100,7 @@ function reset() {
 }
 function spect(number) {
     const sp = Object.create(g.Spect.prototype);
-    Object.assign(sp, { number, player: false, integrity: true, active: false, foodCalibrated: true, nick: '', playerCellIDs: [], time: 0, connectionGeneration: 1 });
+    Object.assign(sp, { number, socket: null, player: false, integrity: true, active: false, foodCalibrated: true, nick: '', playerCellIDs: [], time: 0, connectionGeneration: 1 });
     /* its transform counts as verified (spect.js _lmFeedOk, tested in spectcoords.js) unless a
      * test says otherwise: its pellets take part in the list */
     sp._lmFeedOk = function () { return this._testFeed !== false; };

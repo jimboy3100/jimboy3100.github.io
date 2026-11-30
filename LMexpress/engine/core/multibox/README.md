@@ -186,8 +186,14 @@ replay, multibox off, Full Map beside units, Add Player and the maximum, captcha
 written state equals the derived one, no illegal unit or tile step, no invariant broken
 (`developers/tests/lib/lifecycle-cover.js`, which also prints the rows of `unitTable` /
 `Spect._lmTileTable` used; `LM_LC_COVER=<file>` collects them across suites). A tile's live states
-(`~`) are written when read (`_lmTileStateNow`, called by `lmFullMapHealth` only), so they may lag
-its socket; only failed / refused / captcha are written at once. The same suites also run the L1
+(`~`) are written where their inputs change (AUTH-3, `Spect#_lmTileSync` -> `_lmTileStateNow`, why
+`view`): its socket opens or closes (`onopen`, `onclose`, `closeConnection`, the renewal's close), a
+whole world update (`updateCells`: fresh, calibrated, arrived) and the tile tick (100 ms: what only
+time changes, a view or camera getting old, the stall); `lmFullMapHealth` still writes when it reads.
+A camera (17) alone, or a spectator's ClearAll (18), is written by the next world update or tick;
+the in-game spectator has no tick, so a view that only gets old is written at its next world update
+or socket event. `lib/lifecycle-cover.js` fails any tile whose written state is not the derived one
+after a step (on 99fe09582 one step of section 36 lagged: a tile's socket closing). The same suites also run the L1
 reproduction (`ingamespect.js` 36: a respawn whose socket dropped, the reconnect's login answer
 within 2 s of that request; and the respawn asked for while that socket connects): the login answer
 is a socket's first spawn as its hello is (`_lmSpawn`, `_lmSpawnGen`), not refused by the 2 s limit
@@ -199,14 +205,18 @@ off and nothing asked for, or asked for on an earlier socket: nothing).
 The machines become the source of decisions one read at a time (owner plan "authoritative
 lifecycle"); an illegal step is still counted and applied (instrumentation). Every read switched
 keeps a test that the old flag test and the written state agree after every step of the matrix
-above (`lib/lifecycle-cover.js` and `mbdeath.js` 10c / 10d: a drift fails).
+above (`lib/lifecycle-cover.js` and `mbdeath.js` 10c / 10d: a drift fails); a read inside a handler is
+also compared with the flags at that moment (`lmMbStatus(u, true)`; the entry of `_lmSpawn` 'hello' /
+'login' and `respawn`), so its state is written before it runs.
 
 | Read | Source | Since |
 |---|---|---|
 | roster chip "offline" (`application._lmMbRosterHtml`, `lmMbStatus(p, true)`) | written: `_lmUnitState` FAILED or REMOVED (a unit not written yet: its flags) | AUTH-2 |
-| `lmMbStatus(p)` (no second argument), `lmSetMbUnit`'s `takes` | flags (no socket, no reconnect timer): runs before that step's state is written | - |
-| `_lmDeadIdle` (`_lmSpawn`, `_lmOwnLost`, `respawn`), spawn eligibility, the 2 s limit | flags: written after them | - |
-| P1 (`_lmConnState`, `LM.play`), Full Map tiles (`_lmTileState`, `lmFullMapHealth`) | their own machines, as before | - |
+| `lmSetMbUnit`'s `takes` (a focus to an offline unit refused) | written: `lmMbStatus(s, true)`, FAILED or REMOVED. `Spect#onclose` writes the state without a socket (FAILED: no reconnect timer yet) before its focus move and `playerDisconnected`, then RECONNECTING once the timer is armed; compared with the flags at every read (`ingamespect.js` 36 "focus", `mbdeath.js` 10d) | AUTH-3 |
+| `lmMbStatus(p)` (no second argument) | flags (no socket, no reconnect timer) | - |
+| `_lmDeadIdle` (`_lmSpawn` 'hello' / 'login', `respawn`), spawn eligibility, the 2 s limit | flags; the state is written before them (AUTH-3: the hello, case 242, writes its step before its spawn or login), checked at their entry. Not switched: `_lmDeadIdle` is an input of the state, not a state (DEAD_IDLE is also "nothing pending, socket ready": the flag stays true through CONNECTING / HANDSHAKE / LOGIN_WAIT of a reconnect) | - |
+| P1 (`_lmConnState`, `LM.play`) | its own machine, as before | - |
+| Full Map tiles / in-game spectator (`_lmTileState`, `lmFullMapHealth`) | their own machine; written where its inputs change (AUTH-3, above), not only when read | AUTH-3 (writes) |
 
 ## Entry points
 

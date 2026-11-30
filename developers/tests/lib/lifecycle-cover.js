@@ -8,11 +8,14 @@
  * (lmMbPlayers.checkInvariants()), and (AUTH-2) the roster's status of every unit it shows read from the
  * written state (lmMbStatus(u, true): offline is FAILED / REMOVED) equals the one its flags give
  * (lmMbStatus(u): no socket, no reconnect timer), so a drift of that first authoritative read fails
- * loudly (rosterReads / rosterOffline: how many were compared / offline). It also counts the tiles whose written state is not the one
- * _lmTileStateNow would write now (lag: a tile's state is written when it is read, by design; counted,
- * not failed). report() gives which rows of lmMbPlayers.unitTable / Spect._lmTileTable were used, which
+ * loudly (rosterReads / rosterOffline: how many were compared / offline). AUTH-3: every spectator's
+ * written state (_lmTileState) equals the one _lmTileStateNow would write now (Spect#_lmTileSync writes
+ * it where its inputs change: socket open / close, a world update, the tile tick; a difference, lag,
+ * fails, tileLagSteps / tileLagMax count it); and every read of the written status inside the code
+ * (lmSetMbUnit's takes: lmMbStatus(u, true)) equals the flags' at that moment (liveReads / liveOffline).
+ * report() gives which rows of lmMbPlayers.unitTable / Spect._lmTileTable were used, which
  * never (dead in these scenes) and the steps no row allows (missing). Nothing the code does changes:
- * the two wrappers call the originals with the same arguments and return what they return.
+ * the three wrappers call the originals with the same arguments and return what they return.
  * LM_LC_COVER=<file>: every report() is also appended to that file as one JSON line (the aggregate of
  * several suites).
  *   const LC = require('./lib/lifecycle-cover');
@@ -56,10 +59,45 @@ function attach(ctx) {
         return st === null ? s._lmTileState : st;
     };
     const name = (n) => R.stateNames[n] || String(n);
-    let ill0 = R.illegalSteps || 0, tIll0 = C ? C._lmTileIllegal || 0 : 0;
+    let ill0 = R.illegalSteps || 0, tIll0 = C ? C._lmTileIllegal || 0 : 0, label0 = '', liveReads = 0, liveOffline = 0;
+    /* AUTH-3: every read of the written status (lmMbStatus(u, true): lmSetMbUnit's takes inside the
+     * handlers, the roster) is compared, at that moment, with the one the flags give; a difference
+     * is a problem of the step it ran in (liveReads / liveOffline: how many were compared / offline) */
+    const status0 = typeof ctx.lmMbStatus === 'function' ? ctx.lmMbStatus : null;
+    if (status0) {
+        ctx.lmMbStatus = function (p, written) {
+            const r = status0.apply(this, arguments);
+            if (written === true && p && p !== ctx.legendmod) {
+                const f = status0.call(this, p);
+                liveReads++;
+                if (r === 'offline') liveOffline++;
+                if (f !== r) problems.push((label0 || 'before the first step') + ': unit ' + p.number + ' status read written ' + r + ' (' + name(p._lmUnitState) + '), flags ' + f);
+            }
+            return r;
+        };
+    }
+    /* AUTH-3: the readers of _lmDeadIdle (Spect#_lmSpawn, a socket's hello / login answer; respawn) find
+     * the unit's state written already: at their entry the written state equals the derived one
+     * (entryReads: how many entries were compared) */
+    const P = C0 && C0.prototype, entry0 = {};
+    let entryReads = 0;
+    for (const m of ['_lmSpawn', 'respawn']) {
+        if (!P || typeof P[m] !== 'function') continue;
+        entry0[m] = P[m];
+        P[m] = function (kind) {
+            /* _lmSpawn reads _lmDeadIdle for a socket's own spawns only ('hello', 'login') */
+            if (this && this.player === true && this._lmUnitState !== undefined && (m === 'respawn' || kind === 'hello' || kind === 'login')) {
+                entryReads++;
+                const d = R.unitState(this);
+                if (d !== this._lmUnitState) problems.push((label0 || 'before the first step') + ': unit ' + this.number + ' ' + m + '(' + (arguments[0] || '') + ') entered with written ' + name(this._lmUnitState) + ', flags ' + name(d));
+            }
+            return entry0[m].apply(this, arguments);
+        };
+    }
     /* one scenario step: fn, then the four checks; label names it in a problem */
     function step(label, fn) {
         steps++;
+        label0 = label;
         if (fn) fn();
         const list = ctx.spects || [];
         for (const u of list) if (u && u.player === true) units.add(u);
@@ -71,11 +109,11 @@ function attach(ctx) {
         if (drift.length) problems.push(label + ': drift ' + drift.join(', '));
         /* AUTH-2: the roster's offline from the written state = the one from the flags: the units it
          * shows (lmMbUnits) and every unit recorded (also one removed, or a scene's unit kept out of the slots) */
-        if (typeof ctx.lmMbStatus === 'function') {
+        if (status0) {
             const roster = [], seen = new Set(units);
             if (typeof ctx.lmMbUnits === 'function') for (const u of ctx.lmMbUnits([])) seen.add(u);
             for (const u of seen) {
-                const a = ctx.lmMbStatus(u), b = ctx.lmMbStatus(u, true);
+                const a = status0(u), b = status0(u, true);
                 rosterReads++;
                 if (b === 'offline') rosterOffline++;
                 if (a !== b) roster.push(u.number + ' flags ' + a + ', written ' + b + ' (' + name(u._lmUnitState) + ')');
@@ -89,9 +127,16 @@ function attach(ctx) {
             const t = (C._lmTileIllegal || 0) - tIll0;
             if (t) problems.push(label + ': ' + t + ' illegal tile step(s), last ' + C._lmTileIllegalLast);
             tIll0 = C._lmTileIllegal || 0;
-            let lag = 0;
-            for (const s of list) if (s && !s.player && typeof s._lmTileStateNow === 'function' && tileNow(s) !== s._lmTileState) lag++;
-            if (lag) { lagSteps++; lagMax = Math.max(lagMax, lag); }
+            const lag = [];
+            for (const s of list) {
+                if (!s || s.player || typeof s._lmTileStateNow !== 'function') continue;
+                const now = tileNow(s);
+                if (now !== s._lmTileState) lag.push('spectator ' + s.number + ' written ' + s._lmTileState + ', now ' + now);
+            }
+            if (lag.length) {
+                lagSteps++; lagMax = Math.max(lagMax, lag.length);
+                problems.push(label + ': tile state lag ' + lag.join(', '));
+            }
         }
         /* LM_LC_TRACE=1: each step's unit and tile states (developer use) */
         if (process.env.LM_LC_TRACE) console.log('  LC ' + label + ': ' + [...units].map((u) => u.number + ' ' + name(u._lmUnitState)).join(', ') + ' | ' + list.filter((s) => s && !s.player).map((s) => s._lmTileState).join(','));
@@ -121,12 +166,14 @@ function attach(ctx) {
                 else tile.missing[from + ' -' + why + '-> ' + to] = n;
             }
         }
-        const out = { tag: tag || '', steps, unit, tile, tileLagSteps: lagSteps, tileLagMax: lagMax, rosterReads, rosterOffline, problems: problems.slice() };
+        const out = { tag: tag || '', steps, unit, tile, tileLagSteps: lagSteps, tileLagMax: lagMax, rosterReads, rosterOffline, liveReads, liveOffline, entryReads, problems: problems.slice() };
         if (process.env.LM_LC_COVER) fs.appendFileSync(process.env.LM_LC_COVER, JSON.stringify(out) + '\n');
         return out;
     }
     function detach() {
         R.unitSync = sync0;
+        if (status0) ctx.lmMbStatus = status0;
+        for (const m in entry0) P[m] = entry0[m];
         if (tileTo0) C.prototype._lmTileTo = tileTo0;
     }
     return { step, report, detach, problems, units };
@@ -137,7 +184,9 @@ function summary(rep) {
     const used = (t) => t.rows.filter((r) => r[3] > 0).length + '/' + t.rows.length;
     return 'unit rows ' + used(rep.unit) + ', tile rows ' + used(rep.tile) + ', missing ' +
         (Object.keys(rep.unit.missing).concat(Object.keys(rep.tile.missing)).join('; ') || 'none') + ', tile lag steps ' + rep.tileLagSteps + '/' + rep.steps +
-        ', roster status written vs flags ' + (rep.rosterReads || 0) + ' reads (offline ' + (rep.rosterOffline || 0) + ')';
+        ', roster status written vs flags ' + (rep.rosterReads || 0) + ' reads (offline ' + (rep.rosterOffline || 0) + ')' +
+        ', live written status reads (takes) ' + (rep.liveReads || 0) + ' (offline ' + (rep.liveOffline || 0) + ')' +
+        ', _lmSpawn / respawn entered with the state written ' + (rep.entryReads || 0);
 }
 /* the per-row sums of several reports (rows by their index: one table version) */
 function merge(reps) {
@@ -153,6 +202,8 @@ function merge(reps) {
         out.tileLagSteps += r.tileLagSteps;
         out.tileLagMax = Math.max(out.tileLagMax, r.tileLagMax);
         out.rosterReads += r.rosterReads; out.rosterOffline += r.rosterOffline;
+        out.liveReads = (out.liveReads || 0) + (r.liveReads || 0); out.liveOffline = (out.liveOffline || 0) + (r.liveOffline || 0);
+        out.entryReads = (out.entryReads || 0) + (r.entryReads || 0);
         out.problems = out.problems.concat(r.problems);
     }
     return out;

@@ -938,6 +938,7 @@ class Spect {
         this.sendMessage(view);
         this.connectionOpened = true;
         this._lmUnitSync('socket open');
+        this._lmTileSync();
 
     }
 
@@ -1067,6 +1068,10 @@ class Spect {
         const shouldReconnect = !this.closedByUser;
         this.connectionOpened = false
         this.socket = null;
+        /* AUTH-3: the state without a socket written before the focus moves below (lmSetMbUnit's
+         * takes reads it: no reconnect timer yet, so FAILED as the flags say; the step at the end
+         * writes RECONNECTING once the timer is armed) */
+        this._lmUnitSync('socket close');
         /* a kicked/dropped unit kept the focus: the main cell and camera stayed frozen for
          * the whole reconnect backoff. A dropped socket is no death: no game-over menu, the
          * unit reconnects in its slot. A focus this socket's spawn was to take (a choice made
@@ -1095,6 +1100,8 @@ class Spect {
         try { this._lmDropLooks() } catch (e) { err = err || e; }
         try { this.resetConnectionState() } catch (e) { err = err || e; }
         if (err) console.error('[SPECT] Unit ' + this.number + ': error while closing (cleanup done):', err);
+        /* a spectator's written state: connecting (the give-up below writes failed) */
+        this._lmTileSync();
         console.log('closed')
         if (shouldReconnect) {
             /*
@@ -1168,6 +1175,7 @@ class Spect {
         this.closedByUser = true
         /* lifecycle: closed for good (Remove Player, multibox off, a server change, a captcha) */
         this._lmUnitSync('remove');
+        this._lmTileSync();
         if (err) throw err;
     }
 
@@ -1520,6 +1528,15 @@ class Spect {
      * (lmMbPlayers.unitTable). A player only; nothing without the registry (an older page). */
     _lmUnitSync(why) {
         if (this.player === true && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.unitSync === 'function') lmMbPlayers.unitSync(this, why);
+    }
+    /* AUTH-3: a spectator's (Full Map tile, in-game spectator) written state (_lmTileState) as its
+     * inputs give it now (_lmTileStateNow, the one writer _lmTileTo, why 'view'), called where they
+     * change: its socket opens or closes (onopen, onclose, closeConnection), a whole world update
+     * (updateCells: fresh, calibrated, arrived) and the tile tick (100 ms: what only time changes,
+     * a view or camera getting old, the stall, its renewal). Before, only lmFullMapHealth wrote it
+     * (when read). Nothing for a player (P2-P6: _lmUnitSync). */
+    _lmTileSync(now) {
+        if (!this.player) this._lmTileStateNow(now);
     }
     /* An automatic focus change of this unit's (its death, a lost socket, a focus due later): the
      * selection operation (lmMbPlayers.selectPlayer, never a spawn) to target, a connection number
@@ -1978,20 +1995,24 @@ class Spect {
      * connection's border is fixed too, and until its orientation is verified or
      * LM_TILE_UNVERIFIED_MS after its border (sent with the PROVISIONAL "not mirrored" guess, a
      * mirrored connection flew to the mirror tile first; the timed fallback still sends it so
-     * food-only verification can happen). */
-    _lmTileRaw(now) {
+     * food-only verification can happen). out: an array to fill instead of a new one. */
+    _lmTileRaw(now, out) {
         if (!this.mapOffsetFixed || this.staticX == null || this.staticY == null || !legendmod || !legendmod.mapOffsetFixed) return null;
         if (!this._lmFeedOk() && !((now || Date.now()) - (this._lmOffsetFixedAt || 0) >= LM_TILE_UNVERIFIED_MS)) return null;
         /* canonical world -> this connection's raw (scale, mirror and offset; Rotate Map is
          * display only, so it does not move the tile) */
         var x = Math.round(this.worldToRawX(this.staticX)), y = Math.round(this.worldToRawY(this.staticY));
-        return (Number.isFinite(x) && Number.isFinite(y)) ? [x, y] : null;
+        if (!(Number.isFinite(x) && Number.isFinite(y))) return null;
+        if (!out) return [x, y];
+        out[0] = x; out[1] = y;
+        return out;
     }
 
     /* is the server camera (opcode 17) on the tile (raw target, default the current one)? Only a
-     * fresh camera: an old one is where the camera was, not where it is. */
+     * fresh camera: an old one is where the camera was, not where it is. Without raw the target
+     * goes into this spectator's own array (_lmTileSync runs it per world update: nothing allocated). */
     _lmTileArrived(raw, now) {
-        raw = raw || this._lmTileRaw(now);
+        raw = raw || this._lmTileRaw(now, this._lmRawOut || (this._lmRawOut = [0, 0]));
         return !!(raw && this._lmCamFresh(now) && Number.isFinite(this.viewX) && Number.isFinite(this.viewY) &&
             Math.abs(this.viewX - raw[0]) <= LM_TILE_SETTLED && Math.abs(this.viewY - raw[1]) <= LM_TILE_SETTLED);
     }
@@ -2224,9 +2245,14 @@ class Spect {
             else if (now - this._lmStallAt > Spect.LM_TILE_RENEW_MS && this._lmRenewOk(now)) {
                 this._lmStallAt = 0;
                 try { this.socket.close(); } catch (e) { }
+                /* AUTH-3: its socket closing is no open one any more (onclose follows) */
+                this._lmTileSync(now);
                 return;
             }
         } else this._lmStallAt = 0;
+        /* AUTH-3: its written state follows what only time changes (a view, camera or world
+         * update getting old, the stall) each tick, not only when lmFullMapHealth reads it */
+        this._lmTileSync(now);
         var raw = this._lmTileRaw(now);
         if (!raw) return;
         var changed = raw[0] !== this._lmTileSentX || raw[1] !== this._lmTileSentY;
@@ -2905,6 +2931,9 @@ class Spect {
                 this._lmHello = true;
 
                 if (this.player == true) {
+                    /* AUTH-3: the hello read (_lmSpawnReady) written before its spawn or login below,
+                     * whose dead wait test (_lmSpawn: _lmDeadIdle) then finds the state current */
+                    this._lmUnitSync('hello')
                     /* one unit logs in with the other provider's account (lmMbTokenSlot), the
                      * others play as guests: one account on two sockets logs the other out. A
                      * repeated hello after this socket's first spawn went out asks for nothing. */
@@ -4276,6 +4305,8 @@ class Spect {
         /* a whole world update arrived (Full Map coverage reads it) */
         this._lmWorldAt = Date.now();
         this._lmBadRun = 0;
+        /* AUTH-3: a spectator's written state follows it (fresh, calibrated, arrived) */
+        this._lmTileSync(this._lmWorldAt);
         /* the merge timing state of this unit's own cells: only an update applied whole (a
          * refused one returned false above); its own state apart from every other owner's */
         if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(this, this.getOwnPlayerCells(), mtPop);

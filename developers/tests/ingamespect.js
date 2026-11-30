@@ -3668,8 +3668,16 @@ function sec36() {
         S('views: moving, then live', () => { t.forEach((s) => { s._lmOri = 'VERIFIED'; s._lmCamAt = now; s.time = s._lmWorldAt = now; }); e.c.lmFullMapHealth(); t.forEach(live); e.c.lmFullMapHealth(); });
         S('calibrating', () => { t[4]._lmOri = ''; e.c.lmFullMapHealth(); live(t[4]); e.c.lmFullMapHealth(); });
         S('stalled', () => { t[0]._openedAt = now - 20000; t[0]._lmCamAt = t[0].time = t[0]._lmWorldAt = now - 20000; e.c.lmFullMapHealth(); });
-        /* the written state is refreshed when it is read (lmFullMapHealth): counted as lag here */
+        /* AUTH-3: the written state follows without a read (lmFullMapHealth): its socket closing
+         * (onclose; on 99fe09582 the one tile lag step of section 36), and what only time changes,
+         * written by the tile's own tick (lib/lifecycle-cover.js fails any lag) */
         S('its socket closes (not read yet)', () => drop(t[0]));
+        const tick = (s) => e.timers.get(s.staticPositionController).fn();
+        S('views get old (not read): its tick writes stalled', () => { t[5]._openedAt = now - 20000; t[5]._lmCamAt = t[5].time = t[5]._lmWorldAt = now - 20000; tick(t[5]); });
+        const old = t[5]._lmTileState;
+        S('a fresh view again (not read): its tick writes live', () => { live(t[5]); tick(t[5]); });
+        check('36. AUTH-3: a tile\'s written state without a read: stalled when its views got old (' + old + '), live again with a fresh one (' + t[5]._lmTileState + ')',
+            old === 'stalled' && t[5]._lmTileState === 'live', old + ' ' + t[5]._lmTileState);
         S('read', () => e.c.lmFullMapHealth());
         S('reconnect', () => { fire(e, t[0].reconnectTimer); e.c.lmFullMapHealth(); });
         S('114, no fresh view: refused', () => { msg(t[1], [114]); t[1]._lmCamAt = 0; fire(e, t[1]._lmRefuseTimer); });
@@ -3699,6 +3707,33 @@ function sec36() {
         S('Add Player again', () => { const x = add(e); open(x); hello(x); });
         S('multibox off', () => e.LM._lmMbStop());
         end(e, 'players');
+    }
+    /* AUTH-3: lmSetMbUnit's takes reads the written state (lmMbStatus(u, true), offline: FAILED /
+     * REMOVED), also inside onclose: a script that sets the focus on the unit whose socket drops,
+     * from its 'playerDisconnected' event (no socket, no reconnect timer yet: offline by its flags),
+     * does not get it (P1 keeps it); reconnecting it does; after the give-up not; removed not. lib/lifecycle-cover.js
+     * compares every such read with the flags (a difference fails end()). */
+    {
+        const e = mk(), S = e.rec.step, u = add(e, true), v = add(e), c = e.c;
+        let inClose;
+        S('P2, P3 live', () => { [u, v].forEach((x) => { open(x); hello(x); }); guest(e); own(e, u); own(e, v); });
+        S('P2 in focus', () => c.lmSetMbUnit(u.number));
+        const f0 = c.multiboxPlayerEnabled;
+        c.LMEvents.on('playerDisconnected', () => { if (inClose === undefined) { c.lmSetMbUnit(u.number); inClose = c.multiboxPlayerEnabled; } });
+        S('P2 drops: a script sets the focus on it from playerDisconnected', () => drop(u));
+        S('P2 chosen while reconnecting', () => c.lmSetMbUnit(u.number));
+        const f1 = c.multiboxPlayerEnabled;
+        S('P2 gives up', () => { for (let k = 0; k < 9 && e.R.stateName(u) !== 'FAILED'; k++) { fire(e, u.reconnectTimer); drop(u); } });
+        const f2 = c.multiboxPlayerEnabled;
+        S('P2 chosen while FAILED: refused', () => c.lmSetMbUnit(u.number));
+        const f3 = c.multiboxPlayerEnabled;
+        S('P3 in focus, removed', () => { c.lmSetMbUnit(v.number); e.app.mbRemovePlayer(v.slotId); c.lmSetMbUnit(v.number); });
+        end(e, 'focus');
+        const r = reps[reps.length - 1];
+        check('36. AUTH-3 focus: P2 in focus (' + f0 + '); from its playerDisconnected it is offline: the focus stays on P1, who plays (' + inClose + '); reconnecting it takes it (' + f1 +
+            '); FAILED it does not (' + f2 + ', ' + f3 + '); P3 removed none (' + c.multiboxPlayerEnabled + '); ' + r.liveReads + ' written status reads (offline ' + r.liveOffline + ')',
+            f0 === u.number && inClose === null && f1 === u.number && f2 !== u.number && f3 === f2 && c.multiboxPlayerEnabled !== v.number && r.liveOffline > 0,
+            [f0, inClose, f1, f2, f3, c.multiboxPlayerEnabled].join());
     }
     const all = LC.merge(reps.concat(lcReps));
     console.log('info 36. AUTH-1 coverage of ' + all.steps + ' steps (and the scenes of section 11): ' + LC.summary(all));

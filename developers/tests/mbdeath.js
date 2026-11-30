@@ -2700,6 +2700,9 @@ function death(o) {
         rec.detach();
         console.log('info 10d. AUTH-1 coverage: ' + LC.summary(cov) + '; 10c / 10d steps: roster status written vs flags ' + roster[0] + ' reads (offline ' + roster[1] + ')');
         check('10d. AUTH-1: no step of 10c / 10d outside lmMbPlayers.unitTable (missing rows: none)', !Object.keys(cov.unit.missing).length, Object.keys(cov.unit.missing).join('; '));
+        /* AUTH-3: lmSetMbUnit's takes reads the written state (lmMbStatus(u, true)); each read in 10c / 10d
+         * (the focus moves of mk(), the deaths, the drops) equals the one the flags give at that moment */
+        check('10d. AUTH-3: lmSetMbUnit\'s takes read the written status ' + cov.liveReads + ' times in 10c / 10d, each the flags\' one', cov.liveReads > 0 && !cov.problems.length, cov.problems.join('; '));
     }
 }
 
