@@ -161,7 +161,17 @@ function readJson(file, fallback) {
     }
 }
 
-module.exports = { inventory, textFiles, readTexts, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT };
+/* the files changed since the branch left base (default origin/master; HEAD when there is no such ref):
+ * committed since the merge base, changed in the working tree, and new files that are not ignored */
+function changedFiles(repo, base) {
+    let from = 'HEAD';
+    try { from = git(repo, ['merge-base', base || 'origin/master', 'HEAD']).trim() || 'HEAD'; } catch (e) { }
+    const out = new Set(git(repo, ['diff', '--name-only', '--no-renames', '-z', from, '--']).split('\0').filter(Boolean));
+    for (const p of git(repo, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0')) if (p) out.add(p);
+    return [...out].sort();
+}
+
+module.exports = { inventory, textFiles, readTexts, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles };
 
 if (require.main === module) {
     const inv = inventory(process.argv[2] || path.resolve(__dirname, '..', '..'));

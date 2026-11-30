@@ -13,6 +13,7 @@ assets and generated download paths in their existing locations.
 | TypeScript modules (`src/`) and type check | [../build/build.js](../build/build.js), [typecheck.js](typecheck.js) | `node developers/build/build.js` (or `--check`), `node developers/tools/typecheck.js` |
 | Release notes | [changelog-releases.js](changelog-releases.js) | `node developers/tools/changelog-releases.js` |
 | Source export | [concat_mod.js](concat_mod.js) | Existing source-export tool |
+| Feature verification | [verify.js](verify.js) | `node developers/tools/verify.js <feature>` / `--changed` / `--list` |
 
 The original five entry points remain thin compatibility adapters. Edit the canonical
 implementation only. Existing imports retain their public exports; generated loader marker

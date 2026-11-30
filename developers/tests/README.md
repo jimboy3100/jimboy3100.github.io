@@ -71,6 +71,15 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   picture or video (also relatively from a page of its folder), the copies kept for outside links are still
   there, the animated WebP that replaced a GIF keeps its size, frames, timing and loop, and the pictures
   re-encoded losslessly keep their size and bit depth.
+- Architecture checks (a second or two each, all on `lib/jsscan.js`; each fails only on something new and
+  says how to fix it or where a justified exception goes): `duplication.js` (rule 18), `loadorder.js`,
+  `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason), `boundaries.js`
+  (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt), `publicapi.js`
+  (the globals, members and LMEvents events outside code uses, `fixtures/public-api.json`), `generated.js`
+  (generated files equal their generator's output, `fixtures/generated.json`; `--all` also runs the ones
+  whose inputs did not change).
+- `node developers/tools/verify.js <feature>` (or `--changed`) runs a feature's quick tests from
+  `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests.
 
 ## Repository audit (before deleting or moving files)
 
