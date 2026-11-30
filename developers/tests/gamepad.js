@@ -277,4 +277,22 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
    check('pad '+cmd+', P1 dead / spectating, living P2 selected: P2 gets what P1 gets; P2 dead / closed socket: nothing',ref.length>0&&got.every(Boolean)&&none.every(Boolean));}
   W.state({main:'dead',focus:2});c._menu=true;press('hk-split');
   check('pad with the menu open: nothing, also for a living P2',W.log.length===0); } }
+/* "View on middle of the players (when close)": the camera (screen centre) is between P1 and P2, so the
+ * stick is pushed around the player you control on screen (the core's lmPlayerPoint), not the window
+ * centre: half right went left of P2, full up went up-left */
+{ const hud=_lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js').replace(/\r\n/g,'\n'),a=hud.indexOf('function lmPlayerPoint(');
+  const pre='function getActiveSpect(n){for(var i=0;i<spects.length;i++)if(spects[i].number===n)return spects[i];return null;}\n'+(a<0?'':hud.slice(a,hud.indexOf('window.lmPlayerPoint = lmPlayerPoint;',a))+'window.lmPlayerPoint=lmPlayerPoint;');
+  const c=page();
+  Object.assign(c.w,{spects:[{number:1,player:true,playerCellIDs:[7],playerX:1200,playerY:0,playerMass:100}],multiboxPlayerEnabled:1,drawRender:{camX:600,camY:0},
+   legendmod:{play:true,playerCells:[{}],viewXTrue:0,viewYTrue:0,playerX:600,playerY:0,viewScale:0.5,canvasWidth:1000,canvasHeight:800}});
+  vm.runInContext(pre,c.w);
+  /* P2 on screen: (1200 - 600) * 0.5 + 500 = 800, 400 */
+  const at=(x,y)=>{c.pads=[gp({},[0,0,0,0])];c.step();c.pads=[gp({},[x,y,0,0])];c.step();return c.moves[c.moves.length-1];};
+  c.pads=[gp()];c.go();
+  const ang=(m)=>Math.round(Math.atan2(m[1]-400,m[0]-800)*180/Math.PI);
+  const r=at(0.5,0),u=at(0,-1),l=at(-1,0);
+  check('stick with the camera between P1 and P2, P2 controlled: half right steers P2 right, full up up, full left left ('+[r,u,l].map(m=>m&&m.join(',')).join(' / ')+')',
+   !!(r&&u&&l)&&ang(r)===0&&ang(u)===-90&&Math.abs(ang(l))===180);
+  c.w.multiboxPlayerEnabled=0;const p1=at(0,-1);
+  check('the same with P1 controlled: full up steers P1 up, around P1 on screen ((0 - 600) * 0.5 + 500 = 200; got '+(p1&&p1.join(','))+')',!!p1&&Math.round(Math.atan2(p1[1]-400,p1[0]-200)*180/Math.PI)===-90); }
 console.log(fail?fail+' failed':'all gamepad checks passed');process.exit(fail?1:0);

@@ -120,16 +120,44 @@ function lmUnitCellsInto(n, out) {
  * this map, as in getMultiboxFrame. mass: the mass of that same player (the unit's while its
  * position is sent, else the main player's). null when there is no client. */
 function lmMyPosition() {
-    var LM = window.legendmod;
-    if (!LM) return null;
-    var n = window.multiboxPlayerEnabled || 0, sp = n ? getActiveSpect(n) : null;
-    if (sp && sp.player && sp.playerCellIDs && sp.playerCellIDs.length && Number.isFinite(sp.playerX) && Number.isFinite(sp.playerY) &&
-        (typeof sp.transformReady !== 'function' || sp.transformReady())) return { x: sp.playerX, y: sp.playerY, mass: +sp.playerMass || 0 };
-    if (LM.play && LM.playerCells && LM.playerCells.length && Number.isFinite(LM.viewXTrue) && Number.isFinite(LM.viewYTrue))
-        return { x: LM.viewXTrue, y: LM.viewYTrue, mass: +LM.playerMass || 0 };
-    return { x: LM.playerX, y: LM.playerY, mass: +LM.playerMass || 0 };
+    return window.legendmod ? lmPlayerPoint(false, false, { x: 0, y: 0, mass: 0 }) : null;
 }
 window.lmMyPosition = lmMyPosition;
+/* Where a player is, for input that means "here, at my cell" (the gamepad stick pushed around it,
+ * the phone joystick and Stop on release, Pause, Limit position, the death place): with "View on
+ * middle of the players" the camera (LM.playerX/Y, the screen centre) is between the players, so
+ * the screen centre is neither of them and the player was steered off course.
+ * mainOnly false: the player you control, in lmMyPosition's order (the unit, else the main player,
+ * else the camera); true: the main player P1 itself (its own cells' centre viewXTrue/YTrue, also
+ * right at its death: playerSize still holds the last frame's cells until the next frame), else
+ * the camera. screen: in page px (clientX/Y, as a mousemove gives them), the inverse of
+ * getCursorPosition (the frame drawn around drawRender.camX/Y at LM.viewScale); else in the frame
+ * of LM.playerX/Y. Fills out { x, y, mass } and returns it (the pad calls it each frame: no
+ * allocation). null when there is no client. */
+function lmPlayerPoint(mainOnly, screen, out) {
+    var LM = window.legendmod;
+    if (!LM) return null;
+    var n = mainOnly ? 0 : window.multiboxPlayerEnabled || 0, sp = n ? getActiveSpect(n) : null;
+    if (sp && sp.player && sp.playerCellIDs && sp.playerCellIDs.length && Number.isFinite(sp.playerX) && Number.isFinite(sp.playerY) &&
+        (typeof sp.transformReady !== 'function' || sp.transformReady())) {
+        out.x = sp.playerX; out.y = sp.playerY; out.mass = +sp.playerMass || 0;
+    } else if (((LM.play && LM.playerCells && LM.playerCells.length) || (mainOnly && LM.playerSize > 0)) && Number.isFinite(LM.viewXTrue) && Number.isFinite(LM.viewYTrue)) {
+        out.x = LM.viewXTrue; out.y = LM.viewYTrue; out.mass = +LM.playerMass || 0;
+    } else {
+        out.x = LM.playerX; out.y = LM.playerY; out.mass = +LM.playerMass || 0;
+    }
+    if (screen) {
+        var dr = window.drawRender, s = Number.isFinite(LM.viewScale) && Math.abs(LM.viewScale) > 0.000001 ? LM.viewScale : 1;
+        var cx = dr && Number.isFinite(dr.camX) ? dr.camX : Number.isFinite(LM.viewX) ? LM.viewX : 0;
+        var cy = dr && Number.isFinite(dr.camY) ? dr.camY : Number.isFinite(LM.viewY) ? LM.viewY : 0;
+        var w = Number.isFinite(LM.canvasWidth) ? LM.canvasWidth : window.innerWidth, h = Number.isFinite(LM.canvasHeight) ? LM.canvasHeight : window.innerHeight;
+        /* no place yet (no camera, no cells): the screen centre, as before */
+        out.x = Number.isFinite(out.x) ? (out.x - cx) * s + w * 0.5 : w * 0.5;
+        out.y = Number.isFinite(out.y) ? (out.y - cy) * s + h * 0.5 : h * 0.5;
+    }
+    return out;
+}
+window.lmPlayerPoint = lmPlayerPoint;
 /* C2: what the page shows now: 'practice' (practice arena), 'replay' (a replay plays),
  * 'live' (a real online game with the player you control alive: never a replay or practice),
  * 'worldSpectate' (Expanding Land World Spectate), 'spectate' (spectate / free spectate),

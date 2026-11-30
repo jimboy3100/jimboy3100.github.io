@@ -3597,9 +3597,12 @@
             window.targetDistance = this.targetDistance;
         },
         resetTargetPosition() {
-            /* Keep targetX/Y in local space like setTargetPosition; sendPosition translates. */
-            this.targetX = this.playerX;
-            this.targetY = this.playerY;
+            /* Keep targetX/Y in local space like setTargetPosition; sendPosition translates.
+             * P1's own centre (lmPlayerPoint), not playerX/Y: that is the camera, which with "View
+             * on middle of the players" sits between the players, and Pause drove P1 to it. */
+            var p = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(true, false, this._lmOwnPt || (this._lmOwnPt = { x: 0, y: 0, mass: 0 })) : null;
+            this.targetX = p ? p.x : this.playerX;
+            this.targetY = p ? p.y : this.playerY;
         },
         setKeys() {
             var app = this;

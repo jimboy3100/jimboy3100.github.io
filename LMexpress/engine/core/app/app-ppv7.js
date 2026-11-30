@@ -866,7 +866,10 @@
             var requesterID = view.getUint16(1, true);
             /* the minimap (which refreshes currentSector) is skipped while the tab is hidden */
             if (document.hidden && typeof this.calculateMapSector === 'function') {
-                this.currentSector = this.calculateMapSector(ogario.playerX, ogario.playerY, true);
+                /* the player you control (as the team position, lmMyPosition), not playerX/Y: the
+                 * camera, between the players with "View on middle of the players" */
+                var _lmQp = (typeof lmPlayerPoint === 'function' && lmPlayerPoint(false, false, { x: 0, y: 0, mass: 0 })) || { x: ogario.playerX, y: ogario.playerY };
+                this.currentSector = this.calculateMapSector(_lmQp.x, _lmQp.y, true);
             }
             var myQuadrantStr = this.currentSector || '';
             var quadChar = myQuadrantStr.charCodeAt(0) || 65;

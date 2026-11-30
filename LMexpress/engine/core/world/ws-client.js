@@ -3098,12 +3098,16 @@
                     /* (a running line split keeps its locked cursor over these) */
                     let d = ~~((Date.now() / 40) % 8),
                         distance = 50000;
+                    /* from P1's own centre (lmPlayerPoint), not playerX/Y: that is the camera, which with
+                     * "View on middle of the players" sits between the players (the line went the wrong way) */
+                    var _lmOp = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(true, false, this._lmOwnPt || (this._lmOwnPt = { x: 0, y: 0, mass: 0 })) : null;
+                    var _lmOx = _lmOp ? _lmOp.x : this.playerX, _lmOy = _lmOp ? _lmOp.y : this.playerY;
                     if (window.followStraight) {
                         /* Snap to the nearest of the 8 directions (0 up, 1 up-right, 2 right,
                          * 3 down-right, 4 down, 5 down-left, 6 left, 7 up-left). The sign-only
                          * test could only reach the diagonals: straight needed dx or dy == 0.
                          * Cursor on the cell: keep the last direction (it used the dance clock). */
-                        var _lmLdx = this.cursorX - this.playerX, _lmLdy = this.cursorY - this.playerY;
+                        var _lmLdx = this.cursorX - _lmOx, _lmLdy = this.cursorY - _lmOy;
                         if (_lmLdx || _lmLdy) {
                             d = (Math.round(Math.atan2(_lmLdy, _lmLdx) / (Math.PI / 4)) + 10) % 8;
                             this._lmLineDir = d;
@@ -3113,36 +3117,36 @@
                     }
                     switch (d) {
                         case 7:
-                            cursorX = this.playerX - distance;
-                            cursorY = this.playerY - distance;
+                            cursorX = _lmOx - distance;
+                            cursorY = _lmOy - distance;
                             break;
                         case 6:
-                            cursorX = this.playerX - distance;
-                            cursorY = this.playerY;
+                            cursorX = _lmOx - distance;
+                            cursorY = _lmOy;
                             break;
                         case 5:
-                            cursorX = this.playerX - distance;
-                            cursorY = this.playerY + distance;
+                            cursorX = _lmOx - distance;
+                            cursorY = _lmOy + distance;
                             break;
                         case 4:
-                            cursorX = this.playerX;
-                            cursorY = this.playerY + distance;
+                            cursorX = _lmOx;
+                            cursorY = _lmOy + distance;
                             break;
                         case 3:
-                            cursorX = this.playerX + distance;
-                            cursorY = this.playerY + distance;
+                            cursorX = _lmOx + distance;
+                            cursorY = _lmOy + distance;
                             break;
                         case 2:
-                            cursorX = this.playerX + distance;
-                            cursorY = this.playerY;
+                            cursorX = _lmOx + distance;
+                            cursorY = _lmOy;
                             break;
                         case 1:
-                            cursorX = this.playerX + distance;
-                            cursorY = this.playerY - distance;
+                            cursorX = _lmOx + distance;
+                            cursorY = _lmOy - distance;
                             break;
                         case 0:
-                            cursorX = this.playerX;
-                            cursorY = this.playerY - distance;
+                            cursorX = _lmOx;
+                            cursorY = _lmOy - distance;
                             break;
                         default:
                             cursorX = this.cursorX;

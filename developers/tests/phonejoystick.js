@@ -45,5 +45,31 @@ check('a small push: ease and aggressive put the cursor closer than linear', len
 c = at(300, 'ease', 80, 0);
 check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - (500 + 80 * 300)) < 1e-6, c.join());
 
+// ── "View on middle of the players (when close)": the camera (screen centre) is between P1 and P2, so
+// the joystick, Stop on release and the editor's pause aim at the cell you control on screen (the
+// core's lmPlayerPoint), not the screen centre (P2 ran on toward it: 600 units away)
+{
+  const hud = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8').replace(/\r\n/g, '\n');
+  const a = hud.indexOf('function lmPlayerPoint(');
+  if (a >= 0) vm.runInContext(hud.slice(a, hud.indexOf('window.lmPlayerPoint = lmPlayerPoint;', a)) + 'window.lmPlayerPoint = lmPlayerPoint;', ctx);
+  vm.runInContext('function getActiveSpect(n) { for (var i = 0; i < spects.length; i++) if (spects[i].number === n) return spects[i]; return null; }', ctx);
+  /* P2 on screen: (1200 - 600) * 0.5 + 500 = 800, 400 */
+  Object.assign(ctx, { spects: [{ number: 1, player: true, playerCellIDs: [7], playerX: 1200, playerY: 0, playerMass: 100 }], multiboxPlayerEnabled: 1, drawRender: { camX: 600, camY: 0 },
+    legendmod: { play: true, playerCells: [{}], viewXTrue: 0, viewYTrue: 0, playerX: 600, playerY: 0, viewScale: 0.5, canvasWidth: 1000, canvasHeight: 800 } });
+  const ma = mob.indexOf('        /* the cell you control on screen (the core'), mb = mob.indexOf('\n        }\n', ma);
+  if (ma >= 0) vm.runInContext(mob.slice(ma, mb + 11), ctx);
+  const moves = []; ctx.mouseAt = (x, y) => moves.push([x, y]);
+  const p = at(300, 'linear', 20, 0);
+  check('joystick 20 px right with P2 controlled: around P2 on screen (800 + 6000), not the screen centre', p[0] === 800 + 6000 && p[1] === 400, p.join());
+  /* the real Stop on release (the joystick's touchend) */
+  const te = cutIn("        canvas.addEventListener('touchend', function (e) {\n            for (var i = 0; i < e.changedTouches.length; i++) {\n                if (e.changedTouches[i].identifier === jId) {", '        canvas.addEventListener(\'touchcancel\'');
+  let h = null; ctx.canvas = { addEventListener: (t, f) => { h = f; } };
+  vm.runInContext('var jId = 1, swFiredAt = 0; function jHide() {}\n' + te, ctx);
+  P().stopOnRelease = true; moves.length = 0;
+  h({ changedTouches: [{ identifier: 1 }] });
+  check('Stop on release with P2 controlled: the cursor goes on P2 (800, 400), it stops', moves.length === 1 && moves[0][0] === 800 && moves[0][1] === 400, moves.join(' / '));
+  check("the editor's pause (pauseInput) and Stop on release no longer aim at the screen centre", mob.indexOf('mouseAt(window.innerWidth / 2, window.innerHeight / 2)') < 0 && /pauseInput: function \(\) \{\n\s+releaseHeld\(\);\n\s+mouseAtCell\(\);/.test(mob));
+}
+
 console.log(fail ? fail + ' FAILED' : 'all phone joystick checks passed');
 process.exit(fail ? 1 : 0);

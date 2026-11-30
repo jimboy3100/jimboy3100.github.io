@@ -508,5 +508,43 @@ LM.play = false; LM.playerCells = []; LM.viewX = 3000; LM.viewY = -2000;
 run(400);
 check('spectating: the camera follows the view centre as before', near(R.camX, 3000, 5) && near(R.camY, -2000, 5));
 
+/* "View on middle of the players (when close)" (on by default): the camera (LM.playerX/Y, the screen
+ * centre) is between P1 and P2, so it is neither of them. What means "at my cell" uses
+ * lmPlayerPoint (mb-camera-hud.js): Pause (resetTargetPosition) holds P1 on its own cells, Limit
+ * position (sendPosition) runs from P1's own centre, the death place is P1's. */
+{
+    const hud = _lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js').replace(/\r\n/g, '\n'), ppA = hud.indexOf('function lmPlayerPoint(');
+    if (ppA >= 0) vm.runInContext(hud.slice(ppA, hud.indexOf('window.lmPlayerPoint = lmPlayerPoint;', ppA)), ctx);
+    const wc = _lmReadSource('LMexpress/engine/core/world/ws-client.js').replace(/\r\n/g, '\n');
+    const spA = wc.indexOf('        sendPosition(cell, target2, specialcommand, periodic) {'), spB = wc.indexOf('\n        },\n', spA);
+    const rtA = main.indexOf('        resetTargetPosition() {'), rtB = main.indexOf('\n        },\n', rtA);
+    Object.assign(LM, vm.runInContext('({\n' + wc.slice(spA, spB + 11) + main.slice(rtA, rtB + 11) + '\n})', ctx));
+    const sent = [];
+    Object.assign(LM, { isSocketOpen: () => true, connectionOpened: true, clientKey: 1, integrity: true, vector: [[0, 0]], vnr: 0, protocolKey: 0, pause: false, dance: false, lineSplitActive: false, scanTrickHeld: false,
+        createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (dv) => sent.push([dv.getInt32(1, true), dv.getInt32(5, true)]), translateX: (x) => x, translateY: (y) => y });
+    ctx.userBots = { startedBots: false }; ctx.DataView = DataView; ctx.ArrayBuffer = ArrayBuffer; ctx.Date = Date;
+    const p2c = [{ x: 1200, y: 0, size: 100 }];
+    ctx.spects.push({ number: 1, slotId: 2, player: true, active: true, playerCellIDs: [7], playerX: 1200, playerY: 0, playerSize: 100, getOwnPlayerCells: () => p2c, calculatePlayerMassAndPosition() { } });
+    LM.multiBoxPlayerExists = true; ctx.multiboxPlayerEnabled = 0; S.middleMultiViewWhenClose = true; S.centerWeightCamera = false;
+    setMain([{ x: 0, y: 0, size: 100, targetSize: 100 }], 0, 0);
+    run(300);
+    check('when close, P1 controlled: the camera is between P1 (0) and P2 (1200), not on P1 (camera ' + Math.round(R.camX) + ')', R.camX > 300 && near(LM.playerX, R.camX));
+    LM.pause = true; LM.resetTargetPosition(); sent.length = 0; LM.sendPosition();
+    check('Pause on P1: it holds on its own cells (sent ' + sent[0] + '), not driven to the camera', near(LM.targetX, 0) && near(LM.targetY, 0) && sent.length === 1 && near(sent[0][0], 0));
+    LM.pause = false; ctx.followStraight = true;
+    LM.clientX = 960 - 200; LM.clientY = 540; LM.getCursorPosition(); /* 200 px left of the screen centre: still right of P1 */
+    const cx = LM.cursorX; sent.length = 0; LM.sendPosition();
+    check('Limit position on P1, cursor at world x ' + Math.round(cx) + ' (right of P1): the line goes right (sent ' + sent[0] + ')', cx > 0 && sent.length === 1 && sent[0][0] > 40000 && sent[0][1] === 0);
+    ctx.followStraight = false;
+    /* P1's place right at its death: the last cell is gone, no frame since (playerSize still holds it) */
+    LM.playerCells = []; LM.play = false;
+    const d = typeof ctx.lmPlayerPoint === 'function' ? ctx.lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 }) : { x: LM.playerX, y: LM.playerY };
+    check('P1 dies: its own place (0, 0), not the camera (' + Math.round(LM.playerX) + ')', near(d.x, 0) && near(d.y, 0));
+    const am = _lmReadSource('LMexpress/engine/core/app/app-menu.js'), pp = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
+    check('onPlayerDeath records the death where P1 died (lmPlayerPoint(true)), not at the camera', /lmPlayerPoint\(true[^\n]*\n\s*this\.updateDeathLocations\(_lmDp\.x, _lmDp\.y\)/.test(am) && am.indexOf('this.updateDeathLocations(ogario.playerX, ogario.playerY)') < 0);
+    check('the quadrant sent to teammates (hidden tab) is the one of the player you control, not the camera', /calculateMapSector\(_lmQp\.x, _lmQp\.y, true\)/.test(pp));
+    ctx.spects.length = 0; LM.multiBoxPlayerExists = false; S.middleMultiViewWhenClose = false;
+}
+
 console.log(fail ? 'FAILED ' + fail : 'all ok');
 process.exit(fail ? 1 : 0);

@@ -1506,13 +1506,13 @@
                 if (e.changedTouches[i].identifier === jId) {
                     jId = null;
                     jHide();
-                    /* optional (like agar.io "Stop on Release"): point at the screen centre, where the cell is */
+                    /* optional (like agar.io "Stop on Release"): point at the cell you control (mouseAtCell) */
                     if (prefs.stopOnRelease) {
                         if (Date.now() - swFiredAt < 50) {
                             /* a flick split just fired: its second (double) split is sent ~40 ms later
                              * toward the current pointer, so centre after it; skip if the thumb is back */
-                            setTimeout(function () { if (jId === null) mouseAt(window.innerWidth / 2, window.innerHeight / 2); }, 120);
-                        } else mouseAt(window.innerWidth / 2, window.innerHeight / 2);
+                            setTimeout(function () { if (jId === null) mouseAtCell(); }, 120);
+                        } else mouseAtCell();
                     }
                     break;
                 }
@@ -1555,8 +1555,11 @@
             /* no "/ asp": the game maps both cursor axes with the same scale
              * (screenDX / viewScale, screenDY / viewScale), so dividing x by the screen aspect
              * bent every diagonal toward vertical (45 deg became about 65 deg on a 20:9 phone) */
-            var cx = window.innerWidth / 2 + dx;
-            var cy = window.innerHeight / 2 + dy;
+            /* around the cell you control on screen, not the screen centre: with "View on middle
+             * of the players" the camera is between the players (lmPlayerPoint) */
+            var cp = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, true, cellPt) : null;
+            var cx = (cp ? cp.x : window.innerWidth / 2) + dx;
+            var cy = (cp ? cp.y : window.innerHeight / 2) + dy;
             mouseAt(cx, cy);
 
             var rx = t.clientX - org.x, ry = t.clientY - org.y;
@@ -1841,6 +1844,16 @@
             canvas.dispatchEvent(new MouseEvent('mousemove', {
                 clientX: x, clientY: y, bubbles: true, cancelable: true
             }));
+        }
+
+        /* the cell you control on screen (the core's lmPlayerPoint), filled again at each use */
+        var cellPt = { x: 0, y: 0, mass: 0 };
+        /* the cursor on the cell you control, so it stops ("Stop on release", the editor's pause):
+         * the screen centre is the camera, between the players with "View on middle of the
+         * players", and the cell ran on toward it */
+        function mouseAtCell() {
+            var p = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, true, cellPt) : null;
+            mouseAt(p ? p.x : window.innerWidth / 2, p ? p.y : window.innerHeight / 2);
         }
 
         function wheel(t, dy, cx, cy) {
@@ -2245,7 +2258,7 @@
             /* the editor covers the screen: no held feed, no joystick, the cell stops */
             pauseInput: function () {
                 releaseHeld();
-                mouseAt(window.innerWidth / 2, window.innerHeight / 2);
+                mouseAtCell();
             },
             openEditor: openEditor
         };

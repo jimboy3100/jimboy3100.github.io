@@ -419,7 +419,7 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
     const v4 = _lmReadSource('ogario/ogario.v4.js');
     check('coachToast: off by default, in Settings > Stats after the Game Over card', /\n\s+coachToast: false,/.test(v4) && v4.indexOf('"gameOverStats", "coachToast", ') !== -1);
     const fnSrc = head => { const i = v4.indexOf(head); if (i < 0) return ''; let d = 0, k = v4.indexOf('{', i); for (; k < v4.length; k++) { if (v4[k] === '{') d++; else if (v4[k] === '}' && --d === 0) break; } return v4.slice(i, k + 1); };
-    vm.runInContext(fnSrc('function getActiveSpect(') + '\n' + fnSrc('function lmMyPosition() {') + '\nif (typeof lmMyPosition === "function") window.lmMyPosition = lmMyPosition;', ctx);
+    vm.runInContext(fnSrc('function getActiveSpect(') + '\n' + fnSrc('function lmMyPosition() {') + '\n' + fnSrc('function lmPlayerPoint(') + '\nif (typeof lmMyPosition === "function") window.lmMyPosition = lmMyPosition;', ctx);
     const life = () => {
         LMEvents.emit('spawn', { time: clock });
         for (let i = 0; i < 12; i++) { clock += 250; LMEvents.emit('massUpdate', { mass: 400, cells: 1 }); }

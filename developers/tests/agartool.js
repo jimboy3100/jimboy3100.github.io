@@ -105,7 +105,7 @@ check('state: only the mass when only the mass changed', JSON.stringify(ws.sent[
 {
     const v4 = _lmReadSource('ogario/ogario.v4.js');
     const fnSrc = (head) => { const i = v4.indexOf(head); if (i < 0) return ''; let d = 0, k = v4.indexOf('{', i); for (; k < v4.length; k++) { if (v4[k] === '{') d++; else if (v4[k] === '}' && --d === 0) break; } return v4.slice(i, k + 1); };
-    vm.runInContext(fnSrc('function getActiveSpect(') + '\n' + fnSrc('function lmMyPosition() {') + '\nif (typeof lmMyPosition === "function") window.lmMyPosition = lmMyPosition;', p.w);
+    vm.runInContext(fnSrc('function getActiveSpect(') + '\n' + fnSrc('function lmMyPosition() {') + '\n' + fnSrc('function lmPlayerPoint(') + '\nif (typeof lmMyPosition === "function") window.lmMyPosition = lmMyPosition;', p.w);
     /* x, y (and the mass when it changed) of the last state: only those fields may be in it */
     const xy = (withMass) => { const s = ws.sent[ws.sent.length - 1]; const v = new DataView(new Uint8Array(s).buffer); return s[1] === (withMass ? 112 : 48) ? [v.getInt32(2, true), v.getInt32(6, true)].concat(withMass ? [v.getUint32(10, true)] : []) : s; };
     /* legendmod and ogario are one object in the page: the main player's mass is on both */

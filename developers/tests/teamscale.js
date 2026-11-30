@@ -50,7 +50,7 @@ const LMSRC = ['sendWaves(', 'setMapOffset(', '_lmBorderValid(', '_lmApplyFullBo
     .map(h => need(method(h), h));
 const cellSrc = need(block(src.indexOf('function minimapCell(')), 'minimapCell');
 /* "my position" (the player you control, else the main player, else the camera); an older source has none */
-const myPosSrc = [block(src.indexOf('function getActiveSpect(')), block(src.indexOf('function lmMyPosition() {'))].filter(Boolean).join('\n');
+const myPosSrc = [block(src.indexOf('function getActiveSpect(')), block(src.indexOf('function lmMyPosition() {')), block(src.indexOf('function lmPlayerPoint('))].filter(Boolean).join('\n');
 
 const W = 14142.135623730952;
 const VNR = { '1,1': 0, '-1,1': 1, '-1,-1': 2, '1,-1': 3 }; /* vnr of a mirror [sx, sy] */

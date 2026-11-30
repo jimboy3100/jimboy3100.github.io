@@ -73,6 +73,7 @@
     var prevPressed = {};    // "padIndex:button" -> bool
     var holdActive = {};     // hotkey id -> keyDown sent, keyUp not yet
     var lastMove = null;
+    var aimPt = { x: 0, y: 0, mass: 0 }; // the controlled player on screen, filled each frame (lmPlayerPoint)
     var lastZoomAt = 0;
     var announced = {};
     var lastPadIndex = -1;   // pad that pressed a button last (vibration on death)
@@ -474,7 +475,11 @@
                 var o = stickOffset(axes[AXIS_MOVE_X], axes[AXIS_MOVE_Y], dz, opt('gamepadMoveCurve'), opt('gamepadInvertX'), opt('gamepadInvertY'));
                 if (o) {
                     var r = Math.min(window.innerWidth, window.innerHeight) * opt('gamepadMoveRange');
-                    var px = window.innerWidth / 2 + o[0] * r, py = window.innerHeight / 2 + o[1] * r;
+                    /* around the player you control on screen, not the window centre: with "View on
+                     * middle of the players" the camera is between the players and the stick
+                     * steered the controlled one off its direction (half right went left) */
+                    var at = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, true, aimPt) : null;
+                    var px = (at ? at.x : window.innerWidth / 2) + o[0] * r, py = (at ? at.y : window.innerHeight / 2) + o[1] * r;
                     moved = true;
                     if (!lastMove || Math.abs(lastMove[0] - px) > 0.5 || Math.abs(lastMove[1] - py) > 0.5) {
                         lastMove = [px, py];

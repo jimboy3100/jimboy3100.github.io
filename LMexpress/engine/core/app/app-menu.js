@@ -3690,7 +3690,10 @@
             if (!_lmSteerOn) this._lmLifeInputEnd();
             //this.showMenu(300);
             this.sendPlayerDeath();
-            this.updateDeathLocations(ogario.playerX, ogario.playerY);
+            /* where P1 died (its last own centre), not playerX/Y: the camera, between the players
+             * with "View on middle of the players" */
+            var _lmDp = (typeof lmPlayerPoint === 'function' && lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 })) || { x: ogario.playerX, y: ogario.playerY };
+            this.updateDeathLocations(_lmDp.x, _lmDp.y);
             this.unlockButtons();
             if (typeof celltimerstop === 'function') celltimerstop();
             if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
