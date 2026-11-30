@@ -72,10 +72,13 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   `filter: opacity(0)`, its taps stay), frame start and present (`render()` after `renderFrame`).
 - `render-pixi-cells.js`: bodies, viruses, ejected mass: the GLSL of `initWebGL` (`_lmGlslCell`) and
   the instance writer of `drawWebGLCellBatch` (`_lmCellPack`) in one instanced Mesh.
+- `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the WebGL text pass
+  (`_lmTextPassCells`), its rasterizer and label atlas (pages as PixiJS texture array sources,
+  `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
 - `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`) and food (`_lmGlslFood`,
   `_lmFoodPrep` / `_lmFoodFill`) under the bridge.
 - `canUseWebGLScene` keeps its rules; `_lmPixiCan` gives what PixiJS cannot draw yet: `pixiLoading`,
-  and `pixiTodo` for labels, skins and jelly (those frames are Canvas2D on `#canvas`, seen through the
+  and `pixiTodo` for skins and jelly (labels too while the label meshes are not made) (those frames are Canvas2D on `#canvas`, seen through the
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.
 - Tests: `node developers/tests/pixiscene.js` (quick), `node developers/tests/glbatch.js --pixi`
   (Chrome: bodies against the WebGL batch, grid and food against `gridGl`). Play it locally:

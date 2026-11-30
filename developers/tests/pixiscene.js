@@ -57,7 +57,7 @@ check('its MIT notice is shipped', /The MIT License/.test(lic) && /Copyright \(c
 check('lib/README lists it', /pixi-8\.23\.0\.min\.js/.test(R('lib/README.md')));
 
 /* ---- load lists ---- */
-const FILES = ['render-webgl-cells.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-world.js', 'render-frame.js'];
+const FILES = ['render-webgl-cells.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-frame.js'];
 for (const page of ['play.html', 'LMexpress/LMexpress.html', 'LMexpress/engine/ogario.v4.js']) {
     const s = R(page);
     const at = FILES.map((f) => s.indexOf('render/' + f));
@@ -107,7 +107,7 @@ function page(query, storage) {
     win._lmMergeDescriptors = (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s));
     const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id) => (id === 'canvas' ? main : null) }, localStorage: ls,
         defaultmapsettings: { webgl2Acceleration: true, glAntialias: true }, console: { warn() { }, error() { }, log() { } }, Promise, performance: { now: () => 0 }, LM: {} });
-    for (const f of ['render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-world.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    for (const f of ['render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     return { win, ctx, dr: win.drawRender, main, parent, ls };
 }
 
@@ -216,7 +216,32 @@ check('the same grid uniforms (_lmGridUniforms) and food instances (_lmFoodPrep 
     /var U = this\._lmGridUniforms\(\);/.test(shaders) && /this\._lmGridUniforms\(\)/.test(pworld) &&
     /this\._lmFoodPrep\(list\)/.test(land) && /this\._lmFoodFill\(T, S\)/.test(land) && /this\._lmFoodPrep\(list\)/.test(pworld) && /this\._lmFoodFill\(T, S\)/.test(pworld));
 check('the render-pixi files touch PIXI only inside methods (nothing at load time)',
-    [R('LMexpress/engine/core/render/render-pixi-init.js'), pcells, pworld].every((s) => !/^\s{0,4}(var|const|let)?\s*\w*\s*=?\s*(window\.)?PIXI\b/m.test(s)));
+    [R('LMexpress/engine/core/render/render-pixi-init.js'), pcells, pworld, R('LMexpress/engine/core/render/render-pixi-text.js')].every((s) => !/^\s{0,4}(var|const|let)?\s*\w*\s*=?\s*(window\.)?PIXI\b/m.test(s)));
+
+/* ---- P3: the labels and marks ---- */
+const text = R('LMexpress/engine/core/render/render-webgl-text.js'), ptext = R('LMexpress/engine/core/render/render-pixi-text.js');
+check('labels: one atlas GLSL (_lmGlslTextAtlas) and one cell pass (_lmTextPassCells) for both backends',
+    /var glsl = this\._lmGlslTextAtlas\(banks\)/.test(text) && /this\._lmGlslTextAtlas\(banks\)/.test(ptext) &&
+    (text.match(/this\._lmTextPassCells\(cells\)/g) || []).length === 1 && /this\._lmTextPassCells\(cellsArray\)/.test(ptext) && !/#version 300 es/.test(ptext));
+/* _lmTextGl / _lmTextOk / _lmTextFlush of render-webgl-text.js on stand-ins */
+const method = (src, name) => { const a = src.indexOf('        ' + name + '('), b = src.indexOf('\n        },\n', a); return src.slice(a + 8, b + 10); };
+const T = vm.runInNewContext('({' + [method(text, '_lmTextGl'), method(text, '_lmTextOk'), method(text, '_lmTextFlush')].join(',') + '})', { defaultSettings: {}, lmTextAtlasUnit: (b) => b });
+const fakeGl = { id: 'gl' };
+T.gl = fakeGl; T.glTextProgram = {};
+check('labels, default renderer: the atlas lives on gl, the text program decides (unchanged)', T._lmTextGl() === fakeGl && T._lmTextOk() === true && (T.glTextProgram = null, T._lmTextOk() === false));
+T.gl = null; T.glTextProgram = null;
+check('labels, no renderer: no context, no labels', T._lmTextGl() === null && T._lmTextOk() === false);
+const segs = [];
+T._lmPixi = { text: true, lost: false, gl: { id: 'pixi' } };
+T._lmPixiTextSeg = (n, al) => segs.push([n, al]);
+check('labels, PixiJS: the atlas on its context (marked for a state reset before PixiJS draws)', T._lmTextGl() === T._lmPixi.gl && T._lmPixi.rawGl === true && T._lmTextOk() === true);
+T._lmTextBatchN = 3;
+T._lmTextFlush(0.5);
+check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothing drawn on a raw program)', JSON.stringify(segs) === '[[3,0.5]]' && T._lmTextBatchN === 0);
+T._lmPixi.lost = true;
+check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
+check('labels, PixiJS: a label without an atlas slot keeps the frame on Canvas2D; the pass resets PixiJS state after its raw uploads',
+    /if \(!this\.gl\) \{\n\s+if \(this\._lmPixi\) this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray\)\)/.test(pcells));
 
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

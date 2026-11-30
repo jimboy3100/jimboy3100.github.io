@@ -1542,6 +1542,8 @@
              * yet, so no labels: below) */
             var _pixi = !!this._lmPixi;
             var _pixiWhy = _pixi ? this._lmPixiCan() : 0;
+            /* its label meshes (the text pass) are there */
+            var _pixiText = _pixi && this._lmPixiTextReady();
             if (_pixiWhy) {
                 return this._lmNoGL(_pixiWhy);
             }
@@ -1810,7 +1812,7 @@
             var _glFxCheck = !!(_glTeamNicks || _glTeamList || _glChatMap);
             var _glFgCheck = !!(_glFbSkins || _glSpFx);
             /* the text pass runs (it draws the badges and effects of _lmFgOk) */
-            this._lmGlFgPass = !!(this.glTextProgram && this.glTextVAO);
+            this._lmGlFgPass = _pixi ? _pixiText : !!(this.glTextProgram && this.glTextVAO);
             var _glFxN = 0;
             /* Cell shadows are the Canvas2D drop shadow of cell.draw and the GPU batch has no
              * shadow pass, so a frame with a shadowed cell on screen stays on Canvas2D (food
@@ -1911,10 +1913,10 @@
                     return this._lmNoGL(this.GLW.SHADOWS);
                 }
 
-                /* branch pixi-renderer: no PixiJS text pass yet (P3). A cell of the GPU view with
-                 * a nick or mass (as drawWebGLCellText shows them: _lmLabelExt) whose labels are
-                 * not on the overlay keeps the frame on Canvas2D. */
-                if (_pixi && !_glOut && cell._lmFgLab !== this._glSkinFrame) {
+                /* branch pixi-renderer: without its label meshes (render-pixi-text.js), a cell of the
+                 * GPU view with a nick or mass (as drawWebGLCellText shows them: _lmLabelExt) whose
+                 * labels are not on the overlay keeps the frame on Canvas2D. */
+                if (_pixi && !_pixiText && !_glOut && cell._lmFgLab !== this._glSkinFrame) {
                     this._lmLabelExt(cell);
                     if (this._lmExtW > 0) {
                         return this._lmNoGL(this.GLW.PIXI_TODO);
@@ -1922,8 +1924,8 @@
                 }
 
                 if (_glFxCheck && !_glOut) {
-                    /* (PixiJS: no text pass for the marks, they go on the overlay) */
-                    _glFxN = this._lmCellFx(cell, _glFxN, _glTeamNicks, _glTeamList, _glChatMap, _glSpFx, !_pixi);
+                    /* (PixiJS without its label meshes: the marks go on the overlay) */
+                    _glFxN = this._lmCellFx(cell, _glFxN, _glTeamNicks, _glTeamList, _glChatMap, _glSpFx, !_pixi || _pixiText);
                     if (_glFxN < 0) {
                         /* _lmCellFx set the reason */
                         return false;

@@ -1342,7 +1342,7 @@
          * Renders nick/mass/chat text to an offscreen Canvas2D, uploads as GL texture,
          * then draws as a textured quad on the GL canvas with correct depth Z. */
         getOrCreateTextTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo) {
-            if (!this.gl || !this.glTextProgram) return null;
+            if (!this._lmTextOk()) return null;
             /* memo (an object kept by the caller, e.g. per cell) holds the last key: the key is
              * built only when one of its parts changed, not on every frame */
             var cacheKey;

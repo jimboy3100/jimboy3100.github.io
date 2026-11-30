@@ -138,6 +138,8 @@ interface LmAtlasSlot { page: number; x: number; y: number; cw: number; h: numbe
 interface LmTextAtlasBank {
     tex: WebGLTexture | null; start: number; n: number; idle: number;
     sync: WebGLSync | null; due: number;
+    /* branch pixi-renderer: the PixiJS texture array source that holds tex (render-pixi-text.js) */
+    src?: { destroy(): void } | null;
 }
 /* the label atlas of one context (render-webgl-text.js _lmTextAtlasGet) */
 interface LmTextAtlas {
@@ -574,7 +576,14 @@ interface DrawRender {
     grid_u_elMap_viewScale: WebGLUniformLocation | null;
     /* ---- render-webgl-text.js: the label atlas, nick / mass textures, marks (teammate indicator,
      * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
+    /* the atlas GLSL for that many banks (texture arrays) */
+    _lmGlslTextAtlas(banks: number): LmGlslPair;
     initWebGLTextAtlas(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
+    /* the context of the label atlas and text textures: gl, or the PixiJS renderer's (branch pixi-renderer) */
+    _lmTextGl(): WebGL2RenderingContext | null;
+    /* labels can be made and drawn (the WebGL text program or the PixiJS label meshes) */
+    _lmTextOk(): boolean;
+    _lmTextBankFree(gl: WebGL2RenderingContext, bank: LmTextAtlasBank): void;
     /* the atlas of gl (made when first needed), null: labels keep their own textures */
     _lmTextAtlasGet(): LmTextAtlas | null;
     _lmTextAtlasBank(a: LmTextAtlas, layers: number): boolean;
@@ -597,6 +606,8 @@ interface DrawRender {
     drawWebGLTextPass(worldGl: WebGL2RenderingContext, cells: ArrayLike<LmCell | null | undefined>): void;
     /* how far below its box middle Canvas2D's label of a font of px pixels has its baseline */
     _lmLabelBase(px: number): number;
+    /* the labels and marks of the GPU-drawn cells in cell order (both text passes) */
+    _lmTextPassCells(cells: ArrayLike<LmCell | null | undefined>): void;
     /* [w, h] of the text drawn on _textCanvas, null: nothing to draw; with stage, when it was
      * drawn on that atlas's staging canvas: [w, h, x, y] */
     _lmRasterText(text: string, font: string, fillStyle: string, strokeStyle: string | null | undefined, strokeWidth: number | undefined, stage?: LmTextAtlas | null): number[] | null;
@@ -718,6 +729,11 @@ interface DrawRender {
     _lmPixiFrameStart(): void;
     _lmPixiPresent(): void;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* render-pixi-text.js */
+    _lmPixiTextReady(): boolean;
+    _lmPixiTexArray(w: number, h: number, n: number): { src: { destroy(): void }, tex: WebGLTexture | null };
+    _lmPixiTextSeg(n: number, alpha?: number): void;
+    _lmPixiTextMiss: boolean;
     drawPixiGrid(): boolean;
     drawPixiFood(list: ArrayLike<LmCell | null | undefined>): boolean;
     GLW_IDS: string[];

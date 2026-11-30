@@ -84,6 +84,11 @@
                 return false;
             }
             if (n === 0) return true;
+            /* the labels and marks of these cells (render-pixi-text.js); one it cannot draw: Canvas2D */
+            if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray)) {
+                this._lmGlWhy = this.GLW.PIXI_TODO;
+                return false;
+            }
             var U = this._lmCellU, s = U.viewScale, u = P.cellU.uniforms;
             u.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = this.camY;

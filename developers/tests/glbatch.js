@@ -1549,7 +1549,10 @@ function pageLib() {
                 gl.clearColor(0, 0, 0, 0);
                 gl.depthMask(true);
                 gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-                return a.R.drawWebGLCellBatch(a.env.LM.cells);
+                var ok = a.R.drawWebGLCellBatch(a.env.LM.cells);
+                /* labels on: the nick / mass pass (no rings: the PixiJS scene has none yet) */
+                if (ok && cfg.labels) a.R.drawWebGLTextPass(gl, a.env.LM.cells);
+                return ok;
             };
             drawGl();
             var okGl = drawGl(), pxGl = pixels(a.R), glErr = a.R.gl.getError();
@@ -1792,7 +1795,10 @@ async function main() {
                 { name: 'jelly off, labels off, zoomed in', jelly: false, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } },
                 { name: 'jelly off, labels off, cell contours', jelly: false, map: { noNames: true, showMass: false, cellContours: true } },
                 { name: 'jelly off, labels off, no virus glow / spikes', jelly: false, map: { noNames: true, showMass: false, virusGlow: false, virusSpikes: false } },
-                { name: 'jelly off, labels off, transparent viruses', jelly: false, map: { noNames: true, showMass: false, transparentViruses: true }, settings: { virusAlpha: 0.4 } }
+                { name: 'jelly off, labels off, transparent viruses', jelly: false, map: { noNames: true, showMass: false, transparentViruses: true }, settings: { virusAlpha: 0.4 } },
+                { name: 'jelly off, labels on', jelly: false, labels: true },
+                { name: 'jelly off, labels on, zoomed in (large labels), short mass, no strokes', jelly: false, labels: true, scale: 1.1, camX: 300, camY: -200, map: { shortMass: true, namesStroke: false, massStroke: false } },
+                { name: 'jelly off, labels on, text alpha 0.7', jelly: false, labels: true, settings: { textAlpha: 0.7 } }
             ];
             for (const c of pcases) {
                 const cfg = Object.assign({ scale: 0.35, dump: !!opt('--dump', null) }, c);

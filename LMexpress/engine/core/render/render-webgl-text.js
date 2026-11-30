@@ -10,74 +10,76 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /* GLSL of the label atlas program (glTextAtlasProgram) for banks texture arrays: shared by
+         * initWebGLTextAtlas and the PixiJS label meshes of branch pixi-renderer (render-pixi-text.js) */
+        _lmGlslTextAtlas(banks) {
+            var pick = '';
+            for (var b = 0; b < banks; b++) {
+                pick += (b ? ' else if (b == ' + b + ') ' : 'if (b == 0) ') + 'fragColor = textureLod(u_atlas' + b + ', p, 0.0);';
+            }
+            var vs = `#version 300 es
+            in vec2 a_pos;      // [-1,1] unit quad
+            in vec4 a_quad;     // world x, y (deformed), half width, half height
+            in vec2 a_offZ;     // vertical offset from the cell centre, depth
+            in vec4 a_rect;     // texel rectangle in the atlas page: x, y, w, h
+            in float a_layer;   // bank * 4096 + page (-1 - that: premultiplied texels, a mark)
+            uniform vec2 u_viewCenter;
+            uniform vec2 u_viewScale;
+            uniform vec2 u_res;         // canvas size in pixels
+            out vec2 v_uv;
+            flat out vec4 v_rect;
+            flat out float v_layer;
+            flat out float v_premul;
+            void main() {
+                v_uv = a_pos * 0.5 + 0.5;
+                vec2 worldPos = a_quad.xy + vec2(0.0, a_offZ.x) + a_pos * a_quad.zw;
+                vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
+                v_premul = a_layer < -0.5 ? 1.0 : 0.0;
+                if (v_premul > 0.5) {
+                    /* a mark: the pixels whose centre it covers, as Canvas2D draws an
+                     * image (edges on pixel borders, so no antialiasing of the edges),
+                     * sampled where the unrounded quad maps them */
+                    vec2 snapped = floor((clipPos * 0.5 + 0.5) * u_res + 0.5) / u_res * 2.0 - 1.0;
+                    v_uv += (snapped - clipPos) / (u_viewScale * a_quad.zw * 2.0);
+                    clipPos = snapped;
+                }
+                gl_Position = vec4(clipPos.x, -clipPos.y, a_offZ.y, 1.0);
+                v_rect = a_rect;
+                v_layer = a_layer < -0.5 ? -1.0 - a_layer : a_layer;
+            }`;
+            var fs = `#version 300 es
+            precision highp float;
+            precision highp int;
+            precision highp sampler2DArray;
+            in vec2 v_uv;
+            flat in vec4 v_rect;
+            flat in float v_layer;
+            flat in float v_premul;
+            uniform sampler2DArray ` + Array.from({ length: banks }, function (x, k) { return 'u_atlas' + k; }).join(', ') + `;
+            uniform vec2 u_atlasInv;
+            uniform float u_alpha;
+            out vec4 fragColor;
+            void main() {
+                vec2 t = v_rect.xy + clamp(v_uv * v_rect.zw, vec2(0.5), v_rect.zw - vec2(0.5));
+                int code = int(v_layer + 0.5);
+                int b = code >> 12;
+                vec3 p = vec3(t * u_atlasInv, float(code & 4095));
+                fragColor = vec4(0.0);
+                ` + pick + `
+                if (fragColor.a < 0.01) discard;
+                /* a mark: filtered as Canvas2D filters (premultiplied texels), drawn with the
+                 * label blending */
+                if (v_premul > 0.5) fragColor.rgb /= fragColor.a;
+                fragColor.a *= u_alpha;
+            }`;
+            return { vs: vs, fs: fs };
+        },
         initWebGLTextAtlas(gl, createAndLinkProgram, quadVBO) {
             this.glTextAtlasProgram = null;
             try {
                 if (typeof gl.texStorage3D !== 'function' || typeof gl.vertexAttribDivisor !== 'function') return;
-                var vs = `#version 300 es
-                in vec2 a_pos;      // [-1,1] unit quad
-                in vec4 a_quad;     // world x, y (deformed), half width, half height
-                in vec2 a_offZ;     // vertical offset from the cell centre, depth
-                in vec4 a_rect;     // texel rectangle in the atlas page: x, y, w, h
-                in float a_layer;   // bank * 4096 + page (-1 - that: premultiplied texels, a mark)
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-                uniform vec2 u_res;         // canvas size in pixels
-                out vec2 v_uv;
-                flat out vec4 v_rect;
-                flat out float v_layer;
-                flat out float v_premul;
-                void main() {
-                    v_uv = a_pos * 0.5 + 0.5;
-                    vec2 worldPos = a_quad.xy + vec2(0.0, a_offZ.x) + a_pos * a_quad.zw;
-                    vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
-                    v_premul = a_layer < -0.5 ? 1.0 : 0.0;
-                    if (v_premul > 0.5) {
-                        /* a mark: the pixels whose centre it covers, as Canvas2D draws an
-                         * image (edges on pixel borders, so no antialiasing of the edges),
-                         * sampled where the unrounded quad maps them */
-                        vec2 snapped = floor((clipPos * 0.5 + 0.5) * u_res + 0.5) / u_res * 2.0 - 1.0;
-                        v_uv += (snapped - clipPos) / (u_viewScale * a_quad.zw * 2.0);
-                        clipPos = snapped;
-                    }
-                    gl_Position = vec4(clipPos.x, -clipPos.y, a_offZ.y, 1.0);
-                    v_rect = a_rect;
-                    v_layer = a_layer < -0.5 ? -1.0 - a_layer : a_layer;
-                }`;
-                /* Sampling clamped to the label's own texel centres: the same result as its own
-                 * texture with CLAMP_TO_EDGE and LINEAR, and the neighbours are never read. */
-                /* The pages are in banks (one texture array each, see _lmTextAtlasBank); a_layer is
-                 * bank * 4096 + page in the bank. One level, LINEAR both ways: textureLod at 0 samples
-                 * exactly as texture() did. */
-                var banks = this.glTextAtlasBanks = 8, pick = '';
-                for (var b = 0; b < banks; b++) {
-                    pick += (b ? ' else if (b == ' + b + ') ' : 'if (b == 0) ') + 'fragColor = textureLod(u_atlas' + b + ', p, 0.0);';
-                }
-                var fs = `#version 300 es
-                precision highp float;
-                precision highp int;
-                precision highp sampler2DArray;
-                in vec2 v_uv;
-                flat in vec4 v_rect;
-                flat in float v_layer;
-                flat in float v_premul;
-                uniform sampler2DArray ` + Array.from({ length: banks }, function (x, k) { return 'u_atlas' + k; }).join(', ') + `;
-                uniform vec2 u_atlasInv;
-                uniform float u_alpha;
-                out vec4 fragColor;
-                void main() {
-                    vec2 t = v_rect.xy + clamp(v_uv * v_rect.zw, vec2(0.5), v_rect.zw - vec2(0.5));
-                    int code = int(v_layer + 0.5);
-                    int b = code >> 12;
-                    vec3 p = vec3(t * u_atlasInv, float(code & 4095));
-                    fragColor = vec4(0.0);
-                    ` + pick + `
-                    if (fragColor.a < 0.01) discard;
-                    /* a mark: filtered as Canvas2D filters (premultiplied texels), drawn with the
-                     * label blending */
-                    if (v_premul > 0.5) fragColor.rgb /= fragColor.a;
-                    fragColor.a *= u_alpha;
-                }`;
+                var banks = this.glTextAtlasBanks = 8;
+                var glsl = this._lmGlslTextAtlas(banks), vs = glsl.vs, fs = glsl.fs;
                 var prog = createAndLinkProgram(gl, vs, fs);
                 if (!prog) return;
                 this.u_textAtlas_viewCenter = gl.getUniformLocation(prog, 'u_viewCenter');
@@ -118,9 +120,22 @@
         },
         /* the atlas of this context (made when first needed), or null: labels then keep their own
          * textures, as before */
+        /* The context the label atlas and text textures live in: gl, or on branch pixi-renderer
+         * the PixiJS renderer's (its state cache is reset before PixiJS draws again: rawGl) */
+        _lmTextGl() {
+            if (this.gl) return this.gl;
+            var P = this._lmPixi;
+            if (!P || !P.text || P.lost) return null;
+            P.rawGl = true;
+            return /** @type {WebGL2RenderingContext} */ (P.gl);
+        },
+        /* labels can be made and drawn: the WebGL text program, or the PixiJS label meshes */
+        _lmTextOk() {
+            return this.gl ? !!this.glTextProgram : !!(this._lmPixi && this._lmPixi.text && !this._lmPixi.lost);
+        },
         _lmTextAtlasGet() {
-            var gl = this.gl;
-            if (!gl || !this.glTextAtlasProgram || this._lmTextAtlasOff) return null;
+            var gl = this._lmTextGl();
+            if (!gl || !(this.gl ? this.glTextAtlasProgram : true) || this._lmTextAtlasOff) return null;
             var a = this._lmTextAtlas;
             if (a && a.gl === gl) return a;
             var budget = this._lmTextBudget || (this._lmTextBudget = lmTextTexBudget(window.navigator && Number(window.navigator.deviceMemory)));
@@ -143,13 +158,15 @@
          */
         _lmTextAtlasBank(a, layers) {
             /* a: the atlas of this.gl (_lmTextAtlasGet checked it), via _lmTextStore / _lmTextAdopt */
-            var gl = /** @type {WebGL2RenderingContext} */ (this.gl), n = layers - a.layers;
+            var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl()), n = layers - a.layers;
             if (n <= 0) return true;
             if (a.banks.length >= (this.glTextAtlasBanks || 1)) return false;
-            var tex = gl.createTexture();
+            /* PixiJS: a texture array source of its own, made by it (_lmPixiTexArray) */
+            var px = this.gl ? null : this._lmPixiTexArray(a.w, a.h, n);
+            var tex = px ? px.tex : gl.createTexture();
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, a.w, a.h, n);
+            if (!px) gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, a.w, a.h, n);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -158,7 +175,7 @@
             var b = a.banks.length;
             /* sync: signalled once the GPU has made it; without fences, checked 3 frames on */
             var sync = typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
-            a.banks.push({ tex: tex, start: a.layers, n: n, idle: 0, sync: sync, due: (this._lmTextFrame || 0) + 3 });
+            a.banks.push({ tex: tex, start: a.layers, n: n, idle: 0, sync: sync, due: (this._lmTextFrame || 0) + 3, src: px ? px.src : null });
             a.unsure = true;
             for (var l = 0; l < n; l++) a.code[a.layers + l] = b * 4096 + l;
             a.layers = layers;
@@ -172,7 +189,7 @@
          */
         _lmTextAtlasCheck(a) {
             /* its one caller (_lmTextFrameBegin) checked gl and a.gl === gl */
-            var gl = /** @type {WebGL2RenderingContext} */ (this.gl), frame = this._lmTextFrame || 0, bad = -1;
+            var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl()), frame = this._lmTextFrame || 0, bad = -1;
             if (gl.isContextLost && gl.isContextLost()) return;
             a.unsure = false;
             for (var b = 0; b < a.banks.length; b++) {
@@ -213,14 +230,19 @@
         _lmTextAtlasDrop(a) {
             var bank = a.banks.pop();
             if (!bank) return;
-            var gl = this.gl;
+            var gl = this._lmTextGl();
             if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
                 if (bank.sync) gl.deleteSync(bank.sync);
-                gl.deleteTexture(bank.tex);
+                this._lmTextBankFree(gl, bank);
             }
             a.layers = bank.start;
             a.code.length = bank.start;
             if (a.alloc.pages.length > bank.start) a.alloc.pages.length = bank.start;
+        },
+        /* deletes a bank's texture array (a PixiJS source is destroyed by PixiJS) */
+        _lmTextBankFree(gl, bank) {
+            if (bank.src) bank.src.destroy();
+            else gl.deleteTexture(bank.tex);
         },
         /* the bank that holds page p */
         _lmTextAtlasBankOf(a, p) {
@@ -236,7 +258,7 @@
          */
         _lmTextStore(entry, w, h, at) {
             /* both callers (_lmTextCached via getOrCreateTextTexture, _lmMassTexture) return early without gl */
-            var gl = /** @type {WebGL2RenderingContext} */ (this.gl);
+            var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl());
             var a = this._lmTextAtlasGet();
             /* staged only with a stage of this atlas (_lmTextStageAt made it) */
             var stage = at && at.length > 3 && a ? a.stage : null;
@@ -373,7 +395,7 @@
          * atlas once slots have been freed: copied there on the GPU (the same texels) and its own
          * texture deleted. Up to 8 a frame; none is tried again until another slot is freed. */
         _lmTextAdopt(e) {
-            var a = this._lmTextAtlas, gl = this.gl, frame = this._lmTextFrame || 0;
+            var a = this._lmTextAtlas, gl = this._lmTextGl(), frame = this._lmTextFrame || 0;
             if (!a || a.gl !== gl || !a.layers || !e.tex || e.slot || a.adoptFreed === a.alloc.freed || this._lmTextAtlasOff) return;
             if (a.adoptFrame !== frame) {
                 a.adoptFrame = frame;
@@ -412,7 +434,7 @@
          */
         _lmTextAtlasPut(a, slot, w, h) {
             /* its one caller (_lmTextStore) has the atlas of this.gl */
-            var gl = /** @type {WebGL2RenderingContext} */ (this.gl);
+            var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl());
             /* the staged labels first: the atlas gets every label in the order it was drawn */
             this._lmTextStageFlush();
             if (!a.upTex) {
@@ -482,8 +504,10 @@
         },
         /* uploads the stage and copies the staged labels into their slots (see above) */
         _lmTextStageFlush() {
-            var a = this._lmTextAtlas, st = a && a.stage, gl = this.gl;
+            var a = this._lmTextAtlas, st = a && a.stage;
             if (!st || !st.n) return;
+            /* the context the atlas lives in (gl, or PixiJS's: _lmTextGl) */
+            var gl = this._lmTextGl();
             var list = st.list;
             /* st is set only with a */
             if (gl && /** @type {LmTextAtlas} */ (a).gl === gl && !(gl.isContextLost && gl.isContextLost())) {
@@ -529,7 +553,7 @@
                 e.slot = null;
             }
             if (e.tex) {
-                var gl = this.gl;
+                var gl = this._lmTextGl();
                 if (gl && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(e.tex);
                 e.tex = null;
             }
@@ -540,6 +564,11 @@
             this._lmTextStageFlush();
             var n = this._lmTextBatchN || 0;
             this._lmTextBatchN = 0;
+            /* branch pixi-renderer: the batch becomes one PixiJS label mesh of this frame */
+            if (!this.gl && this._lmPixi) {
+                if (n) this._lmPixiTextSeg(n, alpha);
+                return;
+            }
             var gl = this.gl, a = this._lmTextAtlas;
             if (!n || !gl || !a || !a.layers || a.gl !== gl) return;
             var s = this.scale || 1;
@@ -581,6 +610,18 @@
             this._lmTextBatchN = 0;
             this._lmTextBatchOn = !!this.glTextAtlasProgram;
             try {
+                this._lmTextPassCells(cells);
+                this._lmTextFlush();
+            } finally {
+                /* (after a throw: what was staged still goes into its slots) */
+                this._lmTextStageFlush();
+                this._lmTextBatchOn = false;
+                this._lmTextBatchN = 0;
+            }
+        },
+        /* the labels and marks of the GPU-drawn cells in cell order (drawWebGLTextPass, and the
+         * PixiJS pass of branch pixi-renderer: drawPixiTextPass) */
+        _lmTextPassCells(cells) {
                 for (var i = 0; i < cells.length; i++) {
                     var cell = cells[i];
                     if (!cell || !cell._webglRendered) continue;
@@ -600,13 +641,6 @@
                     if (cell._lmMgOk === this._glSkinFrame) this._lmGlMerge(cell);
                     if (mk) this._lmGlMarks(cell, 2);
                 }
-                this._lmTextFlush();
-            } finally {
-                /* (after a throw: what was staged still goes into its slots) */
-                this._lmTextStageFlush();
-                this._lmTextBatchOn = false;
-                this._lmTextBatchN = 0;
-            }
         },
         /* Cell.draw's Canvas2D label (irenderfromagario.drawTxt) of a font of px whole pixels: a box
          * of px plus two margins of ~~(px / 5), the baseline ~~(px + margin / 2) from its top.
@@ -716,7 +750,7 @@
          * _lmTextFrameBegin; the whole pool is freed when the WebGL text pass stops (_lmTextIdle).
          */
         _lmMassTexture(cell, text, font, fillStyle, strokeStyle, strokeWidth) {
-            if (!this.gl || !this.glTextProgram) return null;
+            if (!this._lmTextOk()) return null;
             var pool = this._lmMassTex || (this._lmMassTex = new Map());
             /* the style string is the same for every cell: made again only when a part changed */
             var sm = this._lmMassStyleMemo || (this._lmMassStyleMemo = { font: null, fill: null, stroke: null, sw: 0, style: '' });
@@ -792,7 +826,7 @@
             var textDrawn = this._lmTextTouched || 0, massDrawn = this._lmMassTouched || 0;
             this._lmTextTouched = 0;
             this._lmMassTouched = 0;
-            var gl = this.gl;
+            var gl = this._lmTextGl();
             if (!gl) return;
             var atl = this._lmTextAtlas;
             /* a new bank's memory, once the GPU has made it (_lmTextAtlasBank) */
@@ -875,7 +909,7 @@
                 }
                 return;
             }
-            var gl = this.gl;
+            var gl = this._lmTextGl();
             var live = gl && !(gl.isContextLost && gl.isContextLost());
             /* the mass pool and the nick cache: both hold text entries */
             var maps = /** @type {(Map<unknown, LmTextEntry> | null)[]} */ ([pool, cache]), bytesKey = /** @type {('_lmMassBytes' | '_lmTextBytes')[]} */ (['_lmMassBytes', '_lmTextBytes']), n = 0;
@@ -900,7 +934,7 @@
                 if (live && atl.gl === gl) {
                     for (var b = 0; b < atl.banks.length; b++) {
                         if (atl.banks[b].sync) gl.deleteSync(atl.banks[b].sync);
-                        gl.deleteTexture(atl.banks[b].tex);
+                        this._lmTextBankFree(gl, atl.banks[b]);
                     }
                     if (atl.upTex) gl.deleteTexture(atl.upTex);
                     if (atl.upFb) gl.deleteFramebuffer(atl.upFb);
@@ -914,7 +948,7 @@
             }
         },
         drawWebGLTextQuad(texEntry, worldX, worldY, offsetY, targetWorldH, z) {
-            if (!texEntry || !this.gl || !this.glTextProgram) return;
+            if (!texEntry || !this._lmTextOk()) return;
             var viewScale = this.scale || 1;
 
             /* Texture resolution follows screen zoom for sharpness, but the
@@ -1237,7 +1271,7 @@
          * offsetY with half sizes halfW x halfH, at depth z, in the order of the calls. alpha
          * below 0: the label alpha (textAlpha); otherwise the quad is drawn with that alpha. */
         _lmTextQuadAt(texEntry, worldX, worldY, halfW, halfH, offsetY, z, alpha) {
-            var gl = this.gl;
+            var gl = this._lmTextGl();
             /* no context: nothing can be drawn (the callers' own gl checks) */
             if (!gl) return;
             if (texEntry.slot) {
@@ -1250,9 +1284,12 @@
                     grown.set(this.glTextAtlasData);
                     this.glTextAtlasData = grown;
                     this.glTextAtlasMax *= 2;
-                    gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
-                    gl.bufferData(gl.ARRAY_BUFFER, grown.byteLength, gl.DYNAMIC_DRAW);
-                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                    /* (PixiJS: its label meshes take the data per frame) */
+                    if (this.gl) {
+                        gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
+                        gl.bufferData(gl.ARRAY_BUFFER, grown.byteLength, gl.DYNAMIC_DRAW);
+                        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                    }
                 }
                 var d = this.glTextAtlasData, o = n * 11, sl = texEntry.slot;
                 d[o] = worldX;
@@ -1273,6 +1310,11 @@
                 return;
             }
             if (!texEntry.tex) return;
+            /* branch pixi-renderer: no own-texture labels in its pass (the frame goes to Canvas2D) */
+            if (!this.gl) {
+                if (this._lmPixi) this._lmPixiTextMiss = true;
+                return;
+            }
             /* its own texture: what is queued goes first, then this label with the per-label program */
             if (this._lmTextBatchN) this._lmTextFlush();
             /* (after an atlas draw or a ring: the per-label program again) */
@@ -1310,7 +1352,7 @@
             if (
                 !cell ||
                 !cell._webglRendered ||
-                !this.glTextProgram
+                !this._lmTextOk()
             ) {
                 return;
             }

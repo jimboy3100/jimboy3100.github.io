@@ -17,7 +17,7 @@
          * One stage, in today's layer order: grid, food (render-pixi-world.js), the bridge (a sprite of
          * #canvas: what the not yet ported Canvas2D code drew, uploaded every presented frame; #canvas
          * itself then has filter opacity(0), which keeps its pointer events), the cells
-         * (render-pixi-cells.js). overlayCanvas stays its own DOM layer above (everything on it is above
+         * (render-pixi-cells.js), the labels and marks (render-pixi-text.js). overlayCanvas stays its own DOM layer above (everything on it is above
          * every PixiJS layer until the effects are ported). The stage is drawn once per frame, after
          * renderFrame (render(), _lmPixiPresent).
          *
@@ -114,7 +114,7 @@
             var X = window.PIXI, self = this;
             P.stage = new X.Container();
             P.layers = {};
-            ['grid', 'food', 'bridge', 'cells'].forEach(function (k) {
+            ['grid', 'food', 'bridge', 'cells', 'text'].forEach(function (k) {
                 var c = new X.Container();
                 c.label = 'lm-' + k;
                 P.stage.addChild(c);
@@ -125,9 +125,11 @@
             P.layers.bridge.addChild(P.bridge.sprite);
             if (typeof this._lmPixiWorldBuild === 'function') this._lmPixiWorldBuild(P);
             if (typeof this._lmPixiCellsBuild === 'function') this._lmPixiCellsBuild(P);
+            if (typeof this._lmPixiTextBuild === 'function') this._lmPixiTextBuild(P);
             /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile */
             P.canvas.addEventListener('webglcontextlost', function () { P.lost = true; self._lmGlLost = true; }, false);
-            P.canvas.addEventListener('webglcontextrestored', function () { P.lost = false; }, false);
+            /* the label atlas and text textures of the lost context are gone (as initWebGL on gl) */
+            P.canvas.addEventListener('webglcontextrestored', function () { P.lost = false; if (P.text) self._lmPixiTextReset(); }, false);
         },
         /* a 2D canvas shown in the stage: a sprite of a CanvasSource at the canvas's pixel size
          * (resolution 1, so the source never resizes the canvas), drawn at CSS size */
@@ -193,6 +195,11 @@
             var on = this._lmPixiActive();
             if (on) {
                 try {
+                    /* raw GL calls on PixiJS's context since its last frame (label atlas, _lmTextGl) */
+                    if (P.rawGl) {
+                        P.renderer.resetState();
+                        P.rawGl = false;
+                    }
                     this._lmPixiBridgeSync(P.bridge);
                     P.renderer.render({ container: P.stage, clear: true });
                     P.frames = (P.frames || 0) + 1;

@@ -50,6 +50,7 @@
         ['_lmCore_render_webgl_cells', 'render/render-webgl-cells.js'],
         ['_lmCore_render_pixi_init', 'render/render-pixi-init.js'],
         ['_lmCore_render_pixi_cells', 'render/render-pixi-cells.js'],
+        ['_lmCore_render_pixi_text', 'render/render-pixi-text.js'],
         ['_lmCore_render_pixi_world', 'render/render-pixi-world.js'],
         ['_lmCore_render_frame', 'render/render-frame.js'],
         ['_lmCore_render_2d_overlays', 'render/render-2d-overlays.js'],
