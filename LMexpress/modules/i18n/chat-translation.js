@@ -20,24 +20,18 @@
     /** @type {Promise<any> | null} */
     var _lmDetector = null;
 
-    /** Detect the user's preferred non-English language tag from navigator.languages. */
+    /** Detect the user's preferred non-English language tag from navigator.languages: the first
+     *  entry whose language is not English. None: userLanguage stays (navigator.language). The old
+     *  rule skipped every tag with a region, so ['fr', 'en-US'] set it to undefined (no translation). */
     function findUserLang() {
         var langs = window.navigator && window.navigator.languages;
         if (!langs) return;
-        if (langs[0] && (langs[0] === 'en' || (langs[1] && langs[1].includes('-')))) {
-            if (langs[1] && (langs[1] === 'en' || langs[1].includes('-'))) {
-                if (langs[2] && (langs[2] === 'en' || langs[2].includes('-'))) {
-                    if (langs[3] && !(langs[3] === 'en' || langs[3].includes('-'))) {
-                        window.userLanguage = langs[3];
-                    }
-                } else {
-                    window.userLanguage = langs[2];
-                }
-            } else {
-                window.userLanguage = langs[1];
+        for (var i = 0; i < langs.length; i++) {
+            var tag = String(langs[i] || '');
+            if (tag && tag.split('-')[0].toLowerCase() !== 'en') {
+                window.userLanguage = tag;
+                return;
             }
-        } else {
-            window.userLanguage = langs[0];
         }
     }
 
