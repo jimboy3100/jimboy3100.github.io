@@ -36,8 +36,10 @@
         return /^https?:\/\/[^\s"'<>`\\]+$/i.test(String(value || ''));
     }
 
-    /** Process incoming Legend Mod chat shortcodes ([url], [tag], [yut], [discord], Legend.Mod, [Dos*]). */
-    function MsgCommands1(MSGCOMMANDS, MSGNICK, MSGEL) {
+    /** Process incoming Legend Mod chat shortcodes ([url], [tag], [yut], [discord], Legend.Mod, [Dos*]).
+     *  trusted: false = the line is not from the team (an AgarTool chat line, a replayed line);
+     *  the chat observer passes it (_lmTeamLine), direct callers leave it out. */
+    function MsgCommands1(MSGCOMMANDS, MSGNICK, MSGEL, trusted) {
         MSGNICK = esc(MSGNICK);
         function _lmRemoveCmdMsg() {
             if (MSGEL && MSGEL.length) MSGEL.remove();
@@ -120,9 +122,13 @@
                     }
                 }, 12000);
             } else if (window.commandMsg == 'Hello') {
-                if ($('#message-box').css('display') == 'none' && $('#clantag').val() != '') {
-                    if (window._lmHelloNick == null) window._lmHelloNick = $('#nick').val();
+                /* the commander's "Hello" (Script commands row, sent on the team chat): team mates
+                 * only, one at a time (a repeated Hello does not keep the nick or press Play again),
+                 * and a toast says who renamed you */
+                if (trusted !== false && window._lmHelloNick == null && $('#message-box').css('display') == 'none' && $('#clantag').val() != '') {
+                    window._lmHelloNick = $('#nick').val();
                     clearTimeout(window._lmHelloT);
+                    toastr.info(window.Premadeletter22 + ' ' + esc(window.playerMsg) + ': Hello Team');
                     $('#nick').val('Hello Team');
                     $('#helloContainer').show();
                     if (typeof window.newsubmit === 'function') window.newsubmit();
@@ -282,6 +288,16 @@
         }
     }
 
+    /* A chat line from the team: our own line (no mute button), the Legend Mod relay (its room is the
+     * clan tag; ids below 0x40000000) or game-server chat (ids from serverChatUserId; with a clan tag
+     * only team chat and official lines are shown). Not: AgarTool chat ('at:' ids), replayed lines. */
+    function _lmTeamLine($el) {
+        if ($el.attr('data-lm-rp') != null) return false;
+        if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return false;
+        var id = $el.find('.mute-user').first().attr('data-user-id');
+        return id == null || /^\d+$/.test(String(id));
+    }
+
     /** Watch #toast-container and #chat-box via MutationObserver for shortcode processing. */
     function initEmbedObserver() {
         if (window._lmEmbedObserverInit) return;
@@ -306,7 +322,7 @@
                 window.MSGNICK = $el.find('.message-nick').first().text().replace(': ', '');
                 if (!window.MSGCOMMANDS) continue;
                 msgEl.attr('data-lm-done', '1');
-                try { MsgCommands1(window.MSGCOMMANDS, window.MSGNICK, msgEl); }
+                try { MsgCommands1(window.MSGCOMMANDS, window.MSGNICK, msgEl, _lmTeamLine($el)); }
                 catch (e) { console.warn('[LM] chat command failed:', e); }
             }
         }
