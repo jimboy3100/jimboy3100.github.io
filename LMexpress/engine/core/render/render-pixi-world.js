@@ -10,25 +10,52 @@
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
 
     window._lmMergeDescriptors(drawRender, {
-        /* gridGl is a straight-alpha canvas and blends the grid and the helper rings with
-         * blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA): over a clear pixel it keeps (rgb * a, a * a) of the
-         * shader's (rgb, a), which the page shows as the premultiplied (rgb * a^3, a^2). Over the clear
-         * PixiJS canvas the same look is that colour written as it is (premultiplied 'normal' blend):
-         * the one GLSL of gridGl (fs, writing fragColor) with that last step after its main. */
-        _lmPixiStraight(fs) {
-            return fs.replace(/void\s+main\s*\(\s*\)/, 'void lmGridMain()') +
-                '\nvoid main() {\n    lmGridMain();\n    float lmA = fragColor.a;\n    fragColor = vec4(fragColor.rgb * lmA * lmA * lmA, lmA * lmA);\n}\n';
+        /* gridGl is a straight-alpha canvas (premultipliedAlpha false): the grid, helper rings and
+         * Expanding Land land blend into it with blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA) on all four
+         * channels (_lmGlBlend 2), a food pellet replaces the colour and adds its alpha (3), and the page
+         * shows the result as the premultiplied (rgb * a, a). Overlaps (food on grid lines and rings, rings
+         * on the grid) only look the same through that one canvas: the layers of gridGl (grid, rings, food,
+         * debris) are drawn with those blends into a render texture of the canvas size (lm-straight,
+         * lm-food), shown as one sprite with the straight-alpha blend (normal-npm) where gridGl lies. The
+         * LM programs ignore PixiJS's projection, so the texture holds them upside down: the sprite is
+         * flipped. */
+        _lmPixiStraightGroup(P) {
+            var X = window.PIXI, gl = P.renderer.gl, map = P.renderer.state.blendModesMap;
+            map['lm-straight'] = [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA];
+            map['lm-food'] = [gl.ONE, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA];
+            var G = P.gridGroup = new X.Container();
+            G.label = 'lm-gridgl';
+            ['grid', 'rings', 'food', 'debris'].forEach(function (k) {
+                P.stage.removeChild(P.layers[k]);
+                G.addChild(P.layers[k]);
+            });
+            P.gridRT = X.RenderTexture.create({ width: 1, height: 1, resolution: 1 });
+            var sp = P.gridSprite = new X.Sprite(P.gridRT);
+            sp.blendMode = 'normal-npm';
+            sp.label = 'lm-gridgl-sprite';
+            P.stage.addChildAt(sp, P.stage.getChildIndex(P.layers.bg) + 1);
+        },
+        /* before presenting: the layers of gridGl into their texture (only when one of them draws) */
+        _lmPixiStraightDraw(P) {
+            var G = P.gridGroup, any = false;
+            for (var i = 0; i < G.children.length && !any; i++) {
+                var L = G.children[i];
+                for (var j = 0; j < L.children.length && !any; j++) any = L.children[j].visible;
+            }
+            P.gridSprite.visible = any;
+            if (!any) return;
+            var w = P.canvas.width, h = P.canvas.height, T = P.gridRT;
+            if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) T.source.resize(w, h, 1);
+            P.renderer.render({ container: G, target: T, clear: true, clearColor: [0, 0, 0, 0] });
+            var cw = this.canvasWidth || w, ch = this.canvasHeight || h;
+            P.gridSprite.width = cw;
+            P.gridSprite.height = -ch;
+            P.gridSprite.y = ch;
         },
         /* the grid quad and the two food meshes, made once with the renderer (_lmPixiBuild) */
         _lmPixiWorldBuild(P) {
             var X = window.PIXI;
             var quad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
-            /* (non-premultiplied output, as on gridGl: SRC_ALPHA blending into the premultiplied canvas;
-             * the mesh pipe takes the blend from the container) */
-            var npm = function (m) {
-                m.blendMode = 'normal-npm';
-                return X.State.for2d();
-            };
             var G = this._lmGlslGrid();
             P.gridU = new X.UniformGroup({
                 u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -39,13 +66,14 @@
                 u_mapBoundsRelative: { value: new Float32Array(4), type: 'vec4<f32>' },
                 u_mapCircle: { value: 0, type: 'f32' }
             });
-            var gfs = this._lmPixiStraight(G.fs);
+            var gfs = G.fs;
             var gg = new X.Geometry({ attributes: { a_unitPos: { buffer: quad, format: 'float32x2' } }, topology: 'triangle-strip' });
             var gm = P.grid = new X.Mesh({
                 geometry: gg,
                 shader: new X.Shader({ glProgram: new X.GlProgram({ vertex: G.vs, fragment: gfs, name: 'lm-grid' }), resources: { lmGrid: P.gridU } })
             });
-            gm.blendMode = 'normal';
+            /* (gridGl's blends: _lmPixiStraightGroup; the mesh pipe takes the blend from the container) */
+            gm.blendMode = 'lm-straight';
             gm.state = X.State.for2d();
             gm.label = 'lm-grid';
             gm.visible = false;
@@ -74,7 +102,8 @@
                 });
                 geom.instanceCount = 0;
                 var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: fprog, resources: { lmFood: P.foodU } }) });
-                m.state = npm(m);
+                m.blendMode = 'lm-food';
+                m.state = X.State.for2d();
                 m.label = 'lm-food-' + k;
                 m.visible = false;
                 P.layers.food.addChild(m);
@@ -84,8 +113,8 @@
             /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
              * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
             var R = this._lmGlslHelperRings();
-            P.ringProg = [new X.GlProgram({ vertex: R.vs, fragment: this._lmPixiStraight(R.solid), name: 'lm-ring' }),
-                new X.GlProgram({ vertex: R.vs, fragment: this._lmPixiStraight(R.dashed), name: 'lm-ring-dashed' })];
+            P.ringProg = [new X.GlProgram({ vertex: R.vs, fragment: R.solid, name: 'lm-ring' }),
+                new X.GlProgram({ vertex: R.vs, fragment: R.dashed, name: 'lm-ring-dashed' })];
             P.ringQuad = quad;
             P.ringData = new Float32Array(5000 * 8);
             P.ringSegs = [];
@@ -101,7 +130,7 @@
          * with the Expanding Land edge (u_pad, u_px 0), the instances _elMapFoodData holds. */
         _lmPixiLandBuild(P) {
             var X = window.PIXI, G = this._lmGlslElMap();
-            P.landProg = new X.GlProgram({ vertex: G.vs, fragment: this._lmPixiStraight(G.fs), name: 'lm-land' });
+            P.landProg = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-land' });
             P.landU = new X.UniformGroup({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
                 u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
@@ -124,7 +153,7 @@
             });
             geom.instanceCount = 0;
             var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-el-food' }), resources: { lmElFood: P.elFoodU } }) });
-            m.blendMode = 'normal-npm';
+            m.blendMode = 'lm-straight';
             m.state = X.State.for2d();
             m.label = 'lm-el-food';
             m.visible = false;
@@ -168,7 +197,7 @@
                 var at = function (offset, format) { return { buffer: buf, format: format, stride: 24, offset: offset }; };
                 var geom = new X.Geometry({ attributes: { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') }, indexBuffer: ib, topology: 'triangle-list' });
                 var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.landProg, resources: { lmLand: P.landU } }) });
-                m.blendMode = 'normal';
+                m.blendMode = 'lm-straight';
                 m.state = X.State.for2d();
                 m.label = k ? 'lm-el-debris' : 'lm-el-land';
                 m.visible = false;
@@ -235,7 +264,7 @@
             });
             var meshes = P.ringProg.map(function (prog, k) {
                 var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmRing: u } }) });
-                m.blendMode = 'normal';
+                m.blendMode = 'lm-straight';
                 m.state = X.State.for2d();
                 m.label = k ? 'lm-ring-dashed' : 'lm-ring';
                 m.visible = false;

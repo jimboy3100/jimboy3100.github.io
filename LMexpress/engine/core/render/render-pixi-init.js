@@ -14,9 +14,10 @@
          * done every frame is Canvas2D (GLW.PIXI_LOADING). If it fails (no WebGL2, load error) the default
          * WebGL renderer is set up instead.
          *
-         * One stage, in the Canvas2D order: the background (render-pixi-fx.js), grid and Expanding Land
-         * land (render-pixi-world.js), sectors, borders and virus ranges (map, render-pixi-fx.js), helper
-         * rings, the opponent bubbles (help), food, land debris, ghosts and viewports (under), the bridge (a sprite of
+         * One stage, in the WebGL order: the background (render-pixi-fx.js), the layers of gridGl (grid and
+         * Expanding Land land, helper rings, food, land debris: one render texture with gridGl's
+         * straight-alpha look, render-pixi-world.js), sectors, borders and virus ranges (map,
+         * render-pixi-fx.js), the opponent bubbles (help), ghosts and viewports (under), the bridge (a sprite of
          * #canvas: what is still drawn on it, uploaded only in a frame that drew on it; #canvas itself
          * then has filter opacity(0), which keeps its pointer events), the opponent bands and cells
          * (render-pixi-cells.js), the labels and marks (render-pixi-text.js), what Canvas2D drew over
@@ -131,6 +132,8 @@
             if (typeof this._lmPixiCellsBuild === 'function') this._lmPixiCellsBuild(P);
             if (typeof this._lmPixiTextBuild === 'function') this._lmPixiTextBuild(P);
             if (typeof this._lmPixiFxBuild === 'function') this._lmPixiFxBuild(P);
+            /* the layers of gridGl through its straight-alpha look (render-pixi-world.js) */
+            if (P.land && typeof this._lmPixiStraightGroup === 'function') this._lmPixiStraightGroup(P);
             /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile */
             /* skin jobs of the lost context are dropped (_lmGlGen, as on gl) */
             P.canvas.addEventListener('webglcontextlost', function () { P.lost = true; self._lmGlLost = true; self._lmGlGen = (self._lmGlGen || 0) + 1; }, false);
@@ -252,6 +255,7 @@
                     P.bridge.sprite.visible = !!P.ink;
                     if (P.ink) this._lmPixiBridgeSync(P.bridge);
                     else P.bridgeSkip = (P.bridgeSkip || 0) + 1;
+                    if (P.gridGroup) this._lmPixiStraightDraw(P);
                     P.renderer.render({ container: P.stage, clear: true });
                     P.frames = (P.frames || 0) + 1;
                 } catch (e) {

@@ -80,8 +80,10 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   (`_lmTextPassCells`), its rasterizer and label atlas (pages as PixiJS texture array sources,
   `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
 - `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`), helper rings (`_lmGlslHelperRings`,
-  `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge; grid and rings
-  keep the straight-alpha look of `gridGl` (`_lmPixiStraight`). Expanding Land: the triangles
+  `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge. The layers of
+  `gridGl` (grid, rings, food, debris) are drawn with its blends (`lm-straight`, `lm-food`) into one
+  render texture shown with the straight-alpha blend where `gridGl` lies (`_lmPixiStraightGroup`): the
+  look of that straight-alpha canvas, overlaps included (pixel-equal in glbatch). Expanding Land: the triangles
   `drawLegendWorldMapMaterialWebGL` / `drawLegendWorldMapDebrisWebGL` write, one mesh per
   `_flushLegendWorldMapTriangleBatch` with the material GLSL (`_lmGlslElMap`); the deformed food.
 - `render-pixi-fx.js`: what Canvas2D draws around the cells. The routed callers of renderFrame
