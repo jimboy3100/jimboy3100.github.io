@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "Massa puncak",
 "modules.replaystudio.sortSize": "Ukuran",
 "modules.replaystudio.death": "Mati",
-"modules.replaystudio.kill": "Kill",
+"modules.replaystudio.kill": "Dimakan",
 "modules.replaystudio.virus": "Pecah virus",
 "modules.replaystudio.split": "Split",
 "modules.replaystudio.top1": "Peringkat 1",

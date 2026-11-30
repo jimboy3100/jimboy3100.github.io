@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "أعلى كتلة",
 "modules.replaystudio.sortSize": "الحجم",
 "modules.replaystudio.death": "موت",
-"modules.replaystudio.kill": "قتل",
+"modules.replaystudio.kill": "مأكول",
 "modules.replaystudio.virus": "انفجار فيروس",
 "modules.replaystudio.split": "انقسام",
 "modules.replaystudio.top1": "المركز الأول",

@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "Pico de massa",
 "modules.replaystudio.sortSize": "Tamanho",
 "modules.replaystudio.death": "Morte",
-"modules.replaystudio.kill": "Abate",
+"modules.replaystudio.kill": "Comido",
 "modules.replaystudio.virus": "Estouro no vírus",
 "modules.replaystudio.split": "Split",
 "modules.replaystudio.top1": "1º lugar",

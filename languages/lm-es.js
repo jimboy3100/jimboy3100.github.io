@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "Masa máxima",
 "modules.replaystudio.sortSize": "Tamaño",
 "modules.replaystudio.death": "Muerte",
-"modules.replaystudio.kill": "Eliminación",
+"modules.replaystudio.kill": "Comido",
 "modules.replaystudio.virus": "Reventón de virus",
 "modules.replaystudio.split": "Split",
 "modules.replaystudio.top1": "1.er puesto",

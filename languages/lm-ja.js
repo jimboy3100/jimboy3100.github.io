@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "最大質量",
 "modules.replaystudio.sortSize": "サイズ",
 "modules.replaystudio.death": "死亡",
-"modules.replaystudio.kill": "キル",
+"modules.replaystudio.kill": "捕食",
 "modules.replaystudio.virus": "ウイルスで破裂",
 "modules.replaystudio.split": "分裂",
 "modules.replaystudio.top1": "1位",

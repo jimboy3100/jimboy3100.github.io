@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "Μέγιστη μάζα",
 "modules.replaystudio.sortSize": "Μέγεθος",
 "modules.replaystudio.death": "Θάνατος",
-"modules.replaystudio.kill": "Φάγωμα",
+"modules.replaystudio.kill": "Φαγωμένα",
 "modules.replaystudio.virus": "Σκάσιμο ιού",
 "modules.replaystudio.split": "Split",
 "modules.replaystudio.top1": "1η θέση",

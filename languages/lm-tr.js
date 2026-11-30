@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "En yüksek kütle",
 "modules.replaystudio.sortSize": "Boyut",
 "modules.replaystudio.death": "Ölüm",
-"modules.replaystudio.kill": "Öldürme",
+"modules.replaystudio.kill": "Yenilen",
 "modules.replaystudio.virus": "Virüs patlaması",
 "modules.replaystudio.split": "Split",
 "modules.replaystudio.top1": "1. sıra",

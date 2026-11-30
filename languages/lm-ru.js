@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "Макс. масса",
 "modules.replaystudio.sortSize": "Размер",
 "modules.replaystudio.death": "Гибель",
-"modules.replaystudio.kill": "Убийство",
+"modules.replaystudio.kill": "Съедено",
 "modules.replaystudio.virus": "Взрыв на вирусе",
 "modules.replaystudio.split": "Сплит",
 "modules.replaystudio.top1": "1-е место",

@@ -1838,7 +1838,7 @@
 "modules.replaystudio.sortMass": "Максимална маса",
 "modules.replaystudio.sortSize": "Размер",
 "modules.replaystudio.death": "Смърт",
-"modules.replaystudio.kill": "Изяждане",
+"modules.replaystudio.kill": "Изядени",
 "modules.replaystudio.virus": "Пръсване на вирус",
 "modules.replaystudio.split": "Сплит",
 "modules.replaystudio.top1": "1-во място",
