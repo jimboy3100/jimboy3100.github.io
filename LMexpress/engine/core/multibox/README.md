@@ -87,9 +87,9 @@ what it finds to `lmCounters` `mbInvariantViolations`.
 | tokenSlotEmpty | `tokenSlot` naming an empty slot |
 
 Event invariants (checked against the transition table, not a state): a world update the parser
-rejected and a game over of an older life or socket change nothing (no row has them). On master
-0e2bc9166 both are broken (handoff 2026-11-30 sections 2-3, P0-A / P0-B): `mbdeath.js` section 10c
-expects that illegal step until the HP0 fix is merged (`LC_P0_OPEN`).
+rejected and a game over of an older life or socket change nothing (no row has them). Both were
+broken on 0e2bc9166 (handoff 2026-11-30 sections 2-3, P0-A / P0-B) and are closed by HP0 (46bc751dd):
+`mbdeath.js` section 10c (`LC_P0_OPEN` false) requires the step refused and no invariant broken.
 
 Planned transitions: `lmMbPlayers.unitTable`, rows `[from, why, to]` (-1: any state), the shape of
 ws-client.js `_lmConnTable`, for a later single writer `_lmUnitTo(next, why)` (an illegal step counted

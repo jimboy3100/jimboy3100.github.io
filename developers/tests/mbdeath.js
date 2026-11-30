@@ -2358,7 +2358,7 @@ function death(o) {
  * on this master. LC_P0_OPEN says they are still open: their checks EXPECT that illegal step. When the
  * HP0 fix is merged set both to false: the same checks then require the unit to stay as it was. */
 {
-    const LC_P0_OPEN = { A: true, B: true };
+    const LC_P0_OPEN = { A: false, B: false };
     const ctx = {
         console: { log: noop, warn: noop, error: noop }, Date, Math, JSON, Object, Array, Map, Set, Number, String, Boolean, Infinity, NaN, isFinite,
         setInterval: () => 1, clearInterval: noop, setTimeout: () => 1, clearTimeout: noop, toastr: { warning: noop, error: noop },
@@ -2445,7 +2445,8 @@ function death(o) {
             const u = mk(); u.connect(); opened(u);
             u.active = true; u._lmHasSpawned = true; u._lmLife = 1;
             u.getOwnPlayerCells().push({ id: 1, spectator: 1 });
-            u.updateCells = noop; u.beforecalculation = noop;
+            /* an accepted world update (HP0: updateCells returns true only for one applied whole) */
+            u.updateCells = () => true; u.beforecalculation = noop;
             u.decompressMessage = () => ({ length: 1, readUInt8: () => 16 });
             ctx.lmSetMbUnit(1);
             return u;
@@ -2500,7 +2501,7 @@ function death(o) {
             const tag = nm(s0) + ' -world rejected-> ' + nm(s1);
             if (LC_P0_OPEN.A) check('LC P0-A EXPECTED VIOLATION on this master (HP0 fixes it; then set LC_P0_OPEN.A = false): a rejected world update after the reset grace kills the unit (' + tag + ')',
                 rejected && !legal && s1 === R.ST.DEAD_IDLE, tag + ' rejected=' + rejected);
-            else check('LC P0-A: a rejected world update after the reset grace changes nothing (' + tag + ')', rejected && legal && u.active === true, tag);
+            else check('LC P0-A: a rejected world update after the reset grace changes nothing (' + tag + '), invariants 0', rejected && legal && u.active === true && R.checkInvariants() === 0, tag + ' ' + R.invNames[R.invFirst]);
         }
         /* P0-B (handoff section 3, MB-R33): a game over inflated late, read during an older life,
          * arrives while the current life is in its reset */
@@ -2513,7 +2514,7 @@ function death(o) {
             const s1 = R.unitState(u), legal = R.unitStepOk(s0, 'game over (old life)', s1), tag = nm(s0) + ' -game over (old life)-> ' + nm(s1);
             if (LC_P0_OPEN.B) check('LC P0-B EXPECTED VIOLATION on this master (HP0 fixes it; then set LC_P0_OPEN.B = false): an older life\'s game over kills the resetting life (' + tag + ')',
                 !legal && s1 === R.ST.DEAD_IDLE, tag);
-            else check('LC P0-B: an older life\'s game over during a reset changes nothing (' + tag + ')', legal && u.active === true, tag);
+            else check('LC P0-B: an older life\'s game over during a reset changes nothing (' + tag + '), invariants 0', legal && u.active === true && R.checkInvariants() === 0, tag + ' ' + R.invNames[R.invFirst]);
         }
     }
 }
