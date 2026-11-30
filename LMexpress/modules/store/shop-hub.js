@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Shop Hub & Category Router.
  *
  * Exposes on LM.store:
@@ -12,13 +13,17 @@
     if (window._lmShopHubLoaded) return;
     window._lmShopHubLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.store = LM.store || {};
 
     var _ue = window._lmUE || String;
 
+    /** @type {LmStoreCategory[]} the tiles of the open shop hub */
     var activeCategories = [];
 
+    /** @param {string} catId */
     function onShopCategoryClick(catId) {
         for (var i = 0; i < activeCategories.length; i++) {
             if (activeCategories[i].id === catId && typeof activeCategories[i].action === 'function') {
@@ -28,6 +33,7 @@
         }
     }
 
+    /** @param {string} tab */
     function openSpecialDeals(tab) {
         if (typeof window.BeforeSpecialDeals === 'function' && tab === 'skins') {
             window.BeforeSpecialDeals();
@@ -38,12 +44,14 @@
         }
     }
 
+    /** @returns {false | void} false: the room has the shop off (an onclick handler, the value is not used) */
     function showShopModal() {
         if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
         var t = LM.theme.getModalTheme();
         var bal = LM.theme.getWalletBalances();
 
         var modal = LM.ui.createModalOverlay('lm-main-shop-modal', 100000);
+        /** @param {() => void} fn */
         var closeAndRun = function (fn) {
             return function () {
                 var el = document.getElementById('lm-main-shop-modal');
@@ -163,6 +171,8 @@
         document.body.appendChild(modal);
     }
 
+    /** @param {unknown} cat a category: potions, flasks, coins, dna, deals, skins, xp, mass, rush (others: the hub)
+     *  @returns {false | void} false: the room has the shop off */
     function openShop(cat) {
         if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
         cat = String(cat || '').trim().toLowerCase();

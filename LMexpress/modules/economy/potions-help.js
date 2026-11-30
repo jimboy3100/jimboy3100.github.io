@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Config-Driven Potions Help Guide Modal.
  *
  * Exposes on LM.economy:
@@ -10,13 +11,16 @@
     if (window._lmPotionsHelpLoaded) return;
     window._lmPotionsHelpLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.economy = LM.economy || {};
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
     var _esc = (LM.utils && LM.utils.escapeHtml) || String;
 
+    /** @param {string} [activeTabName] 'howto', 'rewards' (default) or 'mystery' */
     function showPotionsHelpModal(activeTabName) {
         var t = LM.theme.getModalTheme();
         var bal = LM.theme.getWalletBalances();
@@ -24,8 +28,10 @@
 
         var modal = LM.ui.createModalOverlay('lm-potions-help-modal', 1000000);
 
+        /** @param {string} tab @returns {string} */
         function buildBodyContent(tab) {
             if (tab === 'howto') {
+                /** @param {string} key @param {unknown} fallback */
                 var getHelp = function (key, fallback) {
                     return typeof window.getAgarHelpSetting === 'function'
                         ? window.getAgarHelpSetting(key, fallback) : fallback;
@@ -96,6 +102,7 @@
                 { id: 'mystical', name: _ue('lmx.ui.tierMystical'), color: '#ffb300', skin: 'x6', spec: _ue('lmx.ui.atLeastSpecial', ['3']), coins: '💰 ++++', trophies: '🏆🏆🏆 x3' }
             ];
 
+            /** @param {string} name @param {string} color @param {string} skinHtml @param {string} coinHtml @param {string} trophyHtml */
             var renderTierRow = function (name, color, skinHtml, coinHtml, trophyHtml) {
                 return (
                     '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:var(--lm-radius,6px);">' +
@@ -110,6 +117,7 @@
 
             var rowsHtml = '';
             if (rawItems && rawItems.length) {
+                /** @type {Record<string, (typeof officialTiers)[number] | undefined>} */
                 var tierMap = {
                     potion_common: officialTiers[0], common: officialTiers[0],
                     potion_rare: officialTiers[1],   rare: officialTiers[1],
@@ -174,6 +182,7 @@
 
         document.body.appendChild(modal);
 
+        /** @param {string} newTab */
         function updateTabs(newTab) {
             $('#lm-potions-help-body').html(buildBodyContent(newTab));
             $('#lm-tab-howto').css({ background: newTab === 'howto' ? t.b2 : 'transparent', color: newTab === 'howto' ? t.btc : t.tc });

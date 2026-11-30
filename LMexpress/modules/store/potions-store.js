@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Config-Driven Premium Potion Storefront.
  *
  * Catalogue:  getAgarPremiumPotionCatalog()
@@ -13,13 +14,16 @@
     if (window._lmPotionsStoreLoaded) return;
     window._lmPotionsStoreLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.store = LM.store || {};
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
     var _esc = (LM.utils && LM.utils.escapeHtml) || String;
 
+    /** @type {Record<string, { accent?: string, bg: string, border: string, gradient: string }>} */
     var TIER_COLORS = {
         potion_superior:  { accent: '#4caf50', bg: 'rgba(76,175,80,0.12)',  border: '#4caf50', gradient: 'linear-gradient(180deg,#66bb6a,#388e3c)' },
         potion_epic:      { accent: '#00bcd4', bg: 'rgba(0,188,212,0.12)',  border: '#00bcd4', gradient: 'linear-gradient(180deg,#26c6da,#00838f)' },
@@ -27,14 +31,17 @@
         potion_mythical:  { accent: '#ffb300', bg: 'rgba(255,179,0,0.12)',  border: '#ffb300', gradient: 'linear-gradient(180deg,#ffca28,#ff8f00)' }
     };
 
+    /** @param {unknown} productId @returns {string} */
     function formatPotionBaseName(productId) {
         return String(productId || '').replace(/^potion_/i, '').replace(/_/g, ' ')
-            .replace(/\b\w/g, function (ch) { return ch.toUpperCase(); });
+            .replace(/\b\w/g, /** @param {string} ch */ function (ch) { return ch.toUpperCase(); });
     }
 
+    /** @param {string} potionType a potion product id @returns {boolean} false: no config for it yet */
     function showPotionDetailModal(potionType) {
         var t = LM.theme.getModalTheme();
 
+        /** @type {LmPremiumPotionInfo | null} */
         var info = typeof window.getAgarPremiumPotionInfo === 'function'
             ? window.getAgarPremiumPotionInfo(potionType) : null;
 
@@ -80,6 +87,7 @@
         return true;
     }
 
+    /** @returns {false | void} false: the room has the shop off */
     function showPremiumPotionsModal() {
         if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
         var t = LM.theme.getModalTheme();
@@ -116,7 +124,7 @@
         if (catalog.length === 0) {
             cardsHtml = '<div style="padding:35px;text-align:center;color:' + t.tc2 + ';font-size:14px;width:100%;">' + _ue('lmx.ui.noPotionCatalogue') + '</div>';
         } else {
-            catalog.forEach(function (info) {
+            catalog.forEach(/** @param {LmPremiumPotionInfo} info */ function (info) {
                 var pid = info.productId;
                 var colors = TIER_COLORS[pid] || { bg: 'rgba(150,150,150,0.1)', border: '#999', gradient: 'linear-gradient(180deg,#bbb,#888)' };
                 var priceText = LM.theme.formatPrice(info.price, info.currency, _ue('lmx.ui.unavailable'));
@@ -143,18 +151,20 @@
         shell.appendChild(cardsWrap);
 
         modal.addEventListener('click', function (e) {
-            var infoBtn = e.target.closest('.lm-premium-potion-info');
+            /* a click lands on an element */
+            var infoBtn = /** @type {Element} */ (e.target).closest('.lm-premium-potion-info');
             if (infoBtn) {
                 showPotionDetailModal(infoBtn.getAttribute('data-product-id') || '');
                 return;
             }
 
-            var btn = e.target.closest('.lm-buy-premium-potion');
+            var btn = /** @type {HTMLButtonElement | null} */ (/** @type {Element} */ (e.target).closest('.lm-buy-premium-potion')); /* the buy <button>s */
             if (!btn || btn.disabled) return;
 
             var productId = String(btn.getAttribute('data-product-id') || '').trim();
             if (!productId || typeof window.buyAgarPremiumPotion !== 'function') return;
 
+            /** @type {LmPremiumPotionInfo | null} */
             var potionInfo = typeof window.getAgarPremiumPotionInfo === 'function'
                 ? window.getAgarPremiumPotionInfo(productId) : null;
 
@@ -176,11 +186,12 @@
             btn.style.cursor = 'not-allowed';
             btn.textContent = _ur('lmx.ui.buying');
 
+            /* btn: tested above, a var the closure does not see narrowed */
             var restorePotionBtn = function () {
-                btn.disabled = false;
-                btn.style.opacity = '1';
-                btn.style.cursor = 'pointer';
-                btn.innerHTML = originalHtml;
+                /** @type {HTMLButtonElement} */ (btn).disabled = false;
+                /** @type {HTMLButtonElement} */ (btn).style.opacity = '1';
+                /** @type {HTMLButtonElement} */ (btn).style.cursor = 'pointer';
+                /** @type {HTMLButtonElement} */ (btn).innerHTML = originalHtml;
             };
 
             if (!window.buyAgarPremiumPotion(productId)) {

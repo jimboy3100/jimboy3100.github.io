@@ -81,10 +81,20 @@ interface LmGameConfiguration {
 }
 /* the skin entries the shop lists and checks (gameplay / shop rows, getOwnedCustomSkinEntries) */
 interface LmShopSkinEntry {
-    productId?: string; image?: string; skinType?: string; [field: string]: unknown;
+    productId?: string; image?: string; skinType?: string; gameplayId?: LmGcField; [field: string]: unknown;
 }
 /* application.user.skins / legendmod.user.skins (server JSON): product id -> owned item */
 interface LmOwnedSkinItem { amount?: number; productId?: string; [field: string]: unknown; }
+/* window._lmOfficialPromotion: an agar.io promotion (store/promo-capture.js, the promo_badge_create
+ * hook of agar-actions.js, shop-promo.js DOM scan); config: the offer's config (agar.io JSON) */
+interface LmOfficialPromotion {
+    offerId: unknown; config: unknown; delegate: unknown; system: unknown;
+    callback: (() => void) | null; receivedAt: number; _domEl?: HTMLElement;
+}
+/* getDealSkinEntries (deal-skin-helpers.js): a skin of a bundle */
+interface LmDealSkinEntry { productId: string; cleanProductId: string; name: string; imageUrl: string; }
+/* getSkinDealPacks (skin-discovery.js): an IAP deal that holds a skin */
+interface LmShopDealPack { id: LmGcField; bundleId: LmGcField; desc: string; tier: number; price: string; }
 type LmOwnedSkinsMap = Record<string, LmOwnedSkinItem | null | undefined>;
 
 /* ---- LM.shop ---- */
@@ -170,6 +180,24 @@ interface LmShop {
     /* shop-modal-factory.js */
     createModal?: (id: string, opts: LmShopModalOpts) => HTMLDivElement;
     confirmModal?: (id: string, opts: LmShopConfirmModalOpts) => HTMLDivElement;
+    /* deal-skin-helpers.js: the skins of an IAP bundle */
+    getDealSkinEntries?: (bundleId: string) => LmDealSkinEntry[];
+    getDealSkinImages?: (bundleId: string) => string[];
+    renderDealSkinMiniIcons?: (bundleId: string, maxIcons?: number) => string;
+    getDealSkinImage?: (bundleId: string) => string | null;
+    /* skin-discovery.js: newest skins, a skin's IAP packs */
+    _getMaxGameplayId?: (skins: LmShopSkinEntry[] | null | undefined) => number;
+    markSkinsAsSeen?: (skins: LmShopSkinEntry[] | null | undefined) => void;
+    getNewestSkins?: (skins: LmShopSkinEntry[], limit?: number) => LmShopSkinEntry[];
+    _sdDealPriceLabel?: (tier: unknown) => string;
+    getSkinDealPacks?: (productId: string) => LmShopDealPack[];
+    /* shop-promo.js: agar.io's own promotions (window._lmOfficialPromotion) */
+    _promoConfigHasSkin?: (config: unknown, productId: string) => boolean;
+    _lmScanDomForPromos?: () => boolean;
+    _lmPromoHasSkin?: (promo: LmOfficialPromotion | null | undefined, productId: string) => boolean;
+    _lmStartPromoRefresh?: () => void;
+    _lmStopPromoRefresh?: () => void;
+    _lmCheckForOffersManual?: () => void;
     /* skin-ownership.js */
     getOwnedSkinsMap?: () => LmOwnedSkinsMap;
     isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
@@ -179,11 +207,38 @@ interface LmShop {
 type LmShopMsg = (tag: string, key: string, vars?: LmShopI18nVars, html?: boolean) => string;
 
 /* ---- LM.economy, LM.leagues, LM.store ---- */
+/* a potion's timing as the page keeps it (server JSON + Date) */
+interface LmPotionTiming { readyAt?: unknown; secondsRemaining?: unknown; expires?: { getTime?: () => number } | null; [field: string]: unknown; }
 interface LmEconomy {
+    /* economy-helpers.js */
+    getHourlyBonusTimeLeftString?: () => string;
+    getLiveTimedEventSecondsRemaining?: (eventId: string) => number | null;
+    getSkipBrewTokenForSlot?: (slot: unknown) => string;
+    getLivePotionSecondsRemaining?: (potion: LmPotionTiming | null | undefined) => number | null;
+    formatSeconds?: (seconds: number | string | null | undefined) => string;
+    escape?: (value: unknown) => string;
+    getCurrencyBalance?: (currencyId: unknown) => number;
+    /* potions-help.js */
+    showPotionsHelpModal?: (activeTabName?: string) => void;
 }
 interface LmLeagues {
 }
+/* window.getAgarPremiumPotionInfo / getAgarPremiumPotionCatalog (engine/core/agar-config/config-economy.js) */
+interface LmPremiumPotionInfo {
+    productId: string; type: string; purchaseId: string; price: number | null; currency: string; family: string;
+    orderInShop: number; visibility: string; coinText: string; skinPieces: number; minSpecialPieces: number;
+    rawType: unknown; rawShop: unknown; rawPurchase: unknown; rawVisualHelp: unknown;
+}
+/* shop-hub.js: a tile of the shop hub */
+interface LmStoreCategory { id: string; name: string; gradient: string; icon: string; bgGraphic: string; action: () => void; }
 interface LmStore {
+    /* shop-hub.js */
+    showShopModal?: () => false | void;
+    onShopCategoryClick?: (catId: string) => void;
+    openShop?: (cat: unknown) => false | void;
+    /* potions-store.js */
+    showPotionDetailModal?: (potionType: string) => boolean;
+    showPremiumPotionsModal?: () => false | void;
 }
 
 /* ---- page globals the area uses by bare name ---- */
@@ -204,4 +259,6 @@ declare var _sdEscHtml: (value: unknown) => string;
 interface HTMLElement {
     /* shop-modal-factory.js createModal: closes the modal */
     _lmClose?: (e?: Event) => void;
+    /* agar.io's Vue UI: the component of an element (untyped vendor object) */
+    __vue__?: any;
 }

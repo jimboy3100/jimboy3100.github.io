@@ -1,3 +1,4 @@
+// @ts-check
 /* deal-skin-helpers.js — Deal bundle skin entry & image helpers.
  *
  * Extracts: getDealSkinEntries, getDealSkinImages, renderDealSkinMiniIcons,
@@ -12,13 +13,16 @@
     if (window._lmDealSkinHelpersLoaded) return;
     window._lmDealSkinHelpersLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ---- Helpers ---- */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
     /* ---- getDealSkinEntries ---- */
+    /** @param {string} bundleId an IAP / bundle id @returns {LmDealSkinEntry[]} the bundle's skins (cached per config) */
     function getDealSkinEntries(bundleId) {
         if (!window.GameConfiguration || !window.GameConfiguration.gameConfig) return [];
 
@@ -35,6 +39,7 @@
             var cdnBase = window.LM_CDN_BASE();
 
             // productId/cleanId -> { productId, name, imageUrl }
+            /** @type {Record<string, LmDealSkinEntry>} */
             var skinMetaMap = {};
 
             for (var s = 0; s < skins.length; s++) {
@@ -59,8 +64,9 @@
                 var displayName =
                     (skinItem.name && skinItem.name !== 'na' ? skinItem.name : cleanPid)
                         .replace(/_/g, ' ')
-                        .replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+                        .replace(/\b\w/g, /** @param {string} c */ function(c) { return c.toUpperCase(); });
 
+                /** @type {LmDealSkinEntry} */
                 var meta = {
                     productId: skinItem.productId,
                     cleanProductId: cleanPid,
@@ -85,7 +91,7 @@
 
                 if (!meta && (pId.indexOf('skin_') === 0 || pId.indexOf('shop_skin_') === 0)) {
                     var imgUrl = (pId.indexOf('http://') === 0 || pId.indexOf('https://') === 0) ? pId : (cdnBase + pId + '.png');
-                    var dName = cleanPId.replace(/_/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+                    var dName = cleanPId.replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} c */ function(c) { return c.toUpperCase(); });
                     meta = {
                         productId: pId,
                         cleanProductId: cleanPId,
@@ -124,6 +130,7 @@
     }
 
     /* ---- getDealSkinImages ---- */
+    /** @param {string} bundleId @returns {string[]} */
     function getDealSkinImages(bundleId) {
         var entries = getDealSkinEntries(bundleId);
         var imgs = [];
@@ -136,6 +143,7 @@
     }
 
     /* ---- renderDealSkinMiniIcons ---- */
+    /** @param {string} bundleId @param {number} [maxIcons] default 6 @returns {string} HTML */
     function renderDealSkinMiniIcons(bundleId, maxIcons) {
         var entries = getDealSkinEntries(bundleId);
         if (!entries || !entries.length) return '';
@@ -187,6 +195,7 @@
     }
 
     /* ---- getDealSkinImage (backwards compat wrapper) ---- */
+    /** @param {string} bundleId @returns {string | null} */
     function getDealSkinImage(bundleId) {
         var imgs = getDealSkinImages(bundleId);
         return imgs.length > 0 ? imgs[0] : null;

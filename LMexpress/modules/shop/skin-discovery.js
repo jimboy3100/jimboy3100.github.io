@@ -1,3 +1,4 @@
+// @ts-check
 /* skin-discovery.js — New-skin detection & deal-pack lookup.
  *
  * Extracts: _getMaxGameplayId, markSkinsAsSeen, getNewestSkins,
@@ -12,7 +13,9 @@
     if (window._lmSkinDiscoveryLoaded) return;
     window._lmSkinDiscoveryLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ---- Helpers ---- */
@@ -23,16 +26,19 @@
     var _LM_SEEN_KEY = 'lm_lastSeenMaxGameplayId';
 
     /* ---- _getMaxGameplayId ---- */
+    /** @param {LmShopSkinEntry[] | null | undefined} skins @returns {number} */
     function _getMaxGameplayId(skins) {
         var maxId = 0;
         for (var i = 0; i < (skins || []).length; i++) {
-            var id = Number((skins[i] || {}).gameplayId);
+            /* the loop runs only when skins is an array */
+            var id = Number((/** @type {LmShopSkinEntry[]} */ (skins)[i] || {}).gameplayId);
             if (isFinite(id) && id > maxId) maxId = id;
         }
         return maxId;
     }
 
     /* ---- markSkinsAsSeen ---- */
+    /** @param {LmShopSkinEntry[] | null | undefined} skins */
     function markSkinsAsSeen(skins) {
         var maxId = _getMaxGameplayId(skins);
         if (maxId > 0) {
@@ -41,6 +47,7 @@
     }
 
     /* ---- getNewestSkins ---- */
+    /** @param {LmShopSkinEntry[]} skins @param {number} [limit] @returns {LmShopSkinEntry[]} */
     function getNewestSkins(skins, limit) {
         var threshold = 0;
         try { threshold = Number(localStorage.getItem(_LM_SEEN_KEY)) || 0; } catch (e) {}
@@ -85,6 +92,7 @@
     }
 
     /* ---- _sdDealPriceLabel ---- */
+    /** @param {unknown} tier an IAP priceTier (a 'Prices - Matrix' row) @returns {string} */
     function _sdDealPriceLabel(tier) {
         var dealCurrency = String($('#BuyDealCurrency').val() || 'USD').trim().toUpperCase();
         if (!/^[A-Z]{3}$/.test(dealCurrency)) dealCurrency = 'USD';
@@ -106,6 +114,7 @@
     }
 
     /* ---- getSkinDealPacks ---- */
+    /** @param {string} productId @returns {LmShopDealPack[]} the IAP deals that hold the skin, cheapest first */
     function getSkinDealPacks(productId) {
         var gc = window.GameConfiguration && window.GameConfiguration.gameConfig;
         if (!gc || !productId) return [];
@@ -134,7 +143,8 @@
             window._skinDealPacksCacheConfig = gc;
         }
         var deals = window._skinDealPacksCache[productId] || [];
-        return deals.map(function (deal) {
+        /* the cache (window._skinDealPacksCache) holds the IAP rows */
+        return deals.map(/** @param {LmGcIapRow} deal */ function (deal) {
             var bundleInfo = window._skinDealPacksVisual[deal.bundleId] || {};
             var desc = (bundleInfo.description && bundleInfo.description !== 'na')
                 ? bundleInfo.description.replace(/_/g, ' ').replace(' name', '')
@@ -146,7 +156,7 @@
                 tier: Number(deal.priceTier) || 0,
                 price: _sdDealPriceLabel(deal.priceTier)
             };
-        }).sort(function (a, b) { return a.tier - b.tier; });
+        }).sort(/** @param {LmShopDealPack} a @param {LmShopDealPack} b */ function (a, b) { return a.tier - b.tier; });
     }
 
     /* ---- Register on namespace ---- */

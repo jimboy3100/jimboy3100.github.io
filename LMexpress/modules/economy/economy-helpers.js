@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Economy Timers, Escape, Wallet & Countdown Helpers.
  *
  * Exposes on LM.economy + backward-compat window.* globals:
@@ -14,7 +15,9 @@
     if (window._lmEconomyHelpersLoaded) return;
     window._lmEconomyHelpersLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.economy = LM.economy || {};
 
     var _ur = window._lmUR || String;
@@ -30,6 +33,7 @@
         return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
     }
 
+    /** @param {unknown} readyAtValue a ms time stamp @param {unknown} fallbackSeconds @returns {number | null} */
     function computeRemainingSeconds(readyAtValue, fallbackSeconds) {
         var readyAt = Number(readyAtValue);
         if (Number.isFinite(readyAt) && readyAt > 0) {
@@ -42,6 +46,7 @@
         return null;
     }
 
+    /** @param {string} eventId a timed event (hourlyBonus ...) @returns {number | null} */
     function getLiveTimedEventSecondsRemaining(eventId) {
         if (!eventId || !window._lmTimedEventState) return null;
         var state = window._lmTimedEventState[eventId];
@@ -49,6 +54,7 @@
         return computeRemainingSeconds(state.readyAt, state.nextAvailableInSeconds);
     }
 
+    /** @param {unknown} slot a potion slot number @returns {string} the skip_brew_slot_<n> item id, '' none */
     function getSkipBrewTokenForSlot(slot) {
         var u = (LM.auth && LM.auth.getAppUser()) ||
                 (window.application && window.application.user) ||
@@ -62,6 +68,7 @@
         return '';
     }
 
+    /** @param {LmPotionTiming | null | undefined} potion @returns {number | null} */
     function getLivePotionSecondsRemaining(potion) {
         if (!potion) return null;
         var direct = computeRemainingSeconds(potion.readyAt, potion.secondsRemaining);
@@ -76,6 +83,7 @@
         return null;
     }
 
+    /** @param {number | string | null | undefined} seconds @returns {string} */
     function formatEconomySeconds(seconds) {
         if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) {
             return _ur('waitingServer');
@@ -101,6 +109,7 @@
         return parts.join(' ');
     }
 
+    /** @param {unknown} value @returns {string} */
     function economyEscape(value) {
         return LM.utils && typeof LM.utils.escapeHtml === 'function'
             ? LM.utils.escapeHtml(value)
@@ -109,6 +118,7 @@
                 .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    /** @param {unknown} currencyId 'coin' or 'dna' @returns {number} */
     function getCurrencyBalance(currencyId) {
         var u = (window.application && window.application.user) ||
                 (window.legendmod && window.legendmod.user) || null;

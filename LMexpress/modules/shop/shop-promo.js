@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-promo.js — Promo/offer scanning, detection and refresh.
  *
  * Extracts: _promoConfigHasSkin, _lmScanDomForPromos, _lmPromoHasSkin,
@@ -12,7 +13,9 @@
     if (window._lmShopPromoLoaded) return;
     window._lmShopPromoLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ---- Helpers (may come from other modules) ---- */
@@ -20,11 +23,13 @@
     var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
 
     /* ---- _promoConfigHasSkin ---- */
+    /** @param {unknown} config a promotion's offer config (agar.io JSON, searched for the skin id) @param {string} productId @returns {boolean} */
     function _promoConfigHasSkin(config, productId) {
         if (!config || typeof config !== 'object') return false;
         var skinKey = String(productId || '').replace('skin_', '');
         if (!skinKey) return false;
 
+        /** @param {any} obj a part of the offer config (any JSON value) @returns {boolean} */
         function walk(obj) {
             if (obj == null) return false;
             if (typeof obj === 'string') {
@@ -64,8 +69,9 @@
         ];
         var el = null;
         for (var i = 0; i < selectors.length; i++) {
+            /** @type {ArrayLike<HTMLElement>} the selectors find HTML elements */
             var found = [];
-            try { found = document.querySelectorAll(selectors[i]); } catch (e) { continue; }
+            try { found = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(selectors[i])); } catch (e) { continue; }
             for (var fi = 0; fi < found.length; fi++) {
                 var cand = found[fi];
                 if (cand.offsetParent === null) continue;
@@ -82,18 +88,19 @@
 
         /* Try to extract a callback from the element */
         var callback = null;
-        var btn = el.querySelector('button') || el.querySelector('[role="button"]') || el;
+        /* HTML elements of the page (a role=button element too); null below: inside the shop */
+        var btn = /** @type {HTMLElement | null} */ (el.querySelector('button') || el.querySelector('[role="button"]') || el);
         if (btn && btn.closest && btn.closest('#specialShopModal')) btn = null;
         if (btn) {
             callback = function () {
-                try { btn.click(); } catch (e) { console.warn('[PROMO] DOM click failed:', e); }
+                try { /** @type {HTMLElement} */ (btn).click(); } catch (e) { console.warn('[PROMO] DOM click failed:', e); } /* made only when btn is set, never reset */
             };
         }
 
         /* Try Vue extraction */
         if (!callback) {
             try {
-                var vue = el.__vue__ || (el.querySelector && el.querySelector('[class*="offer"]') || {}).__vue__;
+                var vue = el.__vue__ || /** @type {{ __vue__?: any }} */ ((el.querySelector && el.querySelector('[class*="offer"]') || {})).__vue__;
                 if (vue && typeof vue.promoCallback === 'function') {
                     callback = function () { vue.promoCallback(); };
                 } else if (vue && typeof vue.onPromoClick === 'function') {
@@ -129,12 +136,14 @@
     }
 
     /* ---- _lmPromoHasSkin ---- */
+    /** @param {LmOfficialPromotion | null | undefined} promo @param {string} productId @returns {boolean} */
     function _lmPromoHasSkin(promo, productId) {
         return !!(promo && typeof promo.callback === 'function' && promo.config &&
             _promoConfigHasSkin(promo.config, productId));
     }
 
     /* ---- _lmStartPromoRefresh ---- */
+    /** @type {number | null} */
     var _lmPromoRefreshTimer = null;
     function _lmStartPromoRefresh() {
         if (_lmPromoRefreshTimer) return; /* already running */
@@ -146,12 +155,13 @@
             var promo = window._lmOfficialPromotion;
             if (!promo || !promo.callback) return;
 
-            var promoButtons = document.querySelectorAll(
+            /* the skin cards' buy buttons */
+            var promoButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(
                 '[data-purchase-state="unavailable"], [data-purchase-state="pack"]'
-            );
+            ));
             for (var i = 0; i < promoButtons.length; i++) {
                 var btn = promoButtons[i];
-                if (!btn || (btn.getAttribute('data-promo-only') !== '1' && btn.textContent.indexOf(_lmsdT('lmx.sd.promoOnly')) === -1)) continue;
+                if (!btn || (btn.getAttribute('data-promo-only') !== '1' && /** @type {string} */ (btn.textContent).indexOf(_lmsdT('lmx.sd.promoOnly')) === -1)) continue;
                 var pid = btn.getAttribute('data-product-id');
                 if (!pid) continue;
                 /* Check if this skin is in the promo */
