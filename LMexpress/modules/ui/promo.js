@@ -101,7 +101,7 @@
             '<h4 class="modal-title" style="font-family: var(--lm-hud-font, Roboto Condensed, sans-serif)">' +
             '\ud83d\udc51 ' + xE('lmx.ex.ffaServerTitle') + '</h4></div>' +
             '<div id="LMadvertisementLegendFFA">' +
-            '<iframe id="legendFFAIframe" src="https://www.legendmod.ml/quarantine/extras-old/legendffa.html" ' +
+            '<iframe id="legendFFAIframe" src="https://www.legendmod.ml/extras/legendffa.html" ' +
             'width="920" height="550" style="border:none;"></iframe></div>' +
             '</div></div></div>'
         );
