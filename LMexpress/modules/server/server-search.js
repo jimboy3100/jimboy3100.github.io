@@ -273,7 +273,6 @@
             if (_lmSearchR) window.region   = _lmSearchR;
             if (_lmSearchM) window.realmode = _lmSearchM;
         } catch (e) { }
-        $('#Backtomenu').hide();
         if (typeof window.hideMenu === 'function') window.hideMenu();
         if (typeof window.showSearchHud === 'function') window.showSearchHud();
         str = str.trim();

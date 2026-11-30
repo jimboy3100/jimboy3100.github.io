@@ -250,5 +250,18 @@ ctx.LM.boot.bindEvents();
     }
     check('presence with markup in the token: rejected', ctx.parseSnezServer('live-arena-<img src=x>.agar.io' + tail) === null);
 }
+/* 14. server/server-search.js: a party link or IP search leaves the User Scripts panel's Close button (#Backtomenu) alone */
+{
+    const hidden = [];
+    const q = (sel) => { const o = { hide() { hidden.push(sel); return o; }, show() { return o; }, val() { return ''; }, click() { return o; },
+        removeClass() { return o; }, addClass() { return o; }, text() { return ''; }, filter() { return { length: 0 }; }, length: 0 }; return o; };
+    const c = { console: { log() { }, warn() { } }, $: q, toastr: {}, history: {}, _lmOnLegendWebsite: () => false,
+        getParameterByName: ctx.getParameterByName, hideMenu() { }, showSearchHud() { }, hideSearchHud() { }, showMenu2() { } };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'server', 'server-search.js')), c);
+    c.searchHandler('agar.io/#ABCDEF');
+    check('party link search: #Backtomenu is not hidden', hidden.indexOf('#Backtomenu') < 0, hidden.join());
+}
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
