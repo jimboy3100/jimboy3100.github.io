@@ -368,6 +368,75 @@ now = load(); G = groups();
     all[0].removeCell(); all[2].removeCell(); all[1].removeCell();
     check('every copy leaves in one task, the drawn copy first: one fade', anims(all) === 1, anims(all));
 }
+/* the eat hold (lmMultiboxPositionTwin: a copy hidden behind an eaten copy stays hidden until its own
+ * eat comes, at most LM_MB_EAT_HOLD_MS) in the cases around it: the hand-over to a copy eaten in the
+ * same tick, a new cell at the place during the hold, the held copy's connection not feeding or
+ * draw-only for a while */
+{
+    let T = now + 1000000, uid = 0;
+    const sps = g.window.spects;
+    const mk = (sp, x, o) => {
+        const c = Object.assign({ id: sp * 4294967296 + 500 + (++uid), spectator: sp, x, y: 0, targetX: x, targetY: 0, size: 60, targetSize: 60, color: '#33ff33', _lmRawColor: '#33ff33',
+            isFood: false, removed: false, invisible: false, redrawed: 0, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false,
+            updateTime: T, _lmVX: 0, _lmVY: 0, _cellsIdx: LM.cells.length, _lmSrvName: 'P' }, o || {});
+        c.removeCell = g._removeCell; LM.cells.push(c); LM.indexedCells[c.id] = c; return c;
+    };
+    const fresh = () => { LM.cells.length = 0; LM.removedCells.length = 0; LM.indexedCells = {}; T += 10000; };
+    const st = (cs) => cs.map((c) => c.removed ? 'x' : c.invisible ? 'H' : 'D').join('');
+    const animEnd = (c) => { if (LM.removedCells[c._removedIdx] === c) g.lmIdxRemove(LM.removedCells, c, '_removedIdx'); };
+    /* A drawn, C and B hidden behind it (B last): A leaves its view and hands the cell to B, B is
+     * eaten in the same tick (its eat animation plays), C's eat comes 120 ms later */
+    {
+        fresh();
+        const A = mk(1, 0), C = mk(2, 1), B = mk(3, 2);
+        frame(T + 16); frame(T + 32);
+        const t0 = T + 32, s0 = st([A, B, C]);
+        LM.time = t0 + 4; A.removeCell();
+        const handed = A._lmMbHandTo === B && C._lmMbTwin === A;
+        LM.time = t0 + 8; B.removeCell(true);
+        const an = anims([A, B, C]), tr = [];
+        for (let dt = 16; dt <= 112; dt += 16) { if (dt === 96) animEnd(B); frame(t0 + dt); tr.push(st([A, B, C])); }
+        LM.time = t0 + 120; C.removeCell(true);
+        check('eat hold: the drawn copy hands the cell to a copy eaten in the same tick: the third copy held behind that eat, one eat animation',
+            s0 === 'DHH' && handed && an === 1 && tr.every((s) => s === 'xxH') && anims([C]) === 0, s0 + ' handed=' + handed + ' anim=' + an + ' ' + tr.join(' ') + ' 2nd anim=' + anims([C]));
+    }
+    /* A eaten, B held; a new cell N takes A's raw id on connection 1, its copy N2 on connection 2
+     * farther from N than held B: N drawn once */
+    {
+        fresh();
+        const A = mk(1, 0), B = mk(2, 1);
+        frame(T + 16); frame(T + 32);
+        const t0 = T + 32;
+        LM.time = t0 + 5; A.removeCell(true); frame(t0 + 16);
+        T = t0 + 20;
+        const N = mk(1, 0, { id: A.id }), N2 = mk(2, 2), tr = [];
+        for (let dt = 32; dt <= 96; dt += 16) { frame(t0 + dt); tr.push(st([B, N, N2])); }
+        check('eat hold: a new cell at the place during the hold: drawn once, the held copy stays hidden',
+            tr.every((s) => s === 'HDH' || s === 'HHD'), tr.join(' '));
+    }
+    /* A eaten, B held; B's connection stops feeding for a frame (then again), or its unit turns
+     * draw-only: B stays hidden for the hold, and is drawn again after it (no eat came) */
+    for (const drawOnly of [false, true]) {
+        fresh();
+        const sp = sps[1];
+        if (drawOnly) Object.assign(sp, { player: true, active: true, transformReady: () => true });
+        const A = mk(1, 0), B = mk(2, 1);
+        frame(T + 16); frame(T + 32);
+        const t0 = T + 32, tr = [];
+        LM.time = t0 + 5; A.removeCell(true); frame(t0 + 16);
+        sp._lmFeedOk = () => false;
+        for (let dt = 32; dt <= 112; dt += 16) {
+            if (!drawOnly && dt === 48) delete sp._lmFeedOk;
+            if (dt === 96) animEnd(A);
+            frame(t0 + dt); tr.push(st([A, B]));
+        }
+        frame(t0 + 240);
+        const after = st([A, B]);
+        delete sp._lmFeedOk; delete sp.player; delete sp.active; delete sp.transformReady;
+        check('eat hold: the held copy\'s connection ' + (drawOnly ? 'turns draw-only' : 'not feeding for a frame') + ' during the hold: hidden for the hold, drawn after it',
+            tr.every((s) => s === 'xH') && after === 'xD', tr.join(' ') + ' after ' + after);
+    }
+}
 /* a connection whose world updates stopped while its socket stays open (stalled): its copies are
  * not drawn and hide no copy of another connection (they would stay frozen, or draw an eaten cell
  * for good) */

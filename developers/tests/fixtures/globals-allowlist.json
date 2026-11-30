@@ -18,6 +18,7 @@
   "_lmMbMoveNameless": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
   "_lmMbNearPiece": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
   "_lmMbNewGroup": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "_lmMbEatHeld": "mb-food-dedup.js eat-hold test (classic script top-level helper like the other _lmMb* functions there), shared by lmMultiboxPositionTwin, _lmMbNearest and lmMbFrameHide; the tests cut these from the rebuilt monolith",
   "lmConnState": "connection state readout for diagnostics (profiler.js, lmCounters.report)",
   "lmPlayerPoint": "the controlled player's / P1's own place (world or screen px) for input with the camera between the players: read by engine/gamepad.js and LMmobile/LMmobile.js (separate files), and by lmMyPosition",
   "lmPhysicsRules": "the split reach rules of the indicators (runtime-globals.js), read by separate classic scripts: the split range rings (render-2d-overlays.js), the Dying Light threat level and the special-skin waves (cell-model.js)"

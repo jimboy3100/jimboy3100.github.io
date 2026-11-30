@@ -943,6 +943,9 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther) {
                 _lmMbPosOf(o, q);
                 if (Math.abs(q.x - px) > reach || Math.abs(q.y - py) > reach) continue;
             }
+            /* a copy held behind an eaten copy shows a cell that is gone: not a nearer copy of
+             * this connection (a new cell at the place was drawn twice during the hold) */
+            if (asOther && o._lmMbTwin && _lmMbEatHeld(o._lmMbTwin, window.legendmod)) continue;
             if (asOther ? !_lmMbCellRadius(o) || !_lmMbTwinTest(o, cell, anyOrder, false) : !_lmMbTwinTest(cell, o, anyOrder, false)) continue;
             var d = _lmMbD2[0];
             var u = 0;
@@ -1132,12 +1135,16 @@ function lmMbFrameHide() {
         /* a cell of a connection whose transform is not verified (not its own cell): not drawn
          * this frame (shown again by the next frame's first step) */
         if (!_lmMbFeeds(cell) && !cell.isPlayerCellMulti) {
+            /* held behind an eaten copy (lmMultiboxPositionTwin's eat hold): hidden, also as a
+             * draw-only cell, and kept linked to it, so the hold goes on once its connection feeds
+             * again (it was drawn for the rest of the hold before its own eat came) */
+            var eatHeld = _lmMbEatHeld(cell._lmMbTwin, LM);
             /* a unit's draw-only cell where no verified connection sees it: drawn, never
              * searched, hides nothing (not in the search grid, _lmMbTwinDist2 rejects it).
              * Inside the main server view (grown by its radius: the server sends a cell that
              * touches the view) or a verified spectator's fresh view (shrunk a little: at the
              * edge it is drawn twice rather than not at all) that connection draws it. */
-            if (_lmMbDrawOnly[cell.spectator] === true) {
+            if (_lmMbDrawOnly[cell.spectator] === true && !eatHeld) {
                 /* where another connection could see it, it is left to that connection only
                  * once the grid shows a copy there (below): could see is not did see (its
                  * view may reach past the other's, or its unverified place is wrong) */
@@ -1149,7 +1156,7 @@ function lmMbFrameHide() {
             }
             cell._lmMbPosDup = true;
             cell.invisible = true;
-            cell._lmMbTwin = null;
+            if (!eatHeld) cell._lmMbTwin = null;
             continue;
         }
         /* a cell a new search index would hold: is the kept one still right for it (_lmMbGridFor)?
@@ -1482,6 +1489,14 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
     }
     return false;
 }
+/* Is tw an eaten copy whose eat hold still runs (its eat animation, or LM_MB_EAT_HOLD_MS after the
+ * eat)? The copies hidden behind it show a cell that is gone (lmMultiboxPositionTwin). One test
+ * for the twin search, the one to one test (_lmMbNearest) and the hide step's unverified cells. */
+function _lmMbEatHeld(tw, LM) {
+    return !!tw && !!tw.removed && !!tw._lmEaten && ((tw._removedIdx >= 0 &&
+        !!LM.removedCells && LM.removedCells[tw._removedIdx] === tw) ||
+        LM.time - tw._lmEatenT < LM_MB_EAT_HOLD_MS);
+}
 function lmMultiboxPositionTwin(cell) {
     var LM = window.legendmod;
     if (!cell || cell.removed || cell.isFood || !LM || !window.spects || !window.spects.length) return null;
@@ -1499,9 +1514,13 @@ function lmMultiboxPositionTwin(cell) {
      * 80 ms: it was drawn again after it and played a second eat animation); shown again after
      * that if no eat comes */
     var _mbEatenTw = cell._lmMbTwin;
-    if (_mbEatenTw && _mbEatenTw.removed && _mbEatenTw._lmEaten && ((_mbEatenTw._removedIdx >= 0 &&
-        LM.removedCells && LM.removedCells[_mbEatenTw._removedIdx] === _mbEatenTw) ||
-        LM.time - _mbEatenTw._lmEatenT < LM_MB_EAT_HOLD_MS)) return _mbEatenTw;
+    /* it hid behind a copy that left its view (not eaten) since the last hide step and handed the
+     * cell to the copy shown in its place (removeCell, _lmMbHandTo), which was eaten in the same
+     * ticks: held behind that eat too (it was drawn over the eat animation and played a second
+     * one). One level, as removeCell resolves the hand-over. */
+    if (_mbEatenTw && _mbEatenTw.removed && !_mbEatenTw._lmEaten && _lmMbFrame - _mbEatenTw._lmMbHandF <= 1 &&
+        _mbEatenTw._lmMbHandTo && _mbEatenTw._lmMbHandTo._lmEaten) _mbEatenTw = cell._lmMbTwin = _mbEatenTw._lmMbHandTo;
+    if (_lmMbEatHeld(_mbEatenTw, LM)) return _mbEatenTw;
     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the
      * tolerance) */
     var kept = false;
