@@ -7,8 +7,8 @@
  *     plain (opcode 16) and LZ4 compressed (opcode 255); the world they build must stay exactly
  *     the one of the parser before this check (GOLDEN digests),
  *   - every truncation of them, malformed counts, flags and string terminators, a bounded fuzz.
- * A packet cut short must change nothing it has not read in full: no eat, record or removal
- * from a section the packet does not hold whole. It never throws out of handleMessage.
+ * A packet cut short or malformed anywhere changes nothing (all or nothing: no eat, record or
+ * removal of it, no freeze-detector stamp). It never throws out of handleMessage.
  *
  * Opcode 16 layout (agar.io, Expanding Land packet.c pkt_update_nodes_full, MultiOgar):
  *   u16 eatCount, eatCount x {u32 eater, u32 victim}
@@ -301,18 +301,14 @@ const goldens = {};
 }
 
 /* ---- 2. every truncation of every golden packet, plain and compressed ---- */
-/* Expected after a cut at byte n: sections the packet holds whole are applied, a record cut
- * short is not, a cut-short eat or remove list is not applied at all. */
+/* Expected after a cut at byte n: all or nothing (updateCells walks the packet whole first), so a
+ * packet cut anywhere before the end of its remove list changes nothing: no eat, no record (also
+ * none of the whole ones before the cut), no removal. */
 function expectedCut(kind, pre, eats, recs, rems, legacy, marks, n) {
     reset(L, kind);
     pre.forEach(feed);
-    if (n < marks.eats) return state(L);
-    let k = 0;
-    while (k < recs.length && marks.recs[k] <= n) k++;
-    const whole = n >= marks.end;
-    const before = L.pps;
-    feed(world(eats, recs.slice(0, k), whole ? rems : [], legacy));
-    if (!whole) L.pps = before; /* counted separately below */
+    if (n < marks.end) return state(L);
+    feed(world(eats, recs, rems, legacy));
     return state(L);
 }
 let cutN = 0, cutBad = [], cutThrew = 0, cutPps = [], cutBadN = [];
@@ -346,7 +342,7 @@ for (const [kind, legacy, pre, eats, recs, rems] of truncSets) {
     }
 }
 check('every truncation (' + cutN + ' cuts, plain and compressed): no throw out of handleMessage', cutThrew === 0);
-check('every truncation: only sections held whole are applied, no cut-short record, eat or remove list' + (cutBad.length ? ' (' + cutBad.length + ' wrong, e.g. ' + cutBad.slice(0, 4).join('; ') + ')' : ''), cutBad.length === 0);
+check('every truncation: all or nothing, a packet cut anywhere changes nothing (no eat, record or removal of it)' + (cutBad.length ? ' (' + cutBad.length + ' wrong, e.g. ' + cutBad.slice(0, 4).join('; ') + ')' : ''), cutBad.length === 0);
 check('every truncation: a plain opcode 16 cut short counts one incomplete update, a compressed one none' + (cutBadN.length ? ' (' + cutBadN.slice(0, 3).join('; ') + ')' : ''), cutBadN.length === 0);
 {
     /* the console line: named at most every 5 s, never the packet bytes; a whole update says nothing */
@@ -386,8 +382,8 @@ function same(kind, pre, bad) {
     check('remove count 9 with 2 ids: no cell removed', !!L.indexedCells[11] && !!L.indexedCells[12] && L.g.errors.length === 0);
     const remPartial = world([[11, 900]], [{ id: 11, x: 999, y: 999, size: 150 }], [900, 12], false); remPartial[remPartial.length - 10] = 3;
     reset(L, 'agario'); feed(AG[0]); feed(remPartial);
-    check('valid eats and records with a cut-short remove list: eats and records applied, no removal',
-        !L.indexedCells[900] && L.indexedCells[11] && L.indexedCells[11].targetX === 999 && !!L.indexedCells[12]);
+    check('valid eats and records with a cut-short remove list: nothing applied (no eat, record or removal)',
+        !!L.indexedCells[900] && L.indexedCells[11] && L.indexedCells[11].targetX === 100 && !!L.indexedCells[12]);
     /* a name without its terminator: the record is not applied */
     const noTerm = world([], [{ id: 31, x: 1, y: 1, size: 50, color: [1, 1, 1], name: 'Zed' }], [], false).slice(0, -(4 + 2 + 1));
     reset(L, 'agario'); feed(noTerm);
@@ -421,12 +417,18 @@ function same(kind, pre, bad) {
     /* no terminator after the records */
     const noEnd = world([[11, 900]], [{ id: 11, x: 120, y: 220, size: 123 }], [], false).slice(0, -6);
     reset(L, 'agario'); feed(AG[0]); feed(noEnd);
-    check('records without the closing id 0: eats and whole records applied, no removal', !L.indexedCells[900] && L.indexedCells[11].targetX === 120);
+    check('records without the closing id 0: nothing applied (the eat and the whole record neither)', !!L.indexedCells[900] && L.indexedCells[11].targetX === 100);
     /* freeze detector: only an update read whole is a world update */
     const stamp = (kind, pre, bytes) => { reset(L, kind); pre.forEach(feed); L._lmLastWorldUpdate = 0; feed(bytes); return L._lmLastWorldUpdate > 0; };
     check('freeze detector: a cut-short eat list, record, remove list or missing id 0 is no world update; a whole one is',
         [stamp('agario', [AG[0]], eatOne), stamp('agario', [], noTerm), stamp('agario', [AG[0]], remPartial), stamp('agario', [AG[0]], noEnd), stamp('private', [], own.slice(0, own.length - 6 - 1))].join() === 'false,false,false,false,false' &&
         stamp('agario', [AG[0]], world([[11, 900]], [{ id: 11, x: 120, y: 220, size: 123 }], [12], false)));
+    /* a dropped packet is counted in lmCounters (when the page has it), a whole one is not */
+    const inv = [];
+    L.g.lmCounters = { inc: (k) => inv.push(k) };
+    reset(L, 'agario'); feed(AG[0]); feed(noEnd); feed(remPartial); feed(world([[11, 900]], [{ id: 11, x: 120, y: 220, size: 123 }], [12], false));
+    delete L.g.lmCounters;
+    check('a dropped world update counts invalidPackets once, a whole one nothing', inv.join() === 'invalidPackets,invalidPackets', inv);
     /* Expanding Land identity memory is not touched by a cut-short eat list or record */
     reset(L, 'expandingland'); feed(EL[0]);
     const idm0 = JSON.stringify([...L._lmCellIdentity.entries()]);
@@ -443,8 +445,12 @@ function same(kind, pre, bad) {
     const keptAfterEatCut = L._lmCellIdentity.has(102);
     scanCut[scanCut.length - 6] = 5;
     feed(scanCut);
-    check('dropped update (dead main player): the identity scan keeps every identity of a cut-short eat or remove list',
-        keptAfterEatCut && L._lmCellIdentity.has(101) && L._lmCellIdentity.has(105) && !L._lmCellIdentity.has(102));
+    /* all or nothing, as updateCells: a cut-short remove list keeps the eat and the record out too */
+    const keptAfterRemCut = L._lmCellIdentity.has(101) && !L._lmCellIdentity.has(105) && L._lmCellIdentity.has(102);
+    scanCut[scanCut.length - 6] = 1;
+    feed(scanCut);
+    check('dropped update (dead main player): the identity scan changes nothing for a cut-short eat or remove list, a whole one is applied',
+        keptAfterEatCut && keptAfterRemCut && !L._lmCellIdentity.has(101) && L._lmCellIdentity.has(105) && !L._lmCellIdentity.has(102));
     check('dropped update: the world is not changed and nothing logged', !!L.indexedCells[102] && !L.indexedCells[105] && L.g.errors.length === 0);
     L.g.mainPlayerDeadMbActive = false;
 }

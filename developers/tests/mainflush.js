@@ -6,7 +6,7 @@
  *   the main socket's world and keep the units' cells, pellets and viruses (their viruses left
  *   LM.viruses: spect.js lists a virus once, so its range ring was gone)
  * - a connection flush ends the Expanding Land spawn gate (it dropped the new connection's updates)
- * - an own last cell eaten in an update whose records are cut short still ends the life
+ * - an update cut short is dropped whole (its own-cell eat too); the next whole one ends the life
  * node developers/tests/mainflush.js [ogario.v4.js] */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -178,10 +178,15 @@ for (const [what, n] of [['a cell record', 1 + 2 + 8 + 6], ['the remove list', n
     check('(the own cell is own: ' + what + ')', L.playerCells.length === 1);
     const full = packet([[99, 11]], [{ id: 99, x: 1, y: 1, size: 310, color: [1, 2, 3], name: 'Big' }], [5, 6]);
     const bytes = full.slice(0, n || full.length - 3);
+    const timers0 = L.g.timers.length;
     L.handleMessage(dv(bytes));
+    /* all or nothing: the cut update is dropped whole, so its eat is not applied either (no
+     * "play on with no cell": the own cell and the life stay until a whole update eats it) */
+    check('own last cell eaten, ' + what + ' cut short: nothing applied, the own cell and the life stay', L.play === true && L.playerCells.length === 1 && !!L.indexedCells[11] && L.g.timers.length === timers0,
+        { play: L.play, playerCells: L.playerCells.length });
+    feed(L, [[99, 11]], [{ id: 99, x: 2, y: 2, size: 311 }], []);
     const timers = L.g.timers.length;
-    feed(L, [], [{ id: 99, x: 2, y: 2, size: 311 }], []);
-    check('own last cell eaten, ' + what + ' cut short: the life ends (play stayed on with no cell)', L.play === false && L.g.userBots.isAlive === false && !L.indexedCells[11],
+    check('...the next whole update with that eat ends the life (' + what + ')', L.play === false && L.g.userBots.isAlive === false && !L.indexedCells[11],
         { play: L.play, playerCells: L.playerCells.length });
     /* the next update whose eat list is cut short handles no second death */
     L.handleMessage(dv([16, 5, 0, 1, 2]));

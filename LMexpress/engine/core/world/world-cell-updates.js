@@ -812,81 +812,108 @@
         _lmCellIdentityScan(view, offset) {
             var mem = this._lmCellIdentity;
             if (!mem) return;
-            var str = function () {
-                for (var text = ''; ;) {
-                    var c = view.readUInt8(offset++);
-                    if (0 === c) break;
-                    text += String.fromCharCode(c);
-                }
+            /* a packet updateCells would drop (a section cut short) keeps every identity */
+            var rem = this._lmWorldWalk(view, offset);
+            if (rem < 0) return;
+            var str = function (at) {
+                for (var text = ''; view[at]; at++) text += String.fromCharCode(view[at]);
                 try { return decodeURIComponent(escape(text)); } catch (e) { return text; }
             };
-            try {
-                var n = view.readUInt16LE(offset), i;
-                offset += 2;
-                /* an eat or remove list cut short deletes nothing (updateCells does not apply it) */
-                if (offset + n * 8 > view.length) return;
-                for (i = 0; i < n; i++, offset += 8) mem.delete(view.readUInt32LE(offset + 4));
-                for (; ;) {
-                    var id = view.readUInt32LE(offset);
-                    offset += 4;
-                    if (0 === id) break;
-                    offset += 10;
-                    var flags = view.readUInt8(offset++), ext = 128 & flags ? view.readUInt8(offset++) : 0;
-                    var color = null, srv = null, skin = null, name = '', named = false;
-                    if (2 & flags) {
-                        color = this.rgb2Hex(~~(0.9 * view.readUInt8(offset)), ~~(0.9 * view.readUInt8(offset + 1)), ~~(0.9 * view.readUInt8(offset + 2)));
-                        /* the server's unscaled colour too, as updateCells keeps it (_lmServerColor) */
-                        srv = this.rgb2Hex(view.readUInt8(offset), view.readUInt8(offset + 1), view.readUInt8(offset + 2));
-                        offset += 3;
-                    }
-                    if (4 & flags) skin = str();
-                    if (8 & flags) {
-                        name = str() || '';
-                        named = true;
-                        if (!LM.integrity && name && name.includes('}')) name = name.split('}')[1];
-                    }
-                    var acc = null, accKnown = !!(ext & 4);
-                    if (accKnown) { acc = view.readUInt32LE(offset); offset += 4; } /* (throws when cut short, like updateCells) */
-                    if (ext & 1 || !(color || skin !== null || named || accKnown)) continue;
-                    var e = mem.get(id);
-                    if (!e) mem.set(id, e = { color: null, srv: null, skin: null, name: '', named: false });
-                    if (color) { e.color = color; e.srv = srv; }
-                    if (skin !== null) e.skin = skin;
-                    if (named) { e.name = name; e.named = true; }
-                    if (accKnown) { e.acc = acc; e.accKnown = true; }
+            var self = this, n = view.readUInt16LE(offset), i;
+            for (i = 0; i < n; i++) mem.delete(view.readUInt32LE(offset + 2 + 8 * i + 4));
+            this._lmWorldWalk(view, offset, function (r) {
+                if (r.ext & 1) return;
+                var color = null, srv = null, skin = null, name = '', named = r.name >= 0, accKnown = r.acc >= 0;
+                if (r.rgb >= 0) {
+                    var o = r.rgb;
+                    color = self.rgb2Hex(~~(0.9 * view[o]), ~~(0.9 * view[o + 1]), ~~(0.9 * view[o + 2]));
+                    /* the server's unscaled colour too, as updateCells keeps it (_lmServerColor) */
+                    srv = self.rgb2Hex(view[o], view[o + 1], view[o + 2]);
                 }
-                n = view.readUInt16LE(offset);
-                offset += 2;
-                if (offset + n * 4 > view.length) return;
-                for (i = 0; i < n; i++, offset += 4) mem.delete(view.readUInt32LE(offset));
-            } catch (e) { }
+                if (r.skin >= 0) skin = str(r.skin);
+                if (named) {
+                    name = str(r.name) || '';
+                    if (!LM.integrity && name && name.includes('}')) name = name.split('}')[1];
+                }
+                if (!(color || skin !== null || named || accKnown)) return;
+                var e = mem.get(r.id);
+                if (!e) mem.set(r.id, e = { color: null, srv: null, skin: null, name: '', named: false });
+                if (color) { e.color = color; e.srv = srv; }
+                if (skin !== null) e.skin = skin;
+                if (named) { e.name = name; e.named = true; }
+                if (accKnown) { e.acc = view.readUInt32LE(r.acc); e.accKnown = true; }
+            });
+            for (n = view.readUInt16LE(rem), i = 0; i < n; i++) mem.delete(view.readUInt32LE(rem + 2 + 4 * i));
         },
-        /* A packet whose eat list is whole but whose cell records or remove list are cut short
-         * throws after its eats were applied: an own last cell eaten there still ends the life.
-         * The death check is at the end of the update and the next packet resets
-         * removePlayerCell, so the death was lost: play stayed on with no cell. */
+        /* Protocol 6-10 records (private, imsolo, agar2: owner id, cell type + party code, no
+         * extended flags byte) or agar.io / Expanding Land ones (extended flags, account id). */
+        _lmWuLegacy() {
+            return (!this.connectionIntegrity && this.serverType !== 'expandingland' && this.serverType !== 'garix') ||
+                (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'private');
+        },
+        /* The one walk over the layout of an agar.io / Expanding Land / MultiOgar world update
+         * (opcode 16, from offset), changing nothing: u16 eat count + 8 bytes each; records until
+         * id 0 (u32 id, i32 x, i32 y, u16 size, u8 flags, [u8 ext if 0x80, not protocol 6-10],
+         * [rgb if 2], [skin\0 if 4], [name\0 if 8], protocol 6-10: [u16 owner if 0x40],
+         * [u16 type, party\0 if 0x80], else [u32 account if ext 4]); u16 remove count + 4 bytes
+         * each. Strings are not decoded, only their 0 is found. Returns the offset of the remove
+         * list, or -1 when any section, record, string or the id 0 does not fit the packet (bytes
+         * after the remove list are left alone). onRec(r), when given, gets each whole record:
+         * r.id, r.flags, r.ext and the offsets r.rgb, r.skin, r.name, r.acc (-1: absent). */
+        _lmWorldWalk(view, offset, onRec) {
+            var len = view.length, legacy = this._lmWuLegacy(), r = onRec ? {} : null, flags, ext, id;
+            if (offset + 2 > len) return -1;
+            offset += 2 + 8 * (view[offset] | view[offset + 1] << 8);
+            for (; ;) {
+                if (offset + 4 > len) return -1;
+                id = (view[offset] | view[offset + 1] << 8 | view[offset + 2] << 16 | view[offset + 3] << 24) >>> 0;
+                offset += 4;
+                if (0 === id) break;
+                if (offset + 11 > len) return -1;
+                flags = view[offset + 10];
+                offset += 11;
+                ext = !legacy && 128 & flags ? view[offset++] : 0;
+                if (r) { r.id = id; r.flags = flags; r.ext = ext; r.rgb = r.skin = r.name = r.acc = -1; }
+                if (2 & flags) { if (r) r.rgb = offset; offset += 3; }
+                if (4 & flags) {
+                    if (r) r.skin = offset;
+                    for (; offset < len && view[offset] !== 0; offset++);
+                    if (offset++ >= len) return -1;
+                }
+                if (8 & flags) {
+                    if (r) r.name = offset;
+                    for (; offset < len && view[offset] !== 0; offset++);
+                    if (offset++ >= len) return -1;
+                }
+                if (legacy) {
+                    if (0x40 & flags) offset += 2;
+                    if (0x80 & flags) {
+                        for (offset += 2; offset < len && view[offset] !== 0; offset++);
+                        if (offset++ >= len) return -1;
+                    }
+                } else if (ext & 4) { if (r) r.acc = offset; offset += 4; }
+                if (offset > len) return -1;
+                if (r) onRec(r);
+            }
+            if (offset + 2 > len || offset + 2 + 4 * (view[offset] | view[offset + 1] << 8) > len) return -1;
+            return offset;
+        },
+        /* All or nothing: the packet is walked whole first (_lmWorldWalk) and only then applied,
+         * so a packet cut short or malformed in any section changes nothing (no eat, record or
+         * removal, no own death, no freeze-detector stamp). It is counted and dropped: the
+         * RangeError goes to the caller's incomplete-update count (_lmWuIncomplete). */
         updateCells(view, offset) {
             /* a world packet: the multibox search index is built again (_lmMbGridFor) */
             if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
-            this._lmDeathDue = false;
-            try {
-                this._lmUpdateCellsRun(view, offset);
-            } catch (e) {
-                if (this._lmDeathDue) {
-                    this._lmDeathDue = false;
-                    this._lmOwnDeathCheck();
-                }
-                throw e;
+            if (this._lmWorldWalk(view, offset) < 0) {
+                if (window.lmCounters && typeof window.lmCounters.inc === 'function') window.lmCounters.inc('invalidPackets');
+                throw new RangeError('World update: a section does not fit the packet');
             }
+            this._lmUpdateCellsRun(view, offset);
         },
         _lmUpdateCellsRun(view, offset) {
-            /* A packet cut short must not leave half of a section applied (a caught RangeError
-             * rolls nothing back): the eat list and the remove list are checked whole before
-             * they are used, and each record is read whole before anything is changed. An eat
-             * list cut short changes nothing. Only an update read to the end of its remove list
-             * is a world update for the freeze detector (set below). */
+            /* (updateCells walked the whole packet first: every read below is inside it) */
             var eatEventsLength = view.readUInt16LE(offset);
-            if (offset + 2 + eatEventsLength * 8 > view.length) throw new RangeError('World update: eat list cut short');
 
             //window.updateCellsClock=true;
             this.megaFFAscore();
@@ -912,7 +939,6 @@
 
             this.removePlayerCell =
                 false;
-            this._lmDeathDue = true;
 
 
             /*
@@ -1386,6 +1412,7 @@
                 victimID.removeCell(true);
             }
 
+            var _lmLegacy = this._lmWuLegacy();
             for (var cellIdx = 0; ;) {
                 //extendedFlags = false;
                 var id = view.readUInt32LE(offset);
@@ -1405,8 +1432,7 @@
                 var imsoloCellType = -1;
                 var imsoloPartyCode = '';
                 var imsoloOwnerID = 0;
-                var isLegacyMultiOgar = (!this.connectionIntegrity && this.serverType !== 'expandingland' && this.serverType !== 'garix') ||
-                    (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'private');
+                var isLegacyMultiOgar = _lmLegacy;
 
                 // For non-LegacyMultiOgar servers (e.g. agar.io / Expanding Land proto 11+): read 1-byte extended flags immediately after flags byte
                 if (!isLegacyMultiOgar) {
@@ -1755,8 +1781,6 @@
                     offset
                 );
 
-            /* the whole remove list or none of it */
-            if (offset + 2 + eatEventsLength * 4 > view.length) throw new RangeError('World update: remove list cut short');
             offset += 2;
 
 
@@ -2107,10 +2131,9 @@
                 cell.removeCell();
             }
 
-            /* every section read whole (a cut-short record or remove list threw above) */
+            /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
 
-            this._lmDeathDue = false;
             this._lmOwnDeathCheck();
 
             //window.counterCell=0;
