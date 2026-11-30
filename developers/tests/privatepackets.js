@@ -10,10 +10,11 @@
  * they were before the checks (and --old FILE compares with such a file directly). Then:
  * every truncation boundary of every golden packet, malformed counts / types / lengths /
  * terminators, a bounded seeded fuzz, and the cost of valid packets.
- * A packet that is cut short or malformed must never throw out of the handler, must change
- * nothing when its first section does not fit, must never apply a record that is not whole
- * (no half-added cell, no move section in part, no anti-cheat array cut short given to the
- * WASM module), must not count in packets/s, and must keep the previous ghost list.
+ * A packet that is cut short or malformed must never throw out of the handler, must not count
+ * in packets/s, and must keep the previous ghost list. A Senpa world update is all or nothing
+ * (NET-03, _lmSenpaWorldWalk): when any section or record does not fit, nothing of it is applied
+ * (no eat, cell, move, removal, anti-cheat array or own death) and it is counted once
+ * (invalidPackets); a seeded corpus of valid ones (2b) leaves the world it left before.
  * node developers/tests/privatepackets.js [--src FILE] [--old FILE] [--bench] */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -44,7 +45,8 @@ function makeWorld(src) {
         lmRecRoom: () => false /* no replay recording in this test */, defaultmapsettings: { shortMass: false, virMassShots: false, virusesRange: false },
         $: () => ({ val: () => '' }), lmT: (k) => k, toastr: { warning() { ctx.toasts++; } }, toasts: 0,
         application: { hideMenu() { }, showMenu() { ctx.menus++; }, onPlayerSpawn() { ctx.spawns++; }, onPlayerDeath() { ctx.deaths++; }, customSkinsMap: {}, loadSkin() { } },
-        menus: 0, spawns: 0, deaths: 0, allocs: [],
+        menus: 0, spawns: 0, deaths: 0, allocs: [], counts: {},
+        lmCounters: { inc(n) { ctx.counts[n] = (ctx.counts[n] || 0) + 1; } },
         userBots: { isAlive: false, startedBots: false }, connectionBots: { send() { } },
         _SenpaModule: { _alloc(k, a) { ctx.allocs.push([k, Array.from(a)]); } },
         ogario: {}, drawRender: { drawPieChart() { } }, _lmElTeamsActive: () => false,
@@ -229,13 +231,13 @@ if (OLD) check('golden: the same world as --old step by step', JSON.stringify(go
 
 /* ---------- 2. every truncation boundary ---------- */
 {
-    let thrown = 0, changed = 0, counted = 0, cases = 0, half = 0, moveSplit = 0, allocBad = 0;
+    let thrown = 0, changed = 0, counted = 0, cases = 0, wuCut = 0, wuCounted = 0;
     SENPA.forEach(([name, bytes], idx) => {
         const base = senpaSession(SRC, idx);
         const before = snap(base);
         for (let L = 1; L < bytes.length; L++) {
             const w = senpaSession(SRC, idx);
-            const pps0 = w.app.pps;
+            const pps0 = w.app.pps, inv0 = w.ctx.counts.invalidPackets || 0;
             try { feedSenpa(w, bytes.slice(0, L)); } catch (e) { thrown++; continue; }
             cases++;
             /* a world update is whole once its removals are (what follows is optional) */
@@ -243,31 +245,15 @@ if (OLD) check('golden: the same world as --old step by step', JSON.stringify(go
             const whole = !!spec0 && L >= spec0.marks.find(m => m.kind === 'remsec').end;
             if ((w.app.pps !== pps0) !== whole) counted++;
             if (whole) continue;
-            if (bytes[0] !== 20) { if (snap(w) !== before && !(bytes[0] === 10 || bytes[0] === 11)) changed++; continue; }
-            /* world update: what its cut allows, and nothing of a record that is not whole */
-            const spec = name === 'world add' ? w1 : name === 'world own death' ? w3 : w2;
-            const eatEnd = spec.marks[0].end;
-            if (L < eatEnd) { if (snap(w) !== before) changed++; continue; }
-            spec.marks.filter(m => m.kind === 'add').forEach(m => {
-                const has = !!w.app.indexedCells[m.id] || m.id === 5024;
-                if ((m.end <= L) !== has && m.id !== 5024) half++;
-            });
-            const moveEnd = spec.marks.find(m => m.kind === 'movesec').end;
-            if (name === 'world eat/move/remove') {
-                const c101 = w.app.indexedCells[101], c103 = w.app.indexedCells[103];
-                const moved = [c103 && c103.targetSize === 101].filter(Boolean).length;
-                if (L < moveEnd && moved) moveSplit++;
-                void c101;
-            }
-            if (w.ctx.allocs.some(x => x[0] === 8 && x[1].length !== 4)) allocBad++;
+            /* any cut world update (NET-03, all or nothing) and any other cut packet but 10/11 changes nothing */
+            if (snap(w) !== before && !(bytes[0] === 10 || bytes[0] === 11)) changed++;
+            if (spec0) { wuCut++; if ((w.ctx.counts.invalidPackets || 0) === inv0 + 1) wuCounted++; }
         }
     });
     check('truncation: no cut packet throws out of the Senpa handler (' + cases + ' cuts)', thrown === 0);
     check('truncation: a cut packet is not counted in packets/s (a world update cut only in its optional extras is whole and counted)', counted === 0);
-    check('truncation: a cut world update whose eat events do not fit, and any other cut packet but 10/11, changes nothing', changed === 0);
-    check('truncation: an added cell exists exactly when its whole record was there', half === 0);
-    check('truncation: moves are applied all or none', moveSplit === 0);
-    check('truncation: the anti-cheat array is never given cut short', allocBad === 0);
+    check('truncation: a cut world update (cut anywhere: no eat, cell, move, removal or anti-cheat array of it) and any other cut packet but 10/11 change nothing', changed === 0);
+    check('truncation: each cut world update is counted once in invalidPackets (' + wuCut + ')', wuCut > 0 && wuCounted === wuCut);
 }
 /* client / player store updates (10 / 11) are records applied one by one; a cut keeps whole ones only */
 {
@@ -279,25 +265,120 @@ if (OLD) check('golden: the same world as --old step by step', JSON.stringify(go
     }
     check('truncation: a cut clients update stores whole records only', bad === 0);
 }
-/* the death check still runs after a cut that came after an own cell was eaten */
+/* an own cell eaten in a packet cut after the eat: nothing of it applies (all or nothing, NET-03),
+ * so no death is seen from it; the same packet whole then gives the death */
 {
     const w = senpaSession(SRC, 6);
     const own = w.app.playerCells.length;
     const cut = w3.bytes.slice(0, w3.marks[0].end + 1);
     let threw = false;
     try { feedSenpa(w, cut); } catch (e) { threw = true; }
-    check('truncation: own cell eaten, packet cut after it: the death is still seen (was missed until the next removal)', !threw && own === 1 && w.ctx.deaths === 1 && w.app.play === false);
+    const kept = w.app.playerCells.length === 1 && w.ctx.deaths === 0 && w.app.play === true;
+    feedSenpa(w, w3.bytes);
+    check('truncation: own cell eaten, packet cut after it: the cell stays, no death; the whole packet then gives it', !threw && own === 1 && kept && w.ctx.deaths === 1 && w.app.play === false);
+}
+
+/* ---------- 2b. NET-03 corpus: Senpa world updates all or nothing ---------- */
+/* Seeded valid world updates (every record type: player with known / unknown / own player,
+ * virus, ejected, food, anti-cheat, unknown types, the 5024 sentinel; eats, moves and removals of
+ * known and unknown ids, removals ended by id 0, extras, the empty update; both map rotations,
+ * with and without a nick). CORPUS_GOLDEN: each session's world hashed step by step with the
+ * handler before it was all or nothing (--print-golden with --src of that source prints it).
+ * Then every cut of some of them and seeded corruptions of all, fed to one world: each is valid
+ * exactly when the documented layout fits (senpaFits, read independently here), a valid one is
+ * applied and counted in packets/s, an invalid one changes nothing and is counted once
+ * (invalidPackets). */
+function senpaFits(b) {
+    let o = 1;
+    const need = (n) => { if (o + n > b.length) throw new RangeError('cut'); o += n; return o - n; };
+    const u16 = () => { const i = need(2); return b[i] | b[i + 1] << 8; };
+    try {
+        for (let n = u16(); n--;) need(8);
+        for (let n = u16(); n--;) { const t = b[need(15) + 14]; if (t === 0) need(5); else if (t === 2) need(3); else if (t === 5) need(u16()); }
+        for (let n = u16(); n--;) need(14);
+        for (let n = u16(); n--;) { const i = need(4); if (!(b[i] | b[i + 1] | b[i + 2] | b[i + 3])) break; }
+        return true;
+    } catch (e) { return false; }
+}
+function corpusPackets() {
+    let seed = 0x5e9a03;
+    const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296, ri = (n) => (rnd() * n) | 0, pick = (a) => a[ri(a.length)];
+    const IDS = [101, 102, 103, 104, 105, 106, 107, 108, 5024, 70000, 0x80000001];
+    const out = [];
+    for (let k = 0; k < 120; k++) {
+        const spec = { eat: [], add: [], move: [], rem: [], remZero: rnd() < 0.3, extra: rnd() < 0.3 ? [1, 0, 0, 0, 0] : [] };
+        if (k % 30) {
+            for (let i = ri(3); i--;) spec.eat.push([pick(IDS), pick(IDS)]);
+            for (let i = ri(5); i--;) {
+                const type = pick([0, 0, 0, 1, 2, 3, 3, 4, 5, 6, 255]);
+                spec.add.push({ id: pick(IDS), x: ri(20000) - 3000, y: ri(20000) - 3000, size: ri(65536), type, pid: pick([1, 1, 2, 3, 9]), color: ri(0x1000000), ac: Array.from({ length: ri(5) }, () => ri(256)) });
+            }
+            for (let i = ri(4); i--;) spec.move.push([pick(IDS), ri(20000) - 3000, ri(20000) - 3000, ri(65536)]);
+            for (let i = ri(3); i--;) spec.rem.push(pick(IDS));
+        }
+        out.push(world(spec).bytes);
+    }
+    return out;
+}
+const CORPUS = corpusPackets();
+function corpusTrace(src) {
+    const out = [];
+    for (let s = 0; s < 4; s++) {
+        const w = senpaSession(src, 4);
+        w.ctx.legendmod.vnr = s & 1;
+        if (s & 2) w.app.playerNick = '';
+        let h = '';
+        CORPUS.slice(s * 30, s * 30 + 30).forEach(b => {
+            w.ctx.clock += 40;
+            feedSenpa(w, b);
+            h = fnv(h + snap(w) + JSON.stringify([w.app.time, w.app.removePlayerCell, w.app.playerColor, w.app._lmLife, w.ctx.counts]));
+        });
+        out.push(h);
+    }
+    return out;
+}
+const CORPUS_GOLDEN = ['96090b87', 'd422fa76', '974582df', 'e7efdf0b'];
+{
+    const t = corpusTrace(SRC);
+    if (args.includes('--print-golden')) console.log('corpus: ' + JSON.stringify(t));
+    check('corpus: ' + CORPUS.length + ' valid world updates (4 sessions) leave the same world, step by step, as before NET-03', JSON.stringify(t) === JSON.stringify(CORPUS_GOLDEN));
+    if (OLD) check('corpus: the same world as --old step by step', JSON.stringify(corpusTrace(OLD)) === JSON.stringify(t));
+    let seed = 0x0e03, trials = 0, valid = 0, verdict = 0, changed = 0, miscount = 0;
+    const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296, ri = (n) => (rnd() * n) | 0;
+    const w = senpaSession(SRC, 4);
+    CORPUS.forEach((pkt, k) => {
+        const tries = [];
+        if (k % 4 === 1) for (let L = 1; L < pkt.length; L++) tries.push(pkt.slice(0, L));
+        for (let m = 0; m < 6; m++) {
+            let b = pkt.slice();
+            if (m < 3) { for (let f = 1 + ri(2); f--;) b[1 + ri(b.length - 1)] = ri(256); }
+            else if (m < 5) { const i = 1 + ri(b.length - 1); b[i] = (b[i] + 1 + ri(3)) & 255; }
+            else b = b.slice(0, 1 + ri(b.length)).concat(Array.from({ length: ri(16) }, () => ri(256)));
+            tries.push(b);
+        }
+        tries.push(pkt);
+        tries.forEach(b => {
+            const before = snap(w), pps = w.app.pps, inv = w.ctx.counts.invalidPackets || 0, fits = senpaFits(b);
+            w.ctx.clock += 40;
+            feedSenpa(w, b);
+            trials++;
+            if ((w.ctx.counts.invalidPackets || 0) - inv !== (fits ? 0 : 1)) verdict++;
+            if (fits) { valid++; if (w.app.pps !== pps + 1) miscount++; } else if (snap(w) !== before || w.app.pps !== pps) changed++;
+        });
+    });
+    check('corpus: ' + trials + ' cut or corrupt world updates (' + valid + ' still valid): rejected exactly when the layout does not fit', verdict === 0 && valid > 0 && valid < trials);
+    check('corpus: a rejected one changes nothing and is not counted in packets/s, a valid one is', changed === 0 && miscount === 0);
 }
 
 /* ---------- 3. malformed counts, types, lengths ---------- */
 {
     const cases = [
         ['eat count 65535 in a small packet', new W().u8(20).u16(65535).u32(101).u32(102).u16(0).u16(0).u16(0).bytes, true],
-        ['added count 65535, one record', new W().u8(20).u16(0).u16(65535).u32(300).i32(1).i32(1).u16(5).u8(1).u16(0).u16(0).bytes, false],
-        ['moved count larger than its records', new W().u8(20).u16(0).u16(0).u16(9).u32(103).i32(5).i32(5).u16(5).u16(0).bytes, false],
-        ['anti-cheat length past the end', new W().u8(20).u16(0).u16(1).u32(301).i32(1).i32(1).u16(5).u8(5).u16(500).u8(1).u8(2).bytes, false],
-        ['player cell without its colour', new W().u8(20).u16(0).u16(1).u32(302).i32(1).i32(1).u16(5).u8(0).u16(1).bytes, false],
-        ['removed count without records and no 0', new W().u8(20).u16(0).u16(0).u16(0).u16(3).u32(103).bytes, false],
+        ['added count 65535, one record', new W().u8(20).u16(0).u16(65535).u32(300).i32(1).i32(1).u16(5).u8(1).u16(0).u16(0).bytes, true],
+        ['moved count larger than its records', new W().u8(20).u16(0).u16(0).u16(9).u32(103).i32(5).i32(5).u16(5).u16(0).bytes, true],
+        ['anti-cheat length past the end', new W().u8(20).u16(0).u16(1).u32(301).i32(1).i32(1).u16(5).u8(5).u16(500).u8(1).u8(2).bytes, true],
+        ['player cell without its colour', new W().u8(20).u16(0).u16(1).u32(302).i32(1).i32(1).u16(5).u8(0).u16(1).bytes, true],
+        ['removed count without records and no 0', new W().u8(20).u16(0).u16(0).u16(0).u16(3).u32(103).bytes, true],
         ['init with a player count past the end', new W().u8(0).u32(5000).u16(1).u8(9).u16(1).bytes, true],
         ['clients with a nick length past the end', new W().u8(10).u8(1).u16(30).u8(0).u8(200).u16(65).bytes, true],
         ['leaderboard count past the end', new W().u8(21).u8(50).u16(7).u32(1).bytes, true],
@@ -309,11 +390,12 @@ if (OLD) check('golden: the same world as --old step by step', JSON.stringify(go
         try { feedSenpa(w, b); } catch (e) { threw = true; }
         const after = snap(w);
         let ok = !threw && w.app.pps === pps && (!same || after === before);
-        if (n.startsWith('added count')) ok = ok && !!w.app.indexedCells[300];
+        if (b[0] === 20) ok = ok && w.ctx.counts.invalidPackets === 1; /* a world update that does not fit: counted once, nothing applied (NET-03) */
+        if (n.startsWith('added count')) ok = ok && !w.app.indexedCells[300];
         if (n.startsWith('moved count')) ok = ok && w.app.indexedCells[103].targetSize !== 5;
         if (n.startsWith('anti-cheat')) ok = ok && !w.ctx.allocs.some(x => x[1].length === 2) && !w.app.indexedCells[301];
         if (n.startsWith('player cell')) ok = ok && !w.app.indexedCells[302];
-        if (n.startsWith('removed count')) ok = ok && !w.app.indexedCells[103];
+        if (n.startsWith('removed count')) ok = ok && !!w.app.indexedCells[103];
         check('malformed: ' + n, ok);
     });
     /* a removal list ended by 0 before its count is valid (Delta reads it the same way) */

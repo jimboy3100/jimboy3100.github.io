@@ -36,6 +36,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   nothing changes (no eat, record, removal or own death) and the packet is counted once
   (`_lmWuIncomplete`, or `handleMessage`).
   `_lmWorldWalk` is the one walk over that layout: a new family adds a layout, not a second walker.
+  Senpa's world update (`onMessage` opcode 20) is all or nothing too, with its own layout (counted
+  records with a type byte, not flags): `_lmSenpaWorldWalk(raw, on)` checks the whole packet first and
+  then, given `on`, hands each eat, cell, move and removal to the handler, so the check and the parse
+  are one walk; a packet that does not fit changes nothing and its RangeError is counted once by
+  `_lmBadPacket` (`invalidPackets`).
 - Protocol families stay separate. The LegendWorld protocol changes only backward compatibly; relay
   packets of Legend Mod and Delta keep their own formats.
 - Cells stay in this connection's raw frame; Rotate Map is a display flip (`translateX/Y`,
@@ -44,7 +49,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 ## Entry points
 
 - `ws-client.js`: `connect`, `_finishConnect`, `onOpen`, `onMessage`, `onClose`, `closeConnection`,
-  `isSocketOpen`, `sendMessage`, `sendBuffer`, `sendNick`, `sendSpectate`, `handleMessage`, `_lmBadPacket`.
+  `isSocketOpen`, `sendMessage`, `sendBuffer`, `sendNick`, `sendSpectate`, `handleMessage`, `_lmBadPacket`,
+  `_lmSenpaWorldWalk`.
 - `packet-dispatcher.js`: `_lmHandlePacket(data)`, `unpackageMessage(r)`.
 - `world-cell-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `_lmWuLay`, `updateCells`,
   `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.

@@ -1517,174 +1517,138 @@
                          * ogarbasicassembly, removed through removeCell(). Positions get the
                          * map rotation (Delta receiveX/receiveY). */
                         if (self._lmND) self._lmWuRx();
-                        /* Layout (Delta ProtocolSenpa): u16 eaten x {u32 eater, u32 victim};
-                         * u16 added x {u32 id, i32 x, i32 y, u16 size, u8 type, type 0: u16 player
-                         * + u24 colour, 2: u24 colour, 5: u16 n + n bytes}; u16 moved x {u32 id,
-                         * i32 x, i32 y, u16 size}; u16 removed x u32 id (0 ends it early); then
-                         * optional extras, ignored. Each section or record is checked against
-                         * the bytes left before it is applied: a packet whose eat section does
-                         * not fit changes nothing; one cut short later keeps what came before
-                         * (the protocol has nothing to undo it with), still gets the own-cell
-                         * death check, and is not counted in packets/s (as when it threw). */
-                        if (raw.length < 5 || raw.length < 5 + dv.getUint16(1, true) * 8) throw new RangeError('eat events cut short');
-                        var _spCut = false;
+                        /* All or nothing, as updateCells: the whole packet is walked first
+                         * (_lmSenpaWorldWalk, its layout) and only then applied, by the same walk
+                         * handing over each part, so a packet cut short or malformed in any section
+                         * changes nothing (no eat, cell, move, removal, anti-cheat array or own
+                         * death) and is not counted in packets/s; the RangeError is counted once by
+                         * _lmBadPacket (invalidPackets). */
+                        if (self._lmSenpaWorldWalk(raw, null) < 0) throw new RangeError('world update cut short');
                         self.megaFFAscore();
                         self.time = Date.now();
                         self.removePlayerCell = false;
                         var senpaFlipX = !!window.legendmod.vector[window.legendmod.vnr][0];
                         var senpaFlipY = !!window.legendmod.vector[window.legendmod.vnr][1];
                         var senpaHex = function (c) { return '#' + ('00000' + (c >>> 0).toString(16)).slice(-6); };
-                        // Eat events
-                        var eatenCount = rU16();
-                        while (eatenCount-- > 0) {
-                            var eaterID = rU32();
-                            var victimID = rU32();
-                            var eater = self.indexedCells[eaterID];
-                            var victim = self.indexedCells[victimID];
-                            if (victim) {
-                                if (eater) {
-                                    victim.targetX = eater.x;
-                                    victim.targetY = eater.y;
-                                    victim.targetSize = victim.size;
-                                }
-                                // moveCell() interpolates start -> target from updateTime.
-                                victim.startX = victim.x;
-                                victim.startY = victim.y;
-                                victim.startSize = victim.size;
-                                victim.time = victim.updateTime = self.time;
-                                victim.removeCell(true);
-                            }
-                        }
-                        // Added cells
-                        var addedCount = rU16();
-                        while (addedCount-- > 0) {
-                            /* the whole record (15 bytes and what its type adds) is there before
-                             * any of it is used; a cut one ends the packet here */
-                            var _spO = _off.v, _spT = raw[_spO + 14];
-                            var _spN = _spO + 15 + (_spT === 0 ? 5 : _spT === 2 ? 3 : _spT === 5 ? 2 : 0);
-                            if (_spN > raw.length || (_spT === 5 && _spN + dv.getUint16(_spO + 15, true) > raw.length)) { _spCut = true; break; }
-                            var cellID = rU32();
-                            var cx = rI32();
-                            var cy = rI32();
-                            if (senpaFlipX) cx = self.translateX(cx);
-                            if (senpaFlipY) cy = self.translateY(cy);
-                            var cSize = rU16();
-                            var cellType = rU8();
-                            var isFood = (cellType === 3);
-                            var isVirus = (cellType === 1);
-                            var isEjected = (cellType === 2);
-                            var cellColor = null;
-                            var cellName = '';
-                            var playerID = -1;
-
-                            if (isFood) {
-                                // Delta: HSL(|((id % 360) << 314159) % 360|, 100%, 51%)
-                                var fh = Math.abs(((cellID % 360) << 314159) % 360) / 60;
-                                var fc = (1 - Math.abs(2 * 0.51 - 1));
-                                var fx = fc * (1 - Math.abs(fh % 2 - 1));
-                                var fm = 0.51 - fc / 2;
-                                var frgb = fh < 1 ? [fc, fx, 0] : fh < 2 ? [fx, fc, 0] : fh < 3 ? [0, fc, fx] : fh < 4 ? [0, fx, fc] : fh < 5 ? [fx, 0, fc] : [fc, 0, fx];
-                                cellColor = self.rgb2Hex(Math.round((frgb[0] + fm) * 255), Math.round((frgb[1] + fm) * 255), Math.round((frgb[2] + fm) * 255));
-                            } else if (isVirus) {
-                                cellColor = '#33ff33'; // virus green
-                            } else if (cellType === 0) {
-                                // Player cell — read extra data
-                                playerID = rU16();
-                                cellColor = senpaHex(rU24());
-                                // Resolve name from player → client
-                                var pInfo = self._senpaPlayers[playerID];
-                                if (pInfo) {
-                                    var cInfo = self._senpaClients[pInfo.clientID];
-                                    if (cInfo) cellName = cInfo.name || '';
-                                }
-                            } else if (cellType === 2) {
-                                // Ejected mass
-                                cellColor = senpaHex(rU24());
-                            } else if (cellType === 5) {
-                                // Anti-cheat challenge array: hand it to the WASM module (Delta senpaModuleAllocArray)
-                                var acLen = rU16();
-                                var acArr = raw.slice(_off.v, _off.v + acLen);
-                                _off.v += acLen;
-                                try {
-                                    if (window._SenpaModule && window._SenpaModule._alloc) window._SenpaModule._alloc(8, acArr);
-                                } catch (eAc) {
-                                    console.warn('%c[Senpa]%c Anti-cheat challenge failed:', 'color:#fa3', 'color:inherit', eAc);
-                                }
-                            }
-
-                            if (cellID === 5024) continue; // Senpa sentinel skip
-
-                            // Track own cells (before the cell is built, as opcode 32 does)
-                            if (cellType === 0) {
-                                var ownInfo = self._senpaPlayers[playerID];
-                                if (ownInfo && ownInfo.clientID === self._senpaMyClientID) {
-                                    if (self.playerCellIDs.indexOf(cellID) === -1) {
-                                        self.playerCellIDs.push(cellID);
-                                        if (self._playerCellIDSet) self._playerCellIDSet.add(cellID);
+                        self._lmSenpaWorldWalk(raw, {
+                            // Eat events
+                            eat: function (eaterID, victimID) {
+                                var eater = self.indexedCells[eaterID];
+                                var victim = self.indexedCells[victimID];
+                                if (victim) {
+                                    if (eater) {
+                                        victim.targetX = eater.x;
+                                        victim.targetY = eater.y;
+                                        victim.targetSize = victim.size;
                                     }
-                                    if (!self.play) {
-                                        self._lmLife = (self._lmLife || 0) + 1; /* a new life (lifeGeneration) */
-                                        self.play = true;
-                                        self._lmSpawnEndsSpectate();
-                                        application.hideMenu();
-                                        self.playerColor = null;
-                                        application.onPlayerSpawn();
-                                        window.userBots.isAlive = true;
-                                        if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                                    // moveCell() interpolates start -> target from updateTime.
+                                    victim.startX = victim.x;
+                                    victim.startY = victim.y;
+                                    victim.startSize = victim.size;
+                                    victim.time = victim.updateTime = self.time;
+                                    victim.removeCell(true);
+                                }
+                            },
+                            // Added cells
+                            add: function (r) {
+                                var cellID = r.id;
+                                var cx = r.x;
+                                var cy = r.y;
+                                if (senpaFlipX) cx = self.translateX(cx);
+                                if (senpaFlipY) cy = self.translateY(cy);
+                                var cSize = r.size;
+                                var cellType = r.type;
+                                var isFood = (cellType === 3);
+                                var isVirus = (cellType === 1);
+                                var isEjected = (cellType === 2);
+                                var cellColor = null;
+                                var cellName = '';
+                                var playerID = -1;
+
+                                if (isFood) {
+                                    // Delta: HSL(|((id % 360) << 314159) % 360|, 100%, 51%)
+                                    var fh = Math.abs(((cellID % 360) << 314159) % 360) / 60;
+                                    var fc = (1 - Math.abs(2 * 0.51 - 1));
+                                    var fx = fc * (1 - Math.abs(fh % 2 - 1));
+                                    var fm = 0.51 - fc / 2;
+                                    var frgb = fh < 1 ? [fc, fx, 0] : fh < 2 ? [fx, fc, 0] : fh < 3 ? [0, fc, fx] : fh < 4 ? [0, fx, fc] : fh < 5 ? [fx, 0, fc] : [fc, 0, fx];
+                                    cellColor = self.rgb2Hex(Math.round((frgb[0] + fm) * 255), Math.round((frgb[1] + fm) * 255), Math.round((frgb[2] + fm) * 255));
+                                } else if (isVirus) {
+                                    cellColor = '#33ff33'; // virus green
+                                } else if (cellType === 0) {
+                                    // Player cell — read extra data
+                                    playerID = r.player;
+                                    cellColor = senpaHex(r.color);
+                                    // Resolve name from player → client
+                                    var pInfo = self._senpaPlayers[playerID];
+                                    if (pInfo) {
+                                        var cInfo = self._senpaClients[pInfo.clientID];
+                                        if (cInfo) cellName = cInfo.name || '';
+                                    }
+                                } else if (cellType === 2) {
+                                    // Ejected mass
+                                    cellColor = senpaHex(r.color);
+                                } else if (cellType === 5) {
+                                    // Anti-cheat challenge array: hand it to the WASM module (Delta senpaModuleAllocArray)
+                                    var acArr = r.ac;
+                                    try {
+                                        if (window._SenpaModule && window._SenpaModule._alloc) window._SenpaModule._alloc(8, acArr);
+                                    } catch (eAc) {
+                                        console.warn('%c[Senpa]%c Anti-cheat challenge failed:', 'color:#fa3', 'color:inherit', eAc);
                                     }
                                 }
-                            }
 
-                            // Create/update cell
-                            var cell = self.indexedCells[cellID];
-                            if (!cell) {
-                                cell = new ogarbasicassembly(cellID, cx, cy, cSize, cellColor, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
-                                cell.time = self.time;
-                                cell.spectator = false;
-                                if (!isFood) {
-                                    if (isVirus && defaultmapsettings.virusesRange) {
-                                        indexedPush(self.viruses, cell, '_virusIdx');
+                                if (cellID === 5024) return; // Senpa sentinel skip
+
+                                // Track own cells (before the cell is built, as opcode 32 does)
+                                if (cellType === 0) {
+                                    var ownInfo = self._senpaPlayers[playerID];
+                                    if (ownInfo && ownInfo.clientID === self._senpaMyClientID) {
+                                        if (self.playerCellIDs.indexOf(cellID) === -1) {
+                                            self.playerCellIDs.push(cellID);
+                                            if (self._playerCellIDSet) self._playerCellIDSet.add(cellID);
+                                        }
+                                        if (!self.play) {
+                                            self._lmLife = (self._lmLife || 0) + 1; /* a new life (lifeGeneration) */
+                                            self.play = true;
+                                            self._lmSpawnEndsSpectate();
+                                            application.hideMenu();
+                                            self.playerColor = null;
+                                            application.onPlayerSpawn();
+                                            window.userBots.isAlive = true;
+                                            if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                                        }
                                     }
-                                    indexedPush(self.cells, cell, '_cellsIdx');
-                                    self._cellsDirty = true;
-                                    if (!isEjected && self.playerCellIDs.indexOf(cellID) !== -1 && lmIdxOf(self.playerCells, cell, '_playerIdx') === -1) {
-                                        cell.isPlayerCell = true;
-                                        self.playerColor = cellColor;
-                                        indexedPush(self.playerCells, cell, '_playerIdx');
-                                        lmTimeAlive(self, self.playerCells.length); /* the first own cell starts the time alive */
-                                    }
-                                } else {
-                                    indexedPush(self.food, cell, '_foodIdx');
                                 }
-                                self.indexedCells[cellID] = cell;
-                            } else if (cellColor) {
-                                cell.color = cellColor;
-                                if (cell.isFood && typeof _lmFoodBox !== 'undefined') _lmFoodBox.rev++;
-                            }
-                            if (cell.isPlayerCell) cellName = self.playerNick;
-                            if (cellName) cell.targetNick = cellName;
-                            cell.startX = cell.x;
-                            cell.startY = cell.y;
-                            cell.startSize = cell.size;
-                            cell.targetX = cx;
-                            cell.targetY = cy;
-                            cell.targetSize = cSize;
-                            cell.updateTime = self.time;
-                        }
-                        // Updated cells
-                        /* fixed 14-byte records: the whole section fits or none of it is used */
-                        var updatedCount = 0;
-                        if (!_spCut && (raw.length - _off.v < 2 || raw.length - _off.v - 2 < dv.getUint16(_off.v, true) * 14)) _spCut = true;
-                        if (!_spCut) updatedCount = rU16();
-                        while (updatedCount-- > 0) {
-                            var cellID = rU32();
-                            var cx = rI32();
-                            var cy = rI32();
-                            if (senpaFlipX) cx = self.translateX(cx);
-                            if (senpaFlipY) cy = self.translateY(cy);
-                            var cSize = rU16();
-                            var cell = self.indexedCells[cellID];
-                            if (cell) {
+
+                                // Create/update cell
+                                var cell = self.indexedCells[cellID];
+                                if (!cell) {
+                                    cell = new ogarbasicassembly(cellID, cx, cy, cSize, cellColor, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                                    cell.time = self.time;
+                                    cell.spectator = false;
+                                    if (!isFood) {
+                                        if (isVirus && defaultmapsettings.virusesRange) {
+                                            indexedPush(self.viruses, cell, '_virusIdx');
+                                        }
+                                        indexedPush(self.cells, cell, '_cellsIdx');
+                                        self._cellsDirty = true;
+                                        if (!isEjected && self.playerCellIDs.indexOf(cellID) !== -1 && lmIdxOf(self.playerCells, cell, '_playerIdx') === -1) {
+                                            cell.isPlayerCell = true;
+                                            self.playerColor = cellColor;
+                                            indexedPush(self.playerCells, cell, '_playerIdx');
+                                            lmTimeAlive(self, self.playerCells.length); /* the first own cell starts the time alive */
+                                        }
+                                    } else {
+                                        indexedPush(self.food, cell, '_foodIdx');
+                                    }
+                                    self.indexedCells[cellID] = cell;
+                                } else if (cellColor) {
+                                    cell.color = cellColor;
+                                    if (cell.isFood && typeof _lmFoodBox !== 'undefined') _lmFoodBox.rev++;
+                                }
+                                if (cell.isPlayerCell) cellName = self.playerNick;
+                                if (cellName) cell.targetNick = cellName;
                                 cell.startX = cell.x;
                                 cell.startY = cell.y;
                                 cell.startSize = cell.size;
@@ -1692,25 +1656,34 @@
                                 cell.targetY = cy;
                                 cell.targetSize = cSize;
                                 cell.updateTime = self.time;
+                            },
+                            // Updated cells
+                            move: function (cellID, cx, cy, cSize) {
+                                if (senpaFlipX) cx = self.translateX(cx);
+                                if (senpaFlipY) cy = self.translateY(cy);
+                                var cell = self.indexedCells[cellID];
+                                if (cell) {
+                                    cell.startX = cell.x;
+                                    cell.startY = cell.y;
+                                    cell.startSize = cell.size;
+                                    cell.targetX = cx;
+                                    cell.targetY = cy;
+                                    cell.targetSize = cSize;
+                                    cell.updateTime = self.time;
+                                }
+                            },
+                            // Removed cells
+                            rem: function (cellID) {
+                                var cell = self.indexedCells[cellID];
+                                if (cell) cell.removeCell();
+                                // Remove from own cells
+                                var idx = self.playerCellIDs.indexOf(cellID);
+                                if (idx !== -1) {
+                                    self.playerCellIDs.splice(idx, 1);
+                                    if (self._playerCellIDSet) self._playerCellIDSet.delete(cellID);
+                                }
                             }
-                        }
-                        // Removed cells
-                        var removedCount = 0;
-                        if (!_spCut && raw.length - _off.v < 2) _spCut = true;
-                        if (!_spCut) removedCount = rU16();
-                        while (removedCount-- > 0) {
-                            if (raw.length - _off.v < 4) { _spCut = true; break; }
-                            var cellID = rU32();
-                            if (cellID === 0) break;
-                            var cell = self.indexedCells[cellID];
-                            if (cell) cell.removeCell();
-                            // Remove from own cells
-                            var idx = self.playerCellIDs.indexOf(cellID);
-                            if (idx !== -1) {
-                                self.playerCellIDs.splice(idx, 1);
-                                if (self._playerCellIDSet) self._playerCellIDSet.delete(cellID);
-                            }
-                        }
+                        });
                         // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)
                         try {
                             var ccmst = window.CanvasCaptureMediaStreamTrack;
@@ -1730,7 +1703,6 @@
                             window.userBots.isAlive = false;
                             if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
                         }
-                        if (_spCut) throw new RangeError('world update cut short');
                         self.countPps();
                         break;
                     }
@@ -1840,6 +1812,66 @@
             this.handleMessage(message);
 
 
+        },
+        /* The one walk over a Senpa world update (onMessage opcode 20, raw: the whole packet with
+         * its opcode; Delta ProtocolSenpa). Its own layout, not _lmWorldWalk's (counted records, a
+         * type byte instead of flags): u16 eaten x {u32 eater, u32 victim}; u16 added x {u32 id,
+         * i32 x, i32 y, u16 size, u8 type, then type 0: u16 player + u24 colour, 2: u24 colour,
+         * 5: u16 n + n bytes (anti-cheat challenge), any other type nothing}; u16 moved x {u32 id,
+         * i32 x, i32 y, u16 size}; u16 removed x u32 id (an id 0 ends it early, so a count bigger
+         * than the packet is fine when that 0 is inside it); then optional extras, left alone.
+         * Little-endian, colours big-endian u24. Without on it changes and decodes nothing: returns
+         * the offset after the removals, or -1 when any section or record does not fit. With on
+         * (after such a check passed) it hands over each part decoded, in packet order:
+         * on.eat(eater, victim), on.add(r) (r.id, r.x, r.y, r.size, r.type, r.player, r.color, r.ac:
+         * a copy of the challenge; one object, reused), on.move(id, x, y, size), on.rem(id). */
+        _lmSenpaWorldWalk(raw, on) {
+            var len = raw.length, o = 1, n, t, e, id,
+                dv = on ? new DataView(raw.buffer, raw.byteOffset, raw.byteLength) : null,
+                r = on ? { id: 0, x: 0, y: 0, size: 0, type: 0, player: -1, color: 0, ac: null } : null;
+            if (o + 2 > len) return -1;
+            n = raw[o] | raw[o + 1] << 8;
+            o += 2;
+            if (o + 8 * n > len) return -1;
+            if (dv) for (; n--; o += 8) on.eat(dv.getUint32(o, true), dv.getUint32(o + 4, true));
+            else o += 8 * n;
+            if (o + 2 > len) return -1;
+            n = raw[o] | raw[o + 1] << 8;
+            for (o += 2; n--; o = e) {
+                if (o + 15 > len) return -1;
+                t = raw[o + 14];
+                e = o + 15 + (t === 0 ? 5 : t === 2 ? 3 : t === 5 ? 2 : 0);
+                if (e > len) return -1;
+                if (t === 5 && (e += raw[o + 15] | raw[o + 16] << 8) > len) return -1;
+                if (dv && r) {
+                    r.id = dv.getUint32(o, true);
+                    r.x = dv.getInt32(o + 4, true);
+                    r.y = dv.getInt32(o + 8, true);
+                    r.size = dv.getUint16(o + 12, true);
+                    r.type = t;
+                    r.player = t === 0 ? dv.getUint16(o + 15, true) : -1;
+                    id = t === 0 ? o + 17 : o + 15;
+                    r.color = t === 0 || t === 2 ? raw[id] << 16 | raw[id + 1] << 8 | raw[id + 2] : 0;
+                    r.ac = t === 5 ? raw.slice(o + 17, e) : null;
+                    on.add(r);
+                }
+            }
+            if (o + 2 > len) return -1;
+            n = raw[o] | raw[o + 1] << 8;
+            o += 2;
+            if (o + 14 * n > len) return -1;
+            if (dv) for (; n--; o += 14) on.move(dv.getUint32(o, true), dv.getInt32(o + 4, true), dv.getInt32(o + 8, true), dv.getUint16(o + 12, true));
+            else o += 14 * n;
+            if (o + 2 > len) return -1;
+            n = raw[o] | raw[o + 1] << 8;
+            for (o += 2; n--;) {
+                if (o + 4 > len) return -1;
+                id = (raw[o] | raw[o + 1] << 8 | raw[o + 2] << 16 | raw[o + 3] << 24) >>> 0;
+                o += 4;
+                if (0 === id) break;
+                if (on) on.rem(id);
+            }
+            return o;
         },
         onError(t) {
             console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket error');
