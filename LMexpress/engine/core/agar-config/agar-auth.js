@@ -1325,7 +1325,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             } catch (e) { }
         }
 
-        function acceptDiscordUser(discordUser, channel) {
+        function acceptDiscordUser(discordUser, channel, fromLoginWindow) {
             if (!discordUser || !discordUser.id || !discordUser.token) return false;
             /* CSRF nonce validation: reject if nonce is present but doesn't match */
             var expectedNonce = _discordNonceLive;
@@ -1341,8 +1341,15 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 /* Consume nonce to prevent replay */
                 _discordNonceLive = null;
                 try { sessionStorage.removeItem('discord_oauth_nonce'); } catch (e) { }
-            } else if (expectedNonce && !discordUser.nonce) {
-                console.warn('[LW Discord] Relay did not include nonce — accepting (backwards-compat)');
+            } else if (!fromLoginWindow) {
+                /* Without a nonce only the login popup itself (or the Expanding Land page around
+                 * this game frame) is believed: any page of these origins can post to a
+                 * BroadcastChannel or localStorage (login CSRF). The expanding.land callback
+                 * sends no nonce yet, it posts from the popup. */
+                console.warn('[LW Discord] Login result without nonce via ' + channel + ' — rejecting');
+                return false;
+            } else {
+                console.warn('[LW Discord] Relay did not include nonce — accepted from the login window');
             }
             var attemptId = window._lwAuth && window._lwAuth.discordAttemptId;
             if (!window._lwTryConsume(attemptId, 'discord')) {
@@ -1418,13 +1425,18 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
              * redirect (discord.com). postMessage bypasses this entirely. */
             if (!window._lwDiscordMessageListenerInstalled) window.addEventListener('message', function (event) {
                 /* Accept messages from our domains (relay page or callback) */
-                var trusted = ['https://expanding.land', 'https://jimboy3100.github.io', 'https://legendmod.ml'];
+                var trusted = ['https://expanding.land', 'https://jimboy3100.github.io', 'https://legendmod.ml', 'https://www.legendmod.ml'];
                 if (trusted.indexOf(event.origin) === -1) return;
                 if (!event.data || event.data.type !== 'legendmod_discord_login') return;
 
                 var discordUser = event.data.data;
+                if (!discordUser) return;
                 console.log('[LW Discord DBG] Received postMessage from popup!', JSON.stringify({ id: discordUser.id, hasToken: !!discordUser.token }));
-                acceptDiscordUser(discordUser, 'postMessage');
+                /* the Discord popup this page opened, or expanding.land's page forwarding its result into this frame */
+                var fromLoginWindow = !!event.source && (
+                    (discordPopupRef && event.source === discordPopupRef) ||
+                    (window.parent !== window && event.source === window.parent && event.origin === 'https://expanding.land'));
+                acceptDiscordUser(discordUser, 'postMessage', fromLoginWindow);
             });
             window._lwDiscordMessageListenerInstalled = true;
 
