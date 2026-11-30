@@ -632,6 +632,25 @@ async function dyingLightLifecycle() {
         uniq.length >= 20 && missing.length === 0);
 }
 
+/* ═══ utils/key-event.js: a simulated key with held modifiers lifts every modifier (the lift-up loop
+ * spliced while counting up and skipped every other one) ═══ */
+{
+    const fired = [];
+    const doc = { createEvent: () => ({ initEvent(t) { this.type = t; } }), dispatchEvent: e => fired.push(e) };
+    const jq = function () { }; jq.fn = {};
+    const ctx = { document: doc, jQuery: jq };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(rd('LMexpress/utils/key-event.js'), ctx);
+    ctx.KeyEvent.simulate(65, 65, ['shift', 'ctrl', 'alt', 'meta']);
+    const ups = fired.filter(e => e.type === 'keyup').map(e => e.keyCode);
+    const downs = fired.filter(e => e.type === 'keydown').map(e => e.keyCode);
+    const last = fired[fired.length - 1];
+    check('key-event: four held modifiers all get their keyup (16, 17, 18, 91), after the key',
+        downs.join() === '16,17,18,91,65' && ups.length === 5 && ups[0] === 65 && ups.slice(1).sort((a, b) => a - b).join() === '16,17,18,91');
+    check('key-event: the last keyup has no modifier still held', !last.shiftKey && !last.ctrlKey && !last.altKey && !last.metaKey);
+}
+
 dyingLightLifecycle().catch(e => { check('Dying Light lifecycle ran: ' + (e && e.stack), false); }).then(() => {
     if (fail) { console.log(fail + ' failure(s)'); process.exit(1); }
     console.log('all legacy extras checks passed');

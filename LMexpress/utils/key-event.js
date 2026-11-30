@@ -131,8 +131,9 @@
             modifiers: modifiersToInclude
         }, 'keyup'));
 
-        // now lift up the modifier keys
-        for (i = 0; i < modifiersToInclude.length; i++) {
+        // now lift up the modifier keys (last pressed first; going backwards, the splice
+        // no longer skips every other modifier)
+        for (i = modifiersToInclude.length - 1; i >= 0; i--) {
             var modifierKeyCode = modifierToKeyCode[modifiersToInclude[i]];
             modifiersToInclude.splice(i, 1);
             keyEvents.push(new KeyEvent({
