@@ -272,5 +272,13 @@ S2._lmGlSkinRelease();
 check('skins, PixiJS: released by PixiJS (the source destroyed), the maps emptied', destroyed.join() === '128' && S2.glSkinArray === null && S2._lmSkinSrc === null);
 check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmCellPack, both samplers bound to the sources)',
     /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, !this\.glSkinArray\)/.test(pcells) && /res\.u_skinArray = s0/.test(pcells) && /res\.u_skinArray2 = s1/.test(pcells));
+/* ---- P4: jelly ---- */
+check('jelly: one GLSL (_lmGlslJelly) and one vertex/index writer (_lmJellyPack) for the WebGL submit and the PixiJS meshes',
+    /var jellyVS = this\._lmGlslJelly\(\)\.fillVs;/.test(cells) && /var jellyN = this\._lmJellyPack\(cellsArray\);/.test(cells) &&
+    /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));
+check('jelly: without gl only the arrays grow (no GL buffer calls), with gl as before',
+    /var gl =\s+this\.gl;\s+if \(\s+!gl && !this\._lmPixi\s+\)/.test(cells.replace(/\r\n/g, '\n')) && /if \(gl\) gl\.bufferData\(/.test(cells));
+check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes',
+    /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

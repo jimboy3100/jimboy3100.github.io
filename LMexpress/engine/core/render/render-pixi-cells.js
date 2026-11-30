@@ -70,9 +70,90 @@
             };
             P.cells = mesh(false);
             P.cellsGlow = mesh(true);
+            this._lmPixiJellyBuild(P);
             /* the skins (P2): the GPU skin upload program and the first texture array on PixiJS's context */
             P.skins = true;
             this._lmPixiSkinsMake();
+        },
+        /* The jelly meshes (P4): the fill and band programs of initWebGLJellyRenderer (_lmGlslJelly) on
+         * the vertex and index arrays _lmJellyPack writes (the layouts of glJellyVAO / glJellyStrokeVAO:
+         * 11 floats position, uv, colour, skin layer, skin alpha, z; 7 floats position, colour, z), drawn
+         * after the circle meshes with the depth function LEQUAL (a body's own band over it), the bands
+         * without depth writes, as the WebGL jelly submit */
+        _lmPixiJellyBuild(P) {
+            var X = window.PIXI, G = this._lmGlslJelly(), self = this;
+            /* the arrays without gl: ensureWebGLJellyCapacity makes them at their first sizes */
+            this.glJellyStride = 11;
+            this.glJellyStrokeStride = 7;
+            this.glJellyVertexCapacity = this.glJellyStrokeVertexCapacity = this.glJellyIndexCapacity = this.glJellyStrokeIndexCapacity = this.glJellyDrawCapacity = 0;
+            this._glJellyIdxCells = 0;
+            this.ensureWebGLJellyCapacity(1, 1, 1, 1, 1);
+            P.jellyU = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            var make = function (stroke) {
+                var vb = new X.Buffer({ data: stroke ? self.glJellyStrokeVertexData : self.glJellyVertexData, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+                var ib = new X.Buffer({ data: stroke ? self.glJellyStrokeIndexData : self.glJellyIndexData, usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
+                var at = function (offset, format) { return { buffer: vb, format: format, stride: stroke ? 28 : 44, offset: offset }; };
+                var attrs = stroke ? { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4'), a_z: at(24, 'float32') } :
+                    { a_position: at(0, 'float32x2'), a_uv: at(8, 'float32x2'), a_color: at(16, 'float32x4'), a_skinLayer: at(32, 'float32'), a_skinAlpha: at(36, 'float32'), a_z: at(40, 'float32') };
+                var geom = new X.Geometry({ attributes: attrs, indexBuffer: ib, topology: 'triangle-list' });
+                var res = { lmJelly: P.jellyU };
+                if (!stroke) {
+                    res.u_skinArray = P.skinNone;
+                    res.u_skinArray2 = P.skinNone;
+                }
+                var prog = new X.GlProgram({ vertex: stroke ? G.strokeVs : G.fillVs, fragment: stroke ? G.strokeFs : G.fillFs, name: stroke ? 'lm-jelly-band' : 'lm-jelly' });
+                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: res }) });
+                /* the frame blend (_lmGlBlend 1), depth tested; bands write no depth */
+                m.blendMode = 'normal-npm';
+                var st = X.State.for2d();
+                st.depthTest = true;
+                st.depthMask = !stroke;
+                m.state = st;
+                m.label = stroke ? 'lm-jelly-band' : 'lm-jelly';
+                m.visible = false;
+                P.parts.push(m);
+                return { mesh: m, geom: geom, vb: vb, ib: ib };
+            };
+            var layer = P.layers.cells;
+            layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LEQUAL); } }));
+            P.jellyFill = make(false);
+            P.jellyBand = make(true);
+            layer.addChild(P.jellyFill.mesh);
+            layer.addChild(P.jellyBand.mesh);
+            layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LESS); } }));
+            P.jelly = true;
+        },
+        /* the jelly frame _lmJellyPack wrote: vertices, the index lists that changed (all of them in a
+         * new array), the draw sizes */
+        _lmPixiJellySubmit(P) {
+            var J = this._lmJellyU, r = J.idx, s = J.viewScale;
+            var put = function (buf, data, bytes) {
+                if (buf.data !== data) buf.data = data;
+                else if (bytes > 0) buf.update(bytes);
+            };
+            put(P.jellyFill.vb, this.glJellyVertexData, this._glJellyVertexCount * this.glJellyStride * 4);
+            put(P.jellyFill.ib, this.glJellyIndexData, r.fillTo > r.fillFrom ? r.fillTo * 4 : 0);
+            P.jellyFill.geom.indexCount = r.fillTotal;
+            P.jellyFill.mesh.visible = r.fillTotal > 0;
+            if (this._glJellyStrokeVertexCount > 0) {
+                put(P.jellyBand.vb, this.glJellyStrokeVertexData, this._glJellyStrokeVertexCount * this.glJellyStrokeStride * 4);
+                put(P.jellyBand.ib, this.glJellyStrokeIndexData, r.strokeTo > r.strokeFrom ? r.strokeTo * 4 : 0);
+                P.jellyBand.geom.indexCount = r.strokeTotal;
+                P.jellyBand.mesh.visible = r.strokeTotal > 0;
+            }
+            this._glJellyIdxCells = J.draws;
+            var u = P.jellyU.uniforms;
+            u.u_viewCenter[0] = this.camX;
+            u.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            P.jellyU.update();
+            var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0, res = P.jellyFill.mesh.shader.resources;
+            if (res.u_skinArray !== s0) res.u_skinArray = s0;
+            if (res.u_skinArray2 !== s1) res.u_skinArray2 = s1;
         },
         /* the skin upload program of this context and the first skin texture array (a PixiJS texture
          * array source, _lmGlSkinArrayMake); the upload queue and layers are the WebGL ones */
@@ -104,6 +185,20 @@
             var P = this._lmPixi;
             if (!P || !P.cells || !this._lmPixiActive() || !cellsArray || !cellsArray.length) return false;
             var t0 = performance.now();
+            /* jelly bodies (P4): the jelly half of the WebGL batch, its meshes here */
+            if (defaultmapsettings.jellyPhisycs) {
+                if (!P.jelly) return false;
+                var jn = this._lmJellyPack(cellsArray);
+                if (jn < 0) return false;
+                if (jn === 0) return true;
+                if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray)) {
+                    this._lmGlWhy = this.GLW.PIXI_TODO;
+                    return false;
+                }
+                this._lmPixiJellySubmit(P);
+                if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
+                return true;
+            }
             /* skins only once the arrays are there (_lmPixiSkinsMake) */
             var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
             if (n < 0) {

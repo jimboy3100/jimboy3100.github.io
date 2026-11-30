@@ -1580,8 +1580,8 @@
                  *
                  *      drawWebGLCellBatch()
                  */
-                /* (PixiJS: no jelly mesh yet, phase P4) */
-                if (_pixi) {
+                /* (PixiJS: its jelly meshes, render-pixi-cells.js) */
+                if (_pixi && !(this._lmPixi && this._lmPixi.jelly)) {
                     return this._lmNoGL(this.GLW.PIXI_TODO);
                 }
                 if (

@@ -1826,7 +1826,13 @@ async function main() {
                 { name: 'jelly off, skins, labels off', jelly: false, skins: true, map: { noNames: true, showMass: false } },
                 { name: 'jelly off, skins and labels', jelly: false, skins: true, labels: true },
                 { name: 'jelly off, skins, transparent cells / skins', jelly: false, skins: true, map: { noNames: true, showMass: false, transparentSkins: true }, settings: { skinsAlpha: 0.5 } },
-                { name: 'jelly off, skins, zoomed in', jelly: false, skins: true, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } }
+                { name: 'jelly off, skins, zoomed in', jelly: false, skins: true, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } },
+                { name: 'jelly on, labels off', jelly: true, map: { noNames: true, showMass: false } },
+                { name: 'jelly on, labels on', jelly: true, labels: true },
+                { name: 'jelly on, skins and labels', jelly: true, skins: true, labels: true },
+                { name: 'jelly on, cell contours', jelly: true, map: { noNames: true, showMass: false, cellContours: true } },
+                { name: 'jelly on, transparent cells / skins / viruses', jelly: true, skins: true, map: { noNames: true, showMass: false, transparentCells: true, transparentSkins: true, transparentViruses: true }, settings: { cellsAlpha: 0.6, skinsAlpha: 0.5, virusAlpha: 0.4 } },
+                { name: 'jelly on, zoomed in', jelly: true, skins: true, labels: true, scale: 1.1, camX: 300, camY: -200 }
             ];
             for (const c of pcases) {
                 const cfg = Object.assign({ scale: 0.35, dump: !!opt('--dump', null) }, c);
