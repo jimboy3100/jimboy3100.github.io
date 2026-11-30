@@ -21,7 +21,7 @@
     var xE = window._lmxE || String;
     var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
 
-    /** @param {unknown} url */
+    /** @param {string} url */
     function _lmYoutubeId(url) {
         var id = typeof window.getParameterByName === 'function' ? window.getParameterByName('v', url) : null;
         if (!id) {
@@ -241,7 +241,8 @@
     function MsgServCommandsreturner() {
         window.MSGCOMMANDS2 = String(window.MSGCOMMANDS || '');
         window.MSGCOMMANDS3 = window.MSGCOMMANDS2;
-        window.MSGCOMMANDS2 = window.MSGCOMMANDS2.split('[srv]').pop().split('[/srv]')[0].trim();
+        /* split() gives at least one part, so pop() has one */
+        window.MSGCOMMANDS2 = /** @type {string} */ (window.MSGCOMMANDS2.split('[srv]').pop()).split('[/srv]')[0].trim();
         if (!window.MSGCOMMANDS2) return window.MSGCOMMANDS3;
         if (!/^https?:\/\//i.test(window.MSGCOMMANDS2)) window.MSGCOMMANDS2 = 'https://' + window.MSGCOMMANDS2;
         window.MSGCOMMANDS2a = window.MSGCOMMANDS2;

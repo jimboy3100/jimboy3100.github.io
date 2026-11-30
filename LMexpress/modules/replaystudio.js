@@ -262,6 +262,8 @@
      * which is never the original server. Files without it (older ones) guess it from the name. */
     /** @param {unknown} p @returns {p is string} */
     function protoOk(p) {
+        /* as strings: any text is looked up */
+        /** @type {readonly string[] | undefined} */
         var list = window.LM_REPLAY_PROTOCOLS;
         return typeof p === 'string' && !!list && list.indexOf(p) !== -1;
     }
@@ -2331,7 +2333,7 @@
             W.selSig = sig;
             while (W.sel.firstChild) W.sel.removeChild(W.sel.firstChild);
             keys.forEach(function (k) {
-                var sp = (window.RecordedArenasSpecifications || {})[k] || [], d0 = +sp[0] > 0 ? new Date(+sp[0]) : null;
+                var /** @type {RsSpec} */ sp = (window.RecordedArenasSpecifications || {})[k] || [], d0 = +sp[0] > 0 ? new Date(+sp[0]) : null;
                 var hm = d0 ? d0.getHours() + ':' + (d0.getMinutes() < 10 ? '0' : '') + d0.getMinutes() + ' ' : '';
                 var o = el('option', '', hm + serverLabel(k) + (k === liveKey() ? ' \u25cf' : ''));
                 o.value = k;

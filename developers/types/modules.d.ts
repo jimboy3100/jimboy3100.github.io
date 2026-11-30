@@ -6,12 +6,13 @@
 /* ------------------------------------------------------------------ LMEvents */
 /* where an event comes from (lib-guard.js context()) */
 type LmEventContext = 'live' | 'practice' | 'replay';
-/* every event's data: a frozen plain object; emit() adds context */
-interface LmEventBase {
+/* every event's data: a frozen plain object; emit() adds context. Type literals (not interfaces), so
+ * each event's data is also an LmEventData (app.d.ts: what lib-guard.js passes to a listener) */
+type LmEventBase = {
     readonly context: LmEventContext;
-}
+};
 /* the multibox player events (playerAdded ... playerDisconnected) */
-interface LmPlayerEvent extends LmEventBase {
+type LmPlayerEvent = LmEventBase & {
     readonly slot: PlayerSlotId;
     readonly source: ConnectionId;
     readonly slotEpoch: number;
@@ -21,7 +22,7 @@ interface LmPlayerEvent extends LmEventBase {
     readonly active: boolean;
     readonly living: boolean;
     readonly reason?: string;
-}
+};
 /* event name -> its data (developers/LMEvents.md "Events") */
 interface LmEventMap {
     spawn: LmEventBase & { readonly time: number };
@@ -51,8 +52,9 @@ interface LmEventMap {
     dyingLightChange: LmEventBase & { readonly state: 'off' | 'loading' | 'on' | 'disabling'; readonly enabled: boolean; readonly generation: number };
 }
 type LmEventName = keyof LmEventMap;
-/* on / off / once: one signature, so `var f = on ? E.on : E.off; f(name, fn)` checks */
-type LmEventsListen = <K extends LmEventName>(name: K, fn: (data: LmEventMap[K]) => void) => LmEvents;
+/* on / off / once: one signature, so `var f = on ? E.on : E.off; f(name, fn)` checks. Declared as
+ * methods: lib-guard.js implements them for any name and any LmEventListener (app.d.ts), and a
+ * method's listener parameter is compared both ways, so that implementation fits this typed view */
 interface LmEventsApi {
     getMass(): number;
     getPosition(): { x: number; y: number };
@@ -63,13 +65,15 @@ interface LmEventsApi {
     toast(text: string): void;
 }
 interface LmEvents {
-    readonly _lm: 1;
-    readonly on: LmEventsListen;
-    readonly off: LmEventsListen;
-    readonly once: LmEventsListen;
-    /* the engine's side: the data without context (emit adds it) */
-    emit(name: LmEventName, data?: object): void;
-    _has(name: LmEventName): boolean;
+    /* 1: the Legend Mod object (lib-guard.js) */
+    readonly _lm: number;
+    on<K extends LmEventName>(name: K, fn: (data: LmEventMap[K]) => void): LmEvents;
+    off<K extends LmEventName>(name: K, fn: (data: LmEventMap[K]) => void): LmEvents;
+    once<K extends LmEventName>(name: K, fn: (data: LmEventMap[K]) => void): LmEvents;
+    /* the engine's side (lib-guard.js emit / _has): any name (replay-runtime.js picks one at run
+     * time), the data without context (emit adds it) */
+    emit(name: string, data?: LmEventData): void;
+    _has(name: string): boolean;
     readonly api: LmEventsApi;
 }
 interface Window {

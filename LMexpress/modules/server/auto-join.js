@@ -49,7 +49,8 @@
                 }, 1500);
                 return;
             }
-            var sipTarget = window.getParameterByName('sip', window.url).replace('live-arena-', '').replace('.agar.io', '');
+            /* searchSip (checked above) is this parameter of the same url (boot/boot-state.js) */
+            var sipTarget = /** @type {string} */ (window.getParameterByName('sip', window.url)).replace('live-arena-', '').replace('.agar.io', '');
 
             if (window.realmodePS != null && window.region != null && window.region === 'Private') {
                 $('#gamemode').val(window.realmodePS);

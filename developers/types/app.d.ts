@@ -494,6 +494,8 @@ declare var LMHudHelpers: {
     massText(mass: number, cell: LmCell): string;
     worldActive(LM: LmConnection): boolean;
     frame(render: DrawRender, ctx: CanvasRenderingContext2D, LM: LmConnection): void;
+    /* the module's other functions (read by the tests) */
+    [key: string]: unknown;
 };
 declare function getActiveSpect(unitNumber: number | null): LmMbUnit | null;    /* engine/core/multibox/mb-players.js */
 declare function lmGhostListExpired(lm: LmConnection, now: number): boolean;   /* engine/core/multibox/mb-ghosts.js */
@@ -711,8 +713,9 @@ declare var chatCommand: Record<string, string>;
 /* ui/gui-context-chat.js */
 /* the constructor keeps one measuring context (minimapCell._measureCtx) */
 interface LmMinimapCellCtor { _measureCtx?: CanvasRenderingContext2D }
-/* an animated skin of modules/skins/animated-skins.js (nick -> skin; frames: imgur ids, delay in s) */
-interface LmAnimatedSkin { id?: string; color: string; frames: { id: string; delay: number }[] }
+/* an animated skin of modules/skins/animated-skins.js (nick -> skin; frames: imgur ids, delay in s:
+ * that file writes it as text, e.g. '0.1', and gui-context-chat.js reads it with +) */
+interface LmAnimatedSkin { id?: string; color: string; frames: { id: string; delay: number | string }[] }
 interface LmAnimSkinJob { nick: string; skin: LmAnimatedSkin; at: number[]; shown: number }
 interface LmAnimSkinsState { gen: number; timer: number | null; t0: number; period: number; jobs: LmAnimSkinJob[] }
 /* animateCustomSkin keeps its by-id index on itself */
@@ -774,7 +777,8 @@ interface LmSbItem { value: string; text: string; title: string; current: boolea
 /* window.lmCounters (engine/core/world/profiler.js); lmDebugReport reads the bare name only after checking window.lmCounters */
 declare var lmCounters: LmCounters;
 /* modules/smalltools.js (window.LMSmallTools); lmDebugReport checks it and redactReport before the call */
-declare var LMSmallTools: { redactReport?(text: string): string };
+/* the module's other tools too, and _core (the pure parts, developers/tests/smalltools.js) */
+declare var LMSmallTools: { redactReport?(text: string): string; [key: string]: unknown };
 /* #helloContainer keeps the observer that follows its data-logged-in */
 interface LmHelloContainer extends HTMLElement { _lmVsObs?: MutationObserver }
 /* _lmRoomState (window._lmRoomState): the joined room (code, password in memory, ticket url) and the owner key of a

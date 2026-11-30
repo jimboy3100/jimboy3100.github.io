@@ -533,7 +533,7 @@
                     a.addEventListener('click', function (ev) {
                         ev.stopPropagation();
                         var m = document.getElementById('lm-gameover-modal');
-                        if (window.lmReplayWatchAt && window.lmReplayWatchAt(slot, pkt) && m && m.parentNode) m.parentNode.removeChild(m);
+                        if (window.lmReplayWatchAt && window.lmReplayWatchAt(slot, /** @type {number} */ (pkt)) && m && m.parentNode) m.parentNode.removeChild(m); /* pkt >= 0: checked above */
                     });
                 })(rc.slot, st.pkt);
                 row.appendChild(a);

@@ -290,7 +290,7 @@
                 $('#region option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === window.region; }).prop('selected', 'selected').change();
                 if (!_lmOnLegendWebsite() && typeof window.getInfo === 'function') window.getInfo();
             }
-            findIP(window.getParameterByName('search', str).replace('wss://', ''));
+            findIP(/** @type {string} */ (window.getParameterByName('search', str)).replace('wss://', '')); /* checked by the else if */
         } else {
             return false;
         }
