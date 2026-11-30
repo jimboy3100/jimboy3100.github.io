@@ -2639,9 +2639,12 @@
             this.pieChart.width = 200 * mincanvasWidth;
             this.pieChart.height = 240 * mincanvasWidth;
             ctx.scale(mincanvasWidth, mincanvasWidth);
+            /* AP-16: agar.io's own team colours (opcode 50 7-byte records, R G B) when they belong to
+             * this pie; otherwise (4-byte records of private servers, a replay copy) the legacy ones */
+            var rgb = LM.pieChartRgb && LM._lmPieRgbOf === LM.pieChart && LM.pieChartRgb.length === LM.pieChart.length ? LM.pieChartRgb : null;
             for (var colors = ['#333333', '#FF3333', '#33FF33', '#3333FF'], time = 0, length = 0; length < LM.pieChart.length; length++) {
                 var currentPie = time + LM.pieChart[length] * this.pi2;
-                ctx.fillStyle = colors[(length % 3) + 1]; /* red, green, blue (repeated past 3 teams) */
+                ctx.fillStyle = rgb ? rgb[length] : colors[(length % 3) + 1]; /* legacy: red, green, blue (repeated past 3 teams) */
                 ctx.beginPath();
                 ctx.moveTo(100, 140);
                 ctx.arc(100, 140, 80, time, currentPie, false);

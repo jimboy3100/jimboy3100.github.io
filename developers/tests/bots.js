@@ -1870,7 +1870,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     const ogSrc = readEngineCore(rootDir);
     // 177 means the battle began (not 'joined'): the fill is refused only during the countdown or the battle
     check('ogario: BR fill refused during countdown or battle', ogSrc.includes('if (br.started || br.countdown)') && !ogSrc.includes('!br.joined || br.state !== 0'));
-    check('ogario: BR 178 without flags (lobby) is read safely', ogSrc.includes('_lmParseBr178(data)') && ogSrc.includes('if (n < s + 2) return v;'));
+    check('ogario: BR 178 without flags (lobby) is read safely, a cut flags field is rejected (AP-14)', ogSrc.includes('_lmParseBr178(data)') && ogSrc.includes('if (n === s) return v;') && ogSrc.includes('if (n < s + 2) return null;'));
     check('ogario: BR fill shows not-waiting message', ogSrc.includes("_lmTH('game2.brNotWaiting'"));
 }
 

@@ -41,6 +41,17 @@ var LM_REC_PKT_OVERHEAD = 64; /* the DataView, its ArrayBuffer object and the ti
 function lmRecRoom(count, bytes, full) {
     return count < 90000 && (bytes || 0) < 104857600 && !full;
 }
+/* AP-04: the server's clock now (ms), from the last opcode 242 anchor (lm._lmServerClock) and the
+ * monotonic clock: a jump of Date.now() does not move it. null when the anchor belongs to another
+ * connection (generation), is missing, or is older than 30 s (or the age is not a real one): the
+ * caller then uses the wall-clock estimate (Date.now() - serverTimeDiff). */
+function lmNativeServerNow(lm, nowMono) {
+    var c = lm && lm._lmServerClock;
+    if (!c || c.generation !== (lm._connectSeq || 0)) return null;
+    var age = nowMono - c.receivedMono;
+    if (!isFinite(age) || age < 0 || age > 30000) return null;
+    return c.serverMs + age;
+}
 function lmRecByteBudget(deviceMemory, mobile) {
     var mb = deviceMemory > 0 ? Math.max(64, Math.min(mobile ? 160 : 320, deviceMemory * 48)) : (mobile ? 150 : 300);
     return mb * 1048576;

@@ -568,6 +568,8 @@
             this.fbOnline = [];
             /* A new server is a new Battle Royale lobby. */
             if (this.battleRoyale) { this.battleRoyale.joined = false; this.battleRoyale.started = false; this.battleRoyale.countdown = false; this.battleRoyale.players = 0; this.battleRoyale.shrinkTime = 0; this.battleRoyale.timeLeft = 0; }
+            /* AP-13: the native phase (type 68) was the old server's: its banner goes too */
+            if (this === window.legendmod && this.battleRoyalePhase) { this.battleRoyalePhase = null; try { document.dispatchEvent(new CustomEvent('battleRoyalePhaseUpdate', { detail: null })); } catch (e) { } }
             this.imsoloPartyFriend = null;
             if (this.arrowFB && this.arrowFB[0]) this.arrowFB[0].visible = false;
             /* a new game server: running bots stop here and follow once it is ready (_lmBotsTryResume) */
@@ -2229,10 +2231,14 @@
                 }
                 message = this.shiftMessage(message, this.clientKey);
                 if (!this.sendBuffer(message)) return false;
+                /* AP-23: protocol inventory (off: this one check), the key it went out with */
+                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, window.disableIntegrity != true ? this.clientKey : 0);
                 this.clientKey = this.shiftKey(this.clientKey);
                 return true;
             }
-            return this.sendBuffer(message);
+            var sentOk = this.sendBuffer(message);
+            if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, 0); /* AP-23 */
+            return sentOk;
         },
         sendAction(action) {
 

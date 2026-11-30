@@ -63,9 +63,16 @@
         return true;
     }
 
+    /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js): 1 waiting,
+     * 2 starting, 3 initial, 4 countdown, 5 shrink. "Shrinking" only for 5, only in agar.io
+     * Battle Royale; any other phase, mode or a null detail (LM.connect: a new server) hides it. */
+    var BR_PHASE_SHRINK = 5;
     document.addEventListener('battleRoyalePhaseUpdate', function (e) {
+        var lm = window.legendmod;
         var phase = e.detail;
+        if (!(phase && phase.phaseId === BR_PHASE_SHRINK && lm && lm.gameMode === ':battleroyale')) phase = null;
         var banner = document.getElementById('br-hud-banner');
+        if (!banner && !phase) return;
         if (!banner) {
             banner = document.createElement('div');
             banner.id = 'br-hud-banner';

@@ -3493,7 +3493,10 @@
                 return;
             }
 
-            switch (message.readUInt8(e++)) {
+            var innerOpcode = message.readUInt8(e++);
+            /* AP-23: protocol inventory of the inner opcodes (off: this one check) */
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);
+            switch (innerOpcode) {
                 case 16:
                     /* Same as uncompressed opcode 16: agar.io sends most cell updates
                      * here, so the dead main client's viewport must be dropped too. */
@@ -3675,7 +3678,12 @@
                 _lmLbExtra = null;
                 _lmLbNoRows = true;
                 /* shrinkTime is in ms (server time): shown only while the zone still shrinks */
-                var _lmBrLeft = legendmod.battleRoyale.shrinkTime ? ~~((legendmod.battleRoyale.shrinkTime - Date.now() + (legendmod.serverTimeDiff || 0)) / 1000) : 0;
+                /* AP-04: the server's clock from the opcode-242 monotonic anchor (lmNativeServerNow);
+                 * without one of this connection (replay, private servers, an old anchor) the
+                 * wall-clock estimate as before */
+                var _lmBrNow = legendmod.battleRoyale.shrinkTime && typeof lmNativeServerNow === 'function' ? lmNativeServerNow(legendmod, performance.now()) : null;
+                if (_lmBrNow === null) _lmBrNow = Date.now() - (legendmod.serverTimeDiff || 0);
+                var _lmBrLeft = legendmod.battleRoyale.shrinkTime ? ~~((legendmod.battleRoyale.shrinkTime - _lmBrNow) / 1000) : 0;
                 if (_lmBrLeft > 0) {
                     teamText += '<span>' + lmT('game2.shrinkTime') + ': ' + _lmBrLeft + '</span>';
                 }

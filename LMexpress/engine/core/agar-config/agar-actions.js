@@ -920,13 +920,24 @@ function ReqPing() {
             uncompressedPayload
         );
 
+    /* AP-03: a ping is waited for only when it can go out (socket open) and did go out:
+     * sendMessage steps the client key only after the socket took the message, so an
+     * unchanged key (or a throw) means it was dropped. */
+    if (!legendmod.socket || legendmod.socket.readyState !== 1) return;
     window.agarpingstarted =
         Date.now();
     lmNativePingSent(legendmod, pingId, performance.now());
 
-    window.core.proxyMobileData(
-        new Uint8Array(packet)
-    );
+    var keyBefore = legendmod.clientKey, pingSent = true;
+    try {
+        window.core.proxyMobileData(
+            new Uint8Array(packet)
+        );
+        if (legendmod.connectionOpened && legendmod.connectionIntegrity && legendmod.clientKey === keyBefore) pingSent = false;
+    } catch (e) {
+        pingSent = false;
+    }
+    if (!pingSent) lmNativePingDrop(legendmod, pingId);
 }
 
 /* Pings still waiting for their pong, per connection (the reconnect counter and socket
@@ -943,16 +954,34 @@ function lmNativePingSent(lm, id, now) {
     }
     t.sent[id] = now;
 }
+/* a ping that did not go out: no pong will answer it */
+function lmNativePingDrop(lm, id) {
+    var t = lm._lmPingWait;
+    if (t && Object.prototype.hasOwnProperty.call(t.sent, id)) { delete t.sent[id]; t.count--; }
+}
+/* AP-03: the round trip of a pong, or null. A pong naming its ping is matched to it. A pong
+ * without an id is taken only when exactly one ping of this connection waits (then it can only
+ * answer that one) and is marked approximate: lm._lmPingApprox. lm._lmPingAt is the time
+ * (performance.now) of the last value, for its age. */
 function lmNativePongRtt(lm, pong, now) {
     var t = lm._lmPingWait;
     if (!pong || !t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) return null;
-    if (!Object.prototype.hasOwnProperty.call(pong, 'pingId')) return null;
-    var id = pong.pingId;
-    if (!Number.isInteger(id) || !Object.prototype.hasOwnProperty.call(t.sent, id)) return null;
+    var id, approx = false;
+    if (!Object.prototype.hasOwnProperty.call(pong, 'pingId')) {
+        if (t.count !== 1) return null;
+        for (var k in t.sent) if (Object.prototype.hasOwnProperty.call(t.sent, k)) { id = k; break; }
+        if (id === undefined) return null;
+        approx = true;
+    } else {
+        id = pong.pingId;
+        if (!Number.isInteger(id) || !Object.prototype.hasOwnProperty.call(t.sent, id)) return null;
+    }
     var rtt = now - t.sent[id];
     delete t.sent[id];
     t.count--;
     if (!Number.isFinite(rtt) || rtt < 0 || rtt > 30000) return null;
+    lm._lmPingApprox = approx;
+    lm._lmPingAt = now;
     return rtt;
 }
 window.lmNativePongRtt = lmNativePongRtt;

@@ -18,7 +18,10 @@
             if (n < 3) return null;
             var v = { players: data.getUint16(s, true), flags: 0 };
             s += 2;
-            if (n < s + 2) return v;
+            /* AP-14: the flags field is either absent (3-byte packet: players only) or whole;
+             * a cut flags field ([178,30,0,2]) read as flags 0 and cleared valid BR state */
+            if (n === s) return v;
+            if (n < s + 2) return null;
             v.flags = data.getUint16(s, true);
             s += 2;
             if (v.flags & 3) {
@@ -234,20 +237,32 @@
                     break;
                 case 50:
                     window.testobjectsOpcode50 = data;
-                    this.pieChart = [];
+                    /* AP-16: the whole packet is checked before the previous pie is replaced: too
+                     * short for the count or for count records keeps the old one. */
                     if (data.byteLength < s + 4) break; /* too short for the team count */
                     var a = data.getUint32(s, true);
                     s += 4; //5,12,19
-                    //for (var n = 0; n < a; n++) this.pieChart.push(data.getFloat32(s, true)), s += 4;
-                    /* agar.io (protocol 21+) sends float32 + u24 colour per team (7 bytes); MultiOgar,
-                     * Imsolo/Agar2 and Expanding Land (protocol 6) send float32 only. */
+                    /* agar.io sends float32 share + u8 R, u8 G, u8 B per team (7 bytes): its own
+                     * client (agario.core.wasm, the opcode-50 handler) reads exactly that and fills
+                     * the slice with "rgb(" + byte0 + "," + byte1 + "," + byte2 + ")". MultiOgar,
+                     * Imsolo/Agar2 and Expanding Land (protocol 6) send float32 only (4 bytes): those
+                     * keep the legacy red / green / blue. */
                     var _pieStride = a > 0 && (data.byteLength - s) >= a * 7 ? 7 : 4;
-                    for (var n = 0; n < a && s + 4 <= data.byteLength; n++) {
+                    if ((data.byteLength - s) < a * 4) break; /* cut inside the records */
+                    var _pieNew = [];
+                    var _pieRgb = _pieStride === 7 ? [] : null;
+                    for (var n = 0; n < a; n++) {
                         var _pieV = data.getFloat32(s, true);
                         /* a bad share counts as 0, so the following slices keep their place and colour */
-                        this.pieChart.push(isFinite(_pieV) && _pieV > 0 ? _pieV : 0);
+                        _pieNew.push(isFinite(_pieV) && _pieV > 0 ? _pieV : 0);
+                        if (_pieRgb) _pieRgb.push('rgb(' + data.getUint8(s + 4) + ',' + data.getUint8(s + 5) + ',' + data.getUint8(s + 6) + ')');
                         s += _pieStride;
                     }
+                    this.pieChart = _pieNew;
+                    /* the colours belong to this pie only (_lmPieRgbOf): a pie put back by Replay
+                     * Studio (a copy) draws with the legacy colours */
+                    this.pieChartRgb = _pieRgb;
+                    this._lmPieRgbOf = _pieNew;
                     drawRender.drawPieChart();
                     if (_lmElTeamsActive(this)) _lmElTeamsBoard(this);
                     break;
@@ -1756,50 +1771,53 @@
                     //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' opcode: ', data.getUint8(0));
                     window.testobjectsOpcode160 = data;
                     //this.arrowFB = [];
-                    let num = 0
-                    let friendX = 0,
-                        friendY = 0,
-                        friendNick = null;
                     /* Layout (Delta's notes, no live capture yet): repeated int16 x, int16 y,
-                     * optional UTF-8 nick. Log the first packet's bytes once for a capture. */
-                    if (!window._lmFriendPosLogged) {
+                     * optional UTF-8 nick. AP-17: still one arrow (the last record, as before: the
+                     * multi-friend layout is not confirmed). The whole packet is read into locals
+                     * first; 1-3 bytes left for a record is a cut packet and keeps the previous
+                     * arrow. A record without a nick clears the old nick (it was reused for a new
+                     * position). The raw bytes are logged only while the protocol audit is on. */
+                    if (window._lmProtocolAuditEnabled && !window._lmFriendPosLogged) {
                         window._lmFriendPosLogged = true;
                         try {
                             console.log('[LM] opcode 160 (friend position) bytes:',
                                 Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)).join(','));
                         } catch (e160) { }
                     }
-                    if (!this.arrowFB || !this.arrowFB[0]) this.arrowFB = [{}];
-                    var fbVec = window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr];
+                    var friendX = 0, friendY = 0, friendNick = '', friendOk = false, friendCut = false;
                     for (; s < data.byteLength;) {
-                        num++
-                        if (s + 4 > data.byteLength) break;
+                        if (s + 4 > data.byteLength) { friendCut = true; break; }
                         /* Signed 16-bit server coordinates (Delta: readInt16); the old
-                         * "-65500" shifted negative values by 36. Mirror like other cells. */
-                        friendX = data.getInt16(s, true);
+                         * "-65500" shifted negative values by 36. */
+                        var friendRx = data.getInt16(s, true);
                         s += 2;
-                        friendY = data.getInt16(s, true);
+                        var friendRy = data.getInt16(s, true);
                         s += 2;
-                        if (fbVec && fbVec[0]) friendX = this.translateX(friendX);
-                        if (fbVec && fbVec[1]) friendY = this.translateY(friendY);
-                        if (s < data.byteLength) {
-                            friendNick = encode();
-                        } else {
-                            friendNick = "";
-                        }
-                        if (!isFinite(friendX) || !isFinite(friendY)) continue;
-                        //this.arrowFB.push({
-                        //    nick: friendNick,
-                        //    x: friendX,
-                        //    y: friendY
-                        //});   
-                        //console.log(num)
-                        this.arrowFB[0].visible = true;
-                        this.arrowFB[0].x = friendX;
-                        this.arrowFB[0].y = friendY;
-                        /* the minimap draws '🔹' + nick + '🔹': never undefined */
-                        this.arrowFB[0].nick = friendNick ? String(friendNick) : (this.arrowFB[0].nick || '');
+                        var friendRn = s < data.byteLength ? encode() : '';
+                        friendX = friendRx;
+                        friendY = friendRy;
+                        friendNick = friendRn;
+                        friendOk = true;
                     }
+                    if (friendCut || !friendOk) {
+                        if (friendCut) window.lmCounters && window.lmCounters.inc('invalidPackets');
+                        break;
+                    }
+                    /* Mirror like other cells. */
+                    var fbVec = window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr];
+                    if (fbVec && fbVec[0]) friendX = this.translateX(friendX);
+                    if (fbVec && fbVec[1]) friendY = this.translateY(friendY);
+                    if (!isFinite(friendX) || !isFinite(friendY)) break;
+                    if (!this.arrowFB || !this.arrowFB[0]) this.arrowFB = [{}];
+                    var fbArrow = this.arrowFB[0];
+                    fbArrow.visible = true;
+                    fbArrow.x = friendX;
+                    fbArrow.y = friendY;
+                    /* the minimap draws '🔹' + nick + '🔹': never undefined; '' for a record without one */
+                    fbArrow.nick = friendNick ? String(friendNick) : '';
+                    /* when and on which connection it was seen (the packet has no time of its own) */
+                    fbArrow.seenAt = performance.now();
+                    fbArrow.seq = this._connectSeq || 0;
                     break;
                 /* case 161 (friend arrow hide) is merged into the Garix DualInfo case above. */
                 case 101:
@@ -1818,9 +1836,16 @@
                     // Raw handler dispatches basic event; real data comes from proto handler (case 131 below)
                     break;
                 case 128:
-                    console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' opcode: ', data.getUint8(0));
+                    /* AP-18: the server rejected this client version. Remembered on the connection
+                     * (_lmClientOutdated = its _connectSeq) and shown once per connection with the
+                     * disconnect reasons' "Incompatible client" text; no automatic reconnect. */
                     console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' client outdated');
-                    window.testobjectsOpcode128 = data;
+                    if (this._lmClientOutdated !== (this._connectSeq || 0)) {
+                        this._lmClientOutdated = this._connectSeq || 0;
+                        if (this === window.legendmod && !window._lmReplayQuiet && window.toastr) {
+                            toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disc.incompatible'));
+                        }
+                    }
                     break;
                 case 176:
                     /* Battle starting countdown (server time in seconds): the server has enough players.
@@ -1864,7 +1889,10 @@
                         brSt.radius = br178.radius;
                         brSt.shrinkTime = br178.shrinkTime;
                         if (brSt.shrinkTime) {
-                            brSt.timeLeft = ~~((brSt.shrinkTime - Date.now() + this.serverTimeDiff) / 1000);
+                            /* AP-04: the monotonic server clock when this connection has one */
+                            var _lmBrNow = typeof lmNativeServerNow === 'function' ? lmNativeServerNow(this, performance.now()) : null;
+                            if (_lmBrNow === null) _lmBrNow = Date.now() - (this.serverTimeDiff || 0);
+                            brSt.timeLeft = ~~((brSt.shrinkTime - _lmBrNow) / 1000);
                             if (brSt.timeLeft < 0) brSt.timeLeft = 0;
                         }
                     }
@@ -1887,26 +1915,32 @@
                      * {name , u32 place}. Names are UTF-8 already (encode()); decoding them again
                      * threw a URIError for non-ASCII names and the toast never came. */
                     window.testobjectsOpcode180 = data;
+                    /* AP-14: own rank, count and every row are read into locals first; a packet cut
+                     * anywhere keeps the previous complete results and the current battle state
+                     * (it used to reset joined/started/countdown/rank first and keep half a table) */
+                    var brOwnRank = 0;
+                    var brRanks = null;
+                    if (data.byteLength >= 11) {
+                        brOwnRank = data.getUint32(s, true);
+                        s += 8;
+                        var profiles = data.getUint16(s, true);
+                        s += 2;
+                        brRanks = [];
+                        for (n = 0; n < profiles; n++) {
+                            var brName = encode();
+                            if (_lmStrCut || s + 4 > data.byteLength) { brRanks = null; break; }
+                            var v = data.getUint32(s, true);
+                            s += 4;
+                            brRanks.push({ 'place': v, 'name': brName });
+                        }
+                    }
+                    if (!brRanks) {
+                        window.lmCounters && window.lmCounters.inc('invalidPackets');
+                        break;
+                    }
                     this.battleRoyale.joined = false;
                     this.battleRoyale.started = false;
                     this.battleRoyale.countdown = false;
-                    this.battleRoyale.rank = [];
-                    if (data.byteLength < 11) {
-                        if (this === window.legendmod && window._brUpdateSection) window._brUpdateSection();
-                        break;
-                    }
-                    var brOwnRank = data.getUint32(s, true);
-                    s += 8;
-                    var profiles = data.getUint16(s, true);
-                    s += 2;
-                    var brRanks = [];
-                    for (n = 0; n < profiles; n++) {
-                        var brName = encode();
-                        if (_lmStrCut || s + 4 > data.byteLength) break;
-                        var v = data.getUint32(s, true);
-                        s += 4;
-                        brRanks.push({ 'place': v, 'name': brName });
-                    }
                     this.battleRoyale.playerRank = brOwnRank;
                     this.battleRoyale.rank = brRanks;
                     var temp = '<b>[' + Premadeletter123 + ']:</b> <b class="main-color">' + lmT('game2.brRanks') + '</b>';
@@ -1988,6 +2022,12 @@
                     window.testobjectsOpcode242 = data;
                     this.serverTime = 1000 * data.getUint32(s, true);
                     this.serverTimeDiff = Date.now() - this.serverTime;
+                    /* AP-04: a monotonic anchor too (lmNativeServerNow): a jump of the wall clock
+                     * after this packet does not move server-time countdowns. One object per instance. */
+                    var _lmClk = this._lmServerClock || (this._lmServerClock = { generation: 0, serverMs: 0, receivedMono: 0 });
+                    _lmClk.generation = this._connectSeq || 0;
+                    _lmClk.serverMs = this.serverTime;
+                    _lmClk.receivedMono = performance.now();
                     break;
                 case 255:
                     window.testobjectsOpcode255 = data;
@@ -2310,15 +2350,17 @@
             if (response && !response.uncompressedData && response.compressedData && response.compressedData.length) {
                 var selfLM = this;
                 /* Inflation is asynchronous: remember which connection the message
-                 * belongs to, so a reply of an old socket never changes the new one. */
+                 * belongs to, so a reply of an old socket never changes the new one.
+                 * AP-01: nor one started before a replay world reset (lmReplayResetWorld). */
                 var inflateSeq = this._connectSeq || 0;
                 var inflateSock = this.socket;
+                var inflateEpoch = this._lmProtoEpoch || 0;
                 window.decodeCompressedMobileData(response.compressedData).then(function (req) {
-                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
+                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                     if (!req) return;
                     selfLM.unpackageMessage({ contentType: 1, uncompressedData: req });
                 }).catch(function (inflateErr) {
-                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
+                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                     console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
                 });
                 return;
@@ -2331,7 +2373,8 @@
             //var returnMessage = r;
             if (!r || !r.uncompressedData || !Number.isInteger(r.uncompressedData.type)) return;
             var type = r.uncompressedData.type;
-            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'proto', type, 0);
+            /* AP-23: counts and the per-type field presence mask, one check when the inventory is off */
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { window.lmProtocolAudit.add(this, 'proto', type, 0); window.lmProtocolAudit.protoFields(this, type, r.uncompressedData); }
             if (LM.isLegendWorld) console.log('[LW 102 TRACE] unpackageMessage type=' + type);
             if (defaultmapsettings.showDevConsole) console.log(r);
             switch (type) {
@@ -2581,13 +2624,16 @@
                 case 31:
                     /* a replay's recorded pong: not a ping of this page, the live value stays */
                     if (this === window.legendmod && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) {
-                        /* the pong names its ping: the time of that ping, not of the last one sent */
+                        /* the pong names its ping: the time of that ping, not of the last one sent.
+                         * AP-03: a pong without an id counts only with one ping waiting, then it is
+                         * approximate (the stats line shows ~); pingAt: when the value was measured */
+                        var pongNow = performance.now();
                         var pongRtt = typeof window.lmNativePongRtt === 'function'
-                            ? window.lmNativePongRtt(this, r.uncompressedData.pongField, performance.now()) : null;
-                        if (pongRtt !== null) drawRender.ping = Math.round(pongRtt);
-                        else if (window.agarpingstarted && !(r.uncompressedData.pongField && Object.prototype.hasOwnProperty.call(r.uncompressedData.pongField, 'pingId'))) {
-                            /* a pong without an id (server not sending one): the old estimate */
-                            drawRender.ping = Date.now() - window.agarpingstarted;
+                            ? window.lmNativePongRtt(this, r.uncompressedData.pongField, pongNow) : null;
+                        if (pongRtt !== null) {
+                            drawRender.ping = Math.round(pongRtt);
+                            drawRender.pingApprox = this._lmPingApprox === true;
+                            drawRender.pingAt = pongNow;
                         }
                     }
                     break;
@@ -3348,6 +3394,10 @@
                                     highestMass: Number(st.userStats.highestMass) || 0,
                                     mostCellsEaten: Number(st.userStats.mostCellsEaten) || 0,
                                     gamesPlayed: Number(st.userStats.gamesPlayed) || 0,
+                                    /* AP-15: uint32 seconds; massConsumed is uint64, passed as decoded
+                                     * (Long / string / number) so the modal keeps its exact digits */
+                                    longestTimeAlive: Number(st.userStats.longestTimeAlive) || 0,
+                                    massConsumed: st.userStats.massConsumed,
                                     allTimeScore: (function (v) { return (v && typeof v === 'object' && v.toNumber) ? v.toNumber() : (v == null ? null : Number(v)); })(st.userStats.allTimeScore)
                                 });
                             } else {
@@ -3880,7 +3930,13 @@
                     try {
                         var saMsg = r.uncompressedData.gameArenaCurrentSafeAreaField;
                         var saArea = saMsg && saMsg.area, saCenter = saArea && saArea.center;
-                        if (saCenter && Number.isFinite(saCenter.x) && Number.isFinite(saCenter.y) &&
+                        /* AP-13: protobufjs reads a field that is not on the wire from the prototype
+                         * (0); a decoded one is an own property, a sent 0 too. The original client
+                         * writes x, y and radius always (protohx writeToBuffer): a missing one is a
+                         * broken message, not a centre or radius of 0. */
+                        var saOwn = Object.prototype.hasOwnProperty;
+                        if (saCenter && saOwn.call(saCenter, 'x') && saOwn.call(saCenter, 'y') && saOwn.call(saArea, 'radius') &&
+                            Number.isFinite(saCenter.x) && Number.isFinite(saCenter.y) &&
                             Number.isFinite(saArea.radius) && saArea.radius >= 0) {
                             this._lmNativeSafeArea = { seq: this._connectSeq || 0, at: performance.now(),
                                 x: saCenter.x, y: saCenter.y, radius: saArea.radius };
@@ -3891,9 +3947,12 @@
                     break;
                 case 68:
                     // Battle Royale arena phase update
+                    /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js):
+                     * 1 waiting, 2 starting, 3 initial, 4 countdown, 5 shrink. The banner
+                     * (visual-config.js) shows "shrinking" for 5 only; the main connection only. */
                     try {
                         var brp = r.uncompressedData.gameBattleRoyaleArenaPhaseField;
-                        if (brp) {
+                        if (brp && this === window.legendmod) {
                             LM.battleRoyalePhase = brp;
                             console.log("[LM] Battle Royale Arena Phase updated:", brp);
                             try { document.dispatchEvent(new CustomEvent('battleRoyalePhaseUpdate', { detail: brp })); } catch (e) { }

@@ -1711,7 +1711,10 @@
                     /* (accountID: read with the record above, or kept by _lmIdMem) */
                     cellUpdateCells.accID = accountID;
                     let friend = LM.fbOnline.length ? _lmFbFriend(LM.fbOnline, accountID) : undefined;
-                    friend != undefined ? cellUpdateCells.fbID = friend.fbId : void (0);
+                    /* AP-05: an account without a friend clears the previous one's fbID (it stayed;
+                     * undefined as on a new cell: its readers test !== undefined) */
+                    if (friend !== undefined) cellUpdateCells.fbID = friend.fbId;
+                    else if (cellUpdateCells.fbID !== undefined) cellUpdateCells.fbID = undefined;
                 }
                 if (extendedFlags & 2) {
                     cellUpdateCells.isFriend = isFriend;

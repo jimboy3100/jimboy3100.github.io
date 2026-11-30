@@ -1300,8 +1300,9 @@
                     var activeSpect = (window.multiboxPlayerEnabled && typeof spects !== "undefined" && getActiveSpect(window.multiboxPlayerEnabled)) ? getActiveSpect(window.multiboxPlayerEnabled) : null;
                     var currentPing = (activeSpect && activeSpect.ping != null) ? activeSpect.ping : drawRender.ping;
                     /* no ping while a replay plays: its recorded pongs answer no ping of this page
-                     * (they read e.g. 31349 ms) */
-                    if (currentPing && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) t += ' | PING: ' + currentPing;
+                     * (they read e.g. 31349 ms); AP-03: ~ when the main ping is approximate (a pong
+                     * without an id, matched to the only ping waiting) */
+                    if (currentPing && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) t += ' | PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing;
                     /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
                      * many players are open, in that player's colour */
                     if (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists) {

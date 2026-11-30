@@ -165,6 +165,26 @@ L.flushCellsData(true);
 feed([], [{ id: 401, size: 101 }], []);
 check('after the wipe a plain update brings the account id back', !!cell(401) && cell(401).accID === 7001 && cell(401).targetNick === 'Friend');
 
+/* AP-05: the account id of a cell changes to one without a Facebook friend: the old friend's
+ * fbID went with it (it stayed); a removed id added again for another player starts clean */
+g._lmFbFriend = (list, id) => list.find((f) => f.id === id);
+L.fbOnline = [{ id: 7101, fbId: 'fb7101' }];
+feed([], [{ id: 402, size: 100, color: [60, 60, 200], name: 'Fb', acc: 7101 }], []);
+check('AP-05: an account id with a Facebook friend sets fbID', !!cell(402) && cell(402).accID === 7101 && cell(402).fbID === 'fb7101');
+feed([], [{ id: 402, size: 101, acc: 7102 }], []);
+check('    ... a new account id without a friend: accID follows, the old fbID is cleared', cell(402).accID === 7102 && cell(402).fbID === undefined);
+feed([], [{ id: 402, size: 102 }], []);
+check('    ... a record without an account id keeps the account id and sets no fbID', cell(402).accID === 7102 && cell(402).fbID === undefined);
+feed([], [{ id: 402, size: 103, acc: 7101 }], []);
+check('    ... the friend\'s account id again: fbID again', cell(402).accID === 7101 && cell(402).fbID === 'fb7101');
+feed([], [], [402]);
+feed([], [{ id: 402, size: 90, color: [10, 200, 10], name: 'Other' }], []);
+check('    ... removed, then added again for another player: no account id and no fbID of the old one', !!cell(402) && cell(402).accID === undefined && cell(402).fbID === undefined && cell(402).targetNick === 'Other');
+feed([], [], [402]);
+feed([], [{ id: 402, size: 91 }], []);
+check('    ... removed, then a plain update: the identity cache gives it no account id back', !!cell(402) && cell(402).accID === undefined && cell(402).fbID === undefined);
+L.fbOnline = [];
+
 /* another connection: everything kept is dropped */
 L.flushCellsData();
 check('a connection-level flush forgets every identity', !!L._lmCellIdentity && L._lmCellIdentity.size === 0);

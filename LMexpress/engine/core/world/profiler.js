@@ -26,25 +26,100 @@
      * console): which raw opcodes and protobuf (102) types an official agar.io server really
      * sends, per game mode, with min/max size; the last byte of each opcode-69 ghost record
      * and the u16 after the opcode-54 header as value counts. Counts only: no payloads, names,
-     * ids, tokens or coordinates. Read with lmProtocolAudit.report(), clear with .reset(). */
+     * ids, tokens or coordinates. Read with lmProtocolAudit.report(), clear with .reset().
+     * AP-23: layers 'raw' (opcode), 'sub' (inner opcode of a compressed 255 block), 'out'
+     * (first byte of each message that went out) and 'proto' (102 type, size unknown: min/max
+     * null); each row per connection role (main, multibox unit, spectator: a Spect has a
+     * boolean .player, the main LM none). protoFields() adds a per-type presence mask of the
+     * decoded message's own fields and list lengths of arena state 61 and party 63/64. Every
+     * table is bounded; nothing is copied, kept or decoded again. */
     window.lmProtocolAudit = (function () {
-        var rows = new Map(), overflow = 0, ghostByte = null, lb54 = new Map();
+        var ROLES = ['main', 'unit', 'spect'], LAYERS = ['raw', 'proto', 'sub', 'out'];
+        var modes = new Map(), nRows = 0, overflow = 0, ghostByte = null, lb54 = new Map();
+        var roleCount = new Uint32Array(3 * 8);
+        var ptypes = new Map(), pOverflow = 0;
+        var SHAPES = ['61.appeared', '61.changed', '61.disappeared', '61.died', '63.partyCells', '63.totalPartyMembersInArena', '64.partyLeaderboardEntries'];
+        var shape = null;
+        var hasOwn = Object.prototype.hasOwnProperty;
         function official(lm) {
             return !!lm && lm.serverType === 'agario' && !lm.isLegendWorld &&
                 String(lm.ws || '').indexOf('replay') === -1;
         }
-        return {
+        /* 0 main, 1 multibox unit, 2 spectator: no allocation */
+        function roleOf(lm) { return lm.player === true ? 1 : lm.player === false ? 2 : 0; }
+        function shapeAdd(i, v) {
+            if (!(v >= 0)) return;
+            var s = (shape || (shape = new Float64Array(SHAPES.length * 3))), o = i * 3;
+            if (!s[o] || v < s[o + 1]) s[o + 1] = v;
+            if (!s[o] || v > s[o + 2]) s[o + 2] = v;
+            s[o]++;
+        }
+        function len(a) { return a && typeof a.length === 'number' ? a.length : -1; }
+        var api = {
             add: function (lm, layer, op, size) {
-                if (!window._lmProtocolAuditEnabled || !official(lm)) return;
-                var key = (lm.gameMode || '?') + '/' + layer + '/' + op;
-                var r = rows.get(key);
+                if (!window._lmProtocolAuditEnabled || !lm) return;
+                var role = roleOf(lm), main = role ? window.legendmod : lm;
+                if (!official(main)) return;
+                var li = LAYERS.indexOf(layer);
+                if (li < 0) { if (LAYERS.length >= 8) { overflow++; return; } li = LAYERS.push(layer) - 1; }
+                roleCount[role * 8 + li]++;
+                var mode = main.gameMode || '?', m = modes.get(mode), key = (role * 8 + li) * 65536 + (op & 0xffff);
+                var r = m && m.get(key);
                 if (!r) {
-                    if (rows.size >= 512) { overflow++; return; }
-                    rows.set(key, r = { mode: lm.gameMode || '?', layer: layer, op: op, count: 0, min: size, max: size });
+                    if (nRows >= 512) { overflow++; return; }
+                    if (!m) modes.set(mode, m = new Map());
+                    var sized = li !== 1;
+                    m.set(key, r = { mode: mode, role: ROLES[role], layer: layer, op: op, count: 0, min: sized ? size : null, max: sized ? size : null });
+                    nRows++;
                 }
                 r.count++;
-                if (size < r.min) r.min = size;
-                if (size > r.max) r.max = size;
+                if (r.min !== null) {
+                    if (size < r.min) r.min = size;
+                    if (size > r.max) r.max = size;
+                }
+            },
+            /* ws-client sendMessage, after a message went out: key is the client key it was
+             * enciphered with in place (0 when not), so the plaintext opcode is the first byte
+             * XOR the key's low byte (shiftMessage: byte i ^ key >>> i % 4 * 8) */
+            sent: function (lm, message, key) {
+                var n = message && message.byteLength;
+                if (!window._lmProtocolAuditEnabled || !(n > 0) || !message.buffer) return;
+                var b = typeof message.getUint8 === 'function' ? message.getUint8(0) : new Uint8Array(message.buffer, message.byteOffset || 0, 1)[0];
+                api.add(lm, 'out', (b ^ key) & 255, n);
+            },
+            protoFields: function (lm, type, msg) {
+                if (!window._lmProtocolAuditEnabled || !lm || !msg || !Number.isInteger(type)) return;
+                if (!official(roleOf(lm) ? window.legendmod : lm)) return;
+                var t = ptypes.get(type), k, body = null;
+                if (!t) {
+                    if (ptypes.size >= 64) { pOverflow++; return; }
+                    ptypes.set(type, t = { field: null, count: 0, bits: new Map(), masks: new Map(), lostNames: 0, lostMasks: 0 });
+                }
+                t.count++;
+                /* the envelope holds type and one sub-message: its own fields are the payload's */
+                for (k in msg) {
+                    if (k !== 'type' && hasOwn.call(msg, k) && msg[k] && typeof msg[k] === 'object') { body = msg[k]; if (t.field === null) t.field = k; break; }
+                }
+                var src = body || msg, mask = 0;
+                for (k in src) {
+                    if (!hasOwn.call(src, k) || (src === msg && k === 'type')) continue;
+                    var b = t.bits.get(k);
+                    if (b === undefined) {
+                        if (t.bits.size >= 31) { t.lostNames++; continue; }
+                        t.bits.set(k, b = t.bits.size);
+                    }
+                    mask |= 1 << b;
+                }
+                if (t.masks.has(mask) || t.masks.size < 64) t.masks.set(mask, (t.masks.get(mask) || 0) + 1);
+                else t.lostMasks++;
+                var f;
+                if (type === 61 && (f = msg.gameArenaStateField)) {
+                    shapeAdd(0, len(f.appeared)); shapeAdd(1, len(f.changed)); shapeAdd(2, len(f.disappeared)); shapeAdd(3, len(f.died));
+                } else if (type === 63 && (f = msg.gameArenaPartyCellUpdatesField)) {
+                    shapeAdd(4, len(f.gameArenaPartyCells)); shapeAdd(5, Number(f.totalPartyMembersInArena));
+                } else if (type === 64 && (f = msg.gameArenaPartyLeaderboardEntriesUpdatesField)) {
+                    shapeAdd(6, len(f.gameArenaPartyLeaderboardEntries));
+                }
             },
             ghostByte: function (lm, v) {
                 if (!window._lmProtocolAuditEnabled || !official(lm)) return;
@@ -55,16 +130,39 @@
                 if (lb54.size < 64 || lb54.has(v)) lb54.set(v, (lb54.get(v) || 0) + 1);
             },
             report: function () {
-                var g = {};
-                if (ghostByte) for (var i = 0; i < 256; i++) if (ghostByte[i]) g[i] = ghostByte[i];
+                var g = {}, i, all = [], roles = {}, proto = {}, shapes = {};
+                if (ghostByte) for (i = 0; i < 256; i++) if (ghostByte[i]) g[i] = ghostByte[i];
+                modes.forEach(function (m) { m.forEach(function (r) { all.push(Object.assign({}, r)); }); });
+                all.sort(function (a, b) {
+                    return a.layer < b.layer ? -1 : a.layer > b.layer ? 1 : a.role < b.role ? -1 : a.role > b.role ? 1 :
+                        a.mode < b.mode ? -1 : a.mode > b.mode ? 1 : a.op - b.op;
+                });
+                for (var ro = 0; ro < 3; ro++) for (i = 0; i < LAYERS.length; i++) {
+                    if (roleCount[ro * 8 + i]) (roles[ROLES[ro]] || (roles[ROLES[ro]] = {}))[LAYERS[i]] = roleCount[ro * 8 + i];
+                }
+                ptypes.forEach(function (t, type) {
+                    var names = [];
+                    t.bits.forEach(function (b, name) { names[b] = name; });
+                    var masks = [];
+                    t.masks.forEach(function (c, mask) {
+                        masks.push({ fields: names.filter(function (n, b) { return mask & (1 << b); }), count: c });
+                    });
+                    masks.sort(function (a, b) { return b.count - a.count; });
+                    proto[type] = { field: t.field, count: t.count, fields: names, masks: masks, lostNames: t.lostNames, lostMasks: t.lostMasks };
+                });
+                if (shape) for (i = 0; i < SHAPES.length; i++) if (shape[i * 3]) shapes[SHAPES[i]] = { count: shape[i * 3], min: shape[i * 3 + 1], max: shape[i * 3 + 2] };
                 return {
-                    rows: Array.from(rows.values(), function (r) { return Object.assign({}, r); })
-                        .sort(function (a, b) { return a.layer < b.layer ? -1 : a.layer > b.layer ? 1 : a.op - b.op; }),
-                    overflow: overflow, ghostLastByte: g, lb54Header: Object.fromEntries(lb54)
+                    rows: all, overflow: overflow, roles: roles, ghostLastByte: g, lb54Header: Object.fromEntries(lb54),
+                    proto: proto, protoOverflow: pOverflow, protoShape: shapes
                 };
             },
-            reset: function () { rows.clear(); overflow = 0; ghostByte = null; lb54.clear(); }
+            reset: function () {
+                modes.clear(); nRows = 0; overflow = 0; ghostByte = null; lb54.clear();
+                roleCount.fill(0); ptypes.clear(); pOverflow = 0; shape = null;
+                LAYERS.length = 4;
+            }
         };
+        return api;
     })();
     // ── Garix fingerprint: generated lazily on first Garix connection ──
     LM._generateGarixFingerprint = async function () {

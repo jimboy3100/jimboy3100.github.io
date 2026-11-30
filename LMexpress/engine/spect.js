@@ -1143,10 +1143,14 @@ class Spect {
             }
             message = this.shiftMessage(message, this.clientKey);
             if (!this.sendBuffer(message)) return false;
+            /* AP-23: protocol inventory as the main connection (off: this one check), the key it went out with */
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, this.clientKey);
             this.clientKey = this.shiftKey(this.clientKey);
             return true;
         }
-        return this.sendBuffer(message);
+        const sentOk = this.sendBuffer(message);
+        if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, 0); /* AP-23 */
+        return sentOk;
 
     }
 
@@ -2521,7 +2525,9 @@ class Spect {
                     var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
                     var _lm102At = { life: this._lmLife || 0, active: this.active === true };
                     window.decodeCompressedMobileData(_lm102.compressedData).then((u) => {
-                        if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) return;
+                        /* AP-01: counted as the main connection's stale inflate (no replay here: these
+                         * sockets never open for a replay, so no protocol epoch to compare) */
+                        if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                         this._lm102(u ? u.type : -1, _lm102At);
                     }, () => { });
                 } else this._lm102(_lm102Type);
@@ -2606,6 +2612,12 @@ class Spect {
                 lmSpectTrace('[SPECT] case 242');
                 this.serverTime = view.getUint32(offset, true) * 1000;
                 this.serverTimeDiff = Date.now() - this.serverTime;
+                /* AP-04: the main connection's monotonic anchor (lmNativeServerNow), one object
+                 * per connection; generation: this socket's connectionGeneration */
+                const _lmClk = this._lmServerClock || (this._lmServerClock = { generation: 0, serverMs: 0, receivedMono: 0 });
+                _lmClk.generation = this.connectionGeneration;
+                _lmClk.serverMs = this.serverTime;
+                _lmClk.receivedMono = typeof performance !== 'undefined' ? performance.now() : 0;
                 this._lmHello = true;
 
                 if (this.player == true) {
@@ -3477,7 +3489,10 @@ class Spect {
         }
 
         let offset = 0;
-        switch (message.readUInt8(offset++)) {
+        const innerOpcode = message.readUInt8(offset++);
+        /* AP-23: protocol inventory of the inner opcodes (off: this one check) */
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);
+        switch (innerOpcode) {
             case 16:
                 this.updateCells(message, offset);
                 //jimboy3100
@@ -3843,10 +3858,11 @@ class Spect {
                 accountID = view.readUInt32LE(offset);
                 offset += 4;
                 cell.accID = accountID;
-                let friend = legendmod.fbOnline.find(element => {
-                    return element.id === accountID
-                });
-                friend !== undefined ? cell.fbID = friend.fbId : void (0);
+                /* AP-05: as the main connection (world-cell-updates.js): the indexed lookup, no
+                 * closure per cell, and an account without a friend clears the previous fbID */
+                let friend = legendmod.fbOnline.length ? _lmFbFriend(legendmod.fbOnline, accountID) : undefined;
+                if (friend !== undefined) cell.fbID = friend.fbId;
+                else if (cell.fbID !== undefined) cell.fbID = undefined;
             }
             if (extendedFlags & 2) {
                 cell.isFriend = isFriend;

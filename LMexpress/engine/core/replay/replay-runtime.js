@@ -22,6 +22,9 @@ function lmReplayResetWorld() {
     /* the ghost list's board rows were of the world before (a seek puts back an older board and
      * list): no ghost is anybody's until the next list (lmGhostRowLevel 0) */
     legendmod._lmGhostRows = null;
+    /* AP-01: a compressed 102 message still inflating belongs to the world before (onMobileData
+     * checks the epoch it started in): its reply is dropped instead of changing the reset world */
+    legendmod._lmProtoEpoch = (legendmod._lmProtoEpoch || 0) + 1;
 }
 window.lmReplayResetWorld = lmReplayResetWorld;
 /* Replay Studio (ogario/modules/replaystudio.js seekTo) rebuilds a seek or a step backwards by

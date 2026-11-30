@@ -1735,13 +1735,45 @@ async function sec26() {
     /* a compressed game over: decided once inflated, only for its socket (the new one's hello spawns
      * it once; its next death's compressed game over then auto-respawns it once) */
     later(3000); relive(p3);
+    c.lmCounters = { n: {}, inc(k) { this.n[k] = (this.n[k] || 0) + 1; } };
     p3.handleMessage(z102(62));
+    c.performance = { now: () => 4242 };
     p3.connect(); open(p3); hello(p3);
+    delete c.performance;
+    const clk = p3._lmServerClock;
+    check('    ... AP-04: the hello (242) keeps the monotonic anchor of the main connection (generation, server ms, performance.now())',
+        !!clk && clk.generation === p3.connectionGeneration && clk.serverMs === 0 && clk.receivedMono === 4242, JSON.stringify(clk));
     relive(p3); later(3000);
     p3.handleMessage(z102(62));
     for (let i = 0; i < 100 && p3.nicks < n3 + 7; i++) await new Promise((r) => setTimeout(r, 20));
     await new Promise((r) => setTimeout(r, 100));
     check('    ... a compressed game over (contentType 2) auto-respawns once; the one of a socket replaced before it was inflated: nothing', p3.nicks === n3 + 7, p3.nicks - n3);
+    check('    ... AP-01: the stale inflate is counted once (obsoleteAsyncProto), the current one not', c.lmCounters.n.obsoleteAsyncProto === 1, JSON.stringify(c.lmCounters.n));
+    delete c.lmCounters;
+    {
+        /* AP-17 / AP-14: opcode 160 / 180 cut short on a unit: nothing read, kept, logged or thrown */
+        const n7 = p3.nicks, br = c.legendmod.battleRoyale, logs = [], log0 = c.console.log;
+        let thrown = null;
+        c.console.log = (...a) => { logs.push(a.join(' ')); };
+        try { for (const pk of [raw(160), raw(160, 1, 2), raw(180), raw(180, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 65)]) p3.handleMessage(pk); } catch (e160) { thrown = e160; }
+        c.console.log = log0;
+        check('    ... AP-17 / AP-14: cut opcode 160 and 180 on a unit: no throw, no state change, no raw bytes logged',
+            !thrown && p3.nicks === n7 && c.legendmod.battleRoyale === br && logs.length === 0, (thrown && thrown.message) || logs.join(' | '));
+    }
+    {
+        /* AP-23: a unit's send counted by the protocol inventory as the main one's (ws-client
+         * sendMessage): once, after it went out, with the key byte 0 was enciphered with; off: never */
+        const seen = [];
+        c.lmProtocolAudit = { sent(lm, m, k) { seen.push([lm === p3, (m.getUint8(0) ^ k) & 255, k]); } };
+        const offOk = p3.sendAction(18);
+        const offSeen = seen.length;
+        c._lmProtocolAuditEnabled = true;
+        const k0 = p3.clientKey, ciph = !!(p3.connectionOpened && p3.integrity);
+        const onOk = p3.sendAction(18);
+        c._lmProtocolAuditEnabled = false; delete c.lmProtocolAudit;
+        check('    ... AP-23: a unit\'s sent message is counted once with its key (plain opcode back), nothing while the inventory is off',
+            offOk && onOk && offSeen === 0 && seen.length === 1 && seen[0][0] && seen[0][1] === 18 && seen[0][2] === (ciph ? k0 : 0) && (!ciph || p3.clientKey !== k0), JSON.stringify(seen));
+    }
     /* the guest never logs in: also not on an opcode 103 */
     const pops = c.popups;
     c.application.cacheCustomSkin = () => { };

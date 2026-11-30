@@ -468,6 +468,34 @@ reset();
     delete g.createLegendWebSocket;
 }
 
+/* AP-05: a unit's cell whose account id changes to one without a Facebook friend loses the old
+ * friend's fbID (it stayed), as on the main connection */
+reset();
+{
+    const u = Object.create(g.Spect.prototype);
+    Object.assign(u, { number: 5, player: true, integrity: true, foodCalibrated: true, nick: 'U5', time: 0, connectionGeneration: 60 });
+    u.resetConnectionState();
+    u.sendCursor = function () { };
+    u._lmFeedOk = function () { return true; };
+    /* eats 0, one record (id, x, y, size, flags 0x80, extended flag 4, u32 account id), 0, removes 0 */
+    const accRec = (id, acc) => {
+        const b = Buffer.alloc(28);
+        b.writeUInt32LE(id, 2); b.writeInt32LE(5, 6); b.writeInt32LE(5, 10); b.writeUInt16LE(50, 14);
+        b.writeUInt8(128, 16); b.writeUInt8(4, 17); b.writeUInt32LE(acc, 18);
+        return b;
+    };
+    g._lmFbFriend = (list, id) => list.find((f) => f.id === id);
+    LM.fbOnline = [{ id: 7101, fbId: 'fb7101' }];
+    const c5 = () => LM.indexedCells[g.lmUnitCellId(88, 5)];
+    u.updateCells(accRec(88, 7101), 0);
+    const first = c5() && c5().fbID;
+    u.updateCells(accRec(88, 7102), 0);
+    check('AP-05 unit: an account id with a friend sets fbID; a new one without a friend clears it (accID follows)',
+        first === 'fb7101' && !!c5() && c5().accID === 7102 && c5().fbID === undefined, [first, c5() && c5().accID, c5() && c5().fbID].join());
+    LM.fbOnline = [];
+    delete g._lmFbFriend;
+}
+
 /* the main player's own cell count of a frame (calculatePlayerMassAndPosition) is a local: it was an
  * implicit global written every frame (strict mode: a ReferenceError for an undeclared name) */
 {

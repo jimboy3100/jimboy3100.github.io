@@ -60,18 +60,29 @@ check('ping jitter: no default and no Settings > Stats switch', !('showStatsJitt
 r = load({ showStatsJitter: true, showMass: true });
 check('ping jitter: an old saved value loads quietly and is not kept', !('showStatsJitter' in r.ms) && r.ms.showMass === true);
 const pong = cut("                case 31:\n                    /* a replay's recorded pong", '                    break;');
-/* the handler runs as a method of the main connection (unpackageMessage): a pong without a
- * pingId uses the time of the last ping; a pong with one is matched to its ping (lmNativePongRtt) */
-const runPong = (pongField, matched) => {
-  const dr = {}, lm = { ws: 'wss://live-arena-1.agar.io:443' };
-  const win = { agarpingstarted: Date.now() - 40, legendmod: lm, lmNativePongRtt: matched ? () => matched : undefined };
-  vm.runInNewContext('(function (r) {' + pong.replace('case 31:', '') + '}).call(LM, R)',
-    { window: win, drawRender: dr, Date, performance, Object, Math, LM: lm, R: { uncompressedData: { pongField } } });
+/* the handler runs as a method of the main connection (unpackageMessage), with the real ping
+ * table of agar-actions.js. AP-03: a pong with a pingId is matched to its ping; one without is
+ * taken only while exactly one ping waits, marked approximate (~ on the stats line) */
+const actSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-actions.js'), 'utf8');
+const tbl = actSrc.slice(actSrc.indexOf('function lmNativePingSent('), actSrc.indexOf('window.lmNativePongRtt = lmNativePongRtt;'));
+const runPong = (pongField, waiting) => {
+  const dr = {}, lm = { ws: 'wss://live-arena-1.agar.io:443', _connectSeq: 1, socket: {} };
+  const win = { agarpingstarted: Date.now() - 40, legendmod: lm };
+  const c = { window: win, drawRender: dr, Date, performance, Object, Math, Number, LM: lm, R: { uncompressedData: { pongField } } };
+  vm.createContext(c);
+  vm.runInContext(tbl + ';window.lmNativePongRtt = lmNativePongRtt;', c);
+  const now = performance.now();
+  waiting.forEach((id, i) => c.lmNativePingSent(lm, id, now - 40 - i));
+  vm.runInContext('(function (r) {' + pong.replace('case 31:', '') + '}).call(LM, R)', c);
   return dr;
 };
-const dr = runPong({});
-check('pong: sets the ping, keeps no history', dr.ping >= 40 && dr.ping < 1000 && !('_lmPingHist' in dr));
-check('pong with its pingId: the matched round trip', runPong({ pingId: 7 }, 55).ping === 55);
+const dr = runPong({ pingId: 7 }, [7]);
+check('pong with its pingId: the matched round trip, keeps no history', dr.ping >= 40 && dr.ping < 1000 && dr.pingApprox === false && dr.pingAt > 0 && !('_lmPingHist' in dr));
+const drA = runPong({}, [7]);
+check('pong without id, one ping waiting: approximate ping', drA.ping >= 40 && drA.ping < 1000 && drA.pingApprox === true);
+check('pong without id, two pings waiting: no ping', !('ping' in runPong({}, [7, 8])));
+check('pong without id, no ping waiting: no ping (no estimate from the last ping time)', !('ping' in runPong({}, [])));
+check('stats line: ~ before an approximate ping', vm.runInNewContext('var t = "FPS: 60"; ' + pingLine + '; t', { defaultmapsettings: {}, drawRender: { ping: 45, pingApprox: true }, window: {}, getActiveSpect: () => null, LM: { ws: 'wss://live-arena-1.agar.io:443' } }) === 'FPS: 60 | PING: ~45');
 /* replay playback (the replay socket, Replay Studio): the recorded pongs answer pings sent long
  * before (the stats line read PING: 31349), so it shows no ping, and a recorded pong leaves the
  * live ping as it was */

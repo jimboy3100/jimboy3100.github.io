@@ -15,6 +15,23 @@
 
     var _ue = window._lmUE || String;
 
+    /* AP-15: a uint64 count with all its digits. A Long (protobufjs with long.js) or a
+     * decimal string is formatted from its digits (BigInt), not through Number, which
+     * rounds above 2^53; a plain number as the other cards. */
+    function fmtCount(v) {
+        if (v && typeof v === 'object' && typeof v.low === 'number' && typeof v.toString === 'function') v = v.toString();
+        if (typeof v === 'string' && /^\d+$/.test(v)) {
+            try { return typeof BigInt === 'function' ? BigInt(v).toLocaleString() : v; } catch (e) { return v; }
+        }
+        var n = Number(v);
+        return (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString();
+    }
+    /* seconds -> "1h 05m 09s", as the account stats of the profile (economy-handlers.js) */
+    function fmtSeconds(v) {
+        var s = Math.max(0, Math.floor(Number(v) || 0));
+        return (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + ('0' + Math.floor(s % 3600 / 60)).slice(-2) + 'm ' + ('0' + s % 60).slice(-2) + 's';
+    }
+
     function showUserStatsModal(stats) {
         var t = LM.theme.getModalTheme();
         var modal = LM.ui.createModalOverlay('lm-stats-modal');
@@ -36,6 +53,8 @@
                         '<div class="lm-stat-card"><span style="font-size:24px;">👑</span><div class="lm-stat-value" style="color:' + t.b2 + ';">' + (stats.highestMass || 0).toLocaleString() + '</div><div class="lm-stat-label">' + _ue('highestMass') + '</div></div>' +
                         '<div class="lm-stat-card"><span style="font-size:24px;">⚔️</span><div class="lm-stat-value" style="color:' + t.b3 + ';">' + (stats.mostCellsEaten || stats.cellsEaten || 0).toLocaleString() + '</div><div class="lm-stat-label">' + _ue('cellsEaten') + '</div></div>' +
                         '<div class="lm-stat-card"><span style="font-size:24px;">🎮</span><div class="lm-stat-value" style="color:' + t.b4 + ';">' + (stats.gamesPlayed || 0).toLocaleString() + '</div><div class="lm-stat-label">' + _ue('gamesPlayed') + '</div></div>' +
+                        '<div class="lm-stat-card"><span style="font-size:24px;">⏱️</span><div class="lm-stat-value" style="color:' + t.b3 + ';">' + fmtSeconds(stats.longestTimeAlive) + '</div><div class="lm-stat-label">' + _ue('game2.stLongest') + '</div></div>' +
+                        '<div class="lm-stat-card"><span style="font-size:24px;">🍽️</span><div class="lm-stat-value" style="color:' + t.b4 + ';">' + fmtCount(stats.massConsumed) + '</div><div class="lm-stat-label">' + _ue('massConsumed') + '</div></div>' +
                         '<div class="lm-stat-card" style="grid-column:1 / -1;"><span style="font-size:24px;">⚖️</span><div class="lm-stat-value" style="color:' + t.b2 + ';">' + avgMass + '</div><div class="lm-stat-label">' + _ue('avgMass') + '</div></div>' +
                     '</div>' +
                 '</div>' +

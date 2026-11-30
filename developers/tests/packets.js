@@ -63,9 +63,133 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
     ctx.application.escapeHTML = (t) => String(t).replace(/</g, '&lt;');
     check('BR 180 results with non-ASCII names: ranks and toast', () => (h.handleMessage(pkt([180, ...u32(3), ...u32(0), ...u16(2), ...utf8('Δημήτρης'), ...u32(1), ...utf8('😀x'), ...u32(2)])),
         h.battleRoyale.rank.length === 2 && h.battleRoyale.rank[0].name === 'Δημήτρης' && h.battleRoyale.rank[1].name === '😀x' && h.battleRoyale.playerRank === 3 && !h.battleRoyale.started && toasts.length === 1));
-    check('BR 180 cut inside a row: whole rows only, no throw', () => (h.handleMessage(pkt([180, ...u32(5), ...u32(0), ...u16(3), ...utf8('a'), ...u32(1), 98])), h.battleRoyale.rank.length === 1 && h.battleRoyale.playerRank === 5));
-    check('BR 180 too short: state reset, no throw', () => (h.battleRoyale.started = true, h.handleMessage(pkt([180, 1, 2])), !h.battleRoyale.started && h.battleRoyale.rank.length === 0));
+    /* AP-14: a cut results packet keeps the previous complete results and the battle state, and
+     * shows no results toast; valid results replace them */
+    const brMid = () => { Object.assign(h.battleRoyale, { joined: true, started: true, countdown: true }); return toasts.length; };
+    const brKept = (t0) => h.battleRoyale.rank.length === 2 && h.battleRoyale.rank[0].name === 'Δημήτρης' && h.battleRoyale.playerRank === 3 &&
+        h.battleRoyale.joined && h.battleRoyale.started && h.battleRoyale.countdown && toasts.length === t0;
+    check('BR 180 cut inside a row: previous results and battle state kept, no toast', () => { const t0 = brMid(); h.handleMessage(pkt([180, ...u32(5), ...u32(0), ...u16(3), ...utf8('a'), ...u32(1), 98])); return brKept(t0); });
+    check('BR 180 cut inside a name (no terminator): kept, no toast', () => { const t0 = brMid(); h.handleMessage(pkt([180, ...u32(5), ...u32(0), ...u16(1), 97])); return brKept(t0); });
+    check('BR 180 cut inside the place: kept, no toast', () => { const t0 = brMid(); h.handleMessage(pkt([180, ...u32(5), ...u32(0), ...u16(1), ...utf8('a'), 1, 0])); return brKept(t0); });
+    check('BR 180 too short: kept, no toast', () => { const t0 = brMid(); h.handleMessage(pkt([180, 1, 2])); return brKept(t0); });
+    check('BR 180 valid results replace them: battle over, one toast', () => { const t0 = brMid(); h.handleMessage(pkt([180, ...u32(5), ...u32(0), ...u16(1), ...utf8('a'), ...u32(1)]));
+        return h.battleRoyale.rank.length === 1 && h.battleRoyale.rank[0].name === 'a' && h.battleRoyale.playerRank === 5 && !h.battleRoyale.joined && !h.battleRoyale.started && !h.battleRoyale.countdown && toasts.length === t0 + 1; });
+    check('BR 180 no rows (count 0): valid, empty results', () => { const t0 = brMid(); h.handleMessage(pkt([180, ...u32(7), ...u32(0), ...u16(0)])); return h.battleRoyale.rank.length === 0 && h.battleRoyale.playerRank === 7 && !h.battleRoyale.started && toasts.length === t0 + 1; });
 }
+/* AP-14 BR 178: the flags field is absent or whole; a cut one is not "flags 0" (that cleared the battle state) */
+{
+    const u16 = (v) => [v & 255, v >> 8], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    const ring = () => h.handleMessage(pkt([178, ...u16(9), ...u16(1), 2, ...u32(100), ...u32(200), ...u32(5000), ...u32(0)]));
+    check('BR 178 parser: 3 bytes players only, 4 bytes (cut flags) null, 5 bytes flags 0',
+        () => { const a = h._lmParseBr178(pkt([178, 30, 0])), b = h._lmParseBr178(pkt([178, 30, 0, 2])), c = h._lmParseBr178(pkt([178, 30, 0, 0, 0]));
+            return a && a.players === 30 && a.flags === 0 && b === null && c && c.players === 30 && c.flags === 0; });
+    check('BR 178 cut flags field: state, players and joined untouched', () => (ring(), h.battleRoyale.joined = true, h.handleMessage(pkt([178, 30, 0, 2])),
+        h.battleRoyale.players === 9 && h.battleRoyale.state === 2 && h.battleRoyale.radius === 5000 && h.battleRoyale.joined === true));
+    check('BR 178 flags announcing missing geometry: rejected', () => (h.handleMessage(pkt([178, ...u16(4), ...u16(1)])), h.handleMessage(pkt([178, ...u16(4), ...u16(2), 1, 0, 0])),
+        h.battleRoyale.players === 9 && h.battleRoyale.state === 2 && h.battleRoyale.joined === true));
+    check('BR 178 whole 5-byte packet with flags 0: accepted, battle state cleared', () => (h.handleMessage(pkt([178, ...u16(7), ...u16(0)])),
+        h.battleRoyale.players === 7 && h.battleRoyale.state === 0 && h.battleRoyale.joined === false));
+    check('BR 178 valid 3-byte lobby packet: accepted (players; no ring: lobby)', () => (ring(), h.handleMessage(pkt([178, ...u16(11)])), h.battleRoyale.players === 11 && h.battleRoyale.state === 0));
+}
+/* AP-04: opcode 242 keeps serverTime / serverTimeDiff and a monotonic anchor; the BR countdown
+ * (opcode 178 timeLeft, the leaderboard's shrink time in economy-handlers.js) follows it, not
+ * Date.now(); another connection's anchor (or none) falls back to the wall-clock estimate */
+{
+    const u16 = (v) => [v & 255, v >> 8], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    const fnA = src.indexOf('\nfunction lmNativeServerNow('), fnB = src.indexOf('\n}', fnA);
+    const ecoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'economy-handlers.js'), 'utf8');
+    const ecA = ecoSrc.indexOf('var _lmBrNow = legendmod.battleRoyale.shrinkTime'), ecB = ecoSrc.indexOf('\n', ecoSrc.indexOf('var _lmBrLeft =', ecA));
+    check('lmNativeServerNow and the leaderboard countdown found', () => fnA > 0 && fnB > fnA && ecA > 0 && ecB > ecA);
+    vm.runInContext(src.slice(fnA, fnB + 2), ctx);
+    let wall = 2000000000000, mono = 5000;
+    const RealDate = Date;
+    ctx.Date = class extends RealDate { static now() { return wall; } };
+    ctx.performance = { now: () => mono };
+    const econ = vm.runInContext('(function () { var legendmod = window.legendmod; ' + ecoSrc.slice(ecA, ecB) + ' return _lmBrLeft; })', ctx);
+    const S = 1999999000; /* server seconds: the server clock 1000 s behind the wall clock */
+    h._connectSeq = 60;
+    const brRing = (shrinkS) => h.handleMessage(pkt([178, ...u16(9), ...u16(1), 2, ...u32(100), ...u32(200), ...u32(5000), ...u32(shrinkS)]));
+    check('242: serverTime, serverTimeDiff and the anchor of this connection', () => (h.handleMessage(pkt([242, ...u32(S)])),
+        h.serverTime === S * 1000 && h.serverTimeDiff === wall - S * 1000 && h._lmServerClock.generation === 60 && h._lmServerClock.serverMs === S * 1000 && h._lmServerClock.receivedMono === 5000));
+    const clk = h._lmServerClock;
+    check('242 again: the same anchor object, updated', () => (mono = 5500, h.handleMessage(pkt([242, ...u32(S)])), h._lmServerClock === clk && clk.receivedMono === 5500));
+    check('BR countdown: 60 s from the anchor', () => (mono = 5500, brRing(S + 60), h.battleRoyale.timeLeft === 60 && econ() === 60));
+    check('BR countdown: a wall-clock jump (+1 h) does not move it, 2 s of monotonic time do', () => (wall += 3600000, mono = 7500, brRing(S + 60), h.battleRoyale.timeLeft === 58 && econ() === 58));
+    check('lmNativeServerNow: an anchor older than 30 s or a negative / non-finite age is not used',
+        () => ctx.lmNativeServerNow(h, 5500 + 30001) === null && ctx.lmNativeServerNow(h, 5000) === null && ctx.lmNativeServerNow(h, NaN) === null && ctx.lmNativeServerNow(h, 5500 + 30000) === S * 1000 + 30000);
+    check('BR countdown: another connection\'s anchor: the wall-clock estimate (fallback)', () => (wall -= 3600000, wall += 5000, h._connectSeq = 61, brRing(S + 60),
+        ctx.lmNativeServerNow(h, mono) === null && h.battleRoyale.timeLeft === 55 && econ() === 55));
+    check('BR countdown: no anchor (replay / private server): the wall-clock estimate', () => { const keep = h._lmServerClock; h._lmServerClock = null; brRing(S + 60); const ok = h.battleRoyale.timeLeft === 55 && econ() === 55; h._lmServerClock = keep; return ok; });
+    ctx.Date = RealDate;
+}
+/* AP-18: opcode 128 (client outdated): remembered on the connection, one toast per connection, no debug global */
+{
+    const errs = []; ctx.toastr.error = (t) => errs.push(t); ctx.consoleMsgLM = '';
+    h._connectSeq = 70;
+    check('128: client outdated recorded on this connection, one toast', () => (h.handleMessage(pkt([128])), h.handleMessage(pkt([128])),
+        h._lmClientOutdated === 70 && errs.length === 1 && errs[0].indexOf('game2.disc.incompatible') > 0 && ctx.testobjectsOpcode128 === undefined));
+    check('128 on the next connection: shown again', () => (h._connectSeq = 71, h.handleMessage(pkt([128])), h._lmClientOutdated === 71 && errs.length === 2));
+}
+/* AP-17: opcode 160 (friend position): one arrow, a cut record keeps it, a record without a nick clears it */
+{
+    const i16 = (v) => [v & 255, (v >> 8) & 255];
+    const utf8 = (t) => [...Buffer.from(t, 'utf8'), 0];
+    ctx.legendmod = h; h.vector = [[0, 0]]; h.vnr = 0; h.arrowFB = null; ctx.performance = { now: () => 1234 };
+    let logged = 0; const log0 = ctx.console.log; ctx.console.log = (...a) => { if (String(a[0]).indexOf('opcode 160') >= 0) logged++; };
+    check('160: position and nick', () => (h._connectSeq = 80, h.handleMessage(pkt([160, ...i16(-100), ...i16(250), ...utf8('Fr')])),
+        h.arrowFB[0].visible && h.arrowFB[0].x === -100 && h.arrowFB[0].y === 250 && h.arrowFB[0].nick === 'Fr' && h.arrowFB[0].seenAt === 1234 && h.arrowFB[0].seq === 80));
+    check('160: a new position without a nick clears the old nick', () => (h.handleMessage(pkt([160, ...i16(10), ...i16(20)])), h.arrowFB[0].x === 10 && h.arrowFB[0].nick === ''));
+    check('160: a cut record (1-3 bytes) keeps the previous arrow', () => (h.handleMessage(pkt([160, ...i16(10), ...i16(20), ...utf8('A'), 5, 0, 7])), h.handleMessage(pkt([160, 1])),
+        h.arrowFB[0].x === 10 && h.arrowFB[0].y === 20 && h.arrowFB[0].nick === ''));
+    check('160: an empty packet keeps the previous arrow', () => (h.handleMessage(pkt([160])), h.arrowFB[0].x === 10));
+    check('160: the raw bytes are not logged outside the protocol audit', () => logged === 0);
+    ctx.console.log = log0;
+}
+/* AP-16: opcode 50 (teams pie): agar.io's 7-byte records keep their R, G, B (agario.core.wasm reads
+ * float32 + u8 R, G, B); 4-byte records have no colours; a cut packet keeps the previous pie */
+{
+    const u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    const f32 = (v) => [...new Uint8Array(new Float32Array([v]).buffer)];
+    check('50: 7-byte records: shares and rgb() colours in wire order', () => (h.handleMessage(pkt([50, ...u32(2), ...f32(0.25), 200, 10, 30, ...f32(0.75), 1, 2, 3])),
+        h.pieChart.length === 2 && h.pieChart[0] === 0.25 && h.pieChartRgb[0] === 'rgb(200,10,30)' && h.pieChartRgb[1] === 'rgb(1,2,3)' && h._lmPieRgbOf === h.pieChart));
+    const prev = h.pieChart;
+    check('50: cut inside the records keeps the previous pie and colours', () => (h.handleMessage(pkt([50, ...u32(3), ...f32(0.5), 1, 2, 3, ...f32(0.5)])), h.handleMessage(pkt([50, 1, 0])),
+        h.pieChart === prev && h.pieChartRgb[0] === 'rgb(200,10,30)'));
+    check('50: 4-byte records (private servers): shares, no colours (legacy fallback)', () => (h.handleMessage(pkt([50, ...u32(2), ...f32(0.4), ...f32(0.6)])),
+        h.pieChart.length === 2 && Math.abs(h.pieChart[1] - 0.6) < 1e-6 && h.pieChartRgb === null));
+}
+/* AP-01: a compressed 102 message still inflating when Replay Studio resets the world
+ * (lmReplayResetWorld) is dropped, counted as obsoleteAsyncProto */
+{
+    const mA = src.indexOf('        onMobileData: function (msg) {'), mB = src.indexOf('        unpackageMessage: function (r) {', mA);
+    const rA = src.indexOf('function lmReplayResetWorld() {'), rB = src.indexOf('window.lmReplayResetWorld = lmReplayResetWorld;', rA);
+    check('onMobileData and lmReplayResetWorld found', () => mA > 0 && mB > mA && rA > 0 && rB > rA);
+    const om = vm.runInContext('({' + src.slice(mA, mB).replace(/,\s*$/, '') + '})', ctx);
+    vm.runInContext(src.slice(rA, rB), ctx);
+    const counts = {}; ctx.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
+    ctx.application.flushData = () => { };
+    let resolveInflate;
+    ctx.decodeMobileData = () => ({ compressedData: [1] });
+    ctx.decodeCompressedMobileData = () => new Promise((r) => { resolveInflate = r; });
+    const got = [];
+    const lmA = Object.assign({ _connectSeq: 90, socket: {}, unpackageMessage: (r) => got.push(r) }, om);
+    const drive = async (reset) => {
+        lmA.onMobileData(new ArrayBuffer(2));
+        if (reset) { ctx.legendmod = lmA; ctx.lmReplayResetWorld(); }
+        resolveInflate({ type: 1 }); await new Promise((r) => setTimeout(r, 0));
+    };
+    (async () => {
+        await drive(false);
+        check('102 inflate without a reset: handled', () => got.length === 1 && !counts.obsoleteAsyncProto);
+        await drive(true);
+        check('102 inflate across a replay world reset: dropped and counted', () => got.length === 1 && counts.obsoleteAsyncProto === 1 && lmA._lmProtoEpoch === 1);
+        await drive(false);
+        check('102 inflate after the reset (new epoch): handled', () => got.length === 2 && counts.obsoleteAsyncProto === 1);
+        delete ctx.lmCounters;
+        _lmPacketsRest();
+    })();
+}
+function _lmPacketsRest() {
 check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR')));
 
 /* FB friend lookup (_lmFbFriend): the same entry as list.find(e => e.id === id), from an index */
@@ -143,3 +267,4 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
 }
 console.log(failed ? failed + ' check(s) failed' : 'all packet checks passed');
 process.exit(failed ? 1 : 0);
+}
