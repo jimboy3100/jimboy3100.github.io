@@ -116,7 +116,7 @@
     else {
       var st0 = LMc.serverType, lw0 = LMc.isLegendWorld, spWhy = function () { return String($('#hudMergeSound').closest('label').attr('data-lm-why') || ''); };
       try {
-        /* the merge sound works on agar.io only */
+        /* the merge sound works on agar.io and Expanding Land only */
         LMc.isLegendWorld = false;
         LMc.serverType = 'senpa';
         application._lmDepRefresh();
@@ -130,6 +130,10 @@
         LMc.serverType = 'agario';
         application._lmDepRefresh();
         if (spWhy()) fail.push('merge sound dimmed on agar.io: ' + spWhy());
+        LMc.isLegendWorld = true;
+        application._lmDepRefresh();
+        if (spWhy()) fail.push('merge sound dimmed on Expanding Land: ' + spWhy());
+        LMc.isLegendWorld = false;
         if ($('#splitPrediction').length) fail.push('the Split prediction switch is still there (it is part of the cursor line)');
       } finally { LMc.serverType = st0; LMc.isLegendWorld = lw0; application._lmDepRefresh(); }
     }
