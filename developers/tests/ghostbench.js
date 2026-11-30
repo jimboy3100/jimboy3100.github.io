@@ -162,6 +162,9 @@ const EPILOGUE = '\nreturn { drawRender: drawRender,' +
     ' massMax: typeof lmGhostMassMax === "function" ? lmGhostMassMax : null,' +
     ' rowsBoard: typeof lmGhostRowsBoard === "function" ? lmGhostRowsBoard : null,' +
     ' rowsList: typeof lmGhostRowsList === "function" ? lmGhostRowsList : null,' +
+    ' rowsCut: typeof lmGhostRowsBoardCut === "function" ? lmGhostRowsBoardCut : null,' +
+    ' obsAtRow: typeof lmGhostObsAtRow === "function" ? lmGhostObsAtRow : null,' +
+    ' trk: typeof _lmGhostTrk !== "undefined" ? _lmGhostTrk : null,' +
     ' link: typeof LM_GHOST_LINK === "number" ? LM_GHOST_LINK : 0.5,' +
     ' groupMax: typeof LM_GHOST_GROUP_MAX === "number" ? LM_GHOST_GROUP_MAX : 128,' +
     ' poolMax: typeof LM_GHOST_POOL_MAX === "number" ? LM_GHOST_POOL_MAX : 256 };';
@@ -887,6 +890,53 @@ function runFixture(S, name, o) {
         judged: api.hold ? api.hold.judged - judged0 : G * total };
 }
 
+/* ---------------------------------------------------------------- temporal ghost tracker (Idea 02) */
+/* The dense case of the tracker (_lmGhostTrk): o.ghosts players (default 30) in clusters of 5 about
+ * 300 apart (each cluster one group of 5 tracks x 5 ghosts: the exhaustive search's largest), the
+ * clusters 4000+ apart; every second a list (each player moved up to 60, his mass up to 40 more or
+ * less: ranks swap inside a cluster), the list in mass order. Every 4th list a whole board after it
+ * (level 2: the rows anchor the tracks), else a board cut short (level 0: only the tracker can say).
+ * Per list: the list update (lmGhostRowsList with the tracker) and the near reading of every row
+ * (lmGhostObsAtRow, the leaderboard's) timed; each "~" checked against the truth. */
+function runTracker(S, o) {
+    const env = makeEnv(S), { LM, api, clock } = env, G = o.ghosts || 30, LISTS = o.lists || 200, rnd = rng(o.seed || 4242);
+    if (!api.trk || !api.rowsList || !api.obsAtRow) return { error: 'no tracker in this source' };
+    const pl = [];
+    for (let p = 0; p < G; p++) {
+        const c = (p / 5) | 0;
+        pl.push({ pid: p, x: -5000 + (c % 3) * 5000 + rnd() * 300, y: -2500 + ((c / 3) | 0) * 5000 + rnd() * 300, m: 2000 + rnd() * 200 });
+    }
+    const upd = new Float64Array(LISTS), qry = new Float64Array(LISTS), out = { at: -1, gi: -1, mass: null, x: null, y: null, status: 0 };
+    let nearRows = 0, wrong = 0, resolved = 0;
+    const order = () => pl.slice().sort((a, b) => b.m - a.m || a.pid - b.pid);
+    const board = () => { LM.leaderboard = order().map((q) => ({ nick: 'p' + q.pid, id: 0 })); api.rowsBoard(LM); };
+    board();
+    for (let l = 0; l < LISTS; l++) {
+        clock.t += 1000;
+        for (const q of pl) { q.x += (rnd() - 0.5) * 120; q.y += (rnd() - 0.5) * 120; q.m = Math.max(500, q.m + (rnd() - 0.5) * 80); }
+        LM.ghostCells = order().map((q) => ({ x: q.x, y: q.y, rawX: q.x, rawY: q.y, mass: Math.round(q.m), size: Math.sqrt(100 * q.m), _pid: q.pid }));
+        LM.ghostCellsTime = clock.t;
+        let t0 = process.hrtime.bigint();
+        api.rowsList(LM);
+        upd[l] = Number(process.hrtime.bigint() - t0) / 1e3;
+        if (l % 4 === 0) board(); else if (api.rowsCut) api.rowsCut(LM);
+        clock.t += 10;
+        const rows = LM.leaderboard;
+        t0 = process.hrtime.bigint();
+        for (let k = 0; k < rows.length; k++) api.obsAtRow(LM, k, out, true);
+        qry[l] = Number(process.hrtime.bigint() - t0) / 1e3 / rows.length;
+        /* the lists cut short (level 0): every "~" there is the tracker's (LB-R17's needs level 3) */
+        for (let k = 0; k < rows.length && l % 4; k++) {
+            api.obsAtRow(LM, k, out, true);
+            if (out.status === 1) resolved++;
+            if (out.status !== 3) continue;
+            nearRows++;
+            if ('p' + LM.ghostCells[out.gi]._pid !== rows[k].nick) wrong++;
+        }
+    }
+    return { ghosts: G, lists: LISTS, upd: stats(upd, LISTS), qry: stats(qry, LISTS), nearRows, wrong, resolved, errors: env.errors.slice(0, 3) };
+}
+
 /* ---------------------------------------------------------------- output */
 function fmt(x, d) { return x === undefined || x === null || !Number.isFinite(x) ? '-' : x.toFixed(d === undefined ? 3 : d); }
 function median(a) { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[(s.length - 1) >> 1] : NaN; }
@@ -964,6 +1014,11 @@ function quickCheck(OPT) {
         const rw = runFixture(A, n, { warm: 1, frames: 120, check: 0, timed: false }), per = rw.judged / 121;
         check('scene ' + n + ': ghosts judged per frame at most a third of ' + rw.ghosts + ' (verdict hold)', per <= rw.ghosts / 3, per.toFixed(1) + ' a frame');
     }
+    /* Idea 02: the tracker in the dense case (clusters of 5, rank swaps): it gives "~" where the
+     * rows say nothing, and never the wrong player's ghost */
+    const tr = runTracker(A, { lists: 40 });
+    check('tracker (Idea 02): dense clusters, 40 lists: "~" given on level-0 lists (' + tr.nearRows + '), none of them another player\'s ghost, none resolved',
+        !tr.error && !tr.errors.length && tr.nearRows > 0 && tr.wrong === 0 && tr.resolved === 0, tr.error || tr.errors.join('; ') || 'wrong ' + tr.wrong + ', resolved ' + tr.resolved);
     const secs = (Date.now() - t0) / 1000;
     if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }
     console.log('ghostbench quick check ok in ' + secs.toFixed(1) + ' s (run with --bench for the timing table)');
@@ -1031,6 +1086,17 @@ function bench(OPT) {
         const hid = ks.filter((k) => k.endsWith(':hidden')).reduce((t, k) => t + r.corr.byExp[k], 0);
         L.push('| ' + n + ' | ' + s.key + ' | ' + r.conns + ' | ' + fmt(r.cand.max, 0) + ' | ' + exp + ' | ' + hid + ' / ' + r.corr.checks + ' | ' + verdictWord(r) + ' |');
     }
+    /* Idea 02: the temporal ghost tracker (in this process; no frame cost: it runs once per list) */
+    L.push('');
+    L.push('Temporal ghost tracker (runTracker: 30 ghosts in clusters of 5, 400 lists): us per list update (lmGhostRowsList) and per row read (lmGhostObsAtRow, near); "~" on level-0 lists, wrong = another player\'s ghost.');
+    L.push('');
+    L.push('| src | update p50 | p95 | max | row read p50 | p95 | max | "~" rows | wrong |');
+    L.push('|---|---|---|---|---|---|---|---|---|');
+    for (const s of srcs) {
+        const r = runTracker(loadSource(s.file, s.spect), { lists: 400 });
+        if (r.error) { L.push('| ' + s.key + ' | ' + r.error + ' |'); continue; }
+        L.push('| ' + s.key + ' | ' + fmt(r.upd.p50, 1) + ' | ' + fmt(r.upd.p95, 1) + ' | ' + fmt(r.upd.max, 1) + ' | ' + fmt(r.qry.p50, 2) + ' | ' + fmt(r.qry.p95, 2) + ' | ' + fmt(r.qry.max, 2) + ' | ' + r.nearRows + ' | ' + r.wrong + ' |');
+    }
     if (srcs.length > 1) {
         L.push('');
         L.push('Verdict differences A vs B (run 1, hidden frames per ghost):');
@@ -1066,6 +1132,6 @@ function main() {
     else quickCheck(OPT);
 }
 
-module.exports = { loadSource, runFixture, SCENES, snapshot, refGroups, expectGhosts };
+module.exports = { loadSource, runFixture, runTracker, SCENES, snapshot, refGroups, expectGhosts };
 
 if (require.main === module) main();

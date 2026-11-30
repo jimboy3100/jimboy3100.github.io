@@ -736,6 +736,168 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     }
 }
 
+/* Idea 02: bounded temporal ghost tracking (_lmGhostTrk). A ghost the rows say nothing about
+ * (lmGhostRowLevel 0) is followed from list to list by its raw place and mass; the row of its
+ * player gets it as "~" (LM_OBS_NEAR, at -1, never clickable, only with `near`), only from a
+ * row-named track (level 1 / 2 of an earlier list, a nick once), one to one, never where the
+ * existing rules give anything (resolved, ~, maybe one). Each list one second after the one before. */
+{
+    let data = null;
+    g.application.displayLeaderboard = (_t, d) => { data = d; };
+    g.application.shortMassFormat = (m) => String(m);
+    g.application.calculateMapSector = (x) => 'S' + x;
+    g.predictedGhostCells = [];
+    const RES = g.LM_OBS_RESOLVED, UNA = g.LM_OBS_UNAVAILABLE, NEAR = g.LM_OBS_NEAR;
+    const R = (n, id) => ({ nick: n, id: id || 0 });
+    /* a ghost: raw place, mass; flip: drawn Rotate-Map-flipped (x / y mirrored, raw the same) */
+    const P = (x, y, m, flip) => ({ x: flip ? -x : x, y: flip ? -y : y, rawX: x, rawY: y, mass: m, size: Math.sqrt(100 * m) });
+    const L = (at, ...gs) => ({ list: gs, at });
+    /* steps: an array (a whole board), 'cut' (a board cut short), 'epoch' (a replay world reset), a
+     * number (a new connection of that seq), L(ms from now, ghosts...) (a list) */
+    const sim = (steps) => {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        const o = Object.assign(Object.create(lb), { leaderboard: null, ghostCells: null, playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: 0 });
+        for (const st of steps) {
+            if (st === 'cut') g.lmGhostRowsBoardCut(o);
+            else if (st === 'epoch') o._lmProtoEpoch = (o._lmProtoEpoch || 0) + 1;
+            else if (typeof st === 'number') o._connectSeq = st;
+            else if (Array.isArray(st)) { o.leaderboard = st; g.lmGhostRowsBoard(o); }
+            else { o.ghostCells = st.list.map((c) => Object.assign({}, c)); o.ghostCellsTime = Date.now() + st.at; g.lmGhostRowsList(o); }
+        }
+        g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        return o;
+    };
+    const runLb = (o) => { data = null; g.legendmod = o; o.handleLeaderboard(); return data || ''; };
+    const runRefr = (o) => {
+        let d = null; const prev = g.application.displayLeaderboardData;
+        g.application.displayLeaderboardData = (x) => { d = x; };
+        g.legendmod = o;
+        o._lmRefreshLbGhostData();
+        if (prev === undefined) delete g.application.displayLeaderboardData; else g.application.displayLeaderboardData = prev;
+        return d || '';
+    };
+    const cells = (d) => (d.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => {
+        const m = s.match(/\[(~?\d+)\]<\/span><span class="hud-main-color">\[([^\]]*)\]/); return m ? m[1] + '/' + m[2] : '';
+    });
+    const out = { at: 9, gi: 9, mass: 9, x: 9, y: 9, status: 9 };
+    const obs = (o, k, near) => { g.lmGhostObsAtRow(o, k, out, near); return [out.status, out.at, out.gi, out.mass, out.x, out.y].join(' '); };
+    const s = (st, at, gi, m, x, y) => [st, at, gi, m, x, y].join(' ');
+    const una = s(UNA, -1, -1, null, null, null);
+    const rowsUna = (o) => o.leaderboard.map((_, k) => obs(o, k, true)).filter((v) => v !== una).length === 0;
+    const ABC = () => [R('A'), R('B'), R('C')];
+    /* A, B, C far apart; one second later B has grown past A (the list in the new order), each moved a little */
+    const A0 = P(-4000, 0, 1000), B0 = P(4000, 0, 950), C0 = P(0, 4000, 800);
+    const A1 = P(-3950, 50, 1000), B1 = P(4100, 0, 1100), C1 = P(0, 4050, 800);
+    const A2 = P(-3900, 100, 1000), B2 = P(4150, 0, 900), C2 = P(0, 4100, 820);
+    /* the first list bracketed (level 2: anchors), the second followed by a board cut short (level 0) */
+    const base = [ABC(), L(-2000, A0, B0, C0), ABC(), L(-1000, B1, A1, C1), 'cut'];
+    const scen = [];
+    const keep = (name, o) => { scen.push([name, o]); return o; };
+    {
+        const o = keep('rank swap', sim(base));
+        check('Idea02 rank swap with continuity (level 0 list): row A gets the ghost that continues A (ghost 1), approximate', obs(o, 0, true) === s(NEAR, -1, 1, 1000, -3950, 50), obs(o, 0, true));
+        check('Idea02 ... row B the ghost that continues B (ghost 0), row C its own', obs(o, 1, true) === s(NEAR, -1, 0, 1100, 4100, 0) && obs(o, 2, true) === s(NEAR, -1, 2, 800, 0, 4050), obs(o, 1, true) + ' | ' + obs(o, 2, true));
+        check('Idea02 ... never resolved, never a target: lmGhostAtRow -1, no name, without `near` unavailable', [0, 1, 2].every((k) => g.lmGhostAtRow(o, k) === -1 && g.lmGhostName(o, k) === null && obs(o, k, false) === una));
+        const c = cells(runLb(o)).join(',');
+        check('Idea02 ... leaderboard: three "~" entries with the genuine list\'s mass and place, none clickable', c === '~1000/S-3950,~1100/S4100,~800/S0' && !/onclick/.test(data) && (data.match(/opacity:0\.75/g) || []).length === 3, c);
+        check('Idea02 ... the opcode-69 refresh identical', cells(runRefr(o)).join(',') === c);
+        check('Idea02 the same list alone (nothing before it to follow): nothing', rowsUna(sim([ABC(), L(-1000, B1, A1, C1), 'cut'])));
+        const o1 = sim([ABC(), L(-2000, A0, B0, C0), ABC(), L(-1000, B1, A1, C1)]);
+        check('Idea02 a list the rows name (level 1): the resolver\'s answer kept (the tracker not asked)', obs(o1, 0, true) === s(RES, 0, 0, 1100, 4100, 0), obs(o1, 0, true));
+    }
+    {
+        const o = keep('A->B->A', sim(base.concat([L(-10, A2, B2, C2), 'cut'])));
+        check('Idea02 A->B->A ranks (continuity kept over two level-0 lists): row A the ghost at A\'s place again (0), row B ghost 1', obs(o, 0, true) === s(NEAR, -1, 0, 1000, -3900, 100) && obs(o, 1, true) === s(NEAR, -1, 1, 900, 4150, 0), obs(o, 0, true) + ' | ' + obs(o, 1, true));
+        const ob = keep('A->B->A bracket', sim([ABC(), L(-2000, A0, B0, C0), ABC(), L(-1000, B1, A1, C1), ABC(), L(-10, A2, B2, C2), 'cut']));
+        check('Idea02 A->B->A unseen between two agreeing boards: the rows (level 2) contradict the tracks: neither taken, rows A and B nothing', obs(ob, 0, true) === una && obs(ob, 1, true) === una, obs(ob, 0, true) + ' | ' + obs(ob, 1, true));
+        check('Idea02 ... the agreeing row C kept', obs(ob, 2, true) === s(NEAR, -1, 2, 820, 0, 4100), obs(ob, 2, true));
+    }
+    {
+        const XXC = () => [R('X'), R('X'), R('C')];
+        const o = keep('same nick', sim([XXC(), L(-2000, A0, B0, C0), XXC(), L(-1000, B1, A1, C1), 'cut']));
+        check('Idea02 same nickname twice: no anchor, those rows nothing; C still followed', obs(o, 0, true) === una && obs(o, 1, true) === una && obs(o, 2, true) === s(NEAR, -1, 2, 800, 0, 4050));
+        /* one X stays, the other leaves the list, Z comes in: the X now on the board may be either */
+        const ox = keep('same nick, one left', sim([XXC(), L(-2000, A0, B0, C0), XXC(), L(-1000, A1, C1, P(0, -5000, 700)), 'cut', [R('X'), R('C'), R('Z')]]));
+        check('Idea02 ... one X left the list, one X on the current board: still nothing for X (either player)', obs(ox, 0, true) === una, obs(ox, 0, true));
+        const od = keep('nick twice on current', sim(base.concat([[R('A'), R('B'), R('A')]])));
+        check('Idea02 a nick twice on the current board: those rows nothing, B kept', obs(od, 0, true) === una && obs(od, 2, true) === una && obs(od, 1, true) === s(NEAR, -1, 0, 1100, 4100, 0));
+    }
+    {
+        check('Idea02 a board shorter than the list: nothing (a cut-off row may share a nick)', rowsUna(keep('shorter board', sim(base.concat([[R('B'), R('C')]])))));
+        const o = keep('missing row', sim(base.concat([[R('B'), R('C'), R('D')]])));
+        check('Idea02 A left the board, D came: B and C followed, D nothing, A\'s ghost on no row', obs(o, 0, true) === s(NEAR, -1, 0, 1100, 4100, 0) && obs(o, 1, true) === s(NEAR, -1, 2, 800, 0, 4050) && obs(o, 2, true) === una);
+    }
+    {
+        /* A and B side by side of one mass: either ghost may be either */
+        const o = keep('tie', sim([ABC(), L(-2000, P(0, 0, 1000), P(40, 0, 1000), C0), ABC(), L(-1000, P(20, 10, 1000), P(25, -10, 1000), C1), 'cut']));
+        check('Idea02 a tie / low margin (two tracks, two ghosts, about the same place and mass): nothing for A and B; C followed', obs(o, 0, true) === una && obs(o, 1, true) === una && obs(o, 2, true) === s(NEAR, -1, 2, 800, 0, 4050));
+    }
+    {
+        /* the next board swapped A and B (ghosts 0, 1 one of two players, rows' "~"), then C moved up */
+        const o = keep('one to one', sim([ABC(), L(-2000, A0, B0, C0), ABC(), L(-1000, B1, A1, C1), [R('B'), R('A'), R('C')], [R('C'), R('B'), R('A')]]));
+        check('Idea02 one to one: the ghost of A\'s track is row B\'s "~" already: row A nothing, row B and C as before', obs(o, 2, true) === una && obs(o, 1, true) === s(NEAR, -1, 1, 1000, -3950, 50) && obs(o, 0, true) === s(RES, 2, 2, 800, 0, 4050));
+    }
+    {
+        check('Idea02 a stale list (older than LM_GHOST_LIST_MAX_AGE): nothing', rowsUna(keep('stale', sim([ABC(), L(-4500, A0, B0, C0), ABC(), L(-3500, B1, A1, C1), 'cut']))));
+        check('Idea02 a list too long after the one before: not followed', rowsUna(keep('gap', sim([ABC(), L(-4200, A0, B0, C0), ABC(), L(-1000, B1, A1, C1), 'cut']))));
+        check('Idea02 a replay world reset after the list: nothing', rowsUna(keep('epoch after', sim(base.concat(['epoch'])))));
+        check('Idea02 a replay world reset between the lists: not followed', rowsUna(keep('epoch between', sim([ABC(), L(-2000, A0, B0, C0), ABC(), 'epoch', L(-1000, B1, A1, C1), 'cut']))));
+        check('Idea02 a new connection between the lists: not followed', rowsUna(keep('connection', sim([ABC(), L(-2000, A0, B0, C0), ABC(), 1, ABC(), L(-1000, B1, A1, C1), 'cut']))));
+        check('Idea02 a list not valid between (a place not finite): not followed', rowsUna(keep('invalid', sim([ABC(), L(-2000, A0, B0, C0), ABC(), L(-1500, P(-3970, NaN, 1000), B0, C0), L(-1000, B1, A1, C1), 'cut']))));
+    }
+    {
+        /* Rotate Map flipped between the lists: the drawn places mirrored, the raw ones moved a little */
+        const f = (c) => P(c.rawX, c.rawY, c.mass, true);
+        const o = keep('rotation', sim([ABC(), L(-2000, A0, B0, C0), ABC(), L(-1000, f(B1), f(A1), f(C1)), 'cut']));
+        check('Idea02 Rotate Map flip between the lists: followed on the raw places (no fake jump), the drawn place given', obs(o, 0, true) === s(NEAR, -1, 1, 1000, 3950, -50) && obs(o, 1, true) === s(NEAR, -1, 0, 1100, -4100, -0), obs(o, 0, true) + ' | ' + obs(o, 1, true));
+    }
+    {
+        const me = () => [{ nick: 'me', id: 'isPlayer' }, R('B'), R('C')];
+        const o = keep('own row', sim([me(), L(-2000, A0, B0, C0), me(), L(-1000, B1, A1, C1), 'cut']));
+        check('Idea02 the own row (isPlayer) followed like any row, approximate only', obs(o, 0, true) === s(NEAR, -1, 1, 1000, -3950, 50) && g.lmGhostAtRow(o, 0) === -1);
+    }
+    {
+        /* anchors carried over a level-0 list, then a new connection: none of them survives it */
+        check('Idea02 a new connection after carried tracks: the old connection\'s tracks end', rowsUna(keep('connection carried', sim(base.concat([1, ABC(), L(-10, A2, B2, C2), 'cut'])))));
+        /* the next board names ghost 0 (B's track) A (level 2) and the current one moved B to the top:
+         * the list's own evidence is the resolver's (row A gets ghost 0), B's track is not taken */
+        const o = keep('evidence wins', sim([ABC(), L(-2000, A0, B0, C0), ABC(), L(-1000, B1, A1, C1), [R('A'), R('C'), R('B')], [R('B'), R('C'), R('A')]]));
+        check('Idea02 a ghost its own list names (level 2): never the tracker\'s, row B nothing, row A the resolver\'s', obs(o, 0, true) === una && obs(o, 2, true) === s(RES, 0, 0, 1100, 4100, 0), obs(o, 0, true) + ' | ' + obs(o, 2, true));
+        /* A gone, a player 6 times his mass where he was: not A */
+        const om = keep('impossible mass', sim([ABC(), L(-2000, A0, B0, C0), ABC(), L(-1000, P(-3950, 50, 6000), B1, C1), 'cut']));
+        check('Idea02 an impossible mass change (6 x in a second): not followed, row A nothing, B and C followed', obs(om, 0, true) === una && obs(om, 1, true) === s(NEAR, -1, 1, 1100, 4100, 0), obs(om, 0, true));
+        /* A moving right, B left, of one mass, crossing: the last places alone would swap them */
+        const ov = keep('prediction', sim([ABC(), L(-2000, P(-810, 0, 1000), P(810, 0, 1000), C0), ABC(), L(-1000, P(-360, 0, 1000), P(360, 0, 1000), C1), 'cut', L(-10, P(90, 0, 1000), P(-90, 0, 1000), C2), 'cut']));
+        check('Idea02 two players crossing: the predicted places (velocity of the samples) keep each his own', obs(ov, 0, true) === s(NEAR, -1, 0, 1000, 90, 0) && obs(ov, 1, true) === s(NEAR, -1, 1, 1000, -90, 0), obs(ov, 0, true) + ' | ' + obs(ov, 1, true));
+        /* a carried anchor lasts `hops` (3) lists without new evidence of the rows */
+        const hop = (n) => [ABC(), L(-4000, A0, B0, C0), ABC()].concat(...Array.from({ length: n }, (_, i) => [L(-3000 + 1000 * i - (i === 3 ? 10 : 0), P(-3990 + 10 * i, 0, 1000), P(3990 - 10 * i, 0, 950), C0), 'cut']));
+        check('Idea02 a carried anchor: still on the third level-0 list after its evidence', obs(sim(hop(3)), 0, true) === s(NEAR, -1, 0, 1000, -3970, 0), obs(sim(hop(3)), 0, true));
+        check('Idea02 ... gone on the fourth (a hypothesis carried on is no new evidence)', rowsUna(keep('hops', sim(hop(4)))));
+    }
+    {
+        const many = Array.from({ length: 40 }, (_, i) => P(-14000 + i * 700, 0, 2000 - i * 10));
+        const rows = () => many.map((_, i) => R('p' + i));
+        const o = sim([rows(), L(-2000, ...many)]);
+        const st = o._lmGhostTrk, b0 = st && st.cur, b1 = st && st.prev;
+        g.lmGhostRowsList(Object.assign(o, { ghostCells: many.map((c) => Object.assign({}, c, { rawX: c.rawX + 30 })), ghostCellsTime: Date.now() - 1000 }));
+        check('Idea02 bounded: a list of 40 tracks 32 (CAP); the two buffers reused (swapped), nothing allocated per list', !!st && st.n === 32 && st.len === 40 && st.cur === b1 && st.prev === b0 && st.cur.x.length === 32 * 4, st && st.n);
+    }
+    /* every scenario: no ghost on two rows, a "~" never resolved (at -1, not clickable), refresh identical */
+    for (const [name, o] of scen) {
+        const seen = new Set();
+        let dup = false, bad = false;
+        for (let k = 0; k < o.leaderboard.length; k++) {
+            g.lmGhostObsAtRow(o, k, out, true);
+            if (out.status !== RES && out.status !== NEAR) continue;
+            if (seen.has(out.gi)) dup = true;
+            seen.add(out.gi);
+            if (out.status === NEAR && (out.at !== -1 || g.lmGhostAtRow(o, k) !== -1)) bad = true;
+            if (out.status === RES && out.at !== g.lmGhostAtRow(o, k)) bad = true;
+        }
+        const d = runLb(o);
+        check('Idea02 ' + name + ': no ghost on two rows, "~" never a target, refresh identical', !dup && !bad && runRefr(o) === d);
+    }
+}
 /* REVISED 2026-11-28 (FM-R03): Senpa's minimap records (case 22, no rawX) carry their player's client
  * (cid) and nothing ties their order to the board's (case 21): the mass and sector beside a row are
  * the one record of that row's client (lmGhostAtRow), never the record at the row's index; two records

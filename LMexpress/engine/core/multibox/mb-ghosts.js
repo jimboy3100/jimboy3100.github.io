@@ -149,9 +149,12 @@ function lmGhostListExpired(lm, now) {
  * between the two boards, the list may hold either). A list longer than the board, a board cut short
  * in between (one we did not see may have changed it), a board of an older connection or none since
  * this connection began: not known (0; the ghost is matched as another server's, by mass and place
- * only, and never as the main player's). Close arrival times are not taken as one snapshot. */
-function lmGhostRowLevel(lm, i) {
-    var a = lm._lmGhostRows, gc = lm.ghostCells, n = gc ? gc.length : 0;
+ * only, and never as the main player's). Close arrival times are not taken as one snapshot.
+ * n (optional): the length of the list the rows are of (default: lm.ghostCells'); the ghost tracker
+ * (_lmGhostTrk.anchor) reads the list before, whose rows are still in place when the next one came. */
+function lmGhostRowLevel(lm, i, n) {
+    var a = lm._lmGhostRows, gc = lm.ghostCells;
+    if (n === undefined) n = gc ? gc.length : 0;
     if (!a || lm._lmGhostRowsBad || (lm._lmGhostRowsSeq || 0) !== (lm._connectSeq || 0) || n > a.length || !a[i]) return 0;
     var b = lm._lmGhostRowsNext;
     if (!b) return 1;
@@ -267,11 +270,15 @@ function lmGhostOfName(lm, nick) {
  *           LM_OBS_NEAR         only when `near` is set: no ghost is known as his (-1), but the
  *                               list's own evidence narrows ghost k to two players and this row
  *                               is one of them (_lmGhostNearRow): an approximate value, never a
- *                               target (at stays -1)
+ *                               target (at stays -1); failing that (nothing at all known beside
+ *                               the row), the ghost of the list that continues his tracked ghost
+ *                               of the lists before (_lmGhostTrk.near): approximate the same way
  *           LM_OBS_UNAVAILABLE  nothing: no ghost of his, or his ghost has no place */
 var LM_OBS_UNAVAILABLE = 0, LM_OBS_RESOLVED = 1, LM_OBS_AMBIGUOUS = 2, LM_OBS_NEAR = 3;
 function lmGhostObsAtRow(lm, k, out, near) {
     var at = lmGhostAtRow(lm, k), gc = lm.ghostCells, gi = at >= 0 ? at : at === -1 && near ? _lmGhostNearRow(lm, k) : -1;
+    /* Idea 02: only where nothing else is known (no ghost, not maybe one): never RESOLVED (at -1) */
+    if (gi < 0 && at === -1 && near) gi = _lmGhostTrk.near(lm, k);
     var gh = gi >= 0 && gc ? gc[gi] : null;
     out.at = at;
     out.gi = gh ? gi : -1;
@@ -313,6 +320,266 @@ function _lmGhostRowAt(rows, k, row) {
     var r = rows[k];
     return !!r && r.nick === row.nick && r.id === row.id && _lmGhostNickOnce(rows, row.nick) === k;
 }
+/* Idea 02 (2026-11-30): bounded temporal ghost tracking. An opcode-69 list carries no player id; a
+ * ghost the rows say nothing about (lmGhostRowLevel 0, or 3 while its two players' rows say nothing
+ * for the current board) may still be followed from list to list by where it is and its mass. Once
+ * per accepted list (lmGhostRowsList; a board changes only the levels read below, nothing per
+ * frame): each ghost of the list before is a track, a few samples of its RAW server place (rawX /
+ * rawY: never the Rotate Map place, so a flip moves nothing), mass and time, and maybe an anchor:
+ * the row its own list's evidence named it with (level 1 or 2, a nick once on that board), never a
+ * guess. The tracks are linked one to one to the ghosts of the new list, or to nothing:
+ *   gate   same connection (_connectSeq) and replay epoch (_lmProtoEpoch), the list after the one
+ *          before in time and less than LM_GHOST_LIST_MAX_AGE after it, a place within a generous
+ *          envelope of the predicted one or the last (jump: the place is the biggest piece's, a split
+ *          moves it at once; speed: far above what a leaderboard-size cell does; a gate, not a speed
+ *          limit of the game), a mass at most `grow` times (plus growAdd) the one before (a fall of
+ *          any size is possible: pieces eaten)
+ *   cost   wp * place error / envelope + wm * mass change (log, 1 at `grow` times) + wr * rank change
+ *          (the rank weighs least: one rank more or less says little)
+ *   solve  the candidates in connected groups: each group of at most `comp` tracks and `comp` ghosts
+ *          is solved exhaustively with "unmatched" (cost `miss` per track or ghost left alone) as an
+ *          option for each, larger groups are not solved (every track there ends); a link is taken
+ *          only when every assignment of its group without it costs at least `margin` more (a tie
+ *          or a close second: none)
+ * A linked ghost carries its track's anchor at most `hops` lists on without new evidence (a carried
+ * hypothesis is no new evidence); at the next list, its own list's evidence naming the same row
+ * renews it, naming another row drops it (neither is taken), and two players at its rank (3) keep it
+ * only when it is one of them. Everything starts again on another connection, a replay world reset
+ * (lmReplayResetWorld raises _lmProtoEpoch), a list not valid (a place or mass not finite, other
+ * servers' lists without rawX), a list too old. Read by lmGhostObsAtRow only (near: the leaderboard
+ * data column's "~", never a target): _lmGhostTrk.near. Memory: per lm two buffers of CAP tracks x H
+ * samples, allocated once; the work arrays once for all. */
+var _lmGhostTrk = {
+    H: 4, CAP: 32, jump: 1000, speed: 0.6, grow: 4, growAdd: 250,
+    wp: 1, wm: 0.5, wr: 0.1, miss: 0.5, margin: 0.15, comp: 5, hops: 3,
+    /* per (track i, ghost j) at i * CAP + j: the cost and whether j can be i's */
+    C: new Float64Array(32 * 32), E: new Uint8Array(32 * 32),
+    /* union-find (track i: i, ghost j: CAP + j), visited; one group's tracks and ghosts */
+    par: new Int32Array(64), seen: new Uint8Array(64), cp: new Int32Array(32), cn: new Int32Array(32),
+    /* the search: an assignment (group track -> group ghost, -1 none), the best one, per track the best
+     * cost without its best link, the ghosts taken; per ghost of the new list its track (-1 none) */
+    asg: new Int32Array(32), best: new Int32Array(32), alt: new Float64Array(32), used: new Uint8Array(32), from: new Int32Array(32),
+    np: 0, nn: 0, pass: 0, bestCost: 0,
+    buf: null, list: null, anchor: null, assoc: null, dfs: null, near: null
+};
+/* one buffer of tracks: samples (newest first) x, y, mass, time; their count; the anchor (an: 1 set,
+ * its nick and id, hop: lists since its evidence) */
+_lmGhostTrk.buf = function () {
+    var n = _lmGhostTrk.CAP, h = n * _lmGhostTrk.H, nick = new Array(n), id = new Array(n);
+    for (var i = 0; i < n; i++) { nick[i] = ''; id[i] = null; }
+    return { x: new Float64Array(h), y: new Float64Array(h), m: new Float64Array(h), t: new Float64Array(h), s: new Uint8Array(n),
+        an: new Uint8Array(n), nick: nick, id: id, hop: new Uint8Array(n) };
+};
+/** A whole ghost list came (lmGhostRowsList, before the list's rows are replaced).
+ * @param {any} lm the connection object (legendmod) */
+_lmGhostTrk.list = function (lm) {
+    var T = _lmGhostTrk, st = lm._lmGhostTrk, gc = lm.ghostCells, len = gc ? gc.length : 0, t = lm.ghostCellsTime;
+    var seq = lm._connectSeq || 0, ep = lm._lmProtoEpoch || 0, n = len < T.CAP ? len : T.CAP, H = T.H, ok = len > 0 && t > 0, j, g;
+    for (j = 0; ok && j < n; j++) {
+        g = gc[j];
+        ok = !!g && g.rawX !== undefined && Number.isFinite(g.rawX) && Number.isFinite(g.rawY) && Number.isFinite(g.mass) && g.mass >= 0;
+    }
+    if (!ok) { if (st) { st.n = 0; st.gc = null; } return; }
+    if (!st) st = lm._lmGhostTrk = { n: 0, len: 0, t: 0, seq: 0, ep: 0, gc: null, cur: T.buf(), prev: T.buf() };
+    var gap = typeof LM_GHOST_LIST_MAX_AGE === 'number' ? LM_GHOST_LIST_MAX_AGE : 3000;
+    var p = st.cur, q = st.prev, m = st.n, from = T.from, i, o, po, s, k, dx, dy, dt;
+    if (m > 0 && st.seq === seq && st.ep === ep && t > st.t && t - st.t <= gap) {
+        T.anchor(lm, p, m, st.len);
+        T.assoc(p, m, gc, n, t - st.t);
+    } else for (j = 0; j < n; j++) from[j] = -1;
+    for (j = 0; j < n; j++) {
+        g = gc[j];
+        o = j * H;
+        i = from[j];
+        s = 0;
+        q.an[j] = 0;
+        q.nick[j] = '';
+        q.id[j] = null;
+        if (i >= 0) {
+            po = i * H;
+            s = p.s[i];
+            dx = g.rawX - p.x[po];
+            dy = g.rawY - p.y[po];
+            dt = t - p.t[po];
+            /* a step past the speed envelope (a split, a merge: the biggest piece changed): the
+             * velocity starts again from this sample */
+            if (dx * dx + dy * dy > T.speed * T.speed * dt * dt) s = 0;
+            if (s > H - 1) s = H - 1;
+            for (k = s; k > 0; k--) {
+                q.x[o + k] = p.x[po + k - 1];
+                q.y[o + k] = p.y[po + k - 1];
+                q.m[o + k] = p.m[po + k - 1];
+                q.t[o + k] = p.t[po + k - 1];
+            }
+            if (p.an[i] && p.hop[i] < T.hops) {
+                q.an[j] = 1;
+                q.nick[j] = p.nick[i];
+                q.id[j] = p.id[i];
+                q.hop[j] = p.hop[i] + 1;
+            }
+        }
+        q.s[j] = s + 1;
+        q.x[o] = g.rawX;
+        q.y[o] = g.rawY;
+        q.m[o] = g.mass;
+        q.t[o] = t;
+    }
+    st.cur = q;
+    st.prev = p;
+    st.n = n;
+    st.len = len;
+    st.t = t;
+    st.seq = seq;
+    st.ep = ep;
+    st.gc = gc;
+};
+/* the list before's own evidence, read once it is final (its rows still in place): level 1 or 2 with
+ * a nick once on its board names the ghost's player (anchor renewed, hop 0; another row than the one
+ * carried: dropped, neither); level 3 keeps a carried anchor only when it is one of its two players */
+_lmGhostTrk.anchor = function (lm, p, m, len) {
+    var a = lm._lmGhostRows, b = lm._lmGhostRowsNext, i, lv, r;
+    for (i = 0; i < m; i++) {
+        lv = lmGhostRowLevel(lm, i, len);
+        if (lv === 1 || lv === 2) {
+            r = a[i];
+            if (!r || !r.nick || _lmGhostNickOnce(a, r.nick) !== i) p.an[i] = 0;
+            else if (p.an[i] && (p.nick[i] !== r.nick || p.id[i] !== r.id)) p.an[i] = 0;
+            else { p.an[i] = 1; p.nick[i] = r.nick; p.id[i] = r.id; p.hop[i] = 0; }
+        } else if (lv === 3 && p.an[i]) {
+            r = a[i];
+            if (!(r && r.nick === p.nick[i] && r.id === p.id[i])) {
+                r = b[i];
+                if (!(r && r.nick === p.nick[i] && r.id === p.id[i])) p.an[i] = 0;
+            }
+        }
+    }
+};
+/* the links of the m tracks p to the n ghosts gc dt ms later: from[j] the track of ghost j, -1 none */
+_lmGhostTrk.assoc = function (p, m, gc, n, dt) {
+    var T = _lmGhostTrk, C = T.C, E = T.E, H = T.H, CAP = T.CAP, par = T.par, seen = T.seen, from = T.from;
+    var i, j, e, o, w, g, x0, y0, m0, vx, vy, sp, tt, px, py, reach, mMax, dp, dl, dx, dy, em, rk = m > n ? m : n, lg = Math.log(T.grow);
+    for (j = 0; j < n; j++) { from[j] = -1; par[CAP + j] = CAP + j; }
+    for (i = 0; i < m; i++) {
+        par[i] = i;
+        seen[i] = 0;
+        o = i * H;
+        x0 = p.x[o]; y0 = p.y[o]; m0 = p.m[o]; vx = 0; vy = 0;
+        /* the velocity over the track's samples, at most the envelope's speed */
+        if (p.s[i] > 1) {
+            w = o + p.s[i] - 1;
+            tt = p.t[o] - p.t[w];
+            if (tt > 0) {
+                vx = (x0 - p.x[w]) / tt;
+                vy = (y0 - p.y[w]) / tt;
+                sp = Math.sqrt(vx * vx + vy * vy);
+                if (sp > T.speed) { vx *= T.speed / sp; vy *= T.speed / sp; }
+            }
+        }
+        px = x0 + vx * dt;
+        py = y0 + vy * dt;
+        reach = T.jump + T.speed * dt + 10 * Math.sqrt(m0);
+        mMax = T.grow * m0 + T.growAdd;
+        for (j = 0; j < n; j++) {
+            g = gc[j];
+            e = i * CAP + j;
+            dx = g.rawX - px; dy = g.rawY - py; dp = Math.sqrt(dx * dx + dy * dy);
+            dx = g.rawX - x0; dy = g.rawY - y0; dl = Math.sqrt(dx * dx + dy * dy);
+            if (dl < dp) dp = dl;
+            if (!(dp <= reach) || !(g.mass <= mMax)) { E[e] = 0; continue; }
+            em = Math.abs(Math.log((g.mass + 1) / (m0 + 1))) / lg;
+            E[e] = 1;
+            C[e] = T.wp * dp / reach + T.wm * (em < 1 ? em : 1) + T.wr * Math.abs(i - j) / rk;
+            /* one group: the track's and the ghost's roots joined */
+            for (w = i; par[w] !== w; w = par[w]);
+            for (o = CAP + j; par[o] !== o; o = par[o]);
+            if (w !== o) par[w] = o;
+        }
+    }
+    /* each group (its root): its tracks and ghosts, solved when small enough */
+    for (i = 0; i < m; i++) {
+        if (seen[i]) continue;
+        for (w = i; par[w] !== w; w = par[w]);
+        T.np = T.nn = 0;
+        for (j = i; j < m; j++) {
+            for (o = j; par[o] !== o; o = par[o]);
+            if (o === w) { seen[j] = 1; if (T.np < CAP) T.cp[T.np] = j; T.np++; }
+        }
+        for (j = 0; j < n; j++) {
+            for (o = CAP + j; par[o] !== o; o = par[o]);
+            if (o === w) { if (T.nn < CAP) T.cn[T.nn] = j; T.nn++; }
+        }
+        if (T.nn === 0 || T.np > T.comp || T.nn > T.comp) continue;
+        T.pass = 0;
+        T.bestCost = Infinity;
+        T.dfs(0, 0, 0);
+        T.pass = 1;
+        for (j = 0; j < T.np; j++) T.alt[j] = Infinity;
+        T.dfs(0, 0, 0);
+        for (j = 0; j < T.np; j++) {
+            if (T.best[j] >= 0 && T.alt[j] - T.bestCost >= T.margin) from[T.cn[T.best[j]]] = T.cp[j];
+        }
+    }
+};
+/* every assignment of the group (track a on: none or a ghost not taken): pass 0 the cheapest, pass 1
+ * per track the cheapest one without its best link. Costs only grow down a branch, so a branch is cut
+ * at the best so far (pass 0) or at best + margin (pass 1: only whether an alternative comes within
+ * the margin matters); the links taken are those of the full search */
+_lmGhostTrk.dfs = function (a, cost, k) {
+    var T = _lmGhostTrk, b, q, e;
+    if (cost >= (T.pass === 0 ? T.bestCost : T.bestCost + T.margin)) return;
+    if (a === T.np) {
+        cost += T.miss * (T.nn - k);
+        if (T.pass === 0) {
+            if (cost < T.bestCost) { T.bestCost = cost; for (b = 0; b < T.np; b++) T.best[b] = T.asg[b]; }
+        } else {
+            for (b = 0; b < T.np; b++) if (T.asg[b] !== T.best[b] && cost < T.alt[b]) T.alt[b] = cost;
+        }
+        return;
+    }
+    T.asg[a] = -1;
+    T.dfs(a + 1, cost + T.miss, k);
+    for (q = 0; q < T.nn; q++) {
+        e = T.cp[a] * T.CAP + T.cn[q];
+        if (T.used[q] || !T.E[e]) continue;
+        T.used[q] = 1;
+        T.asg[a] = q;
+        T.dfs(a + 1, cost + T.C[e], k + 1);
+        T.used[q] = 0;
+    }
+};
+/** The ghost of the current board's row k by its track, -1 none: only on this list (connection, epoch,
+ * not expired), the board this connection's and no shorter than the list, row k's nick once on it,
+ * one ghost carrying his anchor, with a place; a ghost the list's own evidence names (1, 2) is the
+ * resolver's, one of two players (3) only when he is one of them and no other row's "~" already
+ * (_lmGhostNearRow), and no other ghost the list's evidence gives him (lmGhostIsRow): one ghost per row.
+ * @param {any} lm the connection object (legendmod)
+ * @param {number} k the row
+ * @returns {number} */
+_lmGhostTrk.near = function (lm, k) {
+    var st = lm._lmGhostTrk, gc = lm.ghostCells, cur = lm.leaderboard, row = cur && cur[k], q, n, j, at = -1, lv, r;
+    if (!st || !st.n || !row || !row.nick || st.gc !== gc || st.t !== lm.ghostCellsTime) return -1;
+    if (st.seq !== (lm._connectSeq || 0) || st.ep !== (lm._lmProtoEpoch || 0) || (lm._lmLbConn || 0) !== st.seq) return -1;
+    if (gc.length > cur.length || typeof lmGhostListExpired === 'function' && lmGhostListExpired(lm, Date.now())) return -1;
+    if (_lmGhostNickOnce(cur, row.nick) !== k) return -1;
+    q = st.cur;
+    n = st.n;
+    for (j = 0; j < n; j++) {
+        if (q.an[j] && q.nick[j] === row.nick && q.id[j] === row.id) { if (at >= 0) return -1; at = j; }
+    }
+    if (at < 0 || !Number.isFinite(gc[at].x) || !Number.isFinite(gc[at].y)) return -1;
+    lv = lmGhostRowLevel(lm, at);
+    if (lv === 1 || lv === 2) return -1;
+    if (lv === 3) {
+        r = lm._lmGhostRows[at];
+        if (!(r && r.nick === row.nick && r.id === row.id)) {
+            r = lm._lmGhostRowsNext[at];
+            if (!(r && r.nick === row.nick && r.id === row.id)) return -1;
+        }
+        if (at !== k && _lmGhostNearRow(lm, at) === at) return -1;
+    }
+    for (j = 0; j < gc.length; j++) if (j !== at && lmGhostIsRow(lm, j, row)) return -1;
+    return at;
+};
 /* for the spectator director (ogario/modules/director.js) */
 window.lmGhostName = lmGhostName;
 window.lmGhostIsRow = lmGhostIsRow;
@@ -332,9 +599,11 @@ function lmGhostRowsBoard(lm) {
 function lmGhostRowsBoardCut(lm) {
     if (lm._lmGhostRows && !lm._lmGhostRowsNext) lm._lmGhostRowsBad = true;
 }
-/* a whole ghost list came: the board in effect now, if it is this connection's */
+/* a whole ghost list came: the board in effect now, if it is this connection's. First the tracks
+ * follow it (_lmGhostTrk.list: the list before is read on its own rows, still in place here) */
 function lmGhostRowsList(lm) {
     var seq = lm._connectSeq || 0;
+    _lmGhostTrk.list(lm);
     lm._lmGhostRows = lm._lmLbConn === seq && lm.leaderboard ? lm.leaderboard : null;
     lm._lmGhostRowsNext = null;
     lm._lmGhostRowsBad = false;
