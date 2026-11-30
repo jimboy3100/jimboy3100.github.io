@@ -1014,7 +1014,12 @@ function lmThemeValue(key, value) {
          * settings may still hold the old address, which is gone */
         var s = value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/(cursors|banners\/dyinglight|banners)\//,
             /** @param {string} m @param {string} site @param {string} dir */
-            function (m, site, dir) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; });
+            function (m, site, dir) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; })
+            /* the old OGARio host (cdn.ogario.ovh) no longer resolves: its cursors 01-42 and the menu
+             * pattern have local copies under the same names */
+            .replace(/^https?:\/\/cdn\.ogario\.ovh\/static\/img\/(?:cursors\/(cursor_(?:0[1-9]|[1-3]\d|4[0-2])\.cur)|pattern\.png)$/,
+                /** @param {string} m @param {string} cur */
+                function (m, cur) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); });
         if (rule && rule.choices) return rule.choices.indexOf(s) >= 0 ? s : undefined;
         if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;
         return s;
