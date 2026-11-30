@@ -1704,6 +1704,9 @@
                         }
                         self.leaderboard = leaderboard;
                         self.playerPosition = lbPos;
+                        /* a whole board, as opcodes 49 / 53: its time (server list) and connection (Full Map count) */
+                        self._lmLbAt = Date.now();
+                        self._lmLbSeq = self._connectSeq || 0;
                         lmGhostRowsBoard(self);
                         self.handleLeaderboard();
                         break;

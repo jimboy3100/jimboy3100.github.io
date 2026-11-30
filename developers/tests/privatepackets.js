@@ -166,10 +166,13 @@ if (OLD) check('golden: the same world as --old step by step', JSON.stringify(go
     a.handleLeaderboard = () => { drawn++; };
     a.leaderboard = [{ nick: 'old', id: 1 }];
     const old = a.leaderboard;
+    a._connectSeq = 3; a._lmLbAt = undefined; a._lmLbSeq = undefined;
     feedSenpa(w, lb.slice(0, lb.length - 1));
-    const cutKept = a.leaderboard === old && drawn === 0;
+    const cutKept = a.leaderboard === old && drawn === 0 && a._lmLbAt === undefined && a._lmLbSeq === undefined;
     feedSenpa(w, lb);
     const rows = JSON.stringify(a.leaderboard.map((r) => [r.nick, r.id, r.isBot]));
+    /* a whole board is stamped as opcodes 49 / 53: its time (server list) and connection (Full Map count) */
+    check('Senpa board: a whole board stamps _lmLbAt and _lmLbSeq (the connection), a cut one neither', typeof a._lmLbAt === 'number' && a._lmLbAt > 0 && a._lmLbSeq === 3 && cutKept, a._lmLbAt + ' / ' + a._lmLbSeq);
     check('Senpa board: own row id "isPlayer" (rank 1), the others their client id, handleLeaderboard draws it; a cut board keeps the old one',
         rows === JSON.stringify([['me', 'isPlayer', false], ['Bot2', 8, true]]) && a.playerPosition === 1 && drawn === 1 && cutKept, rows + ' pos ' + a.playerPosition + ' drawn ' + drawn + ' cutKept ' + cutKept);
 }
