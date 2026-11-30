@@ -3263,8 +3263,9 @@
                      * expanding.land even when the URL field is empty. */
                     var url = $("#server-url-text").val() || "";
                     var isEl = url.includes("legendmod.ml") || url.includes("expanding.land")
-                        || app.serverType === "expandingland"
-                        || (app.ws && (app.ws.includes("legendmod.ml") || app.ws.includes("expanding.land")));
+                        /* the connected server type and address are on legendmod (application has neither) */
+                        || legendmod.serverType === "expandingland"
+                        || (typeof legendmod.ws === "string" && (legendmod.ws.includes("legendmod.ml") || legendmod.ws.includes("expanding.land")));
                     if (isEl) {
                         var $btn = $(".btn-full-map-spec");
                         _applyWorldSpecStyle($btn);
