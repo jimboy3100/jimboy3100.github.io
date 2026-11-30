@@ -200,6 +200,8 @@ check('LMtoAgartool.js: both copies equal', lmto[0] === lmto[1]);
 const lmtoStr = vm.runInNewContext((/var _0xbccd=(\[[^\]]*\]);/.exec(lmto[0]) || [, '[]'])[1]);
 const lmtoUses = (str) => lmtoStr.indexOf(str) >= 0 && lmto[0].indexOf('_0xbccd[' + lmtoStr.indexOf(str) + ']') >= 0;
 check('LMtoAgartool.js: no Play-click handler (the geobytes report to the missing AN page threw on every Play)', lmtoStr.length > 400 && !lmtoUses('*[data-itr="page_play"]') && !lmtoUses('geobytesipaddress'), lmtoStr.length);
+const lmtoCapture = '$(_0xbccd[' + lmtoStr.indexOf('#ao2t-capture') + '])[_0xbccd[' + lmtoStr.indexOf('click') + ']](';
+check('LMtoAgartool.js: capture (socket.io to minimap.agartool.io) starts only on the player\'s click, no timer clicks it', lmto[0].indexOf(lmtoCapture + 'function(') > 0 && lmto[0].indexOf('setTimeout(function(){' + lmtoCapture + ')') < 0);
 
 console.log(fail ? fail + ' failed' : 'all agartool checks passed');
 process.exit(fail ? 1 : 0);
