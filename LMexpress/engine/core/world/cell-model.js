@@ -3535,7 +3535,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                             else {
                                 if (defaultmapsettings.videoSkins) {
                                     if (node2 && node2IsVideo) {
-                                        checkVideos(node2, this.targetNick);
+                                        /* MB-R05: whose cell (a proxy as the unit's own) decides its sound, not its nick */
+                                        checkVideos(node2, this.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(this) : undefined);
                                         style.save();
                                         try {
                                             style.clip();

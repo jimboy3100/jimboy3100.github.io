@@ -2345,10 +2345,18 @@ var customLMID = Math.floor(Math.random() * 100000);
  * It used to be called for every video cell in every frame until currentTime moved. */
 function lmVideoSkinRegistry(env) {
     var PAUSE_IDLE = 3000, FREE_IDLE = 60000, TICK = 500, FADE = -1;
-    /* url -> { video, nicks: Map(nick -> last draw), lastDraw, pending, fails, retryAt }
-     * (a Map keyed by URL with the nicks inside: "url|nick" strings could collide) */
+    /* url -> { video, nicks: Map(nick -> last draw), ext: Map(nick -> last draw), lastDraw, pending,
+     * fails, retryAt } (a Map keyed by URL with the nicks inside: "url|nick" strings could collide).
+     * MB-R05 / 7.2: who drew it. nicks: draws by an unknown caller (the old two-argument
+     * checkVideos), told apart by nick as before. ext: draws of a cell that is no player of ours
+     * (slot 0): another player's, also one with our nick (never guessed to be us by its name). Our
+     * players' draws (slot 1..MAX_SLOT, lmMultiboxRingPlayer) go to slotUrl / slotAt: the URL each
+     * of our players drew last and when (fixed slots, nothing per cell). Only the player you
+     * control gets sound from them; another player of ours drawing a URL adds nothing (silent). */
     var urls = new Map();
     var timer = null;
+    var MAX_SLOT = 6; /* LM_MB_MAX_PLAYERS */
+    var slotUrl = [], slotAt = [];
 
     function normNick(n) {
         return String(n == null ? '' : n).replace(/\s{2,}/g, ' ');
@@ -2385,6 +2393,18 @@ function lmVideoSkinRegistry(env) {
         /* MB-R05: another player of ours (P1 or a unit not controlled now): silent at once, so
          * two own videos never play together (as an "other" it played or faded for seconds) */
         if (ctx.own.others && ctx.own.others.indexOf(nick) >= 0) return 0;
+        return otherVolume(nick, ctx);
+    }
+    /* what another player (a slot 0 draw, never ours) wants: the top 5 / in view rule, except for a
+     * URL one of our players not controlled now is assigned (own.otherUrls: muted, also when
+     * someone else draws it; the controlled player's own draw of it still decides, see tick) */
+    function extVolume(nick, url, ctx) {
+        if (!nick) return null;
+        if (ctx.own.otherUrls && ctx.own.otherUrls.indexOf(url) >= 0) return 0;
+        return otherVolume(nick, ctx);
+    }
+    function otherVolume(nick, ctx) {
+        var s = ctx.settings;
         var mass = ctx.top5.get(normNick(nick));
         if (mass === undefined || !s.music2) return 0;
         if (!ctx.visible(nick)) return FADE;
@@ -2478,6 +2498,18 @@ function lmVideoSkinRegistry(env) {
                 if (t === 0 && nick != ctx.own.nick && !ctx.top5.has(normNick(nick))) st.nicks.delete(nick);
                 targets.push(t);
             });
+            st.ext.forEach(function (drawn, nick) {
+                var t = extVolume(nick, url, ctx);
+                if (t === 0 && !ctx.top5.has(normNick(nick))) st.ext.delete(nick);
+                targets.push(t);
+            });
+            /* the controlled player (own.slot) drew this URL last, lately (a URL it no longer draws,
+             * the spawn skin after a profile change, is silent at the next tick) and it is its skin
+             * now (own.skinURL: a slot reopened for another unit does not inherit the old one's) */
+            var cs = ctx.own.slot;
+            if (cs > 0 && slotUrl[cs] === url && now - slotAt[cs] <= PAUSE_IDLE && ctx.own.skinURL === url) {
+                targets.push(clamp01(ctx.mix(ctx.settings.level)));
+            }
             setVolume(st.video, decideVolume(st.video ? +st.video.volume || 0 : 0, targets));
         });
         if (!urls.size) stop();
@@ -2499,18 +2531,21 @@ function lmVideoSkinRegistry(env) {
         if (p && typeof p.then === 'function') p.then(ok, fail);
         else ok();
     }
-    /* per drawn video cell, per frame: cheap unless the element must be created or resumed */
-    function draw(url, nick) {
+    /* per drawn video cell, per frame: cheap unless the element must be created or resumed.
+     * slot: whose cell (lmMultiboxRingPlayer: 1..MAX_SLOT one of our players, 0 nobody's of ours);
+     * undefined (an old caller): unknown, the nick decides as before */
+    function draw(url, nick, slot) {
         if (!url) return null;
         var now = env.now(), st = urls.get(url);
         if (!st) {
-            st = { video: null, nicks: new Map(), lastDraw: now, pending: false, fails: 0, retryAt: 0 };
+            st = { video: null, nicks: new Map(), ext: new Map(), lastDraw: now, pending: false, fails: 0, retryAt: 0 };
             urls.set(url, st);
             st.video = env.createVideo(url, function () { st.retryAt = 0; });
             if (timer == null) timer = env.startTimer(tick, TICK);
         }
         st.lastDraw = now;
-        if (nick) st.nicks.set(nick, now);
+        if (slot >= 1 && slot <= MAX_SLOT) { slotUrl[slot] = url; slotAt[slot] = now; }
+        else if (nick) (slot === 0 ? st.ext : st.nicks).set(nick, now);
         if (shouldTryPlay(st, now)) play(st);
         return st.video;
     }
@@ -2540,23 +2575,64 @@ function lmVideoSkinRegistry(env) {
  * skin; P1's nick and skin otherwise, or when that unit or its profile is gone), and the nicks of
  * our other players (P1 while a unit is controlled, the other units), which stay silent. P1 used
  * to own it always: the controlled unit's video was silent or played as an "other". */
+/* MB-R05: whose video skin sound is "own" (once per tick): the player you control
+ * (window.multiboxPlayerEnabled: a valid unit of ours, lmMbUnitValid; slot as
+ * lmMultiboxRingPlayer numbers it), its sent nick and the skin it draws (ownKey); P1
+ * otherwise, or when that unit is gone. A controlled unit without a profile owns it too (no skin):
+ * P1 is not controlled, its video no fallback. others / otherUrls: the nicks and skins of our
+ * other players (P1 while a unit is controlled, the other open units; not a removed one), which
+ * stay silent. P1 used to own it always: the controlled unit's video was silent or played as an
+ * "other". */
 function lmVideoSkinOwn() {
-    var me = { nick: ogarcopythelb.nick, skinURL: ogarcopythelb.skinURL, unit: null, others: [] };
+    /* MB-R05 (7.1): the key a player's video skin is drawn under now, as the renderer gets it
+     * (cell-model.js: customSkinKey of its live own cell, a profile skin guard without a skin draws
+     * none). Without a live cell: its profile's skin under the cache key (checkSkinURL, then
+     * _lmSkinCacheKey, as _lmActiveSkinKeys), else fallback (no profiles yet: P1's skinURL). P1's
+     * ogarcopythelb.skinURL is its spawn skin until it dies: a profile change mid-life (MB-R06) or a
+     * profile without a skin left the old video sounding. A special skin set by its nick (the
+     * dancer) is what the cell draws, so it still counts. Once per sound tick, nothing kept. */
+    function ownKey(cells, prof, fallback) {
+        var app = window.application, i, c, k;
+        try {
+            if (app && typeof app.customSkinKey === 'function') {
+                for (i = 0; cells && i < cells.length; i++) {
+                    c = cells[i];
+                    if (!c || c.removed) continue;
+                    if (c._lmProfileSkin && !c.skin) return '';
+                    return app.customSkinKey(c.targetNick, c.color, c.skin, false, true) || '';
+                }
+            }
+            k = prof ? (prof.skinURL || '') : (fallback || '');
+            if (k && app && typeof app.checkSkinURL === 'function') k = app.checkSkinURL(k) || '';
+            if (k && app && typeof app._lmSkinCacheKey === 'function') k = app._lmSkinCacheKey(k);
+            return k;
+        } catch (e) { return ''; }
+    }
+    var lm = window.legendmod, pr = typeof profiles !== 'undefined' && profiles ? profiles : null;
+    var idx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx : null;
+    var p1Key = ownKey(lm && lm.playerCells, pr && idx && lm ? pr[idx(lm)] : null, ogarcopythelb.skinURL);
+    var me = { nick: ogarcopythelb.nick, skinURL: p1Key, unit: null, slot: 1, others: [], otherUrls: [] };
     var u = +window.multiboxPlayerEnabled || 0;
     var sp = u && typeof getActiveSpect === 'function' ? getActiveSpect(u) : null;
-    var prof = sp && typeof lmMbProfileIdx === 'function' && typeof profiles !== 'undefined' && profiles ? profiles[lmMbProfileIdx(sp)] : null;
-    if (prof) {
+    if (sp && (sp.player !== true || sp._lmRemoved || (typeof lmMbUnitValid === 'function' && !lmMbUnitValid(sp)))) sp = null;
+    if (sp) {
+        var prof = pr && idx ? pr[idx(sp)] : null;
         if (me.nick) me.others.push(me.nick);
-        me.nick = sp.nick != null ? sp.nick : prof.nick;
-        me.skinURL = prof.skinURL || '';
+        if (p1Key) me.otherUrls.push(p1Key);
+        me.nick = sp.nick != null ? sp.nick : (prof ? prof.nick : '');
+        me.skinURL = ownKey(typeof sp.getOwnPlayerCells === 'function' ? sp.getOwnPlayerCells() : null, prof, '');
         me.unit = sp;
+        me.slot = sp.slotId >= 2 ? sp.slotId : 2;
     }
     var list = window.spects;
     if (list) {
         for (var i = 0; i < list.length; i++) {
             var s = list[i];
             /* units only (Full Map tiles and the in-game spectator are player false) */
-            if (s && s !== me.unit && s.player === true && s.nick) me.others.push(s.nick);
+            if (!s || s === me.unit || s.player !== true || s._lmRemoved) continue;
+            if (s.nick) me.others.push(s.nick);
+            var k = ownKey(typeof s.getOwnPlayerCells === 'function' ? s.getOwnPlayerCells() : null, pr && idx ? pr[idx(s)] : null, '');
+            if (k) me.otherUrls.push(k);
         }
     }
     return me;
@@ -2606,8 +2682,10 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     try { window.addEventListener(type, function () { _lmVideoSkins.kick(); }, { capture: true, passive: true }); } catch (e) { }
 });
 
-function checkVideos(a, b) {
-    _lmVideoSkins.draw(a, b);
+/* a: the video URL, b: the cell's nick, slot (optional): whose cell, lmMultiboxRingPlayer (1..6 one
+ * of our players, 0 another player's); without it (an old caller) the nick decides */
+function checkVideos(a, b, slot) {
+    _lmVideoSkins.draw(a, b, slot);
     return true;
 }
 

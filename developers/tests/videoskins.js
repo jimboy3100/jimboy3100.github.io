@@ -202,7 +202,8 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
     /* 10. MB-R05 multibox: the controlled player owns the sound (lmVideoSkinOwn, the env's own());
      *     the other players of ours are muted at once, not faded or played as others */
     {
-        const okSrc = src.slice(src.indexOf('function lmVideoSkinOwn('), src.indexOf('\n}\n', src.indexOf('function lmVideoSkinOwn(')) + 3);
+        const okAt = src.indexOf('function lmVideoSkinOwn(');
+        const okSrc = src.slice(okAt, src.indexOf('\n}\n', src.indexOf('function lmVideoSkinOwn(')) + 3);
         const w = { multiboxPlayerEnabled: null, spects: [] };
         const octx = vm.createContext({ window: w, ogarcopythelb: { nick: 'me', skinURL: 'p1.mp4' },
             profiles: [{ nick: 'me', skinURL: 'p1.mp4' }, { nick: 'two', skinURL: 'p2.mp4' }, { nick: 'three', skinURL: 'p3.mp4' }],
@@ -227,7 +228,9 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
             w.multiboxPlayerEnabled = 2;
             octx.profiles.length = 2;
             o = own();
-            check('a controlled unit without a profile: P1 owns', o.nick === 'me' && o.skinURL === 'p1.mp4' && !o.unit);
+            /* MB-R05 (7.1): the unit is controlled, not P1: no fallback to P1's video */
+            check('a controlled unit without a profile owns it, no skin; P1 muted', o.nick === 'three' && o.skinURL === '' &&
+                o.unit === u3 && o.slot === 3 && o.others.indexOf('me') >= 0);
         }
         /* the registry: P3 controlled; P1 (top 5, its cells in view) and P2 share nothing with it */
         const U3 = { id: 'u3' }, U2 = { id: 'u2' };
@@ -247,6 +250,123 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
         t2.reg.tick();
         check('the controlled unit\'s cells are in view', near(t2.videos[0].volume, 1));
         check('another unit\'s cells are not', near(t2.videos[1].volume, 0.38));
+    }
+    /* 11. MB-R05 (handoff 7.1 / 7.2): P1's sound follows the skin it draws now (not the spawn skin in
+     *     ogarcopythelb.skinURL), and draws are told apart by whose cell they are (the slot
+     *     lmMultiboxRingPlayer gives cell-model.js), not by nick */
+    {
+        check('cell-model.js passes the cell\'s player slot to checkVideos',
+            /checkVideos\(node2, this\.targetNick, [^)]*lmMultiboxRingPlayer\(this\)/.test(src));
+        const okAt = src.indexOf('function lmVideoSkinOwn(');
+        const okSrc = src.slice(okAt, src.indexOf('\n}\n', src.indexOf('function lmVideoSkinOwn(')) + 3);
+        /* the renderer's key: the cell's own URL, else its nick's skin (customSkinsMap) */
+        const app = { selectedProfile: 0, mbSlots: [0, 1], customSkinsMap: {},
+            customSkinKey(nick, color, skin) { return skin && /^https?:/.test(skin) ? skin : (this.customSkinsMap[nick] || null); },
+            checkSkinURL: (u) => u.trim(), _lmSkinCacheKey: (u) => u };
+        const lm = { playerCells: [] };
+        const w = { multiboxPlayerEnabled: null, spects: [], legendmod: lm, application: app };
+        const octx = vm.createContext({ window: w, ogarcopythelb: { nick: 'me', skinURL: 'https://s/old.mp4' },
+            profiles: [{ nick: 'me', skinURL: 'https://s/new.mp4' }, { nick: 'me', skinURL: 'https://s/p2.mp4' }],
+            getActiveSpect: (n) => w.spects.find((s) => s.number === n && s.player !== false) || null,
+            lmMbProfileIdx: (p) => (p === lm ? app.mbSlots[0] : app.mbSlots[p.slotId - 1]),
+            lmMbUnitValid: (sp) => !sp._lmRemoved && w.spects.indexOf(sp) >= 0 });
+        let own = null;
+        try { vm.runInContext(okSrc, octx); own = vm.runInContext('lmVideoSkinOwn', octx); } catch (e) { }
+        if (typeof own === 'function') {
+            /* P1's live cell took the new profile skin mid-life (_lmRefreshP1ProfileSkin) */
+            lm.playerCells.push({ targetNick: 'me', skin: 'https://s/new.mp4', _lmProfileSkin: true });
+            app.customSkinsMap.me = 'https://s/old.mp4';
+            let o = own();
+            check('P1 new profile skin mid-life: the drawn skin owns, not the spawn skin', o.skinURL === 'https://s/new.mp4' && o.slot === 1);
+            /* a skinless profile: the refresh cleared the nick skin, the cell draws none */
+            lm.playerCells[0] = { targetNick: 'me', skin: null, _lmProfileSkin: false };
+            delete app.customSkinsMap.me;
+            o = own();
+            check('P1 skinless profile: the old spawn skin is not preferred', o.skinURL === '');
+            /* a special skin by nick (the dancer): the cell draws it, it stays P1's */
+            app.customSkinsMap.me = 'https://s/dance.mp4';
+            check('P1 skin by nick (special skin): what the cell draws', own().skinURL === 'https://s/dance.mp4');
+            /* not alive: the profile skin, not the spawn skin */
+            lm.playerCells.length = 0;
+            check('P1 without live cells: its profile skin', own().skinURL === 'https://s/new.mp4');
+            /* P2 (same nick as P1) controlled, P3 removed */
+            const u2 = { number: 1, slotId: 2, player: true, nick: 'me', getOwnPlayerCells: () => [{ targetNick: 'me', skin: 'https://s/p2.mp4', _lmProfileSkin: true }] };
+            const u3 = { number: 2, slotId: 3, player: true, nick: 'gone', _lmRemoved: true };
+            w.spects.push(u2, u3);
+            w.multiboxPlayerEnabled = 1;
+            o = own();
+            check('P2 controlled (same nick as P1): its skin, slot 2; P1\'s skin among the muted', o.unit === u2 && o.slot === 2 &&
+                o.skinURL === 'https://s/p2.mp4' && o.otherUrls.indexOf('https://s/new.mp4') >= 0 && o.otherUrls.indexOf('https://s/p2.mp4') < 0);
+            check('a removed unit is none of ours', o.others.indexOf('gone') < 0);
+            w.multiboxPlayerEnabled = 2;
+            o = own();
+            check('focus on a removed unit: P1 owns', o.slot === 1 && !o.unit && o.skinURL === 'https://s/new.mp4');
+        } else check('lmVideoSkinOwn loads', false);
+
+        const L = 0.6;
+        /* P1 swaps skin mid-life: the next tick silences the old video */
+        {
+            const t = setup({ own: { nick: 'me', skinURL: 'old.mp4', slot: 1, others: [], otherUrls: [] }, settings: { level: L } });
+            t.reg.draw('old.mp4', 'me', 1); t.reg.tick();
+            check('P1\'s drawn skin at the sound level', near(t.videos[0].volume, L));
+            t.own.skinURL = 'new.mp4';
+            t.now += 16; t.reg.draw('new.mp4', 'me', 1); t.reg.tick();
+            check('after a mid-life swap the old one is muted, the new one audible', t.videos[0].volume === 0 && near(t.videos[1].volume, L));
+        }
+        /* P2 / P3 with the same nick, distinct URLs: only the controlled one */
+        {
+            const t = setup({ own: { nick: 'dup', skinURL: 'b.mp4', slot: 3, others: ['dup'], otherUrls: ['a.mp4'] },
+                top5: [{ nick: 'dup', mass: 30000 }], settings: { level: L } });
+            t.reg.draw('a.mp4', 'dup', 2); t.reg.draw('b.mp4', 'dup', 3);
+            t.videos[0].volume = 0.5;
+            t.reg.tick();
+            check('same nick, two of our players: only the controlled one sounds', t.videos[0].volume === 0 && near(t.videos[1].volume, L));
+            /* focus moves to P2: P3 silent at the next tick */
+            t.own.slot = 2; t.own.skinURL = 'a.mp4'; t.own.otherUrls = ['b.mp4'];
+            t.now += 16; t.reg.draw('a.mp4', 'dup', 2); t.reg.draw('b.mp4', 'dup', 3); t.reg.tick();
+            check('focus switch: the next tick swaps the sound', near(t.videos[0].volume, L) && t.videos[1].volume === 0);
+            /* a slot no longer drawn (P2 died) goes silent after the idle time */
+            t.now += 3100; t.reg.tick();
+            check('the controlled player\'s skin not drawn for 3 s: silent', t.videos[0].volume === 0);
+        }
+        /* P1 / P2 on one URL: one element, one volume */
+        {
+            const t = setup({ own: { nick: 'two', skinURL: 's.mp4', slot: 2, others: ['me'], otherUrls: ['s.mp4'] }, settings: { level: L } });
+            t.reg.draw('s.mp4', 'me', 1); t.reg.draw('s.mp4', 'two', 2); t.reg.tick();
+            check('P1 and P2 on one URL: one element at the sound level', t.videos.length === 1 && near(t.videos[0].volume, L));
+        }
+        /* another player with our nick (slot 0): their own player, not guessed to be us */
+        {
+            const t = setup({ own: { nick: 'me', skinURL: 'mine.mp4', slot: 1, others: [], otherUrls: [] },
+                top5: [{ nick: 'me', mass: 30000 }], cells: [{ nick: 'me' }], settings: { level: L } });
+            t.reg.draw('theirs.mp4', 'me', 0); t.reg.tick();
+            check('a non-owned player with our nick: the other-player rule (top 5, in view)', near(t.videos[0].volume, L));
+            t.settings.music2 = false; t.reg.tick();
+            check('... and silent with other players\' sound off', t.videos[0].volume === 0);
+        }
+        /* an inactive player of ours: silent on its own, and its URL drawn by someone else too */
+        {
+            const t = setup({ own: { nick: 'two', skinURL: 'p2.mp4', slot: 2, others: ['me'], otherUrls: ['p1.mp4'] },
+                top5: [{ nick: 'me', mass: 30000 }, { nick: 'x', mass: 30000 }], cells: [{ nick: 'me' }, { nick: 'x' }], settings: { level: L } });
+            t.reg.draw('p1.mp4', 'me', 1); t.reg.tick();
+            check('an inactive own draw alone makes no sound', t.videos[0].volume === 0);
+            t.reg.draw('p1.mp4', 'x', 0); t.reg.draw('p1.mp4', 'me', 0); t.reg.tick();
+            check('a URL of an inactive player of ours stays muted when another cell draws it', t.videos[0].volume === 0);
+        }
+        /* P2 closed and reopened as another unit with another skin: the old observation gives no sound */
+        {
+            const t = setup({ own: { nick: 'two', skinURL: 'old2.mp4', slot: 2, others: [], otherUrls: [] }, settings: { level: L } });
+            t.reg.draw('old2.mp4', 'two', 2); t.reg.tick();
+            t.own.skinURL = 'new2.mp4';
+            t.now += 100; t.reg.tick();
+            check('a reopened slot does not inherit the old unit\'s video sound', t.videos[0].volume === 0);
+        }
+        /* an old two-argument caller: unknown, nick rules as before */
+        {
+            const t = setup({ own: { nick: 'me', skinURL: 'u.mp4', slot: 1, others: [], otherUrls: [] } });
+            t.reg.draw('u.mp4', 'me'); t.reg.tick();
+            check('the old two-argument API keeps the nick rule', near(t.videos[0].volume, 1) && t.reg.state('u.mp4').nicks.has('me'));
+        }
     }
     console.log(failed ? failed + ' FAILED' : 'all video skins checks passed');
     process.exit(failed ? 1 : 0);
