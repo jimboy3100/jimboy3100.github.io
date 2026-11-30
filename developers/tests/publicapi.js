@@ -10,7 +10,7 @@
  *   events   the LMEvents event names (LMEvents.md and every event the code sends).
  * The check fails when a listed name is no longer there: a global no LMexpress/ file outside addons/
  * creates any more (globals.js collect; an addon global: its addon files), a member no LMexpress/
- * code defines (name: / .name = / name() {), an event the mod no longer sends (LMexpress/ outside
+ * code defines (a key of the object assigned to the global, X.name =; see memberDefined), an event the mod no longer sends (LMexpress/ outside
  * addons/: LMEvents.emit('name'), lmMbPlayerEvent('name') of its _lmMbEvBy table, the replayStart /
  * replayStop of _lmEvReplay). Adding is fine (--update adds what the
  * sources use now; it never removes). The public loader and asset URLs are not repeated here:
@@ -47,19 +47,101 @@ const doc = rd(DOC);
 const docCode = [...doc.matchAll(/```[\s\S]*?```|`[^`\n]+`/g)].map((m) => m[0].replace(/^`+|`+$/g, ''));
 for (const c of docCode) for (const m of c.matchAll(new RegExp('(?:^|[^.\\w$])(?:window\\.)?(' + ID + ')(?=\\s*[.(]|$)', 'gm'))) use(m[1], 'docs');
 
-/* the members an object has: name: ..., .name = ..., name(...) {, get name() in the files that create
- * the object (globals.js), and obj.name = anywhere in LMexpress/ */
-const RE_MEMBER = new RegExp('(?:[{,]\\s*|\\.)(' + ID + ')\\s*(?::(?!:)|=(?![=>]))|(?:^|[\\s{,;])(?:get\\s+)?(' + ID + ')\\s*\\([^()\\n]*\\)\\s*\\{', 'g');
+/* the members an object has. In the files that create the global (globals.js): the top-level keys
+ * (name:, name() {, get name() {, 'name':, shorthand name) of the object literal assigned to it
+ * (window.X = {...}, W.X = {...} with var W = window, var X = ..., defineProperty(window, 'X',
+ * { value: ... }), also through a variable (W.X = api; var api = {...}) and a call around it
+ * (Object.freeze(api)), and name = / defineProperty(o, 'name') on that variable or on an alias of
+ * the global (var DL = W.X). A member path (LMEvents.api) follows the key's value the same way.
+ * For the global itself also, anywhere in LMexpress/: X.name = / window.X.name =,
+ * defineProperty(X, 'name') and the keys of _lmMergeDescriptors(X, {...}).
+ * A key of some other literal of the file (a { get: function } descriptor) does not count. */
+const reEsc = (s) => s.replace(/\$/g, '\\$');
+const skipWs = (code, i) => { while (i < code.length && /\s/.test(code[i])) i++; return i; };
+/* the keys at the top level of the object literal whose { is at code[at]: [{ name, value }] (value: the index after its :) */
+function literalKeys(r, at) {
+    const code = r.code, out = [];
+    let d = 0, keyNext = true;
+    for (let k = at + 1; k < code.length; k++) {
+        const c = code[k];
+        if (c === '{' || c === '(' || c === '[') { if (d === 0 && keyNext && c === '[') keyNext = false; d++; continue; }
+        if (c === '}' || c === ')' || c === ']') { if (--d < 0) break; continue; }
+        if (d !== 0) continue;
+        if (c === ',') { keyNext = true; continue; }
+        if (!keyNext || /\s/.test(c)) continue;
+        keyNext = false;
+        let name = null, e = k;
+        if (c === "'" || c === '"') { e = code.indexOf(c, k + 1); name = r.src.slice(k + 1, e); e++; }
+        else {
+            const m = new RegExp('^(?:(?:get|set|async|static)\\s+(?=[\\w$\'"]))?\\*?\\s*(' + ID + ')').exec(code.slice(k, k + 120));
+            if (!m) continue;
+            name = m[1]; e = k + m[0].length;
+        }
+        const n = skipWs(code, e);
+        out.push({ name: name, value: code[n] === ':' ? n + 1 : -1 });
+        k = e - 1;
+    }
+    return out;
+}
+/* what an expression at code[i] is: { lits: [index of {], vars: [names] } (through ( ), a call's first
+ * argument, a variable's definitions in the file; depth-limited) */
+function resolveValue(r, i, depth, acc) {
+    acc = acc || { lits: [], vars: [] };
+    if (depth > 4) return acc;
+    const code = r.code;
+    i = skipWs(code, i);
+    while (code[i] === '(') i = skipWs(code, i + 1);
+    if (code[i] === '{') { if (acc.lits.indexOf(i) === -1) acc.lits.push(i); return acc; }
+    const m = /^([A-Za-z_$][\w$.]*)\s*(\(|[;,)}\n]|$)/.exec(code.slice(i, i + 200));
+    if (!m) return acc;
+    if (m[2] === '(') return resolveValue(r, i + m[0].length, depth + 1, acc);
+    if (m[1].indexOf('.') !== -1 || acc.vars.indexOf(m[1]) !== -1) return acc;
+    acc.vars.push(m[1]);
+    for (const v of code.matchAll(new RegExp('(?:^|[^.\\w$])' + reEsc(m[1]) + '\\s*=(?![=>])', 'g'))) resolveValue(r, v.index + v[0].length, depth + 1, acc);
+    return acc;
+}
+/* the window aliases of a file (var W = window), as in jsscan.windowAssignments */
+const windowNames = (code) => ['window'].concat([...code.matchAll(new RegExp('(?:\\b(?:var|let|const)|,)\\s*(' + ID + ')\\s*=\\s*window\\s*(?=[,;\\n)])', 'g'))].map((m) => m[1]));
+/* members a variable gets in the file: v.name = and defineProperty(v, 'name') */
+function assignedMembers(r, v, d) {
+    for (const m of r.code.matchAll(new RegExp('(?:^|[^.\\w$])' + reEsc(v) + '\\.(' + ID + ')\\s*=(?![=>])', 'g'))) d.add(m[1]);
+    for (const m of r.code.matchAll(new RegExp('\\bdefineProperty\\s*\\(\\s*' + reEsc(v) + '\\s*,\\s*([\'"])', 'g'))) { const q = m.index + m[0].length - 1; d.add(r.src.slice(q + 1, r.src.indexOf(r.src[q], q + 1))); }
+}
 const membersOf = new Map();
 const memberDefined = (obj, name) => {
-    const root = obj.split('.')[0];
-    if (!membersOf.has(root)) {
+    if (!membersOf.has(obj)) {
+        const path_ = obj.split('.'), root = path_[0], R = reEsc(root);
         const d = new Set();
-        for (const f of new Set((found.get(root) || []).map((w) => w.replace(/:\d+$/, '')))) for (const m of scans.get(f).code.matchAll(RE_MEMBER)) d.add(m[1] || m[2]);
-        for (const r of scans.values()) for (const m of r.code.matchAll(new RegExp('(?:^|[^.\\w$])(?:window\\.)?' + root.replace(/\$/g, '\\$') + '\\.(' + ID + ')\\s*=(?![=>])', 'g'))) d.add(m[1]);
-        membersOf.set(root, d);
+        for (const f of new Set((found.get(root) || []).map((w) => w.replace(/:\d+$/, '')))) {
+            const r = scans.get(f), code = r.code, W = '(?:' + windowNames(code).map(reEsc).join('|') + ')';
+            let acc = { lits: [], vars: [] };
+            for (const m of code.matchAll(new RegExp('(?:^|[^.\\w$])(?:' + W + '\\.)?' + R + '\\s*=(?![=>])', 'g'))) resolveValue(r, m.index + m[0].length, 0, acc);
+            for (const m of code.matchAll(new RegExp('\\bdefineProperty\\s*\\(\\s*' + W + '\\s*,\\s*([\'"])[^\'"\\n]*\\1\\s*,\\s*\\{', 'g'))) {
+                /* (the name read from the source: the code has the strings blanked) */
+                const q = m.index + m[0].indexOf(m[1], m[0].indexOf(','));
+                if (r.src.slice(q + 1, r.src.indexOf(r.src[q], q + 1)) !== root) continue;
+                const v = literalKeys(r, m.index + m[0].length - 1).find((k) => k.name === 'value' && k.value !== -1);
+                if (v) resolveValue(r, v.value, 0, acc);
+            }
+            /* aliases of the global read into a variable: var DL = W.X; */
+            const aliases = [...code.matchAll(new RegExp('(?:\\b(?:var|let|const)|,)\\s*(' + ID + ')\\s*=\\s*' + W + '\\.' + R + '\\s*(?=[,;\\n)])', 'g'))].map((m) => m[1]);
+            /* a member path: the value of that key of the object found so far */
+            for (const seg of path_.slice(1)) {
+                const next = { lits: [], vars: [] };
+                for (const at of acc.lits) for (const k of literalKeys(r, at)) if (k.name === seg && k.value !== -1) resolveValue(r, k.value, 0, next);
+                acc = next;
+            }
+            for (const at of acc.lits) for (const k of literalKeys(r, at)) d.add(k.name);
+            for (const v of acc.vars.concat(path_.length === 1 ? aliases : [])) assignedMembers(r, v, d);
+        }
+        if (path_.length === 1) for (const r of scans.values()) {
+            for (const m of r.code.matchAll(new RegExp('(?:^|[^.\\w$])(?:window\\.)?' + R + '\\.(' + ID + ')\\s*=(?![=>])', 'g'))) d.add(m[1]);
+            for (const m of r.code.matchAll(new RegExp('\\bdefineProperty\\s*\\(\\s*(?:window\\.)?' + R + '\\s*,\\s*([\'"])', 'g'))) { const q = m.index + m[0].length - 1; d.add(r.src.slice(q + 1, r.src.indexOf(r.src[q], q + 1))); }
+            for (const m of r.code.matchAll(new RegExp('_lmMergeDescriptors\\s*\\(\\s*(?:window\\.)?' + R + '\\s*,\\s*\\{', 'g'))) for (const k of literalKeys(r, m.index + m[0].length - 1)) d.add(k.name);
+        }
+        membersOf.set(obj, d);
     }
-    return membersOf.get(root).has(name);
+    return membersOf.get(obj).has(name);
 };
 /* a global is created by the mod when a file of LMexpress/ outside addons/ creates it; the addons
  * (standalone userscripts) create their own, recorded in the snapshot's addonGlobals with their files */
