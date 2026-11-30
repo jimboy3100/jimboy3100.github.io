@@ -431,6 +431,12 @@
             this._lmFullBorder = null;
             this.isLegendWorld = false; // reset Expanding Land state on new connection
             LM.isLegendWorld = false;    // ALSO reset on the LM object (separate from legendmod)
+            /* the Expanding Land beacon / border mode outlived it on a connect that bypassed the
+             * menu (server search, a URL): back to the selected mode, and the beacon sets it again */
+            if (this.gameMode === ':expandingland' || this.gameMode === ':teams') {
+                var _lmGmSel = typeof $ === 'function' ? $('#gamemode').val() : '';
+                this.gameMode = typeof _lmGmSel === 'string' && _lmGmSel.charAt(0) === ':' ? _lmGmSel : ':ffa';
+            }
 
             /*
              * ============================================================
@@ -1186,6 +1192,8 @@
                 var data = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
                 var opcode = data.getUint8(0);
 
+                /* the parsers ran outside handleMessage's guard: a cut packet threw out of onmessage */
+                try {
                 switch (opcode) {
                     case 16:
                         // Sigmally cell update (different format from agar.io)
@@ -1280,6 +1288,9 @@
                         // For any other opcodes, pass through to normal handler
                         // (opcode already decoded, DataView is ready)
                         break;
+                }
+                } catch (eSg) {
+                    this._lmBadPacket('Sigmally', opcode, raw.length, eSg);
                 }
                 return;
             }
@@ -1813,13 +1824,7 @@
                         break;
                 }
                 } catch (eSp) {
-                    if (!(eSp instanceof RangeError)) throw eSp;
-                    window.lmCounters && window.lmCounters.inc('invalidPackets');
-                    var _spNow = Date.now();
-                    if (!(this._lmBadPacketAt > _spNow - 5000)) {
-                        this._lmBadPacketAt = _spNow;
-                        console.warn('[Senpa] Ignoring a truncated packet (opcode ' + opcode + ', ' + raw.length + ' bytes):', eSp.message);
-                    }
+                    this._lmBadPacket('Senpa', opcode, raw.length, eSp);
                 }
                 return;
             }
@@ -1943,7 +1948,8 @@
              * to find a new agar.io server instead of reconnecting to the same one.
              */
             var lastWs = this.ws;
-            var _isPrivateServer = lastWs && (lastWs.indexOf('legendmod.ml') !== -1 ||
+            /* serverType: an Expanding Land server reached through another host name (the beacon) */
+            var _isPrivateServer = lastWs && (this.serverType === 'expandingland' || lastWs.indexOf('legendmod.ml') !== -1 ||
                 lastWs.indexOf('expanding.land') !== -1 ||
                 lastWs.indexOf('ffa.legendmod') !== -1 ||
                 lastWs.indexOf('agar2.com') !== -1 ||
@@ -3739,13 +3745,18 @@
                 /* a world update read only in part (_lmWuIncomplete counts it) is not a valid packet */
                 if (this._lmWuBadN === _lmWuBad) this.lastValidPacket = _lmRx;
             } catch (e) {
-                if (!(e instanceof RangeError)) throw e;
-                window.lmCounters && window.lmCounters.inc('invalidPackets');
-                var _lmNow = Date.now();
-                if (!(this._lmBadPacketAt > _lmNow - 5000)) {
-                    this._lmBadPacketAt = _lmNow;
-                    console.warn('[Protocol] Ignoring a truncated packet (opcode ' + data.getUint8(0) + ', ' + data.byteLength + ' bytes):', e.message);
-                }
+                this._lmBadPacket('Protocol', data.getUint8(0), data.byteLength, e);
+            }
+        },
+        /* The one guard of every protocol's parsers: a packet cut short throws a RangeError, which is
+         * counted and logged (once per 5 s); any other error is rethrown. */
+        _lmBadPacket(tag, opcode, bytes, e) {
+            if (!(e instanceof RangeError)) throw e;
+            window.lmCounters && window.lmCounters.inc('invalidPackets');
+            var _lmNow = Date.now();
+            if (!(this._lmBadPacketAt > _lmNow - 5000)) {
+                this._lmBadPacketAt = _lmNow;
+                console.warn('[' + tag + '] Ignoring a truncated packet (opcode ' + opcode + ', ' + bytes + ' bytes):', e.message);
             }
         }
     });

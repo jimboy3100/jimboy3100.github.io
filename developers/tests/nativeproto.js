@@ -195,7 +195,7 @@ ok(crep.connection.lastPacketReceivedMsAgo >= 50 && crep.connection.lastValidPac
 const src = f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', ...f.split('/')), 'utf8');
 const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
 const n = (s, name) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
-ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 2, 'ws-client: three live guards and the two RangeError drops count');
+ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
 ok(n(pd, 'obsoleteAsyncProto') === 2 && n(pd, 'invalidPackets') === 3 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops, 102 decode failure + cut BR 180 results + cut 160 friend record (AP-14, AP-17), opcode 53/54');
 ok(n(src('render/render-webgl-shaders.js'), 'textureUploads') === 1 && n(src('loader/feature-loaders.js'), 'duplicateLoadRequests') === 1, 'skin upload and loader dedupe count');
 // connection timing: the real handleMessage of ws-client.js

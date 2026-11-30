@@ -113,6 +113,20 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('a real server failing still flushes and retries', w.flushes.length === 2 && !!w.LM._reconnTimer);
 })();
 
+/* 4b. Expanding Land through another host name: the beacon's serverType makes it reconnect; the
+ * beacon's game mode does not outlive the connection */
+(function () {
+    const w = world({ loggedIn: false }), PX = 'wss://el-proxy.example.net:443';
+    w.LM.connect(PX); const s = w.LM.socket; s.readyState = 1;
+    w.LM.serverType = 'expandingland'; w.LM.gameMode = ':teams';
+    w.now = 5000; s.readyState = 3; s.onclose({ code: 1006 });
+    check('proxied Expanding Land (beacon seen): auto-reconnect is armed', !!w.LM._reconnTimer);
+    w.LM.connect('wss://some-other.example.org:443');
+    check('the Expanding Land game mode is reset on the next connect', w.LM.gameMode !== ':teams', w.LM.gameMode);
+    w.LM.serverType = 'private'; const t = w.LM.socket; t.readyState = 3; t.onclose({ code: 1006 });
+    check('an unknown private host (no beacon) still does not auto-reconnect', !w.LM._reconnTimer);
+})();
+
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
 (function () {
     const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
