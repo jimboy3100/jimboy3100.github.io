@@ -41,7 +41,7 @@
     /* the stand-in socket (makeSocket); as legendmod.socket it stands for a WebSocket (it has the members legendmod uses) */
     /** @typedef {{ readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: any): void, close(): void }} PrSocket */
     /* a session: built in start() in two steps (the object first, then w, view, key, best, sock, timer) */
-    /** @typedef {{ cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: any, live: any }, lastRun?: { r: PrResult, best: boolean, prev: number | null } }} PrSession */
+    /** @typedef {{ cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: any, live: any }, reloaded?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null } }} PrSession */
     /* the HUD bar and the window: elements with their parts as extra properties */
     /** @typedef {HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement }} PrHud */
     /** @typedef {HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement }} PrWin */
@@ -207,7 +207,9 @@
         }
     }
     /* starts a session (or restarts it: the original server stays the one to go back to) */
-    /** @param {any} c settings in any state (sanitized below), else the window's @param {{ confirm?: boolean, keepOpen?: boolean }} [opts] */
+    /** @param {any} c settings in any state (sanitized below), else the window's @param {{ confirm?: boolean, keepOpen?: boolean, again?: boolean }} [opts]
+     * again: restart() runs the session's own settings again; they are not written back over the
+     * window's settings, which may be newer (changed meanwhile, or imported: reloadCfg) */
     function start(c, opts) {
         opts = opts || {};
         var l = LM();
@@ -215,8 +217,10 @@
         c = S.sanitizeConfig(c || cfg);
         c.name = playerName();
         /* the window shows (and keeps) the settings of the run */
-        cfg = c;
-        saveCfg(cfg);
+        if (!opts.again) {
+            cfg = c;
+            saveCfg(cfg);
+        }
         if (!ses && l.socket && livePlaying(l) && !opts.confirm && Date.now() - leaveArmed > 6000) {
             leaveArmed = Date.now();
             toast('info', T('leave'));
@@ -281,7 +285,13 @@
         ui();
         return true;
     }
-    function restart() { if (ses) start(ses.cfg, { confirm: true }); else start(cfg); }
+    /* the same run again; after a settings import during the session (reloadCfg) the imported
+     * settings, the last ones the player chose */
+    function restart() {
+        if (ses && ses.reloaded) start(cfg, { confirm: true });
+        else if (ses) start(ses.cfg, { confirm: true, again: true });
+        else start(cfg);
+    }
     /* ends the session; byClose: a new connection is already replacing the stand-in socket;
      * again: a restart follows at once */
     /** @param {boolean} byClose @param {boolean} [again] */
@@ -803,8 +813,8 @@
     P.start = start; P.stop = stop; P.restart = restart; P.state = state;
     P.config = function () { return S.sanitizeConfig(cfg); };
     /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
-     * Start writes the old settings back over it; a running session keeps its own */
-    P.reloadCfg = function () { cfg = loadCfg(); ui(); };
+     * Start writes the old settings back over it; a running session keeps its own until restart() */
+    P.reloadCfg = function () { cfg = loadCfg(); if (ses) ses.reloaded = true; ui(); };
     P.run = function (action, arg) {
         if (action === 'open') open();
         else if (action === 'close') close();

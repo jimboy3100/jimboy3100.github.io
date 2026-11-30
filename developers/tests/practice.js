@@ -492,6 +492,22 @@ S.SPLIT_MODES.forEach(mode => {
     try { P.stop(); } catch (e) { }
     check('practice: an imported settings change is read again and kept by Start (' + before + ' -> ' + P.config().exercise + ')',
         before !== 'split' && P.config().exercise === 'split' && JSON.parse(ls.lmPracticeCfg).exercise === 'split');
+    /* an import during a run: restart() (HUD restart, Play after the run) does not write the run's
+     * older settings back over the stored ones, and the next run uses the imported settings
+     * (the stub DOM has no HUD: start() throws after the session is made, as in the check above) */
+    try { P.start(); } catch (e) { }
+    const runEx = P.state().exercise;
+    ls.lmPracticeCfg = JSON.stringify(Object.assign(S.withDefaults({}, 'dodge'), { exercise: 'dodge' }));
+    P.reloadCfg();
+    try { P.restart(); } catch (e) { }
+    const afterImport = [JSON.parse(ls.lmPracticeCfg).exercise, P.state().exercise, P.config().exercise];
+    /* a restart without an import repeats the run and still leaves the stored settings alone */
+    ls.lmPracticeCfg = JSON.stringify(Object.assign(S.withDefaults({}, 'escape'), { exercise: 'escape' }));
+    try { P.restart(); } catch (e) { }
+    const again = [JSON.parse(ls.lmPracticeCfg).exercise, P.state().exercise];
+    try { P.stop(); } catch (e) { }
+    check('practice: an import during a run survives the restart, which uses it (' + runEx + ' -> ' + afterImport.join('/') + ', again ' + again.join('/') + ')',
+        runEx === 'split' && afterImport.join() === 'dodge,dodge,dodge' && again.join() === 'escape,dodge');
 }
 
 /* ---------- the window open pauses the arena: split and feed keys pressed meanwhile are dropped (they all fired on resume) ---------- */
