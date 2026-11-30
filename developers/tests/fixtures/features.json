@@ -123,6 +123,10 @@
    "paths": ["LMexpress/modules/leagues/**"],
    "tests": ["leagues"]
   },
+  "economy": {
+   "paths": ["LMexpress/modules/economy/**"],
+   "tests": ["economypanel", "claimremind"]
+  },
   "smalltools": {
    "paths": ["LMexpress/modules/smalltools.js"],
    "tests": ["smalltools", "debugreport"]
