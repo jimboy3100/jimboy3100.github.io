@@ -2316,6 +2316,11 @@
                 clearInterval(this.sigPingInterval);
                 this.sigPingInterval = null;
             }
+            /* the Sigmally handshake belongs to the socket dropped below (connect() clears it the same
+             * way): a Play after core.disconnect stops at sendNick's handshake check, not at a null socket */
+            this.sigOpcodeMap = null;
+            this.sigOpcodeMapInverse = null;
+            this.sigHandshakeDone = false;
             if (this._reconnStabilityTimer) {
                 clearTimeout(this._reconnStabilityTimer);
                 this._reconnStabilityTimer = null;
@@ -2714,7 +2719,7 @@
                 sjArr[0] = this.sigOpcodeMap[0]; // opcode 0 = spawn, encoded
                 sjArr.set(sjBytes, 1);
                 sjArr[1 + sjBytes.length] = 0; // null terminator
-                /* not checked: after core.disconnect the map stays and the socket is null (throws) */
+                /* the handshake exists only with its socket (closeConnection clears both) */
                 /** @type {WebSocket} */ (this.socket).send(sjBuf);
                 console.log('%c[Sigmally]%c Spawn sent: ' + nick, 'color:#3af', 'color:inherit');
                 return;

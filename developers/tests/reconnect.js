@@ -1059,5 +1059,37 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     }
 })();
 
+/* Play and the spawn packets after a disconnect or without the page boxes: the real LM.sendNick,
+ * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
+(function () {
+    const { block } = require('./lib/differential');
+    const parts = ['        closeConnection() {\n            /* P1 fix', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {']
+        .map((m) => { const b = block(src, m); if (!b) throw new Error('code not found: ' + m.trim()); return b; });
+    const mk = (o) => {
+        const stub = mkStub(), sent = [];
+        const base = {
+            window: { unescape, encodeURIComponent }, ogario: { play: false }, ogarcopythelb: { skinURL: '' },
+            application: { FacebookIDs: null }, document: { getElementById: () => null },
+            console: { log() { }, warn() { }, error() { } }, clearInterval() { }, clearTimeout() { },
+            ArrayBuffer, Uint8Array, DataView, TextEncoder, JSON, String, Object, Array, undefined
+        };
+        const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
+        const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }')(scope), {
+            createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v), sendBuffer: (v) => sent.push(v),
+            flushCellsData() { }, _lmResetFreezeDetector() { }, _lmNetDiagEnd() { }
+        }, o);
+        return { lm, base, sent };
+    };
+    const tries = (fn) => { try { fn(); return 'ok'; } catch (e) { return String(e); } };
+    {
+        const sock = { send() { throw new Error('sent on the dropped socket'); }, close() { } };
+        const { lm, sent } = mk({ serverType: 'sigmally', socket: sock, ws: 'wss://x', sigOpcodeMap: new Uint8Array(256), sigOpcodeMapInverse: new Uint8Array(256), sigHandshakeDone: true });
+        lm.closeConnection();
+        const r = tries(() => lm.sendNick('me'));
+        check('Sigmally: Play after a disconnect sends no spawn and throws nothing (closeConnection drops the handshake with the socket)',
+            r === 'ok' && sent.length === 0 && lm.sigOpcodeMap === null && lm.sigOpcodeMapInverse === null && lm.sigHandshakeDone === false, r);
+    }
+})();
+
 console.log(fail ? 'FAILED ' + fail : 'all ok');
 process.exit(fail ? 1 : 0);
