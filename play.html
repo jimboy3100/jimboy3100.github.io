@@ -109,15 +109,19 @@
                 setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
             };
             window._lmBootHide = hide;
-            /* every script of the page has run: wait for the menu (the mod builds it), at most 15 s */
+            /* gone as soon as the menu is there (the mod builds it while its scripts run); this waited for
+             * DOMContentLoaded first, which a slow third-party script could hold back */
+            var wait = setInterval(function () {
+                if (document.getElementById('main-menu')) { clearInterval(wait); hide(); }
+            }, 100);
+            var giveUp = function () { clearInterval(wait); hide(); };
+            /* every script of the page has run: the menu has at most 15 s more */
             document.addEventListener('DOMContentLoaded', function () {
                 try { if (done > 5 && !failed) localStorage.setItem('lmBootScripts', String(done)); } catch (e) { }
-                var tries = 0, wait = setInterval(function () {
-                    if (document.getElementById('main-menu') || ++tries > 150) { clearInterval(wait); hide(); }
-                }, 100);
+                setTimeout(giveUp, 15000);
             });
             /* never stays for good (a stuck load still shows what the page has) */
-            setTimeout(hide, 90000);
+            setTimeout(giveUp, 90000);
         })();
     </script>
     <!-- No service worker any more. Browsers keep a registration after its file is gone: the one at
@@ -163,9 +167,17 @@
     <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/context-menu.min.css?v=3.709">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.2.1/css/flag-icon.min.css">
 
-    <!-- defer: optional P2P helper; a slow delt.io must not block the page (the proxy checks P2PWebSocket at connect time) -->
-    <script defer src="https://delt.io/v7/js/runtimechunk~P2PWebSocket.js"></script>
-    <script defer src="https://delt.io/v7/js/P2PWebSocket.js"></script>
+    <!-- Optional P2P helper (the proxy below checks P2PWebSocket at connect time). Added by a script, in order
+         (async = false), not as defer tags: a defer script holds DOMContentLoaded, so an unreachable delt.io
+         held the page's start (and the loading screen) until the network gave up on it. -->
+    <script>
+        ['https://delt.io/v7/js/runtimechunk~P2PWebSocket.js', 'https://delt.io/v7/js/P2PWebSocket.js'].forEach(function (src) {
+            var s = document.createElement('script');
+            s.async = false;
+            s.src = src;
+            document.head.appendChild(s);
+        });
+    </script>
     <script>
         /* P2P WebSocket proxy: hash:// server addresses go through delt.io's P2PWebSocket */
         (function () {
