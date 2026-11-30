@@ -274,8 +274,8 @@ function Socket3MessageChat(chattypemsg, chatreader) {
  * @param {string} d text
  */
 function Socket3DisplaychatMsg(b, c, x, d) {
-    var time;
-    timernow();
+    /* the time of the line, as the other chat lines show it (HH:MM); timernow()'s value was thrown away */
+    var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
     application.displayChatMessage(time, b, c, x + ": " + d);
 }
 

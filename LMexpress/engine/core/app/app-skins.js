@@ -1356,8 +1356,14 @@
                 if (out.indexOf(u) < 0) out.push(u);
             };
             try {
-                if (typeof ogarcopythelb !== 'undefined' && ogarcopythelb) add(ogarcopythelb.skinURL);
                 var list = window.spects, idx = window.lmMbProfileIdx;
+                /* P1: the skin of its current profile (lmMbProfileIdx, as for the units below), not
+                 * ogarcopythelb.skinURL: that is its spawn skin until it dies, so a profile change in
+                 * the middle of a life kept the old skin (and its video) from ever being released. The
+                 * skin P1's cells draw is touched every frame anyway. No profiles yet: the spawn skin. */
+                var p1 = typeof idx === 'function' && typeof profiles !== 'undefined' && profiles && window.legendmod ? profiles[idx(window.legendmod)] : null;
+                if (p1) add(p1.skinURL);
+                else if (typeof ogarcopythelb !== 'undefined' && ogarcopythelb) add(ogarcopythelb.skinURL);
                 if (list && typeof idx === 'function' && typeof profiles !== 'undefined' && profiles) {
                     for (var i = 0; i < list.length; i++) {
                         var p = list[i] && list[i].player === true ? profiles[idx(list[i])] : null;
