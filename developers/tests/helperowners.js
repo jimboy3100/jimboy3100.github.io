@@ -316,6 +316,10 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     shop.populateSkins();
     check('shop: New Skins counts the skins added since the last visit although the All view marks them seen',
         /newSkinsN:\[10\]/.test(labels.new || '') && store.lm_lastSeenMaxGameplayId === '1000');
+    /* the New list takes skin-discovery.js's cap (300): skin-shop-core.js's own cap of 50 cut 200 new skins to 50 */
+    store.lm_lastSeenMaxGameplayId = '800';
+    shop.populateSkins();
+    check('shop: New Skins shows more than 50 new skins (200 of 1000, cap 300)', /newSkinsN:\[200\]/.test(labels.new || ''));
     const before = labels.owned;
     shop.application.user.skins.skin_6 = { amount: 1 }; /* bought */
     shop._skinShopRefresh();

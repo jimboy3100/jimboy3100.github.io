@@ -106,8 +106,6 @@
         return fn(msg, amt, cb, title);
     }
 
-    var NEW_SKINS_CAP = (typeof window.NEW_SKINS_CAP !== 'undefined') ? window.NEW_SKINS_CAP : 50;
-
     // ── populateSkins ───────────────────────────────────────────────────
     function populateSkins() {
         if (!window.GameConfiguration || !window.GameConfiguration.gameConfig || !window.GameConfiguration.gameConfig["Gameplay - Equippable Skins"]) {
@@ -130,7 +128,8 @@
 
         /* the New Skins list of this build, taken before the All view marks the skins as seen (the
          * default All render did that first, so New always said up to date) */
-        var newestSkins = getNewestSkins(skins, NEW_SKINS_CAP);
+        /* the cap is skin-discovery.js's (300), the one owner of the New list */
+        var newestSkins = getNewestSkins(skins);
 
         /*
          * Rebuild the real filtered skin array independently from rendering.
