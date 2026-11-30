@@ -109,7 +109,7 @@ const Entity = require(path.join(botsDir, 'entity'));
 {
     const serverSrc = fs.readFileSync(path.join(botsDir, 'server.js'), 'utf8');
     check('TLS: no global process.env disable', !serverSrc.includes("process.env['NODE_TLS_REJECT_UNAUTHORIZED']"));
-    check('TLS: request-promise defaults still have strictSSL:false', serverSrc.includes('strictSSL: false'));
+    check('TLS: the update check verifies the certificate (strictSSL:true, no rejectUnauthorized:false)', serverSrc.includes('strictSSL: true') && !serverSrc.includes('strictSSL: false') && !serverSrc.includes('rejectUnauthorized: false'));
 }
 
 // ---- buffers.spawn: same bytes as the client's own spawn packet ----
@@ -385,7 +385,12 @@ for (const [file, M] of Object.entries(servers)) {
         }
 
         // control socket origins
-        check(tag + 'origin allow-list accepts LM pages, localhost and no origin', ['https://agar.io', 'https://jimboy3100.github.io', 'https://legendmod.ml', 'http://localhost', 'http://localhost:8080', 'https://localhost:3000', undefined, ''].every(o => M.isAllowedOrigin(o)));
+        check(tag + 'origin allow-list accepts LM pages and localhost', ['https://agar.io', 'https://jimboy3100.github.io', 'https://legendmod.ml', 'http://localhost', 'http://localhost:8080', 'https://localhost:3000'].every(o => M.isAllowedOrigin(o)));
+        check(tag + 'no origin: refused unless allowNoOrigin is set', ![undefined, ''].some(o => M.isAllowedOrigin(o)) && [undefined, ''].every(o => M.isAllowedOrigin(o, true)));
+        {
+            const ws = M.start(4321), opt = ws.options || {};
+            check(tag + 'listens on 127.0.0.1 by default and checks the origin', opt.host === '127.0.0.1' && opt.port === 4321 && opt.verifyClient({ origin: 'https://agar.io' }) === true && opt.verifyClient({}) === false && opt.verifyClient({ origin: 'https://evil.com' }) === false);
+        }
         check(tag + 'origin allow-list rejects other pages', !['https://evil.com', 'https://agar.io.evil.com', 'http://agar.io', 'https://jimboy3100.github.io.evil.com', 'http://localhost.evil.com'].some(o => M.isAllowedOrigin(o)));
 
         // a second control socket takes over: the first one is told and then ignored

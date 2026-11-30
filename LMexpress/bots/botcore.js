@@ -281,9 +281,10 @@
         }
     }
 
-    // Control connections to the Node bot server are accepted from these pages (and from tools without an Origin).
-    function isAllowedOrigin(origin) {
-        if (!origin) return true
+    // Control connections to the Node bot server are accepted from these pages. A connection without
+    // an Origin (a tool, not a browser) only when allowNoOrigin is set (config.json server.allowNoOrigin).
+    function isAllowedOrigin(origin, allowNoOrigin) {
+        if (!origin) return allowNoOrigin === true
         return /^https:\/\/(www\.)?agar\.io$/.test(origin) ||
             origin === 'https://jimboy3100.github.io' ||
             /^https:\/\/(www\.)?legendmod\.ml$/.test(origin) ||

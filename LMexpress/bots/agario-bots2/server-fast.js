@@ -21,7 +21,9 @@ const server = core.createServer({
 
 function start(port = PORT) {
     console.log('[SERVER] Server has started. Awaiting user connection...');
-    return new WebSocket.Server({ port, verifyClient: info => core.isAllowedOrigin(info.origin) }).on('connection', server.onUserConnection)
+    // config.json server.host: 127.0.0.1 (this computer only) unless set; a VPS sets "0.0.0.0"
+    const host = config.server.host || '127.0.0.1'
+    return new WebSocket.Server({ host, port, verifyClient: info => core.isAllowedOrigin(info.origin, config.server.allowNoOrigin === true) }).on('connection', server.onUserConnection)
 }
 
 module.exports = Object.assign({}, server, { isAllowedOrigin: core.isAllowedOrigin, start })

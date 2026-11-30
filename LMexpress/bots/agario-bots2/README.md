@@ -43,7 +43,7 @@ VPS
 4. Run `cd free-agario-bots` command
 5. Run `sudo chmod +x install.sh` command
 6. Run `sudo ./install.sh` command
-7. Run `node start` command and leave the process running
+7. In `config.json` set `"host": "0.0.0.0"` (the server listens only on its own computer by default), then run `node start` command and leave the process running
 8. Follow the same steps explained on `Windows` section for installing userscript and put your VPS IP on `window.SERVER_HOST` at the start of userscript settings
 9. Go to [agar.io](https://agar.io) and click "Connect" button
 10. On top right of your browser you will see a shield with a red mark, click there and then click "Allow unsafe scripts"

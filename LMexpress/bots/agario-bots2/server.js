@@ -7,8 +7,9 @@
 
 // By comparing Url and Websocket, imagine how your websocket should below
 // If repl.it not loading, wait or make a new repo. Sometimes repl.it bugs
-// TLS: only skip cert verification on request-promise calls to agar.io proxies
-// (they use self-signed certs). Do NOT globally disable TLS via process.env.
+// TLS: the update check (the only request-promise call) verifies the certificate.
+// Do NOT globally disable TLS via process.env.
+// Listens on config.json server.host (default 127.0.0.1, this computer only); a VPS sets "0.0.0.0".
 //
 // The bots themselves (session, captcha, cipher, AI) are in botcore.js, the same file
 // Legend Mod runs in the browser for its browser bots. This file adds the WebSocket
@@ -17,8 +18,7 @@ const WebSocket = require('ws'),
     { murmur2 } = require('murmurhash-js'),
     core = (() => { try { return require('./botcore'); } catch (e) { if (e && e.code === 'MODULE_NOT_FOUND') return require('../botcore'); throw e; } })(),
     requester = require("request-promise").defaults({
-    strictSSL: false,
-    rejectUnauthorized: false
+    strictSSL: true
  }),
     logger = require("./logger.js"),
     config = require('./config.json');
@@ -61,7 +61,8 @@ function start(port = config.server.port) {
     logger.warn(`[SERVER]: If error occurs on port ${port} try 8083 on config.json and websocket`);
     checkUpdate()
     logger.good(`[SERVER]: Running version ${config.server.version} on port ${port}`)
-    return new WebSocket.Server({ port, verifyClient: info => core.isAllowedOrigin(info.origin) }).on('connection', server.onUserConnection)
+    const host = config.server.host || '127.0.0.1'
+    return new WebSocket.Server({ host, port, verifyClient: info => core.isAllowedOrigin(info.origin, config.server.allowNoOrigin === true) }).on('connection', server.onUserConnection)
 }
 
 module.exports = Object.assign({}, server, { isAllowedOrigin: core.isAllowedOrigin, start })
