@@ -130,6 +130,28 @@ lc._lmImportSet('minimapbckimg', '');
 check('Legend: a changed key read at load offers Reload; empty over nothing is no change', JSON.stringify(w._lmImportReload) === '["note1"]', w._lmImportReload);
 lc._lmImportSet('languagemod', '5');
 check('Legend: the language switches at once, no Reload for it', JSON.stringify(langs) === '["5"]' && w._lmImportReload.indexOf('languagemod') === -1);
+/* S3: an export from a device that never chose a language or played on a server carried
+ * languagemod '' and lastIP '0.0.0.0:0': the import kept this device's */
+store.lastIP = '1.2.3.4:443';
+lc._lmImportSet('languagemod', '');
+lc._lmImportSet('lastIP', '0.0.0.0:0');
+lc._lmImportSet('lastIP', '');
+check('Legend: an empty language and the last-server placeholder do not overwrite the device value', store.languagemod === '5' && store.lastIP === '1.2.3.4:443' && JSON.stringify(langs) === '["5"]', { store, langs });
+w.LMi18n.code = (x) => (/^(?:[1-9]|1[0-6])$/.test(String(x)) ? 'xx' : null);
+lc._lmImportSet('languagemod', '99');
+lc._lmImportSet('languagemod', '7');
+check('Legend: the language is checked with the i18n code check', store.languagemod === '7' && JSON.stringify(langs) === '["5","7"]', { store, langs });
+delete w.LMi18n.code;
+{
+    const io = cut(lmx, '    var SIMPLE_KEYS = [', '    /* ---- helpers') + cut(lmx, '    /* ---- export (parseLegendJSONAPI)', '    /* ---- import helpers');
+    const st = { languagemod: 'null', gamemode: ':ffa', note2: '' };
+    const ec = { localStorage: { getItem: k => (k in st ? st[k] : null) } };
+    vm.createContext(ec);
+    vm.runInContext(io + '\nthis.exp = parseLegendJSON;', ec);
+    const out = ec.exp({}).legendSettings;
+    check('Legend export: keys never stored are left out (no empty language, no 0.0.0.0:0), stored ones kept, an empty stored one too', io.length > 0 &&
+        JSON.stringify(out) === JSON.stringify({ previousMode: ':ffa', note2: '' }), out);
+}
 {
     const asked = [];
     let answer = false;

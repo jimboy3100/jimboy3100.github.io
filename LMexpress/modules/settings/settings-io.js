@@ -47,7 +47,7 @@
         { ls: 'showTK',     json: 'showToken' },
         { ls: 'showPlayer', json: 'showPlayer' },
         { ls: 'SHOSHOBtn',  json: 'SHOSHOBtn' },
-        { ls: 'lastIP',     json: 'lastIP',   fallback: '0.0.0.0:0' },
+        { ls: 'lastIP',     json: 'lastIP' },
         { ls: 'languagemod', json: 'languagemod' }
     ];
 
@@ -73,42 +73,41 @@
 
     /* ---- export (parseLegendJSONAPI) ----------------------------------- */
 
+    /* A key this device never stored is left out of the export: as '' (or a placeholder) it wiped
+     * the importing device's value (its chosen language, its last server). A stored '' (a cleared
+     * note or user script) is exported. */
     /** @param {any} obj the settings export object (JSON of the export box) */
     function parseLegendJSON(obj) {
         /** @type {Record<string, string>} */
         var ls = {};
         obj.legendSettings = ls;
+        /** @param {string} json @param {string} key */
+        var put = function (json, key) {
+            var v = null;
+            try { v = localStorage.getItem(key); } catch (e) { }
+            if (v != null && v !== 'null') ls[json] = v;
+        };
 
         /* Mapped keys */
-        MAPPED_KEYS.forEach(function (m) {
-            var v = getSafe(m.ls);
-            ls[m.json] = v || (m.fallback || '');
-        });
+        MAPPED_KEYS.forEach(function (m) { put(m.json, m.ls); });
 
         /* Simple keys */
-        SIMPLE_KEYS.forEach(function (k) {
-            ls[k] = getSafe(k);
-        });
+        SIMPLE_KEYS.forEach(function (k) { put(k, k); });
 
         /* Notes 1-7 */
-        for (var n = 1; n <= NOTE_COUNT; n++) {
-            ls['note' + n] = getSafe('note' + n);
-        }
+        for (var n = 1; n <= NOTE_COUNT; n++) put('note' + n, 'note' + n);
 
         /* Slots: pic1urlimg..pic6urlimg, pic1dataimg..pic6dataimg, yt1urlimg..yt6urlimg, etc. */
         SLOT_TYPES.forEach(function (type) {
             SLOT_SUFFIXES.forEach(function (suffix) {
-                for (var i = 1; i <= SLOT_COUNT; i++) {
-                    var key = type + i + suffix;
-                    ls[key] = getSafe(key);
-                }
+                for (var i = 1; i <= SLOT_COUNT; i++) put(type + i + suffix, type + i + suffix);
             });
         });
 
         /* Userscripts */
         for (var s = 1; s <= SCRIPT_COUNT; s++) {
-            ls['Userscript' + s] = getSafe('Userscript' + s);
-            ls['Userscripttexture' + s] = getSafe('Userscripttexture' + s);
+            put('Userscript' + s, 'Userscript' + s);
+            put('Userscripttexture' + s, 'Userscripttexture' + s);
         }
 
         return obj;
@@ -119,9 +118,20 @@
     /** @type {Record<string, number>} */
     var IMPORT_LIVE_KEYS = { gamemode: 1, checkonlyonce: 1, previousnickname: 1, timesopened: 1, lastIP: 1 };
 
+    /* what an older export wrote for a key its device never stored: nothing to import (it wiped
+     * this device's language and last server) */
+    /** @param {string} key @param {unknown} value */
+    function importEmpty(key, value) {
+        var v = String(value);
+        if (key === 'lastIP') return v === '' || v === '0.0.0.0:0';
+        if (key !== 'languagemod') return false;
+        var I = window.LMi18n;
+        return I && typeof I.code === 'function' ? !I.code(v) : !/^\d{1,2}$/.test(v);
+    }
+
     /** @param {string} key @param {any} value a value of an imported settings file (JSON; stored as text) */
     function importSet(key, value) {
-        if (value === undefined || value === null) return;
+        if (value === undefined || value === null || importEmpty(key, value)) return;
         var before = localStorage.getItem(key);
         localStorage.setItem(key, value);
         if (String(value) === String(before == null ? '' : before)) return;
