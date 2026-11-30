@@ -401,9 +401,10 @@
      * at the handshake, 'b' the others, such as agar.io's view rects or Expanding Land's tier
      * changes), the Expanding Land beacon (240 'LW', else it is read as a private server), the
      * leaderboard (49, 53, 54), the team pie (50), the camera (17) and the Expanding Land map event
-     * (200 'me', its zone; Agar2's shop reply, also 200, is shorter). */
-    /** @param {DataView} d */
-    function carryKind(d) {
+     * (200 'me', its zone): only in an Expanding Land recording (el: its beacon came before), since
+     * opcode 200 is also Agar2's and Imsolo's shop reply, an 11-byte header and JSON of any length. */
+    /** @param {DataView} d @param {boolean} [el] an Expanding Land beacon came earlier in the recording */
+    function carryKind(d, el) {
         try {
             var n = d.byteLength, op = d.getUint8(0);
             if (op === 64) {
@@ -416,7 +417,7 @@
             if (op === 49 || op === 53 || op === 54) return 'lb';
             if (op === 50) return 'pie';
             if (op === 17) return 'cam';
-            if (op === 200) return n >= 42 ? 'me' : '';
+            if (op === 200) return el && n >= 42 ? 'me' : '';
         } catch (e) { }
         return '';
     }
@@ -908,6 +909,8 @@
             r.side.est = true;
         }
         r.n = n;
+        /* an Expanding Land recording: its beacon was carried (opcode 200 is its map event only there) */
+        var el = r.carry.indexOf('el') !== -1;
         for (var i = r.cpsScan; i < n; i++) {
             var d = r.arr[i];
             if (!d || !d.byteLength) continue;
@@ -925,8 +928,9 @@
             }
             if (op === 18 && i > 0) { r.cps.push(i); r.cpSet[i] = 1; }
             /* what a clip that starts at a later checkpoint takes along (cutInterval carry) */
-            var ck = (op === 64 || op === 240 || op === 49 || op === 50 || op === 53 || op === 54 || op === 17 || op === 200) ? carryKind(dv) : '';
+            var ck = (op === 64 || op === 240 || op === 49 || op === 50 || op === 53 || op === 54 || op === 17 || op === 200) ? carryKind(dv, el) : '';
             if (ck) r.carry.push(i, ck);
+            if (ck === 'el') el = true;
         }
         r.cpsScan = n;
         r.endT = n ? r.t[n - 1] : 0;

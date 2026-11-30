@@ -737,11 +737,28 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
   /* RP-2: the Expanding Land map event (opcode 200, its zone) follows the replay: a seek back to
    * before it ends it and the map deformation (lmReplayResetWorld, as connect does), its progress runs
    * on the recording's clock (a pause stops it, a seek puts it where the recording was), and a clip
-   * cut after a "clear all" takes the newest one before it along (Agar2's shorter 200 is not one) */
+   * cut after a "clear all" takes the newest one before it along (in an Expanding Land recording only:
+   * Agar2's and Imsolo's shop reply is opcode 200 too) */
   {
     /* opcode 200 as Expanding Land sends it (43 bytes): type, sizes, centre, durations in ticks, tier */
     const mev = (type, ticks) => { const v = new DataView(new ArrayBuffer(43)); v.setUint8(0, 200); v.setUint8(1, type); v.setFloat64(2, 20000, true); v.setFloat64(10, 10000, true); v.setUint32(34, ticks, true); v.setUint32(38, 50, true); v.setUint8(42, 255); return v; };
-    check('carry kind: an Expanding Land map event, not an Agar2 shop reply', L.carryKind(mev(2, 250)) === 'me' && L.carryKind(pk(200, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)) === '');
+    /* Agar2 / Imsolo ShopResponse: 200, action, success, coins, seconds, then JSON (any length) */
+    const shop = json => { const v = new DataView(new ArrayBuffer(11 + json.length + 1)); v.setUint8(0, 200); v.setUint8(1, 4); v.setUint8(2, 1); for (let i = 0; i < json.length; i++) v.setUint8(11 + i, json.charCodeAt(i)); return v; };
+    const longShop = shop('{"inventory":[],"activeBoosts":[]}');
+    check('carry kind: an Expanding Land map event after its beacon, not an Agar2 shop reply (also one of ' + longShop.byteLength + ' bytes)',
+      L.carryKind(mev(2, 250), true) === 'me' && L.carryKind(mev(2, 250)) === '' && L.carryKind(pk(200, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)) === '' &&
+      longShop.byteLength >= 42 && L.carryKind(longShop) === '' && L.carryKind(longShop, false) === '');
+    {
+      /* an Agar2 recording: a clip cut after a clear all does not take a shop reply before it along */
+      const e = driverEnv();
+      const rec = [pk(64, 50), pk(49, 3, 1), pk(1, 1, 5, 5), longShop, pk(18)];
+      const cp = rec.length - 1;
+      for (let i = 0; i < 20; i++) rec.push(pk(1, 2 + i, i, 3));
+      const k = e.add('wss://agar2.com:8443', rec);
+      e.start(k, rec.length, false);
+      const c = e.RS.drive.clip((cp + 4) * 40, (rec.length - 1) * 40);
+      check('carry: a clip of an Agar2 recording takes no shop reply along (' + (c ? c.packets.length : '-') + ' packets)', !!c && c.packets.indexOf(longShop) === -1 && c.packets.indexOf(rec[1]) !== -1);
+    }
     const e = driverEnv(null, { el: true });
     const g = e.g, l = e.l;
     g.Date = class extends Date { static now() { return e.now(); } };
