@@ -27,7 +27,8 @@ const check = (name, ok, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + name
 
 /* ---- the vendored bundle ---- */
 const VENDOR = 'LMexpress/vendor/pixi-8.23.0.min.js';
-const bundle = fs.readFileSync(path.join(root, VENDOR));
+/* (as committed and served: LF line ends; a checkout with core.autocrlf has CRLF in the working tree) */
+const bundle = Buffer.from(fs.readFileSync(path.join(root, VENDOR)).toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
 /* dist/pixi.min.js of pixi.js@8.23.0 (npm integrity sha512-RkWSwo+mAR0d...) without its last line
  * "//# sourceMappingURL=pixi.min.js.map" */
 check('vendored PixiJS 8.23.0: the pinned bytes', crypto.createHash('sha256').update(bundle).digest('hex') === '53b3b4e1f362ab1d4a3ba3cc0c09c225ca7169e7e570d6ce82937a94fab8477e');
