@@ -2142,7 +2142,10 @@
                          * This replaces the old 200ms blind timeout in onOpen(). */
                         /* Discord never sets master.context, so master.login() sends nothing for it;
                          * the server keeps no login across sockets, so re-send it here. */
-                        if (window._lwAuth && window._lwAuth.provider === 'discord' &&
+                        /* No login on a host that is not Expanding Land's: any server can send this beacon. */
+                        if (this._lmElTokenHost !== true) {
+                            console.log('[LW Auth] Expanding Land beacon from a non Expanding Land host: no login sent');
+                        } else if (window._lwAuth && window._lwAuth.provider === 'discord' &&
                             (window._lwAuth.state === 'logged_in' || window._lwAuth.state === 'waiting_server') &&
                             typeof window.gplusRelogin === 'function') {
                             window.gplusRelogin();

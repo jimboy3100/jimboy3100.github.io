@@ -220,7 +220,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * state is on legendmod.) */
     function _lw_authServerGate() {
         if (typeof legendmod === 'undefined' || !legendmod) return 'wait';
-        if (legendmod.isLegendWorld === true || legendmod.serverType === 'expandingland') return 'send';
+        /* any server can send the Expanding Land beacon: the token only goes to an Expanding
+         * Land host name (legendmod._lmElTokenHost, set by connect()) */
+        if (legendmod.isLegendWorld === true || legendmod.serverType === 'expandingland') return legendmod._lmElTokenHost === true ? 'send' : 'skip';
         if (!legendmod.serverType || legendmod.serverType === 'private') return 'wait';
         return 'skip';
     }

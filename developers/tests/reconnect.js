@@ -867,6 +867,58 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
             hPriv.toasts.length === 1 && hPriv.toasts[0].msg.indexOf('game2.disconnected:game2.disc.realmAuth') >= 0,
             JSON.stringify(hPriv.toasts));
     }
+
+    /* 20. SEC-1 / SEC-2: server type by host name; login tokens only to agar.io or Expanding Land hosts */
+    {
+        const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+        const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+        const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
+        const clsBody = cut(wsSrc, "            var _lmHost = '';", '            /*\n             * Keep a pending World Spectate request');
+        const classify = new Function('t', clsBody + '\nreturn { type: _earlyType, official: _lmOfficialHost, el: _lmElHost };');
+        const want = {
+            'wss://live-arena-19bfbrb.agar.io:443': ['agario', true, false],
+            'wss://webbouncer-live-v8-0.agario.miniclippt.com': ['agario', true, false],
+            'wss://eu.expanding.land/ws.lm': ['expandingland', false, true],
+            'wss://expanding.land:443': ['expandingland', false, true],
+            'wss://ffa.legendmod.ml:8080': ['expandingland', false, true],
+            'wss://api.legendmod.ml/el-room/abc': ['expandingland', false, true],
+            'wss://agar.io.attacker.tld': ['private', false, false],
+            'wss://attacker.tld/?agario.miniclippt': ['private', false, false],
+            'wss://live-arena-x.attacker.tld': ['private', false, false],
+            'wss://expanding.land.attacker.tld/': ['private', false, false],
+            'wss://attacker.tld/expanding.land': ['private', false, false],
+            'wss://evilagar.io': ['private', false, false],
+            'wss://imsolo.pro.replay:2000': ['imsolo', false, false],
+            'wss://eu.delt.io/ffa': ['deltio', false, false]
+        };
+        const bad = Object.keys(want).filter(u => { const r = classify(u); return JSON.stringify([r.type, r.official, r.el]) !== JSON.stringify(want[u]); });
+        check('SEC-1: connect() classifies agar.io / Expanding Land by exact host or dot-suffix (look-alike hosts are private)', bad.length === 0, bad.join(' '));
+
+        const sendSrc = cut(wsSrc, '        sendAccessToken(shapes, options, oW) {', '        sendFbToken(token) {');
+        const mk = (o) => {
+            const sent = [];
+            const lm = Object.assign(new Function('LM', 'application', 'return {' + sendSrc + '};')({}, { writeUint32(a, v) { a.push(v & 127); } }), {
+                isSocketOpen: () => true, connectionIntegrity: false, clientVersionString: '3.11.29',
+                createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v)
+            }, o);
+            lm.sendAccessToken('tok', 2);
+            return sent.length;
+        };
+        check('SEC-2: sendAccessToken: agar.io and an Expanding Land host get the token, an LW beacon from another host does not',
+            mk({ serverType: 'agario' }) === 1 && mk({ serverType: 'expandingland', _lmElTokenHost: true }) === 1 &&
+            mk({ serverType: 'expandingland', isLegendWorld: true, _lmElTokenHost: false }) === 0 &&
+            mk({ serverType: 'private', isLegendWorld: true }) === 0 && mk({ serverType: 'private' }) === 0);
+
+        const gateSrc = cut(authSrc, '    function _lw_authServerGate() {', '    function _lw_sendLogin102(');
+        const gate = (lm) => new Function('legendmod', gateSrc + '\nreturn _lw_authServerGate();')(lm);
+        check('SEC-2: Discord gate: send only on an Expanding Land host, skip after a beacon from another host, wait on a plain private server',
+            gate({ isLegendWorld: true, serverType: 'expandingland', _lmElTokenHost: true }) === 'send' &&
+            gate({ isLegendWorld: true, serverType: 'expandingland', _lmElTokenHost: false }) === 'skip' &&
+            gate({ serverType: 'private' }) === 'wait' && gate({ serverType: 'agario' }) === 'skip');
+        const beacon = pdSrc.slice(pdSrc.indexOf('data.getUint8(1) === 0x4C && data.getUint8(2) === 0x57'));
+        check('SEC-2: the LW beacon re-sends no login (gplusRelogin / master.login) on a non Expanding Land host',
+            /if \(this\._lmElTokenHost !== true\) \{[^}]*\} else if \(window\._lwAuth[\s\S]{0,300}window\.gplusRelogin\(\);\s*\} else if \(window\.master && window\.master\.login\)/.test(beacon));
+    }
 })();
 
 console.log(fail ? 'FAILED ' + fail : 'all ok');

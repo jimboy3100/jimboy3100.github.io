@@ -1730,7 +1730,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         q.server(true, ':ffa');
         check('reload in Battle Royale, then another mode first: the menu comes back', q.open().join() === 'menu' && !('lmQuickBeforeBR' in q.store));
         // one call, in LM.connect right where integrity is set: every join (Discover, server list, party token, URL, reconnect, Expanding Land, private rooms) passes there
-        const k = ogSrc.indexOf("this.integrity = (this.ws.indexOf('agario.miniclippt') > -1");
+        const k = ogSrc.indexOf("this.integrity = _lmOfficialHost;");
         const next = k < 0 ? '' : ogSrc.slice(k, ogSrc.indexOf('this.serverType = _earlyType;', k));
         check('quick HUDs: LM.connect updates the buttons right after integrity is set (main connection only)', next.includes('if (this === window.legendmod) application.displayPartyBots();'));
         check('quick HUDs: displayPartyBots is called from that one place only', (ogSrc.match(/application\.displayPartyBots\(\)/g) || []).length === 1);

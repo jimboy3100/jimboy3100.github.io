@@ -16,7 +16,16 @@
 
             /* Pre-flight: determine server type early so we can gate login.
              * This duplicates the detection below but runs BEFORE anything else. */
-            var _earlyType = t.includes('agario.miniclippt') ? 'agario'
+            /* Official agar.io and Expanding Land are recognised by the URL's host name (the
+             * domain itself or a subdomain), never by URL text: wss://agar.io.example.tld or
+             * wss://example.tld/?agario.miniclippt counted as agar.io and got the login token. */
+            var _lmHost = '';
+            try { _lmHost = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : 'wss://' + t).hostname.toLowerCase().replace(/\.$/, ''); } catch (e) { _lmHost = ''; }
+            var _lmHostIs = function (d) { return _lmHost === d || _lmHost.slice(-(d.length + 1)) === '.' + d; };
+            var _lmOfficialHost = _lmHostIs('agar.io') || _lmHostIs('miniclippt.com');
+            /* the only hosts that may get a login token after an Expanding Land beacon */
+            var _lmElHost = _lmHostIs('expanding.land') || _lmHostIs('legendmod.ml');
+            var _earlyType = _lmHostIs('miniclippt.com') ? 'agario'
                 : t.includes('imsolo.pro') ? 'imsolo'
                     : t.includes('agar2.com') ? 'agar2'
                         : t.includes('garix.io') ? 'garix'
@@ -24,10 +33,10 @@
                                 : (t.includes('senpa.io') || t.includes('mi.com')) ? 'senpa'
                                 /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
                                 : t.includes('delt.io') ? 'deltio'
-                                    : (t.includes('legendmod.ml') || t.includes('expanding.land')) ? 'expandingland'
+                                    : _lmElHost ? 'expandingland'
                                         /* older/proxied official URLs: integrity is already true for these,
                                          * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
-                                        : (t.includes('agar.io') || t.includes('live-arena')) ? 'agario'
+                                        : _lmOfficialHost ? 'agario'
                                         : 'private';
 
             /*
@@ -506,7 +515,8 @@
                 this._senpaPingInterval = null;
             }
             this.ws = t;
-            this.integrity = (this.ws.indexOf('agario.miniclippt') > -1 || this.ws.indexOf('agar.io') > -1 || (this.ws.indexOf('live-arena') > -1 && this.ws.indexOf('agar2.com') === -1)); // 2026 JIMBOY3100
+            this.integrity = _lmOfficialHost; // 2026 JIMBOY3100 (agar.io / miniclippt.com host names only)
+            this._lmElTokenHost = _lmElHost;
             /* bots button and panel: shown on agar.io only (every server switch passes here) */
             if (this === window.legendmod) application.displayPartyBots();
             this.serverType = _earlyType;
@@ -3164,7 +3174,9 @@
             }
             /* The agar.io login token is only for agar.io and Expanding Land; never send it
              * (unencrypted) to Imsolo, Agar2, Garix, Sigmally, Senpa or private servers. */
-            if (!(this.serverType === 'agario' || this.serverType === 'expandingland' || this.isLegendWorld)) {
+            /* Expanding Land (also when only its beacon said so) only on an Expanding Land host:
+             * any server can send the beacon. */
+            if (!(this.serverType === 'agario' || ((this.serverType === 'expandingland' || this.isLegendWorld) && this._lmElTokenHost === true))) {
                 return;
             }
             /* sendMessage() silently drops packets until the 241 key exists. */
