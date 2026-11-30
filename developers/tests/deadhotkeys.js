@@ -191,6 +191,31 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
       log.join() === 'feed down,feed up' && !c.keyBlind.E && c.keyBlind.CTRL === true, log);
     up(ev('E', 69)); down(ev('E', 69)); up(ev('E', 69));
     check('    ... the late keyup of E runs nothing, the next press of E feeds again', log.join() === 'feed down,feed up,feed down,feed up', log);
+
+    /* IN-2: in the chat input Enter always sends (runs the chat command, not what Enter is bound
+     * to); the chat key sends only when it types no character; Esc still cancels */
+    const msg = { tagName: 'INPUT', id: 'message', className: '', value: 'hello', blur() { log.push('blur'); } };
+    const inMsg = (k, code, key, o) => ev(k, code, Object.assign({ key, target: msg }, o || {}));
+    reset({ T: 'hk-chatMessage', 'spec-messageKey': 'T', ENTER: 'hk-split' });
+    let e = down(inMsg('T', 84, 't')); up(inMsg('T', 84, 't'));
+    check('chat on T: typing "t" in the chat types it (nothing sent)', !e.dp && log.length === 0, log);
+    e = down(inMsg('ENTER', 13, 'Enter')); up(inMsg('ENTER', 13, 'Enter'));
+    check('chat on T, Enter bound to split: Enter in the chat sends the message (no split)', e.dp && log.join() === 'chat down', log);
+    reset({ 'spec-messageKey': '' });
+    down(inMsg('ENTER', 13, 'Enter')); up(inMsg('ENTER', 13, 'Enter'));
+    check('chat key unbound (box opened from a nick): Enter sends', log.join() === 'chat down', log);
+    reset({ F2: 'hk-chatMessage', 'spec-messageKey': 'F2' });
+    e = down(inMsg('F2', 113, 'F2')); up(inMsg('F2', 113, 'F2'));
+    check('chat on F2 (types nothing): F2 in the chat sends', e.dp && log.join() === 'chat down', log);
+    reset({ ENTER: 'hk-chatMessage', 'spec-messageKey': 'ENTER' });
+    down(inMsg('ENTER', 13, 'Enter', { isComposing: true }));
+    check('Enter that ends an IME composition sends nothing', log.length === 0, log);
+    reset({ ENTER: 'hk-chatMessage', 'spec-messageKey': 'ENTER', W: 'hk-split' });
+    e = down(inMsg('W', 87, 'w'));
+    check('default chat on Enter: letters in the chat type, run nothing', !e.dp && log.length === 0, log);
+    const hid = c.boxHidden;
+    e = down(inMsg('ESC', 27, 'Escape'));
+    check('Esc in the chat still cancels: text cleared, box closed, nothing sent', e.dp && msg.value === '' && c.boxHidden === hid + 1 && log.join() === 'blur', log);
   }
 }
 

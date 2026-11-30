@@ -343,7 +343,13 @@
             if ((!_isTypingTarget && hotkeys[_lmHeldName]) || _hkTarget.className === hotkeysSetup.inputClassName) event.preventDefault();
             return;
         }
-        if ((!_isTypingTarget || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || (_hkTarget.tagName === 'INPUT' && _hkTarget.id === 'message' && pressedKey === hotkeys['spec-messageKey'])) && '' !== pressedKey && !keyBlind[pressedKey]) {
+        /* the chat input sends its message on Enter always (also with the chat key unbound, or
+         * when the box was opened by clicking a nick), and on the chat key (spec-messageKey)
+         * only when that key types no character: chat on T sent half a message on every "t"
+         * and Enter did nothing. Both run the chat command, never what Enter is bound to. */
+        var _lmChatSend = _hkTarget.tagName === 'INPUT' && _hkTarget.id === 'message' && !event.isComposing && (event.keyCode === 13 ||
+            (pressedKey === hotkeys['spec-messageKey'] && !(event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey)));
+        if ((!_isTypingTarget || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
 
             _lmHeldByCode[event.keyCode] = pressedKey;
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
@@ -363,9 +369,9 @@
                 hotkeysSetup.setHotkey(8 === event.keyCode ? 'DEL' : pressedKey, /** @type {HTMLElement} */ (event.target).id); /* Backspace clears, like DEL */
                 return;
             }
-            if (hotkeys[pressedKey]) {
+            if (_lmChatSend || hotkeys[pressedKey]) {
                 event.preventDefault();
-                var i = hotkeys[pressedKey];
+                var i = _lmChatSend ? 'hk-chatMessage' : hotkeys[pressedKey];
                 _lmHeldCmd[pressedKey] = i;
                 '' !== i && hotkeysCommand[i] && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
             }
