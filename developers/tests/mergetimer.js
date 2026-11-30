@@ -620,6 +620,9 @@ const ringBody = (() => {
             'window.legendmod = LM; var legendmod = LM; this.LM = LM;'
         ].join('\n'), g);
         vm.runInContext(lf(spectSrc) + '\nthis.Spect = Spect;', g);
+        /* the split reach (lmPhysicsRules, real code) the controller's split sets are checked against
+         * (OP-R05: a new piece inside its parent's launch envelope) */
+        { const rg = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js'), i = rg.indexOf('var lmPhysicsRules = {'); vm.runInContext(rg.slice(i, rg.indexOf('};', i) + 2), g); }
         g.legendmod5 = { mergeRings: true, mergeTimer: false, hudMergeSound: false };
         g.playerCellsId = {};
         vm.runInContext(src, g);
