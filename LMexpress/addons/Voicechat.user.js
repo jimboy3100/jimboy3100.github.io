@@ -82,7 +82,7 @@ SOFTWARE.
     /* the room name of a server token and password tag (Legend Mod's #VoiceBtn formula) */
     function roomName(token, tag) {
         token = String(token || ''); tag = String(tag || '');
-        if (tag === '') return Promise.resolve(token);
+        if (tag === '' && /^[A-Za-z0-9._-]+$/.test(token)) return Promise.resolve(token); /* a plain token is the room; a whole server address is hashed */
         var subtle = globalThis.crypto && globalThis.crypto.subtle;
         if (!subtle || typeof TextEncoder !== 'function') return Promise.reject(new Error('no SHA-256 in this page'));
         return subtle.digest('SHA-256', new TextEncoder().encode(token + '\n' + tag)).then(function (buf) {
@@ -109,7 +109,7 @@ SOFTWARE.
     function openRoom() {
         var tagEl = document.getElementById('clantag');
         var token = serverToken(lastWs), tag = tagEl ? String(tagEl.value || '') : '';
-        if (tag === '') { window.open('https://talky.io/' + token, '_blank'); return; }
+        if (tag === '' && /^[A-Za-z0-9._-]+$/.test(token)) { window.open('https://talky.io/' + token, '_blank'); return; }
         /* opened now, in the click: a window opened after the hash would be a blocked popup */
         var win = window.open('', '_blank');
         roomName(token, tag).then(function (room) {

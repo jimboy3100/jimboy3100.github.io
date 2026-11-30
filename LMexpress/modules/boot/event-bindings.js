@@ -235,7 +235,10 @@
             var currentIP2 = String($('#server-token').val() || '');
             var pass2 = String($('#clantag').val() || '');
             setTimeout(function () { $('#VoiceBtn').focusout(); }, 100);
-            if (pass2 === '') {
+            /* without a tag the room is the server token itself, if it is a plain room name; a token
+             * that is a whole server address (wss://..., a region the short token cannot pack) made a
+             * broken talky.io link, so it is hashed like a tagged room */
+            if (pass2 === '' && /^[A-Za-z0-9._-]+$/.test(currentIP2)) {
                 window.semiurl2 = currentIP2;
                 window.url2 = 'https://talky.io/' + window.semiurl2;
                 window.open(window.url2, '_blank');

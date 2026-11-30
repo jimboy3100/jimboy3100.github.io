@@ -33,6 +33,11 @@ check('update address is the public path', /@updateURL\s+https:\/\/jimboy3100\.g
     const want = 'lm-' + crypto.createHash('sha256').update(tok + '\n' + tag).digest('hex').slice(0, 32);
     check('password tag room = lm- + 32 hex of SHA-256(token \\n tag)', (await V.roomName(tok, tag)) === want);
     check('no tag: the room is the token', (await V.roomName(tok, '')) === tok);
+    /* a token that is a whole server address (a region the short token cannot pack) is hashed: as the room name it was a broken talky.io link */
+    const wss = 'wss://live-arena-xyz.agar.io:443';
+    const wssRoom = await V.roomName(wss, '');
+    check('no tag, a whole server address as token: hashed into lm-<32 hex>, not a broken URL', /^lm-[0-9a-f]{32}$/.test(wssRoom) && wssRoom === 'lm-' + require('crypto').createHash('sha256').update(wss + '\n').digest('hex').slice(0, 32));
+    check('the in-game voice button uses the same plain-token rule', /pass2 === '' && \/\^\[A-Za-z0-9\._-\]\+\$\/\.test\(currentIP2\)/.test(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'LMexpress', 'modules', 'boot', 'event-bindings.js'), 'utf8')));
     console.log(fail ? fail + ' failed' : 'all passed');
     process.exit(fail ? 1 : 0);
 })();
