@@ -531,6 +531,20 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check("seek back: the recording's skins stay and the live recording's game info gets nothing", e.st().pos === 1 && e.g.application.customSkinsMap.bob === 'https://rec.example/bob.png' && e.g.RecordedArenasSpecifications['wss://live.example:443'].length === 4);
   }
   {
+    /* R6: a compressed packet (255) is read opened for what a clip takes along: the leaderboard and
+     * camera inside one come with a clip that starts at a later clear all */
+    const e = driverEnv();
+    e.l.decompressMessage = d => Buffer.from(new Uint8Array(d.buffer, d.byteOffset + 1, d.byteLength - 1));
+    const rec = [pk(255, 49, 3, 1), pk(255, 17, 5, 10), pk(255, 16)];
+    for (let i = 1; i <= 8; i++) rec.push(pk(1, i, i * 3, 4 + i));
+    const cp = rec.length; rec.push(pk(18));
+    for (let i = 10; i <= 20; i++) rec.push(pk(1, i, i, 2));
+    const k = e.add('wss://r6.example/1', rec);
+    e.start(k, rec.length, false);
+    const c = e.RS.drive.clip((cp + 2) * 40, (rec.length - 1) * 40);
+    check('clip carry: the leaderboard and camera inside compressed packets go with a clip', !!c && c.packets[0] === rec[0] && c.packets[1] === rec[1] && c.packets[2] === rec[cp]);
+  }
+  {
     /* R5: the library's IndexedDB connection is opened again after the browser closed it (onclose,
      * as Safari does in the background), after another tab's upgrade (onversionchange) and after a
      * connection closed without an event (InvalidStateError: the operation runs once more) */

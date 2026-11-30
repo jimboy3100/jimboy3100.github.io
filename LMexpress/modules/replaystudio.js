@@ -907,11 +907,13 @@
             var op = d.getUint8(0), dv = d;
             /* P1 fix #40: LZ4-compressed packets (opcode 255) must be decompressed
              * before the opcode can be checked. Without this, cps stays [0] for
-             * compressed recordings and all backward seeks replay from packet 0. */
+             * compressed recordings and all backward seeks replay from packet 0. The
+             * decompressed packet is the one carryKind reads too (the border, the beacon,
+             * the leaderboard, team pie and camera inside compressed packets). */
             if (op === 255) {
                 var l = LM();
                 if (l && typeof l.decompressMessage === 'function') {
-                    try { var m = l.decompressMessage(d); if (m && m.length) { op = m.readUInt8(0); if (op === 64) dv = new DataView(m.buffer, m.byteOffset || 0, m.length); } } catch (e) { }
+                    try { var m = l.decompressMessage(d); if (m && m.length) { op = m.readUInt8(0); dv = new DataView(m.buffer, m.byteOffset || 0, m.length); } } catch (e) { }
                 }
             }
             if (op === 18 && i > 0) { r.cps.push(i); r.cpSet[i] = 1; }
