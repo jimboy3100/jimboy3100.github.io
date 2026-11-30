@@ -139,6 +139,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     w.now = 10000; s.readyState = 3; s.onclose({ code: 1006 });
     const opened = w.sockets.length;
     check("'disconnect' handler connects elsewhere inside onClose: no retry is armed", !L._reconnTimer && L.ws === PICK && w.sockets[opened - 1].url === PICK);
+    w.sockets[opened - 1].readyState = 1; /* the picked server opened (else its 10 s connect timeout retries it) */
     w.run(200000);
     check('...and no retry opens a socket later (the handler\'s connection is left alone)', w.sockets.length === opened && L.ws === PICK, JSON.stringify(w.sockets.slice(opened).map(x => x.url)));
 })();
@@ -288,6 +289,47 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check("state: _lmConnIs('live') next to an open socket equals connectionOpened in all of these flows", !diff.length, diff.join(' | '));
     const kinds = ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'].filter(st => { L._lmConnState = st; return L._lmConnIs('live'); });
     check("state: _lmConnIs('live') is handshaking, open and practice only", kinds.join() === 'handshaking,open,practice', kinds.join());
+})();
+
+/* 4e. Connection watchdog (_lmConnWatch) with the real connect, _finishConnect, onOpen, onMessage and onClose:
+ * a socket of any server still connecting after 10 s, and an open one with no server data for 15 s, close
+ * through onClose (connecting / handshaking > closing > reconnect-wait, no illegal step); the first data ends
+ * it; a replay and Practice arm none (a black-holed server waited for the OS TCP timeout, or for ever) */
+(function () {
+    const w = world({ loggedIn: false }), L = w.LM, counts = {}, seq = [];
+    w.win.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
+    const stub = mkStub(), noop = () => { };
+    const base = { window: w.win, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0,
+        clearTimeout: (id) => { const i = w.timers.findIndex(x => x.id === id); if (i >= 0) w.timers.splice(i, 1); },
+        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, undefined };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
+    const real = new Function('scope', 'with (scope) { return ({' + cut(src, '        onOpen() {\n', '        onError(t) {') + '}); }')(scope);
+    Object.assign(L, { onOpen: real.onOpen, onMessage: real.onMessage, handleMessage: noop, _lmNetDiagStart: noop });
+    const to = L._lmConnTo;
+    L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
+    const reset = () => { L._connectSeq++; L.closeConnection(); L._lmConnTo('idle', 'disconnect'); w.timers.length = 0; seq.length = 0; };
+    const after = (ms) => w.run(w.now + ms);
+
+    L.connect(EL); after(9999); const early = seq.join(); after(1);
+    check('watchdog: a private server still connecting after 10 s: connecting > closing > reconnect-wait (not at 9.999 s)',
+        early === 'connecting' && seq.join() === 'connecting,closing,reconnect-wait', early + ' / ' + seq.join());
+    reset();
+    L.connect(EL); let s = L.socket; s.readyState = 1; s.onopen(); after(14999); const opened = seq.join(); after(1);
+    check('watchdog: open with no server data for 15 s: handshaking > closing > reconnect-wait (not at 14.999 s)',
+        opened === 'connecting,handshaking' && seq.join() === 'connecting,handshaking,closing,reconnect-wait', opened + ' / ' + seq.join());
+    reset();
+    L.connect(EL); s = L.socket; s.readyState = 1; s.onopen(); after(3000); s.onmessage({ data: new ArrayBuffer(4) });
+    const cleared = L._lmConnWatchTimer === null; after(120000);
+    check('watchdog: the first server data ends it (open, nothing closed 2 minutes later)', cleared && L._lmConnState === 'open' && seq.join() === 'connecting,handshaking,open', seq.join());
+    reset();
+    L.connect('wss://imsolo.pro.replay:2000');
+    const replayArmed = !!L._lmConnWatchTimer; after(120000);
+    check('watchdog: a replay arms none (replay, 2 minutes later still replay)', !replayArmed && L._lmConnState === 'replay' && seq.join() === 'connecting,replay', seq.join());
+    reset();
+    L.connect(EL); L.closeConnection(); L.socket = { readyState: 1, OPEN: 1, _lmPractice: true, close() { } }; L.connectionOpened = true; L._lmConnTo('practice', 'practice start');
+    const practiceArmed = !!L._lmConnWatchTimer; after(120000);
+    check('watchdog: Practice started while connecting ends it and arms none (practice, 2 minutes later still practice)', !practiceArmed && L._lmConnState === 'practice' && seq.join() === 'connecting,practice', seq.join());
+    check('watchdog: no illegal transition in these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
 })();
 
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */

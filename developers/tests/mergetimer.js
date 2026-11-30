@@ -1191,6 +1191,16 @@ const ringBody = (() => {
         s.feed({ add: [own(204, 1000, 1200, 100)], move: [[201, 1000, 1000, 100]] }, 21);
         check('Senpa: a refused (cut) packet commits nothing, arms nothing, the split\'s countdown goes on', s.log.length === n && !s.cell(203) && !s.cell(204) && !!s.cell(300) && near(s.M.remaining(ch), left - 0.08) && near(left, 29 + 8 / 300 * m - 1), JSON.stringify([s.log.length - n, !!s.cell(203), !!s.cell(204), !!s.cell(300), s.M.remaining(ch), left, 29 + 8 / 300 * m - 1]));
     }
+    /* the main connection's watchdog (ws-client _lmConnWatch, armed when the socket opened): the first Senpa
+     * data ends it, and that case 20 is walked, applied and committed as without it */
+    {
+        const s = senpa(), cleared = [];
+        s.a._lmConnWatchTimer = 99; s.c.clearTimeout = (id) => cleared.push(id);
+        s.feed({ add: [own(221, 1000, 1000, 400)] });
+        check('Senpa: the first data ends the connection watchdog (cleared once); its case 20 applied and committed as before',
+            cleared.join() === '99' && s.a._lmConnWatchTimer === null && s.log.length === 1 && s.log[0].own && s.log[0].n === 1 && s.log[0].pop === false && !!s.cell(221) && s.cell(221).isPlayerCell,
+            JSON.stringify([cleared, s.a._lmConnWatchTimer, s.log.map((l) => [l.n, l.own, l.pop])]));
+    }
     /* a new cell of another player where our cell lost mass: not ours, nothing armed */
     {
         const s = senpa();

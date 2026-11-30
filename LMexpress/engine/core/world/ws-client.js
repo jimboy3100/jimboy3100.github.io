@@ -613,6 +613,7 @@
                     self.socket.onmessage = function (t) { if (_gxLive()) app.onMessage(t); };
                     self.socket.onerror = function (t) { if (_gxLive()) app.onError(t); };
                     self.socket.onclose = function (t) { if (_gxLive()) app.onClose(t); };
+                    self._lmConnWatch(self.socket, 'open');
                     /* Run the same post-connect setup that non-Garix path does */
                     application.getWS(self.ws);
                     application.sendServerJoin();
@@ -640,6 +641,7 @@
                 self.socket.onmessage = function (t) { if (_sgLive()) app.onMessage(t); };
                 self.socket.onerror = function (t) { if (_sgLive()) app.onError(t); };
                 self.socket.onclose = function (t) { if (_sgLive()) app.onClose(t); };
+                self._lmConnWatch(self.socket, 'open');
                 application.getWS(self.ws);
                 application.sendServerJoin();
                 application.sendServerData();
@@ -856,25 +858,10 @@
             /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
             this.connectionIntegrity = typeof this.socket._lwIntegrity === "boolean" ? this.socket._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
             this.socket.binaryType = 'arraybuffer';
-            /* ── delt.io connection timeout: if still CONNECTING after 8s, close and retry ── */
-            if (this._deltioConnTimeout) { clearTimeout(this._deltioConnTimeout); this._deltioConnTimeout = null; }
-            if (this.serverType === 'deltio') {
-                var _dtSock = this.socket;
-                var _dtSelf = this;
-                this._deltioConnTimeout = setTimeout(function () {
-                    if (_dtSelf.socket === _dtSock && _dtSock.readyState === WebSocket.CONNECTING) {
-                        console.warn('%c[delt.io]%c Connection timeout: WebSocket stuck in CONNECTING state for >8s, closing and retrying', 'color:#e44', 'color:inherit');
-                        try { _dtSock.onopen = null; _dtSock.onmessage = null; _dtSock.onerror = null; _dtSock.onclose = null; _dtSock.close(); } catch (e) { }
-                        /* Trigger reconnect via onClose path */
-                        app.onClose({ code: 4408, reason: 'delt.io connection timeout (8s)' });
-                    }
-                    _dtSelf._deltioConnTimeout = null;
-                }, 8000);
-            }
+            /* a socket that never opens is closed after 10 s (delt.io 8 s), every server type (_lmConnWatch) */
+            if (url.indexOf('imsolo.pro.replay') === -1) this._lmConnWatch(this.socket, 'open');
             this.socket.onopen = function () {
                 if (!_lmLive()) return;
-                /* Clear delt.io connection timeout on successful open */
-                if (app._deltioConnTimeout) { clearTimeout(app._deltioConnTimeout); app._deltioConnTimeout = null; }
                 app.onOpen();
                 if (window.master && window.master.onConnect) {
                     window.master.onConnect();
@@ -960,6 +947,31 @@
             this.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
             this.replayfunctions();
         },
+        /* Connection watchdog of the main connection (a multibox unit or spectator is a Spect, spect.js,
+         * with its own sockets and handlers: it never calls this). A black-holed server left the player
+         * waiting for the OS TCP timeout (minutes) while connecting, or for ever in handshaking. Phase
+         * 'open' (_finishConnect and the Garix / Sigmally sockets): still CONNECTING after 10 s (delt.io
+         * 8 s, as before); phase 'data' (onOpen): no server message 15 s after the socket opened (the
+         * first message clears it, onMessage). Then the socket is closed through onClose, the usual
+         * retry path (connecting / handshaking > closing by socket close). Only for the socket and
+         * connect() that armed it; never for the replay URL (not armed, no server) or Practice (its
+         * stand-in socket; closeConnection clears it). No socket or phase: clears the timer. */
+        /** @param {WebSocket | null} [sock] @param {'open' | 'data'} [phase] */
+        _lmConnWatch(sock, phase) {
+            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
+            if (!sock || !phase || /** @type {WebSocket & { _lmPractice?: boolean }} */ (sock)._lmPractice) return;
+            var app = this, seq = this._connectSeq;
+            var ms = phase === 'open' ? (this.serverType === 'deltio' ? 8000 : 10000) : 15000;
+            this._lmConnWatchTimer = setTimeout(function () {
+                app._lmConnWatchTimer = null;
+                if (app.socket !== sock || app._connectSeq !== seq) return;
+                if (phase === 'open' ? !(sock.readyState === WebSocket.CONNECTING && app._lmConnState === 'connecting') : app._lmConnState !== 'handshaking') return;
+                var why = phase === 'open' ? 'connection timeout: not open after ' + ms / 1000 + ' s' : 'no data from the server ' + ms / 1000 + ' s after it opened';
+                console.warn('[LM] ' + (app.ws || '') + ': ' + why + ', closing and retrying');
+                try { sock.onopen = null; sock.onmessage = null; sock.onerror = null; sock.onclose = null; sock.close(); } catch (e) { }
+                app.onClose({ code: 4408, reason: why });
+            }, ms);
+        },
         onOpen() {
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket open');
             if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
@@ -1005,6 +1017,7 @@
             }, _stabilityDelay);
             this.time = Date.now();
             this._lmConnTo('handshaking', 'socket open');
+            this._lmConnWatch(this.socket, 'data');
             if (!window.customProtol) window.customProtol = 6
             if (!window.customClient) window.customClient = 1
 
@@ -1172,6 +1185,8 @@
             /* when the page handled the last message (the play gate, lmPlayBlockReason) */
             var _lmNd = this._lmND;
             if (_lmNd) _lmNd.msgAt = performance.now();
+            /* the first server data ends the connection watchdog (_lmConnWatch) */
+            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
             if (this._lmConnState === 'handshaking') this._lmConnRx();
 
             //console.log(message.data)
@@ -2096,9 +2111,9 @@
          * connecting      socket open (onOpen, before the hello)          handshaking
          * handshaking     server data (onMessage, 241 key in or no key    open
          *                 needed; Sigmally after its hello echo)
-         * connecting /    socket close (onClose, first line; delt.io's    closing
-         * handshaking /   8 s connect timeout calls onClose too)
-         * open
+         * connecting /    socket close (onClose, first line; the          closing
+         * handshaking /   _lmConnWatch timeouts call onClose too: not
+         * open            open after 10 s, delt.io 8 s; no data 15 s)
          * closing         retry timer (onClose, private-server backoff)   reconnect-wait
          * closing         master recovery (end of onClose: onDisconnect   reconnect-wait
          *                 bumped connectionGeneration / _unexpectedFails or armed _lmRealmTimer)
@@ -2293,6 +2308,8 @@
              * indicator goes away. Without this, _lmRecLive stays true after a
              * disconnect and liveKey() returns a stale key. */
             window._lmRecLive = false;
+            /* no connection watchdog for a connection that is closed on purpose (Practice, disconnect) */
+            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
             // Clear Imsolo/Agar2 heartbeat interval on disconnect
             if (this.imsoloHeartbeatInterval) {
                 clearInterval(this.imsoloHeartbeatInterval);
