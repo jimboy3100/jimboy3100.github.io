@@ -629,7 +629,7 @@ Each idea was built in its own worktree, rebased onto the current master, tested
 - **Real misuse fixed (b54b69c9c):** feeding your own multibox unit showed in the death recap as "ate".
 - **Fine as it is:** no consumer presents an eaten piece as a whole-player elimination; game-over stats, badges and match history use server totals. No eat is counted twice across sources, because only P1's parser emits presentation events.
 - **Not needed:** the CELL_CONSUMED / PLAYER_ELIMINATED split, since nothing would consume it.
-- **Owner's call:** the Replay Studio "Kill ×n" label counts pieces, and its translations vary.
+- **Resolved (owner's decision):** the Replay Studio label for grouped eaten pieces now reads "Eaten ×n +mass" in all 16 languages (02b9b8e99). Only the key's text changed; the 'k' event format and old recordings are unchanged.
 
 ### Still pending on live evidence (unchanged policy)
 01 beyond §2.1, 07, the native side of 08 (protobuf 65, 61 died/ownerId, raw 179) and 09 §10.2 all wait for live captures. Collect them with the inventory while playing normally: `window._lmProtocolAuditEnabled = true; lmProtocolAudit.reset();`, play FFA, Experimental, Party, Teams and Battle Royale, then `lmProtocolAudit.report()`. report().breakdown and report().research now hold the evidence those ideas need.
