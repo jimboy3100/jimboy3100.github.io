@@ -380,10 +380,6 @@
    "LMexpress/modules/lab.js",
    "LMexpress/modules/plugins.js"
   ],
-  "hidePanel": [
-   "LMexpress/modules/chat/chat-panel-toggles.js",
-   "LMexpress/modules/ui/panel-toggles.js"
-  ],
   "hostOf": [
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/themeworkshop.js"
@@ -765,10 +761,6 @@
    "LMexpress/modules/smalltools.js",
    "LMexpress/modules/ui/menu.js"
   ],
-  "showPanel": [
-   "LMexpress/modules/chat/chat-panel-toggles.js",
-   "LMexpress/modules/ui/panel-toggles.js"
-  ],
   "slug": [
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/themeworkshop.js"
@@ -845,10 +837,6 @@
    "LMexpress/modules/dyinglight/dyinglight.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/themeworkshop.js"
-  ],
-  "togglePanel": [
-   "LMexpress/modules/chat/chat-panel-toggles.js",
-   "LMexpress/modules/ui/panel-toggles.js"
   ],
   "tx": [
    "LMexpress/modules/hudeditor.js",

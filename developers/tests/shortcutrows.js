@@ -325,5 +325,17 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('unbanned (ban list HTTP ' + resp.status + '): the ban flag is cleared and the page reloads once',
         !m.has('bannedUID') && !m.has('bannedUIDFor') && reloads === 1 && bc.AgarBannedUIDsAdded === true, JSON.stringify([...m]) + ' reloads ' + reloads);
 }
+/* one owner for the row toggles and their show/hide helpers: ui/panel-toggles.js (chat-panel-toggles.js
+ * had a second copy of all 12, never used as panel-toggles.js loads first) */
+{
+    const files = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.js$/.test(e.name)) files.push(p); } };
+    walk(path.join(root, 'LMexpress', 'modules'));
+    for (const n of names.slice(0, 12)) {
+        const re = new RegExp('window\\.' + n + '\\s*=(?!=)|[\'"]' + n + '[\'"]\\s*:|function ' + n + '\\s*\\(');
+        const owners = files.filter((f) => re.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(path.join(root, 'LMexpress', 'modules'), f).replace(/\\/g, '/'));
+        check(n + ' is defined once (ui/panel-toggles.js)', owners.length === 1 && owners[0] === 'ui/panel-toggles.js', owners.join());
+    }
+}
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
