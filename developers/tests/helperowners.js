@@ -173,6 +173,12 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
         opened.length === 0 && errors.length === 2 && errors.every((m) => m.indexOf('lmx.sd.liveConfigOnly') !== -1));
     shop.MiniclipConfigDestination = undefined; shop.LM_CONFIG_URL = undefined; shop.loggedIn = undefined; shop.agarioEncodedUID = undefined; shop.core = undefined;
 }
+/* a purchase reply (opcode 71) no request waits for shows the server's purchase id through the one escaper */
+{
+    const pd = rd('LMexpress/engine/core/world/packet-dispatcher.js');
+    const i = pd.indexOf("lmT('game2.purchaseOk')");
+    check('packet-dispatcher: the purchase-OK toast escapes the server purchase id (_lmG1e)', i !== -1 && pd.slice(i, i + 160).indexOf('_lmG1e(spId') !== -1);
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');

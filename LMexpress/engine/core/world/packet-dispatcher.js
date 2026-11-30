@@ -3246,10 +3246,10 @@
                             ) {
                                 toastr.success(
                                     _lmG2Tag('server') + lmT('game2.purchaseOk') + ' &#x2714; ' +
-                                    spId.replace(
+                                    _lmG1e(spId.replace( /* server text: escaped */
                                         /^com\.miniclip\.agar\.io\./i,
                                         ""
-                                    )
+                                    ))
                                 );
                             }
 
