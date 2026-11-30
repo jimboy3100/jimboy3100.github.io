@@ -95,6 +95,15 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     press('deal-buy-confirm-modal-buy');
     check('shop: Confirm buys once', bought.length === 1 && bought[0] === 'com.miniclip.agar.io.z');
 }
+/* Esc in the shop closes its open sub-window first (shop-modal.js _lmShopSubEsc): the skin packs list
+ * and both Buy confirmations; the skin's was missing, so Esc closed the shop and left it open */
+{
+    const sel = /_lmShopSubEsc[\s\S]*?\$\('([^']+)'\)\.last\(\)/.exec(rd('LMexpress/modules/shop/shop-modal.js'));
+    const subs = { 'skin-packs-modal': 'skin-grid-helpers.js', 'deal-buy-confirm-modal': 'deal-utils.js', 'skin-confirm-modal': 'shop-buy-skin.js' };
+    const listed = sel ? sel[1].split(/\s*,\s*/) : [];
+    check('shop: Esc closes each sub-window first (' + listed.join(' ') + ')', Object.keys(subs).every(id =>
+        listed.indexOf('#' + id) !== -1 && rd('LMexpress/modules/shop/' + subs[id]).indexOf("'" + id + "'") !== -1));
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');

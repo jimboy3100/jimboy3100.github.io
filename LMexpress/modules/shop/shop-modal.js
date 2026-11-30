@@ -511,7 +511,9 @@
             window._lmShopSubEsc = true;
             window.addEventListener('keydown', function (e) {
                 if (e.keyCode !== 27 && e.key !== 'Escape') return;
-                var sub = $('#skin-packs-modal, #deal-buy-confirm-modal').last();
+                /* the skin's Buy confirmation (shop-buy-skin.js) too: Esc closed the shop under it and
+                 * left it open over the game with a working Buy button */
+                var sub = $('#skin-packs-modal, #deal-buy-confirm-modal, #skin-confirm-modal').last();
                 if (!sub.length) return;
                 e.preventDefault();
                 e.stopPropagation();
