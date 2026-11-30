@@ -210,6 +210,21 @@
         return val;
     }
 
+    /* Accept button of a server invite: take the sender's tag (pass) and join his party or server */
+    function _lmAcceptServer(toast, partyToken, serverToken, pass) {
+        if (!toast || typeof toast.find !== 'function') return;
+        toast.find('#acceptServer').click(function () {
+            if (pass) $('#clantag').val(pass).trigger('change');
+            if (partyToken) {
+                $('#party-token').val(partyToken);
+                $('#join-party-btn-2').first().click();
+            } else if (serverToken) {
+                $('#server-token').val(serverToken);
+                $('#server-join').first().click();
+            }
+        });
+    }
+
     function MsgServCommandsreturner() {
         window.MSGCOMMANDS2 = String(window.MSGCOMMANDS || '');
         window.MSGCOMMANDS3 = window.MSGCOMMANDS2;
@@ -227,7 +242,7 @@
         if (window.MSGCOMMANDS2.includes('agar.io/#')) {
             MsgServCommandsreturner2(window.MSGCOMMANDS2a);
             window.MSGCOMMANDSA = '#' + window.MSGCOMMANDS2a.split('#').pop();
-            toastr.warning(
+            var tParty = toastr.warning(
                 '<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
                 window.Premadeletter22 + ' ' + messageNick + ' ' + window.Premadeletter67 +
                 '<br>' + xE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
@@ -235,6 +250,7 @@
                 '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + window.Premadeletter25 + '</button></div>',
                 '', { timeOut: 10000, extendedTimeOut: 10000 }
             ).css('width', '300px');
+            _lmAcceptServer(tParty, String(window.MSGCOMMANDSA).replace(/^#/, ''), null, serverPass);
             return window.MSGCOMMANDS3;
         }
 
@@ -259,7 +275,8 @@
             '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + window.Premadeletter24 + '</button><br>' +
             '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + window.Premadeletter25 + '</button></div>';
 
-        toastr.warning(detailsHtml, '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
+        var tServer = toastr.warning(detailsHtml, '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
+        _lmAcceptServer(tServer, null, displayServer, serverPass);
         return window.MSGCOMMANDS3;
     }
 

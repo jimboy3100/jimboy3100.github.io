@@ -25,8 +25,9 @@
      * Uses LM.utils.luminance when available, otherwise inline fallback.
      */
     function lum(c) {
-        if (LM.utils && typeof LM.utils.luminance === 'function') return LM.utils.luminance(c);
-        /* inline fallback identical to css-color.js */
+        /* LM.utils.luminance only parses hex (returns 0 for rgb()/rgba()), so use it for hex only. */
+        if (LM.utils && typeof LM.utils.luminance === 'function' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return LM.utils.luminance(c);
+        /* inline parser: hex plus rgb()/rgba() */
         var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c), v;
         if (m) {
             var h = m[1].length === 3 ? m[1].replace(/(.)/g, '$1$1') : m[1];

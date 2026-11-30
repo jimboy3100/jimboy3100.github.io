@@ -30,6 +30,8 @@
         }
     } catch (e) {}
 
+    if (!ver && window.OgVer) ver = '?v=' + encodeURIComponent(String(window.OgVer));
+
     try {
         document.title = 'LM express'; // i18n-ok: page brand title
         var link = document.querySelector("link[rel*='icon']") || document.createElement('link');

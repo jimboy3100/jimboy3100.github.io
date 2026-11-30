@@ -26,6 +26,8 @@
         }
     } catch (e) {}
 
+    if (!ver && window.OgVer) ver = '?v=' + encodeURIComponent(String(window.OgVer));
+
     var head = document.head || document.documentElement;
     for (var i = 0; i < MODULES.length; i++) {
         if (window[MODULES[i][1]]) continue;

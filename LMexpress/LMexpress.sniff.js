@@ -18,6 +18,8 @@
         }
     } catch (e) {}
 
+    if (!ver && window.OgVer) ver = '?v=' + encodeURIComponent(String(window.OgVer));
+
     var s = document.createElement('script');
     s.async = false;
     s.type = 'text/javascript';

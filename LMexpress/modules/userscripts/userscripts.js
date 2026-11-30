@@ -244,7 +244,7 @@
         }
 
         $('#menu-footer').after(
-            '<div id="userscripts" style="background-image: url(' + _legbgpic + '); background-color: ' + _legbgcolor + '; border: 1px solid black; height: 600px; width: 600px;">' + // i18n-ok: CSS
+            '<div id="userscripts" style="background-image: url(' + _legbgpic + '); background-color: ' + _legbgcolor + '; border: 1px solid black; height: 600px; width: 600px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto;">' + // i18n-ok: CSS
             '<div id="Userscriptshud" style="display:block; margin-left: 10px; margin-right: 10px;">' +
             '<div id="Userscriptshud2" align="middle"><h5 class="main-color" data-i18n="lmx.sn.title">' + _lmsnE('lmx.sn.title') + '</h5>' +
             '<p id="userscripter1" style="color:white; font-size:12px;" align="middle" data-i18n="pack.pasteYourScriptIn">' + _lmsnE('pack.pasteYourScriptIn') + '</p>' +

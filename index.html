@@ -1598,7 +1598,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     rel="noopener noreferrer">NuclearC</a>&nbsp;and <a
                     href="https://github.com/issy123/agario-protocol/issues/19" target="_blank"
                     rel="noopener noreferrer">issy123</a>&nbsp;<span data-i18n="site.index.githubLibraries">github libraries.</span> <a data-i18n="site.index.example2"
-                    href="https://github.com/jimboy3100/jimboy3100.github.io/blob/reconstruction/LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+                    href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
                     target="_blank" rel="noopener noreferrer">Example</a> <span data-i18n="site.index.ofWatchingProtocol">of watching protocol</span>
         </section>
     </div>
@@ -1625,11 +1625,12 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                 $("#LMiframeBtn").after('<br><button id="LMCloseiframeBtn" class="btn-link" data-toggle="tooltip" data-original-title="Click to start iframe" data-i18n="site.close" data-i18n-data-original-title="site.index.clickToStartIframe">Close</button>');
                 if (window.LMi18n) LMi18n.apply(document.getElementById('LMCloseiframeBtn'))
                 $("#LMCloseiframeBtn").click(function () {
-                    $("#LMFrame").remove();
+                    $("#LMFrame-replay").remove();
                     $("#LMiframeBtn").show();
                     $("#LMCloseiframeBtn").hide();
                 });
             }
+            $("#LMFrame-replay").remove();
             $("#LMiframeBtn").after('<iframe id="LMFrame-replay" width="50%" height="50%" src="https://jimboy3100.github.io/play?replay=https://jimboy3100.github.io/quarantine/extras-old/jim.lm" frameborder="0" allowfullscreen=""></iframe>')
             $("#LMiframeBtn").hide();
         });

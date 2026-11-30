@@ -47,7 +47,10 @@
         cfg.lang = localStorage.getItem('lang');
         if (cfg.lang == null) cfg.lang = 'en-US';
 
-        $('#message-box').mousedown(function () { return false; });
+        $('#message-box').mousedown(function (e) {
+            e.stopPropagation();
+            if (!$(e.target).is('input, textarea, select')) e.preventDefault();
+        });
         $('.team-top-menu').mousedown(function () { return false; });
         $('#message-menu').append('<a href="#" class="chatbox-hide icon-close" style="float:right;">X</a>');
         $('.chatbox-hide').click(function () {
@@ -56,6 +59,7 @@
 
         window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         var recognition;
+        var recognitionRunning = false;
         if (typeof window.SpeechRecognition !== 'undefined') {
             recognition = new window.SpeechRecognition();
             if (cfg.lang !== 'default') {
@@ -68,6 +72,7 @@
                 }
             }, false);
             recognition.addEventListener('end', function () {
+                recognitionRunning = false;
                 fnRecognitionEnd();
             }, false);
             recognition.addEventListener('error', function (event) {
@@ -102,7 +107,13 @@
             $('.voice-start').css('background-color', 'green');
             $('#VoiceBtn1').css('background-color', 'green');
             if (recognition) {
-                recognition.start();
+                if (recognitionRunning) return;
+                try {
+                    recognition.start();
+                    recognitionRunning = true;
+                } catch (err) {
+                    console.warn('[voice] recognition start failed', err);
+                }
             } else if (window.toastr) {
                 toastr.warning(_lmvoE('lmx.vo.unsupported'));
             }
