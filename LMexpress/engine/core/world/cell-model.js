@@ -1983,12 +1983,24 @@ window.ogarbasicassembly = ogarbasicassembly;
                 this._lmFbKey = this.targetNick + "facebookskin";
             }
             var key = app.customSkinsMap[this._lmFbKey];
-            var img = key && app.customSkinsCache[key + "_cached4"];
-            if (!img || img._failed || !(/** @type {number} */ (img.naturalWidth) > 0 || img.width > 0)) return null;
+            if (!key) return null;
             /* MB-R02: a profile skin set by the owner prevents nick-based
              * resolution from overwriting it (matches the Canvas2D main guard). */
             if (this._lmProfileSkin && !this.skin) return null;
-            return app.getCustomSkin(this.targetNick, this.color, this.skin) ? img : null;
+            if (!app.getCustomSkin(this.targetNick, this.color, this.skin)) return null;
+            var cache = app.customSkinsCache, img = cache[key + "_cached4"];
+            if (!img) {
+                /* FB-1: the skin cache trim drops a badge picture like any unused skin, and the packet that
+                 * named it is not sent again: loaded again here, once (not while its download is pending,
+                 * nor a picture that failed: the cheap checks first, this runs per frame) */
+                if (!Object.prototype.hasOwnProperty.call(cache, key) && !(app._pendingSkinLoads && app._pendingSkinLoads.has(key)) &&
+                    !(app._failedSkinURLs && app._failedSkinURLs[key])) app.loadSkin(cache, key, "fbSkin");
+                return null;
+            }
+            if (img._failed || !(/** @type {number} */ (img.naturalWidth) > 0 || img.width > 0)) return null;
+            /* drawn: in use for the cache trim (_lmTrimSkinCache), as getCachedSkin does for skins */
+            app._lmTouchSkin(key);
+            return img;
         };
         /* The live chat line this cell shows as a bubble, or null. Only showChat (and
          * showChatMyOwn, applied when the lookup is built) decide it, not the nick or mass
@@ -3710,82 +3722,14 @@ window.ogarbasicassembly = ogarbasicassembly;
                                     }
 
 
-                                    /*
-                                     * Facebook tracking skin overlay.
-                                     *
-                                     * This is intentionally retained unchanged;
-                                     * it is unrelated to jelly perimeter
-                                     * simulation.
-                                     */
-                                    /* with custom skins on, as lmFbBadge (the WebGL rule) */
-                                    if (
-                                        defaultmapsettings
-                                            .FBTracking &&
-                                        defaultmapsettings
-                                            .customSkins
-                                    ) {
-                                        var nodeFb =
-                                            application
-                                                .customSkinsMap[
-                                                    this.targetNick +
-                                                    "facebookskin"
-                                                ];
-
-
-                                        if (
-                                            nodeFb &&
-                                            application
-                                                .customSkinsCache[
-                                                    nodeFb +
-                                                    "_cached4"
-                                                ]
-                                        ) {
-                                            /** @type {string | number} */
-                                            var temp =
-                                                nodeFb +
-                                                "_cached4";
-
-
-                                            var nodeFB =
-                                                application
-                                                    .customSkinsCache[
-                                                        temp
-                                                    ];
-
-
-                                            if (
-                                                nodeFB &&
-                                                !nodeFB._failed &&
-                                                (
-                                                    /** @type {number} */ (nodeFB
-                                                        .naturalWidth) >
-                                                        0 ||
-                                                    nodeFB
-                                                        .width >
-                                                        0
-                                                )
-                                            ) {
-                                                try {
-                                                    style.drawImage(
-                                                        nodeFB,
-
-                                                        this.x -
-                                                            1 /
-                                                            2 *
-                                                            y,
-
-                                                        this.y -
-                                                            y,
-
-                                                        y,
-                                                        y
-                                                    );
-                                                }
-                                                catch (
-                                                    e
-                                                ) {
-                                                }
-                                            }
+                                    /* Facebook friend badge: the one lookup lmFbBadge (the WebGL rule; it touches the
+                                     * picture for the skin cache trim and loads it again once the trim dropped it) */
+                                    var nodeFB = this.lmFbBadge();
+                                    if (nodeFB) {
+                                        try {
+                                            style.drawImage(nodeFB, this.x - 1 / 2 * y, this.y - y, y, y);
+                                        }
+                                        catch (e) {
                                         }
                                     }
 

@@ -279,6 +279,38 @@ async function secondFrame() {
         for (const k in saved) { if (saved[k] === undefined) delete globalThis[k]; else globalThis[k] = saved[k]; }
     }
 }
+/* FB-1: the Facebook friend badge (cell.lmFbBadge, the one lookup of both renderers) is touched while it
+ * is drawn, so the skin cache trim keeps it, and a picture the trim dropped is loaded again once */
+{
+    const at = src.indexOf('this.lmFbBadge = function () {');
+    let d = 0, j = src.indexOf('{', at), e = -1;
+    for (; at >= 0 && j < src.length; j++) {
+        if (src[j] === '{') d++;
+        else if (src[j] === '}' && --d === 0) { e = j + 1; break; }
+    }
+    check('lmFbBadge found', at >= 0 && e > at);
+    const key = 'https://graph.facebook.com/1/picture', cache = {}, touched = [], loads = [];
+    const app = {
+        customSkinsMap: { 'pfacebookskin': key }, customSkinsCache: cache, _pendingSkinLoads: new Set(), _failedSkinURLs: {},
+        getCustomSkin: () => ({ width: 512 }), _lmTouchSkin: (u) => touched.push(u),
+        loadSkin: (c, u, a) => { loads.push(a); app._pendingSkinLoads.add(u); }
+    };
+    const fctx = vm.createContext({ application: app, defaultmapsettings: { FBTracking: true, customSkins: true },
+        LM: { showCustomSkins: true, gameMode: ':ffa' }, cell: { targetNick: 'p', color: '#fff', skin: '' } });
+    vm.runInContext('(function () { ' + src.slice(at, e) + ' }).call(cell)', fctx);
+    const badge = () => vm.runInContext('cell.lmFbBadge()', fctx);
+    const pic = { naturalWidth: 720 };
+    cache[key] = pic; cache[key + '_cached4'] = pic;
+    check('FB badge drawn: its picture is touched for the cache trim', badge() === pic && touched.join() === key && loads.length === 0);
+    delete cache[key]; delete cache[key + '_cached4'];
+    const miss = [badge(), badge(), badge()];
+    check('FB badge the trim dropped: loaded again once as an fbSkin (not again while pending)',
+        miss.every((x) => x === null) && loads.join() === 'fbSkin', loads.join());
+    app._pendingSkinLoads.clear(); app._failedSkinURLs[key] = 1;
+    badge();
+    check('  a picture that failed is not asked for every frame', loads.length === 1);
+    check('Canvas2D draws the badge lmFbBadge gives (no copy of its lookup)', /var nodeFB = this\.lmFbBadge\(\);/.test(src) && !/customSkinsCache\[\s*nodeFb/.test(src));
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'all skin cache checks passed');
     process.exit(failed ? 1 : 0);
