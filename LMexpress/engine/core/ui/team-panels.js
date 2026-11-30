@@ -563,32 +563,41 @@ function embPassword() {
     }
 }
 
+/* The OGARio server's own notices: "old version" becomes Legend Mod's notice, its welcome toast
+ * goes. A MutationObserver on the added nodes (DOMNodeInserted / DOMSubtreeModified are no longer
+ * fired since Chrome 127): only the toast or command line that holds the text changes, not every
+ * command line. MSGCOMMANDS / MSGNICK of the chat lines are set by chat-embeds.js (initEmbedObserver). */
 function appendLMhiFbPs() {
-    $("body").on('DOMNodeInserted', ".toast.toast-warning", function () {
-        MSGCOMMANDS2 = $(".toast.toast-warning").html();
-        if (MSGCOMMANDS2.includes("You are using an old version of OGARio by")) {
-            toastr.error(Premadeletter0);
-        } else if (MSGCOMMANDS2.includes("Welcome! You are connected to the OGARio")) {
-            $(".toast.toast-warning").remove();
+    if (appendLMhiFbPs._obs || typeof MutationObserver !== 'function') return;
+    if (!document.body) { document.addEventListener('DOMContentLoaded', appendLMhiFbPs); return; }
+    var OLD = 'You are using an old version of OGARio by';
+    /** @param {Element} el @param {string} sel @returns {Element[]} el itself and its descendants that match */
+    var within = function (el, sel) {
+        var r = Array.prototype.slice.call(el.querySelectorAll(sel));
+        if (el.matches(sel)) r.unshift(el);
+        return r;
+    };
+    /** @param {Element} el */
+    var seen = function (el) {
+        within(el, '.toast.toast-warning').forEach(function (t) {
+            MSGCOMMANDS2 = t.innerHTML;
+            if (MSGCOMMANDS2.includes(OLD)) {
+                if (window.toastr) toastr.error(Premadeletter0);
+            } else if (MSGCOMMANDS2.includes('Welcome! You are connected to the OGARio')) {
+                t.remove();
+            }
+        });
+        within(el, '.command-text').forEach(function (c) {
+            var text = c.textContent || '';
+            if (text.includes(OLD) || text.includes('Welcome! You are connected to the OGARio by szymy server. Have a nice mass!')) c.textContent = Premadeletter0;
+        });
+    };
+    appendLMhiFbPs._obs = new MutationObserver(function (list) {
+        for (var i = 0; i < list.length; i++) {
+            for (var n = list[i].addedNodes, k = 0; k < n.length; k++) if (n[k].nodeType === 1) seen(/** @type {Element} */ (n[k]));
         }
     });
-    $("body").on('DOMSubtreeModified', "#chat-box", function () {
-        var MSGCOMMANDS3 = $(".command-text").text();
-        if (MSGCOMMANDS3.includes("You are using an old version of OGARio by")) {
-            $(".command-text").text(Premadeletter0);
-        } else if (MSGCOMMANDS3.includes("Welcome! You are connected to the OGARio by szymy server. Have a nice mass!")) {
-            $(".command-text").text(Premadeletter0);
-        }
-    });
-
-    $("body").on('DOMNodeInserted', ".toast.toast-success", function () {
-        MSGCOMMANDS = $(".toast.toast-success").text();
-        MSGNICK = $(".message-nick").last().text().replace(": ", "");
-    });
-    $("body").on('DOMSubtreeModified', "#chat-box", function () {
-        MSGCOMMANDS = $(".message-text").text();
-        MSGNICK = $(".message-nick").last().text().replace(": ", "");
-    });
+    appendLMhiFbPs._obs.observe(document.body, { childList: true, subtree: true });
 }
 window.appendLMhiFbPs = appendLMhiFbPs;
 appendLMhiFbPs();
