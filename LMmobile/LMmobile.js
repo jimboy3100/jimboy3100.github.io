@@ -217,6 +217,9 @@
         'flex-direction:column;gap:16px;color:var(--lm-mc,#01d9cc);font:600 18px/1.5 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);' +
         'text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
         '#lm-portrait-ov.on{display:flex}' +
+        /* where the orientation cannot be locked (iPhone, the expanding.land iframe) the overlay
+         * covered the ☰ button too: the left buttons stay above it, so the menu can be opened */
+        'body.lm-portrait-on #lm-mc-l{z-index:200001!important}' +
         '#lm-portrait-ov .icon{font-size:60px;animation:lm-rotate 2s ease-in-out infinite}' +
         '@keyframes lm-rotate{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}' +
 
@@ -461,11 +464,9 @@
             var isPlaying = !isMenuVisible();
             /* tablets (short side 768 px or more) can play in portrait: no "rotate" overlay */
             var isTablet = Math.min(window.innerWidth, window.innerHeight) >= 768;
-            if (isPortrait && isPlaying && !isTablet) {
-                portOv.classList.add('on');
-            } else {
-                portOv.classList.remove('on');
-            }
+            var on = isPortrait && isPlaying && !isTablet;
+            portOv.classList.toggle('on', on);
+            document.body.classList.toggle('lm-portrait-on', on);
         }
         window.addEventListener('resize', checkOrientation);
         window.addEventListener('orientationchange', function () { requestAnimationFrame(checkOrientation); });
