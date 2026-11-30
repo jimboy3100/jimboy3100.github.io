@@ -532,5 +532,27 @@ const cursorOut = lm => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendPos
   } finally { Date.now = realNow; }
 }
 
+{ // AM-3: World Spectate with an Expanding Land address typed while connected to agar.io
+  const head = '$(document).on("click", ".btn-full-map-spec", function () {';
+  const body = cut(head, "/* agar.io's own key handler is not installed").slice(head.length);
+  const click = new Function('legendmod', 'app', '$', 'core', 'WebSocket', 'window', body);
+  const run = (conn, typedWs) => {
+    const sent = [], joined = [];
+    const lm = { ws: conn.ws, serverType: conn.type, socket: { readyState: 1 }, isSocketOpen: () => true, _lmConnIs: () => true, sendAction(a) { sent.push(a); } };
+    const app = { hideMenu() { } };
+    const $ = (s) => ({ val: () => (s === '#server-ws' ? typedWs : '') });
+    click(lm, app, $, { connect(u) { joined.push(u); } }, { CLOSING: 2, CLOSED: 3 }, {});
+    return { sent, joined, lm };
+  };
+  const EL = 'wss://ffa.legendmod.ml:8080';
+  let r = run({ ws: 'wss://live-arena-1.agar.io:443', type: 'agario' }, EL);
+  check('AM-3: World Spectate on agar.io with an Expanding Land address typed joins it with the spectate pending (it did nothing)',
+    r.joined.join() === EL && r.sent.length === 0 && r.lm._worldSpectatePending === true && r.lm._worldSpectatePendingUrl === EL, JSON.stringify({ j: r.joined, s: r.sent }));
+  r = run({ ws: 'wss://live-arena-1.agar.io:443', type: 'agario' }, 'wss://other.example:443');
+  check('AM-3: ... an address that is not Expanding Land: nothing', r.joined.length === 0 && r.sent.length === 0 && !r.lm._worldSpectatePending);
+  r = run({ ws: 'wss://ffa.legendmod.ml:8081', type: 'expandingland' }, EL);
+  check('AM-3: ... connected to Expanding Land: World Spectate there (opcode 55), no new connection', r.sent.join() === '55' && r.joined.length === 0 && r.lm._isWorldSpectating === true);
+}
+
 if (fail) { console.log(fail + ' check(s) FAILED'); process.exit(1); }
 console.log('all spectate follow checks passed');

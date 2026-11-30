@@ -3382,32 +3382,19 @@
                 setTimeout(updateWorldSpecButton, 300);
             }
             $(document).on("click", ".btn-full-map-spec", function () {
-                var gameUrl =
-                    legendmod.ws ||
-                    (
-                        typeof app.ws ===
-                            "string"
-                            ? app.ws
-                            : ""
-                    ) ||
-                    String($("#server-ws").val() || "") ||
-                    /* a server address typed in the token box */
-                    (/^wss?:\/\//.test(String($("#server-token").val() || "")) ? String($("#server-token").val()) : "") ||
-                    "";
+                /** @param {string} u */
+                var elHost = function (u) { return u.includes("legendmod.ml") || u.includes("expanding.land"); };
+                var connUrl = legendmod.ws || (typeof app.ws === "string" ? app.ws : "") || "";
+                /* the connection now is Expanding Land (as updateWorldSpecButton tells it) */
+                var connEl = legendmod.serverType === "expandingland" || app.serverType === "expandingland" || elHost(connUrl);
+                var typedTok = String($("#server-token").val() || "");
+                /* the address typed in the server box, or a server address typed in the token box */
+                var typed = String($("#server-ws").val() || "") || (/^wss?:\/\//.test(typedTok) ? typedTok : "");
+                /* connected elsewhere (agar.io): the Expanding Land address typed, joined below
+                 * (the connected server's address is not Legend: the click did nothing) */
+                var gameUrl = connEl ? (connUrl || typed) : (elHost(typed) ? typed : "");
 
-                var isLegend =
-                    legendmod.serverType ===
-                    "expandingland" ||
-                    app.serverType ===
-                    "expandingland" ||
-                    gameUrl.includes(
-                        "legendmod.ml"
-                    ) ||
-                    gameUrl.includes(
-                        "expanding.land"
-                    );
-
-                if (!isLegend) {
+                if (!connEl && !gameUrl) {
                     return;
                 }
 
@@ -3419,6 +3406,7 @@
                 app.hideMenu();
 
                 if (
+                    connEl &&
                     legendmod.isSocketOpen() &&
                     legendmod._lmConnIs('live')
                 ) {
@@ -3447,7 +3435,9 @@
                     var gameSocket =
                         legendmod.socket;
 
+                    /* not on Expanding Land now: the typed server replaces the connection */
                     if (
+                        !connEl ||
                         !gameSocket ||
                         gameSocket.readyState ===
                         WebSocket.CLOSING ||
