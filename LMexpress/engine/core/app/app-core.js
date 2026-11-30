@@ -803,7 +803,6 @@
          * server change / lost connection shutdown, not this). No unit (addBox missing or the
          * connection could not be made): nothing changes, the main session goes on. */
         _lmMbStart() {
-            if (window.lmSpecMode === 'ingame' || window.ingameSpectator) LM._lmSpecSetMode('off');
             var add = typeof window.addBox === "function" ? window.addBox : (typeof addBox === "function" ? addBox : null), unit = null;
             try {
                 unit = add ? add() : null;
@@ -811,6 +810,9 @@
                 console.error('[MULTIBOX] The multibox unit could not be opened:', e);
             }
             if (!unit || !unit.number) return null;
+            /* MB-R29: the in-game spectator ends only once the unit is there; closed before addBox, a
+             * start that opened nothing (capacity reached, a socket that failed) had already ended it */
+            if (window.lmSpecMode === 'ingame' || window.ingameSpectator) LM._lmSpecSetMode('off');
             /* the focus goes to it at its first spawn (Spect.beforecalculation), once it has a place
              * on this map (orientation verified; Spect._lmSpawnHold waits 3 s at most, and a hold
              * that runs out leaves the focus waiting for the place, _lmFocusWait): given here the

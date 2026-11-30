@@ -325,6 +325,19 @@ const addSpectatorOf = (e, extra) => { e.ctx.addSpectator(); const s = spectator
     e.app.setShowIngameSpectator();
     check('the first press afterwards starts the spectator again', e.win.ingameSpectator === true && spectators(e.win).length === 1);
 }
+/* 9a. MB-R29: a multibox start that opens no unit (addBox refused: null, or threw) leaves the session
+ * as it was: the in-game spectator keeps its socket and its switch (it was closed before addBox ran) */
+for (const how of ['null', 'throw']) {
+    const e = mbEnv();
+    e.app.setShowIngameSpectator();
+    const sp = spectators(e.win)[0];
+    e.win.addBox = how === 'null' ? () => null : () => { throw new Error('no socket'); };
+    const err = console.error; console.error = () => {};
+    let r;
+    try { r = e.app.mbEnable(); } finally { console.error = err; }
+    check('9a. MB-R29 multibox start fails (' + how + '): the in-game spectator stays open, its switch on', r === null && !!sp && !sp.closed &&
+        spectators(e.win).length === 1 && e.win.ingameSpectator === true && e.win.lmSpecMode === 'ingame', JSON.stringify({ r: !!r, closed: sp && sp.closed, n: spectators(e.win).length, ig: e.win.ingameSpectator, mode: e.win.lmSpecMode }));
+}
 /* 9b. starting multibox while Full Map runs: the tiles stay (same objects, none closed, Full Map still
  * on) and the focus goes to the unit addBox returned, whatever number it got (here 4: tiles hold 1-3;
  * it was set to 1, a tile), at its first spawn (spect.js beforecalculation, once it has a place on
@@ -754,6 +767,13 @@ for (const withUnit of [false, true]) {
         check('    ... FFA: Full Map on, 15 tiles' + tag, f.tiles().length === 15);
         f.LM.gameMode = gm; f.LM.addSpect();
         check('    ... moved to ' + gm + ': the tiles close, the mode stays full quietly' + tag, f.tiles().length === 0 && f.ctx.lmSpecMode === 'full' && !(f.ctx.warnings || []).length && f.unitOk());
+        /* MB-R27: Full Map selected but suspended: a residual ordinary spectator (no tile) does not stay
+         * either (the in-game mode is off while Full Map is the mode; only tiles were closed here) */
+        f.ctx.addSpectator();
+        const stray = f.ingame()[0];
+        f.LM.addSpect();
+        check('    ... MB-R27 suspended in ' + gm + ': a residual ordinary spectator is closed too, no tile opened' + tag, !!stray && stray.closedByUser && f.ingame().length === 0 &&
+            f.tiles().length === 0 && f.ctx.lmSpecMode === 'full' && f.unitOk(), f.ingame().length);
         f.LM.gameMode = ':ffa'; f.LM.addSpect();
         check('    ... back in FFA: the 15 tiles open again' + tag, f.tiles().length === 15 && f.unitOk());
     }
@@ -788,6 +808,12 @@ for (const withUnit of [false, true]) {
         lb(181);
         check('    ... up to 181: the tiles close, the mode stays, the unit kept, no toast' + tag, e.tiles().length === 0 && grid.every((t) => t.closedByUser) && e.ctx.lmSpecMode === 'full' &&
             e.unitOk() && !(e.ctx.warnings || []).length);
+        /* MB-R27: suspended by the count: a residual ordinary spectator is closed as well */
+        e.ctx.addSpectator();
+        const stray = e.ingame()[0];
+        e.LM.addSpect();
+        check('    ... MB-R27 suspended at 181: a residual ordinary spectator is closed too' + tag, !!stray && stray.closedByUser && e.ingame().length === 0 && e.tiles().length === 0 &&
+            e.ctx.lmSpecMode === 'full' && e.unitOk(), e.ingame().length);
         /* the in-game spectator is not affected by the count */
         const g = mk();
         g.LM.leaderboard = Array.from({ length: 200 }, () => ({ nick: 'x' })); g.LM._lmFullMapCrowdCheck();

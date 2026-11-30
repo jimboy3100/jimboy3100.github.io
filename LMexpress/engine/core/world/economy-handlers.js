@@ -4387,12 +4387,14 @@
             }
             /* Full Map on and the player moved to Teams / Battle Royale, or the server has too many
              * players or no count yet (_lmFullMapCrowdCheck): its tiles close, quietly, the mode stays
-             * and the grid opens again when it may (FFA, Experimental or Party; few enough players) */
+             * and the grid opens again when it may (FFA, Experimental or Party; few enough players).
+             * MB-R27: an ordinary spectator (no tile) closes too, as in the open grid below: the
+             * in-game mode is off while Full Map is the mode, so none belongs here (it survived) */
             if (this._lmFullMapModeOff() || (this.integrity && this._lmFullMapCrowd !== false)) {
                 var kept = [];
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
-                    if (s && !s.player && s.tile != null) { try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); } }
+                    if (s && !s.player) { try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); } }
                     else if (s) kept.push(s);
                 }
                 if (kept.length !== sp.length) window.spects = kept;
