@@ -52,7 +52,15 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - Diagnostics: `window.lmCounters.report()`; `window._lmProtocolAuditEnabled = true`, then
   `lmProtocolAudit.report()` (counts only, no payloads): also `breakdown` (102 type x role x mode: field
   presence, list record shapes) and `research` (opcode-69 last byte, raw-54 header correlations);
-  `reset()` starts a new session. Leaderboard rows (53/54) carry `wireId` / `hasWireId` beside `id`.
+  `reset()` starts a new session. Research measures, it does not identify: `ghost69.ownOverlap`
+  (`overlapOwn` / `noOverlap` / `notPlaying` / `unknown`) is geometry, a ghost point inside a main
+  own cell at its last server position received within `alignMs` of the ghost list (else `unknown`),
+  so another player's ghost over an own cell counts too; it was `ghost69.owner` (`self` / `other`)
+  until 2026-11-30, read by nothing but its test. `ghost69.ranks` transitions compare list slots, not
+  the same physical ghost. Not established and not implemented (they need independent evidence):
+  the 69 byte against verified viewport visibility, an independently complete piece count, or the
+  same physical ghost across sockets; the byte and the rank are never ownership ground truth.
+  Leaderboard rows (53/54) carry `wireId` / `hasWireId` beside `id`.
 - Role timing (off by default; on with the developer mode or `clientProfiler.net.start()`):
   `clientProfiler.net.report()` (also in `printClientProfile()`): per connection role (main, unit in
   control, unit, spectator, Full Map tile) message and world-update ms with p50/p95/p99/max and the

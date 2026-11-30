@@ -37,13 +37,19 @@
      * (a fixed list, the rest 'other'), of how often each field of the type was present
      * (hasOwnProperty: a protobuf default is no observed field) and of the own-field shapes of
      * the records in its lists; and research: the opcode-69 record's last byte per role x playing
-     * x mode, against the own player (a ghost inside one of the main player's own cells, known
-     * without the byte or the rank) and per rank slot (bit counts, the change of each bit from the
-     * same source's previous list); the raw opcode-54 header against the board's length, own row
-     * and flag-16 friends and against the same source's previous header (a sequence?). A unit or
-     * spectator counts only on a socket of the main connection's official arena (integrity, same
-     * ws, not closed). reset() starts a new session (epoch): an inflation begun before it is
-     * dropped (counted, staleAsync). Counts only, no meaning assumed. */
+     * x mode, against a geometric proxy (ownOverlap: does the ghost's point lie inside one of the
+     * main player's own cells at their time-aligned server position; see ownGhost: an overlap,
+     * never the ghost's owner, found without the byte or the rank) and per rank slot (bit counts,
+     * the change of each bit from the same source's previous list at the same slot: a list slot,
+     * not the same physical ghost, whose ghost may differ from one list to the next); the raw
+     * opcode-54 header against the board's length, own row and flag-16 friends and against the
+     * same source's previous header (a sequence?). Not established and not implemented (they need
+     * independent evidence first): the byte against verified viewport visibility, against an
+     * independently complete piece count, or the same physical ghost across sockets; the byte
+     * and the rank are never ground truth of ownership. A unit or spectator counts only on a
+     * socket of the main connection's official arena (integrity, same ws, not closed). reset()
+     * starts a new session (epoch): an inflation begun before it is dropped (counted,
+     * staleAsync). Counts only, no meaning assumed. */
     window.lmProtocolAudit = (function () {
         var ROLES = ['main', 'unit', 'spect'], LAYERS = ['raw', 'proto', 'sub', 'out'];
         var modes = new Map(), nRows = 0, overflow = 0, ghostByte = null, lb54 = new Map();
@@ -59,8 +65,13 @@
          * fields of at most LS_NAMES record field names and LS_MASKS shapes, REC_MAX records read */
         var BD_MAX = 192, LS_MAX = 4, LS_NAMES = 16, LS_MASKS = 16, REC_MAX = 32;
         var bd = new Map(), bdOverflow = 0;
-        /* 69: per context (role, playing, mode), owner class and rank slot: samples + 8 bit counts */
-        var RANKS = 16, OWNER = ['self', 'other', 'notPlaying', 'unknown'];
+        /* 69: per context (role, playing, mode), overlap class (ownGhost) and rank slot: samples +
+         * 8 bit counts. Overlap classes, geometry only (report: ghost69.ownOverlap; until
+         * 2026-11-30 ghost69.owner with self / other, read by nothing but its test) */
+        var RANKS = 16, OVERLAP = ['overlapOwn', 'noOverlap', 'notPlaying', 'unknown'];
+        /* an own cell's last server position counts for a ghost list only when received within
+         * ALIGN_MS of it (about 5 server ticks); older or later, it may have moved */
+        var ALIGN_MS = 200;
         var gx = null, states = null;
         /* 54: per role LB_W counters (see lb54Board) */
         var DELTA = ['0', '+1', '+2..8', '+9..255', '+256..', '-1', '-2..255', '-256..', 'wrap'], LB_W = 11 + DELTA.length, lbr = null;
@@ -86,17 +97,27 @@
             for (var b = 0; b < 8; b++) if (v & (1 << b)) a[o + 1 + b]++;
         }
         function bitsOut(a, o) { return { count: a[o], bits: Array.prototype.slice.call(a, o + 1, o + 9) }; }
-        /* the own player's class of a decoded ghost: 0 inside one of the main player's own cells
-         * (one frame: both translated alike), 1 not, 3 no place */
-        function ownGhost(cells, g) {
+        /* the overlap class (OVERLAP index) of a decoded ghost against the main player's own cells
+         * at now, the ghost list's arrival. Geometry, a proxy, never identity: an overlapping ghost
+         * can be another player's over or under an own cell, or one piece of several. Each own cell
+         * by its last server position (targetX / targetY / targetSize, received at updateTime; not
+         * the drawn interpolation, a mix of two times); one frame: the cell update and the ghost
+         * list are both translated by the map vector at their arrival, so a cell received more
+         * than ALIGN_MS away (or without a time or server position) is not aligned.
+         * 0 overlapOwn: inside an aligned cell; 1 noOverlap: every live own cell aligned, none
+         * contains it; 3 unknown: no place, or no overlap while a cell was not aligned (it may
+         * have covered the ghost). */
+        function ownGhost(cells, g, now) {
             if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y)) return 3;
+            var misaligned = false;
             for (var i = 0; i < cells.length; i++) {
                 var c = cells[i];
-                if (!c || c.removed || !(c.size > 0)) continue;
-                var dx = g.x - c.x, dy = g.y - c.y;
-                if (dx * dx + dy * dy <= c.size * c.size) return 0;
+                if (!c || c.removed || c.targetSize <= 0) continue; /* gone, or shrunk away */
+                var t = c.updateTime, dx = g.x - c.targetX, dy = g.y - c.targetY;
+                if (!Number.isFinite(t) || Math.abs(now - t) > ALIGN_MS || !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(c.targetSize)) { misaligned = true; continue; }
+                if (dx * dx + dy * dy <= c.targetSize * c.targetSize) return 0;
             }
-            return 1;
+            return misaligned ? 3 : 1;
         }
         function cmp3(a, o, x, y) { a[o + (x === y ? 0 : x < y ? 1 : 2)]++; }
         /* DELTA index of header v after prev (wrap: from the top 256 values to the lowest 256) */
@@ -244,12 +265,12 @@
                 v &= 255;
                 (ghostByte || (ghostByte = new Uint32Array(256)))[v]++;
                 if (rank === undefined) return;
-                var R = gx || (gx = { ctx: new Uint32Array(3 * 2 * NM * 9), own: new Uint32Array(OWNER.length * 9), rank: new Uint32Array(RANKS * 9),
+                var R = gx || (gx = { ctx: new Uint32Array(3 * 2 * NM * 9), own: new Uint32Array(OVERLAP.length * 9), rank: new Uint32Array(RANKS * 9),
                     pairs: new Uint32Array(RANKS), changed: new Uint32Array(RANKS), flips: new Uint32Array(RANKS * 8), rankOverflow: 0 });
                 var cells = role === 0 ? lm.playerCells : role === 1 ? lm._lmOwn : null, playing = cells && cells.length > 0 ? 1 : 0;
                 bitsAdd(R.ctx, ((role * 2 + playing) * NM + modeIdx((role ? window.legendmod : lm).gameMode)) * 9, v);
-                /* the own player is known only by the main player's cells (a unit's ghosts are in its own frame) */
-                bitsAdd(R.own, (!playing ? 2 : role === 0 ? ownGhost(cells, ghost) : 3) * 9, v);
+                /* overlap with the main player's cells only (a unit's ghosts are in its own frame: unknown) */
+                bitsAdd(R.own, (!playing ? 2 : role === 0 ? ownGhost(cells, ghost, Date.now()) : 3) * 9, v);
                 if (!(rank >= 0 && rank < RANKS && rank === (rank | 0))) { R.rankOverflow++; return; }
                 bitsAdd(R.rank, rank * 9, v);
                 var st = stateOf(lm, role);
@@ -318,16 +339,17 @@
                 breakdown.sort(function (a, b) { return a.type - b.type || (a.role < b.role ? -1 : a.role > b.role ? 1 : a.mode < b.mode ? -1 : a.mode > b.mode ? 1 : 0); });
                 var ghost69 = null, lb = null, j;
                 if (gx) {
-                    var ctx = [], owner = {}, ranks = [];
+                    var ctx = [], overlap = {}, ranks = [];
                     for (i = 0; i < 3 * 2 * NM; i++) if (gx.ctx[i * 9]) {
                         j = Math.floor(i / NM);
                         ctx.push(Object.assign({ role: ROLES[j >> 1], playing: !!(j & 1), mode: i % NM < MODES.length ? MODES[i % NM] : 'other' }, bitsOut(gx.ctx, i * 9)));
                     }
-                    for (i = 0; i < OWNER.length; i++) if (gx.own[i * 9]) owner[OWNER[i]] = bitsOut(gx.own, i * 9);
+                    for (i = 0; i < OVERLAP.length; i++) if (gx.own[i * 9]) overlap[OVERLAP[i]] = bitsOut(gx.own, i * 9);
                     for (i = 0; i < RANKS; i++) if (gx.rank[i * 9]) {
                         ranks.push(Object.assign({ rank: i }, bitsOut(gx.rank, i * 9), { pairs: gx.pairs[i], changed: gx.changed[i], flips: Array.prototype.slice.call(gx.flips, i * 8, i * 8 + 8) }));
                     }
-                    ghost69 = { contexts: ctx, owner: owner, ranks: ranks, rankOverflow: gx.rankOverflow };
+                    /* ranks: per list slot, not per physical ghost; ownOverlap: geometry (alignMs) */
+                    ghost69 = { contexts: ctx, ownOverlap: overlap, alignMs: ALIGN_MS, ranks: ranks, rankOverflow: gx.rankOverflow };
                 }
                 if (lbr) {
                     lb = {};

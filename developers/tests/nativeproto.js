@@ -398,7 +398,9 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   const c = {}; c.window = c; vm.createContext(c);
   vm.runInContext(pf.slice(a0, a1 + 10), c);
   const P = c.lmProtocolAudit, WS = 'wss://live-arena-z.agar.io:443';
-  const main = { serverType: 'agario', gameMode: ':ffa', ws: WS, _connectSeq: 1, playerCells: [{ x: 0, y: 0, size: 100 }] };
+  // an own cell: drawn x / y / size, last server position target* received at updateTime (t: ms ago)
+  const cell = (x, y, size, t) => ({ x, y, size, targetX: x, targetY: y, targetSize: size, updateTime: t === null ? undefined : Date.now() - (t || 0) });
+  const main = { serverType: 'agario', gameMode: ':ffa', ws: WS, _connectSeq: 1, playerCells: [cell(0, 0, 100)] };
   c.legendmod = main;
   const unit = { player: true, integrity: true, ws: WS, connectionGeneration: 1, _lmOwn: [{}] };
   const spe = { player: false, integrity: true, ws: WS, connectionGeneration: 1 };
@@ -421,7 +423,9 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   rp = P.report();
   let g = rp.research.ghost69;
   const r0 = g.ranks.find((r) => r.rank === 0), r1 = g.ranks.find((r) => r.rank === 1);
-  ok(g.owner.self.count === 3 && g.owner.other.count === 3 && g.owner.self.bits.join('') === '21200000', 'Idea 10 69: own player by the main player\'s cells (self / other), bit counts ' + J(g.owner));
+  ok(g.ownOverlap.overlapOwn.count === 3 && g.ownOverlap.noOverlap.count === 3 && g.ownOverlap.overlapOwn.bits.join('') === '21200000' && g.alignMs === 200,
+    'Idea 10 69: geometric overlap with the main player\'s cells (overlapOwn / noOverlap), bit counts ' + J(g.ownOverlap));
+  ok(!('owner' in g) && !('self' in g.ownOverlap) && !('other' in g.ownOverlap), 'Idea 10 69: no ownership label (owner / self / other renamed: nothing read them)');
   ok(r0.count === 3 && r0.pairs === 2 && r0.changed === 2 && r0.flips.join('') === '10100001' && r1.count === 2 && r1.pairs === 0 && g.rankOverflow === 1,
     'Idea 10 69: per rank slot, a transition only from the previous list (rank 1 skipped a list), rank 20 out of range ' + J(g.ranks));
   ok(g.contexts.length === 1 && g.contexts[0].role === 'main' && g.contexts[0].playing === true && g.contexts[0].mode === ':ffa' && g.contexts[0].count === 6,
@@ -434,9 +438,35 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   P.ghostByte(Object.assign({}, spe, { integrity: false }), 8, 0, null);
   rp = P.report(); g = rp.research.ghost69;
   const ctxOf = (role, playing) => g.contexts.find((x) => x.role === role && x.playing === playing && x.mode === 'other');
-  ok(g.owner.notPlaying.count === 2 && g.owner.unknown.count === 1 && ctxOf('main', false) && ctxOf('unit', true) && ctxOf('spect', false) && !rp.ghostLastByte[8],
+  ok(g.ownOverlap.notPlaying.count === 2 && g.ownOverlap.unknown.count === 1 && ctxOf('main', false) && ctxOf('unit', true) && ctxOf('spect', false) && !rp.ghostLastByte[8],
     'Idea 10 69: not playing / unit (own frame: unknown) / spectator, unknown mode as other; another arena, a closed or unverified socket not counted');
-  main.playerCells = [{ x: 0, y: 0, size: 100 }]; main.gameMode = ':ffa';
+  main.gameMode = ':ffa';
+  // 69 overlap is geometry at aligned times, never identity
+  const ov = () => { const o = P.report().research.ghost69.ownOverlap, n = {}; ['overlapOwn', 'noOverlap', 'notPlaying', 'unknown'].forEach((k) => { n[k] = o[k] ? o[k].count : 0; }); return n; };
+  const dOv = (b, a) => Object.keys(a).filter((k) => a[k] !== b[k]).map((k) => k + '+' + (a[k] - b[k])).join(' ');
+  let b0 = ov();
+  // another player's ghost whose point lies in an own cell: an overlap, counted as nothing more
+  main.playerCells = [cell(0, 0, 100)];
+  P.ghostByte(main, 0x10, 3, { x: 30, y: -40, size: 900, mass: 8100 });
+  ok(dOv(b0, ov()) === 'overlapOwn+1', 'Idea 10 69: a ghost over an unrelated own cell counts as overlapOwn only ' + dOv(b0, ov()));
+  // time-misaligned own cells (stale, future, no time): no overlap claimed and no non-overlap either
+  b0 = ov();
+  main.playerCells = [cell(0, 0, 100, 1000)]; P.ghostByte(main, 1, 0, { x: 10, y: 10 }); P.ghostByte(main, 1, 1, { x: 900, y: 0 });
+  main.playerCells = [cell(0, 0, 100, -1000)]; P.ghostByte(main, 1, 0, { x: 10, y: 10 });
+  main.playerCells = [cell(0, 0, 100, null)]; P.ghostByte(main, 1, 0, { x: 10, y: 10 });
+  main.playerCells = [{ x: 0, y: 0, size: 100 }]; P.ghostByte(main, 1, 0, { x: 10, y: 10 });
+  ok(dOv(b0, ov()) === 'unknown+5', 'Idea 10 69: time-misaligned or untimed own cells: unknown ' + dOv(b0, ov()));
+  // one aligned and one stale cell: inside the aligned one an overlap, outside it unknown (the stale one may cover it)
+  b0 = ov();
+  main.playerCells = [cell(0, 0, 100), cell(900, 0, 100, 1000)];
+  P.ghostByte(main, 1, 0, { x: 10, y: 10 }); P.ghostByte(main, 1, 1, { x: 900, y: 0 });
+  ok(dOv(b0, ov()) === 'overlapOwn+1 unknown+1', 'Idea 10 69: aligned cells only; a miss beside a stale cell is unknown ' + dOv(b0, ov()));
+  // the server position (target*) of the cell's update time, not its drawn interpolation
+  b0 = ov();
+  main.playerCells = [Object.assign(cell(0, 0, 100), { x: 900, y: 900 })];
+  P.ghostByte(main, 1, 0, { x: 10, y: 10 }); P.ghostByte(main, 1, 1, { x: 900, y: 900 });
+  ok(dOv(b0, ov()) === 'overlapOwn+1 noOverlap+1', 'Idea 10 69: measured at the server position of the update, not the drawn one ' + dOv(b0, ov()));
+  main.playerCells = [cell(0, 0, 100)];
   // 54: header vs rows, own row, friends; delta of the source's previous header, per socket
   P.lb54Board(main, 5, 10, 3, 2); P.lb54Board(main, 6, 6, 0, 6); P.lb54Board(main, 6, 1, 6, 0);
   P.lb54Board(main, 0xffff, 1, 0, 0); P.lb54Board(main, 2, 1, 0, 0);
