@@ -1,9 +1,10 @@
+// @ts-check
 /* app-ppv7.js — Protocol v7/SLG relay reader, wave pings, VNR rotation & retranslation.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var drawRender = window.drawRender;
-    var application = window.application = window.application || {};
+    var application = /** @type {LmApplication} */ (window.application = window.application || /** @type {LmApplication} */ ({}));
     var Settings = window.Settings;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -75,8 +76,9 @@
                     if (!app._lmRelaySlowPoll) {
                         app._lmRelaySlowPoll = setInterval(function () {
                             /* a working relay (retries reset by its onopen) ends the slow poll */
-                            if (app._lmRelayRetries <= 20) {
-                                clearInterval(app._lmRelaySlowPoll);
+                            /* retries are past 20 while the slow poll runs (onopen resets them), and this is that poll */
+                            if (/** @type {number} */ (app._lmRelayRetries) <= 20) {
+                                clearInterval(/** @type {number} */ (app._lmRelaySlowPoll));
                                 app._lmRelaySlowPoll = null;
                                 return;
                             }
@@ -372,6 +374,7 @@
             var offset = 1;
             var malformed = false;
 
+            /** @param {number} count */
             function hasBytes(count) {
                 return (
                     count >= 0 &&
@@ -790,6 +793,7 @@
                             activeColor
                             : activeNick;
 
+                    /** @type {LmTeamMate} */
                     var map =
                         new minimapCell(
                             playerID,
@@ -945,7 +949,8 @@
          * plus mapOffsetX: teammates put you there on their minimap, not at your camera.
          * Returns that position (its mass goes into the same packet). */
         lmTeamWorldOut(view) {
-            var me = lmMyPosition();
+            /* sent only while connected: window.legendmod exists (lmMyPosition is null only without it) */
+            var me = /** @type {LmPlayerPoint} */ (lmMyPosition());
             var wx = (me.x + ogario.mapOffsetX) * this.lmTeamScale(0);
             var x = Math.round(wx), y = Math.round((me.y + ogario.mapOffsetY) * this.lmTeamScale(1));
             if ((x + y) & 1) x += wx >= x ? 1 : -1;
@@ -962,9 +967,10 @@
             else if (tm._lmTeamWorld !== -1 && (x !== tm._lmTeamWX || y !== tm._lmTeamWY)) {
                 tm._lmTeamWX = x;
                 tm._lmTeamWY = y;
-                if (!(tm._lmTeamWorld >= 6)) tm._lmTeamWorld = (tm._lmTeamWorld || 0) + 1;
+                /* undefined (nothing counted yet) compares false, as meant */
+                if (!(/** @type {number} */ (tm._lmTeamWorld) >= 6)) tm._lmTeamWorld = (tm._lmTeamWorld || 0) + 1;
             }
-            return tm._lmTeamWorld >= 6;
+            return /** @type {number} */ (tm._lmTeamWorld) >= 6;
         },
         /* Own echo or a second delivery of the same wave (8 recent ones of each, no allocation).
          * Our echo is a wave we sent in the last 5 s, same type and point, with our ID in it
@@ -1035,6 +1041,7 @@
                 st.noMap++;
                 return;
             }
+            /** @type {string | null} */
             var color = '#00e6ff';
             var idx = this.lmWaveSenderIndex(playerID, view.getUint32(1, true));
             if (idx !== null && this.teamPlayers[idx] && this.teamPlayers[idx].color) color = this.teamPlayers[idx].color;
@@ -1329,6 +1336,11 @@
             var gamemode = (this.gameMode || $('#gamemode').val() || '').substring(0, 255);
             var partyToken = (this.partyToken || '').substring(0, 255);
 
+            /**
+             * @param {string} str
+             * @param {DataView} view
+             * @param {number} offset
+             */
             function writeUTF16Len(str, view, offset) {
                 view.setUint8(offset++, str.length & 0xFF);
                 for (var i = 0; i < str.length; i++) {
@@ -1435,6 +1447,7 @@
 
             var offset = 5;
 
+            /** @param {string} str */
             function encode(str) {
                 for (
                     var length = 0;
@@ -2119,12 +2132,14 @@
              */
             var sps =
                 typeof window.spects !== 'undefined' && window.spects ? window.spects : null;
+            /** @type {Record<number, unknown> | null} connection number -> its connectionGeneration */
             var unplaced = null;
             for (var si = 0; sps && si < sps.length; si++) {
                 if (sps[si] && sps[si].number > 0 && !sps[si].mapOffsetFixed) {
                     (unplaced || (unplaced = {}))[sps[si].number] = sps[si].connectionGeneration;
                 }
             }
+            /** @param {LmCell} c */
             var isUnplaced = function (c) {
                 if (!unplaced) return false;
                 var n = c._lmSrc > 0 ? c._lmSrc : (c.spectator > 0 ? c.spectator : 0);
@@ -2132,6 +2147,7 @@
             };
             /* the jelly perimeter (its points and the centre of its last step) is drawn too:
              * left, the next step laid it out and dented it at the old place */
+            /** @param {{ points?: ({ x: number, y: number } | null)[] | null, _lmJellyCX?: number, _lmJellyCY?: number }} c a cell (its jelly points) */
             var flipJelly = function (c) {
                 var pts = c.points;
                 for (var pj = 0; pts && pj < pts.length; pj++) {
@@ -2562,14 +2578,17 @@
              * coordinates), kept while the cursor rests on the cell: mirrored with the map, or the
              * cell turned to the mirrored server direction. The keep-moving offsets (distX/Y) are
              * server / world units and stay as they are. */
+            /** @param {{ [key: string]: unknown, _lmLineDir?: number } | null | undefined} o the connection or a unit */
             var flipDir = function (o) {
                 if (!o || !Number.isInteger(o._lmLineDir)) return;
-                if (xFlipped) o._lmLineDir = (8 - o._lmLineDir) % 8;
-                if (yFlipped) o._lmLineDir = (12 - o._lmLineDir) % 8;
+                /* Number.isInteger checked it above */
+                if (xFlipped) o._lmLineDir = (8 - /** @type {number} */ (o._lmLineDir)) % 8;
+                if (yFlipped) o._lmLineDir = (12 - /** @type {number} */ (o._lmLineDir)) % 8;
             };
             flipDir(legendmod);
             for (si = 0; sps && si < sps.length; si++) flipDir(sps[si]);
             /* 5c. the minimap trails (drawn positions of the last minute): P1's and each unit's */
+            /** @param {{ x: number, y: number }[] | null | undefined} trail */
             var flipTrail = function (trail) {
                 for (var ti = 0; trail && ti < trail.length; ti++) {
                     if (!trail[ti]) continue;
@@ -2579,7 +2598,7 @@
             };
             flipTrail(this._lmTrail);
             var mbTrails = typeof _lmMbTrails !== 'undefined' ? _lmMbTrails : null;
-            for (var tj = 2; mbTrails && tj < mbTrails.length; tj++) if (mbTrails[tj]) flipTrail(mbTrails[tj].pts);
+            for (var tj = 2; mbTrails && tj < mbTrails.length; tj++) if (mbTrails[tj]) flipTrail(/** @type {LmMbTrail} checked just before */ (mbTrails[tj]).pts);
             /* 6. the reconciled food list: its pellets are placed again where they are now */
             if (typeof lmFoodReplaceAll === 'function') lmFoodReplaceAll();
             /* and LM.food's box (calMinMax: the main server view) made again from where the pellets
@@ -2808,7 +2827,8 @@
             for (; t < this.teamPlayers.length; t++) {
                 var e = this.teamPlayers[t];
                 /* positions arrive once per second: two lost updates (2 s) hid a live teammate */
-                if (e.alive && Date.now() - e.updateTime >= 3000 || 0 === e.mass) {
+                /* an alive teammate has its updateTime (set with alive) */
+                if (e.alive && Date.now() - /** @type {number} */ (e.updateTime) >= 3000 || 0 === e.mass) {
                     e.alive = false;
                     if (this.targeting && this.targetID && e.id === this.targetID) {
                         this.setTargetStatus(2);
@@ -2825,8 +2845,9 @@
                         "skin": e.skinURL,
                         "lbgpi": e.lbgpi
                     });
-                    if (!this.isChatUserMuted(e.id)) {
-                        this.addChatUser(e.id, e.nick);
+                    /* relay teammates have numeric ids (opcodes 16 and 20) */
+                    if (!this.isChatUserMuted(/** @type {number} */ (e.id))) {
+                        this.addChatUser(/** @type {number} */ (e.id), e.nick);
                     }
                 }
             }

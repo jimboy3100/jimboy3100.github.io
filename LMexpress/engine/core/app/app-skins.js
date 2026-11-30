@@ -1,9 +1,10 @@
+// @ts-check
 /* app-skins.js — Skin asset loader/cache, minimap drawer, server tokens.
  * Extracted from LMexpress/engine/ogario.v4.js application (loadSkin..gameServerJoin).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
-    var application = window.application = window.application || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var application = /** @type {LmApplication} */ (window.application = window.application || /** @type {LmApplication} */ ({}));
     var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
@@ -149,6 +150,7 @@
              * Request-level pending and negative-cache state is therefore
              * finalized only on candidate success or terminal request failure.
              */
+            /** @param {LmSkinImage} imageObj */
             var processOnLoad = function (imageObj) {
                 var imageWidth = imageObj
                     ? (
@@ -289,6 +291,11 @@
                     /* Waiting tasks beyond this are dropped (oldest first): a crowded server
                      * queued hundreds of downloads for cells long gone. */
                     maxQueued: 200,
+                    /**
+                     * @param {(done: () => void) => void} task
+                     * @param {boolean | undefined} priority
+                     * @param {() => void} cancel
+                     */
                     push: function (task, priority, cancel) {
                         var entry = { run: task, prio: !!priority, cancel: cancel };
                         if (priority) {
@@ -303,16 +310,17 @@
                     dropQueued: function () {
                         this.cancelAll(lmSkinQueueTrim(this.queue, 0));
                     },
+                    /** @param {LmSkinLoadTask[]} list */
                     cancelAll: function (list) {
                         for (var i = 0; i < list.length; i++) {
                             try {
-                                if (list[i].cancel) list[i].cancel();
+                                if (list[i].cancel) /** @type {() => void} */ (list[i].cancel)(); /* checked just before */
                             } catch (e) { }
                         }
                     },
                     process: function () {
                         while (this.activeCount < this.maxConcurrent && this.queue.length > 0) {
-                            var task = this.queue.shift().run;
+                            var task = /** @type {LmSkinLoadTask} */ (this.queue.shift()).run; /* the queue is not empty (loop condition) */
                             this.activeCount++;
                             task(function () {
                                 window._skinLoadQueue.activeCount--;
@@ -329,9 +337,12 @@
              * Shared state between the IndexedDB candidate and the queued
              * network candidate.
              */
+            /** @type {AbortController | null} */
             var networkAbortController = null;
             var networkAbortWasCacheWin = false;
+            /** @type {ReturnType<typeof setTimeout> | null} */
             var networkFetchTimer = null;
+            /** @type {(() => void) | null} */
             var networkQueueDone = null;
             var networkQueueReleased = false;
 
@@ -364,12 +375,18 @@
 
             /* a different, decoded picture is already published for this URL (the IndexedDB and
              * network copies race): the later one is dropped */
+            /** @param {unknown} self the candidate image */
             var otherPublished = function (self) {
-                var p = img && img[url] ? img[url] : null;
+                /* the URL's own key holds the image (its canvases are under url + '_cached...') */
+                var p = img && img[url] ? /** @type {LmSkinImage} */ (img[url]) : null;
                 return !!p && p !== self && p.complete === true && (p.naturalWidth || p.width || 0) > 0 && (p.naturalHeight || p.height || 0) > 0;
             };
 
             var acceptSkinCandidate =
+                /**
+                 * @param {LmSkinImage} imageObj
+                 * @param {string} source
+                 */
                 function acceptSkinCandidate(
                     imageObj,
                     source
@@ -419,6 +436,7 @@
             if (!isVideo && window.LMSkinStorage) {
                 window.LMSkinStorage.get(
                     url,
+                    /** @param {unknown} cachedData a Blob or a data URL (skin-storage.js) */
                     function (cachedData) {
                         if (isResolved) {
                             return;
@@ -436,7 +454,8 @@
                          */
                         var publishedImage =
                             img && img[url]
-                                ? img[url]
+                                /* the URL's own key holds the image (its canvases are under url + '_cached...') */
+                                ? /** @type {LmSkinImage} */ (img[url])
                                 : null;
 
                         if (
@@ -456,8 +475,8 @@
                             return;
                         }
 
-                        var cachedImg = new Image();
-                        var objUrl = null;
+                        var /** @type {LmSkinImage} */ cachedImg = new Image();
+                        var /** @type {string | null} */ objUrl = null;
 
                         cachedImg.onload = function () {
                             if (isResolved) {
@@ -482,7 +501,8 @@
 
                             if (
                                 acceptSkinCandidate(
-                                    this,
+                                    /* the image this onload is set on */
+                                    /** @type {LmSkinImage} */ (this),
                                     'indexeddb'
                                 )
                             ) {
@@ -571,6 +591,7 @@
             };
 
             /* 4. Network Task: Single Fetch for Display & Storage */
+            /** @param {(() => void) | null} doneCb */
             var fetchFromNetwork = function (doneCb) {
                 var onDone = function () {
                     if (networkFetchTimer) {
@@ -629,7 +650,7 @@
                      * Keep ownership of this exact fallback candidate.
                      * Another concurrent candidate may later replace img[url].
                      */
-                    var directImage = img[url];
+                    var directImage = /** @type {LmSkinImage} */ (img[url]); /* the image just made above */
 
                     if (isCorsBlocked) {
                         directImage.referrerPolicy =
@@ -650,7 +671,8 @@
                                 'function'
                             ) {
                                 var errHandler =
-                                    directImage.onerror;
+                                    /* the onerror set below: takes no arguments */
+                                    /** @type {(this: LmSkinImage) => void} */ (directImage.onerror);
 
                                 directImage.onerror =
                                     null;
@@ -695,9 +717,10 @@
                     directImage.onload = function () {
                         clearTimeout(_loadTimer);
 
-                        var loadedImage = this;
+                        var loadedImage = /** @type {LmSkinImage} */ (this); /* directImage, whose onload this is */
                         var invalidImageHandler =
-                            loadedImage.onerror;
+                            /* directImage's onerror below (no arguments) or none */
+                            /** @type {((this: LmSkinImage) => void) | null} */ (loadedImage.onerror);
 
                         if (
                             isResolved &&
@@ -807,7 +830,8 @@
                             setTimeout(function () {
                                 if (!isResolved) {
                                     try {
-                                        networkAbortController
+                                        /* set when this timer was started; null (the request ended) throws into the catch, as before */
+                                        /** @type {AbortController} */ (networkAbortController)
                                             .abort();
                                     } catch (abortError) {
                                         /*
@@ -819,7 +843,7 @@
                             }, 8000);
                     }
 
-                    var lmFetchOpts = {};
+                    var /** @type {RequestInit} */ lmFetchOpts = {};
                     if (networkAbortController) lmFetchOpts.signal = networkAbortController.signal;
                     if (lmNoReferrer) lmFetchOpts.referrerPolicy = 'no-referrer';
                     fetch(
@@ -832,7 +856,7 @@
                          * not completion of the skin request.
                          */
                         if (!res.ok) {
-                            var httpError = new Error(
+                            var /** @type {Error & { lmStatus?: number }} */ httpError = new Error(
                                 "HTTP " + res.status
                             );
                             httpError.lmStatus = res.status;
@@ -863,7 +887,7 @@
                         var blobUrl =
                             URL.createObjectURL(blob);
 
-                        var loadedImg = new Image();
+                        var /** @type {LmSkinImage} */ loadedImg = new Image();
 
                         loadedImg.onload = function () {
                             if (isResolved) {
@@ -886,7 +910,8 @@
 
                             if (
                                 !acceptSkinCandidate(
-                                    this,
+                                    /* the image this onload is set on */
+                                    /** @type {LmSkinImage} */ (this),
                                     'network'
                                 )
                             ) {
@@ -1152,7 +1177,7 @@
                 if (e && !this.customSkinsCache[e + "_cached"]) {
                     var depth = this._lmSkinDepth();
                     var i = this._lmSkinCircle(depth);
-                    var sCtx = i.getContext("2d");
+                    var sCtx = /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")); /* _lmSkinCircle made it with a 2d context */
                     try {
                         var imgObj = this.customSkinsCache[e];
                         if (imgObj) {
@@ -1189,7 +1214,7 @@
                 if (e && !this.customSkinsCache[e + "_cached2"]) {
                     const depth = 64;
                     let i = this._lmSkinCircle(depth);
-                    const sCtx = i.getContext("2d");
+                    const sCtx = /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")); /* _lmSkinCircle made it with a 2d context */
                     try {
                         var img2 = this.customSkinsCache[e];
                         if (img2) {
@@ -1216,7 +1241,7 @@
                 if (e && !this.customSkinsCache[e + "_cached3"]) {
                     let depth = this._lmSkinDepth();
                     let i = this._lmSkinCircle(depth);
-                    const sCtx = i.getContext("2d");
+                    const sCtx = /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")); /* _lmSkinCircle made it with a 2d context */
                     try {
                         var img3 = this.customSkinsCache[e];
                         if (img3) {
@@ -1255,7 +1280,8 @@
                     var i = this._lmSkinCircle(depth);
                     try {
                         if (this.customSkinsCache[e]) {
-                            i.getContext("2d").drawImage(this.customSkinsCache[e], 0, 0, depth, depth);
+                            /* _lmSkinCircle made it with a 2d context */
+                            /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")).drawImage(this.customSkinsCache[e], 0, 0, depth, depth);
                         }
                     } catch (error) { }
                     try {
@@ -1280,7 +1306,7 @@
             var i = document.createElement("canvas");
             i.width = depth;
             i.height = depth;
-            var sCtx = i.getContext("2d");
+            var sCtx = /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")); /* a new canvas */
             sCtx.beginPath();
             sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
             sCtx.clip();
@@ -1318,8 +1344,10 @@
          */
         _lmActiveSkinKeys() {
             var now = Date.now();
-            if (this._lmActKeys && now - this._lmActKeysAt < 500) return this._lmActKeys;
-            var out = [], self = this;
+            /* _lmActKeysAt is set together with _lmActKeys */
+            if (this._lmActKeys && now - /** @type {number} */ (this._lmActKeysAt) < 500) return this._lmActKeys;
+            var /** @type {string[]} */ out = [], self = this;
+            /** @param {string | null | undefined} u */
             var add = function (u) {
                 if (!u || typeof u !== 'string') return;
                 u = self.checkSkinURL ? self.checkSkinURL(u) : u.trim();
@@ -1396,7 +1424,7 @@
                 if (cache[act[a]]) use.set(act[a], now);
             }
             var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4'];
-            var held = [];
+            var /** @type {[string, number, number][]} */ held = [];
             use.forEach(function (t, u) {
                 var objs = [];
                 for (var s = 0; s < suffixes.length; s++) {
@@ -1404,7 +1432,7 @@
                     if (o) objs.push(o);
                 }
                 if (objs.length) held.push([u, t, lmSkinBytes(objs)]);
-                else if (now - t > 60000) use.delete(u);
+                else if (now - t > 60000) /** @type {Map<string, number>} */ (use).delete(u); /* checked at the top */
             });
             var budget = this._lmSkinBudget || (this._lmSkinBudget = lmSkinByteBudget(window.navigator && Number(window.navigator.deviceMemory)));
             var drop = lmSkinCachePickEvict(held, now, this._lmSkinCacheMax, budget, 1000);
@@ -1496,7 +1524,8 @@
             /* Cache lowered color to avoid per-call string allocation */
             var hexColor;
             if (color && typeof color === 'string') {
-                if (color === this._lastColor) { hexColor = this._lastColorLower; }
+                /* set together with _lastColor */
+                if (color === this._lastColor) { hexColor = /** @type {string} */ (this._lastColorLower); }
                 else { hexColor = this._lastColorLower = (this._lastColor = color).toLowerCase(); }
             } else { hexColor = '#000000'; }
             var _k = this._lmSkinKeys(nick, color, hexColor);
@@ -1550,7 +1579,8 @@
             /* Cache lowered color to avoid per-call string allocation */
             var hexColor;
             if (color && typeof color === 'string') {
-                if (color === this._lastColor) { hexColor = this._lastColorLower; }
+                /* set together with _lastColor */
+                if (color === this._lastColor) { hexColor = /** @type {string} */ (this._lastColorLower); }
                 else { hexColor = this._lastColorLower = (this._lastColor = color).toLowerCase(); }
             } else { hexColor = '#000000'; }
             /* clean nick and nick/colour keys built once per nick (see _lmSkinKeys) */
@@ -1723,8 +1753,9 @@
                 if (this.miniMap) {
                     this.miniMapCtx.clearRect(0, 0, t, s);
                 } else {
-                    this.miniMap = document.getElementById("minimap");
-                    this.miniMapCtx = this.miniMap.getContext("2d");
+                    /* the HUD's minimap canvas (made at boot) and a 2d context of it */
+                    this.miniMap = /** @type {HTMLCanvasElement} */ (document.getElementById("minimap"));
+                    this.miniMapCtx = /** @type {LmOgarioCtx} */ (this.miniMap.getContext("2d"));
                     this.miniMapCtx.ogarioCtx = true;
                     this.miniMap.width = t;
                     this.miniMap.height = s;
@@ -1864,8 +1895,9 @@
                         var mapRangeY = legendmod.mapMaxY - legendmod.mapMinY;
                         var miniax = (mapRangeX && legendmod.viewScale) ? legendmod.canvasWidth / mapRangeX / legendmod.viewScale : 0; //CORRECT — guarded
                         var miniay = (mapRangeY && legendmod.viewScale) ? legendmod.canvasHeight / mapRangeY / legendmod.viewScale : 0; //CORRECT — guarded
-                        var minidaxx = application.miniMapSectors.width * miniax;
-                        var minidayy = application.miniMapSectors.width * miniay;
+                        /* drawMiniMapSectors above found it (#minimap-sectors is in the HUD) */
+                        var minidaxx = /** @type {HTMLCanvasElement} */ (application.miniMapSectors).width * miniax;
+                        var minidayy = /** @type {HTMLCanvasElement} */ (application.miniMapSectors).width * miniay;
 
                         var fixminidaxx = u - (minidaxx / 2);
                         var fixminidayy = d - (minidayy / 2);
@@ -1976,7 +2008,8 @@
                                 if (_tm.x < 0 || _tm.y < 0) _tm._elRawCoords = true;
                                 _tmMargin = _tm._elRawCoords ? ogario.mapOffsetX : 0;
                             }
-                            this.teamPlayers[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, this.targetID, application.teamPlayers[c].color);
+                            /* a null colour (none received yet) leaves fillStyle as it was */
+                            this.teamPlayers[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, this.targetID, /** @type {string} */ (application.teamPlayers[c].color));
                         }
                     }
                     if (LM._lmPings && LM._lmPings.length) this.drawLmPingsMiniMap(this.miniMapCtx, r, l, n);
@@ -2005,9 +2038,9 @@
             }
         },
         drawMiniMapSectors(x, y, size, height, scale) {
-            this.miniMapSectors = document.getElementById('minimap-sectors');
+            this.miniMapSectors = /** @type {HTMLCanvasElement | null} */ (document.getElementById('minimap-sectors')); /* the sectors canvas */
             if (!this.miniMapSectors) return;
-            const ctx = this.miniMapSectors.getContext('2d');
+            const ctx = /** @type {LmOgarioCtx} */ (this.miniMapSectors.getContext('2d')); /* a 2d canvas */
             ctx.ogarioCtx = true;
             this.miniMapSectors.width = size;
             this.miniMapSectors.height = height;
@@ -2209,6 +2242,7 @@
                 text = "wss://imsolo.pro.replay:2000"
                 //core.connect("wss://imsolo.pro.replay:2000")
                 window.replayToken = token
+                /** @type {string | undefined} */
                 var specialReplay
                 if (token.includes("replay^")) {
                     specialReplay = token.split('^')[1]
@@ -2223,7 +2257,8 @@
                     $('#server-token').val(window.replayToken)
                     window.replayToken = null
                     //console.log("replay")
-                    playReplayLM(specialReplay)
+                    /* undefined (a plain replay token) is handled by playReplayLM's own check (temp && ...) */
+                    playReplayLM(/** @type {string} */ (specialReplay))
 
                 }, 500);
                 //return null
@@ -2286,7 +2321,8 @@
                 }
             }
             if (this.ws.search(/wss?:\/\//) > -1 && this.ws.search(/agar\.io/) === -1 && this.ws.search(/agario/) === -1) {
-                text = this.ws.match(/wss?:\/\/(.+)/)[1]
+                /* the search above found wss?:// */
+                text = /** @type {RegExpMatchArray} */ (this.ws.match(/wss?:\/\/(.+)/))[1]
                 /* private room: the ticket (?t=) differs per player and join; the room is the same for all */
                 if (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) text = text.split('?')[0];
                 this.tokenNeedToBtoa = true

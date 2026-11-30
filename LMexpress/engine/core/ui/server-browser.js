@@ -21,6 +21,7 @@
     });
 
     /* getters: the names in the chosen language each time they are shown */
+    /** @type {Record<string, string>} */
     var SB_MODE_LABELS = {
         get ':ffa'() { return lmT('agario.page_gamemode_ffa'); },
         get ':battleroyale'() { return lmT('agario.page_gamemode_battle_royale'); },
@@ -31,6 +32,7 @@
 
     /* ---------- pure helpers ---------- */
 
+    /** @param {string | null | undefined} mode @returns {string} */
     function sbNormalizeMode(mode) {
         mode = String(mode == null ? '' : mode).trim().toLowerCase();
         if (!mode || mode === ':') return ':ffa';
@@ -38,6 +40,7 @@
     }
 
     /* One spelling per arena: no scheme, query, :443 or trailing slash. */
+    /** @param {unknown} value @returns {string} */
     function sbHostKey(value) {
         return String(value == null ? '' : value).trim()
             .replace(/^wss?:\/\//i, '')
@@ -47,17 +50,20 @@
             .toLowerCase();
     }
 
+    /** @param {string} host @returns {string} */
     function sbHostTail(host) {
         var parts = sbHostKey(host).split('/');
         return parts[parts.length - 1] || String(host || '');
     }
 
+    /** @param {string} endpoint @returns {string} */
     function sbWebSocketUrl(endpoint) {
         var value = String(endpoint == null ? '' : endpoint).trim();
         return /^wss?:\/\//i.test(value) ? value : 'wss://' + value;
     }
 
     /* The host + path the client key is made from, as LM.generateClientKey reads it. */
+    /** @param {string} url @returns {string} */
     function sbArenaName(url) {
         try {
             var parsed = new URL(url);
@@ -67,6 +73,7 @@
         }
     }
 
+    /** @param {string} region @returns {string} */
     function sbRegionLabel(region) {
         return String(region || '')
             .replace(/^[A-Z]{2}-/i, '')
@@ -74,23 +81,28 @@
             .trim() || lmT('game2.sbServer');
     }
 
+    /** @param {unknown} value @returns {string} */
     function sbEscHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            /* c is one of the five characters the pattern matches */
+            return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
         });
     }
 
+    /** @param {number} n @returns {string} */
     function sbPlayers(n) {
         return n === 1 ? lmT('game2.sbPlayer', [n]) : lmT('game2.sbPlayers', [n]);
     }
 
     /* "74 players · 27 bots": bots as the leaderboard footer counts them */
+    /** @param {number} players @param {number} bots @returns {string} */
     function sbPopulationText(players, bots) {
         return sbPlayers(players) + (bots > 0 ? ' · ' + (bots === 1 ? lmT('game2.sbBot', [bots]) : lmT('game2.sbBots', [bots])) : '');
     }
 
     /* Players and bots in a leaderboard (an array of nicks). The footer's rule: a name
      * that appears more than twice is a group of bots. Everyone else is a player. */
+    /** @param {string[]} nicks @returns {{ players: number, bots: number }} */
     function sbSplitBots(nicks) {
         var seen = Object.create(null);
         var i;
@@ -102,8 +114,9 @@
 
     /* The named players of a leaderboard (no unnamed cells, no bot groups), at most 150:
      * two list entries with mostly the same names at about the same time are one arena. */
+    /** @param {string[]} nicks @returns {string[]} */
     function sbNameSet(nicks) {
-        var seen = Object.create(null), out = [], i;
+        var seen = Object.create(null), out = /** @type {string[]} */ ([]), i;
         for (i = 0; i < nicks.length; i++) seen[nicks[i]] = (seen[nicks[i]] || 0) + 1;
         for (i = 0; i < nicks.length && out.length < 150; i++) {
             var n = nicks[i];
@@ -114,6 +127,11 @@
 
     /* Same arena: at least 5 names on both and 60% of the smaller list in the other one,
      * counted within 2 minutes of each other (boards change as players come and go). */
+    /**
+     * @param {string[] | null | undefined} a @param {number | undefined} aAt
+     * @param {string[] | null | undefined} b @param {number | undefined} bAt
+     * @returns {boolean}
+     */
     function sbSameArena(a, aAt, b, bAt) {
         if (!a || !b || a.length < 5 || b.length < 5 || !aAt || !bAt || Math.abs(aAt - bAt) > 120000) return false;
         var small = a.length <= b.length ? a : b, big = small === a ? b : a, hit = 0;
@@ -125,6 +143,7 @@
      * every player in the arena. Records: u8 flags, nick\0 if flags & 2, u32 id if flags & 4.
      * The nicks, or null when it is not that packet or is cut short. (Opcode 69, the
      * minimap list, holds at most 20 players: it cannot count a busy arena.) */
+    /** @param {Uint8Array} bytes @returns {string[] | null} */
     function sbReadLeaderboardNicks(bytes) {
         if (!bytes.length || (bytes[0] !== 53 && bytes[0] !== 54)) return null;
         var o = bytes[0] === 54 ? 3 : 1;
@@ -149,10 +168,12 @@
         return nicks;
     }
 
+    /** @param {Uint8Array} bytes @param {number} offset @returns {number} */
     function sbReadUint32LE(bytes, offset) {
         return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
     }
 
+    /** @param {Uint8Array} bytes @param {number} offset @returns {string} */
     function sbReadCString(bytes, offset) {
         var end = offset;
         while (end < bytes.length && bytes[end] !== 0) end++;
@@ -163,6 +184,7 @@
         }
     }
 
+    /** @param {Uint8Array} bytes @param {number} key @returns {Uint8Array} */
     function sbXor(bytes, key) {
         var out = new Uint8Array(bytes.length);
         for (var i = 0; i < bytes.length; i++) {
@@ -172,6 +194,7 @@
     }
 
     /* Opcode 241: server key + NUL-terminated server version, sent unencrypted. */
+    /** @param {Uint8Array} raw @param {number} clientVersion @returns {LmSbKeyPacket | null} */
     function sbParseKeyPacket(raw, clientVersion) {
         if (!raw || raw.length < 6 || raw[0] !== 241) return null;
         var serverKey = sbReadUint32LE(raw, 1);
@@ -183,6 +206,7 @@
     }
 
     /* LM.shiftKey without the disableIntegrity switch. */
+    /** @param {number} key @returns {number} */
     function sbRotateKey(key) {
         key = Math.imul(key, 1540483477) >> 0;
         key = (Math.imul((key >>> 24) ^ key, 1540483477) >> 0) ^ 114296087;
@@ -192,7 +216,9 @@
 
     /* MurmurHash2 over host + path + server version: the same value as
      * LM.generateClientKey(ws, <version bytes with their NUL>), without its globals. */
+    /** @param {string} string @param {number} seed @returns {number} */
     function sbMurmur2(string, seed) {
+        /** @param {number} a @returns {number} */
         var mul = function (a) {
             return ((a & 0xffff) * 1540483477 + ((((a >>> 16) * 1540483477) & 0xffff) << 16)) | 0;
         };
@@ -229,14 +255,17 @@
     }
 
     /* The socket lives in another realm, so instanceof ArrayBuffer would fail. */
+    /** @param {unknown} data @returns {Uint8Array | null} */
     function sbToBytes(data) {
         if (!data) return null;
-        if (Object.prototype.toString.call(data) === '[object ArrayBuffer]') return new Uint8Array(data);
+        /* the tag check is the ArrayBuffer test that works across realms */
+        if (Object.prototype.toString.call(data) === '[object ArrayBuffer]') return new Uint8Array(/** @type {ArrayBuffer} */ (data));
         if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
         return null;
     }
 
     /* Opcode 255: uint32 size + LZ4 block (LM.decompressMessage). */
+    /** @param {Uint8Array} bytes @returns {Uint8Array} */
     function sbExpand(bytes) {
         if (bytes[0] !== 255) return bytes;
         if (bytes.length < 5) throw Error('Short compressed header');
@@ -285,6 +314,7 @@
     }
 
     /* Opcode 69: uint16 count + 13 bytes per player. null when it is not that packet. */
+    /** @param {Uint8Array} bytes @returns {number | null} */
     function sbReadPopulation(bytes) {
         if (bytes.length >= 3 && bytes[0] === 69) {
             var n = bytes[1] | (bytes[2] << 8);
@@ -293,6 +323,7 @@
         return null;
     }
 
+    /** @param {Uint8Array} bytes @returns {boolean} */
     function sbIsWorldTraffic(bytes) {
         return (bytes[0] === 16 && bytes.length >= 7) ||
             (bytes[0] === 17 && bytes.length === 13) ||
@@ -301,11 +332,16 @@
 
     /* ---------- state ---------- */
 
+    /** @type {Map<string, LmSbList>} */
     var sbLists = new Map();   /* "region|mode" -> { region, mode, servers: Map(host -> entry), ... } */
     var sbActiveKey = '';
+    /** @type {LmSbScan} */
     var sbScan = { token: 0, running: false, key: '', attempt: 0, error: '', timer: null };
+    /** @type {LmSbJoin | null} */
     var sbJoin = null;         /* { host, key, alias, startedAt } */
+    /** @type {LmSbCurrent} */
     var sbCurrent = { host: '', key: '', since: 0, raw: null, rawAt: 0, bots: 0, fromLb: false };
+    /** @type {LmSbProbeState} */
     var sbProbe = { frame: null, queue: [], active: 0, cancels: new Set(), lastCycle: 0 };
     var sbLastSignature = '';
     var sbStarted = false;
@@ -326,6 +362,7 @@
      * visible:   show the row (an agar.io region, and not on a private server)
      * scannable: the list can be scanned and probed (every mode but Party)
      */
+    /** @returns {LmSbContext} */
     function sbContext() {
         var m = window.master;
         var lm = window.legendmod;
@@ -358,6 +395,7 @@
         return ctx;
     }
 
+    /** @param {string} key @param {string} region @param {string} mode @returns {LmSbList} */
     function sbGetList(key, region, mode) {
         var list = sbLists.get(key);
         if (!list) {
@@ -367,6 +405,7 @@
         return list;
     }
 
+    /** @param {LmSbList} list @param {unknown} endpoint @returns {LmSbEntry | null} */
     function sbAddServer(list, endpoint) {
         var host = sbHostKey(endpoint);
         if (!host || host === '0.0.0.0:0') return null;
@@ -402,12 +441,14 @@
     }
 
     /* A failed switch or join is said in a toast: the finder row has no status line */
+    /** @param {string} text */
     function sbWarn(text) {
         if (window.toastr) toastr.warning(_lmG2Tag('servers') + sbEscHtml(text));
     }
 
     /* ---------- current server ---------- */
 
+    /** @param {LmSbContext} ctx */
     function sbTrackCurrent(ctx) {
         var host = ctx.currentHost;
         if (host !== sbCurrent.host) {
@@ -421,7 +462,8 @@
                 old.status = 'cached';
             }
             sbCurrent = { host: host, key: ctx.key, since: Date.now(), raw: null, rawAt: 0, bots: 0, fromLb: false };
-            if (old && oldList.key === ctx.key) sbQueueProbe(old, true);
+            /* old is set only when oldList is */
+            if (old && /** @type {LmSbList} */ (oldList).key === ctx.key) sbQueueProbe(old, true);
         }
         if (!host) return;
 
@@ -448,6 +490,7 @@
          * the moment between a mode change and master's reconnect. */
         if (!ctx.key || sbCurrent.key !== ctx.key) return;
         var list = sbGetList(ctx.key, ctx.region, ctx.mode);
+        /** @type {LmSbEntry | null | undefined} */
         var entry = list.servers.get(host);
         var m = window.master;
         if (!entry && m && m.serverIP && sbHostKey(m.serverIP) === host) entry = sbAddServer(list, m.serverIP);
@@ -463,6 +506,7 @@
         }
     }
 
+    /** @param {LmSbContext} ctx @returns {number | null} */
     function sbCurrentCount(ctx) {
         if (!ctx.currentHost || sbCurrent.host !== ctx.currentHost || sbCurrent.raw === null) return null;
         /* The FFA minimap list leaves out your own player (the Piccolo mod's rule); the
@@ -474,11 +518,13 @@
 
     function sbCancelScan() {
         sbScan.token++;
-        clearTimeout(sbScan.timer);
+        /* clearTimeout(null) does nothing */
+        clearTimeout(/** @type {number | undefined} */ (sbScan.timer));
         sbScan.timer = null;
         sbScan.running = false;
     }
 
+    /** @param {boolean} manual @returns {boolean} */
     function sbStartScan(manual) {
         var ctx = sbContext();
         if (!ctx.scannable) return false;
@@ -503,9 +549,11 @@
         sbScan.attempt = 0;
         sbScan.error = '';
 
+        /** @param {string} [error] */
         function finish(error) {
             if (token !== sbScan.token) return;
-            clearTimeout(sbScan.timer);
+            /* clearTimeout(null) does nothing */
+            clearTimeout(/** @type {number | undefined} */ (sbScan.timer));
             sbScan.timer = null;
             sbScan.running = false;
             sbScan.error = error || '';
@@ -533,7 +581,7 @@
             }
             sbScan.attempt++;
             sbRender();
-            m.makeMasterRequest(endpointVersion + '/findServer', m.setRequestMsg(list.region, list.mode), function (response) {
+            m.makeMasterRequest(endpointVersion + '/findServer', m.setRequestMsg(list.region, list.mode), /** @param {any} response the findServer answer (server JSON) */ function (response) {
                 if (token !== sbScan.token) return;
                 if (response && response.status === 'invalid_client') {
                     finish(lmT('game2.sbRefused'));
@@ -565,6 +613,7 @@
     }
 
     /* After a scan: forget servers that matchmaking stopped returning and that are hidden or fail their counts. */
+    /** @param {LmSbList} list @param {Set<string>} seen */
     function sbForgetStale(list, seen) {
         list.scans++;
         list.servers.forEach(function (entry) {
@@ -580,6 +629,7 @@
 
     /* ---------- player count probes ---------- */
 
+    /** @returns {Window | null} */
     function sbProbeRealm() {
         var frame = sbProbe.frame;
         if (frame && frame.isConnected && frame.contentWindow && frame.contentWindow.WebSocket) return frame.contentWindow;
@@ -608,11 +658,13 @@
         });
     }
 
+    /** @param {LmSbContext} ctx @param {LmSbEntry} entry @returns {boolean} */
     function sbProbeAllowed(ctx, entry) {
         return !!entry && ctx.scannable && !ctx.alive && !document.hidden && !sbJoin &&
             entry.listKey === ctx.key && entry.host !== ctx.currentHost;
     }
 
+    /** @param {LmSbEntry} entry @param {boolean} force */
     function sbQueueProbe(entry, force) {
         var ctx = sbContext();
         if (!sbProbeAllowed(ctx, entry) || entry.queued || entry.active) return;
@@ -622,6 +674,7 @@
         sbPumpProbes();
     }
 
+    /** @param {boolean} force */
     function sbQueueAll(force) {
         var list = sbLists.get(sbActiveKey);
         if (!list) return;
@@ -633,7 +686,8 @@
 
     function sbPumpProbes() {
         while (sbProbe.active < SB.probeConcurrency && sbProbe.queue.length) {
-            var entry = sbProbe.queue.shift();
+            /* the loop condition checked queue.length */
+            var entry = /** @type {LmSbEntry} */ (sbProbe.queue.shift());
             entry.queued = false;
             var list = sbLists.get(entry.listKey);
             if (!list || list.servers.get(entry.host) !== entry || entry.active || !sbProbeAllowed(sbContext(), entry)) continue;
@@ -644,6 +698,7 @@
         }
     }
 
+    /** @param {LmSbEntry} entry @param {LmSbProbeResult} result */
     function sbProbeDone(entry, result) {
         entry.active = false;
         sbProbe.active--;
@@ -679,9 +734,11 @@
      * minimap list stops at 20 players, so it is used only when no leaderboard came
      * within the observation time. No login is ever sent.
      */
+    /** @param {LmSbEntry} entry @param {(result: LmSbProbeResult) => void} done */
     function sbRunProbe(entry, done) {
         var realm = sbProbeRealm();
-        var ProbeWebSocket = realm && realm.WebSocket;
+        /* the probe iframe's own WebSocket constructor (another realm) */
+        var ProbeWebSocket = /** @type {typeof WebSocket | null | undefined} */ (realm && realm.WebSocket);
         if (!ProbeWebSocket) {
             done({ ok: false, reason: 'probe-realm-unavailable' });
             return;
@@ -696,15 +753,20 @@
         }
         var url = sbWebSocketUrl(entry.endpoint);
         var arenaName = sbArenaName(url);
+        /** @type {number | null} */
         var incomingKey = null;
+        /** @type {number | null} */
         var outgoingKey = null;
         var spectateSent = false;
         var finished = false;
         var stage = 'connecting';
         var healthAfterSpectate = 0;
         var positiveLeaderboard = false;
+        /** @type {number | null} */
         var ghostCount = null;
+        /** @type {number | null} */
         var observeTimer = null;
+        /** @type {WebSocket | null} */
         var socket = null;
 
         var cancel = function () {
@@ -715,12 +777,14 @@
             finish({ ok: false, reason: 'timeout-' + stage });
         }, SB.probeTimeoutMs);
 
+        /** @param {LmSbProbeResult} result */
         function finish(result) {
             if (finished) return;
             finished = true;
             sbProbe.cancels.delete(cancel);
             clearTimeout(timeout);
-            clearTimeout(observeTimer);
+            /* clearTimeout(null) does nothing */
+            clearTimeout(/** @type {number | undefined} */ (observeTimer));
             if (socket) {
                 socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
                 try {
@@ -730,6 +794,7 @@
             done(result);
         }
 
+        /** @param {Uint8Array} plain @returns {boolean} */
         function sendEncrypted(plain) {
             if (outgoingKey === null || !socket || socket.readyState !== 1) return false;
             try {
@@ -741,10 +806,12 @@
             return true;
         }
 
+        /** @param {number} opcode @param {number} value @returns {Uint8Array} */
         function uint32Packet(opcode, value) {
             return Uint8Array.of(opcode, value & 255, (value >>> 8) & 255, (value >>> 16) & 255, (value >>> 24) & 255);
         }
 
+        /** @param {unknown} data */
         function receive(data) {
             var raw = sbToBytes(data);
             if (finished || !raw || !raw.length) return;
@@ -820,8 +887,9 @@
         socket.onopen = function () {
             stage = 'handshake';
             try {
-                socket.send(uint32Packet(254, protocolVersion));
-                socket.send(uint32Packet(255, clientVersion));
+                /* onopen is the socket's own handler: socket is set */
+                /** @type {WebSocket} */ (socket).send(uint32Packet(254, protocolVersion));
+                /** @type {WebSocket} */ (socket).send(uint32Packet(255, clientVersion));
             } catch (e) {
                 finish({ ok: false, reason: 'handshake-send-failed' });
             }
@@ -851,6 +919,7 @@
     /* ---------- joining ---------- */
 
     /* What master.findServer does with an answer: remember the endpoint and connect. */
+    /** @param {string} host @returns {boolean} */
     function sbRequestJoin(host) {
         host = sbHostKey(host);
         var ctx = sbContext();
@@ -876,7 +945,7 @@
             m.connect(entry.endpoint, generation);
         } catch (e) {
             sbJoin = null;
-            sbWarn(lmT('game2.sbSwitchFailed', [(e && e.message ? e.message : e)]));
+            sbWarn(lmT('game2.sbSwitchFailed', [(e && /** @type {Error} */ (e).message ? /** @type {Error} */ (e).message : e)] /* a thrown value, read like an Error */));
             console.error('[Servers] Join failed:', e);
             return false;
         }
@@ -885,6 +954,7 @@
         return true;
     }
 
+    /** @param {LmSbContext} ctx */
     function sbCheckJoin(ctx) {
         if (!sbJoin) return;
         if (sbJoin.key !== ctx.key) {
@@ -911,12 +981,14 @@
         (document.head || document.documentElement).appendChild(style);
     }
 
+    /** @returns {HTMLElement | null} */
     function sbEnsureUI() {
         var info = document.getElementById('server-info');
         if (!info) return null;
         var row = document.getElementById('lm-server-list-row');
         if (row && row.parentNode === info) return row;
-        if (row) row.parentNode.removeChild(row);
+        /* found by getElementById, so it is in the document */
+        if (row) /** @type {Node} */ (row.parentNode).removeChild(row);
         sbInstallStyles();
         row = document.createElement('div');
         row.id = 'lm-server-list-row';
@@ -929,7 +1001,8 @@
         if (party && party.parentNode === info) info.insertBefore(row, party);
         else info.appendChild(row);
 
-        var select = row.querySelector('#lm-server-list');
+        /* the innerHTML above made both controls */
+        var select = /** @type {HTMLSelectElement} */ (row.querySelector('#lm-server-list'));
         select.addEventListener('change', function () {
             var host = select.value;
             select.blur();
@@ -945,7 +1018,7 @@
             sbLastSignature = '';
             sbRender();
         });
-        row.querySelector('#lm-server-scan').addEventListener('click', function () {
+        /** @type {HTMLButtonElement} */ (row.querySelector('#lm-server-scan')).addEventListener('click', function () {
             if (sbScan.running) sbCancelScan();
             else sbStartScan(true);
             sbRender();
@@ -954,12 +1027,14 @@
         return row;
     }
 
+    /** @param {LmSbEntry} entry @returns {string} */
     function sbCountText(entry) {
         if (entry.players !== null) return sbPopulationText(entry.players, entry.bots || 0);
         if (entry.active || entry.queued) return lmT('game2.sbChecking');
         return lmT('game2.sbPlayers', ['?']);
     }
 
+    /** @param {LmSbEntry} entry @returns {string} */
     function sbEntryTitle(entry) {
         var title = entry.alias + ' — ' + sbHostTail(entry.host);
         if (entry.checkedAt) title += '\n' + lmT('game2.sbCountedAt', [new Date(entry.checkedAt).toLocaleTimeString()]);
@@ -969,9 +1044,12 @@
     }
 
     /* Current server first, then the most players; servers not counted yet last. */
+    /** @param {LmSbContext} ctx @returns {LmSbItem[]} */
     function sbBuildItems(ctx) {
         var list = ctx.key ? sbLists.get(ctx.key) : null;
+        /** @type {LmSbItem[]} */
         var items = [];
+        /** @type {LmSbItem | null} */
         var currentItem = null;
         if (ctx.currentHost) {
             var current = list && list.servers.get(ctx.currentHost);
@@ -988,6 +1066,7 @@
             items.push(currentItem);
         }
         if (list && ctx.scannable) {
+            /** @type {LmSbEntry[]} */
             var others = [];
             list.servers.forEach(function (entry) {
                 if (entry.host !== ctx.currentHost && !entry.offline) others.push(entry);
@@ -1000,6 +1079,7 @@
             /* One arena can come back from matchmaking under another address: an entry whose
              * players are mostly the ones of your arena, or of one listed above it, is that
              * arena again. It is left out and named in the first one's tooltip. */
+            /** @type {{ names: string[], at: number | undefined, item: LmSbItem }[]} */
             var shown = [];
             if (currentItem && sbCurrent.names) shown.push({ names: sbCurrent.names, at: sbCurrent.rawAt, item: currentItem });
             others.forEach(function (entry) {
@@ -1026,6 +1106,7 @@
         return items;
     }
 
+    /** @param {HTMLOptionElement} option @param {LmSbItem} item */
     function sbFillOption(option, item) {
         if (option.value !== item.value) option.value = item.value;
         if (option.textContent !== item.text) option.textContent = item.text;
@@ -1034,6 +1115,7 @@
         option.disabled = !!item.disabled;
     }
 
+    /** @param {LmSbContext} [ctx] */
     function sbRender(ctx) {
         ctx = ctx || sbContext();
         var row = sbEnsureUI();
@@ -1044,7 +1126,8 @@
         }
         if (row.style.display === 'none') row.style.display = '';
 
-        var select = row.querySelector('#lm-server-list');
+        /* sbEnsureUI made the row with both controls */
+        var select = /** @type {HTMLSelectElement} */ (row.querySelector('#lm-server-list'));
         var items = sbBuildItems(ctx);
         var selected = sbJoin ? sbJoin.host : items[0].value;
         var focused = document.activeElement === select;
@@ -1052,6 +1135,7 @@
         if (signature !== sbLastSignature) {
             if (focused) {
                 /* The list may be open: change the words only, never the order */
+                /** @type {Record<string, HTMLOptionElement>} */
                 var byValue = {};
                 Array.prototype.forEach.call(select.options, function (option) {
                     byValue[option.value] = option;
@@ -1066,7 +1150,7 @@
                 });
                 sbLastSignature = '';
             } else {
-                while (select.options.length > items.length) select.removeChild(select.lastChild);
+                while (select.options.length > items.length) select.removeChild(/** @type {ChildNode} */ (select.lastChild)); /* it has options left */
                 items.forEach(function (item, i) {
                     var option = select.options[i];
                     if (!option) {
@@ -1081,15 +1165,15 @@
         }
         select.disabled = !!sbJoin;
 
-        var button = row.querySelector('#lm-server-scan');
+        var button = /** @type {HTMLButtonElement} */ (row.querySelector('#lm-server-scan'));
         var scanning = sbScan.running && sbScan.key === ctx.key;
         button.disabled = !ctx.scannable || !!sbJoin;
         button.className = 'btn ' + (scanning ? 'btn-danger' : 'btn-primary');
         button.title = ctx.scannable ? (scanning ? lmT('game2.sbStopTip') : lmT('game2.sbMoreTip', [sbRegionLabel(ctx.region) + ' ' + SB_MODE_LABELS[ctx.mode]])) : lmT('game2.sbPartyNoScan');
         /* why the last scan failed, in the tooltip (the row has no status line) */
         if (!scanning && sbScan.error && sbScan.key === ctx.key) button.title += '\n' + sbScan.error;
-        var label = button.querySelector('span');
-        var icon = button.querySelector('i');
+        var label = /** @type {HTMLSpanElement} */ (button.querySelector('span'));
+        var icon = /** @type {HTMLElement} */ (button.querySelector('i'));
         var _lmSbLbl = scanning ? lmT('game2.sbStop') : lmT('game2.sbScan');
         if (label.textContent !== _lmSbLbl) label.textContent = _lmSbLbl;
         icon.className = scanning ? 'fa fa-stop' : 'fa fa-search';
@@ -1133,7 +1217,8 @@
         });
         /* Switch lists as soon as the region or mode changes, not on the next tick */
         document.addEventListener('change', function (event) {
-            var id = event.target && event.target.id;
+            /* change events come from elements */
+            var id = event.target && /** @type {Element} */ (event.target).id;
             if (id === 'gamemode' || id === 'region') setTimeout(sbTick, 0);
         });
         window.addEventListener('beforeunload', sbStopProbes);

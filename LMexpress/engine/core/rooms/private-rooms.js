@@ -1,7 +1,9 @@
+// @ts-check
 /* private-rooms.js — Expanding Land private rooms, border helpers, and debug report.
  * Extracted from LMexpress/engine/ogario.v4.js (L1295-L2109).
  */
 var _lmVsGuest = 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
+/** @returns {string} */
 function _lmVanillaPreviewUrl() {
     var hello = document.getElementById('helloContainer');
     if (!hello || hello.getAttribute('data-logged-in') !== '1') return '';
@@ -20,16 +22,17 @@ function _lmVanillaPreviewUrl() {
     return '';
 }
 function _lmVanillaPreviewSync() {
-    var img = document.querySelectorAll('.vanilla-skin-preview');
+    /* the class marks the vanilla skin preview images */
+    var img = /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('.vanilla-skin-preview'));
     if (!img.length) return;
     var url = _lmVanillaPreviewUrl() || _lmVsGuest;
     for (var i = 0; i < img.length; i++) {
         if (img[i].getAttribute('src') === url) continue;
-        img[i].onerror = function () { this.onerror = null; this.src = _lmVsGuest; };
+        img[i].onerror = /** @this {HTMLImageElement} */ function () { this.onerror = null; this.src = _lmVsGuest; };
         img[i].src = url;
     }
     /* the login state lives in #helloContainer[data-logged-in]: follow it */
-    var hello = document.getElementById('helloContainer');
+    var hello = /** @type {LmHelloContainer | null} */ (document.getElementById('helloContainer'));
     if (hello && !hello._lmVsObs && window.MutationObserver) {
         hello._lmVsObs = new MutationObserver(function () { _lmVanillaPreviewSync(); });
         hello._lmVsObs.observe(hello, { attributes: true, attributeFilter: ['data-logged-in'] });
@@ -40,7 +43,8 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 /* opening the profile on Expanding Land asks the server for the match history (Champion / Hunter)
  * at most once per 5 minutes; the reply re-evaluates the badges */
 document.addEventListener('click', function (e) {
-    var p = e.target && e.target.closest ? e.target.closest('.agario-profile-picture') : null;
+    /* the code checks closest exists (a document target has none) */
+    var p = e.target && /** @type {Element} */ (e.target).closest ? /** @type {Element} */ (e.target).closest('.agario-profile-picture') : null;
     if (!p || !_lmMhServerAvailable()) return;
     var h = window._lmServerMatchHistory;
     if (h && Date.now() - (h.at || h.askedAt || 0) < 300000) return;
@@ -53,16 +57,19 @@ document.addEventListener('click', function (e) {
  * Only the last room code is stored (localStorage 'lmLastRoom'); the password stays in memory.
  * Server strings (room names) are shown with textContent only. */
 var _lmRoomApi = 'https://api.legendmod.ml/el-rooms/';
+/** @type {LmRoomState} */
 var _lmRoomState = { code: '', pass: '', url: '', mode: '', name: '', lost: false, idleMin: 0 };
 window._lmRoomState = _lmRoomState;
+/** @param {unknown} u @returns {boolean} */
 function _lmIsRoomUrl(u) { return typeof u === 'string' && u.indexOf('/el-room/') !== -1; }
 window._lmIsRoomUrl = _lmIsRoomUrl;
 /* The last game server that opened in this session (never a replay or a private room ticket, which
  * is single use), kept in memory only: Replay Studio's "Back to game" and the practice arena go back
  * to it. The 10-server list an older version stored (lmServerHistory) is dropped. */
+/** @type {{ ws: string, gm: string } | null} */
 var _lmLastServer = null;
 try { localStorage.removeItem('lmServerHistory'); } catch (e) { }
-window._lmLastServerSet = function (ws) {
+window._lmLastServerSet = /** @param {string | null | undefined} ws */ function (ws) {
     ws = String(ws || '');
     if (!/^wss?:\/\//.test(ws) || ws.length > 600 || ws.indexOf('replay') !== -1 || _lmIsRoomUrl(ws)) return;
     var gm = '';
@@ -73,7 +80,7 @@ window._lmLastServerSet = function (ws) {
 window._lmJoinPrevServer = function () {
     var cur = window.legendmod && window.legendmod.ws, h = _lmLastServer && _lmLastServer.ws !== cur ? _lmLastServer : null;
     if (!h) { if (window.toastr) toastr.info(_lmTH('noPrevServer', 'No previous server')); return false; }
-    try { if (h.gm && $('#gamemode option').filter(function () { return this.value === h.gm; }).length) $('#gamemode').val(h.gm); } catch (e) { }
+    try { if (h.gm && $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === /** @type {{ ws: string, gm: string }} */ (h).gm; }) /* h: checked above */.length) $('#gamemode').val(h.gm); } catch (e) { }
     if (window.application && application.gameServerJoin) application.gameServerJoin(h.ws);
     return true;
 };
@@ -90,19 +97,26 @@ window._lmRoomShopOff = function () {
     return true;
 };
 /* 6 characters, no I, O, 0 or 1; typed codes are case-insensitive */
+/** @param {string | null | undefined} c @returns {string} */
 function _lmRoomCode(c) { c = String(c || '').toUpperCase().replace(/\s+/g, ''); return /^[A-HJ-NP-Z2-9]{6}$/.test(c) ? c : ''; }
 window._lmRoomCode = _lmRoomCode;
+/** @param {unknown} u @returns {u is string} */
 function _lmRoomUrlOk(u) { return typeof u === 'string' && u.length < 600 && /^wss:\/\/api\.legendmod\.ml\/el-room\/[A-HJ-NP-Z2-9]{6}\?t=[A-Za-z0-9._~%:+\/=-]+$/.test(u); }
+/** @param {unknown} u @returns {string} */
 function _lmRoomUrlCode(u) { var m = /\/el-room\/([A-HJ-NP-Z2-9]{6})\?/.exec(String(u || '')); return m ? m[1] : ''; }
+/** @param {string} code @returns {string} */
 function _lmRoomShareLink(code) { return 'https://www.legendmod.ml/play.html?room=' + code; }
 window._lmRoomShareLink = _lmRoomShareLink;
 /* Close room: the create reply holds an owner key, the only way to close the room. It is kept in
  * memory and per room code in localStorage 'lmRoomOwnerKeys' ({CODE: {k, t}}, dropped after 6 h,
  * the longest a room lives), so the owner can still close the room after a reload. Never shown or logged. */
 var _lmRoomKeyTtl = 6 * 3600 * 1000;
+/** @param {unknown} k @returns {k is string} */
 function _lmRoomKeyOk(k) { return typeof k === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(k); }
+/** @returns {Record<string, LmRoomKey>} */
 function _lmRoomKeys() {
-    var o = null, out = {}, now = Date.now(), dropped = false;
+    /* o: the stored JSON (localStorage, checked entry by entry below) */
+    var o = /** @type {any} */ (null), out = /** @type {Record<string, LmRoomKey>} */ ({}), now = Date.now(), dropped = false;
     try { o = JSON.parse(localStorage.getItem('lmRoomOwnerKeys') || 'null'); } catch (e) { }
     if (!o || typeof o !== 'object') return out;
     Object.keys(o).forEach(function (c) {
@@ -113,9 +127,11 @@ function _lmRoomKeys() {
     if (dropped) _lmRoomKeysSave(out);
     return out;
 }
+/** @param {Record<string, LmRoomKey>} o */
 function _lmRoomKeysSave(o) {
     try { if (Object.keys(o).length) localStorage.setItem('lmRoomOwnerKeys', JSON.stringify(o)); else localStorage.removeItem('lmRoomOwnerKeys'); } catch (e) { }
 }
+/** @param {string} code @param {unknown} key */
 function _lmRoomKeepKey(code, key) {
     if (!code || !_lmRoomKeyOk(key)) return;
     _lmRoomState.ownerCode = code;
@@ -124,24 +140,28 @@ function _lmRoomKeepKey(code, key) {
     o[code] = { k: key, t: Date.now() };
     _lmRoomKeysSave(o);
 }
+/** @param {string} code @returns {string} */
 function _lmRoomOwnerKey(code) {
     if (!code) return '';
     var o = _lmRoomKeys();
     if (o[code]) return o[code].k;
     return _lmRoomState.ownerCode === code ? _lmRoomState.ownerKey || '' : '';
 }
+/** @param {string} code */
 function _lmRoomDropKey(code) {
     if (_lmRoomState.ownerCode === code) { _lmRoomState.ownerCode = ''; _lmRoomState.ownerKey = ''; }
     var o = _lmRoomKeys();
     if (o[code]) { delete o[code]; _lmRoomKeysSave(o); }
 }
 /* the current room, or after a reload the last room, when this device created it */
+/** @returns {string} */
 function _lmRoomOwnedCode() {
     var c = _lmRoomState.code;
     if (!c) { try { c = _lmRoomCode(localStorage.getItem('lmLastRoom')); } catch (e) { c = ''; } }
     return c && _lmRoomOwnerKey(c) ? c : '';
 }
 try { _lmRoomKeys(); } catch (e) { }
+/** @returns {boolean} */
 function _lmRoomConnected() {
     var lm = window.legendmod;
     /* the room connect still waits (500 ms logout coming from agar.io): no Rejoin, no second ticket */
@@ -149,12 +169,16 @@ function _lmRoomConnected() {
     return !!(_lmRoomState.url && lm && lm.ws === _lmRoomState.url && lm.socket && lm.socket.readyState <= 1);
 }
 /* resolves { status, data }; status 0 = network error or no answer in 10 s */
+/** @param {string} path @param {object} [body] @returns {Promise<LmRoomReply>} */
 function _lmRoomFetch(path, body) {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    var tm = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : null;
+    /* the timer is made only when ctl is set */
+    var tm = ctl ? setTimeout(function () { /** @type {AbortController} */ (ctl).abort(); }, 10000) : null;
+    /** @type {RequestInit} */
     var opt = { method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'omit' };
     if (body) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
     if (ctl) opt.signal = ctl.signal;
+    /** @type {Promise<LmRoomReply>} */
     var p;
     try {
         p = fetch(_lmRoomApi + path, opt).then(function (r) {
@@ -163,6 +187,7 @@ function _lmRoomFetch(path, body) {
     } catch (e) { p = Promise.reject(e); }
     return p.catch(function () { return { status: 0, data: null }; }).then(function (res) { if (tm) clearTimeout(tm); return res; });
 }
+/** @param {number} status @param {boolean} create @returns {string} */
 function _lmRoomErr(status, create) {
     if (status === 0 || status === 502 || status === 504) return _lmMhT('roomErrNetwork', 'Could not reach the room server. Check your connection and try again.');
     if (status === 403) return _lmMhT('roomErrPassword', 'Wrong password.');
@@ -174,6 +199,10 @@ function _lmRoomErr(status, create) {
 }
 window._lmRoomErr = _lmRoomErr;
 /* connect to a fresh ticket URL right away (it is single use and expires in 60 s) */
+/**
+ * @param {string} url @param {string} code @param {string} pass
+ * @param {{ mode?: unknown, name?: unknown } | null | undefined} data the broker's reply (server JSON) or the create form's values
+ */
 function _lmRoomGo(url, code, pass, data) {
     _lmRoomState.code = code;
     _lmRoomState.pass = pass || '';
@@ -192,6 +221,7 @@ function _lmRoomGo(url, code, pass, data) {
     _lmRoomButton();
 }
 /* POST join with { code } or { id }; done(errorText | null, status) */
+/** @param {LmRoomJoinBody} body @param {string} pass @param {(err: string | null, status?: number) => void} done */
 function _lmRoomJoin(body, pass, done) {
     if (pass) body.password = pass;
     _lmRoomFetch('join', body).then(function (res) {
@@ -203,24 +233,25 @@ function _lmRoomJoin(body, pass, done) {
     });
 }
 /* called by the connection's onopen for a room URL: the room window shows the room as joined */
-window._lmRoomOnOpen = function (ws) {
+window._lmRoomOnOpen = /** @param {string | null | undefined} ws */ function (ws) {
     if (!ws || ws !== _lmRoomState.url) return;
     _lmRoomState.pendingTimer = null;
-    var m = document.getElementById('lm-room-modal');
+    var m = /** @type {LmRoomModal | null} */ (document.getElementById('lm-room-modal'));
     if (m && m._lmOnOpen) m._lmOnOpen();
 };
 /* called by the connection's onClose for a room URL: no auto-reconnect, offer Rejoin */
-window._lmRoomOnClose = function (ws) {
+window._lmRoomOnClose = /** @param {string | null | undefined} ws */ function (ws) {
     if (!ws || ws !== _lmRoomState.url) return;
     if (_lmRoomState.closing) { _lmRoomState.closeLost = ws; return; }
     _lmRoomState.lost = true;
     _lmRoomButton();
-    var m = document.getElementById('lm-room-modal');
+    var m = /** @type {LmRoomModal | null} */ (document.getElementById('lm-room-modal'));
     if (m && m._lmPaint) m._lmPaint(_lmMhT('roomLost', 'Disconnected from the private room.'), true);
     else _lmRoomOpen('rejoin');
 };
 /* the room was closed: forget it and end the connection (the room callbacks no longer match it,
  * so there is no Rejoin and no reconnect) */
+/** @param {string} code */
 function _lmRoomLeave(code) {
     var s = _lmRoomState, lm = window.legendmod;
     try { if (localStorage.getItem('lmLastRoom') === code) localStorage.removeItem('lmLastRoom'); } catch (e) { }
@@ -232,6 +263,7 @@ function _lmRoomLeave(code) {
     if (url && lm && lm.ws === url && lm.socket && lm.socket.readyState <= 1) { try { lm.socket.close(); } catch (e) { } }
 }
 /* "🔒 Private room CODE" under the menu footer, only after a room was joined in this tab */
+/** @returns {void} */
 function _lmRoomButton() {
     var b = document.getElementById('lm-room-btn');
     if (!_lmRoomState.code) { if (b && b.parentNode) b.parentNode.removeChild(b); return; }
@@ -245,10 +277,12 @@ function _lmRoomButton() {
         b.className = 'menu-main-color';
         b.style.cssText = 'font-size:11px;text-align:center;margin-top:2px;cursor:pointer;text-decoration:underline;opacity:.85;';
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); _lmRoomOpen(); });
-        ref.parentNode.insertBefore(b, ref.nextSibling);
+        /* ref is foot or a sibling of it: both have the parent checked above */
+        /** @type {Node} */ (ref.parentNode).insertBefore(b, ref.nextSibling);
     }
     b.textContent = '🔒 ' + _lmMhT('room', 'Private room') + ' ' + _lmRoomState.code;
 }
+/** @param {string} text @param {HTMLElement | null} btn @param {string} label */
 function _lmRoomCopy(text, btn, label) {
     var ok = function () { if (btn) { btn.textContent = _lmMhT('roomCopied', 'Copied'); setTimeout(function () { btn.textContent = label; }, 1500); } };
     var fallback = function () {
@@ -264,21 +298,28 @@ function _lmRoomCopy(text, btn, label) {
     fallback();
 }
 /* the room window: tab 'create' | 'join' | 'list' | 'rejoin' (join tab, room box first); code prefills Join */
+/** @param {string} [tab] @param {string} [code] @returns {LmRoomModal} */
 function _lmRoomOpen(tab, code) {
-    var old = document.getElementById('lm-room-modal');
+    var old = /** @type {LmRoomModal | null} */ (document.getElementById('lm-room-modal'));
     if (old && old._lmClose) old._lmClose(true);
     var ds = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
     /* var(--lm-*) so the open window follows a theme change; the saved value is the fallback */
+    /** @param {string} n @param {string} v @param {string} d @returns {string} */
     var V = function (n, v, d) { return 'var(--lm-' + n + ',' + (v || d) + ')'; };
     var mc = V('mc', ds.menuMainColor, '#01d9cc'), pc = V('pc', ds.menuPanelColor, '#00243e'), pc2 = V('pc2', ds.menuPanelColor2, '#002f52');
     var tc = V('tc', ds.menuTextColor, '#ffffff'), tc2 = V('tc2', ds.menuTextColor2, '#8096a7');
+    /**
+     * @template {keyof HTMLElementTagNameMap} K
+     * @param {K} tag @param {string} [css] @param {string} [text]
+     * @returns {HTMLElementTagNameMap[K]}
+     */
     var el = function (tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
     var inCss = 'box-sizing:border-box;width:100%;min-height:34px;padding:6px 8px;font-size:15px;color:' + tc + ';background:rgba(0,0,0,0.25);border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);outline:none;font-family:inherit;';
     var btnCss = 'min-height:36px;padding:6px 14px;border:none;border-radius:var(--lm-radius-s,4px);cursor:pointer;font-weight:700;font-size:13px;font-family:inherit;background:' + mc + ';color:' + pc + ';';
     var btn2Css = 'min-height:32px;padding:4px 10px;border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);cursor:pointer;font-size:12px;font-family:inherit;background:rgba(255,255,255,0.05);color:' + tc + ';';
-    var md = el('div', 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:460px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);' +
+    var md = /** @type {LmRoomModal} */ (el('div', 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:460px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);' +
         'display:flex;flex-direction:column;z-index:999990;background:' + pc + ';border:1px solid ' + pc2 + ';border-top:3px solid ' + mc + ';' +
-        'border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,0.5);color:' + tc + ';font-family:inherit;font-size:13px;overflow:hidden;box-sizing:border-box;');
+        'border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,0.5);color:' + tc + ';font-family:inherit;font-size:13px;overflow:hidden;box-sizing:border-box;'));
     md.id = 'lm-room-modal';
     md.className = 'lm-modal-container';
     var head = el('div', 'flex:none;padding:10px 52px 8px 52px;text-align:center;position:relative;border-bottom:1px solid ' + pc2 + ';background:linear-gradient(180deg,' + pc2 + ' 0%,' + pc + ' 100%);');
@@ -307,8 +348,10 @@ function _lmRoomOpen(tab, code) {
     cbtns.appendChild(bCopy);
     cbtns.appendChild(bCopyLink);
     /* phones: the system share sheet (WhatsApp, Discord, ...); only where the browser has it */
+    /** @type {HTMLButtonElement | null} */
     var bShare = null;
-    if (navigator.share) {
+    /* not every browser has navigator.share */
+    if (/** @type {Navigator['share'] | undefined} */ (navigator.share)) {
         bShare = el('button', btn2Css, _lmMhT('roomShareBtn', 'Share'));
         bShare.id = 'lm-room-share';
         bShare.type = 'button';
@@ -361,6 +404,7 @@ function _lmRoomOpen(tab, code) {
     var tabs = el('div', 'display:flex;gap:6px;justify-content:center;margin-bottom:8px;flex-wrap:wrap;');
     tabs.id = 'lm-room-tabs';
     scroll.appendChild(tabs);
+    /** @type {Record<string, HTMLDivElement>} */
     var panes = {};
     var view = tab === 'join' || tab === 'list' || tab === 'create' ? tab : (tab === 'rejoin' || code ? 'join' : 'create');
     [['create', _lmMhT('roomCreate', 'Create')], ['join', _lmMhT('roomJoin', 'Join')], ['list', _lmMhT('roomPublic', 'Public rooms')]].forEach(function (t) {
@@ -372,6 +416,7 @@ function _lmRoomOpen(tab, code) {
         panes[t[0]].id = 'lm-room-pane-' + t[0];
         scroll.appendChild(panes[t[0]]);
     });
+    /** @param {HTMLElement} pane @param {string} label @param {HTMLInputElement | HTMLSelectElement} ctl @param {HTMLElement} [valEl] */
     var row = function (pane, label, ctl, valEl) {
         var r = el('div', 'display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;');
         var l = el('label', 'flex:0 0 120px;font-size:12px;color:' + tc2 + ';', label);
@@ -383,14 +428,16 @@ function _lmRoomOpen(tab, code) {
         r.appendChild(w);
         pane.appendChild(r);
     };
+    /** @param {string} id @param {number} min @param {number} max @param {number} val @returns {[LmRoomRangeInput, HTMLSpanElement]} */
     var range = function (id, min, max, val) {
-        var r = el('input', 'flex:1 1 auto;min-width:0;accent-color:' + mc + ';');
+        var r = /** @type {LmRoomRangeInput} */ (el('input', 'flex:1 1 auto;min-width:0;accent-color:' + mc + ';'));
         r.type = 'range'; r.min = min; r.max = max; r.step = 1; r.value = val; r.id = id;
         var v = el('span', 'flex:0 0 30px;text-align:right;font-weight:700;color:' + mc + ';', String(val));
         v.id = id + '-val';
         r.addEventListener('input', function () { v.textContent = r.value; });
         return [r, v];
     };
+    /** @param {string} id @param {number} max @param {string} ph @param {string} type @returns {HTMLInputElement} */
     var text = function (id, max, ph, type) {
         var i = el('input', inCss);
         i.type = type || 'text'; i.id = id; i.maxLength = max; i.autocomplete = type === 'password' ? 'new-password' : 'off';
@@ -446,24 +493,28 @@ function _lmRoomOpen(tab, code) {
     pl.appendChild(list);
     var listLoaded = false, busy = false;
     var actions = [bCreate, bJoin, bRefresh, bRejoin, bCloseRoom, bCloseYes];
+    /** @param {boolean} on */
     var setBusy = function (on) {
         busy = on;
         actions.forEach(function (b) { b.disabled = on; b.style.opacity = on ? '0.5' : ''; });
         var lj = list.querySelectorAll('button');
         for (var i = 0; i < lj.length; i++) { lj[i].disabled = on; lj[i].style.opacity = on ? '0.5' : ''; }
     };
+    /** @param {string} t @param {boolean} [isErr] */
     var say = function (t, isErr) {
         msg.style.display = t ? '' : 'none';
         msg.textContent = t || '';
         msg.style.color = isErr ? '#ff8080' : tc;
         msg.style.border = '1px solid ' + (isErr ? 'rgba(255,90,90,0.5)' : pc2);
     };
+    /** @param {string} [note] @param {boolean} [isErr] */
     var paint = function (note, isErr) {
+        /* tabs holds only the tab divs made above */
         for (var i = 0; i < tabs.children.length; i++) {
             var on = tabs.children[i].id === 'lm-room-tab-' + view;
-            tabs.children[i].style.background = on ? mc : 'rgba(255,255,255,0.05)';
-            tabs.children[i].style.color = on ? pc : tc2;
-            tabs.children[i].style.fontWeight = on ? '700' : '400';
+            /** @type {HTMLElement} */ (tabs.children[i]).style.background = on ? mc : 'rgba(255,255,255,0.05)';
+            /** @type {HTMLElement} */ (tabs.children[i]).style.color = on ? pc : tc2;
+            /** @type {HTMLElement} */ (tabs.children[i]).style.fontWeight = on ? '700' : '400';
         }
         Object.keys(panes).forEach(function (k) { panes[k].style.display = k === view ? '' : 'none'; });
         var s = _lmRoomState;
@@ -487,6 +538,7 @@ function _lmRoomOpen(tab, code) {
     md._lmPaint = paint;
     /* 'join' closes the window when the room socket opens, 'create' keeps it open (the code to share) */
     var after = '';
+    /** @param {string} [kind] */
     var connected = function (kind) { after = kind || 'join'; say(_lmMhT('roomConnecting', 'Connecting…'), false); paint(); };
     md._lmOnOpen = function () {
         var k = after;
@@ -506,9 +558,9 @@ function _lmRoomOpen(tab, code) {
             while (list.firstChild) list.removeChild(list.firstChild);
             var rooms = res.status === 200 && res.data && Array.isArray(res.data.rooms) ? res.data.rooms : null;
             if (!rooms) { list.appendChild(el('div', 'padding:12px;text-align:center;color:#ff8080;', _lmRoomErr(res.status === 200 ? 500 : res.status, false))); return; }
-            rooms = rooms.filter(function (r) { return r && typeof r === 'object' && (typeof r.id === 'string' || typeof r.id === 'number'); }).slice(0, 100);
+            rooms = rooms.filter(/** @param {any} r a listed room (server JSON) */ function (r) { return r && typeof r === 'object' && (typeof r.id === 'string' || typeof r.id === 'number'); }).slice(0, 100);
             if (!rooms.length) { list.appendChild(el('div', 'padding:12px;text-align:center;color:' + tc2 + ';', _lmMhT('roomNone', 'No public rooms right now.'))); return; }
-            rooms.forEach(function (r) {
+            rooms.forEach(/** @param {any} r a listed room (server JSON, checked by the filter) */ function (r) {
                 var id = String(r.id).slice(0, 32);
                 var item = el('div', 'padding:6px 4px;border-bottom:1px solid rgba(255,255,255,0.06);');
                 item.className = 'lm-room-item';
@@ -524,6 +576,7 @@ function _lmRoomOpen(tab, code) {
                 line.appendChild(meta);
                 line.appendChild(bj);
                 item.appendChild(line);
+                /** @param {string} pw */
                 var go = function (pw) {
                     if (busy) return;
                     setBusy(true);
@@ -556,6 +609,7 @@ function _lmRoomOpen(tab, code) {
         if (busy) return;
         var name = String(cName.value || '').trim();
         if (name.length > 24 || /[<>\u0000-\u001f\u007f]/.test(name)) { say(_lmMhT('roomErrName', 'Room name: up to 24 characters, no < or >.'), true); return; }
+        /** @type {LmRoomCreateBody} */
         var body = { mode: selMode.value === 'teams' ? 'teams' : 'ffa', bots: +rb[0].value | 0, tier: +rt[0].value | 0, maxPlayers: +rm[0].value | 0, public: !!cPub.checked };
         var pass = String(cPass.value || '').slice(0, 32);
         if (pass) body.password = pass;
@@ -643,16 +697,18 @@ function _lmRoomOpen(tab, code) {
         try { navigator.share({ title: 'Expanding Land', text: _lmMhT('roomShareInvite', 'Join my Expanding Land room') + ' (' + _lmRoomState.code + ')', url: _lmRoomShareLink(_lmRoomState.code) }).catch(function () { }); } catch (err) { }
     });
     /* typing here never reaches the game hotkeys */
-    ['keydown', 'keyup', 'keypress'].forEach(function (t) { md.addEventListener(t, function (e) { if (e.key !== 'Escape' && e.keyCode !== 27) e.stopPropagation(); }); });
+    /** @type {('keydown' | 'keyup' | 'keypress')[]} */ (['keydown', 'keyup', 'keypress']).forEach(function (t) { md.addEventListener(t, function (e) { if (e.key !== 'Escape' && e.keyCode !== 27) e.stopPropagation(); }); });
     /* with another window open that closes on Esc, only the one in front closes (winstack.js): the
      * room window closed itself under a newer window, or the older window closed under this one */
     md._lmEsc = true;
+    /** @param {KeyboardEvent} e */
     var onKey = function (e) {
         if (e.key !== 'Escape' && e.keyCode !== 27) return;
         if (window.LMWinStack && typeof window.LMWinStack.escFor === 'function' && !window.LMWinStack.escFor(md, e)) return;
         e.preventDefault(); e.stopPropagation(); close();
     };
     /* closed without joining: the server list shows the server the player is still on */
+    /** @param {boolean} [replaced] */
     var close = function (replaced) {
         window.removeEventListener('keydown', onKey, true);
         if (md.parentNode) md.parentNode.removeChild(md);
@@ -672,6 +728,7 @@ function _lmRoomOpen(tab, code) {
 window._lmRoomOpen = _lmRoomOpen;
 /* Map border colour: the theme colour, or a slowly cycling rainbow with "Rainbow map borders"
  * (returned as #rrggbb so every border path can parse it). */
+/** @returns {string} */
 function _lmBorderColorNow() {
     var base = (typeof defaultSettings !== 'undefined' && defaultSettings.bordersColor) || '#ff0000';
     if (typeof defaultmapsettings === 'undefined' || !defaultmapsettings.rainbowMapBorders) return base;
@@ -679,6 +736,7 @@ function _lmBorderColorNow() {
     var h = ((Date.now() * 5 / 100) % 360) / 60, x = 1 - Math.abs(h % 2 - 1), r = 0, g = 0, b = 0;
     if (h < 1) { r = 1; g = x; } else if (h < 2) { r = x; g = 1; } else if (h < 3) { g = 1; b = x; }
     else if (h < 4) { g = x; b = 1; } else if (h < 5) { r = x; b = 1; } else { r = 1; b = x; }
+    /** @param {number} v */
     var hx = function (v) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); };
     return '#' + hx(r) + hx(g) + hx(b);
 }
@@ -686,9 +744,9 @@ function _lmBorderColorNow() {
  * developers/i18n/src/*.json (see developers/i18n/README.md). It answers in the language chosen in
  * Choose Language, else English, else returns the key: the callers that pass their own English check
  * for "=== key". Without the file (it failed to load) every caller shows its English fallback. */
-if (typeof window.lmT !== 'function') window.lmT = function (key) { return String(key); };
+if (typeof window.lmT !== 'function') window.lmT = /** @param {string} key */ function (key) { return String(key); };
 /* League reset countdown: secondsUntilReset (login field 19, leagues reply field 6) kept as an absolute time. */
-window._lmNoteLeaguesReset = function (info) {
+window._lmNoteLeaguesReset = /** @param {{ secondsUntilReset?: unknown } | null | undefined} info login field 19 / leagues reply (server data) */ function (info) {
     if (!info) return;
     var secs = Number(info.secondsUntilReset) || 0;
     window._lmLeaguesResetAt = secs > 0 ? Date.now() + secs * 1000 : 0;
@@ -696,10 +754,10 @@ window._lmNoteLeaguesReset = function (info) {
 /* Chat popups had no limit: a spammer could cover the screen for 15 s per message.
  * Keep the newest 6 chat/command popups (system popups are not touched). */
 window._lmTrimChatToasts = function () {
-    var chat = $('#toast-container > .toast').filter(function () { return $(this).find('.message-nick, .command-nick').length > 0; });
+    var chat = $('#toast-container > .toast').filter(/** @this {HTMLElement} */ function () { return $(this).find('.message-nick, .command-nick').length > 0; });
     if (chat.length > 6) chat.slice(0, chat.length - 6).remove();
 };
-window._lmPurchaseFailToast = function (what, reason) {
+window._lmPurchaseFailToast = /** @param {string} what @param {unknown} reason */ function (what, reason) {
     if (!window.toastr) return;
     var code = Number(reason);
     /* what: the tag, already in the chosen language and escaped */
@@ -711,9 +769,10 @@ window._lmPurchaseFailToast = function (what, reason) {
  * capture phase, before the game's Enter handler clears the box. The game's hotkeys are
  * skipped while a text field has focus, so the arrows never reach them here. */
 (function () {
-    var sent = [], pos = -1, draft = '';
+    var sent = /** @type {string[]} */ ([]), pos = -1, draft = '';
     window.addEventListener('keydown', function (ev) {
-        var t = ev.target;
+        /* only #message (the chat input) is handled: other targets leave at the id check */
+        var t = /** @type {HTMLInputElement | null} */ (ev.target);
         if (!t || t.id !== 'message') return;
         var k = ev.keyCode;
         if (k === 13) {
@@ -733,6 +792,7 @@ window._lmPurchaseFailToast = function (what, reason) {
 /* Last 30 uncaught errors, kept in memory only for "Copy debug info" (Settings tab). */
 window._lmRecentErrors = window._lmRecentErrors || [];
 (function () {
+    /** @param {unknown} msg */
     function keep(msg) {
         var list = window._lmRecentErrors;
         list.push(new Date().toISOString().slice(11, 19) + ' ' + String(msg).slice(0, 300));
@@ -741,7 +801,7 @@ window._lmRecentErrors = window._lmRecentErrors || [];
     window.addEventListener('error', function (e) {
         if (!e) return;
         var where = e.filename ? ' @' + String(e.filename).split('/').slice(3).join('/') + ':' + e.lineno : '';
-        keep((e.message || (e.target && e.target.src ? 'failed to load ' + e.target.src : 'error')) + where);
+        keep((e.message || (e.target && /** @type {HTMLImageElement} */ (e.target).src ? 'failed to load ' + /** @type {HTMLImageElement} */ (e.target).src : 'error') /* a resource error's target: the script or image that failed */) + where);
     }, true);
     window.addEventListener('unhandledrejection', function (e) {
         var r = e && e.reason;
@@ -749,7 +809,9 @@ window._lmRecentErrors = window._lmRecentErrors || [];
     });
 })();
 /* "Copy debug info" (Settings): the one report for a bug report. */
+/** @returns {string} */
 function lmDebugReport() {
+    /** @type {string[]} */
     var lines = [];
     try {
         var gpu = '';
@@ -759,7 +821,9 @@ function lmDebugReport() {
             gpu = _dbg ? _gl.getParameter(_dbg.UNMASKED_RENDERER_WEBGL) : (_gl ? 'WebGL2' : 'no WebGL');
         } catch (e) { gpu = '?'; }
         var lm = window.legendmod || {};
-        var val = function (sel) { var e = document.querySelector(sel); return e ? e.value : undefined; };
+        /* read for the #region and #gamemode selects */
+        /** @param {string} sel */
+        var val = function (sel) { var e = /** @type {HTMLSelectElement | null} */ (document.querySelector(sel)); return e ? e.value : undefined; };
         lines.push('Legend Mod build ' + window.OgVer + ', loader ' + (window.LMVersion || '?'));
         lines.push('Page: ' + location.hostname + ', browser: ' + navigator.userAgent);
         lines.push('Screen: ' + window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + ', GPU: ' + gpu);
@@ -783,6 +847,7 @@ function lmDebugReport() {
 window.lmDebugReport = lmDebugReport;
 function lmCopyDebugInfo() {
     var text = lmDebugReport();
+    /** @param {boolean} ok */
     var done = function (ok) {
         try { if (window.toastr) ok ? toastr.success(lmT('game1.set.debugCopied')) : toastr.warning(lmT('game1.set.debugCopyFailed')); } catch (e) { }
         if (!ok) console.log(text);

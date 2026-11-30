@@ -1,9 +1,10 @@
+// @ts-check
 /* app-chat-upload.js — Delta chat, targeting, custom skin upload, and application.init.
  * Extracted from LMexpress/engine/ogario.v4.js application (readDeltaChatMessage..init).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
-    var application = window.application = window.application || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({}); /* before world-state.js: the object it fills */
+    var application = /** @type {LmApplication} */ (window.application = window.application || /** @type {LmApplication} */ ({}));
     var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
@@ -136,7 +137,7 @@
                 if (window.multiboxPlayerEnabled && typeof profiles !== 'undefined' && profiles) {
                     /* the profile of the controlled unit's slot (lmMbProfileIdx, as spect.js); a unit
                      * not found counts as P2 (the second profile) */
-                    var pIdx = lmMbProfileIdx(getActiveSpect(window.multiboxPlayerEnabled) || {});
+                    var pIdx = lmMbProfileIdx(getActiveSpect(window.multiboxPlayerEnabled) || /** @type {LmMbUnit} */ ({})); /* no unit: an object without slotId, which lmMbSlotOf reads as slot 2 */
                     if (profiles[pIdx] && profiles[pIdx].nick) {
                         activeNick = profiles[pIdx].nick;
                     }
@@ -169,7 +170,7 @@
                     _lmSentT.push({ text: fullMsg, at: Date.now(), socket: legendmod.socket, team: true });
                     if (_lmSentT.length > 8) _lmSentT.shift();
                     try {
-                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), 101, this.playerID, fullMsg, null, currentNick);
+                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), 101, /** @type {number} */ (this.playerID), fullMsg, null, currentNick); /* null (no relay id yet) equals this.playerID there: an own line, no id tag */
                     } catch (eT) { }
                     return true;
                 }
@@ -179,7 +180,7 @@
                     var view = this.createView(10 + 2 * fullMessage.length);
                     view.setUint8(0, 100);
                     view.setUint8(1, type);
-                    view.setUint32(2, this.playerID, true);
+                    view.setUint32(2, /** @type {number} */ (this.playerID), true); /* null (no relay id yet) is written as 0 */
                     view.setUint32(6, 0, true);
                     for (var length = 0; length < fullMessage.length; length++) view.setUint16(10 + 2 * length, fullMessage.charCodeAt(length), true);
 
@@ -237,14 +238,14 @@
                 this._lmSrvChatNext = (this._lmSrvChatNext || 0x40000000) + 1;
                 ids.set(nick, this._lmSrvChatNext);
             }
-            return ids.get(nick);
+            return /** @type {number} */ (ids.get(nick)); /* set just above when missing */
         },
         getChatUserNick(id) {
             if (this.chatUsers.hasOwnProperty(id)) {
                 return this.chatUsers[id];
             }
             if (this._lmChatNicks && this._lmChatNicks.has(id)) {
-                return this._lmChatNicks.get(id);
+                return /** @type {string} */ (this._lmChatNicks.get(id)); /* has() checked it */
             }
             return '';
         },
@@ -284,9 +285,9 @@
         },
         parseMessage(string) {
             var isImage = /\[img\](https?:\/\/i\.(?:imgur|hizliresim)\.com\/\w{6,8}\.(?:jpg|jpeg|png|gif)\??\d*)\[\/img\]/i;
-            if (isImage.test(string)) return defaultmapsettings.showChatImages ? '<img src=\"' + string.match(isImage)[1].replace('http:', 'https:') + '\" style=\"width:100%;border:none;\">' : '';
+            if (isImage.test(string)) return defaultmapsettings.showChatImages ? '<img src=\"' + /** @type {RegExpMatchArray} */ (string.match(isImage))[1].replace('http:', 'https:') + '\" style=\"width:100%;border:none;\">' : '';
             var url = /\[yt\]([\w-]{11})\[\/yt\]/i;
-            if (url.test(string)) return defaultmapsettings.showChatVideos ? '<iframe type=\"text/html\" width=\"100%\" height=\"auto\" src=\"https://www.youtube.com/embed/' + string.match(url)[1] + '?vq=tiny\" loading=\"lazy\" frameborder=\"0\"></iframe>' : '';
+            if (url.test(string)) return defaultmapsettings.showChatVideos ? '<iframe type=\"text/html\" width=\"100%\" height=\"auto\" src=\"https://www.youtube.com/embed/' + /** @type {RegExpMatchArray} */ (string.match(url))[1] + '?vq=tiny\" loading=\"lazy\" frameborder=\"0\"></iframe>' : '';
             let escapedHtml = this.escapeHTML(string);
             if (defaultmapsettings.chatEmoticons) {
                 escapedHtml = this.parseEmoticons(escapedHtml);
@@ -310,6 +311,7 @@
         /* unnamed: the label of an Expanding Land guest with no nick (_lmElChatSender), else empty.
          * srvName: the sender name from the Expanding Land chat packet's own name field, else empty */
         displayChatMessage(time, caseof, plId, msg, unnamed, srvName) {
+            /** @type {string | null} */
             var mcolor = ""
             /* Replay Studio rebuilds: this packet's line is still in the chat box (lmReplayChatCut) */
             if (window._lmReplayQuiet === 2) return;
@@ -355,7 +357,7 @@
                  * nick under the account name, which can be longer: shown, the name cut short on
                  * screen only (full in the text, the tooltip, the mute list and for the bubbles). */
                 var _lmLong = fancyCount2(_lmBaseNick) > 15;
-                var _lmNickOut = function (h) {
+                var _lmNickOut = /** @param {string} h the escaped nick */ function (h) {
                     return _lmSrv && _lmLong ? '<span class=\"lm-chat-longnick\" title=\"' + h + '\" style=\"display:inline-block;max-width:11em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;\">' + h + '</span>' : h;
                 };
                 if (!(0 === a.length || (!_lmUnn && !_lmSrv && _lmLong) || 0 === n.length)) {
@@ -523,7 +525,7 @@
             }
 
             if (window.LMSkinStorage) {
-                window.LMSkinStorage.getAudio(audioUrl, function (cachedData) {
+                window.LMSkinStorage.getAudio(audioUrl, /** @param {string | null | undefined} cachedData the stored data: URL (none: not stored) */ function (cachedData) {
                     /* an error page cached by an earlier version (data:text/html) is not a sound */
                     if (cachedData && !/^data:text\//i.test(String(cachedData))) {
                         audioObj.src = cachedData;
@@ -544,7 +546,7 @@
                                     var reader = new FileReader();
                                     reader.onloadend = function () {
                                         if (reader.result) {
-                                            audioObj.src = reader.result;
+                                            audioObj.src = /** @type {string} */ (reader.result); /* readAsDataURL: a data: URL */
                                             if (window.LMSkinStorage) {
                                                 window.LMSkinStorage.putAudio(audioUrl, reader.result);
                                             }
@@ -618,10 +620,10 @@
             return this.FacebookIDs;
         },
         setDebug() {
-            if (defaultmapsettings.debug) {
-                defaultmapsettings.debug = false
+            if (/** @type {LmDebugSettings} */ (defaultmapsettings).debug) {
+                /** @type {LmDebugSettings} */ (defaultmapsettings).debug = false
             } else {
-                defaultmapsettings.debug = true
+                /** @type {LmDebugSettings} */ (defaultmapsettings).debug = true
             }
         },
         /* top bar buttons set-fullSpectator / set-ingameSpectator, as the hotkeys */
@@ -668,7 +670,7 @@
             const userId = this.checkPlayerID(id);
             if (userId !== null && this.teamPlayers[userId]) {
                 const teamPlayer = this.teamPlayers[userId];
-                this.targetID = teamPlayer.id;
+                this.targetID = /** @type {number} */ (teamPlayer.id); /* the relay's teammate ids are numbers (app-ppv7.js) */
                 this.updateTarget(teamPlayer.nick, teamPlayer.skinURL, teamPlayer.x, teamPlayer.y, teamPlayer.mass, teamPlayer.color);
                 if (!teamPlayer.alive) {
                     this.setTargetStatus(2);
@@ -910,7 +912,7 @@
                         '_cached'
                     ] ||
                     this.customSkinsCache[
-                        skinKeyUrl
+                        /** @type {string} */ (skinKeyUrl) /* skinUrl is set: its key, or skinUrl itself */
                     ] ||
                     null;
             }
@@ -1140,7 +1142,7 @@
                     }
                 } catch (e) {
                     console.error("[LM] Protobuf encode error (soft purchase):", e);
-                    toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.encodeFailed', [_lmG1e(e.message)]));
+                    toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.encodeFailed', [_lmG1e(/** @type {Error} */ (e).message)])); /* a thrown value, read like an Error */
                     return false;
                 }
             } else {
@@ -1154,17 +1156,17 @@
             return this.sendProto(100, { claimGiftsRequestField: { giftIds: giftIds } });
         },
         brewPotion(slot) {
-            return this.sendProto(122, { brewPotionForSlotRequestField: { slot: parseInt(slot, 10) } });
+            return this.sendProto(122, { brewPotionForSlotRequestField: { slot: parseInt(/** @type {string} */ (slot), 10) } }); /* a number works too: parseInt reads its text */
         },
         openPotion(slot, isUserAction) {
             /* Read by the 125 not_ready handler. */
-            window._lmLastPotionOpen = { slot: parseInt(slot, 10), at: Date.now() };
+            window._lmLastPotionOpen = { slot: parseInt(/** @type {string} */ (slot), 10), at: Date.now() }; /* a number works too: parseInt reads its text */
             if (isUserAction === false) {
                 window._userInitiatedPotionOpen = false;
             } else {
                 window._userInitiatedPotionOpen = true;
             }
-            return this.sendProto(124, { openPotionForSlotRequestField: { slot: parseInt(slot, 10) } });
+            return this.sendProto(124, { openPotionForSlotRequestField: { slot: parseInt(/** @type {string} */ (slot), 10) } });
         },
         activateTimedEvent(eventId) {
             console.log("[LM] Activate Timed Event: " + eventId);
@@ -1271,6 +1273,7 @@
         parseSkinMeta(metaXmlString) {
             if (!metaXmlString) return null;
             try {
+                /** @type {LmSkinMeta} */
                 var metaObj = {};
                 var nameMatch = metaXmlString.match(/<key>name<\/key>\s*<string>(.*?)<\/string>/i);
                 if (nameMatch) metaObj.name = nameMatch[1];
@@ -1325,7 +1328,7 @@
                 return true;
             } catch (e) {
                 console.error("[LM] Protobuf encode error (type " + type + "):", e);
-                toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.encodeError', [_lmG1e(e.message)]));
+                toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.encodeError', [_lmG1e(/** @type {Error} */ (e).message)])); /* a thrown value, read like an Error */
                 return false;
             }
         },
@@ -1760,6 +1763,7 @@
                 colorInt = 14703104;
             }
 
+            /** @param {unknown} value */
             function escapeSkinXml(value) {
                 return String(value)
                     .replace(/&/g, "&amp;")
@@ -1839,7 +1843,7 @@
                         .finish().length + 1;
             } catch (sizeCheckError) {
                 toastr.error(
-                    _lmG1tag('game1.tag.error', 'game1.skin.encodeFailed', [_lmG1e(sizeCheckError.message)])
+                    _lmG1tag('game1.tag.error', 'game1.skin.encodeFailed', [_lmG1e(/** @type {Error} */ (sizeCheckError).message) /* a thrown value, read like an Error */])
                 );
                 return false;
             }
@@ -1931,6 +1935,7 @@
                         }
                     );
 
+                    /** @type {{ createdAt: number, skinName: string, timeoutId: number | null }} */
                     var pendingUpload = {
                         createdAt:
                             Date.now(),
@@ -2049,7 +2054,7 @@
                     );
 
                     toastr.error(
-                        _lmG1tag('game1.tag.error', 'game1.skin.sendFailed', [_lmG1e(encodeOrSendError.message)])
+                        _lmG1tag('game1.tag.error', 'game1.skin.sendFailed', [_lmG1e(/** @type {Error} */ (encodeOrSendError).message) /* a thrown value, read like an Error */])
                     );
 
                     if (
@@ -2115,6 +2120,7 @@
                                 "skin-token",
 
                             onSuccess:
+                                /** @param {unknown} response the purchase reply */
                                 function (
                                     response
                                 ) {
@@ -2142,6 +2148,7 @@
                                 },
 
                             onFailure:
+                                /** @param {unknown} resultCode */
                                 function (
                                     resultCode
                                 ) {
@@ -2231,6 +2238,7 @@
                 )
                 .on(
                     "click.lmCustomSkinUploader",
+                    /** @param {{ preventDefault(): void }} event the jQuery event */
                     function (event) {
                         event.preventDefault();
 
