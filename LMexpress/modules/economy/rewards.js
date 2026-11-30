@@ -46,7 +46,7 @@
                 _waiting.push(_lmUE('itemIn').replace('{0}', _lmUE('itemHourly')).replace('{1}', _fmtLeft(_hourlySecs)));
             }
             var _dailySecs = _secs('dailyQuest');
-            var _noQuest = !(window._lmActiveQuests || []).some(/** @param {LmActiveQuest | null} q */ function (q) { return q && q.expiresAt > Date.now(); });
+            var _noQuest = !(LM.economy.isQuestRunning && LM.economy.isQuestRunning());
             if (_noQuest && (_dailySecs === 0 || _dailySecs === null) && typeof window.questActivationReq === 'function') {
                 if (window.questActivationReq() !== false) _claimed.push(_lmUE('itemDaily'));
             } else if (!_noQuest) {
@@ -114,7 +114,7 @@
             var secs = typeof window.getLiveTimedEventSecondsRemaining === 'function' ? window.getLiveTimedEventSecondsRemaining : null;
             if (secs) {
                 var h = secs('hourlyBonus'), d = secs('dailyQuest');
-                var noQuest = !(window._lmActiveQuests || []).some(/** @param {LmActiveQuest | null} q */ function (q) { return q && q.expiresAt > Date.now(); });
+                var noQuest = !(LM.economy.isQuestRunning && LM.economy.isQuestRunning());
                 var dchReady = !!(window.legendmod && window.legendmod.isLegendWorld && window._lmDailyChallenges && Array.isArray(window._lmDailyChallenges.challenges) &&
                     window._lmDailyChallenges.challenges.some(/** @param {LmDailyChallenge | null} c */ function (c) { return c && c.completed && !c.claimed; }));
                 if (h === 0 || (noQuest && d === 0) || dchReady) extra = ' \u25CF';

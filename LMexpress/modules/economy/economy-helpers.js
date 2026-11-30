@@ -9,6 +9,7 @@
  *   _formatLmEconomySeconds
  *   _lmEconomyEscape
  *   _lmGetCurrencyBalance
+ *   LM.economy.isQuestRunning (no window global)
  */
 (function () {
     'use strict';
@@ -131,6 +132,14 @@
         return 0;
     }
 
+    /* a daily quest runs now (window._lmActiveQuests, expiresAt in ms): Claim All, its label
+     * and the panel's paid "New quest" button (official: only while no quest runs) */
+    /** @returns {boolean} */
+    function isQuestRunning() {
+        return (window._lmActiveQuests || []).some(/** @param {LmActiveQuest | null} q */ function (q) { return !!q && q.expiresAt > Date.now(); });
+    }
+
+    LM.economy.isQuestRunning                    = isQuestRunning;
     LM.economy.getHourlyBonusTimeLeftString      = getHourlyBonusTimeLeftString;
     LM.economy.getLiveTimedEventSecondsRemaining = getLiveTimedEventSecondsRemaining;
     LM.economy.getSkipBrewTokenForSlot           = getSkipBrewTokenForSlot;

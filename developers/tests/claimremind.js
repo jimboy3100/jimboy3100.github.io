@@ -26,6 +26,7 @@ const ctx = {
     _lmUE: k => k, _lmUR: (k, v) => k + (v || []).join(':'),
     getLiveTimedEventSecondsRemaining: k => (k === 'hourlyBonus' ? hourly : 99),
     _lmActiveQuests: [{ expiresAt: Date.now() + 60000 }],
+    LM: { economy: { isQuestRunning: () => true } }, /* economy-helpers.js; a quest runs, as _lmActiveQuests above */
     legendmod: { play: false },
     $: () => ({ off() { return this; }, on(ev, sel, f) { handler = f; return this; } })
 };

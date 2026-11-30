@@ -330,6 +330,7 @@ interface LmEconomy {
     formatSeconds?: (seconds: number | string | null | undefined) => string;
     escape?: (value: unknown) => string;
     getCurrencyBalance?: (currencyId: unknown) => number;
+    isQuestRunning?: () => boolean;
     /* potions-help.js */
     showPotionsHelpModal?: (activeTabName?: string) => void;
     /* rewards.js (window.claimAllRewardsAndGifts, _lmUpdateClaimLabel, _lmGetRewardPresentation) */

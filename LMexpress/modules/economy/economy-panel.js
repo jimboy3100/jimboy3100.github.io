@@ -591,7 +591,9 @@
             dailySeconds > 0 &&
             dailyInfo &&
             dailyInfo.purchaseId &&
-            dailyPriceText
+            dailyPriceText &&
+            /* official: the paid New quest only while no quest runs (WAITING) */
+            !(LM.economy.isQuestRunning && LM.economy.isQuestRunning())
         ) {
             var _dailyCanAfford = dailyPrice != null
                 ? (window._lmGetCurrencyBalance(dailyInfo.currency) >= dailyPrice)
