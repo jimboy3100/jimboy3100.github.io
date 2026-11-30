@@ -416,6 +416,10 @@
             window._lmLastDisconnect = null;
             this.closeConnection();
             this.flushCellsData();
+            /* no replay plays on a new connection: playReplayLM sets it once the replay connection
+             * has the joined recording (replay^<key> of a recording no longer in memory leaves it
+             * null, so Replay Studio stops instead of driving the replay before into the emptied world) */
+            this.playingReplayServer = null;
             this.protocolKey = null;
             this.clientKey = null;
             /* Recomputed in _finishConnect; Garix/Sigmally/Senpa return before it. */

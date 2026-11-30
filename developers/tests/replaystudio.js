@@ -181,6 +181,9 @@ const coreSrc = {
   death: cut4('        onPlayerDeath() {\n', '        findOwnedVanillaSkin() {')
 };
 check('game replay hooks found in ogario.v4.js', Object.keys(coreSrc).every(k => coreSrc[k]));
+/* the main client's connect() (realConnect below) */
+const connSrc = cut4('        connect(t) {\n', '        onOpen() {\n');
+check('the main client\'s connect() found in ogario.v4.js', !!connSrc);
 /* the Expanding Land map event methods of the main client (opcode 200 handleMapEvent; _lmResetMapEvent
  * and _lmMapEventElapsed are new, missing in older cores) and the recording's clock they read */
 const mevSrc = (cut4('        _lmResetMapEvent() {\n', '        /* \u2500\u2500 Expanding Land: Handle map resize events') || '') +
@@ -261,12 +264,24 @@ function driverEnv(packets, opts) {
   g.defaultmapsettings = {};
   const env = { g, handled: 0, seenCtx: [], log: [], ctxLog: [], hist: [], costMs: opts.costMs || 0, busy: 0 };
   /* a live connection or a replay one (recreateWS: replay tokens play 500 ms after the connect) */
+  /* realConnect: the game's own connect() (ws-client.js) runs for a replay token, its per-connection
+   * resets on this stand-in client (flushCellsData empties the world as lmReplayResetWorld does; the
+   * socket setup, _finishConnect, ends with replayfunctions) and everything else stubbed */
+  const realConnect = (url, rf) => {
+    const stub = new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : stub, set: () => true, apply: () => stub, construct: () => stub });
+    const self = new Proxy(l, { get: (t, k) => k in t ? t[k] : k === 'flushCellsData' ? () => g.lmReplayResetWorld() : k === '_finishConnect' ? () => rf.call(l) : stub });
+    const win = new Proxy(g, { get: (t, k) => k in t ? t[k] : stub });
+    const base = { window: win, LM: self, setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }, console: { log() { }, info() { }, warn() { }, error() { } },
+      Date, Math, Object, Array, String, Number, Boolean, JSON, parseInt, URL, Promise, Map, Set, Error, undefined };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k] : stub });
+    new Function('scope', 'with (scope) { return ({' + connSrc.replace(/,\s*$/, '') + '}).connect; }')(scope).call(self, url);
+  };
   const connect = t => {
     token = t;
     const rf = vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', g);
     if (t.indexOf('replay') !== -1) {
-      l.ws = 'wss://imsolo.pro.replay:2000';
-      rf.call(l);
+      if (opts.realConnect) realConnect('wss://imsolo.pro.replay:2000', rf);
+      else { l.ws = 'wss://imsolo.pro.replay:2000'; rf.call(l); }
       g.setTimeout(() => { if (String(l.ws).indexOf('replay') !== -1) g.playReplayLM(t.split('^')[1]); }, 500);
     } else { l.ws = t; rf.call(l); }
   };
@@ -535,6 +550,28 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     e.connect('wss://live.example:443');
     e.advance(100);
     check('change selection then close: joining a live server ends the replay once (' + e.log.join(' ') + ')', e.g._lmEvReplayOn === false && e.log.join() === 'replayStart,replayStop:left');
+  }
+  if (connSrc) {
+    /* R13-1: replay^<key> of a recording no longer in memory joined while replay A plays: connect()
+     * runs on the replay URL and empties the world, playReplayLM finds nothing to play; the Studio
+     * stops instead of driving A into the emptied world. A recording in memory still plays. */
+    const long = small.slice();
+    for (let i = 0; i < 80; i++) long.push(pk(4, 2, i));
+    const e = driverEnv(null, { realConnect: true });
+    const ka = e.add('wss://g.example/a', long), kb = e.add('wss://g.example/b', long);
+    e.start(ka, 0, true);
+    e.advance(200);
+    const was = e.st().driving && e.RS.isDriving() && e.l.playingReplayServer === ka;
+    e.g.application.gameServerJoin('replay^gone.lm');
+    e.advance(1000);
+    const h = e.handled;
+    e.advance(1000);
+    check('a replay^ token whose recording is gone, joined while a replay plays: the Studio stops (driving ' + e.st().driving + ', playing ' + e.l.playingReplayServer + ')',
+      was && !e.st().driving && !e.RS.isDriving() && e.l.playingReplayServer === null && e.handled === h);
+    /* the Studio joins replay^<b>: connect() first, playReplayLM 500 ms later gives it its key */
+    e.start(kb, 0, true);
+    e.advance(200);
+    check('then another recording played from the Studio: connect() then playReplayLM, that recording plays', e.l.playingReplayServer === kb && e.RS.isDriving() && e.st().driving && e.st().pos > 0);
   }
   {
     /* R1: a seek back resets the world but keeps the recording's skins, and the live recording's
