@@ -1,0 +1,38 @@
+/* LMexpress/addons/Voicechat.user.js (vanilla agar.io voice button) opens the same talky.io room as
+ * Legend Mod's #VoiceBtn: its server token is Legend Mod's (createServerToken, toLong, awsRegions)
+ * and its room name is the #VoiceBtn formula. node developers/tests/voicechat.js */
+const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
+const root = path.join(__dirname, '..', '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const V = require(path.join(root, 'LMexpress', 'addons', 'Voicechat.user.js'));
+const src = read('LMexpress/addons/Voicechat.user.js');
+let fail = 0;
+const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) fail++; };
+
+/* the engine's codec, taken from runtime-globals.js as it is */
+const rg = read('LMexpress/engine/core/boot/runtime-globals.js');
+const codec = rg.slice(rg.indexOf('const ranges = ['), rg.indexOf('];', rg.indexOf('const awsRegions = [')) + 2);
+const E = vm.runInNewContext(codec + '\n({ ranges, toLong, awsRegions })');
+check('regions are the engine regions that pack', JSON.stringify(V.REGIONS) === JSON.stringify(E.awsRegions.slice(0, E.ranges[0] + 1)));
+check('ranges are the engine ranges', JSON.stringify(V.RANGES) === JSON.stringify(E.ranges));
+const ws = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-central-1/18-195-3-77?party_id=ABC123';
+check('packed arena token', V.serverToken(ws) === E.toLong([3, 18, 195, 3, 77]).toString(36).padStart(7, '0'));
+check('a region that does not pack keeps the arena address', V.serverToken('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-north-1/1-2-3-4') === 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-north-1/1-2-3-4');
+check('no socket yet: empty token', V.serverToken('') === '');
+/* createServerToken still has the regexes the script copies */
+const sk = read('LMexpress/engine/core/app/app-skins.js');
+check('engine arena regex unchanged', sk.includes('this.ws.match(/web-arenas-live-v25-0\\.agario\\.miniclippt\\.com\\/(.+)\\/(\\d+-\\d+-\\d+-\\d+)/)') && src.includes('ws.match(/web-arenas-live-v25-0\\.agario\\.miniclippt\\.com\\/(.+)\\/(\\d+-\\d+-\\d+-\\d+)/)'));
+/* #VoiceBtn formula in event-bindings.js */
+const eb = read('LMexpress/modules/boot/event-bindings.js');
+check('#VoiceBtn formula unchanged', eb.includes("encode(currentIP2 + '\\n' + pass2)") && eb.includes('for (var i = 0; i < 16; i++)') && eb.includes("'lm-' + hex") && eb.includes("'https://talky.io/' + window.semiurl2"));
+check('https only, no talky.io page injection', !/http:\/\//.test(src) && !/@match\s+https:\/\/talky\.io/.test(src));
+check('update address is the public path', /@updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/Voicechat\.user\.js/.test(src) && /@downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/Voicechat\.user\.js/.test(src));
+
+(async () => {
+    const tok = V.serverToken(ws), tag = 'LC';
+    const want = 'lm-' + crypto.createHash('sha256').update(tok + '\n' + tag).digest('hex').slice(0, 32);
+    check('password tag room = lm- + 32 hex of SHA-256(token \\n tag)', (await V.roomName(tok, tag)) === want);
+    check('no tag: the room is the token', (await V.roomName(tok, '')) === tok);
+    console.log(fail ? fail + ' failed' : 'all passed');
+    process.exit(fail ? 1 : 0);
+})();

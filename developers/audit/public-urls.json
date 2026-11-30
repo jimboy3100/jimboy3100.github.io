@@ -114,7 +114,8 @@
         { "path": "ExampleScripts/LMtoAgartool.user.js", "why": "2018 userscript (Legend Mod to AgarTool), linked from the home page until 2023 and the old site copies until 2026-11-26; installed copies load ExampleScripts/LMtoAgartool.js (kept until the owner decides)" },
         { "path": "ExampleScripts/LmAddonForDelta.user.js", "why": "userscript for Delta that people installed by its address (kept until the owner decides about old installs)" },
         { "path": "ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js", "why": "userscript linked from the home page 2020 to 2026-02-25; installed copies @require ExampleScripts/AgarPacketSniffer/socket.io_agar.js" },
-        { "path": "ExampleScripts/libLM.user.js", "why": "userscript linked from the home page until 2026-11-23 and the old site copies until 2026-11-26 (installed copies)" }
+        { "path": "ExampleScripts/libLM.user.js", "why": "userscript linked from the home page until 2026-11-23 and the old site copies until 2026-11-26 (installed copies)" },
+        { "path": "LMexpress/addons/Voicechat.user.js", "why": "Agario Voice Chat Rooms userscript, linked from the home page (www.legendmod.ml address); its @updateURL and @downloadURL since 2.0" }
     ],
     "dataDrivenCollections": [
         { "glob": "vanillaskins/**", "why": "agar.io skin images by the names in agar.io's configuration (vanilla skins, shop, rotator)" },

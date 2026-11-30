@@ -1,18 +1,19 @@
 // ==UserScript==
 // @name         Agario Voice Chat Rooms
 // @namespace    Agar.io Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag
-// @version      1.0
-// @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen) for Vanilla and mods kitty, ogario, ally, agar infinity, agar tool (Legend mod has it already) 
-// @homepage     http://www.jimboy3100.github.io
+// @version      2.0
+// @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen on talky.io) per server and password tag, for Vanilla and mods without a voice button. The same room as the Legend Mod voice button (Legend Mod has it already)
+// @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
+// @license      MIT
 // @icon         https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif
-// @match        http://agar.io/*
-// @match        https://talky.io/*
+// @match        https://agar.io/*
+// @updateURL    https://jimboy3100.github.io/LMexpress/addons/Voicechat.user.js
+// @downloadURL  https://jimboy3100.github.io/LMexpress/addons/Voicechat.user.js
 // @run-at       document-start
-// @grant        GM_xmlhttpRequest
-// @grant GM_setValue
-// @grant GM_getValue
-// @grant GM_deleteValue
+// @inject-into  page
+// @noframes
+// @grant        none
 // ==/UserScript==
 // Agario Voice Chat Rooms by Jimboy3100
 //Opens Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag for ingame communication
@@ -41,152 +42,106 @@ SOFTWARE.
 */
 // Start of script
 
+/* The room is the one the Legend Mod voice button opens (LMexpress/modules/boot/event-bindings.js,
+ * #VoiceBtn): talky.io/<server token> without a password tag, talky.io/lm-<32 hex of
+ * SHA-256(server token + "\n" + tag)> with one. On a Legend Mod page (agar.io/, agar.io/legendmod
+ * with Legend Mod installed, play.html) that button is there and this script adds nothing. */
+(function () {
+    'use strict';
 
-if (location.host == "agar.io") {
-setTimeout(function (){ 
-var IP;
-var IP2;
-var SIP;
-var stateObj = { foo: "bar" };
-var messageone;
-var currentIP;
-if (messageone!="0"||messageone!="1"){  //IF NOT using Legend Mod
-if (currentIP==null){ //IF NOT using kitty mod
-$('head').append('<link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">');
-
-	
-    var a = WebSocket.prototype.send;
-    window.__WS_send = WebSocket.prototype.send, WebSocket.prototype.send = function(b) {
-        IP=this.url;
-        try {
-            var c = /((?:[0-9]{1,3}(?:\.|\-)){1,3}[0-9]{1,3})(?:.*?)?(\:[0-9]{1,5})/,
-                d = c.exec(this.url);
-            SIP="http://agar.io/?sip=" + d[1].replace(/-/g, '.') + d[2];
-			IP2=d[1].replace(/-/g, '.') + d[2];
-        } catch (e) {}
-        try {
-            a.apply(this, [b]), WebSocket.prototype.send = a
-        } catch (e) {
-            window.__WS_send.apply(this, [b]), WebSocket.prototype.send = window.__WS_send
+    /* the agar.io part of Legend Mod's server token (createServerToken in
+     * LMexpress/engine/core/app/app-skins.js, toLong/ranges/awsRegions in
+     * LMexpress/engine/core/boot/runtime-globals.js): only the regions that pack (indices 0-10) */
+    var REGIONS = ['us-east-1', 'sa-east-1', 'eu-west-2', 'eu-central-1', 'ap-northeast-1', 'ap-southeast-1',
+        'us-east-2', 'us-west-1', 'us-west-2', 'af-south-1', 'ap-east-1'];
+    var RANGES = [10, 255, 255, 255, 255];
+    function toLong(ip) {
+        var result = 0;
+        for (var i = 0; i < ip.length; i++) {
+            var temp = 1;
+            for (var j = 0; j < i; j++) temp *= RANGES[j] + 2;
+            result += Math.floor((ip[i] / RANGES[i]) * (RANGES[i] + 1) + 0.5) * temp;
         }
+        return result;
     }
-$(".btn.btn-warning.btn-spectate.btn-needs-server").after('<button id="VoiceBtn" class="btn btn-warning btn-spectate btn-needs-server" data-itr="Open chat room"><i class="fa fa-microphone"></i>Voice Chat</button>');
+    function serverToken(ws) {
+        ws = String(ws || '');
+        var m = ws.match(/web-arenas-live-v25-0\.agario\.miniclippt\.com\/(.+)\/(\d+-\d+-\d+-\d+)/);
+        if (m) {
+            var r = REGIONS.indexOf(m[1]);
+            if (r >= 0) return toLong([r].concat(m[2].split('-').map(function (n) { return parseInt(n, 10); }))).toString(36).padStart(7, '0');
+            return 'wss://web-arenas-live-v25-0.agario.miniclippt.com/' + m[1] + '/' + m[2];
+        }
+        if (ws.indexOf('agario.miniclippt.com') > -1) return ws.split('/')[3];
+        m = ws.match(/live-arena-([\w\d]+(\.tech)?)\.agar\.io/);
+        if (m) return m[1];
+        m = ws.match(/livec-arena-([\w\d]+(\.tech)?)\.agar\.io\:[\w\d]+/);
+        if (m) return m[0];
+        return '';
+    }
+    /* the room name of a server token and password tag (Legend Mod's #VoiceBtn formula) */
+    function roomName(token, tag) {
+        token = String(token || ''); tag = String(tag || '');
+        if (tag === '') return Promise.resolve(token);
+        var subtle = globalThis.crypto && globalThis.crypto.subtle;
+        if (!subtle || typeof TextEncoder !== 'function') return Promise.reject(new Error('no SHA-256 in this page'));
+        return subtle.digest('SHA-256', new TextEncoder().encode(token + '\n' + tag)).then(function (buf) {
+            var hex = '', b = new Uint8Array(buf);
+            for (var i = 0; i < 16; i++) hex += ('0' + b[i].toString(16)).slice(-2);
+            return 'lm-' + hex;
+        });
+    }
 
+    if (typeof module === 'object' && module.exports) { module.exports = { serverToken: serverToken, roomName: roomName, REGIONS: REGIONS, RANGES: RANGES }; return; }
+    if (location.host !== 'agar.io') return;
 
-			$("#VoiceBtn").click(function () {
-			
-				if ($('#gamemode').val()==":party"){ //Party 
-					if ($("#clantag").val()==undefined) { semiurl2=MC.getPartyToken()  + "?name=" + $("#nick").val() +"&?ip=" + MC.getPartyToken(); }  //If Using Ogario
-				else { semiurl2=MC.getPartyToken() + $("#clantag").val() + "?name=" + $("#nick").val() +"&?ip=" + MC.getPartyToken(); } //If NOT using Ogario (Vanilla, Agar Tools, Agar Infinity, Ally)
-					}
-					else{ //Not Party
-					var currentIP2=IP2.replace(".","");currentIP2=currentIP2.replace(".","");currentIP2=currentIP2.replace(".","");currentIP2=currentIP2.replace(":",""); 
-				if ($("#clantag").val()==undefined) { semiurl2=currentIP2 + "?name=" + $("#nick").val() +"&?ip=" + IP2; } //If Using Ogario
-				else { semiurl2=currentIP2 + $("#clantag").val() + "?name=" + $("#nick").val() +"&?ip=" + IP2; } //If NOT using Ogario (Vanilla, Agar Tools, Agar Infinity, Ally)		 		
-				}
-				
+    /* the game server: the address of the last agar.io socket that sent something */
+    var lastWs = '';
+    var send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function () {
+        var u = this.url;
+        if (u !== lastWs && /miniclippt\.com|agar\.io/.test(u)) lastWs = u;
+        return send.apply(this, arguments);
+    };
 
-			
-			url2="https://talky.io/"+semiurl2;
-			
-			setTimeout(function (){ $("#VoiceBtn").focusout();}, 3000);
-			setTimeout(function (){ $("#VoiceBtn").focusout();}, 5000);
-			setTimeout(function (){ $("#VoiceBtn").focusout();}, 8000);
-			var win = window.open(url2, '_blank');	
-					
-		});	
-	
-	
-}
+    function legendModPage() { return !!(window.legendmod || document.getElementById('server-token')); }
 
+    function openRoom() {
+        var tagEl = document.getElementById('clantag');
+        var token = serverToken(lastWs), tag = tagEl ? String(tagEl.value || '') : '';
+        if (tag === '') { window.open('https://talky.io/' + token, '_blank'); return; }
+        /* opened now, in the click: a window opened after the hash would be a blocked popup */
+        var win = window.open('', '_blank');
+        roomName(token, tag).then(function (room) {
+            var url = 'https://talky.io/' + room;
+            if (win && !win.closed) { try { win.opener = null; } catch (e) { } win.location.href = url; }
+            else window.open(url, '_blank');
+        }, function (e) { console.warn('[Voice Chat] ' + e.message); if (win) win.close(); });
+    }
 
-
-if (currentIP!=null){ //IF Using kitty mod
-	
-	
-    $("#minimap-hud").prepend('<div id="shortcuts-hud2" class="hud" style="width: 20%; height: 30px; padding: 0px; pointer-events: auto; position: absolute; right: 0px; top: -60px; display: block;">'+
-	'<button id="VoiceBtn" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 100%; height: 100%;" data-toggle="tooltip" data-original-title="Voice & Camera Chat"><i id="VoiceBtn1" class="fa fa-microphone" style="padding-left: 0px;"></i></button>');
-	
-			$("#VoiceBtn").click(function () {
-			
-				if ($('#gamemode').val()==":party"){
-				semiurl2=MC.getPartyToken() + $("#clantag").val() + "?name=" + $("#nick").val() +"&?ip=" + MC.getPartyToken();
-					}
-					else{
-					var currentIP2=currentIP.replace(".","");currentIP2=currentIP2.replace(".","");currentIP2=currentIP2.replace(".","");currentIP2=currentIP2.replace(":","");
-				semiurl2=currentIP2 + $("#clantag").val() + "?name=" + $("#nick").val() +"&?ip=" + currentIP;	
-				}
-				
-
-			
-			url2="https://talky.io/"+semiurl2;
-			
-			setTimeout(function (){ $("#VoiceBtn").focusout();}, 3000);
-			setTimeout(function (){ $("#VoiceBtn").focusout();}, 5000);
-			setTimeout(function (){ $("#VoiceBtn").focusout();}, 8000);
-			var win = window.open(url2, '_blank');	
-					
-		});
-	}	
-}
-}, 5000);
-}
-	
-// Inject Chat Talky.io Userscript
-if (location.host == "talky.io") {
-	
-	(function() {
-    var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
-    link.type = 'image/x-icon';
-    link.rel = 'shortcut icon';
-    link.href = 'https://jimboy3100.github.io/LMexpress/assets/icons/icon32croped.ico.gif';
-    document.getElementsByTagName('head')[0].appendChild(link);
-	})();
-
-	document.title="Legend Mod - Talky";
-	
-    var url2 = window.location.href;
-    var gamename = getParameterByName("name", url2);
-    var IPAgario = getParameterByName("ip", url2);
-
-    setTimeout(function() {
-        document.getElementsByClassName('_26dP_7FWLFRnvW8hs-AIzR')[0].remove();
-        document.getElementsByClassName('_26dP_7FWLFRnvW8hs-AIzR')[0].remove();
-        document.getElementsByClassName('_26dP_7FWLFRnvW8hs-AIzR')[0].remove();
-    }, 4100);
-
-    setTimeout(function() {
-        document.getElementById('skip').click();
-        document.getElementsByClassName('TalkyButton__text')[0].click();
-
-    }, 3500);
-    setTimeout(function() {
-        document.getElementsByClassName('_1U4l9qYTHl6ExTsW9IvwnO')[1].value = gamename;
-        //<a href="http://jimboy3100.github.io" target="_blank" id="LegendModWebsite" class="title" style=""><u>Legend Mod</u></a> <a href=IPAgario target="_blank" id="IPAgario" class="title" style=""><u>Copy Agar.io Token</u></a> 
-        
-		if (IPAgario.length==6){
-		document.getElementsByClassName('message message-info message-full-width')[0].before("[Talky.io]: Legend Mod. Server: " + "http://agar.io/#" + IPAgario + " . [PARTY] (Password rooms are different than Public)");}
-		else{
-		document.getElementsByClassName('message message-info message-full-width')[0].before("[Talky.io]: Legend Mod. Server: " + "http://agar.io/?sip=" + IPAgario + " . (Password rooms are different than Public)");}	
-		
-        document.getElementsByClassName('_1U4l9qYTHl6ExTsW9IvwnO')[1].value = gamename;
-        document.getElementsByClassName('message message-info message-full-width')[0].style.visibility = 'hidden';
-        document.getElementsByClassName('Box _3-HLfCQ5QT5fuKgw4tvBkP')[0].remove();
-        document.getElementsByClassName('-ZMXacQm9s80kTx3I-A47')[0].remove();
-
-    }, 4000);
-
-
-//example: https://talky.io/dddd?name=&?ip=
-
-function getParameterByName(name, url) {
-    if (!url) url = window.location.href;
-    name = name.replace(/[\[\]]/g, "\\$&");
-    var regex = new RegExp("[?&]" + name + "(=([^&#]*)|&|#|$)"),
-        results = regex.exec(url);
-    if (!results) return null;
-    if (!results[2]) return '';
-    return decodeURIComponent(results[2].replace(/\+/g, " "));
-}
-}
+    /* agar.io's menu is drawn (and redrawn) by its own code: the button goes back after a redraw */
+    var timer = setInterval(function () {
+        if (legendModPage()) { clearInterval(timer); return; }
+        if (document.getElementById('VoiceBtn')) return;
+        var spectate = document.querySelector('.btn.btn-warning.btn-spectate') || document.querySelector('.btn-spectate');
+        if (!spectate || !document.head) return;
+        if (!document.getElementById('lm-voice-fa')) {
+            var css = document.createElement('link');
+            css.id = 'lm-voice-fa'; css.rel = 'stylesheet';
+            css.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css';
+            document.head.appendChild(css);
+        }
+        var btn = document.createElement('button');
+        btn.id = 'VoiceBtn'; btn.type = 'button';
+        btn.className = 'btn btn-warning btn-spectate';
+        btn.title = 'Open chat room';
+        btn.innerHTML = '<i class="fa fa-microphone"></i> Voice Chat';
+        btn.addEventListener('click', function (e) {
+            e.preventDefault(); e.stopPropagation();
+            openRoom();
+            btn.blur();
+        });
+        spectate.parentNode.insertBefore(btn, spectate.nextSibling);
+    }, 1500);
+})();
 //End of Script
