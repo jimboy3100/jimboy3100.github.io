@@ -386,6 +386,79 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     }
 }
 
+/* LB-R16: (1) battle royale drops every name row, so the data column (and its opcode 69 refresh)
+ * has none either; (2) the name and data loops stop on the same "row < limit"; (3) "xN" counts only
+ * the rows the collapsed line stands for (never the own / friend rows shown beside it) */
+{
+    let data = null, team = null;
+    g.application.displayLeaderboard = (t, d) => { team = t; data = d; };
+    g.application.shortMassFormat = (m) => String(m);
+    g.application.calculateMapSector = (x) => 'S' + x;
+    if (!g.lmT) g.lmT = (k) => k;
+    if (g.Languageletter313 === undefined) g.Languageletter313 = 'Players';
+    g.predictedGhostCells = [];
+    const R = (n) => ({ nick: n, id: 0 });
+    const G = (n) => Array.from({ length: n }, (_, i) => ({ x: i + 1, y: 0, rawX: i + 1, mass: 1000 - 100 * i }));
+    const mk = (rows, ghosts, o2, mode) => {
+        const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: ghosts,
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() }, o2 || {});
+        o._lmLbConn = 0;
+        g.lmGhostRowsList(o);
+        g.legendmod = Object.assign(o, { gameMode: mode || ':ffa', battleRoyale: { shrinkTime: 0, players: 7 }, mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        return o;
+    };
+    const runLb = (o) => { data = null; team = null; o.handleLeaderboard(); return { team: team || '', data: data || '' }; };
+    const runRefr = (o) => {
+        let d = null; const prev = g.application.displayLeaderboardData;
+        g.application.displayLeaderboardData = (x) => { d = x; };
+        o._lmRefreshLbGhostData();
+        if (prev === undefined) delete g.application.displayLeaderboardData; else g.application.displayLeaderboardData = prev;
+        return d === null ? null : d;
+    };
+    const nameRows = (t) => (t.match(/\d+\. <bdi>/g) || []).length;
+    const spans = (d) => (d.match(/<span class="lb-data"/g) || []).length;
+    const set = (limit, hide) => { g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = limit; g.defaultmapsettings.lbHideBots = hide; };
+
+    /* 1. battle royale: limit 2, own player 3rd (an LB-R12 extra row in other modes) */
+    for (const hide of [false, true]) {
+        set(2, hide);
+        const o = mk([R('a'), R('b'), { nick: 'me', id: 'isPlayer' }], G(3), { playerPosition: 3 }, ':battleroyale');
+        const r = runLb(o);
+        const tag = 'LB-R16 battle royale (lbHideBots ' + (hide ? 'on' : 'off') + ')';
+        check(tag + ': no name rows, no data entries', nameRows(r.team) === 0 && spans(r.data) === 0 && r.team.indexOf('Players: 7') !== -1, nameRows(r.team) + ' rows, ' + spans(r.data) + ' spans');
+        const d69 = runRefr(o);
+        check(tag + ': opcode 69 refresh: still no data entries', d69 === '' && d69 === r.data, d69);
+        /* the same object back in a mode that lists rows: the flag does not stick */
+        o.gameMode = ':ffa';
+        const r2 = runLb(o), d2 = runRefr(o);
+        check(tag + ': then ffa: one data entry per name row, refresh identical', nameRows(r2.team) === 3 && spans(r2.data) === 3 && d2 === r2.data, nameRows(r2.team) + ' rows, ' + spans(r2.data) + ' / ' + spans(d2 || '') + ' spans');
+    }
+
+    /* 2. a non-integer limit (2.5): name loop and data loop stop on the same row */
+    {
+        set(2.5, false);
+        const o = mk([R('a'), R('b'), R('c'), R('d'), R('e')], G(5));
+        const r = runLb(o);
+        check('LB-R16 limit 2.5: name rows and data entries stop on the same row (3 each)', nameRows(r.team) === 3 && spans(r.data) === 3, nameRows(r.team) + ' rows, ' + spans(r.data) + ' spans');
+        check('LB-R16 limit 2.5: opcode 69 refresh identical', runRefr(o) === r.data);
+        set(3, false);
+        const r3 = runLb(mk([R('a'), R('b'), R('c'), R('d'), R('e')], G(5)));
+        check('LB-R16 integer limit 3: 3 name rows, 3 data entries (unchanged)', nameRows(r3.team) === 3 && spans(r3.data) === 3);
+    }
+
+    /* 3. "xN" excludes the never-collapsed rows of that nick */
+    {
+        set(10, true);
+        const r = runLb(mk([{ nick: 'bot', id: 'isPlayer' }, R('bot'), R('Ann'), R('bot'), R('bot')], G(5), { playerPosition: 1, playerNick: 'bot' }));
+        check('LB-R16 own row named like the bots: own row shown, collapsed line counts the other 3', r.team.indexOf('<span class="me">1. <bdi>bot</bdi></span>') !== -1 && r.team.indexOf('2. <bdi>bot</bdi> <span class="top5-mass-color">×3</span>') !== -1 && nameRows(r.team) === 3, r.team);
+        const rf = runLb(mk([R('bot'), { nick: 'bot', id: 0, isFriend: true }, R('bot'), R('bot')], G(4)));
+        check('LB-R16 a friend named like the bots: collapsed line counts the 3 others, friend row kept', rf.team.indexOf('1. <bdi>bot</bdi> <span class="top5-mass-color">×3</span>') !== -1 && rf.team.indexOf('<span class="teammate">2. <bdi>bot') !== -1 && nameRows(rf.team) === 2 && spans(rf.data) === 2, rf.team);
+        const r1 = runLb(mk([{ nick: 'bot', id: 'isPlayer' }, { nick: 'bot', id: 0, isFriend: true }, R('bot')], G(3), { playerPosition: 1, playerNick: 'bot' }));
+        check('LB-R16 only one collapsible row: listed plainly (no "×1"), all 3 rows kept', r1.team.indexOf('×') === -1 && nameRows(r1.team) === 3 && spans(r1.data) === 3, r1.team);
+    }
+    set(10, false);
+}
+
 /* REVISED 2026-11-28 (FM-R03): Senpa's minimap records (case 22, no rawX) carry their player's client
  * (cid) and nothing ties their order to the board's (case 21): the mass and sector beside a row are
  * the one record of that row's client (lmGhostAtRow), never the record at the row's index; two records

@@ -3544,20 +3544,29 @@
             this.playerPositionMulti = null;
             /* optional: a nick seen 3+ times (bots, same rule as the bot counter) is listed once
              * as "name x N"; own, teammate and friend rows are never collapsed */
-            var _lmBotCnt = null, _lmBotSeen = null, _lmLbHidden = null;
-            if (defaultmapsettings.lbHideBots) {
-                _lmBotCnt = Object.create(null); _lmBotSeen = Object.create(null); _lmLbHidden = Object.create(null);
-                for (var _lmBi = 0; _lmBi < this.leaderboard.length; _lmBi++) {
-                    var _lmBk = '#' + this.leaderboard[_lmBi].nick;
-                    _lmBotCnt[_lmBk] = (_lmBotCnt[_lmBk] || 0) + 1;
-                }
-            }
             /* rows of our multibox units, from each unit's own leaderboard (lmMbLeaderboardRows; was
              * any row with player 2's profile nick, and one unit at most) */
             var _lmMbRows = this._lmMbLbRows || (this._lmMbLbRows = []);
             if (LM.multiBoxPlayerExists) lmMbLeaderboardRows(this.leaderboard, _lmMbRows);
             else _lmMbRows.length = 0;
-            for (var temp = 0; temp < this.leaderboard.length && defaultmapsettings.leaderboardlimit != temp; temp++) {
+            /* LB-R16: _lmBotOwn counts a nick's never-collapsed rows (own, multibox unit, teammate,
+             * friend: the name loop's rule), so "xN" shows only the rows the collapsed line stands
+             * for; the 3+ threshold still counts every row (same rule as the bot counter) */
+            var _lmBotCnt = null, _lmBotOwn = null, _lmBotSeen = null, _lmLbHidden = null;
+            if (defaultmapsettings.lbHideBots) {
+                _lmBotCnt = Object.create(null); _lmBotOwn = Object.create(null); _lmBotSeen = Object.create(null); _lmLbHidden = Object.create(null);
+                for (var _lmBi = 0; _lmBi < this.leaderboard.length; _lmBi++) {
+                    var _lmBe = this.leaderboard[_lmBi];
+                    var _lmBk = '#' + _lmBe.nick;
+                    _lmBotCnt[_lmBk] = (_lmBotCnt[_lmBk] || 0) + 1;
+                    if (_lmBe.id === 'isPlayer' || (_lmMbRows.length && _lmMbRows.indexOf(_lmBi) >= 0) ||
+                        (ogarcopythelb.clanTag.length && window.teammatenicks.includes(_lmBe.nick)) || _lmBe.isFriend) {
+                        _lmBotOwn[_lmBk] = (_lmBotOwn[_lmBk] || 0) + 1;
+                    }
+                }
+            }
+            /* LB-R16: same stop as the data column (_lmBuildLbGhostData): row < limit */
+            for (var temp = 0; temp < this.leaderboard.length && temp < defaultmapsettings.leaderboardlimit; temp++) {
                 var html = '<span>';
                 if (this.leaderboard[temp].id === 'isPlayer') {
                     html = '<span class=\"me\">';
@@ -3577,7 +3586,8 @@
                     if (_lmBotCnt[_lmBk2] > 2) {
                         if (_lmBotSeen[_lmBk2]) { _lmLbHidden[temp] = 1; continue; }
                         _lmBotSeen[_lmBk2] = 1;
-                        _lmBotSuffix = ' <span class="top5-mass-color">\u00d7' + _lmBotCnt[_lmBk2] + '</span>';
+                        var _lmBotN = _lmBotCnt[_lmBk2] - (_lmBotOwn[_lmBk2] || 0); /* LB-R16 */
+                        if (_lmBotN > 1) _lmBotSuffix = ' <span class="top5-mass-color">\u00d7' + _lmBotN + '</span>';
                     }
                 }
                 /* <bdi>: a name's right-to-left text or direction marks stay inside the name (rank and bot count keep their place) */
@@ -3589,7 +3599,7 @@
             var _lmLbLimit = defaultmapsettings.leaderboardlimit, _lmMainPos = this.playerPosition > _lmLbLimit ? this.playerPosition : 0;
             /* LB-R12: collect the extra row indexes (in name-column order) so the data
              * column can produce corresponding entries for owned players beyond the limit. */
-            var _lmLbExtra = null;
+            var _lmLbExtra = null, _lmLbNoRows = false;
             for (var _lmMr = 0; _lmMr < _lmMbRows.length; _lmMr++) {
                 var _lmRow = _lmMbRows[_lmMr];
                 if (_lmRow < _lmLbLimit || _lmRow + 1 === this.playerPosition) continue;
@@ -3654,7 +3664,11 @@
                     teamText += '<span class="me">' + Premadeletter130 + ': ' + this.leaderboard.length + '</span>';
                 }
             } else if (legendmod.gameMode === ":battleroyale") {
+                /* LB-R16: battle royale drops every name row (incl. the LB-R12 extra rows), so
+                 * the data column has no rows either (_lmLbNoRows, also honoured on opcode 69) */
                 teamText = '<span>';
+                _lmLbExtra = null;
+                _lmLbNoRows = true;
                 /* shrinkTime is in ms (server time): shown only while the zone still shrinks */
                 var _lmBrLeft = legendmod.battleRoyale.shrinkTime ? ~~((legendmod.battleRoyale.shrinkTime - Date.now() + (legendmod.serverTimeDiff || 0)) / 1000) : 0;
                 if (_lmBrLeft > 0) {
@@ -3663,7 +3677,7 @@
                 teamText += '<span class="me">' + Languageletter313 + ': ' + legendmod.battleRoyale.players + '</span>';
                 teamText += '</span>';
             }
-            if (defaultmapsettings.showLbData) {
+            if (defaultmapsettings.showLbData && !_lmLbNoRows) {
                 text = this._lmBuildLbGhostData(_lmLbHidden, _lmLbExtra);
             }
             /* Save the visible-row projection so _lmRefreshLbGhostData can reuse it
@@ -3672,6 +3686,7 @@
              * LB-R12: also save the extra owned-player rows beyond the limit. */
             this._lmLbHidden = _lmLbHidden;
             this._lmLbExtra = _lmLbExtra;
+            this._lmLbNoRows = _lmLbNoRows; /* LB-R16 */
             this._lmLbHiddenSeq = this._connectSeq || 0;
             /* optional: toast when you move up 1-3 places while playing (bigger jumps are
              * respawns, multibox swaps or server changes, not passes) */
@@ -3801,13 +3816,14 @@
         _lmRefreshLbGhostData() {
             /* LB-R01: reuse the last handleLeaderboard's hidden map if it belongs
              * to the current connection; otherwise null (no rows hidden). */
-            var _lmLbHidden = null, _lmLbExtra = null;
+            var _lmLbHidden = null, _lmLbExtra = null, _lmLbNoRows = false;
             if ((this._lmLbHiddenSeq || 0) === (this._connectSeq || 0)) {
                 if (this._lmLbHidden) _lmLbHidden = this._lmLbHidden;
                 if (this._lmLbExtra) _lmLbExtra = this._lmLbExtra;
+                _lmLbNoRows = !!this._lmLbNoRows; /* LB-R16: battle royale shows no name rows */
             }
             if (defaultmapsettings.showLbData) {
-                var data = this._lmBuildLbGhostData(_lmLbHidden, _lmLbExtra);
+                var data = _lmLbNoRows ? '' : this._lmBuildLbGhostData(_lmLbHidden, _lmLbExtra);
                 application.displayLeaderboardData(data);
             }
             /* LB-R08: refresh predictedGhostCells independently of showLbData */
