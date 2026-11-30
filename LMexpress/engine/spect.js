@@ -533,6 +533,10 @@ var LM_MB_AUTORESP_FALLBACK_MS = 1500;
 var LM_MB_SPAWN_GAP_MS = 2000;
 /* a unit's first spawn waits this long at most for its orientation (Spect._lmSpawnHold) */
 var LM_MB_SPAWN_HOLD_MS = 3000;
+/* a living unit's own cells emptied by a world reset of its socket (ClearAll 18, ClearOwned 20)
+ * are no death for this long: its cells come back (32 / their records). After it, or at its game
+ * over, a world update without own cells is its death again (Spect._lmOwnLost) */
+var LM_MB_RESET_MS = 5000;
 /* tiles on one axis: the fewest views of length view covering map + 2 * edge with seams >= seam */
 function lmFullMapAxis(map, view, seam) {
     var span = map + 2 * LM_FULLMAP_EDGE;
@@ -1225,6 +1229,13 @@ class Spect {
         if (!this.player || this.active) return false;
         var now = Date.now(), ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
         if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
+        /* a respawn asked for that lifted the dead wait is for its own connection attempt only
+         * (respawn, _lmIdleReq): another socket's hello / login answer finds the unit dead again
+         * (a drop and reconnect spawned a dead unit nobody asked for) */
+        if ((kind === 'hello' || kind === 'login') && this._lmIdleReq && this._lmIdleReq !== this.connectionGeneration) {
+            this._lmIdleReq = 0;
+            this._lmDeadIdle = true;
+        }
         if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn === false) return false;
         if (!this._lmSpawnOk(kind)) return false;
         /* only the socket's first spawn skips the 2 s limit: a 'hello' after a spawn that went
@@ -1234,6 +1245,7 @@ class Spect {
         this._lmSpawnGen = this.connectionGeneration;
         this._lmLastSpawnReq = now;
         this._lmDeadIdle = false;
+        this._lmIdleReq = 0;
         /* a spawn went out: the death's fallback (or a respawn waiting for the limit) has nothing
          * left to do; one automatic recovery per death (the game over and the fallback do not both
          * spawn it, nor do they after the player's own respawn) */
@@ -1274,8 +1286,9 @@ class Spect {
      * the place of the death's automatic recovery (its request satisfies that one) and is never
      * replaced by it. Refused when it runs (the send failed, the limit moved twice) it ends the
      * focus it was to take (_lmFocusDrop); the login popup open for this socket: the login answer
-     * spawns it. A new life, socket, close or removal ends it as above (a respawn asked for still
-     * spawns at the next socket's hello: _lmDeadIdle false).
+     * spawns it. A new life, socket, close or removal ends it as above (a respawn asked for is for
+     * its own socket only: the next socket's hello leaves it dead with Background auto-respawn
+     * off, _lmIdleReq).
      */
     _lmArmAutoResp(delay, kind) {
         var manual = kind === 'manual';
@@ -1322,6 +1335,38 @@ class Spect {
         this._lmFocusOnSpawn = false;
         this._lmFocusWait = 0;
         if (window.multiboxPlayerEnabled !== this.number) this._lmWantFocusAt = 0;
+        /* the dead wait that respawn lifted for this request is back (_lmIdleReq) */
+        if (this._lmIdleReq) {
+            this._lmIdleReq = 0;
+            this._lmDeadIdle = true;
+        }
+    }
+    /* ClearAll (18) / ClearOwned (20) on this socket emptied the own cells of a living unit: a
+     * world reset, not a death (it was: the next world update found no own cell, terminate
+     * 'death', playerDied, the focus moved on, the auto-respawn armed and the menu showed) */
+    _lmWorldReset() {
+        if (!this.player || !this.active) return;
+        this._lmResetGen = this.connectionGeneration;
+        this._lmResetAt = Date.now();
+    }
+    /* After a world update (opcode 16): a living unit with no own cell left is lost (its death),
+     * except within LM_MB_RESET_MS of a world reset of this socket (_lmWorldReset), whose cells
+     * come back (as the main player's: no death without an own cell taken). force: its game over
+     * (_lm102), the death after all. Per packet: no allocation. */
+    _lmOwnLost(force) {
+        if (!this.player || !this.active) return false;
+        if (this.getOwnPlayerCells().length !== 0) {
+            if (this._lmResetGen) this._lmResetGen = 0;
+            return false;
+        }
+        if (!force && this._lmResetGen && this._lmResetGen === this.connectionGeneration && Date.now() - this._lmResetAt < LM_MB_RESET_MS) return false;
+        this._lmResetGen = 0;
+        console.log('[SPECT] Multibox Player ' + this.number + ' lost');
+        /* dead until a respawn: a reconnect does not bring it back with Background auto-respawn off (_lmSpawn) */
+        this._lmDeadIdle = true;
+        this.terminate();
+        this._lmArmAutoResp();
+        return true;
     }
     /* Opcode 102 (protobuf): which spawn it asks for, by its type ('' none). The game over (62) is
      * a death: Background auto-respawn; the login answer (11) spawns; before the first life any
@@ -1347,6 +1392,9 @@ class Spect {
      * socket's login popup is open, the hello / login answer spawns it): a repeated or late one
      * leaves them as they are. */
     _lm102(type, at) {
+        /* a game over while a world reset left the living unit without own cells: its death (the
+         * world updates waited for its cells, _lmOwnLost), then this game over as for any death */
+        if (type === 62 && this._lmResetGen && this._lmOwnLost(true)) at = null;
         var kind = this._lm102Kind(type);
         if (!kind) return false;
         if (type === 62 && at && (at.active || at.life !== (this._lmLife || 0))) return false;
@@ -2217,8 +2265,11 @@ class Spect {
                 break;
             case 18:
                 /* No key rotation on 18 (same as the main client since PROTO-3 and Delta). */
-                if (this.player) this.flushCellsData();
-                else {
+                if (this.player) {
+                    this.flushCellsData();
+                    /* a reset, not a death: the next world update without own cells waits (_lmOwnLost) */
+                    this._lmWorldReset();
+                } else {
                     /* A spectator is still (free) spectating on the server: only its entities go.
                      * Its flags were cleared (the in-game spectator's cursor then stopped following
                      * while the server stayed in free spectate), and its old world kept counting
@@ -2235,6 +2286,14 @@ class Spect {
                 }
                 lmSpectTrace('[SPECT] case 18');
 
+                break;
+            case 20:
+                /* ClearOwned, as on the main connection (packet-dispatcher): which cells are ours is
+                 * forgotten, the world stays (ClearAll is 18). A reset, not a death (_lmOwnLost). */
+                if (this.player) {
+                    this._lmOwnClear();
+                    this._lmWorldReset();
+                }
                 break;
             case 32:
                 temp = view.getUint32(offset, true);
@@ -2556,13 +2615,7 @@ class Spect {
                 //console.log('[SPECT] case 16');
                 this.updateCells(new window.buffer.Buffer(view.buffer), offset);
                 //jimboy3100
-                if (this.player && this.active && this.getOwnPlayerCells().length === 0) {
-                    console.log('[SPECT] Multibox Player ' + this.number + ' lost');
-                    /* dead until a respawn: a reconnect does not bring it back with Background auto-respawn off (_lmSpawn) */
-                    this._lmDeadIdle = true;
-                    this.terminate()
-                    this._lmArmAutoResp()
-                }
+                this._lmOwnLost(false);
                 this.beforecalculation()
                 break;
             case 64: //specific private servers
@@ -3333,7 +3386,11 @@ class Spect {
          * spawns (beforecalculation used to hand it back on the next packet). */
         this._lmWantFocusAt = Date.now();
         this._lmFocusOnSpawn = true;
-        /* asked for: its socket's hello / login answer spawns it also with Background auto-respawn off */
+        /* asked for: its socket's hello / login answer spawns it also with Background auto-respawn
+         * off; that connection attempt only (_lmIdleReq, by connection generation: the one being
+         * made, or the one connect() below opens). A request that goes nowhere (_lmFocusDrop) or
+         * another socket's hello (_lmSpawn) sets the dead wait back */
+        if (this._lmDeadIdle || this._lmIdleReq) this._lmIdleReq = this.connectionGeneration || -1;
         this._lmDeadIdle = false;
         if (this.isSocketOpen() && !this._lmSpawnReady()) {
             /* open, its handshake not done: its hello (242) spawns it (a spawn now was dropped
@@ -3361,6 +3418,7 @@ class Spect {
             /* a manual respawn gets the full retry budget again */
             this._reconnectAttempts = 0;
             this.connect();
+            if (this._lmIdleReq) this._lmIdleReq = this.connectionGeneration;
         }
     }
 
@@ -3387,13 +3445,7 @@ class Spect {
             case 16:
                 this.updateCells(message, offset);
                 //jimboy3100
-                if (this.player && this.active && this.getOwnPlayerCells().length === 0) {
-                    console.log('[SPECT] Multibox Player ' + this.number + ' lost');
-                    /* dead until a respawn: a reconnect does not bring it back with Background auto-respawn off (_lmSpawn) */
-                    this._lmDeadIdle = true;
-                    this.terminate()
-                    this._lmArmAutoResp()
-                }
+                this._lmOwnLost(false);
                 break;
             case 64:
                 /* see the other case 64: the first usable border wins */

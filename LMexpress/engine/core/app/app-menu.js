@@ -3681,9 +3681,12 @@
                          * anyway; on agar.io (same record format) they start here. */
                         var _lmIdKeep = legendmod._lmCellIdentity || (legendmod.connectionIntegrity && !legendmod.isLegendWorld ? (legendmod._lmCellIdentity = new Map()) : null);
                         legendmod.playerCells = lmIdxClear(legendmod.playerCells, '_playerIdx');
-                        legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c.spectator && c.spectator > 0; });
+                        /* an empty entry (null hole) goes with the main connection's cells (it threw here
+                         * and the switch to the living unit stopped half way) */
+                        legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && c.spectator > 0; });
                         for (var _cid in legendmod.indexedCells) {
                             var _lmDc = legendmod.indexedCells[_cid];
+                            if (!_lmDc) { delete legendmod.indexedCells[_cid]; continue; }
                             if (!_lmDc.spectator || _lmDc.spectator === 0) {
                                 if (_lmIdKeep && !_lmDc.isFood && !_lmDc.isVirus && !_lmDc.isEjected && !_lmIdKeep.has(+_cid)) {
                                     var _lmDn = _lmDc._lmSrvName || _lmDc.targetNick || '';

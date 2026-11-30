@@ -705,6 +705,13 @@
             if (!defaultmapsettings.autoResp || window._lmReplayQuiet) {
                 return;
             }
+            /* multibox units open: the main player is one of the players, and "Background
+             * auto-respawn" decides for it as for the units (the Multibox preset leaves auto-respawn
+             * on: P1 respawned by itself after every death). Selecting it still spawns it (_lmMbFocus). */
+            var mbUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
+            if (mbUnits && mbUnits.length && defaultmapsettings.mbAutoRespawn !== true) {
+                return;
+            }
             this.setAutoResp();
             /* the death callers run showMenu(300) right after this: see showMenu */
             this._lmAutoRespAt = Date.now();

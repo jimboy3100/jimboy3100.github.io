@@ -88,7 +88,9 @@ function death(o) {
     /* o.switchOff: Settings "Auto-switch focus after death" off */
     if (o.switchOff) ctx.defaultmapsettings.mbSwitchAfterDeath = false;
     if (o.removed) { o.removed.forEach((c, i) => { c._removedIdx = i; }); ctx.legendmod.removedCells = o.removed; }
-    ctx.mainDies();
+    /* o.holes: empty entries in the main connection's cell list and index */
+    if (o.holes) { ctx.legendmod.cells = [null, { spectator: 1 }, { spectator: 0 }]; ctx.legendmod.indexedCells = { 5: null, 6: { spectator: 1 }, 7: { spectator: 0 } }; }
+    try { ctx.mainDies(); } catch (e) { ctx.threw = String(e && e.message || e); }
     return ctx;
 }
 {
@@ -119,6 +121,11 @@ function death(o) {
     check('main dies, the unit lives: its fading cells stay listed with their slots, the main ones leave the list',
         kept.length === 2 && kept.every((c, i) => c.spectator === 1 && c._removedIdx === i) && rm[0]._removedIdx === -1 && rm[2]._removedIdx === -1,
         kept.map((c) => c._removedIdx).join(',') + ' / ' + rm.map((c) => c._removedIdx).join(','));
+    /* peer #7: a null hole in the main cells / index did not stop the flush half way */
+    const h = death({ unitAlive: true, holes: true });
+    check('main dies, the unit lives, empty entries in the main cells and index: no throw, only the unit\'s cells stay, the focus goes to the unit',
+        !h.threw && h.legendmod.cells.length === 1 && h.legendmod.cells[0].spectator === 1 && Object.keys(h.legendmod.indexedCells).join() === '6' &&
+        h.multiboxPlayerEnabled === 1 && h.mainPlayerDeadMbActive === true, h.threw || Object.keys(h.legendmod.indexedCells).join());
     /* the other death checks (Senpa, Garix, Sigmally, Expanding Land): each death menu after
      * onPlayerDeath is gated by lmMbDeathMenuDue (nothing of ours alive), none by the focus or the
      * "Auto-switch focus after death" setting (Garix and Senpa always opened it with the setting off) */
@@ -1922,6 +1929,123 @@ function death(o) {
             W.advance(300);
             check('phone Feed held on P2, switched to P3 by hand: it feeds P3 (its old behaviour)', held() && W.n('P3', at) >= 10 && W.n('P2', at) === 0, 'P3 ' + W.n('P3', at));
         }
+    }
+}
+
+/* 10. MB-R12 / MB-R33: nothing of ours spawns by itself, and a world reset is no death.
+ * application.autoResp (P1) with multibox units open follows "Background auto-respawn"
+ * (mbAutoRespawn); a unit's respawn asked for while its socket connects / shakes hands spawns it
+ * on that connection attempt only (a later reconnect's hello leaves it dead); ClearAll (18) and
+ * ClearOwned (20) empty a living unit's own cells without a death at the next world update. */
+{
+    const ar = block(v4, '        autoResp() {');
+    if (!ar) { console.log('FAIL autoResp not found'); process.exit(1); }
+    const resp = (units, mbAuto) => {
+        const ctx = { console: { log: noop }, Date, clicks: 0, units: units };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext('var defaultmapsettings = { autoResp: true, mbAutoRespawn: ' + mbAuto + ' };\n' +
+            'function lmMbUnits() { return window.units; }\n' +
+            'function $(s) { return { stop() { return this; }, hide() { }, is() { return false; }, click() { window.clicks++; } }; }\n' +
+            'var app = { setAutoResp() { },\n' + ar + '\n};\napp.autoResp();', ctx);
+        return ctx.clicks;
+    };
+    check('MB-R12 1. P1 dies, auto-respawn on, Background auto-respawn off, a multibox unit open: no Play', resp([{}], false) === 0, resp([{}], false));
+    check('    ... Background auto-respawn on: Play once; no multibox unit: Play once (solo auto-respawn as before)', resp([{}], true) === 1 && resp([], false) === 1);
+
+    const ctx = {
+        console: { log: noop, warn: noop, error: noop }, Date, Math, JSON, Object, Array, Map, Set, Number, String, Boolean, Infinity, NaN, isFinite,
+        setInterval: () => 1, clearInterval: noop, setTimeout: () => 1, clearTimeout: noop, toastr: { warning: noop, error: noop },
+        WebSocket: { CONNECTING: 0, OPEN: 1 }, events: [], buffer: { Buffer: function (b) { this.b = b; } }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext('var legendmod = window.legendmod = { play: false, ws: "wss://x", multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
+        'var defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false, mbSwitchAfterDeath: true };\n' +
+        'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +
+        'function lmMbPlayerEvent(type) { window.events.push(type); }\n' +
+        'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { } }; };\n' +
+        'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' + sp + '\nwindow.Spect = Spect;', ctx);
+    const mk = () => {
+        const u = Object.create(ctx.Spect.prototype);
+        u.number = 1; u.player = true; u.socket = null; u.connectionGeneration = 1; u.integrity = false;
+        u.resetConnectionState();
+        u.nicks = 0; u.sendOk = true;
+        u.handleSendNick = function () { if (this.sendOk) this.nicks++; return this.sendOk; };
+        ctx.spects.length = 0; ctx.spects.push(u);
+        return u;
+    };
+    /* dead after a life, Background auto-respawn off: it waits dead (_lmDeadIdle) */
+    const dead = (u) => { u.active = false; u._lmHasSpawned = true; u._lmLife = 1; u._lmDeadIdle = true; u._lmLastSpawnReq = 0; };
+    const opened = (u) => { u.socket.readyState = 1; u.connectionOpened = true; };
+    /* the socket closes and the reconnect timer opens the next one */
+    const drop = (u) => { const s = u.socket, g = u.connectionGeneration; u.onclose(s, g); u.connect(); };
+    {
+        const u = mk(); u.connect(); dead(u);
+        u.respawn();                         /* its socket is connecting */
+        opened(u); u._lmSpawn('hello');       /* that socket's hello */
+        check('MB-R12 2. respawn while the socket connects: that socket\'s hello spawns it (asked for)', u.nicks === 1, u.nicks);
+    }
+    {
+        const u = mk(); u.connect(); dead(u);
+        u.respawn();                         /* connecting */
+        drop(u); opened(u); u._lmSpawn('hello');
+        check('MB-R12 2. respawn while the socket connects, that socket drops before its hello: the reconnect\'s hello spawns nothing, it waits dead',
+            u.nicks === 0 && u._lmDeadIdle === true, u.nicks + ' ' + u._lmDeadIdle);
+    }
+    {
+        const u = mk(); u.connect(); dead(u);
+        u.integrity = true; opened(u);          /* open, no client key / hello yet */
+        u.respawn();
+        u.integrity = false; drop(u); opened(u); u._lmSpawn('hello');
+        check('    ... respawn while its handshake is pending, then a drop and reconnect: no spawn', u.nicks === 0 && u._lmDeadIdle === true, u.nicks + ' ' + u._lmDeadIdle);
+    }
+    {
+        const u = mk(); u.connect(); dead(u); opened(u);
+        u.sendOk = false; u.respawn();          /* the request could not be sent */
+        u.sendOk = true; drop(u); opened(u); u._lmSpawn('hello');
+        check('    ... a respawn whose request went nowhere, then a reconnect: no spawn (the dead wait is back)', u.nicks === 0 && u._lmDeadIdle === true, u.nicks + ' ' + u._lmDeadIdle);
+    }
+    {
+        const u = mk(); u.connect(); dead(u); u.socket = null; u.connectionOpened = false;
+        u.respawn();                         /* no socket: respawn opens one */
+        opened(u); u._lmSpawn('hello');
+        check('    ... respawn with no socket: the socket it opens spawns it at its hello', u.nicks === 1, u.nicks);
+    }
+    /* MB-R33: a living unit with one own cell, its socket open */
+    const alive = () => {
+        const u = mk(); u.connect(); opened(u);
+        u.active = true; u._lmHasSpawned = true; u._lmLife = 1;
+        u.getOwnPlayerCells().push({ id: 1, spectator: 1 });
+        u.updateCells = noop; u.beforecalculation = noop;
+        u.decompressMessage = () => ({ length: 1, readUInt8: () => 16 });
+        u.terms = [];
+        const t = u.terminate; u.terminate = function (r) { this.terms.push(r || 'death'); return t.call(this, r); };
+        ctx.multiboxPlayerEnabled = 1; ctx.events.length = 0;
+        return u;
+    };
+    const op = (u, code) => { const v = new DataView(new ArrayBuffer(1)); v.setUint8(0, code); u.handleMessage(v); };
+    for (const [name, code] of [['ClearAll (18)', 18], ['ClearOwned (20)', 20]]) {
+        const u = alive();
+        op(u, code);
+        const cleared = u.getOwnPlayerCells().length === 0;
+        op(u, 16);                           /* a raw world update, no own cell in it */
+        op(u, 255);                          /* a compressed one (255 -> 16) */
+        check('MB-R33 ' + name + ' then world updates with no own cell: no terminate(\'death\'), no playerDied, the focus stays, it still lives',
+            cleared && u.terms.length === 0 && ctx.events.indexOf('playerDied') < 0 && ctx.multiboxPlayerEnabled === 1 && u.active === true,
+            [cleared, u.terms.join(), ctx.events.join(), ctx.multiboxPlayerEnabled, u.active].join(' | '));
+        u.getOwnPlayerCells().push({ id: 2, spectator: 1 }); op(u, 16);   /* its cells come back */
+        u.getOwnPlayerCells().length = 0; op(u, 16);                       /* then its last one is eaten */
+        check('    ... its cells come back, then its last one goes: that is its death (terminate, playerDied)', u.terms.join() === 'death' && ctx.events.indexOf('playerDied') >= 0 && u.active === false, u.terms.join() + ' ' + ctx.events.join());
+    }
+    {
+        const u = alive();
+        op(u, 16); u.getOwnPlayerCells().length = 0; op(u, 16);
+        check('    ... no reset: a world update that leaves no own cell is still its death', u.terms.join() === 'death', u.terms.join());
+        const r = alive();
+        op(r, 18); op(r, 16); r._lm102(62);
+        check('    ... a game over while a reset left it without own cells: its death', r.terms.join() === 'death' && r.active === false, r.terms.join());
     }
 }
 

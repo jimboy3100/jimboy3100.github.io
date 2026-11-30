@@ -2005,8 +2005,10 @@ async function sec26() {
         later(1801); st.fn();
         const sockOk = u.out === o;
         open(u); hello(u);
-        check('26e/17. a pending respawn, then its new life, or a new socket (connect) before it runs: the old timer sends nothing; the new socket\'s hello spawns it (asked for: also with Background auto-respawn off)',
-            lifeOk && cancelled && sockOk && u.out === o + 1 && u._lmDeadIdle === false, [lifeOk, cancelled, sockOk, u.out - o].join());
+        /* MB-R12: the respawn asked for was for the socket it was asked on; the new socket's hello
+         * finds it dead again with Background auto-respawn off (a reconnect spawned it by itself) */
+        check('26e/17. a pending respawn, then its new life, or a new socket (connect) before it runs: the old timer sends nothing; the new socket\'s hello spawns nothing either (Background auto-respawn off: it waits dead)',
+            lifeOk && cancelled && sockOk && u.out === o && u._lmDeadIdle === true, [lifeOk, cancelled, sockOk, u.out - o].join());
         rapidU(u); o = u.out;
         u.respawn(); st = tU(u); sid = u._lmAutoRespTimer;
         const slot = u.slotId;
