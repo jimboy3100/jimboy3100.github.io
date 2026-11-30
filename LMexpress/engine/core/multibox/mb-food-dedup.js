@@ -435,8 +435,9 @@ function _lmMbTwinDist2(cell, other, radius, anyOrder, keep) {
 }
 /* The same test for the hide step's searches: true or false, the squared distance of a match in
  * _lmMbD2[0]. A number returned from a call that is not inlined is a new heap number, and so is
- * a radius passed in: the radius is the cell's own (_lmMbCellRadius) unless one is given. */
-var _lmMbD2 = new Float64Array(1);
+ * a radius passed in: the radius is the cell's own (_lmMbCellRadius) unless one is given.
+ * _lmMbD2[1]: the squared distance of the copy _lmMbNearest returned last. */
+var _lmMbD2 = new Float64Array(2);
 function _lmMbTwinTest(cell, other, anyOrder, keep, radius) {
     /* _cellsIdx -1: dropped from LM.cells without removeCell() (spawn gate, a dead main player
      * with a unit), so it is not drawn: the copies behind it stayed hidden for good */
@@ -1198,6 +1199,7 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE) 
         lo = a;
     }
     _lmMbAmbig = !!best && (bestU ? amb1 : amb0) && (best.spectator > 0 ? !!best.isPlayerCellMulti : !!best.isPlayerCell);
+    _lmMbD2[1] = bestD;
     return best;
 }
 /* A copy hidden behind `tw` this frame: the count of them (per frame) tells removeCell() whether
@@ -1829,12 +1831,13 @@ function lmMultiboxPositionTwin(cell) {
     if (_lmMbEatHeld(_mbEatenTw, LM)) return _mbEatenTw;
     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the
      * tolerance) */
-    var kept = false;
+    var kept = false, bd = -1;
     /* not for a copy whose player was not known (searched again, so it is one to one once the
      * two players' cells are apart) */
     if (cell._lmMbTwin && !cell._lmMbAmb && _lmMbTwinTest(cell, cell._lmMbTwin, false, true)) {
         best = cell._lmMbTwin;
         kept = true;
+        bd = _lmMbD2[0];
     }
     cell._lmMbTwin = null;
     var p = _lmMbPosOf(cell, _lmMbPosC), amb = false;
@@ -1845,6 +1848,7 @@ function lmMultiboxPositionTwin(cell) {
         _lmMbQ[1] = p.y;
         _lmMbQ[2] = _lmMbTwinReach(radius, _lmMbReachSpeed(cell));
         best = _lmMbNearest(mine || _lmMbSrcQ.ctl || _lmMbSrcQ.low[0] === true ? _lmMbAll : _lmMbOwn, cell, -1, mine, false, false);
+        bd = _lmMbD2[1];
         amb = _lmMbAmbig && !!_lmMbSrvName(cell);
     }
     cell._lmMbAmb = amb;
@@ -1858,8 +1862,10 @@ function lmMultiboxPositionTwin(cell) {
         return best;
     }
     /* one to one: hidden only if this is the nearest cell of its connection to that copy
-     * (only cells nearer to it than this one can be, so the search reaches no farther) */
-    var bp = _lmMbPosOf(best, _lmMbPosC), bd = _lmMbTwinTest(cell, best, true, kept) ? _lmMbD2[0] : -1;
+     * (only cells nearer to it than this one can be, so the search reaches no farther). bd: the
+     * pair's squared distance as the test in any order gives it (the kept test or the search's:
+     * the same position and tolerance, and the order checks only take matches away) */
+    var bp = _lmMbPosOf(best, _lmMbPosC);
     _lmMbQ[0] = bp.x;
     _lmMbQ[1] = bp.y;
     _lmMbQ[2] = Math.sqrt(bd > 0 ? bd : 0) + 1e-6;
