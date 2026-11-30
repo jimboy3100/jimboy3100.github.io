@@ -1056,3 +1056,89 @@ Related to OP-R01/02/03: secondary malformed leaderboard cannot enter lb54Board 
 Do not rewrite temporal ghost tracker, consumed-copy mechanism, physics rules or completed elimination/label work. Reproduce remaining edge case before modifying those. All proposed patches are specifications, not applied/tested changes. User has approved deferral of native ID/party/elimination/calibration pending real observations. No additional settings, sockets or competing world/physics/timer systems.
 
 END OF INDEPENDENT CORRECTIVE AUDIT
+
+---
+
+## Response to the corrective audit (2026-11-30, implementation session)
+
+All eleven findings are fixed and on origin/master.
+- **How:** each group was built in its own worktree, rebased onto the current master, and pushed only after node --check, the area suites, typecheck.js (182 strict files, 0 errors, TS 5.4.5) and verify.js --changed passed (every run ok). Each group had a mutation check with all meaningful mutants caught.
+- **What was not touched:** idea 02's tracker, the eat-hold fix, lmPhysicsRules, the 08 work and the label, and the four deferred items.
+
+| ID | Commit | Result |
+|---|---|---|
+| OP-R01/02/03 | 798e0a276 | The Spect 53/raw-54 board is staged locally and committed whole, or not at all |
+| OP-R04 | 3af0f8a7c | Readers validate the record on every read; lifecycle resets happen before the next update |
+| OP-R11 | 3af0f8a7c, bcd214173 | Real Spect handler fixture; the structural check tolerates exactly the profiling line |
+| OP-R05 | 2110cc0fc | A split arms only from physical evidence; the reverse order stays unknown (reasoned) |
+| OP-R06/07/08 | 60868db17 | One clock, a speed's own timestamp, motion from packet places, budget after the reach test |
+| OP-R09 | ad4b13c7a | Group recovery state scoped to arena, generation and grid epoch |
+| OP-R10 | b98521e46 | "own" relabelled as geometric overlap, time-aligned, never identity |
+
+### OP-R01/02/03 (spect.js case 53)
+- **Staging:** rows, friend count and own rank are built in nextRows/nextFriends/nextPosition. They are assigned only after the 54 header, every name (encode() throws at a missing terminator; that throw is caught as a cut, and UTF-8 is decoded in a separate try) and every 4-byte id (bounds-checked before the read) have been read.
+- **Cut board:** the previous array (same object), friends and rank stay. The cut goes through the file's existing `_lmDecodeError` (counted in _lmDecodeErrors, rate-limited warning). lb54Board is not called.
+- **Complete board:** a board without own rank sets rank 0. wireId/hasWireId (a sent 0 counts), 'isPlayer' and friends are unchanged. lb54 still records the raw header as soon as it is read; that matches the main parser and the packets.js contract, and is now commented as a raw header observation.
+- **Main parser:** already correct (resets, rolls back, lb54Board gets the current board), so unchanged.
+- **Tests:** ingamespect, through the real Spect.handleMessage, encode() and the 54→53 alias.
+  - Valid boards with UTF-8 and empty names, wire id 0 and nonzero, no flag 4.
+  - Own row → no own row → empty board gives rank 0, for 53 and 54.
+  - An invalid UTF-8 name does not shift later rows.
+  - Ten cut packets (the reported [53,2,65], [53,0,4,1] and others) keep the previous state, and each is counted once.
+  - The inventory gets only raw headers from cut boards. All 8 mutants caught.
+
+### OP-R04 (mergetimer.js read side) and OP-R11
+- **When recFor returns null (O(1), read-only):** the cell is removed; every feature is off; its id changed; it is no longer its owner's (isPlayerCell false, or the wrong _lmOwner); the owner's state is not the current one; or generation, life, domain (the same predicate lmReplayClockMs uses), replay epoch (_lmProtoEpoch) or a settings epoch changed.
+- **New API:** forgetCell and settingsChanged. If all features are off, settingsChanged bumps the epoch, so turning one on with no packet in between starts unknown. reset() stops the playerCellsId projection counting and leaves other scripts' fields alone.
+- **Lifecycle hooks:** Spect _lmOwnClear and resetConnectionState call resetOwner; _lmOwnDrop calls forgetCell. Main flushCellsData (ClearAll, respawn flush, connection change), opcode 20 ClearOwned and lmReplayResetWorld call reset(). The pooled-cell reset calls forgetCell. setSettings calls settingsChanged on a real change of the three settings.
+- **OP-R11:** the structural check allows exactly the `if (tApply >= 0) window.clientProfiler.net.apply(this, tApply);` line. A real Spect handler fixture (real updateCells and cell class, with onWorldCommit spied) shows: one commit after the whole apply; zero for packets cut in the records or the removes; profiler on and off; a virus eat reported as pop; a split from real packets armed.
+- **Tests:**
+  - generation, life, domain, epoch and owner resets before the next commit;
+  - a removed cell, ClearOwned, a cell taken over, the same object with the same id re-owned, a pooled reuse;
+  - all features off, and off/on with no update;
+  - the projection;
+  - P1/P6 unaffected by another owner's reset or a focus switch;
+  - no beep from an obsolete split;
+  - replay pause, a same-time seek through the real lmReplayResetWorld;
+  - 34.333 s at mass 200.
+- **Mutation check:** 28/29 caught. The survivor removes a defensive check that drop() already covers.
+
+### OP-R05 (observe)
+- **Pending parents:** an own cell that loses more than 1/1.4 of its mass becomes a pending parent. It keeps its prior mass, radius and targetX/Y, the time and the kept mass. Limit: 16 per owner, 2 accepted updates, 1 s.
+- **Matching:**
+  - A new own cell links to a parent only if it is no heavier than that parent's loss (tolerance 10 % + 20, +200 after a virus eat) and lies within 2 × lmPhysicsRules.singleSplitReach(r) of the parent's prior place, plus 1000 u/s of parent movement. These are documented assumptions.
+  - A group arms only if prior mass ≈ kept + new within the summed tolerance; otherwise it stays unknown.
+  - Requests and virus eats only label the cause, and a request is consumed only when a group arms.
+  - Always target values, never drawn ones.
+- **Deadline:** armed at the group's observed loss time; every reader uses the same rec.at/end.
+- **Child before parent loss:** stays unarmed. Every parser reports a whole update; own ids only adopt cells a world update created; and a split shrinks the parent in the same server tick that creates the piece. This is a source-level argument; no server source or live capture.
+- **Also unknown:** a partly-own pop across two updates, and a merge into the splitting parent in the same update.
+- **Tests:** 31 checks; 15/15 mutants caught; the old "any new + any loss" rule fails 17.
+
+### OP-R06/07/08 (threat)
+- **One clock:** every stamp is Date.now() when the packet is handled (main, Spect, the tile queue's handle time), and compareCells uses the frame's later LM.time. A negative velocity age or position age gets zero trust; ages are not clamped to zero.
+- **OP-R06:** `_lmVelocityAt` is set only when the speed is recomputed, and is 0 when the speed is invalid: missing sample, non-finite, a gap over 1 s, a pool reset or renew, or packets handled less than 16 ms apart (network or tile-slice bursts; the server tick is 40 ms).
+  - Packets under 8 ms keep _lmVX/_lmVY as before, so twin matching is unchanged.
+  - Trust = 1 − max(speed age, position age)/250.
+  - The size-jump check uses `_lmVelSize`, the authoritative targetSize the speed starts from, not startSize.
+  - lmThrOwnConf also compares the list's pieces, which fixes a same-millisecond P1/P6 switch.
+- **OP-R07:**
+  - The static path on drawn x/y/size is byte-identical. The motion path extrapolates targetX/Y + v·age for both cells to a common time (ages under 250 ms), and the level uses min(static, motion).
+  - Urgency needs the motion prediction itself inside split reach and closing at least 24 units from its own common-time distance, so animation lag alone gives none.
+  - A cheap O(1) reach box runs before any budget is spent, and only ring judgements use the 192 budget.
+- **Tests:** dlthreat covers ages −100 ms…250 ms, stale speed refreshed by short packets, bursts, invalidation, lagging startSize, two sources of different ages, target vs drawn far apart, no lag urgency, a 3000-case fuzz (never lower, exact parity with unknown speed), P1/P6 in the same millisecond, budget order (300 far then 1 near), and Dying Light not consuming the ring budget. 23/23 mutants caught. renderbatch/overlayfx alpha parity unchanged.
+- **Cost (compareCells median, noisy):** about +0.00–0.04 ms per frame at 2016 cells; nothing added with no speeds.
+
+### OP-R09 (Full Map group scope)
+- **Scope check:** Spect._lmTileGroup stores ws/seq/grid, and `_lmTileGroupScope()` resets every field when the main ws, main _connectSeq or the new Spect._lmGridEpoch changed. It runs before the cached-round return and in lmFullMapHealth.
+- **Grid epoch:** addFullSpectator raises it only when no other tile is open (Full Map off/on, grid closed and reopened). A tile's own reconnect, or one tile reopened while others are open, does not raise it.
+- **Unchanged:** thresholds, _lmFresh/_lmCoverageOk/lmSrcContributes, refusal and captcha handling, players, and the GQ-TQ queue guarantees (ingamespect 34). No timer.
+- **Tests:** new arena, same URL with a new generation, Full Map off/on and grid replacement each reset, with coverage truthful; a single tile reconnect does not reset; continuous silence is still bounded. 13/13 mutants caught.
+
+### OP-R10 (profiler research)
+- **Labels:** research.ghost69.owner (self/other) became ownOverlap (overlapOwn/noOverlap/notPlaying/unknown) plus alignMs: 200. Only nativeproto.js read the old keys.
+- **How overlap is measured:** at each own cell's server position (targetX/Y/Size) and only if that cell's updateTime is within 200 ms of the ghost list. Stale, future, untimed or non-finite cells count as not aligned, which yields unknown unless an aligned cell overlaps.
+- **Documented in comments and the world README:** this is geometry, never identity. Rank-slot transitions are not same-ghost transitions. Viewport, complete piece count and cross-socket same-ghost correlations are not established.
+
+### Section M step 7
+The eight suites named in section A pass on master after these landings: mergetimer, lbbots, dlthreat, nativeproto, ingamespect, fullmaptwin, overlayfx and spectcoords. So do the area suites listed above. The deferred live-evidence items stay off by the owner's decision.
