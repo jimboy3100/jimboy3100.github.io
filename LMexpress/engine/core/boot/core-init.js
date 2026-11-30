@@ -39,6 +39,9 @@
                 typeof LM.closeConnection ===
                 "function"
             ) {
+                /* a new connection generation: an async connect still starting (Garix fingerprint,
+                 * Senpa WASM) sees it is stale and does not open after this disconnect */
+                LM._connectSeq = (LM._connectSeq || 0) + 1;
                 LM.closeConnection();
                 if (typeof LM._lmConnTo === "function") LM._lmConnTo('idle', 'disconnect');
                 return;
