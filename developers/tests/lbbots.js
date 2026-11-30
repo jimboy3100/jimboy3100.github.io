@@ -112,8 +112,8 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     const lmGhostRowsList = g.lmGhostRowsList;
     const lmGhostRowsBoard = g.lmGhostRowsBoard;
     const lmGhostListExpired = g.lmGhostListExpired;
-    let data = null;
-    g.application.displayLeaderboard = (t, d) => { data = d; };
+    let data = null, team = null; /* team: the name column (teamText) of the last displayLeaderboard */
+    g.application.displayLeaderboard = (t, d) => { team = t; data = d; };
     g.application.shortMassFormat = (m) => String(m);
     g.application.calculateMapSector = (x) => 'S' + x;
     g.predictedGhostCells = [];
@@ -243,7 +243,9 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
         data = null;
         oTrunc.handleLeaderboard();
         var rTrunc = (data.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => { var m = s.match(/\[(~?\d+)\]/); return m ? m[1] : ''; }).join(',');
-        check('lb data: truncated snapshot (_lmGhostRowsBad): no approximate fallback', rTrunc === '900,800,700' || rTrunc === ',,', rTrunc);
+        /* the reviewer's failing output was '~900,~800,...': no row may show an approximate value */
+        check('lb data: truncated snapshot (_lmGhostRowsBad): no approximate (~) value', rTrunc.indexOf('~') === -1, rTrunc);
+        check('lb data: truncated snapshot (_lmGhostRowsBad): one blank entry per row (identity unknown)', rTrunc === ',,', rTrunc);
     }
     /* LB-R14: test _lmRefreshLbGhostData() directly (opcode 69 path) */
     {
@@ -261,13 +263,126 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
         var dataAfterLb = data;
         /* Now simulate a new ghost list arriving (opcode 69) and call _lmRefreshLbGhostData */
         var refreshData = null;
+        var _prevDLD = g.application.displayLeaderboardData;
         g.application.displayLeaderboardData = (d) => { refreshData = d; };
         g.predictedGhostCells = [];
         oRefr._lmRefreshLbGhostData();
         check('lb data: _lmRefreshLbGhostData produces same output as handleLeaderboard', refreshData === dataAfterLb, refreshData);
         check('lb data: _lmRefreshLbGhostData also refreshes predictedGhostCells', g.predictedGhostCells.length === 3, g.predictedGhostCells.length);
-        /* Restore displayLeaderboard for subsequent tests */
-        g.application.displayLeaderboard = (t, d) => { data = d; };
+        /* Restore the displayLeaderboardData this block replaced (it was overwritten, not displayLeaderboard) */
+        if (_prevDLD === undefined) delete g.application.displayLeaderboardData;
+        else g.application.displayLeaderboardData = _prevDLD;
+    }
+    /* LB-R10/R12/R13 targeted alignment checks (real handleLeaderboard / _lmBuildLbGhostData /
+     * _lmRefreshLbGhostData). Each name-column row (teamText: "N. <bdi>") must have exactly one
+     * data entry, in the same order, and a shown entry must be the ghost of that row's rank:
+     * ghost i has mass 1000 - 100 * i and x = i + 1, so its sector is S(rank). */
+    {
+        const G = (n) => Array.from({ length: n }, (_, i) => ({ x: i + 1, y: 0, rawX: i + 1, mass: 1000 - 100 * i }));
+        const mk = (rows, ghosts, o2) => {
+            const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: ghosts,
+                playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() }, o2 || {});
+            o._lmLbConn = 0;
+            lmGhostRowsList(o);
+            g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+            return o;
+        };
+        const runLb = (o) => { data = null; team = null; o.handleLeaderboard(); return { team: team || '', data: data || '' }; };
+        const runRefr = (o) => {
+            let d = null; const prev = g.application.displayLeaderboardData;
+            g.application.displayLeaderboardData = (x) => { d = x; };
+            o._lmRefreshLbGhostData();
+            if (prev === undefined) delete g.application.displayLeaderboardData; else g.application.displayLeaderboardData = prev;
+            return d || '';
+        };
+        /* the ranks of the name column, the entries of the data column ('mass/sector', '' blank, '~' approximate) */
+        const ranks = (t) => (t.match(/\d+\. <bdi>/g) || []).map((s) => parseInt(s, 10));
+        const cells = (d) => (d.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => {
+            const m = s.match(/\[(~?\d+)\]<\/span><span class="hud-main-color">\[([^\]]*)\]/); return m ? m[1] + '/' + m[2] : '';
+        });
+        const want = (rk, gs) => rk.map((r) => (gs[r - 1] ? gs[r - 1].mass + '/S' + gs[r - 1].x : '')).join(',');
+        const set = (limit, hide) => { g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = limit; g.defaultmapsettings.lbHideBots = hide; };
+
+        /* 1. own player shares a repeated bot nickname (lbHideBots on and off) */
+        const layouts = [
+            { name: 'own 3rd', rows: () => [R('bot'), R('Ann'), { nick: 'bot', id: 'isPlayer' }, R('bot'), R('Two')], pos: 3 },
+            { name: 'own 1st', rows: () => [{ nick: 'bot', id: 'isPlayer' }, R('bot'), R('Ann'), R('bot'), R('bot')], pos: 1 }
+        ];
+        for (const L of layouts) for (const hide of [false, true]) {
+            set(10, hide);
+            const gs = G(5), o = mk(L.rows(), gs, { playerPosition: L.pos, playerNick: 'bot' });
+            const r = runLb(o), rk = ranks(r.team), c = cells(r.data);
+            const tag = 'lb data: own player named like a bot (' + L.name + ', lbHideBots ' + (hide ? 'on' : 'off') + ')';
+            check(tag + ': one data entry per name row', c.length === rk.length && c.length === (hide ? (L.pos === 3 ? 4 : 3) : 5), rk.join('|') + ' vs ' + c.length);
+            check(tag + ': each entry is its row\'s ghost (aligned)', c.join(',') === want(rk, gs), c.join(',') + ' vs ' + want(rk, gs));
+            const d69 = runRefr(o);
+            check(tag + ': opcode 69 refresh: same count and values as handleLeaderboard', d69 === r.data && cells(d69).join(',') === c.join(','), cells(d69).join(','));
+        }
+
+        /* 2b. a subsequent board shorter than the ghost list (_lmGhostRowsNext shorter): no ~ values */
+        const sh1 = ann(abc, [R('b'), R('a')]);
+        check('lb data: next board shorter than the ghost list (swapped): no approximate (~) value', sh1.indexOf('~') === -1 && sh1.split(',').length === 2, sh1);
+        const sh2 = ann(abc, [R('b'), R('a')], [R('b'), R('a'), R('c')]);
+        check('lb data: next board shorter than the ghost list, current board full: no approximate (~) value', sh2.indexOf('~') === -1 && sh2.split(',').length === 3, sh2);
+        /* 2c. truncated snapshot, then a swapped board (the case that showed ~900,~800) */
+        {
+            set(10, false);
+            const o = mk([R('a'), R('b'), R('c')], gh());
+            g.lmGhostRowsBoardCut(o);
+            o.leaderboard = [R('b'), R('a'), R('c')];
+            lmGhostRowsBoard(o);
+            const r = runLb(o), c = cells(r.data).join(',');
+            check('lb data: truncated snapshot then a swapped board: no approximate (~) value', c.indexOf('~') === -1 && cells(r.data).length === 3, c);
+            const c69 = cells(runRefr(o)).join(',');
+            check('lb data: truncated snapshot then a swapped board: opcode 69 refresh shows no ~ either', c69.indexOf('~') === -1 && c69 === c, c69);
+        }
+
+        /* 3. own player outside the leaderboard limit (limit 2, main player 3rd) */
+        {
+            set(2, false);
+            const gs = G(3), o = mk([R('a'), R('b'), { nick: 'me', id: 'isPlayer' }], gs, { playerPosition: 3 });
+            const r = runLb(o), rk = ranks(r.team), c = cells(r.data);
+            check('lb data: own player past the limit: 3 name rows, 3 data entries', rk.join('|') === '1|2|3' && c.length === 3, rk.join('|') + ' vs ' + c.join(','));
+            check('lb data: own player past the limit: 3rd entry is his ghost\'s mass and sector', c[2] === '800/S3' && c.join(',') === want(rk, gs), c.join(','));
+            const c69 = cells(runRefr(o));
+            check('lb data: own player past the limit: opcode 69 refresh keeps the 3rd entry', c69.length === 3 && c69.join(',') === c.join(','), c69.join(','));
+        }
+        /* 3b. a multibox unit's row past the limit too (its own board marks row 4) */
+        {
+            set(2, false);
+            g.LM.multiBoxPlayerExists = true;
+            g.spects.length = 0;
+            g.spects.push({ number: 5, player: true, active: true, leaderboard: [R('x0'), R('x1'), R('x2'), { nick: 'u', id: 'isPlayer' }, R('x4')] });
+            const gs = G(5), o = mk([R('a'), R('b'), { nick: 'me', id: 'isPlayer' }, R('u'), R('e')], gs, { playerPosition: 3 });
+            const r = runLb(o), rk = ranks(r.team), c = cells(r.data);
+            check('lb data: main player and a multibox unit past the limit: 4 name rows, 4 data entries', rk.join('|') === '1|2|3|4' && c.length === 4, rk.join('|') + ' vs ' + c.join(','));
+            check('lb data: main player and a multibox unit past the limit: entries 3 and 4 are their ghosts', c[2] === '800/S3' && c[3] === '700/S4' && c.join(',') === want(rk, gs), c.join(','));
+            const c69 = cells(runRefr(o));
+            check('lb data: main player and a multibox unit past the limit: opcode 69 refresh identical', c69.join(',') === c.join(','), c69.join(','));
+            g.spects.length = 0;
+            g.LM.multiBoxPlayerExists = false;
+        }
+
+        /* 4. empty ([] / null) and expired ghost lists: exactly one &nbsp; lb-data span per name row
+         * (incl. collapsed bots and the extra own row past the limit) */
+        const nb = (d) => (d.match(/<span class="lb-data"/g) || []).length;
+        const nbsp = (d) => (d.match(/<span class="lb-data">&nbsp;<\/span>/g) || []).length;
+        const lists = [
+            { name: 'ghostCells []', gc: () => [], t: Date.now() },
+            { name: 'ghostCells null', gc: () => null, t: Date.now() },
+            { name: 'expired list', gc: () => G(5), t: Date.now() - 10000 }
+        ];
+        for (const Lg of lists) for (const hide of [false, true]) {
+            set(4, hide);
+            /* rows: bot, bot, Ann, bot | me (5th, past the limit of 4) */
+            const o = mk([R('bot'), R('bot'), R('Ann'), R('bot'), { nick: 'me', id: 'isPlayer' }], Lg.gc(), { playerPosition: 5, ghostCellsTime: Lg.t });
+            const r = runLb(o), n = ranks(r.team).length;
+            const tag = 'lb data: ' + Lg.name + ' (lbHideBots ' + (hide ? 'on' : 'off') + ')';
+            check(tag + ': one lb-data span per name row, all &nbsp;', n === (hide ? 3 : 5) && nb(r.data) === n && nbsp(r.data) === n, n + ' rows, ' + nb(r.data) + ' spans, ' + nbsp(r.data) + ' blank');
+            const d69 = runRefr(o);
+            check(tag + ': opcode 69 refresh: same placeholders', d69 === r.data, d69);
+        }
+        set(10, false);
     }
 }
 

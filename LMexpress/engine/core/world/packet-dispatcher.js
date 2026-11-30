@@ -374,11 +374,15 @@
                     }
                     if (i < count || _lmStrCut) { lmGhostRowsBoardCut(this); break; }
                     this.leaderboard = [];
+                    /* LB-R15: our 1-based row on this board (0 = not on it), as the 53/54 and
+                     * garix paths do; set only for a whole board, so a cut one keeps the old one */
+                    this.playerPosition = 0;
                     {
                         for (i = 0; i < count; ++i) {
                             var isMe = _lb49Rows[2 * i];
                             if (isMe) {
-                                isMe = 'isPlayer'
+                                isMe = 'isPlayer';
+                                this.playerPosition = i + 1;
                             }
                             var rawNick = _lb49Rows[2 * i + 1];
                             let nick = "";

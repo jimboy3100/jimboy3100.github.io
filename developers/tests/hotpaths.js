@@ -158,6 +158,42 @@ const top5Src = slice('        displayTop5() {\n            if (defaultmapsettin
 check('skin rows no longer look up #hudMainColor per row', (top5Src.match(/\$\('#hudMainColor'\)/g) || []).length === 1 && /if \(totalMass === undefined\)/.test(top5Src));
 check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(top5Src));
 
+/* ---- displayTop5 run (LB-R11): a teammate named in a fresh ghost list shows the ghost's sector;
+ * once the list is expired (lmGhostListExpired, older than LM_GHOST_LIST_MAX_AGE) its own
+ * position again. Both the text rows and the skin rows. ---- */
+{
+    const ge = src.indexOf('function lmGhostListExpired(lm, now) {');
+    const geCode = (src.match(/\nvar LM_GHOST_LIST_MAX_AGE = [^\n]*\n/) || [''])[0] + src.slice(ge, src.indexOf('\n}\n', ge) + 3);
+    const ctx = vm.createContext({
+        console, LM: null, ogario: { play: false }, defaultmapsettings: {}, lmTop5TempTeammates() {},
+        _lmBlankSkins: {}, externalScriptMassBar: [], _lmThemeOv: false,
+        lmThemeEffective: () => ({ hudTextColor: '#fff', hudMainColor: '#fff' }), $: () => [{ value: '#fff' }]
+    });
+    ctx.window = ctx;
+    vm.runInContext(geCode, ctx);
+    const A = ctx.application = vm.runInContext('({' + top5Src + '})', ctx);
+    Object.assign(A, {
+        customSkinsMap: {}, customSkinsCache: {}, teamPlayers: [],
+        calculateMapSector: (x, y) => 'S' + x + '/' + y, shortMassFormat: v => v, escapeHTML: s => s,
+        _lmSkinCacheKey: s => s, loadSkin() {}, _lmTop5Write(html) { this.html = html; }
+    });
+    const run = (skins, age) => {
+        ctx.defaultmapsettings = { top5skins: skins, showTop5: true, teamboardlimit: 10, showTargeting: false };
+        ctx.LM = ctx.legendmod = { integrity: true, gameMode: ':ffa', mapOffsetX: 100, mapOffsetY: 200, ghostCells: [{ x: 1, y: 1, rawX: 1 }], ghostCellsTime: Date.now() - age };
+        ctx.predictedGhostCells = [{ nick: 'mate', x: 4000, y: -4000 }];
+        A.top5 = [{ nick: 'mate', id: 7, x: -3000, y: 3000, mass: 500, lbgpi: 0, color: '#f00' }];
+        A.html = null;
+        A.displayTop5();
+        return A.html || '';
+    };
+    check('displayTop5 run: lmGhostListExpired loaded from the source', typeof ctx.lmGhostListExpired === 'function' && ctx.LM_GHOST_LIST_MAX_AGE === 3000);
+    [[false, 'text rows'], [true, 'skin rows']].forEach(([skins, name]) => {
+        const fresh = run(skins, 0), old = run(skins, 10000);
+        check('displayTop5 ' + name + ': a fresh ghost list shows the ghost sector', fresh.includes('[S4100/-3800]') && !fresh.includes('[S-3000/3000]'));
+        check('displayTop5 ' + name + ': an expired ghost list (10 s) shows the teammate own sector', old.includes('[S-3000/3000]') && !old.includes('[S4100/-3800]'));
+    });
+}
+
 /* ---- the message handler of a multibox / spectator unit (spect.js onmessage) reads no
  * global (the Performance diagnostics recorder it checked is gone) and handles the message
  * as before ---- */

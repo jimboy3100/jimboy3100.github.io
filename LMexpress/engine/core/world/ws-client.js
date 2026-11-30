@@ -461,6 +461,8 @@
             ogario.elBotCount = null;
             ogario.serverHz = 0;
             this.leaderboard = [];
+            /* LB-R15: a new server has no rank for us until its first board */
+            this.playerPosition = 0;
             /* a new server: Full Map waits for its player count (_lmFullMapCrowdCheck) */
             this._lmFullMapCrowd = undefined;
             /* Clear leaderboard/team-board DOM immediately so stale

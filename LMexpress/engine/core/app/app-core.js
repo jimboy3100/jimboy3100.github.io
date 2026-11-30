@@ -1514,6 +1514,10 @@
         displayTop5() {
             if (defaultmapsettings.top5skins != true) {
                 if (defaultmapsettings.showTop5) {
+                    /* LB-R11: an expired ghost list (lmGhostListExpired) may still sit in
+                     * predictedGhostCells until the next refresh: its positions are not read,
+                     * the teammate's own position is shown instead. Checked once per call. */
+                    var lmPgExpired = typeof lmGhostListExpired === 'function' && lmGhostListExpired(window.legendmod, Date.now());
                     //console.log(.top5.length);
                     //console.log(.teamPlayers.length);
                     for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) {
@@ -1530,7 +1534,7 @@
                             */
                             //
                             var flag = false;
-                            for (var et = 0; et < legendmod.ghostCells.length; et++) {
+                            for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
                                 /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
                                 if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
                                     if (flag === false && window.predictedGhostCells[et]) {
@@ -1577,6 +1581,8 @@
             }
             else {
                 if (defaultmapsettings.showTop5) {
+                    /* LB-R11: as above, an expired ghost list's positions are not read */
+                    var lmPgExpired = typeof lmGhostListExpired === 'function' && lmGhostListExpired(window.legendmod, Date.now());
                     //temp
                     lmTop5TempTeammates(application.teamPlayers, application.top5, new Date().getTime());
                     //
@@ -1617,7 +1623,7 @@
                               t = t + ('<a href="#" data-user-id="' + this.top5[o].id + '" class="set-target ogicon-target"></a> ');
                             } */
                             var flag = false;
-                            for (var et = 0; et < legendmod.ghostCells.length; et++) {
+                            for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
                                 /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
                                 if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
                                     if (flag === false && window.predictedGhostCells[et]) {

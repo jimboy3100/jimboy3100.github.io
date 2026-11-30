@@ -3716,10 +3716,13 @@
          * LB-R12: also produces entries for owned-player rows beyond the limit. */
         _lmBuildLbGhostData(_lmLbHidden, _lmLbExtra) {
             var text = '';
-            if (!this.ghostCells || !this.ghostCells.length || !this.leaderboard) return text;
-            /* LB-R02: expired ghost data should not be shown at all */
-            if (lmGhostListExpired(this, Date.now())) return text;
-            var _isRank69 = this.ghostCells[0] && this.ghostCells[0].rawX !== undefined;
+            if (!this.leaderboard) return text;
+            /* LB-R02: expired ghost data should not be shown at all.
+             * LB-R13: an empty/missing or expired ghost list still emits one placeholder
+             * per visible row (same row rule as below) so the data column stays aligned
+             * with the name column; _lmNoG forces the placeholder branch. */
+            var _lmNoG = !this.ghostCells || !this.ghostCells.length || lmGhostListExpired(this, Date.now());
+            var _isRank69 = !_lmNoG && this.ghostCells[0] && this.ghostCells[0].rawX !== undefined;
             /* LB-R06: always one data position per visible board row */
             var _lmLbN = this.leaderboard.length;
             /* LB-R03/R04/R10: approximate fallback requires the ghost list to belong to
@@ -3739,7 +3742,7 @@
                              this.ghostCells.length <= this._lmGhostRowsNext.length);
             for (var l2ngth = 0; l2ngth < _lmLbN && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
                 if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
-                var _lmLbGi = lmGhostAtRow(this, l2ngth);
+                var _lmLbGi = _lmNoG ? -1 : lmGhostAtRow(this, l2ngth); /* LB-R13 */
                 var _lmLbG = null, _lmApprox = false;
                 if (_lmLbGi >= 0) {
                     _lmLbG = this.ghostCells[_lmLbGi];
@@ -3776,7 +3779,7 @@
             if (_lmLbExtra) {
                 for (var _lmEi = 0; _lmEi < _lmLbExtra.length; _lmEi++) {
                     var _lmEr = _lmLbExtra[_lmEi];
-                    var _lmEGi = lmGhostAtRow(this, _lmEr);
+                    var _lmEGi = _lmNoG ? -1 : lmGhostAtRow(this, _lmEr); /* LB-R13 */
                     var _lmEG = _lmEGi >= 0 ? this.ghostCells[_lmEGi] : null;
                     if (!_lmEG || !Number.isFinite(_lmEG.mass) || _lmEG.mass < 0 ||
                         !Number.isFinite(_lmEG.x) || !Number.isFinite(_lmEG.y)) {
