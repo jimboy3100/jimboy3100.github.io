@@ -150,7 +150,8 @@
     while (len--) {
       var node = childNodes[len];
 
-      if (node.nodeType === 1 && true || (list.indexOf(node.nodeName.toLowerCase()) === -1)) {
+      /* elements only, and never into the black-listed ones (the old test always recursed) */
+      if (node.nodeType === 1 && (',' + list).indexOf(',' + node.nodeName.toLowerCase() + ',') === -1) {
         replacer(finder, replacement, node, list);
       }
 
