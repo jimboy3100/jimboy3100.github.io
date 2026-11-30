@@ -372,6 +372,18 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
         clicks.length === 1 && clicks[0] === '#specialShopModal .shop-tab[data-tab="upload"] click');
     [shop.$, shop.jQuery, shop.legendmod] = saved;
 }
+/* the upload encoder's worker restarts after 30 s idle on one blob URL (a new never revoked URL per restart) */
+{
+    const src = rd('LMexpress/modules/shop/shop-uploader.js');
+    const fns = ['terminatePNG8Worker', 'getOrCreatePNG8Worker'].map((n) => (new RegExp('\\n    function ' + n + '\\(\\) \\{[\\s\\S]*?\\n    \\}\\r?\\n').exec(src) || [''])[0]);
+    const urls = [], workers = [];
+    const c = { setTimeout() {}, clearTimeout() {}, Blob: function () {}, URL: { createObjectURL: () => { urls.push(1); return 'blob:' + urls.length; } },
+        Worker: function (u) { workers.push(u); this.terminate = () => {}; }, rejectAllPNG8Pending() {}, _lmPNG8Pending: {} };
+    vm.createContext(c);
+    vm.runInContext('var _lmPNG8Worker = null, _lmPNG8WorkerUrl = "", _lmPNG8WorkerIdleTimer = null;' + fns.join('') +
+        'getOrCreatePNG8Worker(); terminatePNG8Worker(); getOrCreatePNG8Worker(); terminatePNG8Worker(); getOrCreatePNG8Worker();', c);
+    check('shop upload: the encoder worker restarts on one blob URL', fns.every(Boolean) && workers.length === 3 && urls.length === 1 && workers.every((u) => u === 'blob:1'));
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');

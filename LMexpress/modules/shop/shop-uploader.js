@@ -28,6 +28,8 @@
 
     /** @type {Worker | null} */
     var _lmPNG8Worker = null;
+    /** @type {string} the worker's blob URL, made once: the worker restarts after 30 s idle */
+    var _lmPNG8WorkerUrl = '';
     /** @type {number | null} */
     var _lmPNG8WorkerIdleTimer = null;
     var _lmPNG8Seq = 0;
@@ -267,8 +269,9 @@
             '};'
         ].join('\n');
 
-        var blob = new Blob([workerSource], { type: 'application/javascript' });
-        _lmPNG8Worker = new Worker(URL.createObjectURL(blob));
+        /* one blob URL for every restart (a new one per restart was never revoked) */
+        if (!_lmPNG8WorkerUrl) _lmPNG8WorkerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
+        _lmPNG8Worker = new Worker(_lmPNG8WorkerUrl);
 
         _lmPNG8Worker.onmessage = function (e) {
             var job = _lmPNG8Pending[e.data && e.data.id];
