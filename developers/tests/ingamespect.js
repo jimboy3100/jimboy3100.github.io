@@ -1300,6 +1300,122 @@ for (const withUnit of [false, true]) {
                 (e.ctx.menuShown || 0) - shown === 1 && !!e.ctx._lmMbDeathMenuAt && e.focus() === 0 && e.same(grid, socks), [(e.ctx.menuShown || 0) - shown, e.focus()].join());
         }
     }
+    /* 23c. MB-R31: a send that did not go out (the socket's send throws: sendBuffer / sendMessage
+     * false) commits nothing: sendPosition false with the last target kept, sendSpectate /
+     * sendFreeSpectate leave their flags and the cursor loop as they were */
+    {
+        const e = mk();
+        e.app.multiboxchange();
+        const unit = e.units()[0];
+        unit.socket.readyState = 1; unit.socket.onopen();
+        unit.connectionOpened = true; unit.protocolKey = 5; unit.clientKey = 7; unit.active = true;
+        const okSend = unit.sendPosition(100, 200);
+        const t0 = [unit.targetX, unit.targetY];
+        unit.socket.send = () => { throw new Error('send failed'); };
+        const bad = unit.sendPosition(300, 400);
+        check('23c. MB-R31: sendPosition with sendMessage failing: false, target unchanged (a sent one: true, target set)',
+            okSend === true && t0.join() === '100,200' && bad === false && unit.targetX === 100 && unit.targetY === 200, [okSend, t0.join(), bad, unit.targetX, unit.targetY].join());
+        unit.isSpectateEnabled = false; unit.isFreeSpectate = false; unit.staticX = null;
+        if (unit.positionController) e.ctx.clearInterval(unit.positionController);
+        unit.positionController = null;
+        const sa = unit.sendAction(18), ss = unit.sendSpectate(), sf = unit.sendFreeSpectate(true);
+        check('    ... sendAction false; sendSpectate / sendFreeSpectate(true) failed: flags off, no cursor loop started',
+            sa === false && ss === false && sf === false && unit.isSpectateEnabled === false && unit.isFreeSpectate === false && unit.positionController === null,
+            [sa, ss, sf, unit.isSpectateEnabled, unit.isFreeSpectate, unit.positionController].join());
+        unit.socket.send = function () { this.sent++; };
+        const sf2 = unit.sendFreeSpectate(true);
+        check('    ... the same request once the send goes out: free spectate on, cursor loop running', sf2 === true && unit.isFreeSpectate === true && unit.positionController != null);
+    }
+    /* 23d. MB-R40: a throw in the middle of a cleanup does not leave it half done */
+    {
+        const e = mk();
+        e.app.setShowFullSpectator();
+        e.tiles().forEach(e.handshake);
+        e.app.multiboxchange();
+        const unit = e.units()[0], sock = unit.socket, slot = unit.slotId;
+        unit.socket.readyState = 1; unit.socket.onopen(); unit.active = true;
+        e.ctx.lmSetMbUnit(unit.number);
+        const errs = [];
+        e.ctx.console.error = (...a) => { errs.push(a.join(' ')); };
+        unit.terminate = () => { throw new Error('terminate failed'); };
+        let threw = null, r;
+        try { r = e.ctx.lmMbRemoveUnit(unit, 'removed'); } catch (err) { threw = err; }
+        const reg = e.ctx.lmMbPlayers;
+        check('23d. MB-R40: terminate throws in lmMbRemoveUnit: the socket closed, out of spects, its slot released, focus on P1, reported',
+            !threw && r === true && sock.closed === true && unit.socket === null && !e.ctx.spects.includes(unit) && !!slot && reg.slots[slot] == null && e.focus() === 0 && errs.length === 1,
+            [threw && threw.message, r, sock.closed, e.ctx.spects.includes(unit), slot, reg.slots[slot] && reg.slots[slot].number, e.focus(), errs.length].join());
+        /* Full Map off with one tile's close throwing: every other tile closed, spects compacted */
+        const grid = e.tiles();
+        grid[3].closeConnection = () => { throw new Error('close failed'); };
+        threw = null;
+        try { e.app.setShowFullSpectator(); } catch (err) { threw = err; }
+        check('    ... Full Map off, one tile\'s closeConnection throws: no throw, the others closed, spects compacted (no tile, no null)',
+            !threw && e.ctx.lmSpecMode === 'off' && e.tiles().length === 0 && e.ctx.spects.every(Boolean) && grid.every((t, i) => i === 3 || t.closedByUser),
+            [threw && threw.message, e.ctx.lmSpecMode, e.tiles().length, e.ctx.spects.length].join());
+        /* in-game reconcile with a stray tile whose close throws: no null written into spects */
+        e.ctx.lmSpecMode = 'ingame';
+        const stray = { number: 99, player: false, tile: 0, closeConnection() { throw new Error('close failed'); } };
+        e.ctx.spects.push(stray);
+        threw = null;
+        try { e.LM._lmSpecReconcile(); } catch (err) { threw = err; }
+        check('    ... in-game reconcile, a tile\'s close throws: no throw, the tile gone, no null in spects, one in-game spectator',
+            !threw && !e.ctx.spects.includes(stray) && e.ctx.spects.every(Boolean) && e.ctx.spects.filter((s) => !s.player && s.tile == null).length === 1,
+            [threw && threw.message, e.ctx.spects.length].join());
+        /* multibox off with the unit's close throwing: spects compacted, every slot free, focus on P1 */
+        e.ctx.lmSpecMode = 'off';
+        e.app.multiboxchange();
+        const u2 = e.units()[0];
+        e.ctx.lmSetMbUnit(u2.number);
+        u2.closeConnection = () => { throw new Error('close failed'); };
+        threw = null;
+        try { e.LM._lmMbStop(); } catch (err) { threw = err; }
+        check('    ... multibox off, the unit\'s closeConnection throws: no throw, out of spects, slots released, focus on P1',
+            !threw && e.units().length === 0 && reg.slots.every((s) => s == null) && e.focus() === 0, [threw && threw.message, e.units().length, e.focus()].join());
+        /* the real closeConnection with flushCellsData throwing: socket closed and the state reset, then the error */
+        e.app.multiboxchange();
+        const u3 = e.units()[0], s3 = u3.socket;
+        u3.flushCellsData = () => { throw new Error('flush failed'); };
+        let resets = 0;
+        const rcs = u3.resetConnectionState; u3.resetConnectionState = function () { resets++; return rcs.call(this); };
+        threw = null;
+        try { u3.closeConnection(); } catch (err) { threw = err; }
+        check('    ... closeConnection, flushCellsData throws: socket closed and detached, state reset, the error passed on',
+            !!threw && s3.closed === true && u3.socket === null && resets === 1 && u3.closedByUser === true, [threw && threw.message, s3.closed, resets].join());
+        /* onclose with terminate('disconnect') throwing: flush, reset and the reconnect timer still run */
+        e.app.multiboxchange();
+        const u4 = e.units().filter((u) => u !== u3)[0] || e.units()[0], s4 = u4.socket;
+        s4.readyState = 1; s4.onopen(); u4.active = true;
+        u4.terminate = () => { throw new Error('terminate failed'); };
+        let flushed = 0; u4.flushCellsData = () => { flushed++; };
+        threw = null;
+        try { s4.readyState = 3; s4.closed = true; s4.onclose(); } catch (err) { threw = err; }
+        check('    ... onclose, terminate(\'disconnect\') throws: no throw, cells flushed, reconnect timer set',
+            !threw && flushed === 1 && u4.socket === null && !!u4.reconnectTimer, [threw && threw.message, flushed, !!u4.reconnectTimer].join());
+    }
+}
+/* 23e. MB-30 regression: the main connection's sendFreeSpectate toggles (it takes no argument):
+ * Watch killer with free spectate already on, and a follow pick on Sigmally (whose Spectate is free
+ * spectate), keep it on (real sendSpectate / sendFreeSpectate / _lmSpecFree / _lmWatchKiller) */
+{
+    const at = (h) => { const i = src.indexOf(h); return i < 0 ? null : block(h.slice(0, h.indexOf('{') + 1), i); };
+    const parts = [at('        sendSpectate() {\n            this._lmSpecLb = null;'), at('        sendFreeSpectate() {\n            this._lmSpecLb = null;'),
+        block('        _lmSpecFree() {'), block('        _lmWatchKiller() {')];
+    if (parts.some((p) => !p)) check('23e. main sendSpectate / sendFreeSpectate / _lmSpecFree / _lmWatchKiller found', false);
+    else {
+        const c = { window: {}, console, Date, Number, setTimeout: (fn) => fn(), lmMultiboxControlledPlayer: () => 1, $: () => ({ is: () => false }) };
+        vm.createContext(c);
+        const mkL = (st) => { c._sent = []; vm.runInContext('var _L = {' + parts.join(',\n') + ', sendAction: function (o) { _sent.push(o); } };', c);
+            return Object.assign(c._L, { play: false, isFreeSpectate: false, isSpectateEnabled: false, _isWorldSpectating: false, isLegendWorld: false, serverType: 'agario', cells: [], indexedCells: {} }, st); };
+        let L = mkL({ isFreeSpectate: true, isSpectateEnabled: true, _lmKiller: { cellId: 9, nick: 'k', mass: 100 } });
+        L._lmWatchKiller();
+        check('23e. Watch killer with free spectate on: it stays on, nothing toggled', L.isFreeSpectate === true && c._sent.length === 0 && !!L._lmSpecCell, c._sent.join());
+        L = mkL({ isSpectateEnabled: false, _lmKiller: { cellId: 9, nick: 'k', mass: 100 } });
+        L._lmWatchKiller();
+        check('    ... from the menu (spectate off): Spectate then free spectate on', L.isFreeSpectate === true && c._sent.join() === '1,18', c._sent.join());
+        L = mkL({ serverType: 'sigmally', sigOpcodeMap: {}, _isWorldSpectating: true });
+        const on = L._lmSpecFree();
+        check('    ... a follow pick on Sigmally (its Spectate is free spectate): free spectate on, not toggled off again', on === true && L.isFreeSpectate === true && c._sent.join() === '18,19', c._sent.join());
+    }
 }
 
 /* 24. the login with the other provider's account (real spect.js, case 242): one unit holds it, a

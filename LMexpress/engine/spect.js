@@ -971,15 +971,22 @@ class Spect {
         this._lmFocusOnSpawn = false;
         this._lmFocusWait = 0;
         if (window.multiboxPlayerEnabled !== this.number) this._lmWantFocusAt = 0;
-        if (this.active) this.terminate('disconnect');
-        else if (window.multiboxPlayerEnabled === this.number) {
-            if (typeof lmMbFallbackUnit === 'function') lmSetMbUnit(lmMbFallbackUnit(this, 'disconnect'));
-            else if (legendmod.play) lmSetMbUnit(0);
-        }
-        if (this.player && typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerDisconnected', this, shouldReconnect ? 'reconnect' : '');
-        this.flushCellsData()
-        this._lmDropLooks()
-        this.resetConnectionState()
+        /* MB-R40: a throw in terminate (a focus switch, a listener) or in a cleanup step skipped
+         * the flush, the state reset and the reconnect timer: the unit stayed dead and offline.
+         * Each step runs; the first error is reported once they all did. */
+        var err = null;
+        try {
+            if (this.active) this.terminate('disconnect');
+            else if (window.multiboxPlayerEnabled === this.number) {
+                if (typeof lmMbFallbackUnit === 'function') lmSetMbUnit(lmMbFallbackUnit(this, 'disconnect'));
+                else if (legendmod.play) lmSetMbUnit(0);
+            }
+        } catch (e) { err = e; }
+        try { if (this.player && typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerDisconnected', this, shouldReconnect ? 'reconnect' : ''); } catch (e) { err = err || e; }
+        try { this.flushCellsData() } catch (e) { err = err || e; }
+        try { this._lmDropLooks() } catch (e) { err = err || e; }
+        try { this.resetConnectionState() } catch (e) { err = err || e; }
+        if (err) console.error('[SPECT] Unit ' + this.number + ': error while closing (cleanup done):', err);
         console.log('closed')
         if (shouldReconnect) {
             /*
@@ -1005,13 +1012,17 @@ class Spect {
         }
     }
 
+    /* MB-R40: every step runs also when an earlier one throws (a throw in clearAsyncState or
+     * flushCellsData left the socket open or the state of the old connection); the first error
+     * is thrown again once the connection is closed and reset. */
     closeConnection() {
         this.closedByUser = true
         /* A closed unit must not keep the multibox login slot. */
         if (window.MultiPending === this) window.MultiPending = null
         if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null }
         this.connectionGeneration = lmSpectNextGen(this)
-        this.clearAsyncState()
+        var err = null;
+        try { this.clearAsyncState() } catch (e) { err = e; }
         if (this.socket) {
             this.socket.onopen = null;
             this.socket.onmessage = null;
@@ -1024,10 +1035,11 @@ class Spect {
             this.socket = null;
             this.ws = null;
         }
-        this.flushCellsData()
-        this._lmDropLooks()
-        this.resetConnectionState()
+        try { this.flushCellsData() } catch (e) { err = err || e; }
+        try { this._lmDropLooks() } catch (e) { err = err || e; }
+        try { this.resetConnectionState() } catch (e) { err = err || e; }
         this.closedByUser = true
+        if (err) throw err;
     }
 
     flushCellsData() {
@@ -1133,14 +1145,15 @@ class Spect {
 
     }
 
+    /* MB-R31: true when the action went out (sendMessage), false when nothing was sent, so a
+     * caller commits its state (spectate flags, the cursor loop) only after a real send */
     sendAction(action) {
         if (!this.isSocketOpen()) {
-            return;
+            return false;
         }
         const view = this.createView(1);
         view.setUint8(0, action);
-        this.sendMessage(view);
-
+        return this.sendMessage(view);
     }
 
     /*
@@ -1652,9 +1665,12 @@ class Spect {
         return [cx, cy];
     }
 
+    /* MB-R31: the flag only once the server got the request (a closed socket or a missing
+     * client key left it on with no spectate on the server) */
     sendSpectate() {
+        if (!this.sendAction(1)) return false;
         this.isSpectateEnabled = true
-        this.sendAction(1);
+        return true;
     }
 
     /* MB-R30: accepts an optional desired state so callers that need
@@ -1663,7 +1679,10 @@ class Spect {
      * argument it still toggles (the user hotkey uses that). */
     sendFreeSpectate(want) {
         var next = typeof want === 'boolean' ? want : !this.isFreeSpectate;
-        if (next === this.isFreeSpectate) return;
+        if (next === this.isFreeSpectate) return true;
+        /* MB-R31: the flag and the cursor loop change only after opcode 18 went out: a failed
+         * send left the flag flipped, so the next (idempotent) request was skipped as done */
+        if (!this.sendAction(18)) return false;
         this.isFreeSpectate = next;
         /* In-game spectator (no static tile position): free spectate follows the
          * cursor. staticX is null for it, never 0, so this branch was dead. */
@@ -1675,7 +1694,7 @@ class Spect {
                 this.positionController = null
             }
         }
-        this.sendAction(18);
+        return true;
     }
 
     /*
@@ -1945,7 +1964,7 @@ class Spect {
 
     sendPosition(x, y) {
         if (!this.isSocketOpen() || !this.connectionOpened || (!this.clientKey && this.integrity)) {
-            return;
+            return false;
         }
         let sendX = x;
         let sendY = y;
@@ -1953,15 +1972,17 @@ class Spect {
             sendX = this.targetX;
             sendY = this.targetY;
         }
-        if (!Number.isFinite(sendX) || !Number.isFinite(sendY)) return;
+        if (!Number.isFinite(sendX) || !Number.isFinite(sendY)) return false;
         const view = this.createView(13);
         view.setUint8(0, 16);
         view.setInt32(1, sendX, true);
         view.setInt32(5, sendY, true);
+        view.setUint32(9, this.protocolKey, true);
+        /* MB-R31: true only when the target went out; a failed send keeps the last target the
+         * server has (targetX/Y is what a not living unit sends again) */
+        if (!this.sendMessage(view)) return false;
         this.targetX = sendX;
         this.targetY = sendY;
-        view.setUint32(9, this.protocolKey, true);
-        this.sendMessage(view);
         return true;
     }
 
@@ -2439,16 +2460,24 @@ class Spect {
                     lmMbRemoveUnit(this, 'removed');
                     break;
                 }
-                this.terminate()
-                /* The v2 captcha is not answered on this socket, so really close the
-                 * unit: left connected it stayed in multibox switching and every
-                 * respawn() on it got another 85. */
-                this.closeConnection()
-                var closedIndex = spects.indexOf(this)
-                if (closedIndex !== -1) spects.splice(closedIndex, 1)
-                if (window.multiboxPlayerEnabled === this.number) lmSetMbUnit(0)
-                if (typeof lmMbSyncExists === 'function') lmMbSyncExists()
-                else if (this.player && !spects.some(function (s) { return s && s.player; })) legendmod.multiBoxPlayerExists = false
+                /* MB-R40: a throw in terminate / closeConnection still closes the socket and
+                 * takes the unit out of spects (finally; the error goes on after) */
+                try {
+                    this.terminate()
+                } finally {
+                    try {
+                        /* The v2 captcha is not answered on this socket, so really close the
+                         * unit: left connected it stayed in multibox switching and every
+                         * respawn() on it got another 85. */
+                        this.closeConnection()
+                    } finally {
+                        var closedIndex = spects.indexOf(this)
+                        if (closedIndex !== -1) spects.splice(closedIndex, 1)
+                        if (window.multiboxPlayerEnabled === this.number) lmSetMbUnit(0)
+                        if (typeof lmMbSyncExists === 'function') lmMbSyncExists()
+                        else if (this.player && !spects.some(function (s) { return s && s.player; })) legendmod.multiBoxPlayerExists = false
+                    }
+                }
 
                 break;
             case 87:

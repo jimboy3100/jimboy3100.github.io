@@ -3917,7 +3917,9 @@
             if (lmMultiboxControlledPlayer() !== 1) return false;
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if (this._isWorldSpectating) this.sendSpectate();
-            this.sendFreeSpectate(true);
+            /* the main connection's sendFreeSpectate toggles (no argument): only from off (a
+             * Sigmally Spectate above may have turned it on already) */
+            if (!this.isFreeSpectate) this.sendFreeSpectate();
             return !!this.isFreeSpectate;
         },
         /* the leaderboard follow (_lmSpecLb = ghostCells index) ends when free spectate ends or the
@@ -4028,7 +4030,9 @@
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible')) application.onSpectate();
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if ((!this.isSpectateEnabled || this._isWorldSpectating) && !this.isFreeSpectate) this.sendSpectate();
-            this.sendFreeSpectate(true); /* both stop a previous follow */
+            /* both stop a previous follow (set again below); the main connection's sendFreeSpectate
+             * toggles (no argument): only from off, or Watch killer turned free spectate off */
+            if (!this.isFreeSpectate) this.sendFreeSpectate();
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             this._lmSpecCell = best ? { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now(), seq: this._connectSeq || 0 } :
@@ -4234,13 +4238,16 @@
             window.lmSpecMode = mode;
             window.fullSpectator = mode === 'full';
             window.ingameSpectator = mode === 'ingame';
+            /* MB-R40 (here and in the close loops below, as flushSpecsData): a close that throws (its
+             * socket is closed anyway, Spect.closeConnection) is reported and does not stop the
+             * loop: it skipped the connections after it and the compaction of spects */
             var sp = window.spects || [], keep = [], units = 0;
             for (var i = 0; i < sp.length; i++) {
                 var s = sp[i];
                 if (!s) continue;
                 if (s.player) { keep.push(s); units++; continue; }
                 if ((s.tile != null ? 'full' : 'ingame') === mode) { keep.push(s); continue; }
-                if (typeof s.closeConnection === 'function') s.closeConnection();
+                try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); }
             }
             if (keep.length !== sp.length) window.spects = keep;
             /* no unit left: a stale "a multibox player exists" made the next death spawn one */
@@ -4304,7 +4311,7 @@
                     var _offKeep = [];
                     for (i = 0; i < sp.length; i++) {
                         s = sp[i];
-                        if (s && !s.player) { if (typeof s.closeConnection === 'function') s.closeConnection(); }
+                        if (s && !s.player) { try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); } }
                         else if (s) _offKeep.push(s);
                     }
                     if (_offKeep.length !== sp.length) window.spects = _offKeep;
@@ -4321,7 +4328,7 @@
                 var lk = [];
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
-                    if (s && !s.player) { if (typeof s.closeConnection === 'function') s.closeConnection(); }
+                    if (s && !s.player) { try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); } }
                     else if (s) lk.push(s);
                 }
                 if (lk.length !== sp.length) window.spects = lk;
@@ -4329,24 +4336,25 @@
             }
             if (mode === 'ingame') {
                 /* MB-R27: close any Full Map tiles that shouldn't be here in in-game mode,
-                 * and enforce exactly one ordinary spectator (close extras). */
-                var _igCleaned = false, _igOrd = null;
+                 * and enforce exactly one ordinary spectator (close extras). MB-R40: the kept
+                 * ones go to a new list (nulls written into the live spects stayed there when a
+                 * close threw before the compaction) */
+                var _igKeep = [], _igOrd = null;
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
-                    if (s && !s.player && s.tile != null) {
-                        if (typeof s.closeConnection === 'function') s.closeConnection();
-                        sp[i] = null; _igCleaned = true;
-                    } else if (s && !s.player && s.tile == null) {
-                        if (_igOrd) {
-                            /* second ordinary spectator: close it */
-                            if (typeof s.closeConnection === 'function') s.closeConnection();
-                            sp[i] = null; _igCleaned = true;
-                        } else {
-                            _igOrd = s;
-                        }
+                    if (!s) continue;
+                    if (!s.player && s.tile != null) {
+                        try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); }
+                        continue;
                     }
+                    if (!s.player) {
+                        /* second ordinary spectator: close it */
+                        if (_igOrd) { try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); } continue; }
+                        _igOrd = s;
+                    }
+                    _igKeep.push(s);
                 }
-                if (_igCleaned) { sp = window.spects = sp.filter(Boolean); }
+                if (_igKeep.length !== sp.length) window.spects = _igKeep;
                 if (!_igOrd) addSpectator();
                 return;
             }
@@ -4357,7 +4365,7 @@
                 var kept = [];
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
-                    if (s && !s.player && s.tile != null) { if (typeof s.closeConnection === 'function') s.closeConnection(); }
+                    if (s && !s.player && s.tile != null) { try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); } }
                     else if (s) kept.push(s);
                 }
                 if (kept.length !== sp.length) window.spects = kept;
@@ -4383,7 +4391,7 @@
                 if (!s) continue;
                 if (!s.player && s.tile != null) {
                     if (!(s.tile >= 0 && s.tile < n) || have[s.tile]) {
-                        if (typeof s.closeConnection === 'function') s.closeConnection();
+                        try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); }
                         continue;
                     }
                     have[s.tile] = true;
@@ -4391,7 +4399,7 @@
                 } else if (!s.player) {
                     /* MB-R27: ordinary spectators do not belong in Full Map mode.
                      * Close them so they do not count against the tile limit. */
-                    if (typeof s.closeConnection === 'function') s.closeConnection();
+                    try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); }
                     continue;
                 }
                 keep.push(s);
@@ -4419,7 +4427,7 @@
                 if (!s.player) { keep.push(s); continue; }
                 if (s.player === true && s.active === true && !this.play) lifeEnd = true;
                 s._lmRemoved = true;
-                if (typeof s.closeConnection === 'function') s.closeConnection();
+                try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); }
                 gone.push(s);
                 closed++;
             }

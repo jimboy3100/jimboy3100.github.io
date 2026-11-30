@@ -439,12 +439,29 @@ function lmMbRemoveUnit(sp, reason) {
     sp._lmRemoved = true;
     reason = reason || 'removed';
     var live = sp.active === true && typeof sp.terminate === 'function';
-    if (live) sp.terminate(reason);
-    else if (+window.multiboxPlayerEnabled === +sp.number) lmSetMbUnit(lmMbFallbackUnit(sp, reason));
-    if (typeof sp.closeConnection === 'function') sp.closeConnection();
-    var list = window.spects, i = list ? list.indexOf(sp) : -1;
-    if (i !== -1) list.splice(i, 1);
-    if (sp.slotId) lmMbPlayers.release(sp.slotId, sp.slotEpoch);
+    /* MB-R40: a throw in terminate (a focus switch, a listener) or closeConnection left the unit
+     * half removed: socket open, still in spects, slot held, and _lmRemoved rejected every retry.
+     * Each step runs; the first error is reported after. Only a removal that could not leave
+     * spects or free its slot clears _lmRemoved, so it can be asked again. */
+    var err = null, done = false;
+    try {
+        if (live) sp.terminate(reason);
+        else if (+window.multiboxPlayerEnabled === +sp.number) lmSetMbUnit(lmMbFallbackUnit(sp, reason));
+    } catch (e) { err = e; }
+    try {
+        try { if (typeof sp.closeConnection === 'function') sp.closeConnection(); } catch (e) { err = err || e; }
+        var list = window.spects, i = list ? list.indexOf(sp) : -1;
+        if (i !== -1) list.splice(i, 1);
+        if (sp.slotId) lmMbPlayers.release(sp.slotId, sp.slotEpoch);
+        done = true;
+    } finally {
+        if (!done) sp._lmRemoved = false;
+    }
+    if (err) {
+        console.error('[MB] Unit ' + sp.number + ': error while removing (removed anyway):', err);
+        /* the focus move may be what threw: the removed unit keeps no focus (the main player) */
+        if (+window.multiboxPlayerEnabled === +sp.number) lmSetMbUnit(0);
+    }
     lmMbSyncExists();
     if (!live && reason !== 'disabled' && !lmMbLiving() && window.application && typeof window.application.showMenu === 'function') window.application.showMenu();
     lmMbPlayerEvent('playerRemoved', sp, reason);

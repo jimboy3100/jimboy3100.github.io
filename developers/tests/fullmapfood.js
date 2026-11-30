@@ -868,7 +868,7 @@ reset();
         const si = g.setInterval, ci = g.clearInterval;
         g.setInterval = (f) => { tick = f; return 7; }; g.clearInterval = () => { };
         Object.assign(sp, { staticX: null, staticY: null, _lmAnchors: [], isSpectateEnabled: true, isFreeSpectate: false });
-        sp.sendAction = () => { }; sp.sendPosition = () => { sent++; }; sp.convertX = sp.convertY = (v) => v;
+        sp.sendAction = () => true; sp.sendPosition = () => { sent++; }; sp.convertX = sp.convertY = (v) => v;
         LM.cursorX = 100; LM.cursorY = 200;
         sp.sendFreeSpectate();
         sp.updateCells(packet([], [{ id: 100, x: 1000, y: 1000, size: 60, name: 'alice', food: false }], []), 0);
