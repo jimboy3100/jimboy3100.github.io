@@ -67,7 +67,8 @@ function env(o) {
     Spect.prototype.closeConnection = function () { this.closed = true; };
     const ctx = {
         window: win, console,
-        $: (sel) => ({ val: () => (sel === '#nick' ? 'player' : ''), show() { return this; }, hide() { return this; } }),
+        $: (sel) => ({ val: () => (sel === '#nick' ? 'player' : ''), show() { return this; }, hide() { return this; },
+            is() { return false; }, click() { if (/btn-play/.test(sel)) ctx.played = (ctx.played || 0) + 1; return this; } }),
         addSpectator: () => win.spects.push(new Spect()),
         /* spect.js: a plan of 3 tiles here, addFullSpectator(i) opens tile i */
         lmFullMapTilePlan: () => ({ tiles: [0, 1, 2].map((index) => ({ index })) }),
@@ -363,7 +364,8 @@ function realEnv() {
         toastr: { error() { ctx.toasts = (ctx.toasts || 0) + 1; }, warning(t) { (ctx.warnings = ctx.warnings || []).push(t); } }, lmT: (k) => k, Premadeletter123: 'LM',
         /* the nick and clan tag fields (ctx.nick / ctx.clantag) and the buttons' visibility (ctx.vis) */
         $: (sel) => ({ val: () => (sel === '#nick' ? ctx.nick : sel === '#clantag' ? ctx.clantag : ''),
-            show() { ctx.vis[sel] = true; return this; }, hide() { ctx.vis[sel] = false; return this; } }),
+            show() { ctx.vis[sel] = true; return this; }, hide() { ctx.vis[sel] = false; return this; },
+            is() { return false; }, click() { if (/btn-play/.test(sel)) ctx.played = (ctx.played || 0) + 1; return this; } }),
         nick: 'player', clantag: '', vis: {},
         lmSetMbUnit: (u) => { ctx.multiboxPlayerEnabled = +u || null; },
         WebSocket: { CONNECTING: 0, OPEN: 1 },
