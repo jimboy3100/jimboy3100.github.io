@@ -829,16 +829,21 @@
                     float bl = so ? -1.0 - v_blur : v_blur;
                     float a = so && bl > 0.0 ? 0.0 : ga * cov;
                     if (bl > 0.0) {
-                        /* the disc blurred by Canvas2D's Gaussian (sigma: half the blur): along x the
-                         * chord at y in closed form (erf), along y six samples of the Gaussian over
-                         * the chords it reaches (exact for small discs too, where one edge's erf is not) */
-                        float sg = bl * 0.5, k = 1.0 / (sg * 1.41421356), r = v_r * u_px, d = length(v_off) * u_px;
-                        float lo = max(-r, -3.0 * sg), hi = min(r, 3.0 * sg), st = (hi - lo) / 6.0, sh = 0.0;
-                        for (int i = 0; i < 6; i++) {
-                            float y = lo + (float(i) + 0.5) * st, w = sqrt(max(0.0, r * r - y * y));
-                            sh += exp(-0.5 * y * y / (sg * sg)) * 0.5 * (lmErf((d + w) * k) - lmErf((d - w) * k));
+                        /* the disc blurred by Canvas2D's Gaussian (sigma: half the blur). A disc of 6
+                         * sigmas or more: the erf across its edge; a smaller one, where that is not
+                         * exact: along x the chord at y in closed form (erf), along y six samples of
+                         * the Gaussian over the chords it reaches. Deep inside (3 sigmas): 1. */
+                        float sg = bl * 0.5, k = 1.0 / (sg * 1.41421356), r = v_r * u_px, d = length(v_off) * u_px, sh;
+                        if (r > 6.0 * sg) sh = e > 3.0 * sg ? 1.0 : 0.5 * (1.0 + lmErf(e * k));
+                        else {
+                            float lo = max(-r, -3.0 * sg), hi = min(r, 3.0 * sg), st = (hi - lo) / 6.0;
+                            sh = 0.0;
+                            for (int i = 0; i < 6; i++) {
+                                float y = lo + (float(i) + 0.5) * st, w = sqrt(max(0.0, r * r - y * y));
+                                sh += exp(-0.5 * y * y / (sg * sg)) * 0.5 * (lmErf((d + w) * k) - lmErf((d - w) * k));
+                            }
+                            sh *= st * 0.39894228 / sg;
                         }
-                        sh *= st * 0.39894228 / sg;
                         a = a + ga * sh * (1.0 - a);
                     }
                     if (a < 0.002) discard;
