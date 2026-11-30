@@ -192,7 +192,8 @@
             return false; /* not sent: rate limit, empty, or no chat socket */
         },
         prepareCommand(command) {
-            return command.replace('%currentSector%', this.currentSector);
+            /* every %currentSector% of the command, not only the first */
+            return command.split('%currentSector%').join(this.currentSector);
         },
         sendCommand(command) {
             var _lmCommandText = chatCommand['comm' + command];
@@ -263,16 +264,19 @@
                 this.chatMutedUserIDs.push(id);
                 /* relay players get a new id when they reconnect: remember the nick too */
                 if (User) (this._lmMutedNicks || (this._lmMutedNicks = new Set())).add(User);
-                this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', '<strong>' + this.escapeHTML(User) + '</strong>') + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>');
+                /* the nick through a function: a nick with $& or $' is no replace pattern */
+                var who = '<strong>' + this.escapeHTML(User) + '</strong>';
+                this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', function () { return who; }) + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>');
             }
         },
         unmuteChatUser(id) {
             if (id) {
                 var User = this.chatMutedUserIDs.indexOf(id);
                 if (-1 != User) {
+                    var who = '<strong>' + this.escapeHTML(this.chatMutedUsers[id]) + '</strong>';
                     this.chatMutedUserIDs.splice(User, 1);
                     if (this._lmMutedNicks) this._lmMutedNicks.delete(this.chatMutedUsers[id]);
-                    this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", "<strong>" + this.escapeHTML(this.chatMutedUsers[id]) + "</strong>"));
+                    this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", function () { return who; }));
                     delete this.chatMutedUsers[id];
                 }
             }
