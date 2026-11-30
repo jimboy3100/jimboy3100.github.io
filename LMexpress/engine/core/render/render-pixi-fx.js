@@ -694,7 +694,8 @@
         /* GLSL of the soft disc (branch pixi-renderer only: no WebGL program draws these, Canvas2D
          * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same
          * colour under it (shadowBlur in device pixels: a Gaussian of sigma blur / 2) and a linear
-         * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))) */
+         * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of
+         * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode */
         _lmGlslSoftDisc() {
             return {
                 vs: `#version 300 es
@@ -715,7 +716,7 @@
                 flat out vec3 v_grad;
                 flat out vec2 v_gradA;
                 void main() {
-                    float sig = a_blur * 0.5 / u_px;
+                    float sig = abs(a_blur < 0.0 ? -1.0 - a_blur : a_blur) * 0.5 / u_px;
                     float R = a_radius + 3.0 * sig + 2.0 / u_px;
                     v_off = a_unitPos * R;
                     v_r = a_radius;
@@ -744,9 +745,11 @@
                     float e = (v_r - length(v_off)) * u_px;
                     float cov = clamp(e + 0.4, 0.0, 1.0);
                     float ga = v_color.a * mix(v_gradA.x, v_gradA.y, clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0));
-                    float a = ga * cov;
-                    if (v_blur > 0.0) {
-                        float sh = 0.5 * (1.0 + lmErf(e / (v_blur * 0.5 * 1.41421356)));
+                    bool so = v_blur < 0.0;
+                    float bl = so ? -1.0 - v_blur : v_blur;
+                    float a = so && bl > 0.0 ? 0.0 : ga * cov;
+                    if (bl > 0.0) {
+                        float sh = 0.5 * (1.0 + lmErf(e / (bl * 0.5 * 1.41421356)));
                         a = a + ga * sh * (1.0 - a);
                     }
                     if (a < 0.002) discard;
@@ -1139,6 +1142,9 @@
             P.ringOneN = k + 1;
             /* the labels queued so far are below it */
             if (this._lmTextBatchN) this._lmTextFlush();
+            /* ordered mode (P7): the bodies of the run too; in the replay filter the y flipped view */
+            this._lmPixiOrdBefore();
+            B.into = this._lmPxFlip ? /** @type {any} */ (P.textPool) : null;
             B.n = 1;
             this._lmPixiFxView(P);
             this._lmPixiFxSubmit(B);

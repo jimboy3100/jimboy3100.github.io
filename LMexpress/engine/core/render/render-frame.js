@@ -2093,10 +2093,11 @@
                             .canUseWebGLScene ===
                             'function' &&
 
+                        (_pixiScene ? this._lmPixiCanScene(LM.cells) :
                         this
                             .canUseWebGLScene(
                                 LM.cells
-                            )
+                            ))
                     );
 
 
@@ -2398,6 +2399,8 @@
                  * every cell it sends off screen was drawn in Canvas2D every frame, hundreds of arcs,
                  * skins and texts nobody sees. The GL batch culls by the screen too (the jelly bodies
                  * by this same test). */
+                /* branch pixi-renderer, ordered mode: the cells with a canvas of their own (_lmPixiSlotOf) */
+                var _pxSlots = !!(unifiedWebGLWorldOK && this._lmPixi && this._lmPxSlots), _pxFg0 = this._foregroundCtx;
                 var _dcSt = this._lmCellCullFrame(), _dcCull = _dcSt.on;
                 for (
                     var cellDrawIndex = 0;
@@ -2424,8 +2427,13 @@
 
 
                     /* EXPANDING LAND — deform Canvas2D cell position (jelly ON = no-op) */
+                    /* branch pixi-renderer, ordered mode: what this cell draws over the cells goes on
+                     * the canvas of its place in the PixiJS cell order (_lmPixiSlotOf; null: none) */
+                    var _pxSl = _pxSlots ? this._lmPixiSlotOf(drawCell) : null;
+                    if (_pxSlots) this._foregroundCtx = _pxSl;
                     this.drawLegendWorldDeformedCanvasCell(
                         drawCell,
+                        _pxSl && !drawCell._webglRendered ? _pxSl :
                         /* A cell whose body the GL batch left out (outside the view) but whose FB
                          * badge, effect, teammate indicator or chat bubble canUseWebGLScene
                          * checked: what reaches the screen of it (marks, labels) lies above the GL
@@ -2449,6 +2457,7 @@
                             drawCell.id;
                     }
                 }
+                if (_pxSlots) this._foregroundCtx = _pxFg0;
 
                 /* branch pixi-renderer: from here on what goes over the cells is drawn in the PixiJS
                  * layer over them (_pxO); the spawn burst stays on the overlay (a radial gradient) */

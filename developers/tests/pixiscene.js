@@ -392,5 +392,38 @@ check('land: a flush of the material / debris triangles copies them into the nex
 check('land: ensureLegendWorldMapMaterialWebGL / _flushLegendWorldMapTriangleBatch / _drawLegendWorldMapFoodInstances go to PixiJS when it is chosen',
     /ensureLegendWorldMapMaterialWebGL\(\) \{\n\s+\/\*[^*]*\*\/\n\s+if \(this\._lmPixi\) return this\._lmPixiLandReady\(\);/.test(land) && /if \(this\._lmPixi\) return this\._lmPixiLandFlush\(\);/.test(land) &&
     /if \(this\._lmPixi\) return this\._lmPixiElFood\(instanceCount\);/.test(land));
+/* the ordered mode (P7, render-pixi-cells.js): tried only for the reasons of the cell order */
+const OD = page('?renderer=pixi', makeStorage()).dr;
+OD.GLW = { ALPHA: 8, CONTOURS: 6, REPLAY: 9, SHADOWS: 27, COVERED: 14, COVER_TEAM: 22, COVER_LABELS: 26, MB_SHADOW: 11, MERGE: 13, CHAT_NEW: 15, OWN_LABEL: 16, CINEMATIC: 18 };
+const tries = [];
+const gate = (first) => { OD.canUseWebGLScene = function () { tries.push(!!this._lmPxOrd); if (this._lmPxOrd) return true; this._lmGlWhy = first; return false; }; tries.length = 0; return OD._lmPixiCanScene([]); };
+OD._lmPixiOrdOk = () => true;
+check('ordered mode: a frame kept on Canvas2D for transparency is checked again as an ordered one, and drawn so',
+    gate(8) === true && JSON.stringify(tries) === '[false,true]' && OD._lmPxOrd === true);
+check('ordered mode: also for shadows, the replay filter and the overlay marks (COVER_*, MB_SHADOW, MERGE, CHAT_NEW, OWN_LABEL, CINEMATIC)',
+    [27, 9, 14, 22, 26, 11, 13, 15, 16, 18].every((w) => gate(w) === true));
+check('ordered mode: not for another reason (cell contours)', gate(6) === false && JSON.stringify(tries) === '[false]' && OD._lmPxOrd === false);
+OD._lmPixiOrdOk = () => false;
+check('ordered mode: not where it cannot draw (jelly, labels not ready)', gate(8) === false && JSON.stringify(tries) === '[false]');
+const bl = new Float64Array(8), un = [0, 0, 0, 0];
+OD._lmPxBoxPut(bl, 0, un, 0, 0, 10, 10);
+OD._lmPxBoxPut(bl, 1, un, 100, 100, 110, 110);
+check('ordered mode: a body reaching a box of the run starts a new run, one between the boxes does not',
+    OD._lmPxBoxHit(bl, 2, un, 5, 5, 20, 20) && !OD._lmPxBoxHit(bl, 2, un, 50, 50, 60, 60) && !OD._lmPxBoxHit(bl, 0, un, 5, 5, 20, 20));
+const wlm = OD;
+check('ordered mode: the replay colour filter only in a replay, the CSS grayscale / sepia / hue-rotate(90deg) matrices',
+    (function () {
+        const g = vm.createContext({ window: { legendmod: { _isReplay: false }, replayGreyScale: true } });
+        const f = vm.runInContext('(' + wlm._lmPixiReplayMatrix.toString().replace(/^_lmPixiReplayMatrix/, 'function') + ')', g);
+        if (f.call({}) !== null) return false;
+        g.window.legendmod._isReplay = true;
+        const m = f.call({});
+        g.window.replayGreyScale = false; g.window.replaySepia = true;
+        const sp = f.call({});
+        return m && Math.abs(m[0] + m[1] + m[2] - 1) < 1e-9 && sp && sp[0] === 0.393 && sp[8] === 0.131;
+    })());
+check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint split, draw calls both',
+    /this\.tick\(cellMoved\);\n\s+this\.paint\(style, cellMoved\);/.test(cm) &&
+    /this\.tick = [^\n]*function \(cellMoved\) \{\n\s+this\.redrawed\+\+;\n\s+if \(cellMoved\) \{\n\s+this\.moveCell\(\);/.test(cm));
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

@@ -17,7 +17,7 @@
             /* the instance capacity of initWebGL's batch */
             P.cellMax = 8192;
             P.cellData = new Float32Array(P.cellMax * 10);
-            var quad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
+            var quad = P.cellQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
             var ib = P.cellBuf = new X.Buffer({ data: P.cellData, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var inst = function (offset, format) { return { buffer: ib, format: format, stride: 40, offset: offset, instance: true }; };
             var geom = P.cellGeom = new X.Geometry({
@@ -182,7 +182,7 @@
             u.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = this.camY;
             u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
-            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            u.u_viewScale[1] = (this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
             P.bandU.update();
             P.bands.visible = true;
         },
@@ -238,6 +238,385 @@
             this._glSkinLayers = null;
             this._lmSkinPut = null;
         },
+        /* P7, ordered mode. The frames the WebGL renderer hands to Canvas2D for the order of what is
+         * drawn (transparent cells or skins, cell shadows, the replay colour filter, and the marks
+         * that go on the overlay above every GPU cell: COVER_*, MB_SHADOW, MERGE, CHAT_NEW, OWN_LABEL,
+         * CINEMATIC) are drawn by PixiJS in the cell order of Cell.draw: shadow, body, ring, labels and
+         * marks of cell i before cell i + 1. The instances of the same writers (_lmCellPack, the text
+         * pass) go in runs: a run's shadows, bodies (and virus glow) and labels are three draws, and a
+         * new run starts only where a cell's body or shadow reaches something of an earlier cell the
+         * run would draw after it (_lmPixiOrdAdd). What Cell.draw itself draws over the cells (a cell
+         * with its labels on the overlay: an effect the label pass cannot draw, a cell outside the GPU
+         * view whose marks reach the screen, a glowing "Player 1 & 2" cell) goes on a canvas of its
+         * own in its place in that order (_lmPixiSlotAdd), not on the overlay above all cells.
+         * Fixed-circle cells only (jelly keeps its reasons), not cell shadows with contours. */
+        /* canUseWebGLScene with PixiJS: the normal frame, else the ordered one where it helps */
+        _lmPixiCanScene(cells) {
+            this._lmPxOrd = false;
+            if (this.canUseWebGLScene(cells)) return true;
+            var G = this.GLW, w = this._lmGlWhy;
+            if (!(w === G.ALPHA || w === G.REPLAY || w === G.SHADOWS || w === G.COVERED || (w >= G.COVER_TEAM && w <= G.COVER_LABELS) ||
+                w === G.MB_SHADOW || w === G.MERGE || w === G.CHAT_NEW || w === G.OWN_LABEL || w === G.CINEMATIC) || !this._lmPixiOrdOk()) return false;
+            this._lmPxOrd = true;
+            if (this.canUseWebGLScene(cells)) return true;
+            this._lmPxOrd = false;
+            return false;
+        },
+        _lmPixiOrdOk() {
+            var P = this._lmPixi, ms = defaultmapsettings;
+            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !ms.jellyPhisycs && !(ms.cellContours && ms.showCellShadows));
+        },
+        /* the frame's run state; the shadow of Cell.draw (the values it sets, in canvas pixels) */
+        _lmPixiOrdBegin(P) {
+            var O = this._lmPxO || (this._lmPxO = {
+                from: 0, to: 0, fl: 0, tb: new Float64Array(256), tn: 0, bb: new Float64Array(256), bn: 0,
+                tu: [0, 0, 0, 0], bu: [0, 0, 0, 0], sh: false, shD: new Float32Array(13 * 64), shN: 0, shC: null,
+                shBlur: 0, shOx: 0, shOy: 0, px: 1, segN: 0, sdN: 0, slotN: 0, t: null
+            });
+            O.from = O.to = O.tn = O.bn = O.shN = O.segN = O.sdN = O.slotN = 0;
+            var ds = defaultSettings, ms = defaultmapsettings;
+            O.px = (this.scale || 1) * (P.canvas.width / (this.canvasWidth || P.canvas.width));
+            O.sh = !!ms.showCellShadows && this._lmShadowSeen();
+            if (O.sh) {
+                O.shC = this._lmPixiRgba(ds.cellShadowColor || 'rgba(0,0,0,0.35)') || [0, 0, 0, 0.35];
+                var b = ds.cellShadowBlur;
+                b = b === '' || b == null ? NaN : +b;
+                O.shBlur = b >= 0 && b < Infinity ? b : 20;
+                O.shOx = +(ds.cellShadowOffsetX || 0) || 0;
+                O.shOy = +(ds.cellShadowOffsetY || 0) || 0;
+            }
+            O.t = this.ctx && typeof this.ctx.getTransform === 'function' ? this.ctx.getTransform() : null;
+            /* the replay filter draws the cell layers into a texture (y up) */
+            this._lmPxFlip = !!this._lmPixiReplayMatrix();
+            P.ordFrames = (P.ordFrames || 0) + 1;
+            return O;
+        },
+        /* the ordered cell pass (drawPixiTextPass): bodies, rings, labels and marks, the canvases of
+         * the cells Cell.draw draws over the cells, in LM.cells order */
+        _lmPixiOrdPass(cellsArray) {
+            var P = this._lmPixi, f = this._glSkinFrame, O = this._lmPixiOrdBegin(P);
+            var one = this._lmPxOne || (this._lmPxOne = [null]), ring = !!(window.legendmod && window.legendmod.multiBoxPlayerExists);
+            for (var i = 0; i < cellsArray.length; i++) {
+                var c = cellsArray[i];
+                if (!c || c.removed) continue;
+                var gpu = c._webglRendered, onFg = c._lmFgLab === f;
+                if (!gpu && !onFg) continue;
+                if (gpu) this._lmPixiOrdAdd(c);
+                if (onFg) {
+                    this._lmPixiSlotAdd(c);
+                    continue;
+                }
+                /* its multibox ring over the body, under the labels (a cell of _lmGlMarks 0 gets it there) */
+                if (ring && c._lmFgOk !== f) this._lmPixiRingOne(c);
+                var m0 = this._lmTextBatchN || 0, fl = O.fl;
+                one[0] = c;
+                this._lmTextPassCells(one);
+                this._lmPixiOrdText(O, O.fl === fl ? m0 : 0);
+            }
+            one[0] = null;
+            this._lmPixiOrdFlush();
+        },
+        /* the union of the labels this cell queued from index m0 on, as a box of the run */
+        _lmPixiOrdText(O, m0) {
+            var n = this._lmTextBatchN || 0, d = this.glTextAtlasData;
+            if (n <= m0) return;
+            var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (var q = m0; q < n; q++) {
+                var o = q * 11, hw = d[o + 2], hh = d[o + 3] + Math.abs(d[o + 4]);
+                if (d[o] - hw < x0) x0 = d[o] - hw;
+                if (d[o] + hw > x1) x1 = d[o] + hw;
+                if (d[o + 1] - hh < y0) y0 = d[o + 1] - hh;
+                if (d[o + 1] + hh > y1) y1 = d[o + 1] + hh;
+            }
+            O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x0, y0, x1, y1);
+            O.tn++;
+        },
+        /* box k of a list (4 numbers each; u: the union of the list) */
+        _lmPxBoxPut(b, k, u, x0, y0, x1, y1) {
+            if ((k + 1) * 4 > b.length) {
+                var g = new Float64Array(b.length * 2);
+                g.set(b);
+                b = g;
+            }
+            var o = k * 4;
+            b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1;
+            if (!k) { u[0] = x0; u[1] = y0; u[2] = x1; u[3] = y1; }
+            else {
+                if (x0 < u[0]) u[0] = x0;
+                if (y0 < u[1]) u[1] = y0;
+                if (x1 > u[2]) u[2] = x1;
+                if (y1 > u[3]) u[3] = y1;
+            }
+            return b;
+        },
+        _lmPxBoxHit(b, n, u, x0, y0, x1, y1) {
+            if (!n || x1 < u[0] || x0 > u[2] || y1 < u[1] || y0 > u[3]) return false;
+            for (var o = 0; o < n * 4; o += 4) {
+                if (x0 < b[o + 2] && x1 > b[o] && y0 < b[o + 3] && y1 > b[o + 1]) return true;
+            }
+            return false;
+        },
+        /* a GPU cell into the run: its body (and shadow); a new run first when they reach a label of
+         * the run (or the shadow a body of it), which this cell must cover */
+        _lmPixiOrdAdd(c) {
+            var P = this._lmPixi, O = this._lmPxO, d = P.cellData, ci = c._lmGpuI, U = this._lmCellU;
+            if (!(ci >= 0) || !O) return;
+            var o = ci * 10, x = d[o], y = d[o + 1], r = d[o + 2], vir = d[o + 7] < -1.5;
+            var R = r + (vir ? U.virusExtraRadius : Math.max(0, U.contour[1]));
+            var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x - R, y - R, x + R, y + R);
+            var sh = O.sh && !c.isEjected && !c.isFood, sx = 0, sy = 0, sr = 0, se = 0;
+            if (sh) {
+                /* Canvas2D: the shadow of the body fill (a virus: of its fill and stroke) */
+                sr = vir ? r + Math.max(0, +defaultSettings.virusStrokeSize || 0) * 0.5 : r;
+                sx = x + O.shOx / O.px;
+                sy = y + O.shOy / O.px;
+                se = sr + 1.5 * O.shBlur / O.px + 2 / O.px;
+                if (!hit) hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, sx - se, sy - se, sx + se, sy + se) ||
+                    this._lmPxBoxHit(O.bb, O.bn, O.bu, sx - se, sy - se, sx + se, sy + se);
+            }
+            /* (_lmPxStrict: one run per cell, the reference of glbatch.js --pixi) */
+            if (hit || this._lmPxStrict) this._lmPixiOrdFlush();
+            if (ci + 1 > O.to) O.to = ci + 1;
+            if (O.sh) {
+                O.bb = this._lmPxBoxPut(O.bb, O.bn, O.bu, x - R, y - R, x + R, y + R);
+                O.bn++;
+            }
+            if (sh) {
+                var ms = defaultmapsettings, ds = defaultSettings, a = O.shC[3];
+                /* the alpha the fill has in Cell.draw */
+                if (vir) { if (ms.transparentViruses && ds.virusAlpha < 0.99) a *= +ds.virusAlpha || 0; }
+                else if (ms.transparentCells && ds.cellsAlpha < 0.99) a *= ds.cellsAlpha;
+                if (!(a > 0)) return;
+                if ((O.shN + 1) * 13 > O.shD.length) {
+                    var g = new Float32Array(O.shD.length * 2);
+                    g.set(O.shD);
+                    O.shD = g;
+                }
+                var D = O.shD, p = O.shN * 13;
+                D[p] = sx; D[p + 1] = sy; D[p + 2] = sr;
+                D[p + 3] = O.shC[0]; D[p + 4] = O.shC[1]; D[p + 5] = O.shC[2]; D[p + 6] = a;
+                /* shadow only (_lmGlslSoftDisc: -1 - blur) */
+                D[p + 7] = -1 - O.shBlur;
+                D[p + 8] = 0; D[p + 9] = 0; D[p + 10] = 0; D[p + 11] = 1; D[p + 12] = 1;
+                O.shN++;
+            }
+        },
+        /* the run's bodies (after their shadows, with the virus glow) into the cell pass, in order */
+        _lmPixiOrdEmit() {
+            var P = this._lmPixi, O = this._lmPxO;
+            if (!P || !O || O.to <= O.from) return;
+            var pool = P.textPool;
+            if (O.shN) {
+                var sp = P.ordSh || (P.ordSh = []), b = sp[O.sdN] || (sp[O.sdN] = this._lmPixiFxMesh(P, 'sdisc', false));
+                O.sdN++;
+                if (b.data.length < O.shN * 13) b.data = new Float32Array(O.shN * 13 * 2);
+                b.data.set(O.shD.subarray(0, O.shN * 13));
+                b.n = O.shN;
+                /* (into: the y flipped view in the replay filter) */
+                b.into = this._lmPxFlip ? /** @type {any} */ (pool) : null;
+                this._lmPixiFxView(P);
+                this._lmPixiFxSubmit(b);
+                pool.addChild(b.mesh);
+                b.mesh.visible = true;
+                O.shN = 0;
+            }
+            var S = this._lmPixiOrdSeg(P, O.segN++), n = O.to - O.from;
+            if (S.cap < n) {
+                S.cap = Math.max(n, S.cap * 2);
+                S.data = new Float32Array(S.cap * 10);
+                S.data.set(P.cellData.subarray(O.from * 10, O.to * 10));
+                S.buf.data = S.data;
+            } else {
+                S.data.set(P.cellData.subarray(O.from * 10, O.to * 10));
+                S.buf.update(n * 40);
+            }
+            S.geom.instanceCount = n;
+            pool.addChild(S.body);
+            S.body.visible = true;
+            var U = this._lmCellU;
+            if (U && U.virusGlowOn && U.virusGlowSize > 0) {
+                pool.addChild(S.glow);
+                S.glow.visible = true;
+            }
+            O.from = O.to;
+            O.bn = 0;
+        },
+        /* the run is drawn: its bodies, then its labels queued so far */
+        _lmPixiOrdFlush() {
+            var O = this._lmPxO;
+            this._lmPixiOrdEmit();
+            if (this._lmTextBatchN) this._lmTextFlush();
+            if (O) O.tn = 0;
+        },
+        /* a label mesh (or ring) of the ordered pass is next in the pool: the run's bodies before it */
+        _lmPixiOrdBefore() {
+            var O = this._lmPxO;
+            if (!this._lmPxOrdOn || !O) return;
+            this._lmPixiOrdEmit();
+            O.tn = 0;
+            O.fl++;
+        },
+        /* body segment k: an instanced geometry of its own on the body and glow shaders */
+        _lmPixiOrdSeg(P, k) {
+            var segs = P.ordSegs || (P.ordSegs = []);
+            if (segs[k]) return segs[k];
+            var X = window.PIXI, cap = 64, data = new Float32Array(cap * 10);
+            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset, format) { return { buffer: buf, format: format, stride: 40, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: {
+                    a_unitPos: { buffer: P.cellQuad, format: 'float32x2' },
+                    a_cellPos: inst(0, 'float32x2'),
+                    a_radius: inst(8, 'float32'),
+                    a_color: inst(12, 'float32x4'),
+                    a_skinLayer: inst(28, 'float32'),
+                    a_skinAlpha: inst(32, 'float32'),
+                    a_z: inst(36, 'float32')
+                },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            var mk = function (src) {
+                var m = new X.Mesh({ geometry: geom, shader: src.shader });
+                m.blendMode = 'normal-npm';
+                m.state = src.state;
+                m.label = src.label + '-ord';
+                m.visible = false;
+                P.parts.push(m);
+                return m;
+            };
+            return (segs[k] = { data: data, buf: buf, geom: geom, cap: cap, body: mk(P.cells), glow: mk(P.cellsGlow) });
+        },
+        /* the replay colour filter of Cell.draw's Canvas2D branch (style.filter) as a colour matrix, or null */
+        _lmPixiReplayMatrix() {
+            var LM = window.legendmod;
+            if (!LM || !LM._isReplay) return null;
+            if (window.replayGreyScale) return [0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722];
+            if (window.replaySepia) return [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
+            /* hue-rotate(90deg) of the Filter Effects spec (cos 0, sin 1) */
+            if (window.replayHueRotate) return [0.213 - 0.213, 0.715 - 0.715, 0.072 + 0.928, 0.213 + 0.143, 0.715 + 0.140, 0.072 - 0.283, 0.213 - 0.787, 0.715 + 0.715, 0.072 + 0.072];
+            return null;
+        },
+        /* ordered frames: the cell layers through the replay filter while one is chosen */
+        _lmPixiReplay(P) {
+            var m = this._lmPixiReplayMatrix(), on = !!m && this._lmPxFlip;
+            var X = window.PIXI, F = P.replayF;
+            if (on && !F) {
+                F = P.replayF = new X.ColorMatrixFilter();
+                P.replayArea = new X.Rectangle(0, 0, 1, 1);
+            }
+            if (on) {
+                F.matrix = [m[0], m[1], m[2], 0, 0, m[3], m[4], m[5], 0, 0, m[6], m[7], m[8], 0, 0, 0, 0, 0, 1, 0];
+                P.replayArea.width = this.canvasWidth || 1;
+                P.replayArea.height = this.canvasHeight || 1;
+            }
+            var ls = [P.layers.bands, P.layers.text];
+            for (var i = 0; i < ls.length; i++) {
+                ls[i].filters = on ? [F] : null;
+                ls[i].filterArea = on ? P.replayArea : null;
+            }
+        },
+        /* a cell Cell.draw draws over the cells this frame (its labels on the overlay: _lmLabelsOnFg):
+         * a 2D canvas over its box on screen, drawn in this place of the cell order */
+        _lmPixiSlotAdd(c) {
+            var P = this._lmPixi, O = this._lmPxO, X = window.PIXI;
+            if (!O || !O.t) return;
+            var t = O.t, W = P.canvas.width, H = P.canvas.height, f = this._glSkinFrame;
+            var s = this.scale || 1, g = c._lmGlowFg === f ? 60 / O.px : 0;
+            var r = c.size * (1 + (typeof _EAT_PULSE_MAGNITUDE === 'number' ? _EAT_PULSE_MAGNITUDE : 0)), nick = c.targetNick;
+            var fx = typeof SpecialEffectPlayers !== 'undefined' && SpecialEffectPlayers && nick ? SpecialEffectPlayers[nick] : null;
+            var hw = r * (typeof fx === 'string' && fx ? this._lmSpFxReach(fx) : 1.2), hh = hw;
+            this._lmLabelExt2D(c);
+            if (this._lmExtW > hw) hw = this._lmExtW;
+            if (this._lmExtH > hh) hh = this._lmExtH;
+            /* the teammate indicator above it */
+            if (c.size + 160 > hh) hh = c.size + 160;
+            if (hw < 60) hw = 60;
+            var full = false, ce = c.lmChatLine ? c.lmChatLine() : null;
+            if (ce) {
+                if (c._lmChatAt === ce.time && c._lmChatW > 0) {
+                    hw = Math.max(hw, c._lmChatW * 0.55 + 4);
+                    hh = Math.max(hh, Math.abs(c._lmChatDy) + 1.2 * c._lmChatH);
+                } else full = true;
+            }
+            hw += 8 + g;
+            hh += 8 + g;
+            void s;
+            var x0 = 0, y0 = 0, x1 = W, y1 = H;
+            if (!full) {
+                x0 = Math.max(0, Math.floor(t.a * (c.x - hw) + t.e));
+                x1 = Math.min(W, Math.ceil(t.a * (c.x + hw) + t.e));
+                y0 = Math.max(0, Math.floor(t.d * (c.y - hh) + t.f));
+                y1 = Math.min(H, Math.ceil(t.d * (c.y + hh) + t.f));
+            }
+            if (x1 <= x0 || y1 <= y0) return;
+            var bw = x1 - x0, bh = y1 - y0, slots = P.slots || (P.slots = []), k = O.slotN++;
+            var S = slots[k] || (slots[k] = { canvas: document.createElement('canvas'), ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0 });
+            if (!S.ctx) S.ctx = /** @type {CanvasRenderingContext2D} */ (S.canvas.getContext('2d'));
+            if (!S.ctx) return;
+            if (S.cw < bw || S.ch < bh) {
+                S.cw = Math.max(S.cw, Math.ceil(bw / 64) * 64);
+                S.ch = Math.max(S.ch, Math.ceil(bh / 64) * 64);
+                S.canvas.width = S.cw;
+                S.canvas.height = S.ch;
+                var old = S.src;
+                S.src = new X.CanvasSource({ resource: S.canvas, width: S.cw, height: S.ch, resolution: 1, autoGarbageCollect: false });
+                var tex = new X.Texture({ source: S.src });
+                if (!S.sprite) S.sprite = new X.Sprite(tex);
+                else S.sprite.texture = tex;
+                if (old) { try { old.destroy(); } catch (e) { } }
+            } else {
+                S.ctx.setTransform(1, 0, 0, 1, 0, 0);
+                S.ctx.clearRect(0, 0, Math.max(S.uw, bw), Math.max(S.uh, bh));
+            }
+            S.uw = bw;
+            S.uh = bh;
+            var ctx = /** @type {any} */ (S.ctx);
+            ctx._lmPxSlot = true;
+            ctx._lmPxOx = x0;
+            ctx._lmPxOy = y0;
+            S.ox = x0;
+            S.oy = y0;
+            var dp = W / (this.canvasWidth || W);
+            S.sprite.x = x0 / dp;
+            S.sprite.y = y0 / dp;
+            S.sprite.width = S.cw / dp;
+            S.sprite.height = S.ch / dp;
+            /* everything of the cells before it is drawn first */
+            this._lmPixiOrdFlush();
+            P.textPool.addChild(S.sprite);
+            S.sprite.visible = true;
+            S.used = true;
+            c._lmPxSlotF = f;
+            c._lmPxSlotK = k;
+        },
+        /* renderFrame's cell loop: the canvas of this cell's place (the frame's transform, moved to
+         * the box), or null */
+        _lmPixiSlotOf(c) {
+            var P = this._lmPixi, O = this._lmPxO;
+            if (!P || !O || !O.t || c._lmPxSlotF !== this._glSkinFrame || !P.slots) return null;
+            var S = P.slots[c._lmPxSlotK];
+            if (!S || !S.ctx) return null;
+            var t = O.t, x = S.ctx;
+            x.setTransform(t.a, t.b, t.c, t.d, t.e - S.ox, t.f - S.oy);
+            x.globalAlpha = 1;
+            return x;
+        },
+        /* _lmFgFor: the cell's transform (from #canvas) moved to the slot's box */
+        _lmPixiSlotShift(fg) {
+            var t = fg.getTransform();
+            fg.setTransform(t.a, t.b, t.c, t.d, t.e - fg._lmPxOx, t.f - fg._lmPxOy);
+        },
+        /* before presenting: the slot canvases drawn on in this frame are uploaded */
+        _lmPixiSlotsSync(P) {
+            var O = this._lmPxO, sl = P.slots;
+            if (!sl || !O) return;
+            for (var k = 0; k < sl.length; k++) {
+                if (!sl[k].used) continue;
+                sl[k].used = false;
+                if (sl[k].src) sl[k].src.update();
+            }
+        },
         /* renderFrame's cell scene with PixiJS: the bodies of the GPU cells (_webglRendered /
          * _webglZ set as drawWebGLCellBatch sets them, so Cell.draw skips their bodies). false:
          * the whole frame goes to Canvas2D (flags reset; GLW.PIXI_TODO for a skin). */
@@ -270,9 +649,11 @@
                 if (this._lmPackNoSkin) this._lmGlWhy = this.GLW.PIXI_TODO;
                 return false;
             }
-            if (n === 0) return true;
+            /* ordered mode (P7): the bodies go with the labels in the cell order (_lmPixiOrdPass) */
+            var ord = !!this._lmPxOrd;
+            if (n === 0 && !ord) return true;
             /* the labels and marks of these cells (render-pixi-text.js); one it cannot draw: Canvas2D */
-            if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray)) {
+            if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ord)) {
                 this._lmGlWhy = this.GLW.PIXI_TODO;
                 return false;
             }
@@ -280,7 +661,8 @@
             u.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = this.camY;
             u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
-            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            /* (the replay filter draws them into a texture, y up: _lmPixiReplay) */
+            u.u_viewScale[1] = (ord && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
             u.u_virusExtraRadius = U.virusExtraRadius;
             u.u_contour[0] = U.contour[0];
             u.u_contour[1] = U.contour[1];
@@ -301,13 +683,17 @@
                 if (res.u_skinArray !== s0) res.u_skinArray = s0;
                 if (res.u_skinArray2 !== s1) res.u_skinArray2 = s1;
             }
-            P.cellBuf.update(n * 40);
-            P.cellGeom.instanceCount = n;
-            P.cells.visible = true;
-            P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0);
+            if (!ord) {
+                P.cellBuf.update(n * 40);
+                P.cellGeom.instanceCount = n;
+                P.cells.visible = true;
+                P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0);
+            }
             this._lmPixiBands(cellsArray, false);
-            /* the multibox rings over the GPU bodies, under the labels (drawWebGLMultiboxRings) */
-            if (P.fx) this._lmPixiMbRings();
+            /* the multibox rings over the GPU bodies, under the labels (drawWebGLMultiboxRings; the
+             * ordered pass draws each with its cell) */
+            if (P.fx && !ord) this._lmPixiMbRings();
+            if (ord) this._lmPixiReplay(P);
             if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
             return true;
         }

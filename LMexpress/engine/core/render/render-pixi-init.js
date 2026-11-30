@@ -219,6 +219,13 @@
                 P.landN[0] = P.landN[1] = 0;
                 P.landTo = 0;
             }
+            /* the cell pass's meshes, rings and slot canvases of the last frame (render-pixi-text.js) */
+            if (P.textPool) P.textPool.removeChildren();
+            this._lmPxFlip = false;
+            if (P.replayF && P.layers.text.filters) {
+                P.layers.text.filters = null;
+                P.layers.bands.filters = null;
+            }
             P.inkN = (P.inkN || 0) + (P.ink || 0);
             P.ink = 0;
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
@@ -239,6 +246,8 @@
                     }
                     /* the stand-in contexts' last batches (render-pixi-fx.js) */
                     if (P.fx) this._lmPixiFxClose();
+                    /* the canvases of the ordered mode's cells (render-pixi-cells.js) */
+                    if (P.slots) this._lmPixiSlotsSync(P);
                     /* #canvas: only a frame that drew on it */
                     P.bridge.sprite.visible = !!P.ink;
                     if (P.ink) this._lmPixiBridgeSync(P.bridge);

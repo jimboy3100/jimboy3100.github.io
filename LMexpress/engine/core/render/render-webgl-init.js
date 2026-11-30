@@ -1542,6 +1542,11 @@
              * yet, so no labels: below) */
             var _pixi = !!this._lmPixi;
             var _pixiWhy = _pixi ? this._lmPixiCan() : 0;
+            /* its ordered mode (P7, _lmPixiCanScene): every cell drawn in the cell order, so
+             * transparency, shadows, the replay filter and the marks that go over the cells
+             * (each in its cell's place, _lmPixiSlotAdd) keep the PixiJS frame */
+            var _ord = _pixi && !!this._lmPxOrd;
+            this._lmPxSlots = false;
             /* its label meshes (the text pass) are there */
             var _pixiText = _pixi && this._lmPixiTextReady();
             if (_pixiWhy) {
@@ -1652,7 +1657,7 @@
              */
             if (
                 !defaultmapsettings
-                    .jellyPhisycs
+                    .jellyPhisycs && !_ord
             ) {
                 if (
                     defaultmapsettings
@@ -1692,6 +1697,7 @@
              * Replay post-processing belongs to Canvas.
              */
             if (
+                !_ord &&
                 LM.ws &&
                 LM.ws.indexOf(
                     'replay'
@@ -1859,7 +1865,7 @@
                 /* a glowing own cell goes on the overlay itself, after the marks there */
                 var _glGlow = _glMbShadow && lmMbShadowColor(cell);
                 /* drawn after the cells with marks so far: it must not reach one */
-                var _glCov = _glFxN && !_glGlow ? this._lmFxCovered(cell, _glFxN) : 0;
+                var _glCov = _glFxN && !_glGlow && !_ord ? this._lmFxCovered(cell, _glFxN) : 0;
                 if (_glCov) {
                     return this._lmNoGL(_glCov);
                 }
@@ -1910,7 +1916,8 @@
                     }
                 }
 
-                if ((_glShadows && !cell.isEjected) || (_glShadowVir && cell.isVirus)) {
+                /* (PixiJS ordered mode: a soft disc under each body, _lmPixiOrdAdd) */
+                if ((_glShadows && !cell.isEjected && !_ord) || (_glShadowVir && cell.isVirus)) {
                     this._lmGlFallback = 'cellShadows';
                     return this._lmNoGL(this.GLW.SHADOWS);
                 }
@@ -1992,6 +1999,11 @@
             }
             /* the join entrance keeps the overlay for itself (renderFrame does not prepare
              * it then): marks need Canvas2D */
+            /* (PixiJS ordered mode: no overlay, the marks go in their cells' places) */
+            if (_ord) {
+                this._lmPxSlots = true;
+                _glFxN = 0;
+            }
             if (_glFxN && _glHeld) {
                 return this._lmNoGL(this.GLW.CINEMATIC);
             }
@@ -2109,7 +2121,8 @@
                     var ty0 = y - r + dy;
                     var ty1 = y - cell.size + dy + img.height;
                     if (gl) {
-                        if (n && (hit = this._lmFxHit(n, tx, ty0, tx + img.width, ty1))) return this._lmFxFail(hit);
+                        /* (PixiJS ordered mode: the marks before it are in their cells' places) */
+                        if (n && !this._lmPxOrd && (hit = this._lmFxHit(n, tx, ty0, tx + img.width, ty1))) return this._lmFxFail(hit);
                         img = null;
                     }
                     /* drawn before the cell's own labels in Canvas2D: they must not meet,
@@ -2127,7 +2140,7 @@
                 /* the same line cell.draw shows (lmChatLine) */
                 var ce = cell.lmChatLine();
                 /* (a GL bubble with no overlay mark before it needs no box) */
-                if (ce && !(gl && !n)) {
+                if (ce && !(gl && (!n || this._lmPxOrd))) {
                     /* its size is known once Canvas2D has drawn this line */
                     if (cell._lmChatAt !== ce.time) return this._lmFxFail(this.GLW.CHAT_NEW);
                     /* (1 unit or less: drawChat draws nothing) */
@@ -2154,8 +2167,9 @@
         _lmCellMerge(cell, n) {
             var onFg = cell._lmFgLab === this._glSkinFrame;
             if (!onFg) cell._lmMgOk = this._glSkinFrame;
-            /* (a GL timer with no overlay mark before it needs no box) */
-            if (!onFg && !n) return n;
+            /* (a GL timer with no overlay mark before it needs no box; PixiJS ordered mode: no
+             * boxes, Cell.draw draws the timer of a cell with overlay labels in its place) */
+            if ((!onFg && !n) || this._lmPxOrd) return n;
             /* the rule of drawMerge */
             /* (the seconds of the merge timing state, LMexpress/engine/mergetimer.js, as drawMerge reads them) */
             var MT = window.MergeTimerController, sec = window.playerCellsId && MT && typeof MT.seconds === 'function' ? MT.seconds(cell) : null;
@@ -2330,7 +2344,7 @@
             if (!fb && !raw) return n;
             var k = raw ? this._lmSpFxReach(raw) * r : 0;
             if (!out && this._lmGlFgPass && (!raw || this._lmSpFxGl(raw)) && (!fb || this._lmMkClean(fbImg)) &&
-                !(n && ((fb && this._lmFxHit(n, x - 0.5 * r, y - r, x + 0.5 * r, y)) || (raw && this._lmFxHit(n, x - k, y - k, x + k, y + k))))) {
+                !(n && !this._lmPxOrd && ((fb && this._lmFxHit(n, x - 0.5 * r, y - r, x + 0.5 * r, y)) || (raw && this._lmFxHit(n, x - k, y - k, x + k, y + k))))) {
                 cell._lmFgOk = this._glSkinFrame;
                 return n;
             }
@@ -2656,6 +2670,9 @@
             if (!fg || fg === style) return null;
             fg.save();
             if (typeof style.getTransform === 'function') fg.setTransform(style.getTransform());
+            /* branch pixi-renderer: a canvas of the PixiJS ordered mode starts at its box (_lmPixiSlotOf) */
+            var _pxFg = /** @type {CanvasRenderingContext2D & { _lmPxSlot?: boolean, _lmPxOx: number, _lmPxOy: number }} */ (fg);
+            if (_pxFg._lmPxSlot) this._lmPixiSlotShift(_pxFg);
             fg.globalAlpha = style.globalAlpha;
             return fg;
         },

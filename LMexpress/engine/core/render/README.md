@@ -95,6 +95,18 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   (waves, battle royale, the border glow) or the overlay (spawn burst, death cinematic, team pie, the
   marks `Cell.draw` puts there). The fading removed cells stay on `#canvas` as on WebGL. The bridge is
   uploaded only in a frame that drew on `#canvas` (`P.ink` counts its 2D calls).
+- Ordered mode (P7, `render-pixi-cells.js`): a frame WebGL hands to Canvas2D for the order of what is
+  drawn (`alpha`, `cellShadows`, `replay`, the `covered*` marks, `mbShadow`, `merge`, `chatNew`,
+  `ownLabel`, `cinematic`) is checked again as an ordered one (`_lmPixiCanScene`, `_lmPxOrd`) and drawn
+  by PixiJS in the cell order of Cell.draw: shadow (a soft disc), body, ring, labels and marks of a
+  cell before the next. The same instances (`_lmCellPack`, the text pass) go in runs, a new run only
+  where a body or shadow reaches something of an earlier cell of the run (`_lmPixiOrdAdd`). A cell
+  Cell.draw draws over the cells (labels on the overlay: an effect the label pass cannot draw, a cell
+  outside the GPU view, a "Player 1 & 2" glow) gets a 2D canvas of its own in its place
+  (`_lmPixiSlotAdd`; renderFrame's cell loop hands it to Cell.draw, `_lmFgFor` moves it to its box).
+  The replay colour filter is a colour matrix on the cell layers. Fixed-circle cells only: jelly keeps
+  its reasons, and so do cell shadows with contours. Cell.draw is split into `tick` (redrawed,
+  moveCell) and `paint`.
 - `canUseWebGLScene` keeps its rules; `_lmPixiCan` gives what PixiJS cannot draw yet: `pixiLoading`,
   and `pixiTodo` while a part is not made (label meshes, skin arrays, jelly meshes) (those frames are Canvas2D on `#canvas`, seen through the
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.

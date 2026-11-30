@@ -753,6 +753,15 @@ interface DrawRender {
     _lmPixiFrameStart(): void;
     _lmPixiPresent(): void;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* ordered mode (P7, render-pixi-cells.js): canUseWebGLScene, then the ordered frame where it helps */
+    _lmPixiCanScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* this frame is (being checked as) an ordered one; its marks go in their cells' places (slots) */
+    _lmPxOrd: boolean | undefined;
+    _lmPxSlots: boolean | undefined;
+    /* the 2D context of this cell's place in the ordered cell order, null: none */
+    _lmPixiSlotOf(cell: LmCell): CanvasRenderingContext2D | null;
+    /* _lmFgFor: a slot context's transform moved to its box */
+    _lmPixiSlotShift(fg: CanvasRenderingContext2D & { _lmPxOx: number, _lmPxOy: number }): void;
     /* render-pixi-text.js */
     /* the opponent colour band of a GPU cell (Cell.draw, the PixiJS band mesh), null: none */
     _lmOppBand(cell: LmCell): string | null;

@@ -2667,10 +2667,19 @@ window.ogarbasicassembly = ogarbasicassembly;
                 if ((LM.hideSmallBots && this.size <= 36) || this.invisible === true) {
                     return;
                 }
+                /* the state of a drawn frame, then the Canvas2D paint (split for branch pixi-renderer) */
+                this.tick(cellMoved);
+                this.paint(style, cellMoved);
+            },
+            /* draw's state: counted as drawn, moved (the removal fade and its end are in moveCell) */
+            this.tick = /** @this {LmCell} @param {boolean} [cellMoved] */ function (cellMoved) {
                 this.redrawed++;
                 if (cellMoved) {
                     this.moveCell();
                 }
+            },
+            /* draw's Canvas2D paint (a GPU-drawn cell: only what goes around its GPU body) */
+            this.paint = /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {boolean} [cellMoved] */ function (style, cellMoved) {
                 style.save();
                 try {
                     if (this.removed) {

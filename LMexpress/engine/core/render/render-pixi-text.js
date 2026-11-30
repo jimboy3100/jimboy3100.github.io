@@ -116,6 +116,8 @@
             } else {
                 var k = P.textN++;
                 S = P.textSegs[k] || (P.textSegs[k] = this._lmPixiTextMesh(P, true));
+                /* ordered mode (P7): the bodies of the run before these labels */
+                this._lmPixiOrdBefore();
                 P.textPool.addChild(S.mesh);
             }
             var src = this.glTextAtlasData.subarray(0, n * 11);
@@ -133,7 +135,8 @@
             u.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = this.camY;
             u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
-            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            /* (the replay filter of the ordered mode: into a texture, y up) */
+            u.u_viewScale[1] = (!T && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
             u.u_res[0] = P.canvas.width;
             u.u_res[1] = P.canvas.height;
             u.u_atlasInv[0] = 1 / a.w;
@@ -151,7 +154,7 @@
         },
         /* the text pass with PixiJS (drawPixiCellScene, after the bodies): false when a label of
          * it could not be drawn (the frame goes to Canvas2D) */
-        drawPixiTextPass(cellsArray) {
+        drawPixiTextPass(cellsArray, ord) {
             var P = this._lmPixi;
             if (!this._lmPixiTextReady()) return false;
             P.textN = 0;
@@ -164,9 +167,15 @@
             this._lmTextBatchN = 0;
             this._lmTextBatchOn = true;
             try {
-                this._lmTextPassCells(cellsArray);
-                this._lmTextFlush();
+                /* ordered mode (P7): with the bodies, in the cell order (render-pixi-cells.js) */
+                this._lmPxOrdOn = !!ord;
+                if (ord) this._lmPixiOrdPass(cellsArray);
+                else {
+                    this._lmTextPassCells(cellsArray);
+                    this._lmTextFlush();
+                }
             } finally {
+                this._lmPxOrdOn = false;
                 /* (after a throw: what was staged still goes into its slots) */
                 this._lmTextStageFlush();
                 this._lmTextBatchOn = false;
@@ -179,6 +188,7 @@
             }
             if (this._lmPixiTextMiss) {
                 for (var i = 0; i < P.textSegs.length; i++) P.textSegs[i].mesh.visible = false;
+                P.textPool.removeChildren();
                 return false;
             }
             return true;

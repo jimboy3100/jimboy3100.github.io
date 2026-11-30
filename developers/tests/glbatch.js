@@ -50,6 +50,8 @@ const FX = args.indexOf('--fx') >= 0;
 const DLVIRUS = args.indexOf('--dlvirus') >= 0;
 const LABELS = args.indexOf('--labels') >= 0;
 const PIXI = args.indexOf('--pixi') >= 0;
+/* --only TEXT: only the --pixi cases whose name has TEXT */
+const ONLY = args.indexOf('--only') >= 0 ? args[args.indexOf('--only') + 1] : null;
 
 function findChrome() {
     if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -1612,6 +1614,144 @@ function pageLib() {
             host.remove();
             return res;
         },
+        /* --pixi (P7): the ordered mode of the PixiJS scene (render-pixi-cells.js) against its normal
+         * frame (kind depth: opaque cells, the same picture), against itself with one run per cell
+         * (strict: the runs keep the cell order), and (shadow) its cell shadows against Canvas2D
+         * shadows of the same discs */
+        pixiOrdCompare: async function (newSrc, defaults, cfg, scene) {
+            var keep = window.__glbSkinned;
+            window.__glbSkinned = {};
+            var env = makeEnv(defaults, cfg);
+            env.window.PIXI = window.PIXI;
+            window.__glbScale = cfg.scale;
+            var R = (0, eval)('(' + newSrc + ')')(env);
+            var host = document.createElement('div');
+            document.body.appendChild(host);
+            var main = document.createElement('canvas');
+            main.width = W; main.height = H;
+            host.appendChild(main);
+            R.canvas = main;
+            R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+            R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+            R._skinHalf = false;
+            try {
+                if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) return { why: 'no _lmPixiSetCanvas' };
+                await R._lmPixiStart();
+                var P = R._lmPixi;
+                if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+                if (cfg.kind === 'shadow') scene = scene.filter(function (s) { return !s.isVirus; });
+                makeCells(env, scene);
+                var gl2 = P.renderer.gl;
+                var draw = function (ord, strict) {
+                    var px = new Uint8Array(W * H * 4), ok = false;
+                    for (var k = 0; k < 2; k++) {
+                        R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                        R._lmPixiFrameStart();
+                        R._lmPxOrd = ord;
+                        R._lmPxStrict = strict;
+                        /* (slot: two cells whose marks Cell.draw would draw over the cells: a canvas in their place) */
+                        if (slotC) slotC.forEach(function (c) { c._lmFgLab = R._glSkinFrame; });
+                        try { ok = R.drawPixiCellScene(env.LM.cells); } finally { R._lmPxOrd = false; R._lmPxStrict = false; }
+                        if (slotC && ok) slotC.forEach(function (c) {
+                            var x = R._lmPixiSlotOf(c);
+                            if (!x) return;
+                            x.fillStyle = '#ff0000';
+                            x.beginPath();
+                            x.arc(c.x, c.y, c.size * 0.5, 0, Math.PI * 2);
+                            x.fill();
+                        });
+                        R._lmPixiPresent();
+                    }
+                    gl2.readPixels(0, 0, W, H, gl2.RGBA, gl2.UNSIGNED_BYTE, px);
+                    return { ok: ok, px: px, runs: R._lmPxO ? R._lmPxO.segN : 0 };
+                };
+                /* slot: the largest cell (nothing after it) and a cell whose centre a later cell covers */
+                var slotC = null, sx = function (c) { return Math.round(W / 2 + (c.x - R.camX) * cfg.scale); }, sy = function (c) { return Math.round(H / 2 - (c.y - R.camY) * cfg.scale); };
+                if (cfg.kind === 'slot') {
+                    var cl = env.LM.cells, last = cl[cl.length - 1], hid = null, cov = null;
+                    R.ctx = main.getContext('2d');
+                    R.ctx.setTransform(cfg.scale, 0, 0, cfg.scale, W / 2 - R.camX * cfg.scale, H / 2 - R.camY * cfg.scale);
+                    for (var hi = 0; hi < cl.length - 1 && !hid; hi++) {
+                        var hc = cl[hi];
+                        if (hc.isVirus || hc.size < 60 || sx(hc) < 0 || sx(hc) >= W || sy(hc) < 0 || sy(hc) >= H) continue;
+                        for (var hj = cl.length - 2; hj > hi; hj--) {
+                            var cc = cl[hj];
+                            if (!cc.isVirus && cc.size > hc.size && Math.hypot(cc.x - hc.x, cc.y - hc.y) < cc.size - hc.size * 0.6) { hid = hc; cov = cc; break; }
+                        }
+                    }
+                    if (!hid) return { why: 'no covered cell in the scene' };
+                    slotC = [hid, last];
+                }
+                /* replay: Cell.draw's grayscale(100%) of a replay */
+                if (cfg.kind === 'replay') { env.LM._isReplay = true; env.window.replayGreyScale = true; }
+                var a, b = draw(true, false), mask = null;
+                if (slotC) {
+                    var pxAt = function (px, c) { var i = (sy(c) * W + sx(c)) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
+                    var red = function (p) { return p[0] > 200 && p[1] < 40 && p[2] < 40; };
+                    var pl = pxAt(b.px, last), ph = pxAt(b.px, slotC[0]), ge = gl2.getError();
+                    try { P.renderer.destroy(); } catch (e) { }
+                    return { slot: true, okB: b.ok, lastRed: red(pl), hidRed: red(ph), pl: pl, ph: ph, slots: R._lmPxO ? R._lmPxO.slotN : 0, ordFrames: P.ordFrames || 0, pixiGlError: ge };
+                }
+                if (cfg.kind === 'depth') a = draw(false, false);
+                else if (cfg.kind === 'strict') a = draw(true, true);
+                else if (cfg.kind === 'replay') {
+                    env.LM._isReplay = false;
+                    a = draw(true, false);
+                    /* (premultiplied: the luminance of the premultiplied colour is the premultiplied grey) */
+                    for (var gi = 0; gi < a.px.length; gi += 4) {
+                        var gy = Math.round(0.2126 * a.px[gi] + 0.7152 * a.px[gi + 1] + 0.0722 * a.px[gi + 2]);
+                        a.px[gi] = a.px[gi + 1] = a.px[gi + 2] = Math.min(gy, a.px[gi + 3]);
+                    }
+                }
+                else {
+                    /* Canvas2D: each disc in the cell order with Cell.draw's shadow, premultiplied, rows as readPixels */
+                    var c2 = document.createElement('canvas');
+                    c2.width = W; c2.height = H;
+                    var x = c2.getContext('2d'), ds = env.defaultSettings, s = cfg.scale;
+                    x.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
+                    env.LM.cells.forEach(function (c) {
+                        x.save();
+                        x.shadowColor = ds.cellShadowColor;
+                        x.shadowBlur = ds.cellShadowBlur;
+                        x.shadowOffsetX = ds.cellShadowOffsetX;
+                        x.shadowOffsetY = ds.cellShadowOffsetY;
+                        x.fillStyle = c.color;
+                        x.beginPath();
+                        x.arc(c.x, c.y, c.size, 0, Math.PI * 2);
+                        x.fill();
+                        x.restore();
+                    });
+                    var id = x.getImageData(0, 0, W, H).data, ref = new Uint8Array(W * H * 4);
+                    for (var yy = 0; yy < H; yy++) {
+                        for (var xx = 0; xx < W; xx++) {
+                            var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, al = id[si + 3];
+                            ref[di] = Math.round(id[si] * al / 255); ref[di + 1] = Math.round(id[si + 1] * al / 255);
+                            ref[di + 2] = Math.round(id[si + 2] * al / 255); ref[di + 3] = al;
+                        }
+                    }
+                    a = { ok: true, px: ref, runs: 0 };
+                    /* only the shadows: the bodies themselves (and 3 px around their edge) left out (the GPU
+                     * disc and the Canvas2D arc have their own edges; glbatch's body cases compare those) */
+                    var mk = document.createElement('canvas');
+                    mk.width = W; mk.height = H;
+                    var mx = mk.getContext('2d');
+                    mx.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
+                    env.LM.cells.forEach(function (c) { mx.beginPath(); mx.arc(c.x, c.y, c.size + 3 / s, 0, Math.PI * 2); mx.fill(); });
+                    var md = mx.getImageData(0, 0, W, H).data;
+                    mask = new Uint8Array(W * H);
+                    for (var my = 0; my < H; my++) for (var mxx = 0; mxx < W; mxx++) mask[(H - 1 - my) * W + mxx] = md[(my * W + mxx) * 4 + 3] ? 1 : 0;
+                }
+                var res = diff(a.px, b.px, mask);
+                res.okA = a.ok; res.okB = b.ok; res.runsA = a.runs; res.runsB = b.runs; res.ordFrames = P.ordFrames || 0;
+                res.pixiGlError = gl2.getError();
+                if (cfg.dump) { res.pngGl = png(a.px); res.pngPixi = png(b.px); }
+                try { P.renderer.destroy(); } catch (e) { }
+                return res;
+            } finally {
+                window.__glbSkinned = keep;
+                host.remove();
+            }
+        },
         /* --pixi: the grid and the food of the working copy on gridGl (drawWebGLGridShader,
          * drawFoodWebGL) and on its PixiJS layers (drawPixiGrid, drawPixiFood), premultiplied */
         pixiWorldCompare: async function (newSrc, defaults, cfg) {
@@ -1990,6 +2130,7 @@ async function main() {
                 { name: 'jelly on, zoomed in', jelly: true, skins: true, labels: true, scale: 1.1, camX: 300, camY: -200 }
             ];
             for (const c of pcases) {
+                if (ONLY && c.name.indexOf(ONLY) < 0) continue;
                 const cfg = Object.assign({ scale: 0.35, dump: !!opt('--dump', null) }, c);
                 const sc = await buildScene(J, 500, 777);
                 const r = await evaluate('__glb.pixiCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ')');
@@ -2008,7 +2149,46 @@ async function main() {
                 console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
                 if (!okDraw || !okPx) pf2++;
             }
+            /* P7: the ordered mode */
+            const ocases = [
+                /* (with labels or rings the normal frame differs where a later body's soft edge meets an earlier
+                 * label or ring: its depth hides them there, the ordered frame blends over them as Canvas2D) */
+                { name: 'ordered = depth (opaque, no labels, no rings)', kind: 'depth', map: { transparentViruses: false, noNames: true, showMass: false, mbRingsP1: false, mbRingsP2: false } },
+                { name: 'ordered runs = one run per cell (opaque, labels, rings)', kind: 'strict', labels: true, map: { transparentViruses: false } },
+                { name: 'ordered runs = one run per cell (opaque, zoomed in)', kind: 'strict', labels: true, scale: 1.1, camX: 300, camY: -200 },
+                { name: 'ordered runs = one run per cell (transparent cells, labels)', kind: 'strict', labels: true, map: { transparentCells: true }, settings: { cellsAlpha: 0.6 } },
+                { name: 'ordered runs = one run per cell (transparent, zoomed in)', kind: 'strict', labels: true, scale: 1.1, camX: 300, camY: -200, map: { transparentCells: true, transparentViruses: true }, settings: { cellsAlpha: 0.5, virusAlpha: 0.4 } },
+                { name: 'ordered runs = one run per cell (cell shadows, labels)', kind: 'strict', labels: true, map: { showCellShadows: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: 'ordered: the canvas of a cell Cell.draw draws over the cells, in its place (later cells cover it)', kind: 'slot', labels: true, map: { transparentViruses: false } },
+                { name: 'ordered: the replay grayscale filter over the cells = the cells in grey', kind: 'replay', labels: true },
+                { name: 'ordered cell shadows = Canvas2D shadows', kind: 'shadow', map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } }
+            ];
+            for (const c of ocases) {
+                if (ONLY && c.name.indexOf(ONLY) < 0) continue;
+                const cfg = Object.assign({ scale: 0.35, dump: !!opt('--dump', null) }, c);
+                const sc = await buildScene(J, 500, 777);
+                const r = await evaluate('__glb.pixiOrdCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ')');
+                if (r.pngGl) {
+                    for (const k of ['pngGl', 'pngPixi']) fs.writeFileSync(path.join(opt('--dump'), 'pixiord' + ocases.indexOf(c) + '-' + (k === 'pngGl' ? 'ref' : 'ord') + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
+                    delete r.pngGl; delete r.pngPixi;
+                }
+                if (r.why) { console.log('FAIL ' + c.name + ': ' + r.why); pf2++; continue; }
+                if (r.slot) {
+                    const okS = r.okB && r.lastRed && !r.hidRed && r.slots === 2 && r.ordFrames > 0 && r.pixiGlError === 0;
+                    console.log('     ' + c.name + ': ' + r.slots + ' canvases (drawn ' + r.okB + ', GL error ' + r.pixiGlError + '), the last cell ' + JSON.stringify(r.pl) + ', the covered one ' + JSON.stringify(r.ph));
+                    console.log((okS ? 'ok   ' : 'FAIL ') + c.name);
+                    if (!okS) pf2++;
+                    continue;
+                }
+                const lim = c.kind === 'shadow' ? 1920 * 1080 * 4 * 0.01 : 1920 * 1080 * 4 * 0.0005;
+                console.log('     ' + c.name + ': runs ' + r.runsB + ' (reference ' + r.runsA + '), max diff ' + r.max + ', channels > 8: ' + r.over8 + ', lit pixels ' + r.litPixels);
+                const okO = r.okA && r.okB && r.pixiGlError === 0 && r.litPixels > 0 && r.ordFrames > 0 &&
+                    (c.kind === 'shadow' ? r.max <= 64 && r.over8 < r.litPixels * 4 * 0.05 : r.max <= 8 || r.over8 < lim);
+                console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= 64, under 5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
+                if (!okO) pf2++;
+            }
             for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }, { name: 'helper rings', scale: 0.35, rings: true, nofood: true, map: { showGrid: false } }, { name: 'helper rings and food', scale: 0.35, rings: true, map: { showGrid: false } }, { name: 'grid, helper rings and food', scale: 0.35, rings: true }]) {
+                if (ONLY && wc.name.indexOf(ONLY) < 0) continue;
                 const cfg = Object.assign({ dump: !!opt('--dump', null) }, wc);
                 const r = await evaluate('__glb.pixiWorldCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
                 if (r.pngGl) {
@@ -2098,6 +2278,7 @@ async function main() {
                 } }
             ];
             for (const fc of FXS) {
+                if (ONLY && fc.name.indexOf(ONLY) < 0) continue;
                 const cfg = Object.assign({ dump: !!opt('--dump', null) }, fc);
                 delete cfg.scene;
                 const r = await evaluate('__glb.pixiFxCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(fc.scene.toString()) + ')');
@@ -2120,6 +2301,7 @@ async function main() {
             /* (no MSAA on either: gridGl has none, PixiJS's one context follows the Anti-aliasing setting) */
             for (const lc of [{ name: 'Expanding Land land: deformed grid, sectors, border', scale: 0.08 }, { name: 'Expanding Land land, zoomed in', scale: 0.45, camX: 3000, camY: 500 },
                 { name: 'Expanding Land land and debris', scale: 0.15, debris: true }].map((c) => Object.assign(c, { map: { glAntialias: false } }))) {
+                if (ONLY && lc.name.indexOf(ONLY) < 0) continue;
                 const cfg = Object.assign({ dump: !!opt('--dump', null) }, lc);
                 const r = await evaluate('__glb.pixiLandCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
                 if (r.pngGl) {
