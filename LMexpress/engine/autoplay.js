@@ -473,7 +473,7 @@ function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
             defineCornercaseY = "down";
             /* distance to the BOTTOM wall (it measured from the top wall) */
             distanceCornerY = legendmod.mapMaxY - PlayerCell.y;
-            $('#pause-hud').html(lmT('game2.apCorner', ['Y+', PlayerCell.x]));
+            $('#pause-hud').html(lmT('game2.apCorner', ['Y+', PlayerCell.y]));
         }
         //min are up left, max are down right
         /* distanceCornerX / Y: set with defineCornercaseX / Y, which each condition below checks */

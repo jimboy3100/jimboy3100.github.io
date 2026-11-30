@@ -558,6 +558,11 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     ctx.autoPlay = true; sent.length = 0; ctx.calcTarget(); ctx.autoPlay = false;
     check('autoplay on P1: the other cell is 5000 from P1 (DistanceX ' + Math.round(ctx.DistanceX[42]) + '), not from the camera', near(ctx.DistanceX[42], 5000));
     check('autoplay on P1: it goes for the food nearest P1 (-300), not the one nearest the camera (sent ' + sent[0] + ')', sent.length === 1 && sent[0][0] === -300);
+    {
+        /* the wall hint on the pause line names the coordinate of its wall (Y+ showed x) */
+        const corners = [..._lmReadSource('LMexpress/engine/autoplay.js').matchAll(/apCorner', \['([XY])[+-]', PlayerCell\.([xy])\]/g)];
+        check('autoplay wall hints: X-/X+ show PlayerCell.x, Y-/Y+ PlayerCell.y', corners.length === 4 && corners.every(m => m[1].toLowerCase() === m[2]), corners.map(m => m[0]).join(' | '));
+    }
     LM.food = []; LM.cells = [];
     /* P1's place right at its death: the last cell is gone, no frame since (playerSize still holds it) */
     LM.playerCells = []; LM.play = false;
