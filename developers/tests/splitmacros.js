@@ -103,9 +103,18 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(fn('getActiveSpect') + '\n' + fn('lmActiveUnit') + '\nvar LM = { serverType: "agario" };\nwindow.core = {' + src.slice(a, b) + '\n};\nvar app = {\n' +
+    /* a switch of the player you control goes through the real lmSetMbUnit (the switch counter
+     * lmMbPlayers.focusSeq, application._lmFocusInputEnd), with the real unit checks it asks; the
+     * units here have no player slot (lmMbUnitValid: in spects) */
+    vm.runInContext(fn('getActiveSpect') + '\n' + fn('lmActiveUnit') + '\n' + ['lmMbAlive', 'lmMbUnitValid', 'lmMbStatus', 'lmMbSlotOf', 'lmSetMbUnit'].map(fn).join('\n') +
+        '\nvar lmMbPlayers = window.lmMbPlayers = { activeSlot: 1, focusSeq: 0, bySource: new Map(), isCurrent() { return false; } };\n' +
+        'function lmMbFallbackUnit() { return 0; }\nwindow.LMEvents = { _has() { return false; } };\n' +
+        'var ogario = {}; function resetonkeydown() { } function $() { return { hide() { } }; }\n' +
+        'var LM = { serverType: "agario" };\nwindow.core = {' + src.slice(a, b) + '\n};\nvar app = {\n' +
         ['feed', '_lmFeedTick', 'macroFeedPerm', 'macrobotFeed', 'macroFeed', 'Botsplit', 'Botseject', '_lmMacroId', '_lmMacroSame', '_lmSplitRun',
-            'doubleBotSplit', 'popBotSplit', 'splitBot16', 'split', 'split16'].map(method).join(',\n') + '\n};\nwindow.app = window.application = app;', ctx);
+            'doubleBotSplit', 'popBotSplit', 'splitBot16', 'split', 'split16', '_lmLifeInputEnd', '_lmFocusInputEnd'].map(method).join(',\n') + '\n};\nwindow.app = window.application = app;', ctx);
+    /* the switch key / a roster choice / the switch after a death: unit number, 0 = the main player */
+    const swap = (n) => ctx.lmSetMbUnit(n);
     ctx._lmSplitDelay = (n) => 40 * n;
     ctx._lmPopSplitDelay = () => 200;
     const open = () => ({ readyState: 1, OPEN: 1 });
@@ -122,7 +131,15 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
         ctx.spects.push(player('u2', { number: 2, player: true, active: true, connectionGeneration: 1, playerCellIDs: [7] }));
         ctx.multiboxPlayerEnabled = 0; ctx.app._lmLifeStartAt = 5;
         ctx.app.macroFeedActive = ctx.app.macrobotFeedActive = false; ctx.app.feedIntervalPerm = null;
-        ctx._lmMobileFeedHeld = undefined; ctx._lmMacroFeedHeld = undefined;
+        ctx._lmMobileFeedHeld = undefined; ctx._lmMobileFeedStop = undefined; ctx._lmMacroFeedHeld = undefined;
+    };
+    /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld, _lmMobileFeedStop) */
+    const phoneFeed = () => {
+        let held = true;
+        ctx._lmMobileFeedHeld = () => held;
+        ctx._lmMobileFeedStop = () => { held = false; ctx.app.macroFeed(false); };
+        ctx.app.macroFeed(true);
+        return () => held;
     };
     const unit = () => ctx.spects[0];
     /* run animation frames every 16 ms up to t */
@@ -178,7 +195,9 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     /* held macro feed */
     reset(); ctx.app.macroFeed(true); runFrames(100);
     const fedMain = count('main');
-    ctx.multiboxPlayerEnabled = 2; runFrames(300);
+    swap(2);
+    check('held feed: the switch to the unit ends it at once', !ctx.app.macroFeedActive);
+    runFrames(300);
     check('held feed: feeds the main player, then the switch to the unit ends it (nothing fed to the unit)', fedMain >= 5 && count('u2') === 0 && count('main') === fedMain && !ctx.app.macroFeedActive);
     reset(); ctx.app.macroFeed(true); runFrames(100);
     ctx.legendmod.play = false; ctx.app._lmLifeStartAt = 0; const atDeath = count('main'); runFrames(300);
@@ -187,30 +206,33 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     unit().connectionGeneration++; const atRe = count('u2'); runFrames(300);
     check('held feed on a unit: the unit reconnects: it stops', atRe >= 5 && count('u2') === atRe && !ctx.app.macroFeedActive);
     reset(); ctx.multiboxPlayerEnabled = 2; ctx.app.macroFeed(true); runFrames(100);
-    unit().active = false; unit().playerCellIDs = []; ctx.multiboxPlayerEnabled = 0; const atUDeath = count('u2'); runFrames(300);
+    unit().active = false; unit().playerCellIDs = []; swap(0); const atUDeath = count('u2'); runFrames(300);
     check('held feed on a unit: the unit dies (focus back to the main player): it stops, the main player is not fed', count('u2') === atUDeath && count('main') === 0 && !ctx.app.macroFeedActive);
-    reset(); ctx.app.macroFeed(true); runFrames(100); ctx.multiboxPlayerEnabled = 2; runFrames(150);
+    reset(); ctx.app.macroFeed(true); runFrames(100); swap(2); runFrames(150);
     ctx.app.macroFeed(true); runFrames(300);
     check('held feed: a new press after the switch feeds the unit', count('u2') >= 5);
-    reset(); ctx._lmMobileFeedHeld = () => true; ctx.app.macroFeed(true); runFrames(100);
-    ctx.multiboxPlayerEnabled = 2; runFrames(300);
-    check('phone held Feed: keeps its switch behaviour (follows the player you control)', count('main') >= 5 && count('u2') >= 5 && ctx.app.macroFeedActive);
+    /* the phone's held Feed ends at a switch as a held key does (application._lmFocusInputEnd); it
+     * followed the player you control before */
+    reset(); let phoneHeld = phoneFeed(); runFrames(100);
+    const phoneMain = count('main');
+    swap(2); runFrames(300);
+    check('phone held Feed: the switch to the unit ends it (nothing fed to the unit, the button let go)', phoneMain >= 5 && count('main') === phoneMain && count('u2') === 0 && !phoneHeld() && !ctx.app.macroFeedActive);
 
     /* permanent feed (toggle) */
     reset(); ctx.app.macroFeedPerm(true); runTimers(100);
     const permMain = count('main');
-    ctx.multiboxPlayerEnabled = 2; runTimers(400);
+    swap(2); runTimers(400);
     check('permanent feed: a switch ends it (not fed to the unit)', permMain >= 5 && count('u2') === 0 && count('main') === permMain && ctx.app.feedIntervalPerm === null);
     reset(); ctx.multiboxPlayerEnabled = 2; ctx.app.macroFeedPerm(true); runTimers(100);
-    unit().active = false; unit().playerCellIDs = []; ctx.multiboxPlayerEnabled = 0; const permU = count('u2'); runTimers(400);
+    unit().active = false; unit().playerCellIDs = []; swap(0); const permU = count('u2'); runTimers(400);
     check('permanent feed on a unit: the unit dies: it stops (it went on feeding the main player)', permU >= 5 && count('main') === 0 && ctx.app.feedIntervalPerm === null);
 
     /* bot feed and bot macros */
     reset(); ctx.app.macrobotFeed(true); runFrames(100);
     const botMain = count('main');
-    ctx.multiboxPlayerEnabled = 2; runFrames(300);
+    swap(2); runFrames(300);
     check('bot macro feed: a switch ends it (not sent from the unit)', botMain >= 5 && count('u2') === 0 && !ctx.app.macrobotFeedActive);
-    reset(); ctx.app.splitBot16(); ctx.multiboxPlayerEnabled = 2; runTimers(1000);
+    reset(); ctx.app.splitBot16(); swap(2); runTimers(1000);
     check('bot 16 split: switched after the first split: the rest is not sent (to anyone)', ctx.sent.join() === 'main:botSplit');
     reset(); ctx.app.doubleBotSplit(); runTimers(1000);
     check('bot double split: both splits without a change', ctx.sent.join() === 'main:botSplit,main:botSplit');
@@ -218,7 +240,7 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     check('bot pop split: a reconnect after the first ends it', ctx.sent.join() === 'main:botSplit');
 
     /* delayed split steps */
-    reset(); ctx.app.split16(); runTimers(50); ctx.multiboxPlayerEnabled = 2; runTimers(1000);
+    reset(); ctx.app.split16(); runTimers(50); swap(2); runTimers(1000);
     check('16 split: switched after two splits: the other two are not sent to the unit', ctx.sent.join() === 'main:split,main:split');
     reset(); ctx.multiboxPlayerEnabled = 2; ctx.app.split16(); runTimers(50); unit().playerCellIDs = [9]; runTimers(1000);
     check('16 split on a unit: a new life of the unit ends it', ctx.sent.join() === 'u2:split,u2:split');
@@ -232,17 +254,19 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     check('act: bound to a unit, its life counter changed since (a new life in the same id list): refused', bound.lifeGen === 3 && core().act('sendSplit', bound) === false && ctx.sent.length === 0);
     reset(); ctx.app._lmLifeStartAt = 5; ctx.legendmod._lmLife = 1; bound = ctx.lmActiveUnit(true);
     check('lmActiveUnit(true): lifeGen of the main player is its _lmLife', bound.lifeGen === 1 && core().act('sendSplit', bound) === true);
-    /* away and back between two splits (P1 -> P2 -> P1 before the next one is due): the identity is
-     * the one when each split is sent, so the rest still goes to P1, the player it started on and
-     * controlled again; nothing reaches P2. A switch seen at a split's time ends the macro (above). */
-    reset(); ctx.app.split16(); runTimers(50); ctx.multiboxPlayerEnabled = 2; ctx.multiboxPlayerEnabled = 0; runTimers(1000);
-    check('16 split: away to the unit and back to P1 between two splits: the rest to P1 only, none to the unit', ctx.sent.join() === 'main:split,main:split,main:split,main:split', ctx.sent.join());
-    /* the phone's held Feed follows the focus, never to a player the focus does not name */
-    reset(); ctx._lmMobileFeedHeld = () => true; ctx.multiboxPlayerEnabled = 2; ctx.app.macroFeed(true); runFrames(100);
+    /* away and back between two splits (P1 -> P2 -> P1 before the next one is due): any switch ends
+     * the macro (the switch counter lmMbPlayers.focusSeq in _lmMacroSame), so the rest goes to
+     * nobody, neither to P2 nor to P1 controlled again (it went on to P1 before) */
+    reset(); ctx.app.split16(); runTimers(50); swap(2); swap(0); runTimers(1000);
+    check('16 split: away to the unit and back to P1 between two splits: the rest is not sent (to anyone)', ctx.sent.join() === 'main:split,main:split', ctx.sent.join());
+    reset(); bound = ctx.lmActiveUnit(true); swap(2); swap(0);
+    check('act: bound to P1, switched away and back since: refused', core().act('sendSplit', bound) === false && ctx.sent.length === 0);
+    /* the phone's held Feed never goes to a player the focus does not name, and a switch ends it */
+    reset(); ctx.multiboxPlayerEnabled = 2; phoneHeld = phoneFeed(); runFrames(100);
     const u2fed = count('u2'); ctx.spects.length = 0; runFrames(300);
     check('phone held Feed: the selected unit gone (its number stale): P1 is not fed in its place, the hold stays', u2fed >= 5 && count('main') === 0 && ctx.app.macroFeedActive, count('main'));
-    ctx.multiboxPlayerEnabled = 0; runFrames(500);
-    check('    ... the focus on P1 again: it feeds P1', count('main') >= 5);
+    swap(0); runFrames(500);
+    check('    ... the focus on P1 again (a switch): the held Feed ends, P1 is not fed (it fed P1 before)', count('main') === 0 && !phoneHeld() && !ctx.app.macroFeedActive);
 })();
 
 /* Decision 8 (manual split / feed parity): the main player (P1) dead or spectating does not take the

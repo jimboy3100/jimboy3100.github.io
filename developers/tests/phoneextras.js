@@ -130,8 +130,10 @@ ctx.feedDeath({ slot: 1, role: 'main', active: true, scope: 'all' });
 check('no multibox: a death stops it as before', stops === 4, stops);
 
 // ── held Feed and a multibox switch, with the game's real macro feed (application.macroFeed,
-// window.core.act): a held E stays with the player it started on, the phone's Feed button keeps
-// following the player you control (its own death / server change listeners end it)
+// window.core.act): a held E and the phone's held Feed button stay with the player they started
+// on; a switch of the player you control (the real lmSetMbUnit -> application._lmFocusInputEnd)
+// ends both, and nothing reaches the player switched to until pressed again (the button followed
+// the focus before). Its own death / server change listeners end it too.
 {
   let fnow = 0, frames = [];
   const fctx = { Math, Number, performance: { now: () => fnow }, defaultmapsettings: { macroFeeding: 10 }, spects: [] };
@@ -142,13 +144,18 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   vm.createContext(fctx);
   const mainLf = main.replace(/\r\n/g, '\n');
   const ca = mainLf.indexOf('\n        act(m, bound) {'), cb = mainLf.indexOf('\n        specialOn() {', ca);
-  const parts = ['function getActiveSpect(', 'function lmActiveUnit(', '        feed(bound) {', '        _lmFeedTick(bind, mode) {', '        macroFeed(on) {', '        _lmLifeInputEnd('].map((h) => body(mainLf, h));
+  const parts = ['function getActiveSpect(', 'function lmActiveUnit(', '        feed(bound) {', '        _lmFeedTick(bind, mode) {', '        macroFeed(on) {', '        _lmLifeInputEnd(', '        _lmFocusInputEnd() {'].map((h) => body(mainLf, h));
+  /* the switch: the real lmSetMbUnit with the unit checks it asks (the unit here has no player slot) */
+  const sw = ['function lmMbAlive(', 'function lmMbUnitValid(', 'function lmMbStatus(', 'function lmMbSlotOf(', 'function lmSetMbUnit('].map((h) => body(mainLf, h));
   const fs2 = [body(mob, 'function feedStart() {'), body(mob, 'function feedStop() {')];
-  if (ca < 0 || cb < 0 || parts.concat(fs2).some((p) => !p)) check('feed code found', false);
+  if (ca < 0 || cb < 0 || parts.concat(sw, fs2).some((p) => !p)) check('feed code found', false);
   else {
-    vm.runInContext(parts[0] + '\n' + parts[1] + '\nwindow.core = {' + mainLf.slice(ca, cb) + '\n};\nvar application = window.application = {\n' + parts.slice(2).join(',\n') + '\n};\n' +
+    vm.runInContext(parts[0] + '\n' + parts[1] + '\n' + sw.join('\n') + '\nvar lmMbPlayers = window.lmMbPlayers = { activeSlot: 1, focusSeq: 0, bySource: new Map(), isCurrent: function () { return false; } };\n' +
+      'function lmMbFallbackUnit() { return 0; }\nwindow.LMEvents = { _has: function () { return false; } };\n' +
+      'window.core = {' + mainLf.slice(ca, cb) + '\n};\nvar application = window.application = {\n' + parts.slice(2).join(',\n') + '\n};\n' +
       'var feedIv = null, feedMacroOn = false;\nfunction feedWatch() { }\nfunction emitKey() { }\n' + fs2.join('\n') + '\nwindow._lmMobileFeedHeld = function () { return feedMacroOn; };\nwindow._lmMobileFeedStop = feedStop;\n' +
       'var ogario = {};\nfunction resetonkeydown() { }\nfunction $() { return { hide: function () { } }; }', fctx);
+    const swap = (u) => fctx.lmSetMbUnit(u);
     const sent = [];
     const p = (name, o) => Object.assign({ socket: { readyState: 1, OPEN: 1 }, isSocketOpen() { return true; }, sendEject() { sent.push(name); } }, o);
     fctx.legendmod = p('main', { play: true, _connectSeq: 1 });
@@ -157,31 +164,37 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     const frame = (t) => { while (fnow < t) { fnow += 16; const f = frames; frames = []; f.forEach((cb2) => cb2(fnow)); } };
     const n = (who) => sent.filter((s) => s === who).length;
     vm.runInContext('feedStart()', fctx); frame(100);
-    fctx.multiboxPlayerEnabled = 2; frame(300);
-    check('phone Feed held across a switch: it feeds the player switched to (its old behaviour)', n('main') >= 5 && n('unit') >= 5, n('main') + '/' + n('unit'));
+    const m00 = n('main');
+    swap(2); frame(300);
+    check('phone Feed held across a switch: it ends at the switch (the button let go), the player switched to is not fed', m00 >= 5 && n('main') === m00 && n('unit') === 0 &&
+      !fctx._lmMobileFeedHeld() && !fctx.application.macroFeedActive, n('main') + '/' + n('unit'));
     vm.runInContext('feedStop()', fctx); sent.length = 0; frame(500);
     check('phone Feed let go: no more feeding', sent.length === 0 && !fctx.application.macroFeedActive, sent.length);
-    fctx.multiboxPlayerEnabled = null;
+    vm.runInContext('feedStart()', fctx); frame(600);
+    check('    ... pressed again: it feeds the unit now controlled', n('unit') >= 5 && n('main') === 0, n('main') + '/' + n('unit'));
+    vm.runInContext('feedStop()', fctx); sent.length = 0;
+    swap(0);
     fctx.application.macroFeed(true); frame(700);
-    fctx.multiboxPlayerEnabled = 2; frame(900);
+    swap(2); frame(900);
     check('held E (no phone button) across the same switch: the unit is not fed', n('main') >= 5 && n('unit') === 0 && !fctx.application.macroFeedActive, n('main') + '/' + n('unit'));
     /* the unit the held Feed feeds leaves (a removed or closed unit) with its number still in the
      * focus: lmActiveUnit gives the main player then; the held Feed is not moved to it, it feeds
-     * nobody until the focus names a player again */
-    fctx.multiboxPlayerEnabled = 2; sent.length = 0;
+     * nobody; the focus on a player again is a switch, which ends it */
+    sent.length = 0;
     vm.runInContext('feedStart()', fctx); frame(1100);
     const gone = fctx.spects.pop();
     const m0 = n('main'), u0 = n('unit'); frame(1400);
     check('phone Feed held on a unit that leaves, its number still selected: nothing fed, P1 not in its place, still held', u0 >= 5 && n('main') === m0 && n('unit') === u0 && fctx.application.macroFeedActive, n('main') - m0);
-    fctx.multiboxPlayerEnabled = null; frame(1700);
-    check('    ... the focus on P1 again: it feeds P1', n('main') >= m0 + 5, n('main') - m0);
+    swap(0); frame(1700);
+    check('    ... the focus on P1 again (a switch): the held Feed ends, P1 is not fed (it fed P1 before)', n('main') === m0 && !fctx._lmMobileFeedHeld() && !fctx.application.macroFeedActive, n('main') - m0);
     fctx.spects.push(gone);
     /* the end of the life of the player you control: by a death the phone's own listener ends it
      * (feedDeath above), _lmLifeInputEnd() leaves it; by a lost socket, a removal, Multibox off
      * (_lmLifeInputEnd(true)) it ends here: the player the focus goes to is not fed */
+    swap(2); vm.runInContext('feedStart()', fctx); frame(1800);
     fctx.application._lmLifeInputEnd();
     check('_lmLifeInputEnd() (a death): the phone Feed is left to its own death listener', fctx._lmMobileFeedHeld() && fctx.application.macroFeedActive);
-    fctx.application._lmLifeInputEnd(true); fctx.multiboxPlayerEnabled = null;
+    fctx.application._lmLifeInputEnd(true); swap(0);
     const m1 = n('main'); frame(2000);
     check('_lmLifeInputEnd(true) (the unit you control lost its socket / was removed): the phone Feed ends, P1 the focus went to is not fed',
       !fctx._lmMobileFeedHeld() && !fctx.application.macroFeedActive && n('main') === m1, n('main') - m1);
