@@ -2731,7 +2731,7 @@
                         /* One-time init: pre-allocate 256-slot object pools per category */
                         this._cachePool = true;
                         var _initPool = function (arr) {
-                            if (!arr._pool) { arr._pool = []; for (var pi = 0; pi < 256; pi++) arr._pool.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: 0 }); }
+                            if (!arr._pool) { arr._pool = []; for (var pi = 0; pi < 256; pi++) arr._pool.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: 0, threatLevel: 0, motionConfidence: 0 }); }
                         };
                         (this.biggerSTECellsCache || (this.biggerSTECellsCache = []));
                         (this.biggerCellsCache || (this.biggerCellsCache = []));
@@ -2784,9 +2784,16 @@
                     _cullMaxX = Math.max(_cullMaxX, LM.srvViewMaxX + 800); _cullMaxY = Math.max(_cullMaxY, LM.srvViewMaxY + 800);
                 }
                 var _cells = this.cells, _len = _cells.length;
-                /* the threat: the own cells of the player you control, the smallest one's mass */
+                /* the threat: the own cells of the player you control, the smallest one's mass; also
+                 * for the opponent rings (oppRings: an approaching player's ring is stronger, the
+                 * records' threatLevel / motionConfidence), with the observed speeds followed
+                 * LM_THR_HORIZON ms ahead (lmDlThreatLevel; time: the packets' clock, updateTime) */
                 var _dlOwn = null, _dlMin = Infinity, _dlLvl = 0;
-                if (_dlThr) {
+                /* (a cached older copy of the helpers' files: no motion, no ring threat) */
+                var _thrRings = !!defaultmapsettings.oppRings && typeof lmDlThreatLevel === 'function', _thrH = 0, _thrNow = 0;
+                if (_dlThr || _thrRings) {
+                    _thrH = typeof LM_THR_HORIZON === 'number' ? LM_THR_HORIZON : 0;
+                    _thrNow = this.time || Date.now();
                     _dlOwn = _activeSpect2 ? this._lmActCells : this.playerCells;
                     for (var _di = 0; _di < _dlOwn.length; _di++) {
                         var _dc = _dlOwn[_di];
@@ -2805,13 +2812,15 @@
                     var size = ~~(_cs * _cs * 0.01); /* same as /100 but avoids division */
 
                     if (size > _sizeThreshold) {
-                        var fixMass = size * _invMass;
+                        var fixMass = size * _invMass, _tl = 0, _tc = 0;
                         /* the threat: another real player's cell (no own cell of any unit, no hidden
-                         * copy, food or ejected mass) bigger than the smallest own cell */
-                        if (_dlThr && _dlLvl < 2 && size >= _dlMin * _domRate && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
+                         * copy, food or ejected mass) bigger than the smallest own cell; for the rings
+                         * only the ones that get a "bigger" ring */
+                        if (((_dlThr && _dlLvl < 2) || (_thrRings && fixMass >= _thr1)) && size >= _dlMin * _domRate && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
                             !cell._lmOwnProxy && !cell._lmMbPosDup && !cell.isFood && !cell.isEjected && !cell.removed) {
-                            var _dl = lmDlThreatLevel(cell, size, _dlOwn, _domRate);
-                            if (_dl > _dlLvl) _dlLvl = _dl;
+                            _tl = lmDlThreatLevel(cell, size, _dlOwn, _domRate, _thrH, _thrNow);
+                            _tc = _lmThrConf;
+                            if (_dlThr && _tl > _dlLvl) _dlLvl = _tl;
                         }
                         /* Inline setCellOppColor — eliminates function call per cell */
                         if (_oppColors) {
@@ -2841,25 +2850,27 @@
                             /* Grow pool on demand (rare: only if >256 cells in one category) */
                             if (_wi >= _arr.length) {
                                 if (!_arr._pool) _arr._pool = [];
-                                while (_arr._pool.length <= _wi) _arr._pool.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: 0 });
+                                while (_arr._pool.length <= _wi) _arr._pool.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: 0, threatLevel: 0, motionConfidence: 0 });
                                 _arr.push(_arr._pool[_wi]);
                             } else if (!_arr[_wi]) {
                                 if (!_arr._pool) _arr._pool = [];
-                                if (!_arr._pool[_wi]) _arr._pool.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: 0 });
+                                if (!_arr._pool[_wi]) _arr._pool.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: 0, threatLevel: 0, motionConfidence: 0 });
                                 _arr[_wi] = _arr._pool[_wi];
                             }
                             var _obj = _arr[_wi];
                             _obj.x = _cx; _obj.y = _cy;
                             _obj.targetX = cell.targetX; _obj.targetY = cell.targetY;
                             _obj.size = _cs;
+                            _obj.threatLevel = _tl; _obj.motionConfidence = _tc;
                         }
                         if (_triple && !cell.isPlayerCell && !cell._lmOwnProxy && fixMass >= _thr8) {
                             if (!_tsteArr._pool) _tsteArr._pool = [];
-                            var _tObj = _tsteArr._pool[_wTSTE] || (_tsteArr._pool[_wTSTE] = { x: 0, y: 0, targetX: 0, targetY: 0, size: 0 });
+                            var _tObj = _tsteArr._pool[_wTSTE] || (_tsteArr._pool[_wTSTE] = { x: 0, y: 0, targetX: 0, targetY: 0, size: 0, threatLevel: 0, motionConfidence: 0 });
                             _tsteArr[_wTSTE++] = _tObj;
                             _tObj.x = _cx; _tObj.y = _cy;
                             _tObj.targetX = cell.targetX; _tObj.targetY = cell.targetY;
                             _tObj.size = _cs;
+                            _tObj.threatLevel = _tl; _tObj.motionConfidence = _tc;
                         }
                     }
                 }

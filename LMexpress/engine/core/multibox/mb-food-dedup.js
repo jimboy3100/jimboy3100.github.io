@@ -1644,6 +1644,41 @@ function lmObsVelocity(cell, x, y, now) {
     cell._lmVX = (x - cell.targetX) / dt;
     cell._lmVY = (y - cell.targetY) / dt;
 }
+/* Motion-aware threat (lmDlThreatLevel, judged in compareCells): how far ahead (ms) the observed
+ * speed of an opponent is followed. The packets of one cell come up to about 120 ms late (live
+ * capture: 99 % of packet ages within 119 ms, LM_MB_SIZE_LAG_MS) and the server sends every
+ * 40 ms: 120 ms is three of its ticks, never a long extrapolation (research range 0-250 ms). */
+var LM_THR_HORIZON = 120;
+/* the motion trust of the last lmDlThreatLevel call (0: static), read right after it */
+var _lmThrConf = 0;
+/* The squared closest distance of a relative position (rx, ry) moving at the relative speed
+ * (vx, vy) within the next horizon ms (the caller checks the numbers: finite, horizon >= 0). Never
+ * more than rx * rx + ry * ry (time 0 counts), so moving away never makes anything safer. */
+function lmClosestApproach(rx, ry, vx, vy, horizon) {
+    var vv = vx * vx + vy * vy;
+    var t = 0;
+    if (vv > 0.000001) {
+        t = -(rx * vx + ry * vy) / vv;
+        t = Math.max(0, Math.min(horizon, t));
+    }
+    var dx = rx + vx * t, dy = ry + vy * t;
+    return dx * dx + dy * dy;
+}
+/* How far a cell's observed speed (lmObsVelocity) can be trusted at time now (Date.now, the
+ * packets' clock: updateTime): 1 just received, down to 0 at 250 ms old; 0 = not known, not finite,
+ * stale (a tile that stopped, a paused replay), from a size jump in its last packet (a split, a
+ * virus, an eat: startSize 10 % off targetSize) or faster than a cell of its size moves (3 x
+ * 2.2 * radius^-0.44 units per ms: a split's launch, a teleport). A cell of another connection or
+ * socket generation is another cell object, without a speed until its second packet; Rotate Map
+ * and the reprojection turn the speed with the positions. 0 keeps the static classification. */
+function lmObsMotionConf(c, now) {
+    var vx = c._lmVX, vy = c._lmVY, age = now - c.updateTime, s = c.targetSize;
+    if (typeof vx !== 'number' || typeof vy !== 'number' || !isFinite(vx) || !isFinite(vy)) return 0;
+    if (!(age > -250 && age < 250) || !(s > 0) || !(Math.abs(s - c.startSize) <= 0.1 * s)) return 0;
+    var vmax = 6.6 * Math.pow(s, -0.44);
+    if (vx * vx + vy * vy > vmax * vmax) return 0;
+    return age > 0 ? 1 - age / 250 : 1;
+}
 
 var LM_FOOD_BUCKET = 16;
 var LM_FOOD_TOL = 5;

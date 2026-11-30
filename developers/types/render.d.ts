@@ -25,6 +25,14 @@ interface Window {
 }
 
 /* A cell (LmCell): core.d.ts and the constructor of engine/core/world/cell-model.js */
+/* a compareCells cache record (LM.biggerCellsCache ...: { x, y, targetX, targetY, size } of its cell,
+ * pooled): the threat level lmDlThreatLevel judged with the observed speeds followed LM_THR_HORIZON ms
+ * (0-2; 0 when not judged) and the trust of a speed that brings it into split reach (0: static,
+ * unknown or moving away). The ring and bubble lists hold these records. */
+interface LmThreatRec {
+    threatLevel?: number;
+    motionConfidence?: number;
+}
 /* a point getLegendWorldMapRenderPoint / getLegendWorldAttachedRenderPoint fills (render-el-map.js) */
 interface LmElMapPoint {
     x: number;
@@ -399,7 +407,7 @@ interface DrawRender {
      * cursor lines (gl), the text texture cache ---- */
     ensureGridHelperRings(): boolean;
     /* players: cells or { x, y, size } (alphaVal, sizeMultiplier, canvasLineWidth: null = default) */
-    _drawCanvasRingsFallback(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean): boolean;
+    _drawCanvasRingsFallback(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean, urgent?: boolean): boolean;
     strokeMultiboxRing(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ring: LmMbRing | null): void;
     initWebGLMultiboxRings(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
     /* lists: the own cells of each player (null: none) */
@@ -410,9 +418,12 @@ interface DrawRender {
     /* cell: LM.indexedCells[LM.selected] (a missing one gives no ring) */
     buildWebGLSelectedRingData(cell: LmCell, data: Float32Array, px: number): number;
     drawWebGLSelectedRing(): boolean;
-    drawWebGLRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
+    /* urgent: the opponent rings, each ring's alpha from its compareCells record (_lmThreatAlpha) */
+    drawWebGLRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
+    /* rec: a compareCells cache record (threatLevel, motionConfidence) */
+    _lmThreatAlpha(rec: LmThreatRec, alpha: number): number;
     drawWebGLDashedRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
-    _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
+    _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     drawWebGLBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     drawWebGLLineBatch(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     /* memo: an object the caller keeps (per cell) with the last key */
@@ -1023,7 +1034,7 @@ interface DrawRender {
     drawOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], reset?: boolean): void;
     drawBCursorTracking(ctx: CanvasRenderingContext2D | null, players: LmCell[], cursorX: number, cursorY: number): void;
     _lmDrawGradBubble(ctx: CanvasRenderingContext2D, t: LmCell, rad: number, color: string, alpha: number): void;
-    drawCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string, forceCanvas2D?: boolean): boolean | void;
+    drawCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string, forceCanvas2D?: boolean, urgent?: boolean): boolean | void;
     drawBubbleCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string): void;
     draw2Circles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, color: string): boolean;
     drawDashedCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, times: number, width: number, color: string): void;

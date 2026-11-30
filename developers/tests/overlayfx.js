@@ -1832,6 +1832,20 @@ const noReset = (log) => log.filter((x, i) => !(x === 'globalAlpha=1' && log[i +
     check('opponent bubbles: the same canvas calls as before (direction of movement)', same(noReset(log), noReset(ref)), log.length + ' vs ' + ref.length);
     check('opponent bubbles: one gradient per cell', log.filter((x) => x.startsWith('grad ')).length === 3);
 }
+/* Idea 05: the bubble of a player closing in on split reach (compareCells record: threatLevel 2 and
+ * motionConfidence) is stronger by that trust, as its ring (_lmThreatAlpha); a record without motion,
+ * standing or moving away keeps 0.75; same place and direction */
+{
+    const recs = cells.map((c, i) => c && Object.assign({}, c, i === 0 ? { threatLevel: 2, motionConfidence: 0.92 } : i === 2 ? { threatLevel: 2, motionConfidence: 0 } : { threatLevel: 1, motionConfidence: 0.5 }));
+    const { ctx, log } = recorder();
+    R.drawBubbleCircles(ctx, recs, 15, 13, 0.75, '#ff0000');
+    const alphas = log.filter((x) => x.startsWith('globalAlpha=') && x !== 'globalAlpha=1').join();
+    check('opponent bubbles: an approaching player\'s bubble up to full alpha by the motion trust (0.98), the others 0.75', alphas === 'globalAlpha=0.98,globalAlpha=0.75,globalAlpha=0.75', alphas);
+    const strip = (l) => l.filter((x) => !x.startsWith('globalAlpha='));
+    const ref = recorder();
+    R.drawBubbleCircles(ref.ctx, cells, 15, 13, 0.75, '#ff0000');
+    check('...the same place, direction and gradient as without it', same(strip(log), strip(ref.log)));
+}
 {
     D.defaultmapsettings.webgl2Acceleration = false;
     D.defaultSettings.darkTheme = true;

@@ -18,6 +18,8 @@ const ctx = vm.createContext({ Math, Number, Infinity,
 ctx.window = ctx;
 ctx.performance = { now: () => T };
 vm.runInContext(cut('var _lmDl = false, _lmDlApi = null;', '/* The cells that may get the Dying Light skin') +
+    /* the motion helpers next to lmObsVelocity (LM_THR_HORIZON, lmClosestApproach, lmObsMotionConf) */
+    cut('/* Motion-aware threat (lmDlThreatLevel', 'var LM_FOOD_BUCKET') +
     cut('function lmUnitCellsInto(', '\n}\n') + '\n}\n' +
     'var _cmp = ({\n' + cut('        compareCells() {', '        setCellOppColor(isPlayer, mass) {') + '});', ctx);
 let asked = false;
@@ -127,6 +129,209 @@ frame([cell(400, 500)]);
 asked = false;
 s = frame([cell(400, 500)]);
 check('no longer asked: not valid at once', s.valid === false && s.level === 0);
+
+/* ---- Idea 05, motion-aware threat: the observed speeds (lmObsVelocity's _lmVX / _lmVY, the packets'
+ * clock updateTime) of an opponent and of the own piece followed LM_THR_HORIZON ms (closest
+ * approach); only ever more urgent, and the rings stay where the cells are drawn ---- */
+{
+    const H = ctx.LM_THR_HORIZON;
+    check('motion: horizon 120 ms (3 server ticks, the 99 % packet age), inside the 0-250 ms research range', H === 120, H);
+    /* the level before the motion (lmDlThreatLevel as it was) */
+    const staticLevel = (c, size, own, dom) => {
+        let lvl = 0;
+        for (const o of own) {
+            if (!o || o.removed || !(o.size > 0)) continue;
+            const r = size / (~~(o.size * o.size * 0.01) || 1);
+            if (r < dom) continue;
+            const d2 = (c.x - o.x) ** 2 + (c.y - o.y) ** 2;
+            let e;
+            if (r >= dom * 2) { e = c.size + 760 + o.size; if (d2 <= e * e) return 2; if (r >= dom * 4) { e += c.size; if (d2 <= e * e) return 2; } }
+            if (!lvl) { e = c.size + 1520 + o.size; if (d2 <= e * e) lvl = 1; }
+        }
+        return lvl;
+    };
+    const NOW = 5e6;
+    L.time = NOW;
+    ctx.multiboxPlayerEnabled = 0;
+    L.play = true;
+    asked = true;
+    const dom = 4 / 3;
+    /* own: mass 100 (size 100) at 0,0, standing, its speed known */
+    const me = (o) => Object.assign({ x: 0, y: 0, size: 100, _lmVX: 0, _lmVY: 0, updateTime: NOW - 10, targetSize: 100, startSize: 100 }, o || {});
+    L.playerCells = [me()];
+    /* a 4x player (size 200): its split reach from the own centre 200 + 760 + 100 = 1060 */
+    const mv = (x, vx, o) => cell(400, x, Object.assign({ _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: 200, startSize: 200 }, o || {}));
+    const rec = () => L.biggerSTECellsCache[0];
+    const ringFrame = (cells) => { ctx.defaultmapsettings.oppRings = true; return frame(cells); };
+
+    /* the helper itself: the spec's numbers */
+    const ca = ctx.lmClosestApproach;
+    check('lmClosestApproach: 850 away closing at 0.5 u/ms for 150 ms is 775 away', Math.abs(Math.sqrt(ca(850, 0, -0.5, 0, 150)) - 775) < 1e-9);
+    check('lmClosestApproach: moving away or standing keeps the distance now (time 0 counts)', ca(850, 0, 0.5, 0, 150) === 850 * 850 && ca(850, 0, 0, 0, 150) === 850 * 850);
+    check('lmClosestApproach: passing by gives the closest point, not the end', Math.abs(ca(-300, 400, 10, 0, 120) - 160000) < 1e-6);
+
+    /* stationary parity: no speed, zero speed or horizon 0 give the old level and no motion trust, in
+     * the snapshot and in every ring record (seeded random scenes) */
+    let rs = 12345;
+    const rnd = () => ((rs = (rs * 1103515245 + 12345) >>> 0) / 4294967296);
+    let bad = 0, n = 0;
+    for (let k = 0; k < 400; k++) {
+        const own = [];
+        for (let i = 0, m = 1 + (k % 5); i < m; i++) own.push(me({ x: rnd() * 3000 - 1500, y: rnd() * 3000 - 1500, size: 30 + rnd() * 300, _lmVX: k % 2 ? 0 : undefined, _lmVY: k % 2 ? 0 : undefined }));
+        const cells = [];
+        for (let i = 0; i < 6; i++) {
+            const mass = 20 + rnd() * 6000, sz = Math.sqrt(mass * 100);
+            cells.push(cell(mass, rnd() * 6000 - 3000, { y: rnd() * 6000 - 3000, _lmVX: k % 3 ? 0 : undefined, _lmVY: 0, updateTime: NOW - 5, targetSize: sz, startSize: sz }));
+        }
+        L.playerCells = own;
+        for (const c of cells) {
+            const size = ~~(c.size * c.size * 0.01);
+            for (const h of [0, H]) {
+                n++;
+                const got = ctx.lmDlThreatLevel(c, size, own, dom, h, NOW);
+                if (got !== staticLevel(c, size, own, dom) || ctx._lmThrConf !== 0) bad++;
+            }
+        }
+        const s2 = ringFrame(cells);
+        let want = 0;
+        for (const c of cells) want = Math.max(want, staticLevel(c, ~~(c.size * c.size * 0.01), own, dom));
+        const recs = [].concat(L.biggerSTEDCellsCache, L.biggerSTECellsCache, L.biggerCellsCache, L.smallerCellsCache, L.STECellsCache, L.STEDCellsCache, L.SSCellsCache);
+        if (s2.level !== want || recs.some((r) => r.motionConfidence !== 0)) bad++;
+    }
+    check('stationary parity: unknown or zero speed = the old level, no motion trust (' + n + ' calls, 400 frames)', bad === 0, bad);
+    L.playerCells = [me()];
+
+    /* approaching and moving away */
+    s = ringFrame([mv(1100, 0)]);
+    check('standing just outside the split reach: 1, no motion', s.level === 1 && rec().threatLevel === 1 && rec().motionConfidence === 0, JSON.stringify(s));
+    s = ringFrame([mv(1100, -0.5)]);
+    check('approaching at 0.5 u/ms (60 nearer in 120 ms) into the reach: 2, the trust of the older sample (20 ms: 0.92)',
+        s.level === 2 && rec().threatLevel === 2 && Math.abs(rec().motionConfidence - 0.92) < 1e-9, JSON.stringify(rec()));
+    check('...its ring record stays where the cell is drawn (no predicted place)', rec().x === 1100 && rec().y === 0 && rec().size === 200);
+    s = ringFrame([mv(1100, -0.1)]);
+    check('approaching too slowly to reach it within 120 ms (12 units): 1, no motion', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    s = ringFrame([mv(1000, 0.5)]);
+    check('inside the reach and moving away: still 2 (never marked safe), no motion trust', s.level === 2 && rec().threatLevel === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    s = ringFrame([mv(1100, 0.5)]);
+    check('outside it and moving away: 1 as standing', s.level === 1 && rec().motionConfidence === 0);
+    s = ringFrame([mv(1000, -0.5)]);
+    check('inside it and closing in: 2 with motion trust (a stronger ring)', s.level === 2 && rec().motionConfidence > 0.9);
+    /* the own piece's speed counts (relative motion) */
+    L.playerCells = [me({ _lmVX: -0.5 })];
+    s = ringFrame([mv(1100, -0.5)]);
+    check('chasing at the same speed (relative speed 0): 1, no motion', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    L.playerCells = [me({ _lmVX: 0.4 })];
+    s = ringFrame([mv(1100, 0)]);
+    check('the own piece running into a standing player: 2 with motion', s.level === 2 && rec().motionConfidence > 0, JSON.stringify(rec()));
+    L.playerCells = [me()];
+
+    /* unknown, stale or untrusted speeds: the static classification */
+    const bads = {
+        'no speed yet (one packet; a copy of another connection or socket generation is a new cell object)': { _lmVX: undefined, _lmVY: undefined },
+        'NaN speed': { _lmVX: NaN }, 'infinite speed': { _lmVX: -Infinity }, 'speed not a number': { _lmVX: '-0.5' },
+        'no packet time': { updateTime: undefined }, 'stale (a tile that stopped, 400 ms)': { updateTime: NOW - 400 },
+        'at the trust limit (250 ms)': { updateTime: NOW - 250 }, 'from another clock (400 ms ahead)': { updateTime: NOW + 400 },
+        'faster than its size moves (a split launch, 2 u/ms)': { _lmVX: -2 },
+        'a size jump in its last packet (split or virus: 150 -> 200)': { startSize: 150 }, 'no target size': { targetSize: undefined }
+    };
+    for (const k of Object.keys(bads)) {
+        s = ringFrame([mv(1100, -0.5, bads[k])]);
+        check('untrusted, ' + k + ': static 1, no motion', s.level === 1 && rec().threatLevel === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    }
+    for (const [k, o] of [['own piece just split (no speed yet)', { _lmVX: undefined }], ['own piece launched (3 u/ms)', { _lmVX: 3 }], ['own piece stale', { updateTime: NOW - 300 }]]) {
+        L.playerCells = [me(o)];
+        s = ringFrame([mv(1100, -0.5)]);
+        check('untrusted, ' + k + ': static 1, no motion', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    }
+    L.playerCells = [me()];
+    s = ringFrame([mv(1100, -0.5, { updateTime: NOW - 200 })]);
+    check('an older but valid sample (200 ms): motion with low trust (0.2)', s.level === 2 && Math.abs(rec().motionConfidence - 0.2) < 1e-9, JSON.stringify(rec()));
+
+    /* Rotate Map turns positions and speeds together (app-ppv7.js, spect.js _lmReproject): the same verdict */
+    const turn = (o, ax) => {
+        const c = Object.assign({}, o);
+        if (ax === 'x') { c.x = -c.x; c._lmVX = -c._lmVX; } else { [c.x, c.y] = [c.y, c.x]; [c._lmVX, c._lmVY] = [c._lmVY, c._lmVX]; }
+        return c;
+    };
+    ringFrame([mv(1100, -0.5)]);
+    const r0 = Object.assign({}, rec());
+    for (const ax of ['x', 'xy']) {
+        L.playerCells = [turn(me(), ax)];
+        s = ringFrame([turn(mv(1100, -0.5), ax)]);
+        check('Rotate Map (' + ax + ' turned): the same level and motion trust', s.level === 2 && rec().threatLevel === r0.threatLevel && rec().motionConfidence === r0.motionConfidence, JSON.stringify(rec()));
+    }
+    L.playerCells = [me()];
+
+    /* own units, their drawn proxies, hidden copies, ejected mass, food: never a threat, moving or not */
+    const unitOwn2 = { x: 1100, y: 0, size: 200, spectator: 2, isPlayerCellMulti: true, invisible: true };
+    s = ringFrame([mv(1100, -0.5, { isPlayerCellMulti: true }), mv(1100, -0.5, { _lmOwnProxy: unitOwn2 }), mv(1100, -0.5, { _lmMbPosDup: true }),
+        mv(1100, -0.5, { isEjected: true }), mv(1100, -0.5, { isFood: true }), mv(1100, -0.5, { removed: true }), mv(1100, -0.5, { isPlayerCell: true })]);
+    const recs = [].concat(L.biggerSTEDCellsCache, L.biggerSTECellsCache, L.biggerCellsCache);
+    check('own units, drawn proxies, hidden copies, ejected, food, removed and own cells approaching: 0, no record with a threat',
+        s.level === 0 && recs.every((r) => r.threatLevel === 0 && r.motionConfidence === 0), s.level + ' ' + JSON.stringify(recs));
+
+    /* focus swap: the selected unit's pieces are the reference, their speeds too */
+    units[3] = { playerMinMass: 100, playerMaxMass: 100 };
+    L.playerCellsMulti = [me({ x: 10000, spectator: 3 })];
+    ctx.multiboxPlayerEnabled = 3;
+    s = ringFrame([mv(10000 + 1100, -0.5)]);
+    check('focus on unit 3: a player closing in on its piece is 2 with motion', s.level === 2 && s.unit === 3 && rec().motionConfidence > 0, JSON.stringify(s));
+    ctx.multiboxPlayerEnabled = 0;
+    s = ringFrame([mv(10000 + 1100, -0.5)]);
+    check('focus back on the main player (far away): 0, no motion', s.level === 0 && s.unit === 0 && rec().motionConfidence === 0, JSON.stringify(s));
+    L.playerCellsMulti = [];
+
+    /* rings only (Dying Light not asking): the records get it, the snapshot is not touched */
+    asked = false;
+    frame([mv(1100, -0.5)]);
+    const snap0 = JSON.stringify(ctx.lmDlThreat());
+    s = ringFrame([mv(1100, -0.5)]);
+    check('opponent rings without Dying Light: the record has the motion, no snapshot', rec().threatLevel === 2 && rec().motionConfidence > 0 && JSON.stringify(s) === snap0, JSON.stringify(s));
+    ringFrame([mv(1100, 0)]);
+    check('a pooled record reused by a standing player: no motion left from the last frame', rec().threatLevel === 1 && rec().motionConfidence === 0);
+    /* nothing judged while neither asks (opponent colours only) */
+    ctx.defaultmapsettings.oppRings = false; ctx.defaultmapsettings.oppColors = true;
+    let lv = 0;
+    const realLv = ctx.lmDlThreatLevel;
+    ctx.lmDlThreatLevel = function () { lv++; return realLv.apply(this, arguments); };
+    frame([mv(1100, -0.5), mv(500, -0.5)]);
+    check('opponent colours only: no threat judged (no extra work)', lv === 0, lv);
+    ctx.lmDlThreatLevel = realLv;
+    ctx.defaultmapsettings.oppColors = false;
+
+    /* bounded work: the closest approach only for pairs the speeds can bring into reach (cheap distance test first) */
+    let ap = 0;
+    const realCa = ctx.lmClosestApproach;
+    ctx.lmClosestApproach = function () { ap++; return realCa.apply(this, arguments); };
+    const far = [];
+    for (let i = 0; i < 60; i++) far.push(mv(4000 + i * 50, -0.5));
+    L.playerCells = [me(), me({ x: -3000 }), me({ y: 2500 })];
+    ringFrame(far);
+    check('60 approaching players far away, 3 own pieces: no closest approach computed', ap === 0, ap);
+    ringFrame([mv(1100, -0.5), mv(5000, -0.5)]);
+    check('...one near: computed for its own pieces in reach only', ap === 1, ap);
+    ctx.lmClosestApproach = realCa;
+    L.playerCells = [me()];
+
+    /* the pooled records: one shape in every growth path (256 per list, grown past it, triple split) */
+    ctx.defaultmapsettings.tripleSplitRange = true;
+    const many = [];
+    for (let i = 0; i < 300; i++) many.push(mv(3000 + i, 0));
+    const big = Math.sqrt(150000);
+    /* 15x (size 387, its double split reach 1634 from the own centre) closing in at 0.4 u/ms from 1670 */
+    many.push(cell(1500, 1670, { _lmVX: -0.4, _lmVY: 0, updateTime: NOW - 20, targetSize: big, startSize: big }));
+    ringFrame(many);
+    const keys = (r) => Object.keys(r).join();
+    const shape = 'x,y,targetX,targetY,size,threatLevel,motionConfidence';
+    const lists = [L.biggerSTECellsCache, L.biggerSTEDCellsCache, L.biggerTSTECellsCache];
+    check('pooled records: one shape everywhere (256 made at once, grown past them, triple split)',
+        L.biggerSTECellsCache.length === 300 && L.biggerTSTECellsCache.length === 1 && lists.every((a) => a.every((r) => keys(r) === shape)),
+        lists.map((a) => a.length + ':' + (a[0] && keys(a[0]))).join(' | '));
+    const tr = L.biggerTSTECellsCache[0];
+    check('triple split record: the threat and motion of its cell', tr.threatLevel === 2 && tr.motionConfidence > 0, JSON.stringify(tr));
+    ctx.defaultmapsettings.tripleSplitRange = false;
+    ctx.defaultmapsettings.oppRings = false;
+}
 
 if (fail) { console.log(fail + ' failure(s)'); process.exit(1); }
 console.log('all Dying Light threat checks passed');

@@ -631,5 +631,62 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     check('differential: ring batches = the separate solid / dashed methods before DUP-07 (' + fx.scenes.length + ' scenes: styles, culling, invalid input, fallback, 5000 cap)' + (bad.length ? ' [' + bad.join('; ') + ']' : ''), bad.length === 0);
 }
 
+/* ---- Idea 05: the opponent rings' urgency (compareCells records: threatLevel, motionConfidence) gives
+ * each ring the same alpha on gridGl (instance alpha) and on its Canvas2D fallback (globalAlpha of
+ * its stroke), at the same place; without motion both are the calls they were ---- */
+{
+    const diff = require('./lib/differential');
+    const names = ['drawWebGLRingsBatch', '_lmThreatAlpha', '_drawCanvasRingsFallback', '_lmGridRingsBatch', '_lmGridGlView', '_lmGlSt', '_lmGlStReset',
+        '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlPass'].filter((n) => src.indexOf('        ' + n + '(') >= 0);
+    const proto = new Function('return {' + names.map((n) => diff.method(src, n)).join(',\n') + '};')();
+    const run = (players, alpha, urgent, ready) => {
+        const log = [];
+        const rec = (kind) => new Proxy({}, {
+            get(t, k) {
+                if (typeof k !== 'string') return undefined;
+                if (kind === 'gl' && /^[A-Z][A-Z0-9_]*$/.test(k)) return 'GL_' + k;
+                return (...a) => { log.push([kind, k].concat(a.map((v) => (ArrayBuffer.isView(v) ? Array.from(v) : v)))); };
+            },
+            set(t, k, v) { log.push([kind, k + '=', v]); return true; }
+        });
+        const own = { gridGl: rec('gl'), ctx: rec('2d'), gridGlSolidRingData: new Float32Array(5000 * 8), gridGlDashedRingData: new Float32Array(5000 * 8),
+            _elMapPointA: {}, scale: 0.5, canvasWidth: 1920, canvasHeight: 1080, camX: 1000, camY: 2000,
+            parseWebGLOverlayColor() { return [1, 0, 0, 1]; }, ensureGridHelperRings() { return ready; },
+            getLegendWorldAttachedRenderPoint(x, y, out) { out.x = x; out.y = y; return out; } };
+        const self = new Proxy(own, { get(t, k) { return k in t ? t[k] : k in proto ? proto[k] : (typeof k === 'string' && /^grid/.test(k) ? 'T_' + k : undefined); },
+            set(t, k, v) { t[k] = v; return true; } });
+        proto.drawWebGLRingsBatch.call(self, players, 0, '#ff0000', alpha, 1, 14, urgent);
+        return log;
+    };
+    /* per ring: [x, alpha] from the instance data, and from the fallback's strokes */
+    const glRings = (log) => { const d = log.find((c) => c[1] === 'bufferSubData')[4], out = []; for (let i = 0; i < d.length; i += 8) out.push([Math.round(d[i]), +d[i + 6].toFixed(5)]); return out; };
+    const cvRings = (log) => {
+        const out = []; let a = 1, open = [];
+        for (const c of log) {
+            if (c[1] === 'globalAlpha=') a = c[2];
+            else if (c[1] === 'arc') open.push(c[2]);
+            else if (c[1] === 'stroke') { for (const x of open) out.push([Math.round(x), +Number(a).toFixed(5)]); open = []; }
+        }
+        return out.sort((p, q) => p[0] - q[0]);
+    };
+    const rings = [{ x: 1000, y: 2000, size: 100, threatLevel: 2, motionConfidence: 0.92 }, { x: 1300, y: 2000, size: 80, threatLevel: 2, motionConfidence: 0 },
+        { x: 1600, y: 2000, size: 60, threatLevel: 1, motionConfidence: 0.8 }, { x: 1900, y: 2000, size: 120, threatLevel: 2, motionConfidence: 0.2 },
+        { x: 2200, y: 2000, size: 90 }];
+    const want = [[1000, 0.98], [1300, 0.75], [1600, 0.75], [1900, 0.8], [2200, 0.75]];
+    const gl = glRings(run(rings, 0.75, true, true)), cv = cvRings(run(rings, 0.75, true, false));
+    check('ring urgency: WebGL instance alpha as expected (0.75 up to 1 by the trust, only threat 2 with motion) ' + JSON.stringify(gl), JSON.stringify(gl) === JSON.stringify(want));
+    check('ring urgency: the Canvas2D fallback strokes the same alpha per ring (parity) ' + JSON.stringify(cv), JSON.stringify(cv) === JSON.stringify(want));
+    const glPos = (log) => { const d = log.find((c) => c[1] === 'bufferSubData')[4], o = []; for (let i = 0; i < d.length; i += 8) o.push(d[i], d[i + 1], d[i + 2], d[i + 7]); return o.join(); };
+    check('ring urgency: the same ring place, radius and width with or without it (never a predicted place)',
+        glPos(run(rings, 0.75, true, true)) === glPos(run(rings, 0.75, false, true)));
+    const still = rings.map((r) => Object.assign({}, r, { motionConfidence: 0 }));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    check('no motion: the WebGL calls are the ones without urgency', same(run(still, 0.75, true, true), run(still, 0.75, false, true)));
+    check('no motion: the Canvas2D calls are the ones without urgency (one path, one stroke)', same(run(still, 0.75, true, false), run(still, 0.75, false, false)) &&
+        run(still, 0.75, true, false).filter((c) => c[1] === 'stroke').length === 1);
+    check('not urgent (split ranges and others): records with motion change nothing', same(glRings(run(rings, 0.75, false, true)), want.map((w) => [w[0], 0.75])) &&
+        same(cvRings(run(rings, 0.75, false, false)), want.map((w) => [w[0], 0.75])));
+}
+
 if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
 console.log('renderbatch ok');

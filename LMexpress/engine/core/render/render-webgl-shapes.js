@@ -479,7 +479,8 @@
             alphaVal,
             sizeMultiplier,
             canvasLineWidth,
-            dashed
+            dashed,
+            urgent
         ) {
             var ctx = this.ctx;
             if (!ctx || !players || !players.length) return false;
@@ -491,25 +492,34 @@
             var alpha = alphaVal == null ? 0.75 : Number(alphaVal);
             if (!Number.isFinite(alpha)) alpha = 0.75;
             var offset = Number(scaleOffset) || 0;
+            var base = Math.max(0, Math.min(1, alpha)), hot = 0;
             ctx.save();
             try {
-                ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+                ctx.globalAlpha = base;
                 ctx.strokeStyle = colorHex || '#ffffff';
                 ctx.lineWidth = lw;
                 if (dashed) ctx.setLineDash([15, 15]);
-                ctx.beginPath();
-                for (var i = 0; i < players.length; i++) {
-                    var pl = players[i];
-                    if (!pl) continue;
-                    var px = Number(pl.x), py = Number(pl.y), ps = Number(pl.size);
-                    if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(ps) || ps <= 0) continue;
-                    var r = ps * mult + offset;
-                    if (!Number.isFinite(r) || r <= 0) continue;
-                    var rp = this.getLegendWorldAttachedRenderPoint(px, py, this._elMapPointA);
-                    ctx.moveTo(rp.x + r, rp.y);
-                    ctx.arc(rp.x, rp.y, r, 0, Math.PI * 2, false);
+                /* urgent (the opponent rings): the ring of an approaching player in its own stronger
+                 * alpha (_lmThreatAlpha, as the GL batch), stroked one by one after the others */
+                for (var pass = 0; pass < 2 && (!pass || hot); pass++) {
+                    if (!pass) ctx.beginPath();
+                    for (var i = 0; i < players.length; i++) {
+                        var pl = players[i];
+                        if (!pl) continue;
+                        var px = Number(pl.x), py = Number(pl.y), ps = Number(pl.size);
+                        if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(ps) || ps <= 0) continue;
+                        var r = ps * mult + offset;
+                        if (!Number.isFinite(r) || r <= 0) continue;
+                        var ua = urgent ? this._lmThreatAlpha(pl, base) : base;
+                        if ((ua !== base) !== (pass === 1)) { if (!pass) hot++; continue; }
+                        var rp = this.getLegendWorldAttachedRenderPoint(px, py, this._elMapPointA);
+                        if (pass) { ctx.globalAlpha = ua; ctx.beginPath(); }
+                        ctx.moveTo(rp.x + r, rp.y);
+                        ctx.arc(rp.x, rp.y, r, 0, Math.PI * 2, false);
+                        if (pass) ctx.stroke();
+                    }
+                    if (!pass) ctx.stroke();
                 }
-                ctx.stroke();
             } finally {
                 ctx.restore();
             }
@@ -730,6 +740,7 @@
          * Helper rings on gridGl (opponent rings, split ranges): solid and dashed
          * share validation, culling, instance fill and the instanced draw; each
          * keeps its own program, VAO, instance buffer and data array.
+         * urgent (the opponent rings only): each ring's alpha from its record (_lmThreatAlpha).
          */
         drawWebGLRingsBatch(
             players,
@@ -737,9 +748,22 @@
             colorHex,
             alphaVal,
             sizeMultiplier,
-            canvasLineWidth
+            canvasLineWidth,
+            urgent
         ) {
-            return this._lmGridRingsBatch(false, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth);
+            return this._lmGridRingsBatch(false, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent);
+        },
+
+        /*
+         * The alpha of an opponent ring (WebGL batch, its Canvas2D fallback and the Canvas2D
+         * bubbles alike): a player that its observed speed brings into split reach of an own piece
+         * within the horizon (LM.compareCells' record: threatLevel 2, motionConfidence > 0) up to
+         * full alpha by that trust; any other one (unknown speed, standing, moving away) the
+         * base alpha as before, never less. Same ring, same place: only its strength.
+         */
+        _lmThreatAlpha(rec, alpha) {
+            var c = rec.motionConfidence || 0;
+            return (rec.threatLevel || 0) >= 2 && c > 0 ? alpha + (1 - alpha) * Math.min(1, c) : alpha;
         },
 
         drawWebGLDashedRingsBatch(
@@ -760,7 +784,8 @@
             colorHex,
             alphaVal,
             sizeMultiplier,
-            canvasLineWidth
+            canvasLineWidth,
+            urgent
         ) {
             /*
              * IMPORTANT:
@@ -772,7 +797,7 @@
             ) {
                 return this._drawCanvasRingsFallback(
                     players, scaleOffset, colorHex, alphaVal,
-                    sizeMultiplier, canvasLineWidth, dashed
+                    sizeMultiplier, canvasLineWidth, dashed, urgent
                 );
             }
 
@@ -1011,7 +1036,7 @@
 
                 data[index + 6] =
                     color[3] *
-                    alpha;
+                    (urgent ? this._lmThreatAlpha(player, alpha) : alpha);
 
                 data[index + 7] =
                     Math.max(

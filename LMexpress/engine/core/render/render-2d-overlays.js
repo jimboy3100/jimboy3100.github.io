@@ -2391,6 +2391,7 @@
              * WebGL path: opponent rings are drawn before the cell
              * batch (drawHelpers → drawWebGLCellBatch). The GPU depth
              * buffer ensures cells always cover the ring indicators.
+             * Urgent: an approaching player's ring is stronger (_lmThreatAlpha).
              */
             this.drawCircles(
                 ctx,
@@ -2399,7 +2400,8 @@
                 alpha,
                 0.75,
                 defaultSettings.enemyBSTEDColor,
-                false
+                false,
+                true
             );
 
             this.drawCircles(
@@ -2409,7 +2411,8 @@
                 alpha,
                 0.75,
                 defaultSettings.enemyBSTEColor,
-                false
+                false,
+                true
             );
 
             this.drawCircles(
@@ -2419,7 +2422,8 @@
                 alpha,
                 0.75,
                 defaultSettings.enemyBColor,
-                false
+                false,
+                true
             );
 
             this.drawCircles(
@@ -2429,7 +2433,8 @@
                 alpha,
                 0.75,
                 defaultSettings.enemySColor,
-                false
+                false,
+                true
             );
 
             this.drawCircles(
@@ -2439,7 +2444,8 @@
                 alpha,
                 0.75,
                 defaultSettings.enemySSTEColor,
-                false
+                false,
+                true
             );
 
             this.drawCircles(
@@ -2449,7 +2455,8 @@
                 alpha,
                 0.75,
                 defaultSettings.enemySSTEDColor,
-                false
+                false,
+                true
             );
 
             if (reset) {
@@ -2500,7 +2507,8 @@
             width,
             alpha,
             stroke,
-            forceCanvas2D
+            forceCanvas2D,
+            urgent
         ) {
             /*
              * WEBGL ONLY.
@@ -2511,6 +2519,7 @@
              * width  = ring line width
              * alpha  = opacity
              * stroke = color
+             * urgent = each ring's alpha from its record (the opponent rings, _lmThreatAlpha)
              *
              * forceCanvas2D is deliberately ignored.
              */
@@ -2528,7 +2537,8 @@
                 stroke,
                 alpha,
                 1.0,
-                width
+                width,
+                urgent
             );
         },
         drawBubbleCircles(
@@ -2549,8 +2559,8 @@
             for (let length = 0; length < players.length; length++) {
                 let t = players[length];
                 if (!t) continue;
-                /* toward where the cell moves */
-                this._lmDrawGradBubble(ctx, t, Math.atan2(t.targetX - t.x, t.y - t.targetY), stroke, alpha);
+                /* toward where the cell moves; an approaching player's bubble stronger, as its ring */
+                this._lmDrawGradBubble(ctx, t, Math.atan2(t.targetX - t.x, t.y - t.targetY), stroke, this._lmThreatAlpha(t, alpha));
             }
         },
         //Sonia (added entire function)
