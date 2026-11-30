@@ -153,5 +153,22 @@ check('fewer than 5 names: not judged', !ctx.sbSameArena(['a', 'b', 'c'], 1, ['a
     check('localhost:3000 and 127.0.0.1:8080: ws:// as typed', app.recreateWS('localhost:3000') === 'ws://localhost:3000' && app.recreateWS('127.0.0.1:8080') === 'ws://127.0.0.1:8080');
     check('a bare host name longer than a token: that host, not an arena', app.recreateWS('myserver') === 'wss://myserver');
 }
+/* Who is alive (ctx.alive: the "Leave this game?" question before a join, probes and scans held):
+ * the one rule, lmMbLiving of mb-players.js. A Full Map tile or the in-game spectator (player
+ * false) is a window.spects entry too and never a player of ours, whatever its active flag. */
+{
+    const actx = {};
+    actx.window = actx;
+    vm.createContext(actx);
+    require('./lib/mbplayers').living(actx);
+    vm.runInContext(['sbAnyoneAlive', 'sbContext'].map(grab).join('\n'), actx);
+    const alive = (play, spects) => { actx.legendmod = { play }; actx.spects = spects; return vm.runInContext('sbContext().alive', actx); };
+    check('alive: nobody plays, a Full Map tile and the spectator active: not alive (no leave question, probes run)',
+        alive(false, [{ number: 3, player: false, active: true }, { number: 0, player: false, active: true }]) === false);
+    check('alive: the main player plays', alive(true, []) === true);
+    check('alive: a multibox unit lives', alive(false, [{ number: 3, player: false, active: true }, { number: 2, player: true, active: true }]) === true);
+    check('alive: a dead multibox unit', alive(false, [{ number: 2, player: true, active: false }]) === false);
+    check('alive: sbAnyoneAlive asks lmMbLiving (no local copy of the rule)', /lmMbLiving\(\) > 0/.test(grab('sbAnyoneAlive')) && !/spects/.test(grab('sbAnyoneAlive')));
+}
 console.log(failed ? failed + ' check(s) failed' : 'all server list checks passed');
 process.exit(failed ? 1 : 0);

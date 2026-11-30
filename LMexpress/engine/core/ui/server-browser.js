@@ -343,16 +343,10 @@
     var sbLastSignature = '';
     var sbStarted = false;
 
+    /* the main player or a multibox unit lives: lmMbLiving of mb-players.js, the one rule (a Full
+     * Map tile or the in-game spectator is a window.spects entry too, never a player of ours) */
     function sbAnyoneAlive() {
-        var lm = window.legendmod;
-        if (lm && lm.play) return true;
-        var units = window.spects;
-        if (units && units.length) {
-            for (var i = 0; i < units.length; i++) {
-                if (units[i] && units[i].active) return true;
-            }
-        }
-        return false;
+        return lmMbLiving() > 0;
     }
 
     /*
