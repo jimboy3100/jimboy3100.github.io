@@ -220,6 +220,11 @@ const lmat = addonCopies('LMAgartool.js');
 check('LMAgartool.js: both copies equal', lmat[0] === lmat[1]);
 const isConn = lmat[0].match(/my\.isConnected\s*[^\s]/g) || [];
 check('LMAgartool.js: my.isConnected is called, never tested as a function value', isConn.length > 1 && isConn.every((m) => /[(=]$/.test(m)), isConn);
+const emoBase = 'https://www.legendmod.ml/LMexpress/assets/icons/emoticons/';
+const emoTable = (/my\.chatParse_emoticon = (\{[^}]*\});/.exec(lmat[0]) || [])[1];
+const emoFiles = emoTable ? Object.values(vm.runInNewContext('(' + emoTable + ')')) : [];
+const emoMissing = emoFiles.filter((f) => !fs.existsSync(path.join(repo, 'LMexpress/assets/icons/emoticons', f)));
+check('LMAgartool.js: emoticons from Legend Mod (every file of its table exists), not cdn.ogario.ovh', lmat[0].indexOf('cdn.ogario.ovh') < 0 && lmat[0].indexOf("'<img src=\"" + emoBase + "' + my.chatParse_emoticon[match]") > 0 && emoFiles.length > 20 && emoMissing.length === 0, emoMissing);
 
 console.log(fail ? fail + ' failed' : 'all agartool checks passed');
 process.exit(fail ? 1 : 0);

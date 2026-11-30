@@ -503,7 +503,7 @@
 			msg = msg.replace(/\&lt\;3/g, '<3')
 				.replace(/(O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\))/g,
 					function(match) {
-						return '<img src="http://cdn.ogario.ovh/static/emoticons/' + my.chatParse_emoticon[match] + '" alt="' + match + '" class="at2o-emoticon">';
+						return '<img src="https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + my.chatParse_emoticon[match] + '" alt="' + match + '" class="at2o-emoticon">';
 			});
 		}
 		return msg;
