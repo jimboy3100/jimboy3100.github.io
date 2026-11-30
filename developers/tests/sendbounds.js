@@ -409,5 +409,48 @@ function lmEnv() {
     check('dance released: the cursor is sent', sent().join() === '1000,-2000', sent().join());
 }
 
+/* ---- NET-01: sendMessage enciphers in place and does not restore a message that did not go out
+ * (no second pass over every packet). That is right only while no caller sends the same view
+ * again: every sendMessage call in LMexpress/engine (LM and Spect) passes a view built fresh for
+ * it (createView, new DataView, new Uint8Array, buildChat99View, inline or in the variable's
+ * nearest assignment) and sends it once. The one view sent twice is the cellz.io 255 handshake
+ * view before connectionOpened (not enciphered). A caller that retries one view needs a
+ * plaintext restore in sendMessage first. ---- */
+{
+    const { lm } = lmEnv();
+    lm.connectionOpened = true; lm.clientKey = 0x12345678 | 0; lm.socket = fakeSocket(3);
+    const v = lm.createView(2); v.setUint8(0, 16); v.setUint8(1, 1);
+    check('NET-01: a message that did not go out stays enciphered in place, the key not stepped (why no caller may resend it)',
+        lm.sendMessage(v) === false && hex(v) !== '1001' && lm.clientKey === (0x12345678 | 0), hex(v));
+    const files = [];
+    (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.js$/.test(f)) files.push(p); } })(path.join(root, 'LMexpress', 'engine'));
+    const fresh = /^(?:new (?:DataView|Uint8Array)\(|(?:[\w$]+\.)*(?:createView|buildChat99View)\()/;
+    const bad = []; let calls = 0;
+    for (const f of files) {
+        /* block comments and // lines blanked (same length: positions stay) */
+        const t = fs.readFileSync(f, 'latin1').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/^[ \t]*\/\/.*$/gm, (c) => ' '.repeat(c.length));
+        const re = /([\w$]+)\.sendMessage\(/g; let m;
+        while ((m = re.exec(t))) {
+            if (m[1] === 'runtime') continue; /* chrome.runtime */
+            let i = m.index + m[0].length, d = 1;
+            const a = i;
+            for (; i < t.length && d; i++) { if (t[i] === '(') d++; else if (t[i] === ')') d--; }
+            const arg = t.slice(a, i - 1).trim(), at = path.relative(root, f) + ':' + t.slice(0, m.index).split('\n').length;
+            calls++;
+            if (fresh.test(arg)) continue;
+            if (!/^[\w$]+$/.test(arg)) { bad.push(at + ' ' + arg); continue; }
+            const before = t.slice(0, m.index), asg = [...before.matchAll(new RegExp('(?:^|[^\\w$.])' + arg.replace(/\$/g, '\\$') + '\\s*=(?!=)\\s*', 'g'))].pop();
+            if (!asg || !fresh.test(t.slice(asg.index + asg[0].length, asg.index + asg[0].length + 80))) { bad.push(at + ' ' + arg + ': not a fresh view'); continue; }
+            const since = t.slice(asg.index + asg[0].length, m.index);
+            if (new RegExp('\\.sendMessage\\(\\s*' + arg.replace(/\$/g, '\\$') + '\\s*\\)').test(since)) {
+                /* sent again: only an unenciphered handshake (connectionOpened is set right after) */
+                const open = t.indexOf('connectionOpened = true', m.index);
+                if (since.indexOf('connectionOpened = true') >= 0 || open < 0 || open - m.index > 200) bad.push(at + ' ' + arg + ': the same view sent again');
+            }
+        }
+    }
+    check('NET-01: all ' + calls + ' sendMessage calls in LMexpress/engine send a fresh view once (no retry of an enciphered buffer)', calls > 30 && bad.length === 0, bad.join('; '));
+}
+
 console.log(failed ? failed + ' check(s) failed' : 'all send bounds checks passed');
 process.exit(failed ? 1 : 0);

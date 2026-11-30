@@ -2220,7 +2220,9 @@
             }
             /* The client key steps once per message that went out (as the server's does): only
              * after sendBuffer took it. A message that did not go out stays encrypted in place:
-             * every caller builds a new view per send, none sends the same one again. */
+             * every caller builds a new view per send, none sends the same one again
+             * (developers/tests/sendbounds.js NET-01 checks every caller; a retrying caller
+             * would need the plaintext restored here first). */
             if (this.connectionOpened && this.connectionIntegrity) {
                 if (!this.clientKey) {
                     return false;
