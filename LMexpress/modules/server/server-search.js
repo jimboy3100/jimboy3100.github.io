@@ -15,7 +15,7 @@
     var _lmAdresCancelWait = null;
 
     var xT = window._lmxT || String;
-    function esc(s) { return typeof window._lmEscHtml === 'function' ? window._lmEscHtml(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    var esc = (LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }; /* owner: utils/html-escape.js */
 
     function enableshortcuts() {
         if ($('#IPBtn').attr('aria-pressed') === 'false') $('#IPBtn').click();

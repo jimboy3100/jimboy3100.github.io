@@ -13,9 +13,7 @@
 
     var xT = window._lmxT || String;
     var xE = window._lmxE || String;
-    function esc(s) {
-        return typeof window._lmEscHtml === 'function' ? window._lmEscHtml(s) : String(s == null ? '' : s);
-    }
+    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
 
     function snapshotThemeInputs() {
         window.legbgcolor   = $('#menuPanelColor').val();

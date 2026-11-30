@@ -17,11 +17,7 @@
 
     var xT = window._lmxT || String;
     var xE = window._lmxE || String;
-    function esc(s) {
-        if (typeof window._lmEscHtml === 'function') return window._lmEscHtml(s);
-        if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);
-        return String(s == null ? '' : s);
-    }
+    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
 
     function _lmYoutubeId(url) {
         var id = typeof window.getParameterByName === 'function' ? window.getParameterByName('v', url) : null;

@@ -15,11 +15,7 @@
 
     var xT = window._lmxT || String;
     var xE = window._lmxE || String;
-    function esc(s) {
-        if (typeof window._lmEscHtml === 'function') return window._lmEscHtml(s);
-        if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
-    }
+    var esc = (LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }; /* owner: utils/html-escape.js */
 
     function _lmRoomShareFor() {
         var m = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(String(window.legendmod && window.legendmod.ws || ''));

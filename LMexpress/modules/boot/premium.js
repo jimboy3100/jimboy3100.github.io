@@ -13,7 +13,7 @@
     LM.boot = LM.boot || {};
 
     var xT = window._lmxT || String;
-    function esc(v) { return typeof window._lmEscHtml === 'function' ? window._lmEscHtml(v) : String(v == null ? '' : v); }
+    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
 
     /* Thanks to the players of the builds before 2026-11-28: once per browser (lmLegacyCheck = date of
      * the check), a browser with Legend Mod data of an earlier build gets a permanent Premium licence. */

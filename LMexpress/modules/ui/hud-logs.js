@@ -12,9 +12,7 @@
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
-    function esc(s) {
-        return typeof window._lmEscHtml === 'function' ? window._lmEscHtml(s) : String(s == null ? '' : s);
-    }
+    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
 
     function bumpLog() {
         $('#log').animate({ scrollTop: 0 }, 'slow');
