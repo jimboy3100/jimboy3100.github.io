@@ -2610,8 +2610,9 @@ class Spect {
                 } catch (e102) { _lm102 = null; }
                 /* AP-23: the decoded type and its field presence, as the main unpackageMessage */
                 if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) { window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0); window.lmProtocolAudit.protoFields(this, _lm102Type, _lm102.uncompressedData); }
-                if (this.player && _lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
-                    typeof window.decodeCompressedMobileData === 'function') {
+                var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
+                    typeof window.decodeCompressedMobileData === 'function');
+                if (this.player && _lm102Z) {
                     /* a compressed envelope (the main client inflates it too): decided once inflated,
                      * only for the socket and slot it came on, a game over only for the unit's life
                      * as it was when it came (_lm102: not one read while it lived, nor before a life
@@ -2623,9 +2624,31 @@ class Spect {
                          * sockets never open for a replay, so no protocol epoch to compare) */
                         if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                         if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0); window.lmProtocolAudit.protoFields(this, u.type, u); }
-                        this._lm102(u ? u.type : -1, _lm102At);
+                        /* still the unit it was (a spectator's 102 never plays) */
+                        if (this.player === true) this._lm102(u ? u.type : -1, _lm102At);
                     }, () => { });
-                } else this._lm102(_lm102Type);
+                } else {
+                    /* AP-23: a passive spectator's compressed envelope, inflated only for the protocol
+                     * inventory while it is on (its inner type and field presence; nothing of it
+                     * plays: it goes on as an unreadable 102, below, as with the inventory off), at
+                     * most 4 at a time per spectator, one more dropped and counted as a stale inflate */
+                    if (_lm102Z && !this.player && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
+                        if ((this._lm102Audits | 0) >= 4) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); }
+                        else {
+                            var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null;
+                            try { _lm102AP = window.decodeCompressedMobileData(_lm102.compressedData); } catch (eZ) { _lm102AP = null; }
+                            if (_lm102AP && typeof _lm102AP.then === 'function') {
+                                this._lm102Audits = (this._lm102Audits | 0) + 1;
+                                _lm102AP.then((u) => {
+                                    this._lm102Audits--;
+                                    if (this.socket !== _lm102ASock || this.connectionGeneration !== _lm102AGen || this.slotEpoch !== _lm102AEpoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
+                                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0); window.lmProtocolAudit.protoFields(this, u.type, u); }
+                                }, () => { this._lm102Audits--; });
+                            }
+                        }
+                    }
+                    this._lm102(_lm102Type);
+                }
                 lmSpectTrace('[SPECT] case 102');
                 //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
                 if (Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {

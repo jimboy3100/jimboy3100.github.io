@@ -1955,6 +1955,151 @@ async function sec26() {
         check('    ... AP-23: the audited packets (an opcode 5, unrelated 102s) spawned nothing', p3.nicks === n0, p3.nicks - n0);
         sp.closedByUser = true;
     }
+    {
+        /* AP-23: a passive spectator's compressed 102 (contentType 2), inflated by the real decoder only
+         * for the real inventory while it is on: its inner type and field presence once; nothing of it
+         * plays (it stays the unreadable 102 it was with the inventory off); stale, disabled, malformed
+         * and beyond 4 in flight: nothing recorded, no unhandled rejection. A unit's goes on as before. */
+        const pf = _lmReadSource(path.join(R, 'LMexpress', 'engine', 'core', 'world', 'profiler.js')).replace(/\r\n/g, '\n');
+        const a0 = pf.indexOf('    window.lmProtocolAudit = (function () {'), a1 = pf.indexOf('\n    })();', a0);
+        Object.assign(c, { Uint32Array, Float64Array });
+        vm.runInContext(pf.slice(a0, a1 + 10), c);
+        const P = c.lmProtocolAudit;
+        const lm = c.legendmod, keep = { serverType: lm.serverType, gameMode: lm.gameMode, isLegendWorld: lm.isLegendWorld, ws: lm.ws };
+        Object.assign(lm, { serverType: 'agario', gameMode: ':ffa', isLegendWorld: false, ws: 'wss://live-arena-x.agar.io:443' });
+        /* every audit call recorded, whether or not the inventory is on (P itself ignores calls while off) */
+        const rec = [];
+        const audit = { add(u, layer, op, n) { rec.push([u, layer, op]); P.add(u, layer, op, n); }, protoFields(u, t, m) { rec.push([u, 'fields', t]); P.protoFields(u, t, m); }, sent() { } };
+        const protoRec = (u) => rec.filter((r) => r[0] === u && r[1] !== 'raw');
+        const real = c.decodeCompressedMobileData, held = [];
+        let infl = 0, hold = false;
+        c.decodeCompressedMobileData = function (b) { infl++; if (!hold) return real(b); return new Promise((res, rej) => { held.push(() => real(b).then(res, rej)); }); };
+        const release = () => { hold = false; held.splice(0).forEach((f) => f()); };
+        const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 20)); };
+        const zmsg = (m) => {
+            const z = require('zlib').deflateSync(Buffer.from(pc.__inner.encode(m).finish()));
+            const enc = pc.mesega.encode({ contentType: 2, compressedData: new Uint8Array(z) }).finish(); const b = new Uint8Array(enc.length + 1); b[0] = 102; b.set(enc, 1); return new DataView(b.buffer);
+        };
+        const zbad = () => { const enc = pc.mesega.encode({ contentType: 2, compressedData: Uint8Array.of(1, 2, 3, 4, 5, 6) }).finish(); const b = new Uint8Array(enc.length + 1); b[0] = 102; b.set(enc, 1); return new DataView(b.buffer); };
+        const unhandled = [], onUnh = (x) => { unhandled.push(String(x && x.message || x)); };
+        process.on('unhandledRejection', onUnh);
+        c.lmCounters = { n: {}, inc(k) { this.n[k] = (this.n[k] || 0) + 1; } };
+        const stale = () => c.lmCounters.n.obsoleteAsyncProto || 0;
+        const sp = vm.runInContext('new Spect()', c);
+        const calls = [], own102 = sp._lm102;
+        sp._lm102 = function (...a) { calls.push(a); return own102.apply(this, a); };
+        let sideFx = 0;
+        sp.handleSendNick = () => { sideFx++; return true; }; sp.sendFbToken = () => { sideFx++; }; sp.sendSpectate = () => { sideFx++; };
+        const pops0 = c.popups, played0 = c.played;
+        const quiet = () => sideFx === 0 && c.popups === pops0 && c.played === played0 && !sp._lmLoginAnswered && !sp._lmDeadIdle && !sp._lmHasSpawned && sp.active !== true;
+        const ws61 = { type: 61, gameArenaStateField: { orderId: 7, disappeared: [1, 2] } };
+        /* 1. off */
+        c.lmProtocolAudit = audit; c._lmProtocolAuditEnabled = false;
+        for (const pk of [zmsg(ws61), z102(62), z102(11)]) sp.handleMessage(pk);
+        await settle();
+        check('    ... AP-23 off: a passive spectator\'s compressed 102s (world state, game over, login answer) are never inflated, nothing recorded or played',
+            infl === 0 && protoRec(sp).length === 0 && calls.length === 3 && calls.every((a) => a[0] === -1 && a.length === 1) && quiet(), [infl, protoRec(sp).length, JSON.stringify(calls), sideFx].join(' '));
+        /* 2. on: one inflation, its type and fields once, no gameplay callback when it completes */
+        P.reset(); rec.length = 0; calls.length = 0; infl = 0;
+        c._lmProtocolAuditEnabled = true;
+        sp.handleMessage(zmsg(ws61));
+        const callsSync = calls.length;
+        await settle();
+        let rep = P.report();
+        const spRows = rep.rows.filter((r) => r.role === 'spect' && r.layer === 'proto');
+        check('    ... AP-23 on: one diagnostic inflation of a passive spectator\'s compressed 102: its inner type (61) and field presence counted once under spect',
+            infl === 1 && spRows.length === 1 && spRows[0].op === 61 && spRows[0].count === 1 && rep.proto[61] && rep.proto[61].count === 1 &&
+            rep.proto[61].field === 'gameArenaStateField' && rep.proto[61].fields.indexOf('orderId') !== -1 && rep.proto[61].fields.indexOf('disappeared') !== -1,
+            infl + ' ' + JSON.stringify(spRows) + ' ' + JSON.stringify(rep.proto));
+        check('    ... and its completion plays nothing: the one _lm102 call is the synchronous unreadable one of the inventory off, none after it, no stale count',
+            callsSync === 1 && calls.length === 1 && calls[0][0] === -1 && calls[0].length === 1 && quiet() && stale() === 0 && (sp._lm102Audits | 0) === 0,
+            [callsSync, JSON.stringify(calls), stale(), sp._lm102Audits].join(' '));
+        /* game over and login answer inflated for a passive spectator: counted, never played */
+        rec.length = 0; calls.length = 0; infl = 0;
+        sp.handleMessage(z102(62)); sp.handleMessage(z102(11));
+        await settle();
+        check('    ... a passive spectator\'s compressed game over and login answer: counted (62, 11), no spawn, login, death or respawn',
+            infl === 2 && JSON.stringify(protoRec(sp).filter((r) => r[1] === 'proto').map((r) => r[2]).sort()) === '[11,62]' && calls.length === 2 && calls.every((a) => a[0] === -1) && quiet(),
+            [infl, JSON.stringify(protoRec(sp).map((r) => r.slice(1))), JSON.stringify(calls)].join(' '));
+        /* 3. the inventory turned off while it inflates: nothing recorded after */
+        rec.length = 0; calls.length = 0; infl = 0; hold = true;
+        sp.handleMessage(zmsg(ws61));
+        c._lmProtocolAuditEnabled = false;
+        release(); await settle();
+        check('    ... the inventory off while a passive inflation runs: nothing recorded when it completes, no callback, no stale count',
+            infl === 1 && protoRec(sp).length === 0 && calls.length === 1 && calls[0][0] === -1 && stale() === 0 && quiet() && (sp._lm102Audits | 0) === 0,
+            [infl, JSON.stringify(protoRec(sp).map((r) => r.slice(1))), JSON.stringify(calls), stale()].join(' '));
+        /* 4. socket, generation, slot replaced or the spectator removed before it completes: dropped, counted stale */
+        c._lmProtocolAuditEnabled = true;
+        const cases = [['socket', () => { const s = sp.socket; sp.socket = { replaced: true }; return () => { sp.socket = s; }; }],
+            ['generation', () => { const g = sp.connectionGeneration; sp.connectionGeneration = (g | 0) + 1; return () => { sp.connectionGeneration = g; }; }],
+            ['slot', () => { const s = sp.slotEpoch; sp.slotEpoch = (s | 0) + 1; return () => { sp.slotEpoch = s; }; }],
+            ['removed', () => { sp.closedByUser = true; return () => { sp.closedByUser = false; }; }]];
+        const res4 = [];
+        for (const [name, swap] of cases) {
+            rec.length = 0; calls.length = 0; const s0 = stale(); hold = true;
+            sp.handleMessage(zmsg(ws61));
+            const undo = swap();
+            release(); await settle();
+            res4.push([name, protoRec(sp).length === 0 && calls.length === 1 && stale() === s0 + 1 && (sp._lm102Audits | 0) === 0]);
+            undo();
+        }
+        check('    ... a passive inflation whose socket, generation, slot changed or whose spectator was removed: nothing recorded, counted once each (obsoleteAsyncProto)',
+            res4.every((r) => r[1]) && quiet(), JSON.stringify(res4));
+        /* 6. malformed: rejected by the decoder, swallowed, nothing played or recorded */
+        rec.length = 0; calls.length = 0; infl = 0; const s6 = stale();
+        sp.handleMessage(zbad()); sp.handleMessage(zbad());
+        await settle(); await settle();
+        check('    ... malformed compressed 102s on a passive spectator: inflation tried, no unhandled rejection, nothing recorded or played, the slots freed',
+            infl === 2 && unhandled.length === 0 && protoRec(sp).length === 0 && calls.length === 2 && calls.every((a) => a[0] === -1) && stale() === s6 && quiet() && (sp._lm102Audits | 0) === 0,
+            [infl, unhandled.join(), JSON.stringify(protoRec(sp).map((r) => r.slice(1))), stale(), sp._lm102Audits].join(' '));
+        /* 7. at most 4 in flight per spectator: a fifth and sixth are not inflated, counted dropped */
+        P.reset(); rec.length = 0; calls.length = 0; infl = 0; const s7 = stale(); hold = true;
+        for (let i = 0; i < 6; i++) sp.handleMessage(zmsg(ws61));
+        const infl7 = infl, inFlight = sp._lm102Audits, drop7 = stale() - s7;
+        release(); await settle();
+        sp.handleMessage(zmsg(ws61)); await settle();
+        rep = P.report();
+        check('    ... 6 compressed 102s while 4 inflate: 4 inflated, 2 dropped (obsoleteAsyncProto), the 4 counted; once done the next is inflated again',
+            infl7 === 4 && inFlight === 4 && drop7 === 2 && stale() === s7 + 2 && infl === 5 && rep.proto[61] && rep.proto[61].count === 5 && calls.length === 7 && quiet() && (sp._lm102Audits | 0) === 0,
+            [infl7, inFlight, drop7, stale() - s7, infl, rep.proto[61] && rep.proto[61].count, calls.length].join(' '));
+        sp.closedByUser = true;
+        /* 5. a playing unit: its compressed 102 plays once, audit on or off; metadata only when on */
+        const ucalls = [], u102 = p3._lm102;
+        p3._lm102 = function (...a) { ucalls.push(a); return u102.apply(this, a); };
+        const res5 = [];
+        for (const on of [false, true]) {
+            c._lmProtocolAuditEnabled = on; P.reset(); rec.length = 0; ucalls.length = 0; infl = 0;
+            const n5 = p3.nicks;
+            later(3000); relive(p3);
+            p3.handleMessage(z102(62));
+            await settle();
+            const gameOver = ucalls.length === 1 && ucalls[0][0] === 62 && !!ucalls[0][1] && p3.nicks === n5 + 1;
+            const meta = JSON.stringify(protoRec(p3).map((r) => r[1] + ' ' + r[2]));
+            p3._lmLoginAnswered = false; ucalls.length = 0;
+            later(3000); p3.handleMessage(z102(11));
+            await settle();
+            const login = ucalls.length === 1 && ucalls[0][0] === 11 && p3._lmLoginAnswered === true;
+            res5.push([on, gameOver, login, infl, meta, on ? (P.report().proto[62] && P.report().proto[62].count) : P.report().rows.length]);
+        }
+        p3._lm102 = u102;
+        check('    ... a playing unit\'s compressed game over and login answer: one callback each, the game over auto-respawns once, audit off and on alike',
+            res5.every((r) => r[1] && r[2] && r[3] === 2), JSON.stringify(res5));
+        check('    ... and its inflated type is recorded only with the inventory on',
+            res5[0][4] === '[]' && res5[0][5] === 0 && res5[1][4] === '["proto 62","fields 62"]' && res5[1][5] === 1, JSON.stringify(res5));
+        /* a unit that stopped being a player before its inflation completed: no gameplay callback */
+        c._lmProtocolAuditEnabled = false; ucalls.length = 0; hold = true;
+        p3._lm102 = function (...a) { ucalls.push(a); return u102.apply(this, a); };
+        later(3000); p3.handleMessage(z102(11));
+        p3.player = false; release(); await settle(); p3.player = true;
+        p3._lm102 = u102;
+        check('    ... a unit no longer a player when its compressed 102 is inflated: no callback', ucalls.length === 0, JSON.stringify(ucalls));
+        process.removeListener('unhandledRejection', onUnh);
+        check('    ... AP-23: no unhandled rejection in all of the above', unhandled.length === 0, unhandled.join());
+        c.decodeCompressedMobileData = real;
+        c._lmProtocolAuditEnabled = false; delete c.lmProtocolAudit; delete c.lmCounters;
+        Object.assign(lm, keep);
+    }
     /* the guest never logs in: also not on an opcode 103 */
     const pops = c.popups;
     c.application.cacheCustomSkin = () => { };
