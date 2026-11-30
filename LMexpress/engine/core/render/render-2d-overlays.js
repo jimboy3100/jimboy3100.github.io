@@ -1,12 +1,11 @@
-// @ts-check
 /* render-2d-overlays.js — 2D canvas fallbacks, guides, food, minimap battle area, ghosts & drawRender.init.
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (drawHelpers..init).
  */
 (function () {
-    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
+    var LM = window.legendmod = window.legendmod || {};
     var application = window.application;
     var Settings = window.Settings;
-    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
+    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
     var ogario = window.ogario;

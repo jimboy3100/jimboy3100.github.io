@@ -487,8 +487,14 @@ declare var RecordedArenasSpecifications: Record<string, unknown[]>;
 /* window.changeUrl (engine/core/input/input-handlers.js): takes no argument (the one createServerToken passes is ignored) */
 declare function changeUrl(ignored?: string): void;
 /* self.master (engine/master/master-client.js): the agar.io master client, untyped (compatibility boundary) */
-/* window.LMHudHelpers (modules/hudhelpers.js): the Mass format text */
-declare var LMHudHelpers: { formatMass(mass: number, mode: number, shortMass: boolean): string };
+/* window.LMHudHelpers (modules/hudhelpers.js): the Mass format text; massText, worldActive and frame:
+ * the mass label and the world HUD the renderer draws (render-frame.js, render-webgl-text.js) */
+declare var LMHudHelpers: {
+    formatMass(mass: number, mode: number, shortMass: boolean): string;
+    massText(mass: number, cell: LmCell): string;
+    worldActive(LM: LmConnection): boolean;
+    frame(render: DrawRender, ctx: CanvasRenderingContext2D, LM: LmConnection): void;
+};
 declare function getActiveSpect(unitNumber: number | null): LmMbUnit | null;    /* engine/core/multibox/mb-players.js */
 declare function lmGhostListExpired(lm: LmConnection, now: number): boolean;   /* engine/core/multibox/mb-ghosts.js */
 /* engine/core/multibox/mb-camera-hud.js: the minimap trail and the multibox dots (false: none drawn) */

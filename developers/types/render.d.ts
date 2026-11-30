@@ -13,9 +13,10 @@
  * their own files are unchecked: see LmCell.
  *
  * Checked with these types: render-el-map, render-webgl-shapes, render-webgl-land,
- * render-webgl-cells, render-webgl-init. render-webgl-text, render-webgl-shaders, render-frame and
- * render-2d-overlays are not checked yet (they need code changes: unchecked nulls); their members
- * are typed here from their code and their callers. */
+ * render-webgl-cells, render-webgl-init, render-webgl-shaders, render-webgl-text and render-frame.
+ * render-2d-overlays is not checked yet (about 330 errors: unchecked null contexts in most of its
+ * drawers, ~40 page globals of the multibox ghost / food / background files, objects built up from
+ * {}); its members are typed here from their code and their callers. */
 /* any target: the old untyped call; else the target's own type (DrawRender here, LmApplication in app.d.ts) */
 type LmMergeSource<T> = 0 extends (1 & T) ? any : Partial<T> & ThisType<T>;
 interface Window {
@@ -76,7 +77,7 @@ interface LmSpawnEffect {
 }
 
 /* settings/theme-presets.js: the Expanding Land death cinematic (null: none); its pieces, eater
- * and particles are read by render-frame.js (not checked yet), so the other fields stay any */
+ * and particles are read by render-frame.js as they are, so the other fields stay any */
 interface LmElDeathVisual {
     [key: string]: any;
     active: boolean;
@@ -311,7 +312,6 @@ declare var application: Window['application'];
 /* ---- page globals of render-frame.js (the camera and renderFrame) ---- */
 /* multibox/mb-players.js: the spect.js connections (units, Full Map tiles, the spectator) */
 declare var spects: LmMbUnit[];
-declare function getActiveSpect(unitNumber: number | null | undefined): LmMbUnit | null;
 /* multibox/mb-camera-hud.js */
 declare var LM_MB_CAMERA_NEAR: number;
 declare var LM_MB_CAMERA_FAR: number;
@@ -321,23 +321,14 @@ declare function lmMbEachPlayer<A>(fn: (p: LmConnection | LmMbUnit, slot: number
 declare function lmMbCameraCollect(p: LmConnection | LmMbUnit, slot: number, f: LmMbCamera): boolean | void;
 /* multibox/mb-food-dedup.js */
 declare function lmMbFrameHide(): void;
-/* boot/runtime-globals.js: Dying Light */
-declare var _lmDl: boolean;
+/* boot/runtime-globals.js: Dying Light (_lmDl and getActiveSpect: config.d.ts / app.d.ts) */
 declare function lmDlSync(): void;
 declare function lmDlBackground(): { url?: string; img?: HTMLImageElement | null; alpha?: number } | null;
 /* world/cell-model.js: indexed cell lists (the slot kept on the cell under idxProp) */
 declare function lmIdxOf(arr: LmCell[] | null | undefined, cell: LmCell, idxProp: string): number;
 declare function indexedPush(arr: LmCell[], cell: LmCell, idxProp: string): void;
-/* settings/theme-presets.js: screen shake, death particles, the team pie and the death cinematic */
-declare var _screenShakeStart: number;
-declare var _SCREEN_SHAKE_DURATION: number;
-declare var _SCREEN_SHAKE_AMPLITUDE: number;
-interface LmDeathParticle { x: number; y: number; vx: number; vy: number; r: number; color: string; born: number; duration: number; }
-declare var _deathParticles: LmDeathParticle[];
-declare function _getParticleBlob(color: string): HTMLCanvasElement;
-declare function _lmPieX(defaultX: number, pieWidth: number): number;
-/* snapshot: a piece of _elDeathVisual (any, as LmElDeathVisual keeps its other fields) */
-declare function _drawExpandingLandDeathSnapshotCell(ctx: CanvasRenderingContext2D | null, snapshot: any, x: number, y: number, radius: number, alpha: number): void;
+/* (settings/theme-presets.js is checked: its screen shake, death particles, team pie and death
+ * cinematic are typed where they are defined) */
 interface DrawRender {
     /* ---- render-el-map.js: the shared canvas / frame fields, Expanding Land map deformation,
      * debris and the spawn burst ---- */

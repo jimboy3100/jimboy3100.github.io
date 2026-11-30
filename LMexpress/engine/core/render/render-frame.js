@@ -2359,7 +2359,8 @@
                     var _dpCtx = _lmFxCtx;
                     for (var _pi = 0; _pi < _deathParticles.length; _pi++) {
                         var _dp = _deathParticles[_pi];
-                        var _dpAge = _dpNow - _dp.born;
+                        /* born: set on every particle of _deathParticles (_spawnDeathBurst) */
+                        var _dpAge = _dpNow - /** @type {number} */ (_dp.born);
                         if (_dpAge >= _dp.duration) continue; /* dead — will be pruned below */
 
                         /* Normalised progress 0→1 */
