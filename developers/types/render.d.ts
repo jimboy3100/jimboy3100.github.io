@@ -936,8 +936,6 @@ interface DrawRender {
     getMultiboxFrame(mainSize: number): LmMbCameraOut | null;
     getZoom(): number;
     renderFrame(): void;
-    /* assigned only */
-    _cachedNick: string | null;
     /* nick -> its chat line (showChat) */
     /* nick -> its newest chat or command line of the last 15 s (application.chatHistory / commandHistory) */
     _chatLookup: Map<string, { time: number; [key: string]: unknown }>;
@@ -963,7 +961,6 @@ interface DrawRender {
     _lmRingGlDone: boolean;
     _lmViewT: number;
     _mbRingsErrorLogged: boolean;
-    _nickCacheInit: boolean;
     _skinHalf: boolean;
     _virusesRangeWasOn: boolean;
     renderStarted: number;

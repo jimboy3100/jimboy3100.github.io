@@ -1603,19 +1603,21 @@ reset(); chat('talk'); setSettings({ map: { noNames: true, showMass: false } });
 /* ---- the per-frame chat lookup (renderFrame): built only for showChat, stops at expiry ---- */
 const lookA = src.indexOf('/* Build chat/command lookup map once per frame');
 const lookSrc = src.slice(lookA, src.indexOf('/* Precompute per-frame constants for cell draw', lookA));
-const runLookup = new Function('LM', 'application', 'defaultmapsettings', '$', 'drawRender', lookSrc);
+const runLookup = new Function('LM', 'application', 'defaultmapsettings', '$', 'drawRender', 'document', lookSrc);
 let histReads = 0;
 /* counts the lines read */
 function history(lines) {
     return new Proxy(lines, { get(t, k) { if (typeof k === 'string' && /^\d+$/.test(k)) histReads++; return t[k]; } });
 }
-function lookup(mapOver, chatLines, cmdLines, myNick) {
+/* the nick field as renderFrame reads it (document.getElementById('nick').value); host: the same drawRender across frames */
+function lookup(mapOver, chatLines, cmdLines, myNick, host) {
     setSettings({ map: mapOver });
     const app = { chatHistory: history(chatLines), commandHistory: history(cmdLines), lastSentNick: null };
-    const jq = () => ({ val: () => myNick || '', on() { } });
-    const host = { _chatLookup: null };
+    const jq = () => { throw new Error('the chat lookup reads the nick field without jQuery'); };
+    const doc = { getElementById: id => (id === 'nick' ? { value: myNick || '' } : null) };
+    host = host || { _chatLookup: null };
     histReads = 0;
-    runLookup.call(host, LM, app, ms, jq, host);
+    runLookup.call(host, LM, app, ms, jq, host, doc);
     return host._chatLookup;
 }
 {
@@ -1630,6 +1632,11 @@ function lookup(mapOver, chatLines, cmdLines, myNick) {
     check('  the scans stop at the first expired line (not at 2000 old ones)', histReads <= live.length + cmds.length + 2, histReads + ' reads');
     m = lookup({ showChat: true, showChatMyOwn: true }, old.concat(live), cmds, 'me');
     check('chat lookup with showChatMyOwn on: own line in', m.has('me') && m.get('me').message === 'mine', [...m.keys()].join(','));
+    /* the nick set without input/change events (profile arrows, auto-join): the next frame takes it */
+    const dr = { _chatLookup: null }, mine = [{ nick: 'p2nick', message: 'mine', time: now - 1000 }];
+    lookup({ showChat: true, showChatMyOwn: false }, mine, [], 'p1nick', dr);
+    m = lookup({ showChat: true, showChatMyOwn: false }, mine, [], 'p2nick', dr);
+    check('chat lookup: a nick set in code (profile switch) is your own nick from the next frame (no stale copy)', !m.has('p2nick'), [...m.keys()].join(','));
     m = lookup({ showChat: true }, [{ nick: 'a', message: 'chat', time: now - 3000 }], [{ nick: 'a', message: 'cmd later', time: now - 1000 }], 'me');
     check('chat lookup: a later command line replaces the chat line of that nick', m.get('a').message === 'cmd later', m.get('a') && m.get('a').message);
 }

@@ -387,18 +387,11 @@
             /* LM.time: the number _now above */
             /** @type {number} */
             var _now = LM.time;
-            /* Cache nick from DOM — avoid jQuery DOM query every frame.
-             * Updated on input change via event listener (set up once below). */
-            if (!this._nickCacheInit) {
-                this._nickCacheInit = true;
-                try {
-                    this._cachedNick = $('#nick').val() || null;
-                    $('#nick').on('input change', /** @this {HTMLInputElement} the nick field */ function() {
-                        drawRender._cachedNick = $(this).val() || null;
-                    });
-                } catch (_e) { this._cachedNick = null; }
-            }
-            var _myNick = this._cachedNick;
+            /* the nick field's value read each frame (one id lookup, no jQuery): it is also set
+             * without input/change events (profile arrows, auto-join, chat links), and a cached
+             * copy then showed your own bubble with "show my own chat" off */
+            var _nickEl = /** @type {HTMLInputElement | null} */ (document.getElementById('nick'));
+            var _myNick = (_nickEl && _nickEl.value) || null;
             var _lastSentNick = application.lastSentNick;
             var _showOwn = defaultmapsettings.showChatMyOwn;
             /* the bubbles (cell.lmChatLine, canUseWebGLScene) are its only readers and both
