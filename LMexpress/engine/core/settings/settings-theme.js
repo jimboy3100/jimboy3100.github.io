@@ -102,8 +102,13 @@
         restoreThemeSettings() {
             /* a Theme Workshop preview ends first */
             if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
-            if (window.localStorage.getItem('ogarioThemeSettings') !== null) {
-                window.localStorage.removeItem('ogarioThemeSettings');
+            /* a blocked storage kept no theme: the reload shows the default one all the same */
+            var _lmHad = true;
+            try {
+                _lmHad = window.localStorage.getItem('ogarioThemeSettings') !== null;
+                if (_lmHad) window.localStorage.removeItem('ogarioThemeSettings');
+            } catch (eR) { }
+            if (_lmHad) {
                 window._lmSettingsReload = true;
                 window.location.reload();
             }
@@ -473,18 +478,30 @@
              * for itself are never written. */
             /** @type {number | null} */
             var _lmThemeSaveT = null;
+            /* a full or blocked storage: the change is in effect but not kept, the player is told
+             * once until a save works again (as the Settings tab's save) */
+            var _lmThemeUnsaved = false;
+            var _lmThemeAutoSave = function () {
+                try {
+                    Settings.saveThemeSettings();
+                    _lmThemeUnsaved = false;
+                } catch (eS) {
+                    if (!_lmThemeUnsaved) { try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { } }
+                    _lmThemeUnsaved = true;
+                }
+            };
             $(document).on('changeColor.colorpicker input change', '#theme input, #theme select, #theme .input-group', function () {
                 /* the Theme workshop setting the controls for a preview or its Revert is not input */
                 if (Settings._lmThemeQuiet) return;
                 clearTimeout(/** @type {number} */ (_lmThemeSaveT)); /* clearTimeout(null) does nothing */
-                _lmThemeSaveT = setTimeout(function () { _lmThemeSaveT = null; Settings.saveThemeSettings(); }, 600);
+                _lmThemeSaveT = setTimeout(function () { _lmThemeSaveT = null; _lmThemeAutoSave(); }, 600);
             });
             /* a pending auto-save is done now (the Theme workshop, before a preview changes the controls) */
             Settings.lmFlushThemeSave = function () {
                 if (!_lmThemeSaveT) return;
                 clearTimeout(_lmThemeSaveT);
                 _lmThemeSaveT = null;
-                Settings.saveThemeSettings();
+                _lmThemeAutoSave();
             };
             $('#theme').append('<div class=\"restore-settings\"><a href=\"#\" id=\"lm-restore-theme\">' + textLanguage.restoreThemeSettings + '</a></div>'),
                 $(document).on('click', '#theme .restore-settings a', /** @param {Event} e */ function (e) {
