@@ -30,6 +30,9 @@ interface Window {
  * (0-2; 0 when not judged) and the trust of a speed that brings it into split reach (0: static,
  * unknown or moving away). The ring and bubble lists hold these records. */
 interface LmThreatRec {
+    x: number;
+    y: number;
+    size: number;
     threatLevel?: number;
     motionConfidence?: number;
 }

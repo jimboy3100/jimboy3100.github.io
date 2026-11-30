@@ -7,6 +7,7 @@
   "LM_THR_HORIZON": "motion-aware threat (mb-food-dedup.js, next to lmObsVelocity): the horizon compareCells (world-cell-updates.js) passes to lmDlThreatLevel (runtime-globals.js); read by developers/tests/dlthreat.js",
   "_lmThrConf": "motion-aware threat: the motion trust lmDlThreatLevel (runtime-globals.js) leaves for compareCells (world-cell-updates.js) to store on its pooled ring records, no object per call",
   "lmClosestApproach": "motion-aware threat: the closest-approach helper of mb-food-dedup.js called by lmDlThreatLevel in runtime-globals.js",
+  "lmThrOwnConf": "motion-aware threat: the own pieces' speed trust worked out once per frame (mb-food-dedup.js) for lmDlThreatLevel in runtime-globals.js",
   "lmObsMotionConf": "motion-aware threat: the trust of lmObsVelocity's speed (mb-food-dedup.js) read by lmDlThreatLevel in runtime-globals.js",
   "lmNativePingDrop": "protocol session",
   "lmNativeServerNow": "protocol session",

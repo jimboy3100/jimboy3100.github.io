@@ -265,7 +265,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     keep[0].updateTime = NOW - 300;
     L.time = NOW + 16;
     s = ringFrame([mv(1100, -0.5, { updateTime: NOW - 4 })]);
-    check('the same own list a frame later with its piece\'s speed gone: static 1 (the trust not kept from the last frame)', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    check('the same own list a frame later with its piece\'s sample gone stale: static 1 (the trust not kept from the last frame)', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
     /* (a longer list of untrusted pieces first: the kept slot 1 is 0) */
     L.playerCells = [me({ _lmVX: undefined }), me({ _lmVX: undefined })];
     ringFrame([mv(1100, -0.5, { updateTime: NOW - 4 })]);
