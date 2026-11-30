@@ -1533,6 +1533,20 @@
                                 false;
 
 
+                            /*
+                             * A slot that still brews after this one (two brews at once: a manual
+                             * brew or the server's list) gets its own timer below; autobrew()
+                             * returns early while it brews, so no packet would re-arm it.
+                             */
+                            var stillBrewing =
+                                false;
+
+
+                            window
+                                .autobrewTimer =
+                                null;
+
+
                             var promoteNow =
                                 Date.now();
 
@@ -1580,6 +1594,15 @@
                                     Number(
                                         pv.readyAt
                                     ) || 0;
+
+
+                                if (
+                                    pReadyAt >
+                                        promoteNow
+                                ) {
+                                    stillBrewing =
+                                        true;
+                                }
 
 
                                 if (
@@ -1652,6 +1675,23 @@
                             ) {
                                 LM
                                     .autobrew();
+                            }
+
+
+                            /*
+                             * Only a slot whose end is still ahead is timed again (expired
+                             * ones were promoted above, so this never re-fires at 0 ms);
+                             * nothing left brewing keeps the old behaviour: no timer.
+                             */
+                            if (
+                                stillBrewing &&
+                                LM &&
+                                typeof LM
+                                    ._lmArmPotionTimer ===
+                                    'function'
+                            ) {
+                                LM
+                                    ._lmArmPotionTimer();
                             }
                         },
                         Math.max(

@@ -3,6 +3,8 @@
  * timers (every timer fires 2 ms late, like a busy page):
  *  - a new potion while another slot brews keeps one timer armed for that brew: when it ends the slot
  *    is promoted to "open" (status 3) and autobrew starts the new potion;
+ *  - two slots brewing at once: the first end promotes that slot and re-arms one timer for the other
+ *    (autobrew waits and no packet comes), which is promoted at its own end; never two timers;
  *  - the 30 s quest repaint carries the exact expiry: 1 h and 24 h quests never drift;
  *  - once every quest has run out the repaint interval stops (no more empty updates) and starts again
  *    when quests come back.
@@ -17,7 +19,8 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail
 const LATE = 2;
 let clock = 1700000000000, nextId = 1;
 const timers = new Map();
-const add = (fn, ms, every) => { if (timers.size > 100) throw new Error('timer leak: ' + timers.size + ' timers pending'); const id = nextId++; timers.set(id, { at: clock + Math.max(0, ms || 0) + LATE, fn, every }); return id; };
+let maxOneShot = 0, fired = 0;
+const add = (fn, ms, every) => { if (timers.size > 100) throw new Error('timer leak: ' + timers.size + ' timers pending'); const id = nextId++; timers.set(id, { at: clock + Math.max(0, ms || 0) + LATE, fn, every }); maxOneShot = Math.max(maxOneShot, pending(false)); return id; };
 const drop = (id) => { timers.delete(id); };
 const advance = (ms) => {
     const end = clock + ms;
@@ -27,6 +30,7 @@ const advance = (ms) => {
         if (!t) break;
         clock = t.at;
         if (t.every) t.at = clock + t.every + LATE; else timers.delete(id);
+        fired++;
         t.fn();
     }
     clock = end;
@@ -85,6 +89,27 @@ LM.updatePotions([{ slot: 1, productId: 'potion_a', status: 2, secondsRemaining:
 check('updatePotions: one timer for the brewing slot', pending(false) === 1);
 advance(60000 + LATE);
 check('updatePotions: slot promoted and autobrew starts slot 2', S('potion1').status === 3 && brews[brews.length - 1] === 2);
+
+/* EC-01b: two slots brewing at once (a manual brew or the server's list), slot 3 waiting */
+let autobrewCalls = 0;
+const realAutobrew = LM.autobrew;
+LM.autobrew = function () { autobrewCalls++; return realAutobrew.apply(this, arguments); };
+LM.updatePotions([{ slot: 1, productId: 'potion_a', status: 2, secondsRemaining: 60 }, { slot: 2, productId: 'potion_b', status: 2, secondsRemaining: 150 }, { slot: 3, productId: 'potion_c', status: 1 }]);
+const twoA = S('potion1').readyAt, twoB = S('potion2').readyAt, brewsBefore = brews.length;
+maxOneShot = pending(false);
+check('two brewing: one timer armed (at the earlier end)', pending(false) === 1 && twoA < twoB);
+autobrewCalls = 0; fired = 0;
+advance(twoA - clock + LATE);
+check('two brewing: first end promotes slot 1 only', S('potion1').status === 3 && S('potion2').status === 2);
+check('two brewing: autobrew called at the first end, waits for slot 2', autobrewCalls === 1 && brews.length === brewsBefore);
+check('two brewing: one timer re-armed for slot 2', pending(false) === 1);
+advance(twoB - clock - 1);
+check('two brewing: one ms before slot 2 ends it is still brewing, no tight loop (' + fired + ' timers fired)', S('potion2').status === 2 && fired === 1 && autobrewCalls === 1);
+advance(LATE + 1);
+check('two brewing: slot 2 promoted at its end', S('potion2').status === 3);
+check('two brewing: autobrew called again and starts slot 3', autobrewCalls === 2 && brews.length === brewsBefore + 1 && brews[brews.length - 1] === 3);
+check('two brewing: no brewing timer left, never more than one pending (max ' + maxOneShot + ')', pending(false) === 0 && maxOneShot === 1 && fired === 2);
+LM.autobrew = realAutobrew;
 
 /* EC-02: 1 h and 24 h quests over many 30 s repaints */
 events.length = 0;
