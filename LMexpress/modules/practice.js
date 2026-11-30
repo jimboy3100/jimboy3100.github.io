@@ -233,7 +233,9 @@
                 gm: (function () { try { return String($('#gamemode').val() || ''); } catch (e) { return ''; } })()
             };
             /* a pending automatic reconnect or delayed join of the old connection would replace the
-             * session mid-run: cancel them as connect() does for a new server */
+             * session mid-run: cancel them as connect() does for a new server, master's too (an agar.io
+             * reconnect, findServer or realm retry still pending: core.connect's master._lmSupersede) */
+            if (window.master && typeof window.master._lmSupersede === 'function') window.master._lmSupersede();
             if (l._reconnTimer) { clearTimeout(l._reconnTimer); l._reconnTimer = null; }
             l._reconnAttempts = 0; l._reconnStartTime = 0; l._lmReconnWs = null;
             if (l._accountDomainSwitchTimer) { clearTimeout(l._accountDomainSwitchTimer); l._accountDomainSwitchTimer = null; }

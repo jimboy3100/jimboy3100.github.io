@@ -727,6 +727,35 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         check('Reconnect returns false cleanly on Private region', h.m.reconnect(true) === false);
     }
 
+    /* 7b. (4d's Practice flow with the real master) Practice started while master's agar.io recovery is
+     * pending: the backoff of doReconnect, a findServer in flight, the realm (reason 11) retry. The real
+     * cancel block of practice.js start(); none of them may connect afterwards (that tore Practice down
+     * and dropped the player into an arena). The same supersede as core.connect (master._lmSupersede). */
+    {
+        const prSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'practice.js'), 'utf8').replace(/\r\n/g, '\n');
+        const cancel = cut(prSrc, '            /* a pending automatic reconnect or delayed join', "            if (tok) tok.value = '';");
+        const practiceStart = (h) => new Function('l', 'window', 'document', cancel)(h.s.legendmod, h.s, { getElementById: () => null });
+        const settle = (h) => { for (let i = 0; i < 5; i++) { h.advance(60000); h.xhrs.splice(0).forEach((x) => x.okCb({ endpoints: { https: 'arena-new.agar.io:443' } })); } };
+        const mk = () => { const h = createMasterHarness(); h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m._lastConnectAt = h.now(); return h; };
+        /* backoff: the 3rd drop in a row waits 2 s before it reconnects */
+        const a = mk();
+        for (let i = 0; i < 3; i++) { a.m.onDisconnect(); if (i < 2) { a.xhrs.splice(0).forEach((x) => x.okCb({ endpoints: { https: 'arena-' + i + '.agar.io:443' } })); a.m._lastConnectAt = a.now(); } }
+        const backoffPending = a.timers.length > 0;
+        a.coreConnects.length = 0; practiceStart(a); settle(a);
+        /* a findServer of the 1st drop still waiting for its answer */
+        const b = mk(); b.m.onDisconnect();
+        const inFlight = b.xhrs.length === 1;
+        b.coreConnects.length = 0; practiceStart(b); b.xhrs.splice(0).forEach((x) => x.okCb({ endpoints: { https: 'arena-late.agar.io:443' } })); settle(b);
+        /* reason 11: one recovery server and the 45 s realm watchdog */
+        const c = mk(); c.s._lmLastDisconnect = { reason: 11, time: c.now() }; c.m.onDisconnect();
+        const realmArmed = !!c.m._lmRealmTimer;
+        c.coreConnects.length = 0; c.toasts.length = 0; practiceStart(c); settle(c);
+        check('Practice start with master\'s reconnect pending (backoff, findServer in flight, realm retry): nothing connects to agar.io afterwards',
+            backoffPending && inFlight && realmArmed && !a.coreConnects.length && !b.coreConnects.length && !c.coreConnects.length,
+            JSON.stringify({ backoffPending, inFlight, realmArmed, a: a.coreConnects, b: b.coreConnects, c: c.coreConnects }));
+        check('    ... and master shows no give-up (Play stays usable after Practice)', !c.m._lmFindGaveUp && !c.toasts.length && !a.m._lmFindGaveUp, JSON.stringify(c.toasts));
+    }
+
     /* 8. Party mode reason 11: rejoins existing party once without overwriting partyToken or calling findServer */
     {
         const h = createMasterHarness();

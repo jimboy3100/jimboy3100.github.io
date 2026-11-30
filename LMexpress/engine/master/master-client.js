@@ -1103,6 +1103,23 @@
             }
             if (clearGiveUp) this._lmFindGaveUp = false;
         },
+        /* A connection master did not start takes over: a findServer reply or backoff, a delayed
+         * auto-reconnect (onDisconnect's doReconnect) and the realm watchdog still pending see a newer
+         * generation and stop; they moved the player back to an agar.io arena. Callers: core.connect
+         * (a private server, World Spectate, a captcha reconnect...: url, which master.reconnect(true)
+         * then reopens instead of serverIP) and Practice's start (no url: no server to reopen). */
+        /** @param {string} [url] */
+        _lmSupersede(url) {
+            this.connectionGeneration++;
+            this.curValidFindServer++;
+            clearTimeout(this.findServerTimer);
+            this.findServerTimer = null;
+            this._lmResetRealmRecovery(true);
+            if (!url) return;
+            this._lmDirectGen = this.connectionGeneration;
+            this._lmDirectWs = url;
+            this._lastConnectAt = Date.now();
+        },
         /** @param {boolean} [hasAuth] */
         _lmShowRealmStopToast(hasAuth) {
             if (this._lmRealmToasted || typeof toastr === "undefined") return;

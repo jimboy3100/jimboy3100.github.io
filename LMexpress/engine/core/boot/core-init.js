@@ -17,20 +17,11 @@
              * captcha reconnect...) supersedes a findServer reply or backoff and a
              * delayed master auto-reconnect still pending; those moved the player
              * back to an agar.io arena. Master's own connects pass master.ws, and
-             * LM's private-server auto-reconnect leaves master's pending work alone. */
+             * LM's private-server auto-reconnect leaves master's pending work alone
+             * (master._lmSupersede, which Practice's start uses too). */
             var _lmMaster = window.master;
-            if (_lmMaster && typeof _lmMaster.connectionGeneration === 'number' &&
-                url !== _lmMaster.ws && !LM._lmAutoReconnect) {
-                _lmMaster.connectionGeneration++;
-                _lmMaster.curValidFindServer++;
-                clearTimeout(_lmMaster.findServerTimer);
-                _lmMaster.findServerTimer = null;
-                _lmMaster._lmFindGaveUp = false;
-                if (typeof _lmMaster._lmResetRealmRecovery === 'function') _lmMaster._lmResetRealmRecovery(true);
-                /* master.reconnect(true) reopens this server instead of master.serverIP */
-                _lmMaster._lmDirectGen = _lmMaster.connectionGeneration;
-                _lmMaster._lmDirectWs = url;
-                _lmMaster._lastConnectAt = Date.now();
+            if (_lmMaster && typeof _lmMaster._lmSupersede === 'function' && url !== _lmMaster.ws && !LM._lmAutoReconnect) {
+                _lmMaster._lmSupersede(url);
             }
             LM.connect(url);
             //LM.connect(url); //for multibox with new Protocol and Client
