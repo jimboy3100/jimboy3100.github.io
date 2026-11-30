@@ -35,20 +35,20 @@
         },
         disconnect() {
             if (
-                window.LM &&
-                typeof window.LM.closeConnection ===
+                LM &&
+                typeof LM.closeConnection ===
                 "function"
             ) {
-                window.LM.closeConnection();
+                LM.closeConnection();
                 return;
             }
 
             if (
-                window.LM &&
-                window.LM.socket
+                LM &&
+                LM.socket
             ) {
                 try {
-                    window.LM.socket.close();
+                    LM.socket.close();
                 } catch (error) {
                     console.warn(
                         "[LM] Failed to close socket:",
