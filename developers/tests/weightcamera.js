@@ -566,6 +566,21 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     check('onPlayerDeath records the death where P1 died (lmPlayerPoint(true)), not at the camera', /lmPlayerPoint\(true[^\n]*\n\s*this\.updateDeathLocations\(_lmDp\.x, _lmDp\.y\)/.test(am) && am.indexOf('this.updateDeathLocations(ogario.playerX, ogario.playerY)') < 0);
     check('the quadrant sent to teammates (hidden tab) is the one of the player you control, not the camera', /calculateMapSector\(_lmQp\.x, _lmQp\.y, true\)/.test(pp));
     check('Play: the position sent to teammates (Socket3) is the player you control (lmMyPosition), not the camera', /x: _lmMe \? _lmMe\.x \+ ogario\.mapOffsetX : application\.getPlayerX\(\)/.test(am) && am.indexOf('x: application.getPlayerX(),\n') < 0 && am.indexOf('x: application.getPlayerX(),\r\n') < 0);
+    /* the Expanding Land spawn burst (onPlayerSpawn, the real block of app-menu.js) is at P1's own
+     * centre, not at getPlayerX/Y (the camera, between P1 and P2); getPlayerX/Y keep their meaning */
+    {
+        const amN = am.replace(/\r\n/g, '\n'), bA = amN.indexOf('            /* Expanding Land: trigger spawn burst animation'), bB = amN.indexOf('            // Force re-register skins', bA);
+        setMain([{ x: 100, y: 50, size: 100, targetSize: 100 }], 100, 50);
+        run(300);
+        const bursts = [], offs2 = [LM.mapOffsetX, LM.mapOffsetY];
+        LM.mapOffsetX = 7000; LM.mapOffsetY = -3000;
+        const app = { getPlayerX: () => LM.playerX + LM.mapOffsetX, getPlayerY: () => LM.playerY + LM.mapOffsetY };
+        const dr = { triggerSpawnEffect: (x, y) => bursts.push([x, y]) };
+        if (bA > 0 && bB > bA) vm.runInContext('(function (ogario, drawRender, setTimeout) {\n' + amN.slice(bA, bB) + '\n})', ctx).call(app, LM, dr, (f) => f());
+        check('Expanding Land spawn burst at P1 (100, 50 + map offset), not the camera (' + Math.round(app.getPlayerX() - LM.mapOffsetX) + '): ' + bursts.join(' '),
+            bursts.length === 1 && near(bursts[0][0], 7100) && near(bursts[0][1], -2950) && app.getPlayerX() - LM.mapOffsetX > 300);
+        LM.mapOffsetX = offs2[0]; LM.mapOffsetY = offs2[1];
+    }
     ctx.spects.length = 0; LM.multiBoxPlayerExists = false; S.middleMultiViewWhenClose = false;
 }
 

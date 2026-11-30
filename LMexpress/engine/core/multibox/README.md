@@ -53,7 +53,8 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   contributes only from its first world update and not while stalled or dead (`lmSrcContributes`).
 - Which copy of a matched cell is drawn is decided apart from the matching (`_lmMbOutranks`, the hide
   step's ranks `_lmMbSrcQ.rank`): own cells always; then, of the sources whose world update is not
-  more than `LM_SRC_STALE_MS` behind the newest one (`_lmMbSrcQ.low`), the controlled unit
+  more than `LM_SRC_STALE_MS` behind the newest one (`_lmMbSrcQ.low`; one behind last frame stays behind
+  until it is less than `LM_SRC_STALE_MS` - `_lmMbSrcQ.band`, 100 ms, behind), the controlled unit
   (`_lmMbSrcQ.ctl`), the main connection, the copy drawn last frame, the lower number; a source
   behind only after those, and its unmatched copies are not drawn inside a fresh view of a source in
   step. A change of the drawn copy keeps the drawn trajectory (`lmMbHandoff`). Input

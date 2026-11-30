@@ -486,6 +486,44 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     ctx.window.spects.push(...sps);
     delete LM.mapMinX; delete LM.mapMinY; delete LM.mapMaxX; delete LM.mapMaxY;
 }
+/* 15d'. (spec 4.2) The hide step makes a main copy stand for an unverified unit's own cell
+ * (_lmOwnProxy) only when the ownership read (_lmMbOwnLive) accepts that own cell: every reader of
+ * (_lmOwnProxy || cell) (lmOwnBodyColor, cell-model, the WebGL batch and labels) takes the owner as
+ * checked. An own cell of an older socket, of a removed unit or carrying another unit as its owner
+ * leaves the main copy an enemy (own body colour null), the own cell still hidden as before. */
+{
+    const fnSrc = (n) => { const a = src.indexOf('\nfunction ' + n + '('); return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n}\n', a) + 3); };
+    const mk = (spoil) => {
+        const ctx = env(2);
+        const LM = ctx.window.legendmod;
+        LM.mapMinX = LM.mapMinY = -7071; LM.mapMaxX = LM.mapMaxY = 7071;
+        ctx.defaultmapsettings = { myCustomColor: true }; ctx.ogarcopythelb = { color: '#abcdef' };
+        vm.runInContext(fnSrc('lmOwnColorPlaying') + '\n' + fnSrc('lmOwnBodyColor'), ctx);
+        const u = ctx.window.spects[1];
+        u._lmFeedOk = () => false; u.transformReady = () => false; u._lmOwnCellVote = () => { };
+        const own = adopt(ctx, cell({ spectator: 2, isPlayerCellMulti: true, x: -5000, y: -900, color: '#123123', _lmSrvName: 'U2' }));
+        const ownM = cell({ spectator: 0, x: 5000, y: -900, color: '#321321', _lmSrvName: 'U2' });
+        LM.playerCellsMulti = [own];
+        if (spoil) spoil(u, own, ctx);
+        run([own, ownM], 1, ctx);
+        return { own, ownM, LM, ctx };
+    };
+    const ok = mk(null);
+    check('4.2 valid owner: the main copy stands for the own cell, drawn in the own colour',
+        ok.own.invisible && ok.ownM._lmOwnProxy === ok.own && ok.LM._lmMbProxyCells.length === 1 && ok.ctx.lmOwnBodyColor(ok.ownM) === '#abcdef');
+    const bad = {
+        'an older socket (stale generation)': (u) => { u.connectionGeneration = 2; },
+        'a removed unit': (u) => { u._lmRemoved = true; },
+        'another unit as its owner (wrong spectator)': (u, own, ctx) => { own._lmOwner = ctx.window.spects[0]; ctx.window.spects[0]._lmIdSet.add(own.id); }
+    };
+    for (const k of Object.keys(bad)) {
+        const r = mk(bad[k]);
+        check('4.2 own cell of ' + k + ': no proxy, the main copy keeps the enemy rules (no own colour, not my unit)',
+            r.own.invisible && !r.ownM.invisible && !r.ownM._lmOwnProxy && r.LM._lmMbProxyCells.length === 0 &&
+            r.ctx.lmOwnBodyColor(r.ownM) === null && r.ctx.lmMbOwnUnitCell(r.ownM) === false,
+            [r.own.invisible, r.ownM.invisible, !!r.ownM._lmOwnProxy, r.LM._lmMbProxyCells.length, r.ctx.lmOwnBodyColor(r.ownM)]);
+    }
+}
 /* 15e. lmCellIdentity across a switch of the drawn copy in the hide step: a copy drawn last frame
  * that hides behind another copy now hands its key to it; a copy hidden behind a drawn one takes the
  * drawn one's key; a new cell never gets a key in use. */
@@ -1189,6 +1227,28 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
         check('GP-02  P1 controlled: the copy drawn first stays, the main copy first, as before', !r.t.invisible && r.u.invisible && !r.m.invisible && r.um.invisible);
         r = mk(2, 600);
         check('GP-07  unit 2 controlled, its updates 600 ms behind the main socket\'s: no priority, as before', !r.t.invisible && r.u.invisible && !r.m.invisible && r.um.invisible);
+        /* hysteresis of _lmMbSrcQ.low: unit 2 (controlled) hovering at LM_SRC_STALE_MS (420 / 380 ms
+         * by turns) is behind from its first 420 and stays so until its lag is clearly under the
+         * bound: the drawn copy does not switch between tile 1 and unit 2 every frame */
+        const ctx = envOf([[1, false, live(0)], [2, true, live(0, { active: true })]]), LM = ctx.window.legendmod, u2 = ctx.window.spects[1];
+        ctx.window.multiboxPlayerEnabled = 2;
+        const t = cell({ spectator: 1, x: 3000, _lmSrvName: 'G' }), u = cell({ spectator: 2, x: 3004, _lmSrvName: 'G' });
+        LM.cells = [t, u];
+        const step = (lag) => {
+            u2._lmWorldStamp = () => now() - lag;
+            LM._lmLastWorldUpdate = now();
+            ctx.window.spects.forEach((sp) => { sp.time = now(); });
+            LM.time++;
+            ctx._frame();
+            return !u.invisible && t.invisible ? 'u' : !t.invisible && u.invisible ? 't' : '?';
+        };
+        const seq = [0, 0, 0, 420, 380, 420, 380, 420, 380, 420, 380, 420, 380].map(step).join('');
+        const flips = seq.split('').filter((c, i, a) => i > 0 && c !== a[i - 1]).length;
+        check('GP-07  unit 2 hovering at the bound (420 / 380 ms by turns): behind from its first 420, the drawn copy switches once, not every frame (' + seq + ')',
+            seq.slice(0, 3) === 'uuu' && seq.slice(3) === 'tttttttttt' && flips === 1, seq);
+        const back = [250, 250].map(step).join(''), far = [600].map(step).join('') + [0].map(step).join('') + [600].map(step).join('');
+        check('GP-07  clearly fresh again (250 ms): in step, its copy drawn; clearly behind (600 ms) / fresh (0) as before (' + back + ' ' + far + ')',
+            back === 'uu' && far === 'tut', back + ' ' + far);
     }
     {
         /* GP-03: a cell moving at 0.5 units/ms seen by tile 1 (its packets 20 ms old on arrival) and

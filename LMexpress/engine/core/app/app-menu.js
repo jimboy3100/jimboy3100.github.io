@@ -3644,22 +3644,25 @@
              */
 
 
-            /* Expanding Land: trigger spawn burst animation */
+            /* Expanding Land: trigger spawn burst animation, at P1's own centre (lmPlayerPoint(true),
+             * in the frame of getPlayerX/Y: mapOffsetX/Y added), not getPlayerX/Y: that is the
+             * camera, which with "View on middle of the players" sits between the players */
             if (typeof drawRender !== 'undefined' && drawRender.triggerSpawnEffect) {
-                var _spawnX = this.getPlayerX ? this.getPlayerX() : 0;
-                var _spawnY = this.getPlayerY ? this.getPlayerY() : 0;
+                var _app = this;
+                var _lmSpawnPt = function () {
+                    var p = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 }) : null;
+                    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: p.x + (ogario.mapOffsetX || 0), y: p.y + (ogario.mapOffsetY || 0) };
+                    return { x: _app.getPlayerX ? _app.getPlayerX() : 0, y: _app.getPlayerY ? _app.getPlayerY() : 0 };
+                };
+                var _spawnAt = _lmSpawnPt();
                 /* Position may be 0 on first frame — retry after a short delay */
-                if (_spawnX === 0 && _spawnY === 0) {
-                    var _app = this;
+                if (_spawnAt.x === 0 && _spawnAt.y === 0) {
                     setTimeout(function () {
-                        drawRender.triggerSpawnEffect(
-                            _app.getPlayerX ? _app.getPlayerX() : 0,
-                            _app.getPlayerY ? _app.getPlayerY() : 0,
-                            ogario.playerColor || '#00ccff'
-                        );
+                        var at = _lmSpawnPt();
+                        drawRender.triggerSpawnEffect(at.x, at.y, ogario.playerColor || '#00ccff');
                     }, 150);
                 } else {
-                    drawRender.triggerSpawnEffect(_spawnX, _spawnY, ogario.playerColor || '#00ccff');
+                    drawRender.triggerSpawnEffect(_spawnAt.x, _spawnAt.y, ogario.playerColor || '#00ccff');
                 }
             }
 

@@ -366,8 +366,10 @@ function _lmMbReachSpeed(c) {
  * _lmMbSrcQ.low[n] (0: the main connection): its last whole world update is more than LM_SRC_STALE_MS
  * older than the newest one of any contributing source (the same bound that stops a Full Map tile,
  * lmSrcStale: about ten of agar.io's 40 ms ticks, three times the 99th percentile of packet ages in
- * the live capture, so the lag of a source in step is never near it and a source that catches up is
- * in step from its next update on: no hysteresis band needed). Measured against the newest source,
+ * the live capture, so the lag of a source in step is rarely near it). A hysteresis band
+ * (_lmMbSrcQ.band): a source behind last frame (_lmMbSrcQ.was) is in step again only once its lag is
+ * under LM_SRC_STALE_MS - band, so one hovering at the bound (380 / 420 ms by turns) does not change
+ * its rank, and the drawn copy, every frame. Measured against the newest source,
  * not the clock: a busy page that delays every socket at once puts none behind. Such a copy is
  * drawn only where no copy of a source in step is (it hid the fresh copy behind it, the frozen cell
  * drawn for a whole stall of the main socket).
@@ -376,11 +378,14 @@ function _lmMbReachSpeed(c) {
  * its own cells, before the main connection's and before a copy already drawn. With P1 in control
  * (playing or spectating, also with Full Map: the main socket follows the camera) the main
  * connection is that primary view.
- * One object (no more globals of this classic script's top level): ctl, low, cov and their two
- * readers rank and inCover (below). */
+ * One object (no more globals of this classic script's top level): ctl, low, was, band, cov and
+ * their two readers rank and inCover (below). */
 var _lmMbSrcQ = {
     ctl: 0,
     low: [],
+    /* last frame's low (swapped with low by each hide step, nothing allocated) and the band in ms */
+    was: [],
+    band: 100,
     /* GP-01 / 07: where a source in step says what is there now (the fresh views of the sources not
      * behind, shrunk by LM_MB_MAINVIEW_EDGE as the main view's rule for a tile copy; minX minY maxX
      * maxY each): a copy of a source behind that matches no copy there shows a cell that moved on or
@@ -1298,6 +1303,7 @@ function lmMbFrameHide() {
     if (!cells || !sps || !sps.length) {
         _lmMbSrcQ.ctl = 0;
         _lmMbSrcQ.low.length = 0;
+        _lmMbSrcQ.was.length = 0;
         /* the last connection closed: the search index lets go of the last frame's cells */
         if (_lmMbGridBuilt) {
             _lmMbSortInto(_lmMbAll, 0, false);
@@ -1331,7 +1337,12 @@ function lmMbFrameHide() {
     _lmMbDrawOnly.length = 0;
     _lmMbUnplaced.length = 0;
     _lmMbTile.length = 0;
-    _lmMbSrcQ.low.length = 0;
+    /* last frame's verdicts become _lmMbSrcQ.was (the hysteresis below); the two lists swap, nothing
+     * allocated */
+    var lowWas = _lmMbSrcQ.was;
+    _lmMbSrcQ.was = _lmMbSrcQ.low;
+    _lmMbSrcQ.low = lowWas;
+    lowWas.length = 0;
     var drawOnly = false, now = Date.now();
     /* the newest whole world update of the main socket and the contributing sources (Date.now
      * clock, as lmSrcStale), and whether the unit in control is one of them */
@@ -1366,12 +1377,12 @@ function lmMbFrameHide() {
     }
     /* the sources behind the newest update (_lmMbSrcQ.low; a source with no stamp, as an older
      * spect.js, never) and the unit in control while in step (_lmMbSrcQ.ctl) */
-    var lowAny = false;
-    if (LM._lmLastWorldUpdate > 0 && newest - LM._lmLastWorldUpdate > LM_SRC_STALE_MS) _lmMbSrcQ.low[0] = lowAny = true;
+    var lowAny = false, was = _lmMbSrcQ.was, lowOff = LM_SRC_STALE_MS - _lmMbSrcQ.band;
+    if (LM._lmLastWorldUpdate > 0 && newest - LM._lmLastWorldUpdate > (was[0] === true ? lowOff : LM_SRC_STALE_MS)) _lmMbSrcQ.low[0] = lowAny = true;
     for (i = 0; i < sps.length; i++) {
         sp = sps[i];
         if (!sp || !(sp.number > 0) || _lmMbFeed[sp.number] !== true || typeof sp._lmWorldStamp !== 'function') continue;
-        if (newest - sp._lmWorldStamp() > LM_SRC_STALE_MS) _lmMbSrcQ.low[sp.number] = lowAny = true;
+        if (newest - sp._lmWorldStamp() > (was[sp.number] === true ? lowOff : LM_SRC_STALE_MS)) _lmMbSrcQ.low[sp.number] = lowAny = true;
     }
     _lmMbSrcQ.ctl = ctlUnit && _lmMbFeed[ctl] === true && _lmMbSrcQ.low[ctl] !== true ? ctl : 0;
     if (drawOnly) _lmMbDrawOnlyCover(sps, now);
@@ -1534,8 +1545,12 @@ function lmMbFrameHide() {
                 cell.invisible = true;
                 cell._lmMbTwin = null;
                 /* the main copy drawn instead of an unverified unit's own cell (its one mirrored
-                 * place): ours for this frame (_lmOwnProxy), and the same physical cell */
-                var px = key[i] === -3 ? _lmMbOwnHit : null;
+                 * place): ours for this frame (_lmOwnProxy), and the same physical cell. Only for
+                 * an own cell the ownership read accepts (_lmMbOwnLive: a valid owner, its current
+                 * socket, an id still its own; one Set lookup): every reader of (_lmOwnProxy ||
+                 * cell) (body colour, skin, labels, ring, glow) then gets an owner already checked,
+                 * and an old-socket / removed / foreign copy leaves the main copy an enemy */
+                var px = key[i] === -3 && _lmMbOwnLive(cell) ? _lmMbOwnHit : null;
                 if (px && !px.removed && !px.invisible) {
                     /* listed once (cleared on every cell at this frame's start) for the ring pass */
                     if (!px._lmOwnProxy) LM._lmMbProxyCells.push(px);
