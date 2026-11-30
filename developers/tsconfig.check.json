@@ -46,8 +46,12 @@
     "../LMexpress/engine/master/master-config.js",
     "../LMexpress/engine/master/master-oauth.js",
     "../LMexpress/engine/mergetimer.js",
+    "../LMexpress/engine/ogario.v4.master.js",
+    "../LMexpress/engine/ogario.v4.master.regionobj.js",
+    "../LMexpress/engine/ogario.v4.static.js",
     "../LMexpress/engine/skinregistry.js",
     "../LMexpress/engine/skinresolver.js",
+    "../LMexpress/engine/wasm_cells.js",
     "../LMexpress/modules/accessibility.js",
     "../LMexpress/modules/admin/admin.js",
     "../LMexpress/modules/admin/ban-system.js",
@@ -163,6 +167,10 @@
     "../LMexpress/modules/voice/voice-chat.js",
     "../LMexpress/modules/winstack.js",
     "../LMexpress/skinsAndDeals.js",
+    "../LMexpress/utils/LanguagePackHandler.js",
+    "../LMexpress/utils/LcHistory/LcHistoryBanner.js",
+    "../LMexpress/utils/legendformIframe.js",
+    "../LMexpress/utils/rotating500images.js",
     "types/lm-globals.d.ts"
   ]
 }

@@ -20,6 +20,7 @@
 /// <reference path="app.d.ts" />
 /// <reference path="shop.d.ts" />
 /// <reference path="modules.d.ts" />
+/// <reference path="engine.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part); the page also keeps other UI fields on it (gameMode, user ...), so any other key stays any */
 interface LmModules {

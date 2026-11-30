@@ -1,4 +1,6 @@
+// @ts-check
 /* texts from the language packs (developers/i18n/src), escaped for the HTML below */
+/** @param {string} key */
 function _lmLcT(key) {
     var s = window.lmT ? window.lmT(key) : key;
     return '<span data-i18n="' + key + '">' + String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>';

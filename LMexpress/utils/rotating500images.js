@@ -1,17 +1,28 @@
+// @ts-check
 var image = new Image;
 image.src = $(".agario-profile-picture").attr("src");
 var canvas = document.createElement("canvas");
-var ctx = canvas.getContext("2d");
+var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d")); /* a new canvas */
 //canvas.style.position = "absolute";
 //canvas.style.top = "0px";
 //canvas.style.left = "0px";
 document.body.appendChild(canvas);
-var w,h;
+/** @type {number} */
+var w,/** @type {number} */h;
 function resize(){ w = canvas.width = innerWidth; h = canvas.height = innerHeight;}
 resize();
 window.addEventListener("resize",resize);
+/**
+ * @param {number} min
+ * @param {number} [max]
+ */
 function rand(min,max){return Math.random() * (max ?(max-min) : min) + (max ? min : 0) }
+/**
+ * @param {number} count
+ * @param {(n: number) => void} callback
+ */
 function DO(count,callback){ while (count--) { callback(count) } }
+/** @type {LmRotatingSprite[]} */
 const sprites = [];
 DO(500,()=>{
     sprites.push({
@@ -23,6 +34,10 @@ DO(500,()=>{
        dr : rand(-0.2,0.2),
     });
 });
+/**
+ * @param {HTMLImageElement} image
+ * @param {LmRotatingSprite} spr
+ */
 function drawImage(image, spr){
     ctx.setTransform(spr.scale, 0, 0, spr.scale, spr.xr, spr.yr); // sets scales and origin
     ctx.rotate(spr.r);

@@ -1,3 +1,4 @@
+// @ts-check
 /* ogario.v4.master.js — Compatibility bootloader for the modular master/OAuth modules.
  *
  * The implementation is split by domain under LMexpress/engine/master/:
@@ -14,7 +15,8 @@
     var base = 'https://www.legendmod.ml/LMexpress/engine/master/';
     var ver = window.OgVer ? '?v=' + window.OgVer : '';
     try {
-        var cur = document.currentScript && document.currentScript.src;
+        /* the page loads this file with an HTML <script>, never an SVG one */
+        var cur = document.currentScript && /** @type {HTMLScriptElement} */ (document.currentScript).src;
         if (cur && /\/ogario\.v4\.master\.js(\?|$)/.test(cur)) {
             base = cur.replace(/\/ogario\.v4\.master\.js(\?.*)?$/, '/master/');
             if (!ver) {

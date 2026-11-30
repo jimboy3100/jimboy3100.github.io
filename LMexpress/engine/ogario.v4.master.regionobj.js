@@ -1,5 +1,7 @@
+// @ts-check
 /* var, not const: a second load (page plus extension) threw a redeclaration SyntaxError; now it
  * only assigns the same table again */
+/** @type {Record<string, string>} */
 var regionobj = {
     'AF': "JP-Tokyo",
     'AX': "EU-London",

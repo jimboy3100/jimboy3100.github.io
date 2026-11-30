@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * wasm_cells.js — JS glue for WASM cell update binary parser
  *
@@ -16,7 +17,9 @@
 var WasmCellParser = (function () {
     'use strict';
 
+    /** @type {{ exports: LmCellParserExports } | null} */
     var instance = null;
+    /** @type {WebAssembly.Memory | null} */
     var memory = null;
     var HEAP8 = null;
     var HEAPU32 = null;
@@ -54,7 +57,8 @@ var WasmCellParser = (function () {
             var response = await fetch(wasmUrl);
             var bytes = await response.arrayBuffer();
             var result = await WebAssembly.instantiate(bytes, importObject);
-            instance = result.instance;
+            /* cell_parser.wasm's exports (the module's own contract, compatibility boundary) */
+            instance = /** @type {{ exports: LmCellParserExports }} */ (result.instance);
             memory = instance.exports.memory || importObject.env.memory;
 
             /* Get buffer pointers */
@@ -79,7 +83,7 @@ var WasmCellParser = (function () {
      *
      * @param {Uint8Array} rawBuf — the raw packet bytes (WITHOUT opcode byte, starting at eat events)
      * @param {boolean} isLegacy — true for MultiOgar/legacy protocol servers
-     * @returns {object} {eatEvents, cells, removes, rawBuf}
+     * @returns {LmWasmCellParse | null} {eatEvents, cells, removes, rawBuf}; null before init or for a packet too large
      */
     function parse(rawBuf, isLegacy) {
         if (!ready || !instance) return null;
@@ -90,23 +94,23 @@ var WasmCellParser = (function () {
             return null;
         }
 
-        /* Copy input buffer into WASM memory */
-        var wasmMem = new Uint8Array(memory.buffer);
+        /* Copy input buffer into WASM memory (ready: init set memory with instance) */
+        var wasmMem = new Uint8Array(/** @type {WebAssembly.Memory} */ (memory).buffer);
         /* Use a safe region at the end of memory for input */
-        var inputOffset = memory.buffer.byteLength - INPUT_BUF_MAX;
+        var inputOffset = /** @type {WebAssembly.Memory} */ (memory).buffer.byteLength - INPUT_BUF_MAX;
         wasmMem.set(rawBuf, inputOffset);
 
         /* Call WASM parser */
         var resultPtr = instance.exports.parse_cells(inputOffset, len, isLegacy ? 1 : 0);
 
         /* Read ParseResult struct: {eat_count, cell_count, remove_count} as 3 x uint32 */
-        var resultView = new Uint32Array(memory.buffer, resultPtr, 3);
+        var resultView = new Uint32Array(/** @type {WebAssembly.Memory} */ (memory).buffer, resultPtr, 3);
         var eatCount = resultView[0];
         var cellCount = resultView[1];
         var removeCount = resultView[2];
 
         /* Read eat events */
-        var eatView = new Uint32Array(memory.buffer, eatBufPtr, eatCount * 2);
+        var eatView = new Uint32Array(/** @type {WebAssembly.Memory} */ (memory).buffer, eatBufPtr, eatCount * 2);
         var eatEvents = new Array(eatCount);
         for (var i = 0; i < eatCount; i++) {
             eatEvents[i] = {
@@ -116,7 +120,7 @@ var WasmCellParser = (function () {
         }
 
         /* Read cell records */
-        var cellView = new Uint32Array(memory.buffer, cellBufPtr, cellCount * CELL_SLOTS);
+        var cellView = new Uint32Array(/** @type {WebAssembly.Memory} */ (memory).buffer, cellBufPtr, cellCount * CELL_SLOTS);
         var cells = new Array(cellCount);
         for (var i = 0; i < cellCount; i++) {
             var base = i * CELL_SLOTS;
@@ -150,7 +154,7 @@ var WasmCellParser = (function () {
         }
 
         /* Read remove events */
-        var removeView = new Uint32Array(memory.buffer, removeBufPtr, removeCount);
+        var removeView = new Uint32Array(/** @type {WebAssembly.Memory} */ (memory).buffer, removeBufPtr, removeCount);
         var removes = new Array(removeCount);
         for (var i = 0; i < removeCount; i++) {
             removes[i] = removeView[i];
@@ -167,6 +171,10 @@ var WasmCellParser = (function () {
     /**
      * Decode a string from the raw packet buffer at the given offset/length.
      * Used by the JS side to extract name/skin strings that WASM skipped.
+     * @param {Uint8Array} rawBuf
+     * @param {number} offset
+     * @param {number} len
+     * @returns {string}
      */
     function decodeString(rawBuf, offset, len) {
         if (len === 0) return '';

@@ -1,3 +1,4 @@
+// @ts-check
 //Language Pack Handler
 //Legend Mod By Jimboy3100
 //v1.4: a function, run again by every language change
@@ -329,7 +330,7 @@ $("#message").attr('placeholder', Languageletter295b);
 //});
 
 if($('#teambtext').val()==""){
-	$("#top5-hud > h5").each(function() { var text = $(this).html();
+	$("#top5-hud > h5").each(/** @this {HTMLElement} */ function() { var text = $(this).html();
    $(this).html(text.replace('Team', Languageletter298 + ' ')); 
 });}
 if($('#leadbtext').val()==""){
