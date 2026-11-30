@@ -72,7 +72,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   there, the animated WebP that replaced a GIF keeps its size, frames, timing and loop, and the pictures
   re-encoded losslessly keep their size and bit depth.
 - Architecture checks (a second or two each, all on `lib/jsscan.js`; each fails only on something new and
-  says how to fix it or where a justified exception goes): `duplication.js` (rule 18), `loadorder.js`,
+  says how to fix it or where a justified exception goes): `duplication.js` (rule 18), `loadorder.js` (and
+  no new or grown load-time cycle, `fixtures/loadorder-cycles.json`),
   `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason), `boundaries.js`
   (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt), `publicapi.js`
   (the globals, members and LMEvents events outside code uses, `fixtures/public-api.json`), `generated.js`

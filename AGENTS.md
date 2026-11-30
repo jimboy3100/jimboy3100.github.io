@@ -106,7 +106,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 | Check | What it enforces |
 | --- | --- |
 | `node developers/tests/duplication.js` | no new duplicate function name across files or copied function body (baseline `developers/tests/fixtures/duplication-baseline.json`; `--update` only lowers it) |
-| `node developers/tests/loadorder.js` | no file needs a global at load time that no earlier script is sure to define |
+| `node developers/tests/loadorder.js` | no file needs a global at load time that no earlier script is sure to define; no new or grown load-time cycle (baseline `developers/tests/fixtures/loadorder-cycles.json`; `--update` only lowers it) |
 | `node developers/tests/settings.js` | S9: each setting of `LM_SETTINGS_SCHEMA` names its owner and every file that uses it |
 | `node developers/tests/helperowners.js` | modules take the translation, escaping and shop helpers from their one owner module |
 | `node developers/tools/typecheck.js` | type check (checkJs) of the files in `developers/tsconfig.check.json` with `developers/types/lm-globals.d.ts`; fails (exit 1) when the pinned TypeScript is not found, `--contracts-only` prints SKIP instead |

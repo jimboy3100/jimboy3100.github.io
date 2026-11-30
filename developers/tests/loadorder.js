@@ -4,7 +4,11 @@
  * defines which window. / LM. global when it loads, and which files need one while they load
  * (code at the top of the file or in a function run where it is written; not code in functions
  * called later). A file that needs a global no earlier file is sure to have defined is a load-order
- * bug: the test fails on it. Dependency cycles between files at load time are only reported.
+ * bug: the test fails on it. Dependency cycles between files at load time are compared with
+ * developers/tests/fixtures/loadorder-cycles.json: a new cycle, or a cycle with a file its baseline
+ * cycle does not have, fails; a cycle that shrank or broke is printed as an improvement (then lower
+ * the baseline: --update, which never raises it; a cycle that has to grow goes into the fixture by
+ * hand, with the reason in the commit).
  *
  * What counts as "sure to be earlier":
  *   - play.html <script> tags (no async/defer) run in their order;
@@ -27,11 +31,12 @@
  * make the core one group today).
  * ALLOW (empty today) lists the cases that are safe for a reason the scan cannot see, as
  * 'file|global': 'reason'; an entry nothing matches any more fails, so the list stays short.
- * node developers/tests/loadorder.js [--report]   (--report also prints every need and the graph) */
+ * node developers/tests/loadorder.js [--report] [--update]   (--report also prints every need and the graph) */
 'use strict';
 const fs = require('fs'), path = require('path');
 const { scan, loadTimeCode, fileScopeCode, topDeclarations } = require('./lib/jsscan');
 const ROOT = path.join(__dirname, '..', '..');
+const BASE = path.join(__dirname, 'fixtures', 'loadorder-cycles.json');
 const args = new Set(process.argv.slice(2));
 const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 const t0 = Date.now();
@@ -159,7 +164,31 @@ console.log('load model: ' + page.length + ' play.html scripts, ' + lmxMods.leng
 check('the module lists were read (LMexpress.js, feature-loaders.js, lm_extended_ui.js, skinsAndDeals.js)', page.length > 40 && lmxMods.length > 20 && feats.length > 10 && extList.length > 10 && sdList.length > 10);
 check('no file needs a global at load time before a file that defines it is sure to have run (' + problems.length + ')', problems.length === 0, problems.join('\n       '));
 if (allowed.length) console.log('allowed (' + allowed.length + '):\n       ' + allowed.join('\n       '));
-console.log('load-time dependency cycles (report only): ' + (cycles.length ? cycles.map((c) => c.join(' <-> ')).join('; ') : 'none'));
+console.log('load-time dependency cycles: ' + (cycles.length ? cycles.map((c) => c.join(' <-> ')).join('; ') : 'none'));
+/* each cycle must lie inside one cycle of the baseline (a new cycle or one more file in a cycle fails) */
+const baseCycles = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')).cycles : [];
+const within = (c, b) => c.every((f) => b.indexOf(f) !== -1);
+const grown = cycles.filter((c) => !baseCycles.some((b) => within(c, b))).map((c) => {
+    const b = baseCycles.find((x) => c.some((f) => x.indexOf(f) !== -1));
+    return (b ? 'grew by ' + c.filter((f) => b.indexOf(f) === -1).join(', ') : 'new') + ': ' + c.join(' <-> ');
+});
+const lower = baseCycles.filter((b) => !cycles.some((c) => c.length === b.length && within(c, b)));
+const baseRel = path.relative(ROOT, BASE).split(path.sep).join('/');
+if (args.has('--update')) {
+    if (grown.length && fs.existsSync(BASE)) {
+        console.log('FAIL --update only lowers the baseline; new or grown cycles (break them, or add them to ' + baseRel + ' by hand with the reason in the commit):\n       ' + grown.join('\n       '));
+        process.exit(1);
+    }
+    fs.writeFileSync(BASE, JSON.stringify({
+        about: 'Load-time dependency cycles that exist (developers/tests/loadorder.js); a new cycle or one more file in a cycle fails. Lower it when a cycle shrinks or breaks: node developers/tests/loadorder.js --update (it never raises it).',
+        cycles
+    }, null, 1) + '\n');
+    console.log('baseline written: ' + cycles.length + ' cycle(s) of ' + (cycles.map((c) => c.length).join(', ') || 0) + ' files');
+    process.exit(0);
+}
+check('no new load-time dependency cycle and no cycle grew (' + cycles.length + ' now of ' + (cycles.map((c) => c.length).join(', ') || 0) + ' files, baseline ' + baseCycles.length + ' of ' + (baseCycles.map((c) => c.length).join(', ') || 0) + ')', grown.length === 0,
+    grown.join('\n       ') + '\n       break the cycle (take the global when it is used, not when the file loads); an intended one goes into ' + baseRel + ' by hand, with the reason in the commit');
+if (lower.length) console.log('improvement: ' + lower.length + ' baseline cycle(s) smaller or gone; lower the baseline: node developers/tests/loadorder.js --update');
 const stale = Object.keys(ALLOW).filter((k) => !allowHit.has(k));
 check('every allowlist entry is still needed', stale.length === 0, stale.join(', '));
 if (args.has('--report')) {

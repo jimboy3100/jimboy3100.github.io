@@ -72,7 +72,8 @@ All tags are parser-blocking classic scripts, in this order:
    `modules/boot/post-boot.js`, reCAPTCHA.
 
 `developers/tests/loadorder.js` checks that nothing needs a global at load time that an earlier
-script does not define.
+script does not define, and that no load-time dependency cycle is new or grew (baseline
+`developers/tests/fixtures/loadorder-cycles.json`: today the engine core's one cycle of 17 files).
 
 ## State ownership
 
