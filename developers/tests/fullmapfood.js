@@ -52,8 +52,12 @@ vm.runInContext([
     /* the shared "does this connection contribute now" (the food's stale evidence, section 14c) */
     slice('function _lmMbStalled(sp, now) {', '/* the speed taken for a copy with one packet so far'),
     slice('var _lmSrcObs = new Map();', 'var LM_MB_RING_MIN_SCREEN_PX'),
-    /* the shared colours per connection (forgotten when one closes) */
-    slice('var _lmMbLooks = new Map();', '/* Nearest copy to `cell` in idx'),
+    /* the shared colours per connection (forgotten when one closes) and the look two copies of
+     * one cell share (lmMbShareLook, with what it reads of a cell) */
+    'var _lmMbBuildT = 0;',
+    slice('function _lmMbCellRadius(', '/* Bucket size of the search index'),
+    slice('function _lmMbSrvName(', '/* How far apart two copies'),
+    slice('/*\n * One look for the copies of one cell', '/* Nearest copy to `cell` in idx'),
     /* the views a steered unit's draw-only cells and pellets are left to (lmMbFrameHide) */
     slice('var _lmMbDoCov = [], _lmMbDoRect', 'function lmMbFrameHide() {'),
     slice('/* Does the main connection or a verified spectator (_lmMbDoCov) see this cell? */', 'var _lmMbPosC = '),
@@ -542,11 +546,74 @@ reset();
     sl.updateCells(rec(41, null, 'Known'), 0);
     sl.updateCells(rec(41, [0, 255, 0], null), 0);
     check('spectator: a later colour without the name takes the nick colour of the name it has', col(41) === '#abcdef', col(41));
-    vm.runInContext('_lmMbLookSet({ spectator: 3, _lmGen: 1, _lmRawColor: "' + LM.rgb2Hex(0, 0, 229) + '", _lmSrvName: "Seen", color: "#fedcba", _lmMbLookT: 1 })', g);
+    vm.runInContext('_lmMbLookSet({ spectator: 3, _lmGen: 1, _lmRawColor: "' + LM.rgb2Hex(0, 0, 229) + '", _lmServerColor: "#0000ff", _lmSrvName: "Seen", color: "#fedcba", _lmMbLookT: 1 })', g);
     LM.gameMode = ':party';
     sl.updateCells(rec(42, null, 'Seen'), 0);
     sl.updateCells(rec(42, [0, 0, 255], null), 0);
     check('spectator: a later colour without the name takes the shared look of the name it has', col(42) === '#fedcba', col(42));
+    LM.gameMode = ':ffa';
+    /* The pieces of one player on a spectator keep one colour */
+    const views = (sp) => {
+        const now = Date.now();
+        Object.assign(LM, { srvViewMinX: -1e5, srvViewMinY: -1e5, srvViewMaxX: 1e5, srvViewMaxY: 1e5, _lmLastWorldUpdate: now });
+        sp.time = now;
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -1e5; out[2] = out[3] = 1e5; return out; };
+    };
+    const byRaw = (sp, raw) => LM.cells.find((x) => x.spectator === sp.number && x._lmRawId === raw);
+    /* a tile copy takes the main copy's colour: the tile's other pieces of that player take it too */
+    reset();
+    LM.gameMode = ':party';
+    const tp = spect(1);
+    views(tp);
+    tp.updateCells(packet([], [{ id: 70, x: 500, y: 100, size: 60, food: false, name: 'Pia', color: 0xee00ee },
+        { id: 71, x: 3000, y: 100, size: 60, food: false, name: 'Pia', color: 0xee00ee }], []), 0);
+    const tc = byRaw(tp, 70), ts = byRaw(tp, 71);
+    const mc = { id: 9070, spectator: false, x: tc.x, y: tc.y, size: 60, targetSize: 60, color: '#0000ee', _lmRawColor: '#0000ee', _lmSrvName: 'Pia', _lmMbLookT: 1,
+        isFood: false, isVirus: false, isPlayerCell: false };
+    vm.runInContext('lmMbShareLook', g)(tc, mc);
+    check('a tile copy takes the main copy\'s colour: the tile\'s other piece of that player too', tc.color === '#0000ee' && ts.color === '#0000ee', [tc.color, ts.color]);
+    tp.updateCells(packet([], [{ id: 72, x: 4000, y: 100, size: 50, food: false, name: 'Pia', color: 0xee00ee }], []), 0);
+    check('... and its next split piece on the tile', byRaw(tp, 72).color === '#0000ee', byRaw(tp, 72).color);
+    LM.gameMode = ':ffa';
+    /* the nick colour was stored from the raw colour before the shared look was read: the first
+     * piece showed the look, every later piece the raw colour */
+    reset();
+    const tz = spect(2);
+    vm.runInContext('_lmMbLookSet({ spectator: 2, _lmGen: 1, _lmRawColor: "' + hex(0x00c800) + '", _lmServerColor: "#00c800", _lmSrvName: "Zed", color: "#0f0f0f", _lmMbLookT: 0 })', g);
+    tz.updateCells(packet([], [{ id: 80, x: 500, y: 100, size: 60, food: false, name: 'Zed', color: 0x00c800 }], []), 0);
+    tz.updateCells(packet([], [{ id: 81, x: 900, y: 100, size: 50, food: false, name: 'Zed', color: 0x00c800 }], []), 0);
+    check('spectator: a player with a shared look, its first and later pieces in it', byRaw(tz, 80).color === '#0f0f0f' && byRaw(tz, 81).color === '#0f0f0f', [byRaw(tz, 80).color, byRaw(tz, 81).color]);
+    /* a private server's nameless split piece: the one player of its server colour on this
+     * connection (exact RGB: 0.9 makes 200,0,0 and 200,0,1 one colour) */
+    reset();
+    LM.cellcolors = Object.create(null);
+    LM.cellcolors.Rex = '#111111';
+    LM.cellcolors.Ray = '#222222';
+    const tq = spect(3);
+    tq.integrity = false;
+    tq.updateCells(packet([], [{ id: 90, x: 500, y: 100, size: 60, food: false, name: 'Rex', color: 0xc80000 },
+        { id: 91, x: 900, y: 100, size: 60, food: false, name: 'Ray', color: 0xc80001 }], []), 0);
+    tq.updateCells(packet([], [{ id: 92, x: 1500, y: 100, size: 50, food: false, color: 0xc80001 }], []), 0);
+    check('private server, spectator: a nameless piece takes the colour of the one player of its exact server colour', byRaw(tq, 92).color === '#222222', byRaw(tq, 92).color);
+    check('spectator: the exact server RGB is kept beside the shown colour', byRaw(tq, 92)._lmServerColor === '#c80001' && byRaw(tq, 92)._lmRawColor === hex(0xc80001), byRaw(tq, 92)._lmServerColor);
+    tq.updateCells(packet([], [{ id: 93, x: 1900, y: 100, size: 60, food: false, name: 'Rob', color: 0xc80001 }], []), 0);
+    tq.updateCells(packet([], [{ id: 94, x: 2500, y: 100, size: 50, food: false, color: 0xc80001 }], []), 0);
+    check('private server, spectator: two players of that server colour, a nameless piece takes neither', byRaw(tq, 94).color === hex(0xc80001), byRaw(tq, 94).color);
+    /* a socket generation of the connection: a new one reads none of the old one's colours */
+    tq.connectionGeneration = 2;
+    tq.updateCells(packet([], [{ id: 95, x: 3000, y: 100, size: 50, food: false, color: 0xc80000 }], []), 0);
+    check('spectator reconnect: a new socket generation takes no colour from the old one', byRaw(tq, 95).color === hex(0xc80000) && !vm.runInContext('lmMbLookOf(3, 2, "#c80000", "Rex") || lmMbLookOf(3, 2, "' + hex(0xc80000) + '", "Rex")', g), byRaw(tq, 95).color);
+    /* agar.io: a nameless cell is a nameless player, it takes no named player's colour */
+    reset();
+    LM.cellcolors = Object.create(null);
+    LM.cellcolors.Bob = '#333333';
+    const ta = spect(4);
+    ta.updateCells(packet([], [{ id: 96, x: 500, y: 100, size: 60, food: false, color: 0x0000ee }], []), 0);
+    ta.updateCells(packet([], [{ id: 97, x: 900, y: 100, size: 60, food: false, name: 'Bob', color: 0x0000ee }], []), 0);
+    ta.updateCells(packet([], [{ id: 98, x: 1500, y: 100, size: 50, food: false, color: 0x0000ee }], []), 0);
+    check('agar.io, spectator: a nameless player\'s pieces keep their colour beside a named player of that server colour', byRaw(ta, 96).color === hex(0x0000ee) && byRaw(ta, 98).color === hex(0x0000ee) && byRaw(ta, 97).color === '#333333', [byRaw(ta, 96).color, byRaw(ta, 98).color, byRaw(ta, 97).color]);
+    ['srvViewMinX', 'srvViewMinY', 'srvViewMaxX', 'srvViewMaxY', '_lmLastWorldUpdate'].forEach((k) => { delete LM[k]; });
     /* Teams with "one colour for spectator cells": the unit's own cells keep the team colour */
     reset();
     LM.gameMode = ':teams';

@@ -405,8 +405,9 @@
         this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
         this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
         this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
-        this._lmMbLookSS = this._lmMbLookSG = undefined;
-        this._lmMbGB = this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
+        /* _lmMbLookE: the player's look this piece has (mb-food-dedup.js lmMbApplyLook) */
+        this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = undefined;
+        this._lmMbGB =this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
         this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
         this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
         /* the own cell a main copy stands for this frame (lmOwnProxy) and the physical cell's key (lmCellIdentity) */
@@ -566,7 +567,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
             this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
-            this._lmMbLookSS = this._lmMbLookSG = undefined;
+            this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = undefined;
             this._lmMbGB = this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
             this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
             this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;

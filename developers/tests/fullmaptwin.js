@@ -57,6 +57,12 @@ for (const [ft, rows] of fix.frames) {
             LM.cells.push(c);
         }
         const nick = rows[o + 6] >= 0 ? S[rows[o + 6]] : null;
+        /* as the parsers do with a player cell's colour record: the player's look on its
+         * connection (lmMbLookPut), which the piece joins */
+        if (nick && c._lmSrvName !== nick && typeof ctx.lmMbLookPut === 'function' && !c.isVirus && !c.isEjected && !c.isPlayerCell && !c.isPlayerCellMulti) {
+            ctx._c = c;
+            vm.runInContext('lmMbApplyLook(_c, lmMbLookPut(' + conn + ', 0, _c._lmRawColor, ' + JSON.stringify(nick) + ', _c.color, false))', ctx);
+        }
         if (nick) c._lmSrvName = nick;
         c.x = c.targetX = rows[o + 2];
         c.y = c.targetY = rows[o + 3];
@@ -67,6 +73,22 @@ for (const [ft, rows] of fix.frames) {
         seen.add(c);
     }
     for (const c of obs.values()) if (!c.removed && !seen.has(c)) c.removed = true;
+    /* each connection's server view (the capture has none): the box its cells reach this frame (a
+     * cell touching the view is sent), fresh; a look is shared only inside both views */
+    const box = new Map(), wall = Date.now();
+    for (const c of seen) {
+        const b = box.get(c.spectator) || [Infinity, Infinity, -Infinity, -Infinity];
+        b[0] = Math.min(b[0], c.x - c.size); b[1] = Math.min(b[1], c.y - c.size); b[2] = Math.max(b[2], c.x + c.size); b[3] = Math.max(b[3], c.y + c.size);
+        box.set(c.spectator, b);
+    }
+    const b0 = box.get(0);
+    if (b0) Object.assign(LM, { srvViewMinX: b0[0], srvViewMinY: b0[1], srvViewMaxX: b0[2], srvViewMaxY: b0[3], _lmLastWorldUpdate: wall });
+    for (const sp of spects) {
+        const b = box.get(sp.number);
+        sp.time = wall;
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { if (!b) return null; out[0] = b[0]; out[1] = b[1]; out[2] = b[2]; out[3] = b[3]; return out; };
+    }
     LM.time = now;
     ctx._frame();
     /* this frame's state of each observation (the cell objects go on to the next frame) */
@@ -105,7 +127,7 @@ function truth(f) {
 }
 
 let groups = 0, multi = 0, maxCopies = 0, five = 0, sameColourCopies = 0, copies = 0, twice = 0, never = 0, hiddenAlone = 0;
-let switches = 0, linked = 0, colourChanges = 0, colourLinked = 0;
+let switches = 0, linked = 0, colourChanges = 0, colourLinked = 0, namelessChanges = 0, turnedBack = 0;
 let prev = null;
 for (const f of gtFrames) {
     const gs = truth(f), now = new Map();
@@ -122,12 +144,22 @@ for (const f of gtFrames) {
         } else if (!drawnCopies.length) hiddenAlone++;
         if (!drawnCopies.length && g.length > 1) never++;
         const rep = drawnCopies[0] || null, sig = g.map((c) => c.id).sort((a, b) => a - b).join(',');
-        for (const c of g) now.set(c.id, { rep: rep && rep.id, sig, colour: rep ? rep.colour : null });
+        const seenCols = new Set();
+        for (const c of g) { const h = prev && prev.get(c.id); if (h) for (const x of h.cols) seenCols.add(x); }
+        if (rep) seenCols.add(rep.colour);
+        for (const c of g) now.set(c.id, { rep: rep && rep.id, sig, colour: rep ? rep.colour : null, cols: seenCols });
         if (prev && rep) {
             const p = g.map((c) => prev.get(c.id)).find(Boolean);
             if (p && p.rep) {
                 colourLinked++;
-                if (p.colour !== rep.colour) colourChanges++;
+                if (p.colour !== rep.colour) {
+                    colourChanges++;
+                    /* a look is shared only between copies proven to be one cell (same name): a
+                     * nameless cell shows the colour of the copy drawn; a named one changes once,
+                     * when its copies first meet and take the older look */
+                    if (!rep._lmSrvName) namelessChanges++;
+                    else if (p.cols.has(rep.colour)) turnedBack++;
+                }
                 if (p.sig === sig) { linked++; if (p.rep !== rep.id) switches++; }
             }
         }
@@ -143,7 +175,11 @@ check('every copy of one cell has its own server colour (colour cannot match cop
 check('each cell seen by several connections is drawn exactly once', twice <= multi * 0.005 && never === 0, twice + ' drawn twice, ' + never + ' not drawn, of ' + multi);
 check('a cell seen by one connection only is never hidden', hiddenAlone <= (groups - multi) * 0.005, hiddenAlone + ' of ' + (groups - multi));
 check('the drawn copy does not switch while the same connections see the cell', linked > 200 && switches === 0, switches + ' of ' + linked);
-check('the drawn colour of a cell does not change', colourLinked > 200 && colourChanges === 0, colourChanges + ' of ' + colourLinked);
+/* (no change at all while every pair of near copies shared its look: that also gave a look to the
+ * wrong player, and left the player's other pieces in their own colour) */
+check('the drawn colour of a named cell never turns back, and changes only when its copies first meet', colourLinked > 200 && turnedBack === 0 &&
+    colourChanges - namelessChanges <= colourLinked * 0.005, (colourChanges - namelessChanges) + ' of ' + colourLinked + ', ' + turnedBack + ' back');
+check('the drawn colour of a nameless cell (no look shared) changes only with the copy drawn, rarely', namelessChanges <= colourLinked * 0.01, namelessChanges + ' of ' + colourLinked);
 
 /* The shared colour cache (_lmMbLooks, real _lmMbLookSet / lmMbLookOf): at its cap of 4096 keys
  * it was cleared whole, and a live player's look, stamped on the cell as stored, was never stored
@@ -179,6 +215,65 @@ check('the drawn colour of a cell does not change', colourLinked > 200 && colour
     check('colour cache: two players of one name with other server colours keep their own looks', !!a && !!b && a.c === '#aa0000' && b.c === '#00aa00');
     vm.runInContext('lmMbLooksReset(); _lmMbLookSet(_live[0])', ctx);
     check('colour cache: a cell stored before a reset is stored again after it', !!vm.runInContext('lmMbLookOf(3, 1, "#112210", "p0")', ctx));
+    /* two looks for one key: the older one (first shown) is kept, in whatever order they come;
+     * it was the last one stored, so a new split piece took whichever came last */
+    const order = (first, second) => {
+        vm.runInContext('lmMbLooksReset()', ctx);
+        const k = { spectator: 6, _lmGen: 1, _lmRawColor: '#ee00ee', _lmSrvName: 'Two' };
+        ctx._a = Object.assign({}, k, first);
+        ctx._b = Object.assign({}, k, second);
+        vm.runInContext('_lmMbLookSet(_a); _lmMbLookSet(_b);', ctx);
+        const e = vm.runInContext('lmMbLookOf(6, 1, "#ee00ee", "Two")', ctx);
+        return e ? e.c : null;
+    };
+    const blue = { color: '#0000ee', _lmMbLookT: 5 }, green = { color: '#00ee00', _lmMbLookT: 7 }, red = { color: '#ee0000', _lmMbLookT: 5 };
+    const r1 = order(blue, green), r2 = order(green, blue), r3 = order(blue, red), r4 = order(red, blue);
+    check('colour cache: of two looks for one player the older is kept, in either order', r1 === '#0000ee' && r2 === '#0000ee', [r1, r2].join(' '));
+    check('colour cache: two looks of the same age give the same result in either order', r3 === r4 && !!r3, [r3, r4].join(' '));
+}
+
+/* The look is shared only between copies that are proven to be one cell: the same server name
+ * (both have one), sizes within 2 % and each in both connections' fresh server views (else the
+ * connection that does not see it would see it). Two enemies at the edge between two tiles' views
+ * matched as "copies": one took the other's colour for good, and its next split piece too. */
+{
+    const T = 4294967296;
+    /* a fresh view of each connection: [x0, y0, x1, y1] by number (0: the main socket) */
+    const views = (c, v) => {
+        const L = c.window.legendmod, now = Date.now();
+        if (v[0]) Object.assign(L, { srvViewMinX: v[0][0], srvViewMinY: v[0][1], srvViewMaxX: v[0][2], srvViewMaxY: v[0][3], _lmLastWorldUpdate: now });
+        c.window.spects.forEach((sp) => {
+            const r = v[sp.number];
+            sp.time = now;
+            sp._lmCoverageOk = () => true;
+            sp._lmServerViewDisplay = (out) => { if (!r) return null; out[0] = r[0]; out[1] = r[1]; out[2] = r[2]; out[3] = r[3]; return out; };
+        });
+    };
+    const mk = (L, id, sp, x, size, raw, name) => { const o = { id, spectator: sp, x, y: 1000, targetX: x, targetY: 1000, size, targetSize: size,
+        color: raw, _lmRawColor: raw, _lmGen: 1, _lmSrvName: name, updateTime: L.time, isFood: false, removed: false, invisible: false, isVirus: false, isEjected: false,
+        isPlayerCell: false, isPlayerCellMulti: false }; L.cells.push(o); return o; };
+    const pair = (name, dist, sizeY, v, mainX) => {
+        const c = fresh(2), L = c.window.legendmod;
+        L.time = 1000;
+        views(c, v);
+        const X = mk(L, mainX ? 11 : T + 11, mainX ? 0 : 1, 1000, 32, '#ee00ee', name), Xs = mk(L, mainX ? 12 : T + 12, mainX ? 0 : 1, 3000, 32, '#ee00ee', name);
+        const Y = mk(L, 2 * T + 99, 2, 1000 + dist, sizeY, '#00ee00', name);
+        X._lmMbLookT = Xs._lmMbLookT = 500;
+        Y._lmMbLookT = 100;
+        L.time += 16; c._frame();
+        const e = vm.runInContext('lmMbLookOf(' + (mainX ? 0 : 1) + ', 1, "#ee00ee", ' + JSON.stringify(name || '') + ')', c);
+        return { X, Xs, Y, e: e ? e.c : null, hid: Y.invisible || X.invisible };
+    };
+    const all = [-1e5, -1e5, 1e5, 1e5];
+    const kept = (r) => r.X.color === '#ee00ee' && r.Xs.color === '#ee00ee' && r.e !== '#00ee00';
+    let r = pair('', 30, 32, { 0: all, 1: all, 2: all });
+    check('two nameless enemies 30 apart on two tiles: neither takes the other\'s colour', kept(r), [r.hid, r.X.color, r.e].join(' '));
+    r = pair('bob', 30, 32, { 0: all, 1: [0, 0, 1010, 2000], 2: [1020, 0, 4000, 2000] });
+    check('two enemies of one nick at the edge between two tiles\' views: no colour taken', kept(r), [r.hid, r.X.color, r.e].join(' '));
+    r = pair('agar', 20, 34, { 0: all, 1: all, 2: all }, true);
+    check('main and tile cells of one nick 6 % apart in size: no colour taken', kept(r), [r.hid, r.X.color, r.e].join(' '));
+    r = pair('bob', 3, 32, { 0: all, 1: all, 2: all });
+    check('one cell seen by two tiles (same name and size, in both views): the copies share the older look', r.hid && r.X.color === '#00ee00' && r.Y.color === '#00ee00', [r.hid, r.X.color, r.Y.color].join(' '));
 }
 
 /* ---------- the result does not depend on the order of LM.cells ---------- */

@@ -47,10 +47,25 @@ function env(units) {
     vm.runInContext(code + '\n' + loop, ctx);
     return ctx;
 }
+/* every connection's fresh server view covers the cells: a look is shared only between copies
+ * proven to be one cell (the same server name, in both views; lmMbShareLook) */
+function proven(ctx) {
+    ctx._views = true;
+    Object.assign(ctx.window.legendmod, { srvViewMinX: -1e5, srvViewMinY: -1e5, srvViewMaxX: 1e5, srvViewMaxY: 1e5 });
+    ctx.window.spects.forEach((sp) => {
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -1e5; out[2] = out[3] = 1e5; return out; };
+    });
+    return ctx;
+}
 /* frames of the real hide step over these cells (in this order) */
 function run(cells, frames, ctx) {
     ctx = ctx || env(3);
     const LM = ctx.window.legendmod;
+    if (ctx._views) {
+        LM._lmLastWorldUpdate = Date.now();
+        ctx.window.spects.forEach((sp) => { sp.time = Date.now(); });
+    }
     LM.cells = cells;
     for (const c of cells) LM.indexedCells[c.id] = c;
     for (let i = 0; i < (frames || 3); i++) { LM.time++; ctx._frame(); }
@@ -102,11 +117,11 @@ for (const order of ['main first', 'unit first']) {
 /* 6. One cell, each connection with its own server colour (live agar.io: always): drawn once, in
  * the colour it was shown with first, also after the drawn copy changes */
 {
-    const ctx = env(2);
-    const a = cell({ spectator: 1, color: '#7de506', _lmRawColor: '#7de506' });
+    const ctx = proven(env(2));
+    const a = cell({ spectator: 1, color: '#7de506', _lmRawColor: '#7de506', _lmSrvName: 'P' });
     run([a], 2, ctx);
-    const b = cell({ spectator: 2, x: 1004, color: '#5106e5', _lmRawColor: '#5106e5' });
-    const c = cell({ spectator: 0, x: 1002, color: '#06e575', _lmRawColor: '#06e575' });
+    const b = cell({ spectator: 2, x: 1004, color: '#5106e5', _lmRawColor: '#5106e5', _lmSrvName: 'P' });
+    const c = cell({ spectator: 0, x: 1002, color: '#06e575', _lmRawColor: '#06e575', _lmSrvName: 'P' });
     ctx.window.legendmod.cells.push(b, c);
     run(ctx.window.legendmod.cells, 2, ctx);
     check('other server colour on every connection: drawn once', drawn([a, b, c]) === 1 && !c.invisible, drawn([a, b, c]));
@@ -119,14 +134,22 @@ for (const order of ['main first', 'unit first']) {
     const e = cell({ spectator: 1, x: 1006, color: '#123456', _lmSrvName: 'beta' });
     run([e, d]);
     check('same colour, other names: both drawn', drawn([d, e]) === 2);
+    /* nameless copies: hidden as copies, but no look given (nothing tells two players apart) */
+    const ctx2 = proven(env(2));
+    const f = cell({ spectator: 1, color: '#7de506', _lmRawColor: '#7de506' });
+    run([f], 2, ctx2);
+    const h = cell({ spectator: 2, x: 1004, color: '#5106e5', _lmRawColor: '#5106e5' });
+    ctx2.window.legendmod.cells.push(h);
+    run(ctx2.window.legendmod.cells, 2, ctx2);
+    check('nameless copies: drawn once, each keeps its own colour', drawn([f, h]) === 1 && f.color === '#7de506' && h.color === '#5106e5', [f.color, h.color]);
 }
 /* 6b. Hysteresis: a cell drawn by spectator 7 that comes into the view of spectator 3 stays drawn
  * by spectator 7 (the new copy hides behind it); two copies both new: the lower number */
 {
-    const ctx = env(7);
-    const a = cell({ spectator: 7, color: '#111111' });
+    const ctx = proven(env(7));
+    const a = cell({ spectator: 7, color: '#111111', _lmSrvName: 'Q' });
     run([a], 2, ctx);
-    const b = cell({ spectator: 3, x: 1003, color: '#222222' });
+    const b = cell({ spectator: 3, x: 1003, color: '#222222', _lmSrvName: 'Q' });
     ctx.window.legendmod.cells.push(b);
     run(ctx.window.legendmod.cells, 5, ctx);
     check('copy that comes later hides behind the drawn one', !a.invisible && b.invisible);
@@ -136,7 +159,7 @@ for (const order of ['main first', 'unit first']) {
     run(ctx.window.legendmod.cells, 3, ctx);
     check('two new copies: the lower number drawn', !d.invisible && c.invisible);
     /* the main connection's copy is drawn before a spectator's, also one drawn already; the colour stays */
-    const m = cell({ spectator: 0, x: 1001, color: '#555555' });
+    const m = cell({ spectator: 0, x: 1001, color: '#555555', _lmSrvName: 'Q' });
     ctx.window.legendmod.cells.push(m);
     run(ctx.window.legendmod.cells, 2, ctx);
     check('main copy drawn first, colour kept', !m.invisible && a.invisible && b.invisible && m.color === '#111111', [m.invisible, a.invisible, b.invisible, m.color]);
@@ -144,11 +167,11 @@ for (const order of ['main first', 'unit first']) {
 /* 6d. Party: skins are found by nick and the main connection's colour, so the main copy keeps its
  * colour and the spectator's copy takes it (also when the spectator saw the cell first) */
 {
-    const ctx = env(2);
+    const ctx = proven(env(2));
     ctx.window.legendmod.gameMode = ':party';
-    const a = cell({ spectator: 1, color: '#7de506' });
+    const a = cell({ spectator: 1, color: '#7de506', _lmSrvName: 'R' });
     run([a], 2, ctx);
-    const m = cell({ spectator: 0, x: 1002, color: '#06e575' });
+    const m = cell({ spectator: 0, x: 1002, color: '#06e575', _lmSrvName: 'R' });
     ctx.window.legendmod.cells.push(m);
     run(ctx.window.legendmod.cells, 2, ctx);
     check('party: main copy drawn in its own colour, the copy takes it', !m.invisible && a.invisible && m.color === '#06e575' && a.color === '#06e575', [m.color, a.color]);
@@ -157,11 +180,11 @@ for (const order of ['main first', 'unit first']) {
  * copies of one cell still share the colour shown first, so turning it off shows one colour per
  * player at once (the share stopped while it was on, and each copy kept its own colour) */
 {
-    const ctx = env(2);
+    const ctx = proven(env(2));
     ctx.defaultmapsettings = { oneColoredSpectator: true };
-    const a = cell({ spectator: 1, color: '#7de506', _lmRawColor: '#7de506' });
+    const a = cell({ spectator: 1, color: '#7de506', _lmRawColor: '#7de506', _lmSrvName: 'S' });
     run([a], 2, ctx);
-    const b = cell({ spectator: 2, x: 1004, color: '#5106e5', _lmRawColor: '#5106e5' });
+    const b = cell({ spectator: 2, x: 1004, color: '#5106e5', _lmRawColor: '#5106e5', _lmSrvName: 'S' });
     ctx.window.legendmod.cells.push(b);
     run(ctx.window.legendmod.cells, 2, ctx);
     check('simplified cell colours on: one copy drawn, both keep the colour shown first', drawn([a, b]) === 1 && a.color === '#7de506' && b.color === '#7de506', [a.color, b.color]);

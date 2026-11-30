@@ -414,9 +414,14 @@ function _lmMbTwinTest(cell, other, anyOrder, keep, radius) {
  * main connection's next packet keeps it while the server's colour for that cell is the same.
  * Also with "Simplified cell colors" (oneColoredSpectator): that is drawn by the renderers
  * (lmBodyColorOverride), the copies keep their shared colour for when it is turned off.
+ * The hide step hides a copy behind a near cell of the same kind and size (a duplicate drawn
+ * once is harmless), but a look is kept for good and given to the player's next pieces, so it
+ * is shared only between copies proven to be one cell (_lmMbSameCell).
  */
 function lmMbShareLook(hidden, drawn) {
     if (hidden.isVirus || drawn.isVirus || !hidden.color || !drawn.color) return;
+    /* ejected mass keeps its server colour */
+    if (hidden.isEjected || drawn.isEjected || !_lmMbSameCell(hidden, drawn)) return;
     var t = _lmMbBuildT || 1;
     if (!hidden._lmMbLookT) hidden._lmMbLookT = t;
     if (!drawn._lmMbLookT) drawn._lmMbLookT = t;
@@ -434,18 +439,75 @@ function lmMbShareLook(hidden, drawn) {
         if (drawn.color !== hidden.color) drawn.color = drawn._lmMbLook = hidden.color;
         if (drawn._lmMbLookT !== hidden._lmMbLookT) drawn._lmMbLookT = hidden._lmMbLookT;
     }
-    _lmMbLookSet(hidden);
-    if (!drawnOwn && !mainKeeps) _lmMbLookSet(drawn);
+    /* the own cell's profile colour and the Party main colour are set, not compared by age (a
+     * profile colour changed on purpose replaces the older one) */
+    var keeps = drawnOwn || mainKeeps;
+    var e = _lmMbLookSet(hidden, keeps);
+    if (keeps) return;
+    /* the player's look on the hidden copy's connection is older than this pair's (or set by a
+     * team colour): the drawn copy takes it too, and then its own connection's look */
+    if (e && e.c !== drawn.color) lmMbApplyLook(drawn, e);
+    _lmMbLookSet(drawn, false);
+}
+/* Is this pair of copies (matched by place and size) proven to be one cell, so that one may give
+ * the other its look for good? The same server name on both (a nameless cell has nothing to tell
+ * two players apart), sizes within LM_MB_LOOK_SIZE (not the 10 % or the split / eat lag of the
+ * hide step) and both copies inside both connections' fresh server views: a cell in a
+ * connection's view is sent to it, so a copy outside the other connection's view (two enemies at
+ * the edge between two tiles' views) may be another player. The kept link of the hide step (1.5
+ * times its tolerance) is no proof either: the test is made again here. */
+var LM_MB_LOOK_SIZE = 0.02;
+function _lmMbSameCell(a, b) {
+    var na = a._lmSrvName, nb = b._lmSrvName;
+    if (!na || na !== nb) return false;
+    var ra = _lmMbCellRadius(a), rb = _lmMbCellRadius(b);
+    if (!(Math.abs(ra - rb) <= LM_MB_LOOK_SIZE * Math.max(ra, rb))) return false;
+    return _lmMbInView(a, a) && _lmMbInView(a, b) && _lmMbInView(b, a) && _lmMbInView(b, b);
+}
+/* the fresh server view of each connection, shrunk by LM_MB_DRAWONLY_EDGE (4 numbers per number,
+ * 0 the main socket; NaN: none), read once per hide step (_lmMbIdViewF) */
+var _lmMbIdView = [], _lmMbIdViewF = [], _lmMbIdRect = [0, 0, 0, 0];
+function _lmMbInView(of, cell) {
+    var s = of.spectator > 0 ? of.spectator | 0 : 0, o = 4 * s, v = _lmMbIdView;
+    if (_lmMbIdViewF[s] !== _lmMbFrame) {
+        _lmMbIdViewF[s] = _lmMbFrame;
+        var r = _lmMbConnView(s, _lmMbIdRect);
+        v[o] = r ? r[0] + LM_MB_DRAWONLY_EDGE : NaN;
+        v[o + 1] = r ? r[1] + LM_MB_DRAWONLY_EDGE : NaN;
+        v[o + 2] = r ? r[2] - LM_MB_DRAWONLY_EDGE : NaN;
+        v[o + 3] = r ? r[3] - LM_MB_DRAWONLY_EDGE : NaN;
+    }
+    var x = cell.x, y = cell.y;
+    return x > v[o] && y > v[o + 1] && x < v[o + 2] && y < v[o + 3];
+}
+function _lmMbConnView(s, out) {
+    var now = Date.now(), LM = window.legendmod;
+    if (!s) {
+        if (!LM || !Number.isFinite(LM.srvViewMinX) || !Number.isFinite(LM.srvViewMinY) || !Number.isFinite(LM.srvViewMaxX) ||
+            !Number.isFinite(LM.srvViewMaxY) || !lmSrcMainFresh(now)) return null;
+        out[0] = LM.srvViewMinX;
+        out[1] = LM.srvViewMinY;
+        out[2] = LM.srvViewMaxX;
+        out[3] = LM.srvViewMaxY;
+        return out;
+    }
+    var sps = window.spects;
+    for (var i = 0; sps && i < sps.length; i++) if (sps[i] && sps[i].number === s) return _lmMbFreshView(sps[i], now, out);
+    return null;
 }
 /*
  * The shared colour of a player per connection: a connection gives all cells of one player
  * the same server colour (and agar.io sends it once, with the cell's first packet; live: no
- * colour change for any cell), but each connection another one. Once a copy is matched, its
- * connection's server colour and name lead to the shared colour, so this player's other
- * pieces on that connection (split pieces no other connection sees) take it when they are made
- * (updateCells, spect.js), not their connection's own colour. Keyed by connection, server
- * colour and server name (two players of one name have other colours); bounded, and emptied
- * with the world (lmObsResetAll).
+ * colour change for any cell), but each connection another one. Each piece's colour is decided
+ * here once for the player (lmMbLookPut: both parsers, every record with a colour), so its other
+ * pieces on that connection (split pieces made later, also those no other connection sees) take
+ * the colour its first pieces were shown with, not the team / nick / raw colour of that moment;
+ * once a copy is matched (lmMbShareLook) the player's look on that connection is the older one.
+ * Keyed by connection, exact server colour (_lmServerColor: 0.9 makes two RGB values one) and
+ * server name (two players of one name have other colours); bounded, and emptied with the world
+ * (lmObsResetAll). An entry: c the colour, t when it was first shown, f set by a profile or team
+ * colour (only another such one replaces it), l its live pieces (each with _lmMbLookE: the
+ * entry), so a look that changes reaches the pieces that have it (_lmMbLookSpread), no others.
  */
 var _lmMbLooks = new Map();
 var LM_MB_LOOKS_MAX = 4096;
@@ -457,7 +519,81 @@ function _lmMbLookKey(src, gen, raw, name) {
  * _lmDropLooks; its size is then not the one left here, _lmMbLooksN), so an unchanged look is
  * passed over without a map read. */
 var _lmMbLooksEp = 1, _lmMbLooksN = 0;
-function _lmMbLookSet(c) {
+/* room for one more key: at the cap only the oldest goes (clear() also dropped every live
+ * player's look) */
+function _lmMbLookRoom() {
+    if (_lmMbLooks.size < LM_MB_LOOKS_MAX) return;
+    var old = _lmMbLooks.keys().next().value, oe = _lmMbLooks.get(old);
+    if (oe) oe.ep = 0;
+    _lmMbLooks.delete(old);
+}
+/* The look under key k given colour (first shown at t; force: a profile or team colour). Of two
+ * looks for one player the one set by a profile or team colour wins, then the older one, then (the
+ * same age: copies made between two frames) the lower colour string. One order for all looks, so
+ * a look only ever goes down it: the same result in any order of the stores, and no look turns
+ * back (the last one stored was kept, so a new split piece took whichever copy was stored last:
+ * a third colour). */
+function _lmMbLookAt(k, colour, t, force) {
+    var e = _lmMbLooks.get(k), changed = false;
+    /* stored again: to the young end */
+    if (e) _lmMbLooks.delete(k);
+    else _lmMbLookRoom();
+    if (!e) e = { c: colour, t: t, ep: 0, f: !!force, l: null, ln: 8 };
+    else if (e.c !== colour) {
+        if (force || (!e.f && (t < e.t || (t === e.t && colour < e.c)))) {
+            e.c = colour;
+            e.t = t;
+            e.f = !!force;
+            changed = true;
+        }
+    } else {
+        if (force && !e.f) e.f = true;
+        if (t < e.t) e.t = t;
+    }
+    _lmMbLooks.set(k, e);
+    e.ep = _lmMbLooksEp;
+    _lmMbLooksN = _lmMbLooks.size;
+    if (changed) _lmMbLookSpread(e);
+    return e;
+}
+/* a look that changed: the live pieces that have it take it (its own list, no search) */
+function _lmMbLookSpread(e) {
+    var l = e.l;
+    for (var i = 0; l && i < l.length; i++) {
+        var x = l[i];
+        if (x._lmMbLookE === e && !x.removed) lmMbApplyLook(x, e);
+    }
+}
+/* a piece joins the list of its look once; gone pieces and pieces that went to another look are
+ * dropped from it when it has doubled (bounded, no work per frame) */
+function _lmMbJoin(e, cell) {
+    var l = e.l || (e.l = []);
+    if (l.length >= e.ln) {
+        var j = 0;
+        for (var i = 0; i < l.length; i++) if (l[i]._lmMbLookE === e && !l[i].removed) l[j++] = l[i];
+        l.length = j;
+        e.ln = Math.max(8, 2 * j);
+    }
+    l.push(cell);
+}
+/* One place sets a piece's look: its colour, the look it keeps (_lmMbLook) and the look's age
+ * together (the main parser set the look and its age without the colour: drawn in one colour,
+ * kept as another). Never on a pellet, virus, ejected mass or an own cell (its profile colour).
+ * The renderers compare the colour string with the one they cached, so nothing else is reset. */
+function lmMbApplyLook(cell, e) {
+    if (!cell || !e || !e.c || cell.removed || cell.isFood || cell.isVirus || cell.isEjected || cell.isPlayerCell || cell.isPlayerCellMulti) return false;
+    if (cell.color !== e.c) cell.color = e.c;
+    if (cell._lmMbLook !== e.c) cell._lmMbLook = e.c;
+    if (cell._lmMbLookT !== e.t) cell._lmMbLookT = e.t;
+    if (cell._lmMbLookE !== e) {
+        cell._lmMbLookE = e;
+        _lmMbJoin(e, cell);
+    }
+    return true;
+}
+/* The look of a copy matched in the hide step (each frame; force: see lmMbShareLook). Returns the
+ * player's look on the copy's connection, which the copy now has. */
+function _lmMbLookSet(c, force) {
     if (_lmMbLooks.size !== _lmMbLooksN) {
         _lmMbLooksEp++;
         _lmMbLooksN = _lmMbLooks.size;
@@ -466,13 +602,13 @@ function _lmMbLookSet(c) {
      * each frame; no map read while its entry is known to be there). The key's server colour and
      * name are part of it, as the name can come later; a look dropped at the cap or with the world
      * is stored again. */
-    var raw = c._lmRawColor, nm = c._lmSrvName, se = c._lmMbLookSE;
+    var raw = c._lmServerColor || c._lmRawColor, nm = c._lmSrvName, se = c._lmMbLookSE;
     if (c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && c._lmMbLookSR === raw &&
         c._lmMbLookSN === nm && se) {
-        if (se.ep === _lmMbLooksEp) return;
+        if (se.ep === _lmMbLooksEp) return se;
         if (_lmMbLooks.get(c._lmMbLookSK) === se) {
             se.ep = _lmMbLooksEp;
-            return;
+            return se;
         }
     }
     var src = c.spectator > 0 ? c.spectator : 0, gen = c._lmGen;
@@ -480,32 +616,24 @@ function _lmMbLookSet(c) {
      * on one connection store their looks in turn, each frame) */
     var k = c._lmMbLookSK !== undefined && c._lmMbLookSS === src && c._lmMbLookSG === gen && c._lmMbLookSR === raw &&
         c._lmMbLookSN === nm ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
-    c._lmMbLookSC = c.color;
-    c._lmMbLookST = c._lmMbLookT;
     c._lmMbLookSR = raw;
     c._lmMbLookSN = nm;
     c._lmMbLookSS = src;
     c._lmMbLookSG = gen;
     c._lmMbLookSE = null;
     c._lmMbLookSK = k;
-    if (!k) return;
-    var e = _lmMbLooks.get(k);
-    /* a look stored again goes to the young end; at the cap only the oldest goes (clear()
-     * also dropped every live player's look) */
-    if (e) _lmMbLooks.delete(k);
-    else if (_lmMbLooks.size >= LM_MB_LOOKS_MAX) {
-        var old = _lmMbLooks.keys().next().value, oe = _lmMbLooks.get(old);
-        if (oe) oe.ep = 0;
-        _lmMbLooks.delete(old);
+    if (!k) return null;
+    var e = _lmMbLookAt(k, c.color, c._lmMbLookT, force);
+    /* the player's look there is older or set by a profile or team colour: this copy takes it */
+    if (e.c !== c.color) lmMbApplyLook(c, e);
+    else if (c._lmMbLookE !== e) {
+        c._lmMbLookE = e;
+        _lmMbJoin(e, c);
     }
-    if (!(e && e.c === c.color && e.t === c._lmMbLookT)) {
-        if (e) e.ep = 0;
-        e = { c: c.color, t: c._lmMbLookT, ep: 0 };
-    }
-    _lmMbLooks.set(k, e);
-    e.ep = _lmMbLooksEp;
-    _lmMbLooksN = _lmMbLooks.size;
+    c._lmMbLookSC = c.color;
+    c._lmMbLookST = c._lmMbLookT;
     c._lmMbLookSE = e;
+    return e;
 }
 /* the shared colour ({c: colour, t: when it was first shown}) of a cell made with this server
  * colour and name on this connection (number and socket generation), or null. A look read
@@ -517,6 +645,91 @@ function lmMbLookOf(src, gen, raw, name) {
     _lmMbLooks.delete(k);
     _lmMbLooks.set(k, e);
     return e;
+}
+/* The look of a player cell's record with a colour, for both parsers (updateCells, spect.js): the
+ * player's look on this connection when it has one, else the colour the parser chose (team, nick
+ * or server colour), which becomes it. auth: a team colour sent over the relay, which replaces
+ * the player's look and reaches its live pieces. raw is the exact server colour. */
+function lmMbLookPut(src, gen, raw, name, colour, auth) {
+    if (!raw || !colour) return null;
+    if (_lmMbLooks.size !== _lmMbLooksN) {
+        _lmMbLooksEp++;
+        _lmMbLooksN = _lmMbLooks.size;
+    }
+    var LMp = typeof window !== 'undefined' ? window.legendmod : null;
+    return _lmMbLookAt(_lmMbLookKey(src, gen, raw, name), colour, (LMp && LMp.time) || 1, !!auth);
+}
+/* A private server sends split pieces without their name (agar.io sends a new piece with it, so
+ * a nameless cell there is a nameless player and takes no named player's colour: the parsers ask
+ * only on servers without integrity). A nameless record's player on one connection, by its exact
+ * server colour: the one named player of that colour there (key without a name part: one '|'),
+ * '' when none is known or two players have it (n null). */
+function _lmMbRawKey(src, gen, raw) {
+    return src + '.' + (gen || 0) + '|' + raw;
+}
+function lmMbRawName(src, gen, raw) {
+    var a = raw ? _lmMbLooks.get(_lmMbRawKey(src, gen, raw)) : undefined;
+    return a && a.n ? a.n : '';
+}
+/* A named record's player noted for its server colour (e: its look); another name with that
+ * colour: no nameless piece of it can be told apart (n null). The pieces without a name that came
+ * first (split pieces before their named parent) take the player's look once it is known. */
+function lmMbRawNote(src, gen, raw, name, e) {
+    if (!raw || !name) return;
+    var k = _lmMbRawKey(src, gen, raw), a = _lmMbLooks.get(k);
+    if (a) {
+        if (a.n !== null && a.n !== name) a.n = null;
+        return;
+    }
+    _lmMbLookRoom();
+    _lmMbLooks.set(k, { n: name, ep: 0 });
+    var e0 = e ? _lmMbLooks.get(_lmMbLookKey(src, gen, raw, '')) : null;
+    var l = e0 && e0 !== e ? e0.l : null;
+    for (var i = 0; l && i < l.length; i++) {
+        var x = l[i];
+        if (x._lmMbLookE === e0 && !x.removed && !x._lmSrvName) lmMbApplyLook(x, e);
+    }
+}
+/* Is the player of this exact server colour the one a nick's colour (team or nick colour) belongs
+ * to on this connection? The nick's player (key src.gen#name: its server colour) is the first one
+ * seen, while one of its pieces lives (in the world: a flush drops cells without marking them);
+ * then the next one. Different players share nicks: the nick colour was per nick, so a second
+ * player of that nick at the same time, and its nameless pieces, took the first one's colour. */
+function lmMbNickOwns(src, gen, raw, name) {
+    if (!raw || !name) return true;
+    var k = src + '.' + (gen || 0) + '#' + name, a = _lmMbLooks.get(k);
+    if (!a) {
+        _lmMbLookRoom();
+        _lmMbLooks.set(k, { r: raw, ep: 0 });
+        return true;
+    }
+    if (a.r === raw) return true;
+    var e = _lmMbLooks.get(_lmMbLookKey(src, gen, a.r, name));
+    if (e && _lmMbLookLive(e)) return false;
+    a.r = raw;
+    return true;
+}
+function _lmMbLookLive(e) {
+    var l = e.l, LMp = window.legendmod, ic = LMp ? LMp.indexedCells : null;
+    for (var i = 0; l && i < l.length; i++) {
+        var x = l[i];
+        if (x._lmMbLookE === e && !x.removed && (!ic || ic[x.id] === x)) return true;
+    }
+    return false;
+}
+/* A teammate's relay colour changed (the main parser compares the team colours per packet): its
+ * live pieces on every connection take it, once (their looks, so their nameless pieces too); not
+ * another player of that nick (lmMbNickOwns). */
+function lmMbTeamRecolour(cells, nick, colour) {
+    for (var i = 0; cells && i < cells.length; i++) {
+        var c = cells[i], e = c ? c._lmMbLookE : null;
+        if (!e || c._lmSrvName !== nick || e.c === colour || c.removed) continue;
+        var o = _lmMbLooks.get((c.spectator > 0 ? c.spectator : 0) + '.' + (c._lmGen || 0) + '#' + nick);
+        if (o && o.r !== (c._lmServerColor || c._lmRawColor)) continue;
+        e.c = colour;
+        e.f = true;
+        _lmMbLookSpread(e);
+    }
 }
 function lmMbLooksReset() {
     _lmMbLooks.clear();
@@ -611,16 +824,24 @@ var _lmMbHideOn = false;
  * Filled once per frame, only while a draw-only unit is there; kept between frames. */
 var _lmMbDoCov = [], _lmMbDoRect = [0, 0, 0, 0];
 var LM_MB_DRAWONLY_EDGE = 20;
+/* a spectator's server view (into out) while it is fresh (the same test as the ghost cells'
+ * coverage) and wider than two edges, or null; also the views a shared look is proven in
+ * (_lmMbSameCell) */
+function _lmMbFreshView(sp, now, out) {
+    if (typeof sp._lmServerViewDisplay !== 'function') return null;
+    if (typeof sp._lmCoverageOk === 'function' ? !sp._lmCoverageOk(now) : (typeof sp.isSocketOpen === 'function' && !sp.isSocketOpen())) return null;
+    if (!(now - sp.time < LM_GHOST_COV_MAX_AGE)) return null;
+    var r = sp._lmServerViewDisplay(out);
+    if (!r || !(r[2] - r[0] > 2 * LM_MB_DRAWONLY_EDGE) || !(r[3] - r[1] > 2 * LM_MB_DRAWONLY_EDGE)) return null;
+    return r;
+}
 function _lmMbDrawOnlyCover(sps, now) {
     var n = 0;
     for (var i = 0; i < sps.length; i++) {
         var sp = sps[i];
-        if (!sp || !(sp.number > 0) || _lmMbFeed[sp.number] !== true || typeof sp._lmServerViewDisplay !== 'function') continue;
-        /* the same test as the ghost cells' coverage: its view is fresh */
-        if (typeof sp._lmCoverageOk === 'function' ? !sp._lmCoverageOk(now) : (typeof sp.isSocketOpen === 'function' && !sp.isSocketOpen())) continue;
-        if (!(now - sp.time < LM_GHOST_COV_MAX_AGE)) continue;
-        var r = sp._lmServerViewDisplay(_lmMbDoRect);
-        if (!r || !(r[2] - r[0] > 2 * LM_MB_DRAWONLY_EDGE) || !(r[3] - r[1] > 2 * LM_MB_DRAWONLY_EDGE)) continue;
+        if (!sp || !(sp.number > 0) || _lmMbFeed[sp.number] !== true) continue;
+        var r = _lmMbFreshView(sp, now, _lmMbDoRect);
+        if (!r) continue;
         _lmMbDoCov[n++] = r[0] + LM_MB_DRAWONLY_EDGE;
         _lmMbDoCov[n++] = r[1] + LM_MB_DRAWONLY_EDGE;
         _lmMbDoCov[n++] = r[2] - LM_MB_DRAWONLY_EDGE;

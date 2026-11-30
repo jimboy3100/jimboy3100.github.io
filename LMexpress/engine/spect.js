@@ -3619,10 +3619,13 @@ class Spect {
             let skin = null;
             let name = '';
             let accountID = null;
+            /* the server's RGB, unscaled (0.9 makes two of them one colour): a player's identity
+             * colour (_lmServerColor, as on the main connection), made below for player cells only */
+            let sr = 0, sg = 0, sb = 0;
             if (flags & 2) {
-                const r = view.readUInt8(offset++);
-                const g = view.readUInt8(offset++);
-                const b = view.readUInt8(offset++);
+                const r = sr = view.readUInt8(offset++);
+                const g = sg = view.readUInt8(offset++);
+                const b = sb = view.readUInt8(offset++);
                 //snez
                 color = legendmod.rgb2Hex(~~(r * 0.9), ~~(g * 0.9), ~~(b * 0.9));
             }
@@ -3673,9 +3676,12 @@ class Spect {
              * player. As on the main connection, Teams keeps the server's (team) colours and
              * Teams / Party take no nick or teammate colour: a nick's colour from another team
              * painted an enemy, and lmMbShareLook spread it to the main copy. */
-            let ownOrTeamColor = false;
+            let ownOrTeamColor = false, teamColour = false;
             const teamsMode = legendmod.gameMode === ':teams';
-            const nickColours = !teamsMode && legendmod.gameMode !== ':party';
+            let nickColours = !teamsMode && legendmod.gameMode !== ':party';
+            const srvColor = rawColor && !isFood && !isVirus ? legendmod.rgb2Hex(sr, sg, sb) : null;
+            const idColour = srvColor || rawColor;
+            const ownRec = !isVirus && !isFood && this._lmOwnsId(id);
             /* a colour sent later without the name (agar.io sends the name once): the name this
              * cell already has, under which its nick colour and shared look are kept */
             let colName = name;
@@ -3683,9 +3689,18 @@ class Spect {
                 const known = this._lmCellOf(ids, rawId, id);
                 if (known && known._lmGen === this.connectionGeneration && known._lmSrvName) colName = known._lmSrvName;
             }
+            /* a private server's split piece without a name: the one named player of its server
+             * colour on this connection (as on the main connection; agar.io: a nameless player) */
+            if (!colName && idColour && !isVirus && !isFood && !isEjected && !this.integrity && typeof lmMbRawName === 'function') {
+                colName = lmMbRawName(this.number, this.connectionGeneration, idColour);
+            }
+            /* ejected mass keeps its server colour; a nick's colour is one live player's on this
+             * connection (lmMbNickOwns: two players of one nick are two colours) */
+            if (nickColours && (isEjected || (colName && !ownRec && idColour && typeof lmMbNickOwns === 'function' &&
+                !lmMbNickOwns(this.number, this.connectionGeneration, idColour, colName)))) nickColours = false;
+            let ownCustom = false;
             if (!isVirus && !isFood && colName !== "") {
-                let ownCustom = false;
-                if (this._lmOwnsId(id)) {
+                if (ownRec) {
                     var _up = typeof lmUnitProfileIdx === 'function' ? profiles[lmUnitProfileIdx(this)] : profiles[application.selectedOldProfile];
                     if (!teamsMode && defaultmapsettings.myCustomColor && _up) {
                         color = _up.color
@@ -3696,7 +3711,7 @@ class Spect {
                     for (let t = 0; mates && t < mates.length; t++) {
                         if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent) {
                             color = mates[t].color
-                            ownOrTeamColor = true
+                            ownOrTeamColor = teamColour = true
                         }
                     }
                 }
@@ -3704,14 +3719,21 @@ class Spect {
                     color = legendmod.cellcolors[colName]
                     ownOrTeamColor = true
                 }
-                /* the profile colour is no colour of the nick (main _lmOwnColorsRestore) */
-                if (nickColours && !ownCustom && !legendmod.cellcolors[colName] && color) legendmod.cellcolors[colName] = color
             }
+            /* the player's look on this connection (lmMbLookPut, shared with the main parser): its
+             * first pieces' colour, or the one its copy on another connection was shown with; a
+             * team colour replaces it. Not for the unit's own cells (their profile colour). */
             let look = null;
-            if (!isVirus && !isFood && !ownOrTeamColor && rawColor && typeof lmMbLookOf === 'function') {
-                look = lmMbLookOf(this.number, this.connectionGeneration, rawColor, colName);
+            if (!isVirus && !isFood && !isEjected && !ownRec && idColour && color && typeof lmMbLookPut === 'function') {
+                look = lmMbLookPut(this.number, this.connectionGeneration, idColour, colName, color, teamColour);
                 if (look) color = look.c;
+                if (look && name && !this.integrity) lmMbRawNote(this.number, this.connectionGeneration, idColour, name, look);
             }
+            /* the nick's colour is the one its piece is shown with, stored after the look was read
+             * (stored from the server colour before, the first piece showed the look and every
+             * later one the server colour); the profile colour is no colour of the nick (main
+             * _lmOwnColorsRestore) */
+            if (!isVirus && !isFood && colName !== "" && nickColours && !ownCustom && !legendmod.cellcolors[colName] && color) legendmod.cellcolors[colName] = color
             //
 
             if (isFood && !defaultmapsettings.rainbowFood) {
@@ -3741,10 +3763,11 @@ class Spect {
                     /* a colour sent after the cell's first record, or another one, is applied
                      * (as on the main connection); the same server colour again changes nothing
                      * (a shared look or nick colour stays), the unit's own cells keep theirs */
-                    if (rawColor && rawColor !== cell._lmRawColor && !isFood && !isVirus && !cell.isPlayerCell) {
+                    /* the player's look: colour, kept look and its age together (lmMbApplyLook) */
+                    if (look && !cell.isPlayerCell) lmMbApplyLook(cell, look);
+                    else if (rawColor && rawColor !== cell._lmRawColor && !isFood && !isVirus && !cell.isPlayerCell) {
                         cell.color = color;
-                        cell._lmMbLook = look ? look.c : null;
-                        if (look) cell._lmMbLookT = look.t;
+                        cell._lmMbLook = null;
                     }
                 }
             }
@@ -3760,11 +3783,9 @@ class Spect {
                 cell._lmGen = this.connectionGeneration;
                 cell._lmRawId = rawId;
                 cell._lmRawColor = rawColor || null;
-                if (look) {
-                    /* made in the colour this player is shown with on the other connections */
-                    cell._lmMbLook = look.c;
-                    cell._lmMbLookT = look.t;
-                }
+                cell._lmServerColor = srvColor;
+                /* made in its player's look, which it joins (a change of the look reaches it) */
+                if (look) lmMbApplyLook(cell, look);
                 lmObsTrack(cell, this.number);
                 //if (!isFood) {
                 if (!isFood && !remove) {
@@ -3802,6 +3823,7 @@ class Spect {
              * and so was the camera while following the unit).
              */
             if (rawColor) cell._lmRawColor = rawColor;
+            if (srvColor) cell._lmServerColor = srvColor;
             cell._lmRawX = rawX;
             cell._lmRawY = rawY;
             if (!isFood) lmObsVelocity(cell, x, y, this.time);
