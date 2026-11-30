@@ -10,15 +10,20 @@ var LM_MB_RING_SIZE = 6; /* the ring's width in % of the cell's radius */
  * cell of the unit in that slot (its owner, cell._lmOwner; 2 for a unit without a slot), 0 =
  * neither. Two players: 1 / 2 as before.
  * MB-R01 fix: resolve _lmOwnProxy first — a main-connection copy drawn for a unit's own cell
- * carries _lmOwnProxy = that unit's cell. Without this, a reconciled proxy had no ring. */
+ * carries _lmOwnProxy = that unit's cell. Without this, a reconciled proxy had no ring.
+ * MB-R35: a unit cell is ringed only for a valid owner (lmMbUnitValid: a unit of ours, not closed
+ * or removed, in its slot); isPlayerCellMulti without one (an ownerless or stale copy) is no
+ * player's (0), never P2 by default. A removed proxy is not resolved. */
 function lmMultiboxRingPlayer(cell) {
     if (!cell || cell.removed || cell.isFood || cell.isVirus || cell.isEjected) return 0;
     /* resolve the canonical cell: the glow already does this (runtime-globals.js) */
-    cell = cell._lmOwnProxy || cell;
+    var px = cell._lmOwnProxy;
+    if (px && !px.removed) cell = px;
     if (cell.spectator > 0) {
         if (!cell.isPlayerCellMulti) return 0;
         var o = cell._lmOwner;
-        return o && o.slotId >= 2 ? o.slotId : 2;
+        if (!o || !lmMbUnitValid(o)) return 0;
+        return o.slotId >= 2 ? o.slotId : 2;
     }
     return cell.isPlayerCell ? 1 : 0;
 }
@@ -310,14 +315,32 @@ function lmMbCameraBox(p, out) {
  * stall: a unit whose world updates stopped for more than LM_MB_STALL_MS (_lmMbStalled, the rule
  * of the frame's hide step): its cells are where they were last seen, so it does not pull the
  * camera towards it (getMultiboxFrame); the camera may still start on it (the player you
- * control, or the only one placed), and a shorter gap changes nothing. w: getMultiboxFrame's. */
+ * control, or the only one placed), and a shorter gap changes nothing. w: getMultiboxFrame's.
+ * MB-R35: the mouse and keys stay with the unit in focus also while it has no place (dead,
+ * spawning again, orientation not known yet), so the camera stays with it too: on its last place
+ * (p._lmCamLast, one object per unit, kept from its last placed frame; stall: it does not move),
+ * not on another player the input does not reach. A unit in focus never placed keeps the rule
+ * above (the main player, else the first placed unit). */
 function lmMbCameraCollect(p, slot, f) {
     var b = f.boxes[f.n] || (f.boxes[f.n] = { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, stall: false, w: 0 });
+    var LM = window.legendmod, last = p !== LM ? p._lmCamLast : null;
     b.size = f.mainSize;
-    if (!lmMbCameraBox(p, b)) return;
-    b.stall = p !== window.legendmod && typeof _lmMbStalled === 'function' && _lmMbStalled(p, f.now);
+    if (!lmMbCameraBox(p, b)) {
+        if (!last || +p.number !== (+window.multiboxPlayerEnabled || 0)) return;
+        b.x = last.x; b.y = last.y; b.size = last.size;
+        b.minX = last.minX; b.maxX = last.maxX; b.minY = last.minY; b.maxY = last.maxY;
+        b.stall = true;
+        f.who[f.n++] = p;
+        f.units++;
+        return;
+    }
+    b.stall = p !== LM && typeof _lmMbStalled === 'function' && _lmMbStalled(p, f.now);
     f.who[f.n++] = p;
-    if (p !== window.legendmod) f.units++;
+    if (p === LM) return;
+    f.units++;
+    if (!last) last = p._lmCamLast = { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    last.x = b.x; last.y = b.y; last.size = b.size;
+    last.minX = b.minX; last.maxX = b.maxX; last.minY = b.minY; last.maxY = b.maxY;
 }
 /*
  * Minimap: a dot for each of our players placed on the map (P1 and every playing unit, as the

@@ -791,7 +791,9 @@
                 for (var ci = 0; ci < this.playerCellsMulti.length; ci++) {
                     if (this.playerCellsMulti[ci] && !this.playerCellsMulti[ci].removed) { hasLiving = true; break; }
                 }
-                if (hasLiving) {
+                /* MB-R23: and a unit that holds it (lmMbMainHeld: alive and valid); the cells of a
+                 * unit dead, closed or removed that are still listed hold nothing */
+                if (hasLiving && lmMbMainHeld()) {
                     this._lmMultiCellsSeenAt = now;
                     return true;
                 }

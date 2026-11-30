@@ -176,6 +176,18 @@ function lmMbUnitValid(sp) {
     return !!list && list.indexOf(sp) !== -1;
 }
 window.lmMbUnitValid = lmMbUnitValid;
+/* MB-R23: is the dead main client's view held for a multibox unit now (window.mainPlayerDeadMbActive,
+ * read through here, never raw)? Only while a unit of ours lives that lmMbAlive and lmMbUnitValid
+ * accept: a flag left set after every unit died, closed or was removed (cells of it still listed)
+ * holds nothing, and the main view (its server viewport, its coverage) counts again. Read-only (the
+ * flag itself is released by _lmKeepMainSuppressed); nothing allocated (read per frame). */
+function lmMbMainHeld() {
+    if (!window.mainPlayerDeadMbActive) return false;
+    var list = window.spects;
+    for (var i = 0; list && i < list.length; i++) if (lmMbAlive(list[i]) && lmMbUnitValid(list[i])) return true;
+    return false;
+}
+window.lmMbMainHeld = lmMbMainHeld;
 /* May the player p take the mouse and keys now: the main client while it plays; a unit of ours
  * with a life and its orientation known (transformReady: verified, or CONFLICTED after it was
  * verified on this socket; a spawn held by Spect._lmSpawnHold is one not verified). A PROVISIONAL

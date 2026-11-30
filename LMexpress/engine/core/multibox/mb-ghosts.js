@@ -11,19 +11,24 @@ function lmRawCellId(id) {
 /* Is this cell one of my multibox units' own cells, also as the main connection's copy of it?
  * The main copy never carries isPlayerCellMulti: it is known by the unit cell it hides behind
  * (_lmMbTwin) or by the unit's copy stored under lmUnitCellId(raw id, unit number), as the
- * "Eaten by" check finds an eater. */
+ * "Eaten by" check finds an eater.
+ * MB-R23: only live evidence counts: a removed cell, a removed twin / proxy (_lmOwnProxy left on a
+ * copy after its own cell went) or an own cell of a unit closed for good (_lmRemoved) is none. */
+function _lmMbOwnLive(c) {
+    return !!c && !c.removed && !!c.isPlayerCellMulti && !(c._lmOwner && c._lmOwner._lmRemoved);
+}
 function lmMbOwnUnitCell(cell, rawId) {
-    if (!cell) return false;
-    if (cell.isPlayerCellMulti) return true;
+    if (!cell || cell.removed) return false;
+    if (cell.isPlayerCellMulti) return _lmMbOwnLive(cell);
     if (cell.spectator > 0) return false;
     var tw = cell._lmMbTwin;
-    if (tw && tw.spectator > 0 && tw.isPlayerCellMulti) return true;
-    if (cell._lmOwnProxy) return true;
+    if (tw && tw.spectator > 0 && _lmMbOwnLive(tw)) return true;
+    if (_lmMbOwnLive(cell._lmOwnProxy)) return true;
     var sps = window.spects, LM = window.legendmod;
     if (rawId == null || !sps || !sps.length || !LM || !LM.indexedCells) return false;
     for (var i = 0; i < sps.length; i++) {
         var s = sps[i], c = s && s.player && LM.indexedCells[lmUnitCellId(rawId, s.number)];
-        if (c && c.isPlayerCellMulti) return true;
+        if (_lmMbOwnLive(c)) return true;
     }
     return false;
 }
@@ -88,7 +93,8 @@ function lmSrcMainFresh(now) {
     var LMs = window.legendmod, mw = LMs ? LMs._lmLastWorldUpdate : 0;
     /* MB-R24: when P1 is dead during multibox the main view is centred on
      * the death location — it must not count as authoritative coverage. */
-    if (window.mainPlayerDeadMbActive) return false;
+    /* MB-R23: only while a living unit holds it (lmMbMainHeld), not a flag left set */
+    if (window.mainPlayerDeadMbActive && (typeof lmMbMainHeld !== 'function' || lmMbMainHeld())) return false;
     return mw > 0 && now - mw <= LM_SRC_STALE_MS;
 }
 function lmSrcStale(sp, now) {

@@ -21,14 +21,26 @@ function block(at) {
 const fn = n => { const i = main.indexOf('\nfunction ' + n + '('); if (i < 0) throw new Error('missing ' + n); return block(i + 1); };
 const v = n => { const m = new RegExp('\\nvar ' + n + ' = [^\\n]*').exec(main); if (!m) throw new Error('missing ' + n); return m[0].slice(1); };
 
-const ctx = { window: { legendmod: { multiBoxPlayerExists: true }, multiboxPlayerEnabled: null }, spects: [{ number: 1 }] };
+/* the old single unit (number 1, no slot); its own cells carry it as their owner (spect.js _lmAdoptOwn) */
+const U1 = { number: 1, player: true };
+const ctx = { window: { legendmod: { multiBoxPlayerExists: true }, multiboxPlayerEnabled: null }, spects: [U1] };
+ctx.window.spects = ctx.spects;
 vm.createContext(ctx);
+/* the player registry (lmMbPlayers) and the unit / life tests the ring and the main hold ask (lmMbUnitValid, lmMbAlive) */
+const fnOpt = n => main.indexOf('\nfunction ' + n + '(') < 0 ? '' : fn(n);
+const regAt = main.indexOf('\nvar lmMbPlayers = ');
+if (regAt < 0) throw new Error('missing lmMbPlayers');
+vm.runInContext(v('LM_MB_MAX_PLAYERS') + '\n' + main.slice(regAt + 1, main.indexOf('\n});\n', regAt) + 4) + '\n' +
+    ['lmMbUnitValid', 'lmMbAlive'].map(fn).join('\n') + '\n' + fnOpt('lmMbMainHeld'), ctx);
 vm.runInContext(['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map(v).join('\n') + '\n' +
     ['getActiveSpect', 'lmMbSlotOf', 'lmMultiboxRingPlayer', 'lmMultiboxControlledPlayer', 'lmMultiboxRing'].map(fn).join('\n'), ctx);
 const ring = c => ctx.lmMultiboxRing(c, c.size, 1);
+const reg = ctx.lmMbPlayers;
+/* units in their player slots, as addBox / lmMbPlayers.attach leave them */
+const seat = (...us) => { for (const u of us) { reg.slots[u.slotId] = u; reg.bySource.set(u.number, u); } reg._rebuild(); };
 
 const main1 = { isPlayerCell: true, size: 100 }, main2 = { isPlayerCell: true, size: 50 };
-const unit1 = { spectator: 1, isPlayerCellMulti: true, size: 100 }, unit2 = { spectator: 1, isPlayerCellMulti: true, size: 40 };
+const unit1 = { spectator: 1, isPlayerCellMulti: true, size: 100, _lmOwner: U1 }, unit2 = { spectator: 1, isPlayerCellMulti: true, size: 40, _lmOwner: U1 };
 const enemy = { size: 100 }, seenByUnit = { spectator: 1, size: 100 };
 const all = [main1, main2, unit1, unit2, enemy, seenByUnit];
 const ringed = () => all.filter(c => ring(c)).map(c => all.indexOf(c)).join();
@@ -42,7 +54,7 @@ ctx.window.multiboxPlayerEnabled = null;
 check('switch back: the ring back on the main player only', ringed() === '0,1');
 ctx.window.multiboxPlayerEnabled = 1; ctx.spects.length = 0;
 check('the unit is gone: the main player has it', ringed() === '0,1');
-ctx.spects.push({ number: 1 }); ctx.window.multiboxPlayerEnabled = null;
+ctx.spects.push(U1); ctx.window.multiboxPlayerEnabled = null;
 check('one reused result object (nothing allocated per cell per frame)', ring(main1) === ring(main2));
 check('never thinner than 2 px on screen', ctx.lmMultiboxRing({ isPlayerCell: true }, 10, 0.5).width === 4);
 ctx.window.legendmod.multiBoxPlayerExists = false;
@@ -53,7 +65,7 @@ ctx.window.legendmod.multiBoxPlayerExists = true;
  * its slot; the ring is only on the controlled unit's cells, in its slot colour */
 {
     const u3 = { number: 18, player: true, slotId: 3 }, u4 = { number: 5, player: true, slotId: 4 }, u2 = { number: 1, player: true, slotId: 2 };
-    ctx.spects.length = 0; ctx.spects.push(u2, u3, u4);
+    ctx.spects.length = 0; ctx.spects.push(u2, u3, u4); seat(u2, u3, u4);
     const c2 = { spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: u2 }, c3 = { spectator: 18, isPlayerCellMulti: true, size: 80, _lmOwner: u3 },
         c4 = { spectator: 5, isPlayerCellMulti: true, size: 80, _lmOwner: u4 };
     const set = [main1, c2, c3, c4];
@@ -67,7 +79,7 @@ ctx.window.legendmod.multiBoxPlayerExists = true;
     check('P2 controlled: the ring only on P2, cyan as before', on() === '1' && ring(c2).color === '#00E5FF');
     check('one palette for six players', ['#FF2FD6', '#00E5FF', '#A855F7', '#10B981', '#FFB020', '#FF5A36'].every((c, i) => vm.runInContext('LM_MB_RING_DEFAULT_COLORS', ctx)[i + 1] === c));
     ctx.window.multiboxPlayerEnabled = null;
-    ctx.spects.length = 0; ctx.spects.push({ number: 1 });
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
 }
 
 /* the WebGL pass: the real buildWebGLMultiboxRingData over both own-cell lists */
@@ -87,7 +99,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
  * passes it): the ring only on the controlled unit's cells; the main player's when it is controlled */
 {
     const u2 = { number: 1, player: true, slotId: 2 }, u3 = { number: 18, player: true, slotId: 3 }, u4 = { number: 5, player: true, slotId: 4 };
-    ctx.spects.length = 0; ctx.spects.push(u2, u3, u4);
+    ctx.spects.length = 0; ctx.spects.push(u2, u3, u4); seat(u2, u3, u4);
     const mk = (u, size) => ({ spectator: u.number, isPlayerCellMulti: true, size, _lmOwner: u, _webglRendered: true });
     const multi = [mk(u2, 80), mk(u3, 70), mk(u3, 65), mk(u4, 60)];
     const L3 = [[main1, main2], multi], radii = (k) => Array.from({ length: k }, (_, i) => data[i * 9 + 2]).join();
@@ -110,7 +122,139 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
         return cv === radii(R.buildWebGLMultiboxRingData(L3, data, 8));
     }));
     ctx.window.multiboxPlayerEnabled = null;
-    ctx.spects.length = 0; ctx.spects.push({ number: 1 });
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
+}
+
+/* MB-R35: a cell marked isPlayerCellMulti is ringed only for a valid owner (lmMbUnitValid), never P2
+ * by default; a removed proxy (_lmOwnProxy) is not resolved */
+{
+    const u2 = { number: 1, player: true, slotId: 2 }, u3 = { number: 18, player: true, slotId: 3 };
+    ctx.spects.length = 0; ctx.spects.push(u2, u3); seat(u2, u3);
+    ctx.window.multiboxPlayerEnabled = 1;
+    const ownerless = { spectator: 1, isPlayerCellMulti: true, size: 80 };
+    const own2 = { spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: u2 }, own3 = { spectator: 18, isPlayerCellMulti: true, size: 80, _lmOwner: u3 };
+    check('ring: a multi cell without an owner is no player\'s (0, no ring), not P2', ctx.lmMultiboxRingPlayer(ownerless) === 0 && ring(ownerless) === null);
+    check('ring: the owned P2 cell keeps its ring', ctx.lmMultiboxRingPlayer(own2) === 2 && !!ring(own2));
+    const stale = { number: 1, player: true, slotId: 2 };
+    check('ring: an owner no longer in its slot (another unit there now) is none', ctx.lmMultiboxRingPlayer({ spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: stale }) === 0);
+    u3._lmRemoved = true;
+    check('ring: an owner closed for good (_lmRemoved) is none', ctx.lmMultiboxRingPlayer(own3) === 0);
+    u3._lmRemoved = false;
+    const lone = { spectator: 0, size: 80, _lmOwnProxy: own2 };
+    check('ring: a main copy standing for a live own cell (_lmOwnProxy) is that unit\'s', ctx.lmMultiboxRingPlayer(lone) === 2);
+    own2.removed = true;
+    check('ring: ...and none once that own cell is removed', ctx.lmMultiboxRingPlayer(lone) === 0);
+    ctx.window.multiboxPlayerEnabled = null;
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
+}
+
+/* MB-R23: ownership evidence (lmMbOwnUnitCell) is live only: a removed owned cell, a removed twin or
+ * proxy, a copy of a unit closed for good is no own unit cell */
+{
+    vm.runInContext([v('LM_UNIT_ID_STEP'), fn('lmUnitCellId'), fnOpt('_lmMbOwnLive'), fn('lmMbOwnUnitCell')].join('\n'), ctx);
+    const LM = ctx.window.legendmod;
+    LM.indexedCells = {};
+    const u = { number: 1, player: true, slotId: 2 };
+    ctx.spects.length = 0; ctx.spects.push(u); seat(u);
+    const own = { spectator: 1, isPlayerCellMulti: true, _lmOwner: u };
+    check('own: a live own cell is mine', ctx.lmMbOwnUnitCell(own, 5) === true);
+    own.removed = true;
+    check('own: a removed own cell is not', ctx.lmMbOwnUnitCell(own, 5) === false);
+    own.removed = false;
+    const twin = { spectator: 0, _lmMbTwin: own }, proxy = { spectator: 0, _lmOwnProxy: own };
+    check('own: main copies behind a live own cell (twin, proxy) are mine', ctx.lmMbOwnUnitCell(twin, 6) === true && ctx.lmMbOwnUnitCell(proxy, 7) === true);
+    own.removed = true;
+    check('own: a removed proxy reference is no evidence', ctx.lmMbOwnUnitCell(proxy, 7) === false);
+    check('own: a removed twin is no evidence', ctx.lmMbOwnUnitCell(twin, 6) === false);
+    own.removed = false; u._lmRemoved = true;
+    check('own: the cells of a unit closed for good are no evidence', ctx.lmMbOwnUnitCell(own, 5) === false && ctx.lmMbOwnUnitCell(proxy, 7) === false);
+    u._lmRemoved = false;
+    const idCopy = { spectator: 1, isPlayerCellMulti: true, _lmOwner: u };
+    LM.indexedCells[ctx.lmUnitCellId(777, 1)] = idCopy;
+    const lone = { spectator: 0 };
+    check('own: a main copy found by its id on the unit is mine', ctx.lmMbOwnUnitCell(lone, 777) === true);
+    idCopy.removed = true;
+    check('own: ...not once that copy is removed', ctx.lmMbOwnUnitCell(lone, 777) === false);
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
+}
+
+/* MB-R23: the dead main client's hold (mainPlayerDeadMbActive) needs a unit alive and valid
+ * (lmMbMainHeld): _lmKeepMainSuppressed releases it when only the cells of units dead / closed
+ * linger, and lmSrcMainFresh counts the main view again */
+{
+    ctx.console = { log() { } };
+    const kAt = main.indexOf('        _lmKeepMainSuppressed() {');
+    check('_lmKeepMainSuppressed found', kAt > 0);
+    vm.runInContext(v('LM_SRC_STALE_MS') + '\n' + fn('lmSrcMainFresh') + '\nvar _lmKeep = {' + block(kAt).trim() + '};', ctx);
+    const LM = ctx.window.legendmod;
+    const u = { number: 1, player: true, slotId: 2, active: true };
+    ctx.spects.length = 0; ctx.spects.push(u); seat(u);
+    const cellOf = { spectator: 1, isPlayerCellMulti: true, _lmOwner: u };
+    const host = { playerCellsMulti: [cellOf], _lmMultiCellsSeenAt: Date.now() - 2000 };
+    const keep = () => ctx._lmKeep._lmKeepMainSuppressed.call(host);
+    ctx.window.mainPlayerDeadMbActive = true;
+    check('hold: a living valid unit with cells keeps the main client held', keep() === true && ctx.window.mainPlayerDeadMbActive === true &&
+        (!ctx.lmMbMainHeld || ctx.lmMbMainHeld() === true));
+    LM._lmLastWorldUpdate = Date.now();
+    check('hold: ...and the main view is no coverage then (lmSrcMainFresh)', ctx.lmSrcMainFresh(Date.now()) === false);
+    /* the unit dies, its cells still listed (not removed) */
+    u.active = false; host._lmMultiCellsSeenAt = Date.now() - 2000;
+    check('hold: the unit dead, its cells lingering: the main view counts again (lmSrcMainFresh)', ctx.lmSrcMainFresh(Date.now()) === true);
+    check('hold: ...and the hold is released after the grace (1.5 s)', keep() === false && ctx.window.mainPlayerDeadMbActive === false);
+    /* closed for good / out of its slot */
+    ctx.window.mainPlayerDeadMbActive = true; u.active = true; u._lmRemoved = true; host._lmMultiCellsSeenAt = Date.now() - 2000;
+    check('hold: the unit closed for good (_lmRemoved), its cells lingering: released', keep() === false && ctx.window.mainPlayerDeadMbActive === false);
+    ctx.window.mainPlayerDeadMbActive = true; u._lmRemoved = false; reg.releaseAll(); host._lmMultiCellsSeenAt = Date.now() - 2000;
+    check('hold: the unit out of its slot, its cells lingering: released', keep() === false && ctx.window.mainPlayerDeadMbActive === false);
+    seat(u); ctx.window.mainPlayerDeadMbActive = true; host._lmMultiCellsSeenAt = Date.now() - 100; u.active = false;
+    check('hold: within the grace it still holds (no flicker on a unit\'s respawn)', keep() === true && ctx.window.mainPlayerDeadMbActive === true);
+    ctx.window.mainPlayerDeadMbActive = false;
+    check('hold: the getter is false without the flag', !ctx.lmMbMainHeld || ctx.lmMbMainHeld() === false);
+    const ov = _lmReadSource('LMexpress/engine/core/render/render-2d-overlays.js');
+    check('debug viewports read the hold through lmMbMainHeld, not the raw flag alone', /mbOn && window\.mainPlayerDeadMbActive && lmMbMainHeld\(\)\)/.test(ov));
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
+}
+
+/* MB-R35: camera and input agree. The mouse and keys stay with the unit in focus while it has no
+ * place (dead, spawning again, orientation not known): the camera stays on its last place, not on
+ * the main player or another unit (the real getMultiboxFrame with lmMbCameraCollect) */
+{
+    const gAt = main.indexOf('        getMultiboxFrame(mainSize) {');
+    check('getMultiboxFrame found', gAt > 0);
+    ctx.defaultmapsettings = { middleMultiView: false, middleMultiViewWhenClose: false };
+    vm.runInContext(['lmMbEachPlayer', 'lmMbBoxCells', 'lmMbCameraBox', 'lmMbCameraCollect'].map(fn).join('\n') +
+        '\nvar LM = window.legendmod; var _lmCamR = {' + block(gAt).trim() + '};', ctx);
+    const LM = ctx.window.legendmod;
+    const mc = [{ x: 0, y: 0, size: 60 }];
+    LM.playerCells = mc; LM.viewXTrue = 0; LM.viewYTrue = 0; LM.play = true;
+    const mk = (number, slotId, x) => {
+        const cells = [{ x, y: 0, size: 50 }];
+        return { number, slotId, player: true, active: true, playerCellIDs: [1], playerX: x, playerY: 0, playerSize: 50, cells,
+            transformReady() { return this.ready !== false; }, getOwnPlayerCells() { return this.cells; } };
+    };
+    const p2 = mk(1, 2, 5000), p3 = mk(18, 3, -5000);
+    ctx.spects.length = 0; ctx.spects.push(p2, p3); seat(p2, p3);
+    const frame = () => { const f = ctx._lmCamR.getMultiboxFrame(60); return f ? f.x : null; };
+    ctx.window.multiboxPlayerEnabled = 1;
+    check('camera: on the unit in focus while it plays', frame() === 5000);
+    /* P2 dies (focus stays on it: "Auto-switch focus after death" off, or chosen to spawn again) */
+    p2.active = false; p2.playerCellIDs = []; p2.cells = [];
+    check('camera: the focused unit dead: on its last place, not on P1 or P3 (input still goes to P2)', frame() === 5000);
+    /* respawning, orientation not verified yet */
+    p2.active = true; p2.playerCellIDs = [2]; p2.cells = [{ x: 9000, y: 0, size: 50 }]; p2.playerX = 9000; p2.ready = false;
+    check('camera: spawned again, not steerable yet: still on its last place', frame() === 5000);
+    p2.ready = true;
+    check('camera: steerable: on its new place', frame() === 9000);
+    /* a focused unit never placed keeps the old rule (the main player) */
+    const p4 = mk(5, 4, 1234); p4.ready = false;
+    ctx.spects.push(p4); seat(p4);
+    ctx.window.multiboxPlayerEnabled = 5;
+    check('camera: a focused unit never placed: the main player as before', frame() === 0);
+    /* the last place is the focused unit's only: an unfocused dead unit does not pull the camera */
+    ctx.window.multiboxPlayerEnabled = null; p3.active = false; p3.playerCellIDs = []; p3.cells = [];
+    check('camera: an unfocused dead unit is left out (main player controlled)', frame() === 0);
+    ctx.window.multiboxPlayerEnabled = null;
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
 }
 
 console.log(fail ? fail + ' multibox ring check(s) FAILED' : 'all multibox ring checks passed');
