@@ -30,6 +30,13 @@ interface LmCell {
     x: number;
     y: number;
     size: number;
+    /* jelly perimeter (cell-model.js): the point records, their packed slots (_lmJp, point i at
+     * 3 * i: x, y, rl), the point count of _lmJp and the records array it belongs to (_lmJa) */
+    /* (every Cell gets them in its constructor) */
+    points: LmJellyPoint[];
+    _lmJp: number[] | null;
+    _lmJn: number;
+    _lmJa: LmJellyPoint[] | null;
 }
 /* a point getLegendWorldMapRenderPoint / getLegendWorldAttachedRenderPoint fills (render-el-map.js) */
 interface LmElMapPoint {
@@ -282,19 +289,19 @@ declare var _lmDlVirus: string | null;
 declare var LM_DL_VIRUS_A: number;
 /* 0xRRGGBB of a CSS colour, -1: no colour */
 declare function lmColorInt(c: unknown): number;
-/* WeakRef (ES2021; the check runs with the ES2020 lib): as lib.es2021.weakref.d.ts declares it */
-interface WeakRef<T extends WeakKey> {
-    readonly [Symbol.toStringTag]: "WeakRef";
-    deref(): T | undefined;
-}
-interface WeakRefConstructor {
-    readonly prototype: WeakRef<any>;
-    new <T extends WeakKey>(target: T): WeakRef<T>;
-}
-declare var WeakRef: WeakRefConstructor;
 /* ---- jelly bodies (render-webgl-cells.js) ---- */
-/* a point of cell.points (cell-model.js jelly physics) */
-interface LmJellyPoint { x: number; y: number; }
+/* A record of cell.points (cell-model.js jellyPointType, LmJellyPoint): x, y and rl are accessors of
+ * slot _i of the cell _c's packed perimeter (_c._lmJp); a detached record (_c null, retired to the
+ * pool) keeps its last values in _x / _y / _rl. Arrays put in cell.points from outside may hold
+ * plain { x, y, rl } objects until the cell takes them over (jellySync). */
+interface LmJellyPoint {
+    x: number; y: number; rl: number;
+    _c?: LmCell | null; _i?: number; _x?: number; _y?: number; _rl?: number;
+    parent?: LmCell | null;
+}
+/* a packed perimeter: point i at 3 * i (x, y, rl); cell._lmJp, or render-webgl-cells.js
+ * _lmJellyScratchXY for bodies made from plain records */
+type LmJellyPacked = number[] | Float64Array;
 interface LmJellyIndexRange {
     fillFrom: number; strokeFrom: number; fillTo: number; strokeTo: number;
     fillTotal: number; strokeTotal: number;
@@ -875,12 +882,15 @@ interface DrawRender {
     _lmJellyInView(cell: LmCell, pad: number): boolean;
     initWebGLJellyRenderer(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram): void;
     ensureWebGLJellyCapacity(needFill: number, needStroke: number, needDraws: number, needFillIdx: number, needStrokeIdx: number): boolean;
-    /* one jelly body's fill vertices (points: cell.points); the first vertex written */
-    _lmJellyWriteFill(cell: LmCell, points: ArrayLike<LmJellyPoint>, textureRadius: number, rgb: ArrayLike<number>, alpha: number, skinLayer: number, skinAlpha: number, z: number): number;
+    /* the perimeter of a jelly body packed: cell._lmJp while it matches cell.points (Cell.jellySync),
+     * else the points copied into _lmJellyScratchXY; read only, the count is cell.points.length */
+    _lmJellyPacked(cell: LmCell): LmJellyPacked;
+    /* one jelly body's fill vertices (points: _lmJellyPacked); the centre vertex written */
+    _lmJellyWriteFill(cell: LmCell, points: LmJellyPacked, textureRadius: number, rgb: ArrayLike<number>, alpha: number, skinLayer: number, skinAlpha: number, z: number): number;
     /* the index ranges of the jelly draws from .. to - 1 */
     _lmJellyBuildIndices(from: number, to: number): LmJellyIndexRange;
-    /* a stroke band (toFill: into the fill buffer); the vertices written */
-    writeWebGLJellyStrokeBand(cell: LmCell, points: ArrayLike<LmJellyPoint>, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean): number;
+    /* a stroke band (points: _lmJellyPacked; toFill: into the fill buffer); the vertices written */
+    writeWebGLJellyStrokeBand(cell: LmCell, points: LmJellyPacked, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean): number;
     _isDuplicateWebGLSpectatorCell(cell: LmCell | null | undefined): boolean;
     /* the skin of a jelly cell (one reused result object) */
     _resolveWebGLJellySkin(cell: LmCell, isParty: boolean, skinArrayAtStart: LmSkinArray | null): LmJellySkinResult;
@@ -896,6 +906,7 @@ interface DrawRender {
     _glJellyVertexCount: number;
     _lmJellySkinRes: LmJellySkinResult;
     _lmVirusHex: string[];
+    _lmJellyScratchXY: Float64Array;
     glJellyDrawBands: Int32Array;
     glJellyDrawCapacity: number;
     glJellyDrawCounts: Int32Array;
