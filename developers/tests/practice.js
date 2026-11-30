@@ -511,6 +511,18 @@ S.SPLIT_MODES.forEach(mode => {
     try { P.stop(); } catch (e) { }
     check('practice: an import during a run survives the restart, which uses it (' + runEx + ' -> ' + afterImport.join('/') + ', again ' + again.join('/') + ')',
         runEx === 'split' && afterImport.join() === 'dodge,dodge,dodge' && again.join() === 'escape,dodge');
+    /* EL2-4: entered from Expanding Land, Practice is no Expanding Land client (its eat FX, death
+     * cinematic, shake and 650 ms death UI lock that dropped showMenu); the end restores the mode */
+    const tp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8').replace(/\r\n/g, '\n');
+    const isElA = tp.indexOf('function _isExpandingLandClient('), isElB = tp.indexOf('\n}\n', isElA);
+    vm.runInContext(tp.slice(isElA, isElB) + '\n}\nwindow._isExpandingLandClient = _isExpandingLandClient;', w);
+    Object.assign(w.legendmod, { ws: 'wss://ffa.legendmod.ml:8080', serverType: 'expandingland', isLegendWorld: true, gameMode: ':expandingland', play: false });
+    w.spects = [];
+    try { P.start(); } catch (e) { }
+    const inPractice = [P.on, w.legendmod.gameMode, w._isExpandingLandClient(w.legendmod)];
+    try { P.stop(); } catch (e) { }
+    check('EL2-4: Practice entered from Expanding Land is no Expanding Land client; the end restores the mode (' + inPractice.join() + ' -> ' + w.legendmod.gameMode + ')',
+        isElA > 0 && inPractice.join() === 'true,:ffa,false' && w.legendmod.gameMode === ':expandingland' && P.on === false);
 }
 
 /* ---------- the window open pauses the arena: split and feed keys pressed meanwhile are dropped (they all fired on resume) ---------- */

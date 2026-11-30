@@ -263,7 +263,9 @@
         l.clientKey = null;
         l.isLegendWorld = false;
         l.vnr = 0;
-        if (l.gameMode === ':teams' || l.gameMode === ':party') l.gameMode = ':ffa';
+        /* an Expanding Land mode made Practice an Expanding Land client (_isExpandingLandClient): its eat
+         * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
+        if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') l.gameMode = ':ffa';
         if (!l.playerNick) l.playerNick = c.name;
         ses.w = S.createWorld(c);
         ses.view = S.createView();
