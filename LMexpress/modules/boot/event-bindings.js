@@ -125,6 +125,10 @@
                     if (typeof window.searchHandler === 'function') window.searchHandler(q);
                     return;
                 }
+                if (typeof window.getSNEZServers !== 'function') {   /* snez-relay.js did not load: the server search */
+                    if (q && typeof window.searchHandler === 'function') window.searchHandler(q);
+                    return;
+                }
                 var client = window.getSNEZServers();
                 var opened = false, fellBack = false;
                 var fallback = function () {

@@ -6,7 +6,8 @@
  * without the Dying Light script's playSound); the admin row's disconnect buttons type their line
  * and a teammate gets the reconnect toast. The menu buttons of boot/event-bindings.js: Tk&Pw / TkAll copy
  * the password also after a join by token; turning the shortcut bar off closes its rows, so one press reopens one;
- * a name search started twice keeps quiet about the first one's 8 s fallback;
+ * a name search started twice keeps quiet about the first one's 8 s fallback,
+ * and without snez-relay.js it falls back to the server search;
  * the HideAll command accepted while the HUD is hidden keeps it hidden.
  * ui/button-hover.js: a shortcut button lights up in the current team-board mass colour.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
@@ -227,6 +228,15 @@ ctx.LM.boot.bindEvents();
     check('shortcut button hover: the mass colour set after boot', node('#sendyt1').cssv['background-color'] === '#222222', node('#sendyt1').cssv['background-color']);
     node('#sendyt1').mouseleave();
     check('...and transparent again on leave', node('#sendyt1').cssv['background-color'] === 'transparent');
+}
+/* 12. the player search without snez-relay.js (its script did not load) */
+{
+    const handled = []; ctx.searchHandler = (q) => handled.push(q);
+    const relay = ctx.getSNEZServers; ctx.getSNEZServers = undefined;
+    node('#searchInput').v = 'SomePlayer';
+    let err = ''; try { node('#searchBtn').click(); } catch (e) { err = e.message; }
+    check('search relay missing: a name search falls back to the server search, no error', !err && handled.join() === 'SomePlayer', err || handled.join());
+    ctx.getSNEZServers = relay;
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
