@@ -494,5 +494,39 @@ S.SPLIT_MODES.forEach(mode => {
         before !== 'split' && P.config().exercise === 'split' && JSON.parse(ls.lmPracticeCfg).exercise === 'split');
 }
 
+/* ---------- the window open pauses the arena: split and feed keys pressed meanwhile are dropped (they all fired on resume) ---------- */
+{
+    const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
+    const elStub = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {}, appendChild(c) { return c; }, removeChild() {}, addEventListener() {}, setAttribute() {}, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [], insertBefore() {}, focus() {}, offsetWidth: 0, parentNode: { style: {} } });
+    const w = {
+        Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, console,
+        localStorage: { getItem: () => null, setItem() {} },
+        document: { getElementById: () => null, createElement: elStub, createTextNode: () => elStub(), addEventListener() {}, head: elStub(), body: elStub(), activeElement: null, querySelector: () => null },
+        toastr: { info() {}, success() {}, warning() {}, error() {} },
+        performance: { now: () => 0 }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
+        requestAnimationFrame: () => 1, cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}, getComputedStyle: () => ({ getPropertyValue: () => '' })
+    };
+    w.window = w;
+    vm.createContext(w);
+    i18n(w);
+    vm.runInContext(simSrc, w);
+    vm.runInContext(uiSrc, w);
+    const P = w.LMPractice, PS = w.LMPracticeSim;
+    w.legendmod = { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
+    let err = '';
+    try { P.start({}); } catch (e) { err = e.message; }
+    const ins = [], orig = PS.input;
+    PS.input = function (pw, c) { ins.push(c.t); return orig.apply(this, arguments); };
+    try { P.open(); } catch (e) { err = err || e.message; }
+    const sock = w.legendmod.socket, keys = () => [17, 21].forEach((op) => sock.send(new Uint8Array([op]).buffer));
+    keys();
+    const paused = ins.join();
+    P.close(); ins.length = 0;
+    keys();
+    check('practice: split / feed while the window is open are dropped, after it closes they play (' + [err, P.state().paused, paused, ins.join()].join(' | ') + ')',
+        !err && paused === '' && ins.join() === 'split,eject');
+    try { P.stop(); } catch (e) { }
+}
+
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');
 process.exit(fail ? 1 : 0);

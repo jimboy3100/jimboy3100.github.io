@@ -168,7 +168,8 @@
             return;
         }
         if (cmd.t === 'spectate') return;
-        if (cmd.t === 'move' && ses.paused) return;
+        /* the window is open: moves, splits and feeds are dropped (they would all fire on resume) */
+        if (ses.paused) return;
         S.input(ses.w, cmd);
     }
     function loop() {
