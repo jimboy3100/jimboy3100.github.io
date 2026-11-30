@@ -1992,6 +1992,8 @@ function pageLib() {
             await Rb._lmPixiStart();
             var P = Rb._lmPixi;
             if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+            /* ringRtAt: the helper ring pixels (canvases) from which they go through the render texture */
+            if (cfg.ringRtAt !== undefined) Rb._lmPixiRingRtAt = cfg.ringRtAt;
             /* two frames in a row, the second one read (it must look as the first: the sprite of
              * these layers once flipped back every other frame) */
             var okG2, okF2;
@@ -2031,7 +2033,7 @@ function pageLib() {
             };
             var c1 = cmp(pa, pb), cg = cmp(pa, pc), cp = cmp(pb, pc);
             var res = { ok: okG && okF && okG2 && okF2, okParts: [okG, okF, okG2, okF2], n: c1.n, bad: c1.bad, max: c1.max, gl2d: cg, pixi2d: cp, glError: g.getError(), pixiGlError: g2.getError(),
-                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa };
+                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa, ringViaRT: P.ringPx > Rb._lmPixiRingRtAt * W * H };
             if (cfg.dump) { res.pngGl = png(pa); res.pngPixi = png(pb); }
             try { P.renderer.destroy(); } catch (e) { }
             g.getExtension('WEBGL_lose_context').loseContext();
@@ -2474,7 +2476,7 @@ async function main() {
                 console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= ' + (c.maxDiff || 24) + ', under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
                 if (!okO) pf2++;
             }
-            for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }, { name: 'helper rings', scale: 0.35, rings: true, nofood: true, map: { showGrid: false } }, { name: 'helper rings and food', scale: 0.35, rings: true, map: { showGrid: false } }, { name: 'grid, helper rings and food', scale: 0.35, rings: true }]) {
+            for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }, { name: 'helper rings', scale: 0.35, rings: true, nofood: true, map: { showGrid: false } }, { name: 'helper rings and food', scale: 0.35, rings: true, map: { showGrid: false } }, { name: 'grid, helper rings and food', scale: 0.35, rings: true }, { name: 'grid, helper rings and food, canvas without multisampling', scale: 0.35, rings: true, map: { glAntialias: false } }, { name: 'grid, helper rings and food, through the render texture', scale: 0.35, rings: true, ringRtAt: 0 }]) {
                 if (ONLY && wc.name.indexOf(ONLY) < 0) continue;
                 const cfg = Object.assign({ dump: !!opt('--dump', null) }, wc);
                 const r = await evaluate('__glb.pixiWorldCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
@@ -2485,9 +2487,12 @@ async function main() {
                 if (r.why) { console.log('FAIL ' + wc.name + ': ' + r.why); pf2++; continue; }
                 console.log('     ' + wc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * r.bad / Math.max(1, r.n)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + '; against Canvas2D (drawGrid / drawCachedFood): gridGl ' + r.gl2d.bad + ' / ' + r.gl2d.n + ', PixiJS ' + r.pixi2d.bad + ' / ' + r.pixi2d.n +
                     '; render texture frames ' + r.rtFrames + (r.msaa ? ' (multisampled canvas)' : ''));
-                /* grid, food and helper rings: straight on the canvas, multisampled or not (_lmPixiGridGroup) */
-                const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01 && r.rtFrames === 0;
-                console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8), drawn without the render texture');
+                /* grid and food: straight on the canvas, multisampled or not; with enough helper rings (P.ringPx) on a multisampled
+                 * canvas through the render texture (_lmPixiGridGroup) */
+                const viaRT = r.msaa && !!wc.rings && r.ringViaRT;
+                const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01 && (r.rtFrames > 0) === viaRT;
+                console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8), ' +
+                    (viaRT ? 'through the render texture' : 'straight on the canvas'));
                 if (!okW) pf2++;
             }
             /* P5 / P8: the Canvas2D drawing code on the PixiJS stand-in context against Canvas2D itself

@@ -15,9 +15,10 @@
          * WebGL renderer is set up instead.
          *
          * One stage, in the WebGL order: the background (render-pixi-fx.js), the layers of gridGl (grid and
-         * Expanding Land land, helper rings, food, land debris: one render texture with gridGl's
-         * blend, render-pixi-world.js), sectors, borders and virus ranges (map,
-         * render-pixi-fx.js), the opponent bubbles (help), ghosts and viewports (under), the bridge (a sprite of
+         * Expanding Land land, helper rings, food, land debris with gridGl's blend; a frame with rings
+         * or land on a multisampled canvas: through one render texture, render-pixi-world.js), sectors,
+         * borders and virus ranges (map, render-pixi-fx.js), the opponent bubbles (help), ghosts and
+         * viewports (under), the bridge (a sprite of
          * #canvas: what is still drawn on it, uploaded only in a frame that drew on it; #canvas itself
          * then has filter opacity(0), which keeps its pointer events), the opponent bands and cells
          * (render-pixi-cells.js), the labels and marks (render-pixi-text.js), what Canvas2D drew over
@@ -318,6 +319,7 @@
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
             if (P.skins && !this.glSkinArray && this._lmPixiActive()) this._lmPixiSkinsMake();
             P.ringN = 0;
+            P.ringPx = 0;
         },
         /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge */
         _lmPixiPresent() {
