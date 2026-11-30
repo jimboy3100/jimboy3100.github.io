@@ -19,6 +19,12 @@
  *   --profile                     also a CPU profile of each scene: the 25 functions with the most
  *                                 self time (sampling slows the scene down; numbers are for finding
  *                                 the hot spots, not for comparing runs)
+ *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer of
+ *                                 branch pixi-renderer)
+ *   --visible                     no scenes: a visible Chrome window plays the checkout (every www.legendmod.ml
+ *                                 file served from --repo, real game servers) until the window is closed;
+ *                                 its profile is kept between runs (os.tmpdir()/lm-visible-profile).
+ *                                 Branch pixi-renderer: node developers/tests/lib/bench-client.js --visible --query renderer=pixi
  *   --eval FILE                   an expression evaluated in the page after each scene's measurement
  *                                 (it may return a promise); its value is stored as the scene's extra
  *   --setup FILE                  an expression evaluated in the page once before the first scene
@@ -122,7 +128,8 @@ async function main(argv) {
     const outRoot = path.join(here, 'out');
     const outDir = path.join(outRoot, 'bench-' + label);
     const warm = +opt('--warm', 2000), measure = +opt('--measure', 4000), repeat = Math.max(1, +opt('--repeat', 1) | 0);
-    const capture = !has('--no-capture'), vsync = has('--vsync');
+    const capture = !has('--no-capture'), visible = has('--visible'), vsync = has('--vsync') || visible;
+    const query = opt('--query', '').replace(/^\?/, '');
     const benchSrc = fs.readFileSync(path.join(__dirname, 'bench-scene.js'), 'utf8');
     const extraJs = opt('--eval', '') ? fs.readFileSync(opt('--eval', ''), 'utf8') : '';
     const setupJs = opt('--setup', '') ? fs.readFileSync(opt('--setup', ''), 'utf8') : '';
@@ -146,13 +153,17 @@ async function main(argv) {
     if (typeof fetch !== 'function' || typeof WebSocket !== 'function') { console.log('Node 22+ is required (global fetch and WebSocket)'); return 1; }
     const chrome = findChrome();
     if (!chrome) { console.log('bench: Chrome not found (set CHROME_PATH)'); return 2; }
-    fs.mkdirSync(outDir, { recursive: true });
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-bench-'));
+    if (!visible) fs.mkdirSync(outDir, { recursive: true });
+    /* --visible: one kept profile (settings, logins and localStorage stay between runs) */
+    const profile = visible ? path.join(os.tmpdir(), 'lm-visible-profile') : fs.mkdtempSync(path.join(os.tmpdir(), 'lm-bench-'));
+    if (visible) fs.mkdirSync(profile, { recursive: true });
     const port = 9800 + Math.floor(Math.random() * 400);
     const size = String(opt('--size', '1600x900')).split('x'), W = +size[0] || 1600, H = +size[1] || 900, DPR = +opt('--dpr', 1) || 1;
-    const flags = ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
+    const flags = [...(visible ? [] : ['--headless=new']), '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
         '--window-size=' + W + ',' + H, '--force-device-scale-factor=' + DPR, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required', '--lang=en-US',
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+    /* a visible window keeps the screen's own pixel ratio */
+    if (visible) flags.splice(flags.indexOf('--force-device-scale-factor=' + DPR), 1);
     if (!vsync) flags.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
     if (process.platform === 'linux') flags.push('--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader');
     /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
@@ -162,7 +173,7 @@ async function main(argv) {
     let ws = null;
     let id = 0;
     const pending = new Map(), errors = [];
-    const cleanup = () => { if (ws) console.log('bench: ' + guard.summary()); try { proc.kill(); } catch (e) { } setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { } }, 500); };
+    const cleanup = () => { if (ws) console.log('bench: ' + guard.summary()); try { proc.kill(); } catch (e) { } if (!visible) setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { } }, 500); };
     try {
         let ver;
         for (let i = 0; i < 60; i++) { try { ver = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json(); break; } catch (e) { await sleep(200); } }
@@ -194,14 +205,24 @@ async function main(argv) {
         };
         await new Promise((r) => (ws.onopen = r));
         await send('Runtime.enable'); await send('Page.enable');
-        await send('Emulation.setUserAgentOverride', { userAgent: (ver['User-Agent'] || '').replace('HeadlessChrome', 'Chrome'), acceptLanguage: 'en-US' });
-        await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
+        if (!visible) {
+            await send('Emulation.setUserAgentOverride', { userAgent: (ver['User-Agent'] || '').replace('HeadlessChrome', 'Chrome'), acceptLanguage: 'en-US' });
+            await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
+        }
         await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
         /* no Player Monitor entry for this test browser (lib/nopresence.js) */
         await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./nopresence').source });
         await guard.install(send, { sessions: true });
         await send('Fetch.enable', { patterns: [{ urlPattern: '*://jimboy3100.github.io/*' }, { urlPattern: '*://www.legendmod.ml/*' }, { urlPattern: '*://legendmod.ml/*' }] });
-        await send('Page.navigate', { url: 'https://www.legendmod.ml/play.html' });
+        await send('Page.navigate', { url: 'https://www.legendmod.ml/play.html' + (query ? '?' + query : '') });
+        if (visible) {
+            console.log('visible: playing ' + repo + ' in the Chrome window' + (query ? ' (?' + query + ')' : '') + '; close the window to end');
+            const exited = new Promise((r) => proc.on('exit', r));
+            ws.onclose = () => { };
+            await exited;
+            if (errors.length) { console.log('page errors:'); [...new Set(errors)].slice(0, 20).forEach((e) => console.log('  ' + e)); }
+            return 0;
+        }
         const evalJs = async (expr) => {
             const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
             if (r && r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text);

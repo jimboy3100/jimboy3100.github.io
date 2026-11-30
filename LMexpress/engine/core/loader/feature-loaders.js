@@ -100,6 +100,15 @@
     })();
     var v = function () { return window.OgVer || ''; }; /* version: no stale cached copy after an update */
 
+    /* Branch pixi-renderer: PixiJS (LMexpress/vendor/pixi-8.23.0.min.js, the version in its name),
+     * only when the PixiJS renderer is chosen (?renderer=pixi, drawRender._lmPixiWanted) and WebGL
+     * acceleration is not off; render-pixi-init.js (_lmPixiStart) waits for this same load. */
+    var _lmPxDr = window.drawRender;
+    if (_lmPxDr && typeof _lmPxDr._lmPixiWanted === 'function' && _lmPxDr._lmPixiWanted() && !window.PIXI &&
+        !(window.defaultmapsettings && window.defaultmapsettings.webgl2Acceleration === false)) {
+        L.load('pixi', _lmPxDr._lmPixiUrl);
+    }
+
     /* Auto-load Extended UI Features Module */
     L.load('extendedUi', 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js?v=' + v());
     /* HUD helpers: merge sound, relative mass,

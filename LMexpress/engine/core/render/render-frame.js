@@ -2065,9 +2065,12 @@
                 if (this.gl) this._lmGlLost = false;
                 /* set by the GL scene when it drew the selected-cell ring (drawRings is then left out) */
                 this._lmRingGlDone = false;
+                /* branch pixi-renderer: PixiJS chosen, its cell scene instead of the WebGL batch
+                 * (drawPixiCellScene, render-pixi-cells.js; canUseWebGLScene asks _lmPixiCan) */
+                var _pixiScene = !!this._lmPixi;
                 var unifiedWebGLAllowed =
                     !!(
-                        this.gl &&
+                        (this.gl || _pixiScene) &&
 
                         typeof this
                             .drawWebGLCellBatch ===
@@ -2087,11 +2090,11 @@
                 if (
                     unifiedWebGLAllowed
                 ) {
-                    /* cacheSkin() uploads new skins eagerly only while this is recent */
-                    this._lmGlSceneAt = Date.now();
-                    /* unifiedWebGLAllowed: this.gl is set */
-                    var worldGl =
-                        /** @type {WebGL2RenderingContext} */ (this.gl);
+                    /* cacheSkin() uploads new skins eagerly only while this is recent (PixiJS: no
+                     * skin layers yet) */
+                    if (!_pixiScene) this._lmGlSceneAt = Date.now();
+                    /* unifiedWebGLAllowed: this.gl is set, or PixiJS draws (null) */
+                    var worldGl = this.gl;
 
 
                     /*
@@ -2102,7 +2105,7 @@
                      * ========================================================
                      */
                     try {
-                        unifiedWebGLWorldOK =
+                        unifiedWebGLWorldOK = _pixiScene ? this.drawPixiCellScene(LM.cells) :
                             this
                                 .drawWebGLCellBatch(
                                     LM.cells
@@ -2141,6 +2144,8 @@
                     if (
                         !unifiedWebGLWorldOK
                     ) {
+                        /* (PixiJS: its cell layer stays hidden, _lmPixiFrameStart) */
+                        if (worldGl) {
                         worldGl.clearColor(
                             0,
                             0,
@@ -2153,6 +2158,7 @@
                             worldGl.COLOR_BUFFER_BIT |
                             worldGl.DEPTH_BUFFER_BIT
                         );
+                        }
 
 
                         for (
@@ -2211,8 +2217,11 @@
                      *      viruses
                      *
                      * There is NOT a jelly-specific text implementation.
+                     *
+                     * (PixiJS: no ring or text pass yet; canUseWebGLScene let no frame
+                     * through that needs one)
                      */
-                    else {
+                    else if (!_pixiScene) {
                         /*
                          * Multibox rings first: over the GPU bodies and skins,
                          * under the text. A ring failure leaves the cells alone.
@@ -2242,7 +2251,7 @@
                              * GPU nickname/mass (drawWebGLTextPass).
                              */
                             this.drawWebGLTextPass(
-                                worldGl,
+                                /** @type {WebGL2RenderingContext} */ (worldGl),
                                 LM.cells
                             );
                             if (
@@ -2286,7 +2295,9 @@
                         false;
                 }
                 /* frames by renderer and Canvas2D reason (developers/tests/overlayfx.js) */
-                this._lmGlCount(unifiedWebGLWorldOK ? this.GLW.WEBGL : unifiedWebGLAllowed ? this.GLW.BATCH : this._lmGlWhy);
+                /* (PixiJS: PIXI, and PIXI_TODO when its scene met a cell it cannot draw yet) */
+                this._lmGlCount(unifiedWebGLWorldOK ? (this._lmPixi ? this.GLW.PIXI : this.GLW.WEBGL) :
+                    unifiedWebGLAllowed ? (this._lmPixi && this._lmGlWhy === this.GLW.PIXI_TODO ? this.GLW.PIXI_TODO : this.GLW.BATCH) : this._lmGlWhy);
 
 
                 /* whether this frame was drawn by WebGL (the pie overlay below, the benches) */

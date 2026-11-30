@@ -302,7 +302,7 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
  * setting has a range or choices. */
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA = Object.freeze({
-    webgl2Acceleration: { owner: 'graphics', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-land', 'render-webgl-shaders'] },
+    webgl2Acceleration: { owner: 'graphics', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-land', 'render-webgl-shaders', 'render-pixi-init', 'feature-loaders'] },
     jellyPhisycs: { owner: 'graphics', consumers: ['app-menu', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-webgl-init', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'world-cell-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
@@ -316,7 +316,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     autoZoom: { owner: 'camera', consumers: ['app-core', 'render-frame', 'world-state'] },
     highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-init', 'map-settings'] },
     _hiDpiOn: { owner: 'graphics', consumers: ['map-settings'] },
-    glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-shaders', 'map-settings'] },
+    glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-shaders', 'render-pixi-init', 'map-settings'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu', 'render-frame', 'theme-presets', 'discovery', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['autoplay', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },

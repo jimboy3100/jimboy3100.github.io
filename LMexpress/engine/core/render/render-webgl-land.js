@@ -3318,9 +3318,45 @@
          * copy or the cull box changes. false: nothing drawn, Canvas draws the list.
          */
         drawFoodWebGL(list) {
+            /* branch pixi-renderer: the PixiJS food mesh (render-pixi-world.js) */
+            if (this._lmPixi) return this.drawPixiFood(list);
             var gl = this.gridGl, s = this.scale, cx = this.camX, cy = this.camY;
             if (!gl || !this.gridGlMapFoodProgram || !(s > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) return false;
             if (!list || !list.length) return true;
+            var T = this._lmFoodPrep(list);
+            if (!T) return false;
+            var S = this._lmFoodSlot(gl, this._lmFoodMain ? 0 : 1);
+            if (!S) return false;
+            if (this._lmFoodFill(T, S)) {
+                if (S.n > 0) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
+                    if (S.bytes < S.n * 28) {
+                        /* S.data: made by _lmFoodInst just above */
+                        gl.bufferData(gl.ARRAY_BUFFER, /** @type {Float32Array} */ (S.data).byteLength, gl.DYNAMIC_DRAW);
+                        S.bytes = /** @type {Float32Array} */ (S.data).byteLength;
+                    }
+                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, /** @type {Float32Array} */ (S.data), 0, S.n * 7);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                }
+            }
+            if (!S.n) return true;
+            var px = s * this.gridCanvas.width / this.canvasWidth;
+            /* the pellet's colour, its coverage as alpha, over what gridGl has below it (the blend of
+             * every gridGl pass), as the canvas pellet over the layers below it */
+            this._lmGlPass(gl, this.gridGlMapFoodProgram, S.vao, 1, 0);
+            gl.uniform2f(this.grid_u_elFood_viewCenter, cx, cy);
+            gl.uniform2f(this.grid_u_elFood_viewScale, 2 * s / this.canvasWidth, 2 * s / this.canvasHeight);
+            gl.uniform1f(this.grid_u_elFood_pad, 1 / px);
+            gl.uniform1f(this.grid_u_elFood_px, px);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
+            return true;
+        },
+        /* The pellets of list as typed arrays (T, _lmFoodFlat; cached for LM.food until it changes),
+         * for the cull box of this frame (this._lmFoodBoxV) and whether it is LM.food (this._lmFoodMain:
+         * slot 0); null where Canvas draws the list. The caller checked the camera (scale > 0, finite
+         * position). Shared by drawFoodWebGL and the PixiJS food mesh (drawPixiFood). */
+        _lmFoodPrep(list) {
+            var s = this.scale, cx = this.camX, cy = this.camY;
             var halfW = this.canvasWidth / s / 2 + 200, halfH = this.canvasHeight / s / 2 + 200;
             var x0 = cx - halfW, x1 = cx + halfW, y0 = cy - halfH, y1 = cy + halfH;
             var rev = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox.rev : NaN;
@@ -3336,36 +3372,21 @@
                 T.fs = fs;
                 T.fc = fc;
             }
-            if (!T.ok) return false;
-            var S = this._lmFoodSlot(gl, main ? 0 : 1);
-            if (!S) return false;
-            if (!(S.ver === T.ver && S.x0 === x0 && S.y0 === y0 && S.x1 === x1 && S.y1 === y1)) {
-                S.ver = -1;
-                /* T.ok: _lmFoodFlat filled it (the return above) */
-                S.n = this._lmFoodInst(/** @type {LmFoodFlatOk} */ (T), S, x0, y0, x1, y1);
-                if (S.n > 0) {
-                    gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
-                    if (S.bytes < S.n * 28) {
-                        /* S.data: made by _lmFoodInst just above */
-                        gl.bufferData(gl.ARRAY_BUFFER, /** @type {Float32Array} */ (S.data).byteLength, gl.DYNAMIC_DRAW);
-                        S.bytes = /** @type {Float32Array} */ (S.data).byteLength;
-                    }
-                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, /** @type {Float32Array} */ (S.data), 0, S.n * 7);
-                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                }
-                S.ver = T.ver;
-                S.x0 = x0; S.y0 = y0; S.x1 = x1; S.y1 = y1;
-            }
-            if (!S.n) return true;
-            var px = s * this.gridCanvas.width / this.canvasWidth;
-            /* the pellet's colour, its coverage as alpha, over what gridGl has below it (the blend of
-             * every gridGl pass), as the canvas pellet over the layers below it */
-            this._lmGlPass(gl, this.gridGlMapFoodProgram, S.vao, 1, 0);
-            gl.uniform2f(this.grid_u_elFood_viewCenter, cx, cy);
-            gl.uniform2f(this.grid_u_elFood_viewScale, 2 * s / this.canvasWidth, 2 * s / this.canvasHeight);
-            gl.uniform1f(this.grid_u_elFood_pad, 1 / px);
-            gl.uniform1f(this.grid_u_elFood_px, px);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
+            var B = this._lmFoodBoxV || (this._lmFoodBoxV = [0, 0, 0, 0]);
+            B[0] = x0; B[1] = y0; B[2] = x1; B[3] = y1;
+            this._lmFoodMain = main;
+            /* T.ok: _lmFoodFlat filled it */
+            return T.ok ? /** @type {LmFoodFlatOk} */ (T) : null;
+        },
+        /* The instances of slot S for T in this frame's box (_lmFoodInst): true when they were made
+         * again (S.n pellets in S.data, to upload), false when S still holds them */
+        _lmFoodFill(T, S) {
+            var B = /** @type {number[]} */ (this._lmFoodBoxV), x0 = B[0], y0 = B[1], x1 = B[2], y1 = B[3];
+            if (S.ver === T.ver && S.x0 === x0 && S.y0 === y0 && S.x1 === x1 && S.y1 === y1) return false;
+            S.ver = -1;
+            S.n = this._lmFoodInst(T, S, x0, y0, x1, y1);
+            S.ver = T.ver;
+            S.x0 = x0; S.y0 = y0; S.x1 = x1; S.y1 = y1;
             return true;
         },
         /* the list's drawable pellets as typed arrays (x, y, radius, colour group; box: only those
@@ -3515,7 +3536,10 @@
          * this frame before the food can lie under a pellet, and the map border is off screen */
         _lmFoodGpuOk() {
             var gl = this.gridGl, s = this.scale;
-            if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
+            /* branch pixi-renderer: the PixiJS food layer lies under the bridge of #canvas */
+            if (this._lmPixi) {
+                if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0)) return false;
+            } else if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
             if (defaultmapsettings.webgl2Acceleration === false || defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
                 LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
             if (defaultmapsettings.showMapBorders && LM.mapOffsetFixed) {
@@ -3530,7 +3554,7 @@
                     if (!(rr > 0 && dx * dx + dy * dy < rr * rr)) return false;
                 } else if (!(x0 > LM.mapMinX + m && x1 < LM.mapMaxX - m && y0 > LM.mapMinY + m && y1 < LM.mapMaxY - m)) return false;
             }
-            return this.ensureLegendWorldMapMaterialWebGL();
+            return this._lmPixi ? true : this.ensureLegendWorldMapMaterialWebGL();
         },
 
 

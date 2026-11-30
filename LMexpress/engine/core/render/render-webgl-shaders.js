@@ -2315,6 +2315,8 @@
          * on again, it shows and the skin array is made again. */
         _lmGlFrameStart(now) {
             var gl = this.gl;
+            /* branch pixi-renderer: its layers start empty (and PixiJS loads on the first frame) */
+            if (this._lmPixi) this._lmPixiFrameStart();
             if (defaultmapsettings.webgl2Acceleration === false) {
                 if (!this._lmGlHidden && this.glCanvas) {
                     if (gl) {
@@ -2604,6 +2606,8 @@
              * world object.
              */
 
+            /* branch pixi-renderer: the PixiJS grid quad (render-pixi-world.js) */
+            if (this._lmPixi) return this.drawPixiGrid();
             if (
                 !this.gridGl ||
                 !this.gridGlProgram ||
@@ -2615,8 +2619,9 @@
             var gl =
                 this.gridGl;
 
-            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
-            if (!this._lmGridGlView(viewScale, width, height)) {
+            /* the uniform values of this frame, false without a usable view (_lmGridUniforms) */
+            var U = this._lmGridUniforms();
+            if (!U) {
                 return false;
             }
 
@@ -2638,6 +2643,33 @@
 
             this._lmGlPass(gl, this.gridGlProgram, this.gridGlVAO, 1, 0);
 
+            gl.uniform2f(this.grid_u_gridPhase, U.phase[0], U.phase[1]);
+            gl.uniform2f(this.grid_u_viewScale, U.viewScale[0], U.viewScale[1]);
+            gl.uniform1f(this.grid_u_gridSpacing, U.spacing);
+            gl.uniform4f(this.grid_u_mapBoundsRelative, U.bounds[0], U.bounds[1], U.bounds[2], U.bounds[3]);
+            /* Expanding Land: the map is a circle, do not draw grid in the corners */
+            if (this.grid_u_mapCircle) {
+                gl.uniform1f(this.grid_u_mapCircle, U.circle);
+            }
+            gl.uniform4f(this.grid_u_gridColor, U.color[0], U.color[1], U.color[2], U.color[3]);
+            gl.uniform1f(this.grid_u_gridScreenSpacing, U.screenSpacing);
+            gl.drawArrays(
+                gl.TRIANGLE_STRIP,
+                0,
+                4
+            );
+
+            return true;
+        },
+
+        /* The grid uniforms of this frame (LOD spacing, phase, map clip, colour): drawWebGLGridShader
+         * and the PixiJS grid quad of branch pixi-renderer (drawPixiGrid) draw with them. null without
+         * a positive finite camera scale and canvas size. */
+        _lmGridUniforms() {
+            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
+            if (!this._lmGridGlView(viewScale, width, height)) {
+                return null;
+            }
             /*
              * ============================================================
              * WEBGL GRID LOD
@@ -2703,27 +2735,6 @@
                 ) %
                 gridSpacing;
 
-            gl.uniform2f(
-                this.grid_u_gridPhase,
-                gridPhaseX,
-                gridPhaseY
-            );
-
-            gl.uniform2f(
-                this.grid_u_viewScale,
-                2.0 *
-                    viewScale /
-                    width,
-                2.0 *
-                    viewScale /
-                    height
-            );
-
-            gl.uniform1f(
-                this.grid_u_gridSpacing,
-                gridSpacing
-            );
-
             /*
              * ============================================================
              * MAP CLIPPING
@@ -2753,26 +2764,6 @@
                 LM.mapMaxY != null
                     ? LM.mapMaxY
                     : 7071;
-
-            gl.uniform4f(
-                this.grid_u_mapBoundsRelative,
-                mapMinX -
-                    this.camX,
-                mapMinY -
-                    this.camY,
-                mapMaxX -
-                    this.camX,
-                mapMaxY -
-                    this.camY
-            );
-
-            /* Expanding Land: the map is a circle, do not draw grid in the corners */
-            if (this.grid_u_mapCircle) {
-                gl.uniform1f(
-                    this.grid_u_mapCircle,
-                    LM && LM.isLegendWorld ? 1.0 : 0.0
-                );
-            }
 
             /*
              * Theme color.
@@ -2826,36 +2817,33 @@
                 }
             }
 
-            gl.uniform4f(
-                this.grid_u_gridColor,
-                rgba[0],
-                rgba[1],
-                rgba[2],
-                alpha
-            );
-
             /*
              * gridScreenSpacing was already calculated by the WebGL LOD
              * selection above.
              */
 
-            gl.uniform1f(
-                this.grid_u_gridScreenSpacing,
-                Math.max(
-                    gridScreenSpacing,
-                    0.0001
-                )
-            );
-
-            gl.drawArrays(
-                gl.TRIANGLE_STRIP,
-                0,
-                4
-            );
-
-            return true;
+            var U = this._lmGridU || (this._lmGridU = { phase: [0, 0], viewScale: [0, 0], spacing: 0, bounds: [0, 0, 0, 0], circle: 0, color: [0, 0, 0, 0], screenSpacing: 0 });
+            U.phase[0] = gridPhaseX;
+            U.phase[1] = gridPhaseY;
+            U.viewScale[0] = 2.0 * viewScale / width;
+            U.viewScale[1] = 2.0 * viewScale / height;
+            U.spacing = gridSpacing;
+            U.bounds[0] = mapMinX - this.camX;
+            U.bounds[1] = mapMinY - this.camY;
+            U.bounds[2] = mapMaxX - this.camX;
+            U.bounds[3] = mapMaxY - this.camY;
+            U.circle = LM && LM.isLegendWorld ? 1.0 : 0.0;
+            U.color[0] = rgba[0];
+            U.color[1] = rgba[1];
+            U.color[2] = rgba[2];
+            U.color[3] = alpha;
+            /*
+             * gridScreenSpacing was already calculated by the WebGL LOD
+             * selection above.
+             */
+            U.screenSpacing = Math.max(gridScreenSpacing, 0.0001);
+            return U;
         },
-
         clearWebGLGrid() {
             /*
              * Required when user turns showGrid OFF.
@@ -2864,6 +2852,12 @@
              * would leave the previous frame visible.
              */
 
+            /* branch pixi-renderer: its grid and food layers are hidden at every frame start
+             * (_lmPixiFrameStart), so this frame's food may go there */
+            if (this._lmPixi) {
+                this._lmGridGlClear = this._lmPixiActive();
+                return;
+            }
             if (!this.gridGl) {
                 return;
             }

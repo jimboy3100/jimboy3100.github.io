@@ -3569,6 +3569,8 @@
                 try {
                     drawRender.renderFrame();
                 } finally {
+                    /* branch pixi-renderer: the PixiJS stage, once per frame (render-pixi-init.js) */
+                    if (drawRender._lmPixi) { try { drawRender._lmPixiPresent(); } catch (_lmPxE) { } }
                     if (_lmAf) { try { _lmAf(); } catch (_lmAfE) { } }
                 }
             } catch (renderError) {

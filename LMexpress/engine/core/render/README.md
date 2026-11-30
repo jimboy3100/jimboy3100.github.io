@@ -60,3 +60,23 @@ the fallback. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 `viewbounds.js`, `hotpaths.js`, `jelly.js`, `jellycadence.js`, `gridclear.js`, `spawnburst.js`,
 `frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`. Headless Chrome checks (`glbatch.js`,
 `skinbanks.js`, `skinqueue.js`, `bench.js`) are for releases only.
+
+## Branch pixi-renderer (never merged into master)
+
+A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen by `?renderer=pixi`
+(remembered in `localStorage.lmRenderer`; `?renderer=webgl` forgets it). Without it nothing changes.
+
+- `render-pixi-init.js`: the choice, the lazy load (`L.load('pixi')`, also started by
+  `feature-loaders.js`), the one PixiJS canvas in the place of `glCanvas` (no `gl` / `gridGl`),
+  resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
+  `filter: opacity(0)`, its taps stay), frame start and present (`render()` after `renderFrame`).
+- `render-pixi-cells.js`: bodies, viruses, ejected mass: the GLSL of `initWebGL` (`_lmGlslCell`) and
+  the instance writer of `drawWebGLCellBatch` (`_lmCellPack`) in one instanced Mesh.
+- `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`) and food (`_lmGlslFood`,
+  `_lmFoodPrep` / `_lmFoodFill`) under the bridge.
+- `canUseWebGLScene` keeps its rules; `_lmPixiCan` gives what PixiJS cannot draw yet: `pixiLoading`,
+  and `pixiTodo` for labels, skins and jelly (those frames are Canvas2D on `#canvas`, seen through the
+  bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.
+- Tests: `node developers/tests/pixiscene.js` (quick), `node developers/tests/glbatch.js --pixi`
+  (Chrome: bodies against the WebGL batch, grid and food against `gridGl`). Play it locally:
+  `node developers/tests/lib/bench-client.js --visible --query renderer=pixi`.

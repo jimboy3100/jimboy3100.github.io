@@ -148,20 +148,24 @@
                     '2d'
                 );
 
-            /*
-             * Main WebGL:
-             * cells / skins / GPU world primitives.
-             */
-            this.initWebGL();
+            /* branch pixi-renderer: with PixiJS chosen (?renderer=pixi) its canvas takes the place
+             * of glCanvas and no gl / gridGl context is made (render-pixi-init.js) */
+            if (!(typeof this._lmPixiWanted === 'function' && this._lmPixiWanted() && this._lmPixiSetCanvas())) {
+                /*
+                 * Main WebGL:
+                 * cells / skins / GPU world primitives.
+                 */
+                this.initWebGL();
 
-            /*
-             * Dedicated WebGL background-grid renderer.
-             *
-             * The grid MUST NOT share the main WebGL DOM canvas because
-             * the main GL canvas must remain above legacy Canvas2D world
-             * objects.
-             */
-            this.initGridWebGL();
+                /*
+                 * Dedicated WebGL background-grid renderer.
+                 *
+                 * The grid MUST NOT share the main WebGL DOM canvas because
+                 * the main GL canvas must remain above legacy Canvas2D world
+                 * objects.
+                 */
+                this.initGridWebGL();
+            }
 
             /*
              * Creates:
@@ -1533,10 +1537,17 @@
              *
              *      glCellProgram
              */
+            /* branch pixi-renderer: the same rules for the PixiJS scene; what differs is only what
+             * its ported parts can draw (_lmPixiCan: loading, lost, no jelly yet; no text pass
+             * yet, so no labels: below) */
+            var _pixi = !!this._lmPixi;
+            var _pixiWhy = _pixi ? this._lmPixiCan() : 0;
+            if (_pixiWhy) {
+                return this._lmNoGL(_pixiWhy);
+            }
             if (
-                !this.gl ||
+                (!_pixi && (!this.gl || !this.glTextProgram)) ||
                 !this.glCanvas ||
-                !this.glTextProgram ||
                 !this.overlayCtx
             ) {
                 return this._lmNoGL(this.GLW.NOT_READY);
@@ -1567,22 +1578,28 @@
                  *
                  *      drawWebGLCellBatch()
                  */
+                /* (PixiJS: no jelly mesh yet, phase P4) */
+                if (_pixi) {
+                    return this._lmNoGL(this.GLW.PIXI_TODO);
+                }
                 if (
+                    !_pixi && (
                     !this.glJellyProgram ||
                     !this.glJellyStrokeProgram ||
                     !this.glJellyVAO ||
                     !this.glJellyVBO ||
                     !this.glJellyStrokeVAO ||
-                    !this.glJellyStrokeVBO
+                    !this.glJellyStrokeVBO)
                 ) {
                     return this._lmNoGL(this.GLW.NOT_READY);
                 }
             }
             else {
                 /*
-                 * Fixed circle/SDF geometry.
+                 * Fixed circle/SDF geometry (PixiJS: its body mesh, _lmPixiCan).
                  */
                 if (
+                    !_pixi &&
                     !this.glCellProgram
                 ) {
                     return this._lmNoGL(this.GLW.NOT_READY);
@@ -1601,7 +1618,8 @@
                 (
                     defaultmapsettings.jellyPhisycs
                         ? !this.glJellyDrawRings
-                        : !this.u_cell_contour
+                        /* (the PixiJS body mesh uses the same shader, u_contour included) */
+                        : !_pixi && !this.u_cell_contour
                 )
             ) {
                 return this._lmNoGL(this.GLW.CONTOURS);
@@ -1893,8 +1911,19 @@
                     return this._lmNoGL(this.GLW.SHADOWS);
                 }
 
+                /* branch pixi-renderer: no PixiJS text pass yet (P3). A cell of the GPU view with
+                 * a nick or mass (as drawWebGLCellText shows them: _lmLabelExt) whose labels are
+                 * not on the overlay keeps the frame on Canvas2D. */
+                if (_pixi && !_glOut && cell._lmFgLab !== this._glSkinFrame) {
+                    this._lmLabelExt(cell);
+                    if (this._lmExtW > 0) {
+                        return this._lmNoGL(this.GLW.PIXI_TODO);
+                    }
+                }
+
                 if (_glFxCheck && !_glOut) {
-                    _glFxN = this._lmCellFx(cell, _glFxN, _glTeamNicks, _glTeamList, _glChatMap, _glSpFx, true);
+                    /* (PixiJS: no text pass for the marks, they go on the overlay) */
+                    _glFxN = this._lmCellFx(cell, _glFxN, _glTeamNicks, _glTeamList, _glChatMap, _glSpFx, !_pixi);
                     if (_glFxN < 0) {
                         /* _lmCellFx set the reason */
                         return false;
@@ -1991,17 +2020,22 @@
          * MB_SHADOW: a later cell may cover a glowing own cell on the overlay (_lmCellGlow);
          * CINEMATIC: overlay marks while the join entrance holds the overlay (_lmFgHeld);
          * BODY_FX is no longer given (the Dying Light gate is gone), its number stays.
+         * Branch pixi-renderer: PIXI a frame drawn by the PixiJS scene, PIXI_LOADING PixiJS is
+         * chosen but its script or init is not done, PIXI_TODO the frame needs a part not ported
+         * to PixiJS yet (labels, skins, jelly).
          * GLW_IDS[n] names reason n. */
         GLW: {
             WEBGL: 0, OFF: 1, RESET: 2, NOT_READY: 3, SEL_RING: 4, NO_CELLS: 5, CONTOURS: 6, TEAMS: 7,
             ALPHA: 8, REPLAY: 9, BODY_FX: 10, MB_SHADOW: 11, MB_RING_PROG: 12, MERGE: 13, COVERED: 14,
             CHAT_NEW: 15, OWN_LABEL: 16, NO_BODIES: 17, CINEMATIC: 18, BATCH: 19, NO_GL: 20, LOST: 21,
-            COVER_TEAM: 22, COVER_CHAT: 23, COVER_FB: 24, COVER_FX: 25, COVER_LABELS: 26, SHADOWS: 27
+            COVER_TEAM: 22, COVER_CHAT: 23, COVER_FB: 24, COVER_FX: 25, COVER_LABELS: 26, SHADOWS: 27,
+            PIXI_LOADING: 28, PIXI: 29, PIXI_TODO: 30
         },
         GLW_IDS: ['webgl', 'off', 'reset', 'notReady', 'selRing', 'noCells', 'contours', 'teams',
             'alpha', 'replay', 'bodyFx', 'mbShadow', 'mbRingProg', 'merge', 'covered',
             'chatNew', 'ownLabel', 'noBodies', 'cinematic', 'batch', 'noContext', 'contextLost',
-            'coveredTeammate', 'coveredChat', 'coveredFbBadge', 'coveredEffect', 'coveredLabels', 'cellShadows'],
+            'coveredTeammate', 'coveredChat', 'coveredFbBadge', 'coveredEffect', 'coveredLabels', 'cellShadows',
+            'pixiLoading', 'pixi', 'pixiTodo'],
         _lmNoGL(why) {
             this._lmGlWhy = why;
             return false;
@@ -2825,6 +2859,9 @@
                     this.canvasHeight +
                     'px';
             }
+
+            /* branch pixi-renderer: the PixiJS screen (render-pixi-init.js) */
+            if (this._lmPixi) this._lmPixiResize();
         }
     });
     window._lmCore_render_webgl_init = true;

@@ -205,6 +205,9 @@ interface LmFoodSlot {
     x0?: number; y0?: number; x1?: number; y1?: number;
     cnt?: Int32Array; at?: Int32Array; ord?: Int32Array;
 }
+/* what _lmFoodInst / _lmFoodFill use of a slot: the WebGL slot (LmFoodSlot) or a PixiJS food mesh slot
+ * (render-pixi-world.js, branch pixi-renderer) */
+type LmFoodInstSlot = Pick<LmFoodSlot, 'ver' | 'n' | 'data' | 'x0' | 'y0' | 'x1' | 'y1' | 'cnt' | 'at' | 'ord'>;
 /* multibox/mb-food-dedup.js (checked): the pellets of every connection drawn once (_lmFood, its
  * entries LmFoodEntry: food.d.ts), LM_FOOD_TOL and LM.food's pellet box _lmFoodBox are typed by its JSDoc */
 /* rooms/private-rooms.js: the map border colour (#rrggbb, rainbow borders cycle) */
@@ -234,11 +237,23 @@ declare var _EAT_PULSE_MAGNITUDE: number;
 /* agar-config/agar-actions.js: special effect source by nick */
 declare var SpecialEffectPlayers: Record<string, string | null>;
 /* render-webgl-init.js GLW: why WebGL did not draw a frame */
+/* the PixiJS renderer of branch pixi-renderer (render-pixi-init.js): its objects come from the untyped
+ * vendored bundle and are only used in the unchecked render-pixi-*.js files (unknown here) */
+interface LmPixiState {
+    state: 'idle' | 'loading' | 'ready' | 'failed';
+    canvas: HTMLCanvasElement;
+    lost: boolean;
+    renderer: unknown;
+    food: unknown;
+    [k: string]: unknown;
+}
 type LmGlWhyCodes = {
     WEBGL: number; OFF: number; RESET: number; NOT_READY: number; SEL_RING: number; NO_CELLS: number; CONTOURS: number;
     TEAMS: number; ALPHA: number; REPLAY: number; BODY_FX: number; MB_SHADOW: number; MB_RING_PROG: number; MERGE: number;
     COVERED: number; CHAT_NEW: number; OWN_LABEL: number; NO_BODIES: number; CINEMATIC: number; BATCH: number; NO_GL: number;
     LOST: number; COVER_TEAM: number; COVER_CHAT: number; COVER_FB: number; COVER_FX: number; COVER_LABELS: number; SHADOWS: number;
+    /* branch pixi-renderer */
+    PIXI_LOADING: number; PIXI: number; PIXI_TODO: number;
 };
 /* the spatial hash of the mark boxes (render-webgl-init.js _lmFxGridSync) */
 interface LmFxGrid {
@@ -298,6 +313,16 @@ interface LmGlslPair {
     fs: string;
 }
 /* the uniform values of a fixed-circle cell frame (_lmCellPack), read by both submit halves */
+/* the grid uniform values of a frame (_lmGridUniforms) */
+interface LmGridUniforms {
+    phase: number[];
+    viewScale: number[];
+    spacing: number;
+    bounds: number[];
+    circle: number;
+    color: number[];
+    screenSpacing: number;
+}
 interface LmCellUniforms {
     viewScale: number;
     virusExtraRadius: number;
@@ -504,9 +529,15 @@ interface DrawRender {
     drawFoodWebGL(list: ArrayLike<LmCell | null | undefined>): boolean;
     /* box: [x0, y0, x1, y1] (only those pellets), null: all of them */
     _lmFoodFlat(T: LmFoodFlat, list: ArrayLike<LmCell | null | undefined>, rb: boolean, fs: number, fc: string, box: number[] | null): boolean;
-    _lmFoodInst(T: LmFoodFlatOk, S: LmFoodSlot, x0: number, y0: number, x1: number, y1: number): number;
+    _lmFoodInst(T: LmFoodFlatOk, S: LmFoodInstSlot, x0: number, y0: number, x1: number, y1: number): number;
     /* i: 0 LM.food, 1 a draw list */
     _lmFoodSlot(gl: WebGL2RenderingContext, i: number): LmFoodSlot;
+    /* the pellets of a list for this frame's box (_lmFoodBoxV) and whether it is LM.food (_lmFoodMain) */
+    _lmFoodPrep(list: ArrayLike<LmCell | null | undefined>): LmFoodFlatOk | null;
+    /* true when the slot's instances were made again */
+    _lmFoodFill(T: LmFoodFlatOk, S: LmFoodInstSlot): boolean;
+    _lmFoodBoxV: number[] | undefined;
+    _lmFoodMain: boolean;
     /* [r, g, b] in 0..1 of #rgb / #rrggbb, null: no such colour */
     _lmFoodRGB(c: unknown): number[] | null;
     _lmFoodGpuOk(): boolean;
@@ -673,6 +704,22 @@ interface DrawRender {
     canUseWebGLScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* why WebGL did not draw a frame (diagnostics); GLW_IDS: their names */
     GLW: LmGlWhyCodes;
+    /* ---- branch pixi-renderer: render-pixi-init.js, render-pixi-cells.js, render-pixi-world.js
+     * (unchecked files; the PixiJS objects are unknown here: the vendored bundle has no types) ---- */
+    _lmPixi: LmPixiState | null | undefined;
+    _lmPixiWant: boolean | undefined;
+    pixiCanvas: HTMLCanvasElement | null;
+    _lmPixiWanted(): boolean;
+    _lmPixiSetCanvas(): boolean;
+    _lmPixiActive(): boolean;
+    /* 0, or the GLW reason the PixiJS scene cannot be tried */
+    _lmPixiCan(): number;
+    _lmPixiResize(): void;
+    _lmPixiFrameStart(): void;
+    _lmPixiPresent(): void;
+    drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    drawPixiGrid(): boolean;
+    drawPixiFood(list: ArrayLike<LmCell | null | undefined>): boolean;
     GLW_IDS: string[];
     _lmNoGL(why: number): boolean;
     /* virus: the virus glow shadow (none: a cell body) */
@@ -822,6 +869,9 @@ interface DrawRender {
     /* 0xRRGGBB, -1: no colour */
     _lmGlColorInt(c: unknown): number;
     drawWebGLGridShader(): boolean;
+    /* the grid uniforms of this frame, null without a usable view */
+    _lmGridUniforms(): LmGridUniforms | null;
+    _lmGridU: LmGridUniforms | undefined;
     clearWebGLGrid(): void;
     /* assigned only */
     _frameHours: number;
