@@ -1391,7 +1391,7 @@
             self.facebookLogin();
         },
         doLoginWithFB(session) {
-            var prevContext = this.context;
+            var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "facebook" || this.accessToken !== session) this._lmMonitorProfile = null;
             this.context = "facebook";
             /* A new token may be sent while this connection is not logged in yet
@@ -1403,7 +1403,7 @@
             this._reloginOnProviderSwitch(prevContext);
         },
         doLoginWithGPlus(value) {
-            var prevContext = this.context;
+            var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "google" || this.accessToken !== value) this._lmMonitorProfile = null;
             this.context = "google";
             /* A new token may be sent while this connection is not logged in yet
@@ -1421,6 +1421,15 @@
          * to the same server; its login sends the new token. Token refreshes keep the same
          * provider and do not reconnect.
          */
+        /* A Facebook/Google login while Discord is the Expanding Land login (Discord sets no
+         * context): Discord's state is ended, otherwise every Expanding Land beacon re-sent the
+         * Discord token (gplusRelogin) instead of this login. Returns the previous provider. */
+        _lmEndDiscordLogin(prevContext) {
+            var a = window._lwAuth;
+            if (prevContext || !a || a.provider !== "discord" || !a.state || a.state === "idle") return prevContext;
+            if (typeof window._lwResetAuthState === "function") window._lwResetAuthState();
+            return "discord";
+        },
         _reloginOnProviderSwitch(prevContext) {
             var lm = window.legendmod;
             if (!prevContext || prevContext === this.context || !lm || lm.loginConfirmed !== true) return;

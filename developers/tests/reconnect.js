@@ -676,7 +676,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
 
         /* Discord _lwBeginLogin bumps master.authGeneration */
-        const beginFnSrc = cut(authSrc, '    window._lwBeginLogin = function (provider) {', '    /* Accept one OAuth result');
+        const beginFnSrc = cut(authSrc, '    window._lwBeginLogin = function (provider, relogin) {', '    /* Accept one OAuth result');
         const authScope = {
             window: {
                 master: { authGeneration: 3 },
@@ -691,6 +691,25 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         authScope.window._lwBeginLogin('discord');
         check('Discord _lwBeginLogin increments master.authGeneration to invalidate overlapping OAuth callbacks',
             authScope.window.master.authGeneration === 4);
+        authScope.window._lwBeginLogin('discord', true);
+        check('M6: a Discord relogin (gplusRelogin after a reconnect) keeps authGeneration: an open Google/Facebook popup stays valid',
+            authScope.window.master.authGeneration === 4);
+
+        /* M6: Google/Facebook login while Discord is the Expanding Land login ends Discord's state */
+        {
+            const hm = createMasterHarness();
+            let resets = 0;
+            hm.s._lwAuth = { provider: 'discord', state: 'logged_in' };
+            hm.s._lwResetAuthState = () => { resets++; hm.s._lwAuth = { provider: null, state: 'idle' }; };
+            Object.assign(hm.s.legendmod, { serverType: 'expandingland', isLegendWorld: true, loginConfirmed: true, ws: 'wss://eu.expanding.land:443' });
+            hm.coreConnects.length = 0;
+            hm.m.doLoginWithGPlus('g-tok');
+            check('M6: Google login after Discord on Expanding Land: Discord state reset, reconnect for the new account',
+                resets === 1 && hm.s._lwAuth.state === 'idle' && hm.m.context === 'google' && hm.coreConnects.length === 1,
+                JSON.stringify({ resets, c: hm.coreConnects }));
+            hm.m.doLoginWithGPlus('g-tok2');
+            check('M6: a later Google token (same provider) resets nothing more', resets === 1);
+        }
 
         /* ws-client closeConnection() clears _reconnStabilityTimer */
         const closeSrc = cut(wsSrc, '        closeConnection() {', '        isSocketOpen() {');

@@ -76,10 +76,12 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         try { sessionStorage.removeItem('legendmod_discord_session'); } catch (e) { }
         console.log('[LW AUTH] State reset to idle');
     };
-    window._lwBeginLogin = function (provider) {
+    /* relogin: a re-send of the session already logged in (gplusRelogin after a reconnect), not a
+     * new login: it must not invalidate a Google/Facebook popup the player has open */
+    window._lwBeginLogin = function (provider, relogin) {
         if (!window._lwAuth) window._lwResetAuthState();
         window._lwCancelAuthAsync();
-        if (!window.MultiPending && window.master && typeof window.master.authGeneration === 'number') {
+        if (!relogin && !window.MultiPending && window.master && typeof window.master.authGeneration === 'number') {
             window.master.authGeneration += 1;
         }
         window._lwAuth.attemptId += 1;
@@ -391,7 +393,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             var auth = window._lwAuth;
             var attempted = false;
             if (user && user.token && auth && (auth.provider === 'discord' || !auth.provider)) {
-                var newAttemptId = window._lwBeginLogin('discord');
+                var newAttemptId = window._lwBeginLogin('discord', true);
                 window._lwAuth.discordAttemptId = newAttemptId;
                 if (window.MC && typeof window.MC.doLoginWithGPlus === 'function') {
                     MC.doLoginWithGPlus({ access_token: user.token, expires_in: 604800 });
