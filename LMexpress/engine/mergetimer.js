@@ -1,3 +1,4 @@
+// @ts-check
 // Time Merger v3.2 — split detection from player-cell ids, re-armed on every split
 window.ExternalScripts = true;
 

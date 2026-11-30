@@ -1,3 +1,4 @@
+// @ts-check
 /* config-evaluators.js — GameConfiguration color, visual, product, rush boost, and VIP evaluators.
  * Extracted from LMexpress/engine/ogario.v4.js (L14880-L18761).
  */

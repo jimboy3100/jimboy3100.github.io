@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Skin asset resolver: one place that turns a skin identifier or skin URL into the URL to load,
  * the identity it is cached under, and a short list of genuinely different places to try when it
@@ -312,7 +313,8 @@
     else {
         /* pages that load this file without the registry: fetch it once, without blocking */
         try {
-            var me = document.currentScript && document.currentScript.src || '';
+            var cs = /** @type {HTMLScriptElement} */ (document.currentScript);
+            var me = cs && cs.src || '';
             var v = (/[?&]v=([^&#]*)/.exec(me) || [])[1] || '';
             var s = document.createElement('script');
             s.src = L + 'LMexpress/engine/skinregistry.js' + (v ? '?v=' + v : '');
