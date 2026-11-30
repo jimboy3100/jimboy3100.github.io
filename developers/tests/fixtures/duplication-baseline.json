@@ -1,0 +1,1011 @@
+{
+ "about": "Duplicates that exist (developers/tests/duplication.js). Lower it when duplicates are removed: node developers/tests/duplication.js --update. Never add to it to make a new duplicate pass: reuse the existing implementation (agent rule 18).",
+ "names": {
+  "K": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "L": [
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/utils/buffer.js"
+  ],
+  "LM": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "LM.Botseject": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/boot/core-init.js"
+  ],
+  "LM.Botsplit": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/boot/core-init.js"
+  ],
+  "LM.addInputBox": [
+   "LMexpress/engine/core/app/app-menu.js",
+   "LMexpress/engine/core/settings/settings-theme.js"
+  ],
+  "LM.addSliderBox": [
+   "LMexpress/engine/core/app/app-menu.js",
+   "LMexpress/engine/core/settings/settings-theme.js"
+  ],
+  "LM.closeConnection": [
+   "LMexpress/engine/core/app/app-ppv7.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.connect": [
+   "LMexpress/engine/core/app/app-ppv7.js",
+   "LMexpress/engine/core/boot/core-init.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.createView": [
+   "LMexpress/engine/core/app/app-ppv7.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.displayStats": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/world/economy-handlers.js"
+  ],
+  "LM.doubleSplit": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/boot/core-init.js"
+  ],
+  "LM.handleMessage": [
+   "LMexpress/engine/core/app/app-ppv7.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.init": [
+   "LMexpress/engine/core/app/app-chat-upload.js",
+   "LMexpress/engine/core/input/hotkeys-setup.js",
+   "LMexpress/engine/core/render/render-2d-overlays.js",
+   "LMexpress/engine/core/settings/settings-theme.js",
+   "LMexpress/engine/core/world/world-cell-updates.js"
+  ],
+  "LM.isSocketOpen": [
+   "LMexpress/engine/core/app/app-ppv7.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.sendBuffer": [
+   "LMexpress/engine/core/app/app-ppv7.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.sendFbToken": [
+   "LMexpress/engine/core/boot/core-init.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.sendGplusToken": [
+   "LMexpress/engine/core/boot/core-init.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.sendNick": [
+   "LMexpress/engine/core/boot/core-init.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.sendSpectate": [
+   "LMexpress/engine/core/boot/core-init.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.setClientVersion": [
+   "LMexpress/engine/core/boot/core-init.js",
+   "LMexpress/engine/core/world/ws-client.js"
+  ],
+  "LM.setMenu": [
+   "LMexpress/engine/core/app/app-menu.js",
+   "LMexpress/engine/core/settings/settings-theme.js"
+  ],
+  "LM.setMiniMap": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/settings/settings-theme.js"
+  ],
+  "LM.setZoom": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/world/world-cell-updates.js"
+  ],
+  "LM.split": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/boot/core-init.js"
+  ],
+  "LM.tripleSplit": [
+   "LMexpress/engine/core/app/app-core.js",
+   "LMexpress/engine/core/boot/core-init.js"
+  ],
+  "Node": [
+   "LMexpress/engine/core/input/input-handlers.js",
+   "LMexpress/engine/quadtree.js"
+  ],
+  "R": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/utils/buffer.js"
+  ],
+  "S": [
+   "LMexpress/modules/hudhelpers.js",
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/utils/buffer.js"
+  ],
+  "T": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/utils/buffer.js"
+  ],
+  "TF": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "Writer": [
+   "LMexpress/modules/agartool.js",
+   "LMexpress/modules/practice-sim.js"
+  ],
+  "_e": [
+   "LMexpress/modules/auth/auth.js",
+   "LMexpress/modules/shop/shop-auth-state.js",
+   "LMexpress/modules/shop/shop-modal.js"
+  ],
+  "_fetchConfigFallback": [
+   "LMexpress/modules/shop/shop-config-loader.js",
+   "LMexpress/modules/shop/skin-grid-helpers.js"
+  ],
+  "_lmPromoHasSkin": [
+   "LMexpress/modules/shop/shop-promo.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "_lmPurchaseAllowedForShownConfig": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/shop-config-validation.js",
+   "LMexpress/modules/shop/shop-payment.js"
+  ],
+  "_lmRememberLiveIAPs": [
+   "LMexpress/modules/shop/shop-config-loader.js",
+   "LMexpress/modules/shop/shop-config-validation.js"
+  ],
+  "_lmShopShowsLiveConfig": [
+   "LMexpress/modules/shop/shop-config-loader.js",
+   "LMexpress/modules/shop/shop-config-validation.js"
+  ],
+  "_lmUE": [
+   "LMexpress/modules/economy/economy-panel.js",
+   "LMexpress/modules/leagues/leagues-modal.js",
+   "LMexpress/modules/leagues/leagues-views.js"
+  ],
+  "_lmUR": [
+   "LMexpress/modules/economy/economy-panel.js",
+   "LMexpress/modules/leagues/leagues-core.js",
+   "LMexpress/modules/leagues/leagues-modal.js",
+   "LMexpress/modules/leagues/leagues-views.js"
+  ],
+  "_msg": [
+   "LMexpress/modules/shop/shop-auth-state.js",
+   "LMexpress/modules/shop/shop-modal.js",
+   "LMexpress/modules/shop/shop-uploader.js"
+  ],
+  "_promoConfigHasSkin": [
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/shop-promo.js"
+  ],
+  "_sdAccountReadyFor": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-equip.js"
+  ],
+  "_sdDealPriceLabel": [
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/skin-discovery.js"
+  ],
+  "_showDealBuyConfirmationModal": [
+   "LMexpress/modules/shop/shop-payment.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "_t": [
+   "LMexpress/modules/auth/auth.js",
+   "LMexpress/modules/shop/shop-auth-state.js",
+   "LMexpress/modules/shop/shop-modal.js",
+   "LMexpress/modules/shop/shop-uploader.js"
+  ],
+  "_theme": [
+   "LMexpress/modules/shop/shop-modal.js",
+   "LMexpress/modules/shop/shop-uploader.js"
+  ],
+  "accent": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "activateBoost": [
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/shop-payment.js"
+  ],
+  "addStyle": [
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "app": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/agartool.js"
+  ],
+  "apply": [
+   "LMexpress/engine/core/stats/history-badges.js",
+   "LMexpress/modules/lab.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "boot": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "btn": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "build": [
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "buyDealBundle": [
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/shop-payment.js"
+  ],
+  "buyDealIAP": [
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/shop-payment.js"
+  ],
+  "buyDealSoft": [
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/shop-payment.js"
+  ],
+  "buySkin": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "calcTarget": [
+   "LMexpress/engine/autoplay.js",
+   "LMexpress/engine/core/agar-config/agar-actions.js"
+  ],
+  "check": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "clamp": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/practice-sim.js"
+  ],
+  "cleanEntry": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "cleanName": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "cleanStore": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "cleanText": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/lab.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "clear": [
+   "LMexpress/engine/master/master-oauth.js",
+   "LMexpress/engine/wasm_quadtree.js"
+  ],
+  "clone": [
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "close": [
+   "LMexpress/modules/agartool.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "colors": [
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "css": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "dealBuyButton": [
+   "LMexpress/modules/shop/shop-deal-card.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "dealCard": [
+   "LMexpress/modules/shop/shop-deal-card.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "dealIconCircle": [
+   "LMexpress/modules/shop/shop-deal-card.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "decodeMobileData": [
+   "LMexpress/engine/core/agar-config/agar-actions.js",
+   "LMexpress/proto.decoder.js"
+  ],
+  "deleteCustomSkin": [
+   "LMexpress/modules/shop/skin-equip.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "dir": [
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "dirNow": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "disable": [
+   "LMexpress/modules/director.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "drawOverlay": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "el": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "emit": [
+   "LMexpress/engine/core/boot/lib-guard.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "enabled": [
+   "LMexpress/modules/agartool.js",
+   "LMexpress/modules/notifications.js"
+  ],
+  "entry": [
+   "LMexpress/engine/skinresolver.js",
+   "LMexpress/modules/hudeditor-ui.js"
+  ],
+  "equipSkin": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-equip.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "esc": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/boot/dom-setup.js",
+   "LMexpress/modules/boot/event-bindings.js",
+   "LMexpress/modules/boot/premium.js",
+   "LMexpress/modules/chat/chat-embeds.js",
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/server/auto-join.js",
+   "LMexpress/modules/server/server-search.js",
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/modules/ui/hud-logs.js"
+  ],
+  "escapeHtml": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/utils/html-escape.js"
+  ],
+  "fetchText": [
+   "LMexpress/LMexpress.user.js",
+   "LMexpress/modules/plugins.js"
+  ],
+  "findSkinInConfig": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-config-resolver.js",
+   "LMexpress/modules/shop/skin-equip.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "finish": [
+   "LMexpress/engine/master/master-config.js",
+   "LMexpress/modules/practice-sim.js"
+  ],
+  "fmtNum": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/deathrecap.js"
+  ],
+  "fmtTime": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "followed": [
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/modules/director.js"
+  ],
+  "frame": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/hudhelpers.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "getDealSkinEntries": [
+   "LMexpress/modules/shop/deal-skin-helpers.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "getDealSkinImage": [
+   "LMexpress/modules/shop/deal-skin-helpers.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "getDealSkinImages": [
+   "LMexpress/modules/shop/deal-skin-helpers.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "getNewestSkins": [
+   "LMexpress/modules/shop/skin-discovery.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "getOwnedCustomSkinEntries": [
+   "LMexpress/modules/shop/skin-ownership.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "getOwnedSkinsMap": [
+   "LMexpress/modules/shop/skin-ownership.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "getSkinDealPacks": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-discovery.js"
+  ],
+  "getSkinPrice": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-config-resolver.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "getSkinPurchaseInfo": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-config-resolver.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "getTheme": [
+   "LMexpress/modules/economy/economy-panel.js",
+   "LMexpress/modules/leagues/leagues-core.js",
+   "LMexpress/modules/leagues/leagues-modal.js",
+   "LMexpress/modules/leagues/leagues-views.js"
+  ],
+  "hasOwn": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/lab.js",
+   "LMexpress/modules/plugins.js"
+  ],
+  "hidePanel": [
+   "LMexpress/modules/chat/chat-panel-toggles.js",
+   "LMexpress/modules/ui/panel-toggles.js"
+  ],
+  "hostOf": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "importText": [
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "init": [
+   "LMexpress/engine/master/master-oauth.js",
+   "LMexpress/engine/wasm_cells.js",
+   "LMexpress/engine/wasm_quadtree.js",
+   "LMexpress/modules/boot/init.js",
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/modules/winstack.js",
+   "LMexpress/utils/BleedingMod.js"
+  ],
+  "inject": [
+   "LMexpress/modules/utils/inject.js",
+   "LMexpress/utils/BleedingMod.js"
+  ],
+  "injectStyle": [
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/hudeditor-ui.js"
+  ],
+  "injectStyles": [
+   "LMexpress/modules/leagues/leagues-modal.js",
+   "LMexpress/modules/leagues/leagues-views.js"
+  ],
+  "isNum": [
+   "LMexpress/modules/practice-sim.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "isObj": [
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "isOpen": [
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "isSkinOwned": [
+   "LMexpress/modules/shop/skin-ownership.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "jq": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "keyOf": [
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "lm": [
+   "LMexpress/engine/core/boot/lib-guard.js",
+   "LMexpress/modules/analytics.js"
+  ],
+  "load": [
+   "LMexpress/engine/core/boot/lib-guard.js",
+   "LMexpress/engine/core/stats/history-badges.js",
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/lab.js",
+   "LMexpress/modules/notifications.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "loadSkinShopImage": [
+   "LMexpress/modules/shop/shop-image-loader.js",
+   "LMexpress/modules/shop/skin-grid-helpers.js"
+  ],
+  "loadStore": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "loop": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/practice.js"
+  ],
+  "lsGet": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "lsSet": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "mainColor": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/discovery.js"
+  ],
+  "markSkinsAsSeen": [
+   "LMexpress/modules/shop/skin-discovery.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "measure": [
+   "LMexpress/modules/accessibility.js",
+   "LMexpress/modules/hudeditor-ui.js"
+  ],
+  "menuOpen": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/hudeditor-ui.js"
+  ],
+  "mixVolume": [
+   "LMexpress/modules/notifications.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "mk": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/hudeditor-ui.js"
+  ],
+  "mount": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "newId": [
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "noMotion": [
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "note": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/gamepad-ui.js"
+  ],
+  "now": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/notifications.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "num": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/hudeditor.js"
+  ],
+  "observeSkinShopImages": [
+   "LMexpress/modules/shop/shop-image-loader.js",
+   "LMexpress/modules/shop/skin-grid-helpers.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "onDeath": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "onEsc": [
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "onKey": [
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/hudeditor-ui.js"
+  ],
+  "onLeaderboard": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/director.js"
+  ],
+  "onPlayerDied": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/deathrecap.js"
+  ],
+  "onResize": [
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "onServerChange": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/deathrecap.js"
+  ],
+  "onSpawn": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "open": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/dyinglight/dyinglight.js",
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/lab.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "opt": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/dyinglight/dyinglight.js"
+  ],
+  "opts": [
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/modules/dyinglight/dyinglight.js"
+  ],
+  "overlayClear": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "overlayOn": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "own": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "pad2": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/notifications.js"
+  ],
+  "parseStore": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/notifications.js"
+  ],
+  "pause": [
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "place": [
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "plain": [
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "play": [
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/server/server-search.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "populateDealsGrid": [
+   "LMexpress/modules/shop/shop-config-loader.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "populateLibConfig": [
+   "LMexpress/modules/shop/deal-utils.js",
+   "LMexpress/modules/shop/skin-grid-helpers.js"
+  ],
+  "populateSD": [
+   "LMexpress/modules/shop/shop-config-loader.js",
+   "LMexpress/modules/shop/skin-grid-helpers.js"
+  ],
+  "populateSkins": [
+   "LMexpress/modules/shop/shop-config-loader.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "pushHistory": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "ready": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "rectIn": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "refresh": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/plugins.js"
+  ],
+  "relabel": [
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "release": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/notifications.js"
+  ],
+  "render": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "renderDealSkinMiniIcons": [
+   "LMexpress/modules/shop/deal-skin-helpers.js",
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/shop-deals-grid.js"
+  ],
+  "reset": [
+   "LMexpress/engine/mergetimer.js",
+   "LMexpress/modules/lab.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "resolve": [
+   "LMexpress/engine/skinresolver.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "resolveSkinAssetUrl": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-config-resolver.js",
+   "LMexpress/modules/shop/skin-equip.js",
+   "LMexpress/modules/shop/skin-shop-core.js",
+   "LMexpress/modules/skins/skin-utils.js"
+  ],
+  "resumeSkinGridImages": [
+   "LMexpress/modules/shop/shop-image-loader.js",
+   "LMexpress/modules/shop/skin-grid-helpers.js"
+  ],
+  "run": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/engine/senpa_module.js"
+  ],
+  "s": [
+   "LMexpress/engine/core/world/ws-client.js",
+   "LMexpress/utils/buffer.js"
+  ],
+  "same": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "sample": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/practice-sim.js"
+  ],
+  "save": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/dyinglight/dyinglight.js",
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/lab.js"
+  ],
+  "saveCfg": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/practice.js"
+  ],
+  "saveStore": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "select": [
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "serializeStore": [
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/notifications.js"
+  ],
+  "setDir": [
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/plugins.js"
+  ],
+  "setNewSkinPackButton": [
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/skin-grid-helpers.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "setSkinBuyButtonPending": [
+   "LMexpress/modules/shop/shop-buy-skin.js",
+   "LMexpress/modules/shop/skin-config-resolver.js"
+  ],
+  "settings": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/accessibility.js",
+   "LMexpress/modules/notifications.js",
+   "LMexpress/modules/smalltools.js"
+  ],
+  "shield": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "showMenu": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/modules/ui/menu.js"
+  ],
+  "showPanel": [
+   "LMexpress/modules/chat/chat-panel-toggles.js",
+   "LMexpress/modules/ui/panel-toggles.js"
+  ],
+  "slug": [
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "start": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/engine/mergetimer.js",
+   "LMexpress/modules/agartool.js",
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "step": [
+   "LMexpress/modules/practice-sim.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "stop": [
+   "LMexpress/engine/mergetimer.js",
+   "LMexpress/modules/agartool.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/dyinglight/dyinglight.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "storage": [
+   "LMexpress/engine/gamepad.js",
+   "LMexpress/modules/notifications.js"
+  ],
+  "sync": [
+   "LMexpress/modules/accessibility.js",
+   "LMexpress/modules/agartool.js",
+   "LMexpress/modules/deathrecap.js"
+  ],
+  "t": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/i18n/i18n-bridge.js",
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/utils/buffer.js"
+  ],
+  "teardown": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "tick": [
+   "LMexpress/modules/agartool.js",
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/deathrecap.js",
+   "LMexpress/modules/gamepad-ui.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "toast": [
+   "LMexpress/modules/analytics.js",
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js",
+   "LMexpress/modules/smalltools.js",
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "toggle": [
+   "LMexpress/modules/director.js",
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/dyinglight/dyinglight.js",
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/themeworkshop.js"
+  ],
+  "togglePanel": [
+   "LMexpress/modules/chat/chat-panel-toggles.js",
+   "LMexpress/modules/ui/panel-toggles.js"
+  ],
+  "tx": [
+   "LMexpress/modules/hudeditor.js",
+   "LMexpress/modules/lab.js",
+   "LMexpress/modules/plugins.js",
+   "LMexpress/modules/themeworkshop.js",
+   "LMexpress/utils/dyinglight.js"
+  ],
+  "ui": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "update": [
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/utils/rotating500images.js"
+  ],
+  "updateDealsBalance": [
+   "LMexpress/modules/shop/shop-balance.js",
+   "LMexpress/modules/shop/shop-config-loader.js",
+   "LMexpress/modules/shop/shop-deals-grid.js",
+   "LMexpress/modules/shop/shop-payment.js"
+  ],
+  "updateEquippedSkinUI": [
+   "LMexpress/modules/shop/skin-equip.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "updatePaginationUI": [
+   "LMexpress/modules/shop/skin-grid-helpers.js",
+   "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "updateUploadBalance": [
+   "LMexpress/modules/shop/shop-balance.js",
+   "LMexpress/modules/shop/shop-config-loader.js"
+  ],
+  "val": [
+   "LMexpress/modules/practice.js",
+   "LMexpress/modules/replaystudio.js"
+  ],
+  "validateStore": [
+   "LMexpress/modules/lab.js",
+   "LMexpress/modules/practice-sim.js"
+  ],
+  "view": [
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMexpress/modules/hudeditor.js"
+  ],
+  "visible": [
+   "LMexpress/modules/discovery.js",
+   "LMexpress/modules/winstack.js"
+  ]
+ },
+ "bodies": []
+}
