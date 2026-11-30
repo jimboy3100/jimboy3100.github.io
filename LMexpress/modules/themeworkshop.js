@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod theme workshop.
  * My themes (save the current theme, rename, copy, delete, the last 5 saved versions of each),
  * live preview (Keep / Revert, back by itself after 15 s), comparison of any two themes and a gallery
@@ -35,12 +36,36 @@
     var NAME_MAX = 40, AUTHOR_MAX = 40, DESC_MAX = 200, LAYOUT_MAX = 40, URL_MAX = 400;
     var CATALOGUE_URL = 'https://www.legendmod.ml/LMexpress/themes/catalogue.json';
 
+    /** @typedef {string | number | boolean} TwValue  one checked theme value */
+    /** @typedef {Record<string, TwValue>} TwTheme  theme values by setting key (cleanThemeMap) */
+    /** @typedef {{ theme: TwTheme, sounds?: Record<string, string>, hudLayout?: string }} TwBody  the theme part of a stored theme (cleanBody) */
+    /** @typedef {{ name: string, author: string, description: string, created: number, body: TwBody }} TwPkg  a checked package (parsePackage) */
+    /** @typedef {{ t: number, body: TwBody }} TwVersion  one saved version of a theme */
+    /** @typedef {{ id: string, name: string, author: string, description: string, created: number, updated: number, body: TwBody, history: TwVersion[], src?: string }} TwEntry  a stored theme (cleanEntry) */
+    /** @typedef {{ v: number, themes: TwEntry[] }} TwStore  the lmThemeWorkshop store (cleanStore) */
+    /** @typedef {{ key: string, url: string }} TwUrl  a URL a theme sets (bodyUrls) */
+    /** @typedef {{ dropped: string[], tooMany?: boolean }} TwInfo  what a check left out */
+    /** @typedef {{ ok: false, error: string } | { ok: true, pkg: TwPkg, dropped: string[], urls: TwUrl[] }} TwParsed  parsePackage's result */
+    /** @typedef {{ format: string, version: number, name: string, author: string, description: string, created?: string, theme?: TwTheme, cursor?: TwValue, background?: TwValue, sounds?: Record<string, string>, hudLayout?: string }} TwFile  a package for a file (toPackage) */
+    /** @typedef {{ key: string, part: string, label: string, a: unknown, b: unknown }} TwRow  one difference (diffBodies) */
+    /** @typedef {{ gid: string, pkg: TwPkg, urls: TwUrl[] }} TwGallery  a catalogue theme (cleanCatalogue) */
+    /** @typedef {{ bid: string, kind: string, key: string, name: string }} TwBuiltin  a shipped preset (builtins) */
+    /** @typedef {{ body: TwBody, name: string, urls: TwUrl[] }} TwPending  a preview waiting for the URL review */
+    /** @typedef {{ t: Record<string, unknown>, s: Record<string, unknown>, stored: string | null }} TwSnap  the theme and sounds before a preview (snapshot) */
+    /** @typedef {{ snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown> }} TwPreview  the running preview */
+
     var own = Object.prototype.hasOwnProperty;
+    /** @param {unknown} o @param {string} k */
     function has(o, k) { return !!o && own.call(o, k); }
+    /* v: a plain object; its values are unchecked (stored or downloaded JSON) */
+    /** @param {unknown} v @returns {v is Record<string, unknown>} */
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+    /** @template T @param {T} v @returns {T} */
     function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
+    /** @param {unknown} a @param {unknown} b */
     function same(a, b) { return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9); }
     /* JSON with sorted keys, to compare two themes */
+    /** @param {unknown} v @returns {string} */
     function stable(v) {
         if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
         if (isObj(v)) return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + stable(v[k]); }).join(',') + '}';
@@ -50,17 +75,20 @@
     /* ── Texts: the shared language packs (developers/i18n/src) ── */
     var P = 'modules.themeworkshop.';
     /* tx('key', a, b): the text in the chosen language with {0} = a, {1} = b */
+    /** @param {string} key (more arguments: the values of {0}, {1}) */
     function tx(key) {
         var vars = Array.prototype.slice.call(arguments, 1);
         return typeof W.lmT === 'function' ? W.lmT(P + key, vars) : key;
     }
     function lang() { return W.LMi18n && typeof W.LMi18n.lang === 'function' ? W.LMi18n.lang() : ''; }
     function dir() { return W.LMi18n && typeof W.LMi18n.dir === 'function' ? W.LMi18n.dir() : 'ltr'; }
+    /** @param {unknown} s */
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
         });
     }
+    /** @param {unknown} s */
     function stripTags(s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(); }
 
     /* ── Validation ── */
@@ -70,15 +98,19 @@
      * and src attributes), no user:password@ part */
     var URL_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?(?:[\/?#][A-Za-z0-9\-._~%!$&*+,;=:@\/?#]*)?$/i;
     /* not part of a theme: a one-time flag, the marker LMexpress reads, the commander images */
+    /** @param {string} k */
     function excluded(k) { return k === 'checkonetimeLc2' || k === 'lbTeammateColor' || /^commanderImage/.test(k); }
     var URL_KEYS = { menuBg: 1, customBackground: 1, customCursor: 1 };
     /* kept as they are when a theme leaves them out (optional parts of a package) */
     var KEEP_KEYS = { customBackground: 1, customCursor: 1 };
     var SOUND_KEYS = ['messageSound', 'commandSound', 'virusSoundurl'];
+    /** @type {Record<string, string>} */
     var SOUND_SETTERS = { messageSound: 'setMessageSound', commandSound: 'setCommandSound', virusSoundurl: 'setvirusSound' };
 
+    /** @returns {any} LM_THEME_DEFAULTS: the shipped theme defaults by key (engine global, untyped), or null */
     function schema() { return isObj(W.LM_THEME_DEFAULTS) ? W.LM_THEME_DEFAULTS : null; }
     /* free text: no tags, angle brackets or control / direction characters, at most max characters */
+    /** @param {any} s stored or imported JSON (only a string is kept) @param {number} max @returns {string} */
     function cleanText(s, max) {
         if (typeof s !== 'string') return '';
         s = s.slice(0, max * 8).replace(/<[^>]*>/g, ' ')
@@ -87,17 +119,20 @@
         return Array.from(s).slice(0, max).join('').trim();
     }
     /* '' (none) or a checked https URL; undefined when it cannot be used */
+    /** @param {any} v stored or imported JSON (only a string is kept) @returns {string | undefined} */
     function cleanUrl(v) {
         if (typeof v !== 'string') return undefined;
         v = v.trim();
         if (v === '') return '';
         return v.length <= URL_MAX && URL_RE.test(v) ? v : undefined;
     }
+    /** @param {unknown} v */
     function cleanLayout(v) {
         var s = cleanText(v, LAYOUT_MAX);
         return s && /^[A-Za-z0-9 _.\-]+$/.test(s) ? s : undefined;
     }
     /* one theme value, or undefined when it cannot be used */
+    /** @param {unknown} k @param {unknown} v @returns {TwValue | undefined} */
     function themeValue(k, v) {
         var defs = schema();
         if (!defs || typeof k !== 'string' || !own.call(defs, k) || excluded(k)) return undefined;
@@ -116,6 +151,7 @@
         /* any other text setting is left out: only values of a known kind are accepted */
         return undefined;
     }
+    /** @param {string} k @param {unknown} v @returns {string | undefined} */
     function soundValue(k, v) {
         if (SOUND_KEYS.indexOf(k) < 0) return undefined;
         var u = cleanUrl(v);
@@ -124,11 +160,13 @@
         return u;
     }
     /* { k: v } of the usable theme values; dropped keys go to info.dropped; null when too many keys */
+    /** @param {unknown} o @param {TwInfo} [info] @returns {TwTheme | null} */
     function cleanThemeMap(o, info) {
         info = info || { dropped: [] };
         if (!isObj(o)) return {};
         var keys = Object.keys(o);
         if (keys.length > MAX_INPUT_KEYS) { info.tooMany = true; return null; }
+        /** @type {TwTheme} */
         var out = {};
         keys.forEach(function (k) {
             var v = themeValue(k, o[k]);
@@ -137,9 +175,10 @@
         });
         return out;
     }
+    /** @param {unknown} o @param {TwInfo} [info] @returns {Record<string, string> | null} */
     function cleanSounds(o, info) {
         if (!isObj(o)) return null;
-        var out = {}, n = 0;
+        var out = /** @type {Record<string, string>} */ ({}), n = 0;
         Object.keys(o).slice(0, MAX_INPUT_KEYS).forEach(function (k) {
             var v = soundValue(k, o[k]);
             if (v === undefined) { if (info) info.dropped.push('sounds.' + k); return; }
@@ -147,16 +186,19 @@
         });
         return n ? out : null;
     }
+    /** @param {unknown} v @param {number} fallback @returns {number} */
     function toTime(v, fallback) {
         var t = typeof v === 'number' ? v : (typeof v === 'string' && v.length < 40 ? Date.parse(v) : NaN);
         var lo = Date.UTC(2015, 0, 1), hi = Date.now() + 86400000;
         return isFinite(t) && t >= lo && t <= hi ? Math.floor(t) : fallback;
     }
     /* the theme part of a stored theme: { theme, sounds?, hudLayout? }, or null */
+    /** @param {unknown} b @param {TwInfo} [info] @returns {TwBody | null} */
     function cleanBody(b, info) {
         if (!isObj(b)) return null;
         var theme = cleanThemeMap(b.theme, info);
         if (!theme || !Object.keys(theme).length) return null;
+        /** @type {TwBody} */
         var out = { theme: theme };
         var s = cleanSounds(b.sounds, info);
         if (s) out.sounds = s;
@@ -167,6 +209,7 @@
     var TOP_KEYS = { format: 1, version: 1, name: 1, author: 1, description: 1, created: 1, theme: 1, sounds: 1, cursor: 1, background: 1, hudLayout: 1 };
     /* Checks a package (text or parsed). { ok: true, pkg: { name, author, description, created,
      * body }, dropped: [keys], urls: [{ key, url }] } or { ok: false, error: code }. */
+    /** @param {any} input the package text, or parsed JSON (untrusted, checked below) @returns {TwParsed} */
     function parsePackage(input) {
         var raw = input;
         if (typeof input === 'string') {
@@ -175,6 +218,7 @@
         }
         if (!isObj(raw) || raw.format !== FORMAT) return { ok: false, error: 'notTheme' };
         if (raw.version !== VERSION) return { ok: false, error: typeof raw.version === 'number' && raw.version > VERSION ? 'newer' : 'notTheme' };
+        /** @type {TwInfo} */
         var info = { dropped: [] };
         Object.keys(raw).forEach(function (k) { if (!own.call(TOP_KEYS, k)) info.dropped.push(k); });
         if (info.dropped.length > MAX_INPUT_KEYS) return { ok: false, error: 'tooBig' };
@@ -185,9 +229,10 @@
             if (!own.call(raw, p[0])) return;
             var u = cleanUrl(raw[p[0]]);
             if (u === undefined) info.dropped.push(p[0]);
-            else theme[p[1]] = u;
+            else /** @type {TwTheme} */ (theme)[p[1]] = u; /* checked above */
         });
         if (!Object.keys(theme).length) return { ok: false, error: 'empty' };
+        /** @type {TwBody} */
         var body = { theme: theme };
         if (own.call(raw, 'sounds')) {
             var s = cleanSounds(raw.sounds, info);
@@ -209,24 +254,31 @@
         return { ok: true, pkg: pkg, dropped: info.dropped, urls: bodyUrls(body) };
     }
     /* the URLs a theme sets itself (not the defaults it falls back to) */
+    /** @param {TwBody | null | undefined} body @returns {TwUrl[]} */
     function bodyUrls(body) {
+        /** @type {TwUrl[]} */
         var out = [];
         if (!body) return out;
         Object.keys(URL_KEYS).forEach(function (k) {
-            if (has(body.theme, k) && body.theme[k]) out.push({ key: k, url: body.theme[k] });
+            /* the URL keys hold cleanUrl strings */
+            if (has(body.theme, k) && body.theme[k]) out.push({ key: k, url: /** @type {string} */ (body.theme[k]) });
         });
         SOUND_KEYS.forEach(function (k) {
-            if (has(body.sounds, k) && body.sounds[k]) out.push({ key: k, url: body.sounds[k] });
+            /* has() checked body.sounds */
+            if (has(body.sounds, k) && /** @type {Record<string, string>} */ (body.sounds)[k]) out.push({ key: k, url: /** @type {Record<string, string>} */ (body.sounds)[k] });
         });
         return out;
     }
+    /** @param {string} url */
     function hostOf(url) { var m = /^https:\/\/([^\/?#:]+)/i.exec(url || ''); return m ? m[1].toLowerCase() : ''; }
     /* the package of a theme, for a file */
+    /** @param {TwPkg} entry @returns {TwFile} */
     function toPackage(entry) {
-        var b = entry.body || {}, theme = {};
+        /* a stored body always has its theme ({} only guards a missing body) */
+        var b = /** @type {TwBody} */ (entry.body || {}), theme = /** @type {TwTheme} */ ({});
         Object.keys(b.theme || {}).forEach(function (k) { if (k !== 'customCursor' && k !== 'customBackground') theme[k] = b.theme[k]; });
         // i18n-ok: file data (the exported package), not shown text
-        var out = { format: FORMAT, version: VERSION, name: entry.name || 'Theme', author: entry.author || '', description: entry.description || '' };
+        var out = /** @type {TwFile} */ ({ format: FORMAT, version: VERSION, name: entry.name || 'Theme', author: entry.author || '', description: entry.description || '' });
         try { out.created = new Date(entry.created || Date.now()).toISOString(); } catch (e) { out.created = new Date().toISOString(); }
         out.theme = theme;
         if (b.theme && has(b.theme, 'customCursor')) out.cursor = b.theme.customCursor;
@@ -237,16 +289,18 @@
     }
     /* only the values that differ from the shipped defaults (a theme stands for the whole look:
      * what it leaves out is the default); the cursor and background are always kept */
+    /** @param {TwTheme} theme @returns {TwTheme} */
     function sparseTheme(theme) {
-        var defs = schema() || {}, out = {};
+        var defs = schema() || {}, out = /** @type {TwTheme} */ ({});
         Object.keys(theme || {}).forEach(function (k) {
             if (own.call(KEEP_KEYS, k) || !own.call(defs, k) || !same(defs[k], theme[k])) out[k] = theme[k];
         });
         return out;
     }
     /* every theme value a body sets when applied over `current` */
+    /** @param {TwBody | null | undefined} body @param {any} current the live theme settings (defaultSettings: untyped page global) or null @returns {TwTheme} */
     function effectiveTheme(body, current) {
-        var defs = schema() || {}, out = {}, t = (body && body.theme) || {};
+        var defs = schema() || {}, out = /** @type {TwTheme} */ ({}), t = /** @type {TwTheme} */ ((body && body.theme) || {});
         Object.keys(defs).forEach(function (k) {
             if (excluded(k)) return;
             if (own.call(t, k)) out[k] = t[k];
@@ -255,13 +309,16 @@
         });
         return out;
     }
+    /** @param {unknown} a @param {unknown} b */
     function sameBody(a, b) { return stable(a) === stable(b); }
 
     /* ── Comparison ── */
+    /** @param {string} k */
     function humanize(k) {
         var s = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
         return s.charAt(0).toUpperCase() + s.slice(1);
     }
+    /** @param {string} key @returns {string} */
     function label(key) {
         if (key === 'hudLayout') return tx('hudLayout');
         var tl = W.textLanguage || {};
@@ -270,16 +327,17 @@
     }
     /* differences between two bodies, as applied over `current`:
      * [{ key, part: 'theme' | 'sound' | 'layout', label, a, b }] sorted by label */
+    /** @param {TwBody | null | undefined} a @param {TwBody | null | undefined} b @param {any} current as effectiveTheme @param {(key: string) => string} [labelFn] @returns {TwRow[]} */
     function diffBodies(a, b, current, labelFn) {
         labelFn = typeof labelFn === 'function' ? labelFn : label;
-        var ea = effectiveTheme(a, current), eb = effectiveTheme(b, current), rows = [];
+        var ea = effectiveTheme(a, current), eb = effectiveTheme(b, current), rows = /** @type {TwRow[]} */ ([]);
         Object.keys(ea).forEach(function (k) {
             if (!same(ea[k], eb[k])) rows.push({ key: k, part: 'theme', label: labelFn(k), a: ea[k], b: eb[k] });
         });
         Object.keys(eb).forEach(function (k) {
             if (!own.call(ea, k)) rows.push({ key: k, part: 'theme', label: labelFn(k), a: undefined, b: eb[k] });
         });
-        var sa = (a && a.sounds) || {}, sb = (b && b.sounds) || {};
+        var sa = /** @type {Record<string, string>} */ ((a && a.sounds) || {}), sb = /** @type {Record<string, string>} */ ((b && b.sounds) || {});
         SOUND_KEYS.forEach(function (k) {
             if ((has(sa, k) || has(sb, k)) && sa[k] !== sb[k]) rows.push({ key: k, part: 'sound', label: labelFn(k), a: sa[k], b: sb[k] });
         });
@@ -291,6 +349,7 @@
 
     /* ── Version history ── */
     /* the theme gets a new body; the one it had goes to the front of its history (last 5) */
+    /** @param {TwEntry} entry @param {TwBody} body @param {number} t */
     function pushHistory(entry, body, t) {
         if (!entry || !body || sameBody(entry.body, body)) return false;
         entry.history = [{ t: entry.updated || entry.created || t, body: entry.body }].concat(entry.history || []).slice(0, MAX_HISTORY);
@@ -299,6 +358,7 @@
         return true;
     }
     /* version i of the history becomes the theme; the replaced body goes into the history */
+    /** @param {TwEntry} entry @param {number} i @param {number} t */
     function restoreVersion(entry, i, t) {
         var h = entry && entry.history && entry.history[i];
         if (!h) return false;
@@ -314,11 +374,13 @@
     /* ── Storage ── */
     var ID_RE = /^[a-z0-9]{1,24}$/;
     var SRC_RE = /^(g:[a-z0-9-]{1,40}|import|saved)$/;
+    /** @param {unknown} e @returns {TwEntry | null} */
     function cleanEntry(e) {
         if (!isObj(e) || typeof e.id !== 'string' || !ID_RE.test(e.id)) return null;
         var body = cleanBody(e.body);
         if (!body) return null;
         var now = Date.now();
+        /** @type {TwEntry} */
         var out = {
             id: e.id,
             name: cleanText(e.name, NAME_MAX) || tx('defaultName'),
@@ -339,9 +401,10 @@
         }
         return out;
     }
+    /** @param {unknown} raw @returns {TwStore} */
     function cleanStore(raw) {
         var list = isObj(raw) && Array.isArray(raw.themes) ? raw.themes : [];
-        var out = [], ids = {};
+        var out = /** @type {TwEntry[]} */ ([]), ids = /** @type {Record<string, boolean>} */ ({});
         for (var i = 0; i < list.length && i < MAX_THEMES * 2 && out.length < MAX_THEMES; i++) {
             var e = cleanEntry(list[i]);
             if (!e || own.call(ids, e.id)) continue;
@@ -351,6 +414,7 @@
         return { v: 1, themes: out };
     }
     /* Drops the oldest history versions until the store fits in max characters. */
+    /** @param {TwStore} st @param {number} [max] */
     function fitStore(st, max) {
         max = max || MAX_STORE_CHARS;
         for (var guard = 0; guard < MAX_THEMES * MAX_HISTORY + 1; guard++) {
@@ -365,7 +429,9 @@
         return JSON.stringify(st).length <= max;
     }
     function store() { try { return W.localStorage || null; } catch (e) { return null; } }
+    /** @param {string} key */
     function readText(key) { try { var s = store(); return s ? s.getItem(key) : null; } catch (e) { return null; } }
+    /** @param {string} key @param {string | null} text */
     function writeText(key, text) {
         try { var s = store(); if (!s) return false; if (text === null) s.removeItem(key); else s.setItem(key, text); return true; } catch (e) { return false; }
     }
@@ -375,19 +441,22 @@
         return cleanStore(raw);
     }
     /* '' when saved, else the message key of the reason (nothing is changed then) */
+    /** @param {TwStore} st */
     function saveStore(st) {
         if (!fitStore(st)) return 'tooBigStore';
         return writeText(KEY_STORE, JSON.stringify(st)) ? '' : 'storageFull';
     }
     function newId() { return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+    /** @param {string} name @param {Array<{ name: string }>} list */
     function uniqueName(name, list) {
         var n = name, i = 2;
-        var taken = function (x) { return list.some(function (e) { return e.name === x; }); };
+        var taken = /** @param {string} x */ function (x) { return list.some(function (e) { return e.name === x; }); };
         while (taken(n) && i < 100) n = Array.from(name).slice(0, NAME_MAX - 4).join('') + ' ' + (i++);
         return n;
     }
 
     /* ── Placement: the largest part of the screen that covers none of the given rectangles ── */
+    /** @param {{ w: number, h: number }} view @param {Array<{ left: number, top: number, right: number, bottom: number } | null>} [avoid] @param {number} [gap] @param {number} [minW] @param {number} [minH] */
     function fitRect(view, avoid, gap, minW, minH) {
         gap = gap == null ? 6 : gap;
         minW = minW || 0; minH = minH || 0;
@@ -410,11 +479,13 @@
     }
 
     /* ── Gallery ── */
+    /** @param {unknown} s */
     function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'theme'; }
     /* the catalogue's themes, each checked like an imported package */
+    /** @param {unknown} raw @returns {TwGallery[] | null} */
     function cleanCatalogue(raw) {
         if (!isObj(raw) || raw.format !== 'lm-theme-catalogue' || !Array.isArray(raw.themes)) return null;
-        var out = [], ids = {};
+        var out = /** @type {TwGallery[]} */ ([]), ids = /** @type {Record<string, boolean>} */ ({});
         raw.themes.slice(0, MAX_CATALOGUE_THEMES).forEach(function (t) {
             var r = parsePackage(t);
             if (!r.ok) return;
@@ -432,7 +503,9 @@
      * names some settings and is put over the current theme, so everything it does not name stays
      * as it is, as the lists did. Values go through the same checks as an imported theme. */
     var BUILTIN_SETS = [['game', 'themePresets'], ['menu', 'themeMenus']];
+    /** @returns {TwBuiltin[]} */
     function builtins() {
+        /** @type {TwBuiltin[]} */
         var out = [];
         BUILTIN_SETS.forEach(function (set) {
             var src = W[set[1]];
@@ -445,15 +518,18 @@
         return out;
     }
     /* the checked values one preset sets */
+    /** @param {TwBuiltin} b @returns {TwTheme | null} */
     function presetMap(b) {
         var set = BUILTIN_SETS.filter(function (x) { return x[0] === b.kind; })[0];
         var src = set && W[set[1]], p = isObj(src) && own.call(src, b.key) ? src[b.key] : null;
         if (!isObj(p)) return null;
-        var defs = schema() || {}, raw = {};
-        Object.keys(p).forEach(function (k) { if (k !== 'name' && own.call(defs, k)) raw[k] = p[k]; });
+        var defs = schema() || {}, raw = /** @type {Record<string, unknown>} */ ({});
+        /* p: checked by isObj above */
+        Object.keys(p).forEach(function (k) { if (k !== 'name' && own.call(defs, k)) raw[k] = /** @type {Record<string, unknown>} */ (p)[k]; });
         return cleanThemeMap(raw) || null;
     }
     /* the preset over a theme body (shown in the gallery and in Compare) */
+    /** @param {TwBuiltin} b @param {TwBody | null} base @returns {TwBody | null} */
     function builtinBody(b, base) {
         var m = presetMap(b);
         if (!m || !base) return null;
@@ -470,26 +546,32 @@
         bodyUrls: bodyUrls, fitRect: fitRect, cleanCatalogue: cleanCatalogue, saveStore: saveStore, loadStore: loadStore,
         KEY_STORE: KEY_STORE, MAX_HISTORY: MAX_HISTORY, MAX_THEMES: MAX_THEMES, MAX_PACKAGE_CHARS: MAX_PACKAGE_CHARS, MAX_STORE_CHARS: MAX_STORE_CHARS
     };
+    /* window.LMThemeWorkshop: the window functions are added at the end */
+    /** @type {{ core: typeof core } & Record<string, unknown>} */
     var api = W.LMThemeWorkshop = { core: core };
 
     var D = W.document;
     if (!D || typeof D.createElement !== 'function') return;
 
     /* ═══ Live settings ═══ */
+    /** @returns {any} defaultSettings: the live theme settings (untyped page global), or null before the core loads */
     function T() { return isObj(W.defaultSettings) ? W.defaultSettings : null; }
     function S() { return W.legendmod5 || W.defaultmapsettings || null; }
     function jq() { return W.jQuery || W.$ || null; }
     function ready() { return !!(T() && schema() && jq() && W.Settings && typeof W.lmThemeValue === 'function'); }
+    /** @param {string} kind @param {string} html */
     function toast(kind, html) {
         var t = W.toastr;
         if (!t) return;
         try { (t[kind] || t.info).call(t, '<b>[' + esc(tx('tag')) + ']:</b> ' + html); } catch (e) { }
     }
     /* the current theme as a body */
+    /** @returns {TwBody} */
     function captureBody() {
         var theme = sparseTheme(cleanThemeMap(Object.assign({}, T())) || {});
+        /** @type {TwBody} */
         var body = { theme: theme };
-        var s = S(), sd = W.LM_SETTINGS_DEFAULTS || {}, snd = {}, n = 0;
+        var s = S(), sd = /** @type {Record<string, unknown>} */ (W.LM_SETTINGS_DEFAULTS || {}), snd = /** @type {Record<string, string>} */ ({}), n = 0;
         if (s) SOUND_KEYS.forEach(function (k) {
             var v = soundValue(k, s[k]);
             if (v !== undefined && v !== sd[k]) { snd[k] = v; n++; }
@@ -498,6 +580,7 @@
         return body;
     }
     /* the current theme with one preset put over it: only the keys the preset names change */
+    /** @param {TwBuiltin} b */
     function builtinTarget(b) {
         var m = presetMap(b), d = T();
         if (!m || !d) return null;
@@ -511,8 +594,10 @@
         }
         return t;
     }
+    /** @param {string} bid */
     function findBuiltin(bid) { return builtins().filter(function (x) { return x.bid === bid; })[0] || null; }
     /* a preset applied and saved at once, as the old lists did */
+    /** @param {TwBuiltin} b */
     function applyBuiltin(b) {
         var target = b && builtinTarget(b), St = W.Settings;
         if (!ready() || !target) return false;
@@ -524,6 +609,7 @@
         return true;
     }
     /* one theme value through its control (colour picker, slider, text box, list) */
+    /** @param {string} k @param {unknown} v */
     function setThemeOpt(k, v) {
         var $ = jq(), d = T();
         d[k] = v;
@@ -540,13 +626,14 @@
         var box = $('#theme input[type=text]#' + k + ', #theme select#' + k);
         if (box.length) box.val(v);
         if (k === 'customCursor') {
-            $('#theme-images .cursor-box a').removeClass('active').filter(function () { return $('img', this).attr('src') === v; }).addClass('active');
+            $('#theme-images .cursor-box a').removeClass('active').filter(/** @this {HTMLElement} */ function () { return $('img', this).attr('src') === v; }).addClass('active');
         }
     }
     /* Sets a full theme map live; with exact the values are put back once more after the setters
      * (the font setters derive their family / weight values). Returns the changed keys. */
+    /** @param {Record<string, unknown>} target @param {boolean} exact @returns {string[]} */
     function setValues(target, exact) {
-        var d = T(), St = W.Settings, changed = [];
+        var d = T(), St = W.Settings, changed = /** @type {string[]} */ ([]);
         Object.keys(target).forEach(function (k) { if (has(d, k) && !same(d[k], target[k])) changed.push(k); });
         if (!changed.length) return changed;
         /* the colour pickers set here fire the Theme tab's change events: they are not the
@@ -556,9 +643,10 @@
         try { setValuesNow(target, exact, d, St, changed); } finally { St._lmThemeQuiet = quiet; }
         return changed;
     }
+    /** @param {Record<string, unknown>} target @param {boolean} exact @param {any} d the live theme settings (defaultSettings: untyped page global) @param {any} St window.Settings (untyped engine object) @param {string[]} changed */
     function setValuesNow(target, exact, d, St, changed) {
         changed.forEach(function (k) { try { setThemeOpt(k, target[k]); } catch (e) { d[k] = target[k]; } });
-        var put = function (keys) {
+        var put = /** @param {string[]} keys */ function (keys) {
             keys.forEach(function (k) {
                 if (!has(d, k) || same(d[k], target[k])) return;
                 d[k] = target[k];
@@ -570,8 +658,9 @@
         ['setFoodColor', 'setIndicatorColor'].forEach(function (f) { try { if (typeof St[f] === 'function') St[f](); } catch (e) { } });
         if (exact) put(Object.keys(target));
     }
+    /** @param {Record<string, unknown> | undefined} map @returns {string[]} */
     function setSounds(map) {
-        var s = S(), app = W.application, $ = jq(), changed = [];
+        var s = S(), app = W.application, $ = jq(), changed = /** @type {string[]} */ ([]);
         if (!s || !map) return changed;
         SOUND_KEYS.forEach(function (k) {
             if (!has(map, k) || s[k] === map[k]) return;
@@ -588,14 +677,17 @@
     }
 
     /* ═══ Preview ═══ */
+    /** @type {TwPreview | null} */
     var preview = null;
     function previewing() { return !!preview; }
+    /** @returns {TwSnap} */
     function snapshot() {
-        var s = S(), snd = {};
+        var s = S(), snd = /** @type {Record<string, unknown>} */ ({});
         if (s) SOUND_KEYS.forEach(function (k) { snd[k] = s[k]; });
         return { t: Object.assign({}, T()), s: snd, stored: readText('ogarioThemeSettings') };
     }
     /* Shows a body for ms (default 15 s); Keep saves it, Revert or the timer put the theme back. */
+    /** @param {TwBody | null} body @param {string} name @param {number} [ms] @param {Record<string, unknown> | null} [target] */
     function startPreview(body, name, ms, target) {
         if (!ready() || !body) return false;
         if (preview) endPreview(false, true);
@@ -605,12 +697,14 @@
          * changes do not save, so its pending auto-save would otherwise be lost */
         if (typeof St.lmFlushThemeSave === 'function') { try { St.lmFlushThemeSave(); } catch (e) { } }
         var snap = snapshot();
-        preview = { snap: snap, name: name || '', deadline: 0, timer: null, sounds: [] };
+        /* applied / appliedS are set below, before anything reads them */
+        preview = /** @type {TwPreview} */ (/** @type {Partial<TwPreview>} */ ({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [] }));
         setValues(target || effectiveTheme(body, T()), false);
         preview.sounds = setSounds(body.sounds);
         /* the time runs from when the preview is shown: applying a whole theme can take longer than
          * a short preview (a slow device), which then ended before it was ever seen */
-        preview.deadline = Date.now() + (ms > 0 ? ms : PREVIEW_MS);
+        /* no ms: undefined > 0 is false, the default is used */
+        preview.deadline = Date.now() + (/** @type {number} */ (ms) > 0 ? /** @type {number} */ (ms) : PREVIEW_MS);
         /* what the preview set: a value that differs from it later is a newer change (it is kept) */
         preview.applied = Object.assign({}, T());
         preview.appliedS = snapshot().s;
@@ -626,6 +720,7 @@
         if (el) el.textContent = tx('revertsIn', Math.max(0, Math.ceil((preview.deadline - Date.now()) / 1000)));
     }
     /* the theme changed after the preview set it (the player, the settings import, another tool) */
+    /** @param {TwPreview} p */
     function changedSince(p) {
         var d = T();
         for (var k in p.applied) if (own.call(p.applied, k) && !same(d[k], p.applied[k])) return true;
@@ -634,13 +729,16 @@
     /* Keep: save the previewed theme. Otherwise put the snapshot back exactly, except values that
      * changed after the preview set them: those are newer than the preview and stay. Nothing
      * stored is written back either: the preview never saves, so a changed stored theme is newer. */
+    /** @param {boolean} keep @param {boolean} [quiet] @param {boolean} [auto] @param {boolean} [newer] */
     function endPreview(keep, quiet, auto, newer) {
         var p = preview;
         if (!p) return;
         preview = null;
-        clearInterval(p.timer);
+        /* set by startPreview (null only before that) */
+        clearInterval(/** @type {number} */ (p.timer));
         var bar = D.getElementById('lm-tw-pv');
-        if (bar) bar.parentNode.removeChild(bar);
+        /* an element found in the document has a parent */
+        if (bar) /** @type {Node} */ (bar.parentNode).removeChild(bar);
         /* the bar's resize listener; the window keeps its own while it is open */
         if (!frame()) W.removeEventListener('resize', onResize);
         var St = W.Settings;
@@ -650,11 +748,12 @@
             if (p.sounds.length) saveSounds();
             if (!quiet) toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : tx('saveFailed')));
         } else {
-            var d = T(), back = {}, s = S(), sback = {}, k;
+            var d = T(), back = /** @type {Record<string, unknown>} */ ({}), s = S(), sback = /** @type {Record<string, unknown>} */ ({}), k;
             for (k in p.snap.t) if (own.call(p.snap.t, k) && (!has(p.applied, k) || same(d[k], p.applied[k]))) back[k] = p.snap.t[k];
             setValues(back, true);
             if (p.sounds.length && s) {
-                p.sounds.forEach(function (sk) { if (s[sk] === p.appliedS[sk]) sback[sk] = p.snap.s[sk]; });
+                /* p: checked at the top */
+                p.sounds.forEach(function (sk) { if (s[sk] === /** @type {TwPreview} */ (p).appliedS[sk]) sback[sk] = /** @type {TwPreview} */ (p).snap.s[sk]; });
                 if (setSounds(sback).length) saveSounds();
             }
             if (!quiet) toast('info', esc(tx(newer ? 'revertedNewer' : auto ? 'revertedAuto' : 'reverted')));
@@ -667,7 +766,7 @@
         var St = W.Settings, orig = St && St.saveThemeSettings;
         if (guarded || typeof orig !== 'function') return;
         guarded = true;
-        var w = function () {
+        var w = /** @this {unknown} the original's receiver, passed on */ function () {
             if (preview) {
                 /* the preview's own values (the Theme tab saves 600 ms after the preview set its
                  * controls): not saved */
@@ -682,8 +781,9 @@
     }
 
     /* ═══ Window ═══ */
+    /** @type {Record<string, string>} */
     var TABS = { mine: 'tabMine', gallery: 'tabGallery', compare: 'tabCompare' };
-    var tab = 'mine', openHist = {}, pending = null, gallery = null, galleryState = '', cmpA = 'cur', cmpB = '';
+    var tab = 'mine', openHist = /** @type {Record<string, boolean>} */ ({}), pending = /** @type {TwPending | null} */ (null), gallery = /** @type {TwGallery[] | null} */ (null), galleryState = '', cmpA = 'cur', cmpB = '';
     function frame() { return D.getElementById('lm-tw'); }
     function isOpen() { return !!frame(); }
     function css() {
@@ -758,6 +858,7 @@
     }
     function onResize() { place(); placeBar(); }
     /* touches, clicks, wheel and keys in the window do not reach the game */
+    /** @param {HTMLElement} el */
     function shield(el) {
         ['mousedown', 'mouseup', 'touchstart', 'touchend', 'pointerdown', 'wheel', 'keydown', 'keyup', 'contextmenu'].forEach(function (n) {
             el.addEventListener(n, function (e) { e.stopPropagation(); }, false);
@@ -779,12 +880,12 @@
             $('<button type="button"></button>').attr('data-tab', t).text(tx(TABS[t])).appendTo(tabs);
         });
         $('<div class="lm-tw-body"></div>').appendTo(win);
-        win.on('click', '.lm-tw-x', function (e) { e.preventDefault(); close(); });
-        tabs.on('click', 'button', function () { tab = $(this).attr('data-tab'); pending = null; render(); return false; });
-        win.on('click', '[data-act]', function (e) {
+        win.on('click', '.lm-tw-x', /** @param {any} e a jQuery event (untyped library) */ function (e) { e.preventDefault(); close(); });
+        tabs.on('click', 'button', /** @this {HTMLElement} */ function () { tab = $(this).attr('data-tab'); pending = null; render(); return false; });
+        win.on('click', '[data-act]', /** @this {HTMLElement} @param {any} e a jQuery event (untyped library) */ function (e) {
             e.preventDefault();
             act($(this).attr('data-act'), $(this).attr('data-id'));
-        }).on('change', 'select[data-field]', function () {
+        }).on('change', 'select[data-field]', /** @this {HTMLSelectElement} */ function () {
             var fld = $(this).attr('data-field');
             if (fld === 'cmpA') cmpA = this.value;
             else if (fld === 'cmpB') cmpB = this.value;
@@ -802,6 +903,7 @@
     /* Esc closes the window wherever the focus is, as Analytics and Custom macros do: it closed only with
      * the focus inside, so after a click on the game Esc opened the game menu instead. A window in front
      * that closes on Esc takes it first (winstack.js); hidden during a preview it stays. */
+    /** @param {KeyboardEvent} e */
     function onEsc(e) {
         if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey) return;
         var f = frame();
@@ -814,7 +916,7 @@
     function close() {
         var f = frame();
         W.removeEventListener('keydown', onEsc, true);
-        if (f) f.parentNode.removeChild(f);
+        if (f) /** @type {Node} */ (f.parentNode).removeChild(f); /* in the document: it has a parent */
         pending = null;
         if (!preview) W.removeEventListener('resize', onResize);
     }
@@ -828,13 +930,14 @@
             f.find('.lm-tw-win').attr('aria-label', tx('title')).attr('dir', dir());
             f.find('.lm-tw-head b').text(tx('title'));
             f.find('.lm-tw-x').attr('aria-label', tx('close')).attr('title', tx('close'));
-            f.find('.lm-tw-tabs button').each(function () { $(this).text(tx(TABS[$(this).attr('data-tab')])); });
+            f.find('.lm-tw-tabs button').each(/** @this {HTMLElement} */ function () { $(this).text(tx(TABS[$(this).attr('data-tab')])); });
             render();
         }
         if (preview) renderBar();
     }
     if (W.LMi18n && typeof W.LMi18n.onChange === 'function') W.LMi18n.onChange(relabel);
     function toggle() { if (preview) return; if (isOpen()) close(); else open(); }
+    /** @param {boolean} on */
     function showFrame(on) {
         var f = frame();
         if (!f) return;
@@ -851,7 +954,7 @@
         $('<span class="lm-tw-pv-left"></span>').text(tx('revertsIn', Math.ceil(PREVIEW_MS / 1000))).appendTo(b);
         $('<button type="button" class="lm-tw-btn lm-tw-go" data-pv="keep"></button>').text(tx('keep')).appendTo(b);
         $('<button type="button" class="lm-tw-btn" data-pv="revert"></button>').text(tx('revert')).appendTo(b);
-        b.on('click', '[data-pv]', function (e) {
+        b.on('click', '[data-pv]', /** @this {HTMLElement} @param {any} e a jQuery event (untyped library) */ function (e) {
             e.preventDefault();
             endPreview($(this).attr('data-pv') === 'keep');
         });
@@ -861,6 +964,7 @@
         placeBar();
         tick();
     }
+    /** @param {string} text @param {string} a @param {string | null} [id] @param {string} [cls] */
     function btn(text, a, id, cls) {
         var $ = jq();
         var b = $('<button type="button" class="lm-tw-btn"></button>').text(text).attr('data-act', a);
@@ -868,11 +972,13 @@
         if (cls) b.addClass(cls);
         return b;
     }
+    /** @param {number | undefined} t */
     function when(t) {
         if (!t) return '';
         try { var c = lang(); return new Date(t).toLocaleString(c === 'zh' ? 'zh-TW' : c || undefined); } catch (e) { return String(t); }
     }
     /* a small picture of the theme: field, border, a cell with its name, food, a virus, a menu panel */
+    /** @param {TwBody | null} body */
     function previewPic(body) {
         var $ = jq(), e = effectiveTheme(body, T());
         var p = $('<div class="lm-tw-prev" aria-hidden="true"></div>').css({ background: e.bgColor, borderColor: e.bordersColor });
@@ -886,19 +992,21 @@
     function render() {
         var $ = jq(), f = $('#lm-tw');
         if (!f.length) return;
-        f.find('.lm-tw-tabs button').each(function () { $(this).toggleClass('active', $(this).attr('data-tab') === tab); });
+        f.find('.lm-tw-tabs button').each(/** @this {HTMLElement} */ function () { $(this).toggleClass('active', $(this).attr('data-tab') === tab); });
         var body = f.find('.lm-tw-body').empty();
         if (pending) renderPending(body);
         if (tab === 'gallery') renderGallery(body);
         else if (tab === 'compare') renderCompare(body);
         else renderMine(body);
     }
+    /** @param {any} body the window body (a jQuery element) */
     function renderPending(body) {
         var $ = jq();
         var box = $('<div class="lm-tw-urls"></div>').appendTo(body);
         $('<div></div>').text(tx('urlsTitle')).appendTo(box);
         var ul = $('<ul style="margin:4px 0 6px 16px;padding:0"></ul>').appendTo(box);
-        pending.urls.forEach(function (u) {
+        /* render() calls this only while pending is set */
+        /** @type {TwPending} */ (pending).urls.forEach(function (u) {
             var li = $('<li></li>').appendTo(ul);
             $('<span></span>').text(label(u.key) + ': ').appendTo(li);
             $('<code></code>').text(u.url).appendTo(li);
@@ -907,6 +1015,7 @@
         btn(tx('go'), 'pv-go', null, 'lm-tw-go').appendTo(row);
         btn(tx('cancel'), 'pv-cancel').appendTo(row);
     }
+    /** @param {any} body the window body (a jQuery element) */
     function renderMine(body) {
         var $ = jq(), list = loadStore().themes;
         var row = $('<div class="lm-tw-row"></div>').appendTo(body);
@@ -942,6 +1051,7 @@
             }
         });
     }
+    /** @param {any} body the window body (a jQuery element) */
     function renderBuiltins(body) {
         var $ = jq(), list = builtins(), base = captureBody();
         if (!list.length) return;
@@ -962,6 +1072,7 @@
         });
         $('<h6></h6>').text(tx('galleryTitle')).appendTo(body);
     }
+    /** @param {any} body the window body (a jQuery element) */
     function renderGallery(body) {
         var $ = jq();
         renderBuiltins(body);
@@ -1002,6 +1113,7 @@
         return out;
     }
     /* a source id ('cur', 'm:id', 'h:id:i', 'g:gid') as { name, body } */
+    /** @param {string} v @returns {{ name: string, body: TwBody } | null} */
     function resolve(v) {
         if (v === 'cur') return { name: tx('currentTheme'), body: captureBody() };
         var m = /^(m|h|g|b):([a-z0-9-]+)(?::(\d+))?$/.exec(v || '');
@@ -1011,15 +1123,17 @@
             return bb ? { name: bi.name, body: bb } : null;
         }
         if (m[1] === 'g') {
-            var g = (gallery || []).filter(function (x) { return x.gid === m[2]; })[0];
+            /* m: checked above */
+            var g = (gallery || []).filter(function (x) { return x.gid === /** @type {RegExpExecArray} */ (m)[2]; })[0];
             return g ? { name: g.pkg.name, body: g.pkg.body } : null;
         }
-        var e = loadStore().themes.filter(function (x) { return x.id === m[2]; })[0];
+        var e = loadStore().themes.filter(function (x) { return x.id === /** @type {RegExpExecArray} */ (m)[2]; })[0];
         if (!e) return null;
         if (m[1] === 'm') return { name: e.name, body: e.body };
         var h = e.history[+m[3]];
         return h ? { name: tx('versionOf', e.name, when(h.t)), body: h.body } : null;
     }
+    /** @param {unknown} v */
     function fmt(v) {
         if (v === undefined || v === '') return tx('notSet');
         if (v === true) return tx('on');
@@ -1027,6 +1141,7 @@
         var s = String(v);
         return s.length > 80 ? s.slice(0, 77) + '...' : s;
     }
+    /** @param {any} td a table cell (a jQuery element) @param {unknown} v @param {string} key */
     function valueCell(td, v, key) {
         var $ = jq(), defs = schema() || {};
         if (typeof v === 'string' && typeof defs[key] === 'string' && COLOR_DEFAULT.test(defs[key]) && COLOR_VALUE.test(v)) {
@@ -1034,6 +1149,7 @@
         }
         $('<span></span>').text(fmt(v)).appendTo(td);
     }
+    /** @param {any} body the window body (a jQuery element) */
     function renderCompare(body) {
         var $ = jq(), src = sources();
         if (!src.some(function (s) { return s.v === cmpA; })) cmpA = 'cur';
@@ -1066,7 +1182,7 @@
     /* ═══ Gallery ═══ */
     function loadGallery() {
         galleryState = 'loading';
-        var done = function (list) {
+        var done = /** @param {TwGallery[] | null} list */ function (list) {
             gallery = list && list.length ? list : null;
             galleryState = gallery ? 'ok' : 'fail';
             if (isOpen() && (tab === 'gallery' || tab === 'compare')) render();
@@ -1082,6 +1198,7 @@
     }
 
     /* ═══ Import / export ═══ */
+    /** @param {unknown} text */
     function importText(text) {
         var r = parsePackage(text);
         if (!r.ok) { toast('error', esc(tx('e_' + r.error))); return null; }
@@ -1100,14 +1217,18 @@
         render();
         return e;
     }
+    /** @param {string} v @returns {TwPkg | null} */
     function exportEntry(v) {
         if (v === 'cur') return { name: tx('currentTheme'), author: '', description: '', created: Date.now(), body: captureBody() };
         var m = /^m:([a-z0-9]+)$/.exec(v || '');
-        return m ? loadStore().themes.filter(function (x) { return x.id === m[1]; })[0] || null : null;
+        return m ? loadStore().themes.filter(function (x) { return x.id === /** @type {RegExpExecArray} */ (m)[1]; })[0] || null : null; /* m: checked first */
     }
+    /** @param {TwPkg} e */
     function exportText(e) { return JSON.stringify(toPackage(e), null, 2); }
     /* ═══ Actions ═══ */
+    /** @param {unknown} n */
     function cleanName(n) { return cleanText(n, NAME_MAX); }
+    /** @param {TwBody} body @param {string} name */
     function requestPreview(body, name) {
         var cur = T(), urls = bodyUrls(body).filter(function (u) {
             var now = SOUND_KEYS.indexOf(u.key) >= 0 ? (S() || {})[u.key] : cur[u.key];
@@ -1116,12 +1237,13 @@
         if (urls.length) { pending = { body: body, name: name, urls: urls }; render(); return; }
         startPreview(body, name);
     }
+    /** @param {string} a @param {string} id */
     function act(a, id) {
         var $ = jq(), st = loadStore(), list = st.themes, now = Date.now();
         var key = String(id || '').split(':'), i = -1;
         for (var j = 0; j < list.length; j++) if (list[j].id === key[0]) { i = j; break; }
         var e = i >= 0 ? list[i] : null;
-        var save = function (okMsg) {
+        var save = /** @param {string} [okMsg] */ function (okMsg) {
             var err = saveStore(st);
             if (err) { toast('error', esc(tx(err))); return false; }
             if (okMsg) toast('success', esc(okMsg));
@@ -1203,7 +1325,7 @@
         if (!$ || $('#theme .lm-tw-open').length) return !!$;
         var anchor = $('#theme-main');
         if (!anchor.length) return false;
-        $('<button type="button" class="btn btn-block btn-info lm-tw-open"></button>').attr('data-i18n', P + 'title').text(tx('title')).prependTo(anchor.first()).on('click', function (e) {
+        $('<button type="button" class="btn btn-block btn-info lm-tw-open"></button>').attr('data-i18n', P + 'title').text(tx('title')).prependTo(anchor.first()).on('click', /** @param {any} e a jQuery event (untyped library) */ function (e) {
             e.preventDefault();
             open();
         });
@@ -1228,7 +1350,7 @@
     api.isOpen = isOpen;
     /* for scripts and the smoke test */
     api.previewing = previewing;
-    api.preview = function (body, name, ms) { return startPreview(cleanBody(body), cleanName(name) || tx('script'), ms); };
+    api.preview = /** @param {unknown} body @param {unknown} name @param {number} [ms] */ function (body, name, ms) { return startPreview(cleanBody(body), cleanName(name) || tx('script'), ms); };
     api.keep = function () { endPreview(true); };
     api.revert = function () { endPreview(false); };
     /* Before something else changes the settings (a settings preset, import, restore):
@@ -1237,5 +1359,5 @@
     api.settle = function () { if (!preview) return false; endPreview(false); return true; };
     api.list = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
     api.importText = importText;
-    api.exportPackage = function (id) { var e = exportEntry(id ? 'm:' + id : 'cur'); return e ? toPackage(e) : null; };
+    api.exportPackage = /** @param {string} [id] */ function (id) { var e = exportEntry(id ? 'm:' + id : 'cur'); return e ? toPackage(e) : null; };
 })();

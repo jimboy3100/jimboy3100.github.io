@@ -1,3 +1,4 @@
+// @ts-check
 /* Practice arena for Legend Mod: offline drills against bots, with personal bests and a ghost
  * of your best run. No server is involved: ogario/modules/practice-sim.js (window.LMPracticeSim)
  * runs the world in this page.
@@ -18,6 +19,37 @@
     'use strict';
     if (window._lmPracticeLoaded) return;
     window._lmPracticeLoaded = true;
+    /* ------------------------------------------------------------------ */
+    /* Types (JSDoc only)                                                  */
+    /* ------------------------------------------------------------------ */
+    /* What this file reads of practice-sim.js's objects (its own Sim* typedefs are local to its
+     * function, so the parts used here are written out again). */
+    /* settings (practice-sim.js sanitizeConfig): numbers by field name, plus these */
+    /** @typedef {{ exercise: string, splitMode: string, name: string, color: number[], rounds: number, duration: number, [key: string]: unknown }} PrConfig */
+    /** @typedef {{ k: number, x: number, y: number, fed: number, shot?: boolean }} PrCell */
+    /** @typedef {{ cells: PrCell[], splits: number, ejects: number, kills: number }} PrPlayer */
+    /** @typedef {{ ok: boolean, score: number, reason: string, lines: Array<Array<string | number>> }} PrResult */
+    /* the drills' own fields of w.ex: only those of the running drill exist (the code checks
+     * cfg.exercise or the field first) */
+    /** @typedef {{ path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number }} PrEx */
+    /** @typedef {{ cfg: PrConfig, tick: number, over: boolean, result: PrResult | null, cells: PrCell[], ex: PrEx, samples: number[] }} PrWorld */
+    /** @typedef {{ best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> }} PrStore */
+    /* the part of window.LMPracticeSim (practice-sim.js API) this file uses; a view is opaque here */
+    /** @typedef {{ TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: any): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: any): string, createWorld(c: any): PrWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: any): { t: string } | null, validateStore(o: any): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null }} PrSim */
+    /* the server played before the session (to go back to) */
+    /** @typedef {{ ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string }} PrPrev */
+    /* the stand-in socket (makeSocket); as legendmod.socket it stands for a WebSocket (it has the members legendmod uses) */
+    /** @typedef {{ readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: any): void, close(): void }} PrSocket */
+    /* a session: built in start() in two steps (the object first, then w, view, key, best, sock, timer) */
+    /** @typedef {{ cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: any, live: any }, lastRun?: { r: PrResult, best: boolean, prev: number | null } }} PrSession */
+    /* the HUD bar and the window: elements with their parts as extra properties */
+    /** @typedef {HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement }} PrHud */
+    /** @typedef {HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement }} PrWin */
+    /** @typedef {string | (() => string)} PrLabel */
+    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: any, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, run(action?: string, arg?: unknown): void }} PrApi */
+
+    /* practice-sim.js (window.LMPracticeSim: any on Window); absent: the line after returns */
+    /** @type {PrSim} */
     var S = window.LMPracticeSim;
     if (!S) return;
 
@@ -29,13 +61,18 @@
     /* ------------------------------------------------------------------ */
     /* texts come from the language packs (developers/i18n/src/modules*.json) */
     var TK = 'modules.practice.';
+    /** @param {string} k @param {unknown[]} [v] */
     function T(k, v) { return typeof window.lmT === 'function' ? window.lmT(TK + k, v) : k; }
     /* K('stop'): a label read again after a language change (see relabels) */
+    /** @param {string} k */
     function K(k) { return function () { return T(k); }; }
     function dirNow() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
     /* setters of the fixed labels of the window and the HUD (both built once), run again on a change */
+    /** @type {Array<() => void>} */
     var relabels = [];
+    /** @param {() => void} fn */
     function L(fn) { relabels.push(fn); fn(); }
+    /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text */
     function toast(kind, text) { if (window.toastr) toastr[kind](String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')); }
     function LM() { return window.legendmod || null; }
     /* the theme as shown (an expansion's colours while it is on), not only the saved one */
@@ -47,17 +84,21 @@
     function loadCfg() {
         try { return S.sanitizeConfig(JSON.parse(localStorage.getItem(KEY_CFG) || 'null')); } catch (e) { return S.sanitizeConfig(null); }
     }
+    /** @param {PrConfig} c */
     function saveCfg(c) {
+        /** @type {Record<string, unknown>} */
         var o = {};
         Object.keys(c).forEach(function (k) { if (k !== 'name' && k !== 'color') o[k] = c[k]; });
         try { localStorage.setItem(KEY_CFG, JSON.stringify(o)); } catch (e) { }
     }
+    /** @type {PrStore | null} */
     var storeMem = null;
     function loadStore() {
         if (storeMem) return storeMem;
         try { storeMem = S.validateStore(JSON.parse(localStorage.getItem(KEY_STORE) || 'null')); } catch (e) { storeMem = S.emptyStore(); }
         return storeMem;
     }
+    /** @param {PrStore} st */
     function saveStore(st) {
         storeMem = st;
         try { localStorage.setItem(KEY_STORE, JSON.stringify(st)); } catch (e) { }
@@ -66,26 +107,31 @@
     /* ------------------------------------------------------------------ */
     /* Session                                                             */
     /* ------------------------------------------------------------------ */
-    var P = window.LMPractice = { on: false, sim: S };
+    /* the rest of the API is added at the end of the file */
+    var P = window.LMPractice = /** @type {PrApi} */ ({ on: false, sim: S });
     var cfg = loadCfg();
+    /** @type {PrSession | null} */
     var ses = null;          /* { w, view, cfg, key, best, prev, sock, timer, last, acc, done, errors, rec } */
     var leaveArmed = 0;
 
     function playerName() {
         var l = LM(), n = l && l.playerNick;
-        if (!n) { try { n = document.getElementById('nick').value; } catch (e) { } }
+        if (!n) { try { n = /** @type {HTMLInputElement} */ (document.getElementById('nick')).value; } catch (e) { } }
         return String(n || '').slice(0, 30) || (typeof window.lmT === 'function' ? window.lmT('modules.practicesim.you') : 'You');
     }
     /* alive in the live game: the main player or a multibox unit (main dead, a unit still plays) */
+    /** @param {LmConnection} l */
     function livePlaying(l) {
         if (l.play) return true;
         var sp = window.spects;
         if (sp && sp.length) for (var i = 0; i < sp.length; i++) if (sp[i] && sp[i].active) return true;
         return false;
     }
+    /** @param {unknown} ws */
     function isRealWs(ws) {
         return typeof ws === 'string' && /^wss?:\/\//.test(ws) && ws.indexOf('replay') === -1 && ws.indexOf('/el-room/') === -1;
     }
+    /** @param {ArrayBuffer} buf */
     function feed(buf) {
         var l = LM();
         if (!l || !ses) return;
@@ -96,10 +142,12 @@
         }
     }
     /* the stand-in socket: legendmod's send paths reach it as on a real connection */
+    /** @returns {PrSocket} */
     function makeSocket() {
         return {
             readyState: 1, OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3, binaryType: 'arraybuffer', bufferedAmount: 0,
             url: PRACTICE_WS, _lmPractice: true, onopen: null, onmessage: null, onclose: null, onerror: null,
+            /** @param {any} data what legendmod sends (untyped, as WebSocket.send) */
             send: function (data) { if (this.readyState === 1) onClientPacket(data); },
             /* closeConnection() of a new connection (server list, region change...) ends the session */
             close: function () {
@@ -109,6 +157,7 @@
             }
         };
     }
+    /** @param {any} data what legendmod sends (untyped, as WebSocket.send) */
     function onClientPacket(data) {
         if (!ses) return;
         var cmd = S.decodeClient(data);
@@ -144,9 +193,11 @@
         }
         if (ses && ses.w.over && !ses.done) finished();
     }
+    /** @param {boolean} off */
     function setRecording(off) {
         if (off) {
-            ses.rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
+            /* start() calls it with true right after making the session */
+            /** @type {PrSession} */ (ses).rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
             window.temporaryRecordedProtocol = null;
             window._lmRecLive = false;
         } else if (ses && ses.rec) {
@@ -155,6 +206,7 @@
         }
     }
     /* starts a session (or restarts it: the original server stays the one to go back to) */
+    /** @param {any} c settings in any state (sanitized below), else the window's @param {{ confirm?: boolean, keepOpen?: boolean }} [opts] */
     function start(c, opts) {
         opts = opts || {};
         var l = LM();
@@ -174,7 +226,7 @@
         var prev = ses ? ses.prev : null;
         if (ses) teardown(false, true);
         if (!prev) {
-            var tok = document.getElementById('server-token');
+            var tok = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token'));
             prev = {
                 ws: l.ws, token: tok ? tok.value : '', serverType: l.serverType, integrity: l.integrity,
                 connectionIntegrity: l.connectionIntegrity, gameMode: l.gameMode,
@@ -185,11 +237,11 @@
             if (l._reconnTimer) { clearTimeout(l._reconnTimer); l._reconnTimer = null; }
             l._reconnAttempts = 0; l._reconnStartTime = 0; l._lmReconnWs = null;
             if (l._accountDomainSwitchTimer) { clearTimeout(l._accountDomainSwitchTimer); l._accountDomainSwitchTimer = null; }
-            l._connectSeq = (l._connectSeq || 0) + 1;
+            l._connectSeq = /** @type {ConnectionGeneration} */ ((l._connectSeq || 0) + 1);
             try { l.closeConnection(); } catch (e) { }
             if (tok) tok.value = '';
         }
-        ses = { cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false };
+        ses = /** @type {PrSession} */ ({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false });
         setRecording(true);
         try { l.flushCellsData(); } catch (e) { }
         /* lmSetMbUnit: the one writer of the controlled unit (it sends multiboxSwap) */
@@ -197,7 +249,7 @@
         window.mainPlayerDeadMbActive = false;
         l.play = false;
         l._spawnTransitGate = false;
-        l.socket = ses.sock = makeSocket();
+                l.socket = ses.sock = /** @type {PrSocket & WebSocket} */ (makeSocket());
         l.ws = PRACTICE_WS;
         l.serverType = 'private';
         l.integrity = false;
@@ -227,11 +279,12 @@
     function restart() { if (ses) start(ses.cfg, { confirm: true }); else start(cfg); }
     /* ends the session; byClose: a new connection is already replacing the stand-in socket;
      * again: a restart follows at once */
+    /** @param {boolean} byClose @param {boolean} [again] */
     function teardown(byClose, again) {
         if (!ses) return;
         var l = LM(), s = ses;
         clearInterval(s.timer);
-        s.sock.readyState = 3;
+        /** @type {PrSocket} */ (s.sock).readyState = 3;
         setRecording(false);
         ses = null;
         P.on = false;
@@ -248,7 +301,7 @@
                     l.connectionIntegrity = s.prev.connectionIntegrity;
                 }
                 if (s.prev.gameMode && l.gameMode === ':ffa') l.gameMode = s.prev.gameMode;
-                var tok = document.getElementById('server-token');
+                var tok = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token'));
                 if (tok && tok.value === '') tok.value = s.prev.token || '';
             }
         }
@@ -256,6 +309,7 @@
         ui();
     }
     /* stop the session; rejoin: go back to the server played before */
+    /** @param {boolean} rejoin */
     function stop(rejoin) {
         if (!ses) { if (rejoin) rejoinPrev(null); return; }
         var prev = ses.prev;
@@ -264,22 +318,24 @@
         else showMenu();
     }
     function showMenu() { try { if (window.application && application.showMenu) application.showMenu(); } catch (e) { } }
+    /** @param {PrPrev | null} prev */
     function rejoinPrev(prev) {
         var app = window.application;
         if (prev && isRealWs(prev.ws) && app && app.gameServerJoin) {
-            try { if (prev.gm && $('#gamemode option').filter(function () { return this.value === prev.gm; }).length) $('#gamemode').val(prev.gm); } catch (e) { }
+            try { if (prev.gm && $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === /** @type {PrPrev} */ (prev).gm; }).length) $('#gamemode').val(prev.gm); } catch (e) { }
             app.gameServerJoin(prev.ws);
             return;
         }
         if (typeof window._lmJoinPrevServer === 'function' && window._lmJoinPrevServer()) return;
         showMenu();
     }
+    /* loop() calls it with a session whose world is over (w.result set) */
     function finished() {
-        var w = ses.w, r = w.result;
-        ses.done = true;
-        var res = S.recordRun(loadStore(), ses.key, r, w.samples, Date.now());
+        var w = /** @type {PrSession} */ (ses).w, r = /** @type {PrResult} */ (w.result);
+        /** @type {PrSession} */ (ses).done = true;
+        var res = S.recordRun(loadStore(), /** @type {PrSession} */ (ses).key, r, w.samples, Date.now());
         saveStore(res.store);
-        ses.lastRun = { r: r, best: res.best, prev: res.prev };
+        /** @type {PrSession} */ (ses).lastRun = { r: r, best: res.best, prev: res.prev };
         if (res.best) toast('success', T('newBest') + ' ' + T('score') + ': ' + r.score);
         open();
     }
@@ -295,9 +351,9 @@
     /* ------------------------------------------------------------------ */
     /* Overlay: ghost, goals, path, aim line                               */
     /* ------------------------------------------------------------------ */
-    var ov = null, ovRaf = 0;
+    var ov = /** @type {HTMLCanvasElement | null} */ (null), ovRaf = 0;
     function overlayOn() { if (!ovRaf) ovRaf = requestAnimationFrame(drawOverlay); }
-    function overlayClear() { if (ov) ov.getContext('2d').clearRect(0, 0, ov.width, ov.height); }
+    function overlayClear() { if (ov) /** @type {CanvasRenderingContext2D} */ (ov.getContext('2d')).clearRect(0, 0, ov.width, ov.height); }
     /* leaving practice: the overlay canvas goes away (made again by the next session) */
     function overlayRemove() {
         if (ovRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ovRaf);
@@ -322,11 +378,13 @@
         var wpx = Math.round(r.width * dpr), hpx = Math.round(r.height * dpr);
         if (ov.width !== wpx || ov.height !== hpx) { ov.width = wpx; ov.height = hpx; }
         ov.style.left = r.left + 'px'; ov.style.top = r.top + 'px'; ov.style.width = r.width + 'px'; ov.style.height = r.height + 'px';
-        var ctx = ov.getContext('2d');
+        var ctx = /** @type {CanvasRenderingContext2D} */ (ov.getContext('2d'));
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, wpx, hpx);
         var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
+        /** @param {number} x */
         var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
+        /** @param {number} y */
         var sy = function (y) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
         var w = ses.w, ex = w.ex, A = accent();
         ctx.lineWidth = 2 * dpr;
@@ -389,7 +447,8 @@
     /* ------------------------------------------------------------------ */
     /* HUD: exercise, progress, current vs best mass graph, quick buttons  */
     /* ------------------------------------------------------------------ */
-    var H = null, hudTimer = 0;
+    var H = /** @type {PrHud | null} */ (null), hudTimer = 0;
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el(tag, css, text, attrs) {
         var e = document.createElement(tag);
         if (css) e.style.cssText = css;
@@ -398,7 +457,9 @@
         return e;
     }
     /* label and title: text, or a function (K) for labels that follow the language */
+    /** @param {PrLabel} v @returns {string} */
     function val(v) { return typeof v === 'function' ? v() : v; }
+    /** @param {PrLabel} label @param {PrLabel} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label, title, fn, css) {
         var b = el('button', css || '', null, { type: 'button', 'class': 'lm-pr-b' });
         var setL = function () { var l = val(label); b.textContent = l; b.setAttribute('title', val(title) || l); };
@@ -407,13 +468,14 @@
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fn(e); });
         return b;
     }
+    /** @param {HTMLElement} node */
     function shield(node) {
         /* clicks and taps on practice windows are not game input */
         ['mousedown', 'mouseup', 'pointerdown', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dblclick'].forEach(function (t) {
-            node.addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true });
+            node.addEventListener(t, /** @param {Event} e */ function (e) { e.stopPropagation(); }, { passive: true });
         });
         ['keydown', 'keyup', 'keypress'].forEach(function (t) {
-            node.addEventListener(t, function (e) { if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) e.stopPropagation(); });
+            node.addEventListener(t, /** @param {Event} e */ function (e) { if (/^(INPUT|SELECT|TEXTAREA)$/.test(/** @type {HTMLElement} */ (e.target).tagName)) e.stopPropagation(); });
         });
     }
     var styled = false;
@@ -455,6 +517,7 @@
             '@media (max-height:460px){#lm-pr{font-size:11px;}#lm-pr .lm-pr-b{min-height:28px;}#lm-pr-hud canvas{display:none;}}';
         document.head.appendChild(st);
     }
+    /** @param {boolean} on */
     function hud(on) {
         if (!on) {
             if (H) H.style.display = 'none';
@@ -463,8 +526,8 @@
         }
         css();
         if (!H) {
-            H = el('div', '', null, { id: 'lm-pr-hud' });
-            L(function () { H.dir = dirNow(); });
+            H = /** @type {PrHud} */ (el('div', '', null, { id: 'lm-pr-hud' }));
+            L(function () { /** @type {PrHud} */ (H).dir = dirNow(); });
             H.style.setProperty('--lm-pr-a', 'var(--lm-hud-mc,' + accent() + ')');
             shield(H);
             var t = H.txt = el('div', '', null, { 'class': 'lm-pr-t' });
@@ -473,7 +536,7 @@
             t.appendChild(H.l1); t.appendChild(H.l2);
             H.appendChild(t);
             H.graph = el('canvas', 'width:120px;height:34px;flex:0 0 auto;', null, { width: '240', height: '68' });
-            L(function () { H.graph.title = T('ghost'); });
+            L(function () { /** @type {PrHud} */ (H).graph.title = T('ghost'); });
             H.appendChild(H.graph);
             H.appendChild(btn('\u2699', K('settings'), function () { toggle(); }));
             H.appendChild(btn('\u21bb', K('restart'), function () { restart(); }));
@@ -485,7 +548,9 @@
         if (!hudTimer) hudTimer = setInterval(hudTick, 250);
         hudTick();
     }
+    /** @param {number} t */
     function fmtS(t) { return (Math.round(t * 10) / 10).toFixed(1) + ' s'; }
+    /** @param {PrWorld} w */
     function hudLine(w) {
         var ex = w.ex, c = w.cfg, h = S.human(w), m = S.centre(h), t = S.secs(w);
         switch (c.exercise) {
@@ -510,13 +575,15 @@
         drawGraph(H.graph, w.samples, ses.best && ses.best.g);
     }
     /* mass over time: this run (accent) against the personal best (white, dashed) */
+    /** @param {HTMLCanvasElement} cv @param {number[]} cur @param {number[] | null} best */
     function drawGraph(cv, cur, best) {
         if (!cv || !cv.offsetWidth) return;
-        var ctx = cv.getContext('2d'), W = cv.width, Hh = cv.height;
+        var ctx = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')), W = cv.width, Hh = cv.height;
         ctx.clearRect(0, 0, W, Hh);
         var tMax = 1, mMax = 1, i;
         for (i = 0; i + 3 < cur.length; i += 4) { tMax = Math.max(tMax, cur[i]); mMax = Math.max(mMax, cur[i + 3]); }
         if (best) for (i = 0; i + 3 < best.length; i += 4) { tMax = Math.max(tMax, best[i]); mMax = Math.max(mMax, best[i + 3]); }
+        /** @param {number[] | null} a @param {string} color @param {number[]} [dash] */
         var line = function (a, color, dash) {
             if (!a || a.length < 8) return;
             ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.setLineDash(dash || []);
@@ -537,8 +604,10 @@
     /* ------------------------------------------------------------------ */
     /* Window                                                              */
     /* ------------------------------------------------------------------ */
+    /** @type {PrWin | null} */
     var Wn = null;
     function isOpen() { return !!(Wn && Wn.style.display !== 'none'); }
+    /** @param {string} key @param {HTMLElement} node */
     function field(key, node) {
         var lab = el('label', '', null);
         var sp = el('span');
@@ -548,36 +617,40 @@
         lab.dataset.k = key;
         return lab;
     }
+    /** @param {string} key */
     function numInput(key) {
         var f = S.FIELDS[key];
         var inp = el('input', '', null, { type: 'number', min: String(f.min), max: String(f.max), step: '1', inputmode: 'numeric' });
         inp.addEventListener('change', function () {
-            var o = {}; o[key] = +inp.value;
+            var o = /** @type {Record<string, unknown>} */ ({}); o[key] = +inp.value;
             setCfg(o);
         });
         return inp;
     }
+    /** @param {string} key @param {Array<Array<string | number>>} opts */
     function selInput(key, opts) {
         var s = el('select');
         /* opts: [value, text key] */
-        opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(o[1]); }); });
-        s.addEventListener('change', function () { var o = {}; o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
+        opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(/** @type {string} */ (o[1])); }); });
+        s.addEventListener('change', function () { var o = /** @type {Record<string, unknown>} */ ({}); o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
         return s;
     }
+    /** @param {Record<string, unknown>} o */
     function setCfg(o) {
+        /** @type {Record<string, unknown>} */
         var n = {};
         Object.keys(cfg).forEach(function (k) { n[k] = cfg[k]; });
         Object.keys(o).forEach(function (k) { n[k] = o[k]; });
-        cfg = o.exercise && o.exercise !== cfg.exercise ? S.withDefaults(n, o.exercise) : S.sanitizeConfig(n);
+        cfg = o.exercise && o.exercise !== cfg.exercise ? S.withDefaults(n, /** @type {string} */ (o.exercise)) : S.sanitizeConfig(n);
         saveCfg(cfg);
         ui();
     }
     function build() {
         if (Wn) return Wn;
         css();
-        Wn = el('div', '', null, { id: 'lm-pr', role: 'dialog' });
+        Wn = /** @type {PrWin} */ (el('div', '', null, { id: 'lm-pr', role: 'dialog' }));
         Wn.classList.add('lm-modal-container', 'lm-w');
-        L(function () { Wn.setAttribute('aria-label', T('title')); Wn.dir = dirNow(); });
+        L(function () { /** @type {PrWin} */ (Wn).setAttribute('aria-label', T('title')); /** @type {PrWin} */ (Wn).dir = dirNow(); });
         Wn.style.setProperty('--lm-pr-a', 'var(--lm-mc,' + accent() + ')');
         shield(Wn);
         /* the header stays left-to-right in Arabic too (close button on the right) */
@@ -607,7 +680,8 @@
         Wn.inputs = {};
         var lv = [1, 2, 3, 4].map(function (v) { return [v, 'lv' + v]; });
         var vd = [0, 1, 2, 3, 4].map(function (v) { return [v, 'vd' + v]; });
-        var add = function (key, node) { Wn.inputs[key] = node; grid.appendChild(field(key, node)); };
+        /** @param {string} key @param {HTMLInputElement | HTMLSelectElement} node */
+        var add = function (key, node) { /** @type {PrWin} */ (Wn).inputs[key] = node; grid.appendChild(field(key, node)); };
         add('splitMode', selInput('splitMode', S.SPLIT_MODES.map(function (m) { return [m, 'sm_' + m]; })));
         add('difficulty', selInput('difficulty', lv));
         ['startMass', 'oppMass', 'bots'].forEach(function (k) { add(k, numInput(k)); });
@@ -627,8 +701,9 @@
         act.appendChild(Wn.startB); act.appendChild(Wn.stopB); act.appendChild(Wn.backB);
         right.appendChild(act);
         Wn.warn = el('div', 'color:#ffb020;margin:2px 0 4px;display:none;');
-        L(function () { Wn.warn.textContent = T('leave'); });
+        L(function () { /** @type {PrWin} */ (Wn).warn.textContent = T('leave'); });
         right.appendChild(Wn.warn);
+        /** @param {string} k */
         var h4 = function (k) { var h = el('h4'); L(function () { h.textContent = T(k); }); right.appendChild(h); };
         h4('results');
         Wn.res = el('div', '', null, { 'class': 'lm-pr-res' });
@@ -645,24 +720,28 @@
         document.body.appendChild(Wn);
         return Wn;
     }
+    /** @param {HTMLElement} box @param {PrResult | null | undefined} r */
     function resLines(box, r) {
         while (box.firstChild) box.removeChild(box.firstChild);
         if (!r) return;
+        /** @param {string} a @param {unknown} b */
         var row = function (a, b) { var d = el('div'); d.appendChild(el('span', '', a)); d.appendChild(el('b', '', String(b))); box.appendChild(d); };
         row(T('score'), r.score + (ses && ses.lastRun && ses.lastRun.r === r && ses.lastRun.best ? ' \u2605' : ''));
         row(r.ok ? T('ok') : T('notOk'), r.reason === 'eaten' ? T('eaten') : '');
         (r.lines || []).forEach(function (l) { row(T('r_' + l[0]), l[1]); });
     }
+    /** @param {number} t */
     function fmtDate(t) { try { return new Date(t).toLocaleString(); } catch (e) { return ''; } }
     function ui() {
         if (!Wn) return;
         var c = cfg;
         Wn.ex.value = c.exercise;
         Wn.desc.textContent = T('d_' + c.exercise);
+        /** @type {string[]} */
         var uses = S.EXERCISES[c.exercise].uses.concat(['latency', 'seed']);
         Object.keys(Wn.inputs).forEach(function (k) {
-            var inp = Wn.inputs[k];
-            inp.parentNode.style.display = uses.indexOf(k) !== -1 ? '' : 'none';
+            var inp = /** @type {PrWin} */ (Wn).inputs[k];
+            /** @type {HTMLElement} */ (inp.parentNode).style.display = uses.indexOf(k) !== -1 ? '' : 'none';
             if (document.activeElement !== inp) inp.value = String(c[k]);
         });
         Wn.startB.textContent = ses ? T('restart') : T('start');
@@ -677,11 +756,12 @@
         } else Wn.best.appendChild(el('div', '', T('noBest'), { 'class': 'lm-pr-dim' }));
         while (Wn.hist.firstChild) Wn.hist.removeChild(Wn.hist.firstChild);
         st.hist.filter(function (h) { return h.k === key; }).slice(-5).reverse().forEach(function (h) {
-            var d = el('div'); d.appendChild(el('span', '', fmtDate(h.t))); d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : ''))); Wn.hist.appendChild(d);
+            var d = el('div'); d.appendChild(el('span', '', fmtDate(h.t))); d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : ''))); /** @type {PrWin} */ (Wn).hist.appendChild(d);
         });
     }
     /* Esc closes the window wherever the focus is (it opened the
      * game menu over it); a window in front that closes on Esc takes it first (winstack.js) */
+    /** @param {KeyboardEvent} e */
     function onEsc(e) {
         if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || !isOpen()) return;
         if (window.LMWinStack && typeof window.LMWinStack.escFor === 'function' && !window.LMWinStack.escFor(Wn, e)) return;
@@ -691,11 +771,11 @@
     }
     function open() {
         build();
-        Wn._lmEsc = true;
+        /** @type {PrWin} */ (Wn)._lmEsc = true;
         window.addEventListener('keydown', onEsc, true);
         /* the arena waits while its settings are open (phones: the window covers the game) */
         if (ses) ses.paused = true;
-        Wn.style.display = 'flex';
+        /** @type {PrWin} */ (Wn).style.display = 'flex';
         ui();
         hudTick();
     }

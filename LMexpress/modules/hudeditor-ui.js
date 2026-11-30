@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod HUD editor (loaded by hudeditor.js the first time the editor opens).
  * A frame over every HUD box: drag to move, drag the corner (or the wheel, or - / + in the
  * list) to resize, lock, hide (only when chosen: a hidden box stays in the list to show it
@@ -7,7 +8,12 @@
  */
 (function () {
     'use strict';
+    /* the overlay (root, with winstack.js's Esc flag) and a drag of a box (startDrag) */
+    /** @typedef {HTMLDivElement & { _lmEscTop?: boolean }} HeRoot */
+    /** @typedef {{ comp: HeComp, mode: string, id: number, x0: number, y0: number, m: HeMeasure, s0: number, others: HeRect[], dir: number }} HeDrag */
     var W = window, D = document;
+    /* hudeditor.js (any on Window); absent: the next line returns */
+    /** @type {HeApi} */
     var HE = W.LMHudEditor;
     if (W.LMHudEditorUI || !HE || !HE.core) return;
     var core = HE.core;
@@ -15,17 +21,21 @@
     /* texts: the shared language packs (developers/i18n/src); the box names and the words shared
      * with the Theme > HUD row come from hudeditor.js's keys */
     var P = 'modules.hudeditorui.';
+    /** @param {string} k @param {unknown} [vars] */
     function t(k, vars) { return typeof W.lmT === 'function' ? W.lmT(P + k, vars) : k; }
+    /** @param {string} k */
     function heT(k) { return typeof W.lmT === 'function' ? W.lmT('modules.hudeditor.' + k) : k; }
     function dir() { return W.LMi18n && typeof W.LMi18n.dir === 'function' ? W.LMi18n.dir() : 'ltr'; }
     var HINT_OPTS = { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, closeButton: false };
 
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} [cls] @param {string | null} [text] @returns {HTMLElementTagNameMap[K]} */
     function mk(tag, cls, text) {
         var e = D.createElement(tag);
         if (cls) e.className = cls;
         if (text != null) e.textContent = text;
         return e;
     }
+    /** @param {string} text @param {string} title @param {(b: HTMLButtonElement) => void} fn @param {string} [cls] */
     function btn(text, title, fn, cls) {
         var b = mk('button', 'lm-he-b' + (cls ? ' ' + cls : ''), text);
         b.type = 'button';
@@ -33,10 +43,12 @@
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fn(b); });
         return b;
     }
+    /** @param {string} kind @param {unknown} text @param {object} [opts] */
     function toast(kind, text, opts) {
         try { return W.toastr ? W.toastr[kind](String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }), '', opts) : null; } catch (e) { return null; }
     }
     function view() { return HE._internal.view(); }
+    /** @template T @param {T} o @returns {T} */
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
     function injectStyle() {
@@ -86,10 +98,12 @@
 
     /* ═══ State ═══ */
 
-    var root = null, panel = null, frames = {}, guideX = null, guideY = null;
-    var draft = {}, curName = '', baseSig = '', selected = '', drag = null, pdrag = null;
-    var menuWasOpen = false, hint = null, escAt = 0, delArm = 0, userMoved = false;
-    var listEl = null, layoutSel = null, nameIn = null, snapCb = null, gridSel = null, delBtn = null;
+    /* the elements exist while the editor is open (root in the page); null when it is closed */
+    var root = /** @type {HeRoot | null} */ (null), panel = /** @type {HTMLDivElement | null} */ (null), frames = /** @type {Record<string, HTMLDivElement>} */ ({}), guideX = /** @type {HTMLDivElement | null} */ (null), guideY = /** @type {HTMLDivElement | null} */ (null);
+    var draft = /** @type {HeComps} */ ({}), curName = '', baseSig = '', selected = '', drag = /** @type {HeDrag | null} */ (null), pdrag = /** @type {{ id: number, x0: number, y0: number, l: number, t: number } | null} */ (null);
+    /* hint: the toastr element of the hint (jQuery, untyped) */
+    var menuWasOpen = false, hint = /** @type {any} */ (null), escAt = 0, delArm = 0, userMoved = false;
+    var listEl = /** @type {HTMLDivElement | null} */ (null), layoutSel = /** @type {HTMLSelectElement | null} */ (null), nameIn = /** @type {HTMLInputElement | null} */ (null), snapCb = /** @type {HTMLInputElement | null} */ (null), gridSel = /** @type {HTMLSelectElement | null} */ (null), delBtn = /** @type {HTMLButtonElement | null} */ (null);
 
     function isOpen() { return !!(root && root.parentNode); }
     function sig() { return JSON.stringify(core.cleanComps(draft)); }
@@ -102,11 +116,12 @@
     }
 
     /* unscaled border-box width with fractions (0 when it cannot be read) */
+    /** @param {HTMLElement} el */
     function layoutWidth(el) {
         var cs = W.getComputedStyle(el), w = parseFloat(cs.width);
         if (!(w > 0)) return 0;
         if (cs.boxSizing !== 'border-box') {
-            ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].forEach(function (k) { w += parseFloat(cs[k]) || 0; });
+            /** @type {Array<'paddingLeft' | 'paddingRight' | 'borderLeftWidth' | 'borderRightWidth'>} */ (['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']).forEach(function (k) { w += parseFloat(cs[k]) || 0; });
         }
         return w;
     }
@@ -114,8 +129,9 @@
      * closed) is shown invisibly for the measurement, so it can still be placed; a box hidden by an
      * !important rule (phone stylesheet) stays hidden and is "not on screen now", unless the player
      * can show it with a tap (shownOnTap: the full stats line on a phone). */
+    /** @param {HeComp} comp @returns {HeMeasure | null} */
     function measure(comp) {
-        var el = D.querySelector(comp.sel);
+        var el = /** @type {HTMLElement | null} */ (D.querySelector(comp.sel));
         if (!el) return null;
         var r = el.getBoundingClientRect(), ghost = false, st = null;
         if (!(r.width >= 1 && r.height >= 1)) {
@@ -160,7 +176,9 @@
 
     /* ═══ Draft ═══ */
 
+    /** @param {string} id */
     function entry(id) { return draft[id] || null; }
+    /** @param {string} id @param {HeEntry | null | undefined} e */
     function setEntry(id, e) {
         if (e && (e.h || e.lock || e.hide)) draft[id] = e; else delete draft[id];
     }
@@ -174,12 +192,14 @@
         renderList();
     }
     /* a moved box keeps its lock / hide flags */
+    /** @param {string} id @param {HeRect} mainRect @param {number} s */
     function positioned(id, mainRect, s) {
         var old = entry(id) || {}, e = core.entryFromRect(mainRect, view(), s);
         if (old.lock) e.lock = true;
         if (old.hide) e.hide = true;
         return e;
     }
+    /** @param {string} id @param {number} f */
     function scaleBy(id, f) {
         var comp = byId(id), m = comp && measure(comp);
         if (!m) return;
@@ -194,6 +214,7 @@
         setEntry(id, positioned(id, { left: cx - w / 2, top: cy - h / 2, width: w, height: h }, s));
         update();
     }
+    /** @param {string} id @param {number} dx @param {number} dy */
     function nudge(id, dx, dy) {
         var comp = byId(id), m = comp && measure(comp), e = entry(id);
         if (!m || (e && e.lock)) return;
@@ -203,13 +224,16 @@
         setEntry(id, positioned(id, { left: left, top: top, width: r.width, height: r.height }, e && e.h ? e.s : m.scale));
         update();
     }
+    /** @param {string} id @param {'lock' | 'hide'} flag */
     function toggleFlag(id, flag) {
-        var e = clone(entry(id) || {});
+        var e = /** @type {HeEntry} */ (clone(entry(id) || {}));
         if (e[flag]) delete e[flag]; else e[flag] = true;
         setEntry(id, e);
         update();
     }
+    /** @param {string} id */
     function resetOne(id) { delete draft[id]; update(); }
+    /** @param {string} id */
     function byId(id) {
         for (var i = 0; i < core.COMPONENTS.length; i++) if (core.COMPONENTS[i].id === id) return core.COMPONENTS[i];
         return null;
@@ -217,6 +241,7 @@
 
     /* ═══ Frames ═══ */
 
+    /** @param {HeComp} comp */
     function frameFor(comp) {
         var f = frames[comp.id];
         if (f) return f;
@@ -232,10 +257,11 @@
             select(comp.id);
             scaleBy(comp.id, ev.deltaY < 0 ? 1.05 : 1 / 1.05);
         }, { passive: false });
-        root.insertBefore(f, panel);
+        /** @type {HeRoot} */ (root).insertBefore(f, panel);
         frames[comp.id] = f;
         return f;
     }
+    /** @param {HeComp} comp @param {HeMeasure | null} m */
     function placeFrame(comp, m) {
         var f = frameFor(comp), e = entry(comp.id) || {};
         if (!m) { f.style.display = 'none'; return; }
@@ -260,9 +286,9 @@
     }
     /* the frame names apart from each other and from the resize handles (core.labelSpots) */
     function placeLabels() {
-        var items = [], hs = [], els = [];
+        var items = /** @type {Array<{ f: HeRect, w: number, h: number } | null>} */ ([]), hs = /** @type {HeRect[]} */ ([]), els = /** @type {Array<HTMLElement | null>} */ ([]);
         core.COMPONENTS.forEach(function (c) {
-            var f = frames[c.id], l = f && f.querySelector('.lm-he-l');
+            var f = frames[c.id], l = f && /** @type {HTMLElement | null} */ (f.querySelector('.lm-he-l'));
             if (!l || f.style.display === 'none') { items.push(null); els.push(null); return; }
             var rs = f.querySelector('.lm-he-rs'), r = rs && rs.getBoundingClientRect();
             if (r && r.width > 0) hs.push({ left: r.left, top: r.top, width: r.width, height: r.height });
@@ -273,13 +299,15 @@
         els.forEach(function (l, i) {
             if (!l || !spots[i]) return;
             /* the label is placed in its frame, inside the 2 px border */
-            l.style.left = Math.round(spots[i].left - items[i].f.left - 2) + 'px';
-            l.style.top = Math.round(spots[i].top - items[i].f.top - 2) + 'px';
+            /* a label has an item, and its spot was checked above */
+            l.style.left = Math.round(/** @type {{ left: number }} */ (spots[i]).left - /** @type {{ f: HeRect }} */ (items[i]).f.left - 2) + 'px';
+            l.style.top = Math.round(/** @type {{ top: number }} */ (spots[i]).top - /** @type {{ f: HeRect }} */ (items[i]).f.top - 2) + 'px';
             l.style.bottom = 'auto';
         });
     }
+    /** @param {string} id */
     function otherRects(id) {
-        var out = [];
+        var out = /** @type {HeRect[]} */ ([]);
         core.COMPONENTS.forEach(function (c) {
             if (c.id === id) return;
             var f = frames[c.id];
@@ -288,12 +316,14 @@
         });
         return out;
     }
+    /** @param {number | null} gx @param {number | null} gy */
     function guides(gx, gy) {
-        guideX.style.display = gx == null ? 'none' : '';
-        guideY.style.display = gy == null ? 'none' : '';
-        if (gx != null) guideX.style.left = Math.round(gx) + 'px';
-        if (gy != null) guideY.style.top = Math.round(gy) + 'px';
+        /** @type {HTMLDivElement} */ (guideX).style.display = gx == null ? 'none' : '';
+        /** @type {HTMLDivElement} */ (guideY).style.display = gy == null ? 'none' : '';
+        if (gx != null) /** @type {HTMLDivElement} */ (guideX).style.left = Math.round(gx) + 'px';
+        if (gy != null) /** @type {HTMLDivElement} */ (guideY).style.top = Math.round(gy) + 'px';
     }
+    /** @param {PointerEvent} ev @param {HeComp} comp @param {string} mode */
     function startDrag(ev, comp, mode) {
         if (ev.button > 0) return;
         ev.preventDefault();
@@ -303,12 +333,14 @@
         if (e && e.lock) return;
         var m = measure(comp);
         if (!m) return;
-        try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (x) { }
+        /* currentTarget: the frame */
+        try { /** @type {HTMLElement} */ (ev.currentTarget).setPointerCapture(ev.pointerId); } catch (x) { }
         /* the corner handle inside the frame (box at the screen edge) grows towards the top left */
-        var inside = ev.currentTarget.classList.contains('rs-in');
+        var inside = /** @type {HTMLElement} */ (ev.currentTarget).classList.contains('rs-in');
         drag = { comp: comp, mode: mode, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, m: m, s0: e && e.h ? e.s : m.scale, others: otherRects(comp.id), dir: inside ? -1 : 1 };
-        panel.style.opacity = '.55';
+        /** @type {HTMLDivElement} */ (panel).style.opacity = '.55';
     }
+    /** @param {PointerEvent} ev */
     function moveDrag(ev) {
         if (!drag || ev.pointerId !== drag.id) return;
         ev.preventDefault();
@@ -335,18 +367,20 @@
         pushPreview();
         placeFrame(drag.comp, measure(drag.comp));
     }
+    /** @param {PointerEvent} [ev] */
     function endDrag(ev) {
         if (!drag || (ev && ev.pointerId !== drag.id)) return;
         var f = frames[drag.comp.id];
         drag = null;
         guides(null, null);
-        panel.style.opacity = '';
+        /** @type {HTMLDivElement} */ (panel).style.opacity = '';
         update();
         if (f) dockPanel(frameRect(f));
     }
 
     /* ═══ Panel ═══ */
 
+    /** @param {string} id */
     function select(id) {
         selected = id;
         core.COMPONENTS.forEach(function (c) { var f = frames[c.id]; if (f) f.classList.toggle('sel', c.id === id); });
@@ -357,7 +391,9 @@
         var f = id && frames[id];
         if (f && f.style.display !== 'none') dockPanel(frameRect(f));
     }
+    /** @param {HTMLElement} f */
     function frameRect(f) { return { left: f.offsetLeft, top: f.offsetTop, width: f.offsetWidth, height: f.offsetHeight }; }
+    /** @param {HeRect} a @param {HeRect} b */
     function overlap(a, b) {
         var w = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
         var h = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
@@ -365,13 +401,14 @@
     }
     /* The panel goes where it covers the fewest boxes (top centre, left or right), and away from
      * the box being edited; once the player moves it, it stays where they put it. */
+    /** @param {HeRect} [avoid] */
     function dockPanel(avoid) {
         if (!panel || userMoved || drag) return;
         var v = view(), pw = panel.offsetWidth, ph = panel.offsetHeight;
         if (avoid && !overlap(frameRect(panel), avoid)) return;
-        var rects = [];
+        var rects = /** @type {HeRect[]} */ ([]);
         core.COMPONENTS.forEach(function (c) { var f = frames[c.id]; if (f && f.style.display !== 'none') rects.push(frameRect(f)); });
-        var best = null, bestA = Infinity;
+        var best = /** @type {number | null} */ (null), bestA = Infinity;
         [(v.w - pw) / 2, 8, v.w - pw - 8].forEach(function (x) {
             x = Math.max(0, Math.round(x));
             var pr = { left: x, top: 8, width: pw, height: ph }, a = 0;
@@ -384,15 +421,16 @@
         panel.style.left = best + 'px';
         panel.style.top = '8px';
     }
+    /* the editor is open: layoutSel and delBtn exist */
     function fillLayouts() {
-        while (layoutSel.firstChild) layoutSel.removeChild(layoutSel.firstChild);
+        while (/** @type {HTMLSelectElement} */ (layoutSel).firstChild) /** @type {HTMLSelectElement} */ (layoutSel).removeChild(/** @type {ChildNode} */ (/** @type {HTMLSelectElement} */ (layoutSel).firstChild));
         [''].concat(HE.list()).forEach(function (n) {
             var o = mk('option', null, n || heT('defaultHud'));
             o.value = n;
-            layoutSel.appendChild(o);
+            /** @type {HTMLSelectElement} */ (layoutSel).appendChild(o);
         });
-        layoutSel.value = curName && HE.get(curName) ? HE.get(curName).name : '';
-        delBtn.disabled = !layoutSel.value;
+        /** @type {HTMLSelectElement} */ (layoutSel).value = curName && HE.get(curName) ? /** @type {HeLayout} */ (HE.get(curName)).name : '';
+        /** @type {HTMLButtonElement} */ (delBtn).disabled = !/** @type {HTMLSelectElement} */ (layoutSel).value;
     }
     function renderList() {
         if (!listEl) return;
@@ -418,27 +456,29 @@
             var rb = btn('\u21ba', t('reset'), function () { select(c.id); resetOne(c.id); });
             rb.disabled = !draft[c.id];
             row.appendChild(rb);
-            listEl.appendChild(row);
+            /** @type {HTMLDivElement} */ (listEl).appendChild(row);
         });
     }
+    /* the editor is open: nameIn and delBtn exist */
+    /** @param {string} name */
     function loadLayout(name) {
         var l = name ? HE.get(name) : null;
         draft = l ? clone(l.c) : {};
         curName = l ? l.name : '';
-        nameIn.value = curName;
+        /** @type {HTMLInputElement} */ (nameIn).value = curName;
         baseSig = sig();
         delArm = 0;
-        delBtn.textContent = t('del');
+        /** @type {HTMLButtonElement} */ (delBtn).textContent = t('del');
         update();
         fillLayouts();
     }
     function saveDraft() {
-        var n = core.cleanName(nameIn.value) || curName || t('custom');
+        var n = core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) || curName || t('custom');
         var r = HE.saveLayout(n, draft);
         if (!r) { toast('warning', t('saveFail')); return false; }
         if (!HE.applyLayout(r, true)) { fillLayouts(); toast('warning', t('saveFail')); return false; }
         curName = r;
-        nameIn.value = r;
+        /** @type {HTMLInputElement} */ (nameIn).value = r;
         baseSig = sig();
         fillLayouts();
         toast('success', t('saved', r));
@@ -446,12 +486,12 @@
     }
     function done() {
         /* nothing changed: keep what was active, or the chosen saved layout */
-        if (!dirty() && (!core.cleanName(nameIn.value) || core.cleanName(nameIn.value) === curName)) {
+        if (!dirty() && (!core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) || core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) === curName)) {
             if (!HE.applyLayout(curName, true)) toast('warning', t('saveFail'));
             close(true);
             return;
         }
-        if (!Object.keys(core.cleanComps(draft)).length && !core.cleanName(nameIn.value) && !curName) {
+        if (!Object.keys(core.cleanComps(draft)).length && !core.cleanName(/** @type {HTMLInputElement} */ (nameIn).value) && !curName) {
             if (!HE.applyLayout('', true)) toast('warning', t('saveFail'));
             close(true);
             return;
@@ -469,8 +509,8 @@
         var head = mk('div', 'lm-he-h');
         head.appendChild(mk('span', 'lm-he-t', heT('edit')));
         var minB = btn('\u25be', t('collapse'), function () {
-            var min = !panel.classList.contains('min');
-            panel.classList.toggle('min', min);
+            var min = !/** @type {HTMLDivElement} */ (panel).classList.contains('min');
+            /** @type {HTMLDivElement} */ (panel).classList.toggle('min', min);
             minB.textContent = min ? '\u25b8' : '\u25be';
             minB.title = min ? t('expand') : t('collapse');
             clampPanel();
@@ -479,16 +519,16 @@
         head.appendChild(btn(t('done'), t('done'), done, 'go lm-he-done'));
         head.appendChild(btn('\u00d7', t('cancel'), function () { close(false); }, 'warn lm-he-x'));
         head.addEventListener('pointerdown', function (ev) {
-            if (ev.target.closest && ev.target.closest('button')) return;
-            pdrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, l: panel.offsetLeft, t: panel.offsetTop };
+            if (/** @type {Element} */ (ev.target).closest && /** @type {Element} */ (ev.target).closest('button')) return;
+            pdrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, l: /** @type {HTMLDivElement} */ (panel).offsetLeft, t: /** @type {HTMLDivElement} */ (panel).offsetTop };
             userMoved = true;
             try { head.setPointerCapture(ev.pointerId); } catch (x) { }
         });
         head.addEventListener('pointermove', function (ev) {
             if (!pdrag || ev.pointerId !== pdrag.id) return;
-            panel.style.transform = 'none';
-            panel.style.left = (pdrag.l + ev.clientX - pdrag.x0) + 'px';
-            panel.style.top = (pdrag.t + ev.clientY - pdrag.y0) + 'px';
+            /** @type {HTMLDivElement} */ (panel).style.transform = 'none';
+            /** @type {HTMLDivElement} */ (panel).style.left = (pdrag.l + ev.clientX - pdrag.x0) + 'px';
+            /** @type {HTMLDivElement} */ (panel).style.top = (pdrag.t + ev.clientY - pdrag.y0) + 'px';
             clampPanel();
         });
         var endP = function () { pdrag = null; };
@@ -500,12 +540,12 @@
         var r1 = mk('div', 'lm-he-row');
         r1.appendChild(mk('span', null, t('layout') + ':'));
         layoutSel = mk('select', 'lm-he-layout');
-        layoutSel.addEventListener('change', function () { loadLayout(layoutSel.value); });
+        layoutSel.addEventListener('change', function () { loadLayout(/** @type {HTMLSelectElement} */ (layoutSel).value); });
         r1.appendChild(layoutSel);
         delBtn = btn(t('del'), t('del'), function () {
-            if (!layoutSel.value) return;
-            if (Date.now() - delArm > 4000) { delArm = Date.now(); delBtn.textContent = t('delSure'); return; }
-            if (!HE.deleteLayout(layoutSel.value)) { toast('warning', t('saveFail')); return; }
+            if (!/** @type {HTMLSelectElement} */ (layoutSel).value) return;
+            if (Date.now() - delArm > 4000) { delArm = Date.now(); /** @type {HTMLButtonElement} */ (delBtn).textContent = t('delSure'); return; }
+            if (!HE.deleteLayout(/** @type {HTMLSelectElement} */ (layoutSel).value)) { toast('warning', t('saveFail')); return; }
             loadLayout('');
         }, 'warn lm-he-del');
         r1.appendChild(delBtn);
@@ -525,15 +565,15 @@
         snapCb = mk('input');
         snapCb.type = 'checkbox';
         snapCb.checked = prefs().snap;
-        snapCb.addEventListener('change', function () { HE.setPrefs({ snap: snapCb.checked }); });
+        snapCb.addEventListener('change', function () { HE.setPrefs({ snap: /** @type {HTMLInputElement} */ (snapCb).checked }); });
         lab.appendChild(snapCb);
         lab.appendChild(D.createTextNode(t('snap')));
         r3.appendChild(lab);
         r3.appendChild(mk('span', null, t('grid') + ':'));
         gridSel = mk('select', 'lm-he-gridsel');
-        core.GRIDS.forEach(function (g) { var o = mk('option', null, g ? g + ' px' : t('off')); o.value = String(g); gridSel.appendChild(o); });
+        core.GRIDS.forEach(function (g) { var o = mk('option', null, g ? g + ' px' : t('off')); o.value = String(g); /** @type {HTMLSelectElement} */ (gridSel).appendChild(o); });
         gridSel.value = String(prefs().grid);
-        gridSel.addEventListener('change', function () { HE.setPrefs({ grid: Number(gridSel.value) }); showGrid(); });
+        gridSel.addEventListener('change', function () { HE.setPrefs({ grid: Number(/** @type {HTMLSelectElement} */ (gridSel).value) }); showGrid(); });
         r3.appendChild(gridSel);
         body.appendChild(r3);
 
@@ -559,32 +599,36 @@
     }
     function showGrid() {
         var g = prefs().grid;
-        root.classList.toggle('lm-he-grid', g > 0);
-        root.style.backgroundSize = g > 0 ? g + 'px ' + g + 'px' : '';
+        /** @type {HeRoot} */ (root).classList.toggle('lm-he-grid', g > 0);
+        /** @type {HeRoot} */ (root).style.backgroundSize = g > 0 ? g + 'px ' + g + 'px' : '';
     }
 
     /* ═══ Open / close ═══ */
 
+    /** @param {Event} e */
     function stopGame(e) { e.stopPropagation(); }
     /* el is in a page layer drawn over the editor: a higher z-index, or the same one added later */
+    /* the editor is open: root exists */
+    /** @param {Element | null} el */
     function inFront(el) {
-        if (!el || el.nodeType !== 1 || root.contains(el)) return false;
+        if (!el || el.nodeType !== 1 || /** @type {HeRoot} */ (root).contains(el)) return false;
         var top = el;
         while (top.parentElement && top.parentElement !== D.body) top = top.parentElement;
         if (top.parentElement !== D.body) return false;
-        var zt = parseInt(W.getComputedStyle(top).zIndex, 10) || 0, ze = parseInt(W.getComputedStyle(root).zIndex, 10) || 0;
-        return zt > ze || (zt === ze && !!(root.compareDocumentPosition(top) & 4));
+        var zt = parseInt(W.getComputedStyle(top).zIndex, 10) || 0, ze = parseInt(W.getComputedStyle(/** @type {HeRoot} */ (root)).zIndex, 10) || 0;
+        return zt > ze || (zt === ze && !!(/** @type {HeRoot} */ (root).compareDocumentPosition(top) & 4));
     }
+    /** @param {KeyboardEvent} e */
     function onKey(e) {
         if (!isOpen()) return;
-        var tag = e.target && e.target.tagName, typing = (tag === 'INPUT' && e.target.type === 'text') || tag === 'SELECT' || tag === 'TEXTAREA';
+        var tag = e.target && /** @type {Element} */ (e.target).tagName, typing = (tag === 'INPUT' && /** @type {HTMLInputElement} */ (e.target).type === 'text') || tag === 'SELECT' || tag === 'TEXTAREA';
         /* key releases go through: a key held when the editor opened is released in the game too */
         if (e.type !== 'keydown') return;
         /* keys typed in another window over the editor (a dialog with a text box)
          * are that window's: Enter there closed the editor, Esc and the arrows never reached it.
          * Only a window in front of the editor: with the focus left on a page element under it (a
          * clicked minimap icon) the arrows did nothing and Esc opened the menu over the editor. */
-        if (inFront(e.target)) return;
+        if (inFront(/** @type {Element | null} */ (e.target))) return;
         e.stopPropagation();
         if (e.key === 'Escape' || e.key === 'Esc') {
             e.preventDefault();
@@ -595,7 +639,7 @@
         if (typing) return;
         if (e.key === 'Enter') { e.preventDefault(); done(); return; }
         var step = e.shiftKey ? 10 : 1;
-        var mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+        var mv = /** @type {Record<string, number[]>} */ ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] })[e.key];
         if (mv && selected) { e.preventDefault(); nudge(selected, mv[0], mv[1]); return; }
         if ((e.key === '+' || e.key === '=' || e.key === '-') && selected) { e.preventDefault(); scaleBy(selected, e.key === '-' ? 1 / 1.05 : 1.05); }
     }
@@ -603,14 +647,15 @@
      * (the draft, the layout name being typed and the panel place stay) */
     function relabel() {
         if (!isOpen()) return;
-        var old = panel, name = nameIn.value, place = old.style.cssText;
-        root.replaceChild(buildPanel(), old);
-        panel.style.cssText = place;
-        nameIn.value = name;
+        /* open: the panel and its elements exist (buildPanel makes them again) */
+        var old = /** @type {HTMLDivElement} */ (panel), name = /** @type {HTMLInputElement} */ (nameIn).value, place = old.style.cssText;
+        /** @type {HeRoot} */ (root).replaceChild(buildPanel(), old);
+        /** @type {HTMLDivElement} */ (panel).style.cssText = place;
+        /** @type {HTMLInputElement} */ (nameIn).value = name;
         core.COMPONENTS.forEach(function (c) {
             var f = frames[c.id];
             if (!f) return;
-            var l = f.querySelector('.lm-he-l'), rs = f.querySelector('.lm-he-rs');
+            var l = f.querySelector('.lm-he-l'), rs = /** @type {HTMLElement | null} */ (f.querySelector('.lm-he-rs'));
             if (l) l.textContent = HE.compLabel(c);
             if (rs) rs.title = t('bigger') + ' / ' + t('smaller');
         });
@@ -641,7 +686,8 @@
         root.appendChild(buildPanel());
         frames = {};
         ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend'].forEach(function (n) {
-            root.addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(e); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(e); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
+            /* n is a string (any event): pointermove / pointerup give pointer events */
+            /** @type {HeRoot} */ (root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
         });
         root.addEventListener('pointercancel', function (e) { endDrag(e); });
         /* a tap on empty space deselects */
@@ -660,13 +706,15 @@
         /* the popups box appears with the hint a moment later */
         setTimeout(function () { if (isOpen() && !drag) { placeFrames(); renderList(); dockPanel(); } }, 400);
     }
+    /** @param {boolean} kept @returns {boolean | void} */
     function close(kept) {
         if (!isOpen()) return;
         drag = null;
         W.removeEventListener('keydown', onKey, true);
         W.removeEventListener('resize', onResize);
         W.removeEventListener('orientationchange', onResize);
-        if (root.parentNode) root.parentNode.removeChild(root);
+        /* open: root is in the page */
+        if (/** @type {HeRoot} */ (root).parentNode) /** @type {Node} */ (/** @type {HeRoot} */ (root).parentNode).removeChild(/** @type {HeRoot} */ (root));
         root = null; panel = null; frames = {}; listEl = null;
         /* Cancel: the layout that was active stays (the draft is dropped) */
         HE.setPreview(null);
@@ -677,7 +725,7 @@
         return kept;
     }
 
-    W.LMHudEditorUI = {
+    W.LMHudEditorUI = /** @type {HeUi} */ ({
         open: open,
         close: close,
         isOpen: isOpen,
@@ -685,5 +733,5 @@
         _draft: function () { return clone(draft); },
         _select: select,
         _measure: function (id) { var c = byId(id); return c ? measure(c) : null; }
-    };
+    });
 })();

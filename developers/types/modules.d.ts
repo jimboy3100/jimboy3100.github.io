@@ -120,3 +120,94 @@ type LmAuthApi = {
 interface CanvasRenderingContext2D {
     _drawImage?: CanvasRenderingContext2D['drawImage'];
 }
+
+/* ------------------------------------------------------------------ HUD layouts (He*) */
+/* modules/hudeditor.js (window.LMHudEditor) and the editor it loads, modules/hudeditor-ui.js
+ * (window.LMHudEditorUI). Both stay `any` on Window (they are absent until loaded); each file
+ * types its own variable with these. */
+/* a HUD box the editor knows (hudeditor.js COMPONENTS); extra: parts drawn outside its box */
+type HeComp = { id: string; sel: string; extra?: string; shownOnTap?: boolean };
+/* one box of a layout (hudeditor.js cleanEntry): placed against an edge (h / v: l r c, t b c),
+ * x / y px from it (or of its centre from the screen centre), scale s ... */
+type HePlaced = { h: 'l' | 'r' | 'c'; x: number; v: 't' | 'b' | 'c'; y: number; s: number; lock?: boolean; hide?: boolean };
+/* ... or only locked / hidden in its normal place */
+type HeMark = { h?: undefined; x?: undefined; v?: undefined; y?: undefined; s?: undefined; lock?: boolean; hide?: boolean };
+type HeEntry = HePlaced | HeMark;
+/* a layout's boxes by HeComp id */
+type HeComps = Record<string, HeEntry>;
+type HeLayout = { name: string; c: HeComps };
+type HePrefs = { snap: boolean; grid: number };
+/* localStorage lmHudLayouts (hudeditor.js cleanStore) */
+type HeStore = { v: number; active: string; list: HeLayout[]; prefs: HePrefs };
+/* the screen size (CSS px) */
+type HeView = { w: number; h: number };
+type HeRect = { left: number; top: number; width: number; height: number };
+/* unscaled size of a box and of the parts outside it (el / er / et / eb px, hudeditor.js measureBox) */
+type HeBox = { w: number; h: number; el?: number; er?: number; et?: number; eb?: number };
+/* the pure parts (window.LMHudEditor.core, developers/tests/hudeditor.js) */
+type HeCore = {
+    COMPONENTS: HeComp[]; KEY: string; MAX_LAYOUTS: number; NAME_MAX: number; S_MIN: number; S_MAX: number; GRIDS: number[];
+    cleanName(s: unknown): string;
+    /* e, c, raw: untrusted (storage, scripts), checked field by field */
+    cleanEntry(e: any): HeEntry | null;
+    cleanComps(c: any): HeComps;
+    cleanStore(raw: any): HeStore;
+    findIndex(list: ReadonlyArray<{ name: string }>, name: unknown): number;
+    visualPos(e: HePlaced, w: number, h: number, view: HeView): { left: number; top: number };
+    entryFromRect(r: HeRect, view: HeView, s: unknown): HePlaced;
+    clampEntry(e: HeEntry | null | undefined, box: HeBox, view: HeView): HeEntry | null | undefined;
+    rectIn(r: HeRect, view: HeView, tol?: number): boolean;
+    snapRect(r: HeRect, others: HeRect[] | null | undefined, view: HeView, opts?: { th?: number; grid?: number; snap?: boolean }): { left: number; top: number; gx: number | null; gy: number | null };
+    cssFor(sel: string, e: HeEntry | null | undefined, editing?: boolean): string;
+    frameLayers(rects: Array<{ width: number; height: number } | null>): number[];
+    labelSpots(items: Array<{ f: HeRect; w: number; h: number } | null>, obstacles: HeRect[] | null | undefined, view: HeView): Array<{ left: number; top: number } | null>;
+};
+/* window.LMHudEditorUI (hudeditor-ui.js) */
+type HeUi = {
+    open(): void;
+    close(kept: boolean): boolean | void;
+    isOpen(): boolean;
+    _draft(): HeComps;
+    _select(id: string): void;
+    _measure(id: string): HeMeasure | null;
+};
+/* a box on screen (hudeditor-ui.js measure): its rect, with the parts outside it, its scale; ghost:
+ * shown invisibly to be measured */
+type HeMeasure = { main: HeRect; union: HeRect; scale: number; ghost: boolean };
+/* window.LMHudEditor (hudeditor.js) */
+type HeApi = {
+    core: HeCore;
+    components: HeComp[];
+    compLabel(c: HeComp): string;
+    list(): string[];
+    active(): string;
+    get(name: unknown): HeLayout | null;
+    prefs(): HePrefs;
+    /* p: from the editor or a script; each field is checked before use */
+    setPrefs(p: any): boolean;
+    applyLayout(name: string | null | undefined, quiet?: boolean): boolean;
+    saveLayout(name: unknown, c: unknown): string;
+    deleteLayout(name: unknown): boolean;
+    owns(id: string): boolean;
+    boost(id: string, f: number): void;
+    refresh(): void;
+    refreshNow(): void;
+    setPreview(p: { c?: unknown; editing?: boolean } | null): void;
+    isEditing(): boolean;
+    open(): void;
+    close(): void;
+    adoptPending(): boolean;
+    /* e: an entry to validate (cleanEntry), null: the box's normal place */
+    place(id: string, e: unknown): boolean;
+    entry(id: string): HeEntry | null;
+    _internal: {
+        load(): HeStore;
+        save(): boolean;
+        comps(): HeComps | null;
+        eff(): Record<string, HeEntry | null | undefined>;
+        measureBox(el: HTMLElement, c: HeComp): HeBox | null;
+        view(): HeView;
+        tx(k: string, vars?: unknown): string;
+        reset(): void;
+    };
+};

@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod small tools: radial command menu, the key check of the Hotkeys window, the HUD hide of Show/hide HUD (Alt+H, the former screenshot mode) with its capture and the
  * screenshot window. (The skin collections window is gone: its kept skin links became player profiles
  * in the skins panel.)
@@ -15,14 +16,24 @@
     W._lmSmallToolsLoaded = true;
     var D = W.document;
 
+    /** @typedef {{ id: string, root: HTMLElement, body: HTMLElement, foot: HTMLElement, backdrop: HTMLElement, onClose?: () => void }} StWin  the open window (openWin) */
+    /** @typedef {{ root: HTMLElement, els: HTMLElement[], items: string[], cx: number, cy: number, dead: number, sel: number, hold: boolean, t0: number, raf: number, mx?: number, my?: number }} StRing  the open radial menu (ringOpen) */
+    /** @typedef {{ hidden: Element[], path: Node[] }} StHide  the elements hidden by the HUD hide and the ancestors of the kept canvases (hideAround) */
+    /** @typedef {{ h: StHide, chip: HTMLElement, mo: MutationObserver | null, ovMo: MutationObserver | null, wake: () => void, idleT: () => void }} StShot  the HUD hide while on (shotOn) */
+    /** @typedef {{ lb: boolean, map: boolean }} StShotOpts  screenshot options (cleanShotOpts) */
+
+    /** @param {unknown} o @param {string} k */
     function own(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+    /** @param {unknown} o */
     function isObj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
 
     /* Texts from the language packs (developers/i18n/src, keys modules.smalltools.*): the chosen
      * language, else English. vars fill {0} {1}. A few labels are the same as settings / hotkey labels
      * and use those keys. */
     var TP = 'modules.smalltools.';
+    /** @type {Record<string, string>} */
     var SHARED = { close: 'settings.close', shotStart: 'settings.hk-showHUD', shotHelp: 'pkg.mg.shotHelp', shotTainted: 'pkg.mg.shotTainted' };
+    /** @param {string} k @param {unknown} [vars] lmT's vars */
     function t(k, vars) { return typeof W.lmT === 'function' ? W.lmT(own(SHARED, k) ? SHARED[k] : TP + k, vars) : k; }
     function langDir() { return W.LMi18n && W.LMi18n.dir ? W.LMi18n.dir() : 'ltr'; }
 
@@ -34,9 +45,10 @@
     var RADIAL_SKIP = { 'hk-radialMenu': 1 };
 
     /* the stored ring: up to 8 distinct hotkey ids; exists(id) drops commands that are gone */
+    /** @param {any} raw stored JSON (lmRadialMenu) or the editor's values, checked below @param {(id: string) => boolean} [exists] @returns {string[]} */
     function cleanRadial(raw, exists) {
         var list = isObj(raw) && Array.isArray(raw.items) ? raw.items : (Array.isArray(raw) ? raw : []);
-        var out = [], seen = {};
+        var out = [], seen = /** @type {Record<string, number>} */ ({});
         for (var i = 0; i < list.length && out.length < RADIAL_MAX; i++) {
             var id = list[i];
             if (typeof id !== 'string' || !HK_RE.test(id) || own(RADIAL_SKIP, id) || own(seen, id)) continue;
@@ -49,6 +61,7 @@
 
     /* Which of n ring sectors the offset (dx, dy) points at (screen y grows down). Sector 0 is at
      * the top, then clockwise. -1 inside the dead zone or without sectors. */
+    /** @param {number} dx @param {number} dy @param {number} n @param {number} dead @returns {number} */
     function pickSector(dx, dy, n, dead) {
         dx = +dx || 0; dy = +dy || 0; n = n | 0;
         if (n < 1) return -1;
@@ -60,11 +73,13 @@
         return Math.floor((a + step / 2) / step) % n;
     }
     /* centre angle of sector i (radians, 0 = up, clockwise) */
+    /** @param {number} i @param {number} n */
     function sectorAngle(i, n) { return n > 0 ? i * Math.PI * 2 / n : 0; }
 
     /* Key names as the hotkeys window stores them (CTRL+ / ALT+ prefixes).
      * 'block': the browser keeps the shortcut, the game never gets the key.
      * 'warn': the browser may still act (some systems, full screen, Alt menus). */
+    /** @type {Record<string, string[]>} */
     var BROWSER_KEYS = {
         'CTRL+W': ['block', 'closeTab'], 'CTRL+T': ['block', 'newTab'], 'CTRL+N': ['block', 'newWindow'],
         'CTRL+TAB': ['block', 'switchTabs'], 'ALT+TAB': ['block', 'switchWindows'], 'ALT+F4': ['block', 'closeWindow'],
@@ -74,8 +89,10 @@
         'ALT+D': ['warn', 'addressBar'], 'ALT+F': ['warn', 'browserMenu'], 'ALT+E': ['warn', 'browserMenu']
     };
     /* what the browser does with a key of BROWSER_KEYS, in the chosen language ("closes the tab") */
+    /** @param {string[]} b */
     function browserWhat(b) { return t('bk.' + b[1]); }
     /* keys Legend Mod itself uses outside the hotkeys list (name of their use: a text key) */
+    /** @type {Record<string, string>} */
     var BUILTIN_KEYS = { 'ESC': 'menuEsc' };
 
     /* Report text without private data: the strings in secrets (nicks, clan tags, skin URLs,
@@ -84,6 +101,7 @@
      * opts.keepHosts: other URLs keep scheme, host and port (a game server address helps a bug
      * report) but lose path and query (room tokens, skin file names), and IPs are kept. */
     var KEEP_HOSTS = /^(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io|agar\.io|expanding\.land|cdnjs\.cloudflare\.com|code\.jquery\.com)$/i;
+    /** @param {unknown} text @param {unknown} secrets @param {{ keepHosts?: boolean }} [opts] @returns {string} */
     function redact(text, secrets, opts) {
         var keepHosts = !!(opts && opts.keepHosts);
         var s = String(text == null ? '' : text);
@@ -108,6 +126,7 @@
         return s;
     }
 
+    /** @param {any} raw stored JSON (lmSmallTools), checked by isObj @returns {StShotOpts} */
     function cleanShotOpts(raw) {
         return { lb: isObj(raw) && raw.lb === true, map: isObj(raw) && raw.map === true };
     }
@@ -117,24 +136,31 @@
         BROWSER_KEYS: BROWSER_KEYS, redact: redact,
         cleanShotOpts: cleanShotOpts
     };
+    /* window.LMSmallTools: the functions are added below (read by the hotkeys, settings and tests) */
+    /** @type {{ _core: typeof core } & Record<string, unknown>} */
     var api = W.LMSmallTools = { _core: core };
     if (!D || !D.createElement) return;
 
     /* ═══ Shared bits ═══ */
 
+    /** @param {unknown} s @returns {string} */
     function plain(s) {
         if (s == null) return '';
         return String(s).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
     }
+    /** @param {string} kind @param {unknown} msg */
     function toast(kind, msg) {
         try { if (W.toastr && W.toastr[kind]) W.toastr[kind](String(msg).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; })); } catch (e) { }
     }
+    /** @param {string} k @returns {any} stored JSON (untrusted, checked by the callers) */
     function lsGet(k) {
         try { var r = W.localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch (e) { return null; }
     }
+    /** @param {string} k @param {unknown} v */
     function lsSet(k, v) {
         try { W.localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
     }
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string} [text] @returns {HTMLElementTagNameMap[K]} */
     function el(tag, css, text) {
         var e = D.createElement(tag);
         if (css) e.style.cssText = css;
@@ -143,7 +169,7 @@
     }
     function colors() {
         var ds = W.defaultSettings || {};
-        var ok = function (v, d) { return typeof v === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(v) ? v : d; };
+        var ok = /** @param {unknown} v @param {string} d @returns {string} */ function (v, d) { return typeof v === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(v) ? v : d; };
         var r = { mc: ok(ds.menuMainColor, '#01d9cc'), pc: ok(ds.menuPanelColor, '#00243e'), pc2: ok(ds.menuPanelColor2, '#002f52'), tc: ok(ds.menuTextColor, '#ffffff'), tc2: ok(ds.menuTextColor2, '#8096a7') };
         /* CSS variables set by the menu theme, so open windows follow a theme change; the
          * current value is the fallback (all consumers are DOM styles, none draws on a canvas) */
@@ -154,6 +180,7 @@
     function isTouch() {
         try { return !!(W.matchMedia && W.matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in W; } catch (e) { return false; }
     }
+    /** @param {string} id @returns {string} */
     function hkLabel(id) {
         var hc = W.hotkeysCommand, c = hc && hc[id];
         if (!c) return id;
@@ -165,7 +192,9 @@
         try { l = plain(c.label); } catch (e) { }
         return l || id;
     }
+    /** @param {string} id */
     function hkExists(id) { var hc = W.hotkeysCommand; return !!(hc && own(hc, id) && hc[id] && typeof hc[id].keyDown === 'function'); }
+    /** @param {string} cmd */
     function keyOf(cmd) {
         var hk = W.hotkeys;
         if (!isObj(hk)) return '';
@@ -173,9 +202,11 @@
         return '';
     }
     /* a key, mouse button or gamepad button holding the command (ogario.v4.js, gamepad.js) */
+    /** @param {string} id */
     function heldElsewhere(id) { try { return typeof W._lmHotkeyHeld === 'function' && !!W._lmHotkeyHeld(id); } catch (e) { return false; } }
     /* press a hotkey command briefly (hold commands get their release after 250 ms). The input that
      * holds a hold command owns its release: then this neither presses it again nor releases it */
+    /** @param {string} id */
     function runHotkey(id) {
         var hc = W.hotkeysCommand, c = hc && hc[id];
         if (!c || typeof c.keyDown !== 'function') return;
@@ -225,6 +256,7 @@
     }
 
     /* One window at a time; a tap outside or Esc closes it. Fits a 915x412 phone. */
+    /** @type {StWin | null} */
     var win = null;
     function closeWin() {
         if (!win) return;
@@ -234,6 +266,7 @@
         [w.backdrop, w.root].forEach(function (n) { if (n && n.parentNode) n.parentNode.removeChild(n); });
         if (w.onClose) try { w.onClose(); } catch (e) { }
     }
+    /** @param {KeyboardEvent} e */
     function onWinKey(e) {
         if (!win) return;
         /* Esc closes the window only (it does not open the menu as well); typing in the window's
@@ -243,6 +276,7 @@
         if (W.LMWinStack && typeof W.LMWinStack.escFor === 'function' && !W.LMWinStack.escFor(win.root, e)) return;
         e.preventDefault(); e.stopPropagation(); closeWin();
     }
+    /** @param {string} id @param {string} title @param {number} [width] @returns {StWin} */
     function openWin(id, title, width) {
         closeWin();
         addStyle();
@@ -250,10 +284,11 @@
         var backdrop = el('div', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999991;background:rgba(0,0,0,0.55);');
         backdrop.id = id + '-backdrop';
         backdrop.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); closeWin(); });
-        var root = el('div', 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:' + (width || 560) + 'px;max-width:calc(100vw - 16px);' +
+        /* _lmEsc: the window closes on Esc (winstack.js) */
+        var root = /** @type {HTMLDivElement & { _lmEsc?: boolean }} */ (el('div', 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:' + (width || 560) + 'px;max-width:calc(100vw - 16px);' +
             'max-height:calc(100vh - 16px);display:flex;flex-direction:column;box-sizing:border-box;z-index:999992;' +
             'background:var(--lm-w-bg,' + c.pc + ');border:1px solid ' + c.pc2 + ';border-top:3px solid ' + c.mc + ';border-radius:var(--lm-radius,6px);' +
-            'box-shadow:0 8px 32px rgba(0,0,0,0.5);color:' + c.tc + ';font-family:inherit;font-size:var(--lm-w-fs,12px);overflow:hidden;text-align:left;');
+            'box-shadow:0 8px 32px rgba(0,0,0,0.5);color:' + c.tc + ';font-family:inherit;font-size:var(--lm-w-fs,12px);overflow:hidden;text-align:left;'));
         root.id = id;
         root._lmEsc = true;
         root.classList.add('lm-modal-container', 'lm-w', 'lm-st-win');
@@ -281,6 +316,7 @@
         win = { id: id, root: root, body: body, foot: foot, backdrop: backdrop };
         return win;
     }
+    /** @param {string} text @param {boolean} main @param {(e: MouseEvent) => void} onClick */
     function button(text, main, onClick) {
         var b = el('button', '', text);
         b.type = 'button';
@@ -288,6 +324,7 @@
         b.addEventListener('click', function (e) { e.preventDefault(); onClick(e); });
         return b;
     }
+    /** @param {string} text @param {boolean} on @param {(on: boolean) => void} onChange */
     function check(text, on, onChange) {
         var l = el('label'), cb = el('input');
         cb.type = 'checkbox';
@@ -297,28 +334,34 @@
         l.appendChild(D.createTextNode(text));
         return l;
     }
+    /** @param {string} id */
     function isOpen(id) { return !!(win && win.id === id); }
 
     /* ═══ 1. Radial command menu ═══ */
 
     var RADIAL_KEY = 'lmRadialMenu';
     function radialItems() { return cleanRadial(lsGet(RADIAL_KEY), hkExists); }
+    /** @type {StRing | null} */
     var ring = null;
+    /** @param {MouseEvent & Partial<Pick<TouchEvent, 'touches' | 'changedTouches'>>} e */
     function ringPos(e) {
         if (e && e.touches && e.touches[0]) return [e.touches[0].clientX, e.touches[0].clientY];
         if (e && e.changedTouches && e.changedTouches[0]) return [e.changedTouches[0].clientX, e.changedTouches[0].clientY];
         return [e.clientX, e.clientY];
     }
+    /** @param {number} i */
     function ringSelect(i) {
         if (!ring || ring.sel === i) return;
         ring.sel = i;
         for (var k = 0; k < ring.els.length; k++) ring.els[k].className = 'lm-rd-item' + (k === i ? ' on' : '');
     }
+    /** @param {number} x @param {number} y */
     function ringPoint(x, y) {
         if (!ring) return;
         ring.mx = x; ring.my = y;
         ringSelect(pickSector(x - ring.cx, y - ring.cy, ring.items.length, ring.dead));
     }
+    /** @param {boolean} run */
     function ringClose(run) {
         if (!ring) return;
         var r = ring;
@@ -328,6 +371,7 @@
         if (r.root.parentNode) r.root.parentNode.removeChild(r.root);
         if (run && r.sel >= 0 && r.items[r.sel]) runHotkey(r.items[r.sel]);
     }
+    /** @param {KeyboardEvent} e */
     function ringKey(e) {
         if (ring && (e.key === 'Escape' || e.keyCode === 27)) { e.preventDefault(); e.stopPropagation(); ringClose(false); }
     }
@@ -343,6 +387,7 @@
         if (Math.sqrt(x * x + y * y) < 0.5) return;
         ringSelect(pickSector(x, y, ring.items.length, 0));
     }
+    /** @param {boolean} hold */
     function ringOpen(hold) {
         if (ring) { ringClose(false); return; }
         var items = radialItems();
@@ -380,7 +425,8 @@
             e.preventDefault(); e.stopPropagation();
             var p = ringPos(e);
             ringPoint(p[0], p[1]);
-            if (!ring.hold) ringClose(true);
+            /* the layer is removed when ring is cleared: its listeners only run while ring is set */
+            if (!/** @type {StRing} */ (ring).hold) ringClose(true);
         });
         ['mousedown', 'mouseup', 'click', 'contextmenu', 'touchstart', 'wheel'].forEach(function (ev) {
             root.addEventListener(ev, function (e) { e.stopPropagation(); if (ev !== 'wheel' && ev !== 'touchstart') e.preventDefault(); }, ev === 'touchstart' || ev === 'wheel' ? { passive: true } : false);
@@ -405,6 +451,7 @@
         var opts = ids.map(function (id) { return [id, hkLabel(id)]; }).sort(function (a, b) { return a[1].localeCompare(b[1]); });
         var cur = radialItems();
         var grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 12px;');
+        /** @type {HTMLSelectElement[]} */
         var sels = [];
         for (var i = 0; i < RADIAL_MAX; i++) {
             var row = el('div');
@@ -437,25 +484,28 @@
 
     var SHOT_KEY = 'lmSmallTools';
     function shotOpts() { var r = lsGet(SHOT_KEY); return cleanShotOpts(r && r.shot); }
+    /** @param {StShotOpts} o */
     function saveShotOpts(o) {
         var r = lsGet(SHOT_KEY);
         r = isObj(r) ? r : {};
         r.shot = cleanShotOpts(o);
         lsSet(SHOT_KEY, r);
     }
+    /** @type {StShot | null} */
     var shot = null;
     function gameCanvases() {
-        var dr = W.drawRender, list = [];
+        var dr = W.drawRender, list = /** @type {HTMLCanvasElement[]} */ ([]);
         if (dr) [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, dr.glCanvas, dr.overlayCanvas].forEach(function (c) { if (c && c.tagName === 'CANVAS' && list.indexOf(c) < 0) list.push(c); });
         if (!list.length) {
             var main = D.getElementById('canvas');
-            if (main) list.push(main);
+            if (main) list.push(/** @type {HTMLCanvasElement} */ (main)); /* #canvas is the game canvas */
         }
         return list;
     }
+    /** @param {Element[]} keep @returns {StHide} */
     function hideAround(keep) {
-        var hidden = [], path = [];
-        keep.forEach(function (n) { for (var p = n; p && p !== D.body && p !== D.documentElement; p = p.parentNode) if (path.indexOf(p) < 0) path.push(p); });
+        var hidden = /** @type {Element[]} */ ([]), path = /** @type {Node[]} */ ([]);
+        keep.forEach(function (n) { for (var p = /** @type {Node | null} */ (n); p && p !== D.body && p !== D.documentElement; p = p.parentNode) if (path.indexOf(p) < 0) path.push(p); });
         path.forEach(function (n) {
             var par = n.parentNode;
             if (!par) return;
@@ -498,7 +548,8 @@
                 if (!shot) return;
                 recs.forEach(function (r) {
                     for (var i = 0; i < r.addedNodes.length; i++) {
-                        var n = r.addedNodes[i];
+                        /* used as an Element only after the nodeType === 1 check below */
+                        var n = /** @type {Element} */ (r.addedNodes[i]);
                         if (n.nodeType === 1 && n.id !== 'lm-shot-chip' && n.id !== 'lm-st-shot-preview' && !/^(SCRIPT|STYLE|LINK|CANVAS)$/.test(n.tagName) && h.path.indexOf(n) < 0 && !n.classList.contains('lm-shot-hide')) {
                             n.classList.add('lm-shot-hide');
                             h.hidden.push(n);
@@ -512,13 +563,14 @@
          * does: under the hide it opened invisible and clicks and taps went to the game. Started
          * with the menu open (a capture of the game behind it), the menu stays hidden. */
         var ov = D.getElementById('overlays'), ovMo = null;
+        /* ov: checked here; the observer and ovOpen only run when it was found */
         if (ov) {
-            var ovOpen = function () { return W.getComputedStyle(ov).display !== 'none'; };
+            var ovOpen = function () { return W.getComputedStyle(/** @type {HTMLElement} */ (ov)).display !== 'none'; };
             var ovWas = ovOpen(), ovDisp = ov.style.display;
             try {
                 ovMo = new MutationObserver(function () {
-                    if (!shot || ov.style.display === ovDisp) return;
-                    ovDisp = ov.style.display;
+                    if (!shot || /** @type {HTMLElement} */ (ov).style.display === ovDisp) return;
+                    ovDisp = /** @type {HTMLElement} */ (ov).style.display;
                     var now = ovOpen();
                     if (now && !ovWas) { shotOff(); return; }
                     ovWas = now;
@@ -544,12 +596,14 @@
         if (s.ovMo) s.ovMo.disconnect();
         s.idleT();
         W.removeEventListener('mousemove', s.wake, true);
-        W.removeEventListener('touchstart', s.wake, { capture: true, passive: true });
+        /* passive: ignored by removeEventListener (the options match the addEventListener call) */
+        W.removeEventListener('touchstart', s.wake, /** @type {EventListenerOptions} */ ({ capture: true, passive: true }));
         W.removeEventListener('keydown', shotKey, true);
         if (s.chip.parentNode) s.chip.parentNode.removeChild(s.chip);
         D.body.classList.remove('lm-shot-on');
     }
     /* Esc leaves screenshot mode only (it does not open the menu as well) */
+    /** @param {KeyboardEvent} e */
     function shotKey(e) {
         if (shot && (e.key === 'Escape' || e.keyCode === 27)) {
             e.preventDefault();
@@ -560,6 +614,7 @@
     /* Runs cb right after the next drawn frame, in the same task: a WebGL canvas without
      * preserveDrawingBuffer still holds the picture then. Uses the frame hook of the render loop
      * (window._lmAfterFrame; an earlier hook keeps running). */
+    /** @param {() => void} cb */
     function afterFrame(cb) {
         var prev = W._lmAfterFrame, done = false, to = 0;
         var finish = function () {
@@ -577,7 +632,9 @@
         /* no frame (hidden tab, render loop stopped): capture what is there */
         to = setTimeout(finish, 700);
     }
+    /** @param {DOMRect} r @param {DOMRect} base @param {number} sx @param {number} sy @returns {number[]} */
     function rectIn(r, base, sx, sy) { return [(r.left - base.left) * sx, (r.top - base.top) * sy, r.width * sx, r.height * sy]; }
+    /** @template {Element} T @param {T | null} n @returns {n is T} */
     function shown(n) {
         if (!n || !n.getBoundingClientRect) return false;
         var cs = W.getComputedStyle(n);
@@ -585,6 +642,7 @@
         var r = n.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
     }
+    /** @param {CanvasRenderingContext2D} ctx @param {Element} node @param {DOMRect} base @param {number} sx @param {number} sy */
     function drawHudBox(ctx, node, base, sx, sy) {
         var cs = W.getComputedStyle(node), r = rectIn(node.getBoundingClientRect(), base, sx, sy);
         var bg = cs.backgroundColor;
@@ -594,11 +652,12 @@
         ctx.restore();
         return r;
     }
+    /** @param {CanvasRenderingContext2D} ctx @param {DOMRect} base @param {number} sx @param {number} sy */
     function drawLeaderboard(ctx, base, sx, sy) {
         var lb = D.getElementById('leaderboard-hud');
         if (!shown(lb)) return;
         var r = drawHudBox(ctx, lb, base, sx, sy);
-        var lines = [], h5 = lb.querySelector('h5'), data = D.getElementById('leaderboard-data');
+        var lines = /** @type {Array<[string, CSSStyleDeclaration]>} */ ([]), h5 = lb.querySelector('h5'), data = D.getElementById('leaderboard-data');
         if (h5) lines.push([plain(h5.textContent), W.getComputedStyle(h5)]);
         if (data) for (var c = data.firstElementChild; c; c = c.nextElementSibling) lines.push([plain(c.textContent), W.getComputedStyle(c)]);
         var y = r[1] + 4 * sy, pad = 8 * sx;
@@ -617,6 +676,7 @@
         });
         ctx.restore();
     }
+    /** @param {CanvasRenderingContext2D} ctx @param {DOMRect} base @param {number} sx @param {number} sy */
     function drawMinimap(ctx, base, sx, sy) {
         var hud = D.getElementById('minimap-hud');
         if (!shown(hud)) return;
@@ -629,16 +689,17 @@
         }
     }
     function stamp() {
-        var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+        var d = new Date(), p = /** @param {number} n */ function (n) { return (n < 10 ? '0' : '') + n; };
         return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
     }
     var capturing = false;
+    /** @param {(err: unknown, blob?: Blob, canvas?: HTMLCanvasElement | null) => void} [done] */
     function capture(done) {
         if (capturing) return;
         capturing = true;
         var opts = shotOpts();
         afterFrame(function () {
-            var out = null, err = null;
+            var out = /** @type {HTMLCanvasElement | null} */ (null), err = null;
             try { out = composeShot(opts); } catch (e) { err = e; }
             if (!out) {
                 capturing = false;
@@ -646,7 +707,7 @@
                 if (done) done(err || new Error('no canvas'));
                 return;
             }
-            var fail = function (e) {
+            var fail = /** @param {any} e a thrown value (a SecurityError for a tainted canvas) or null */ function (e) {
                 capturing = false;
                 toast('error', e && e.name === 'SecurityError' ? t('shotTainted') : t('shotFailed'));
                 if (done) done(e || new Error('toBlob'));
@@ -662,6 +723,7 @@
         });
     }
     /* All game layers in their stacking order onto one canvas of the main canvas' pixel size. */
+    /** @param {StShotOpts} opts @returns {HTMLCanvasElement | null} */
     function composeShot(opts) {
         var layers = gameCanvases().filter(shown);
         if (!layers.length) return null;
@@ -673,7 +735,8 @@
         var out = D.createElement('canvas');
         out.width = w;
         out.height = h;
-        var ctx = out.getContext('2d');
+        /* a new canvas always gives its 2d context */
+        var ctx = /** @type {CanvasRenderingContext2D} */ (out.getContext('2d'));
         var bg = W.getComputedStyle(D.body).backgroundColor;
         ctx.fillStyle = bg && bg !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(bg) ? bg : '#000';
         ctx.fillRect(0, 0, w, h);
@@ -689,7 +752,9 @@
         if (opts.lb) drawLeaderboard(ctx, base, sx, sy);
         return out;
     }
+    /** @type {string | null} */
     var lastShotUrl = null;
+    /** @param {Blob} blob */
     function saveShot(blob) {
         if (lastShotUrl) { try { URL.revokeObjectURL(lastShotUrl); } catch (e) { } }
         var url = lastShotUrl = URL.createObjectURL(blob), name = 'legendmod-' + stamp() + '.png';
@@ -705,6 +770,7 @@
         toast('success', t('shotSaved'));
     }
     function closePreview() { var p = D.getElementById('lm-st-shot-preview'); if (p && p.parentNode) p.parentNode.removeChild(p); }
+    /** @param {string} url @param {string} name */
     function showPreview(url, name) {
         closePreview();
         var c = colors();
@@ -738,6 +804,7 @@
             if ((!ov || ov.style.display === 'none' || !ov.offsetHeight) && W.application && typeof W.application.showMenu === 'function') W.application.showMenu();
         } catch (e) { }
     }
+    /** @param {Element | null} node */
     function flash(node) {
         if (!node) return;
         try { node.scrollIntoView({ block: 'center' }); } catch (e) { try { node.scrollIntoView(); } catch (e2) { } }
@@ -745,11 +812,12 @@
         setTimeout(function () { node.classList.remove('lm-st-flash'); }, noMotion() ? 3000 : 2400);
     }
     /* the hotkeys window at a command's row (the field is not focused: a key press would rebind it) */
+    /** @param {string} cmd */
     function jumpHotkey(cmd) {
         var hkWin = D.getElementById('hotkeys');
         if (hkWin && !(hkWin.offsetWidth || hkWin.offsetHeight)) {
             showMenu();
-            var link = D.querySelector('.hotkeys-link');
+            var link = /** @type {HTMLElement | null} */ (D.querySelector('.hotkeys-link'));
             if (link) link.click();
         }
         setTimeout(function () {
@@ -759,12 +827,13 @@
             try { if (W.jQuery) W.jQuery('#hotkeys-cfg').perfectScrollbar('update'); } catch (e) { }
         }, 550);
     }
+    /** @param {string} id */
     function jumpSetting(id) {
         /* a control of the Hotkeys window */
         var hkEl = D.getElementById(id);
         if (hkEl && hkEl.closest && hkEl.closest('#hotkeys')) { jumpHotkey(id); return; }
         showMenu();
-        var tab = D.querySelector('.menu-tabs a[href="#og-settings"]');
+        var tab = /** @type {HTMLElement | null} */ (D.querySelector('.menu-tabs a[href="#og-settings"]'));
         if (tab) tab.click();
         setTimeout(function () { var n = D.getElementById(id); flash(n && n.closest ? n.closest('.preset-box, label, div') || n : n); }, 300);
     }
@@ -783,25 +852,28 @@
     /* ═══ Private data out of Settings > "Copy debug info" ═══ */
 
     function secretsNow() {
-        var out = [], add = function (s) { if (typeof s === 'string' && s.trim()) out.push(s.trim()); };
+        var out = /** @type {string[]} */ ([]), add = /** @param {unknown} s */ function (s) { if (typeof s === 'string' && s.trim()) out.push(s.trim()); };
         (Array.isArray(W.profiles) ? W.profiles : []).forEach(function (p) { if (p) { add(p.nick); add(p.clanTag); add(p.skinURL); } });
         var o = W.ogarcopythelb;
         if (o) { add(o.nick); add(o.clanTag); add(o.skinURL); }
-        ['nick', 'clantag', 'skin'].forEach(function (id) { var n = D.getElementById(id); if (n) add(n.value); });
+        ['nick', 'clantag', 'skin'].forEach(function (id) { var n = /** @type {HTMLInputElement | null} */ (D.getElementById(id)); if (n) add(n.value); });
         var s = settings();
         if (typeof s.FacebookIDs === 'string') s.FacebookIDs.split(/[\s,;]+/).forEach(add);
         return out;
     }
+    /** @param {unknown} text */
     function redactReport(text) { return redact(text, secretsNow(), { keepHosts: true }); }
 
     /* ═══ Wiring ═══ */
 
+    /** @type {Record<string, () => void>} */
     var WINS = { radial: openRadialEditor, screenshot: openShotWindow };
+    /** @type {Record<string, string>} */
     var WIN_IDS = { radial: 'lm-st-radial', screenshot: 'lm-st-shot' };
-    api.open = function (name) { if (own(WINS, name)) WINS[name](); };
-    api.toggle = function (name) { if (!own(WINS, name)) return; if (isOpen(WIN_IDS[name])) closeWin(); else WINS[name](); };
+    api.open = /** @param {string} name */ function (name) { if (own(WINS, name)) WINS[name](); };
+    api.toggle = /** @param {string} name */ function (name) { if (!own(WINS, name)) return; if (isOpen(WIN_IDS[name])) closeWin(); else WINS[name](); };
     api.close = closeWin;
-    api.isOpen = function (name) { return name ? isOpen(WIN_IDS[name]) : !!win; };
+    api.isOpen = /** @param {string} [name] */ function (name) { return name ? isOpen(WIN_IDS[name]) : !!win; };
     api.radialDown = function () { ringOpen(true); };
     api.radialUp = ringRelease;
     api.radialOpen = function () { return !!ring; };
@@ -817,10 +889,10 @@
     /* Checked by the hotkeys window when a key is pressed for a command (ogario.v4.js setHotkey):
      * null = fine; { level: 'block' } = the browser or Legend Mod keeps that key, so it is refused;
      * { level: 'warn' } = allowed, but the browser may still act on it. */
-    api.keyCheck = function (key) {
+    api.keyCheck = /** @param {string | null | undefined} key the key name as the hotkeys window stores it */ function (key) {
         key = String(key || '');
         /* what: the reason in the chosen language; msg: the whole message for the toast */
-        var res = function (level, what) { return { level: level, what: what, msg: t(level === 'block' ? 'kcBlock' : 'kcWarn', [key, what]) }; };
+        var res = /** @param {string} level @param {string} what */ function (level, what) { return { level: level, what: what, msg: t(level === 'block' ? 'kcBlock' : 'kcWarn', [key, what]) }; };
         if (own(BUILTIN_KEYS, key)) return res('block', t('usedBy', t(BUILTIN_KEYS[key])));
         if (own(BROWSER_KEYS, key)) {
             var b = BROWSER_KEYS[key];
@@ -830,7 +902,7 @@
     };
     /* the menu at a setting or the Hotkeys window at a command's row, highlighted (the Settings
      * search's Hotkeys hints) */
-    api.jump = function (id) {
+    api.jump = /** @param {unknown} id */ function (id) {
         if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return false;
         addStyle();
         jumpSetting(id);
