@@ -342,16 +342,30 @@ check('no alert line code left (no feed hook for tests)', typeof D._test.feed ==
   if (b0 >= 0) {
     const b1 = core.indexOf('\n                }\n', b0) + 18;
     const fed = [];
-    const g = { window: null, legendmod: { indexedCells: { 50001: { isPlayerCellMulti: true } } }, lmUnitCellId: (id, n) => id + n * 50000 };
-    g.window = { _lmDROn: true, spects: [{ player: true, number: 1 }], LMDeathRecap: { eat: (e) => fed.push(e.targetNick) } };
+    /* lmMbOwnUnitCell (mb-ghosts.js): here the main copies with raw id 70 or 71 are my unit's cells */
+    const g = { window: null, legendmod: { indexedCells: { 50001: { isPlayerCellMulti: true } } }, lmUnitCellId: (id, n) => id + n * 50000, lmMbOwnUnitCell: (c, raw) => raw === 70 || raw === 71 };
+    /* fed: the eater's nick when it is not mine, else what my cell ate */
+    g.window = { _lmDROn: true, spects: [{ player: true, number: 1 }], LMDeathRecap: { eat: (e, v, mine) => fed.push(mine ? (v.isVirus ? 'virus' : v.targetNick) : e.targetNick) } };
     vm.createContext(g);
-    const run = vm.runInContext('(function (eaterID, eaterRawID, victimID, _victimWasPlayer, _victimStartSize) {' + core.slice(b0, b1) + '})', g);
+    const run = vm.runInContext('(function (eaterID, eaterRawID, victimID, victimRawID, _victimWasPlayer, _victimStartSize) {' + core.slice(b0, b1) + '})', g);
     const self = { _playerCellIDSet: new Set([9]) };
-    run.call(self, { targetNick: 'Twin', size: 500 }, 1, { size: 200 }, true, 200);
-    run.call(self, { targetNick: 'TwinCopy', size: 500, isPlayerCellMulti: true }, 2, { size: 200 }, true, 200);
-    run.call(self, { targetNick: 'Enemy', size: 500 }, 3, { size: 200 }, true, 200);
-    run.call(self, { targetNick: 'Me', size: 500 }, 9, { targetNick: 'Prey', size: 200 }, false, 200);
-    check('recap feed: my multibox unit eating me is skipped, an enemy and my own eats are fed', JSON.stringify(fed) === '["Enemy","Me"]', fed);
+    run.call(self, { targetNick: 'Twin', size: 500 }, 1, { size: 200 }, 5, true, 200);
+    run.call(self, { targetNick: 'TwinCopy', size: 500, isPlayerCellMulti: true }, 2, { size: 200 }, 5, true, 200);
+    run.call(self, { targetNick: 'Enemy', size: 500 }, 3, { size: 200 }, 5, true, 200);
+    run.call(self, { targetNick: 'Me', size: 500 }, 9, { targetNick: 'Prey', size: 200 }, 6, false, 200);
+    check('recap feed: my multibox unit eating me is skipped, an enemy and my own eats are fed', JSON.stringify(fed) === '["Enemy","Prey"]', fed);
+    /* own-unit feeding: two pieces of my unit (main copies) eaten by my cell in one packet are no
+     * "ate"; two pieces of one opponent in the same packet are both fed (a piece each, nothing
+     * merged by owner or nick), a virus and a merge of my own cells too */
+    fed.length = 0;
+    run.call(self, { targetNick: 'Me', size: 500 }, 9, { targetNick: 'MyUnit', size: 200 }, 70, false, 200);
+    run.call(self, { targetNick: 'Me', size: 500 }, 9, { targetNick: 'MyUnit', size: 200 }, 71, false, 200);
+    run.call(self, { targetNick: 'Me', size: 500 }, 9, { targetNick: 'Foe', size: 200 }, 72, false, 200);
+    run.call(self, { targetNick: 'Me', size: 500 }, 9, { targetNick: 'Foe', size: 150 }, 73, false, 150);
+    run.call(self, { targetNick: 'Me', size: 500 }, 9, { isVirus: true, size: 100 }, 70, false, 100);
+    run.call(self, { targetNick: 'Me', size: 500 }, 9, { targetNick: 'Me', size: 100 }, 70, true, 100);
+    check('recap feed: feeding my own multibox unit is no "ate"; each opponent piece, a virus and a merge are fed',
+        JSON.stringify(fed) === '["Foe","Foe","virus","Me"]', fed);
   }
 }
 

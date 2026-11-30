@@ -800,11 +800,11 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     const lone = cell({ spectator: 0, x: 5000 });
     LM.indexedCells[vm.runInContext('lmUnitCellId(777, 1)', ctx)] = adopt(ctx, cell({ id: vm.runInContext('lmUnitCellId(777, 1)', ctx), spectator: 1, isPlayerCellMulti: true }));
     check('kill check: a main copy not hidden, my unit\'s cell by its id on the unit', f(lone, 777) === true && f(lone, 778) === false);
-    /* both kill sites of the eat handler use it */
+    /* both kill sites of the eat handler and the death recap's feed ("ate") use it */
     const eatA = src.indexOf("/* LMEvents 'kill'"), eatB = src.indexOf('* EXPANDING LAND CINEMATIC EAT EFFECTS', eatA);
     const eat = eatA > 0 && eatB > eatA ? src.slice(eatA, src.lastIndexOf('/*', eatB)) : '';
-    check('kill check: LMEvents kill and the replay "k" bookmark both ask lmMbOwnUnitCell, the dead isPlayerCellMulti test is gone',
-        /emit\('kill'/.test(eat) && /_lmRecEv\('k'/.test(eat) && (eat.match(/!lmMbOwnUnitCell\(victimID, victimRawID\)/g) || []).length === 2 && eat.indexOf('!victimID.isPlayerCellMulti') < 0);
+    check('kill check: LMEvents kill, the replay "k" bookmark and the death recap feed ask lmMbOwnUnitCell, the dead isPlayerCellMulti test is gone',
+        /emit\('kill'/.test(eat) && /_lmRecEv\('k'/.test(eat) && (eat.match(/!lmMbOwnUnitCell\(victimID, victimRawID\)/g) || []).length === 3 && eat.indexOf('!victimID.isPlayerCellMulti') < 0);
 }
 
 /* "My custom colour" and the players' glow (multiBoxShadow), the rules both renderers use */

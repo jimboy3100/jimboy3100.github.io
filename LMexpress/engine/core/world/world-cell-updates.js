@@ -1197,7 +1197,11 @@
                     /* my multibox unit eating my cell is no killer (the recap's killer is also the Game Over
                      * card's "Eaten by" and the match history's): its copy, not this cell, may carry
                      * isPlayerCellMulti, as in the "Eaten by" check above */
-                    if (_lmDrMine || (_victimWasPlayer && !eaterID.isPlayerCellMulti &&
+                    /* my cell feeding my multibox unit is no "ate" either: on this connection the victim is
+                     * the main copy of the unit's cell, which never carries isPlayerCellMulti (the recap's
+                     * own test), so it is asked as the 'kill' check above asks (lmMbOwnUnitCell) */
+                    if ((_lmDrMine && (_victimWasPlayer || victimID.isFood || victimID.isEjected || victimID.isVirus ||
+                        !lmMbOwnUnitCell(victimID, victimRawID))) || (_victimWasPlayer && !eaterID.isPlayerCellMulti &&
                         !(window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }))) {
                         try { window.LMDeathRecap.eat(eaterID, victimID, _lmDrMine, _victimWasPlayer, _victimStartSize); } catch (e) { }
                     }
