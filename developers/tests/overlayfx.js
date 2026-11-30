@@ -1474,6 +1474,27 @@ R._webglDisabledUntil = 0;
 r = frame(S1);
 check('context back: WebGL, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
 
+/* ---- OVL-02: merge rings of split own cells with Cursor tracking off (the default): drawn,
+ * and on the overlay above the GL cells; none with the seconds merge timer or one own cell ---- */
+{
+    const keepRings = R.drawMergeProgressRings;
+    let ringCtx = [];
+    R.drawMergeProgressRings = (c, cells) => { ringCtx.push(c === overlay.getContext() ? 'overlay' : c === main.getContext() ? 'main' : 'other'); };
+    const split = () => { reset(); LM.play = true; const a = makeCell({ x: -40, y: 0, size: 40, isPlayerCell: true }), b = makeCell({ x: 40, y: 0, size: 40, isPlayerCell: true }); scene([a, b]); LM.playerCells = [a, b]; };
+    split();
+    ringCtx = []; r = frame(S1);
+    check('OVL-02 split own cells, Cursor tracking off: merge rings drawn on the shown overlay (above the GL cells)', r.gl && r.shown && ringCtx.join() === 'overlay', 'gl ' + r.gl + ' shown ' + r.shown + ' ' + ringCtx.join());
+    setSettings({ map: { mergeTimer: true } }); window.ExternalScripts = true;
+    ringCtx = []; r = frame(S1);
+    check('  with the seconds merge timer: no rings, no overlay for them', r.gl && !r.shown && ringCtx.length === 0, 'shown ' + r.shown + ' ' + ringCtx.join());
+    delete window.ExternalScripts;
+    split(); LM.playerCells = LM.playerCells.slice(0, 1); scene(LM.playerCells);
+    ringCtx = []; r = frame(S1);
+    check('  one own cell: no overlay', r.gl && !r.shown, 'shown ' + r.shown);
+    R.drawMergeProgressRings = keepRings;
+    LM.playerCells = []; reset();
+}
+
 /* ---- the real cell.draw, both branches: the chat bubble follows showChat only ----
  * Here cell.draw also runs its Canvas2D branch (bodies fall back to a no-op fill), on a
  * canvas that records every drawImage of the cell's chat raster. */

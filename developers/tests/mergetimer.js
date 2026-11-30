@@ -850,6 +850,14 @@ const ringBody = (() => {
     rings = 0; dctx.defaultmapsettings.mergeTimer = true;
     R.drawPostCellOverlays({});
     check('merge rings drawn with the merge timer off, none with it on', withRings === 1 && rings === 0);
+    /* OVL-02: not a part of Cursor tracking (off by default): drawn with it off too */
+    rings = 0; dctx.defaultmapsettings.mergeTimer = false; dctx.defaultmapsettings.cursorTracking = false;
+    R.drawPostCellOverlays({});
+    const noTracking = rings;
+    rings = 0; dctx.defaultmapsettings.mergeRings = false;
+    R.drawPostCellOverlays({});
+    check('merge rings drawn with Cursor tracking off (the default), none with the Merge rings setting off', noTracking === 1 && rings === 0, noTracking + '/' + rings);
+    dctx.defaultmapsettings.cursorTracking = true; dctx.defaultmapsettings.mergeRings = true;
 
     /* two multibox units with one cell each, unit 1 selected: the split guide gets only unit 1's
      * cell, the merge rings get each unit's cells apart (the list of every unit's cells made two

@@ -2193,6 +2193,10 @@
                     typeof this.ctx.getTransform === 'function' && !this._lmFgHeld() &&
                     (this._lmFgFxN > 0 || this._lmRingFg || this._glFbArrowActive ||
                         ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && !defaultmapsettings.bubbleCursorTracker) ||
+                        /* the merge rings of split own cells (drawPostCellOverlays: the same setting rule) */
+                        ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.mergeRings !== false &&
+                            !(window.ExternalScripts && defaultmapsettings.mergeTimer === true) &&
+                            ((LM.playerCells && LM.playerCells.length > 1) || (LM.playerCellsMulti && LM.playerCellsMulti.length > 1))) ||
                         /* the Canvas2D fallbacks of the cursor bubbles and the line split guide (no GL program) */
                         ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker && !this.glBubbleProgram) ||
                         (LM.lineSplitActive && !this.glLineProgram) ||

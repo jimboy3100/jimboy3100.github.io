@@ -194,17 +194,19 @@
                         /* the selected unit's own cells (the list holds every unit's) */
                         this.drawSplitVectorGuide(ctx, lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])));
                     }
+                }
 
-                    /* "Merge rings" setting (on by default, as before); not with the seconds merge
-                     * timer (mergeTimer): one merge countdown or the other */
-                    if (defaultmapsettings.mergeRings !== false && !(window.ExternalScripts && defaultmapsettings.mergeTimer === true)) {
-                        if (LM.playerCells && LM.playerCells.length) this.drawMergeProgressRings(ctx, LM.playerCells);
-                        /* each unit's own cells apart: two units with one cell each are no split */
-                        if (LM.playerCellsMulti && LM.playerCellsMulti.length && typeof spects !== 'undefined' && spects) {
-                            var _own = this._lmOwnCells || (this._lmOwnCells = []);
-                            for (var _mr = 0; _mr < spects.length; _mr++) {
-                                if (spects[_mr] && spects[_mr].player === true && lmUnitCellsInto(spects[_mr].number, _own).length) this.drawMergeProgressRings(ctx, _own);
-                            }
+                /* "Merge rings" setting (on by default, as before); not with the seconds merge
+                 * timer (mergeTimer): one merge countdown or the other. Not a part of Cursor
+                 * tracking (OVL-02: they were drawn only with it on). renderFrame's _lmFgOn
+                 * puts them above the GL cells. */
+                if (defaultmapsettings.mergeRings !== false && !(window.ExternalScripts && defaultmapsettings.mergeTimer === true)) {
+                    if (LM.playerCells && LM.playerCells.length) this.drawMergeProgressRings(ctx, LM.playerCells);
+                    /* each unit's own cells apart: two units with one cell each are no split */
+                    if (LM.playerCellsMulti && LM.playerCellsMulti.length && typeof spects !== 'undefined' && spects) {
+                        var _own = this._lmOwnCells || (this._lmOwnCells = []);
+                        for (var _mr = 0; _mr < spects.length; _mr++) {
+                            if (spects[_mr] && spects[_mr].player === true && lmUnitCellsInto(spects[_mr].number, _own).length) this.drawMergeProgressRings(ctx, _own);
                         }
                     }
                 }
