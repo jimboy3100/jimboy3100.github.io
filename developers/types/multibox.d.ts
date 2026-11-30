@@ -62,7 +62,17 @@ interface LmMbUnit {
     _connectSeq?: undefined;
     /* the main connection's measured ping: no unit writes one (readers fall back to drawRender.ping) */
     ping?: number | null;
+    /* its last leaderboard (opcode 53 / 49: the row of its own player has id 'isPlayer') */
+    leaderboard?: LmLbRow[];
+    /* one more at each new transform (spect.js: its cells placed again) */
+    _lmXfRev?: number;
+    /* mb-camera-hud.js: its camera box of its last placed frame (lmMbCameraCollect) and its own-cell
+     * count at the last lmPieceSound */
+    _lmCamLast?: LmMbBox;
+    _lmPrevCells?: number;
     isSocketOpen(): boolean;
+    /* the id is one the server gave it on this socket (a Set lookup) */
+    _lmOwnsId(id: CellId | number): boolean;
     /* its own cells (_lmAdoptOwn / _lmOwnDrop), the index itself: read only */
     getOwnPlayerCells(): LmCell[];
     _lmOwnDrop(cell: LmCell): boolean;
@@ -180,8 +190,18 @@ interface LmApplicationMultibox {
 }
 declare var lmMbPlayers: LmMbPlayers;
 declare function lmSetMbUnit(unit: number | null, sp?: LmMbUnit): void;
-declare function lmActiveUnit(lite: true): LmActiveUnitLite | null;
-declare function lmActiveUnit(lite?: boolean): LmActiveUnit | null;
+/* lmActiveUnit: mb-camera-hud.js (checked), typed by its JSDoc */
+/* mb-players.js (not checked): the focus left on a unit gone moved on (true: it moved); alive (P1:
+ * play, a unit: active); a unit of ours in its slot, not removed */
+declare function lmMbFocusCheck(): boolean;
+declare function lmMbAlive(p: LmConnection | LmMbUnit | null | undefined): boolean;
+declare function lmMbUnitValid(sp: LmConnection | LmMbUnit | null | undefined): boolean;
+/* mb-food-dedup.js (not checked): a unit's world updates stopped for more than LM_MB_STALL_MS; the
+ * cell's connection feeds this frame (_lmMbFeed) */
+declare function _lmMbStalled(sp: LmMbUnit | LmConnection, now: number): boolean;
+declare function _lmMbFeeds(c: LmCell): boolean;
+/* a leaderboard row (opcode 53 / 49): the nick shown and its id ('isPlayer': this connection's player) */
+interface LmLbRow { nick: string; id: number | string; }
 declare function lmMbSlotOf(p: LmConnection | LmMbUnit | null | undefined): PlayerSlotId;
 /* -1: the slot has no profile of its own (the default look) */
 declare function lmMbProfileIdx(p: LmConnection | LmMbUnit | null | undefined): ProfileId | -1;

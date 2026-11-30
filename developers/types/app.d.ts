@@ -298,12 +298,10 @@ interface LmApplication {
     updateTeamPlayers(): void;
     updateParties(t: DataView): void;
 }
-/* engine/core/multibox/mb-camera-hud.js: where the player you control is (fills out's x, y, mass and
- * returns it; null: no client) */
-declare function lmPlayerPoint<T extends { x?: number; y?: number; mass?: number }>(mainOnly: boolean, screen: boolean, out: T): (T & LmPlayerPoint) | null;
-/* engine/core/multibox/mb-camera-hud.js: the units' minimap trails by slot (pts: drawn coordinates) */
-interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown }
-declare var _lmMbTrails: (LmMbTrail | null)[];
+/* engine/core/multibox/mb-camera-hud.js (checked, its JSDoc types lmPlayerPoint, lmMyPosition and
+ * _lmMbTrails): a unit's minimap trail of one slot (pts: drawn coordinates; p / epoch: the unit and
+ * its slotEpoch, map: the map size, t: the time of the last point) */
+interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number; map: number; t: number }
 /* engine/core/multibox/mb-food-dedup.js: every pellet placed again, and the pellet box (rev: its changes) */
 declare function lmFoodReplaceAll(): void;
 
@@ -472,12 +470,8 @@ declare var LMHudHelpers: {
     [key: string]: unknown;
 };
 declare function getActiveSpect(unitNumber: number | null): LmMbUnit | null;    /* engine/core/multibox/mb-players.js */
-declare function lmGhostListExpired(lm: LmConnection, now: number): boolean;   /* engine/core/multibox/mb-ghosts.js */
-/* engine/core/multibox/mb-camera-hud.js: the minimap trail and the multibox dots (false: none drawn) */
-declare var LM_MINIMAP_TRAIL_MS: number;
-declare function lmMiniMapTrail(ctx: CanvasRenderingContext2D, tr: { x: number; y: number }[], x: number, y: number, tick: boolean,
-    mapSize: number, r: number, l: number, n: number, col: string): void;
-declare function lmMbMiniMapMarkers(ctx: CanvasRenderingContext2D, r: number, l: number, n: number, th: unknown, trail: boolean): boolean;
+/* lmGhostListExpired (multibox/mb-ghosts.js), LM_MINIMAP_TRAIL_MS, lmMiniMapTrail and lmMbMiniMapMarkers
+ * (multibox/mb-camera-hud.js): checked, typed by their JSDoc */
 
 /* fields and methods of the unchecked app files */
 interface LmApplication {
@@ -612,7 +606,6 @@ type LmEventData = { [key: string]: unknown } | string | number | boolean | null
 type LmEventListener = ((data: LmEventData) => unknown) & { _lmOrig?: LmEventListener };
 
 /* globals of other areas' files these files call by their bare name */
-declare function lmMyPosition(): { x: number; y: number; mass: number } | null; /* engine/core/multibox/mb-camera-hud.js */
 declare function lmObsResetAll(): void;                                         /* engine/core/multibox/mb-food-dedup.js */
 
 /* app-helpers.js: skin layers, skin jobs, the WebGL text atlas */

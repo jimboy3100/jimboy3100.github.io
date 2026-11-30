@@ -36,8 +36,8 @@ declare function lmFoodRemove(cell: LmCell, eaten?: boolean): void;
 /* the drawn copy of a cell changes from `from` to `to`: `to` drawn on from where `from` was */
 declare function lmMbHandoff(from: LmCell, to: LmCell): void;
 declare function lmObsUntrack(cell: LmCell): void;
-/* multibox/mb-ghosts.js (not checked): the ghost verdict hold; mark notes a cell that left or joined LM.cells */
-declare var _lmGhostHold: { mark(cell: LmCell): void };
+/* multibox/mb-ghosts.js (checked): the ghost verdict hold _lmGhostHold (mark notes a cell that left or
+ * joined LM.cells) is typed by its JSDoc */
 /* agar-config/agar-actions.js: plays a video skin (engine/anti.js CellTimerTrigger is checked) */
 declare function checkVideos(url: string, nick: string, slot?: number): void;
 /* world-state.js updateQuadtree: the jelly point index of a frame (LM.quadtree) */

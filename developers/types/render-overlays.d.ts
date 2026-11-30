@@ -7,10 +7,7 @@
  * (drawHelpers, drawFood, drawGhostCells, drawMiscRings, drawRMB ...) see this.ctx set */
 type DrawRender2D = DrawRender & { ctx: CanvasRenderingContext2D };
 
-/* multibox/mb-camera-hud.js (not checked): one unit's own cells into out (out returned); the
- * menu's play buttons follow lmPlayBlockReason (the reason, '' none) */
-declare function lmUnitCellsInto(n: number, out: LmCell[]): LmCell[];
-declare function lmPlayGate(force?: boolean): string;
+/* multibox/mb-camera-hud.js (checked): lmUnitCellsInto and lmPlayGate are typed by its JSDoc */
 /* world/profiler.js (not checked): the biggest (or smallest) cell of the list, null for none */
 declare function pickPlayerCellBySize(players: ArrayLike<LmCell | null | undefined> | null | undefined, selectBiggest: boolean): LmCell | null;
 /* multibox/mb-players.js (not checked): the dead main client's view is held for a unit */
@@ -26,22 +23,11 @@ declare function lmFoodDrawOnlyList(): LmCell[] | null;
 declare function lmSrcContributes(sp: LmMbUnit, now?: number): boolean;
 declare var _lmMbFeed: unknown[];
 declare function _lmMbGrow<T extends Float64Array | Int32Array | Uint8Array>(a: T, n: number): T;
-/* multibox/mb-ghosts.js (not checked): the ghost matcher's per-ghost arrays (x, y, size squared,
- * kind, name, other name, own, generation, hit and the counts), its limits and helpers */
-declare var _lmGhostX: Float64Array, _lmGhostY: Float64Array, _lmGhostR2: Float64Array, _lmGhostGen: Float64Array;
-declare var _lmGhostKind: Int32Array, _lmGhostCnt: Int32Array, _lmGhostCntH: Int32Array;
-declare var _lmGhostMe: Uint8Array, _lmGhostHit: Uint8Array;
-declare var _lmGhostNames: string[], _lmGhostAlt: string[];
-declare var LM_GHOST_COV_SLACK: number, LM_GHOST_COV_MAX_AGE: number;
+/* multibox/mb-ghosts.js (checked): the ghost matcher's per-ghost arrays (_lmGhostX ...), its limits
+ * (LM_GHOST_COV_SLACK ...) and helpers (lmSrcMainFresh, lmGhostRowLevel, lmGhostName, lmGhostMassMax,
+ * _lmGhostMatch) are typed by its JSDoc */
 /* spect.js (not checked): the ghost position tolerance and its growth per ms */
 declare var LM_GHOST_TOL0: number, LM_GHOST_SPEED: number;
-declare function lmSrcMainFresh(now: number): boolean;
-/* 0 not known, 1 / 2 the list's board row, 3 one of two players */
-declare function lmGhostRowLevel(lm: LmConnection, i: number, n?: number): number;
-/* the name ghost i is shown with ('' an unnamed player's row), null: not known */
-declare function lmGhostName(lm: LmConnection, i: number): string | null;
-declare function lmGhostMassMax(age: number): number;
-declare function _lmGhostMatch(cells: LmCell[], n: number, maxSz: number, conn: number, hiR: number, mainOk: boolean): void;
 /* no current file defines it: render() calls it only when typeof says it is a function */
 declare function ogarhusettings(): void;
 /* Show viewports: a connection's food box (n pellets; 0: none) and a settled view of the grid

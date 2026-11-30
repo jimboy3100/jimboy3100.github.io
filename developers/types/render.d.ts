@@ -157,10 +157,8 @@ interface LmTextAtlas {
 }
 
 /* ---- page globals the render files use by their bare name ---- */
-/* multibox/mb-camera-hud.js */
-declare var LM_MB_RING_DEFAULT_COLORS: Record<PlayerSlotId, string>;
-declare function lmMultiboxRing(cell: LmCell, radius: number, scale: number): LmMbRing | null;
-declare function lmMultiboxRingPlayer(cell: LmCell | null | undefined): PlayerSlotId | 0;
+/* multibox/mb-camera-hud.js (checked): LM_MB_RING_DEFAULT_COLORS, lmMultiboxRing and
+ * lmMultiboxRingPlayer are typed by its JSDoc */
 /* boot/runtime-globals.js: the split reach of the indicators (a ring of radius r * mult + offset);
  * the ring batches take its (offset, mult) pairs */
 interface LmPhysicsRules {
@@ -292,9 +290,12 @@ interface LmJellySkinResult {
     requested: boolean; layer: number; alpha: number; arrayChanged: boolean; video: boolean; canvasOnly: boolean;
 }
 /* ---- the multibox camera (render-frame.js getMultiboxFrame, multibox/mb-camera-hud.js) ---- */
-/* one player's box (lmMultiboxPlayerBox); w: its weight in the shared frame; stall: not moving */
-interface LmMbCameraBox {
+/* one player's box (lmMultiboxPlayerBox): its centre (world frame), size and the box around its cells */
+interface LmMbBox {
     x: number; y: number; size: number; minX: number; maxX: number; minY: number; maxY: number;
+}
+/* w: its weight in the shared frame; stall: not moving */
+interface LmMbCameraBox extends LmMbBox {
     w: number; stall?: boolean;
 }
 interface LmMbCameraOut { x: number; y: number; zoom: number; both: number; size: number; }
@@ -308,13 +309,8 @@ declare var application: Window['application'];
 /* ---- page globals of render-frame.js (the camera and renderFrame) ---- */
 /* multibox/mb-players.js: the spect.js connections (units, Full Map tiles, the spectator) */
 declare var spects: LmMbUnit[];
-/* multibox/mb-camera-hud.js */
-declare var LM_MB_CAMERA_NEAR: number;
-declare var LM_MB_CAMERA_FAR: number;
-declare function lmSmoothstep(edge0: number, edge1: number, x: number): number;
-/* fn(player, slot, arg) for each of our players in slot order; true stops */
-declare function lmMbEachPlayer<A>(fn: (p: LmConnection | LmMbUnit, slot: number, arg: A) => boolean | void, arg: A): void;
-declare function lmMbCameraCollect(p: LmConnection | LmMbUnit, slot: number, f: LmMbCamera): boolean | void;
+/* multibox/mb-camera-hud.js (checked): LM_MB_CAMERA_NEAR / FAR, lmSmoothstep, lmMbEachPlayer and
+ * lmMbCameraCollect are typed by its JSDoc */
 /* multibox/mb-food-dedup.js */
 declare function lmMbFrameHide(): void;
 /* world/cell-model.js: indexed cell lists (lmIdxOf, indexedPush ...): typed where they are defined */

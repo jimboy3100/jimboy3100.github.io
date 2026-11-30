@@ -64,8 +64,7 @@ interface LmSkinResolverStub extends LmSkinResolver {
  * through the fields they share (app-skins.js loadSkin) */
 interface Video extends LmSkinImage { }
 
-/* multibox/mb-ghosts.js (not checked): a unit's cell is live and owned by a unit that still plays */
-declare function _lmMbOwnLive(c: LmCell | null | undefined): boolean;
+/* multibox/mb-ghosts.js (checked): _lmMbOwnLive is typed by its JSDoc */
 /* agar-config/agar-actions.js (not checked): drinks a random potion */
 declare function autoRandomPotionDigger(): void;
 /* multibox/mb-food-dedup.js (not checked): the motion-aware threat of lmDlThreatLevel (the trust of
