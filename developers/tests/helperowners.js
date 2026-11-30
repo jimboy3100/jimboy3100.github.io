@@ -395,11 +395,22 @@ check('core: _lmxE escapes & < > " \' with the one escaper', core._lmxE('k') ===
     core._lmxE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && core._lmxT('k') === 'T[k]<&>"\'');
 check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === core.LM.utils.escapeBasic && core._lmEscLang('<a>"&') === '&lt;a&gt;"&amp;');
 
-/* No new local HTML escaper: a line with an '&amp;' literal is an escaper. Allowed: the owner, a one-line
- * fallback marked "owner: <file>.js" (a script that can run before its owner, with the owner's output)
- * and the ones below that are still to be moved (lower a count when one goes; never raise it). */
+/* No new local HTML escaper: a line with an '&amp;' literal is an escaper, and so is one that escapes
+ * through the DOM ($('<div>').text(s).html(), or el.textContent = s then el.innerHTML read within two
+ * lines). Scanned: LMexpress/modules, engine, utils, the scripts at the top of LMexpress/, and LMmobile/.
+ * Allowed: the owner, a one-line fallback marked "owner: <file>.js" (a script that can run before its
+ * owner, with the owner's output) and the ones below that are still to be moved (lower a count when one
+ * goes; never raise it). The engine has _lmG1e (stats/history-badges.js), LM.utils.escapeHtml with
+ * the owner's fallback. Listed when the scan was widened: the userscript (LMexpress.user.js runs before
+ * any module), the standalone utils pages (LcHistoryBanner, legendformIframe, legendhelper) that load
+ * no module, dyinglight.js and the phone scripts (& < > only, the escapeBasic output), and the jQuery
+ * escapers of the engine's toasts (app-menu.js, config-economy.js, hotkeys-setup.js: _lmG1e there
+ * needs it in the sandboxes of hotkeysautosave.js and importlive.js too). */
 {
     const KNOWN = {
+        'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
+        'utils/legendformIframe.js': 1, 'utils/legendhelper.js': 1,
+        'engine/core/app/app-menu.js': 2, 'engine/core/agar-config/config-economy.js': 1, 'engine/core/input/hotkeys-setup.js': 6,
         'modules/auth/auth.js': 1, 'modules/director.js': 1, 'modules/economy/economy-helpers.js': 1,
         'modules/economy/economy-panel.js': 1, 'modules/hudeditor.js': 1, 'modules/leagues/leagues-core.js': 1,
         'modules/leagues/leagues-modal.js': 1, 'modules/leagues/leagues-views.js': 1, 'modules/practice.js': 1,
@@ -414,13 +425,21 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     const OWNER = 'modules/utils/html-escape.js';
     const walk = (d, out) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, out); else if (/\.js$/.test(e.name)) out.push(p); } return out; };
     const LMX = path.join(root, 'LMexpress');
-    /* named from LMexpress/ (modules/..., engine/...); the phone script from the repository (LMmobile/...) */
+    /* named from LMexpress/ (modules/..., engine/..., utils/..., LMexpress.js); the phone script from the repository (LMmobile/...) */
     const name = (f) => path.relative(f.indexOf(LMX + path.sep) === 0 ? LMX : root, f).replace(/\\/g, '/');
-    const files = walk(path.join(root, 'LMmobile'), walk(M, walk(path.join(LMX, 'engine'), []))).map(name).filter((f) => !/\.min\.js$|^engine\/skinregistry\.js$/.test(f));
+    const tops = fs.readdirSync(LMX, { withFileTypes: true }).filter((e) => e.isFile() && /\.js$/.test(e.name)).map((e) => path.join(LMX, e.name));
+    const files = walk(path.join(root, 'LMmobile'), walk(path.join(LMX, 'utils'), walk(M, walk(path.join(LMX, 'engine'), tops)))).map(name).filter((f) => !/\.min\.js$|^engine\/skinregistry\.js$/.test(f));
+    /* $(...).text(s).html() and el.textContent = s; ... el.innerHTML (read) */
+    const JQ = /\.text\s*\((?:[^()\n]|\([^()\n]*\))*\)\s*\.html\s*\(\s*\)/;
+    const DOM = /\b([\w$]+)\.(?:textContent|innerText)\s*=(?!=)[^\n]*(?:\n[^\n]*){0,2}?\b\1\.innerHTML\b(?!\s*[+]?=(?!=))/g;
     let extra = [];
     for (const f of files) {
         if (f === OWNER) continue;
-        const n = fs.readFileSync(path.join(/^LMmobile\//.test(f) ? root : LMX, f), 'utf8').split('\n').filter((l) => /['"]&amp;['"]/.test(l) && !/owner: [\w/.-]+\.js/.test(l)).length;
+        const text = fs.readFileSync(path.join(/^LMmobile\//.test(f) ? root : LMX, f), 'utf8').replace(/\r\n/g, '\n');
+        const lines = text.split('\n'), hit = new Set();
+        lines.forEach((l, i) => { if ((/['"]&amp;['"]/.test(l) || JQ.test(l)) && !/owner: [\w/.-]+\.js/.test(l)) hit.add(i); });
+        for (const m of text.matchAll(DOM)) hit.add(text.slice(0, m.index + m[0].length).split('\n').length - 1);
+        const n = hit.size;
         if (n > (KNOWN[f] || 0)) extra.push(f + ' (' + n + ')');
         else if (n < (KNOWN[f] || 0)) console.log('     fewer local escapers in ' + f + ' (' + n + '): lower KNOWN');
     }
