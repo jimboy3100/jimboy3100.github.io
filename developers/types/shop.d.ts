@@ -269,6 +269,11 @@ interface LmShop {
     /* shop-buy-skin.js: the soft purchase of a skin card */
     buySkin?: (productId: string | null | undefined) => boolean;
     _executeSkinPurchase?: (productId: string, purchaseInfo: LmSkinPurchaseInfo | null | undefined) => boolean;
+    /* shop-modal.js: the shop modal (window.SpecialDeals) */
+    _modalReady?: boolean;
+    closeSpecialShopModal?: () => void;
+    SpecialDeals?: (defaultTab?: string) => false | void;
+    bootstrap?: () => void;
     /* skin-ownership.js */
     getOwnedSkinsMap?: () => LmOwnedSkinsMap;
     isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
@@ -443,3 +448,6 @@ declare var GameConfiguration: any;
 /* theme/modal-chrome.js (window._lmUR / _lmUE): lmT, and lmT escaped for HTML */
 declare function _lmUR(key: string, vars?: LmShopI18nVars): string;
 declare function _lmUE(key: string, vars?: LmShopI18nVars): string;
+/* the legacy texts of the language packs (languages/*: var Premadeletter...) the shop modal prints */
+declare var Premadeletter24: string, Premadeletter25: string, Premadeletter90: string, Premadeletter91a: string,
+    Premadeletter92: string, Premadeletter93: string, Premadeletter114: string, Premadeletter116: string, Premadeletter117: string;

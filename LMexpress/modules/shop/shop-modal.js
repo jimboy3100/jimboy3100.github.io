@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-modal.js — Main SpecialDeals shop modal, CSS injection, tabs & dialog bindings.
  *
  * Extracted from skinsAndDeals.js (`SpecialDeals` + top-level shop bootstrap).
@@ -12,36 +13,45 @@
     if (window._lmShopModalLoaded) return;
     window._lmShopModalLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _t(key, vars) {
         return typeof window._lmsdT === 'function' ? window._lmsdT(key, vars) : String(key);
     }
 
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _e(key, vars) {
         return typeof window._lmsdE === 'function' ? window._lmsdE(key, vars) : _t(key, vars);
     }
 
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _span(key, vars) {
         return typeof window.lmShopSpan === 'function' ? window.lmShopSpan(key, vars) : _e(key, vars);
     }
 
+    /** @param {string} attr @param {string} key @returns {string} */
     function _attr(attr, key) {
         return typeof window.lmShopAttr === 'function' ? window.lmShopAttr(attr, key) : ' ' + attr + '="' + _e(key) + '"';
     }
 
     /* plain text for HTML (text or a quoted attribute value) */
+    /** @param {unknown} v @returns {string} */
     function _h(v) {
-        return String(v).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        return String(v).replace(/[&<>"']/g, /** @param {string} c */ function (c) {
+            return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
         });
     }
 
+    /** @param {string} tag @param {string} key @param {LmShopI18nVars} [vars] @param {boolean} [html] @returns {string} */
     function _msg(tag, key, vars, html) {
         return typeof window.lmShopMsg === 'function' ? window.lmShopMsg(tag, key, vars, html) : _t(key, vars);
     }
 
+    /** @returns {LmShopTheme} */
     function _theme() {
         return typeof window.getShopTheme === 'function'
             ? window.getShopTheme()
@@ -53,6 +63,7 @@
             };
     }
 
+    /** @param {LmShopTheme} t */
     function injectShopStyles(t) {
         var prev = document.getElementById('skinShopStyles');
         if (prev) prev.remove();
@@ -155,7 +166,7 @@
         if (modal) {
             var activeElement = document.activeElement;
             if (activeElement && modal.contains(activeElement)) {
-                activeElement.blur();
+                /** @type {HTMLElement} */ (activeElement).blur(); /* a focused element of the modal (HTML or SVG, both have blur) */
             }
         }
 
@@ -170,6 +181,7 @@
         }
     }
 
+    /** @param {string} [defaultTab] skins (default), upload or deals @returns {false | void} false: the room has the shop off */
     function SpecialDeals(defaultTab) {
         if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
         if (!defaultTab && window._pendingShopTab) {
@@ -329,7 +341,7 @@
 
         $('#agario_uid_input').val(window.agarioEncodedUID);
 
-        $('.legendSkinColor-picker').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', function (e) {
+        $('.legendSkinColor-picker').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', /** @param {any} e the colorpicker event (vendor, untyped) */ function (e) {
             $('#legendSkinColorModal').val(e.color.toHex());
             $('#legendCanvasModal').css('border-color', e.color.toHex());
         });
@@ -344,7 +356,7 @@
                 handle: '.modal-header',
                 cancel: '.close, button, a',
                 containment: 'window',
-                start: function (event, ui) {
+                start: /** @this {HTMLElement} @param {Event} event @param {{ position: { top: number, left: number } }} ui jQuery UI's drag state */ function (event, ui) {
                     var el = $(this);
                     if (el.css('transform') && el.css('transform') !== 'none') {
                         var rect = el[0].getBoundingClientRect();
@@ -395,7 +407,7 @@
             LM.shop.bindShopUploaderEvents();
         }
 
-        $(document).off('click', '#specialShopModal .shop-tab').on('click', '#specialShopModal .shop-tab', function (e) {
+        $(document).off('click', '#specialShopModal .shop-tab').on('click', '#specialShopModal .shop-tab', /** @this {HTMLElement} @param {Event} e */ function (e) {
             e.preventDefault();
             e.stopPropagation();
             var tab = $(this).attr('data-tab') || $(this).data('tab');
@@ -487,7 +499,7 @@
         });
 
         $(document).off('click', '#CloseSpecialDeals, #specialShopModal .modal-backdrop')
-            .on('click', '#CloseSpecialDeals, #specialShopModal .modal-backdrop', function (e) {
+            .on('click', '#CloseSpecialDeals, #specialShopModal .modal-backdrop', /** @param {Event} [e] */ function (e) {
                 if (e) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -507,13 +519,13 @@
             }, true);
         }
 
-        $(document).off('keydown.shopModal').on('keydown.shopModal', function (e) {
+        $(document).off('keydown.shopModal').on('keydown.shopModal', /** @param {KeyboardEvent} e */ function (e) {
             if (e.which === 27 && $('#specialShopModal').is(':visible')) {
                 closeSpecialShopModal();
             }
         });
 
-        $('#FAQSpecialDeals').off('click').on('click', function (e) {
+        $('#FAQSpecialDeals').off('click').on('click', /** @param {Event} [e] */ function (e) {
             if (e) e.stopPropagation();
             window.open(typeof window.lmThemeUrl === 'function' ? window.lmThemeUrl('https://www.legendmod.ml/LMexpress/olddeals.html') : 'https://www.legendmod.ml/LMexpress/olddeals.html', '_blank');
         });
@@ -534,17 +546,17 @@
 
         $('#agario_uid_input').blur(function () {
             if ($('#agario_uid_input').val().length > 50) {
-                document.getElementById('checkBoxLockUID').checked = true;
+                /** @type {HTMLInputElement} */ (document.getElementById('checkBoxLockUID')).checked = true; /* the shop markup has it */
                 toastr['info'](Premadeletter92).css('width', '250px');
                 $('#exp-uid').text($('#agario_uid_input').val());
             } else {
-                document.getElementById('checkBoxLockUID').checked = false;
+                /** @type {HTMLInputElement} */ (document.getElementById('checkBoxLockUID')).checked = false;
                 toastr['info'](Premadeletter93).css('width', '210px');
                 $('#exp-uid').text(window.agarioEncodedUID);
             }
         });
 
-        $('#checkBoxLockUID').change(function () {
+        $('#checkBoxLockUID').change(/** @this {HTMLInputElement} */ function () {
             if (this.checked) {
                 var manualUID = String($('#agario_uid_input').val() || '').trim();
                 if (manualUID.length > 10) {
@@ -560,7 +572,7 @@
             }
         });
 
-        $('#ss-select-purchases').on('change', function () {
+        $('#ss-select-purchases').on('change', /** @this {HTMLSelectElement} */ function () {
             $('.xpmt-skins2').css('background-image', '');
             $('.xpmt-skins').css('background-image', '');
             console.log(this.value);
