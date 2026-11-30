@@ -40,107 +40,98 @@
         }).observe(document.documentElement, { childList: true, subtree: true });
     }
 
+    /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
+     * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
+     * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
+     * userscript or extension loads, so none can wait for a shared file: the first one to run
+     * installs window._lmLoader, the others use it. developers/tests/loader-contract.js keeps
+     * the copies identical. */
+    var L = window._lmLoader || (window._lmLoader = {
+        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
+         * its file name matches re, else the last <script> that does, else dflt */
+        self: function (re, dflt) {
+            var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
+            if (cs && re.test(cs.src || '')) src = cs.src;
+            else while (i--) if (re.test(all[i].src || '')) { src = all[i].src; break; }
+            try { u = new URL(src, location.href); } catch (e) { u = new URL(dflt); }
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+        },
+        /* one <script>; ordered ones (async = false) run in the order they were added */
+        script: function (src, ordered, onload, onerror) {
+            var s = document.createElement('script');
+            s.charset = 'utf-8';
+            s.async = !ordered;
+            s.onload = onload || null;
+            s.onerror = onerror || null;
+            s.src = src;
+            (document.head || document.documentElement).appendChild(s);
+            return s;
+        },
+        /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
+         * window[flag] is set); returns the added ones by path */
+        add: function (base, list, ver) {
+            for (var i = 0, out = {}, e; i < list.length; i++) {
+                e = typeof list[i] === 'string' ? [list[i]] : list[i];
+                if (!(e[1] && window[e[1]])) out[e[0]] = this.script(base + e[0] + ver, true);
+            }
+            return out;
+        }
+    });
+    /* lm-loader bootstrap (end) */
+    /* Feature scripts: one load path for all of them. L.load(id, url) adds the script once and
+     * returns its promise (a second call while it loads or after it loaded gets the same one; a
+     * failed one is loaded again), L.isLoaded(id), L.retry(id) loads a failed one again. */
+    if (!L.load) (function () {
+        var feats = {};
+        L.load = function (id, url) {
+            var f = feats[id];
+            if (f && f.state !== 'failed') return f.promise;
+            if (f && f.el) f.el.remove();
+            var n = feats[id] = { url: url || (f && f.url), state: 'loading' };
+            n.promise = new Promise(function (resolve, reject) {
+                var fail = function () { n.state = 'failed'; reject(new Error('[LM] ' + id + ' did not load')); };
+                try { n.el = L.script(n.url, false, function () { n.state = 'loaded'; resolve(); }, fail); } catch (e) { fail(); }
+            });
+            n.promise.catch(function () { });
+            return n.promise;
+        };
+        L.isLoaded = function (id) { return !!feats[id] && feats[id].state === 'loaded'; };
+        L.retry = function (id) { return feats[id] ? L.load(id) : Promise.reject(new Error('[LM] ' + id + ' was never loaded')); };
+    })();
+    var v = function () { return window.OgVer || ''; }; /* version: no stale cached copy after an update */
+
     /* Auto-load Extended UI Features Module */
-    try {
-        var extUiScript = document.createElement('script');
-        extUiScript.type = 'text/javascript';
-        extUiScript.src = 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js?v=' + (window.OgVer || ''); /* version: no stale cached copy after an update */
-        document.body.appendChild(extUiScript);
-    } catch (e) {
-        console.warn('[LM] Error auto-loading extended UI script:', e);
-    }
+    L.load('extendedUi', 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js?v=' + v());
     /* HUD helpers: merge sound, relative mass,
      * mass format, zoom hotkeys (each its own option or hotkey; nothing runs while they are off) */
-    try {
-        var hudHelpersScript = document.createElement('script');
-        hudHelpersScript.type = 'text/javascript';
-        hudHelpersScript.src = 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js?v=' + (window.OgVer || '');
-        hudHelpersScript.charset = 'utf-8';
-        document.body.appendChild(hudHelpersScript);
-    } catch (e) {
-        console.warn('[LM] Error loading HUD helpers script:', e);
-    }
+    L.load('hudHelpers', 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js?v=' + v());
     /* Gamepad / controller support (always on; it reads pads only while one is connected) */
-    try {
-        var gamepadScript = document.createElement('script');
-        gamepadScript.type = 'text/javascript';
-        gamepadScript.src = 'https://www.legendmod.ml/LMexpress/engine/gamepad.js?v=' + (window.OgVer || '');
-        gamepadScript.charset = 'utf-8';
-        document.body.appendChild(gamepadScript);
-    } catch (e) {
-        console.warn('[LM] Error loading gamepad script:', e);
-    }
+    L.load('gamepad', 'https://www.legendmod.ml/LMexpress/engine/gamepad.js?v=' + v());
     /* Settings profiles are removed: the named sets, the automatic switching rules, the automatic
      * backups, the profile Undo and the old gamepad setups waiting for a profile are deleted from this browser */
     try { ['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
     /* Notification centre (the bell and recording only while its option is on) */
-    try {
-        var notifScript = document.createElement('script');
-        notifScript.type = 'text/javascript';
-        notifScript.src = 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=' + (window.OgVer || '');
-        notifScript.charset = 'utf-8';
-        document.body.appendChild(notifScript);
-    } catch (e) {
-        console.warn('[LM] Error loading notifications script:', e);
-    }
+    L.load('notifications', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=' + v());
     /* The Command Centre is removed: what it kept (stars, recently used) is deleted from this browser */
     try { localStorage.removeItem('lmCommandCentre'); } catch (e) { }
     /* Spectator director (auto camera, watchlist, camera bookmarks, broadcast HUD, leaderboard history):
      * does nothing until its panel is opened or one of its hotkeys (no default keys) is used */
-    try {
-        var directorScript = document.createElement('script');
-        directorScript.type = 'text/javascript';
-        directorScript.src = 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + (window.OgVer || '');
-        directorScript.charset = 'utf-8';
-        document.body.appendChild(directorScript);
-    } catch (e) {
-        console.warn('[LM] Error loading spectator director script:', e);
-    }
+    L.load('director', 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + v());
     /* The stream companion is removed: what it kept is deleted from this browser */
     try { localStorage.removeItem('lmCompanionPrivacy'); } catch (e) { }
     /* The Mega FFA giveaway (mass counted on imsolo.pro:2102) is removed: its counter and start date are deleted */
     try { ['totalPlayerMassBigFFA', 'PremiumLimitedDateStart'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
     /* AgarTool team: AgarTool players with my tag on the same agar.io server as teammates (no socket or timer while its option is off) */
-    try {
-        var agarToolScript = document.createElement('script');
-        agarToolScript.type = 'text/javascript';
-        agarToolScript.src = 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + (window.OgVer || '');
-        agarToolScript.charset = 'utf-8';
-        document.body.appendChild(agarToolScript);
-    } catch (e) {
-        console.warn('[LM] Error loading AgarTool script:', e);
-    }
+    L.load('agarTool', 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + v());
     /* Death recap (no listeners or timers while its option is off) */
-    try {
-        var deathRecapScript = document.createElement('script');
-        deathRecapScript.type = 'text/javascript';
-        deathRecapScript.src = 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js?v=' + (window.OgVer || '');
-        deathRecapScript.charset = 'utf-8';
-        document.body.appendChild(deathRecapScript);
-    } catch (e) {
-        console.warn('[LM] Error loading death recap script:', e);
-    }
-    /* Game stats for the Replays window's Dashboard, Heatmaps, Coach and Objectives; every game is recorded */
-    try {
-        var analyticsScript = document.createElement('script');
-        analyticsScript.type = 'text/javascript';
-        analyticsScript.src = 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + (window.OgVer || '');
-        analyticsScript.charset = 'utf-8';
-        /* a failed download is noted: the Replays window asks for the file again (replaystudio.js) */
-        window._lmAnalyticsLoad = function () {
-            window._lmAnalyticsLoadFailed = false;
-            var s = document.createElement('script');
-            s.type = 'text/javascript';
-            s.src = 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + (window.OgVer || '');
-            s.charset = 'utf-8';
-            s.onerror = function () { window._lmAnalyticsLoadFailed = true; };
-            document.body.appendChild(s);
-        };
-        analyticsScript.onerror = function () { window._lmAnalyticsLoadFailed = true; };
-        document.body.appendChild(analyticsScript);
-    } catch (e) {
-        console.warn('[LM] Error loading analytics script:', e);
-    }
+    L.load('deathRecap', 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js?v=' + v());
+    /* Game stats for the Replays window's Dashboard, Heatmaps, Coach and Objectives; every game is recorded.
+     * A failed download is noted: the Replays window asks for the file again (replaystudio.js) */
+    window._lmAnalyticsLoad = function () {
+        window._lmAnalyticsLoadFailed = false;
+        L.load('analytics', 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + v()).catch(function () { window._lmAnalyticsLoadFailed = true; });
+    };
+    window._lmAnalyticsLoad();
     /* Replay Studio (timeline, bookmarks, replay library): loaded the first time it is opened.
      * lmReplayStudio('open') opens the window. */
     var _lmRsQueue = null;
@@ -148,38 +139,18 @@
         if (window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function') return window.LMReplayStudio.run(action, arg);
         if (_lmRsQueue) { _lmRsQueue.push([action, arg]); return; }
         _lmRsQueue = [[action, arg]];
-        try {
-            var rsScript = document.createElement('script');
-            rsScript.type = 'text/javascript';
-            rsScript.src = 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + (window.OgVer || '');
-            rsScript.charset = 'utf-8';
-            rsScript.onload = function () {
-                var q = _lmRsQueue || [];
-                _lmRsQueue = null;
-                if (window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function') q.forEach(function (a) { window.LMReplayStudio.run(a[0], a[1]); });
-            };
-            rsScript.onerror = function () {
-                _lmRsQueue = null;
-                rsScript.remove();
-                if (window.toastr) toastr.error(lmT('game2.replayStudioFailed'));
-            };
-            document.body.appendChild(rsScript);
-        } catch (e) {
+        L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v()).then(function () {
+            var q = _lmRsQueue || [];
             _lmRsQueue = null;
-            console.warn('[LM] Error loading Replay Studio:', e);
-        }
+            if (window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function') q.forEach(function (a) { window.LMReplayStudio.run(a[0], a[1]); });
+        }, function () {
+            _lmRsQueue = null;
+            if (window.toastr) toastr.error(lmT('game2.replayStudioFailed'));
+        });
     };
     /* HUD editor: saved HUD layouts (applied only when one is active); the editor itself loads
      * when it is first opened (Theme > HUD, a hotkey with no default key) */
-    try {
-        var hudEditorScript = document.createElement('script');
-        hudEditorScript.type = 'text/javascript';
-        hudEditorScript.src = 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js?v=' + (window.OgVer || '');
-        hudEditorScript.charset = 'utf-8';
-        document.body.appendChild(hudEditorScript);
-    } catch (e) {
-        console.warn('[LM] Error loading HUD editor script:', e);
-    }
+    L.load('hudEditor', 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js?v=' + v());
     /* Practice arena (offline drills against bots, personal bests and ghosts): loaded the first
      * time it is opened. lmPractice('open' | 'close' | 'toggle'); the simulation loads first. */
     var _lmPrQueue = null;
@@ -187,104 +158,36 @@
         if (window.LMPractice && typeof window.LMPractice.run === 'function') return window.LMPractice.run(action, arg);
         if (_lmPrQueue) { _lmPrQueue.push([action, arg]); return; }
         _lmPrQueue = [[action, arg]];
-        var prFail = function (s) {
+        L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js?v=' + v()).then(function () {
+            return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js?v=' + v());
+        }).then(function () {
+            var q = _lmPrQueue || [];
             _lmPrQueue = null;
-            if (s) s.remove();
+            if (window.LMPractice && typeof window.LMPractice.run === 'function') q.forEach(function (a) { window.LMPractice.run(a[0], a[1]); });
+        }, function () {
+            _lmPrQueue = null;
             if (window.toastr) toastr.error(lmT('game2.practiceFailed'));
-        };
-        var prLoad = function (name, next) {
-            var s = document.createElement('script');
-            s.type = 'text/javascript';
-            s.src = 'https://www.legendmod.ml/LMexpress/modules/' + name + '.js?v=' + (window.OgVer || '');
-            s.charset = 'utf-8';
-            s.onload = next;
-            s.onerror = function () { prFail(s); };
-            document.body.appendChild(s);
-        };
-        try {
-            prLoad('practice-sim', function () {
-                prLoad('practice', function () {
-                    var q = _lmPrQueue || [];
-                    _lmPrQueue = null;
-                    if (window.LMPractice && typeof window.LMPractice.run === 'function') q.forEach(function (a) { window.LMPractice.run(a[0], a[1]); });
-                });
-            });
-        } catch (e) {
-            _lmPrQueue = null;
-            console.warn('[LM] Error loading the practice arena:', e);
-        }
+        });
     };
     /* Small tools: radial command menu, the screenshot window, the Hotkeys window's key check
      * and the HUD hide of Show/hide HUD (Alt+H) with its capture (windows and hotkeys
      * without default keys; nothing runs until one is used) */
-    try {
-        var smallToolsScript = document.createElement('script');
-        smallToolsScript.type = 'text/javascript';
-        smallToolsScript.src = 'https://www.legendmod.ml/LMexpress/modules/smalltools.js?v=' + (window.OgVer || '');
-        smallToolsScript.charset = 'utf-8';
-        document.body.appendChild(smallToolsScript);
-    } catch (e) {
-        console.warn('[LM] Error loading small tools script:', e);
-    }
+    L.load('smallTools', 'https://www.legendmod.ml/LMexpress/modules/smalltools.js?v=' + v());
     /* Accessibility options (no style, canvas or loop while they are off) */
-    try {
-        var a11yScript = document.createElement('script');
-        a11yScript.type = 'text/javascript';
-        a11yScript.src = 'https://www.legendmod.ml/LMexpress/modules/accessibility.js?v=' + (window.OgVer || '');
-        a11yScript.charset = 'utf-8';
-        document.body.appendChild(a11yScript);
-    } catch (e) {
-        console.warn('[LM] Error loading accessibility script:', e);
-    }
+    L.load('accessibility', 'https://www.legendmod.ml/LMexpress/modules/accessibility.js?v=' + v());
     /* Plugin manager (runs only the plugins the player turned on) and the Lab (every
      * experiment off until turned on) */
-    try {
-        var pluginsScript = document.createElement('script');
-        pluginsScript.type = 'text/javascript';
-        pluginsScript.src = 'https://www.legendmod.ml/LMexpress/modules/plugins.js?v=' + (window.OgVer || '');
-        pluginsScript.charset = 'utf-8';
-        document.body.appendChild(pluginsScript);
-        var labScript = document.createElement('script');
-        labScript.type = 'text/javascript';
-        labScript.src = 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + (window.OgVer || '');
-        labScript.charset = 'utf-8';
-        document.body.appendChild(labScript);
-    } catch (e) {
-        console.warn('[LM] Error loading plugins / lab script:', e);
-    }
+    L.load('plugins', 'https://www.legendmod.ml/LMexpress/modules/plugins.js?v=' + v());
+    L.load('lab', 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + v());
     /* The custom macros are removed: the macros kept in this browser are deleted */
     try { localStorage.removeItem('lmCustomMacros'); } catch (e) { }
     /* Discover features guide and "What works on this server" (the link of the "What's new" toast) */
-    try {
-        var discoveryScript = document.createElement('script');
-        discoveryScript.type = 'text/javascript';
-        discoveryScript.src = 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + (window.OgVer || '');
-        discoveryScript.charset = 'utf-8';
-        document.body.appendChild(discoveryScript);
-    } catch (e) {
-        console.warn('[LM] Error loading discovery script:', e);
-    }
+    L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
     /* Theme workshop window (its button at the top of the Theme tab);
      * nothing runs until it is opened */
-    try {
-        var themeWorkshopScript = document.createElement('script');
-        themeWorkshopScript.type = 'text/javascript';
-        themeWorkshopScript.src = 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + (window.OgVer || '');
-        themeWorkshopScript.charset = 'utf-8';
-        document.body.appendChild(themeWorkshopScript);
-    } catch (e) {
-        console.warn('[LM] Error loading theme workshop script:', e);
-    }
+    L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
     /* Window stacking: the window opened or touched last comes in front of the other open ones */
-    try {
-        var winStackScript = document.createElement('script');
-        winStackScript.type = 'text/javascript';
-        winStackScript.src = 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + (window.OgVer || '');
-        winStackScript.charset = 'utf-8';
-        document.body.appendChild(winStackScript);
-    } catch (e) {
-        console.warn('[LM] Error loading window stacking script:', e);
-    }
+    L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
 })();
 window._lmCore_feature_loaders = true;
 window._lmEngineBootReady = true;

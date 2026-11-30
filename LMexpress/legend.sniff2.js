@@ -19,18 +19,46 @@
         ['ui/hud-fixes.js',            '_lmHudFixesLoaded']
     ];
 
-    var rootBase = 'https://www.legendmod.ml/LMexpress/';
-    var ver = '';
-    try {
-        var cs = document.currentScript;
-        if (cs && cs.src) {
-            var q = cs.src.indexOf('?');
-            rootBase = (q >= 0 ? cs.src.slice(0, q) : cs.src).replace(/[^/]*$/, '');
-            ver = q >= 0 ? cs.src.slice(q) : '';
+    /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
+     * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
+     * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
+     * userscript or extension loads, so none can wait for a shared file: the first one to run
+     * installs window._lmLoader, the others use it. developers/tests/loader-contract.js keeps
+     * the copies identical. */
+    var L = window._lmLoader || (window._lmLoader = {
+        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
+         * its file name matches re, else the last <script> that does, else dflt */
+        self: function (re, dflt) {
+            var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
+            if (cs && re.test(cs.src || '')) src = cs.src;
+            else while (i--) if (re.test(all[i].src || '')) { src = all[i].src; break; }
+            try { u = new URL(src, location.href); } catch (e) { u = new URL(dflt); }
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+        },
+        /* one <script>; ordered ones (async = false) run in the order they were added */
+        script: function (src, ordered, onload, onerror) {
+            var s = document.createElement('script');
+            s.charset = 'utf-8';
+            s.async = !ordered;
+            s.onload = onload || null;
+            s.onerror = onerror || null;
+            s.src = src;
+            (document.head || document.documentElement).appendChild(s);
+            return s;
+        },
+        /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
+         * window[flag] is set); returns the added ones by path */
+        add: function (base, list, ver) {
+            for (var i = 0, out = {}, e; i < list.length; i++) {
+                e = typeof list[i] === 'string' ? [list[i]] : list[i];
+                if (!(e[1] && window[e[1]])) out[e[0]] = this.script(base + e[0] + ver, true);
+            }
+            return out;
         }
-    } catch (e) {}
-
-    if (!ver && window.OgVer) ver = '?v=' + encodeURIComponent(String(window.OgVer));
+    });
+    /* lm-loader bootstrap (end) */
+    var me = L.self(/\/legend\.sniff2\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/legend.sniff2.js');
+    var rootBase = me.dir;
 
     try {
         document.title = 'LM express'; // i18n-ok: page brand title
@@ -41,21 +69,13 @@
         (document.head || document.getElementsByTagName('head')[0] || document.documentElement).appendChild(link);
     } catch (e) {}
 
-    var head = document.head || document.documentElement;
-    for (var i = 0; i < MODULES.length; i++) {
-        if (window[MODULES[i][1]]) continue;
-        var s = document.createElement('script');
-        s.async = false;
-        s.type = 'text/javascript';
-        s.src = rootBase + 'modules/' + MODULES[i][0] + ver;
-        if (MODULES[i][0] === 'admin/admin.js') {
-            s.onload = function () {
-                if (typeof window.showstatsphp !== 'function' && typeof window.showstatsphp2 === 'function') {
-                    window.showstatsphp = window.showstatsphp2;
-                }
-            };
-        }
-        head.appendChild(s);
+    var admin = L.add(rootBase + 'modules/', MODULES, me.ver)['admin/admin.js'];
+    if (admin) {
+        admin.onload = function () {
+            if (typeof window.showstatsphp !== 'function' && typeof window.showstatsphp2 === 'function') {
+                window.showstatsphp = window.showstatsphp2;
+            }
+        };
     }
     if (typeof window.showstatsphp !== 'function' && typeof window.showstatsphp2 === 'function') {
         window.showstatsphp = window.showstatsphp2;

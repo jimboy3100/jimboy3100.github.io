@@ -10,19 +10,6 @@
 (function () {
     if (window._lmEngineBootReady) return;
 
-    var base = 'https://www.legendmod.ml/LMexpress/engine/core/';
-    var ver = window.OgVer ? '?v=' + window.OgVer : '';
-    try {
-        var cur = document.currentScript && document.currentScript.src;
-        if (cur && /\/ogario\.v4\.js(\?|$)/.test(cur)) {
-            base = cur.replace(/\/ogario\.v4\.js(\?.*)?$/, '/core/');
-            if (!ver) {
-                var q = cur.match(/\?.*$/);
-                if (q) ver = q[0];
-            }
-        }
-    } catch (e) { }
-
     var MODULES = [
         ['_lmCore_boot_lib_guard', 'boot/lib-guard.js'],
         ['_lmCore_mb_players', 'multibox/mb-players.js'],
@@ -73,13 +60,45 @@
         ['_lmCore_feature_loaders', 'loader/feature-loaders.js']
     ];
 
-    var head = document.head || document.documentElement;
-    for (var i = 0; i < MODULES.length; i++) {
-        if (window[MODULES[i][0]]) continue;
-        var s = document.createElement('script');
-        s.src = base + MODULES[i][1] + ver;
-        s.charset = 'utf-8';
-        s.async = false;
-        head.appendChild(s);
-    }
+    /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
+     * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
+     * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
+     * userscript or extension loads, so none can wait for a shared file: the first one to run
+     * installs window._lmLoader, the others use it. developers/tests/loader-contract.js keeps
+     * the copies identical. */
+    var L = window._lmLoader || (window._lmLoader = {
+        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
+         * its file name matches re, else the last <script> that does, else dflt */
+        self: function (re, dflt) {
+            var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
+            if (cs && re.test(cs.src || '')) src = cs.src;
+            else while (i--) if (re.test(all[i].src || '')) { src = all[i].src; break; }
+            try { u = new URL(src, location.href); } catch (e) { u = new URL(dflt); }
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+        },
+        /* one <script>; ordered ones (async = false) run in the order they were added */
+        script: function (src, ordered, onload, onerror) {
+            var s = document.createElement('script');
+            s.charset = 'utf-8';
+            s.async = !ordered;
+            s.onload = onload || null;
+            s.onerror = onerror || null;
+            s.src = src;
+            (document.head || document.documentElement).appendChild(s);
+            return s;
+        },
+        /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
+         * window[flag] is set); returns the added ones by path */
+        add: function (base, list, ver) {
+            for (var i = 0, out = {}, e; i < list.length; i++) {
+                e = typeof list[i] === 'string' ? [list[i]] : list[i];
+                if (!(e[1] && window[e[1]])) out[e[0]] = this.script(base + e[0] + ver, true);
+            }
+            return out;
+        }
+    });
+    /* lm-loader bootstrap (end) */
+    var me = L.self(/\/ogario\.v4\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/engine/ogario.v4.js');
+    /* entries are [flag, path] */
+    L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
 })();

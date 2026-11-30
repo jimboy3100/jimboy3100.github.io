@@ -24,7 +24,42 @@ function verify(html, name) {
     assert.deepEqual(calls, ['v2','v3'], name + ': both callbacks invoked once in order');
     console.log('ok ' + name + ': ordered skin resolver and single captcha loader');
 }
+/* The script-loader bootstrap is one block, copied unchanged into every public loader (each can be
+ * the first Legend Mod file a page loads); the feature loader loads each feature file once. */
+function verifyLoaders() {
+    const vm = require('node:vm');
+    const files = ['LMexpress.js', 'LMexpress.sniff.js', 'LMexpress.sniff2.js', 'LMexpress.sniff3.js', 'legend.sniff2.js', 'lm_extended_ui.js', 'engine/ogario.v4.js', 'engine/core/loader/feature-loaders.js'];
+    const read = (f) => fs.readFileSync(path.join(root, 'LMexpress', f), 'utf8').replace(/\r\n/g, '\n');
+    const block = (f) => { const m = /\n {4}\/\* lm-loader bootstrap \(begin\)[\s\S]*?lm-loader bootstrap \(end\) \*\/\n/.exec(read(f)); assert(m, f + ': has the loader bootstrap'); return m[0]; };
+    const first = block(files[0]);
+    for (const f of files) assert.equal(block(f), first, f + ': bootstrap identical to LMexpress.js');
+    const added = [];
+    const el = (src) => ({ src, remove() { added.splice(added.indexOf(this), 1); } });
+    const win = { OgVer: '9.1', location: { href: 'https://example.test/play.html' }, URL, Promise };
+    win.window = win;
+    win.document = { currentScript: el('https://mirror.test/LMexpress/LMexpress.sniff2.js'), scripts: [], createElement: () => el(''), head: { appendChild: (s) => added.push(s) } };
+    vm.runInNewContext('(function(){' + first + 'window.me = L.self(/\\/LMexpress\\.sniff2\\.js(?:[?#]|$)/i, "https://www.legendmod.ml/LMexpress/LMexpress.sniff2.js"); window.skip = 1; L.add(me.dir + "modules/", [["a.js", "skip"], "b.js"], me.ver);})()', win);
+    assert.equal(win.me.dir, 'https://mirror.test/LMexpress/'); assert.equal(win.me.ver, '?v=9.1');
+    assert.deepEqual(added.map(s => s.src + ':' + s.async), ['https://mirror.test/LMexpress/modules/b.js?v=9.1:false'], 'flagged module skipped, ordered');
+    const api = /\n {4}if \(!L\.load\)[\s\S]*?\n {4}\}\)\(\);\n/.exec(read('engine/core/loader/feature-loaders.js'));
+    assert(api, 'feature loader API found');
+    added.length = 0;
+    vm.runInNewContext('var L = window._lmLoader;' + api[0], win);
+    const L = win._lmLoader, p1 = L.load('x', 'x.js');
+    assert.equal(L.load('x', 'x.js'), p1, 'concurrent load shares one promise'); assert.equal(added.length, 1, 'one script for two loads');
+    added[0].onerror();
+    return p1.then(() => assert.fail('should fail'), () => {
+        assert.equal(L.isLoaded('x'), false);
+        const p3 = L.retry('x'); assert.notEqual(p3, p1); assert.equal(added.length, 1, 'retry replaces the failed script');
+        added[0].onload();
+        return p3.then(() => {
+            assert.equal(L.isLoaded('x'), true); assert.equal(L.load('x'), p3, 'loaded: same promise'); assert.equal(added.length, 1);
+            console.log('ok loaders: one bootstrap in ' + files.length + ' files, feature load dedupe and retry');
+        });
+    });
+}
 if (require.main === module) {
+    verifyLoaders().catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }
 module.exports = verify;
