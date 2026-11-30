@@ -584,7 +584,8 @@
             var b = this.bell, d = root.document;
             if (!b) return;
             var w = root.innerWidth || d.documentElement.clientWidth, h = root.innerHeight || d.documentElement.clientHeight;
-            var size = 32, gap = 6;
+            /* its drawn size: 32 px times the HUD scale (#lm-notif-bell) */
+            var size = Math.max(b.offsetWidth || 0, b.offsetHeight || 0) || 32, gap = 6;
             var rects = avoidRects();
             var free = /** @param {number} x @param {number} y */ function (x, y) {
                 for (var i = 0; i < rects.length; i++) {

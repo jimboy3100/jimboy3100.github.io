@@ -45,6 +45,8 @@ function boot(opts) {
   };
   /* window events (pagehide) when the test asks for them */
   if (opts.ev) ctx.addEventListener = (n, f) => { (opts.ev[n] = opts.ev[n] || []).push(f); };
+  /* a stub page (document, window size) when the test builds the bell */
+  if (opts.page) Object.assign(ctx, opts.page);
   ctx.window = ctx;
   vm.createContext(ctx);
   i18n(ctx);
@@ -61,6 +63,19 @@ function boot(opts) {
   ctx.LMi18n.setLang('el', { save: false });
   check('labels: Greek after a language change', core.catLabel('party') === i18n.t('settings.lmNotifCatParty', null, 'el') && core.catLabel('party') !== i18n.t('settings.lmNotifCatParty'));
   ctx.LMi18n.setLang('en', { save: false });
+}
+
+/* 0b. the bell's spot uses its drawn size (32 px times the HUD scale): at HUD scale 1.5 (48 px)
+ * it stays on screen (placed as 32 px, it stood 8 px off the right edge of a 300 px wide window) */
+{
+  const { core } = boot();
+  check('bell: every spot for a 48 px bell is on screen', [[300, 200], [801, 603], [1366, 768]].every(([w, h]) => core.candidateSpots(w, h, 48).every(([x, y]) => x >= 0 && y >= 0 && x + 48 <= w && y + 48 <= h)));
+  const el = () => ({ style: {}, children: [], appendChild() {}, addEventListener() {}, setAttribute() {}, classList: { add() {}, remove() {} }, offsetWidth: 48, offsetHeight: 48 });
+  const body = el();
+  const doc = { body, head: el(), documentElement: { clientWidth: 300, clientHeight: 200 }, createElement: el, getElementById: () => null };
+  const b = boot({ page: { document: doc, innerWidth: 300, innerHeight: 200, setInterval: () => 1, clearInterval() {} } });
+  const at = b.api._bellPlace();
+  check('bell: a 48 px bell is placed inside a 300 px window (' + JSON.stringify(at) + ')', !!at && at.x + 48 <= 300 && at.y + 48 <= 200);
 }
 
 /* 1. HTML stripping */
