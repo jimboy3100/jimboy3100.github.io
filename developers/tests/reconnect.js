@@ -923,6 +923,19 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
             hm.m.doLoginWithGPlus('g-tok2');
             check('M6: a later Google token (same provider) resets nothing more', resets === 1);
         }
+        /* a provider switch in a private room does not reconnect to its spent single-use ticket: the room window rejoins */
+        {
+            const hm = createMasterHarness();
+            const rooms = [];
+            hm.s._lmIsRoomUrl = (u) => typeof u === 'string' && u.indexOf('/el-room/') !== -1;
+            hm.s._lmRoomOpen = (tab) => rooms.push(tab);
+            Object.assign(hm.s.legendmod, { serverType: 'expandingland', isLegendWorld: true, loginConfirmed: true, ws: 'wss://eu.expanding.land/el-room/ABCDEF?t=spent' });
+            hm.m.context = 'facebook';
+            hm.coreConnects.length = 0;
+            hm.m.doLoginWithGPlus('g-tok');
+            check('private room: a provider switch opens the room Rejoin, not the spent ticket',
+                rooms.join() === 'rejoin' && hm.coreConnects.length === 0, JSON.stringify({ rooms, c: hm.coreConnects }));
+        }
 
         /* ws-client closeConnection() clears _reconnStabilityTimer */
         const closeSrc = cut(wsSrc, '        closeConnection() {', '        isSocketOpen() {');

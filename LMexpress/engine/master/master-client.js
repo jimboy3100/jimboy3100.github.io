@@ -1491,6 +1491,9 @@
             console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Login provider changed (" + prevContext + " -> " + this.context + "), reconnecting for the new account");
             if (lm.serverType === "agario") {
                 this.reconnect(true, "login provider change");
+            } else if (window._lmIsRoomUrl && window._lmIsRoomUrl(lm.ws) && typeof window._lmRoomOpen === "function") {
+                /* private room: its ticket is single use, the room window asks for a new one (as gameServerReconnect) */
+                window._lmRoomOpen("rejoin");
             } else if ((lm.serverType === "expandingland" || lm.isLegendWorld) && lm.ws && self.core) {
                 self.core.connect(lm.ws);
             }
