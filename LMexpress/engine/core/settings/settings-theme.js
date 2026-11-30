@@ -1,10 +1,13 @@
+// @ts-check
 /* settings-theme.js — Settings object (theme load/save/apply CSS builders).
  * Extracted from LMexpress/engine/ogario.v4.js (L25295-L26105).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    /* an empty object until world-state.js fills it */
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
     var application = window.application;
-    var Settings = window.Settings = window.Settings || {};
+    /* the theme Settings object: its members are added at run time (_lmMergeDescriptors below, other files) */
+    var Settings = window.Settings = /** @type {Record<string, any>} */ (window.Settings || {});
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -105,6 +108,7 @@
                 window.location.reload();
             }
         },
+        /** @param {string} name @param {string} css */
         addCustomCSS(name, css) {
             if (!this[name]) {
                 this[name] = $("<style type='text/css'>").appendTo('head');
@@ -115,18 +119,20 @@
             /* a menu / HUD theme setter: open Legend pages get the new theme (LMexpress.js, debounced) */
             if (typeof window.lmThemeChanged === 'function' && /^(menu\w*CSS|lmWinCSS|hudCSS|hudFontVarCSS|hudScaleVarCSS)$/.test(name)) window.lmThemeChanged();
         },
+        /** @param {string} id @param {string} name @param {Record<string, { readonly name: string }>} options @param {string} value @param {string} callback */
         addPresetBox(id, name, options, value, callback) {
             for (var option in $(id).append('<div class=\"preset-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"select-wrapper\"><select id=\"' + name + '\" class=\"form-control\"></select></div></div>'), options) {
                 options.hasOwnProperty(option) && $('#' + name).append('<option value=\"' + option + '\">' + options[option]['name'] + '</option>');
             }
             $('#' + name).val(defaultSettings[value]);
             var app = this;
-            $('#' + name).on('change', function () {
+            $('#' + name).on('change', /** @this {HTMLSelectElement} */ function () {
                 var id = this.value;
                 defaultSettings[value] = id;
                 app[callback](id);
             });
         },
+        /** @param {string} id @param {string} name @param {string} [callback] */
         addColorBox(id, name, callback) {
             $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"input-group ' + name + '-picker\"><input type=\"text\" id=\"' + name + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
             /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
@@ -135,20 +141,21 @@
                 var app = this;
                 $(id + ' .' + name + '-picker').colorpicker({
                     'format': 'hex'
-                }).on('changeColor.colorpicker', function (id) {
+                }).on('changeColor.colorpicker', /** @param {any} id the colorpicker event (vendor plugin) */ function (id) {
                     defaultSettings[name] = id.color.toHex();
                     ogario.hasOwnProperty(name) && (ogario[name] = defaultSettings[name]);
                     app[callback]();
                 });
             } else $(id + ' .' + name + '-picker').colorpicker({
                 'format': 'hex'
-            }).on('changeColor.colorpicker', function (id) {
+            }).on('changeColor.colorpicker', /** @param {any} id the colorpicker event (vendor plugin) */ function (id) {
                 defaultSettings[name] = id.color.toHex();
                 if (ogario.hasOwnProperty(name)) {
                     ogario[name] = defaultSettings[name];
                 }
             });
         },
+        /** @param {string} id @param {string} name @param {string} [callback] */
         addRgbaColorBox(id, name, callback) {
             $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"input-group ' + name + '-picker\"><input type=\"text\" id=\"' + name + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
             /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
@@ -157,7 +164,7 @@
                 var app = this;
                 $(id + ' .' + name + '-picker').colorpicker({
                     'format': 'rgba'
-                }).on('changeColor.colorpicker', function (ids) {
+                }).on('changeColor.colorpicker', /** @param {any} ids the colorpicker event (vendor plugin) */ function (ids) {
                     var color = ids.color.toRGB();
                     defaultSettings[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
                     if (ogario.hasOwnProperty(name)) {
@@ -168,18 +175,19 @@
             } else {
                 $(id + ' .' + name + '-picker').colorpicker({
                     'format': 'rgba'
-                }).on('changeColor.colorpicker', function (ids) {
+                }).on('changeColor.colorpicker', /** @param {any} ids the colorpicker event (vendor plugin) */ function (ids) {
                     var color = ids.color.toRGB();
                     defaultSettings[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
                     ogario.hasOwnProperty(name) && (ogario[name] = defaultSettings[name]);
                 });
             }
         },
+        /** @param {string} id @param {string} name @param {number} min @param {number} max @param {number | string} step @param {string} [callback] */
         addSliderBox(id, name, min, max, step, callback) {
             /* the range and step come from the theme schema, not from the call; a call may only
              * narrow the range (hudScale: its top for the screen), and gives the step of a setting
              * that takes any value in its range */
-            var _lmRule = Object.prototype.hasOwnProperty.call(LM_THEME_SCHEMA, name) && Array.isArray(LM_THEME_SCHEMA[name]) ? LM_THEME_SCHEMA[name] : null;
+            var _lmRule = Object.prototype.hasOwnProperty.call(LM_THEME_SCHEMA, name) && Array.isArray(LM_THEME_SCHEMA[name]) ? /** @type {readonly [number, number, number]} */ (LM_THEME_SCHEMA[name]) : null; /* an array rule: [min, max, step] */
             if (_lmRule) {
                 var _lmLo = Number(min), _lmTop = Number(max), _lmStep = Number(step);
                 min = Number.isFinite(_lmLo) && _lmLo > _lmRule[0] && _lmLo <= _lmRule[1] ? _lmLo : _lmRule[0];
@@ -201,12 +209,13 @@
             $('#' + name + '-value').text(defaultSettings[name]);
             $('#' + name + '-slider').val(defaultSettings[name]);
             var app = this;
-            $('#' + name + '-slider').on('input', function () {
+            $('#' + name + '-slider').on('input', /** @this {HTMLInputElement} */ function () {
                 /* the schema again: a value set from a script (val() + input) may be off the steps */
                 var t = parseFloat($(this).val());
                 var fit = Object.prototype.hasOwnProperty.call(LM_THEME_DEFAULTS, name) ? lmThemeValue(name, t) : (Number.isFinite(t) ? t : undefined);
                 if (fit === undefined) return;
-                t = fit;
+                /* a slider setting: its fitted value is a number */
+                t = /** @type {number} */ (fit);
                 $('#' + name + '-value').text(t);
                 defaultSettings[name] = t;
                 if (ogario.hasOwnProperty(name)) {
@@ -217,11 +226,12 @@
         },
         /* A theme switch (a boolean theme setting), like the Settings switches; the Theme tab saves it
          * shortly after a change (its input / change handler) */
+        /** @param {string} id @param {string} name @param {string} [callback] */
         addThemeCheckBox(id, name, callback) {
             $(id).append('<label class="lm-theme-switch" style="float:left;padding:6px 0;"><span class="lm-theme-switch-name">' + this._lmThemeText(name) + '</span> <input type="checkbox" class="js-switch" id="' + name + '"></label>');
             $('#' + name).prop('checked', defaultSettings[name] === true);
             var app = this;
-            $('#' + name).on('change', function () {
+            $('#' + name).on('change', /** @this {HTMLInputElement} */ function () {
                 if (defaultSettings[name] === this.checked) return;
                 defaultSettings[name] = this.checked;
                 if (ogario.hasOwnProperty(name)) ogario[name] = defaultSettings[name];
@@ -229,19 +239,22 @@
             });
         },
         /* a theme label, or its English text when the language has none */
+        /** @param {string} name @returns {string} */
         _lmThemeText(name) {
             return textLanguage[name] || (typeof displayText !== 'undefined' && displayText.en && displayText.en[name]) || name;
         },
+        /** @param {string} id @param {string} name @param {string} holder the placeholder's text key @param {string} callback */
         addInputBox(id, name, holder, callback) {
             $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><input id=\"' + name + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
             /* Set the value as a property: imported settings must not be parsed as HTML. */
             $('#' + name).val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
             var app = this;
-            $('#' + name).on('input', function () {
+            $('#' + name).on('input', /** @this {HTMLInputElement} */ function () {
                 defaultSettings[name] = this.value;
                 app[callback]();
             });
         },
+        /** @param {string} id @param {string} url */
         addCursorBox(id, url) {
             if (url === defaultSettings.customCursor) {
                 $(id).append('<div class=\"cursor-box\"><a href=\"#\" class=\"active\"><img src=\"' + url + '\"></a></div>');
@@ -249,6 +262,7 @@
                 $(id).append('<div class=\"cursor-box\"><a href=\"#\"><img src=\"' + url + '\"></a></div>');
             }
         },
+        /** @param {string} id @param {string} fontFamily */
         setFont(id, fontFamily) {
             defaultSettings[id] = fontFamily;
             defaultSettings[id + 'Family'] = this.setFontFamily(fontFamily);
@@ -256,6 +270,7 @@
             if (ogario.hasOwnProperty(id + 'Family')) ogario[id + 'Family'] = defaultSettings[id + 'Family'];
             if (ogario.hasOwnProperty(id + 'Weight')) ogario[id + 'Weight'] = defaultSettings[id + 'Weight'];
         },
+        /** @param {string} id @param {string} name @param {string} [callback] */
         addFontBox(id, name, callback) {
             $(id).append('<div class=\"font-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"select-wrapper\"><select id=\"' + name + '\" class=\"form-control\"></select></div></div>');
             $('#' + name).append('<option value=\"ubuntu\">Ubuntu</option><option value=\"ubuntu-bold\">Ubuntu Bold</option>'); /* i18n-ok: font names */
@@ -266,15 +281,16 @@
 
             $('#' + name).val(defaultSettings[name]);
             var app = this;
-            callback ? $('#' + name).on('change', function () {
+            callback ? $('#' + name).on('change', /** @this {HTMLSelectElement} */ function () {
                 var appi = this.value;
                 app.setFont(name, appi);
                 app[callback]();
-            }) : $('#' + name).on('change', function () {
+            }) : $('#' + name).on('change', /** @this {HTMLSelectElement} */ function () {
                 var appi = this.value;
                 app.setFont(name, appi);
             });
         },
+        /** @param {string} name @returns {string} */
         setFontFamily(name) {
             var tempFont;
             if (name.indexOf('roboto') === 0) {
@@ -296,6 +312,7 @@
             return tempFont;
             //return -1 != t.indexOf('roboto') ? 'Roboto' : -1 != t.indexOf('oswald') ? 'Oswald' : 'Ubuntu';
         },
+        /** @param {string} name @returns {number} */
         setFontWeight(name) {
             if (name.indexOf('bold') != -1) {
                 return 700;
@@ -439,7 +456,7 @@
             this.addInputBox('#theme-images', 'customCursor', 'game1.ph.cursorUrl', 'setCustomCursor');
             /*this.addInputBox('.facebook-panel', 'FacebookIDs', `e.g. 123456789012345:John K,543210987654321:Jimbo`, `setFBIDs`);*/
             for (var e = 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_', i = 0; i < 42; i++) i < 9 ? this.addCursorBox('#theme-images', e + '0' + (i + 1) + '.cur') : this.addCursorBox('#theme-images', e + '' + (i + 1) + '.cur');
-            $(document).on('click', '#theme-images .cursor-box a', function (e) {
+            $(document).on('click', '#theme-images .cursor-box a', /** @this {HTMLElement} @param {Event} e */ function (e) {
                 e.preventDefault();
                 var i = $('img', this).attr('src');
                 defaultSettings.customCursor = i;
@@ -454,11 +471,12 @@
              * option in this tab (as the Settings tab saves on every change), so the tab has no
              * Save button. Only user input here triggers it, so values that other code changes
              * for itself are never written. */
+            /** @type {number | null} */
             var _lmThemeSaveT = null;
             $(document).on('changeColor.colorpicker input change', '#theme input, #theme select, #theme .input-group', function () {
                 /* the Theme workshop setting the controls for a preview or its Revert is not input */
                 if (Settings._lmThemeQuiet) return;
-                clearTimeout(_lmThemeSaveT);
+                clearTimeout(/** @type {number} */ (_lmThemeSaveT)); /* clearTimeout(null) does nothing */
                 _lmThemeSaveT = setTimeout(function () { _lmThemeSaveT = null; Settings.saveThemeSettings(); }, 600);
             });
             /* a pending auto-save is done now (the Theme workshop, before a preview changes the controls) */
@@ -469,10 +487,10 @@
                 Settings.saveThemeSettings();
             };
             $('#theme').append('<div class=\"restore-settings\"><a href=\"#\" id=\"lm-restore-theme\">' + textLanguage.restoreThemeSettings + '</a></div>'),
-                $(document).on('click', '#theme .restore-settings a', function (e) {
+                $(document).on('click', '#theme .restore-settings a', /** @param {Event} e */ function (e) {
                     e.preventDefault();
                     /* one click wiped the whole theme and reloaded: ask first */
-                    if (!window.confirm(lmT('game1.theme.resetAsk'))) return; clearTimeout(_lmThemeSaveT); /* a pending auto-save must not write the old theme back */
+                    if (!window.confirm(lmT('game1.theme.resetAsk'))) return; clearTimeout(/** @type {number} */ (_lmThemeSaveT)); /* a pending auto-save must not write the old theme back */
                     Settings.restoreThemeSettings();
                 }), $('.skin').colorpicker({
                     'format': 'hex',
@@ -511,7 +529,7 @@
             /* the cursor list marks the cursor in use (an address typed in the box, a profile): it
              * kept marking the one picked before */
             var cur = defaultSettings.customCursor;
-            $('#theme-images .cursor-box a').each(function () { $(this).toggleClass('active', !!cur && $('img', this).attr('src') === cur); });
+            $('#theme-images .cursor-box a').each(/** @this {HTMLElement} */ function () { $(this).toggleClass('active', !!cur && $('img', this).attr('src') === cur); });
         },
         setMenu() {
             this.setMenuOpacity();
@@ -522,7 +540,9 @@
             this.setMenuBg();
         },
 
+        /** @param {string} value */
         changeIndicators(value) { },
+        /** @param {string} value */
         changeGraphics(value) {
 
         },
@@ -583,6 +603,7 @@
             css += '.btn.btn-info{background-color:' + _lmCssVal(defaultSettings.btn2Color, '') + ';border-color:' + _lmCssVal(defaultSettings.btn2Color, '') + ';color:' + _lmCssVal(defaultSettings.menuBtnTextColor, '') + '}.btn.btn-info:active,.btn.btn-info:focus,.btn.btn-info:hover{background-color:' + _lmCssVal(defaultSettings.btn2Color2, '') + ';border-color:' + _lmCssVal(defaultSettings.btn2Color2, '') + ';color:' + _lmCssVal(defaultSettings.menuBtnTextColor, '') + '}';
             /* information pop-ups (toastr info) were always #018cf6, the default of button colour 1 */
             css += '#toast-container>.toast-info{background-color:' + _lmCssVal(defaultSettings.btn1Color, '') + '}';
+            /** @param {string} k @param {string} d */
             var cv = function (k, d) { return _lmCssVal(defaultSettings[k], d); };
             css += ':root{--lm-btn-tc:' + cv('menuBtnTextColor', '#ffffff') +
                 ';--lm-btn1:' + cv('btn1Color', '#018cf6') + ';--lm-btn1b:' + cv('btn1Color2', '#0176ce') +
@@ -621,7 +642,7 @@
             document.documentElement.style.setProperty('--lm-radius-s', rounded ? '6px' : '0px');
             /* the switch follows a value set by a profile, a theme package or an import; a change
              * that does not bubble moves only its Switchery (no save, no other handler) */
-            var cb = document.getElementById('hudRoundedCorners');
+            var cb = /** @type {HTMLInputElement | null} */ (document.getElementById('hudRoundedCorners'));
             if (cb && cb.checked !== rounded) {
                 cb.checked = rounded;
                 try { cb.dispatchEvent(new Event('change', { bubbles: false })); } catch (e) { }
@@ -690,6 +711,7 @@
              * transform (LMmobile.js: the leaderboard fit, the tablet scale); a plain write here
              * replaced it and the phone stylesheet's size showed instead (tablet teamboard 0.9 -> 0.75,
              * a fitted leaderboard back over the buttons) */
+            /** @param {string} id */
             var phoneSized = function (id) {
                 var el = typeof document !== 'undefined' && document.getElementById(id);
                 return !!(el && el.style && el.style.getPropertyPriority('transform') === 'important');
@@ -723,7 +745,8 @@
             s = (s !== '' && s != null && isFinite(+s)) ? +s : 100;
             var css = (b === 100 && s === 100) ? '' : 'body > canvas{filter:brightness(' + b + '%) saturate(' + s + '%);}';
             var el = document.getElementById('lm-game-filter');
-            if (!css) { if (el) el.parentNode.removeChild(el); return; }
+            /* the style element is in the document head */
+            if (!css) { if (el) /** @type {Node} */ (el.parentNode).removeChild(el); return; }
             if (!el) { el = document.createElement('style'); el.id = 'lm-game-filter'; document.head.appendChild(el); }
             if (el.textContent !== css) el.textContent = css;
         },
@@ -776,7 +799,7 @@
              * was kept 69 px from the edge). Sized as drawMiniMap sizes them; once it draws, it does. */
             if (!application || !application.miniMap) {
                 var _lmMw = Number(defaultSettings.miniMapWidth), _lmMh = _lmMw + defaultSettings.miniMapTop;
-                var _lmMc = document.getElementById('minimap'), _lmMs = document.getElementById('minimap-sectors');
+                var _lmMc = /** @type {HTMLCanvasElement | null} */ (document.getElementById('minimap')), _lmMs = /** @type {HTMLCanvasElement | null} */ (document.getElementById('minimap-sectors'));
                 if (_lmMw > 18) {
                     if (_lmMc && (_lmMc.width !== _lmMw || _lmMc.height !== _lmMh)) { _lmMc.width = _lmMw; _lmMc.height = _lmMh; }
                     if (_lmMs && (_lmMs.width !== _lmMw - 18 || _lmMs.height !== _lmMh)) { _lmMs.width = _lmMw - 18; _lmMs.height = _lmMh; }

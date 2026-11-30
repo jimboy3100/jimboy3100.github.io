@@ -99,3 +99,31 @@ declare var MC: any;
 /* agar-auth.js: a Discord login result (the Expanding Land callback relays it; acceptDiscordUser checks
  * id, token and the nonce before it is used) */
 interface LmDiscordUser { id: string; token: string; username: string; globalName?: string | null; avatar?: string | null; nonce?: unknown; }
+
+/* engine/core/settings/theme-presets.js, used by settings-theme.js. theme-presets.js is not checked
+ * yet (two duplicate keys in its presets, TS1117): once it is, these declarations go and its own
+ * JSDoc types them (a declaration here and a checked definition there would be two definitions).
+ * The theme values themselves are defaultSettings (any, lm-globals.d.ts). */
+declare function _lmCssVal(v: unknown, d: string): string;
+declare function _lmCssNum(v: unknown, lo: number, hi: number, d: number): number;
+declare function _lmCssUrl(u: unknown): string;
+/* defaultSettings with an expansion's temporary colours (lmThemeOverride) on top */
+declare function lmThemeEffective(): typeof defaultSettings;
+declare var _lmThemeOv: { owner: string; map: Record<string, string>; eff?: object; base?: object } | null;
+/* [min, max, step] (step 0: any value), { choices } or { color: true } */
+type LmThemeRule = readonly [number, number, number] | { readonly choices: readonly string[] } | { readonly color: true };
+declare var LM_THEME_DEFAULTS: Readonly<typeof defaultSettings>;
+declare var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>>;
+/* a stored/imported theme value made to fit the setting, undefined when it cannot be used */
+declare function lmThemeValue(key: string, value: unknown): boolean | number | string | undefined;
+/* the Theme > Graphics / Indicators presets: key -> { name } (the name in the chosen language) */
+declare var graphicMenus: Record<string, { readonly name: string }>;
+declare var indicatorMenus: Record<string, { readonly name: string }>;
+
+/* engine/core/input/input-handlers.js (window._lmHudScaleLimit ...): the HUD scale slider's top for
+ * this screen, the HUD scale shown on it, a menu fit on the next frame */
+declare function _lmHudScaleLimit(screenH?: number): number;
+declare function _lmHudScaleNow(value?: unknown, screenH?: number): number;
+declare function _lmMenuFitQueue(): void;
+/* engine/core/stats/history-badges.js: ' data-i18n-<attr>="key" <attr>="text"' */
+declare function _lmG1a(attr: string, key: string): string;
