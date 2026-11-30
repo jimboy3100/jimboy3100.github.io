@@ -901,12 +901,11 @@
         /* All or nothing: the packet is walked whole first (_lmWorldWalk) and only then applied,
          * so a packet cut short or malformed in any section changes nothing (no eat, record or
          * removal, no own death, no freeze-detector stamp). It is counted and dropped: the
-         * RangeError goes to the caller's incomplete-update count (_lmWuIncomplete). */
+         * RangeError goes to the caller's incomplete-update count (_lmWuIncomplete, or handleMessage), which counts it once. */
         updateCells(view, offset) {
             /* a world packet: the multibox search index is built again (_lmMbGridFor) */
             if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
             if (this._lmWorldWalk(view, offset) < 0) {
-                if (window.lmCounters && typeof window.lmCounters.inc === 'function') window.lmCounters.inc('invalidPackets');
                 throw new RangeError('World update: a section does not fit the packet');
             }
             this._lmUpdateCellsRun(view, offset);
