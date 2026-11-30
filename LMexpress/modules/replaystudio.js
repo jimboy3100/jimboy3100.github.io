@@ -2488,15 +2488,18 @@
     }
     /** @param {HTMLElement} it @param {RsRecord} m @param {string} field */
     function editField(it, m, field) {
-        var box = el('div', 'display:flex;gap:4px;margin-top:4px;');
+        /* one editor per item: a second Rename / Tags press added another row, and their saves undid each other */
+        var prev = it.querySelector('.lm-rs-edit');
+        if (prev) prev.remove();
+        var box = el('div', 'display:flex;gap:4px;margin-top:4px;', null, { 'class': 'lm-rs-edit' });
         var inp = el('input', 'flex:1 1 auto;min-width:40px;', null, { type: 'text', maxlength: field === 'name' ? '80' : '260' });
         inp.value = field === 'name' ? m.name : m.tags.join(', ');
         /** @param {boolean} saveIt */
         var done = function (saveIt) {
             if (saveIt) {
-                var nm = JSON.parse(JSON.stringify(m));
-                if (field === 'name') nm.name = inp.value; else nm.tags = parseTags(inp.value);
-                libUpdateMeta(nm).then(refreshLibrary, libError);
+                /* on the shown record too: an edit opened before the list is drawn again starts from it */
+                if (field === 'name') m.name = inp.value; else m.tags = parseTags(inp.value);
+                libUpdateMeta(JSON.parse(JSON.stringify(m))).then(refreshLibrary, libError);
             }
             box.remove();
         };
