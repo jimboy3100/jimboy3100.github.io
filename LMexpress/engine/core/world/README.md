@@ -56,6 +56,14 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `isSocketOpen`, `sendMessage`, `sendBuffer`, `sendNick`, `sendSpectate`, `handleMessage`, `_lmBadPacket`,
   `_lmSenpaWorldWalk`.
 - `packet-dispatcher.js`: `_lmHandlePacket(data)`, `unpackageMessage(r)`.
+- Connection state (<a id="connection-state"></a>): `LM._lmConnState`, one writer `_lmConnTo(next, why,
+  onlyFrom)` with the table `_lmConnTable` (ws-client.js, the comment above it lists every row). A step
+  not in the table is refused (the state stays), counted (`lmCounters` `illegalConnTransitions`) and
+  warned once per pair. Escape: `window._lmConnLenient = true` (console or a userscript) counts and
+  applies it, as before enforcement. Read it with `_lmConnIs('live')` (handshaking, open, Practice):
+  `sendPosition`, onOpen's pending World Spectate and the World Spectate button (app-menu.js) use it
+  next to `isSocketOpen()` instead of `connectionOpened`; `lmConnState()` is the diagnostics copy.
+  `reconnect.js` 4c/4d: every `_lmConnTo` call names a row, every flow walks it with no illegal step.
 - `world-cell-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `_lmWuLay`, `updateCells`,
   `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
 - `economy-handlers.js`: `flushCellsData`, `setMapOffset`, `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
