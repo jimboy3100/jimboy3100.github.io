@@ -16,7 +16,7 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers ---- */
-    var _lmsdT = LM.shop._lmsdT;
+    var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
 
     /* ---- Constants ---- */
     var NEW_SKINS_CAP = 300;

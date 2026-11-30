@@ -55,7 +55,7 @@
     function resolveSkinAssetUrl(id, img)  { return _resolve('resolveSkinAssetUrl')(id, img); }
     function getSkinPurchaseInfo(id, skin) { return _resolve('getSkinPurchaseInfo')(id, skin); }
     function getSkinPrice(id)              { return _resolve('getSkinPrice')(id); }
-    var getShopTheme = LM.shop.getShopTheme;
+    var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     function setNewSkinPackButton(btn, id, name, info) { return _resolve('setNewSkinPackButton')(btn, id, name, info); }
     function buySkin(id)                   { return _resolve('buySkin')(id); }
     function equipSkin(id, img)            { return _resolve('equipSkin')(id, img); }
@@ -67,9 +67,9 @@
     function getOwnedCustomSkinEntries(m)  { return _resolve('getOwnedCustomSkinEntries')(m); }
     function markSkinsAsSeen(skins)        { return _resolve('markSkinsAsSeen')(skins); }
 
-    var _lmsdT = LM.shop._lmsdT;
-    var _lmsdE = LM.shop._lmsdE;
-    var _sdEscHtml = LM.shop.escHtml;
+    var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
+    var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
+    var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
     function _lmPromoHasSkin(promo, productId) {
         var fn = (typeof window._lmPromoHasSkin === 'function') ? window._lmPromoHasSkin
                : (LM.shop && typeof LM.shop._lmPromoHasSkin === 'function') ? LM.shop._lmPromoHasSkin

@@ -16,7 +16,7 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers ---- */
-    var _sdEscHtml = LM.shop.escHtml;
+    var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
     /* ---- getDealSkinEntries ---- */
     function getDealSkinEntries(bundleId) {

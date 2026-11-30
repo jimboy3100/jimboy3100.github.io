@@ -20,11 +20,11 @@
     /*  Shared shop helpers: shop-i18n.js, shop-theme.js, deal-utils.js   */
     /* ------------------------------------------------------------------ */
 
-    var _lmsdT = LM.shop._lmsdT;
-    var _lmsdE = LM.shop._lmsdE;
-    var lmShopMsg = LM.shop.lmShopMsg;
-    var getShopTheme = LM.shop.getShopTheme;
-    var _sdEscHtml = LM.shop.escHtml;
+    var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
+    var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
+    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
+    var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
     /* ------------------------------------------------------------------ */
     /*  1. loadSkinShopImage  (L6951-6966)                                */

@@ -16,8 +16,8 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers (may come from other modules) ---- */
-    var _lmsdT = LM.shop._lmsdT;
-    var lmShopMsg = LM.shop.lmShopMsg;
+    var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
+    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
 
     /* ---- _promoConfigHasSkin ---- */
     function _promoConfigHasSkin(config, productId) {

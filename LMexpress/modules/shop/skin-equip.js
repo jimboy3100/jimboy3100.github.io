@@ -19,9 +19,9 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers (may come from other modules) ---- */
-    var _lmsdT = LM.shop._lmsdT;
-    var lmShopMsg = LM.shop.lmShopMsg;
-    var getShopTheme = LM.shop.getShopTheme;
+    var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
+    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     function findSkinInConfig(productId) {
         if (LM.shop && typeof LM.shop.findSkinInConfig === 'function') return LM.shop.findSkinInConfig(productId);
         if (typeof window.findSkinInConfig === 'function') return window.findSkinInConfig(productId);
