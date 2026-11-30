@@ -540,6 +540,35 @@ const report = {};
         check('  a flag name: stored as an agar.io skin, no core.registerSkin (' + c.core.regs + ' calls)', c.core.regs === 0 && !!A.customSkinsMap.usa && A.vanillaSkinKeys.usa === A.customSkinsMap.usa);
     }
 
+    /* 10. two places that never answer: each attempt (fetch, then the Image tag) ends at its own
+     * 8 s timers. The Image-tag timer of the first place ended it (its onerror starts the second
+     * place) and then cleared the shared timer again: the second place's fetch had none, held its
+     * download slot and kept the URL pending until the browser's own connection timeout */
+    {
+        const h = harness({ net: () => 0 });
+        const timers = new Map();
+        let tid = 0;
+        h.ctx.setTimeout = (f, ms) => { timers.set(++tid, { f, ms }); return tid; };
+        h.ctx.clearTimeout = (id) => { timers.delete(id); };
+        /* a stalled request: the fetch rejects only when aborted; the Image tag never answers */
+        h.ctx.fetch = (u, o) => { h.requests.push(['fetch', u]); return new Promise((res, rej) => { if (o && o.signal) o.signal.onabort = () => rej(new Error('aborted')); }); };
+        h.ctx.AbortController = function () { const sig = this.signal = { onabort: null }; this.abort = function () { if (sig.onabort) sig.onabort(); }; };
+        h.ctx.Image = function () { this.complete = false; this.width = 0; this.height = 0; this.setAttribute = function () { }; Object.defineProperty(this, 'src', { set(u) { h.requests.push(['img', u]); }, get() { return ''; } }); };
+        const u = L + 'vanillaskins/doge.png';
+        h.load(u);
+        await h.settle();
+        const fired = [];
+        for (let n = 0; n < 10 && timers.size; n++) {
+            const id = timers.keys().next().value, t = timers.get(id);
+            timers.delete(id);
+            fired.push(t.ms);
+            t.f();
+            await h.settle();
+        }
+        const Q = h.ctx._skinLoadQueue, key = J + 'vanillaskins/doge.png';
+        check('loadSkin: two stalled places: each ends at its 8 s timers (fetch, Image tag) and frees its download slot (' + fired.join() + ' ms, ' + h.requests.length + ' requests, ' + Q.activeCount + ' active)',
+            fired.join() === '8000,8000,8000,8000' && h.requests.length === 4 && Q.activeCount === 0 && !h.A._pendingSkinLoads.has(key) && !h.A._pendingSkinLoads.has(u) && !!h.A._failedSkinURLs[key], JSON.stringify(h.requests));
+    }
     /* ---- nothing per call ---- */
     {
         const u = L + 'lowresskins/fungi_warlord.png';

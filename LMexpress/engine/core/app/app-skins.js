@@ -593,7 +593,13 @@
             /* 4. Network Task: Single Fetch for Display & Storage */
             /** @param {(() => void) | null} doneCb */
             var fetchFromNetwork = function (doneCb) {
+                /* this attempt ended: a later call (the Image-tag timer runs onerror, which ends
+                 * it and starts the next place, then called onDone again) must not clear the
+                 * shared timer, controller and queue release of the next place's attempt */
+                var attemptDone = false;
                 var onDone = function () {
+                    if (attemptDone) return;
+                    attemptDone = true;
                     if (networkFetchTimer) {
                         clearTimeout(
                             networkFetchTimer
