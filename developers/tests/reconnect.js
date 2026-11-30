@@ -1602,6 +1602,76 @@ pending.push((async function () {
         res.every((x) => x === 'ok'), res.join(' | '));
 })();
 
+/* EN-1: a shared private-server link (?sip=wss://party.delt.io&r=Private&m=10020, modules/server/auto-join.js
+ * joinSIPonstart) builds the Private list with deleteGamemode(), whose 100 ms timer selected 5001 and fired the
+ * change handler: core.connect(Expanding Land FFA) replaced the link's server joined meanwhile, and the
+ * link's mode (m=) was lost. The real deleteGamemode and joinSIPonstart run with a small jQuery. */
+(() => {
+    const vm = require('vm');
+    const block = (s, start) => {
+        const i = s.indexOf(start); if (i < 0) throw new Error('code not found: ' + start);
+        for (let d = 0, k = s.indexOf('{', i); k < s.length; k++) { if (s[k] === '{') d++; else if (s[k] === '}' && !--d) return s.slice(i, k + 1); }
+        throw new Error('unbalanced: ' + start);
+    };
+    const rg = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js').replace(/\r\n/g, '\n');
+    const aj = _lmReadSource('LMexpress/modules/server/auto-join.js').replace(/\r\n/g, '\n');
+    const run = (link) => {
+        const dom = { region: '', gm: '', opts: [], handlers: [], token: '' };
+        const connects = [], timers = [];
+        const LMo = { ws: null, _connectSeq: 0 };
+        const ctx = {};
+        const $ = (sel) => {
+            if (sel === '#region') return { val: (v) => v === undefined ? dom.region : (dom.region = String(v)) };
+            if (sel === '#server-token') return { val: (v) => v === undefined ? dom.token : (dom.token = String(v)) };
+            if (sel === '#server-join') return { click: () => ctx.core.connect(dom.token) };
+            if (sel === 'DOC') return { one() { }, off() { } };
+            if (sel === '#gamemode') {
+                const o = {
+                    html: () => '<agar options>', empty: () => { dom.opts = []; return o; }, append: (opt) => { dom.opts.push(opt); return o; },
+                    val: (v) => { if (v === undefined) return dom.gm; dom.gm = String(v); return o; },
+                    off: () => { dom.handlers = []; return o; }, on: (t, f) => { dom.handlers.push(f); return o; },
+                    trigger: () => { dom.handlers.forEach((f) => f({ isTrigger: 3 })); return o; },
+                    0: { set selectedIndex(i) { dom.gm = dom.opts[i].value; } }
+                };
+                return o;
+            }
+            const m = /^#gamemode option\[value="([^"]+)"\]/.exec(sel);
+            if (m) {
+                const has = dom.opts.some((x) => x.value === m[1]);
+                const o = { length: has ? 1 : 0, prop: () => o, change: () => { dom.gm = m[1]; dom.handlers.forEach((f) => f({ isTrigger: 3 })); return o; } };
+                return o;
+            }
+            return { length: 0, val: () => '' };
+        };
+        $.each = (arr, f) => arr.forEach((x, i) => f(i, x));
+        const q = new URL(link).searchParams;
+        Object.assign(ctx, {
+            $, document: 'DOC', window: ctx, legendmod: LMo, lmT: (k) => k, xT: (k) => k, toastr: { error() { } },
+            localStorage: { getItem: () => null, setItem() { } },
+            core: { connect: (u) => { connects.push(u); LMo.ws = u; LMo._connectSeq++; } },
+            Option: function (t, v) { this.text = t; this.value = String(v); },
+            setTimeout: (f, ms) => { timers.push(f); return timers.length; }, parseInt, String, Object, fetch: () => new Promise(() => { }), console: { log() { } },
+            url: link, getParameterByName: (n) => q.get(n), searchSip: q.get('sip'), region: q.get('r'), realmode: q.get('m'), realmodePS: q.get('m')
+        });
+        vm.createContext(ctx);
+        vm.runInContext(block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
+            + block(aj, 'function joinSIPonstart1() {') + '\n' + block(aj, 'function joinSIPonstart() {') + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
+        return { ctx, dom, connects, timers };
+    };
+    const a = run('https://www.legendmod.ml/play.html?sip=wss://party.delt.io&r=Private&m=10020');
+    a.ctx.joinSIPonstart();
+    a.timers.splice(0).forEach((f) => f());
+    check('EN-1: a ?sip= private-server link stays on its server (deleteGamemode\'s 100 ms timer does not connect Expanding Land FFA after the join)',
+        a.connects.length === 1 && a.connects[0] === 'wss://party.delt.io', JSON.stringify(a.connects));
+    check('EN-1: ...and the Private list shows the link\'s mode (m=10020)', a.dom.gm === '10020', a.dom.gm);
+    /* nothing connected within the 100 ms: the timer still selects and connects Expanding Land FFA as before */
+    const b = run('https://www.legendmod.ml/play.html');
+    b.dom.region = 'Private';
+    b.ctx.deleteGamemode();
+    b.timers.splice(0).forEach((f) => f());
+    check('EN-1: deleteGamemode() with no connect within 100 ms still connects Expanding Land FFA (5001)',
+        b.connects.length === 1 && b.connects[0] === 'wss://ffa.legendmod.ml:8080' && b.dom.gm === '5001', JSON.stringify(b.connects) + ' ' + b.dom.gm);
+})();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && e.stack)).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

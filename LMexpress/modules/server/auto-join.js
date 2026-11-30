@@ -53,9 +53,12 @@
             var sipTarget = /** @type {string} */ (window.getParameterByName('sip', window.url)).replace('live-arena-', '').replace('.agar.io', '');
 
             if (window.realmodePS != null && window.region != null && window.region === 'Private') {
-                $('#gamemode').val(window.realmodePS);
                 $('#region').val(window.region);
                 if (typeof window.deleteGamemode === 'function') window.deleteGamemode();
+                /* after deleteGamemode: it rebuilds the Private list and selects 5001; the link's mode
+                 * (m=) is shown when the list has it */
+                var _lmSipMode = String(window.realmodePS).replace(/[^0-9]/g, '');
+                if (_lmSipMode && $('#gamemode option[value="' + _lmSipMode + '"]').length) $('#gamemode').val(_lmSipMode);
             }
 
             if (sipTarget === $('#server-token').val()) return;

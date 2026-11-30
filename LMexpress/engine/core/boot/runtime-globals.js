@@ -496,8 +496,8 @@ function _lmSyncPrivateList(url) {
 }
 window._lmSyncPrivateList = _lmSyncPrivateList;
 
-/* restoreLast: only from the region picker (changeregion). ?sip= links (joinSIPonstart)
- * and replays keep 5001 exactly as before. */
+/* restoreLast: only from the region picker (changeregion). Replays keep 5001 exactly as before;
+ * ?sip= links (joinSIPonstart) select their m= afterwards and join their own server. */
 /** @param {boolean} [temp] @param {boolean} [restoreLast] */
 function deleteGamemode(temp, restoreLast) {
     var _lmSavedPs = '';
@@ -576,7 +576,13 @@ function deleteGamemode(temp, restoreLast) {
     $('#gamemode option[value="' + _lmStartPs + '"]').prop('selected', true);
     /* With temp === true the change is triggered right after the handler is bound
        (end of this function); triggering it again here connected twice in 100 ms. */
+    /* A connect made within these 100 ms (a ?sip= link joins its own server right after this
+       call) stays: the timer selects and connects 5001 only when nothing connected meanwhile. */
+    var _lmArmedLm = window.legendmod;
+    var _lmArmedWs = _lmArmedLm ? _lmArmedLm.ws : null, _lmArmedSeq = _lmArmedLm ? _lmArmedLm._connectSeq : 0;
     if (temp !== true) setTimeout(function () {
+        var _lmNowLm = window.legendmod;
+        if (_lmNowLm && (_lmNowLm.ws !== _lmArmedWs || _lmNowLm._connectSeq !== _lmArmedSeq)) return;
         $('#gamemode').val('5001');
         $('#gamemode option[value="5001"]').prop('selected', true);
         $('#gamemode')[0].selectedIndex = 0;
