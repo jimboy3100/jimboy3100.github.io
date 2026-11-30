@@ -271,6 +271,12 @@
                     if (typeof NF.reloadPrefs === 'function') { try { NF.reloadPrefs(); } catch (e) { need.push('lmNotificationPrefs'); } }
                     else need.push('lmNotificationPrefs');
                 }
+                /* the Practice arena's settings: kept in memory and written back on its next Start */
+                var PR = window.LMPractice;
+                if (changed('lmPracticeCfg') && PR) {
+                    if (typeof PR.reloadCfg === 'function') { try { PR.reloadCfg(); } catch (e) { need.push('lmPracticeCfg'); } }
+                    else need.push('lmPracticeCfg');
+                }
                 /* the HUD layouts: the editor keeps its store in memory and its next save (a layout
                  * picked, the roster dragged) wrote the old layouts back; read again and drawn */
                 var HE = window.LMHudEditor;

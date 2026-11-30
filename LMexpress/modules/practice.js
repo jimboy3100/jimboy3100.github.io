@@ -46,7 +46,7 @@
     /** @typedef {HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement }} PrHud */
     /** @typedef {HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement }} PrWin */
     /** @typedef {string | (() => string)} PrLabel */
-    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: any, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, run(action?: string, arg?: unknown): void }} PrApi */
+    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: any, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void }} PrApi */
 
     /* practice-sim.js (window.LMPracticeSim: any on Window); absent: the line after returns */
     /** @type {PrSim} */
@@ -801,6 +801,9 @@
     P.open = open; P.close = close; P.toggle = toggle; P.isOpen = isOpen;
     P.start = start; P.stop = stop; P.restart = restart; P.state = state;
     P.config = function () { return S.sanitizeConfig(cfg); };
+    /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
+     * Start writes the old settings back over it; a running session keeps its own */
+    P.reloadCfg = function () { cfg = loadCfg(); ui(); };
     P.run = function (action, arg) {
         if (action === 'open') open();
         else if (action === 'close') close();

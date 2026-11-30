@@ -481,6 +481,17 @@ S.SPLIT_MODES.forEach(mode => {
     calls.length = 0;
     try { P.stop(); } catch (e) { calls.push('threw'); }
     check('practice end: the connection flush again (' + calls.join() + ')', calls.some((c) => /^flush0:/.test(c)) && P.on === false);
+    /* a live settings import (app-menu.js _lmImportLive) wrote lmPracticeCfg: read again, and the
+     * next Start keeps it instead of writing the old settings back */
+    const ls = {};
+    w.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } };
+    ls.lmPracticeCfg = JSON.stringify(Object.assign(S.withDefaults({}, 'split'), { exercise: 'split' }));
+    const before = P.config().exercise;
+    P.reloadCfg();
+    try { P.start(); } catch (e) { }
+    try { P.stop(); } catch (e) { }
+    check('practice: an imported settings change is read again and kept by Start (' + before + ' -> ' + P.config().exercise + ')',
+        before !== 'split' && P.config().exercise === 'split' && JSON.parse(ls.lmPracticeCfg).exercise === 'split');
 }
 
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');

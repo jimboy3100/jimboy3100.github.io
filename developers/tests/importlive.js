@@ -460,6 +460,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     c.window = {
         localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
         LMNotifications: { reloadPrefs: () => calls.push('nf') },
+        LMPractice: { reloadCfg: () => calls.push('pr') },
         LMHudEditor: { _internal: { reset: () => calls.push('he.reset') }, active: () => 'Imported', applyLayout: (n, q) => { calls.push('he.apply ' + n + ' ' + q); return true; } }
     };
     vm.createContext(c);
@@ -477,6 +478,10 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     store['lm-director'] = '{"a":1}';
     need = run(['lm-director'], { 'lm-director': null });
     check('live import: changed director options offer Reload', calls.length === 0 && need.join() === 'lm-director', { calls, need });
+    /* the Practice arena's settings read again (its next Start wrote the old ones back) */
+    store.lmPracticeCfg = '{"exercise":"split"}';
+    need = run(['lmPracticeCfg'], { lmPracticeCfg: '{"exercise":"free"}' });
+    check('live import: changed Practice settings are read again by the arena, no Reload', calls.join() === 'pr' && need.length === 0, { calls, need });
 }
 
 console.log(fail ? fail + ' failed' : 'all import checks passed');
