@@ -620,12 +620,16 @@
         bCfg.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
             sp.classList.toggle('on');
-            /* the panel sits in the button group, which has the button opacity: show it solid */
-            rootL.style.opacity = sp.classList.contains('on') ? 1 : prefs.btnOpacity;
+            rootL.style.opacity = leftOpacity();
         }, { passive: false });
+        /* the left button group's opacity: the gear panel sits in that group, so while it is open
+         * the group stays solid (Opacity, Button size and the fade timers faded the open panel) */
+        function leftOpacity() {
+            return sp.classList.contains('on') ? '1' : String(prefs.btnOpacity);
+        }
 
         function applyPrefs() {
-            rootL.style.opacity = prefs.btnOpacity;
+            rootL.style.opacity = leftOpacity();
             rootR.style.opacity = prefs.btnOpacity;
             smallR.style.opacity = prefs.btnOpacity;
             /* important: the stylesheet locks #lm-mc-l with transform:none!important, which beat a
@@ -1115,7 +1119,7 @@
                 return;
             }
             // Restore opacity immediately so button responds on first tap
-            rootL.style.opacity = prefs.btnOpacity;
+            rootL.style.opacity = leftOpacity();
             var hc = document.getElementById('helloContainer');
             if (hc) {
                 /* jQuery show() leaves display '' on a visible menu: judge by #overlays too */
@@ -1992,19 +1996,19 @@
             rootL.style.opacity = String(prefs.hudFade);
             if (_fadeTimer) clearTimeout(_fadeTimer);
             _fadeTimer = setTimeout(function () {
-                rootL.style.opacity = prefs.btnOpacity;
+                rootL.style.opacity = leftOpacity();
             }, 3000);
         }, { passive: true });
         canvas.addEventListener('touchend', function () {
             if (_fadeTimer) clearTimeout(_fadeTimer);
             _fadeTimer = setTimeout(function () {
-                rootL.style.opacity = prefs.btnOpacity;
+                rootL.style.opacity = leftOpacity();
             }, 3000);
         }, { passive: true });
         // Any button tap instantly restores full opacity
         [bMenu, bChat, bAI, bPaus].forEach(function (b) {
             b.addEventListener('touchstart', function () {
-                rootL.style.opacity = prefs.btnOpacity;
+                rootL.style.opacity = leftOpacity();
                 if (_fadeTimer) clearTimeout(_fadeTimer);
             }, { passive: true });
         });
@@ -2326,7 +2330,7 @@
         }
         function openEditor() {
             sp.classList.remove('on');
-            rootL.style.opacity = prefs.btnOpacity;
+            rootL.style.opacity = leftOpacity();
             loadEditor(function () { if (window.LMMobileEditor && window.LMMobileEditor.open) window.LMMobileEditor.open(); });
         }
         window._lmMobileHost = {
@@ -2499,7 +2503,7 @@
             // If tap is outside the drawer, menu button, and settings panel — close
             if (rootL.contains(/** @type {Node | null} */ (e.target))) return;
             sp.classList.remove('on');
-            rootL.style.opacity = prefs.btnOpacity;
+            rootL.style.opacity = leftOpacity();
         }, { passive: true });
 
         /* ═══════════════════════════════════════════════════════
