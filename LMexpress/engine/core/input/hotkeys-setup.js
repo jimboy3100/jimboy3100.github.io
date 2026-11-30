@@ -662,12 +662,14 @@
          * #message (send the message). It followed hk-chatMessage only when that
          * field was set directly, so after the chat key went to another command
          * that key in #message ran the other command. Keep it equal to the key
-         * of hk-chatMessage ('' when unbound).
+         * of hk-chatMessage ('' when unbound). A mouse button on the chat row is
+         * never it (no key event names it): bound before the key, it took the
+         * place and Enter in #message sent nothing, also after a reload.
          */
         syncMessageKey() {
             var msgKey = '';
             for (var key in hotkeys) {
-                if (hotkeys.hasOwnProperty(key) && key !== 'spec-messageKey' && hotkeys[key] === 'hk-chatMessage') {
+                if (hotkeys.hasOwnProperty(key) && key !== 'spec-messageKey' && hotkeys[key] === 'hk-chatMessage' && !this.isMouseKey(key)) {
                     msgKey = key;
                     break;
                 }

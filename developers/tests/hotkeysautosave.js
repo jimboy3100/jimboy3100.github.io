@@ -211,6 +211,19 @@ check('restore confirmed: default pad buttons stored', gp && JSON.stringify(gp.m
     check('the Meta keys themselves keep their names', k(91, { metaKey: true }) === 'META' && k(92, { metaKey: true }) === 'META' && k(93, { metaKey: true }) === 'MENU');
     check('without Cmd: C, 1, CTRL+E as before', k(67) === 'C' && k(49) === '1' && k(69, { ctrlKey: true }) === 'CTRL+E');
 }
+/* IN-3: a mouse button bound on the chat row before its key is never the chat input's send key
+ * (no key event names it): the key is, also after a reload */
+{
+    const r = page();
+    r.hs.setHotkey('DEL', 'hk-chatMessage');
+    r.hs.setHotkey('MOUSE 4', 'hk-chatMessage');
+    check('chat row: only MOUSE 4: no send key in the chat input', r.w.hotkeys['spec-messageKey'] === '', r.w.hotkeys['spec-messageKey']);
+    r.hs.setHotkey('ENTER', 'hk-chatMessage');
+    check('chat row MOUSE 4 then ENTER: Enter is the send key, the button stays bound', r.w.hotkeys['spec-messageKey'] === 'ENTER' && r.w.hotkeys['MOUSE 4'] === 'hk-chatMessage', r.w.hotkeys);
+    r.run();
+    r.hs.loadHotkeys();
+    check('    ... also after a reload', r.w.hotkeys['spec-messageKey'] === 'ENTER', r.w.hotkeys['spec-messageKey']);
+}
 /* Sticky cells take the left and right button on the game: binding one of them says so at once;
  * the wheel / buttons 4-5, or Sticky cells off, bind without that warning */
 {
