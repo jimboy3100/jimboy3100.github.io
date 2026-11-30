@@ -373,7 +373,7 @@
 	document.addEventListener('keydown', my.document_keydown, true);
 	my.chatSend = function(flg_){
 		var flg = flg_ || {};
-		if(! my.isConnected){
+		if(! my.isConnected()){
 			//global.toastr.error("A.T->L.M: not connected");
 			return;
 		}

@@ -215,6 +215,11 @@ check('libLM.user.js: both copies equal', libLM[0] === libLM[1]);
 const relayKey = (/var RELAY_KEY = '([^']+)'/.exec(src) || [])[1];
 const libIP = (/^\s*'publicIP': "([^"]+)"/m.exec(libLM[0]) || [])[1];
 check('libLM.user.js: publicIP is the Legend Mod relay of modules/agartool.js (RELAY_KEY)', !!relayKey && libIP === relayKey, { libIP, relayKey });
+/* LMAgartool.js (AgarTool page -> Legend Mod bridge) */
+const lmat = addonCopies('LMAgartool.js');
+check('LMAgartool.js: both copies equal', lmat[0] === lmat[1]);
+const isConn = lmat[0].match(/my\.isConnected\s*[^\s]/g) || [];
+check('LMAgartool.js: my.isConnected is called, never tested as a function value', isConn.length > 1 && isConn.every((m) => /[(=]$/.test(m)), isConn);
 
 console.log(fail ? fail + ' failed' : 'all agartool checks passed');
 process.exit(fail ? 1 : 0);
