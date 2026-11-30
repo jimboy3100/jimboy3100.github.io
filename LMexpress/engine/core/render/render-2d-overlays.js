@@ -1520,9 +1520,14 @@
                     1.0
                 );
 
+            /*
+             * The shader measures a radius: the server's circle has
+             * r = size / sqrt(pi) (equal area, mapscaler.c), as the
+             * minimap draws it; prevHalf (border box half) is that radius.
+             */
             var currHalf =
                 me.targetSize > 0
-                    ? me.targetSize / 2.0
+                    ? me.targetSize / Math.sqrt(Math.PI)
                     : prevHalf;
 
             /*
