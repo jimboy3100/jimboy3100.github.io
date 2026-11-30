@@ -49,15 +49,17 @@ const lowered = [];
 let write = false;
 for (const rule of cfg.rules) {
     const pats = [];
-    /* a token that starts with a name must start a name in the code (not end one, not follow a dot) */
-    if (rule.tokens) for (const t of rule.tokens) pats.push({ what: t, re: new RegExp((t[0] === '\\' && t[1] === '.' ? '' : '(?:^|[^\\w$.])') + '(?:' + t + ')', 'g') });
+    /* a token that starts with a name must start a name in the code (not end one, not follow a dot),
+     * or follow window. (window.document. / window.$( / window.toastr. / window.alert( are the same use) */
+    if (rule.tokens) for (const t of rule.tokens) pats.push({ what: t, re: new RegExp((t[0] === '\\' && t[1] === '.' ? '' : '(?:^|[^\\w$.]|\\bwindow\\.)') + '(?:' + t + ')', 'g') });
     if (rule.names) {
         const inside = new Set(), outside = new Set();
         for (const [f, d] of defsOf) for (const n of d) (under(f, rule.names.definedIn) ? inside : outside).add(n);
         const list = [...inside].filter((n) => !outside.has(n) && n.length >= 5 && ID.test(n)).sort();
-        /* one pattern for all names: a call, bare or as a member (drawRender.x(, this.x(, window.x() */
+        /* one pattern for all names: a call, bare or as a member (drawRender.x(, this.x(, window.x(),
+         * also through x.call( / x.apply( / x.bind( */
         check(rule.id + ': ' + rule.names.definedIn.join(', ') + ' defines names to watch (' + list.length + ')', list.length > 0, 'no definitions found: fix "definedIn" in developers/tests/fixtures/boundaries.json');
-        if (list.length) pats.push({ names: true, re: new RegExp('(?:^|[^\\w$])(' + list.map(esc).join('|') + ')\\s*\\(', 'g') });
+        if (list.length) pats.push({ names: true, re: new RegExp('(?:^|[^\\w$])(' + list.map(esc).join('|') + ')\\s*(?:\\(|\\.\\s*(?:call|apply|bind)\\s*\\()', 'g') });
     }
     const uses = new Map(), lines = [];
     let nFrom = 0;
@@ -68,7 +70,7 @@ for (const rule of cfg.rules) {
         let n = 0;
         for (const p of pats) for (const m of res.code.matchAll(p.re)) {
             /* what was used: the name, or the matched text (document. / $( / toastr. / .sendMessage() */
-            const what = p.names ? m[1] : m[0].replace(/^[^\w$.]/, '').replace(/\s+/g, '');
+            const what = p.names ? m[1] : m[0].replace(/^(?:[^\w$.]|window\.)/, '').replace(/\s+/g, '');
             if (rule.allow && rule.allow[f + '|' + what]) continue;
             n++;
             if (args.has('--list')) lines.push(f + ':' + jsscan.lineAt(res.src, m.index + 1) + ' ' + what);
