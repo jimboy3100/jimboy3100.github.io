@@ -1,8 +1,8 @@
 /* Weekly Leagues (LMexpress/modules/leagues/): the My League banner shows the weekly tier of the
  * player's My League row (leagueName), not the tier of his current level, and takes that tier's
- * colour.
+ * colour; a logout / domain reset forgets the old account's "Resets in" time.
  * leagues-core.js and leagues-modal.js run in a vm with a stub DOM and a stub "Leagues - Tiers"
- * config.
+ * config; _clearAccountDomainRuntime is cut from agar-auth.js and run with stubs.
  * node developers/tests/leagues.js */
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -65,6 +65,24 @@ const byName = ctx.LM.leagues.getLeagueTierFromName;
 check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league suffix), null for unknown',
     typeof byName === 'function' && byName('FOX League').name === 'Fox League' && byName('bat_league').name === 'Bat League' &&
     byName('kraken') === null && byName('') === null);
+
+/* ---- LG-3: an account / domain reset forgets the old "Resets in" time ---- */
+{
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const a = src.indexOf('    window._clearAccountDomainRuntime = function (previousDomain) {');
+    const e = src.indexOf('\n    /* A real login session', a);
+    if (a < 0 || e < 0) throw new Error('code not found: _clearAccountDomainRuntime');
+    const stub = () => new Proxy(function () { }, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : stub()), apply: () => stub(), set: () => true });
+    const w = new Proxy({ _lmLeaguesResetAt: Date.now() + 3600e3, _leagueCurrentUserIdentity: { leagueName: 'Fox' } },
+        { get: (t, k) => (k in t ? t[k] : stub()), set: (t, k, v) => { t[k] = v; return true; } });
+    let ran = true;
+    try {
+        new Function('window', 'document', 'localStorage', '$', 'console', 'setTimeout', src.slice(a, e))(w, stub(), stub(), stub(), ctx.console, () => 0);
+        w._clearAccountDomainRuntime('logout');
+    } catch (err) { ran = false; console.log('     ' + err.message); }
+    check('LG-3: logout / domain reset clears the leagues "Resets in" time with the leagues caches',
+        ran && w._lmLeaguesResetAt === 0 && w._leagueCurrentUserIdentity === null, String(w._lmLeaguesResetAt));
+}
 
 console.log(fail ? fail + ' failed' : 'all ok');
 process.exit(fail ? 1 : 0);

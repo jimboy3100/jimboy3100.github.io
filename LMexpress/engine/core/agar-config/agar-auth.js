@@ -684,6 +684,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
          */
         window._leagueCurrentUserIdentity =
             null;
+        window._lmLeaguesResetAt = 0; /* the old account's "Resets in" (_lmNoteLeaguesReset, private-rooms.js) */
 
         window._leaguesRequestType =
             0;
