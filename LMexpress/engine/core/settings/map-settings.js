@@ -188,6 +188,7 @@ var defaultmapsettings = {
     hudBlur: 0,                   /* frosted-glass blur behind HUD panels, px (0 = off) */
     /* timeFormat (clock format) is gone: the clock always shows the browser's date and time; saved values are skipped on load */
     showStatsPPS: true,
+    showStatsFrameTime: false,    /* the stats line shows the frame time (16.7 ms) in place of the FPS (FPS: 60) */
     showStatsServerHz: true,
 
     blockPopups: false,
@@ -441,6 +442,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     rainbowMapBorders: { owner: 'map', consumers: ['app-menu', 'private-rooms'] },
     hudBlur: { owner: 'hud', range: [0, 8, 1], consumers: ['app-core', 'app-menu'] },
     showStatsPPS: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsFrameTime: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
     showStatsServerHz: { owner: 'expanding land', consumers: ['app-core', 'app-menu'] },
     blockPopups: { owner: 'extras', consumers: ['app-core', 'app-menu'] },
     gameOverStats: { owner: 'death recap (modules/deathrecap)', consumers: ['app-core', 'app-menu', 'core-init', 'packet-dispatcher', 'deathrecap', 'discovery'] },

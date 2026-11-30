@@ -158,8 +158,8 @@
     };
 
     /* ---------- built-in experiments ----------
-     * none now: the old "Frame time in the FPS counter" experiment is gone, the stats line shows
-     * the frame time in place of the FPS (a switch left on here is ignored) */
+     * none now: the old "Frame time in the FPS counter" experiment is the stats option
+     * showStatsFrameTime (Settings > Stats; a switch left on here is ignored) */
 
     /* the User Scripts window may be drawn already (the two files load in any order) */
     notify();

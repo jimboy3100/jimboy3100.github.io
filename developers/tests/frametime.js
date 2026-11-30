@@ -1,6 +1,7 @@
-/* Frame time on the stats line: it replaces the FPS (e.g. 16.7 ms), shown by the stats switch
- * showStatsFPS; the old option "Frame time in the FPS counter" (showStatsFrameTime) is gone and
- * a saved value of it is ignored; the Lab's key lmLab is left as it is. Uses the
+/* FPS and frame time on the stats line: the stats switch showStatsFPS shows 'FPS: 60' by default;
+ * the option "Frame time in the FPS counter" (showStatsFrameTime, off by default, Settings > Stats,
+ * dimmed while the FPS is off) shows the frame time in its place (e.g. 16.7 ms). A saved value of
+ * it loads; settings saved without it keep the FPS; the Lab's key lmLab is left as it is. Uses the
  * real code of ogario/ogario.v4.js.
  * node developers/tests/frametime.js */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -14,7 +15,9 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail
 /* the shipped gameplay defaults */
 const defs = vm.runInNewContext('(function(){' + cut('var defaultmapsettings = {', '\nvar ') + '; return defaultmapsettings; })()', { window: {}, navigator: { userAgent: '' } });
 check('the stats item is on by default', defs.showStatsFPS === true);
-check('the old frame time option is gone', !('showStatsFrameTime' in defs) && main.indexOf('showStatsFrameTime') < 0);
+check('frame time option: off by default (FPS shown)', defs.showStatsFrameTime === false);
+check('Settings > Stats: a switch next to FPS', /"showStatsFPS", "showStatsFrameTime"[^\]]*\], "statsGroup"\)/.test(main));
+check('dimmed while FPS is off', /showStatsFPS: \['showStatsFrameTime'[,\]]/.test(main));
 
 function makeStorage() {
     const m = new Map();
@@ -38,17 +41,23 @@ function load(stored, lab) {
     return { ms, ls };
 }
 let r = load({ showStatsFrameTime: true, showStatsFPS: false }, { v: 1, on: { frameTime: true } });
-check('old saved frame time value ignored, other values load', !('showStatsFrameTime' in r.ms) && r.ms.showStatsFPS === false);
+check('saved frame time value loads, other values too', r.ms.showStatsFrameTime === true && r.ms.showStatsFPS === false);
 check('the Lab key is left as it is (the Lab is back)', r.ls.getItem('lmLab') === JSON.stringify({ v: 1, on: { frameTime: true } }));
+r = load({ showMass: true });
+check('settings saved without the option (never touched): FPS', r.ms.showStatsFrameTime === false && r.ms.showMass === true);
+r = load(null);
+check('no saved settings: FPS', r.ms.showStatsFrameTime === false && r.ms.showStatsFPS === true);
 
-/* the stats line text where the FPS was (the real line) */
-const line = cut("                    t += drawRender.fps > 0", '                    var activeSpect');
-const stats = fps => vm.runInNewContext('var t = ""; ' + line + '; t', { drawRender: { fps } });
-check('60 frames a second: 16.7 ms', stats(60) === '16.7 ms');
-check('144 frames a second: 6.9 ms', stats(144) === '6.9 ms');
-check('30 frames a second: 33.3 ms', stats(30) === '33.3 ms');
-check('before the first second is counted: -- ms', stats(0) === '-- ms');
-check('no FPS text left on the stats line', !/t \+= 'FPS: '/.test(main));
+/* the stats line text (the real lines) */
+const line = cut("                    if (defaultmapsettings.showStatsFrameTime) t += ", '                    var activeSpect');
+const stats = (on, fps) => vm.runInNewContext('var t = ""; ' + line + '; t', { defaultmapsettings: { showStatsFrameTime: on }, drawRender: { fps } });
+check('default: FPS: 60', stats(false, 60) === 'FPS: 60');
+check('default: FPS: 144', stats(false, 144) === 'FPS: 144');
+check('default before the first second is counted: FPS: 0', stats(false, 0) === 'FPS: 0');
+check('frame time: 60 frames a second: 16.7 ms', stats(true, 60) === '16.7 ms');
+check('frame time: 144 frames a second: 6.9 ms', stats(true, 144) === '6.9 ms');
+check('frame time: 30 frames a second: 33.3 ms', stats(true, 30) === '33.3 ms');
+check('frame time before the first second is counted: -- ms', stats(true, 0) === '-- ms');
 
 /* the removed ping jitter option: the ping after the FPS is the plain value, an old saved
  * showStatsJitter is ignored, and the pong handler keeps no ping history any more */

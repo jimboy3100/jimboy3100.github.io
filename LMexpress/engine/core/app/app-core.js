@@ -1424,9 +1424,11 @@
                     }
                 }
                 if (defaultmapsettings.showStatsFPS) {
-                    /* the frame time instead of the FPS: the average over the frames counted in the last
-                     * second (countFps), e.g. 16.7 ms; -- until the first second is counted */
-                    t += drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms';
+                    /* FPS: 60 by default; with showStatsFrameTime the frame time in its place: the average
+                     * over the frames counted in the last second (countFps), e.g. 16.7 ms; -- until the
+                     * first second is counted */
+                    if (defaultmapsettings.showStatsFrameTime) t += drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms';
+                    else t += 'FPS: ' + drawRender.fps;
                     var activeSpect = (window.multiboxPlayerEnabled && typeof spects !== "undefined" && getActiveSpect(window.multiboxPlayerEnabled)) ? getActiveSpect(window.multiboxPlayerEnabled) : null;
                     var currentPing = (activeSpect && activeSpect.ping != null) ? activeSpect.ping : drawRender.ping;
                     /* no ping while a replay plays: its recorded pongs answer no ping of this page

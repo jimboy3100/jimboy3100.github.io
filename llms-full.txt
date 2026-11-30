@@ -277,7 +277,7 @@ Drag and resize HUD elements with named layouts (the one place for HUD positions
 - **Click-to-spectate**: Click a leaderboard entry or a player cell to follow that player in spectate; on a phone a short tap on a player cell does the same
 
 ### 15. Stats and Analytics
-- **Live stats HUD**: Mass, frame time, ping, PPS (packets per second), server Hz, alive time, world size, decay info, 16-cell count
+- **Live stats HUD**: Mass, FPS (by default; the option "Frame time in the FPS counter" shows the frame time, e.g. 16.7 ms, in its place), ping, PPS (packets per second), server Hz, alive time, world size, decay info, 16-cell count
 - **Game Over card**: Displays session statistics after death
 - **Mass graph**: Graph of mass over your life on the Game Over card
 - **Death recap**: Last 20 seconds as 3-6 summarised steps with mass sparkline, showing splits, virus pops, being eaten. Attributes killer from eat events. Expanding Land uses server-provided killer info.
@@ -353,7 +353,7 @@ Feature guide cards that introduce Legend Mod features. Features:
 
 ### 27. Additional Presets
 Beyond Streamer, Legend Mod offers one-click presets:
-- **Competitive**: Enables opponent colours, rings, virus colours, split range, merge rings, mass, frame time/PPS stats
+- **Competitive**: Enables opponent colours, rings, virus colours, split range, merge rings, mass, FPS/PPS stats
 - **Battery saver**: FPS cap 60, no jelly physics, no video skins, no animated rainbow colour
 - **Reduced motion**: No motion effects, no jelly, no suck animation
 - **Custom HUD / Clean HUD**: Strips non-essential HUD elements

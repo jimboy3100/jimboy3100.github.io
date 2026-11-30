@@ -53,8 +53,11 @@
     info.settingsChange = got.length;
     if (got.length !== 2 || got[0].key !== 'showGrid' || got[0].value !== !before || got[1].value !== before) fail.push('settingsChange events: ' + JSON.stringify(got));
     if (got[0] && !Object.isFrozen(got[0])) fail.push('settingsChange data not frozen');
-    /* the old frame time switch is gone: the stats line shows the frame time instead of the FPS */
-    if (document.getElementById('showStatsFrameTime')) fail.push('the old frame time switch still exists');
+    /* the frame time switch (it was a Lab experiment) is the stats option showStatsFrameTime: off,
+     * so the stats line shows FPS by default */
+    var ft = document.getElementById('showStatsFrameTime');
+    if (!ft || !$(ft).closest('#og-options').length) fail.push('Settings > Stats: no frame time switch');
+    else if (ft.checked || defaultmapsettings.showStatsFrameTime) fail.push('frame time switch on by default');
     /* a registered experiment shows its switch in the Experiments group */
     var probeOn = 0;
     LMLab.register({ id: 'probeDemo', name: 'Probe demo', onEnable: function () { probeOn++; }, onDisable: function () { probeOn--; } });
