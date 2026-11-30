@@ -18,7 +18,7 @@
             this.stroke = false,
             this.strokeWidth = 2,
             this.strokeColor = '#000000',
-            this.font = '700 16px Ubuntu',
+            this.font = '700 16px ' + lmLabelFamily('Ubuntu'),
             this.fontFamily = 'Ubuntu',
             this.fontWeight = 700,
             this.fontSize = 16,
@@ -53,11 +53,7 @@
                     this.redraw = true);
             },
             this.setFont = /** @this {irenderfromagario} */ function () {
-                var family = this.fontFamily || 'Ubuntu';
-                if (!family.includes('sans-serif')) {
-                    family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
-                }
-                this.font = this.fontWeight + ' ' + this.fontSize + 'px ' + family;
+                this.font = this.fontWeight + ' ' + this.fontSize + 'px ' + lmLabelFamily(this.fontFamily);
             },
             this.setFontFamily = /** @this {irenderfromagario} @param {string} ogariofontfamilysetter */ function (ogariofontfamilysetter) {
                 if (this.fontFamily !== ogariofontfamilysetter) {
@@ -160,18 +156,14 @@
                 this.setStrokeColor(ogarsetDrawinglabel6);
             },
             this.measureWidth = /** @this {irenderfromagario} @returns {number} */ function () {
-                var family = this.fontFamily || 'Ubuntu';
-                if (!family.includes('sans-serif')) family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
-                return this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + family,
+                return this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + lmLabelFamily(this.fontFamily),
                     this.measuredWidth = this.txtCtx.measureText(this.txt).width,
                     this.remeasure = false),
                     ~~(this.fontSize / 10 * this.measuredWidth) + 2 * this.strokeWidth;
             },
             //
             this.measureWidthCustom = /** @this {irenderfromagario} @param {string} customTxt @returns {number} */ function (customTxt) {
-                var family = this.fontFamily || 'Ubuntu';
-                if (!family.includes('sans-serif')) family += ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
-                return customTxt && this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + family,
+                return customTxt && this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + lmLabelFamily(this.fontFamily),
                     this.measuredWidth = this.txtCtx.measureText(customTxt).width,
                     this.remeasure = false),
                     ~~(this.fontSize / 10 * this.measuredWidth) + 2 * this.strokeWidth;

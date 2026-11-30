@@ -203,7 +203,10 @@ const frameEndM = src.indexOf('this.drawLmPings(_lmFxCtx);', frameA);
 const frameSrc = src.slice(frameA, src.indexOf('\n', frameEndM));
 const lateA = src.indexOf('if (this.overlayCanvas) {\n                var oCtx = this.overlayCanvas.getContext(\'2d\');');
 const lateSrc = block(src, lateA);
-const textClassSrc = block(src, src.indexOf('function irenderfromagario()'));
+/* the text class with the label font family it takes (lmLabelFamily, absent in older versions) */
+const labelFamilyAt = src.indexOf('\nfunction lmLabelFamily(');
+const textClassSrc = block(src, src.indexOf('function irenderfromagario()')) +
+    (labelFamilyAt < 0 ? '' : '\n' + block(src, labelFamilyAt + 1));
 const autoHideSrc = block(src, src.indexOf('setAutoHideCellInfo(t) {'));
 /* the multibox ring rule and the skin gate cell.draw uses (absent in older versions) */
 const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRing', 'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
@@ -993,7 +996,8 @@ reset();
         check('  web fonts loaded in a later frame: measured again', R._lmEmGen === gen0 + 1);
         ds.namesFontFamily = 'Arial';
         g = frame(S1);
-        check('  a nick font change in a later frame: measured again (new font)', R._lmEmGen === gen0 + 2 && R._lmEmFont === (ds.namesFontWeight || 'bold') + ' 100px Arial');
+        check('  a nick font change in a later frame: measured again (new font)', R._lmEmGen === gen0 + 2 && /* (the family with the labels' fallbacks, lmLabelFamily) */
+            String(R._lmEmFont).startsWith((ds.namesFontWeight || 'bold') + ' 100px Arial'));
         check('  still equal', g.gl && g.d.n === 0, 'gl ' + g.gl + ' ' + g.d.n + ' px');
     } finally {
         globalThis.document = saved;

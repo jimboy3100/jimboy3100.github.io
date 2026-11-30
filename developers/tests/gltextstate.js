@@ -88,10 +88,51 @@ const memoOk = (() => {
     R.drawWebGLCellText(cell);
     const k = keys.map((s) => s.split('|'));
     check(keys.length === 5 && keys[0] === keys[1], 'label keys: the same key while nothing changed');
-    check(k[2][0] === 'Other' && k[3][2] === '#123456' && /Arial$/.test(k[4][1]), 'label keys: a new nick, colour or font family gives a new key (' + keys.slice(2).join(' ; ') + ')');
+    check(k[2][0] === 'Other' && k[3][2] === '#123456' && /px Arial\b/.test(k[4][1]), 'label keys: a new nick, colour or font family gives a new key (' + keys.slice(2).join(' ; ') + ')');
     check(/^400 100px /.test(massFonts[4]) && massFonts[0] === massFonts[3], 'mass font: follows the weight setting (' + massFonts[3] + ' -> ' + massFonts[4] + ')');
     return { R, env };
 })();
+// -- 3c. the GPU nick and mass fonts are the Canvas2D label's (irenderfromagario) for the same settings:
+//        the family with the same fallbacks, so a webfont still loading or a glyph it lacks (emoji,
+//        CJK) falls back to the same font in both renderers
+//        (run after the heap sampling of part 3: its other renderers would count there)
+function labelFontsCheck() {
+    const cut = (at) => {
+        if (at < 0) return '';
+        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
+            if (src[k] === '{') d++;
+            else if (src[k] === '}' && !--d) return src.slice(at, k + 1);
+        }
+        return '';
+    };
+    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
+        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({}, {});
+    const c2dFont = (family, weight, px) => {
+        const t = new Txt();
+        t.setDrawing('#ffffff', family, weight, false, 0, '#000000');
+        t.setFontSize(px + 1);
+        t.setFontSize(px);
+        return t.font;
+    };
+    const cases = [['Ubuntu', 'Ubuntu'], ['Arial', 'Roboto'], ['Comic Sans MS', ''], ['Verdana, sans-serif', 'Ubuntu']];
+    const bad = [];
+    for (const [names, mass] of cases) {
+        const { R, env } = make({ LM_DPR: 1 });
+        Object.assign(env.defaultSettings, { namesFontFamily: names, massFontFamily: mass, namesFontWeight: 700, massFontWeight: 500 });
+        env.defaultmapsettings.showMass = true;
+        R.gl = {}; R.glTextProgram = {}; R.scale = 1; R.canvasWidth = 800; R.canvasHeight = 600;
+        let nick = '', massF = '';
+        R.getOrCreateTextTexture = (text, font) => { nick = font; return null; };
+        R._lmMassTexture = (cell, text, font) => { massF = font; return null; };
+        R.drawWebGLCellText({ id: 1, x: 0, y: 0, size: 100, mass: 100, targetNick: 'Legend \u{1F600}', _webglRendered: true, isVirus: false, color: '#ff0000' });
+        const px = (f) => Number((/(\d+)px/.exec(f || '') || [])[1]);
+        const n2 = c2dFont(names, 700, px(nick)), m2 = c2dFont(mass, 500, px(massF));
+        if (nick !== n2) bad.push('nick GPU "' + nick + '" / Canvas2D "' + n2 + '"');
+        if (massF !== m2) bad.push('mass GPU "' + massF + '" / Canvas2D "' + m2 + '"');
+    }
+    check(bad.length === 0, 'label fonts: the GPU nick and mass font strings equal the Canvas2D ones (fallbacks included) for ' + cases.length + ' family settings' + (bad.length ? ': ' + bad.join(' ; ') : ''));
+}
+
 const allocDone = (async () => {
     const { R } = memoOk;
     const hit = { w: 10, h: 10 };
@@ -262,6 +303,7 @@ const allocDone = (async () => {
 
 /* (allocDone: the heap sampling of part 3) */
 Promise.resolve(typeof allocDone === 'undefined' ? null : allocDone).then(() => {
+    labelFontsCheck();
     if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
     console.log('all gl text/state checks passed');
 });

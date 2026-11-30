@@ -1389,9 +1389,10 @@
                 var massFontSize =
                     100;
 
+                /* the family setting as Cell.draw's Canvas2D mass gets it (Ubuntu when empty:
+                 * lmLabelFamily, applied below) */
                 var massFontFamily =
-                    defaultSettings.massFontFamily ||
-                    fontFamily;
+                    defaultSettings.massFontFamily;
 
                 var massFontWeight =
                     defaultSettings.massFontWeight ||
@@ -1401,7 +1402,7 @@
                 if (this._lmMassFontW !== massFontWeight || this._lmMassFontF !== massFontFamily || !this._lmMassFont) {
                     this._lmMassFontW = massFontWeight;
                     this._lmMassFontF = massFontFamily;
-                    this._lmMassFont = massFontWeight + ' ' + massFontSize + 'px ' + massFontFamily;
+                    this._lmMassFont = massFontWeight + ' ' + massFontSize + 'px ' + lmLabelFamily(massFontFamily);
                 }
                 var massFont = this._lmMassFont;
 

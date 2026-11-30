@@ -1060,6 +1060,16 @@ function lmColorInt(c) {
     _lmColorIntCache.set(c, v);
     return v;
 }
+/* The font family of a cell label (nick, mass, merge timer, chat bubble): the family setting
+ * (Ubuntu when empty), then sans-serif and the colour emoji fonts unless it names sans-serif
+ * itself. Canvas2D (irenderfromagario) and the WebGL labels both take it from here, so while the
+ * chosen webfont is still loading, or for a glyph it lacks (emoji, CJK), both fall back to the
+ * same fonts and a label keeps its look when a frame changes renderer. */
+/** @param {string | null | undefined} family @returns {string} */
+function lmLabelFamily(family) {
+    var f = family || 'Ubuntu';
+    return f.includes('sans-serif') ? f : f + ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
+}
 /* A picture that is (almost) fully transparent or a solid black disc is no skin: placeholder
  * and broken skin links (a chat teammate without a skin) drew black cells and black avatars in
  * the team list. Checked once per URL on a 24x24 copy; a picture the browser will not let us

@@ -1361,7 +1361,8 @@
             }
             return this._lmTextCached(cacheKey, null, text, font, fillStyle, strokeStyle, strokeWidth);
         },
-        /* nick font strings by pixel size, made once per size while weight and family stay */
+        /* nick font strings by pixel size, made once per size while weight and family stay
+         * (the family with the fallbacks of the Canvas2D label, lmLabelFamily) */
         _lmNickFont(weight, px, family) {
             var m = this._lmNickFonts;
             if (!m || this._lmNickFontW !== weight || this._lmNickFontF !== family) {
@@ -1371,7 +1372,7 @@
             }
             var f = m.get(px);
             if (f === undefined) {
-                f = weight + ' ' + px + 'px ' + family;
+                f = weight + ' ' + px + 'px ' + lmLabelFamily(family);
                 m.set(px, f);
             }
             return f;

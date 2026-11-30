@@ -2578,11 +2578,12 @@
             this._lmEmFrame = frame;
             var ds = defaultSettings;
             var fam = ds.namesFontFamily || 'Ubuntu', wt = ds.namesFontWeight || 'bold';
-            var mfam = ds.massFontFamily || fam, mwt = ds.massFontWeight || wt;
+            /* the families as the labels get them (lmLabelFamily, Ubuntu when empty) */
+            var mfam = ds.massFontFamily || 'Ubuntu', mwt = ds.massFontWeight || wt;
             var fst = typeof document !== 'undefined' && document && document.fonts ? document.fonts.status : '';
             if (this._lmEmFam !== fam || this._lmEmWt !== wt || this._lmEmMFam !== mfam || this._lmEmMWt !== mwt || this._lmEmFs !== fst) {
-                if (this._lmEmFam !== fam || this._lmEmWt !== wt) this._lmEmFont = wt + ' 100px ' + fam;
-                if (this._lmEmMFam !== mfam || this._lmEmMWt !== mwt) this._lmMassEmFont = mwt + ' 100px ' + mfam;
+                if (this._lmEmFam !== fam || this._lmEmWt !== wt) this._lmEmFont = wt + ' 100px ' + lmLabelFamily(fam);
+                if (this._lmEmMFam !== mfam || this._lmEmMWt !== mwt) this._lmMassEmFont = mwt + ' 100px ' + lmLabelFamily(mfam);
                 this._lmEmFam = fam;
                 this._lmEmWt = wt;
                 this._lmEmMFam = mfam;

@@ -91,7 +91,7 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRingColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
     'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
-    'pickPlayerCellBySize'];
+    'pickPlayerCellBySize', 'lmLabelFamily'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
     'lmPhysicsRules'];
 
@@ -128,7 +128,8 @@ function cellLabels(src) {
     src = src.replace(/\r\n/g, '\n');
     const tr = grabFn(src, 'irenderfromagario');
     if (!tr) return null;
-    const parts = [tr];
+    /* the label font family with its fallbacks (absent in older versions) */
+    const parts = [tr + '\n' + (grabFn(src, 'lmLabelFamily') || '')];
     for (const n of ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass']) {
         const m = new RegExp('\\n\\s*this\\.' + n + ' = function').exec(src);
         if (!m) return null;
@@ -140,13 +141,30 @@ function cellLabels(src) {
         parts[0] + '\nreturn function (cell) {\n' + parts.slice(1).join('\n') + '\nreturn cell;\n};\n}';
 }
 
+function labelFontsAsNow(ref, now) {
+    const at = now.factory.indexOf('\nfunction lmLabelFamily(');
+    if (ref.factory.indexOf('lmLabelFamily(') >= 0 || at < 0) return ref;
+    const nick = "var fontFamily = defaultSettings.namesFontFamily || 'Ubuntu';";
+    if (ref.factory.indexOf(nick) < 0) {
+        console.log('     reference label fonts left as they were (anchor not found: ' + nick + ')');
+        return ref;
+    }
+    const s = ref.factory.replace(nick, () => 'var fontFamily = lmLabelFamily(defaultSettings.namesFontFamily);')
+        .replace(/var massFontFamily =\s*defaultSettings\.massFontFamily \|\|\s*fontFamily;/, () => 'var massFontFamily = lmLabelFamily(defaultSettings.massFontFamily);')
+        .replace('\nvar R = ', () => '\n' + block(now.factory, at + 1) + '\nvar R = ');
+    return { defaults: ref.defaults, factory: s };
+}
+
 /* A reference version's nick and mass placed as the working copy places them (its baseline where
  * Cell.draw's Canvas2D has it, _lmLabelBase): the statements are cut out of the working copy and put
  * in place of the reference's ('middle' baseline, the nick at the cell centre, the mass box right
  * below 1.4 font sizes), so the pixel comparisons with the reference still check everything else to
  * the bit. The --labels checks compare the placement itself with Canvas2D. Unchanged when a
- * version has none of it (already placed so) or an anchor is missing (noted). */
+ * version has none of it (already placed so) or an anchor is missing (noted). Its nick and mass
+ * font families get the working copy's fallbacks too (lmLabelFamily), so a label has the same
+ * texture key in both (the atlas bank check finds each nick under its key). */
 function labelsAsNow(ref, now) {
+    ref = labelFontsAsNow(ref, now);
     if (ref.factory.indexOf('_lmLabelBase(') >= 0) return ref;
     const f = now.factory;
     const stmt = (start) => { const i = f.indexOf(start); if (i < 0) throw new Error(start); return f.slice(i, f.indexOf(';', i) + 1); };
