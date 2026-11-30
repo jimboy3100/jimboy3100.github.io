@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.3
+// @version      1.4
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -1022,7 +1022,10 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         if (LM_MASTER.socket?.readyState === 1) return;
         LM_MASTER.socket = new WebSocket(win.SNEZ_WS_URL);
         LM_MASTER.socket.onopen = () => {
-            setInterval(() => {
+            /* one details timer for the open socket: a reconnect replaces it (onclose clears it) */
+            clearInterval(LM_MASTER.detailsTimer);
+            LM_MASTER.detailsTimer = setInterval(() => {
+                if (LM_MASTER.socket?.readyState !== 1) return;
                 const sip = document.querySelector('input[name="serverToken"]')?.value;
                 if (!sip) return;
                 const payload = {
@@ -1055,7 +1058,11 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 if (LM_MASTER.searching) refreshHUD();
             }
         };
-        LM_MASTER.socket.onclose = () => setTimeout(initNetwork, 5000);
+        LM_MASTER.socket.onclose = () => {
+            clearInterval(LM_MASTER.detailsTimer);
+            LM_MASTER.detailsTimer = null;
+            setTimeout(initNetwork, 5000);
+        };
     }
 
     // ==========================================================================
