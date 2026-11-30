@@ -244,8 +244,10 @@
         ses = /** @type {PrSession} */ ({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false });
         setRecording(true);
         try { l.flushCellsData(); } catch (e) { }
-        /* lmSetMbUnit: the one writer of the controlled unit (it sends multiboxSwap) */
-        if (typeof window.lmSetMbUnit === 'function') window.lmSetMbUnit(0);
+        /* back to P1 through the one selection operation (an automatic why: no spawn; it calls
+         * lmSetMbUnit, the one writer of the controlled unit, which sends multiboxSwap) */
+        if (window.lmMbPlayers && typeof window.lmMbPlayers.selectPlayer === 'function') window.lmMbPlayers.selectPlayer(null, 'practice');
+        else if (typeof window.lmSetMbUnit === 'function') window.lmSetMbUnit(0);
         window.mainPlayerDeadMbActive = false;
         l.play = false;
         l._spawnTransitGate = false;
