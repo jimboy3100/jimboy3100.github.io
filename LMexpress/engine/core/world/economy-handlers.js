@@ -3478,6 +3478,9 @@
                     "[LM] Rejected invalid compressed packet:",
                     error
                 );
+                /* not a valid packet (lastValidPacket stays) */
+                window.lmCounters && window.lmCounters.inc('invalidPackets');
+                this._lmWuBadN = (this._lmWuBadN || 0) + 1;
                 return;
             }
 
@@ -3485,6 +3488,8 @@
                 console.warn(
                     "[LM] Rejected empty decompressed packet"
                 );
+                window.lmCounters && window.lmCounters.inc('invalidPackets');
+                this._lmWuBadN = (this._lmWuBadN || 0) + 1;
                 return;
             }
 
