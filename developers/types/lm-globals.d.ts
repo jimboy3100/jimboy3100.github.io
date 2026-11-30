@@ -27,6 +27,7 @@
 /// <reference path="render-overlays.d.ts" />
 /// <reference path="app.d.ts" />
 /// <reference path="app-core.d.ts" />
+/// <reference path="app-menu.d.ts" />
 /// <reference path="input.d.ts" />
 /// <reference path="shop.d.ts" />
 /// <reference path="core.d.ts" />

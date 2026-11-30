@@ -1,9 +1,10 @@
+// @ts-check
 /* app-menu.js — Application menu/UI setup, settings & profile switching, spawn/death hooks.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var drawRender = window.drawRender;
-    var application = window.application = window.application || {};
+    var application = /** @type {LmApplication} */ (window.application = window.application || /** @type {LmApplication} */ ({}));
     var Settings = window.Settings;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -63,15 +64,21 @@
                  * import said "all changes rolled back" with the hidden profiles gone. */
                 /* a Theme Workshop preview ends first: nothing of it may be in what is kept */
                 if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
+                /** @type {Record<string, string | null>} */
                 var _impBackup = {};
+                /** @type {string[]} */
                 var _impTouched = [];
+                /** @param {string} key */
                 var _impKeep = function (key) {
                     if (Object.prototype.hasOwnProperty.call(_impBackup, key)) return;
                     _impBackup[key] = window.localStorage.getItem(key);
                     _impTouched.push(key);
                 };
+                /** @param {string} key @param {string} text */
                 var _impSet = function (key, text) { _impKeep(key); window.localStorage.setItem(key, text); };
+                /** @param {string} key */
                 var _impRemove = function (key) { _impKeep(key); window.localStorage.removeItem(key); };
+                /** @param {string} key @returns {boolean} */
                 var _impSelected = function (key) {
                     return Object.prototype.hasOwnProperty.call(importValue, key) && $('#import-' + key).prop('checked');
                 };
@@ -89,7 +96,7 @@
                          * addMissingDefaultHotkeys() starts a new one (binding nothing that time) */
                         if (value === 'ogarioHotkeys') {
                             if (Array.isArray(importValue.ogarioHotkeysKnown)) {
-                                _impSet('ogarioHotkeysKnown', JSON.stringify(importValue.ogarioHotkeysKnown.filter(function (k) { return typeof k === 'string'; })));
+                                _impSet('ogarioHotkeysKnown', JSON.stringify(importValue.ogarioHotkeysKnown.filter(/** @param {unknown} k */ function (k) { return typeof k === 'string'; })));
                             } else {
                                 _impRemove('ogarioHotkeysKnown');
                             }
@@ -101,17 +108,18 @@
                          * export has it (one from a computer has no phone controls and leaves this
                          * phone's as they are); each module checks its values on load. */
                         if (value === 'ogarioSettings') {
-                            lmImportExtras(importValue, _impSet, _impRemove, function (k) { _impStep = k; });
+                            lmImportExtras(importValue, _impSet, _impRemove, /** @param {string} k */ function (k) { _impStep = k; });
                         }
                     }
                 } catch (writeErr) {
                     /* free what the import wrote first, then put the old values back (the storage
                      * is full: writing an old value over a new one could fail again) */
+                    /** @type {string[]} */
                     var _rbFailed = [];
                     _impTouched.forEach(function (k) { try { window.localStorage.removeItem(k); } catch (rbErr) { } });
                     _impTouched.forEach(function (k) {
                         if (_impBackup[k] === null) return;
-                        try { window.localStorage.setItem(k, _impBackup[k]); } catch (rbErr) { _rbFailed.push(k); }
+                        try { window.localStorage.setItem(k, /** @type {string} */ (_impBackup[k])); } catch (rbErr) { _rbFailed.push(k); }
                     });
                     if (_rbFailed.length) {
                         toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullNoRestore', [$('<div>').text(_rbFailed.join(', ')).html()]));
@@ -123,6 +131,7 @@
                 /* Applied at once, without reloading the page (owner, 2026-11-28): what was just
                  * written is put into the running game (_lmImportLive); a part that only takes
                  * effect at the next load offers a Reload button (_lmImportDone) */
+                /** @type {string[]} */
                 var _impFailed = [];
                 var _impNeed = this._lmImportLive(importValue, _impSelected, _impBackup, _impTouched, _impFailed);
                 if (Array.isArray(window._lmImportReload)) _impNeed = _impNeed.concat(window._lmImportReload);
@@ -139,16 +148,20 @@
          * settings that threw while applied (stored, so also read at the next load) and an
          * anti-aliasing the browser refused. */
         _lmImportLive(v, sel, backup, touched, failed) {
-            var app = this, need = [];
+            var app = this, need = /** @type {string[]} */ ([]);
             if (!Array.isArray(failed)) failed = [];
+            /** @param {string} k */
             var fail = function (k) { if (failed.indexOf(k) === -1) failed.push(k); if (need.indexOf(k) === -1) need.push(k); };
+            /** @param {string} k */
             var changed = function (k) {
                 if (touched.indexOf(k) === -1) return false;
                 var now = null;
                 try { now = window.localStorage.getItem(k); } catch (e) { }
                 return now !== backup[k];
             };
+            /** @param {unknown} a @param {unknown} b */
             var same = function (a, b) { return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9); };
+            /** @param {unknown} o @param {string} k */
             var own = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
@@ -158,6 +171,7 @@
              * it cuts as the hidden ones), "Maximum Multibox players" (ensureMbSlots saves this
              * device's slots). They are put back once the settings are applied (putBack), so the
              * slots below and the profiles at the end load the imported ones. */
+            /** @type {[string, string | null][]} */
             var kept = [];
             ['ogarioPlayerProfiles', 'ogarioPlayerProfilesExtra', 'lmMbProfileSlots'].forEach(function (k) {
                 if (touched.indexOf(k) === -1) return;
@@ -175,20 +189,21 @@
             if (sel('ogarioSettings') && v.ogarioSettings && typeof v.ogarioSettings === 'object') {
                 var sv = v.ogarioSettings;
                 var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
+                /** @type {Record<string, LmAppSetter>} */
                 var AFTER = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };
                 var aa = false;
                 /* one save at the end (setSettings saves each key otherwise) */
                 var wasB = app._lmBatchSave;
                 app._lmBatchSave = true;
                 keys.forEach(function (k) {
-                    if (same(defaultmapsettings[k], sv[k])) return;
+                    if (same(/** @type {LmSettingsByName} */ (defaultmapsettings)[k], sv[k])) return;
                     try {
                         /* anti-aliasing is named in the import's own Reload notice (need below),
                          * so setSettings gives no second message for it */
                         app._lmImporting = true;
                         app.setSettings(k, sv[k]);
                     } catch (e) {
-                        defaultmapsettings[k] = sv[k];
+                        /** @type {LmSettingsByName} */ (defaultmapsettings)[k] = sv[k];
                         fail(k);
                     } finally {
                         app._lmImporting = false;
@@ -261,8 +276,8 @@
                 var cmds = window.hotkeysCommand;
                 /* commands newer than the export: their default key, where it is free */
                 if (Array.isArray(v.ogarioHotkeysKnown) && cmds && typeof cmds === 'object') {
-                    var known = {}, bound = {};
-                    v.ogarioHotkeysKnown.forEach(function (c) { if (typeof c === 'string') known[c] = true; });
+                    var known = /** @type {Record<string, boolean>} */ ({}), bound = /** @type {Record<string, boolean>} */ ({});
+                    v.ogarioHotkeysKnown.forEach(/** @param {unknown} c */ function (c) { if (typeof c === 'string') known[c] = true; });
                     for (var key in h) if (own(h, key) && key !== '' && key !== 'spec-messageKey') bound[h[key]] = true;
                     for (var c in cmds) {
                         if (!own(cmds, c) || known[c] || bound[c]) continue;
@@ -295,7 +310,7 @@
             for (var id in chatCommand) {
                 if (Object.prototype.hasOwnProperty.call(chatCommand, id) && Object.prototype.hasOwnProperty.call(stored, id) && typeof stored[id] === 'string') chatCommand[id] = stored[id];
             }
-            $('#hotkeys .command-in').each(function () {
+            $('#hotkeys .command-in').each(/** @this {HTMLInputElement} */ function () {
                 if (Object.prototype.hasOwnProperty.call(chatCommand, this.id)) $(this).val(chatCommand[this.id]);
             });
         },
@@ -364,8 +379,8 @@
                 //switch (defaultmapsettings[id] = checked, ogario.hasOwnProperty(id) && (ogario[id] = checked), id) {
                 /* the value before this call: a press of a Settings switch sends its old value first
                  * (Switchery in a label), so a notice is given only for a real change */
-                var _lmSetWas = defaultmapsettings[id];
-                defaultmapsettings[id] = checked;
+                var _lmSetWas = /** @type {LmSettingsByName} */ (defaultmapsettings)[id];
+                /** @type {LmSettingsByName} */ (defaultmapsettings)[id] = checked;
                 if (ogario.hasOwnProperty(id)) {
                     ogario[id] = checked;
                 }
@@ -571,7 +586,7 @@
                 if (_lmSlCb && Object.prototype.hasOwnProperty.call(_lmSlCb, id)) {
                     $('#' + id + '-slider').val(checked);
                     $('#' + id + '-value').text(checked);
-                    if (_lmSlCb[id] && typeof this[_lmSlCb[id]] === 'function') this[_lmSlCb[id]]();
+                    if (_lmSlCb[id] && typeof this[/** @type {LmAppCallback} checked just before */ (_lmSlCb[id])] === 'function') this[/** @type {LmAppCallback} */ (_lmSlCb[id])]();
                 }
                 /* the save sends LMEvents 'settingsChange' when the value changed (lmSettingsCommit);
                  * a slider being dragged saves once it rests; a batch (a preset, its Undo, an
@@ -584,14 +599,14 @@
          * running anything; setSettings moves a slider itself. */
         _lmOptionUi(key) {
             if (typeof document === 'undefined' || !document.getElementById) return;
-            var v = defaultmapsettings[key], el = document.getElementById(key);
+            var v = /** @type {LmSettingsByName} */ (defaultmapsettings)[key], el = /** @type {HTMLInputElement | null} a switch, or a dropdown (only its value is used) */ (document.getElementById(key));
             if (el && el.type === 'checkbox') {
                 if (el.checked === !!v) return;
                 el.checked = !!v;
                 try { el.dispatchEvent(new Event('change', { bubbles: false })); } catch (e) { }
                 /* the "Needs: ..." dimming of the Settings tab, once for a batch of changes */
                 var app = this;
-                if (typeof app._lmDepRefresh === 'function' && !app._lmDepT) app._lmDepT = setTimeout(function () { app._lmDepT = null; try { app._lmDepRefresh(); } catch (e) { } }, 0);
+                if (typeof app._lmDepRefresh === 'function' && !app._lmDepT) app._lmDepT = setTimeout(function () { app._lmDepT = null; try { /** @type {() => void} checked when the timer was set */ (app._lmDepRefresh)(); } catch (e) { } }, 0);
             } else if (el && el.tagName === 'SELECT' && el.value !== String(v)) {
                 el.value = String(v);
             }
@@ -615,7 +630,7 @@
         loadProfiles() {
             /* an imported or damaged profile count (0, -1, "x") emptied the list and the
              * selected-profile maths (% 0) threw at every start: keep it in the slider range */
-            var _lmPn = parseInt(defaultmapsettings.profileNumber, 10);
+            var _lmPn = parseInt(/** @type {string} parseInt reads a number's text too */ (/** @type {unknown} */ (defaultmapsettings.profileNumber)), 10);
             defaultmapsettings.profileNumber = isFinite(_lmPn) ? Math.min(54, Math.max(10, _lmPn)) : 15;
             if (null !== window.localStorage.getItem('ogarioPlayerProfiles')) {
                 profiles =
@@ -666,28 +681,28 @@
                 application.profiling();
 
             }, 200)
-            this.selectedProfile = parseInt(
+            this.selectedProfile = /** @type {ProfileId} a profile index, checked below */ (parseInt(
                 readLocalStorageJSON(
                     'ogarioSelectedProfile',
                     this.selectedProfile || 0
                 ),
                 10
-            );
+            ));
 
-            this.selectedOldProfile = parseInt(
+            this.selectedOldProfile = /** @type {ProfileId} a profile index, checked below */ (parseInt(
                 readLocalStorageJSON(
                     'ogarioSelectedOldProfile',
                     this.selectedOldProfile || 0
                 ),
                 10
-            );
+            ));
 
             if (
                 !isFinite(this.selectedProfile) ||
                 this.selectedProfile < 0 ||
                 this.selectedProfile >= profiles.length
             ) {
-                this.selectedProfile = 0;
+                this.selectedProfile = /** @type {ProfileId} the first profile */ (0);
             }
 
             if (
@@ -721,6 +736,7 @@
             try { col = JSON.parse(raw); } catch (e) { col = null; }
             var extra = readLocalStorageJSON('ogarioPlayerProfilesExtra', []);
             if (!Array.isArray(extra)) extra = [];
+            /** @type {(number | null)[]} */
             var keep = [readLocalStorageJSON('ogarioSelectedProfile', 0), readLocalStorageJSON('ogarioSelectedOldProfile', 0)].map(function (v) { return parseInt(v, 10); });
             /* nor those of the other Multibox players */
             keep = keep.concat(lmMbSlotsRead(readLocalStorageJSON('lmMbProfileSlots', null), profiles.length) || []);
@@ -742,6 +758,7 @@
          * back, in order and with their skins, when the count is raised again; only then are new
          * default profiles added. */
         _lmFitProfiles(n) {
+            /** @param {number} i */
             var make = function (i) {
                 return { 'nick': 'Profile #' + (i + 1), 'clanTag': '', 'skinURL': '', 'color': defaultSettings.mainColor };
             };
@@ -790,7 +807,7 @@
                 this._lmHiddenSel = hid = null;
             }
             var sp = this.selectedProfile, so = this.selectedOldProfile;
-            if (!(sp >= 0 && sp < n)) this.selectedProfile = 0;
+            if (!(sp >= 0 && sp < n)) this.selectedProfile = /** @type {ProfileId} the first profile */ (0);
             if (!(so >= 0 && so < n)) this.selectedOldProfile = this.selectedProfile;
             if (this.selectedProfile !== sp || this.selectedOldProfile !== so) {
                 /* the first cut keeps the selection to come back to */
@@ -930,7 +947,7 @@
                 if ($('#' + e).empty().addClass('default'), t && 0 !== t.length) {
                     //console.log("stage 1 images/videos: " + t);
                     var app = this,
-                        o = checktypeImgVid;
+                        o = /** @type {Video} an <img> with the fields of new Video() */ (checktypeImgVid);
                     o.crossOrigin = 'anonymous';
                     o.referrerPolicy = 'no-referrer';
                     o.referrer = 'no-referrer';
@@ -1021,10 +1038,12 @@
             var maxMb = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             var n = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
-            var prev = Array.isArray(this.mbSlots) ? this.mbSlots : [], out = [this.selectedProfile], i, p, last;
+            var prev = Array.isArray(this.mbSlots) ? this.mbSlots : [], /** @type {(number | null)[]} */ out = [this.selectedProfile], i, p, last;
+            /** @param {unknown} k */
             var ok = function (k) { return typeof k === 'number' && k >= 0 && k < n && k === Math.floor(k); };
             var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
             /* open: a unit in the slot, or one being made for it (addBox holds the slot first) */
+            /** @param {number} sl */
             var open = function (sl) { return !!reg && !!((reg.get && reg.get(sl)) || (reg.reserved && reg.reserved[sl])); };
             /* MB-01: the profile each open unit plays before this allocation (its look follows a
              * change); setProfileCount's, taken before it emptied the cut slots (_lmMbWas) */
@@ -1077,11 +1096,12 @@
          * in their slot's colour, the one of their ring and roster chip (LM_MB_RING_DEFAULT_COLORS).
          * A profile two players have glows for the first of them. */
         setProfileboxShadow() {
-            var i, slot, idx, done = {}, col;
+            var i, slot, idx, /** @type {Record<number, boolean>} */ done = {}, col;
             for (i = 0; i < profiles.length; i++) {
                 $("#profile-" + i).css('box-shadow', '');
             }
             var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2, s = Array.isArray(this.mbSlots) ? this.mbSlots : [];
+            /** @param {number} sl */
             var open = function (sl) { return typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !!lmMbPlayers.get(sl); };
             for (slot = 1; slot <= Math.max(2, s.length); slot++) {
                 idx = slot === 1 ? this.selectedProfile : slot === 2 ? this.selectedOldProfile : s[slot - 1];
@@ -1117,11 +1137,14 @@
             var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             var s = Array.isArray(this.mbSlots) ? this.mbSlots : [];
+            /** @param {number} sl */
             var open = function (sl) { return typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !!lmMbPlayers.get(sl); };
             /* a slot above Settings "Maximum Multibox players" that no player has open: Add Player
              * does not open it until the maximum is raised */
+            /** @param {number} sl */
             var over = function (sl) { return sl > 2 && sl > cap && !open(sl); };
             var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
+            /** @type {Record<string, number[]>} */
             var byProf = {}, slot, idx, rows = [];
             /* MB3: every slot that has a profile is tagged, P1..P6. A profile given to P4..P6 with
              * the right-click menu (it offers P1..P6 whatever the maximum, MB-R07) above the maximum
@@ -1166,6 +1189,7 @@
         _lmMbSlotCfg(rows, over, cols) {
             var panel = document.getElementById('skins-panel'), skins = document.getElementById('skins');
             if (!panel || !skins || typeof document.createElement !== 'function') return;
+            /** @type {LmMbSlotBox | null} */
             var box = document.getElementById('lm-mb-slot-cfg'), app = this, sig = '', i, k, held;
             for (i = 0; i < rows.length; i++) sig += rows[i] + (over(i + 1) ? '~,' : ',');
             for (k = 0; k < profiles.length; k++) sig += '|' + (profiles[k] ? profiles[k].nick + '>' + profiles[k].skinURL : '');
@@ -1184,7 +1208,9 @@
             box.title = lmT('game1.hud.mbSlots');
             box._lmSig = sig;
             box.textContent = '';
+            /** @param {number} n */
             var name = function (n) { var p = profiles[n]; return (p && p.nick) || '#' + (n + 1); };
+            /** @param {string} v @param {string} text @param {boolean} on @param {boolean} off */
             var opt = function (v, text, on, off) {
                 var o = document.createElement('option');
                 o.value = v;
@@ -1229,6 +1255,7 @@
             slot = parseInt(slot, 10);
             if (!(slot >= 1 && slot <= max) || typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return false;
             this.ensureMbSlots();
+            /** @type {(number | null)[]} */
             var s = Array.isArray(this.mbSlots) ? this.mbSlots.slice() : [this.selectedProfile];
             while (s.length < slot) s.push(null);
             if (s[slot - 1] === idx) return true;
@@ -1256,6 +1283,7 @@
              * so a mid-game profile change shows immediately. Refresh BOTH
              * the target slot and any swapped slot (the holder). */
             if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers) {
+                /** @param {number} sl */
                 var _refreshSlot = function (sl) {
                     if (sl === 1) {
                         application._lmRefreshP1ProfileSkin();
@@ -1353,7 +1381,7 @@
                     var option = options[i];
                     if (defaultmapsettings.hasOwnProperty(option)) {
                         $('.' + section).append('<label data-lm-key=\"' + option + '\">' + this._lmMenuText(option) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + option + '\"></label>');
-                        $('#' + option).prop('checked', defaultmapsettings[option]);
+                        $('#' + option).prop('checked', /** @type {LmSettingsByName} */ (defaultmapsettings)[option]);
                     }
                 }
             }
@@ -1362,7 +1390,7 @@
         addOptionTo(section, option) {
             if (!defaultmapsettings.hasOwnProperty(option)) return;
             $(section).append('<label data-lm-key=\"' + option + '\">' + this._lmMenuText(option) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + option + '\"></label>');
-            $('#' + option).prop('checked', defaultmapsettings[option]);
+            $('#' + option).prop('checked', /** @type {LmSettingsByName} */ (defaultmapsettings)[option]);
         },
         /* The gamepad in the Hotkeys window, above the keys: every input
          * binding is there and none is in Settings (owner's rule). Mouse buttons are bound in the
@@ -1374,6 +1402,7 @@
             /* the first child is a heading, so the old row-index selectors of
              * languages/LanguagePackHandler.js (#hotkeys-cfg>div>div:nth-child(1)) still meet the key rows only */
             var box = $('<div id="lm-hk-controls"></div>');
+            /** @param {string} key @param {string} sec */
             var head = function (key, sec) {
                 return $('<h5 class="lm-hk-head menu-main-color"></h5>').attr({ 'data-i18n': key, 'data-lm-sec': sec }).text(lmT(key));
             };
@@ -1385,7 +1414,7 @@
             $('<button type="button" id="lm-gamepad-btn" class="btn btn-sm btn-block btn-primary"></button>')
                 .attr('data-i18n', 'settings.gamepadWindow').text(lmT('settings.gamepadWindow'))
                 .appendTo(gpRow)
-                .on('click', function (e) {
+                .on('click', /** @param {Event} e */ function (e) {
                     e.preventDefault();
                     if (window.LMGamepad && typeof window.LMGamepad.openWindow === 'function') window.LMGamepad.openWindow();
                     else if (window.toastr) toastr.info(lmT('game1.set.gamepadLoading'));
@@ -1413,19 +1442,21 @@
             var app = this;
             /* sound URL boxes: every key created a new Audio and fetched the half-typed URL
              * (media errors) and saved all settings; apply when typing pauses or on leaving */
+            /** @type {number | null} */
             var _lmT = null;
+            /** @param {HTMLInputElement} el */
             var apply = function (el) {
                 clearTimeout(_lmT);
                 _lmT = null;
-                defaultmapsettings[name] = el.value;
+                /** @type {LmSettingsByName} */ (defaultmapsettings)[/** @type {string} */ (name)] = el.value;
                 app[callback]();
                 app.saveSettings(defaultmapsettings, 'ogarioSettings');
             };
-            $('#' + name).on('input', function () {
+            $('#' + name).on('input', /** @this {HTMLInputElement} */ function () {
                 var el = this;
                 clearTimeout(_lmT);
                 _lmT = setTimeout(function () { apply(el); }, 600);
-            }).on('change', function () {
+            }).on('change', /** @this {HTMLInputElement} */ function () {
                 apply(this);
             });
         },
@@ -1443,7 +1474,7 @@
                 $('<option></option>').attr({ value: String(c[0]), 'data-i18n': c[1] }).text(lmT(c[1])).appendTo(sel);
             });
             sel.val(String(defaultmapsettings[name]));
-            sel.on('change', function () {
+            sel.on('change', /** @this {HTMLSelectElement} */ function () {
                 app.setSettings(name, num ? Number(this.value) : this.value);
             });
             $(id).append(box);
@@ -1451,7 +1482,7 @@
         /* the old keys follow a choice (lmFoldLegacySettings), and its dropdown shows it */
         _lmChoiceSync(name) {
             lmFoldLegacySettings(defaultmapsettings);
-            var sel = document.getElementById(name);
+            var sel = /** @type {HTMLSelectElement | null} used only when it is a SELECT */ (document.getElementById(name));
             if (sel && sel.tagName === 'SELECT' && sel.value !== String(defaultmapsettings[name])) sel.value = String(defaultmapsettings[name]);
         },
         addSliderBox(id, name, min, max, step, callback) {
@@ -1469,7 +1500,7 @@
                 if (_lmFit === undefined) _lmFit = LM_SETTINGS_DEFAULTS[name];
                 else if (!_lmRule && typeof _lmFit === 'number') _lmFit = Math.min(_lmMax, Math.max(_lmMin, _lmFit));
                 if (_lmFit !== _lmCur) {
-                    defaultmapsettings[name] = _lmFit;
+                    /** @type {LmSettingsByName} */ (defaultmapsettings)[/** @type {string} */ (name)] = _lmFit;
                     if (ogario.hasOwnProperty(name)) ogario[name] = _lmFit;
                     try { app.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (eFit) { }
                 }
@@ -1493,12 +1524,12 @@
             });
             /* setSettings shows a value set any other way on this slider and runs its callback */
             if (defaultmapsettings.hasOwnProperty(name)) (app._lmSliderCb || (app._lmSliderCb = {}))[name] = callback || null;
-            $('#' + name + '-slider').on('input', function () {
+            $('#' + name + '-slider').on('input', /** @this {HTMLInputElement} */ function () {
                 /* the schema again: a value set from a script (val() + input) may be off the steps */
                 var t = parseFloat($(this).val());
                 var fit = Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, name) ? lmSettingValue(name, t) : (Number.isFinite(t) ? t : undefined);
                 if (fit === undefined) return;
-                t = fit;
+                t = /** @type {number} a slider's setting is a number */ (fit);
                 if (app._lmSliderCb && Object.prototype.hasOwnProperty.call(app._lmSliderCb, name)) {
                     /* as a switch: the callback runs once there; the save waits until the slider rests */
                     var was = app._lmSliderInput;
@@ -1506,7 +1537,7 @@
                     try { app.setSettings(name, t); } finally { app._lmSliderInput = was; }
                 } else {
                     $('#' + name + '-value').text(t);
-                    defaultmapsettings[name] = t;
+                    /** @type {LmSettingsByName} */ (defaultmapsettings)[/** @type {string} */ (name)] = t;
                     if (ogario.hasOwnProperty(name)) ogario[name] = t;
                     if (callback) app[callback]();
                 }
@@ -1748,7 +1779,7 @@
                 for (var m = 0; m < mutations.length; m++) {
                     var added = mutations[m].addedNodes;
                     for (var n = 0; n < added.length; n++) {
-                        var node = added[n];
+                        var node = /** @type {Element} used only when nodeType is 1 (an element), checked next */ (added[n]);
                         if (node.nodeType !== 1) continue;
                         if (_adSelectors.indexOf(node.id) !== -1 || (node.className && typeof node.className === 'string' && (node.className.includes('agario-promo') || node.className.includes('ad-container')))) {
                             node.remove();
@@ -1763,7 +1794,7 @@
             document.head.appendChild(_adStyle);
             /* Remove agar.io's native settings checkboxes that Legend Mod replaces with its own in #og-options.
              * Remove the whole label to avoid orphaned text. */
-            $("#noNames, #noSkins, #noColors, #showMass").each(function () {
+            $("#noNames, #noSkins, #noColors, #showMass").each(/** @this {HTMLElement} */ function () {
                 var $el = $(this), $lbl = $el.closest('label');
                 if ($lbl.length) $lbl.remove(); else $el.remove();
             });
@@ -1777,7 +1808,9 @@
                 var inp = $('<input type="search" id="lm-settings-search" class="form-control input-sm" autocomplete="off">').attr('placeholder', '\uD83D\uDD0D ' + ph);
                 box.append(inp);
                 $('#og-options').before(box);
+                /** @type {number | null} */
                 var timer = null;
+                /** @param {string | null | undefined} s */
                 var norm = function (s) {
                     s = String(s || '');
                     try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
@@ -1787,10 +1820,12 @@
                  * under the box, and a click opens that window at it (LMSmallTools.jump) */
                 var hkHint = $('<div id="lm-ss-hk" style="display:none;padding:4px 0 0;font-size:11px;line-height:1.9;"></div>');
                 box.append(hkHint);
+                /** @param {string} q */
                 var hkMatches = function (q) {
                     hkHint.empty();
+                    /** @type {[string, string][]} */
                     var hits = [];
-                    if (q) $('#lm-hk-controls .lm-hk-ctl').each(function () {
+                    if (q) $('#lm-hk-controls .lm-hk-ctl').each(/** @this {HTMLElement} */ function () {
                         var r = $(this), ctl = r.find('input[id], button[id]').first();
                         var txt = $.trim(r.children('.key-label').text() || r.find('.btn').text());
                         if (ctl.length && txt && norm(txt).indexOf(q) >= 0) hits.push([ctl.attr('id'), txt]);
@@ -1800,13 +1835,14 @@
                     if (q && mInst.length && (norm(mLab).indexOf(q) >= 0 || (q.length >= 4 && norm(mInst.text()).indexOf(q) >= 0))) hits.push(['hotkeys-inst', mLab]);
                     /* gameplay settings whose slider is in the Theme tab (HUD text size, Theme > HUD):
                      * found here as before they moved, a click opens the Theme tab at them */
+                    /** @type {[string, string][]} */
                     var thHits = [];
-                    if (q) $('#theme .slider-box input[type="range"][id$="-slider"]').each(function () {
+                    if (q) $('#theme .slider-box input[type="range"][id$="-slider"]').each(/** @this {HTMLInputElement} */ function () {
                         var k = this.id.slice(0, -7), txt = $.trim($(this).closest('.slider-box').find('.value-label').first().text()).replace(/:$/, '');
                         if (Object.prototype.hasOwnProperty.call(defaultmapsettings, k) && txt && norm(txt).indexOf(q) >= 0) thHits.push([k, txt]);
                     });
                     if (!hits.length && !thHits.length) { hkHint.hide(); return; }
-                    [[hits, 'pkg.hk.searchHint'], [thHits, 'pkg.r26bw.themeHint']].forEach(function (g) {
+                    /** @type {[[string, string][], string][]} */ ([[hits, 'pkg.hk.searchHint'], [thHits, 'pkg.r26bw.themeHint']]).forEach(function (g) {
                         if (!g[0].length) return;
                         hkHint.append($('<span style="margin-right:4px;"></span>').attr('data-i18n', g[1]).text(lmT(g[1])));
                         g[0].forEach(function (h) {
@@ -1816,7 +1852,7 @@
                     });
                     hkHint.show();
                 };
-                hkHint.on('click', '.lm-ss-hk-go', function (e) {
+                hkHint.on('click', '.lm-ss-hk-go', /** @this {HTMLElement} @param {Event} e */ function (e) {
                     e.preventDefault();
                     var id = this.getAttribute('data-hk-id');
                     var sl = document.getElementById(id + '-slider');
@@ -1827,13 +1863,13 @@
                 var apply = function () {
                     var q = norm(inp.val()).trim();
                     hkMatches(q);
-                    $('#og-options > .options-box').each(function () {
+                    $('#og-options > .options-box').each(/** @this {HTMLElement} */ function () {
                         var sec = $(this);
                         var items = sec.children().not('h5');
                         if (!q) { items.removeClass('lm-ss-hide'); sec.removeClass('lm-ss-hide'); return; }
                         var headHit = !!q && norm(sec.children('h5').text()).indexOf(q) >= 0;
                         var any = false;
-                        items.each(function () {
+                        items.each(/** @this {HTMLElement} */ function () {
                             /* the option's own text only: a dropdown's choices (e.g. every hotkey command) matched everything */
                             var own = $(this).clone(); own.find('select, option, script, style').remove();
                             var hit = headHit || norm(own.text()).indexOf(q) >= 0;
@@ -1855,9 +1891,11 @@
                  * keys, after confirm(), through the same paths as the switches and sliders (so
                  * their side effects run); the old values are kept for Undo. Nothing changes
                  * without a click. */
+                /** @param {string} k @param {string} en */
                 var _lmTx = function (k, en) { var s = window.lmT && window.lmT(k); return (!s || s === k) ? en : s; };
                 /* The one list of starter setups: this row applies one (application.lmPresets for
                  * scripts and checks). lbl: text keys of settings that have no menu label. */
+                /** @type {Record<string, LmPreset>} */
                 var presets = {
                     /* with the switches its options need: Stats for FPS / PPS; Cursor tracking (its
                      * line, with split prediction, or bubble look stays the player's) */
@@ -1873,13 +1911,15 @@
                     multibox: { key: 'pkg.pt.presetMultibox', en: 'Multibox', set: { mbSwitchAfterDeath: true, mbAutoRespawn: false, mbInactive: 'move', middleMultiViewWhenClose: true, cameraSmoothLerp: true } }
                 };
                 application.lmPresets = presets;
+                /** @param {string} k @param {unknown} v */
                 var setOpt = function (k, v) {
                     /* setSettings applies it with or without the menu: its effects, a slider's
                      * callback, the copy in ogario, the save; the switch, list or slider follows
                      * silently. Through a change event sent to the switch a failing handler gave
                      * no error back, and without the menu the value was only stored. */
-                    if (defaultmapsettings[k] !== v) application.setSettings(k, v);
+                    if (/** @type {LmSettingsByName} */ (defaultmapsettings)[k] !== v) application.setSettings(k, v);
                     /* the eye buttons next to the nick and the skin (no switch in Settings) */
+                    /** @type {'' | 'setStreamMode' | 'setHideSkinUrl'} */
                     var after = k === 'streamMode' ? 'setStreamMode' : k === 'hideSkinUrl' ? 'setHideSkinUrl' : '';
                     if (after && typeof application[after] === 'function') application[after]();
                 };
@@ -1889,6 +1929,7 @@
                  * back the keys the presets set, also over a change by hand made since (the
                  * confirmation says so: "Undo puts them back"). */
                 var undoKey = 'lmPresetUndo';
+                /** @type {Record<string, unknown> | null} */
                 var undoSnap = null;
                 try { undoSnap = JSON.parse(window.localStorage.getItem(undoKey) || 'null'); } catch (e) { }
                 if (!undoSnap || typeof undoSnap !== 'object') undoSnap = null;
@@ -1897,7 +1938,7 @@
                 row.append($('<span class="lm-presets-title"></span>').append($('<span data-i18n="lmPresets"></span>').text(_lmTx('lmPresets', 'Presets')), ':'));
                 Object.keys(presets).forEach(function (id) {
                     var pBtn = $('<button type="button" class="btn btn-xs lm-preset-btn"></button>').attr({ 'data-preset': id, 'data-i18n': presets[id].key }).text(_lmTx(presets[id].key, presets[id].en)).appendTo(row);
-                    if (presets[id].tip) pBtn.attr({ title: _lmTx(presets[id].tip, ''), 'data-i18n-title': presets[id].tip });
+                    if (presets[id].tip) pBtn.attr({ title: _lmTx(/** @type {string} checked just before */ (presets[id].tip), ''), 'data-i18n-title': presets[id].tip });
                 });
                 var undoBtn = $('<button type="button" class="btn btn-xs lm-preset-undo" data-i18n="lmPresetUndo"></button>').text(_lmTx('lmPresetUndo', 'Undo preset')).appendTo(row);
                 undoBtn.toggle(!!undoSnap);
@@ -1910,14 +1951,14 @@
                     undoBtn.toggle(!!undoSnap);
                 };
                 box.append(row);
-                row.on('click', '.lm-preset-btn', function () {
+                row.on('click', '.lm-preset-btn', /** @this {HTMLElement} */ function () {
                     var p = presets[$(this).attr('data-preset')];
                     if (!p) return false;
                     var keys = Object.keys(p.set).filter(function (k) { return defaultmapsettings.hasOwnProperty(k); });
                     var lines = keys.map(function (k) {
                         var v = p.set[k];
                         /* a choice (a dropdown): the text of its option, not the stored value */
-                        var vOpt = typeof v === 'string' && document.getElementById(k) ? $('#' + k + ' option').filter(function () { return this.value === v; }).first().text() : '';
+                        var vOpt = typeof v === 'string' && document.getElementById(k) ? $('#' + k + ' option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === v; }).first().text() : '';
                         return '- ' + String(textLanguage[k] || (p.lbl && p.lbl[k] && _lmTx(p.lbl[k], '')) || k).replace(/<[^>]*>/g, '').trim() + ': ' + (v === true ? 'ON' : v === false ? 'OFF' : vOpt || v);
                     });
                     var tip = p.tip ? _lmTx(p.tip, '') : '';
@@ -1926,13 +1967,14 @@
                     if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
                     /* a second preset keeps the values from before the first one */
                     var snap = undoSnap || {};
-                    keys.forEach(function (k) { if (!snap.hasOwnProperty(k)) snap[k] = defaultmapsettings[k]; });
+                    keys.forEach(function (k) { if (!snap.hasOwnProperty(k)) snap[k] = /** @type {LmSettingsByName} */ (defaultmapsettings)[k]; });
                     undoSnap = snap;
                     try { window.localStorage.setItem(undoKey, JSON.stringify(snap)); } catch (e) { }
                     /* one save for the whole preset (not one per key) */
                     var wasB = application._lmBatchSave;
                     application._lmBatchSave = true;
                     /* each key on its own: one that throws does not drop the rest; it is named */
+                    /** @type {string[]} */
                     var pFailed = [];
                     try { keys.forEach(function (k) { try { setOpt(k, p.set[k]); } catch (e) { pFailed.push(k); } }); }
                     finally {
@@ -1948,6 +1990,7 @@
                     var snap = undoSnap;
                     /* the copy goes only once every value is back and saved: what failed stays for
                      * another Undo (the button stays) */
+                    /** @type {Record<string, unknown>} */
                     var failed = {}, nFailed = 0;
                     if (snap) {
                         /* the snapshot can come from an import: only values that fit their setting
@@ -1956,9 +1999,9 @@
                         var wasB = application._lmBatchSave;
                         application._lmBatchSave = true;
                         Object.keys(snap).forEach(function (k) {
-                            var v = lmSettingValue(k, snap[k]);
+                            var v = lmSettingValue(k, /** @type {Record<string, unknown>} checked above (if snap) */ (snap)[k]);
                             if (v === undefined || !defaultmapsettings.hasOwnProperty(k)) return;
-                            try { setOpt(k, v); } catch (e) { failed[k] = snap[k]; nFailed++; }
+                            try { setOpt(k, v); } catch (e) { failed[k] = /** @type {Record<string, unknown>} */ (snap)[k]; nFailed++; }
                         });
                         application._lmBatchSave = wasB;
                         try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { failed = snap; nFailed = 1; }
@@ -2097,6 +2140,7 @@
              * They stay saved and can still be changed; while they have no effect they are dimmed
              * and say why. Nothing here changes a setting. */
             (function (app) {
+                /** @type {Record<string, string[]>} */
                 var DEPS = {
                     showStats: ['showStatsMass', 'showStatsWorldSize', 'showStatsDecayInfo', 'showStatsServerHz', 'showStatsESTE', 'showStatsEMTE', 'showStatsMTE', 'showStatsSTE', 'showStatsTTE', 'showStatsPTE', 'showStatsN16', 'showStatsFPS', 'showStatsPPS', 'showStatsAlive'],
                     showStatsFPS: ['showStatsFrameTime'],
@@ -2115,17 +2159,21 @@
                 /* the other way round: options that do nothing while this switch is ON. No skins
                  * hides every custom, agar.io and own agar.io skin (lmSkinsShown, the core's skins
                  * off); the Dying Light skins are not these options and still draw */
+                /** @type {Record<string, string[]>} */
                 var DEPS_ON = {
                     noSkins: ['customSkins', 'vanillaSkins', 'ownVanillaSkin']
                 };
                 /* option -> the server types it works on (checked against the code): the merge sound
                  * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
                  * LM.integrity || LM.isLegendWorld) */
+                /** @type {Record<string, string[]>} */
                 var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario'] };
                 /* server type (window.legendmod.serverType) -> its name; private servers: pkg.n56.protoPriv */
                 // i18n-ok: server proper names
+                /** @type {Record<string, string>} */
                 var SRV_NAMES = { agario: 'agar.io', expandingland: 'Expanding Land', senpa: 'Senpa', garix: 'Garix', sigmally: 'Sigmally', imsolo: 'Imsolo', agar2: 'Agar2', deltio: 'delt.io', private: '' };
-                var parentOf = {}, onParentOf = {}, keys = [];
+                /** @type {Record<string, string>} */
+                var parentOf = {}, /** @type {Record<string, string>} */ onParentOf = {}, /** @type {string[]} */ keys = [];
                 Object.keys(DEPS).forEach(function (p) {
                     DEPS[p].forEach(function (c) { parentOf[c] = p; if (keys.indexOf(c) < 0) keys.push(c); });
                 });
@@ -2133,7 +2181,9 @@
                     DEPS_ON[p].forEach(function (c) { onParentOf[c] = p; if (keys.indexOf(c) < 0) keys.push(c); });
                 });
                 Object.keys(SRV).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
+                /** @param {unknown} s */
                 var plain = function (s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, '').trim(); };
+                /** @param {string} k */
                 var itemOf = function (k) {
                     var el = document.getElementById(k + '-slider') || document.getElementById(k);
                     if (!el || !$(el).closest('#og-options').length) return null;
@@ -2141,6 +2191,7 @@
                     return it.length ? it : null;
                 };
                 /* the connected server's type ('' when unknown or not connected) */
+                /** @param {LmConnection | null | undefined} LM */
                 var srvType = function (LM) {
                     if (!LM || typeof LM !== 'object') return '';
                     if (LM.isLegendWorld === true) return 'expandingland';
@@ -2148,11 +2199,13 @@
                     return Object.prototype.hasOwnProperty.call(SRV_NAMES, t) ? t : '';
                 };
                 /* why an option does nothing on the connected server ('' when it works there) */
+                /** @param {string[]} types */
                 var srvNote = function (types) {
                     var type = srvType(window.legendmod);
                     if (!type || types.indexOf(type) >= 0) return '';
                     return app._lmMenuText('lmDepServer') + ' (' + (SRV_NAMES[type] || lmT('pkg.n56.protoPriv')) + ')';
                 };
+                /** @param {LmJq} it the option's row @param {string} why */
                 var mark = function (it, why) {
                     var was = it.hasClass('lm-dep-off');
                     if (!why) {
@@ -2173,10 +2226,10 @@
                         /* the outermost switch that is off (FPS needs Stats too) */
                         var off = '', why = '';
                         for (var p = parentOf[k], n = 0; p && n < 5; p = parentOf[p], n++) {
-                            if (defaultmapsettings.hasOwnProperty(p) && !defaultmapsettings[p]) off = p;
+                            if (defaultmapsettings.hasOwnProperty(p) && !/** @type {LmSettingsByName} */ (defaultmapsettings)[p]) off = p;
                         }
                         if (off) why = app._lmMenuText('lmDepNeeds') + ': ' + plain(app._lmMenuText(off));
-                        else if (onParentOf[k] && defaultmapsettings[onParentOf[k]]) why = lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText(onParentOf[k]))]);
+                        else if (onParentOf[k] && /** @type {LmSettingsByName} */ (defaultmapsettings)[onParentOf[k]]) why = lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText(onParentOf[k]))]);
                         else if (SRV[k]) why = srvNote(SRV[k]);
                         mark(it, why);
                     });
@@ -2252,10 +2305,10 @@
             /* One handler for all browsers. The picker read only twemoji's <img alt> ("undefined"
              * was typed when the twemoji CDN was blocked), Opera got tab/whitespace text, and
              * the emoji was appended at the end past the 80-character limit. */
-            $("#chat-emoticons").on("click", ".picker-emoji-content span", function () {
+            $("#chat-emoticons").on("click", ".picker-emoji-content span", /** @this {HTMLElement} */ function () {
                 var $s = $(this);
                 var txt = $s.children("img").attr("alt") || $s.text();
-                var el = document.getElementById("message");
+                var el = /** @type {HTMLInputElement | null} the chat input */ (document.getElementById("message"));
                 if (!txt || !el) return false;
                 var s = typeof el.selectionStart === "number" ? el.selectionStart : el.value.length;
                 var e = typeof el.selectionEnd === "number" ? el.selectionEnd : s;
@@ -2298,7 +2351,7 @@
              * (feature-loaders.js LMThemeWorkshop) */
             $('<button type="button" class="btn btn-block btn-info lm-tw-open" data-i18n="modules.themeworkshop.title"></button>')
                 .text(lmT('modules.themeworkshop.title')).prependTo('#theme-main')
-                .on('click', /** @param {any} ev a jQuery event (untyped library) */ function (ev) {
+                .on('click', /** @param {LmJqEvent} ev a jQuery event */ function (ev) {
                     ev.preventDefault();
                     if (window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function') window.LMThemeWorkshop.open();
                 });
@@ -2314,50 +2367,50 @@
         },
         setUI() {
             var app = this;
-            $(document).on("click", ".menu-tabs a", function (event) {
+            $(document).on("click", ".menu-tabs a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.switchMenuTabs($(this), "menu-panel");
             });
-            $(document).on("click", ".submenu-tabs a", function (event) {
+            $(document).on("click", ".submenu-tabs a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.switchMenuTabs($(this), "submenu-panel");
             });
             /* the three quick HUD buttons work as tabs (toggleQuickPanel); blur: no focus ring stays on a closed one */
-            $(document).on("click", ".quick-menu, .quick-bots, .quick-br", function (event) {
+            $(document).on("click", ".quick-menu, .quick-bots, .quick-br", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 if (this.blur) this.blur();
                 var $b = $(this);
                 app.toggleQuickPanel($b.hasClass("quick-br") ? "br" : $b.hasClass("quick-bots") ? "bots" : "menu");
             });
-            $(document).on("click", ".quick-replay", function (event) {
+            $(document).on("click", ".quick-replay", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 if (typeof window.lmReplayStudio === 'function') window.lmReplayStudio('open');
             });
-            $(document).on("click", ".quick-skins", function (event) {
+            $(document).on("click", ".quick-skins", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 defaultmapsettings.showSkinsPanel = !defaultmapsettings.showSkinsPanel;
                 app.saveSettings(defaultmapsettings, "ogarioSettings");
                 app.setShowSkinsPanel();
             });
-            $(document).on(`click`, `#buy-boost`, event => {
+            $(document).on(`click`, `#buy-boost`, /** @param {LmJqEvent} event */ event => {
                 event.preventDefault();
                 buyBoost($("#s-boost").val());
             });
-            $(document).on(`click`, `#use-boost`, event => {
+            $(document).on(`click`, `#use-boost`, /** @param {LmJqEvent} event */ event => {
                 event.preventDefault();
                 useBoost($("#s-boost").val());
             });
-            $(document).on("click", "#onlineStatus", event => {
+            $(document).on("click", "#onlineStatus", /** @param {LmJqEvent} event */ event => {
                 setTimeout(() => {
                     Settings.switchOnlineStatus()
                 }, 500);
             });
-            $(document).on(`click`, `#potions`, event => {
+            $(document).on(`click`, `#potions`, /** @param {LmJqEvent} event */ event => {
                 if (event.target.id === 'lm-potions-help-btn' || $(event.target).closest('#lm-potions-help-btn').length) {
                     return;
                 }
                 event.preventDefault();
-                var id = event.target.parentNode.id;
+                var id = /** @type {HTMLElement} the potion button's box */ (event.target.parentNode).id;
                 if (id && LM.user && LM.user.potionsStatus && LM.user.potionsStatus.hasOwnProperty(id)) {
                     var potion = LM.user.potionsStatus[id];
                     if (potion.status === 1) {
@@ -2367,7 +2420,7 @@
                     }
                 }
             });
-            $(document).on(`click`, `#player-skins`, event => {
+            $(document).on(`click`, `#player-skins`, /** @param {LmJqEvent} event */ event => {
                 event.preventDefault();
                 window.changeSkin(event.target.getAttribute("alt"))
             });
@@ -2385,7 +2438,7 @@
                 input.remove();
 
             });	*/
-            $(document).on("change", "#region", function () {
+            $(document).on("change", "#region", /** @this {HTMLSelectElement} */ function () {
                 app.region = this.value;
                 if (typeof LM !== 'undefined' && LM) LM.isLegendWorld = false;
                 if (typeof ogario !== 'undefined' && ogario) ogario.isLegendWorld = false;
@@ -2396,7 +2449,7 @@
             if ($('#region').val() === 'Private') {
                 changeregion();
             }
-            $(document).on("change", "#gamemode", function () {
+            $(document).on("change", "#gamemode", /** @this {HTMLSelectElement} */ function () {
                 var dummy = this.value;
                 /* Private room (5003) only opens the room window: mode, party and quest stay */
                 if (dummy === '5003') return;
@@ -2418,7 +2471,7 @@
                     }
                 }
             });
-            $(document).on("change", "#quality", function () {
+            $(document).on("change", "#quality", /** @this {HTMLSelectElement} */ function () {
                 app.getQuality(this.value);
                 ogarhusettings();
                 //ogarhusettingsImportExportMobile();
@@ -2430,8 +2483,9 @@
                 animation: false
             });
             /* typing: wait 300 ms before loading two preview images (it loaded them on every key) */
+            /** @type {number | null} */
             var _lmSkinInputT = null;
-            $(document).on(`input click`, `#skin`, function (ev) {
+            $(document).on(`input click`, `#skin`, /** @this {HTMLInputElement} @param {LmJqEvent} ev */ function (ev) {
                 /* the address the skin is saved and played with (checkSkinURL): a link typed
                  * without https:// (i.imgur.com/..., an imgur page) loaded as a path on this
                  * site, so the previews stayed empty for a skin that works */
@@ -2446,7 +2500,7 @@
                 };
                 if (ev && ev.type === 'input') _lmSkinInputT = setTimeout(show, 300); else show();
             });
-            $(document).on(`click`, '.skin .example-url a', function (event) {
+            $(document).on(`click`, '.skin .example-url a', /** @this {HTMLAnchorElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 $(`#skin`).val(this.href).click();
             });
@@ -2455,7 +2509,7 @@
                     $(`#skin`).popover(`hide`);
                 }
             });
-            $(document).off(`click.lmVanillaSkinShop`, `.vanilla-skin-preview`).on(`click.lmVanillaSkinShop`, `.vanilla-skin-preview`, function (event) {
+            $(document).off(`click.lmVanillaSkinShop`, `.vanilla-skin-preview`).on(`click.lmVanillaSkinShop`, `.vanilla-skin-preview`, /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (typeof window.BeforeSpecialDeals === 'function') {
@@ -2483,12 +2537,12 @@
                 $('.lm-mb-slot-menu').remove();
                 $(document).off('mousedown.lmMbSlotMenu keydown.lmMbSlotMenu');
             };
-            $(document).on("click", "#skins a", function (event) {
+            $(document).on("click", "#skins a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 closeMbSlotMenu();
                 app.selectProfile($(this).attr("data-profile"));
             });
-            $(document).on("contextmenu", "#skins a", function (event) {
+            $(document).on("contextmenu", "#skins a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 event.stopPropagation();
                 closeMbSlotMenu();
@@ -2516,7 +2570,7 @@
                         .css('color', col)
                         .text('P' + sl)
                         .on('click', (function (targetSlot) {
-                            return function (ev) {
+                            return /** @param {LmJqEvent} ev */ function (ev) {
                                 ev.preventDefault();
                                 ev.stopPropagation();
                                 closeMbSlotMenu();
@@ -2532,9 +2586,9 @@
                 var mx = Math.max(6, Math.min((event.clientX || 0) + 4, vw - mw - 6));
                 var my = Math.max(6, Math.min((event.clientY || 0) + 4, vh - mh - 6));
                 $menu.css({ left: mx + 'px', top: my + 'px' });
-                $(document).on('mousedown.lmMbSlotMenu', function (ev) {
+                $(document).on('mousedown.lmMbSlotMenu', /** @param {LmJqEvent} ev */ function (ev) {
                     if (!$(ev.target).closest('.lm-mb-slot-menu').length) closeMbSlotMenu();
-                }).on('keydown.lmMbSlotMenu', function (ev) {
+                }).on('keydown.lmMbSlotMenu', /** @param {LmJqEvent} ev */ function (ev) {
                     if (ev.key === 'Escape' || ev.keyCode === 27) closeMbSlotMenu();
                 });
             });
@@ -2579,7 +2633,7 @@
              * the lists an older version stored are dropped */
             try { localStorage.removeItem('lmRecentServers'); localStorage.removeItem('lmRecentParties'); } catch (e) { }
             /* Enter in a token box presses its Join button (it did nothing) */
-            $(document).on("keydown", "#server-token, #party-token", function (e) {
+            $(document).on("keydown", "#server-token, #party-token", /** @this {HTMLElement} @param {LmJqEvent} e */ function (e) {
                 if (e.key !== "Enter" && e.keyCode !== 13) return;
                 e.preventDefault();
                 $(this.id === "server-token" ? "#server-join" : "#join-party-btn-2").first().trigger("click");
@@ -2597,59 +2651,60 @@
             /* the colour picker of the skin field writes #color without an input or change
              * event, so a picked profile colour was lost on a reload; saved once the picking
              * pauses (the event comes for every step of a drag) */
+            /** @type {number | null} */
             var _lmProfColorT = null;
             $(document).on("changeColor.colorpicker", ".skin", function () {
                 clearTimeout(_lmProfColorT);
                 _lmProfColorT = setTimeout(function () { app.saveProfileFields(); }, 250);
             });
-            $(document).on("change", "#og-options input[type='checkbox']", function () {
+            $(document).on("change", "#og-options input[type='checkbox']", /** @this {HTMLElement} */ function () {
                 var template = $(this);
                 app.setSettings(template.attr("id"), template.prop("checked"));
             });
-            $(document).on("change", ".js-switch-vanilla", function () {
+            $(document).on("change", ".js-switch-vanilla", /** @this {HTMLElement} */ function () {
                 var template = $(this);
                 var p = template.attr("id");
-                if (void 0 !== app[p]) {
-                    app[p] = template.prop("checked");
+                if (void 0 !== /** @type {LmAppByName} the switch's id names a field of application (noSkins) */ (app)[p]) {
+                    /** @type {LmAppByName} */ (app)[p] = template.prop("checked");
                     if ("noSkins" === p) {
                         LM.showCustomSkins = !app.noSkins;
                     }
                 }
             });
-            $(document).on("click", "#lm-copy-debug", function (ev) {
+            $(document).on("click", "#lm-copy-debug", /** @param {LmJqEvent} ev */ function (ev) {
                 ev.preventDefault();
                 ev.stopImmediatePropagation();
                 lmCopyDebugInfo();
             });
-            $(document).on("click", "#og-settings .restore-settings a", function (result) {
+            $(document).on("click", "#og-settings .restore-settings a", /** @this {HTMLElement} @param {LmJqEvent} result */ function (result) {
                 if (this.id === 'lm-copy-debug') return;
                 result.preventDefault();
                 /* one click wiped all game settings and reloaded: ask first */
                 if (!window.confirm(lmT('game1.set.resetAsk'))) return;
                 app.restoreSettings();
             });
-            $(document).on("click", "#og-settings .btn-export", function (result) {
+            $(document).on("click", "#og-settings .btn-export", /** @param {LmJqEvent} result */ function (result) {
                 result.preventDefault();
                 app.exportSettings();
                 $("#exp-imp").fadeIn(500);
                 $("#exp-imp-settings, #export-settings").perfectScrollbar("update");
             });
-            $(document).on("click", "#close-exp-imp", function (event) {
+            $(document).on("click", "#close-exp-imp", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 $("#exp-imp").fadeOut(500);
             });
-            $(document).on("focus", "#export-settings", function () {
+            $(document).on("focus", "#export-settings", /** @this {HTMLElement} */ function () {
                 $(this).select();
             }),
-                $(document).on("click", "#export-settings-btn", function (event) {
+                $(document).on("click", "#export-settings-btn", /** @param {LmJqEvent} event */ function (event) {
                     event.preventDefault();
                     app.exportSettings();
                 });
-            $(document).on("click", "#import-settings-btn", function (result) {
+            $(document).on("click", "#import-settings-btn", /** @param {LmJqEvent} result */ function (result) {
                 result.preventDefault();
                 app.importSettings();
             });
-            $(document).on("click", "#unblock-popups", function (result) {
+            $(document).on("click", "#unblock-popups", /** @param {LmJqEvent} result */ function (result) {
                 result.preventDefault();
                 app.unblockPopups();
             });
@@ -2658,7 +2713,7 @@
                     app.blockPopups();
                 }
             });
-            $(document).on("click", "#openfl-content", function () {
+            $(document).on("click", "#openfl-content", /** @this {HTMLElement} */ function () {
                 if (defaultmapsettings.blockPopups) {
                     var container = $(this);
                     setTimeout(function () {
@@ -2668,28 +2723,28 @@
                     }, 1000);
                 }
             });
-            $(document).on("click", ".quick-shop", function (event) {
+            $(document).on("click", ".quick-shop", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.unblockPopups();
                 if (window.MC && window.MC.openShop) {
                     window.MC.openShop();
                 }
             });
-            $(document).on("click", ".quick-free-coins", function (event) {
+            $(document).on("click", ".quick-free-coins", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.unblockPopups();
                 if (window.MC && window.MC.showFreeCoins) {
                     window.MC.showFreeCoins();
                 }
             });
-            $(document).on("click", ".quick-free-gifts", function (event) {
+            $(document).on("click", ".quick-free-gifts", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.unblockPopups();
                 if (window.MC && window.MC.showGifting) {
                     window.MC.showGifting();
                 }
             });
-            $(document).on("click", ".quick-quests", function (event) {
+            $(document).on("click", ".quick-quests", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.unblockPopups();
                 if (window.MC && window.MC.showQuests) {
@@ -2697,69 +2752,69 @@
                 }
             });
 
-            $(document).on("click", "#set-debug", function (event) {
+            $(document).on("click", "#set-debug", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.setDebug();
             });
-            $(document).on("click", "#set-fullSpectator", function (event) {
+            $(document).on("click", "#set-fullSpectator", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.setFullSpectator();
             });
-            $(document).on("click", "#set-ingameSpectator", function (event) {
+            $(document).on("click", "#set-ingameSpectator", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.setIngameSpectator();
             });
-            $(document).on("click", "#set-targeting", function (event) {
+            $(document).on("click", "#set-targeting", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.setTargeting();
             });
-            $(document).on("click", "#cancel-targeting", function (event) {
+            $(document).on("click", "#cancel-targeting", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.cancelTargeting();
             });
-            $(document).on("click", "#set-private-minimap", function (event) {
+            $(document).on("click", "#set-private-minimap", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.setPrivateMiniMap();
             });
-            $(document).on("click", "#change-target", function (result) {
+            $(document).on("click", "#change-target", /** @param {LmJqEvent} result */ function (result) {
                 result.preventDefault();
                 app.changeTarget();
             });
-            $(document).on("click", "#top5-pos .set-target", function (event) {
+            $(document).on("click", "#top5-pos .set-target", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 /* the team list with skins makes every row a target link: with Show targeting off it targets nothing (the plain list has no link then) */
                 if (!defaultmapsettings.showTargeting) return;
                 app.setTarget(parseInt($(this).attr("data-user-id")));
             });
-            $(document).on("click", ".mute-user", function (event) {
+            $(document).on("click", ".mute-user", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.muteChatUser(parseInt($(this).attr("data-user-id")));
             });
-            $(document).on("click", ".btn-mute-user", function () {
+            $(document).on("click", ".btn-mute-user", /** @this {HTMLElement} */ function () {
                 var template = $(this);
                 app.muteChatUser(parseInt(template.attr("data-user-id")));
                 template.removeClass("btn-red btn-mute-user").addClass("btn-green btn-unmute-user").text(textLanguage.unmute);
             });
-            $(document).on("click", ".btn-unmute-user", function () {
+            $(document).on("click", ".btn-unmute-user", /** @this {HTMLElement} */ function () {
                 var template = $(this);
                 app.unmuteChatUser(parseInt(template.attr("data-user-id")));
                 template.removeClass("btn-green btn-unmute-user").addClass("btn-red btn-mute-user").text(textLanguage.mute);
             });
-            $(document).on("click", ".chat-sound-notifications", function (result) {
+            $(document).on("click", ".chat-sound-notifications", /** @param {LmJqEvent} result */ function (result) {
                 result.preventDefault();
                 /** @type {boolean} */
                 /* setSettings sets the button and the settings switch, and saves */
                 app.setSettings('chatSounds', !defaultmapsettings.chatSounds);
             });
-            $(document).on("click", ".chat-active-users", function (event) {
+            $(document).on("click", ".chat-active-users", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.displayChatActiveUsers();
             });
-            $(document).on("click", ".chat-muted-users", function (event) {
+            $(document).on("click", ".chat-muted-users", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 app.displayChatMutedUsers();
             });
-            $(document).on("click", ".show-chat-emoticons", function (result) {
+            $(document).on("click", ".show-chat-emoticons", /** @this {HTMLElement} @param {LmJqEvent} result */ function (result) {
                 result.preventDefault();
                 var template = $(this);
                 var p = $("#chat-emoticons");
@@ -2771,7 +2826,7 @@
                     $("#message").focus();
                 }
             });
-            $(document).on("click", "#chat-emoticons .emoticon", function () {
+            $(document).on("click", "#chat-emoticons .emoticon", /** @this {HTMLElement} */ function () {
                 var d = $(this).attr("alt");
                 var e = $("#message");
                 var n = e.val();
@@ -2780,18 +2835,18 @@
                 }
                 e.focus();
             });
-            this.statsHUD = document.getElementById("stats-hud");
-            this.activeParties = document.getElementById("active-parties");
-            this.top5pos = document.getElementById("top5-pos");
-            this.top5totalMass = document.getElementById("top5-total-mass");
-            this.top5totalPlayers = document.getElementById("top5-total-players");
+            this.statsHUD = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("stats-hud"));
+            this.activeParties = /** @type {HTMLElement} no file makes #active-parties: null here (displayParties would throw) */ (document.getElementById("active-parties"));
+            this.top5pos = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("top5-pos"));
+            this.top5totalMass = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("top5-total-mass"));
+            this.top5totalPlayers = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("top5-total-players"));
             this.leaderboardPositionsHUD = document.getElementById("leaderboard-positions");
             this.leaderboardDataHUD = document.getElementById("leaderboard-data");
-            this.timeHUD = document.getElementById("time-hud");
+            this.timeHUD = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("time-hud"));
             $("#canvas").bind("contextmenu", function () {
                 return false;
             });
-            $(document).on("mouseup", ".btn", function () {
+            $(document).on("mouseup", ".btn", /** @this {HTMLElement} */ function () {
                 $(this).blur();
             });
             $("[data-toggle='tab-tooltip']").tooltip({
@@ -2814,7 +2869,7 @@
             if (!window._lmSwitchKeys) {
                 window._lmSwitchKeys = true;
                 window.addEventListener('keydown', function (ev) {
-                    var t = ev.target;
+                    var t = /** @type {HTMLElement | null} an element when it has classList (checked next) */ (ev.target);
                     if (!t || !t.classList || !t.classList.contains('switchery')) return;
                     if (ev.key === ' ' || ev.key === 'Enter' || ev.keyCode === 32 || ev.keyCode === 13) {
                         ev.preventDefault();
@@ -2831,27 +2886,28 @@
              * behind the pointer and a click set a value away from it: give it both in unscaled pixels.
              * Unscaled sliders keep the library's own code. */
             (function () {
+                /** @type {LmRangeSlider | null} the rangeslider plugin of a slider */
                 var rs = null;
-                $("input[type='range']").each(function () { if (!rs) rs = $(this).data('plugin_rangeslider') || null; });
+                $("input[type='range']").each(/** @this {HTMLElement} */ function () { if (!rs) rs = $(this).data('plugin_rangeslider') || null; });
                 var P = rs && Object.getPrototypeOf(rs);
                 if (!P || P._lmScaleFix || typeof P.getRelativePosition !== 'function' || typeof P.getPositionFromNode !== 'function') return;
                 P._lmScaleFix = true;
                 var rel0 = P.getRelativePosition, node0 = P.getPositionFromNode;
-                var dimOf = function (s) { return s.DIMENSION === 'height' ? 'Height' : 'Width'; };
+                var dimOf = /** @param {LmRangeSlider} s */ function (s) { return s.DIMENSION === 'height' ? 'Height' : 'Width'; };
                 /* screen pixels per unscaled pixel of the track, and the track's start on screen */
-                var scaleOf = function (s) {
+                var scaleOf = /** @param {LmRangeSlider} s */ function (s) {
                     var r = s.$range && s.$range[0];
                     if (!r || !r.getBoundingClientRect) return null;
                     var b = r.getBoundingClientRect(), d = dimOf(s), o = r['offset' + d];
                     var k = o > 0 ? b[d.toLowerCase()] / o : 1;
                     return Math.abs(k - 1) < 0.001 || !(k > 0) ? null : { k: k, start: b[s.DIRECTION === 'top' ? 'top' : 'left'] };
                 };
-                P.getRelativePosition = function () {
+                P.getRelativePosition = /** @this {LmRangeSlider} */ function () {
                     var v = rel0.apply(this, arguments), sc = scaleOf(this);
                     return sc ? v / sc.k : v;
                 };
                 /* used for the knob: the track's start plus the knob's distance from it in unscaled pixels */
-                P.getPositionFromNode = function (n) {
+                P.getPositionFromNode = /** @this {LmRangeSlider} @param {HTMLElement | null} n */ function (n) {
                     var sc = scaleOf(this);
                     if (!sc || !n || !n.getBoundingClientRect) return node0.apply(this, arguments);
                     return sc.start + (n.getBoundingClientRect()[this.DIRECTION === 'top' ? 'top' : 'left'] - sc.start) / sc.k;
@@ -2923,7 +2979,7 @@
                 this.getQuality(quality);
             }
             if (null !== window.localStorage.getItem("location")) {
-                this.region = window.localStorage.getItem("location");
+                this.region = /** @type {string} checked above (not null) */ (window.localStorage.getItem("location"));
                 $("#region").val(this.region);
                 if (window.MC && window.MC.setRegion) window.MC.setRegion(this.region)
             } else {
@@ -3012,15 +3068,15 @@
         },
         setStreamMode() {
             if (defaultmapsettings.streamMode) {
-                defaultmapsettings.streamModeFlag = true;
+                /** @type {LmSettingsByName} a flag of setStreamMode on the settings object, no setting */ (defaultmapsettings).streamModeFlag = true;
                 $("#stream-mode").addClass("ogicon-eye-blocked");
                 //$("#clantag, #nick, #party-token").addClass("stream-mode");
                 $("#clantag, #nick, #skin").foggy();
             }
             else {
                 $("#stream-mode").removeClass("ogicon-eye-blocked");
-                if (defaultmapsettings.streamModeFlag) {
-                    defaultmapsettings.streamModeFlag = null;
+                if (/** @type {LmSettingsByName} */ (defaultmapsettings).streamModeFlag) {
+                    /** @type {LmSettingsByName} */ (defaultmapsettings).streamModeFlag = null;
                     //$("#clantag, #nick, #party-token").removeClass("stream-mode");
                     $("#clantag, #nick, #skin").foggy(false);
                 }
@@ -3089,6 +3145,7 @@
             this.applyQuickPanels();
         },
         /* the HUD open before Battle Royale: no argument reads it (undefined: none kept), null forgets it */
+        /** @param {string | null} [value] @returns {string | undefined | void} (void: when it writes) */
         _lmQuickBefore(value) {
             try {
                 if (value === undefined) { var v = localStorage.getItem('lmQuickBeforeBR'); return v === null ? undefined : v; }
@@ -3170,7 +3227,7 @@
                 }
                 app.onPlay();
             });
-            $(document).on("click", ".btn-play-guest", function () {
+            $(document).on("click", ".btn-play-guest", /** @this {HTMLElement} */ function () {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length) return;
                 var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || (app.ws && (app.ws.includes("legendmod.ml") || app.ws.includes("expanding.land")));
@@ -3189,6 +3246,7 @@
                 /* Show/hide World Spectate button reactively as the user types the server URL.
                  * The connect() handler only fires after connecting — this runs immediately
                  * so the button is visible as soon as a LegendWorld URL is in the field. */
+                /** @param {LmJq} $btn */
                 function _applyWorldSpecStyle($btn) {
                     /* Match height of native Spectate button (tall due to glyphicon line-height) */
                     var specH = $(".btn-spectate").outerHeight();
@@ -3316,7 +3374,7 @@
                     ogario._lmFoodAutoHid = true;
                 }
             });
-            $(document).on("click", ".btn-spectate", function () {
+            $(document).on("click", ".btn-spectate", /** @this {HTMLElement} */ function () {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length) return;
                 app.onSpectate();
@@ -3414,6 +3472,7 @@
                 /* Keep the multibox/spectator units' cells (spectator > 0): their sockets are not
                  * respawning, and wiping them made a living unit look dead (playerCellsMulti stale). */
                 legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && c.spectator > 0; });
+                /** @type {Record<string, LmCell>} */
                 var _lmKeptCells = {};
                 for (var _lmK in legendmod.indexedCells) {
                     if (legendmod.indexedCells[_lmK] && legendmod.indexedCells[_lmK].spectator > 0) _lmKeptCells[_lmK] = legendmod.indexedCells[_lmK];
@@ -3528,7 +3587,7 @@
                     if (window.legendmod._gameOverDismissTimer) clearTimeout(window.legendmod._gameOverDismissTimer);
                     window.legendmod._gameOverDismissTimer = setTimeout(function () {
                         window.legendmod._gameOverDismissTimer = null;
-                        var _lmGoNow = document.getElementById('lm-gameover-modal');
+                        var _lmGoNow = /** @type {HTMLElement} null is not _lmGoCard (compared next) */ (document.getElementById('lm-gameover-modal'));
                         if (_lmGoNow === _lmGoCard && _lmGoNow.parentNode) {
                             _lmGoNow.style.transition = 'opacity .3s';
                             _lmGoNow.style.opacity = '0';
@@ -3762,15 +3821,15 @@
             if (!_lmPracticeLife) {
                 try {
                     var _lmMhK = lmKillerShown(_lmNow);
-                    _lmMatchHistory({
+                    _lmMatchHistory(/** @type {LmMatchRecord} P1's record has no slot (none shown) */ ({
                         t: _lmNow,
                         mass: Math.round(+ogario.playerScore || 0),
                         ms: Math.min(_lmAliveMs, 6 * 3600 * 1000),
                         /* mass 0: not known (the recap named another player than _lmKiller) */
-                        killer: _lmMhK ? { nick: _lmMhK.nick.slice(0, 40), mass: ~~_lmMhK.mass, virus: _lmMhK.virus } : null,
+                        killer: _lmMhK ? { nick: _lmMhK.nick.slice(0, 40), mass: ~~/** @type {number} ~~null is 0: not known */ (_lmMhK.mass), virus: _lmMhK.virus } : null,
                         server: _lmHostOnly(window.legendmod && legendmod.ws),
                         mode: String(($('#gamemode option:selected').text() || '').trim() || $('#gamemode').val() || '').slice(0, 30)
-                    });
+                    }));
                     _lmMatchHistoryRefreshOpen();
                 } catch (e) { }
             }

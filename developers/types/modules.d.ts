@@ -50,6 +50,9 @@ interface LmEventMap {
     replayStop: LmEventBase & { readonly reason: 'left' | 'stopped' };
     /* value: the setting's new value (a string is cut to 500 characters, map-settings.js) */
     settingsChange: LmEventBase & { readonly key: string; readonly value: unknown };
+    /* economy-handlers.js: the game connection is ready (its first map border); session: what the page
+     * shows then (developers/LMEvents.md) */
+    connectionReady: LmEventBase & { readonly server: string; readonly mode: string; readonly session: string };
     dyingLightChange: LmEventBase & { readonly state: 'off' | 'loading' | 'on' | 'disabling'; readonly enabled: boolean; readonly generation: number };
 }
 type LmEventName = keyof LmEventMap;

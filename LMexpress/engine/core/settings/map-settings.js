@@ -1019,7 +1019,7 @@ function lmProfileUnused(p) {
  * @param {any} raw the parsed lmSkinCollections (JSON boundary, checked below)
  * @param {LmPlayerProfile[]} list
  * @param {LmPlayerProfile[]} extra
- * @param {number[]} keep
+ * @param {(number | null)[]} keep (null: a Multibox slot without a profile)
  * @param {string} color
  * @returns {{ added: number, hidden: number }}
  */

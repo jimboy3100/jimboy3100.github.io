@@ -71,6 +71,7 @@
   "LMexpress/utils/ProLicenceUsersTableJS.js": 1,
   "LMexpress/utils/foggy.js": 2,
   "LMexpress/utils/key-event.js": 9,
+  "developers/types/app-menu.d.ts": 1,
   "developers/types/app.d.ts": 3,
   "developers/types/config.d.ts": 12,
   "developers/types/connection.d.ts": 1,

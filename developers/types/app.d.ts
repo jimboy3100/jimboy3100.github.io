@@ -207,9 +207,9 @@ interface LmApplication {
     /* the leaderboard fitted beside the minimap (the HUD scale) */
     _lmLbFit(): void;
     buildHotkeysControls(): void;
-    /* id: the container selector; name: the setting; callback: the name of an application method
-     * run on a change (min / max / step: the schema's range wins) */
-    addSliderBox(id: string, name: string, min: number, max: number, step: number | string, callback?: string): void;
+    /* id: the container selector; name: the setting; callback: the application method (app-menu.d.ts
+     * LmAppCallback) run on a change (min / max / step: the schema's range wins) */
+    addSliderBox(id: string, name: LmSettingKey, min: number, max: number, step: number | string, callback?: LmAppCallback): void;
     /* app-menu.js: refreshes the Settings items that depend on another setting (set once the
      * Settings tab is built) */
     _lmDepRefresh?: () => void;
@@ -537,6 +537,9 @@ interface LmSkinResolver {
     resolve(u: string): { key: string; cands: string[]; path: string; kind: string } | null;
     /* id -> URL of the agar.io skins (runtime-globals.js _lmBuildVanillaSkinUrlMap) */
     buildVanillaMap(equippable: unknown, spineMap: unknown): Record<string, string>;
+    /* the URL of an agar.io skin picture, of a flag (name) skin ('' for none) */
+    vanilla(image: string): string;
+    flag(name: string): string;
 }
 declare var _RE_CLAN_TAG: RegExp;                                              /* engine/core/boot/runtime-globals.js */
 /* window.RecordedArenasSpecifications (runtime-globals.js): an array used as a map, protocol key -> recorded data */

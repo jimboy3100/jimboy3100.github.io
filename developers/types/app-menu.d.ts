@@ -1,0 +1,201 @@
+/* engine/core/app/app-menu.js (checked): the menu, the settings switches and their import / export,
+ * the player profiles and the Multibox players' profiles (mbSlots), the quick panels, the main
+ * buttons, spawn and death: the members of its _lmMergeDescriptors block and the fields its methods
+ * keep on `this` that app.d.ts, app-core.d.ts and multibox.d.ts do not declare already (interfaces
+ * merge; a member is declared in one place only). */
+
+/* the setters an import runs after a setting changed (_lmImportLive AFTER) and the setting a
+ * preset button runs after its values (setMenu presets) */
+type LmAppSetter = 'setStreamMode' | 'setHideSkinUrl' | 'setShowQuickMenu' | 'setShowQuickBots' | 'setShowSkinsPanel' | 'setHideChat';
+/* the method a slider or a text box runs after its value changed (addSliderBox / addInputBox) */
+type LmAppCallback = 'applyHudBlur' | 'setProfileCount' | 'setMessageSound' | 'setCommandSound' | 'setvirusSound';
+/* a quick panel (#quick-menu, #quick-bots, #quick-br); null: none */
+type LmQuickPanel = 'menu' | 'bots' | 'br';
+/* setProfileCount: the selection a lower profile count cut off (p / o) and the one it gave
+ * instead (fp / fo), to select it again when the count comes back */
+interface LmHiddenSelection { p: ProfileId; o: ProfileId; fp: number; fo: number }
+/* the profiles the open units played before an allocation (lmMbProfilesNow, mb-players.js) */
+type LmMbProfilesWas = (ProfileId | -1 | undefined)[];
+/* _lmPersonalBests (stats/history-badges.js): the records this life broke, stamped when shown */
+interface LmNewBest { mass: boolean; time: boolean; best: { m: number; t: number; g: number }; at?: number }
+
+interface LmApplication {
+    /* ---- the import and the reset of the settings ---- */
+    importSettings(): void;
+    /* v: the parsed import; sel(key): that part was chosen; backup / touched: the storage values
+     * before the import and the keys it wrote; failed: filled with the settings that could not be
+     * applied now. Returns the parts that take effect at the next load. */
+    _lmImportLive(v: LmStoredSettings, sel: (key: string) => boolean, backup: Record<string, string | null>, touched: string[], failed?: string[]): string[];
+    _lmImportCommandsLive(): void;
+    _lmImportProfilesLive(): void;
+    _lmImportDone(need: string[], failed: string[]): void;
+    restoreSettings(): void;
+    _lmOptionUi(key: string): void;
+    /* the pending save of a slider (400 ms after it rests; null: none) */
+    _lmSettingsSaveT?: number | null;
+    /* a batch (preset, import) saves once at its end; an import names anti-aliasing itself */
+    _lmBatchSave?: boolean | undefined;
+    _lmImporting?: boolean;
+    /* a slider (addSliderBox) is being dragged: setSettings does not save */
+    _lmSliderInput?: boolean | undefined;
+    /* the settings that have a slider, and the method each runs after a change (null: none) */
+    _lmSliderCb?: Record<string, LmAppCallback | null>;
+    /* the pending run of _lmDepRefresh (the "Needs: ..." dimming of the Settings tab) */
+    _lmDepT?: number | null;
+    /* the presets' Undo button follows the stored snapshot (setMenu) */
+    _lmPresetUndoSync?: () => void;
+    /* the starter setups of the presets row (setMenu): id -> its text keys and the values it sets */
+    lmPresets?: Record<string, LmPreset>;
+
+    /* ---- the player profiles ---- */
+    profiling(): void;
+    _lmSkinCollectionsToProfiles(): void;
+    _lmFitProfiles(n: number): void;
+    setProfileCount(): void;
+    _lmHiddenSel?: LmHiddenSelection | null;
+    /* t: the id of the element the marquee goes in */
+    marqueeSkins(t: string): void;
+    /* e: the loaded picture (a <video> for a video skin); t: the id of the preview it goes in */
+    changeSkinPreview(e: LmSkinImage, t: string): void;
+    /* t: the skin URL; e: the id of the preview element */
+    setSkinPreview(t: string, e: string): void;
+    /* the latest load of each preview (only it may show its picture) */
+    _lmSkinPreviewReq?: Record<string, number>;
+    saveProfileFields(): void;
+    findOwnedVanillaSkin(): void;
+    setPlayerSettings(): void;
+    /* Expanding Land: the clan tag to the server (onlyIfSet: not when it is empty) */
+    sendElClanTag(onlyIfSet?: boolean): void;
+
+    /* ---- the Multibox players' profiles (mbSlots: slot - 1 -> profile) ---- */
+    /* adopt: P1 / P2 of what was stored become the selected pair; false: nothing usable stored */
+    _lmMbSlotsLoad(adopt?: boolean): boolean;
+    syncFromMbSlots(): void;
+    eraseProfileboxShadow(): void;
+    updateProfileSlotTags(): void;
+    /* rows: each slot's profile (index slot - 1, -1 none); over(slot): above the maximum and not
+     * open; cols: the slot colours (LM_MB_RING_DEFAULT_COLORS) */
+    _lmMbSlotCfg(rows: number[], over: (slot: number) => boolean, cols: { readonly [slot: number]: string | undefined } | null): void;
+    /* slot: 1..6 (a number or its text); value: a profile index (a number or its text);
+     * false: refused */
+    assignMbSlot(slot: number | string, value: number | string): boolean;
+    /* the slot a profile click or the prev / next keys change (PlayerSlotId as a number) */
+    _lmMbNavSlot(): number;
+    prevProfile(): void;
+    nextProfile(): void;
+    /* value: a profile index (data-profile text) */
+    selectProfile(value: number | string): void;
+    /* setProfileCount: the profiles the open units played before the count changed (null: none) */
+    _lmMbWas?: LmMbProfilesWas | null;
+    /* the P1..P6 right-click menu closes (setUI) */
+    /* the slot tags follow the players (LMEvents listeners added once) */
+    _lmMbSlotEv?: boolean;
+
+    /* ---- the menu builder ---- */
+    addOption(id: string, name: string, text: string, checked: boolean): void;
+    /* a label key's text, in English when the language has none */
+    _lmMenuText(key: string): string;
+    /* options: setting keys; section: the box's class; head: the heading's text key */
+    addOptions(options: string[], section: string, head?: string): void;
+    addOptionTo(section: string, option: string): void;
+    /* name: a text setting; holder: the placeholder's text key; callback: run after a change */
+    addInputBox(id: string, name: LmSettingKey, holder: string, callback: LmAppCallback): void;
+    /* choices: [value, text key] pairs; label: the title's text key */
+    addChoiceBox(id: string, name: LmSettingKey, label: string, choices: [string | number, string][]): void;
+    _lmChoiceSync(name: LmSettingKey): void;
+    switchMenuTabs(t: LmJq, e: string): void;
+    getQuality(value: string): void;
+    setCanvasScale(e: number): void;
+
+    /* ---- the quick panels ---- */
+    _lmQuickIds: Record<string, string[]>;
+    quickOpenPanel(): LmQuickPanel | null;
+    applyQuickPanels(): void;
+    setQuickPanel(which: LmQuickPanel | null): void;
+    toggleQuickPanel(which: LmQuickPanel): void;
+    setShowQuickBots(): void;
+    /* the HUD open before Battle Royale ('none': none): no argument reads it (undefined: none kept),
+     * null forgets it */
+    _lmQuickBefore(value?: string | null): string | undefined | void;
+    _lmQuickBotsButton: boolean;
+    _lmQuickBotsShown(): boolean;
+    _lmQuickSwitchBR(inBR: boolean): void;
+    _lmQuickBR?: boolean;
+    _lmQuickInBR?: boolean;
+
+    /* ---- the main buttons, play, spawn and death ---- */
+    unlockButtons(): void;
+    play(): void;
+    onPlay(): void;
+    join(): void;
+    onJoin(): void;
+    create(): void;
+    onCreate(): void;
+    onPlayerSpawn(): void;
+    onPlayerDeath(): void;
+    /* lost: the life ended (not only the focus moved) */
+    _lmLifeInputEnd(lost?: boolean): void;
+    _lmCreateTimer?: number;
+    _lmCreateTries?: number;
+    _lmSpawnTries?: number;
+    /* one more at each death: a spawn retry of an older life stops */
+    _lmSpawnGen?: number;
+    /* Date.now() of the last death; the life (_lmLifeStartAt) whose spawn event / record was sent */
+    _lmLastDeathAt?: number;
+    _lmEvSpawnLife?: number;
+    _lmRecSpawnLife?: number;
+    _lmNewBest?: LmNewBest;
+
+    /* ---- fields this file reads that no file of the repository writes on application ---- */
+    /* the camera of an older core (scaled by setCanvasScale when it is a number) */
+    viewX?: number;
+    viewY?: number;
+    /* nothing writes it on application (the connection's is legendmod.serverType): read by
+     * setMainButtons, always undefined */
+    serverType?: string;
+}
+
+/* a starter setup of the presets row (setMenu): its name and tip text keys, its English name, the
+ * settings it sets and the text keys of those that have no menu label */
+interface LmPreset { key: string; en: string; tip?: string; set: Record<string, boolean | number | string>; lbl?: Record<string, string> }
+
+/* defaultmapsettings read or written under a key the code has as a string (a key that is no
+ * setting reads undefined) */
+type LmSettingsByName = LmSettingsValues & { [key: string]: unknown };
+/* the P1..P6 slot controls (_lmMbSlotCfg): what they show, to build them again only when it changed */
+interface LmMbSlotBox extends HTMLElement { _lmSig?: string }
+/* the field of the removed favourite stars an older save may have (loadProfiles deletes it) */
+interface LmPlayerProfile { fav?: unknown }
+
+/* a jQuery collection: what $ returns (vendor jQuery is untyped, config.d.ts) */
+type LmJq = ReturnType<typeof $>;
+/* a jQuery event object: the fields the handlers here read (target: the element the event is for) */
+interface LmJqEvent {
+    target: HTMLElement;
+    type: string;
+    key?: string;
+    keyCode?: number;
+    clientX?: number;
+    clientY?: number;
+    preventDefault(): void;
+    stopPropagation(): void;
+    stopImmediatePropagation(): void;
+}
+/* an instance of the vendor rangeslider.js plugin (untyped; setUI patches its prototype): compatibility boundary */
+type LmRangeSlider = any;
+/* application under a name the code has as a string (a setting switch's id) */
+type LmAppByName = LmApplication & { [key: string]: unknown };
+
+/* the HTML timers accept null (it converts to 0: no timer) */
+declare function clearTimeout(id: number | null | undefined): void;
+declare function clearInterval(id: number | null | undefined): void;
+
+/* an expando setSkinPreview writes on its preview <img> / <video> (no browser reads it) */
+interface Video { referrer?: string }
+
+/* globals of unchecked files this file calls by their bare name */
+declare function checkVideos3(o: Video): void;                  /* engine/core/agar-config/agar-actions.js */
+declare function pauseVideos(): void;                            /* engine/core/agar-config/agar-actions.js */
+declare function buyBoost(productId: string): void;              /* engine/core/agar-config/agar-actions.js */
+declare function useBoost(productId: string): void;              /* engine/core/agar-config/agar-actions.js */
+declare function LegendModSpawn(): void;                         /* engine/core/agar-config/agar-actions.js (a hook for scripts) */
