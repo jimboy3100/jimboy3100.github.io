@@ -430,6 +430,11 @@ function addBox() {
     if (reg && typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity()) return null;
     const r = reg ? reg.reserve() : null;
     if (reg && !r) return null;
+    /* MB-R10: the slot just held gets its own profile before the unit can spawn (ensureMbSlots,
+     * the one allocator; an import, a load or the profile count may have left it none) */
+    if (typeof application !== 'undefined' && application && typeof application.ensureMbSlots === 'function') {
+        try { application.ensureMbSlots(); } catch (e) { }
+    }
     let spect;
     if (reg) reg._busy = true;
     try {
@@ -2692,11 +2697,13 @@ class Spect {
      * nothing else: it used to choose the nick too (the 2020 "Player 1 & 2" option), so with it
      * off a unit spawned with P1's nick while its own cells showed its profile's (_lmAdoptOwn).
      * this.nick is the nick sent: its own cells show it (_lmAdoptOwn), the server's name stays
-     * in cell._lmSrvName.
+     * in cell._lmSrvName. A slot without a profile of its own (lmUnitProfileIdx -1: none was
+     * free) spawns with no nick and no profile skin, never another profile's (MB-R10: it took
+     * profile 0, often P1's).
      */
     handleSendNick() {
-        var prof = profiles[lmUnitProfileIdx(this)] || profiles[0];
-        var nick = prof && prof.nick ? prof.nick : $("#nick").val();
+        var prof = profiles[lmUnitProfileIdx(this)];
+        var nick = !prof ? '' : prof.nick ? prof.nick : $("#nick").val();
         var sent = this.sendNick(nick);
         this.nick = nick;
         if (prof && prof.nick && prof.skinURL) {
@@ -4057,8 +4064,12 @@ class Spect {
                 c._lmProfileSkin = true;
                 lmPreloadUnitSkin(url);
             } else {
-                c.skin = '';
-                c._lmProfileSkin = true;
+                /* MB-R06: as at adoption (_lmAdoptOwn) with this profile: the skin the server
+                 * gave the cell (kept there), not '' (the guard then hid every skin until the
+                 * next death); the profile guard only for a profile (no profile: the default
+                 * look, MB-R10) */
+                c.skin = c._lmSrvSkin !== undefined ? c._lmSrvSkin : '';
+                c._lmProfileSkin = !!prof;
             }
             /* MB-R06: only refresh the skin. Color and targetNick are
              * server-authoritative (Teams mode assigns a team colour;
@@ -4098,6 +4109,8 @@ class Spect {
          * only when none was sent (a unit spawned by an older caller) */
         if (this.nick == null && _mbProf && _mbProf.nick) this.nick = _mbProf.nick;
         if (this.nick) cell.targetNick = this.nick;
+        /* the server's skin, for a later profile without one (_lmRefreshProfileSkin) */
+        cell._lmSrvSkin = cell.skin;
         if (_mbProf) {
             if (_mbProf.skinURL) {
                 cell.skin = _mbProf.skinURL;

@@ -65,7 +65,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
     const live = cut(og, '        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {');
     const prof = cut(og, '        _lmImportProfilesLive() {', '        _lmImportDone(need, failed) {');
     check('live import: changed Multibox players\' profiles are applied (_lmMbSlotsLoad(true) + setProfile); a profiles import reads them again in loadProfiles',
-        /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(live) &&
+        /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*var keepSlots = app\.mbSlots;\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(live) &&
         prof.includes('this.loadProfiles();') && !prof.includes('this.mbSlots = [];') && !/addBox|mbAddPlayer|mbEnable/.test(live + prof));
 }
 

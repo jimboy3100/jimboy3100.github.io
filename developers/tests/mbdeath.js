@@ -785,7 +785,7 @@ function death(o) {
         const before = units().map((u) => s.ctx.lmMbProfileIdx(u)).join();
         s.ctx.defaultmapsettings.multiboxAmount = 2;
         app.ensureMbSlots(); /* as setProfile runs it (a profile chosen, a load, an import) */
-        app.selectProfile(5); /* P1 controlled: P1 takes profile 5, the cascade of two players moves P2 only */
+        app.selectProfile(5); /* P1 controlled: P1 takes profile 5, no other slot changes (assignMbSlot) */
         check('maximum 4 -> 2 with P2, P3, P4 open: none closed, P3 / P4 keep their profiles (' + before + ' -> ' + units().map((u) => s.ctx.lmMbProfileIdx(u)).join() + ')',
             units().length === 3 && units().every((u) => !u.closed) && reg.count() === 4 && before === '1,2,3' && s.ctx.lmMbProfileIdx(p3) === 2 && s.ctx.lmMbProfileIdx(p4) === 3);
         check('    ... Add Player refuses (no new socket)', app.mbAddPlayer() === null && units().length === 3 && reg.count() === 4);

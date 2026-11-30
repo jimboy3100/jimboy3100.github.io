@@ -362,41 +362,22 @@ function lmMbCapacity() {
 }
 window.lmMbCapacity = lmMbCapacity;
 /* The profile a player plays: application.mbSlots[slot - 1] (P1 index 0, P2 index 1 ...), else
- * the selected profile (P1) or the second one (a unit).
- * MB-R10 fix: for P3–P6 without an explicit mbSlots assignment, use the main profile (slot 0)
- * instead of silently borrowing P2's selectedOldProfile. This prevents skin/nick crossover. */
+ * the selected profile (P1) or, while nothing is assigned at all (mbSlots empty), the second
+ * selected one (P2). It only reads: application.ensureMbSlots is the one place that gives a slot
+ * a profile (the first one no slot has: Add Player, a load, an import, the profile count). A slot
+ * without one, or with a profile an earlier slot plays, is unassigned: -1 (profiles[-1] is
+ * nothing, the player keeps the default look), never a copy of another player's profile
+ * (MB-R10). The glow calls it per cell: no allocation. */
 function lmMbProfileIdx(p) {
-    var app = window.application, slot = lmMbSlotOf(p), s = app && app.mbSlots;
-    if (s && s[slot - 1] != null) return s[slot - 1];
-    /* Only P1 and P2 have dedicated legacy fallbacks; P3–P6 get a stable
-     * unique profile based on their slot number so they never implicitly
-     * borrow another player's skin or nickname. */
-    if (!app) return 0;
-    if (slot === 1) return app.selectedProfile;
-    if (slot === 2) return app.selectedOldProfile;
-    /* MB-R10: assign P3–P6 a unique profile that differs from every
-     * already-resolved slot, not just P1 and P2. Collect all assigned
-     * profiles first, then find the first free one for this slot. */
-    var total = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
-    if (total <= 0) return 0;
-    var used = new Set();
-    used.add(app.selectedProfile);
-    used.add(app.selectedOldProfile);
-    /* Also account for explicitly assigned slots (mbSlots) and
-     * previously resolved fallbacks for earlier P3+ slots. */
-    if (s) {
-        for (var si = 0; si < s.length; si++) {
-            if (s[si] != null) used.add(s[si]);
-        }
-    }
-    /* Walk profiles starting from an offset unique to this slot
-     * to give each slot a stable, different default. */
-    for (var ci = 0; ci < total; ci++) {
-        var candidate = ((slot - 1) + ci) % total;
-        if (!used.has(candidate)) return candidate;
-    }
-    /* All profiles taken — return the slot-offset one (unavoidable collision). */
-    return (slot - 1) % total;
+    var app = window.application, slot = lmMbSlotOf(p), s = app && app.mbSlots, v, p1, k;
+    if (!app) return slot === 1 ? 0 : -1;
+    if (!Array.isArray(s)) s = null;
+    p1 = s && s[0] != null ? s[0] : app.selectedProfile;
+    if (slot === 1) return p1;
+    v = s && s[slot - 1] != null ? s[slot - 1] : (slot === 2 && !(s && s.length) ? app.selectedOldProfile : -1);
+    if (v == null || !(v >= 0) || v === p1) return -1;
+    for (k = 1; s && k < slot - 1 && k < s.length; k++) if (s[k] === v) return -1;
+    return v;
 }
 window.lmMbProfileIdx = lmMbProfileIdx;
 /* legendmod.multiBoxPlayerExists: one writer, true while a unit (player) exists */

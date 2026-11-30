@@ -202,7 +202,16 @@
                  * the open players keep playing (nothing opens or closes) */
                 if (changed('lmMbProfileSlots')) {
                     try {
+                        var keepSlots = app.mbSlots;
                         if (app._lmMbSlotsLoad(true)) {
+                            app.setProfile();
+                            if (defaultmapsettings.multiBoxShadow) app.setProfileboxShadow();
+                        } else {
+                            /* MB-R10: slots the import brought that are not usable emptied mbSlots:
+                             * the players keep this device's (as an export without slots does),
+                             * and every open player still gets a profile of its own (setProfile ->
+                             * ensureMbSlots; it also saves them again) */
+                            app.mbSlots = Array.isArray(keepSlots) ? keepSlots : [];
                             app.setProfile();
                             if (defaultmapsettings.multiBoxShadow) app.setProfileboxShadow();
                         }
@@ -968,21 +977,29 @@
              * open (lmMbCapacity: Settings "Maximum Multibox players", 2 to 6) without one gets the
              * first profile no slot has. A slot above the capacity keeps its profile (a lower
              * capacity closes nobody and takes no player's profile; a higher one brings them back)
-             * but is given none. Only a slot without a profile changes: no other player's moves. */
+             * and is given one only while it is open (its player plays: the capacity lowered, then
+             * the profile count cut its profile away). Only a slot without a profile changes: no
+             * other player's moves. No profile left: the slot stays without one (lmMbProfileIdx
+             * -1, the default look), it never shares another slot's (MB-R10). */
             var maxMb = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             var n = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
             var prev = Array.isArray(this.mbSlots) ? this.mbSlots : [], out = [this.selectedProfile], i, p, last;
             var ok = function (k) { return typeof k === 'number' && k >= 0 && k < n && k === Math.floor(k); };
+            var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
+            /* open: a unit in the slot, or one being made for it (addBox holds the slot first) */
+            var open = function (sl) { return !!reg && !!((reg.get && reg.get(sl)) || (reg.reserved && reg.reserved[sl])); };
+            for (i = max; i > maxMb && !open(i); i--);
+            var top = Math.max(maxMb, i);
             // slot 0 has selectedProfile; a new P1: P2 is the second selected profile again
             var p2 = prev.length && prev[0] === this.selectedProfile && ok(prev[1]) ? prev[1] : this.selectedOldProfile;
             out.push(ok(p2) && p2 !== this.selectedProfile ? p2 : null);
             // P3 on: what they had (above the capacity as well), deduplicated against earlier slots
-            var len = Math.min(max, Math.max(maxMb, prev.length));
+            var len = Math.min(max, Math.max(top, prev.length));
             for (i = 2; i < len; i++) out.push(ok(prev[i]) && out.indexOf(prev[i]) === -1 ? prev[i] : null);
-            // a slot within the capacity without a profile: the first one no slot has
-            for (i = 1; i < maxMb; i++) {
-                if (out[i] != null) continue;
+            // a slot within the capacity, or open, without a profile: the first one no slot has
+            for (i = 1; i < top; i++) {
+                if (out[i] != null || (i >= maxMb && !open(i + 1))) continue;
                 for (p = 0; p < n && out.indexOf(p) !== -1; p++);
                 if (p < n) out[i] = p;
             }
@@ -1109,9 +1126,17 @@
                         for (var ci = 0; ci < _p1cells.length; ci++) {
                             var _c = _p1cells[ci];
                             if (!_c || _c.removed) continue;
+                            /* MB-R06: a profile without a skin keeps P1's normal skin lookup (account /
+                             * nick skin): only an earlier profile skin set here is undone; skin ''
+                             * under _lmProfileSkin hid every skin until the next death */
+                            if (!_url) {
+                                if (_c._lmProfileSkin) { _c.skin = _c._lmSrvSkin !== undefined ? _c._lmSrvSkin : null; _c._lmProfileSkin = false; }
+                                continue;
+                            }
+                            if (!_c._lmProfileSkin) _c._lmSrvSkin = _c.skin;
                             _c.skin = _url;
                             _c._lmProfileSkin = true;
-                            if (_url && typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(_url);
+                            if (typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(_url);
                         }
                     } else {
                         var _unit = (sl >= 2 && lmMbPlayers.slots[sl]) || null;
@@ -1129,61 +1154,31 @@
             else this.eraseProfileboxShadow();
             return true;
         },
+        /* MB-R08: the slot a profile click and the prev / next profile keys change: the player you
+         * control (lmMbPlayers.activeSlot) while it is open, else P1, whatever the number of
+         * players (with two players controlling P2 a click changed P1, with three P2). */
+        _lmMbNavSlot() {
+            var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
+            var sl = reg ? +reg.activeSlot || 1 : 1;
+            return sl > 1 && reg.get && reg.get(sl) ? sl : 1;
+        },
         prevProfile() {
-            var optSlot = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers.ordered.some(function (u) { return u.slotId >= 3; }) ? (lmMbPlayers.activeSlot || 1) : 1;
-            var cur = (optSlot > 1 && this.mbSlots && this.mbSlots[optSlot - 1] != null) ? this.mbSlots[optSlot - 1] : this.selectedProfile;
-            var newIdx = (profiles.length + cur - 1) % profiles.length;
-            this.assignMbSlot(optSlot, newIdx);
+            var slot = this._lmMbNavSlot(), n = profiles.length;
+            var cur = slot > 1 && this.mbSlots ? this.mbSlots[slot - 1] : this.selectedProfile;
+            /* a player without a profile of its own (none was free) starts from the end */
+            this.assignMbSlot(slot, cur != null && cur >= 0 ? (n + cur - 1) % n : n - 1);
         },
         nextProfile() {
-            var optSlot = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers.ordered.some(function (u) { return u.slotId >= 3; }) ? (lmMbPlayers.activeSlot || 1) : 1;
-            var cur = (optSlot > 1 && this.mbSlots && this.mbSlots[optSlot - 1] != null) ? this.mbSlots[optSlot - 1] : this.selectedProfile;
-            var newIdx = (cur + 1) % profiles.length;
-            this.assignMbSlot(optSlot, newIdx);
+            var slot = this._lmMbNavSlot(), n = profiles.length;
+            var cur = slot > 1 && this.mbSlots ? this.mbSlots[slot - 1] : this.selectedProfile;
+            this.assignMbSlot(slot, cur != null && cur >= 0 ? (cur + 1) % n : 0);
         },
+        /* A profile clicked in the list: the same rule as the keys (assignMbSlot): the controlled
+         * player gets it, a slot that had it takes that player's profile; no other slot changes */
         selectProfile(value) {
             var idx = parseInt(value, 10);
-            this.ensureMbSlots();
-            /* an optional player (P3 on) is open: the profile goes to the player you control only,
-             * swapping cleanly if another slot already holds it instead of dropping P2 on collision */
-            var optSlot = typeof lmMbPlayers !== 'undefined' && lmMbPlayers.ordered.some(function (u) { return u.slotId >= 3; }) ? (lmMbPlayers.activeSlot || 1) : 0;
-            if (optSlot) {
-                if (!(idx >= 0 && idx < profiles.length) || this.mbSlots[optSlot - 1] === idx) return;
-                this.assignMbSlot(optSlot, idx);
-                return;
-            }
-
-            // Case 1: already slot 1 → do nothing
-            if (idx === this.mbSlots[0]) return;
-            /* the player's own choice: a profile the count cut off is not selected again for it */
-            this._lmHiddenSel = null;
-
-            // Save current profile's form data BEFORE switching
-            this.setPlayerSettings();
-
-            /* Only P1 and P2 play (no optional player open): the swap / cascade works on them, as
-             * always; the later slots only lose a profile P1 or P2 takes now (ensureMbSlots gives
-             * them another one) */
-            var rest = this.mbSlots.slice(2);
-            if (this.mbSlots[1] === idx) {
-                // Case 2: already in slot 2 → swap with slot 1
-                var oldSlot0 = this.mbSlots[0];
-                this.mbSlots[0] = idx;
-                this.mbSlots[1] = oldSlot0;
-            } else {
-                // Case 3: not in slot 1 or 2 → insert at 0, cascade the old P1 down to P2
-                this.mbSlots = [idx, this.mbSlots[0]];
-            }
-            for (var r = 0; r < rest.length; r++) this.mbSlots.push(rest[r] === this.mbSlots[0] || rest[r] === this.mbSlots[1] ? null : rest[r]);
-
-            // Sync selectedProfile/selectedOldProfile from mbSlots
-            this.syncFromMbSlots();
-            this.setProfile();
-            if (defaultmapsettings.multiBoxShadow) {
-                this.setProfileboxShadow();
-            } else {
-                this.eraseProfileboxShadow();
-            }
+            if (typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return;
+            this.assignMbSlot(this._lmMbNavSlot(), idx);
         },
         /* ─── §4.7 UI Builder ─── */
         addOption(id, name, text, checked) {

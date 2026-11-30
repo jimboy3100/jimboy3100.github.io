@@ -231,7 +231,8 @@ tplIds.forEach(id => {
   const src = main.replace(/\r\n/g, '\n');
   const blk = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error('not found: ' + start); for (let k = src.indexOf('{', i), d = 0; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
   const evA = src.indexOf('/* LMEvents: hooks'), ev = src.slice(evA, src.indexOf('window.OgVer', evA));
-  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        selectProfile(value) {', '        setProfileCount() {'].map(blk).join(',\n');
+  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmMbNavSlot() {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {',
+    '        setProfileCount() {'].filter((s) => s !== '        _lmMbNavSlot() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
   const mk = (cap, n) => {
     const c = { console, Math, Date, JSON, Object, Array, Number, Map, Set };
     c.window = c;
@@ -264,14 +265,113 @@ tplIds.forEach(id => {
       c2.application.ensureMbSlots();
       check('multibox slots: the shipped 2 gives P1 and P2 a profile, no other slot one', J(c2.application.mbSlots) === '[0,1]');
     }
-    /* only P1 and P2 play: the swap / cascade of two players, as always */
+    /* only P1 plays (P1 controlled): a click gives P1 that profile; a slot that had it takes P1's
+     * (assignMbSlot, the one rule of clicks and keys, MB-R08) */
     a.selectProfile(1);
     check('two players: the second profile clicked swaps P1 and P2 (' + J(a.mbSlots) + ')', J(a.mbSlots.slice(0, 2)) === '[1,0]' && a.selectedProfile === 1 && a.selectedOldProfile === 0);
     a.selectProfile(7);
-    check('two players: a new profile becomes P1, the old P1 is P2 (' + J(a.mbSlots) + ')', J(a.mbSlots.slice(0, 2)) === '[7,1]' && a.selectedOldProfile === 1);
+    check('    ... a new profile becomes P1, P2 keeps its own (no cascade: the same rule as with more players) (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[7,0,2,3,4,5]' && a.selectedOldProfile === 0);
     a.selectProfile(2);
-    check('two players: the profile P3 had becomes P1; P3 gets another one, P4 (and P5 / P6 above the maximum) keep their own (' + J(a.mbSlots) + ')', J(a.mbSlots.slice(0, 2)) === '[2,7]' &&
-      a.mbSlots[2] !== 2 && a.mbSlots[2] !== 7 && J(a.mbSlots.slice(3)) === '[3,4,5]');
+    check('    ... the profile P3 had becomes P1, P3 takes P1\'s, P4 (and P5 / P6 above the maximum) keep their own (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[2,0,7,3,4,5]');
+  }
+  /* MB-R10: one allocator (ensureMbSlots), lmMbProfileIdx only reads, no player plays another one's profile */
+  {
+    const spSrc = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
+    const blkOf = (t, start) => { const i = t.indexOf(start); if (i < 0) throw new Error('not found: ' + start); for (let k = t.indexOf('{', i), d = 0; k < t.length; k++) { if (t[k] === '{') d++; else if (t[k] === '}' && !--d) return t.slice(i, k + 1); } };
+    const idxs = (c) => [1, 2, 3, 4, 5, 6].map((sl) => c.lmMbProfileIdx(sl === 1 ? c.legendmod : c.lmMbPlayers.get(sl)));
+    const open = (c, k) => { for (let i = 0; i < k; i++) { const r = c.lmMbPlayers.reserve(); const u = { number: r.slotId - 1, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {} }; c.lmMbPlayers.attach(u); c.spects.push(u); } };
+    const unique = (v) => v.every((p, i) => p < 0 || v.indexOf(p) === i);
+    {
+      /* the auditor's fixture: 6 profiles, the pair 2 / 3, nothing assigned yet, P3..P6 open */
+      const c = mk(6, 6), a = c.application;
+      c.legendmod = {};
+      a.selectedProfile = 2; a.selectedOldProfile = 3; a.mbSlots = [];
+      open(c, 5);
+      const v = idxs(c);
+      check('MB-R10: nothing assigned, P3..P6 open: no two players read the same profile (' + J(v) + ')', unique(v) && v[0] === 2 && v[1] === 3);
+      a.ensureMbSlots();
+      check('    ... ensureMbSlots gives each its own, the first free: P3 0, P4 1, P5 4, P6 5 (' + J(idxs(c)) + ')', J(idxs(c)) === '[2,3,0,1,4,5]' && J(a.mbSlots) === '[2,3,0,1,4,5]');
+    }
+    {
+      /* Add Player (spect.js addBox, also under mbAddPlayer / mbEnable): the new slot gets its profile before it can spawn */
+      const c = mk(6, 6), a = c.application;
+      c.legendmod = {};
+      vm.runInContext('class Spect { constructor(o) { this.player = o.player; this.slotId = o.slotId; this.slotEpoch = o.slotEpoch; this.number = o.slotId - 1; this.socket = {}; } closeConnection() { } }\n' +
+        blkOf(spSrc, 'function addBox() {'), c);
+      a.selectedProfile = 2; a.selectedOldProfile = 3; a.mbSlots = [];
+      const got = [];
+      for (let i = 0; i < 5; i++) { const u = c.addBox(); got.push(u ? c.lmMbProfileIdx(u) : 'none'); }
+      check('MB-R10: addBox: every new player has its own profile, the first free (P2..P6 ' + J(got) + ')', J(got) === '[3,0,1,4,5]' && J(a.mbSlots) === '[2,3,0,1,4,5]');
+    }
+    {
+      /* an explicit profile (P4 2) and no free one left (3 profiles): P3 is unassigned, never P4's */
+      const c = mk(2, 3), a = c.application;
+      c.legendmod = {};
+      open(c, 3);
+      a.mbSlots = [0, 1, null, 2];
+      check('MB-R10: P1 0, P2 1, P4 2 (explicit), no profile left: P3 unassigned, not a copy of P4\'s (' + J(idxs(c).slice(0, 4)) + ')', J(idxs(c).slice(0, 4)) === '[0,1,-1,2]');
+      a.ensureMbSlots();
+      check('    ... ensureMbSlots: still none for P3, P4 keeps 2 (' + J(a.mbSlots) + ')', J(idxs(c).slice(0, 4)) === '[0,1,-1,2]' && J(a.mbSlots) === '[0,1,null,2]');
+      a.mbSlots = [0, 1, 1, 1];
+      check('    ... a profile two later slots hold: the first of them plays it, the other none', J(idxs(c).slice(0, 4)) === '[0,1,-1,-1]');
+      a.mbSlots = []; a.selectedOldProfile = 0;
+      check('    ... nothing assigned and the pair one profile: P2 none (not P1\'s)', c.lmMbProfileIdx(c.lmMbPlayers.get(2)) === -1);
+    }
+    {
+      /* the maximum lowered (6 -> 4) with P5 / P6 open, then the profile count cut their profiles away */
+      const c = mk(6, 14), a = c.application;
+      c.legendmod = {};
+      a.ensureMbSlots();
+      open(c, 5);
+      a.mbSlots = [0, 1, 2, 3, 11, 12];
+      c.defaultmapsettings.multiboxAmount = 4;
+      c.defaultmapsettings.profileNumber = 10;
+      a.setProfileCount();
+      check('MB-R10: maximum 4, the profile count 14 -> 10: P5 / P6 (open above the maximum) get a free profile each (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[0,1,2,3,4,5]' && J(idxs(c)) === '[0,1,2,3,4,5]');
+      c.lmMbPlayers.slots[6] = null; c.lmMbPlayers._rebuild();
+      a.mbSlots = [0, 1, 2, 3, 4];
+      a.ensureMbSlots();
+      check('    ... a slot above the maximum that is not open gets none', J(a.mbSlots) === '[0,1,2,3,4]');
+    }
+    /* MB-R08: clicks and the prev / next keys change the player you control, with two players as with three */
+    for (const k of [1, 2]) {
+      const c = mk(6, 12), a = c.application;
+      c.legendmod = {};
+      a.ensureMbSlots();
+      open(c, k);
+      c.lmSetMbUnit(1);
+      a.nextProfile();
+      const afterKey = J(a.mbSlots);
+      a.selectProfile(7);
+      const afterClick = J(a.mbSlots);
+      a.prevProfile();
+      check('MB-R08: ' + (k + 1) + ' players, P2 controlled: next key, a click and the prev key change P2, P1 keeps its profile (' + afterKey + ' ' + afterClick + ' ' + J(a.mbSlots) + ')',
+        afterKey === '[0,2,1,3,4,5]' && afterClick === '[0,7,1,3,4,5]' && J(a.mbSlots) === '[0,6,1,3,4,5]' && a.selectedProfile === 0);
+      c.lmSetMbUnit(0);
+      a.nextProfile();
+      check('    ... P1 controlled: the key changes P1', a.mbSlots[0] === 1 && a.selectedProfile === 1);
+    }
+    {
+      const c = mk(6, 12), a = c.application;
+      a.ensureMbSlots();
+      vm.runInContext('lmMbPlayers = null;', c);
+      let ok = true;
+      try { a.selectProfile(3); a.nextProfile(); } catch (e) { ok = false; }
+      check('MB-R08: no player registry: a click and the keys still work on P1 (' + J(a.mbSlots) + ')', ok && a.selectedProfile === 4);
+    }
+    {
+      /* MB-R06: P1 given a profile without a skin: its cells keep their own skin lookup (not '' with the guard) */
+      const c = mk(6, 12), a = c.application;
+      a.ensureMbSlots();
+      const cell = { skin: 'srv' };
+      c.legendmod = { playerCells: [cell] };
+      c.profiles[5].skinURL = '';
+      a.assignMbSlot(1, 4);
+      const withSkin = [cell.skin, cell._lmProfileSkin];
+      a.assignMbSlot(1, 5);
+      check('MB-R06: P1 to a profile with a skin: its cells show it; then to one without: the skin they had, no profile guard (' + J([withSkin, cell.skin, cell._lmProfileSkin]) + ')',
+        J(withSkin) === '["s4",true]' && cell.skin === 'srv' && !cell._lmProfileSkin);
+    }
   }
   {
     const c = mk(4, 12), a = c.application, reg = c.lmMbPlayers;
@@ -310,7 +410,8 @@ tplIds.forEach(id => {
     const helpers = blk('function lmMbSlotsPack(slots) {') + '\n' + blk('function lmMbSlotsRead(raw, n) {') + '\n' +
       src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('\n', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
     const all = ['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
-      '        setProfileboxShadow() {', '        assignMbSlot(slot, value) {', '        selectProfile(value) {', '        setProfileCount() {'].map(blk).join(',\n');
+      '        setProfileboxShadow() {', '        assignMbSlot(slot, value) {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        setProfileCount() {']
+      .filter((s) => s !== '        _lmMbNavSlot() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
     const page = (ls, cap, n, shadow) => {
       const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, css: {} };
       c.window = c;
@@ -405,8 +506,28 @@ tplIds.forEach(id => {
       da.setProfile();
       check('    ... applied: P1..P4 as imported, the pair follows (also stored), nothing opened', adopted === true && J(da.mbSlots) === '[5,6,7,8]' && da.selectedProfile === 5 && da.selectedOldProfile === 6 &&
         dst.getItem('ogarioSelectedProfile') === '5' && dst.getItem('ogarioSelectedOldProfile') === '6' && d.lmMbPlayers.count() === 1);
-      check('import applied live when the slots changed (no reload needed)', /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(src) &&
+      check('import applied live when the slots changed (no reload needed)', /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*var keepSlots = app\.mbSlots;\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(src) &&
         !/this\.mbSlots = \[\];\s*this\.setProfile\(\);/.test(blk('        _lmImportProfilesLive() {')));
+    }
+    {
+      /* MB-R10: an import whose slots are not usable (_lmMbSlotsLoad(true) false, mbSlots emptied):
+       * the live import (its real block) keeps this device's slots and still runs ensureMbSlots */
+      const live = blk("                if (changed('lmMbProfileSlots')) {");
+      const ls = makeStorage(0);
+      ls.setItem('ogarioSelectedProfile', '2'); ls.setItem('ogarioSelectedOldProfile', '3');
+      const e = reload(ls, 6, 6), ea = e.application;
+      for (let i = 0; i < 5; i++) { const r = e.lmMbPlayers.reserve(); e.lmMbPlayers.attach({ number: i + 1, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {} }); }
+      const runImport = () => { e._fail = null; vm.runInContext('(function (app, changed, fail) {\n' + live + '\n})(application, function () { return true; }, function (k) { window._fail = k; });', e); };
+      const idx = () => [2, 3, 4, 5, 6].map((sl) => e.lmMbProfileIdx(e.lmMbPlayers.get(sl)));
+      ea.mbSlots = [];
+      ls.setItem('lmMbProfileSlots', J({ v: 1, slots: 'x' }));
+      runImport();
+      check('import with unusable slots, nothing assigned (mbSlots []), P3..P6 open: each its own, the first free (P2..P6 ' + J(idx()) + ')',
+        !e._fail && J(ea.mbSlots) === '[2,3,0,1,4,5]' && J(idx()) === '[3,0,1,4,5]' && J(saved(ls).slots) === '[2,3,0,1,4,5]');
+      ea.mbSlots = [2, 3, 5, 4, 1, 0];
+      ls.setItem('lmMbProfileSlots', J({ v: 1, slots: 'x' }));
+      runImport();
+      check('    ... the players keep the profiles they play (this device\'s slots, saved again)', !e._fail && J(ea.mbSlots) === '[2,3,5,4,1,0]' && J(saved(ls).slots) === '[2,3,5,4,1,0]');
     }
     {
       /* the profile count cut a saved profile: safe remap (a free one), never a profile that is not there */
@@ -511,6 +632,49 @@ tplIds.forEach(id => {
     check('unit nick: no nick sent (an older caller): the profile\'s', J2(nickOf()) === J2(['Prof', 'Prof', 'srv', 'skP']));
     const hsn = (sp.match(/    handleSendNick\(\) \{[\s\S]*?\n    \}/) || [''])[0];
     check('unit nick: the spawn nick does not depend on "Players glow" (multiBoxShadow is the glow only)', !!hsn && !/multiBoxShadow/.test(hsn));
+    /* MB-R10: a unit without a profile of its own (lmMbProfileIdx -1) spawns with no other
+     * player's nick or skin: not profile 0's, not the main nick */
+    {
+      const pre = [];
+      c.$ = () => ({ val: () => 'MainNick' });
+      c.lmPreloadUnitSkin = (u) => pre.push(u);
+      const NickUnit = vm.runInContext('(class { sendNick(n) { this.sent = n; return true; }\n' + hsn + '\n})', c);
+      const spawnNick = (idx, prof) => { c.profiles.length = 0; c.profiles.push({ nick: 'P1nick', skinURL: 'sk0' }, prof); c.lmUnitProfileIdx = () => idx; pre.length = 0; const u = new NickUnit(); u.handleSendNick(); return [u.sent, pre.length]; };
+      check('unit spawn: unassigned (no free profile): no nick or skin of another profile (' + J2(spawnNick(-1, { nick: 'P2nick', skinURL: 'sk1' })) + ')', J2(spawnNick(-1, { nick: 'P2nick', skinURL: 'sk1' })) === J2(['', 0]));
+      check('unit spawn: its own profile\'s nick and skin; a profile without a nick: the main nick, as before',
+        J2(spawnNick(1, { nick: 'P2nick', skinURL: 'sk1' })) === J2(['P2nick', 1]) && J2(spawnNick(1, { nick: '', skinURL: '' })) === J2(['MainNick', 0]));
+      c.lmUnitProfileIdx = () => 0;
+    }
+    /* MB-R06: the profile changed to one without a skin while the unit plays (_lmRefreshProfileSkin):
+     * its cells look as at adoption with that profile (the server's skin), not '' under the guard */
+    {
+      const r = sp.indexOf('    _lmRefreshProfileSkin() {');
+      const rb = r < 0 ? '' : (sp.slice(r).match(/^    _lmRefreshProfileSkin\(\) \{[\s\S]*?\n    \}/) || [''])[0];
+      check('unit skin: _lmRefreshProfileSkin found in spect.js', !!rb);
+      if (rb) {
+        const RUnit = vm.runInContext('(class { constructor() { this.number = 2; this.connectionGeneration = 1; this.active = true; this._own = []; }\n' +
+          'getOwnPlayerCells() { return this._own; }\n_lmOwnsId() { return true; }\nsendCursor() { }\n' + body + '\n' + rb + '\n})', c);
+        c.legendmod.gameMode = ':ffa';
+        c.profiles.length = 0; c.profiles.push({ nick: 'P2', skinURL: 'skA' });
+        const u = new RUnit(), cell = { id: 1, spectator: 2, _lmGen: 1, color: '#ff0000', skin: 'srvskin' };
+        u.nick = 'P2';
+        u._lmAdoptOwn(cell);
+        const adopted = cell.skin;
+        c.profiles[0] = { nick: 'P2', skinURL: '' };
+        u._lmRefreshProfileSkin();
+        const noSkin = [cell.skin, cell._lmProfileSkin];
+        c.profiles[0] = { nick: 'P2', skinURL: 'skB' };
+        u._lmRefreshProfileSkin();
+        check('unit skin: profile skin at adoption, a profile without one: the server skin (as at adoption), another one: its skin (' + J2([adopted, noSkin, cell.skin]) + ')',
+          adopted === 'skA' && J2(noSkin) === J2(['srvskin', true]) && cell.skin === 'skB');
+        const fresh = { id: 2, spectator: 2, _lmGen: 1, color: '#ff0000', skin: '' };
+        c.profiles[0] = { nick: 'P2', skinURL: 'skA' };
+        const u2 = new RUnit(); u2.nick = 'P2'; u2._lmAdoptOwn(fresh);
+        c.profiles[0] = { nick: 'P2', skinURL: '' };
+        u2._lmRefreshProfileSkin();
+        check('    ... no server skin either: none, the old profile\'s skin is gone', fresh.skin === '' && fresh._lmProfileSkin === true);
+      }
+    }
   }
 }
 
