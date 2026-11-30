@@ -2042,13 +2042,12 @@ class Spect {
             //console.log(nick)
             //this.sendNickOnce=true
             const self = this;
-            this.playerNick = nick;
             const sendSpawn = function (token) {
                 //var token = grecaptcha.getResponse();
-                nick = window.unescape(window.encodeURIComponent(self.playerNick));
-                const view = self.createView(1 + nick.length + 1 + token.length + 1);
+                const wire = window.unescape(window.encodeURIComponent(nick));
+                const view = self.createView(1 + wire.length + 1 + token.length + 1);
                 let pos = 1;
-                for (let length = 0; length < nick.length; length++, pos++) view.setUint8(pos, nick.charCodeAt(length))
+                for (let length = 0; length < wire.length; length++, pos++) view.setUint8(pos, wire.charCodeAt(length))
                 pos++
                 for (let length = 0; length < token.length; length++, pos++) view.setUint8(pos, token.charCodeAt(length));
                 return self.sendMessage(view) === true;
@@ -2056,7 +2055,11 @@ class Spect {
             /* Like the main client (LM.sendNick) and Delta: spawn with token "0" on every
              * server. agar.io asks for a v3 token with opcode 87 when it wants one (case 87
              * answers it with 88), so the unit no longer waits up to 20 s for reCAPTCHA. */
-            return sendSpawn("0");
+            /* MB-R31: the nick it spawned with (playerNick) only for a request that went out:
+             * a refused send changes no identity its cells or sounds read */
+            if (!sendSpawn("0")) return false;
+            this.playerNick = nick;
+            return true;
         }
         return false;
     }
@@ -2850,13 +2853,14 @@ class Spect {
     handleSendNick() {
         var prof = profiles[lmUnitProfileIdx(this)];
         var nick = !prof ? '' : prof.nick ? prof.nick : $("#nick").val();
-        var sent = this.sendNick(nick);
+        /* the request was queued (sendNick): _lmSpawn counts only such a one. MB-R31: a refused
+         * one sets no nick and loads no skin (the cells keep showing the nick they spawned with) */
+        if (this.sendNick(nick) !== true) return false;
         this.nick = nick;
         if (prof && prof.nick && prof.skinURL) {
             lmPreloadUnitSkin(prof.skinURL);
         }
-        /* the request was queued (sendNick): _lmSpawn counts only such a one */
-        return sent === true;
+        return true;
     }
 
     /* Kept for older callers: orientation now comes from detectOrientation(). */

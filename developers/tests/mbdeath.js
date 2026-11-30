@@ -2204,6 +2204,30 @@ function death(o) {
     }
 }
 
+/* 10a. MB-R12 (handoff 2026-11-30 section 8): the bare play() of application._lmMbStart / _lmMbFocus
+ * (P1 dead) is the page's global play() of modules/server/server-search.js (loaded by LMexpress.js
+ * and LMexpress.html before the engine): a click on the menu's Play button (data-itr="page_play",
+ * class btn-play), whose handler (application.setMainButtons) runs app.onPlay() with its gate
+ * (jQuery skips a disabled button). Not an undefined name (no ReferenceError). */
+{
+    const ss = read(_lmResolvePath('LMexpress/modules/server/server-search.js'));
+    const clicks = [];
+    const c = { console, Object, $: (sel) => ({ click: () => { clicks.push(sel); } }) };
+    c.window = c;
+    vm.createContext(c);
+    let threw = null;
+    try { vm.runInContext(ss, c); } catch (e) { threw = e; }
+    if (!threw && typeof c.play === 'function') c.play();
+    check('MB-R12 window.play (server-search.js) exists and clicks the Play button', !threw && typeof c.play === 'function' && clicks.join() === '*[data-itr="page_play"]', threw ? threw.message : clicks.join());
+    const loader = fs.readFileSync(path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8'), html = read(_lmResolvePath('LMexpress/LMexpress.html'));
+    const menu = read(_lmResolvePath('LMexpress/engine/core/app/app-menu.js')), core = read(_lmResolvePath('LMexpress/engine/core/app/app-core.js'));
+    const btn = /<button[^>]*class="[^"]*\bbtn-play\b[^"]*"[^>]*data-itr="page_play"/.test(html);
+    const onPlay = /\$\(document\)\.on\("click", "\.btn-play", function \(\) \{[\s\S]*?app\.onPlay\(\);/.test(menu);
+    check('    ... loaded by LMexpress.js and LMexpress.html; the Play button is .btn-play, its handler app.onPlay(); _lmMbStart / _lmMbFocus call it only while P1 is dead',
+        loader.indexOf("'server/server-search.js'") >= 0 && html.indexOf('/modules/server/server-search.js"') >= 0 && btn && onPlay &&
+        /if \(!legendmod\.play\) \{\s*play\(\);/.test(core) && /if \(!legendmod\.play && !window\.multiboxPlayerEnabled\) \{\s*play\(\);/.test(core), [btn, onPlay].join());
+}
+
 /* 10b. MB-R12: the player's own choice of a dead player (application._lmMbFocus: the roster, the
  * switch keys) is a manual respawn; nothing automatic reaches that path. On the scene with the
  * real code (Full Map off and on), counted on _lmMbFocus, Spect.respawn, _lmSpawn('manual'), play()

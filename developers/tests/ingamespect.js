@@ -1665,7 +1665,7 @@ for (const glow of [false, true]) {
      * with the server's name); returns what was sent and what that cell shows */
     const spawn = (u) => {
         const sent = [];
-        u.sendMessage = (v) => { if (v.getUint8(0) === 0) { let s = ''; for (let i = 1; i < v.byteLength && v.getUint8(i); i++) s += String.fromCharCode(v.getUint8(i)); sent.push(s); } };
+        u.sendMessage = (v) => { if (v.getUint8(0) === 0) { let s = ''; for (let i = 1; i < v.byteLength && v.getUint8(i); i++) s += String.fromCharCode(v.getUint8(i)); sent.push(s); } return true; };
         u.active = false;
         u.handleSendNick();
         const id = ++cellId, cell = { id, x: 0, y: 0, size: 50, targetSize: 50, spectator: u.number, _lmGen: u.connectionGeneration, _lmSrvName: 'srv:' + sent[0], targetNick: 'srv:' + sent[0] };
@@ -1758,6 +1758,45 @@ for (const glow of [false, true]) {
     c.console.error = err0;
     check('    ... a server change with one connection whose close throws: every other socket closed, spects empty, every slot free, no throw',
         !thrown && e.open() === 0 && c.spects.length === 0 && c.lmMbPlayers.count() === 1, [thrown && thrown.message, e.open(), c.spects.length, c.lmMbPlayers.count()].join());
+}
+/* 25n. MB-R31 (handoff 2026-11-30 section 6): a unit's nick is a spawn request that went out
+ *      (real spect.js handleSendNick / sendNick): a send the socket refused (sendMessage false)
+ *      leaves the nick its cells show (nick) and the one it spawned with (playerNick) as they were
+ *      and loads no profile skin; the request that goes out sets both, the spawn packet byte for
+ *      byte the one before (opcode 0, the nick in UTF-8, 0, token "0", 0), Greek and ASCII; a slot
+ *      without a profile sends no nick, a profile without one the main nick; a living unit sends none */
+{
+    const e = realEnv();
+    const c = e.ctx;
+    c.legendmod.play = true;
+    c.nick = 'Main';
+    c.defaultmapsettings.multiboxAmount = 6;
+    c.profiles.push({ nick: 'P1', skinURL: 'sk0' }, { nick: 'Ωμέγα', skinURL: 'sk1' }, { nick: '', skinURL: 'sk2' });
+    const loads = [];
+    Object.assign(c.application, { customSkinsCache: {}, loadSkin: (cache, url) => { loads.push(url); } });
+    const u = c.addBox();
+    let ok = false, wire = [];
+    u.sendMessage = (v) => { wire = []; for (let i = 0; i < v.byteLength; i++) wire.push(v.getUint8(i)); return ok; };
+    const want = (n) => [0].concat(Array.from(Buffer.from(n, 'utf8')), [0, 48, 0]).join();
+    u.active = false; u.nick = 'previous'; u.playerNick = 'previous';
+    const r1 = u.handleSendNick();
+    check('25n. MB-R31 the spawn send refused: false, nick and playerNick unchanged, no profile skin loaded',
+        !!u && r1 === false && u.nick === 'previous' && u.playerNick === 'previous' && loads.length === 0, [r1, u && u.nick, u && u.playerNick, loads.length].join());
+    ok = true;
+    const r2 = u.handleSendNick();
+    check('    ... sent: true, both the profile nick (Greek), its skin loaded once, the packet opcode 0 + UTF-8 + 0 + "0" + 0',
+        r2 === true && u.nick === 'Ωμέγα' && u.playerNick === 'Ωμέγα' && loads.join() === 'sk1' && wire.join() === want('Ωμέγα'), [r2, u.nick, u.playerNick, loads.join(), wire.join()].join(' / '));
+    ok = false;
+    check('    ... sendNick alone refused: false, playerNick unchanged', u.sendNick('other') === false && u.playerNick === 'Ωμέγα');
+    ok = true;
+    c.application.mbSlots[1] = 2;
+    const r3 = u.handleSendNick();
+    check('    ... a profile without a nick: the main nick (ASCII), packet as before', r3 === true && u.nick === 'Main' && u.playerNick === 'Main' && wire.join() === want('Main'), wire.join());
+    c.application.mbSlots[1] = -1;
+    const r4 = u.handleSendNick();
+    check('    ... a slot without a profile: an empty nick', r4 === true && u.nick === '' && u.playerNick === '' && wire.join() === want(''), [u.nick, wire.join()].join(' / '));
+    u.active = true; wire = [];
+    check('    ... a living unit: no packet, nick unchanged', u.handleSendNick() === false && wire.length === 0 && u.nick === '');
 }
 
 /* 26. spawn requests of a unit by kind (real spect.js: opcode 242, 102, 103, respawn, the login popup)
