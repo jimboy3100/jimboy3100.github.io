@@ -755,6 +755,15 @@ tplIds.forEach(id => {
     const spSrc = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
     const spBlk = (start) => { const i = spSrc.indexOf(start); if (i < 0) throw new Error('not found in spect.js: ' + start); for (let k = spSrc.indexOf('{', i), d = 0; k < spSrc.length; k++) { if (spSrc[k] === '{') d++; else if (spSrc[k] === '}' && !--d) return spSrc.slice(i, k + 1); } };
     const fns = ['function lmUnitProfileIdx(spect) {', 'function loadMultiCellSkin(spect) {', 'function lmPreloadUnitSkin(url) {'].map(spBlk).join('\n');
+    {
+      /* an older core without lmMbProfileIdx: a slot of no profile (null) is -1, the unassigned value
+       * (ids.d.ts), not null; an assigned slot its profile, a unit past the slots the selected profile */
+      const oc = { application: { mbSlots: [0, null, 4], selectedOldProfile: 3 } };
+      vm.createContext(oc);
+      const f = vm.runInContext('(function () { var lmMbProfileIdx; ' + spBlk('function lmUnitProfileIdx(spect) {') + '\nreturn lmUnitProfileIdx; })()', oc);
+      const got = [f({ number: 0 }), f({ number: 1 }), f({ number: 2 }), f({ number: 5 })];
+      check('MB-03: lmUnitProfileIdx on an older core: an empty slot gives -1 (unassigned), others their profile (' + J(got) + ')', J(got) === J([0, -1, 4, 3]));
+    }
     const ms = ['_lmAdoptOwn(cell) {', '_lmRefreshProfileSkin() {', 'handleSendNick() {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
       '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {',
       '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'].map((m) => spBlk('\n    ' + m).slice(1)).join('\n');

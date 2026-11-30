@@ -285,6 +285,19 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
     ok(sp.indexOf('if (t0 >= 0) window.clientProfiler.net.stage(this, 0, t0);') > 0 && sp.indexOf('if (tz >= 0) window.clientProfiler.net.stage(this, 1, tz);') > 0 && sp.indexOf('if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);') > 0,
         'spect.js: the stage split (shift, lz4, check) behind the same checks');
     ok(eh.split(on).length - 1 === 1 && wc.split(on).length - 1 === 2, 'main: its world update, mouse move and cursor timer hooks');
+    /* the real Spect#onmessage: net.packet gets the payload's bytes, and nothing (null) for a payload
+     * that is no binary buffer (counted as a decode error), never the socket event */
+    const raw = rd('spect.js').replace(/\r\n/g, '\n'), m0 = raw.indexOf('\n    onmessage(message) {'), m1 = raw.indexOf('\n    }\n', m0);
+    const seen = [], mctx = { DataView, performance: { now: () => 1 } };
+    mctx.window = mctx;
+    mctx.clientProfiler = { netOn: true, net: { packet(c, t0, v) { seen.push(v); }, stage() { } } };
+    vm.createContext(mctx);
+    const S = vm.runInContext('({' + raw.slice(m0, m1 + 6) + '})', mctx);
+    let errs = 0;
+    Object.assign(S, { protocolKey: 0, handleMessage() { }, _lmDecodeError() { errs++; } });
+    S.onmessage({ data: new Uint8Array([16, 0, 0]).buffer });
+    S.onmessage({ data: 'text' });
+    ok(m0 > 0 && seen.length === 2 && seen[0] && seen[0].byteLength === 3 && seen[1] === null && errs === 1, 'spect.js onmessage: the timing hook gets the bytes (3), a payload that is no buffer null, not the event');
 }
 // the increments are one guarded line at each point
 const src = f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', ...f.split('/')), 'utf8');

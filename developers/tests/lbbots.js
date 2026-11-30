@@ -905,9 +905,11 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
 {
     let data = null;
     g.application.displayLeaderboard = (t, d) => { data = d; };
-    const sen = (rows, recs) => {
+    const sen = (rows, recs, me) => {
         g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
-        const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: recs, playerPosition: 0, playerNick: 'me', _connectSeq: 0 });
+        /* me: our own client (_senpaMyClientID, case 21's own row 'isPlayer'); -1 not known */
+        const own = rows.findIndex((r) => r.id === 'isPlayer');
+        const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: recs, playerPosition: own + 1, playerNick: 'me', _connectSeq: 0, _senpaMyClientID: me === undefined ? -1 : me });
         g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
         data = null;
         o.handleLeaderboard();
@@ -928,6 +930,14 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     check('Senpa: a missing client is never client 0', r4 === '', r4);
     const r5 = sen([row('A', 17), row('B', 42), row('C', 99)], [rec(99, 99, 'C')]);
     check('Senpa: fewer records than rows: a line per row, the record beside its own row', r5 === ',,99', r5);
+    /* case 21 gives our own row the id 'isPlayer' (others their client id): it pairs with our own
+     * client's record (_senpaMyClientID), no other row with it, and nothing while our client is not known */
+    const r6 = sen([row('B', 42), row('me', 'isPlayer'), row('C', 99)], [rec(99, 99, 'C'), rec(7, 7, 'me'), rec(42, 42, 'B')], 7);
+    check('Senpa: our own row (id "isPlayer") shows our own client\'s record, the other rows theirs', r6 === '42,7,99', r6);
+    const r7 = sen([row('B', 42), row('me', 'isPlayer')], [rec(7, 7, 'me'), rec(42, 42, 'B')]);
+    check('  ... our client not known yet (-1): our row blank, never another record', r7 === '42,', r7);
+    const r8 = sen([row('A', 7), row('me', 'isPlayer')], [rec(7, 7, 'A'), rec(8, 8, 'me')], 8);
+    check('  ... another player\'s row keeps his own record, ours ours (no cross pairing)', r8 === '7,8', r8);
 }
 /* LB-R18: an expired ghost list blanks the data column and empties predictedGhostCells even when
  * no packet comes again (one pending timer, armed by the opcode 69 refresh). Real

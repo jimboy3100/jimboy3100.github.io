@@ -6,8 +6,10 @@
  * application.mbSlots[1] ...). An older core: by its number, as before. */
 function lmUnitProfileIdx(spect) {
     if (typeof lmMbProfileIdx === 'function') return lmMbProfileIdx(spect);
-    return (application.mbSlots && spect && spect.number < application.mbSlots.length)
-        ? /** @type {ProfileId | -1} an older core without lmMbProfileIdx: its slot as before (an empty one, null, finds no profile, as -1) */ (application.mbSlots[spect.number]) : application.selectedOldProfile;
+    if (!(application.mbSlots && spect && spect.number < application.mbSlots.length)) return application.selectedOldProfile;
+    /* an older core without lmMbProfileIdx: its slot as before; an empty one (null) is -1, unassigned */
+    var slot = application.mbSlots[spect.number];
+    return slot == null ? -1 : slot;
 }
 
 /** @param {Spect} spect */
@@ -1023,7 +1025,8 @@ class Spect {
         } catch (e) {
             this._lmDecodeError(e);
         }
-        if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ (window.clientProfiler).net.packet(this, t0, /** @type {DataView} its bytes (a payload that was no buffer: the event, see packet) */ (message));
+        /* its bytes; a payload that was no binary buffer (message still the event): timed with none */
+        if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ (window.clientProfiler).net.packet(this, t0, message instanceof DataView ? message : null);
     }
 
     /** @param {MessageEvent} message @returns {boolean} queued */
@@ -1828,8 +1831,16 @@ class Spect {
             if (master.accessTokenGPlus) {
                 MultiTokenReady(this)
             } else {
+                /* no Google login button (master-oauth.js checks it too): the click threw after the
+                 * login wait was set (window.MultiPending held until its 60 s timer). Guest instead. */
+                var gBtn = document.getElementById("gplusLogin")
+                if (!gBtn) {
+                    console.warn('[SPECT] Google login button #gplusLogin was not found; the multibox unit plays as guest')
+                    this._lmSpawn('hello')
+                    return
+                }
                 this._lmPendLogin("google")
-                document.getElementById("gplusLogin").click()
+                gBtn.click()
                 //this.handleSendNick()
                 console.log('[SPECT] Login Tokens - Main: Facebook, Multi: Google')
             }

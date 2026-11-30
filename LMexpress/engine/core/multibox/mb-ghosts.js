@@ -246,7 +246,9 @@ function lmGhostName(lm, i) {
 function lmGhostIsRow(lm, i, row) {
     var gh = lm.ghostCells && lm.ghostCells[i];
     if (!gh || !row) return false;
-    if (gh.rawX === undefined) return gh.cid != null && gh.cid === row.id;
+    /* Senpa: case 21 gives our own row the id 'isPlayer' (others their client id): it is the record
+     * of our own client (_senpaMyClientID, -1 while not known: no record has it) */
+    if (gh.rawX === undefined) return gh.cid != null && (gh.cid === row.id || row.id === 'isPlayer' && gh.cid === lm._senpaMyClientID);
     var r = lmGhostRowOf(lm, i);
     return !!r && r.nick === row.nick && r.id === row.id;
 }

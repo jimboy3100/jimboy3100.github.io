@@ -2414,6 +2414,22 @@ async function sec26() {
             offOk && onOk && offSeen === 0 && seen.length === 1 && seen[0][0] && seen[0][1] === 18 && seen[0][2] === (ciph ? k0 : 0) && (!ciph || p3.clientKey !== k0), JSON.stringify(seen));
     }
     {
+        /* the main player on Facebook, P2 (the login holder) without a cached Google token, and no
+         * Google login button (#gplusLogin, as master-oauth.js checks): its hello throws nothing, leaves
+         * no login wait (MultiPending, its 60 s timer) and plays it as guest once */
+        const keep = { context: c.master.context, tok: c.master.accessTokenGPlus, doc: c.document };
+        later(3000); drop(p2); open(p2);
+        Object.assign(c.master, { context: 'facebook', accessTokenGPlus: null });
+        c.document = { getElementById: () => null };
+        const n0 = p2.nicks, w0 = waits().length;
+        let thrown = null;
+        try { hello(p2); } catch (eg) { thrown = eg; }
+        check('    ... no Google login button: P2\'s hello throws nothing, no login wait is left, P2 plays as guest once',
+            !thrown && c.MultiPending === null && waits().length === w0 && p2.nicks === n0 + 1, [thrown && thrown.message, c.MultiPending === p2, waits().length - w0, p2.nicks - n0].join(' / '));
+        Object.assign(c.master, { context: keep.context, accessTokenGPlus: keep.tok });
+        if (keep.doc === undefined) delete c.document; else c.document = keep.doc;
+    }
+    {
         /* Idea 01 2.1 / Idea 10: a unit's board rows keep the id as sent (wireId, hasWireId) beside id
          * ('isPlayer' on its own row); a raw 54's rows start after its u16 header, which the inventory
          * gets with the whole board; each 69 record's last byte with its rank and ghost; off: untouched */
