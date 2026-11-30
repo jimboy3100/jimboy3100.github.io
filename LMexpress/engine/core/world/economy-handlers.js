@@ -3494,7 +3494,7 @@
                      * here, so the dead main client's viewport must be dropped too. */
                     var _lmMbHeldZ = !!(window.mainPlayerDeadMbActive && this._lmKeepMainSuppressed());
                     if (this._lmND) this._lmWuRx();
-                    if (_lmMbHeldZ) {
+                    if (_lmMbHeldZ || this._spawnTransitGate) {
                         if (this._lmCellIdentity) this._lmCellIdentityScan(message, e);
                         break;
                     }

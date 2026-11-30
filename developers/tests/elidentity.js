@@ -33,6 +33,8 @@ const hm = cut('        handleMessage(data) {\n', '        countPps() {');
 /* from the identity scan (when present) through updateCells */
 const uc = cut(src.includes('        _lmCellIdentityScan(view, offset) {\n') ? '        _lmCellIdentityScan(view, offset) {\n' : '        updateCells(view, offset) {\n', '        sortCells() {');
 const fl = cut('        flushCellsData(preserveMapGeometry) {\n', '        /* Spectator toggles');
+/* the compressed path (opcode 255 -> inner 16), when present */
+const sub = cut('        handleSubmessage(message) {\n', '        handleLeaderboard() {');
 const isEl = block('function _isExpandingLandClient(');
 const helpers = cut('    function quickSwapDelete(arr, index, idxProp) {\n', '    var ogarCellPool');
 if (!hm || !uc || !fl || !isEl || !helpers) { console.log('FAIL game handler not found in ogario.v4.js'); process.exit(1); }
@@ -62,7 +64,7 @@ vm.createContext(g);
 vm.runInContext(helpers + '\n' + [...helpers.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' ') + '\n' + isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
 g.__h = null;
 g.__env = new Proxy({}, { has: (t, k) => typeof k === 'string' && !(k in g), get: (t, k) => k in t ? t[k] : noop });
-vm.runInContext('with (__env) { __h = ({' + hm + ',\n' + uc + ',\n' + fl + '}); }', g);
+vm.runInContext('with (__env) { __h = ({' + hm + ',\n' + uc + ',\n' + fl + (sub ? ',\n' + sub : '') + '}); }', g);
 const L = g.__h;
 Object.assign(L, {
     serverType: 'expandingland', isLegendWorld: true, connectionIntegrity: false, integrity: false, gameMode: ':ffa', playerNick: 'Me', leaderboard: [], fbOnline: [],
@@ -136,6 +138,20 @@ feed([], [{ id: 104, size: 81 }], []);
 check('a cell added during the transit gate shows its nick and colour later', !!cell(104) && cell(104).targetNick === 'Gate C' && !!cell(104).color);
 check('and its unscaled server colour (_lmServerColor) with it', !!cell(104) && cell(104)._lmServerColor === '#dcdc14');
 
+/* Expanding Land compresses every world packet of 64 bytes or more (opcode 255 -> inner 16): the
+ * transit gate holds there too, and the cells such an update adds keep their identity */
+if (sub) {
+    L.decompressMessage = (dv) => Buffer.from(dv.buffer, dv.byteOffset + 1, dv.byteLength - 1);
+    const z = (eats, recs, removes) => { const p = packet(eats, recs, removes), b = new Uint8Array(p.byteLength + 1); b[0] = 255; b.set(new Uint8Array(p.buffer), 1); L.handleSubmessage(new DataView(b.buffer)); };
+    z([], [{ id: 700, size: 90, color: [1, 2, 3], skin: '', name: 'Plain Z' }], []);
+    check('compressed world update outside the gate: its cell is added', !!cell(700) && cell(700).targetNick === 'Plain Z');
+    L._spawnTransitGate = true;
+    z([], [{ id: 701, size: 80, color: [20, 220, 220], skin: '', name: 'Gate Z' }], []);
+    check('compressed world update under the transit gate: no cell is added', !cell(701));
+    L._spawnTransitGate = false;
+    z([], [{ id: 701, size: 81 }], []);
+    check('    ... the cell it added shows its nick and colour with the next compressed plain update', !!cell(701) && cell(701).targetNick === 'Gate Z' && !!cell(701).color);
+}
 /* the server removes and eats: nothing is kept for those ids */
 feed([[101, 104]], [], [103]);
 const mem = L._lmCellIdentity;
@@ -258,6 +274,8 @@ check('agar.io: another connection drops the identities', L._lmCellIdentity == n
     check('    ... the id before the record: own at its creation', !!cell(605) && cell(605).isPlayerCell === true && L.playerCells.length === 2 && cell(605)._playerIdx === 1);
     delete g.lmTimeAlive;
 }
+/* the remove loop keeps its cell in a local (window.cell held the last removed cell) */
+check('updateCells: no implicit global cell', !Object.keys(g.__env).includes('cell'));
 /* updateCells keeps its cell in a local (it was an implicit global, written for every record) */
 check('updateCells: no implicit global cellUpdateCells', !Object.keys(g.__env).includes('cellUpdateCells'));
 check('nothing logged as an error', g.errors.length === 0);
