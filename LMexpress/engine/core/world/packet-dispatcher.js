@@ -756,9 +756,13 @@
                             di.ejectCount = data.getUint8(s++); di.ejectScore = data.getUint16(s, true); s += 2; di.ejectMaxSecs = data.getUint16(s, true); s += 2;
                             di.dangerCount = data.getUint8(s++); di.dangerScore = data.getUint16(s, true); s += 2; di.dangerMaxSecs = data.getUint16(s, true); s += 2;
                             di.decayCount = data.getUint8(s++); di.decayScore = data.getUint16(s, true); s += 2; di.decayMaxSecs = data.getUint16(s, true); s += 2;
-                            di.inDangerZone = data.getUint8(s++) === 1;
-                            di.dangerPhaseSecs = data.getUint16(s, true); s += 2;
-                            di.decayIntervalSecs = data.getUint8(s++);
+                            /* the last 4 of the 35 bytes LegendWorld writes: a shorter tail threw here
+                             * with decayInfo half overwritten */
+                            if (s + 4 <= data.byteLength) {
+                                di.inDangerZone = data.getUint8(s++) === 1;
+                                di.dangerPhaseSecs = data.getUint16(s, true); s += 2;
+                                di.decayIntervalSecs = data.getUint8(s++);
+                            }
                             di.active = true;
                         }
                     } catch (e203) {

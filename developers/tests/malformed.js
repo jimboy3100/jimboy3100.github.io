@@ -403,6 +403,14 @@ function same(kind, pre, bad) {
     const accUpd = world([], [{ id: 11, x: 555, y: 555, size: 130, acc: 9999 }], [], false);
     feed(accUpd.slice(0, accUpd.length - 6 - 2));
     check('...and an existing cell is not moved by that record', L.indexedCells[11].targetX === 100 && L.indexedCells[11].accID === 7001);
+    /* Expanding Land opcode 203 (stats + decay info, 35 bytes of it from LegendWorld): a decay
+     * section without its last 4 bytes is taken without them (it threw half-written) */
+    const st203 = (tail) => { const w = writer().u8(203).u16(3).u16(5).u8(25).u16(8); for (let k = 0; k < 31; k++) w.u8(k + 1); if (tail) w.u8(1).u16(40).u8(2); return w.b; };
+    reset(L, 'expandingland'); feed(st203(false));
+    const di203 = L.decayInfo;
+    check('opcode 203 decay info without its last 4 bytes: no error, the rest taken', L.g.errors.length === 0 && di203.active === true && di203.decayMaxSecs > 0 && di203.inDangerZone === undefined);
+    reset(L, 'expandingland'); feed(st203(true));
+    check('opcode 203 whole: the danger zone fields too', L.g.errors.length === 0 && L.decayInfo.inDangerZone === true && L.decayInfo.dangerPhaseSecs === 40 && L.decayInfo.decayIntervalSecs === 2);
     /* protocol 6-10: owner id / party code cut short */
     const own = world([], [{ id: 41, x: 1, y: 1, size: 50, color: [1, 1, 1], name: '', owner: 5 }], [], true);
     reset(L, 'private'); feed(own.slice(0, own.length - 6 - 1));
