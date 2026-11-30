@@ -2556,5 +2556,38 @@ if (rm) {
 }
 }
 
+/* A cell the last frame drew by WebGL and that is removed (eaten, left the view) before the next
+ * frame: renderFrame's removedCells pass (real code) draws its fade with the real cell.draw. The
+ * GL ownership of the last frame must not make it skip the body in the first, most opaque, fade
+ * frame (it blinked out for one frame). */
+{
+    reset(); setSettings({});
+    const rmA = src.indexOf('for (var i = LM.removedCells.length - 1; i >= 0; i--) {');
+    check('removed cells: renderFrame has the removedCells pass', rmA > 0);
+    if (rmA > 0) {
+        const runRemoved = new Function('LM', block(src, rmA));
+        class BodyCtx extends RecCtx { constructor(c) { super(c); this.fills = 0; } fill() { this.fills++; } }
+        const bc = new BodyCtx(recCv);
+        const keepDeformed = R.drawLegendWorldDeformedCanvasCell, keepCtx = R.ctx;
+        R.drawLegendWorldDeformedCanvasCell = realDeformed;
+        R.ctx = bc;
+        try {
+            const res = [];
+            for (const left of [false, true]) {
+                const c = makeCell({ x: 5, y: 8, size: 60, removed: true, alpha: 0.9, _removedIdx: 0, _webglRendered: left, _webglCellIdx: left ? 3 : undefined, _webglZ: left ? 0.5 : undefined });
+                c.moveCell = function () { };
+                c._lmFadeDone = () => false;
+                c._lmDropRemoved = function () { };
+                bc.fills = 0;
+                bc.setTransform(1, 0, 0, 1, 0, 0); worldTransform(bc, S1);
+                runRemoved.call(R, { removedCells: [c], cells: [], hideSmallBots: false, playerCellsMulti: [], play: false });
+                res.push({ left: left, fills: bc.fills, gl: c._webglRendered, idx: c._webglCellIdx, z: c._webglZ });
+            }
+            check('removed cells: the first fade frame of a cell the last frame drew by WebGL draws its body like any removed cell (' + JSON.stringify(res) + ')',
+                res[0].fills > 0 && res[1].fills === res[0].fills && res[1].gl === false && res[1].idx === undefined && res[1].z === undefined);
+        } finally { R.drawLegendWorldDeformedCanvasCell = keepDeformed; R.ctx = keepCtx; }
+    }
+}
+
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');
 process.exit(failed ? 1 : 0);

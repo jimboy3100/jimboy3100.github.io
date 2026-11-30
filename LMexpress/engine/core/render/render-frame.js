@@ -1525,6 +1525,12 @@
                 for (var i = LM.removedCells.length - 1; i >= 0; i--) {
                     var rCell = LM.removedCells[i];
                     if (rCell) {
+                        /* Drawn here by Canvas2D only: the GL ownership the last GL frame left
+                         * on it (reset below only for LM.cells) made cell.draw skip its body in
+                         * the first, most opaque, frame of its fade. */
+                        rCell._webglRendered = false;
+                        if (rCell._webglCellIdx !== undefined) rCell._webglCellIdx = undefined;
+                        if (rCell._webglZ !== undefined) rCell._webglZ = undefined;
                         try {
                             /* Move before the deform wrapper (as live cells do):
                              * moving inside it mixed the raw start with the
