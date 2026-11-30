@@ -457,6 +457,8 @@
                     } else {
                         /* Other message types: always treat the remote text as plain text. */
                         $('#messages').append($('<li>').text(msg));
+                        /* the last 200 lines, as #chat-box: only clearChatHistory emptied the list */
+                        $('#messages li').slice(0, -200).remove();
                     }
                 }
             }
