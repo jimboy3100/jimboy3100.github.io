@@ -561,7 +561,7 @@
     };
         window.ogario = window.legendmod;
         if ('/legendmod' === window.location.pathname) {
-            changeUrl();
+            changeUrl('/' + window.location.hash);
         }
         var _lmResizeRaf = 0, _lmLastResizeKey = '';
         window.onresize = function () {
