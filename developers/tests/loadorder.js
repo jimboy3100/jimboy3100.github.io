@@ -21,7 +21,12 @@
  * a use on a line that tests for it (typeof window.X, window.X &&, if (window.X ...), !window.X,
  * window.X ?), plain reads with a fallback (window.X || ...), and globals no scanned file defines
  * (jQuery, the language packs, browser APIs). A file that defines the global itself is fine.
- * ALLOW lists the known cases that are safe for a reason the scan cannot see.
+ * Bare global names (lmRecRoom() without window.) are not followed yet.
+ * Cycles: file A needs a global that file B defines and B one that A defines, counting every
+ * definer (the engine core's shared objects, window.application = window.application || {},
+ * make the core one group today).
+ * ALLOW (empty today) lists the cases that are safe for a reason the scan cannot see, as
+ * 'file|global': 'reason'; an entry nothing matches any more fails, so the list stays short.
  * node developers/tests/loadorder.js [--report]   (--report also prints every need and the graph) */
 'use strict';
 const fs = require('fs'), path = require('path');
