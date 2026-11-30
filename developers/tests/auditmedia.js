@@ -43,13 +43,14 @@ man.records.forEach((r) => {
 
 /* text that can name a file: pages, scripts, styles, data, docs, userscript headers */
 const TEXT = /\.(html?|js|mjs|css|json|md|txt|xml|ps1|py|svg|webmanifest|yml)$|^[^.]+$/i;
-const SKIP = /^(vanillaskins|lowresskins)\//;
+const SKIP = /^LMexpress\/skins\/(vanilla|lowres)\//;
 /* the registers of the deletions themselves (they name every deleted file on purpose) */
 const RECORDS = new Set(['developers/audit/manifest.json', 'developers/i18n/scan-config.json',
     'developers/tests/auditmedia.js']);
-/* the skin resolver's register, its generator input and its test */
+/* the skin resolver's register, its generator input, its test and that test's recording of the old
+   resolver's URLs (fixtures/diff-skinkinds.json: what the code before dd11c2e1c returned, old paths included) */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
-const RESOLVER = /^(LMexpress\/engine\/skinregistry\.js$|developers\/skins\/|developers\/tests\/skinresolver\.js$)/;
+const RESOLVER = /^(LMexpress\/engine\/skinregistry\.js$|developers\/skins\/|developers\/tests\/skinresolver\.js$|developers\/tests\/fixtures\/diff-skinkinds\.json$)/;
 const texts = [...tracked].filter((f) => TEXT.test(path.basename(f)) && !SKIP.test(f) && !RECORDS.has(f));
 /* media files (pictures, videos, sounds); pages and scripts are checked by repo-integrity.js */
 const MEDIA = /\.(png|jpe?g|gif|webp|bmp|ico|svg|mp4|webm|mp3|ogg|wav)$/i;
@@ -123,15 +124,21 @@ Object.keys(WEBP).forEach((f) => {
         i && i.animated && i.w === e.w && i.h === e.h && i.frames === e.frames && i.ms === e.ms && i.loop === e.loop);
 });
 
+/* the engine source and the folder it loads its pictures from: special skin effects load
+ * 'https://www.legendmod.ml/<folder>' + name + '.png' (loadIconSpecialSkins); banners/ moved there in 0d53d0c86 */
+const eng = _lmReadSource(_lmResolvePath('ogario/ogario.v4.js'));
+const iconBase = (eng.match(/function loadIconSpecialSkins\(\s*(\w+)\s*\)\s*\{[^}]*?\.src\s*=\s*'https:\/\/www\.legendmod\.ml\/([^']*)'\s*\+\s*\1\s*\+\s*'\.png'/) || [])[2] || '';
+check('the engine names the folder of its special skin effect pictures (' + JSON.stringify(iconBase) + ')', /^[\w./-]+\/$/.test(iconBase) && tracked.has(iconBase + 'iconSpecialSkinEffectsCrown.png'));
+
 /* pictures re-encoded losslessly at the same address (same decoded pixels, checked when they were
- * re-encoded): they stay 8-bit PNGs of the same size, and smaller than before */
+ * re-encoded in banners/): they stay 8-bit PNGs of the same size, and smaller than before */
 const PNG = {
-    'banners/Lc2026.png': [1536, 1024, 2817139],
-    'banners/LM_Marquee_Tile_1400x560.png': [1400, 560, 1797485], 'banners/LM_Screenshot_1280x800.png': [1280, 800, 877985],
-    'banners/LM_Promo_Small_440x280.png': [440, 280, 161062], 'banners/iconretro.png': [1000, 1000, 1206498]
+    'Lc2026.png': [1536, 1024, 2817139],
+    'LM_Marquee_Tile_1400x560.png': [1400, 560, 1797485], 'LM_Screenshot_1280x800.png': [1280, 800, 877985],
+    'LM_Promo_Small_440x280.png': [440, 280, 161062], 'iconretro.png': [1000, 1000, 1206498]
 };
-Object.keys(PNG).forEach((f) => {
-    const [w, h, before] = PNG[f];
+Object.keys(PNG).forEach((n) => {
+    const [w, h, before] = PNG[n], f = iconBase + n;
     let b = null; try { b = fs.readFileSync(path.join(repo, f)); } catch (e) { }
     const ok = b && b.toString('latin1', 1, 4) === 'PNG' && b.toString('ascii', 12, 16) === 'IHDR';
     const got = ok ? b.readUInt32BE(16) + 'x' + b.readUInt32BE(20) + ', ' + b[24] + '-bit, ' + b.length + ' bytes' : 'not a PNG';
@@ -177,13 +184,12 @@ Object.keys(PNG).forEach((f) => {
         H.named('banners/emoticons/ok.svg', tk) && !H.named('banners/ok.png', tk) && !H.named('banners/b.png', tk) && H.named('banners/emoticons/thumb.svg', tk));
 }
 
-/* special skin effects load 'https://www.legendmod.ml/LMexpress/assets/icons/' + name + '.png' (loadIconSpecialSkins), a
+/* special skin effects load iconBase + name + '.png' (loadIconSpecialSkins, read above), a
  * dynamic path the reference scan cannot check: every name the engine draws must be a file (SantaHat
  * asked for iconSpecialSkinEffectsSantaHa.png, which never existed) */
 {
-    const eng = _lmReadSource(_lmResolvePath('ogario/ogario.v4.js'));
     const names = [...new Set((eng.match(/drawImageSpecialSkin\("[A-Za-z0-9_]+"/g) || []).map((s) => s.slice(22, -1)))];
-    const lost = names.filter((n) => !tracked.has('banners/' + n + '.png'));
+    const lost = names.filter((n) => !iconBase || !tracked.has(iconBase + n + '.png'));
     check('every special skin effect picture the engine draws exists (' + names.length + ' names' + (lost.length ? ', missing ' + lost.join(', ') : '') + ')', names.length > 20 && !lost.length);
 }
 
