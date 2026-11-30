@@ -233,7 +233,8 @@
             if (!playerCells || !playerCells.length || isNaN(LM.cursorX) || isNaN(LM.cursorY)) return;
             ctx.save();
             try {
-                ctx.setLineDash([8, 6]);
+                /* one dash list kept (setLineDash copies it); restore() below gives the old dash back */
+                ctx.setLineDash(this._lmSplitDash || (this._lmSplitDash = [8, 6]));
                 ctx.lineWidth = 2;
                 var _pred = this._lmSplitPred, _baseAlpha = ctx.globalAlpha;
                 for (var i = 0; i < playerCells.length; i++) {
@@ -265,7 +266,6 @@
                     ctx.stroke();
                 }
             } finally {
-                ctx.setLineDash([]);
                 ctx.restore();
             }
         },
@@ -349,7 +349,7 @@
             var width = 6;
             /* Same WebGL2 fast path and 2D fallback as the cursor tracking line. */
             if ((typeof defaultmapsettings.webgl2Acceleration === "undefined" || defaultmapsettings.webgl2Acceleration)
-                && this.drawWebGLLineBatch([cell], target.x, target.y, color, alpha, width)) {
+                && this.drawWebGLLineBatch(this._lmOneCell(cell), target.x, target.y, color, alpha, width)) {
                 return;
             }
             ctx.save();
@@ -2120,6 +2120,13 @@
                 s && (e = []);
             }
         },*/
+        /* a one-cell list for the ring and line batches, kept between calls: they read it
+         * at once and keep no reference (it made a new array per ring per frame) */
+        _lmOneCell(cell) {
+            var a = this._lmOneCellList || (this._lmOneCellList = [null]);
+            a[0] = cell;
+            return a;
+        },
         drawSplitRange(
             ctx,
             biggestCell,
@@ -2167,7 +2174,7 @@
                         : 0.35;
 
                 this.drawWebGLRingsBatch(
-                    [selected],
+                    this._lmOneCell(selected),
                     760,
                     defaultSettings.splitRangeColor,
                     splitAlpha,
@@ -2258,7 +2265,7 @@
                         : 0.35;
 
                 this.drawWebGLRingsBatch(
-                    [selected],
+                    this._lmOneCell(selected),
                     760,
                     defaultSettings.splitRangeColor,
                     doubleSplitAlpha,
