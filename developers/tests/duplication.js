@@ -15,6 +15,7 @@
  * node developers/tests/duplication.js [--update] [--list] */
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const jsscan = require('./lib/jsscan');
 const ROOT = path.join(__dirname, '..', '..');
 const BASE = path.join(__dirname, 'fixtures', 'duplication-baseline.json');
 const SKIP = /^LMexpress\/(vendor|addons|bots\/agario-bots2|extension)\/|\.min\.js$|^LMexpress\/engine\/skinregistry\.js$/;
@@ -31,65 +32,10 @@ function files(dir, out) {
     return out;
 }
 
-const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'return', 'function', 'typeof', 'else', 'do', 'try', 'finally', 'new', 'in', 'of', 'await', 'yield', 'delete', 'void']);
-const RE_FUNC = /(?:([A-Za-z_$][\w$.]*)\s*[:=]\s*)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)?\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/;
-const RE_METHOD = /(?:^|[\s,{;])(?:async\s+|get\s+|set\s+|static\s+)?([A-Za-z_$][\w$]*)\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/;
-const RE_ARROW = /(?:([A-Za-z_$][\w$.]*)\s*[:=]\s*)?(?:async\s+)?(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[A-Za-z_$][\w$]*)\s*=>\s*$/;
-const RE_MERGE = /_lmMergeDescriptors\s*\(\s*[\w$.]+\s*,\s*$/;
-const REGEX_BEFORE = new Set(['(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '<', '>', '~', '^', '']);
-
-/* one pass per file: strings, comments, template and regex literals skipped; every brace that
- * opens a function body is matched to its closing brace */
+/* the functions of one file (developers/tests/lib/jsscan.js) with their body text */
 function scan(rel) {
-    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
-    const fns = [], stack = [];
-    let line = 1, prev = '', boundary = 0;
-    for (let i = 0; i < src.length; i++) {
-        const c = src[i];
-        if (c === '\n') { line++; continue; }
-        if (c === ' ' || c === '\t' || c === '\r') continue;
-        if (c === '/' && src[i + 1] === '/') { const j = src.indexOf('\n', i); i = (j < 0 ? src.length : j) - 1; continue; }
-        if (c === '/' && src[i + 1] === '*') { const j = src.indexOf('*/', i + 2); const e = j < 0 ? src.length : j + 1; for (let k = i; k < e; k++) if (src[k] === '\n') line++; i = e; continue; }
-        if (c === "'" || c === '"' || c === '`') {
-            let k = i + 1;
-            for (; k < src.length && src[k] !== c; k++) { if (src[k] === '\\') k++; else if (src[k] === '\n') { line++; if (c !== '`') break; } }
-            i = k; prev = 'a'; continue;
-        }
-        if (c === '/' && REGEX_BEFORE.has(prev)) {
-            let k = i + 1, cls = false;
-            for (; k < src.length && src[k] !== '\n'; k++) {
-                if (src[k] === '\\') { k++; continue; }
-                if (src[k] === '[') cls = true; else if (src[k] === ']') cls = false; else if (src[k] === '/' && !cls) break;
-            }
-            if (src[k] === '/') { i = k; prev = 'a'; continue; }
-        }
-        if (c === '{') {
-            const head = src.slice(Math.max(boundary, i - 400), i);
-            const parent = stack.length ? stack[stack.length - 1] : null;
-            const named = stack.some((s) => s.fn && s.name);
-            let f = null, m;
-            if ((m = RE_FUNC.exec(head))) f = { name: m[2] || m[1] || '', kind: m[1] && /^(window|LM)\./.test(m[1]) ? 'global' : m[2] ? 'decl' : 'expr' };
-            else if ((m = RE_ARROW.exec(head))) f = { name: m[1] || '', kind: 'arrow' };
-            else if ((m = RE_METHOD.exec(head)) && !KEYWORDS.has(m[1])) f = { name: m[1], kind: parent && parent.merge ? 'lm' : 'method' };
-            const entry = { fn: !!f, merge: !f && RE_MERGE.test(head), start: i, line: line };
-            if (f) {
-                Object.assign(entry, f);
-                entry.top = !named && (f.kind === 'decl' || f.kind === 'global' || f.kind === 'lm');
-            }
-            stack.push(entry);
-            boundary = i + 1; prev = '{';
-            continue;
-        }
-        if (c === '}') {
-            const e = stack.pop();
-            if (e && e.fn) fns.push({ file: rel, name: e.name, kind: e.kind, top: e.top, line: e.line, start: e.start, end: i, body: src.slice(e.start + 1, i) });
-            boundary = i + 1; prev = '}';
-            continue;
-        }
-        if (c === ';') boundary = i + 1;
-        prev = /[\w$\])]/.test(c) ? 'a' : c;
-    }
-    return fns;
+    const r = jsscan.scan(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    return r.fns.map((f) => Object.assign(f, { file: rel, body: r.src.slice(f.start + 1, f.end) }));
 }
 
 function normalise(body) {
