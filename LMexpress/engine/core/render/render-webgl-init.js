@@ -11,6 +11,19 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /* The blend of every gridGl pass (straight alpha: gridCanvas is not premultiplied),
+         * no depth test, no face culling. */
+        _lmGridGlBlend(gl) {
+            gl.disable(gl.DEPTH_TEST);
+            gl.disable(gl.CULL_FACE);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        },
+        /* A gridGl pass draws only with a positive finite camera scale and canvas size. */
+        _lmGridGlView(scale, width, height) {
+            return Number.isFinite(scale) && scale > 0 &&
+                Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
+        },
         setCanvas() {
             this.canvas =
                 document.getElementById(
@@ -736,22 +749,7 @@
                     null
                 );
 
-                gl.disable(
-                    gl.DEPTH_TEST
-                );
-
-                gl.disable(
-                    gl.CULL_FACE
-                );
-
-                gl.enable(
-                    gl.BLEND
-                );
-
-                gl.blendFunc(
-                    gl.SRC_ALPHA,
-                    gl.ONE_MINUS_SRC_ALPHA
-                );
+                this._lmGridGlBlend(gl);
 
                 /*
                  * ============================================================

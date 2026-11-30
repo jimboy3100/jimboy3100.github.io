@@ -1217,37 +1217,8 @@
             var gl =
                 this.gridGl;
 
-            var viewScale =
-                Number(
-                    this.scale
-                );
-
-            if (
-                !Number.isFinite(
-                    viewScale
-                ) ||
-                viewScale <=
-                    0
-            ) {
-                return false;
-            }
-
-            var width =
-                Number(
-                    this.canvasWidth
-                );
-
-            var height =
-                Number(
-                    this.canvasHeight
-                );
-
-            if (
-                !Number.isFinite(width) ||
-                !Number.isFinite(height) ||
-                width <= 0 ||
-                height <= 0
-            ) {
+            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
+            if (!this._lmGridGlView(viewScale, width, height)) {
                 return false;
             }
 
@@ -1258,22 +1229,7 @@
                 this.gridCanvas.height
             );
 
-            gl.disable(
-                gl.DEPTH_TEST
-            );
-
-            gl.disable(
-                gl.CULL_FACE
-            );
-
-            gl.enable(
-                gl.BLEND
-            );
-
-            gl.blendFunc(
-                gl.SRC_ALPHA,
-                gl.ONE_MINUS_SRC_ALPHA
-            );
+            this._lmGridGlBlend(gl);
 
             gl.useProgram(
                 this.gridGlMapMaterialProgram
@@ -2965,22 +2921,7 @@
                 this.gridCanvas.height
             );
 
-            gl.disable(
-                gl.DEPTH_TEST
-            );
-
-            gl.disable(
-                gl.CULL_FACE
-            );
-
-            gl.enable(
-                gl.BLEND
-            );
-
-            gl.blendFunc(
-                gl.SRC_ALPHA,
-                gl.ONE_MINUS_SRC_ALPHA
-            );
+            this._lmGridGlBlend(gl);
 
             gl.useProgram(
                 this.gridGlMapFoodProgram
