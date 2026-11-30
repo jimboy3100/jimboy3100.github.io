@@ -185,6 +185,26 @@
      * token type as before. (The GIS version removed in July used the OAuth token client,
      * which returns an access token instead.) agar.io keeps gapi.auth2 unchanged.
      */
+    /* A returning player's saved login is shown at once (earlyRestore below: data-logged-in="1", which hides
+     * the login buttons). When that provider's SDK cannot load (blocked by an extension or the network),
+     * nothing corrected it: the menu looked logged in while the player played as a guest. The login buttons
+     * come back and the player is told why, once per provider. */
+    /** @type {{ facebook?: boolean, google?: boolean }} */
+    var _lmSdkMissingShown = {};
+    /** @param {"facebook" | "google"} provider */
+    function _lmLoginSdkMissing(provider) {
+        if (_lmSdkMissingShown[provider] || options.loginIntent !== "1" || options.context !== provider || window.loggedIn) return;
+        _lmSdkMissingShown[provider] = true;
+        $("#helloContainer").attr("data-logged-in", "0");
+        if (window.toastr) toastr.warning(provider === "facebook"
+            ? _lmMT("misc.login.fbBlocked", "Facebook login is blocked in your browser. Please check your extensions (ad/tracker blockers) and try again.")
+            : _lmMT("misc.login.googleBlocked", "Google sign-in is blocked by an extension or a privacy setting."));
+    }
+    /* the SDK's own script failed: at once (a black-holed host: the 10 s checks of earlyRestore) */
+    document.addEventListener("error", function (e) {
+        var src = String(/** @type {HTMLScriptElement} */ (e.target).src || "");
+        if (/^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js/.test(src)) _lmLoginSdkMissing("facebook");
+    }, true);
     var _LM_GIS_CLIENT_ID = "477064688096-0kjji8rrd64i0nla19c460mhhm8e7eh7.apps.googleusercontent.com";
     function _lmUseGis() {
         return /(^|\.)(legendmod\.ml|expanding\.land|jimboy3100\.github\.io)$/i.test(location.hostname || "");
@@ -459,6 +479,7 @@
         s.onerror = function () {
             gisFailed = true;
             console.warn("[Master] Google Identity Services could not be loaded (blocked?)");
+            _lmLoginSdkMissing("google");
         };
         document.head.appendChild(s);
     }
@@ -769,7 +790,17 @@
                 _lmSetProfileName(savedName);
             }
             $("#helloContainer").attr("data-logged-in", "1");
-
+            /* 10 s after the page's scripts ran (the SDKs load from then on): no Facebook SDK (fbAsyncInit
+             * sets l), no Google library (GIS on our sites, gapi.auth2 on agar.io): the saved login is not
+             * real; a late SDK still logs in and sets "1" again */
+            var sdkCheck = function () {
+                setTimeout(function () {
+                    if (options.context === "facebook" && !l) _lmLoginSdkMissing("facebook");
+                    if (options.context === "google" && !(_lmUseGis() ? (self.google && self.google.accounts && self.google.accounts.id) : api)) _lmLoginSdkMissing("google");
+                }, 10000);
+            };
+            if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sdkCheck);
+            else sdkCheck();
         }
     })();
 	

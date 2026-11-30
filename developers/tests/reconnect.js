@@ -498,6 +498,8 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
             localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
             sessionStorage: { getItem: () => null, setItem() { }, removeItem() { } },
             document: {
+                readyState: 'complete', docListeners: {},
+                addEventListener(t, fn) { (this.docListeners[t] = this.docListeners[t] || []).push(fn); },
                 URL: 'https://www.legendmod.ml/play.html',
                 title: 'Legend Mod',
                 head: { appendChild(el) { if (el && el.onload) selfObj._lastScript = el; } },
@@ -582,6 +584,8 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         });
         const mcBoot = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-config.js'), 'utf8').replace(/\r\n/g, '\n');
         const modHelpers = mcBoot.slice(mcBoot.indexOf('function _lmMT('), mcBoot.indexOf('// ── Centralized URL constants'));
+        /* the saved login of a returning player (master-oauth.js earlyRestore reads it at once) */
+        if (opts.stored) storage.set('storeObjectInfo', JSON.stringify(opts.stored));
         new Function('scope', 'with (scope) {\n' + modHelpers + '\n' + mcSrc + '\n' + moSrc + '\n}')(winProxy);
         const origMakeReq = selfObj.master.makeMasterRequest;
         selfObj.master.makeMasterRequest = function (key, msg, okCb, errCb) {
@@ -1229,6 +1233,30 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         const beacon = pdSrc.slice(pdSrc.indexOf('data.getUint8(1) === 0x4C && data.getUint8(2) === 0x57'));
         check('SEC-2: the LW beacon re-sends no login (gplusRelogin / master.login) on a non Expanding Land host',
             /if \(this\._lmElTokenHost !== true\) \{[^}]*\} else if \(window\._lwAuth[\s\S]{0,300}window\.gplusRelogin\(\);\s*\} else if \(window\.master && window\.master\.login\)/.test(beacon));
+    }
+
+    /* 11. A returning player's saved login (master-oauth.js earlyRestore: data-logged-in="1", the login buttons
+     * hidden) whose provider's SDK cannot load: the buttons come back with the "blocked" message (it looked
+     * logged in while playing as a guest). */
+    {
+        const hello = (h) => h.domAttrs['#helloContainer:data-logged-in'];
+        const blocked = (h, re) => h.toasts.filter((t) => t.kind === 'warning' && re.test(t.msg)).length;
+        const fb = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        const shown = hello(fb); fb.advance(9999); const early = hello(fb); fb.advance(1);
+        check('11. Facebook SDK never loaded: the saved login shown, after 10 s the login buttons again and one "blocked" warning',
+            shown === '1' && early === '1' && hello(fb) === '0' && blocked(fb, /facebook/i) === 1, [shown, early, hello(fb), JSON.stringify(fb.toasts)].join(' / '));
+        const fbOk = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        fbOk.s.fbAsyncInit(); fbOk.advance(20000);
+        check('    ... the SDK loaded in time: nothing changed, no warning', hello(fbOk) === '1' && !blocked(fbOk, /facebook/i), JSON.stringify(fbOk.toasts));
+        const err = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        (err.s.document.docListeners.error || []).forEach((fn) => fn({ target: { src: 'https://connect.facebook.net/en_US/sdk.js' } }));
+        check('    ... its script failed: at once, not after 10 s', hello(err) === '0' && blocked(err, /facebook/i) === 1);
+        const gis = createMasterHarness({ stored: { loginIntent: '1', context: 'google', userInfo: {} } });
+        gis.s.gapiAsyncInit();
+        const gScript = gis.createdEls.find((e) => /accounts\.google\.com\/gsi\/client/.test(e.src || ''));
+        if (gScript) gScript.onerror();
+        check('    ... Google Identity Services failed (our sites): the login buttons again, one "blocked" warning',
+            !!gScript && hello(gis) === '0' && blocked(gis, /google/i) === 1, JSON.stringify(gis.toasts));
     }
 })();
 
