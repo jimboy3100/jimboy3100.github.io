@@ -1009,9 +1009,30 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
   const NOT_SETTINGS = ['debug', 'streamModeFlag'];
   const METHODS = ['hasOwnProperty'];
   const unlisted = [], missing = [];
+  /* reads through an alias: var s = window.defaultmapsettings || {}; ... s.key / s['key'], within the
+   * function that declares the alias (the whole file for a top-level one) */
+  const jsscan = require('./lib/jsscan');
+  const ALIAS = /(?:\b(?:var|let|const)\s+|,\s*)([A-Za-z_$][\w$]*)\s*=\s*\(?\s*(?:window\s*\.\s*)?(?:defaultmapsettings|legendmod5)\b(?=\s*(?:\)|\|\||&&|[;,\n]|$))/g;
+  const aliasReads = (s) => {
+    const out = [];
+    s = s.replace(/\r\n/g, '\n');   /* the offsets of jsscan.scan */
+    let fns = null, a; ALIAS.lastIndex = 0;
+    while ((a = ALIAS.exec(s))) {
+      fns = fns || jsscan.scan(s).fns;
+      const at = a.index;
+      let lo = 0, hi = s.length;
+      for (const fn of fns) if (fn.start < at && at < fn.end && fn.end - fn.start < hi - lo) { lo = fn.start; hi = fn.end; }
+      const re = new RegExp('(?<![\\w$.])' + a[1].replace(/\$/g, '\\$') + '\\s*(?:\\.\\s*([A-Za-z_$][\\w$]*)|\\[\\s*[\'"]([\\w$]+)[\'"]\\s*\\])', 'g');
+      const body = s.slice(at + a[0].length, hi);
+      let m; while ((m = re.exec(body))) out.push(m);
+    }
+    return out;
+  };
   files.forEach(f => {
     let m; READ.lastIndex = 0;
-    while ((m = READ.exec(src[f]))) {
+    const reads = [];
+    while ((m = READ.exec(src[f]))) reads.push(m);
+    for (m of reads.concat(aliasReads(src[f]))) {
       const k = m[1] || m[2];
       if (METHODS.indexOf(k) >= 0 || NOT_SETTINGS.indexOf(k) >= 0) continue;
       if (!(k in D)) { if (missing.indexOf(k + ' (' + nameOf(f) + ')') < 0) missing.push(k + ' (' + nameOf(f) + ')'); continue; }

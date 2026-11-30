@@ -109,7 +109,6 @@
             lm5.showChatImages = false;
             lm5.showChatVideos = false;
             lm5.chatSounds = false;
-            lm5.spawnspecialeffects = false;
             lm5.autoResp = true;
         }
         if (window.defaultmapsettings) window.defaultmapsettings.top5skins = false;
