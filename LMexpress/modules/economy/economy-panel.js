@@ -958,6 +958,8 @@
             ) {
                 event.preventDefault();
                 event.stopPropagation();
+                /* a private room keeps no economy (nothing answers there): its notice, nothing sent */
+                if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
 
 
                 var button =
@@ -1185,6 +1187,8 @@
             ) {
                 event.preventDefault();
                 event.stopPropagation();
+                /* a private room keeps no economy (nothing answers there): its notice, nothing sent */
+                if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
 
 
                 var button =
@@ -1380,6 +1384,8 @@
             ) {
                 event.preventDefault();
                 event.stopPropagation();
+                /* a private room keeps no economy (nothing answers there): its notice, nothing sent */
+                if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
 
 
                 var el =

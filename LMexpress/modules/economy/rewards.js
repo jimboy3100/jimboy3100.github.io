@@ -20,6 +20,8 @@
 
     /* ─── Component 4: "Claim All Rewards" Menu Button ─── */
     window.claimAllRewardsAndGifts = function () {
+        /* a private room keeps no economy: its notice instead of claims nobody answers */
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) return;
         var btn = /** @type {HTMLButtonElement | null} */ (document.getElementById('lm-claim-all-btn'));
         if (btn) {
             btn.disabled = true;

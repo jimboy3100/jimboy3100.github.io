@@ -137,6 +137,7 @@
                 btn.style.cssText = 'background:' + t.b1 + ';color:' + t.btc + ';font-weight:800;font-size:11px;padding:4px 12px;border-radius:var(--lm-radius,6px);border:none;cursor:pointer;';
                 btn.textContent = _ur('chClaim');
                 btn.onclick = function () {
+                    if (window._lmRoomShopOff && window._lmRoomShopOff()) return; /* private room: no claims there */
                     btn.disabled = true;
                     btn.textContent = '\u23F3';
                     var sent = typeof window.claimDailyChallenge === 'function' && window.claimDailyChallenge(c.slot) !== false;
