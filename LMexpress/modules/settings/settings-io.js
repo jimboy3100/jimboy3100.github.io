@@ -133,7 +133,8 @@
      * importSettings) and belongs to its transaction: while saveLegendJSON runs, each key's old
      * value is kept the first time it is written (null: none). A full storage rolls the part back
      * here; once written, the main import takes the backup (importTx) and a failure of its own
-     * rolls back both. The language is switched once the part is written. */
+     * rolls back both. The language is switched by the main import once it succeeded (importTx hands
+ * it over): a rolled-back import leaves the language as it was. */
     /** @type {{ backup: Record<string, string | null>, touched: string[], lang: string | null } | null} */
     var tx = null;
     /** @param {string} key @param {string} value */
@@ -242,8 +243,8 @@
 
     /* ---- import (saveLegendJSONAPI) ------------------------------------ */
 
-    /* false: the storage is full; the part was rolled back and the error shown (the main import
-     * does not run then, settings-ui.js) */
+    /* false: the part failed (the storage is full, or another error); it was rolled back and the
+     * error shown (the main import does not run then, settings-ui.js) */
     function saveLegendJSON() {
         var json = window.LegendJSON;
         if (!json || typeof json !== 'object' || json.legendSettings == undefined) return;
@@ -256,20 +257,25 @@
             var G = window._lmG1tag;
             /** @param {string} k @param {string[]} v */
             var msg = function (k, v) { return typeof G === 'function' ? G('game1.tag.settings', k, v) : window._lmxT(k, v); };
+            /* only a storage quota error is "the storage is full" */
+            var e = /** @type {{ name?: unknown, code?: unknown } | null} */ (err && typeof err === 'object' ? err : null);
+            var full = !!e && (/quota/i.test(String(e.name || '')) || e.code === 22 || e.code === 1014);
+            if (!full) console.error('[Settings] Legend Mod import part failed:', err);
             if (window.toastr) {
                 if (failed.length) window.toastr.error(msg('game1.import.fullNoRestore', [failed.join(', ')]));
-                else window.toastr.error(msg('game1.import.fullRolledBack', [t.touched[t.touched.length - 1] || '']));
+                else if (full) window.toastr.error(msg('game1.import.fullRolledBack', [t.touched[t.touched.length - 1] || '']));
+                else window.toastr.error(msg('game1.import.failedRolledBack', []));
             }
             return false;
         }
-        if (t.lang !== null) importLanguage(t.lang);
         return true;
     }
-    /* the main import takes the backup of the part just written (once; null when none) */
+    /* the main import takes the backup of the part just written (once; null when none) and the
+     * language it switches to once it succeeded (null: unchanged) */
     function importTx() {
         var t = tx;
         tx = null;
-        return t ? { backup: t.backup, touched: t.touched } : null;
+        return t ? { backup: t.backup, touched: t.touched, lang: t.lang } : null;
     }
 
     /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON; each value checked by importSet) */

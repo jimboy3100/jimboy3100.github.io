@@ -178,7 +178,8 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     const io = cut(lmx, '    var SIMPLE_KEYS = [', '    /* ---- helpers') + cut(lmx, '    var IMPORT_LIVE_KEYS = ', '    /* ---- namespace registration');
     const mk = (init, full) => {
         const st = Object.assign({}, init);
-        return { st, getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { if (k === full) throw new Error('QuotaExceededError'); st[k] = String(v); }, removeItem: k => { delete st[k]; } };
+        const quota = () => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; return e; };
+        return { st, getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { if (k === full) throw quota(); st[k] = String(v); }, removeItem: k => { delete st[k]; } };
     };
     const boot = (ls, legend) => {
         const shown = [], langs = [];
@@ -197,22 +198,41 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     ls = mk({ languagemod: '1', note1: 'old' });
     b = boot(ls, legend);
     const ok = b.c._save(), t = b.c._takeTx();
-    check('S4: written: the language switched once, the main import gets the backup (user script and its switch included), once', ok === true && b.langs.join() === '3' &&
+    check('S4: written: the language is not switched yet, the main import gets it and the backup (user script and its switch included), once', ok === true && !b.langs.length && t && t.lang === '3' &&
         !!t && t.backup.note1 === 'old' && t.backup.languagemod === '1' && t.backup.Userscript1 === null && t.backup.UserscriptEnabled1 === null && t.touched.indexOf('UserscriptEnabled1') !== -1 &&
         b.c._takeTx() === null, t);
+    /* an error that is not a full storage rolls the part back with its own message, not "storage full" */
+    {
+        const lsB = mk({ languagemod: '1', note1: 'old' });
+        lsB.setItem = ((set) => (k, v) => { if (k === 'note3') throw new TypeError('not a storage error'); set(k, v); })(lsB.setItem);
+        const bb = boot(lsB, legend);
+        const err = console.error; console.error = () => { };
+        const rB = bb.c._save();
+        console.error = err;
+        check('S4: another error in the Legend Mod part: rolled back, "import failed" (not "storage full"), language kept', rB === false &&
+            JSON.stringify(lsB.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && bb.shown.join() === 'game1.import.failedRolledBack:' && !bb.langs.length, { st: lsB.st, shown: bb.shown });
+    }
     /* the main import fails (storage full at ogarioCommands): the Legend Mod keys go back too */
     const impM = cut(og, '        importSettings() {', '        /* Import without a reload');
     const shown = [];
     const c = { JSON, Object, Array, clearTimeout() { }, toastr: { error: (m) => shown.push(m) }, _lmG1tag: (t, k, v) => k + ':' + (v || []).join(),
         lmFoldLegacySettings() { }, lmSettingValue: (k, v) => v, lmThemeValue: (k, v) => v, lmImportExtras() { } };
     c.$ = (sel) => ({ blur() { }, val: () => '{"ogarioCommands":{"a":"b"}}', prop: () => sel === '#import-ogarioCommands', text(t) { return { html: () => t }; } });
-    c.window = { localStorage: ls, LM: { settings: { importTx: () => t } } };
+    const switched = [];
+    c.window = { localStorage: ls, LM: { settings: { importTx: () => t, importLanguage: (n) => switched.push(n) } } };
     const full = ls.setItem; ls.setItem = (k, v) => { if (k === 'ogarioCommands') throw new Error('QuotaExceededError'); full(k, v); };
     vm.createContext(c);
     vm.runInContext('this.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ' };', c);
     c.app.importSettings();
     check('S4: the main import fails: the Legend Mod part is rolled back too ("all changes rolled back" is true)', impM.length > 0 &&
         JSON.stringify(ls.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && shown.join() === 'game1.import.fullRolledBack:ogarioCommands', { st: ls.st, shown });
+    check('S4: the main import fails: the UI language stays (not switched to the rolled-back one)', switched.length === 0, switched);
+    /* the main import succeeds: the language of the Legend Mod part is switched once */
+    ls.setItem = full;
+    c.app._lmImportLive = () => []; c.app._lmImportDone = () => { };
+    c.window._lmImportReload = null;
+    c.app.importSettings();
+    check('S4: the main import is written: the language switches once', switched.join() === '3' && ls.st.ogarioCommands === '{"a":"b"}', { switched, st: ls.st });
 }
 
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it
