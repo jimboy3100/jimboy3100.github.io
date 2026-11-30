@@ -16,8 +16,8 @@
 //Written by σмg ι ℓσνє уσυ! (Joe Bigglesworth), published by Jimboy3100 on general form
 //Put your webhook for generalChannel and serverChannel (2nd webhook) for the script to work
 
-var generalChannel = "https://discord.com/api/webhooks/1146954240091234416/xmsHYTnT7SZRcHQF3KhuwPTZXfzDs2w3u7hsZUbIqVs0Nyh3r12YflR9XtUDvau-c4vC";
-var serverChannel = "https://discordapp.com/api/webhooks/.../...";
+var generalChannel = ""; /* your own webhook URL; none is built in */
+var serverChannel = "";
 ///////////////////////////////////////////////////////////////////////////////////////////////		
 
 window.messageone;
@@ -43,12 +43,21 @@ function displayDiscordNotification() {
 
 var previousUrl = "";
 
+/* Callbacks waiting for the next WebSocket send. The hook is installed once and removed on the
+ * first send: a second webhook used to wrap the first wrapper, which then stayed installed and
+ * posted again on the next send. */
+var _lmSipPending = [];
+
 function popAgarURL(fun) {
+	_lmSipPending.push(fun);
+	if (_lmSipPending.length > 1) return;
 	var a = WebSocket.prototype.send;
 	window.__WS_send = WebSocket.prototype.send
 	WebSocket.prototype.send = function(b) {
-		//debugger;
-		console.log(this.url)
+		WebSocket.prototype.send = a;
+		var pending = _lmSipPending;
+		_lmSipPending = [];
+		var serverlinks = null;
 		var vanilla;
 		var ogartest = $('#menu-footer').text();
 		try {
@@ -79,24 +88,42 @@ function popAgarURL(fun) {
 			//   {
 			//        serverlinks += "\r\n"+$('#btn-dc-input')[0].value+" = Ally"+"\r\n";
 			//    }
-			fun(serverlinks);
 		} catch (e) {
 			console.log('exception: ' + e.message);
 		}
-		try {
-			a.apply(this, [b]);
-			WebSocket.prototype.send = a;
-		} catch (e) {
-			window.__WS_send.apply(this, [b]);
-			WebSocket.prototype.send = window.__WS_send;
-		}
+		if (serverlinks != null) pending.forEach(function(f) {
+			try { f(serverlinks); } catch (e) { console.log('exception: ' + e.message); }
+		});
+		return a.apply(this, [b]);
 	};
+}
+
+function _lmIsDiscordWebhook(url) {
+	return /^https:\/\/(discord|discordapp|ptb\.discord|canary\.discord)\.com\/api\/webhooks\//i.test(String(url || ''));
+}
+
+/* one post per configured webhook per click; nothing (and no "sent" toast) without a webhook */
+function _lmPostServerToDiscord() {
+	if (window.messageone == "0" || window.messageone == "1") { //IF using Legend Mod: the webhooks saved now
+		generalChannel = localStorage.getItem("discwebhook1");
+		serverChannel = localStorage.getItem("discwebhook2");
+	}
+	var sent = false;
+	if (_lmIsDiscordWebhook(serverChannel)) {
+		postToDiscord(serverChannel, false);
+		sent = true;
+	}
+	if (_lmIsDiscordWebhook(generalChannel) && generalChannel !== serverChannel) {
+		postToDiscord(generalChannel, true);
+		sent = true;
+	}
+	if (sent) displayDiscordNotification();
 }
 
 function postToDiscord(discordUrl, isGeneralChannel) {
 	/* An empty optional webhook (null) made xhr.open POST the team password and
 	 * profile to <origin>/null; only post to real Discord webhook URLs. */
-	if (!/^https:\/\/(discord|discordapp|ptb\.discord|canary\.discord)\.com\/api\/webhooks\//i.test(String(discordUrl || ''))) {
+	if (!_lmIsDiscordWebhook(discordUrl)) {
 		console.log('discord url skipped (not a webhook): ' + discordUrl);
 		return;
 	}
@@ -272,18 +299,14 @@ function postToDiscord(discordUrl, isGeneralChannel) {
 			if (window.LMi18n) window.LMi18n.apply(r[0]);
 			r[0].onclick = function() {
 
-				postToDiscord(serverChannel, false);
-				postToDiscord(generalChannel, true);
-				displayDiscordNotification();
+				_lmPostServerToDiscord();
 			};
 		}
 		// menu function
 		var GM_registerMenuCommand;
 		if (GM_registerMenuCommand) {
 			GM_registerMenuCommand(_lmDiscordT('discord.postAgar', 'Post Agar Server IP to Discord'), function() {
-				postToDiscord(serverChannel, false);
-				postToDiscord(generalChannel, true);
-				displayDiscordNotification();
+				_lmPostServerToDiscord();
 			}, 'r');
 		}
 	}, 4000);
