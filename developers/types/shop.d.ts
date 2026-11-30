@@ -129,6 +129,12 @@ interface LmSkinPrice {
 type LmOwnedSkinsMap = Record<string, LmOwnedSkinItem | null | undefined>;
 
 /* ---- LM.shop ---- */
+/* shop-uploader.js: the PNG8 encoder (UPNG in a worker, else on the page) */
+interface LmPng8Job { resolve: (png: Uint8Array) => void; reject: (error: Error) => void; timeout: number; }
+/* _lmPNG8Fatal: the worker cannot work here (encode on the page from now on) */
+type LmPng8Error = Error & { _lmPNG8Fatal?: boolean };
+interface LmSkinEncodeResult { png: Uint8Array; colors: number; detail: number; reduced: boolean; }
+interface LmPng8Check { valid: boolean; error?: string; paletteEntries?: number; }
 /* openOfficialAgarIAP options (shop-payment.js); riskAccepted: the user accepted the BETA payment warning */
 interface LmIapOptions { riskAccepted?: boolean; description?: string; [option: string]: unknown; }
 /* getOfficialAgarPaymentService (shop-payment.js): agar.io's production payment endpoint */
@@ -295,6 +301,12 @@ interface LmShop {
     /* read by shop-payment.js and skin-shop-core.js, set by no module (the skinsAndDeals.js split left
      * the function out): their bridges confirm nothing (shop-payment.js runs the purchase at once) */
     _showDealBuyConfirmationModal?: (title: string, priceLabel: string | null, onConfirm: () => void, headerText?: string) => void;
+    /* shop-uploader.js: the upload tab (a 512x512 PNG8 for agar.io's custom skins) */
+    getOfficialAgarUPNG?: () => any;
+    ensureAgarUPNG?: () => Promise<any>;
+    validateAgarPNG8?: (pngBytes: unknown) => LmPng8Check;
+    processSkinImageToModal?: (src: string) => void;
+    bindShopUploaderEvents?: () => void;
     /* skin-ownership.js */
     getOwnedSkinsMap?: () => LmOwnedSkinsMap;
     isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
@@ -460,6 +472,8 @@ interface HTMLElement {
     _lmClose?: (e?: Event) => void;
     /* shop-deals-grid.js: the delegated listeners are bound once */
     _lmDealBuyBound?: boolean; _lmDealPriceBound?: boolean; _lmOfferBundleBound?: boolean;
+    /* shop-uploader.js: the drop zone listeners are bound once */
+    _lmUploadDropBound?: boolean;
 }
 /* shop-config-loader.js (window.LoadGameConfiguration) */
 declare function LoadGameConfiguration(): void;

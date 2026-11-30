@@ -61,6 +61,7 @@
     "../LMexpress/modules/shop/shop-payment.js",
     "../LMexpress/modules/shop/shop-promo.js",
     "../LMexpress/modules/shop/shop-theme.js",
+    "../LMexpress/modules/shop/shop-uploader.js",
     "../LMexpress/modules/shop/skin-config-resolver.js",
     "../LMexpress/modules/shop/skin-discovery.js",
     "../LMexpress/modules/shop/skin-equip.js",

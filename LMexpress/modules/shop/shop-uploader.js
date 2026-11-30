@@ -1,3 +1,4 @@
+// @ts-check
 /* shop-uploader.js — Custom skin image quantization, PNG8 Web Worker, and upload UI.
  *
  * Extracted from skinsAndDeals.js (`SpecialDeals` embedded custom skin uploader).
@@ -14,7 +15,9 @@
     if (window._lmShopUploaderLoaded) return;
     window._lmShopUploaderLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
     var LM_SKIN_MAX_PNG_BYTES = 31500;
@@ -23,26 +26,33 @@
         [8, 0.75], [16, 0.5], [8, 0.5], [6, 0.5], [4, 0.5], [4, 0.375]
     ];
 
+    /** @type {Worker | null} */
     var _lmPNG8Worker = null;
+    /** @type {number | null} */
     var _lmPNG8WorkerIdleTimer = null;
     var _lmPNG8Seq = 0;
+    /** @type {Record<string, LmPng8Job>} encode job id -> its promise */
     var _lmPNG8Pending = {};
     var _lmPNG8WorkerBroken = false;
 
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _t(key, vars) {
         return typeof window._lmsdT === 'function' ? window._lmsdT(key, vars) : String(key);
     }
 
+    /** @param {string} tag @param {string} key @param {LmShopI18nVars} [vars] @param {boolean} [html] @returns {string} */
     function _msg(tag, key, vars, html) {
         return typeof window.lmShopMsg === 'function' ? window.lmShopMsg(tag, key, vars, html) : _t(key, vars);
     }
 
+    /** @returns {Partial<LmShopTheme>} */
     function _theme() {
         return typeof window.getShopTheme === 'function'
             ? window.getShopTheme()
             : { mc: '#01d9cc', b2: '#00b9e8', b4: '#bf00aa', tc2: '#8096a7' };
     }
 
+    /** @param {Uint8Array | null} buf */
     function _setProcessed(buf) {
         if (typeof LM.shop.setProcessedSkinBuffer === 'function') {
             LM.shop.setProcessedSkinBuffer(buf);
@@ -61,6 +71,7 @@
         }
     }
 
+    /** @returns {any} agar.io's UPNG encoder (untyped vendor module), null: not found */
     function getOfficialAgarUPNG() {
         if (window._lmOfficialAgarUPNG && typeof window._lmOfficialAgarUPNG.encode === 'function') {
             return window._lmOfficialAgarUPNG;
@@ -70,7 +81,9 @@
             return window._lmOfficialAgarUPNG;
         }
 
+        /** @type {any[]} agar.io's webpack require functions (untyped vendor runtime) */
         var requireCandidates = [];
+        /** @param {any} webpackRequire */
         function rememberWebpackRequire(webpackRequire) {
             if (!webpackRequire || typeof webpackRequire !== 'function' || !webpackRequire.m) {
                 return;
@@ -86,8 +99,9 @@
             try {
                 window._lmAgarWebpackBridgeCounter = (window._lmAgarWebpackBridgeCounter || 0) + 1;
                 var bridgeId = 900000 + window._lmAgarWebpackBridgeCounter;
+                /** @type {Record<number, Function>} */
                 var bridgeModules = {};
-                bridgeModules[bridgeId] = function (module, exports, __webpack_require__) {
+                bridgeModules[bridgeId] = /** @param {unknown} module @param {unknown} exports @param {any} __webpack_require__ */ function (module, exports, __webpack_require__) {
                     rememberWebpackRequire(__webpack_require__);
                 };
                 window.webpackJsonp([], bridgeModules, [bridgeId]);
@@ -98,6 +112,7 @@
 
         for (var requireIndex = 0; requireIndex < requireCandidates.length; requireIndex++) {
             var webpackRequire = requireCandidates[requireIndex];
+            /** @type {Array<number | string>} module ids (Object.keys gives strings) */
             var possibleModuleIds = [647];
 
             try {
@@ -139,6 +154,7 @@
         return null;
     }
 
+    /** @param {string} id @param {string} src @param {() => boolean} readyCheck @returns {Promise<void>} */
     function loadAgarEncoderScript(id, src, readyCheck) {
         return new Promise(function (resolve, reject) {
             if (readyCheck()) {
@@ -179,6 +195,7 @@
         });
     }
 
+    /** @returns {Promise<any>} agar.io's UPNG (untyped vendor module) */
     function ensureAgarUPNG() {
         var existingUPNG = getOfficialAgarUPNG();
         if (existingUPNG && typeof existingUPNG.encode === 'function') {
@@ -208,6 +225,7 @@
         return window._lmAgarUPNGLoadPromise;
     }
 
+    /** @param {Error} error */
     function rejectAllPNG8Pending(error) {
         Object.keys(_lmPNG8Pending).forEach(function (id) {
             var job = _lmPNG8Pending[id];
@@ -262,6 +280,7 @@
             _lmPNG8WorkerIdleTimer = setTimeout(terminatePNG8Worker, 30000);
 
             if (e.data.error) {
+                /** @type {LmPng8Error} */
                 var jobErr = new Error(e.data.error);
                 if (/importScripts|is not defined|NetworkError|SecurityError/i.test(String(e.data.error))) {
                     jobErr._lmPNG8Fatal = true;
@@ -274,6 +293,7 @@
 
         _lmPNG8Worker.onerror = function (err) {
             terminatePNG8Worker();
+            /** @type {LmPng8Error} */
             var fatalErr = new Error((err && err.message) || 'PNG8 worker error');
             fatalErr._lmPNG8Fatal = true;
             rejectAllPNG8Pending(fatalErr);
@@ -282,13 +302,15 @@
         return _lmPNG8Worker;
     }
 
+    /** @param {ArrayBuffer} rgbaBuffer 512x512 RGBA, transferred to the worker @param {number} [cnum] colours (16) @returns {Promise<Uint8Array>} */
     function encodePNG8InWorker(rgbaBuffer, cnum) {
         return new Promise(function (resolve, reject) {
             var worker;
             try {
                 worker = getOrCreatePNG8Worker();
             } catch (workerCreateErr) {
-                var createErr = new Error(String((workerCreateErr && workerCreateErr.message) || workerCreateErr));
+                /** @type {LmPng8Error} */
+                var createErr = new Error(String((workerCreateErr && /** @type {Error} */ (workerCreateErr).message) || workerCreateErr));
                 createErr._lmPNG8Fatal = true;
                 reject(createErr);
                 return;
@@ -317,6 +339,7 @@
         return (window.legendmod && window.legendmod.isLegendWorld) ? 7500 : LM_SKIN_MAX_PNG_BYTES;
     }
 
+    /** @param {CanvasRenderingContext2D} ctx @param {HTMLImageElement} img @param {number} detailScale */
     function renderSkinToCanvas(ctx, img, detailScale) {
         ctx.clearRect(0, 0, 512, 512);
         ctx.fillStyle = '#000000';
@@ -339,7 +362,7 @@
         var tmp = document.createElement('canvas');
         tmp.width = size;
         tmp.height = size;
-        var tctx = tmp.getContext('2d');
+        var tctx = /** @type {CanvasRenderingContext2D} */ (tmp.getContext('2d')); /* a new canvas always has one */
         tctx.fillStyle = '#000000';
         tctx.fillRect(0, 0, size, size);
         tctx.imageSmoothingEnabled = true;
@@ -348,7 +371,9 @@
         ctx.drawImage(tmp, 0, 0, 512, 512);
     }
 
+    /** @param {CanvasRenderingContext2D} ctx @param {number} cnum @returns {Promise<Uint8Array>} */
     function encodeCanvasPNG8(ctx, cnum) {
+        /** @type {Promise<Uint8Array>} */
         var workerPromise;
         if (_lmPNG8WorkerBroken) {
             workerPromise = Promise.reject(new Error('PNG8 worker unavailable'));
@@ -374,9 +399,12 @@
         });
     }
 
+    /** @param {CanvasRenderingContext2D} ctx @param {HTMLImageElement} img @param {number} encodeJobId
+     *  @returns {Promise<LmSkinEncodeResult | null>} null: a newer image replaced this one */
     function encodeSkinWithinLimit(ctx, img, encodeJobId) {
         var stepIndex = 0;
 
+        /** @returns {Promise<LmSkinEncodeResult | null>} */
         function attempt() {
             if (encodeJobId !== window._lmSkinEncodeJobId) {
                 return Promise.resolve(null);
@@ -416,6 +444,7 @@
         return attempt();
     }
 
+    /** @param {unknown} pngBytes @returns {LmPng8Check} */
     function validateAgarPNG8(pngBytes) {
         if (!(pngBytes instanceof Uint8Array) || pngBytes.length < 33) {
             return { valid: false, error: _t('lmx.sd.pngEmpty') };
@@ -463,6 +492,7 @@
         return { valid: true, paletteEntries: paletteEntries };
     }
 
+    /** @param {Uint8Array} pngBytes @param {number} encodeJobId @param {LmSkinEncodeResult | null} [encodeInfo] */
     function handleEncodedPNG8(pngBytes, encodeJobId, encodeInfo) {
         if (encodeJobId !== window._lmSkinEncodeJobId) return;
 
@@ -496,6 +526,7 @@
         _syncState();
     }
 
+    /** @param {string} src an image URL or data URL */
     function processAndFormatModal(src) {
         var img = new Image();
         _setProcessed(null);
@@ -509,7 +540,7 @@
         }
 
         img.onload = function () {
-            var canvas = document.getElementById('legendCanvasModal');
+            var canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('legendCanvasModal'));
             if (!canvas) return;
             canvas.width = 512;
             canvas.height = 512;
@@ -525,7 +556,7 @@
             $('#legendStatusModal').text(_t('lmx.sd.preparing')).css('color', _theme().mc);
 
             encodeSkinWithinLimit(ctx, img, encodeJobId)
-                .then(function (result) {
+                .then(/** @param {LmSkinEncodeResult | null} result */ function (result) {
                     if (!result) return;
                     handleEncodedPNG8(result.png, encodeJobId, result);
                 })
@@ -551,7 +582,7 @@
     }
 
     function bindShopUploaderEvents() {
-        $('#legendChooseFileBtn').off('click').on('click', function (e) {
+        $('#legendChooseFileBtn').off('click').on('click', /** @param {Event} e @returns {false | void} false: stop the file dialog */ function (e) {
             if ((typeof window.checkUserLoggedIn === 'function' && !window.checkUserLoggedIn()) ||
                 (typeof window.checkUserUID === 'function' && !window.checkUserUID())) {
                 if (window.toastr) toastr.warning(_msg('upload', 'lmx.sd.needLoginUpload'));
@@ -566,7 +597,7 @@
             }
         });
 
-        $('#legendUploadInputModal').off('change').on('change', function (e) {
+        $('#legendUploadInputModal').off('change').on('change', /** @this {HTMLInputElement} @param {{ target: HTMLInputElement }} e */ function (e) {
             if ((typeof window.checkUserLoggedIn === 'function' && !window.checkUserLoggedIn()) ||
                 (typeof window.checkUserUID === 'function' && !window.checkUserUID())) {
                 $(this).val('');
@@ -581,7 +612,7 @@
             if (file) {
                 var reader = new FileReader();
                 reader.onload = function (evt) {
-                    processAndFormatModal(evt.target.result);
+                    processAndFormatModal(/** @type {string} */ (/** @type {FileReader} */ (evt.target).result)); /* readAsDataURL: a string */
                     $('#legendClearBtn').show();
                 };
                 reader.readAsDataURL(file);
@@ -594,25 +625,25 @@
             dropZone.addEventListener('dragover', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                dropZone.classList.add('drag-over');
+                /** @type {HTMLElement} */ (dropZone).classList.add('drag-over'); /* tested above; a var the listener does not see narrowed */
             });
             dropZone.addEventListener('dragleave', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                dropZone.classList.remove('drag-over');
+                /** @type {HTMLElement} */ (dropZone).classList.remove('drag-over');
             });
             dropZone.addEventListener('drop', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                dropZone.classList.remove('drag-over');
+                /** @type {HTMLElement} */ (dropZone).classList.remove('drag-over');
                 if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('upload custom skin')) {
                     return;
                 }
-                var file = e.dataTransfer.files && e.dataTransfer.files[0];
+                var file = /** @type {DataTransfer} */ (e.dataTransfer).files && /** @type {DataTransfer} */ (e.dataTransfer).files[0]; /* a drop event has one */
                 if (file && file.type.startsWith('image/')) {
                     var reader = new FileReader();
                     reader.onload = function (evt) {
-                        processAndFormatModal(evt.target.result);
+                        processAndFormatModal(/** @type {string} */ (/** @type {FileReader} */ (evt.target).result)); /* readAsDataURL: a string */
                         $('#legendClearBtn').show();
                     };
                     reader.readAsDataURL(file);
@@ -622,12 +653,12 @@
             });
         }
 
-        $('#legendClearBtn').off('click').on('click', function () {
+        $('#legendClearBtn').off('click').on('click', /** @this {HTMLElement} */ function () {
             window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
             _setProcessed(null);
             var canvas = document.getElementById('legendCanvasModal');
             if (canvas) {
-                canvas.getContext('2d').clearRect(0, 0, 512, 512);
+                /** @type {CanvasRenderingContext2D} */ (/** @type {HTMLCanvasElement} */ (canvas).getContext('2d')).clearRect(0, 0, 512, 512); /* the upload <canvas> */
             }
             $('#legendUploadInputModal').val('');
             $('#legendSaveBtnModal').prop('disabled', true).css({ opacity: 0.5, cursor: 'not-allowed' });
@@ -654,7 +685,7 @@
             $('#legendClearBtn').show();
         });
 
-        $('#legendSkinUrlInput').off('keypress').on('keypress', function (e) {
+        $('#legendSkinUrlInput').off('keypress').on('keypress', /** @param {KeyboardEvent} e */ function (e) {
             if (e.which === 13) {
                 e.preventDefault();
                 $('#legendLoadUrlBtn').trigger('click');
@@ -665,7 +696,7 @@
             _syncState();
         });
 
-        $('#legendSaveBtnModal').off('click').on('click', function () {
+        $('#legendSaveBtnModal').off('click').on('click', /** @this {HTMLButtonElement} */ function () {
             var btn = $(this);
             var name = $.trim($('#legendSkinNameModal').val() || '');
             var color = $('#legendSkinColorModal').val() || '#FFFF00';
