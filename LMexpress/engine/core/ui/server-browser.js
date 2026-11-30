@@ -595,13 +595,17 @@
     }
 
     function sbStopProbes() {
+        /* the queue goes first: each cancel ends in sbProbeDone -> sbPumpProbes, which started the
+         * queued probes again (sbJoin is set only after the stop), and their sockets outlived a
+         * server switch */
+        var queued = sbProbe.queue;
+        sbProbe.queue = [];
+        queued.forEach(function (entry) {
+            entry.queued = false;
+        });
         Array.from(sbProbe.cancels).forEach(function (cancel) {
             cancel();
         });
-        sbProbe.queue.forEach(function (entry) {
-            entry.queued = false;
-        });
-        sbProbe.queue = [];
     }
 
     function sbProbeAllowed(ctx, entry) {

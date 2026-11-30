@@ -2353,6 +2353,9 @@ function lmVideoSkinRegistry(env) {
         if (nick == ctx.own.nick) {
             return ctx.own.skinURL == url ? clamp01(ctx.mix(s.level)) : 0;
         }
+        /* MB-R05: another player of ours (P1 or a unit not controlled now): silent at once, so
+         * two own videos never play together (as an "other" it played or faded for seconds) */
+        if (ctx.own.others && ctx.own.others.indexOf(nick) >= 0) return 0;
         var mass = ctx.top5.get(normNick(nick));
         if (mass === undefined || !s.music2) return 0;
         if (!ctx.visible(nick)) return FADE;
@@ -2383,10 +2386,10 @@ function lmVideoSkinRegistry(env) {
             var k = normNick(p.nick), m = p.mass || 0, had = top5.get(k);
             if (had === undefined || m > had) top5.set(k, m);
         }
-        var seen = null;
+        var seen = null, own = env.own() || {};
         return {
             settings: env.settings(),
-            own: env.own() || {},
+            own: own,
             mix: env.mixVol,
             top5: top5,
             /* the nicks in view, collected once per tick and only when a sound needs it
@@ -2395,9 +2398,12 @@ function lmVideoSkinRegistry(env) {
                 if (!seen) {
                     seen = new Set();
                     var cells = env.cells() || [];
+                    /* own cells are not "in view" for another nick of that name, except the
+                     * controlled unit's (MB-R05: spect.js marks every unit cell isPlayerCell) */
+                    var unit = own.unit || null;
                     for (var j = 0; j < cells.length; j++) {
                         var c = cells[j];
-                        if (c && c.nick && !c.isPlayerCell) seen.add(c.nick);
+                        if (c && c.nick && (!c.isPlayerCell || (unit && c._lmOwner === unit))) seen.add(c.nick);
                     }
                 }
                 return seen.has(nick);
@@ -2499,6 +2505,33 @@ function lmVideoSkinRegistry(env) {
     };
 }
 
+/* MB-R05: whose video skin sound is "own" (once per tick): the player you control
+ * (window.multiboxPlayerEnabled: that unit's sent nick, as its cells show it, and its profile's
+ * skin; P1's nick and skin otherwise, or when that unit or its profile is gone), and the nicks of
+ * our other players (P1 while a unit is controlled, the other units), which stay silent. P1 used
+ * to own it always: the controlled unit's video was silent or played as an "other". */
+function lmVideoSkinOwn() {
+    var me = { nick: ogarcopythelb.nick, skinURL: ogarcopythelb.skinURL, unit: null, others: [] };
+    var u = +window.multiboxPlayerEnabled || 0;
+    var sp = u && typeof getActiveSpect === 'function' ? getActiveSpect(u) : null;
+    var prof = sp && typeof lmMbProfileIdx === 'function' && typeof profiles !== 'undefined' && profiles ? profiles[lmMbProfileIdx(sp)] : null;
+    if (prof) {
+        if (me.nick) me.others.push(me.nick);
+        me.nick = sp.nick != null ? sp.nick : prof.nick;
+        me.skinURL = prof.skinURL || '';
+        me.unit = sp;
+    }
+    var list = window.spects;
+    if (list) {
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i];
+            /* units only (Full Map tiles and the in-game spectator are player false) */
+            if (s && s !== me.unit && s.player === true && s.nick) me.others.push(s.nick);
+        }
+    }
+    return me;
+}
+
 window.videoSkinPlayer = {};
 /* the video skins tick (sound, pause, free); null while there is no video element */
 window.videoSkinSweeper = null;
@@ -2525,7 +2558,7 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     clearTimer: function (id) { clearInterval(id); window.videoSkinSweeper = null; },
     top5: function () { return application.top5; },
     cells: function () { return legendmod.cells; },
-    own: function () { return { nick: ogarcopythelb.nick, skinURL: ogarcopythelb.skinURL }; },
+    own: lmVideoSkinOwn,
     settings: function () {
         return {
             music2: defaultmapsettings.videoSkinsMusic2 == true,

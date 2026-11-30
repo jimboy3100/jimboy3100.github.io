@@ -91,5 +91,38 @@ check('fewer than 5 names: not judged', !ctx.sbSameArena(['a', 'b', 'c'], 1, ['a
     vm.runInContext('sbCheckJoin({ key: "eu|ffa", currentHost: "h1", connected: true })', rctx);
     check('a join that timed out: a toast names the server', toasts.length === 1 && toasts[0].indexOf('London 5') > 0 && rctx.sbJoin === null);
 }
+/* Stopping the probes (server switch, region change, alive): each cancel ends in sbProbeDone ->
+ * sbPumpProbes; it must not start the queued probes (sbJoin is set only after the stop), so no
+ * probe socket outlives the switch. sbStopProbes / sbPumpProbes / sbProbeDone run on a fake probe. */
+{
+    const started = [];
+    const pctx = { Date, Array, Set, Map,
+        SB: { probeConcurrency: 4, offlineAfterFails: 3 }, sbCurrent: { host: '' }, sbJoin: null,
+        sbLists: new Map(), sbContext: () => ({ scannable: true, alive: false, key: 'eu|ffa', currentHost: 'h0' }),
+        document: { hidden: false }, sbRender() {},
+        sbProbe: { frame: null, queue: [], active: 0, cancels: new Set(), lastCycle: 0 } };
+    /* a probe: open until cancelled (as sbRunProbe, its cancel reports 'cancelled' through done) */
+    pctx.sbRunProbe = (entry, done) => {
+        started.push(entry.host);
+        const cancel = () => { pctx.sbProbe.cancels.delete(cancel); entry.open = false; done({ ok: false, reason: 'cancelled' }); };
+        entry.open = true;
+        pctx.sbProbe.cancels.add(cancel);
+    };
+    vm.createContext(pctx);
+    vm.runInContext(['sbProbeAllowed', 'sbPumpProbes', 'sbProbeDone', 'sbStopProbes'].map(grab).join('\n'), pctx);
+    const servers = new Map(), entries = [];
+    for (let i = 1; i <= 8; i++) {
+        const e = { host: 'h' + i, listKey: 'eu|ffa', queued: true, active: false, fails: 0 };
+        servers.set(e.host, e); entries.push(e);
+    }
+    pctx.sbLists.set('eu|ffa', { key: 'eu|ffa', servers });
+    pctx.sbProbe.queue = entries.slice();
+    vm.runInContext('sbPumpProbes()', pctx);
+    check('probes: 4 at once, 4 queued', started.length === 4 && pctx.sbProbe.queue.length === 4 && pctx.sbProbe.active === 4);
+    vm.runInContext('sbStopProbes()', pctx);
+    check('stopping the probes starts none of the queued ones (no probe socket outlives a server switch)',
+        started.length === 4 && entries.every((e) => !e.open && !e.queued && !e.active) && pctx.sbProbe.active === 0 &&
+        pctx.sbProbe.queue.length === 0 && pctx.sbProbe.cancels.size === 0);
+}
 console.log(failed ? failed + ' check(s) failed' : 'all server list checks passed');
 process.exit(failed ? 1 : 0);

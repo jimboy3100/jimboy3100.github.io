@@ -199,6 +199,55 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
         t.reg.tick();
         check('player cells are not counted as visible others', near(t.videos[0].volume, 0.38));
     }
+    /* 10. MB-R05 multibox: the controlled player owns the sound (lmVideoSkinOwn, the env's own());
+     *     the other players of ours are muted at once, not faded or played as others */
+    {
+        const okSrc = src.slice(src.indexOf('function lmVideoSkinOwn('), src.indexOf('\n}\n', src.indexOf('function lmVideoSkinOwn(')) + 3);
+        const w = { multiboxPlayerEnabled: null, spects: [] };
+        const octx = vm.createContext({ window: w, ogarcopythelb: { nick: 'me', skinURL: 'p1.mp4' },
+            profiles: [{ nick: 'me', skinURL: 'p1.mp4' }, { nick: 'two', skinURL: 'p2.mp4' }, { nick: 'three', skinURL: 'p3.mp4' }],
+            getActiveSpect: (n) => w.spects.find((s) => s.number === n && s.player !== false) || null,
+            lmMbProfileIdx: (sp) => sp.slotId - 1 });
+        let own = null;
+        try { vm.runInContext(okSrc, octx); own = vm.runInContext('lmVideoSkinOwn', octx); } catch (e) { }
+        check('lmVideoSkinOwn exists', typeof own === 'function');
+        if (typeof own === 'function') {
+            const u2 = { number: 1, slotId: 2, player: true, nick: 'two' }, u3 = { number: 2, slotId: 3, player: true, nick: 'three' };
+            w.spects.push(u2, u3, { number: 16, player: false, nick: 'tile' });
+            let o = own();
+            check('P1 controlled: P1 owns, the units are muted', o.nick === 'me' && o.skinURL === 'p1.mp4' && !o.unit &&
+                o.others.join() === 'two,three');
+            w.multiboxPlayerEnabled = 2;
+            o = own();
+            check('P3 controlled: its sent nick and its profile skin own, P1 and P2 muted', o.nick === 'three' && o.skinURL === 'p3.mp4' &&
+                o.unit === u3 && o.others.indexOf('me') >= 0 && o.others.indexOf('two') >= 0 && o.others.indexOf('three') < 0 && o.others.indexOf('tile') < 0);
+            w.multiboxPlayerEnabled = 7;
+            o = own();
+            check('a controlled unit that is gone: P1 owns', o.nick === 'me' && o.skinURL === 'p1.mp4' && !o.unit);
+            w.multiboxPlayerEnabled = 2;
+            octx.profiles.length = 2;
+            o = own();
+            check('a controlled unit without a profile: P1 owns', o.nick === 'me' && o.skinURL === 'p1.mp4' && !o.unit);
+        }
+        /* the registry: P3 controlled; P1 (top 5, its cells in view) and P2 share nothing with it */
+        const U3 = { id: 'u3' }, U2 = { id: 'u2' };
+        const t = setup({ own: { nick: 'three', skinURL: 'p3.mp4', unit: U3, others: ['me', 'two'] },
+            top5: [{ nick: 'me', mass: 30000 }, { nick: 'two', mass: 30000 }, { nick: 'three', mass: 30000 }],
+            cells: [{ nick: 'me', isPlayerCell: true }, { nick: 'two', isPlayerCell: true, _lmOwner: U2 }], settings: { level: 0.6 } });
+        t.reg.draw('p1.mp4', 'me'); t.reg.draw('p2.mp4', 'two'); t.reg.draw('p3.mp4', 'three');
+        t.videos[0].volume = 0.6; t.videos[1].volume = 0.6;
+        t.reg.tick();
+        check('controlled unit\'s video at the sound level', near(t.videos[2].volume, 0.6));
+        check('P1 and an unfocused unit: muted at once (no double sound while fading)', t.videos[0].volume === 0 && t.videos[1].volume === 0);
+        /* the controlled unit's cells count as in view (other owned cells do not) */
+        const t2 = setup({ own: { nick: 'x', skinURL: '', unit: U3, others: [] }, top5: [{ nick: 'three', mass: 30000 }, { nick: 'two', mass: 30000 }],
+            cells: [{ nick: 'three', isPlayerCell: true, _lmOwner: U3 }, { nick: 'two', isPlayerCell: true, _lmOwner: U2 }] });
+        t2.reg.draw('a.mp4', 'three'); t2.reg.draw('b.mp4', 'two');
+        t2.videos[1].volume = 0.5;
+        t2.reg.tick();
+        check('the controlled unit\'s cells are in view', near(t2.videos[0].volume, 1));
+        check('another unit\'s cells are not', near(t2.videos[1].volume, 0.38));
+    }
     console.log(failed ? failed + ' FAILED' : 'all video skins checks passed');
     process.exit(failed ? 1 : 0);
 })();

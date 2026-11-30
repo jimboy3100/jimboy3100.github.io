@@ -1111,6 +1111,20 @@ reset();
     s3._testFeed = false;
     const l3 = drawList();
     check('feed on and off between frames: none of its pellets drawn', l3 === LM.food || l3.length === 0, l3.length);
+    /* 12b. a dead unit (verified transform, active false) feeds nothing: a pellet it still gets
+     *      keeps the frame's feed state (it compared against _lmFeedOk alone, deleted the entry for
+     *      every pellet and the next frame rescanned the whole connection) */
+    reset();
+    const d = spect(4);
+    d.player = true;
+    d.active = false;
+    d.updateCells(packet([], [{ id: 1, x: 100, y: 100 }], []), 0);
+    drawList();
+    const fed = vm.runInContext('_lmFood.feed.get(4)', g);
+    d.updateCells(packet([], [{ id: 2, x: 900, y: 900 }], []), 0);
+    check('dead unit: a pellet it gets keeps its feed state (no rescan of the connection next frame)', fed === false && vm.runInContext('_lmFood.feed.has(4) && _lmFood.feed.get(4) === false', g), fed + '/' + vm.runInContext('_lmFood.feed.get(4)', g));
+    const l4 = drawList();
+    check('dead unit: none of its pellets drawn', l4 === LM.food || !l4.some((c) => c.spectator === 4), l4 === LM.food ? 'list off' : l4.length);
 }
 /* 13. Rainbow food: a pellet keeps the colour it was drawn in when another connection's copy (each
  *     connection has its own colours) is drawn from then on (before: its colour changed) */

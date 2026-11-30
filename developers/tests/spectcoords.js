@@ -75,7 +75,7 @@ function load(LM) {
         lmUnitCellId: (id, n) => id + n * STEP,
         /* the per-connection index and the food list of ogario.v4.js (fullmapfood.js tests them) */
         lmObsTrack(c, src) { if (!obs.has(src)) obs.set(src, new Set()); obs.get(src).add(c); c._lmObsSet = obs.get(src); },
-        lmObsUntrack(c) { if (c._lmObsSet) c._lmObsSet.delete(c); c._lmObsSet = null; }, lmObsOfSource: (src) => obs.get(src) || null, lmObsVelocity() { }, lmFoodAdd() { }, lmFoodTouch() { }, toastr: {}, $: () => ({ val: () => '' })
+        lmObsUntrack(c) { if (c._lmObsSet) c._lmObsSet.delete(c); c._lmObsSet = null; }, lmObsOfSource: (src) => obs.get(src) || null, lmObsVelocity() { }, lmFoodAdd() { }, lmFoodTouch() { }, _lmFoodFeeds: (sp) => sp._lmFeedOk() && !(sp.player === true && sp.active === false), toastr: {}, $: () => ({ val: () => '' })
     };
     vm.createContext(ctx);
     vm.runInContext(inactiveRule, ctx);

@@ -3810,14 +3810,18 @@ class Spect {
             }
             /* one entry per pellet of all connections (ogario.v4.js lmFoodAdd) */
             if (isFood && !cell.removed) {
-                if (cell._lmFoodEnt) lmFoodTouch(cell);
                 /* only while this connection's transform is verified (lmFoodFrame adds its
                  * pellets when it becomes so) AND the connection is eligible for food
-                 * contribution (MB-R22: a dead player's pellets are from before its death). */
-                else if (this._lmFeedOk() && !(this.player === true && this.active === false)) lmFoodAdd(cell);
+                 * contribution (MB-R22: a dead player's pellets are from before its death):
+                 * the same rule lmFoodFrame stores in _lmFood.feed (_lmFoodFeeds) */
+                var feedsNow = _lmFoodFeeds(this);
+                if (cell._lmFoodEnt) lmFoodTouch(cell);
+                else if (feedsNow) lmFoodAdd(cell);
                 /* it feeds otherwise than the last frame saw and may change back before the next
-                 * one (hidden tab, food hidden): the next frame looks at its pellets again */
-                if (typeof _lmFood !== 'undefined' && _lmFood.feed.has(this.number) && _lmFood.feed.get(this.number) !== !!this._lmFeedOk()) _lmFood.feed.delete(this.number);
+                 * one (hidden tab, food hidden): the next frame looks at its pellets again (compared
+                 * with the stored value's own rule: with _lmFeedOk alone a dead unit's every pellet
+                 * dropped the entry and the next frame rescanned the whole connection) */
+                if (typeof _lmFood !== 'undefined' && _lmFood.feed.has(this.number) && _lmFood.feed.get(this.number) !== feedsNow) _lmFood.feed.delete(this.number);
             }
 
             // In multibox mode or for player cells, cells must NEVER be hidden
