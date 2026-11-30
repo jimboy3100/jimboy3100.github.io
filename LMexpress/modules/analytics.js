@@ -1115,7 +1115,7 @@
     /* ------------------------------------------------------------------ views */
     /** @type {Record<string, number>} */
     var VIEWS = { dash: 1, heat: 1, coach: 1, goals: 1 };
-    var shown = /** @type {AnHost | null} */ (null), coachIdx = -1, heat = { layer: 'move', n: 25, map: 0 };
+    var shown = /** @type {AnHost | null} */ (null), coachT = 0, heat = { layer: 'move', n: 25, map: 0 };
     /* theme() gives CSS (var(--lm-x, current) so an open window follows a theme change);
      * theme(true) gives the resolved colours for SVG attributes and canvas */
     /** @param {boolean} [raw] @returns {AnTheme} */
@@ -1158,7 +1158,7 @@
         host = shown;
         if (!host) return;
         /* the Coach opened from its view or its toast starts at the newest game */
-        if (which === 'coach' && fresh) coachIdx = -1;
+        if (which === 'coach' && fresh) coachT = 0;
         if (which) host._lmAnView = which;
         which = host._lmAnView;
         if (!VIEWS[/** @type {string} */ (which)]) return; /* none / null: no view */
@@ -1385,13 +1385,17 @@
         games.forEach(function (g, i) { if (traced(g)) idxs.push(i); });
         if (!idxs.length) { note(body, T('coachNoneYet')); return; }
         idxs = idxs.slice(-50);
-        if (coachIdx < 0 || coachIdx >= idxs.length) coachIdx = idxs.length - 1;
-        var gi = idxs[coachIdx], g = games[gi], s = coachScores(g), cx = coachContext(games, gi), rec = cx.rec;
+        /* the shown game by its time (coachT, 0: the newest): a game that ends while the Coach is open
+         * shifted a kept position (the previous game stayed on the newest place, an older one moved
+         * when 50 were listed) */
+        var last = idxs.length - 1, pos = last;
+        for (var k = last; coachT && k >= 0; k--) if (games[idxs[k]].t === coachT) { pos = k; break; }
+        var gi = idxs[pos], g = games[gi], s = coachScores(g), cx = coachContext(games, gi), rec = cx.rec;
         var nav = el('div', 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;');
-        var pv = btn('◀', 'min-width:36px;', function () { coachIdx = Math.max(0, coachIdx - 1); paint(); });
-        pv.title = T('prev'); pv.setAttribute('aria-label', T('prev')); pv.disabled = coachIdx === 0;
-        var nx = btn('▶', 'min-width:36px;', function () { coachIdx = Math.min(idxs.length - 1, coachIdx + 1); paint(); });
-        nx.title = T('next'); nx.setAttribute('aria-label', T('next')); nx.disabled = coachIdx === idxs.length - 1;
+        var pv = btn('◀', 'min-width:36px;', function () { coachT = games[idxs[Math.max(0, pos - 1)]].t; paint(); });
+        pv.title = T('prev'); pv.setAttribute('aria-label', T('prev')); pv.disabled = pos === 0;
+        var nx = btn('▶', 'min-width:36px;', function () { coachT = pos + 1 >= last ? 0 : games[idxs[pos + 1]].t; paint(); });
+        nx.title = T('next'); nx.setAttribute('aria-label', T('next')); nx.disabled = pos === last;
         nav.appendChild(pv);
         nav.appendChild(nx);
         var d = new Date(g.t);
