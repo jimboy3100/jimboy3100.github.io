@@ -67,12 +67,6 @@ function Socket3handler(message) {
         return;
     } else if (Socket3data.com == "chat") {
         Socket3DisplaychatMsg(Socket3data.chattype, Socket3data.tid, Socket3data.nick, Socket3data.chat);
-    } else if (Socket3data.com == "sendPlayerSkinURL") {
-        Socket3updateTeamPlayer(Socket3data);
-    } else if (Socket3data.com == "pos") {
-        Socket3updateTeamPlayerPosition(Socket3data);
-    } else if (Socket3data.com == "death") {
-        Socket3updateTeamPlayerDeath(Socket3data);
     } else if (Socket3data.com == "info") {
         if (Socket3data.com2 == "spfc" || Socket3data.com2 === "spfc") {
             Socket3updateTeamPlayerSpfc(Socket3data);
@@ -173,74 +167,6 @@ function lmTop5TempTeammates(teamPlayers, top5, now) {
         }
         if (!listed) top5.push(p);
     }
-}
-
-/** @param {any} Socket3data a socket 3 relay message (server JSON) */
-function Socket3updateTeamPlayer(Socket3data) {
-    /** @type {LmSocket3Application} see its type */
-    var application = window.application;
-    if (!Socket3data) return;
-    var rawId = Socket3data.id || Socket3data.nick;
-    if (!rawId) return;
-    var h;
-    try {
-        h = window.decodeURIComponent(escape(application.checkPlayerNick(rawId)));
-    } catch (e) {
-        h = rawId;
-    }
-    if (!application.teamPlayers[h]) {
-        h = application.teamPlayers.length;
-        application.teamPlayers[h] = {};
-    }
-    application.teamPlayers[h].id = Socket3data.id || h;
-    application.teamPlayers[h].nick = Socket3data.nick;
-    application.teamPlayers[h].skinID = Socket3data.nick;
-    application.teamPlayers[h].skinURL = Socket3data.skin || '';
-    application.teamPlayers[h].color = Socket3data.color || '#000000';
-
-    application.teamPlayers[h].lbgpi = -2;
-    application.teamPlayers[h].x = Socket3data.x;
-    application.teamPlayers[h].y = Socket3data.y;
-    application.teamPlayers[h].alive = true;
-    application.teamPlayers[h].mass = Socket3data.mass || 1;
-    application.teamPlayers[h].temp = true;
-    application.teamPlayers[h].drawPosition = function () { };
-    var tempTime = new Date().getTime();
-    application.teamPlayers[h].lastUpdatedTime = tempTime;
-
-    if (Socket3data.skin && Socket3data.nick) {
-        application.cacheCustomSkin(Socket3data.nick, Socket3data.color || '#000000', Socket3data.skin);
-    }
-}
-
-/** @param {any} Socket3data a socket 3 relay message (server JSON) */
-function Socket3updateTeamPlayerPosition(Socket3data) {
-    /** @type {LmSocket3Application} see its type */
-    var application = window.application;
-    var h = window.decodeURIComponent(escape(application.checkPlayerNick(Socket3data.id)));
-    if (!application.teamPlayers[h]) {
-        return;
-    }
-    if (application.teamPlayers[h].setPosition) {
-        application.teamPlayers[h].setPosition(Socket3data.x, Socket3data.y);
-    } else {
-        application.teamPlayers[h].x = Socket3data.x;
-        application.teamPlayers[h].y = Socket3data.y;
-    }
-    application.teamPlayers[h].mass = Socket3data.mass;
-    application.teamPlayers[h].alive = true;
-    var tempTime = new Date().getTime();
-    application.teamPlayers[h].lastUpdatedTime = tempTime;
-}
-
-/** @param {any} Socket3data a socket 3 relay message (server JSON) */
-function Socket3updateTeamPlayerDeath(Socket3data) {
-    /** @type {LmSocket3Application} see its type */
-    var application = window.application;
-    //var h = application.checkPlayerNick(Socket3data.id);	
-    var h = window.decodeURIComponent(escape(application.checkPlayerNick(Socket3data.id)));
-    application.teamPlayers[h].alive = false;
-    application.teamPlayers[h].mass = 1;
 }
 
 

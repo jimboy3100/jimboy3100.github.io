@@ -103,7 +103,7 @@ check('appended batch of 1000: faster than before', timings.appendedBatch.now < 
 check('nearly sorted: not slower than before (2x + 0.5 ms margin)', timings.nearlySorted.now <= timings.nearlySorted.old * 2 + 0.5);
 
 /* ---- temporary teammates on the skin teamboard ---- */
-const tempCode = slice('var LM_TEMP_TEAMMATE_TIMEOUT', 'function Socket3updateTeamPlayer(');
+const tempCode = slice('var LM_TEMP_TEAMMATE_TIMEOUT', '//Socket3.send(JSON.stringify({ com: "death"');
 const T = vm.runInNewContext(tempCode + '; ({ run: lmTop5TempTeammates, timeout: LM_TEMP_TEAMMATE_TIMEOUT })');
 check('temp teammate timeout is 6 s', T.timeout === 6000);
 const now = 1000000;
