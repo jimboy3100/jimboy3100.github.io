@@ -587,13 +587,12 @@
                     var _lmKc = null;
                     try { _lmKc = window.LMSmallTools && typeof window.LMSmallTools.keyCheck === 'function' ? window.LMSmallTools.keyCheck(key) : null; } catch (eKc) { }
                     if (!_lmKc && /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4|ESC)$/.test(key)) _lmKc = { level: 'block', what: lmT('game2.hkKeptByBrowser') };
-                    var _lmKe = /** @param {string} t @returns {string} t as HTML text */ function (t) { return $('<div>').text(t).html(); };
                     if (_lmKc && _lmKc.level === 'block') {
                         this.showKeys(id);
-                        if (window.toastr) toastr.warning(lmT('game2.hkBlocked', [_lmKe(key), _lmKe(_lmKc.what)]));
+                        if (window.toastr) toastr.warning(lmT('game2.hkBlocked', [_lmG1e(key), _lmG1e(_lmKc.what)]));
                         return;
                     }
-                    if (_lmKc && _lmKc.level === 'warn' && window.toastr) toastr.warning(lmT('game2.hkBrowserWarn', [_lmKe(key), _lmKe(_lmKc.what)]));
+                    if (_lmKc && _lmKc.level === 'warn' && window.toastr) toastr.warning(lmT('game2.hkBrowserWarn', [_lmG1e(key), _lmG1e(_lmKc.what)]));
                 }
                 /* a gamepad button ('PAD A', pressed on the pad while the field has the focus):
                  * the button goes to this command, its other button is free (one per command,
@@ -608,9 +607,9 @@
                     if (typeof _lmPadWas === 'string' && _lmPadWas !== id && hotkeysCommand[_lmPadWas]) {
                         this.showKeys(_lmPadWas);
                         if (window.toastr) {
-                            var _lmPadLbl = $('<div>').text(hotkeysCommand[_lmPadWas].label || _lmPadWas).html();
+                            var _lmPadLbl = _lmG1e(hotkeysCommand[_lmPadWas].label || _lmPadWas);
                             var _lmPadNow = this.keysText(_lmPadWas);
-                            toastr.info(_lmPadNow ? lmT('game2.hkMoved', [_lmPadLbl, $('<div>').text(_lmPadNow).html()]) : lmT('game2.hkUnbound', [_lmPadLbl]));
+                            toastr.info(_lmPadNow ? lmT('game2.hkMoved', [_lmPadLbl, _lmG1e(_lmPadNow)]) : lmT('game2.hkUnbound', [_lmPadLbl]));
                         }
                     }
                     this.queueSave();
@@ -637,9 +636,9 @@
                         /* the other command lost this key: say so (it used to happen silently).
                          * Labels can be player-typed command text: escape before toastr (HTML). */
                         if (window.toastr) {
-                            var _lmHkLbl = $('<div>').text((hotkeysCommand[hotkey] && hotkeysCommand[hotkey].label) || hotkey).html();
+                            var _lmHkLbl = _lmG1e((hotkeysCommand[hotkey] && hotkeysCommand[hotkey].label) || hotkey);
                             var _lmHkNow = this.keysText(hotkey);
-                            toastr.info(_lmHkNow ? lmT('game2.hkMoved', [_lmHkLbl, $('<div>').text(_lmHkNow).html()]) : lmT('game2.hkUnbound', [_lmHkLbl]));
+                            toastr.info(_lmHkNow ? lmT('game2.hkMoved', [_lmHkLbl, _lmG1e(_lmHkNow)]) : lmT('game2.hkUnbound', [_lmHkLbl]));
                         }
                     }
                     hotkeys[key] = id;
@@ -649,7 +648,7 @@
                     /* Sticky cells take the left and right button on the game (window.onmousedown):
                      * say so at once instead of the command silently never running */
                     if (defaultmapsettings.stickyCell && (key === this.mouseKey(1) || key === this.mouseKey(3)) && window.toastr) {
-                        toastr.warning(lmT('pkg.hor0w.stickyMouse', [$('<div>').text(key).html()]));
+                        toastr.warning(lmT('pkg.hor0w.stickyMouse', [_lmG1e(key)]));
                     }
                 }
                 /* also when the chat key was taken by another command or deleted */

@@ -293,7 +293,7 @@ window.joinAgarPartyToken =
                         console.warn('[LM PARTY] Join rejected:', reason);
                         if (window.toastr) {
                             toastr.warning(
-                                (reason ? _lmG1tag('game1.tag.party', 'game1.party.joinFailedWhy', [$('<div>').text(String(reason)).html()]) : _lmG1tag('game1.tag.party', 'game1.party.joinFailed'))
+                                (reason ? _lmG1tag('game1.tag.party', 'game1.party.joinFailedWhy', [_lmG1e(String(reason))]) : _lmG1tag('game1.tag.party', 'game1.party.joinFailed'))
                             );
                         }
                         if (typeof onError === 'function') onError(reason);

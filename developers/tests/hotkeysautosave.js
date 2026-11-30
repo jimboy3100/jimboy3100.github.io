@@ -11,6 +11,10 @@ const gpSrc = _lmReadSource(_lmResolvePath('ogario/' + 'gamepad.js'));
 const a = v4.indexOf('    var hotkeysSetup = {'), b = v4.indexOf('\n    window.legendmod2 = drawRender;', a);
 if (a < 0 || b < 0) { console.log('FAIL hotkeysSetup not found'); process.exit(1); }
 const setupSrc = v4.slice(a, b);
+/* the toasts escape with the engine's _lmG1e (stats/history-badges.js) and its owner utils/html-escape.js */
+const g1e = /^function _lmG1e\(s\) \{.*$/m.exec(v4);
+if (!g1e) { console.log('FAIL _lmG1e not found'); process.exit(1); }
+const escSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'utils', 'html-escape.js'), 'utf8');
 
 let fail = 0;
 const check = (n, c, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || extra === undefined ? '' : ' ' + JSON.stringify(extra))); if (!c) fail++; };
@@ -74,6 +78,8 @@ function page(opts) {
     };
     w.window = w;
     vm.createContext(w);
+    vm.runInContext(escSrc, w);
+    vm.runInContext(g1e[0], w);
     vm.runInContext(gpSrc, w);
     vm.runInContext(setupSrc + '\nwindow.hs = hotkeysSetup;', w);
     const hs = w.hs;
@@ -238,6 +244,15 @@ check('restore confirmed: default pad buttons stored', gp && JSON.stringify(gp.m
     r.w.defaultmapsettings.stickyCell = false;
     r.hs.setHotkey('F7', 'hk-split'); r.hs.setHotkey('MOUSE RIGHT', 'hk-split');
     check('no sticky warning for button 4, nor with sticky cells off', !r.toasts.some(t => t.indexOf('stickyMouse') >= 0), r.toasts);
+}
+/* a command that loses its key is named in the toast escaped (labels can be player-typed): the one escaper, _lmG1e */
+{
+    const r = page();
+    r.w.lmT = (k, v) => k + (v ? ':' + v.join('|') : '');
+    r.w.hotkeysCommand['hk-feed'].label = '<b>"Feed"&\'';
+    r.hs.setHotkey('W', 'hk-split');
+    const t = r.toasts.filter(x => /hkMoved|hkUnbound/.test(x));
+    check('the moved key toast escapes the label (& < > " \')', t.length === 1 && t[0].indexOf('&lt;b&gt;&quot;Feed&quot;&amp;&#39;') !== -1 && t[0].indexOf('<b>') === -1, r.toasts);
 }
 /* the chord itself (real window.onmousedown / onmouseup): with sticky cells on the right button
  * holds the sticky flag and its bound command does not run; off, the command runs */

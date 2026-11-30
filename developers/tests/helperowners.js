@@ -403,14 +403,13 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
  * goes; never raise it). The engine has _lmG1e (stats/history-badges.js), LM.utils.escapeHtml with
  * the owner's fallback. Listed when the scan was widened: the userscript (LMexpress.user.js runs before
  * any module), the standalone utils pages (LcHistoryBanner, legendformIframe, legendhelper) that load
- * no module, dyinglight.js and the phone scripts (& < > only, the escapeBasic output), and the jQuery
- * escapers of the engine's toasts (app-menu.js, config-economy.js, hotkeys-setup.js: _lmG1e there
- * needs it in the sandboxes of hotkeysautosave.js and importlive.js too). */
+ * no module, dyinglight.js and the phone scripts (& < > only, the escapeBasic output). The jQuery
+ * escapers of the engine's toasts (app-menu.js, config-economy.js, hotkeys-setup.js) take _lmG1e now
+ * (hotkeysautosave.js and importlive.js load it from the rebuilt source). */
 {
     const KNOWN = {
         'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
         'utils/legendformIframe.js': 1, 'utils/legendhelper.js': 1,
-        'engine/core/app/app-menu.js': 2, 'engine/core/agar-config/config-economy.js': 1, 'engine/core/input/hotkeys-setup.js': 6,
         'modules/auth/auth.js': 1, 'modules/director.js': 1, 'modules/economy/economy-helpers.js': 1,
         'modules/economy/economy-panel.js': 1, 'modules/hudeditor.js': 1, 'modules/leagues/leagues-core.js': 1,
         'modules/leagues/leagues-modal.js': 1, 'modules/leagues/leagues-views.js': 1, 'modules/practice.js': 1,

@@ -148,10 +148,10 @@
                         try { window.localStorage.setItem(k, /** @type {string} */ (_impBackup[k])); } catch (rbErr) { _rbFailed.push(k); }
                     });
                     if (_rbFailed.length) {
-                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullNoRestore', [$('<div>').text(_rbFailed.join(', ')).html()]));
+                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullNoRestore', [_lmG1e(_rbFailed.join(', '))]));
                         return;
                     }
-                    toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullRolledBack', [$('<div>').text(_impStep).html()]));
+                    toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullRolledBack', [_lmG1e(_impStep)]));
                     return;
                 }
                 if (_impLegend && typeof _impLegend.lang === 'string' && _impIo && typeof _impIo.importLanguage === 'function') _impIo.importLanguage(_impLegend.lang);

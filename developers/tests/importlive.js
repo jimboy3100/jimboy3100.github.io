@@ -22,6 +22,9 @@ function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : ' -> ' + JSON.stringify(info)));
     if (!ok) fail++;
 }
+/* the import toasts escape with the engine's _lmG1e (stats/history-badges.js; here without its owner module, with the same output) */
+const g1e = (/^function _lmG1e\(s\) \{.*$/m.exec(og) || [''])[0];
+check('_lmG1e found', g1e.length > 0);
 const cut = (src, start, end) => { const a = src.indexOf(start); const b = src.indexOf(end, a); return a < 0 || b < 0 ? '' : src.slice(a, b); };
 
 /* the core import */
@@ -266,7 +269,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     c.window = { localStorage: ls, LM: { settings: { importTx: () => t, importLanguage: (n) => switched.push(n), importSwitchOff: (o) => offs.push(o.join()) } } };
     const full = ls.setItem; ls.setItem = (k, v) => { if (k === 'ogarioCommands') throw new Error('QuotaExceededError'); full(k, v); };
     vm.createContext(c);
-    vm.runInContext('this.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ' };', c);
+    vm.runInContext(g1e + '\nthis.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ' };', c);
     c.app.importSettings();
     check('S4: the main import fails: the Legend Mod part is rolled back too ("all changes rolled back" is true)', impM.length > 0 &&
         JSON.stringify(ls.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && shown.join() === 'game1.import.fullRolledBack:ogarioCommands', { st: ls.st, shown });
@@ -490,7 +493,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         c.$ = (sel) => ({ blur() { }, val: () => text, prop: () => checked.indexOf(sel.replace('#import-', '')) !== -1 });
         c.window = { localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } } };
         vm.createContext(c);
-        vm.runInContext('this.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ',\n' +
+        vm.runInContext(g1e + '\nthis.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ',\n' +
             ' _lmImportLive(v) { order.push("live " + JSON.stringify(v.ogarioThemeSettings || null)); return []; }, _lmImportDone() { } };', c);
         c.app.importSettings();
         return { order, st };
