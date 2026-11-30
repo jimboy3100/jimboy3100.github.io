@@ -4,7 +4,8 @@
  * matches every brace that opens a function body to its closing brace and returns
  *   fns   [{ name, kind, top, line, start, end, iife }]  start/end: the body's braces.
  *         kind: decl (function x), global (window.x / LM.x = function), expr, arrow, method,
- *         lm (a method of an object given to window._lmMergeDescriptors; obj: that object's name
+ *         lm (a method of an object given to window._lmMergeDescriptors, shorthand key() { or
+ *         key: function / key: () => / "key": function; name: its key; obj: that object's name
  *         as written, LM / application / core / drawRender...). top: a declaration,
  *         global or lm method outside any named function. iife: run where it is written
  *         ((function () { ... })(), !function () { ... }(), (() => { ... })()).
@@ -12,9 +13,11 @@
  *         (same length and line breaks, so offsets and lines stay valid). */
 'use strict';
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'return', 'function', 'typeof', 'else', 'do', 'try', 'finally', 'new', 'in', 'of', 'await', 'yield', 'delete', 'void']);
-const RE_FUNC = /(?:([A-Za-z_$][\w$.]*)\s*[:=]\s*)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)?\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/;
+const RE_FUNC = /(?:([A-Za-z_$][\w$.]*)\s*([:=])\s*)?(?<![\w$])(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)?\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/;
 const RE_METHOD = /(?:^|[\s,{;])(?:async\s+|get\s+|set\s+|static\s+)?([A-Za-z_$][\w$]*)\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/;
-const RE_ARROW = /(?:([A-Za-z_$][\w$.]*)\s*[:=]\s*)?(?:async\s+)?(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[A-Za-z_$][\w$]*)\s*=>\s*$/;
+const RE_ARROW = /(?:([A-Za-z_$][\w$.]*)\s*([:=])\s*)?(?:async\s+)?(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[A-Za-z_$][\w$]*)\s*=>\s*$/;
+/* a quoted key right before a function head ("key": function): read from the source, the code has it blanked */
+const RE_QUOTED_KEY = /(['"])([A-Za-z_$][\w$]*)\1\s*:\s*$/;
 const RE_MERGE = /_lmMergeDescriptors\s*\(\s*([\w$.]+)\s*,\s*$/;
 /* the head of a function run where it is written: "(function (" or "!function (" or "(() =>"
  * not called as an argument (the "(" does not follow a name or a closing bracket) */
@@ -54,10 +57,18 @@ function scan(source) {
             const head = code.slice(Math.max(boundary, i - 400), i).join('');
             const parent = stack.length ? stack[stack.length - 1] : null;
             const named = stack.some((s) => s.fn && s.name);
+            const merge = parent && parent.merge || undefined;
             let f = null, m;
-            if ((m = RE_FUNC.exec(head))) f = { name: m[2] || m[1] || '', kind: m[1] && /^(window|LM)\./.test(m[1]) ? 'global' : m[2] ? 'decl' : 'expr' };
-            else if ((m = RE_ARROW.exec(head))) f = { name: m[1] || '', kind: 'arrow' };
-            else if ((m = RE_METHOD.exec(head)) && !KEYWORDS.has(m[1])) f = { name: m[1], kind: parent && parent.merge ? 'lm' : 'method', obj: parent && parent.merge || undefined };
+            /* a member of an object given to _lmMergeDescriptors written as key: function / key: () =>
+             * ("key": function too) is merged as the shorthand key() { is: kind lm, named by its key */
+            const key = (mm) => mm[2] === ':' ? mm[1] : !mm[1] && (RE_QUOTED_KEY.exec(src.slice(Math.max(boundary, i - 400), i).slice(0, mm.index)) || [])[2];
+            if ((m = RE_FUNC.exec(head))) {
+                const k = merge && key(m);
+                f = k ? { name: k, kind: 'lm', obj: merge } : { name: m[3] || m[1] || '', kind: m[1] && /^(window|LM)\./.test(m[1]) ? 'global' : m[3] ? 'decl' : 'expr' };
+            } else if ((m = RE_ARROW.exec(head))) {
+                const k = merge && key(m);
+                f = k ? { name: k, kind: 'lm', obj: merge } : { name: m[1] || '', kind: 'arrow' };
+            } else if ((m = RE_METHOD.exec(head)) && !KEYWORDS.has(m[1])) f = { name: m[1], kind: merge ? 'lm' : 'method', obj: merge };
             const entry = { fn: !!f, merge: !f && (RE_MERGE.exec(head) || [])[1], start: i, line: line };
             if (f) {
                 Object.assign(entry, f);

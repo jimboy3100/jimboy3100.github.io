@@ -706,10 +706,6 @@
    "LMexpress/engine/gamepad.js",
    "LMexpress/engine/senpa_module.js"
   ],
-  "s": [
-   "LMexpress/engine/core/world/ws-client.js",
-   "LMexpress/utils/buffer.js"
-  ],
   "same": [
    "LMexpress/modules/hudeditor.js",
    "LMexpress/modules/themeworkshop.js"
