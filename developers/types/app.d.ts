@@ -449,20 +449,13 @@ interface LmApplication {
     mapOffsetX?: number | null;
     mapOffsetY?: number | null;
 }
-declare function _lmSkinRes(): LmSkinResolver;                                  /* engine/core/boot/runtime-globals.js */
 /* ogario/skinresolver.js (window.LMSkinResolver) or its stand-in: resolve gives the cache key and the places to try */
-interface LmSkinResolver { resolve(u: string): { key: string; cands: string[]; path: string; kind: string } | null }
-declare function _lmSkinLooksEmpty(img: CanvasImageSource): boolean;            /* engine/core/boot/runtime-globals.js */
-declare function _isValidSkin(s: LmSkinPic | null | undefined): boolean;        /* engine/core/boot/runtime-globals.js */
+interface LmSkinResolver {
+    resolve(u: string): { key: string; cands: string[]; path: string; kind: string } | null;
+    /* id -> URL of the agar.io skins (runtime-globals.js _lmBuildVanillaSkinUrlMap) */
+    buildVanillaMap(equippable: unknown, spineMap: unknown): Record<string, string>;
+}
 declare var _RE_CLAN_TAG: RegExp;                                              /* engine/core/boot/runtime-globals.js */
-declare function _lmSetTokenBox(sel: string, value: string): void;             /* engine/core/boot/runtime-globals.js */
-declare function _lmTokenBoxDone(sel: string): void;                           /* engine/core/boot/runtime-globals.js */
-declare function deleteGamemode(temp?: boolean, restoreLast?: boolean): void;  /* engine/core/boot/runtime-globals.js */
-/* the arena token packing (runtime-globals.js): region index + IPv4 bytes <-> one number */
-declare function fromLong(packed: number): number[];
-declare function toLong(ip: number[]): number;
-declare const awsRegions: string[];
-declare const ranges: number[];
 /* window.RecordedArenasSpecifications (runtime-globals.js): an array used as a map, protocol key -> recorded data */
 declare var RecordedArenasSpecifications: Record<string, unknown[]>;
 /* window.changeUrl (engine/core/input/input-handlers.js): takes no argument (the one createServerToken passes is ignored) */
@@ -485,9 +478,6 @@ declare var LM_MINIMAP_TRAIL_MS: number;
 declare function lmMiniMapTrail(ctx: CanvasRenderingContext2D, tr: { x: number; y: number }[], x: number, y: number, tick: boolean,
     mapSize: number, r: number, l: number, n: number, col: string): void;
 declare function lmMbMiniMapMarkers(ctx: CanvasRenderingContext2D, r: number, l: number, n: number, th: unknown, trail: boolean): boolean;
-/* engine/core/boot/runtime-globals.js: a <video> (src, appended to the page when append is true).
- * loadSkin's video branch keeps it where the images go and reads it through the fields they share */
-declare var Video: new (src?: string, append?: boolean) => LmSkinImage;
 
 /* fields and methods of the unchecked app files */
 interface LmApplication {

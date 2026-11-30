@@ -1,3 +1,4 @@
+// @ts-check
 /* runtime-globals.js — Replay recorder budgets, IP/AWS regions, gamemode/skin helpers.
  * Extracted from LMexpress/engine/ogario.v4.js (L7923-L9015).
  */
@@ -15,7 +16,9 @@ window.externalScriptMassBar = []
 
 window.RecordedProtocol = []
 window.RecordedProtocolArenas = []
-window.RecordedArenasSpecifications = []
+/* an array used as a map (protocol key -> recorded data: app.d.ts RecordedArenasSpecifications);
+ * through unknown because an empty array literal has no string index */
+window.RecordedArenasSpecifications = /** @type {Record<string, unknown[]>} */ (/** @type {unknown} */ ([]))
 window.catholicCalculator = 0;
 /* Replay Studio data recorded next to the packets (ogario/modules/replaystudio.js reads it):
  * the time of every packet (ms since the recording started) and a few cheap samples: mass,
@@ -38,6 +41,12 @@ window._lmRecM = function () {
  * recording stops like at 100 MiB. Only memory is freed: the Replay Studio library (IndexedDB)
  * and saved .lm files are not touched. Both checks are called from the packet recording branch. */
 var LM_REC_PKT_OVERHEAD = 64; /* the DataView, its ArrayBuffer object and the time slot of a packet */
+/**
+ * @param {number} count packets recorded
+ * @param {number | undefined} bytes their bytes (window._lmRecSlotBytes, unset at first)
+ * @param {boolean | undefined} full the budget stopped the recording (window._lmRecFull)
+ * @returns {boolean}
+ */
 function lmRecRoom(count, bytes, full) {
     return count < 90000 && (bytes || 0) < 104857600 && !full;
 }
@@ -51,6 +60,11 @@ function lmRecRoom(count, bytes, full) {
  * position (lmReplayClockMs, replay-runtime.js), never the real time since the packet was handled
  * (a seek, another speed or a pause would move the countdown): null when the recording has no
  * packet times, so the caller's fallback applies. */
+/**
+ * @param {LmConnection | LmMbUnit} lm the main client or a Spect unit
+ * @param {number} nowMono performance.now()
+ * @returns {number | null}
+ */
 function lmNativeServerNow(lm, nowMono) {
     var c = lm && lm._lmServerClock;
     if (!c) return null;
@@ -58,28 +72,35 @@ function lmNativeServerNow(lm, nowMono) {
     if (c.generation !== gen) return null;
     var age;
     if (typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1) {
-        var rpNow = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(lm) : null;
+        var rpNow = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(/** @type {LmConnection} */ (lm)) : null; /* it reads only ws and the replay fields, which a unit has too */
         if (rpNow === null || typeof c.replayMs !== 'number') return null;
         age = rpNow - c.replayMs;
     } else age = nowMono - c.receivedMono;
     if (!isFinite(age) || age < 0 || age > 30000) return null;
     return c.serverMs + age;
 }
+/**
+ * @param {number} deviceMemory GB (navigator.deviceMemory; not a number > 0: unknown)
+ * @param {boolean} mobile
+ * @returns {number} bytes
+ */
 function lmRecByteBudget(deviceMemory, mobile) {
     var mb = deviceMemory > 0 ? Math.max(64, Math.min(mobile ? 160 : 320, deviceMemory * 48)) : (mobile ? 150 : 300);
     return mb * 1048576;
 }
 /* memory one packet keeps alive: a view over part of a bigger buffer keeps all of it (live
  * packets are views over their own WebSocket buffer, so this is their length) */
+/** @param {ArrayBufferView | null | undefined} d @returns {number} */
 function lmRecPacketBytes(d) {
     if (!d) return 0;
     var n = d.byteLength || 0, b = d.buffer && d.buffer.byteLength;
     return b > n ? b : n;
 }
 /* size of a kept recording, cached on the array until its length changes */
+/** @param {LmRecording | null | undefined} a @returns {number} */
 function lmRecArrBytes(a) {
     if (!a || !a.length) return 0;
-    if (a._lmBytesN === a.length) return a._lmBytes;
+    if (a._lmBytesN === a.length) return /** @type {number} */ (a._lmBytes); /* set with _lmBytesN */
     var n = 0;
     for (var i = 0; i < a.length; i++) n += lmRecPacketBytes(a[i]) + LM_REC_PKT_OVERHEAD;
     a._lmBytes = n;
@@ -89,8 +110,14 @@ function lmRecArrBytes(a) {
 /* entries: the other kept recordings, oldest first, { key, bytes, keep }; cur: bytes of the one
  * being recorded. Returns the keys to free (oldest first, never keep ones) and whether the
  * current recording still does not fit and has to stop. */
+/**
+ * @param {{ key: string, bytes: number, keep: boolean }[]} entries
+ * @param {number} cur
+ * @param {number} budget
+ * @returns {{ evict: string[], stop: boolean, total: number }}
+ */
 function lmRecBudgetPlan(entries, cur, budget) {
-    var total = cur, evict = [], i;
+    var total = cur, /** @type {string[]} */ evict = [], i;
     for (i = 0; i < entries.length; i++) total += entries[i].bytes || 0;
     for (i = 0; i < entries.length && total > budget; i++) {
         if (entries[i].keep) continue;
@@ -103,7 +130,8 @@ function lmRecBudgetPlan(entries, cur, budget) {
 window._lmRecBudgetCheck = function () {
     var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol, cur = window.temporaryRecordedProtocol;
     if (!Array.isArray(list) || !rp) return;
-    if (!window._lmRecBudget) window._lmRecBudget = lmRecByteBudget(navigator.deviceMemory, typeof isMobile !== 'undefined' && isMobile);
+    /* deviceMemory: undefined outside Chromium, which lmRecByteBudget's > 0 test turns into "unknown" */
+    if (!window._lmRecBudget) window._lmRecBudget = lmRecByteBudget(/** @type {number} */ (navigator.deviceMemory), typeof isMobile !== 'undefined' && isMobile);
     var play = window.legendmod && window.legendmod.playingReplayServer, entries = [];
     for (var i = 0; i < list.length; i++) {
         var k = list[i], a = rp[k];
@@ -143,16 +171,19 @@ window._lmRecKeepLatest = function () {
 };
 /* event types: d death (best mass), s spawn, k own cell ate a player cell (its mass),
  * v own cell popped a virus, p split sent (1 split, 2 double...), f feeding */
+/** @param {string} type @param {number | string} v */
 window._lmRecEv = function (type, v) {
     var m = window._lmRecM();
     if (m && m.e.length < 60000) m.e.push(Date.now() - m.t0, type, Math.round(+v || 0));
 };
+/** @param {number} x @param {number} y */
 window._lmRecCur = function (x, y) {
     var m = window._lmRecM(), n = Date.now();
     if (!m || n - m.ct < 100 || m.c.length > 120000 || !isFinite(x) || !isFinite(y)) return;
     m.ct = n;
     m.c.push(n - m.t0, Math.round(x), Math.round(y));
 };
+/** @param {LmConnection} lm */
 window._lmRecSample = function (lm) {
     var m = window._lmRecM(), n = Date.now();
     if (!m || n - m.st < 250 || m.s.length > 80000) return;
@@ -170,6 +201,7 @@ window._lmRecSample = function (lm) {
  * again, or drifting 2 s from the last entry. No dl (older recordings, or the theme never on in
  * this one) means the normal look. */
 var LM_REC_DL_MAX = 512;
+/** @returns {LmRecDlState | null} */
 function lmRecDlState() {
     var DL = window.LMDyingLight, D = window.LMDyingLightDirector, s = window.defaultmapsettings, info = null, i = '';
     try {
@@ -177,6 +209,7 @@ function lmRecDlState() {
         i = typeof DL.intensity === 'function' ? DL.intensity() : '';
         info = D && typeof D.info === 'function' ? D.info() : null;
     } catch (e) { return null; }
+    /** @type {LmRecDlState} */
     var st = { on: 1, i: typeof i === 'string' ? i : '', cy: s && s.dyingLightCycle === false ? 0 : 1 };
     if (info && info.on && isFinite(info.clock)) {
         st.ck = Math.max(0, Math.round(info.clock));
@@ -185,17 +218,26 @@ function lmRecDlState() {
     return st;
 }
 /* the entry to add at t for the state now, or null when nothing changed */
+/**
+ * @param {LmRecDlEntry[] | null | undefined} list
+ * @param {number} t
+ * @param {LmRecDlState | null} st
+ * @returns {LmRecDlEntry | null}
+ */
 function lmRecDlNext(list, t, st) {
     var last = list && list.length ? list[list.length - 1] : null;
     if (!st) return last && last.on ? { t: t, on: 0 } : null;
+    /* last.ck: set whenever st.ck is (the (last.ck == null) === (st.ck == null) test before it) */
     if (last && last.on && last.i === st.i && last.cy === st.cy && !last.ps === !st.ps && (last.ck == null) === (st.ck == null) &&
-        (st.ck == null || Math.abs(last.ck + (last.ps ? 0 : t - last.t) - st.ck) < 2000)) return null;
+        (st.ck == null || Math.abs(/** @type {number} */ (last.ck) + (last.ps ? 0 : t - last.t) - st.ck) < 2000)) return null;
+    /** @type {LmRecDlEntry} */
     var e = { t: t, on: 1, i: st.i, cy: st.cy };
     if (st.ck != null) e.ck = st.ck;
     if (st.ps) e.ps = 1;
     return e;
 }
 /* at: the time of the change (Date.now() when absent) */
+/** @param {number} at (callers without one pass undefined, which fails the at > 0 test) */
 window._lmRecDl = function (at) {
     var m = window._lmRecM();
     if (!m) return;
@@ -229,14 +271,17 @@ window.LMscore = 0;
 //inject gamepad libraries if Mobile
 //var isMobile = window.orientation > -1; //false for PC, true for mobile 
 /* jQuery.browser no longer exists (jQuery 3), so detect a touch-only device the same way play.html does (touch laptops have a mouse). */
-var isMobile = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+/* matchMedia: missing in old browsers and test sandboxes (its declared type is always set) */
+var isMobile = !!(/** @type {typeof matchMedia | undefined} */ (window.matchMedia) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
 
 // make sure the page doesn't send referrer information to imgur for image message to work
 $(function () {
     $('head').append('<meta name="referrer" content="no-referrer">');
 });
 
+/* the arena token packing: region index + IPv4 bytes <-> one number */
 const ranges = [10, 255, 255, 255, 255];
+/** @param {number[]} ip @returns {number} */
 function toLong(ip) {
     let result = 0;
     for (let i = 0; i < ip.length; i++) {
@@ -247,6 +292,7 @@ function toLong(ip) {
     }
     return result;
 }
+/** @param {number} packed @returns {number[]} */
 function fromLong(packed) {
     const arr = new Array(ranges.length).fill(0);
     for (let i = ranges.length; i--;) {
@@ -315,15 +361,18 @@ function changeregion() {
 /* Server / party token boxes: updateServerInfo leaves a box alone while the player types in it
  * (focused, changed since it was last written); a join from it lets it be written again. */
 document.addEventListener('input', function (e) {
-    var t = e.target;
+    /* any element (or none): t.matches below tells an element, the selector a token box */
+    var t = /** @type {LmTokenBox | null} */ (e.target);
     if (t && t.matches && t.matches('#server-ws, #server-token, #party-token, .party-token')) { t._lmTyped = true; _lmTokGen++; }
 }, true);
+/** @param {string} sel */
 function _lmTokenBoxDone(sel) {
-    $(sel).each(function () { this._lmTyped = false; });
+    $(sel).each(/** @this {LmTokenBox} */ function () { this._lmTyped = false; });
     _lmTokGen++;
 }
+/** @param {string} sel @param {unknown} value */
 function _lmSetTokenBox(sel, value) {
-    $(sel).each(function () {
+    $(sel).each(/** @this {LmTokenBox} */ function () {
         /* the current server's value, for _lmTokenBoxValue while the box holds the player's typing */
         this._lmWrote = value == null ? '' : String(value);
         /* kept: the value it would have shown, for code that reads the box as the current server */
@@ -341,13 +390,17 @@ var _lmTokGen = 0, _lmRecTokMemo = { gen: -1, el: null, ok: false };
 function _lmTokChanged() { _lmTokGen++; }
 document.addEventListener('focusin', _lmTokChanged, true);
 document.addEventListener('focusout', _lmTokChanged, true);
+/** @returns {boolean} */
 function _lmRecTokenOk() {
+    /** @type {{ gen: number, el: LmTokenBox | null, ok: boolean }} */
     var m = _lmRecTokMemo;
     if (m.gen === _lmTokGen && m.el && m.el.isConnected) return m.ok;
-    var el = document.getElementById('server-token'), v = _lmTokenBoxValue('server-token');
+    var el = /** @type {LmTokenBox | null} */ (document.getElementById('server-token')), v = _lmTokenBoxValue('server-token');
     /* code writes the box with .value / .val() too: such a write changes the answer */
     if (el && !el._lmValWatch) {
-        var d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+        /* get and set are used only after the d && d.get && d.set test (the closures cannot see
+         * that narrowing of a var) */
+        var d = /** @type {LmValueAccessors} */ (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'));
         if (d && d.get && d.set) {
             Object.defineProperty(el, 'value', { configurable: true, enumerable: d.enumerable, get: function () { return d.get.call(this); }, set: function (x) { d.set.call(this, x); _lmTokGen++; } });
             el._lmValWatch = true;
@@ -358,8 +411,9 @@ function _lmRecTokenOk() {
     return (m.ok = !v.includes("replay") && !v.includes("imsolo.pro:2109/"));
 }
 /* The box's value, or the current server's while the box keeps the player's typing. */
+/** @param {string} id @returns {string} */
 function _lmTokenBoxValue(id) {
-    var el = document.getElementById(id);
+    var el = /** @type {LmTokenBox | null} */ (document.getElementById(id));
     if (el && el._lmHeld != null && el._lmTyped && el === document.activeElement) return String(el._lmHeld);
     /* typed since the last write and not joined (also after the box lost focus): the box
      * does not say the current server, the value last written there does */
@@ -368,6 +422,7 @@ function _lmTokenBoxValue(id) {
 }
 /* The Private list entries with a fixed address (the load-balanced ones get theirs on each pick).
  * delt.io list from Delta's client (servers/feeds.ts). */
+/** @type {Record<string, string>} */
 var _lmPrivateListUrls = {
     5001: 'wss://ffa.legendmod.ml:8080',
     5002: 'wss://api.legendmod.ml/el-teams',
@@ -385,6 +440,7 @@ var _lmPrivateListUrls = {
  * shown in the list: it kept the last picked entry (Expanding Land FFA while on Teams), and the
  * server history, the match history and the address bar link took that wrong mode. No change
  * event: the connection is already being made. */
+/** @param {unknown} url */
 function _lmSyncPrivateList(url) {
     var u = String(url || '').replace(/\/+$/, ''), v = '';
     Object.keys(_lmPrivateListUrls).forEach(function (k) { if (_lmPrivateListUrls[k] === u) v = k; });
@@ -398,6 +454,7 @@ window._lmSyncPrivateList = _lmSyncPrivateList;
 
 /* restoreLast: only from the region picker (changeregion). ?sip= links (joinSIPonstart)
  * and replays keep 5001 exactly as before. */
+/** @param {boolean} [temp] @param {boolean} [restoreLast] */
 function deleteGamemode(temp, restoreLast) {
     var _lmSavedPs = '';
     if (restoreLast === true) {
@@ -463,8 +520,9 @@ function deleteGamemode(temp, restoreLast) {
         window.gamemodeBackup = $("#gamemode").html();
     }
     $('#gamemode').empty();
-    $.each(privateModOptions, function (i, el) {
-        var opt = new Option(el.text, el.value);
+    $.each(privateModOptions, /** @param {number} i @param {{ text: string, value: number, disabled?: boolean }} el */ function (i, el) {
+        /* the number becomes the option's value text */
+        var opt = new Option(el.text, /** @type {string} */ (/** @type {unknown} */ (el.value)));
         if (el.disabled) opt.disabled = true;
         $('#gamemode').append(opt);
     });
@@ -480,9 +538,10 @@ function deleteGamemode(temp, restoreLast) {
         $('#gamemode')[0].selectedIndex = 0;
         $('#gamemode').trigger('change');
     }, 100);
-    $('#gamemode').off('change').on('change', function (_lmGmEv) {
+    $('#gamemode').off('change').on('change', /** @param {{ isTrigger?: unknown } | undefined} _lmGmEv jQuery's event (isTrigger: from .trigger / .change) */ function (_lmGmEv) {
         /* Load-balancer replies arrive later; drop them if the user picked something else. */
         var _lmGmSeq = window._lmGamemodeSeq = (window._lmGamemodeSeq || 0) + 1;
+        /** @param {number} val */
         var _lmGmStale = function (val) {
             return _lmGmSeq !== window._lmGamemodeSeq || parseInt($('#gamemode').val()) !== val || $('#region').val() !== "Private";
         };
@@ -527,7 +586,8 @@ function deleteGamemode(temp, restoreLast) {
         }
         // Imsolo servers (Arctida, Dagestan, Rookery, Maxisplit, Exp Rookery): use ImSolo load balancer API with fallback to hardcoded URLs
         else if ($('#gamemode').val() == 6 || $('#gamemode').val() == 7 || $('#gamemode').val() == 8 || $('#gamemode').val() == 9 || $('#gamemode').val() == 10) {
-            (function connectImsolo(val) {
+            (/** @param {number} val */ function connectImsolo(val) {
+                /** @type {Record<number, { url: string, fallback: string }>} */
                 var imsoloLbMap = {
                     6: { url: 'https://loadbalancer.static.imsolo.pro/getserver/selfeed', fallback: 'wss://arctida.ws.imsolo.pro/' },
                     7: { url: 'https://loadbalancer.static.imsolo.pro/getserver/megasplit', fallback: 'wss://dagestan.ws.imsolo.pro/' },
@@ -577,6 +637,7 @@ function deleteGamemode(temp, restoreLast) {
 
 /* the old Dying Light flag (LMexpress.js moves it into the setting); storage the browser blocks
  * throws here, which stopped the rest of this file */
+/** @type {string | null} */
 var dyinglight1load = null;
 try { dyinglight1load = localStorage.getItem("dyinglight1load"); } catch (e) { }
 
@@ -585,6 +646,7 @@ var _RE_EMOJI = /(?:[\u2700-\u27bf]|(?:\ud83c[\udde6-\uddff]){2}|[\ud800-\udbff]
 var _RE_CLAN_TAG = /^\[.*?\]\s*|^℄[^\s]*\s*/g;
 
 /* Hoisted skin validity check — was re-created as a closure per getCachedSkin call */
+/** @param {(LmSkinPic & { videoWidth?: number, naturalWidth?: number }) | null | undefined} s @returns {boolean} */
 function _isValidSkin(s) {
     if (!s || s._failed) return false;
     if (typeof s.videoWidth === "number" && s.videoWidth > 0) return true;
@@ -596,10 +658,12 @@ function _isValidSkin(s) {
  * multibox unit alive (Cell.draw tested that, the WebGL batch the main player's cells or the
  * selected unit's, so with the main player dead and no unit selected only Canvas2D drew it).
  * lmOwnBodyColor: the colour an own cell (main player or unit) is drawn with, or null. */
+/** @returns {boolean} */
 function lmOwnColorPlaying() {
     var lm = window.legendmod;
     return !!(lm && (lm.play || (lm.playerCellsMulti && lm.playerCellsMulti.length)));
 }
+/** @param {LmCell | null | undefined} cell @returns {string | null} */
 function lmOwnBodyColor(cell) {
     /* a main copy drawn for a unit's own cell (_lmOwnProxy): that cell's colour */
     var px = cell ? cell._lmOwnProxy : null;
@@ -618,6 +682,7 @@ function lmOwnBodyColor(cell) {
  *    or a Full Map tile's) in the food colour. Not own or unit cells, not teammates (a nick on
  *    the team list) and not in Teams (the team colours). It used to write the food colour into
  *    the connection's cells (spect.js) and stop the copies of a cell sharing one colour. */
+/** @param {LmCell} cell @returns {string | null} */
 function lmBodyColorOverride(cell) {
     var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
     if (!ms || !(ms.noColors || ms.oneColoredSpectator) || cell.isVirus || cell.isFood || cell.isEjected) return null;
@@ -635,15 +700,18 @@ function lmBodyColorOverride(cell) {
  * else selectedOldProfile, the profile spect.js gives the unit's nick and colour); null for any
  * other cell. It was matched by nick against those two profiles: an enemy with that nick glowed
  * too, and no cell glowed while the main player was dead. */
+/** @returns {boolean} */
 function lmMbShadowOn() {
     var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null, lm = window.legendmod;
     return !!(ms && ms.multiBoxShadow && lm && lm.playerCellsMulti && lm.playerCellsMulti.length);
 }
+/** @param {LmCell | null | undefined} cell @returns {string | null} */
 function lmMbShadowColor(cell) {
     if (!cell || !lmMbShadowOn()) return null;
     /* a main copy drawn for a unit's own cell (_lmOwnProxy) glows as that cell. MB-R23 / MB-R35:
      * a unit cell (and a proxy's) glows only with the one ownership read (_lmMbOwnLive, as the
      * ring), so its owner below is that validated _lmOwner, never a unit guessed by number */
+    /** @type {LmCell | null | undefined} */
     var px = cell._lmOwnProxy;
     if (px && _lmMbOwnLive(px)) cell = px;
     var unit = cell.spectator > 0;
@@ -655,11 +723,13 @@ function lmMbShadowColor(cell) {
     var idx = !unit ? app.selectedProfile : (typeof lmMbProfileIdx === 'function' ?
         lmMbProfileIdx(cell._lmOwner) :
         (app.mbSlots && cell.spectator < app.mbSlots.length ? app.mbSlots[cell.spectator] : app.selectedOldProfile));
-    var p = pr[idx];
+    /* idx null (an mbSlots entry without a profile) reads pr['null']: undefined, so no colour */
+    var p = pr[/** @type {number} */ (idx)];
     return (p && p.color) || null;
 }
 /* Cells draw skins at all: "No skins" is off and custom skins, vanilla (agar.io) skins or the
  * own vanilla skin are on. Which skin a cell gets is decided by application.customSkinKey. */
+/** @returns {boolean} */
 function lmSkinsShown() {
     /* (top level: the game state is window.legendmod, LM only inside the main closure) */
     var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null, lm = window.legendmod;
@@ -673,16 +743,18 @@ function lmSkinsShown() {
  * setting. _lmDl is refreshed once per frame (lmDlSync): while it is off a cell costs one boolean
  * check. Without LMDyingLight (only the old expansion script) its saved switch gives its one
  * zombie icon. */
-var _lmDl = false, _lmDlApi = null;
+var _lmDl = false, /** @type {LmDyingLightApi | null} */ _lmDlApi = null;
 /* _lmDlVirus: the customSkinsCache key of its infected virus picture (LMDyingLight.virusTexture)
  * while it is on, else null (set by lmDlSync). Cell.draw (lmDlVirusDraw) and both WebGL virus
  * paths draw it inside the virus body over the virus colour, at the body's alpha times
  * LM_DL_VIRUS_A (the colour, and so the size colours of Virus colours, stays visible), under
  * the stroke, the spikes, the glow and the mass. */
+/** @type {string | null} */
 var _lmDlVirus = null, LM_DL_VIRUS_A = 0.55;
 /* The cache key of the infected virus picture (loaded through loadSkin when needed, as
  * lmDlSkinKey), or null: LMDyingLight's while it is on and not suppressed (setEffect('virus')),
  * without it (only the old expansion's saved switch) its old virus icon. */
+/** @param {LmDyingLightApi | null} api @returns {string | null} */
 function lmDlVirusKey(api) {
     var app = window.application, url = null;
     try {
@@ -698,6 +770,12 @@ function lmDlVirusKey(api) {
  * clipped to that same body path (the jelly perimeter, the static spikes or the circle), r
  * the virus radius (the jelly perimeter: its largest point, as a jelly skin), at the alpha of
  * the body times LM_DL_VIRUS_A, without the cell shadow (the body already casts it). */
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {LmCell} cell
+ * @param {number} r
+ * @param {boolean} jelly
+ */
 function lmDlVirusDraw(ctx, cell, r, jelly) {
     var app = window.application;
     var node = app && app.customSkinsCache ? app.getCachedSkin(app.customSkinsCache, _lmDlVirus) : null;
@@ -721,6 +799,7 @@ function lmDlVirusDraw(ctx, cell, r, jelly) {
  * (false while not playing or not asked). Nobody asks while Dying Light is off. */
 var _lmDlThr = false, _lmDlThreat = { t: 0, unit: 0, level: 0, valid: false }, LM_DL_THR_MS = 240;
 window.lmDlThreat = function () { return _lmDlThreat; };
+/** @returns {boolean} Dying Light is on */
 function lmDlSync() {
     var dl = window.LMDyingLight, on = false, api = null, thr = false;
     try {
@@ -748,6 +827,7 @@ function lmDlSync() {
  * and functions: nothing is built per cell. Not here, on purpose: the split guide's 700 (the cursor
  * line's length cap), the mass ratios (Domination rate settings, compareCells), the merge time
  * (mergetimer.js), autoplay / bot distances and Practice's own physics. */
+/** @type {LmPhysicsRules} */
 var lmPhysicsRules = {
     SPLIT_DISTANCE: 760,         /* one split's reach beyond the radius */
     TWO_SPLIT_DISTANCE: 1520,    /* two split distances (2 x 760): the slow double split, Dying Light's "near" */
@@ -766,6 +846,16 @@ var lmPhysicsRules = {
  * 760 for a double split, the split range rings: lmPhysicsRules), 1 when it is bigger than one of
  * them and that cell is within its size + 1520 (two split distances), else 0. The ratios are the
  * opponent colours' (Domination rate). */
+/**
+ * @param {LmCell} cell
+ * @param {number} size
+ * @param {ArrayLike<LmCell | null | undefined>} own
+ * @param {number} domRate
+ * @param {number} horizon ms (LM_THR_HORIZON): also the closest distance within it (callers without
+ *   one pass undefined, which fails the horizon > 0 test: the static judgement)
+ * @param {number} now the packets' clock (read only with a horizon)
+ * @returns {number} 0, 1 or 2
+ */
 function lmDlThreatLevel(cell, size, own, domRate, horizon, now) {
     var lvl = 0, cs = cell.size, split = lmPhysicsRules.SPLIT_DISTANCE, near = lmPhysicsRules.TWO_SPLIT_DISTANCE, mc = 0, vx = 0, vy = 0, oconf = null;
     /* horizon > 0 (ms, LM_THR_HORIZON) and now (the packets' clock): the distance is also the
@@ -808,6 +898,7 @@ function lmDlThreatLevel(cell, size, own, domRate, horizon, now) {
  * virus, removed cell or hidden copy of a cell another connection draws), never an own cell of
  * the main player or of a multibox unit (nor the main copy drawn for one, _lmOwnProxy), mass more than 12 as before, a cell with a name (a cell
  * without one shows no skin in any path) and no Teams (no skins there). */
+/** @param {LmCell | null | undefined} cell @returns {boolean} */
 function lmDlSkinCell(cell) {
     var lm = window.legendmod;
     return !!(cell && !cell.removed && !cell.invisible && !cell._lmMbPosDup &&
@@ -819,6 +910,7 @@ function lmDlSkinCell(cell) {
 }
 /* The customSkinsCache key of a cell's Dying Light skin, loading it when needed (as
  * customSkinKey does), or null. */
+/** @param {LmCell} cell @returns {string | null} */
 function lmDlSkinKey(cell) {
     if (!lmDlSkinCell(cell)) return null;
     var app = window.application, url = null;
@@ -833,11 +925,13 @@ function lmDlSkinKey(cell) {
 }
 /* The skin key a cell is drawn with in the world: its own (normalKey from customSkinKey, also
  * while it loads, failed or is a video) always wins; else, while Dying Light is on, its skin. */
+/** @param {LmCell} cell @param {string | null | undefined} normalKey @returns {string | null} */
 function lmWorldSkinKey(cell, normalKey) {
     return normalKey || (_lmDl ? lmDlSkinKey(cell) : null);
 }
 /* The map background while Dying Light is on: { url, img, alpha } from LMDyingLight.getBackground()
  * (img: an image it loaded itself; alpha: its own, else the Theme's background alpha), or null. */
+/** @returns {LmDlBackground | null} */
 function lmDlBackground() {
     if (!_lmDl || !_lmDlApi || typeof _lmDlApi.getBackground !== 'function') return null;
     try {
@@ -846,6 +940,7 @@ function lmDlBackground() {
     } catch (e) { return null; }
 }
 /* A background alpha setting as 0..1 (not a number: 1). */
+/** @param {unknown} v @returns {number} */
 function lmBgAlpha(v) {
     var a = Number(v);
     if (!Number.isFinite(a)) a = 1;
@@ -857,6 +952,7 @@ var LM_BG_FADE_MS = 3000;
  * come within LM_BG_BACK_WAIT_MS ends the scene anyway (the plain background until it comes). */
 var LM_BG_BACK_FADE_MS = 800, LM_BG_BACK_WAIT_MS = 2500;
 /* A map background image that can be drawn (loaded, not failed). */
+/** @param {LmBgPic | null | undefined} pic @returns {boolean} */
 function lmBgReady(pic) {
     return !!(pic && !pic._failed && (
         (pic.naturalWidth > 0 && pic.naturalHeight > 0) ||
@@ -864,6 +960,7 @@ function lmBgReady(pic) {
 }
 /* The Theme image that was fading back in over a Dying Light scene, given up because the scene
  * is wanted again: kept loaded for the next way back (else it would be asked for anew). */
+/** @param {LmConnection} lm @param {LmBgPic | null | undefined} pic */
 function lmBgKeepTheme(lm, pic) {
     if (lm._lmMidDl && !lm._lmMidNextDl && pic && pic._src && lmBgReady(pic)) lm._lmMidPicTheme = pic;
 }
@@ -871,7 +968,8 @@ function lmBgKeepTheme(lm, pic) {
  * colour the Theme tab accepts (#rgb, #rgba, #rrggbb, #rrggbbaa, rgb()/rgba(), names); WebGL read
  * only #rgb and #rrggbb and drew the others grey (a green virus became grey whenever no skin made
  * the frame fall back to Canvas2D). The alpha of the colour itself is not used. Cached per string. */
-var _lmColorIntCache = new Map(), _lmColorCtx = null;
+var _lmColorIntCache = new Map(), /** @type {CanvasRenderingContext2D | null} */ _lmColorCtx = null;
+/** @param {unknown} c @returns {number} 0xRRGGBB, -1: no colour */
 function lmColorInt(c) {
     if (typeof c !== 'string') return -1;
     var v = _lmColorIntCache.get(c);
@@ -885,7 +983,8 @@ function lmColorInt(c) {
         /* rgb(), hsl(), names: the browser parses it as Canvas2D does (an invalid value leaves
          * fillStyle unchanged, so two different starting values tell it apart) */
         try {
-            var x = _lmColorCtx || (_lmColorCtx = document.createElement('canvas').getContext('2d'));
+            /* a new canvas's 2d context (a null one would throw into the catch below) */
+            var x = /** @type {CanvasRenderingContext2D} */ (_lmColorCtx || (_lmColorCtx = document.createElement('canvas').getContext('2d')));
             x.fillStyle = '#000000';
             x.fillStyle = s;
             var a = String(x.fillStyle);
@@ -906,12 +1005,14 @@ function lmColorInt(c) {
  * the team list. Checked once per URL on a 24x24 copy; a picture the browser will not let us
  * read (no CORS) is kept. The URLs found are remembered for the page (_lmBlankSkins). */
 window._lmBlankSkins = window._lmBlankSkins || {};
+/** @param {CanvasImageSource} img @returns {boolean} */
 function _lmSkinLooksEmpty(img) {
     try {
         var sz = 24, c = document.createElement('canvas');
         c.width = sz;
         c.height = sz;
-        var x = c.getContext('2d', { willReadFrequently: true });
+        /* a new canvas's 2d context (a null one would throw into the catch: false) */
+        var x = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true }));
         x.drawImage(img, 0, 0, sz, sz);
         var d = x.getImageData(0, 0, sz, sz).data, opaque = 0, dark = 0;
         for (var i = 0; i < d.length; i += 4) {
@@ -931,10 +1032,12 @@ function _lmSkinLooksEmpty(img) {
  *
  * Cache: LRU Map capped at 200 entries (one 128×128 canvas ≈ 65KB each).
  */
+/** @type {Map<string, HTMLCanvasElement>} */
 var _fallbackGradientCache = new Map();
 var _FALLBACK_GRADIENT_MAX = 200;
 var _FALLBACK_GRADIENT_SIZE = 128; /* px — small since it's stretched over the cell */
 
+/** @param {string} str @returns {number} */
 function _djb2Hash(str) {
     var hash = 5381;
     for (var i = 0; i < str.length; i++) {
@@ -944,12 +1047,13 @@ function _djb2Hash(str) {
     return Math.abs(hash);
 }
 
+/** @param {string | number} nameOrId @returns {HTMLCanvasElement} */
 function _getFallbackGradient(nameOrId) {
     var key = String(nameOrId || 'cell');
 
     /* LRU hit: move to end */
     if (_fallbackGradientCache.has(key)) {
-        var cached = _fallbackGradientCache.get(key);
+        var cached = /** @type {HTMLCanvasElement} */ (_fallbackGradientCache.get(key)); /* has(key) above */
         _fallbackGradientCache.delete(key);
         _fallbackGradientCache.set(key, cached);
         return cached;
@@ -971,7 +1075,7 @@ function _getFallbackGradient(nameOrId) {
     var cvs = document.createElement('canvas');
     cvs.width = sz;
     cvs.height = sz;
-    var gCtx = cvs.getContext('2d');
+    var gCtx = /** @type {CanvasRenderingContext2D} */ (cvs.getContext('2d')); /* a new canvas */
     var grad = gCtx.createRadialGradient(sz / 2, sz / 2, 0, sz / 2, sz / 2, sz / 2);
     grad.addColorStop(0, color1);
     grad.addColorStop(0.7, color2);
@@ -983,7 +1087,7 @@ function _getFallbackGradient(nameOrId) {
     var cvs2 = document.createElement('canvas');
     cvs2.width = sz;
     cvs2.height = sz;
-    var gCtx2 = cvs2.getContext('2d');
+    var gCtx2 = /** @type {CanvasRenderingContext2D} */ (cvs2.getContext('2d')); /* a new canvas */
     gCtx2.beginPath();
     gCtx2.arc(sz / 2, sz / 2, sz / 2, 0, Math.PI * 2);
     gCtx2.clip();
@@ -999,13 +1103,15 @@ function _getFallbackGradient(nameOrId) {
     return cvs2;
 }
 
+/** @param {string} string @returns {string} */
 function removeEmojis(string) {
     _RE_EMOJI.lastIndex = 0;
     return string.replace(_RE_EMOJI, '');
 }
 
+/** @param {string} str @returns {string} */
 function makeUpperCaseAfterUnderline(str) {
-    return str.replace(/_\s*([a-z])/g, function (d, e) {
+    return str.replace(/_\s*([a-z])/g, /** @param {string} d @param {string} e */ function (d, e) {
         return "_" + e.toUpperCase()
     });
 }
@@ -1016,11 +1122,14 @@ function makeUpperCaseAfterUnderline(str) {
  * (developers/tests/loader-contract.js), engine/ogario.v4.js first of the modules it adds; it works
  * without its registry. Only if its download failed is it asked once more; until it arrives
  * this stand-in loads each skin under its own URL and knows no skin kinds. */
+/** @type {LmSkinResolverStub | null} */
 var _lmSkinResStub = null;
+/** @returns {LmSkinResolver} window.LMSkinResolver, else the stand-in */
 function _lmSkinRes() {
     if (window.LMSkinResolver) return window.LMSkinResolver;
     if (!_lmSkinResStub) {
-        try { window._lmLoader.load('skinResolver', 'https://www.legendmod.ml/LMexpress/engine/skinresolver.js?v=' + (window.OgVer || '')); } catch (e) { }
+        /* load: added by feature-loaders.js; without it the call throws into the catch */
+        try { /** @type {NonNullable<LmLoader['load']>} */ (window._lmLoader.load)('skinResolver', 'https://www.legendmod.ml/LMexpress/engine/skinresolver.js?v=' + (window.OgVer || '')); } catch (e) { }
         var none = function () { return ''; };
         _lmSkinResStub = {
             version: 0,
@@ -1057,6 +1166,14 @@ Object.defineProperty(HTMLMediaElement.prototype, 'playing', {
     }
 });
 
+/* Called with new: the <video> it returns is the result (an object returned by a constructor
+ * replaces `this`), so the instance type Video is that element as loadSkin keeps it (see
+ * interface Video in developers/types/runtime-globals.d.ts). */
+/**
+ * @constructor
+ * @param {string} [src]
+ * @param {boolean} [append] append it to the page
+ */
 function Video(src, append) {
     var v = document.createElement("video");
     /* the source goes on the element (it was written into defaultmapsettings, as undefined by every caller) */
@@ -1069,6 +1186,7 @@ function Video(src, append) {
     return v;
 }
 
+/** @param {number} option */
 window.changeOnline = function (option) {
     //console.log("online switcher")
     //8, 1, 18, 13, 8, 80, 130, 5, 8, 10, 6, 8, 2, 16, 13, 32, 0
@@ -1077,6 +1195,7 @@ window.changeOnline = function (option) {
 }
 
 
+/** @param {unknown} [slot] (not used) */
 function autocoins(slot) {
     if (legendmod.integrity && window.loggedIn && window.lmAccountReady()) {
         /* Official FreeCoinsService claims only when the hourlyBonus timer is 0: the login

@@ -13,10 +13,9 @@
  * their own files are unchecked: see LmCell.
  *
  * Checked with these types: render-el-map, render-webgl-shapes, render-webgl-land,
- * render-webgl-cells, render-webgl-init, render-webgl-shaders, render-webgl-text and render-frame.
- * render-2d-overlays is not checked yet (about 330 errors: unchecked null contexts in most of its
- * drawers, ~40 page globals of the multibox ghost / food / background files, objects built up from
- * {}); its members are typed here from their code and their callers. */
+ * render-webgl-cells, render-webgl-init, render-webgl-shaders, render-webgl-text, render-frame and
+ * render-2d-overlays (its frame drawers see this.ctx set, DrawRender2D, and the page globals it
+ * reads by their bare name: render-overlays.d.ts). */
 /* any target: the old untyped call; else the target's own type (DrawRender here, LmApplication in app.d.ts) */
 type LmMergeSource<T> = 0 extends (1 & T) ? any : Partial<T> & ThisType<T>;
 interface Window {
@@ -237,8 +236,6 @@ declare var _EAT_PULSE_DURATION: number;
 declare var _EAT_PULSE_MAGNITUDE: number;
 /* agar-config/agar-actions.js: special effect source by nick */
 declare var SpecialEffectPlayers: Record<string, string | null>;
-/* boot/runtime-globals.js */
-declare function lmSkinsShown(): boolean;
 /* render-webgl-init.js GLW: why WebGL did not draw a frame */
 type LmGlWhyCodes = {
     WEBGL: number; OFF: number; RESET: number; NOT_READY: number; SEL_RING: number; NO_CELLS: number; CONTOURS: number;
@@ -271,8 +268,6 @@ interface LmSkinLayers { max: number; next: number; used: number[]; owner: (LmSk
 /* boot/runtime-globals.js */
 declare var _lmDlVirus: string | null;
 declare var LM_DL_VIRUS_A: number;
-/* 0xRRGGBB of a CSS colour, -1: no colour */
-declare function lmColorInt(c: unknown): number;
 /* ---- jelly bodies (render-webgl-cells.js) ---- */
 /* A record of cell.points (cell-model.js jellyPointType, LmJellyPoint): x, y and rl are accessors of
  * slot _i of the cell _c's packed perimeter (_c._lmJp); a detached record (_c null, retired to the
@@ -305,13 +300,6 @@ interface LmMbCamera {
     out: LmMbCameraOut;
 }
 /* app/app-helpers.js: jelly index runs (they return the next write position) */
-/* boot/runtime-globals.js: cell colours and skins of both renderers */
-declare function lmOwnColorPlaying(): boolean;
-declare function lmOwnBodyColor(cell: LmCell | null | undefined): string | null;
-declare function lmBodyColorOverride(cell: LmCell): string | null;
-declare function lmWorldSkinKey(cell: LmCell, normalKey: string | null | undefined): string | null;
-declare function lmMbShadowOn(): boolean;
-declare function lmMbShadowColor(cell: LmCell | null | undefined): string | null;
 /* boot/lib-guard.js: the top-level alias of window.application */
 declare var application: Window['application'];
 /* ---- page globals of render-frame.js (the camera and renderFrame) ---- */
@@ -326,9 +314,6 @@ declare function lmMbEachPlayer<A>(fn: (p: LmConnection | LmMbUnit, slot: number
 declare function lmMbCameraCollect(p: LmConnection | LmMbUnit, slot: number, f: LmMbCamera): boolean | void;
 /* multibox/mb-food-dedup.js */
 declare function lmMbFrameHide(): void;
-/* boot/runtime-globals.js: Dying Light (_lmDl and getActiveSpect: config.d.ts / app.d.ts) */
-declare function lmDlSync(): void;
-declare function lmDlBackground(): { url?: string; img?: HTMLImageElement | null; alpha?: number } | null;
 /* world/cell-model.js: indexed cell lists (lmIdxOf, indexedPush ...): typed where they are defined */
 /* (settings/theme-presets.js is checked: its screen shake, death particles, team pie and death
  * cinematic are typed where they are defined) */
@@ -370,9 +355,9 @@ interface DrawRender {
     renderingDelay: number;
     lastRenderingDelay: number;
     /* the coloured pellet / cell sprites (render-2d-overlays.js preDrawPelletColors / preDrawCellsColors):
-     * arrays read and written by colour string */
-    pelletColored: (HTMLImageElement | null)[];
-    cellsColored: HTMLCanvasElement[];
+     * arrays used as maps, read and written by colour string (render-el-map.js makes them) */
+    pelletColored: Record<string, HTMLImageElement | null>;
+    cellsColored: Record<string, HTMLCanvasElement>;
     _elMapDeform: LmElMapDeform;
     _elMapDebris: LmElDebris[];
     _elMapScratch: LmElMapPoint;
@@ -997,18 +982,18 @@ interface DrawRender {
     drawSplitVectorGuide(ctx: CanvasRenderingContext2D, playerCells: LmCell[]): void;
     drawMergeProgressRings(ctx: CanvasRenderingContext2D, playerCells: LmCell[]): void;
     drawMiscRings(): void;
-    drawLineSplitGuide(ctx: CanvasRenderingContext2D | null): void;
+    drawLineSplitGuide(ctx: CanvasRenderingContext2D): void;
     drawRMB(): void;
     drawRings(ctx: CanvasRenderingContext2D): void;
     drawCustomNewGrid(grid: unknown): void;
     drawGrid(ctx: CanvasRenderingContext2D, width?: number, height?: number, scale?: number, camX?: number, camY?: number): void;
     drawCustomBackgrounds(ctx: CanvasRenderingContext2D, ...args: unknown[]): void;
     _lmDrawDlFog(ctx: CanvasRenderingContext2D, a: number): void;
-    _lmDrawMidPic(ctx: CanvasRenderingContext2D, pic: HTMLImageElement, alpha: number): void;
-    /* per connection: the box of its food in the list */
-    _lmConnFoodBoxes(list: ArrayLike<LmCell | null | undefined>): Record<string, number[]>;
-    drawViewPorts(ctx: CanvasRenderingContext2D | null): void;
-    _lmViewTrim(g: number[][], n: number): void;
+    _lmDrawMidPic(ctx: CanvasRenderingContext2D, pic: LmBgPic, alpha: number): void;
+    /* per connection (number): the box of its food in LM.foodMulti; list: the spect.js connections */
+    _lmConnFoodBoxes(list: ArrayLike<LmMbUnit | null | undefined>): Record<string, LmViewBox>;
+    drawViewPorts(ctx: CanvasRenderingContext2D): void;
+    _lmViewTrim(g: LmViewGridEntry[], n: number): void;
     drawWaves(): void;
     drawLmPings(fxCtx: CanvasRenderingContext2D): void;
     drawFBTracking(ctx: CanvasRenderingContext2D, players: LmCell[], x: number, y: number): void;
@@ -1023,19 +1008,21 @@ interface DrawRender {
     /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
     drawWebGLZone(): void;
-    drawVirusesRange(t: CanvasRenderingContext2D | null, e: LmCell[], i?: boolean): void;
+    drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;
     calMinMax(): void;
     drawFood(): void;
-    drawCachedFood(ctx: CanvasRenderingContext2D | null, food: ArrayLike<LmCell | null | undefined>, scale: number, reset?: boolean): void;
+    /* reset: empties food after drawing it */
+    drawCachedFood(ctx: CanvasRenderingContext2D, food: (LmCell | null | undefined)[], scale: number, reset?: boolean): void;
     drawCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void;
     drawCircle2(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void;
     /* [cell] (one reused array) */
-    _lmOneCell(cell: LmCell): LmCell[];
-    drawSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[], players: LmCell[], currentBiggestCell: LmCell | null, reset?: boolean): void;
-    drawDoubleSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[], players: LmCell[], currentBiggestCell: LmCell | null, reset?: boolean): void;
+    _lmOneCell(cell: LmCell): (LmCell | null)[];
+    /* biggestCell: the enemies' list, players: the own cells (null: that part not drawn) */
+    drawSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[] | null, players: LmCell[] | null, currentBiggestCell: LmCell | null, reset?: boolean): void;
+    drawDoubleSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[] | null, players: LmCell[] | null, currentBiggestCell: LmCell | null, reset?: boolean): void;
     drawBOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], ss: LmCell[], reset?: boolean): void;
     drawOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], reset?: boolean): void;
-    drawBCursorTracking(ctx: CanvasRenderingContext2D | null, players: LmCell[], cursorX: number, cursorY: number): void;
+    drawBCursorTracking(ctx: CanvasRenderingContext2D, players: LmCell[], cursorX: number, cursorY: number): void;
     _lmDrawGradBubble(ctx: CanvasRenderingContext2D, t: LmCell, rad: number, color: string, alpha: number): void;
     drawCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string, forceCanvas2D?: boolean, urgent?: boolean): boolean | void;
     drawBubbleCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string): void;
@@ -1061,17 +1048,19 @@ interface DrawRender {
     init(): void;
     /* assigned only */
     _cellsColoredKeys: string[];
-    _cmdrImg: HTMLImageElement;
-    _cmdrImg1: HTMLImageElement;
-    _cmdrImg2: HTMLImageElement;
-    _cmdrImg3: HTMLImageElement;
-    _cmdrImg4: HTMLImageElement;
-    _cmdrImg5: HTMLImageElement;
-    _lmConnBoxes: Record<string, number[]>;
+    /* the commander pictures, each with the setting's URL it was made for (_src) */
+    _cmdrImg: LmBgPic;
+    _cmdrImg1: LmBgPic;
+    _cmdrImg2: LmBgPic;
+    _cmdrImg3: LmBgPic;
+    _cmdrImg4: LmBgPic;
+    _cmdrImg5: LmBgPic;
+    _lmConnBoxes: Record<string, LmViewBox>;
     _lmFoodGpuLast: boolean;
     _lmGhostCov: number[];
     _lmGhostCovR: number[];
-    _lmGhostInfo: unknown[];
+    /* per labelled ghost: its list index, x, y and size */
+    _lmGhostInfo: number[];
     _lmGhostMainCov: boolean;
     _lmGhostS: Int32Array;
     _lmGhostSlot: Int32Array;
@@ -1081,10 +1070,11 @@ interface DrawRender {
     _lmSplitDash: number[];
     _lmSplitPred: boolean;
     _lmUnitViewBox: number[];
-    _lmViewGrid: number[][];
+    _lmViewGrid: LmViewGridEntry[];
     _lmViewRect: number[];
     _rainbowBatchCount: number;
-    _rainbowBatches: Record<string, number[]>;
+    /* colour -> the pellets of that colour this frame */
+    _rainbowBatches: Record<string, LmCell[]>;
     _rainbowUsed: string[];
     _staticGridPattern: CanvasPattern | null;
     _staticGridPatternColor: string | null;

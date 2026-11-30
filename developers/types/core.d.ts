@@ -1,7 +1,7 @@
 /* The core area: engine/core/world/cell-model.js and world-state.js (checked) and the page globals they
  * use by their bare name, with the file that defines them. Not checked yet: boot/core-init.js (the null
- * checks of the multibox session's act() need casts inside it) and boot/runtime-globals.js (see
- * lmDlVirusDraw below). (ui/server-browser.js is checked with its own JSDoc only.) */
+ * checks of the multibox session's act() need casts inside it). (ui/server-browser.js is checked with its
+ * own JSDoc only; boot/runtime-globals.js too: runtime-globals.d.ts.) */
 
 /* A cell: an ogarbasicassembly of engine/core/world/cell-model.js. Its constructor declares the fields
  * with their JSDoc types (the jelly perimeter, position, size, flags, the indexed list slots); its
@@ -36,10 +36,6 @@ declare function checkVideos(url: string, nick: string, slot?: number): void;
  * Declared so the file checks: drop these once that code declares its own variables. */
 declare var node2: string;
 declare var c: number;
-/* engine/core/boot/runtime-globals.js (not checked: its Video() factory is called with new and read
- * as an image, which JSDoc on a function declaration cannot say): what cell-model.js calls */
-declare function lmDlVirusDraw(ctx: CanvasRenderingContext2D, cell: LmCell, r: number, jelly: boolean): void;
-declare function _getFallbackGradient(nameOrId: string | number): HTMLCanvasElement;
 /* world-state.js updateQuadtree: the jelly point index of a frame (LM.quadtree) */
 interface LmJellyBox { x: number; y: number; w: number; h: number; }
 /* engine/wasm_quadtree.js (checked) declares WasmQuadTree, the packed point grid, itself */

@@ -17,7 +17,8 @@ const ctx = vm.createContext({ Math, Number, Infinity,
     defaultSettings: {} });
 ctx.window = ctx;
 ctx.performance = { now: () => T };
-vm.runInContext(cut('var _lmDl = false, _lmDlApi = null;', '/* The cells that may get the Dying Light skin') +
+/* (from the declaration of _lmDl and _lmDlApi on: the JSDoc type of _lmDlApi sits between them) */
+vm.runInContext(cut('var _lmDl = false, ', '/* The cells that may get the Dying Light skin') +
     /* the motion helpers next to lmObsVelocity (LM_THR_HORIZON, lmClosestApproach, lmObsMotionConf) */
     cut('/* Motion-aware threat (lmDlThreatLevel', 'var LM_FOOD_BUCKET') +
     cut('function lmUnitCellsInto(', '\n}\n') + '\n}\n' +

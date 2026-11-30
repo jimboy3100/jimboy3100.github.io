@@ -1,16 +1,18 @@
+// @ts-check
 /* render-2d-overlays.js — 2D canvas fallbacks, guides, food, minimap battle area, ghosts & drawRender.init.
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (drawHelpers..init).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
     var application = window.application;
     var Settings = window.Settings;
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawHelpers() {
             if (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) {
                 /*
@@ -168,6 +170,7 @@
          * here. Opponent rings and opponent bubbles are already rendered
          * underneath cells by drawHelpers().
          */
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} fxCtx */
         drawPostCellOverlays(fxCtx) {
             var ctx = fxCtx || this.ctx;
             if (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) {
@@ -307,6 +310,7 @@
                 ctx.restore();
             }
         },
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawMiscRings() {
             if (LM.play || LM.playerCellsMulti.length) {
                 /*
@@ -439,6 +443,7 @@
             }
         },
         /* ctx: where renderFrame draws over the cells (the overlay in a WebGL frame) */
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} ctx */
         drawRings(ctx) {
             ctx = ctx || this.ctx;
             if (LM.indexedCells[LM.selected]) {
@@ -450,6 +455,7 @@
                     0.75, '#ffffff')
             }
         },
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {unknown} grid (not used) */
         drawCustomNewGrid(grid) {
             if (!legendmod.gridPic) {
                 legendmod.gridPic = new Image;
@@ -473,6 +479,7 @@
             }
         },
         /* Native C SIMD Map Grid Engine Fallback / Procedural Grid */
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} ctx */
         drawGrid(ctx) {
             /* Always use Canvas2D grid — see renderFrame grid comment. */
             /* on the canvas layer: the food stays on it too (drawFood) */
@@ -615,7 +622,7 @@
                 return;
             }
 
-            var cur = legendmod.customMidPic, next = null, fadeT = 1, now = 0;
+            var cur = legendmod.customMidPic, /** @type {LmBgPic | null} */ next = null, fadeT = 1, now = 0;
             /* Compare the configured string (_src), not img.src: the browser normalizes
              * src (encoding, case, trailing slash), which created a new Image every frame. */
             if (
@@ -663,8 +670,9 @@
                     /* the Theme's image coming back failed, or has not come within
                      * LM_BG_BACK_WAIT_MS: the plain background, as without Dying Light (no scene
                      * left over; the image is drawn when it comes) */
+                    /* next: set above (the kept image, a new one or the scene's) */
                     var nextGone = !legendmod._lmMidNextDl && !lmBgReady(next) &&
-                        (next._failed || !(performance.now() - legendmod._lmMidAskAt <= LM_BG_BACK_WAIT_MS));
+                        (/** @type {LmBgPic} */ (next)._failed || !(performance.now() - legendmod._lmMidAskAt <= LM_BG_BACK_WAIT_MS));
                     if (lmBgReady(next) || nextGone) {
                         now = performance.now();
                         if (!legendmod._lmMidFadeAt) legendmod._lmMidFadeAt = now;
@@ -724,7 +732,8 @@
                     legendmod._lmDlGrade = typeof dlBg.grade === 'string' ? dlBg.grade : null;
                     legendmod._lmDlGradeA = legendmod._lmDlGrade ? lmBgAlpha(dlBg.gradeA) : 0;
                     /* and its moving fog (the director's small texture at fogA), kept the same way */
-                    var fogTex = dlBg.fog && dlBg.fogA > 0 ? dlBg.fog : null;
+                    /* fogA: given with fog (the director's look) */
+                    var fogTex = dlBg.fog && /** @type {number} */ (dlBg.fogA) > 0 ? dlBg.fog : null;
                     if (fogTex !== legendmod._lmDlFog) legendmod._lmDlFogPat = null;
                     legendmod._lmDlFog = fogTex;
                     legendmod._lmDlFogA = fogTex ? lmBgAlpha(dlBg.fogA) : 0;
@@ -872,6 +881,7 @@
          * (player) and found by their number, not by their slot in spects. The screen viewport is
          * the screen itself and is not drawn.
          */
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} ctx (replaced by this.ctx) */
         drawViewPorts(ctx) {
             ctx = this.ctx;
             var seenColor = defaultSettings.bordersColor || '#ffffff', estColor = '#ffb000';
@@ -896,6 +906,7 @@
             for (var i = 0; i < list.length; i++) {
                 var sp = list[i];
                 if (!sp || sp.number == null) continue;
+                /** @type {LmViewBox | null | undefined} */
                 var seen = boxes[sp.number];
                 if (seen && !seen.n) seen = null;
                 var v;
@@ -995,6 +1006,7 @@
                 }
             }
         },
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawWaves() {
             let waves = LM.Waves;
             if (!waves || !waves.length) return;
@@ -1065,6 +1077,7 @@
             LM.Waves.push(wave)		  		*/
         },
         /* typed team pings: label at the ping position, fades after ~4 s */
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} fxCtx */
         drawLmPings(fxCtx) {
             var list = LM._lmPings;
             var ctx = fxCtx || this.ctx, now = Date.now(), k = 0;
@@ -1712,7 +1725,8 @@
             var foodOffset = 10 + defaultSettings.foodSize;
             /* the pellets' own box is kept between frames (_lmFoodBox: grown as pellets come, made
              * again when one on its edge goes); the camera point is added each frame */
-            var B = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox : { ok: false };
+            /* without mb-food-dedup.js: a box of this frame only (ok false: filled below) */
+            var B = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox : /** @type {typeof _lmFoodBox} */ ({ ok: false });
             var fresh = !B.ok || B.arr !== food || B.len !== food.length;
             var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
             var len = fresh ? food.length : 0;
@@ -1792,6 +1806,7 @@
             LM.camMinX = g0; LM.camMaxX = g2;
             LM.camMinY = g1; LM.camMaxY = g3;
         },
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawFood() {
             /* gridGl cleared this frame by the grid pass, and nothing under the food on the canvas
              * layer yet: the food may go on gridGl (below the canvas layer, as Expanding Land's).
@@ -1978,7 +1993,8 @@
             var _foodDeform =
                 this.isLegendWorldMapDeformationVisible &&
                 this.isLegendWorldMapDeformationVisible();
-            var _foodDP = _foodDeform ? { x: 0, y: 0 } : null;
+            /* (read only under _foodDeform, which makes it) */
+            var _foodDP = /** @type {LmElMapPoint} */ (_foodDeform ? { x: 0, y: 0 } : null);
 
             if (!defaultmapsettings.rainbowFood) {
                 var foodRad = ((food[0] && food[0].size) ? food[0].size : 10) + defaultSettings.foodSize;
@@ -1988,6 +2004,7 @@
                 ctx.beginPath();
                 for (var length = 0; length < food.length; length++) {
                     if (_fEnts) {
+                        /** @type {LmFoodEntry | undefined} */
                         var _fe = _fEnts[length];
                         if (_fe && (_fe.x < _feMinX || _fe.x > _feMaxX || _fe.y < _feMinY || _fe.y > _feMaxY)) continue;
                     }
@@ -2018,6 +2035,7 @@
                 }
                 for (var length = 0; length < food.length; length++) {
                     if (_fEnts) {
+                        /** @type {LmFoodEntry | undefined} */
                         var _fe = _fEnts[length];
                         if (_fe && (_fe.x < _feMinX || _fe.x > _feMaxX || _fe.y < _feMinY || _fe.y > _feMaxY)) continue;
                     }
@@ -2635,7 +2653,8 @@
                     ctx.drawImage(this.indicator, x - 45, y - size - 90);
                 }
                 else if (defaultSettings.indicators === "heart") {
-                    ctx.drawImage(this.heartIndicator, x - 25, y - size - 90);
+                    /* preDrawIndicator makes the heart with the indicator */
+                    ctx.drawImage(/** @type {HTMLImageElement} */ (this.heartIndicator), x - 25, y - size - 90);
                 }
                 else if (defaultSettings.indicators === "smile") {
                     ctx.drawImage(this.smileIndicator, x - 55, y - size - 150);
@@ -2644,7 +2663,7 @@
         },
         drawPieChart() {
             this.pieChart || (this.pieChart = document.createElement('canvas'));
-            var ctx = this.pieChart.getContext('2d'),
+            var ctx = /** @type {CanvasRenderingContext2D} */ (this.pieChart.getContext('2d')), /* a 2d canvas (made here) */
                 /* also at most 40% of the height: a phone in landscape had the pie over the zoom buttons */
                 mincanvasWidth = Math.min(200, 0.3 * this.canvasWidth, 0.4 * (this.canvasHeight || 600)) / 200;
             this.pieChart.width = 200 * mincanvasWidth;
@@ -2992,6 +3011,7 @@
             }
             ctx.restore();
         },
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawGhostCells() {
             if (defaultmapsettings.showGhostCells) {
                 var ghostsCells = LM.ghostCells;
@@ -3179,7 +3199,8 @@
                             var _gMw = LM._lmLastWorldUpdate;
                             this._lmGhostMainCov = false;
                             if (Number.isFinite(LM.srvViewMinX) && Number.isFinite(LM.srvViewMinY) && Number.isFinite(LM.srvViewMaxX) && Number.isFinite(LM.srvViewMaxY) &&
-                                lmSrcMainFresh(_ghostNow) && _gMw >= LM.ghostCellsTime - LM_GHOST_COV_SLACK) {
+                                /* _gMw: undefined before the first world update, which fails the >= test */
+                                lmSrcMainFresh(_ghostNow) && /** @type {number} */ (_gMw) >= LM.ghostCellsTime - LM_GHOST_COV_SLACK) {
                                 _ghostCov.push(LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY);
                                 this._lmGhostMainCov = true;
                             }
@@ -3295,10 +3316,11 @@
         preDrawPellet() {
             this.pellet = null;
             var size = 10 + defaultSettings.foodSize;
+            /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 2 * size;
             canvas.height = 2 * size;
-            var ctx = canvas.getContext('2d');
+            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
             ctx.beginPath();
             ctx.arc(size, size, size, 0, this.pi2, false);
             ctx.fillStyle = defaultSettings.foodColor;
@@ -3310,16 +3332,17 @@
         preDrawPelletColors(color) {
             this.pelletColored[color] = null;
             var size = 10 + defaultSettings.foodSize;
+            /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 2 * size;
             canvas.height = 2 * size;
-            var ctx = canvas.getContext('2d');
+            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
             ctx.beginPath();
             ctx.arc(size, size, size, 0, this.pi2, false);
             ctx.fillStyle = color;
             ctx.fill();
             this.pelletColored[color] = new Image();
-            this.pelletColored[color].src = canvas.toDataURL();
+            /** @type {HTMLImageElement} */ (this.pelletColored[color]).src = canvas.toDataURL(); /* the Image just made */
             canvas = null;
         },
         preDrawCellsColors(color) {
@@ -3328,10 +3351,11 @@
             /* Store canvas directly — drawImage() accepts <canvas> as source.
              * Eliminates PNG encode (toDataURL) + async Image decode per color. */
             var size = 128;
+            /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 2 * size;
             canvas.height = 2 * size;
-            var ctx = canvas.getContext('2d');
+            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
             ctx.beginPath();
             ctx.arc(size, size, size, 0, this.pi2, false);
             ctx.fillStyle = color;
@@ -3341,15 +3365,16 @@
             if (!this.cellsColored[color]) this._cellsColoredKeys.push(color);
             this.cellsColored[color] = canvas;
             while (this._cellsColoredKeys.length > 256) {
-                delete this.cellsColored[this._cellsColoredKeys.shift()];
+                delete this.cellsColored[/** @type {string} */ (this._cellsColoredKeys.shift())]; /* length > 256 */
             }
         },
         preDrawIndicator() {
             this.indicator = null;
+            /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 90;
             canvas.height = 50;
-            var ctx = canvas.getContext('2d');
+            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
             ctx.lineWidth = 2;
             ctx.fillStyle = defaultSettings.teammatesIndColor;
             ctx.strokeStyle = '#000000';
@@ -3369,10 +3394,11 @@
             this.preDrawSmileIndicator();
         },
         preDrawSmileIndicator() {
+            /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 150;
             canvas.height = 150;
-            var ctx = canvas.getContext('2d');
+            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
             ctx.lineWidth = 2;
             ctx.fillStyle = defaultSettings.teammatesIndColor;
             ctx.strokeStyle = defaultSettings.teammatesIndColor;
@@ -3392,10 +3418,11 @@
         },
         preDrawHeartIndicator() {
             this.heartIndicator = null;
+            /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 50;
             canvas.height = 50;
-            var ctx = canvas.getContext('2d');
+            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
             ctx.lineWidth = 2;
             ctx.fillStyle = defaultSettings.teammatesIndColor;
             ctx.strokeStyle = '#000000';
@@ -3487,7 +3514,8 @@
                     drawRender._lastRenderErrorLog = Date.now();
                     console.error('[LM RENDER] Frame failed:', renderError);
                 }
-                drawRender._lastRenderErrorMsg = String((renderError && renderError.stack) || renderError).slice(0, 300);
+                /* (a thrown value without a stack: its String) */
+                drawRender._lastRenderErrorMsg = String((renderError && /** @type {Error} */ (renderError).stack) || renderError).slice(0, 300);
                 /* renderFrame's save()/scale()/translate() may not have been
                  * restored: reset the 2D state so it does not compound into
                  * the next frames. */

@@ -20,6 +20,7 @@
 /// <reference path="mergetimer.d.ts" />
 /// <reference path="config.d.ts" />
 /// <reference path="render.d.ts" />
+/// <reference path="render-overlays.d.ts" />
 /// <reference path="app.d.ts" />
 /// <reference path="shop.d.ts" />
 /// <reference path="core.d.ts" />
@@ -28,6 +29,7 @@
 /// <reference path="extension.d.ts" />
 /// <reference path="mobile.d.ts" />
 /// <reference path="misc.d.ts" />
+/// <reference path="runtime-globals.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part); the page also keeps other UI fields on it (gameMode, user ...), so any other key stays any */
 interface LmModules {

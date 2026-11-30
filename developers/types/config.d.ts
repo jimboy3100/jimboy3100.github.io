@@ -87,8 +87,6 @@ declare var master: LmMaster;
 interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
 /* agar-actions.js window.getAgarConfigSection: a GameConfiguration section by name (server JSON) */
 declare function getAgarConfigSection(name: string): any;
-/* engine/core/boot/runtime-globals.js: window.VanillaSkinUrlMap from EquippableSkins */
-declare function _lmBuildVanillaSkinUrlMap(): void;
 
 /* agario.core.js MiniclipAPI (the official client's own object, agar.io only): compatibility boundary */
 declare var MC: any;
@@ -108,11 +106,6 @@ type LmThemeRule =
 /* theme-presets.js implicit globals (assigned without var, kept for scripts): the commander
  * effect pictures cell-model.js draws */
 declare var cimg2: HTMLImageElement, cimg5: HTMLImageElement, cimg6: HTMLImageElement;
-/* engine/core/boot/runtime-globals.js (not checked; lmDlSync once per frame): Dying Light on, and
- * window.LMDyingLight while it is on, else null (the expansion's own object: only the call
- * theme-presets.js makes is typed) */
-declare var _lmDl: boolean;
-declare var _lmDlApi: { particlePalette?: () => string[] | null; [key: string]: any } | null;
 /* The connection the Expanding Land helpers of theme-presets.js read: window.legendmod, LM, ogario
  * or the world-update `this` (untyped page objects, compatibility boundary until the world files
  * are checked) */

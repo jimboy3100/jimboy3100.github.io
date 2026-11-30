@@ -263,7 +263,8 @@ async function theme() {
      * skin key of every cell, the map background) asks the theme one thing, isEnabled(), and
      * nothing of it runs between frames (no timer, no listener) */
     {
-        vm.runInContext(cutIn(main, 'var _lmDl = false, _lmDlApi = null;', '\n/* A background alpha setting'), ctx);
+        /* (from the declaration of _lmDl and _lmDlApi on: the JSDoc type of _lmDlApi sits between them) */
+        vm.runInContext(cutIn(main, 'var _lmDl = false, ', '\n/* A background alpha setting'), ctx);
         const asked = [], real = ctx.LMDyingLight, st0 = ctx.setTimeout, worldKey = vm.runInContext('lmWorldSkinKey', ctx);
         let timersSet = 0;
         /* the real api (frozen) behind a copy that notes every call */
