@@ -315,6 +315,9 @@
         }
         button.setAttribute('data-skin-action', 'pack');
         button.setAttribute('data-purchase-state', 'pack');
+        /* a pack button no longer is "Promo only": the 60 s promo refresh (shop-promo.js) added a
+         * second click listener to a button that kept the mark */
+        button.removeAttribute('data-promo-only');
         button.disabled = false;
         button.style.opacity = '1';
         button.style.cursor = 'pointer';
