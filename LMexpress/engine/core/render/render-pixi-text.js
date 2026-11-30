@@ -16,7 +16,6 @@
          * that the pass needs (caches, raster canvas, instance array) when no gl made it */
         _lmPixiTextBuild(P) {
             var X = window.PIXI;
-            P.gl = P.renderer.gl;
             var banks = this.glTextAtlasBanks = this.glTextAtlasBanks || 8;
             if (!this.glTextAtlasData) {
                 this.glTextAtlasMax = 1024;

@@ -70,6 +70,32 @@
             };
             P.cells = mesh(false);
             P.cellsGlow = mesh(true);
+            /* the skins (P2): the GPU skin upload program and the first texture array on PixiJS's context */
+            P.skins = true;
+            this._lmPixiSkinsMake();
+        },
+        /* the skin upload program of this context and the first skin texture array (a PixiJS texture
+         * array source, _lmGlSkinArrayMake); the upload queue and layers are the WebGL ones */
+        _lmPixiSkinsMake() {
+            var P = this._lmPixi, gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
+            if (!gl) return;
+            if (!this._lmSkinPut || this._lmSkinPutGl !== gl) {
+                this.initWebGLSkinPut(gl, this._lmGlLinkProgram);
+                this._lmSkinPutGl = gl;
+            }
+            this._lmGlSkinArrayMake(gl);
+            P.renderer.resetState();
+            P.rawGl = false;
+        },
+        /* a restored context: the arrays and the upload program are made again (next frame) */
+        _lmPixiSkinsReset() {
+            this.glSkinArray = null;
+            this.glSkinArray2 = null;
+            this._lmSkinSrc = null;
+            this.glSkinMap = {};
+            this.glSkinNodeMap = new WeakMap();
+            this._glSkinLayers = null;
+            this._lmSkinPut = null;
         },
         /* renderFrame's cell scene with PixiJS: the bodies of the GPU cells (_webglRendered /
          * _webglZ set as drawWebGLCellBatch sets them, so Cell.draw skips their bodies). false:
@@ -78,7 +104,8 @@
             var P = this._lmPixi;
             if (!P || !P.cells || !this._lmPixiActive() || !cellsArray || !cellsArray.length) return false;
             var t0 = performance.now();
-            var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, true);
+            /* skins only once the arrays are there (_lmPixiSkinsMake) */
+            var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
             if (n < 0) {
                 if (this._lmPackNoSkin) this._lmGlWhy = this.GLW.PIXI_TODO;
                 return false;
@@ -107,6 +134,13 @@
             u.u_virusGlowColor[1] = U.virusGlowRGB[1];
             u.u_virusGlowColor[2] = U.virusGlowRGB[2];
             P.cellU.update();
+            /* the skin arrays as the two samplers of both meshes (a placeholder while there is none) */
+            var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0;
+            for (var k = 0; k < 2; k++) {
+                var res = (k ? P.cellsGlow : P.cells).shader.resources;
+                if (res.u_skinArray !== s0) res.u_skinArray = s0;
+                if (res.u_skinArray2 !== s1) res.u_skinArray2 = s1;
+            }
             P.cellBuf.update(n * 40);
             P.cellGeom.instanceCount = n;
             P.cells.visible = true;

@@ -2090,9 +2090,9 @@
                 if (
                     unifiedWebGLAllowed
                 ) {
-                    /* cacheSkin() uploads new skins eagerly only while this is recent (PixiJS: no
-                     * skin layers yet) */
-                    if (!_pixiScene) this._lmGlSceneAt = Date.now();
+                    /* cacheSkin() uploads new skins eagerly only while this is recent (also into the
+                     * PixiJS skin arrays) */
+                    this._lmGlSceneAt = Date.now();
                     /* unifiedWebGLAllowed: this.gl is set, or PixiJS draws (null) */
                     var worldGl = this.gl;
 

@@ -121,15 +121,22 @@
                 P.layers[k] = c;
             });
             P.parts = [];
+            P.gl = P.renderer.gl;
             P.bridge = this._lmPixiBridge(this.canvas);
             P.layers.bridge.addChild(P.bridge.sprite);
             if (typeof this._lmPixiWorldBuild === 'function') this._lmPixiWorldBuild(P);
             if (typeof this._lmPixiCellsBuild === 'function') this._lmPixiCellsBuild(P);
             if (typeof this._lmPixiTextBuild === 'function') this._lmPixiTextBuild(P);
             /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile */
-            P.canvas.addEventListener('webglcontextlost', function () { P.lost = true; self._lmGlLost = true; }, false);
+            /* skin jobs of the lost context are dropped (_lmGlGen, as on gl) */
+            P.canvas.addEventListener('webglcontextlost', function () { P.lost = true; self._lmGlLost = true; self._lmGlGen = (self._lmGlGen || 0) + 1; }, false);
             /* the label atlas and text textures of the lost context are gone (as initWebGL on gl) */
-            P.canvas.addEventListener('webglcontextrestored', function () { P.lost = false; if (P.text) self._lmPixiTextReset(); }, false);
+            P.canvas.addEventListener('webglcontextrestored', function () {
+                P.lost = false;
+                self._lmGlGen = (self._lmGlGen || 0) + 1;
+                if (P.text) self._lmPixiTextReset();
+                if (P.skins) self._lmPixiSkinsReset();
+            }, false);
         },
         /* a 2D canvas shown in the stage: a sprite of a CanvasSource at the canvas's pixel size
          * (resolution 1, so the source never resizes the canvas), drawn at CSS size */
@@ -187,6 +194,8 @@
             if (!P) return;
             if (P.state === 'idle' && defaultmapsettings.webgl2Acceleration !== false) this._lmPixiStart();
             for (var i = 0; i < P.parts.length; i++) P.parts[i].visible = false;
+            /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
+            if (P.skins && !this.glSkinArray && this._lmPixiActive()) this._lmPixiSkinsMake();
             P.ringN = 0;
         },
         /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge */

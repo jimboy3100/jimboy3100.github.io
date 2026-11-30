@@ -1909,9 +1909,18 @@
         },
 
         /* own: asked for by the player's own (or a multibox unit's) cell, uploaded before other skins */
+        /* The context the skin texture arrays live in: gl, or on branch pixi-renderer the PixiJS
+         * renderer's (its state cache is reset before PixiJS draws again: rawGl) */
+        _lmSkinGl() {
+            if (this.gl) return this.gl;
+            var P = this._lmPixi;
+            if (!P || !P.skins || P.lost) return null;
+            P.rawGl = true;
+            return /** @type {WebGL2RenderingContext} */ (P.gl);
+        },
         uploadSkinTexture(sourceNode, keyNode, own) {
             /* no skin array while WebGL is off for a while (_lmGlSkinRelease) */
-            if (!this.gl || !this.glSkinArray || !sourceNode) return -1;
+            if (!this._lmSkinGl() || !this.glSkinArray || !sourceNode) return -1;
 
             /* a string sourceNode: node becomes keyNode (the canvas) below, or it returns */
             var node = /** @type {LmSkinNode} */ (keyNode || sourceNode);
@@ -1967,7 +1976,7 @@
                 return -1;
             }
 
-            var gl = this.gl;
+            var gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
             var size = this.glSkinTexSize || 512;
 
             try {
@@ -2096,7 +2105,7 @@
                 self._lmSkinBmpN--;
                 /* no context, the context was lost (or lost and restored) while it decoded, or no
                  * draw asked for it lately: closed now, not kept in the queue (the next draw asks again) */
-                if (!self.gl || job.gen !== self._lmGlGen || self._lmSkinStale(job)) {
+                if (!self._lmSkinGl() || job.gen !== self._lmGlGen || self._lmSkinStale(job)) {
                     self._lmDropSkinJob(job);
                     try { bmp.close(); } catch (e) { }
                     return;
@@ -2170,7 +2179,7 @@
         },
         _lmUploadSkinJob(job, bmp) {
             this._lmDropSkinJob(job);
-            var gl = this.gl;
+            var gl = this._lmSkinGl();
             var node = job.node;
             var keys = job.keys;
             var i;
@@ -2268,11 +2277,14 @@
         /* the first skin texture array (512 x 512, 128 layers, ~128 MB) and its empty layer
          * bookkeeping: made by initWebGL, and again when WebGL is turned on after _lmGlSkinRelease */
         _lmGlSkinArrayMake(gl) {
-            this.glSkinArray = gl.createTexture();
+            /* PixiJS: a texture array source made by it (_lmPixiTexArray, render-pixi-text.js) */
+            var px = this.gl ? null : this._lmPixiTexArray(512, 512, 128);
+            this.glSkinArray = px ? px.tex : gl.createTexture();
+            this._lmSkinSrc = [px ? px.src : null, null];
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.glSkinArray);
             this.glSkinTexSize = 512;
             this.glSkinMaxLayers = 128;
-            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 512, 512, 128);
+            if (!px) gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 512, 512, 128);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -2286,11 +2298,16 @@
         /* both skin texture arrays freed (WebGL off for a while): the skins are uploaded again
          * once WebGL draws them (_lmGlSkinArrayMake on turning it on) */
         _lmGlSkinRelease() {
-            var gl = this.gl;
-            if (gl && !(gl.isContextLost && gl.isContextLost())) {
+            var gl = this._lmSkinGl(), ps = this._lmSkinSrc;
+            if (ps && (ps[0] || ps[1])) {
+                /* PixiJS sources: PixiJS deletes their textures */
+                if (ps[1]) ps[1].destroy();
+                if (ps[0]) ps[0].destroy();
+            } else if (gl && !(gl.isContextLost && gl.isContextLost())) {
                 if (this.glSkinArray2) gl.deleteTexture(this.glSkinArray2);
                 if (this.glSkinArray) gl.deleteTexture(this.glSkinArray);
             }
+            this._lmSkinSrc = null;
             this.glSkinArray = null;
             this.glSkinArray2 = null;
             this.glSkinMap = {};
@@ -2381,7 +2398,7 @@
          * first). False when the program is missing or the layer cannot be drawn into (then the
          * caller uploads from the canvas). Throws as texImage2D does (tainted canvas). */
         _lmSkinGpuPut(src, layer, copy) {
-            var g = this._lmSkinPut, gl = this.gl, size = this.glSkinTexSize || 512;
+            var g = this._lmSkinPut, gl = this._lmSkinGl(), size = this.glSkinTexSize || 512;
             if (!g || !gl || !this._lmSkinArrayOf(layer)) return false;
             if (copy) {
                 var gc = this._lmSkinGpuScratch;
@@ -2484,13 +2501,15 @@
         /* the second skin texture array (as the first: 128 layers of 512 px, 128 MB), made the
          * first time more than 128 skins are drawn in two frames; until then nothing is held */
         _lmSkinBankAdd() {
-            var gl = this.gl, n = this.glSkinMaxLayers || 128, size = this.glSkinTexSize || 512;
+            var gl = this._lmSkinGl(), n = this.glSkinMaxLayers || 128, size = this.glSkinTexSize || 512;
             /* the shaders take layers from 128 on from it */
             if (n !== 128 || !gl || !this.glSkinArray || this.glSkinArray2 || this._lmSkinBankNo || (gl.isContextLost && gl.isContextLost())) return false;
             try {
-                var tex = gl.createTexture();
+                var px = this.gl ? null : this._lmPixiTexArray(size, size, n);
+                var tex = px ? px.tex : gl.createTexture();
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-                gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, size, size, n);
+                if (px) /** @type {(LmPixiSource | null)[]} */ (this._lmSkinSrc)[1] = px.src;
+                else gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, size, size, n);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);

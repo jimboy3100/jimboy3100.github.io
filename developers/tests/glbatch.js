@@ -1540,7 +1540,8 @@ function pageLib() {
          * no rings: the same _lmCellPack instances and the same shader, so the pictures must match */
         pixiCompare: async function (newSrc, defaults, cfg, scene) {
             var keep = window.__glbSkinned;
-            window.__glbSkinned = {};
+            /* skins: the four test skins in both (WebGL: uploadSkins; PixiJS: the same layers below) */
+            if (!cfg.skins) window.__glbSkinned = {};
             var a;
             try { a = setup(newSrc, defaults, cfg, scene); } finally { window.__glbSkinned = keep; }
             var drawGl = function () {
@@ -1574,6 +1575,21 @@ function pageLib() {
             await R._lmPixiStart();
             var P = R._lmPixi;
             if (!P || P.state !== 'ready') return { ok: false, why: 'PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'failed (default renderer set up)') };
+            if (cfg.skins) {
+                if (!R.glSkinArray) return { ok: false, why: 'no PixiJS skin array' };
+                var sg = R._lmSkinGl(), surls = [];
+                sg.bindTexture(sg.TEXTURE_2D_ARRAY, R.glSkinArray);
+                for (var sk = 0; sk < 4; sk++) {
+                    var surl = 'https://skins.test/' + sk + '.png';
+                    sg.texSubImage3D(sg.TEXTURE_2D_ARRAY, 0, 0, 0, sk, 512, 512, 1, sg.RGBA, sg.UNSIGNED_BYTE, skinCanvas(sk));
+                    R.glSkinMap[surl] = sk;
+                    env.application.customSkinsCache[surl] = skinCanvas(sk);
+                    surls.push(surl);
+                }
+                sg.bindTexture(sg.TEXTURE_2D_ARRAY, null);
+                P.renderer.resetState();
+                Object.keys(window.__glbSkinned).forEach(function (nk) { env.application.customSkinsMap[nk] = surls[window.__glbSkinned[nk]]; });
+            }
             makeCells(env, scene);
             var drawPx = function () {
                 R._glSkinFrame = (R._glSkinFrame || 0) + 1;
@@ -1806,7 +1822,11 @@ async function main() {
                 { name: 'jelly off, labels off, transparent viruses', jelly: false, map: { noNames: true, showMass: false, transparentViruses: true }, settings: { virusAlpha: 0.4 } },
                 { name: 'jelly off, labels on', jelly: false, labels: true },
                 { name: 'jelly off, labels on, zoomed in (large labels), short mass, no strokes', jelly: false, labels: true, scale: 1.1, camX: 300, camY: -200, map: { shortMass: true, namesStroke: false, massStroke: false } },
-                { name: 'jelly off, labels on, text alpha 0.7', jelly: false, labels: true, settings: { textAlpha: 0.7 } }
+                { name: 'jelly off, labels on, text alpha 0.7', jelly: false, labels: true, settings: { textAlpha: 0.7 } },
+                { name: 'jelly off, skins, labels off', jelly: false, skins: true, map: { noNames: true, showMass: false } },
+                { name: 'jelly off, skins and labels', jelly: false, skins: true, labels: true },
+                { name: 'jelly off, skins, transparent cells / skins', jelly: false, skins: true, map: { noNames: true, showMass: false, transparentSkins: true }, settings: { skinsAlpha: 0.5 } },
+                { name: 'jelly off, skins, zoomed in', jelly: false, skins: true, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } }
             ];
             for (const c of pcases) {
                 const cfg = Object.assign({ scale: 0.35, dump: !!opt('--dump', null) }, c);

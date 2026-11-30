@@ -207,8 +207,8 @@ check('PixiJS fails: its canvas removed, glCanvas free, the default WebGL render
 const cells = R('LMexpress/engine/core/render/render-webgl-cells.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');
 const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'), shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js');
 const land = R('LMexpress/engine/core/render/render-webgl-land.js');
-check('the WebGL batch and the PixiJS scene use the one instance writer (_lmCellPack; noSkins only for PixiJS)',
-    /this\._lmCellPack\(cellsArray, data, this\.glCellMaxInstances, false\)/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, true\)/.test(pcells));
+check('the WebGL batch and the PixiJS scene use the one instance writer (_lmCellPack)',
+    /this\._lmCellPack\(cellsArray, data, this\.glCellMaxInstances, false\)/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
 check('the same GLSL: initWebGL and the body mesh (_lmGlslCell), initGridWebGL and the grid quad (_lmGlslGrid), the food program and the food mesh (_lmGlslFood)',
     /this\._lmGlslCell\(\)\.vs/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && /this\._lmGlslGrid\(\)\.vs/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
     /self\._lmGlslFood\(\)\.vs/.test(land) && /this\._lmGlslFood\(\)/.test(pworld) && !/#version 300 es/.test(pcells + pworld));
@@ -252,5 +252,25 @@ check('helper rings: drawn by PixiJS under the food while it draws (food can sta
     /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
     /\['grid', 'rings', 'food', 'bridge', 'cells', 'text'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
 check('grid and rings: the straight-alpha look of gridGl from one wrapper (_lmPixiStraight)', (pworld.match(/this\._lmPixiStraight\(/g) || []).length === 3);
+/* ---- P2: the skins ---- */
+const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
+const glCalls = [];
+const fakeGl2 = new Proxy({ TEXTURE_2D_ARRAY: 1, RGBA8: 2, TEXTURE_MIN_FILTER: 3, TEXTURE_MAG_FILTER: 4, TEXTURE_WRAP_S: 5, TEXTURE_WRAP_T: 6, LINEAR: 7, CLAMP_TO_EDGE: 8 },
+    { get: (t, k) => (k in t ? t[k] : (...a) => { glCalls.push(k); return k === 'createTexture' ? { raw: true } : undefined; }) });
+S2.gl = fakeGl2;
+check('skins, default renderer: the arrays on gl, made with texStorage3D (unchanged)', S2._lmSkinGl() === fakeGl2 &&
+    (S2._lmGlSkinArrayMake(fakeGl2), glCalls.includes('texStorage3D') && S2.glSkinArray.raw === true && S2.glSkinMaxLayers === 128));
+S2.gl = null;
+glCalls.length = 0;
+const destroyed = [];
+S2._lmPixi = { skins: true, lost: false, gl: fakeGl2 };
+S2._lmPixiTexArray = (w, h, n) => ({ src: { w, h, n, destroy() { destroyed.push(n); } }, tex: { pixi: true } });
+S2._lmGlSkinArrayMake(S2._lmSkinGl());
+check('skins, PixiJS: the first array a PixiJS texture array source (its GL texture, no texStorage3D), marked for a state reset',
+    S2.glSkinArray.pixi === true && !glCalls.includes('texStorage3D') && S2._lmSkinSrc[0].n === 128 && S2._lmPixi.rawGl === true);
+S2._lmGlSkinRelease();
+check('skins, PixiJS: released by PixiJS (the source destroyed), the maps emptied', destroyed.join() === '128' && S2.glSkinArray === null && S2._lmSkinSrc === null);
+check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmCellPack, both samplers bound to the sources)',
+    /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, !this\.glSkinArray\)/.test(pcells) && /res\.u_skinArray = s0/.test(pcells) && /res\.u_skinArray2 = s1/.test(pcells));
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

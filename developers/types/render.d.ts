@@ -241,6 +241,8 @@ declare var SpecialEffectPlayers: Record<string, string | null>;
 /* render-webgl-init.js GLW: why WebGL did not draw a frame */
 /* the PixiJS renderer of branch pixi-renderer (render-pixi-init.js): its objects come from the untyped
  * vendored bundle and are only used in the unchecked render-pixi-*.js files (unknown here) */
+/* a PixiJS texture source as LM code holds it (branch pixi-renderer) */
+type LmPixiSource = { destroy(): void };
 interface LmPixiState {
     state: 'idle' | 'loading' | 'ready' | 'failed';
     canvas: HTMLCanvasElement;
@@ -737,7 +739,11 @@ interface DrawRender {
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* render-pixi-text.js */
     _lmPixiTextReady(): boolean;
-    _lmPixiTexArray(w: number, h: number, n: number): { src: { destroy(): void }, tex: WebGLTexture | null };
+    _lmPixiTexArray(w: number, h: number, n: number): { src: LmPixiSource, tex: WebGLTexture | null };
+    /* the context of the skin texture arrays: gl, or the PixiJS renderer's (branch pixi-renderer) */
+    _lmSkinGl(): WebGL2RenderingContext | null;
+    /* the PixiJS sources of glSkinArray / glSkinArray2 (branch pixi-renderer) */
+    _lmSkinSrc: (LmPixiSource | null)[] | null | undefined;
     _lmPixiTextSeg(n: number, alpha?: number): void;
     _lmPixiTextMiss: boolean;
     drawPixiGrid(): boolean;
