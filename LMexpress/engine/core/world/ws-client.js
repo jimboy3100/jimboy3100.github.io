@@ -1725,26 +1725,28 @@
                         break;
                     }
                     case 21: { // Leaderboard
+                        /* rows as the 49/53 boards give them (own row id 'isPlayer', others their client id,
+                         * which case 22's records carry as cid); a cut packet throws in a read before the
+                         * board changes, so only a whole board replaces the old one */
                         var lbCount = rU8();
-                        var leaderboard = [];
+                        var leaderboard = [], lbPos = 0;
                         for (var li = 0; li < lbCount; li++) {
                             var lbClientID = rU16();
-                            var totalMass = rU32();
+                            rU32(); // total mass (not shown)
                             var ci = self._senpaClients[lbClientID];
+                            var lbMe = lbClientID === self._senpaMyClientID;
+                            if (lbMe) lbPos = li + 1;
                             leaderboard.push({
-                                index: li,
-                                nick: ci ? (ci.name || '') : '',
-                                id: lbClientID,
+                                nick: lbMe && self.playerNick ? self.playerNick : (ci ? (ci.name || '') : ''),
+                                id: lbMe ? 'isPlayer' : lbClientID,
                                 isFriend: false,
-                                isBot: ci ? ci.isBot : false,
-                                isPlayer: (lbClientID === self._senpaMyClientID)
+                                isBot: ci ? !!ci.isBot : false
                             });
                         }
-                        // Update ogario leaderboard display
-                        if (typeof ogario !== 'undefined') {
-                            ogario.leaderboard = leaderboard;
-                            ogario.leaderboardType = 'ffa';
-                        }
+                        self.leaderboard = leaderboard;
+                        self.playerPosition = lbPos;
+                        lmGhostRowsBoard(self);
+                        self.handleLeaderboard();
                         break;
                     }
                     case 22: { // Minimap

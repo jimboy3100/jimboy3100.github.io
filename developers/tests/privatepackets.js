@@ -40,7 +40,7 @@ function snap(w) {
         cells, list: ids(a.cells), food: ids(a.food), viruses: ids(a.viruses), own: ids(a.playerCells), ownIds: a.playerCellIDs.slice(), ownSet: [...a._playerCellIDSet],
         clients: a._senpaClients, players: a._senpaPlayers, me: a._senpaMyClientID, auth: a._senpaAuthSent,
         map: [a.mapMinX, a.mapMinY, a.mapMaxX, a.mapMaxY, a.mapOffsetX, a.mapSize, a.mapSizeW], view: [a.viewX, a.viewY],
-        og: [c.ogario.mapMaxX, c.ogario.leaderboard, c.ogario.ghostCells], pps: a.pps, mega: a.mega || 0, play: a.play,
+        og: [c.ogario.mapMaxX, c.ogario.ghostCells], lb: [a.leaderboard, a.playerPosition], pps: a.pps, mega: a.mega || 0, play: a.play,
         sent: a.sent, allocs: c.allocs, deaths: c.deaths, spawns: c.spawns, menus: c.menus, toasts: c.toasts,
         ghosts: a.imsoloGhostCells, byId: a.imsoloPlayersByID ? [...a.imsoloPlayersByID.keys()] : null, pid: a.imsoloPlayerID,
     });
@@ -107,7 +107,10 @@ const ghostSnap = (w) => snap(w) + JSON.stringify(w.app.cells.map(c => c.name));
 /* Each step's snapshot hashed (FNV-1a) with the handlers before the checks (6c9f13cf).
  * REVISED 2026-11-28 (FM-02): each Senpa minimap ghost also carries cid (its player's client, the id
  * of his leaderboard row): from 'minimap' on the hashes are of that one added field (the same
- * world as 6f6513a8 / 5b2dfb59 / f4635dbc with the line taken out). */
+ * world as 6f6513a8 / 5b2dfb59 / f4635dbc with the line taken out).
+ * REVISED 2026-11-30 (Senpa board): case 21 fills the connection's own board (leaderboard,
+ * playerPosition) instead of a separate ogario object: the snapshot holds those two in place of
+ * ogario.leaderboard; without them the world of every step is the one before, byte for byte. */
 const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 function goldenTrace(src) {
     const w = makeWorld(src), out = [];
@@ -116,12 +119,26 @@ function goldenTrace(src) {
     out.push('ghosts:' + fnv(ghostSnap(g)));
     return out;
 }
-const GOLDEN = ['init:cf611d7e', 'resize:da587e2d', 'clients:f65ce955', 'players:481982e2', 'world add:4302a5e3', 'world eat/move/remove:feef68de',
-    'world own death:5bccba3a', 'leaderboard:6e0618e', 'minimap:79a2ec9b', 'spectate point:cb72f86a', 'captcha:4a4bccff', 'time left:4a4bccff', 'ghosts:6cc3260b'];
+const GOLDEN = ['init:fded6b86', 'resize:1c426f5d', 'clients:693c4d15', 'players:e115f8a', 'world add:cc311873', 'world eat/move/remove:ddc2d9d6',
+    'world own death:c1a9fdc2', 'leaderboard:4686c017', 'minimap:a21521b0', 'spectate point:719455e3', 'captcha:2f51a89e', 'time left:2f51a89e', 'ghosts:b6fc3ab3'];
 const trace = goldenTrace(SRC);
 if (args.includes('--print-golden')) console.log(JSON.stringify(trace));
 check('golden: every valid Senpa and ghost-cell packet leaves the same world as before (' + trace.length + ' steps)', JSON.stringify(trace) === JSON.stringify(GOLDEN));
 if (OLD) check('golden: the same world as --old step by step', JSON.stringify(goldenTrace(OLD)) === JSON.stringify(trace));
+{
+    /* the board (case 21): own row 'isPlayer' with its rank, the others by client id, then the board is drawn */
+    const w = senpaSession(SRC, SENPA.findIndex(([n]) => n === 'leaderboard')), a = w.app;
+    let drawn = 0;
+    a.handleLeaderboard = () => { drawn++; };
+    a.leaderboard = [{ nick: 'old', id: 1 }];
+    const old = a.leaderboard;
+    feedSenpa(w, lb.slice(0, lb.length - 1));
+    const cutKept = a.leaderboard === old && drawn === 0;
+    feedSenpa(w, lb);
+    const rows = JSON.stringify(a.leaderboard.map((r) => [r.nick, r.id, r.isBot]));
+    check('Senpa board: own row id "isPlayer" (rank 1), the others their client id, handleLeaderboard draws it; a cut board keeps the old one',
+        rows === JSON.stringify([['me', 'isPlayer', false], ['Bot2', 8, true]]) && a.playerPosition === 1 && drawn === 1 && cutKept, rows + ' pos ' + a.playerPosition + ' drawn ' + drawn + ' cutKept ' + cutKept);
+}
 {
     const w = senpaSession(SRC);
     const a = w.app;
@@ -239,7 +256,7 @@ function corpusTrace(src) {
     }
     return out;
 }
-const CORPUS_GOLDEN = ['96090b87', 'd422fa76', '974582df', 'e7efdf0b'];
+const CORPUS_GOLDEN = ['f15a16ac', '682951c6', 'd78d912c', '34da3942']; /* REVISED 2026-11-30: the snapshot's board field (see 1.), the same worlds */
 {
     const t = corpusTrace(SRC);
     if (args.includes('--print-golden')) console.log('corpus: ' + JSON.stringify(t));
