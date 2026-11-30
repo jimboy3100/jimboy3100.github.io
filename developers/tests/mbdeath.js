@@ -2249,6 +2249,33 @@ function death(o) {
         check('    ... its cells come back, then its last one goes: that is its death (terminate, playerDied)', u.terms.join() === 'death' && ctx.events.indexOf('playerDied') >= 0 && u.active === false, u.terms.join() + ' ' + ctx.events.join());
     }
     {
+        /* MB-H1: the same with the real beforecalculation ("Auto-switch focus after death" on): its
+         * "lost" branch moved the focus to the fallback during the reset and it stayed there after
+         * the cells came back (with P1 dead too: input went to the dead P1). A real death and a
+         * unit lost without a reset still move it. */
+        const real = (u) => {
+            delete u.beforecalculation; u.calculatePlayerMassAndPosition = noop;
+            u.mapOffsetFixed = true; u.openSecond = true; u._lmSpawnedOnce = true; u._lmCentreLife = 1;
+            return u;
+        };
+        for (const play of [true, false]) for (const code of [18, 20]) {
+            ctx.legendmod.play = play;
+            const u = real(alive());
+            op(u, code); op(u, 16);
+            const during = ctx.multiboxPlayerEnabled;
+            u.getOwnPlayerCells().push({ id: 2, spectator: 1 }); op(u, 16);
+            const back = ctx.multiboxPlayerEnabled;
+            u.getOwnPlayerCells().length = 0; op(u, 16);
+            check('MB-H1 opcode ' + code + ' (P1 ' + (play ? 'playing' : 'dead') + '), real beforecalculation: the focus stays on the unit during the reset and after its cells come back; its real death then moves it',
+                during === 1 && back === 1 && u.active === false && ctx.multiboxPlayerEnabled !== 1, [during, back, u.active, ctx.multiboxPlayerEnabled].join(' | '));
+            const l = real(alive());
+            op(l, code); l._lmResetAt = Date.now() - 6000; op(l, 16);
+            check('    ... its cells never come back (past the reset grace): lost, the focus moves', l.active === false && ctx.multiboxPlayerEnabled !== 1, l.active + ' ' + ctx.multiboxPlayerEnabled);
+            const n = real(alive());
+            op(n, 16); n.getOwnPlayerCells().length = 0; op(n, 16);
+            check('    ... no reset: a world update that leaves no own cell moves the focus', n.active === false && ctx.multiboxPlayerEnabled !== 1, n.active + ' ' + ctx.multiboxPlayerEnabled);
+        }
+        ctx.legendmod.play = false;
         const u = alive();
         op(u, 16); u.getOwnPlayerCells().length = 0; op(u, 16);
         check('    ... no reset: a world update that leaves no own cell is still its death', u.terms.join() === 'death', u.terms.join());

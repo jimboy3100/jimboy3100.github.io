@@ -601,6 +601,16 @@ for (const order of [[3, 2], [2, 3]]) {
     }
 }
 
+/* MB-H3: the view a shared look is proven in (_lmMbFreshView, _lmMbSameCell) is fresh by the receive
+ * time of its last world update (_lmWorldStamp, as the ghost coverage), not its handle time (time):
+ * a tile update handled now from a lagging queue was received long ago */
+{
+    const now = Date.now(), view = (out) => { out[0] = 0; out[1] = 0; out[2] = 1000; out[3] = 1000; return out; };
+    const sp = (recv) => ({ number: 1, time: now, _lmCoverageOk: () => true, _lmServerViewDisplay: view, _lmWorldStamp: () => recv });
+    const old = ctx._lmMbFreshView(sp(now - 1500), now, [0, 0, 0, 0]), fresh = ctx._lmMbFreshView(sp(now - 50), now, [0, 0, 0, 0]);
+    check('MB-H3 a queued tile update handled now but received 1.5 s ago: no fresh view; received 50 ms ago: fresh', old === null && !!fresh, String(old) + ' / ' + String(fresh));
+}
+
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);

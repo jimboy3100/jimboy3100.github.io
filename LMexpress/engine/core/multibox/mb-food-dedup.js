@@ -1570,7 +1570,10 @@ var LM_MB_DRAWONLY_EDGE = 20;
 function _lmMbFreshView(sp, now, out) {
     if (typeof sp._lmServerViewDisplay !== 'function') return null;
     if (typeof sp._lmCoverageOk === 'function' ? !sp._lmCoverageOk(now) : (typeof sp.isSocketOpen === 'function' && !sp.isSocketOpen())) return null;
-    if (!(now - sp.time < LM_GHOST_COV_MAX_AGE)) return null;
+    /* MB-H3: the receive time of its last whole world update (_lmWorldStamp, as the ghost cells'
+     * coverage), not its handle time (sp.time): a tile update handled late from the queue is
+     * not a fresh view */
+    if (!(now - (typeof sp._lmWorldStamp === 'function' ? sp._lmWorldStamp() : sp.time) < LM_GHOST_COV_MAX_AGE)) return null;
     var r = sp._lmServerViewDisplay(out);
     if (!r || !(r[2] - r[0] > 2 * LM_MB_DRAWONLY_EDGE) || !(r[3] - r[1] > 2 * LM_MB_DRAWONLY_EDGE)) return null;
     return r;

@@ -491,6 +491,25 @@ function realEnv() {
         const cursorId = isp.positionController;
         app.changeSpectatorMode();
         check('switch again: back to following, cursor timer stopped', isp.isFreeSpectate === false && isp.positionController == null && !timers.has(cursorId) && app.spectatorFollow === false);
+        /* MB-H2: its socket renewed (dropped, the reconnect's hello 242): the mode switched to
+         * stays (flushCellsData cleared free spectate and the new socket followed the leader) */
+        const renew = () => {
+            const s = isp.socket; s.readyState = 3; s.closed = true; s.onclose();
+            const rt = isp.reconnectTimer && timers.get(isp.reconnectTimer);
+            if (rt) { timers.delete(isp.reconnectTimer); rt.fn(); }
+            if (!isp.socket) return;
+            isp.socket.readyState = 1; isp.socket.onopen(); isp.protocolKey = 5; isp.clientKey = 7;
+            isp.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer));
+        };
+        app.changeSpectatorMode(); renew();
+        const freeTimer = isp.positionController && timers.get(isp.positionController);
+        check('MB-H2 free spectate, socket renewed: the new socket\'s hello sends free spectate again, its cursor timer runs', isp.isFreeSpectate === true && isp.isSpectateEnabled === true &&
+            !!freeTimer && freeTimer.repeat === true && !!isp.socket && isp.socket.sent >= 2, isp.isFreeSpectate + ' ' + !!freeTimer);
+        const sentHello = isp.socket.sent;
+        isp.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer));
+        check('    ... a repeated hello: free spectate again (2 more packets: spectate, free spectate)', isp.isFreeSpectate === true && isp.socket.sent === sentHello + 2, isp.socket.sent - sentHello);
+        app.changeSpectatorMode(); renew();
+        check('    ... switched back to following, socket renewed: it follows (no free spectate, no cursor timer)', isp.isFreeSpectate === false && isp.isSpectateEnabled === true && isp.positionController == null);
         app.setShowIngameSpectator();
         check('in-game spectator closed', ctx.ingameSpectator === false && ctx.spects.length === 0);
         const t1 = timers.size;

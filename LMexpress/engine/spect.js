@@ -1982,6 +1982,13 @@ class Spect {
     sendSpectate() {
         if (!this.sendAction(1)) return false;
         this.isSpectateEnabled = true
+        /* MB-H2: the in-game spectator's free spectate wanted (_lmWantFree) survives its socket's
+         * renewal (flushCellsData cleared the flag, the new socket's hello followed the leader) and
+         * a repeated hello (it resets the server's spectate state, as for a tile in case 242) */
+        if (this.staticX == null && this._lmWantFree) {
+            this.isFreeSpectate = false;
+            this.sendFreeSpectate(true);
+        }
         return true;
     }
 
@@ -1999,6 +2006,9 @@ class Spect {
         /* In-game spectator (no static tile position): free spectate follows the
          * cursor. staticX is null for it, never 0, so this branch was dead. */
         if (this.staticX == null) {
+            /* the mode wanted, changed only here (the user's Follow / Free switch): sendSpectate
+             * sends it again on the next socket */
+            this._lmWantFree = this.isFreeSpectate;
             if (this.isFreeSpectate) {
                 this.sendCursor()
             } else {
@@ -4504,7 +4514,10 @@ class Spect {
                 }
             }
         } else if (window.multiboxPlayerEnabled === this.number &&
-            !(this._lmWantFocusAt && Date.now() - this._lmWantFocusAt < 25000)) {
+            !(this._lmWantFocusAt && Date.now() - this._lmWantFocusAt < 25000) &&
+            /* MB-H1: alive in a world reset of this socket (RESET_WAIT, _lmWorldReset): its cells
+             * come back or _lmOwnLost ends the life; the focus stays (it went to the fallback for good) */
+            !(this.active === true && this._lmResetGen && this._lmResetGen === this.connectionGeneration)) {
             let nextUnit = 0;
             if (typeof lmMbFallbackUnit === 'function') nextUnit = lmMbFallbackUnit(this, 'lost');
             else {
