@@ -31,6 +31,13 @@
         return typeof window.lmShopAttr === 'function' ? window.lmShopAttr(attr, key) : ' ' + attr + '="' + _e(key) + '"';
     }
 
+    /* plain text for HTML (text or a quoted attribute value) */
+    function _h(v) {
+        return String(v).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
     function _msg(tag, key, vars, html) {
         return typeof window.lmShopMsg === 'function' ? window.lmShopMsg(tag, key, vars, html) : _t(key, vars);
     }
@@ -310,8 +317,8 @@
                 '<select id="ss-select-agarVersionDestinations" class="form-control" style="width: 35%;"></select>' +
                 '<span style="color: ' + t.tc2 + '; font-size: 11px; line-height: 34px;">' + Premadeletter117 + '</span>' +
                 '</div>' +
-                '<input type="text" class="form-control" id="GameConfigurationUrl" value="' + window.MiniclipConfigDestination + '" placeholder="GameConfiguration.json URL" style="width: 100%; margin-bottom: 6px;">' + // i18n-ok: JSON key
-                '<p class="alert-warning text-center" style="font-size: 11px; padding: 6px; border-radius:var(--lm-radius-s,4px);">' + Premadeletter116 + '<br>UID: <span class="alert-success" id="exp-uid" style="font-size: 2px;">' + window.agarioEncodedUID + '</span> <font color="red" onclick=copy(window.agarioEncodedUID);><b><u>' + Premadeletter114 + '</u></b></font></p>' + // i18n-ok: "UID" is the same technical term in every language
+                '<input type="text" class="form-control" id="GameConfigurationUrl" value="' + _h(window.MiniclipConfigDestination) + '" placeholder="GameConfiguration.json URL" style="width: 100%; margin-bottom: 6px;">' + // i18n-ok: JSON key
+                '<p class="alert-warning text-center" style="font-size: 11px; padding: 6px; border-radius:var(--lm-radius-s,4px);">' + Premadeletter116 + '<br>UID: <span class="alert-success" id="exp-uid" style="font-size: 2px;">' + _h(window.agarioEncodedUID) + '</span> <font color="red" onclick=copy(window.agarioEncodedUID);><b><u>' + Premadeletter114 + '</u></b></font></p>' + // i18n-ok: "UID" is the same technical term in every language
                 '</div>' +
                 '</details>' +
                 '</div>' +

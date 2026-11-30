@@ -289,7 +289,9 @@
             var spDesc = sp.purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
             var currType = String(sp.currencyType || '').toLowerCase().replace(/[^\w ]/g, '');
             var currIcon = currType.indexOf('dna') !== -1 ? '🧬' : '💰';
-            var currAmount = sp.currencyAmount || 0;
+            /* a number only: it goes into the HTML and the inline onclick (a custom config URL can set it) */
+            var currAmount = Number(sp.currencyAmount);
+            if (!isFinite(currAmount) || currAmount < 0) currAmount = 0;
 
             // Skip skin and potion purchases (shown in skins tab)
             if (sp.purchaseId.indexOf('skin_') !== -1 || sp.purchaseId.indexOf('potion') !== -1) continue;
