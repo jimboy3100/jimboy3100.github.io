@@ -42,6 +42,14 @@
     float: left;
     width: 33.33%;
 	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+/* The video keeps its 560 x 315 size on wide screens and shrinks with the page on phones */
+.input-box iframe {
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
 }
 
 /* Clear floats after the columns */
@@ -124,6 +132,6 @@
 	})();
 	}, 2000);
 	</script>
-	<div style="text-align:center;margin:16px 0"><span data-lm-lang-picker></span></div>
+	<div style="clear:both;text-align:center;margin:16px 0"><span data-lm-lang-picker></span></div>
 </body>
 </html>
