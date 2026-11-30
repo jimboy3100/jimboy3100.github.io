@@ -264,7 +264,7 @@ check('agar.io: another connection drops the identities', L._lmCellIdentity == n
     check('opcode 32 after its cell\'s record: the cell is the player\'s own (was never adopted), its time alive starts',
         stranger && c.isPlayerCell === true && L.playerCells.length === 1 && L.playerCells[0] === c && c._playerIdx === 0 && alive.join() === '1');
     own(601);
-    check('    ... a second opcode 32 for it lists it once', L.playerCells.length === 1);
+    check('    ... a second opcode 32 for it lists it once (its cell and its id)', L.playerCells.length === 1 && L.playerCellIDs.filter((x) => x === 601).length === 1);
     cell(602).isVirus = true; cell(603).isEjected = true; cell(604).spectator = 2;
     [602, 603, 604, 962].forEach(own);
     check('    ... food, a virus, an ejected cell and a unit\'s cell are never adopted', L.playerCells.length === 1 &&

@@ -209,7 +209,8 @@
                         }
                     }
                     var _lmOwnId = data.getUint32(s, true), _lmOwnC = this.indexedCells[_lmOwnId];
-                    this.playerCellIDs.push(_lmOwnId);
+                    /* listed once: removeCell takes one copy out, a second one stayed as a stale own id */
+                    if (this.playerCellIDs.indexOf(_lmOwnId) === -1) this.playerCellIDs.push(_lmOwnId);
                     if (this._playerCellIDSet) this._playerCellIDSet.add(_lmOwnId);
                     /* the cell's record came before its id: ownership was only decided when the
                      * cell was created, so it stayed a stranger's cell for its whole life */
