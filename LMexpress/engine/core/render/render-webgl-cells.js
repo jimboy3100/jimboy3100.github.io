@@ -297,9 +297,7 @@
                     gl.createBuffer();
 
 
-                gl.bindVertexArray(
-                    this.glJellyVAO
-                );
+                this._lmGlVao(gl, this.glJellyVAO);
 
 
                 gl.bindBuffer(
@@ -488,9 +486,7 @@
                 );
 
 
-                gl.bindVertexArray(
-                    null
-                );
+                this._lmGlVao(gl, null);
 
 
                 /*
@@ -688,9 +684,7 @@
                     gl.createBuffer();
 
 
-                gl.bindVertexArray(
-                    this.glJellyStrokeVAO
-                );
+                this._lmGlVao(gl, this.glJellyStrokeVAO);
 
 
                 gl.bindBuffer(
@@ -810,9 +804,7 @@
                 );
 
 
-                gl.bindVertexArray(
-                    null
-                );
+                this._lmGlVao(gl, null);
 
 
                 /*
@@ -1043,9 +1035,7 @@
                         );
 
 
-                    gl.bindVertexArray(
-                        this.glJellyVAO
-                    );
+                    this._lmGlVao(gl, this.glJellyVAO);
 
 
                     gl.bufferData(
@@ -1056,9 +1046,7 @@
                     );
 
 
-                    gl.bindVertexArray(
-                        null
-                    );
+                    this._lmGlVao(gl, null);
 
 
                     this._glJellyIdxCells =
@@ -1097,9 +1085,7 @@
                         );
 
 
-                    gl.bindVertexArray(
-                        this.glJellyStrokeVAO
-                    );
+                    this._lmGlVao(gl, this.glJellyStrokeVAO);
 
 
                     gl.bufferData(
@@ -1110,9 +1096,7 @@
                     );
 
 
-                    gl.bindVertexArray(
-                        null
-                    );
+                    this._lmGlVao(gl, null);
 
 
                     this._glJellyIdxCells =
@@ -3220,11 +3204,6 @@
                  * ONE DYNAMIC VBO UPLOAD + ONE INDEXED DRAW FOR ALL BODIES
                  * ========================================================
                  */
-                gl.enable(
-                    gl.DEPTH_TEST
-                );
-
-
                 /*
                  * Body Z and border Z are intentionally identical.
                  *
@@ -3235,41 +3214,14 @@
                  * while the global sorted Z values still stop smaller cells
                  * from drawing over larger foreground cells.
                  */
-                gl.depthFunc(
-                    gl.LEQUAL
-                );
-
-
-                gl.depthMask(
-                    true
-                );
-
-
-                gl.enable(
-                    gl.BLEND
-                );
-
-
-                gl.blendFuncSeparate(
-                    gl.SRC_ALPHA,
-                    gl.ONE_MINUS_SRC_ALPHA,
-                    gl.ONE,
-                    gl.ONE_MINUS_SRC_ALPHA
-                );
+                /* ---------------- JELLY FILL ---------------- (depth writes on, the frame blend) */
+                this._lmGlPass(gl, this.glJellyProgram, this.glJellyVAO, 1, gl.LEQUAL, true);
 
 
                 /*
                  * Shared custom-skin texture arrays (unit 0, the second one on unit 11).
                  */
                 this._lmSkinBind(gl);
-
-
-                /*
-                 * ---------------- JELLY FILL ----------------
-                 */
-                gl.useProgram(
-                    this.glJellyProgram
-                );
 
 
                 gl.uniform2f(
@@ -3327,11 +3279,6 @@
                 );
 
 
-                gl.bindVertexArray(
-                    this.glJellyVAO
-                );
-
-
                 /*
                  * The fan triangles of every body, in cell order: one draw keeps
                  * the order of the triangles, so depth and blending come out as
@@ -3361,11 +3308,6 @@
                 );
 
 
-                gl.bindVertexArray(
-                    null
-                );
-
-
                 /*
                  * ---------------- PERIMETER BANDS ----------------
                  */
@@ -3382,10 +3324,7 @@
                     );
 
 
-                    gl.useProgram(
-                        this
-                            .glJellyStrokeProgram
-                    );
+                    this._lmGlProgram(gl, this.glJellyStrokeProgram);
 
 
                     gl.uniform2f(
@@ -3435,10 +3374,7 @@
                     );
 
 
-                    gl.bindVertexArray(
-                        this
-                            .glJellyStrokeVAO
-                    );
+                    this._lmGlVao(gl, this.glJellyStrokeVAO);
 
 
                     if (
@@ -3462,16 +3398,6 @@
                         idxRange.strokeTotal,
                         gl.UNSIGNED_INT,
                         0
-                    );
-
-
-                    gl.bindVertexArray(
-                        null
-                    );
-
-
-                    gl.depthMask(
-                        true
                     );
                 }
 
@@ -4273,17 +4199,11 @@
 
             if (count === 0) return true;
 
-            // Enable depth testing: closer fragments (lower Z) occlude farther ones
-            gl.enable(gl.DEPTH_TEST);
-            gl.depthFunc(gl.LESS);
-            gl.depthMask(true);
+            // Depth testing: closer fragments (lower Z) occlude farther ones; the frame blend
+            this._lmGlPass(gl, this.glCellProgram, this.glCellVAO, 1, gl.LESS, true);
 
             // Bind skin texture arrays (unit 0, the second one on unit 11)
             this._lmSkinBind(gl);
-
-            gl.useProgram(
-                this.glCellProgram
-            );
 
             gl.uniform2f(
                 this.u_cell_viewCenter,
@@ -4381,7 +4301,6 @@
                 )
             );
 
-            gl.bindVertexArray(this.glCellVAO);
             if (this.u_cell_glowPass) gl.uniform1f(this.u_cell_glowPass, 0.0);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
             /*
@@ -4400,7 +4319,6 @@
                 gl.depthMask(true);
                 gl.uniform1f(this.u_cell_glowPass, 0.0);
             }
-            gl.bindVertexArray(null);
 
             if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - _tGL);
             return true;

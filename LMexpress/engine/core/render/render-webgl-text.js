@@ -84,15 +84,15 @@
                 this.u_textAtlas_atlasInv = gl.getUniformLocation(prog, 'u_atlasInv');
                 this.u_textAtlas_alpha = gl.getUniformLocation(prog, 'u_alpha');
                 this.u_textAtlas_res = gl.getUniformLocation(prog, 'u_res');
-                gl.useProgram(prog);
+                this._lmGlProgram(gl, prog);
                 /* bank 0 is kept on texture unit 1, the others on 4 and up: nothing else uses them */
                 for (var u = 0; u < banks; u++) gl.uniform1i(gl.getUniformLocation(prog, 'u_atlas' + u), lmTextAtlasUnit(u));
-                gl.useProgram(null);
+                this._lmGlProgram(gl, null);
                 this.glTextAtlasMax = 1024;
                 this.glTextAtlasData = new Float32Array(this.glTextAtlasMax * 11);
                 this.glTextAtlasVAO = gl.createVertexArray();
                 this.glTextAtlasVBO = gl.createBuffer();
-                gl.bindVertexArray(this.glTextAtlasVAO);
+                this._lmGlVao(gl, this.glTextAtlasVAO);
                 gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
                 var loc = gl.getAttribLocation(prog, 'a_pos');
                 gl.enableVertexAttribArray(loc);
@@ -106,7 +106,7 @@
                     gl.vertexAttribPointer(loc, attrs[i][1], gl.FLOAT, false, 44, attrs[i][2] * 4);
                     gl.vertexAttribDivisor(loc, 1);
                 }
-                gl.bindVertexArray(null);
+                this._lmGlVao(gl, null);
                 gl.bindBuffer(gl.ARRAY_BUFFER, null);
                 this.glTextAtlasProgram = prog;
             } catch (e) {
@@ -430,7 +430,7 @@
             var gl = this.gl, a = this._lmTextAtlas;
             if (!n || !gl || !a || !a.layers || a.gl !== gl) return;
             var s = this.scale || 1;
-            gl.useProgram(this.glTextAtlasProgram);
+            this._lmGlProgram(gl, this.glTextAtlasProgram);
             gl.uniform2f(this.u_textAtlas_viewCenter, this.camX, this.camY);
             gl.uniform2f(this.u_textAtlas_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
             gl.uniform2f(this.u_textAtlas_atlasInv, 1 / a.w, 1 / a.h);
@@ -443,12 +443,11 @@
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, (a.banks[b] || a.banks[0]).tex);
             }
             gl.activeTexture(gl.TEXTURE0);
-            gl.bindVertexArray(this.glTextAtlasVAO);
+            this._lmGlVao(gl, this.glTextAtlasVAO);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glTextAtlasData.subarray(0, n * 11));
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            this._lmTextProg = 2;
         },
         /*
          * The nick/mass pass over the GPU-drawn cells, in cell order, after the bodies and rings:
@@ -458,17 +457,13 @@
          */
         drawWebGLTextPass(worldGl, cells) {
             this._lmTextFrameBegin();
-            worldGl.enable(worldGl.DEPTH_TEST);
-            worldGl.depthFunc(worldGl.LEQUAL);
-            worldGl.depthMask(false);
+            /* the frame blend, the depth test without depth writes */
+            this._lmGlPass(worldGl, this.glTextProgram, this.glTextVAO, 1, worldGl.LEQUAL, false);
             var s = this.scale || 1;
-            worldGl.useProgram(this.glTextProgram);
             worldGl.uniform2f(this.u_text_viewCenter, this.camX, this.camY);
             worldGl.uniform2f(this.u_text_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
             worldGl.uniform1i(this.u_text_tex, 0);
             worldGl.uniform1f(this.u_text_alpha, defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
-            worldGl.bindVertexArray(this.glTextVAO);
-            this._lmTextProg = 1;
             this._lmTextBatchN = 0;
             this._lmTextBatchOn = !!this.glTextAtlasProgram;
             try {
@@ -496,10 +491,6 @@
                 this._lmTextBatchOn = false;
                 this._lmTextBatchN = 0;
             }
-            worldGl.bindVertexArray(null);
-            worldGl.depthMask(true);
-            /* ordinary depth mode expected by other raw WebGL passes */
-            worldGl.depthFunc(worldGl.LESS);
         },
         /* Draws text on this._textCanvas (resized to fit) the way every WebGL text texture is
          * made; returns [w, h] or null */
@@ -1068,20 +1059,8 @@
             if (!this._lmMbRingPut(cell, this.glMbRingData, 0)) return;
             /* the labels queued so far are below it */
             if (this._lmTextBatchN) this._lmTextFlush();
-            var scale = this.scale || 1;
-            gl.enable(gl.BLEND);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            gl.useProgram(this.glMbRingProgram);
-            gl.uniform2f(this.u_mbRing_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_mbRing_viewScale, 2.0 * scale / this.canvasWidth, 2.0 * scale / this.canvasHeight);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glMbRingInstanceVBO);
-            /* (the WebGL2 offset / length form: no subarray per call) */
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glMbRingData, 0, 9);
-            gl.bindVertexArray(this.glMbRingVAO);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            /* not the per-label program: the next own-texture label binds it again */
-            this._lmTextProg = 2;
+            /* the depth state of the text pass (the next label sets its own program) */
+            this._lmMbRingDraw(gl, 1, gl.LEQUAL);
         },
         /* true when the GL text pass drew this cell's teammate indicator and chat bubble */
         _lmGlMarked(cell) {
@@ -1130,11 +1109,9 @@
             if (!texEntry.tex) return;
             /* its own texture: what is queued goes first, then this label with the per-label program */
             if (this._lmTextBatchN) this._lmTextFlush();
-            if (this._lmTextProg === 2) {
-                gl.useProgram(this.glTextProgram);
-                gl.bindVertexArray(this.glTextVAO);
-                this._lmTextProg = 1;
-            }
+            /* (after an atlas draw or a ring: the per-label program again) */
+            this._lmGlProgram(gl, this.glTextProgram);
+            this._lmGlVao(gl, this.glTextVAO);
 
             gl.uniform2f(this.u_text_worldPos, worldX, worldY);
             gl.uniform2f(this.u_text_quadSize, halfW, halfH);

@@ -192,7 +192,7 @@
                 var vao = null, instanceVBO = null;
                 /* a failed pipeline deletes what it made */
                 function fail() {
-                    gl.bindVertexArray(null);
+                    self._lmGlVao(gl, null);
                     gl.bindBuffer(gl.ARRAY_BUFFER, null);
                     if (instanceVBO) gl.deleteBuffer(instanceVBO);
                     if (vao) gl.deleteVertexArray(vao);
@@ -202,10 +202,7 @@
                 vao =
                     gl.createVertexArray();
 
-                gl.bindVertexArray(
-                    vao
-                );
-
+                self._lmGlVao(gl, vao);
                 /*
                  * Reuse gridGl's existing [-1,+1] quad.
                  */
@@ -361,10 +358,7 @@
                     1
                 );
 
-                gl.bindVertexArray(
-                    null
-                );
-
+                self._lmGlVao(gl, null);
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
                     null
@@ -589,7 +583,7 @@
             this.u_mbRing_viewCenter = gl.getUniformLocation(program, 'u_viewCenter');
             this.u_mbRing_viewScale = gl.getUniformLocation(program, 'u_viewScale');
             var vao = gl.createVertexArray();
-            gl.bindVertexArray(vao);
+            this._lmGlVao(gl, vao);
             gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
             var aUnit = gl.getAttribLocation(program, 'a_unitPos');
             gl.enableVertexAttribArray(aUnit);
@@ -606,7 +600,7 @@
                 gl.vertexAttribPointer(loc, attribs[i][1], gl.FLOAT, false, stride, attribs[i][2] * 4);
                 gl.vertexAttribDivisor(loc, 1);
             }
-            gl.bindVertexArray(null);
+            this._lmGlVao(gl, null);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
             this.glMbRingProgram = program;
             this.glMbRingVAO = vao;
@@ -672,29 +666,22 @@
             lists[1] = LM.playerCellsMulti;
             var count = this.buildWebGLMultiboxRingData(lists, this.glMbRingData, this.glMbRingMax);
             if (!count) return;
-            gl.enable(gl.DEPTH_TEST);
-            gl.depthFunc(gl.LEQUAL);
-            gl.depthMask(false);
-            this._lmMbRingDraw(gl, count);
+            this._lmMbRingDraw(gl, count, gl.LEQUAL);
         },
-        /* Draws the first count instances of glMbRingData with the multibox ring program, after
-         * the caller set the depth test (depth writes off); depth writes on again after. */
-        _lmMbRingDraw(gl, count) {
+        /* Draws the first count instances of glMbRingData with the multibox ring program, depth
+         * test depthFunc (0: none) without depth writes. */
+        _lmMbRingDraw(gl, count, depthFunc) {
             var scale = this.scale || 1;
-            gl.enable(gl.BLEND);
-            /* the main canvas is premultiplied: alpha blends (ONE, ONE_MINUS_SRC_ALPHA) as in the frame
-             * blend, else this state leaks into the label pass and the background shows through */
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            gl.useProgram(this.glMbRingProgram);
+            /* the main canvas is premultiplied: alpha blends (ONE, ONE_MINUS_SRC_ALPHA) as in the
+             * frame blend, else the background shows through */
+            this._lmGlPass(gl, this.glMbRingProgram, this.glMbRingVAO, 1, depthFunc, false);
             gl.uniform2f(this.u_mbRing_viewCenter, this.camX, this.camY);
             gl.uniform2f(this.u_mbRing_viewScale, 2.0 * scale / this.canvasWidth, 2.0 * scale / this.canvasHeight);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.glMbRingInstanceVBO);
+            /* (the WebGL2 offset / length form: no subarray per call) */
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glMbRingData, 0, count * 9);
-            gl.bindVertexArray(this.glMbRingVAO);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            gl.bindVertexArray(null);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            gl.depthMask(true);
         },
 
         /* The ring of drawRing (drawRings: the selected cell, 20 units wide inside its edge,
@@ -728,9 +715,7 @@
             var scale = this.scale || 1;
             var dpr = this.glCanvas && this.canvasWidth > 0 ? this.glCanvas.width / this.canvasWidth : 1;
             if (!this.buildWebGLSelectedRingData(LM.indexedCells[LM.selected], this.glMbRingData, 1 / (scale * dpr))) return true;
-            gl.disable(gl.DEPTH_TEST);
-            gl.depthMask(false);
-            this._lmMbRingDraw(gl, 1);
+            this._lmMbRingDraw(gl, 1, 0);
             return true;
         },
 
@@ -1039,12 +1024,8 @@
                 return true;
             }
 
-            this._lmGridGlBlend(gl);
-
-            gl.useProgram(
-                dashed ? this.gridGlDashedRingProgram : this.gridGlSolidRingProgram
-            );
-
+            this._lmGlPass(gl, dashed ? this.gridGlDashedRingProgram : this.gridGlSolidRingProgram,
+                dashed ? this.gridGlDashedRingVAO : this.gridGlSolidRingVAO, 2, 0);
             gl.uniform2f(
                 dashed ? this.grid_u_dashedRing_viewCenter : this.grid_u_solidRing_viewCenter,
                 this.camX,
@@ -1076,21 +1057,12 @@
                 )
             );
 
-            gl.bindVertexArray(
-                dashed ? this.gridGlDashedRingVAO : this.gridGlSolidRingVAO
-            );
-
             gl.drawArraysInstanced(
                 gl.TRIANGLE_STRIP,
                 0,
                 4,
                 count
             );
-
-            gl.bindVertexArray(
-                null
-            );
-
             gl.bindBuffer(
                 gl.ARRAY_BUFFER,
                 null
@@ -1153,18 +1125,14 @@
             }
 
             if (count === 0) return true;
-
-            gl.useProgram(this.glBubbleProgram);
+            /* over the GL scene: the frame blend, no depth test */
+            this._lmGlPass(gl, this.glBubbleProgram, this.glBubbleVAO, 1, 0);
             gl.uniform2f(this.u_bubble_viewCenter, this.camX, this.camY);
             gl.uniform2f(this.u_bubble_viewScale, 2.0 * viewScale / this.canvasWidth, 2.0 * viewScale / this.canvasHeight);
 
             gl.bindBuffer(gl.ARRAY_BUFFER, this.glBubbleInstanceVBO);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, count * 9));
-
-            gl.bindVertexArray(this.glBubbleVAO);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            gl.bindVertexArray(null);
-
             return true;
         },
         drawWebGLLineBatch(
@@ -1293,10 +1261,8 @@
             var viewScale =
                 this.scale || 1;
 
-            gl.useProgram(
-                this.glLineProgram
-            );
-
+            /* over the GL scene: the frame blend, no depth test */
+            this._lmGlPass(gl, this.glLineProgram, this.glLineVAO, 1, 0);
             gl.uniform2f(
                 this.u_line_viewCenter,
                 this.camX,
@@ -1346,19 +1312,12 @@
                 count * 8
             );
 
-            gl.bindVertexArray(
-                this.glLineVAO
-            );
-
             gl.drawArraysInstanced(
                 gl.TRIANGLE_STRIP,
                 0,
                 4,
                 count
             );
-
-            gl.bindVertexArray(null);
-
             return true;
         },
         /* ===== WebGL Text-as-Texture Rendering =====

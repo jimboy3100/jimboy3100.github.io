@@ -311,7 +311,6 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     log.length = 0;
     T._lmTextBatchOn = true;
     T._lmTextBatchN = 0;
-    T._lmTextProg = 1;
     T.drawWebGLTextQuad(e1, 0, 0, 0, 30, 0.5);
     T.drawWebGLTextQuad(m1, 0, 0, 10, 20, 0.5);
     T.drawWebGLTextQuad(big, 5, 5, 0, 30, 0.4);
@@ -437,7 +436,7 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
         const e10 = es[10]; /* page 5: bank 3 (pages 4..7), its second layer */
         check('atlas banks: a label goes into the layer of its bank (page 5 = bank 3 layer 1), a_layer = bank * 4096 + layer',
             a.code[5] === 3 * 4096 + 1 && a.banks[3].start === 4 && log.indexOf('copy ' + a.banks[3].tex.id + ':1') >= 0 && T._lmTextAtlasBankOf(a, 5) === a.banks[3]);
-        T._lmTextBatchOn = true; T._lmTextBatchN = 0; T._lmTextProg = 1;
+        T._lmTextBatchOn = true; T._lmTextBatchN = 0;
         T.drawWebGLTextQuad(e10, 0, 0, 0, 30, 0.5);
         T.drawWebGLTextQuad(es[0], 0, 0, 0, 30, 0.5);
         for (const k in bound) delete bound[k];

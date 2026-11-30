@@ -293,9 +293,15 @@ function pageLib() {
         var R = o.R, gl = R.gl, env = o.env;
         R._jellyFrameId = (R._jellyFrameId || 0) + 1;
         gl.clearColor(0, 0, 0, 0);
+        /* as _lmGlFrameStart: depth writes on for the clear (a pass may leave them off) */
+        gl.depthMask(true);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        gl.enable(gl.BLEND);
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        /* older references: the frame state renderFrame set; the working copy's passes set their
+         * own through its state cache (_lmGlPass), which state set here would bypass */
+        if (!R._lmGlPass) {
+            gl.enable(gl.BLEND);
+            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
         var t0 = performance.now();
         var ok = R.drawWebGLCellBatch(env.LM.cells);
         if (!ok) return false;
@@ -308,7 +314,7 @@ function pageLib() {
         try { R.drawWebGLMultiboxRings(); } finally { gl.blendFunc = bf; }
         if (typeof R.drawWebGLTextPass === 'function') R.drawWebGLTextPass(gl, env.LM.cells);
         else textPassInline(R, env);
-        gl.disable(gl.DEPTH_TEST);
+        if (!R._lmGlPass) gl.disable(gl.DEPTH_TEST);
         o.tCells = t1 - t0;
         o.tText = performance.now() - t1;
         return true;

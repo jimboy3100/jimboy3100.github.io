@@ -1980,22 +1980,8 @@
 
 
                     /*
-                     * Standard blending shared by BOTH geometry modes.
-                     */
-                    worldGl.enable(
-                        worldGl.BLEND
-                    );
-
-
-                    worldGl.blendFuncSeparate(
-                        worldGl.SRC_ALPHA,
-                        worldGl.ONE_MINUS_SRC_ALPHA,
-                        worldGl.ONE,
-                        worldGl.ONE_MINUS_SRC_ALPHA
-                    );
-
-
-                    /*
+                     * (blend and depth state: every GL pass sets its own, _lmGlPass)
+                     *
                      * ========================================================
                      * THE ONE AND ONLY WORLD CELL RENDERER CALL
                      * ========================================================
@@ -2097,14 +2083,7 @@
                                     ._webglZ = undefined;
                             }
                         }
-
-
-                        worldGl.disable(
-                            worldGl.DEPTH_TEST
-                        );
                     }
-
-
                     /*
                      * ========================================================
                      * GPU BODY SUCCESS -> SHARED WEBGL TEXT PASS
@@ -2174,17 +2153,8 @@
                         }
 
 
-                        /*
-                         * Other Canvas/world overlay passes do not inherit raw
-                         * cell-body depth state.
-                         */
-                        worldGl.disable(
-                            worldGl.DEPTH_TEST
-                        );
                     }
                 }
-
-
                 /*
                  * ============================================================
                  * WEBGL NOT ELIGIBLE
@@ -2199,15 +2169,6 @@
                 else {
                     unifiedWebGLWorldOK =
                         false;
-
-
-                    if (
-                        this.gl
-                    ) {
-                        this.gl.disable(
-                            this.gl.DEPTH_TEST
-                        );
-                    }
                 }
                 /* frames by renderer and Canvas2D reason (developers/tests/overlayfx.js) */
                 this._lmGlCount(unifiedWebGLWorldOK ? this.GLW.WEBGL : unifiedWebGLAllowed ? this.GLW.BATCH : this._lmGlWhy);

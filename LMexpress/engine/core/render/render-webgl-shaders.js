@@ -123,6 +123,8 @@
                 var gl = this.glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: defaultmapsettings.glAntialias !== false, depth: true });
                 if (!gl) return;
                 this.gl = gl;
+                /* a restored context is the same object, with the default state */
+                this._lmGlStReset(gl);
                 /* what the context was made with: a context restored after a loss keeps it, so a
                  * change of Anti-aliasing needs a reload only while it differs (lmGlAAPending) */
                 if (this._lmGlAA === undefined) this._lmGlAA = defaultmapsettings.glAntialias !== false;
@@ -1134,9 +1136,7 @@
                 this.glCellVAO =
                     gl.createVertexArray();
 
-                gl.bindVertexArray(
-                    this.glCellVAO
-                );
+                this._lmGlVao(gl, this.glCellVAO);
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
@@ -1343,9 +1343,7 @@
                     1
                 );
 
-                gl.bindVertexArray(
-                    null
-                );
+                this._lmGlVao(gl, null);
 
                 this.glCellInstanceData =
                     new Float32Array(
@@ -1435,12 +1433,12 @@
 
                     // Text VAO — reuse the unit quad VBO
                     this.glTextVAO = gl.createVertexArray();
-                    gl.bindVertexArray(this.glTextVAO);
+                    this._lmGlVao(gl, this.glTextVAO);
                     gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
                     var a_text_pos = gl.getAttribLocation(textProgram, 'a_pos');
                     gl.enableVertexAttribArray(a_text_pos);
                     gl.vertexAttribPointer(a_text_pos, 2, gl.FLOAT, false, 0, 0);
-                    gl.bindVertexArray(null);
+                    this._lmGlVao(gl, null);
                     /* the same quads from the label atlas, all labels in one instanced draw */
                     this.initWebGLTextAtlas(gl, createAndLinkProgram, quadVBO);
                 }
@@ -1504,7 +1502,7 @@
                     this.u_bubble_viewScale = gl.getUniformLocation(bubbleProg, 'u_viewScale');
 
                     this.glBubbleVAO = gl.createVertexArray();
-                    gl.bindVertexArray(this.glBubbleVAO);
+                    this._lmGlVao(gl, this.glBubbleVAO);
                     gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
                     var a_bb_unit = gl.getAttribLocation(bubbleProg, 'a_unitPos');
                     gl.enableVertexAttribArray(a_bb_unit);
@@ -1531,7 +1529,7 @@
                     gl.enableVertexAttribArray(a_bb_col);
                     gl.vertexAttribPointer(a_bb_col, 4, gl.FLOAT, false, bbStride, 5 * 4);
                     gl.vertexAttribDivisor(a_bb_col, 1);
-                    gl.bindVertexArray(null);
+                    this._lmGlVao(gl, null);
                     this.glBubbleData = new Float32Array(2000 * 9);
                 }
 
@@ -1719,9 +1717,7 @@
                     this.glLineVAO =
                         gl.createVertexArray();
 
-                    gl.bindVertexArray(
-                        this.glLineVAO
-                    );
+                    this._lmGlVao(gl, this.glLineVAO);
 
                     gl.bindBuffer(
                         gl.ARRAY_BUFFER,
@@ -1836,7 +1832,7 @@
                         1
                     );
 
-                    gl.bindVertexArray(null);
+                    this._lmGlVao(gl, null);
 
                     this.glLineData =
                         new Float32Array(
@@ -1844,9 +1840,6 @@
                         );
                 }
 
-
-                gl.enable(gl.BLEND);
-                gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
                 var self = this;
                 /*
@@ -2256,7 +2249,7 @@
             return this._frameHours;
         },
         /* Start of every frame. WebGL on: the GL canvas is cleared to transparent black (the
-         * Canvas2D background and grid show through) with the frame blend. WebGL acceleration
+         * Canvas2D background and grid show through). WebGL acceleration
          * turned off: the empty GL canvas is cleared once and hidden (not cleared and composited
          * every frame), and after 10 s off the skin texture arrays (128-256 MB) are freed; turned
          * on again, it shows and the skin array is made again. */
@@ -2282,11 +2275,10 @@
             if (!gl) return;
             if (!this.glSkinArray && !(gl.isContextLost && gl.isContextLost())) this._lmGlSkinArrayMake(gl);
             gl.clearColor(0, 0, 0, 0.0);
+            /* the depth is cleared only with depth writes on (a pass may have left them off);
+             * blending is set by every pass itself (_lmGlPass) */
+            gl.depthMask(true);
             gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-            /* Enable blending once for the entire frame so rings, food, and
-             * other overlays drawn before the cell batch are alpha-correct. */
-            gl.enable(gl.BLEND);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         },
         initWebGLSkinPut(gl, createAndLinkProgram) {
             this._lmSkinPut = null;
@@ -2302,10 +2294,10 @@
                 var prog = createAndLinkProgram(gl, vs, fs);
                 if (!prog) return;
                 var g = { prog: prog, vao: gl.createVertexArray(), fb: gl.createFramebuffer(), src: gl.createTexture(), lut: gl.createTexture() };
-                gl.useProgram(prog);
+                this._lmGlProgram(gl, prog);
                 gl.uniform1i(gl.getUniformLocation(prog, 'u_src'), 2);
                 gl.uniform1i(gl.getUniformLocation(prog, 'u_lut'), 3);
-                gl.useProgram(null);
+                this._lmGlProgram(gl, null);
                 gl.activeTexture(gl.TEXTURE3);
                 gl.bindTexture(gl.TEXTURE_2D, g.lut);
                 gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, lmSkinUnpremulLut());
@@ -2389,6 +2381,8 @@
                  * with another one) */
                 gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
                 for (i = 0; i < caps.length; i++) if (on[i]) gl.enable(caps[i]);
+                /* set here past the state cache: what it knows of this context is forgotten */
+                this._lmGlStReset(gl);
             }
             return drawn;
         },
@@ -2576,11 +2570,7 @@
             /* cleared this frame: drawFood may put the food here */
             this._lmGridGlClear = true;
 
-            this._lmGridGlBlend(gl);
-
-            gl.useProgram(
-                this.gridGlProgram
-            );
+            this._lmGlPass(gl, this.gridGlProgram, this.gridGlVAO, 2, 0);
 
             /*
              * ============================================================
@@ -2791,18 +2781,10 @@
                 )
             );
 
-            gl.bindVertexArray(
-                this.gridGlVAO
-            );
-
             gl.drawArrays(
                 gl.TRIANGLE_STRIP,
                 0,
                 4
-            );
-
-            gl.bindVertexArray(
-                null
             );
 
             return true;

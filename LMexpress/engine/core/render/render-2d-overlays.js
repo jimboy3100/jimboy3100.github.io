@@ -1562,10 +1562,8 @@
                 canvasH /
                 (2.0 * viewScale);
 
-            gl.useProgram(
-                this.gridGlZoneProgram
-            );
-
+            /* straight alpha as every gridGl pass, no depth test */
+            this._lmGlPass(gl, this.gridGlZoneProgram, this.gridGlZoneVAO, 2, 0);
             gl.uniform2f(
                 this.u_zone_viewCenter,
                 cameraX,
@@ -1633,18 +1631,10 @@
                 now / 1000.0
             );
 
-            gl.bindVertexArray(
-                this.gridGlZoneVAO
-            );
-
             gl.drawArrays(
                 gl.TRIANGLE_STRIP,
                 0,
                 4
-            );
-
-            gl.bindVertexArray(
-                null
             );
         },
         /* ── Expanding Land: Warning/Danger zone overlay ── */

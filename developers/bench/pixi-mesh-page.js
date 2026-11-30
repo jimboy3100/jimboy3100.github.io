@@ -484,7 +484,11 @@
     function LmSide(foodT) { this.foodT = foodT; }
     LmSide.prototype.bodies = function () {
         var dr = window.drawRender, gl = dr.gl;
+        /* this page sets GL state past the renderer's state cache (the depth test off after a
+         * frame): forgotten here, so the passes set all of theirs */
+        if (dr._lmGlStReset) dr._lmGlStReset(gl);
         gl.clearColor(0, 0, 0, 0);
+        gl.depthMask(true);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

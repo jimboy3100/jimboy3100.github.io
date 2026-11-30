@@ -138,7 +138,8 @@ const allocDone = (async () => {
     R.glSkinArray = { first: 1 }; R.glSkinArray2 = { second: 1 };
     const count = (name) => log.filter((c) => c[0] === name).length;
     R._lmGlFrameStart(1000);
-    check(count('clear') === 1 && log.some((c) => c[0] === 'blendFuncSeparate' && c[1].join() === FRAME_BLEND), 'WebGL on: the frame clears the GL canvas and sets the frame blend');
+    const clearAt = log.findIndex((c) => c[0] === 'clear');
+    check(count('clear') === 1 && log.slice(0, clearAt).some((c) => c[0] === 'depthMask' && c[1][0] === true), 'WebGL on: the frame clears the GL canvas, the depth too (depth writes on before the clear)');
     env.defaultmapsettings.webgl2Acceleration = false;
     log.length = 0;
     R._lmGlFrameStart(2000);
@@ -157,6 +158,105 @@ const allocDone = (async () => {
     check(count('clear') === 1, 'WebGL on again: the frame clears the GL canvas');
     R._lmGlFrameStart(14016);
     check(count('createTexture') === 1 && count('clear') === 2, 'WebGL on: the array is made once, the canvas cleared every frame');
+}
+
+// -- 5. every pass sets its own state (_lmGlPass), whatever ran before it; no call sets a value the
+//       context already has (the state cache). Before it, a frame here took 326 (cells) / 330 (jelly)
+//       calls on gl, plus 3 renderFrame made around the cell batch, and 46 on gridGl; 20 / 22 of
+//       the gl calls and 12 of the gridGl ones set a value the context already had.
+{
+    const K = Object.assign({}, GL, { ZERO: 0, LESS: 0x201, CULL_FACE: 0xb44, TEXTURE0: 0x84c0, TEXTURE_2D: 0xde1 });
+    const CACHED = ['useProgram', 'bindVertexArray', 'enable', 'disable', 'blendFunc', 'blendFuncSeparate', 'viewport'];
+    function stateGL() {
+        const s = { prog: null, vao: null, cap: {}, bf: '', vp: '', df: 0, dm: true };
+        const c = { total: 0, redundant: 0, pass: '', draws: {} };
+        const set = (k, v) => { const same = s[k] === v; s[k] = v; return same; };
+        const fn = {
+            useProgram: (p) => set('prog', p), bindVertexArray: (v) => set('vao', v), viewport: (...a) => set('vp', a.join()),
+            enable: (k) => { const same = s.cap[k] === true; s.cap[k] = true; return same; }, disable: (k) => { const same = !s.cap[k]; s.cap[k] = false; return same; },
+            blendFunc: (a, b) => set('bf', [a, b, a, b].join()), blendFuncSeparate: (...a) => set('bf', a.join()), depthFunc: (f) => set('df', f), depthMask: (m) => set('dm', m)
+        };
+        return new Proxy(K, { get(t, k) {
+            if (k in t) return t[k];
+            if (k === '_c') return c;
+            if (k === 'canvas') return undefined;
+            return (...a) => {
+                c.total++;
+                if (fn[k] && fn[k](...a) && CACHED.indexOf(k) >= 0) c.redundant++;
+                if (/^draw/.test(k)) {
+                    const key = c.pass + ':' + (s.prog && s.prog.id), st = (s.cap[K.BLEND] ? s.bf : 'off') + ' ' + (s.cap[K.DEPTH_TEST] ? s.df + '/' + s.dm : 'off') + (s.cap[K.CULL_FACE] ? ' cull' : '') + ' ' + s.vp;
+                    (c.draws[key] = c.draws[key] || new Set()).add(st);
+                }
+                return /^create/.test(k) ? {} : k === 'getUniformLocation' ? {} : k === 'getAttribLocation' ? 0 : k === 'isContextLost' ? false : undefined;
+            };
+        } });
+    }
+    const LMf = { cells: [], multiBoxPlayerExists: true, play: true, gameMode: ':ffa' };
+    const app = { gameMode: ':ffa', customSkinsMap: {}, customSkinsCache: {}, getCustomSkin: () => null, setAutoHideCellInfo: () => false, loadSkin() { }, _lmTouchSkin() { },
+        customSkinKey: () => null, setVirusColor: () => '#33ff33', setVirusStrokeColor: () => '#33ff33', playSound() { } };
+    const defs = new Function('return ' + F.defaults)();
+    const id = (n) => ({ id: n });
+    function scene(jelly) {
+        const env = { window: { legendmod: LMf, LM_DPR: 1 }, LM: LMf, application: app, defaultSettings: Object.assign({}, defs.defaultSettings),
+            defaultmapsettings: Object.assign({}, defs.defaultmapsettings, { jellyPhisycs: jelly, showMass: true, virusGlow: false }), ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 0.5 } };
+        const R = new Function('return (' + F.factory + ')')()(env);
+        const gl = stateGL(), grid = stateGL();
+        Object.assign(R, { gl, gridGl: grid, glCanvas: { width: 1920, height: 1080 }, gridCanvas: { width: 1920, height: 1080 }, canvasWidth: 1920, canvasHeight: 1080, scale: 0.5, camX: 0, camY: 0, dpr: 1 });
+        const log = console.log; console.log = () => { };
+        R.initWebGLJellyRenderer(gl, () => ({}));
+        console.log = log;
+        R.glJellyProgram.id = 'jelly'; R.glJellyStrokeProgram.id = 'band';
+        R.initWebGLMultiboxRings(gl, () => id('mbRing'), {});
+        Object.assign(R, { glCellProgram: id('cell'), glCellVAO: {}, glCellInstanceVBO: {}, glCellMaxInstances: 2000, glCellInstanceData: new Float32Array(20000),
+            glTextProgram: id('text'), glTextVAO: {}, glTextAtlasProgram: id('atlas'), glTextAtlasVAO: {}, glTextAtlasVBO: {}, glTextAtlasMax: 1024, glTextAtlasData: new Float32Array(11264), glTextAtlasBanks: 1,
+            glLineProgram: id('line'), glLineVAO: {}, glLineInstanceVBO: {}, glLineData: new Float32Array(1600), glSkinArray: {}, glSkinMap: {},
+            gridGlProgram: id('grid'), gridGlVAO: {}, gridGlVBO: {}, _gridHelperRingContext: grid,
+            gridGlSolidRingProgram: id('ring'), gridGlSolidRingVAO: {}, gridGlSolidRingInstanceVBO: {}, gridGlSolidRingData: new Float32Array(40000),
+            gridGlDashedRingProgram: id('dring'), gridGlDashedRingVAO: {}, gridGlDashedRingInstanceVBO: {}, gridGlMapFoodProgram: id('food'), gridGlMapFoodQuadVBO: {} });
+        R._glSkinLayers = { max: 128, next: 0, used: new Array(128).fill(-1), owner: new Array(128).fill(null) };
+        const atlas = R._lmTextAtlas = { gl, banks: [{ tex: {} }], code: [0], layers: 1, w: 2048, h: 1024 };
+        let n = 0;
+        /* every 4th nick with its own texture (a full atlas), the others and the mass in the atlas */
+        R.getOrCreateTextTexture = () => (++n % 4 ? { w: 10, h: 10, slot: { x: 0, y: 0, page: 0 }, atlas } : { w: 10, h: 10, tex: {} });
+        R._lmMassTexture = () => ({ w: 10, h: 10, slot: { x: 0, y: 0, page: 0 }, atlas });
+        R._lmTextFrameBegin = () => { };
+        const cells = [], food = [];
+        for (let i = 0; i < 60; i++) {
+            const size = 40 + i * 5, x = (i % 10) * 300 - 1500, y = ((i / 10) | 0) * 300 - 900;
+            const c = { id: i + 1, x, y, size, isVirus: i % 12 === 0, color: '#3388ff', targetNick: i % 3 ? 'P' + i : '', skin: '', points: [], maxPointRad: size, isPlayerCell: i === 59, isInView: () => true };
+            for (let k = 0; k < 24; k++) c.points.push({ x: x + Math.cos(k / 24 * 6.2832) * size, y: y + Math.sin(k / 24 * 6.2832) * size });
+            cells.push(c);
+        }
+        for (let i = 0; i < 200; i++) food.push({ id: 1000 + i, x: (i % 20) * 100 - 1000, y: ((i / 20) | 0) * 100 - 500, size: 10, color: '#ff0000' });
+        Object.assign(LMf, { cells, playerCells: [cells[59]], playerCellsMulti: [cells[58]], indexedCells: { 60: cells[59] }, selected: 60 });
+        const passes = {
+            cells: () => R.drawWebGLCellBatch(cells), mbRings: () => R.drawWebGLMultiboxRings(), text: () => R.drawWebGLTextPass(gl, cells),
+            selRing: () => R.drawWebGLSelectedRing(), line: () => R.drawWebGLLineBatch([cells[59]], 100, 100, '#ffffff', 0.5, 4),
+            grid: () => R.drawWebGLGridShader(), rings: () => R.drawWebGLRingsBatch(cells.slice(0, 20), 0, '#ff0000', 0.5, 1, 2), food: () => R.drawFoodWebGL(food)
+        };
+        return { gl, grid, run(order, t) { R._lmGlFrameStart(t); for (const p of order) { gl._c.pass = grid._c.pass = p; passes[p](); } } };
+    }
+    const ORDER = ['cells', 'mbRings', 'text', 'selRing', 'line', 'grid', 'rings', 'food'];
+    const PRE = '770,771,1,771', VP = ' 0,0,1920,1080';
+    for (const jelly of [false, true]) {
+        const S = scene(jelly), tag = jelly ? 'jelly' : 'cells';
+        for (let f = 0; f < 3; f++) S.run(ORDER, 1000 + 16 * f);
+        S.gl._c.total = S.gl._c.redundant = S.grid._c.total = S.grid._c.redundant = 0;
+        S.run(ORDER, 1100);
+        const frame = { main: S.gl._c.total, grid: S.grid._c.total, red: S.gl._c.redundant + S.grid._c.redundant };
+        /* the passes the other way round and shuffled: each draws with the same state */
+        for (const o of [ORDER.slice().reverse(), ['text', 'line', 'cells', 'food', 'selRing', 'rings', 'mbRings', 'grid']]) S.run(o, 1200);
+        const want = Object.assign(jelly ? { 'cells:jelly': PRE + ' 515/true', 'cells:band': PRE + ' 515/false' } : { 'cells:cell': PRE + ' 513/true' }, {
+            'mbRings:mbRing': PRE + ' 515/false', 'text:text': PRE + ' 515/false', 'text:atlas': PRE + ' 515/false', 'selRing:mbRing': PRE + ' off', 'line:line': PRE + ' off',
+            'grid:grid': '770,771,770,771 off', 'rings:ring': '770,771,770,771 off', 'food:food': '1,0,1,771 off' });
+        const draws = Object.assign({}, S.gl._c.draws, S.grid._c.draws);
+        const bad = Object.keys(want).filter((k) => !draws[k] || draws[k].size !== 1 || !draws[k].has(want[k] + VP));
+        check(!bad.length && Object.keys(draws).length === Object.keys(want).length,
+            tag + ' frame: every pass draws with its own blend, depth test, depth writes and viewport, in order, reversed and shuffled' +
+            (bad.length ? ' (wrong: ' + bad.map((k) => k + ' [' + (draws[k] ? Array.from(draws[k]).join(' | ') : 'not drawn') + ']').join(', ') + ')' : ''));
+        check(frame.red === 0, tag + ' frame: ' + frame.main + ' GL calls on gl and ' + frame.grid + ' on gridGl (' + (jelly ? 333 : 329) + ' and 46 before the state cache, with the calls renderFrame made), ' +
+            frame.red + ' setting a program, vertex array, switch, blend function or viewport the context already had');
+    }
 }
 
 /* (allocDone: the heap sampling of part 3) */

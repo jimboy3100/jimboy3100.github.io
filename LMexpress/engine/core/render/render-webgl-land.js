@@ -185,9 +185,7 @@
                 this.gridGlMapMaterialVAO =
                     gl.createVertexArray();
 
-                gl.bindVertexArray(
-                    this.gridGlMapMaterialVAO
-                );
+                this._lmGlVao(gl, this.gridGlMapMaterialVAO);
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
@@ -235,9 +233,7 @@
                     2 * 4
                 );
 
-                gl.bindVertexArray(
-                    null
-                );
+                this._lmGlVao(gl, null);
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
@@ -462,9 +458,7 @@
                 this.gridGlMapFoodVAO =
                     gl.createVertexArray();
 
-                gl.bindVertexArray(
-                    this.gridGlMapFoodVAO
-                );
+                this._lmGlVao(gl, this.gridGlMapFoodVAO);
 
 
                 /*
@@ -579,9 +573,7 @@
                     1
                 );
 
-                gl.bindVertexArray(
-                    null
-                );
+                this._lmGlVao(gl, null);
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
@@ -631,7 +623,7 @@
                 );
 
                 /* delete what was built before the throw, and latch the failure for this context */
-                gl.bindVertexArray(null);
+                this._lmGlVao(gl, null);
                 gl.bindBuffer(gl.ARRAY_BUFFER, null);
                 if (this.gridGlMapMaterialProgram) gl.deleteProgram(this.gridGlMapMaterialProgram);
                 if (this.gridGlMapMaterialVAO) gl.deleteVertexArray(this.gridGlMapMaterialVAO);
@@ -1222,19 +1214,7 @@
                 return false;
             }
 
-            gl.viewport(
-                0,
-                0,
-                this.gridCanvas.width,
-                this.gridCanvas.height
-            );
-
-            this._lmGridGlBlend(gl);
-
-            gl.useProgram(
-                this.gridGlMapMaterialProgram
-            );
-
+            this._lmGlPass(gl, this.gridGlMapMaterialProgram, this.gridGlMapMaterialVAO, 2, 0);
             gl.uniform2f(
                 this.grid_u_elMap_viewCenter,
                 this.camX || 0,
@@ -1288,21 +1268,12 @@
                     )
             );
 
-            gl.bindVertexArray(
-                this.gridGlMapMaterialVAO
-            );
-
             gl.drawArrays(
                 gl.TRIANGLES,
                 0,
                 usedFloats /
                     6
             );
-
-            gl.bindVertexArray(
-                null
-            );
-
             gl.bindBuffer(
                 gl.ARRAY_BUFFER,
                 null
@@ -2914,19 +2885,7 @@
                 return false;
             }
 
-            gl.viewport(
-                0,
-                0,
-                this.gridCanvas.width,
-                this.gridCanvas.height
-            );
-
-            this._lmGridGlBlend(gl);
-
-            gl.useProgram(
-                this.gridGlMapFoodProgram
-            );
-
+            this._lmGlPass(gl, this.gridGlMapFoodProgram, this.gridGlMapFoodVAO, 2, 0);
             /* the Expanding Land edge (drawFoodWebGL sets its own) */
             gl.uniform1f(this.grid_u_elFood_pad, 0);
             gl.uniform1f(this.grid_u_elFood_px, 0);
@@ -2988,21 +2947,12 @@
                     )
             );
 
-            gl.bindVertexArray(
-                this.gridGlMapFoodVAO
-            );
-
             gl.drawArraysInstanced(
                 gl.TRIANGLE_STRIP,
                 0,
                 4,
                 instanceCount
             );
-
-            gl.bindVertexArray(
-                null
-            );
-
             gl.bindBuffer(
                 gl.ARRAY_BUFFER,
                 null
@@ -3457,22 +3407,14 @@
             }
             if (!S.n) return true;
             var px = s * this.gridCanvas.width / this.canvasWidth;
-            gl.viewport(0, 0, this.gridCanvas.width, this.gridCanvas.height);
-            gl.disable(gl.DEPTH_TEST);
-            gl.disable(gl.CULL_FACE);
-            gl.enable(gl.BLEND);
             /* non-premultiplied gridGl: the pellet's colour, its coverage as alpha (over a clear
              * pixel as the canvas pellet over the layers below it) */
-            gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            gl.useProgram(this.gridGlMapFoodProgram);
+            this._lmGlPass(gl, this.gridGlMapFoodProgram, S.vao, 3, 0);
             gl.uniform2f(this.grid_u_elFood_viewCenter, cx, cy);
             gl.uniform2f(this.grid_u_elFood_viewScale, 2 * s / this.canvasWidth, 2 * s / this.canvasHeight);
             gl.uniform1f(this.grid_u_elFood_pad, 1 / px);
             gl.uniform1f(this.grid_u_elFood_px, px);
-            gl.bindVertexArray(S.vao);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
-            gl.bindVertexArray(null);
-            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
             return true;
         },
         /* the list's drawable pellets as typed arrays (x, y, radius, colour group; box: only those
@@ -3583,7 +3525,7 @@
             var S = L.s[i];
             if (S) return S;
             S = { vbo: gl.createBuffer(), vao: gl.createVertexArray(), bytes: 0, ver: -1, n: 0, data: null };
-            gl.bindVertexArray(S.vao);
+            this._lmGlVao(gl, S.vao);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodQuadVBO);
             gl.enableVertexAttribArray(0);
             gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
@@ -3597,7 +3539,7 @@
             gl.enableVertexAttribArray(3);
             gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 28, 12);
             gl.vertexAttribDivisor(3, 1);
-            gl.bindVertexArray(null);
+            this._lmGlVao(gl, null);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
             L.s[i] = S;
             return S;

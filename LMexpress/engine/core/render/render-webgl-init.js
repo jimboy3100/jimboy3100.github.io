@@ -11,13 +11,84 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
-        /* The blend of every gridGl pass (straight alpha: gridCanvas is not premultiplied),
-         * no depth test, no face culling. */
-        _lmGridGlBlend(gl) {
-            gl.disable(gl.DEPTH_TEST);
-            gl.disable(gl.CULL_FACE);
-            gl.enable(gl.BLEND);
-            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        /*
+         * GL state of the two contexts (gl: cells, skins, labels, rings; gridGl: grid, Expanding
+         * Land map, food, helper rings, zone). Every draw pass starts with _lmGlPass, which sets
+         * all the state the pass draws with: no pass keeps what the pass before it left.
+         * Program, vertex array, the BLEND / DEPTH_TEST / CULL_FACE switches, blend function and
+         * viewport are kept in one small cache per context (_lmGlSt); every change of them in the
+         * render files goes through these functions, so a call that would set the value the
+         * context already has is left out. The cache is forgotten when a context is made or
+         * restored (initWebGL, initGridWebGL: a restored context is the same object, with the
+         * default state) and after _lmSkinGpuPut (it saves and puts back the state itself).
+         */
+        _lmGlSt(gl) {
+            var grid = gl === this.gridGl, st = grid ? this._lmGlStGrid : this._lmGlStMain;
+            if (st && st.gl === gl) return st;
+            st = { gl: gl, prog: undefined, vao: undefined, cap: {}, blend: -1, vw: -1, vh: -1 };
+            if (grid) this._lmGlStGrid = st;
+            else this._lmGlStMain = st;
+            return st;
+        },
+        /* forget what the cache knows of the context */
+        _lmGlStReset(gl) {
+            if (gl === this.gridGl) this._lmGlStGrid = null;
+            else this._lmGlStMain = null;
+        },
+        _lmGlProgram(gl, prog) {
+            var st = this._lmGlSt(gl);
+            if (st.prog === prog) return;
+            gl.useProgram(prog);
+            st.prog = prog;
+        },
+        _lmGlVao(gl, vao) {
+            var st = this._lmGlSt(gl);
+            if (st.vao === vao) return;
+            gl.bindVertexArray(vao);
+            st.vao = vao;
+        },
+        _lmGlCap(gl, cap, on) {
+            var st = this._lmGlSt(gl);
+            if (st.cap[cap] === on) return;
+            if (on) gl.enable(cap);
+            else gl.disable(cap);
+            st.cap[cap] = on;
+        },
+        _lmGlViewport(gl, w, h) {
+            var st = this._lmGlSt(gl);
+            if (st.vw === w && st.vh === h) return;
+            gl.viewport(0, 0, w, h);
+            st.vw = w;
+            st.vh = h;
+        },
+        /* blend: 0 off; 1 the frame blend of the premultiplied main canvas (alpha ONE,
+         * ONE_MINUS_SRC_ALPHA); 2 straight alpha (gridCanvas is not premultiplied); 3 a gridGl
+         * food pellet (its colour, its coverage as alpha) */
+        _lmGlBlend(gl, mode) {
+            var st = this._lmGlSt(gl);
+            this._lmGlCap(gl, gl.BLEND, mode > 0);
+            if (!mode || st.blend === mode) return;
+            if (mode === 1) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            else if (mode === 2) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            else gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            st.blend = mode;
+        },
+        /* The start of a draw pass on gl or gridGl: the whole canvas as viewport, the blend
+         * (mode of _lmGlBlend), no face culling, the depth test (depthFunc 0: none; else that
+         * test, with depth writes when depthWrite), program and vertex array. Textures, buffers
+         * and uniforms are the pass's own. */
+        _lmGlPass(gl, prog, vao, blend, depthFunc, depthWrite) {
+            var c = gl === this.gridGl ? this.gridCanvas : this.glCanvas;
+            if (c) this._lmGlViewport(gl, c.width, c.height);
+            this._lmGlBlend(gl, blend);
+            this._lmGlCap(gl, gl.CULL_FACE, false);
+            this._lmGlCap(gl, gl.DEPTH_TEST, depthFunc > 0);
+            if (depthFunc) {
+                gl.depthFunc(depthFunc);
+                gl.depthMask(!!depthWrite);
+            }
+            this._lmGlProgram(gl, prog);
+            this._lmGlVao(gl, vao);
         },
         /* A gridGl pass draws only with a positive finite camera scale and canvas size. */
         _lmGridGlView(scale, width, height) {
@@ -325,6 +396,8 @@
 
                 this.gridGl =
                     gl;
+                /* a restored context is the same object, with the default state */
+                this._lmGlStReset(gl);
 
                 /*
                  * Keep TWO coordinate systems:
@@ -703,9 +776,7 @@
                 this.gridGlVAO =
                     gl.createVertexArray();
 
-                gl.bindVertexArray(
-                    this.gridGlVAO
-                );
+                this._lmGlVao(gl, this.gridGlVAO);
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
@@ -740,16 +811,12 @@
                     0
                 );
 
-                gl.bindVertexArray(
-                    null
-                );
+                this._lmGlVao(gl, null);
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
                     null
                 );
-
-                this._lmGridGlBlend(gl);
 
                 /*
                  * ============================================================
@@ -1122,9 +1189,7 @@
                 this.gridGlZoneVAO =
                     gl.createVertexArray();
 
-                gl.bindVertexArray(
-                    this.gridGlZoneVAO
-                );
+                this._lmGlVao(gl, this.gridGlZoneVAO);
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
@@ -1159,9 +1224,7 @@
                     0
                 );
 
-                gl.bindVertexArray(
-                    null
-                );
+                this._lmGlVao(gl, null);
 
                 /*
                  * Helper rings and Expanding Land programs built with the
@@ -2763,12 +2826,7 @@
                     'px';
 
                 if (this.gridGl) {
-                    this.gridGl.viewport(
-                        0,
-                        0,
-                        physicalWidth,
-                        physicalHeight
-                    );
+                    this._lmGlViewport(this.gridGl, physicalWidth, physicalHeight);
                 }
             }
 
@@ -2790,12 +2848,7 @@
                     'px';
 
                 if (this.gl) {
-                    this.gl.viewport(
-                        0,
-                        0,
-                        physicalWidth,
-                        physicalHeight
-                    );
+                    this._lmGlViewport(this.gl, physicalWidth, physicalHeight);
                 }
             }
 

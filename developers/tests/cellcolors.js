@@ -450,6 +450,8 @@ function pageLib() {
         for (var i = 0; i < cells.length; i++) { cells[i]._jellyFrameId = R._jellyFrameId; cells[i]._webglRendered = false; }
         if (gl) {
             gl.clearColor(0, 0, 0, 0);
+            /* as _lmGlFrameStart: depth writes on for the clear (a pass may leave them off) */
+            gl.depthMask(true);
             gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         }
         var m = main.getContext('2d'), fg = R.overlayCtx;
@@ -463,8 +465,11 @@ function pageLib() {
         fg.setTransform(m.getTransform());
         var useGl = !!gl && R.canUseWebGLScene(cells), drew = false;
         if (useGl) {
-            gl.enable(gl.BLEND);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            /* (older code: the frame blend renderFrame set; the passes now set their own) */
+            if (!R._lmGlPass) {
+                gl.enable(gl.BLEND);
+                gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            }
             drew = R.drawWebGLCellBatch(cells);
             if (!drew) { gl.clear(gl.COLOR_BUFFER_BIT); for (i = 0; i < cells.length; i++) cells[i]._webglRendered = false; }
         }
