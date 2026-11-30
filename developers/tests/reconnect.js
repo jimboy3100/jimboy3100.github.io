@@ -1654,9 +1654,11 @@ pending.push((async function () {
             url: link, getParameterByName: (n) => q.get(n), searchSip: q.get('sip'), region: q.get('r'), realmode: q.get('m'), realmodePS: q.get('m')
         });
         vm.createContext(ctx);
-        vm.runInContext(block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
+        /* the mode of a Private list entry (one helper for the list and ?sip= links) */
+        const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';
+        vm.runInContext(gmHelper + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
             + block(aj, 'function joinSIPonstart1() {') + '\n' + block(aj, 'function joinSIPonstart() {') + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
-        return { ctx, dom, connects, timers };
+        return { ctx, dom, connects, timers, LMo };
     };
     const a = run('https://www.legendmod.ml/play.html?sip=wss://party.delt.io&r=Private&m=10020');
     a.ctx.joinSIPonstart();
@@ -1664,6 +1666,7 @@ pending.push((async function () {
     check('EN-1: a ?sip= private-server link stays on its server (deleteGamemode\'s 100 ms timer does not connect Expanding Land FFA after the join)',
         a.connects.length === 1 && a.connects[0] === 'wss://party.delt.io', JSON.stringify(a.connects));
     check('EN-1: ...and the Private list shows the link\'s mode (m=10020)', a.dom.gm === '10020', a.dom.gm);
+    check('EN-5: ...and plays the mode the Private list gives that entry (10020, party.delt.io: :party, not the raw m= number)', a.LMo.gameMode === ':party', a.LMo.gameMode);
     /* nothing connected within the 100 ms: the timer still selects and connects Expanding Land FFA as before */
     const b = run('https://www.legendmod.ml/play.html');
     b.dom.region = 'Private';

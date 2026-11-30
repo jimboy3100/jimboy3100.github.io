@@ -24,6 +24,7 @@
   "lmNativeServerNow": "protocol session",
   "lmShiftKey": "DUP-03: the agar.io packet cipher key step (runtime-globals.js), one implementation called by LM.shiftKey (ws-client.js) and Spect.shiftKey (spect.js), which load later and call it at run time",
   "lmShiftMessage": "DUP-03: the agar.io packet cipher XOR (runtime-globals.js), one implementation called by LM.shiftMessage (ws-client.js) and Spect.shiftMessage (spect.js), which load later and call it at run time",
+  "_lmPrivateGameMode": "runtime-globals.js: the game mode a Private list entry plays (delt.io party servers :party, else :ffa), one mapping used by the list's change handler (deleteGamemode) and by ?sip= links (modules/server/auto-join.js joinSIPonstart1), which loads as another file; read by developers/tests/reconnect.js",
   "lmReplayClockMs": "replay-runtime.js owns the replay timeline; read by lmNativeServerNow (runtime-globals.js) and the opcode 242 handler (packet-dispatcher.js) so a replayed server clock follows the recording, not real time",
   "lmGhostObsAtRow": "protocol session",
   "LM_OBS_UNAVAILABLE": "protocol session",

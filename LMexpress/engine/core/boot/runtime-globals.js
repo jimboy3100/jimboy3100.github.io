@@ -496,6 +496,14 @@ function _lmSyncPrivateList(url) {
 }
 window._lmSyncPrivateList = _lmSyncPrivateList;
 
+/* The game mode a Private list entry plays: the delt.io party servers (10020, 10021, 10024) party,
+ * the others FFA. Used by the list's change handler and by ?sip= links (auto-join.js joinSIPonstart1). */
+/** @param {unknown} val the list entry's value @returns {':party' | ':ffa'} */
+function _lmPrivateGameMode(val) {
+    var v = parseInt(String(val), 10);
+    return v === 10020 || v === 10021 || v === 10024 ? ':party' : ':ffa';
+}
+
 /* restoreLast: only from the region picker (changeregion). Replays keep 5001 exactly as before;
  * ?sip= links (joinSIPonstart) select their m= afterwards and join their own server. */
 /** @param {boolean} [temp] @param {boolean} [restoreLast] */
@@ -666,7 +674,7 @@ function deleteGamemode(temp, restoreLast) {
         // delt.io servers (10020-10028), list from Delta's client (servers/feeds.ts)
         else if (parseInt($('#gamemode').val()) >= 10020 && parseInt($('#gamemode').val()) <= 10028) {
             var deltioMap = _lmPrivateListUrls;
-            legendmod.gameMode = (parseInt($('#gamemode').val()) === 10020 || parseInt($('#gamemode').val()) === 10021 || parseInt($('#gamemode').val()) === 10024) ? ':party' : ':ffa';
+            legendmod.gameMode = _lmPrivateGameMode($('#gamemode').val());
             core.connect(deltioMap[parseInt($('#gamemode').val())]);
         } else {
             if (typeof LM !== 'undefined' && LM) LM.isLegendWorld = false;

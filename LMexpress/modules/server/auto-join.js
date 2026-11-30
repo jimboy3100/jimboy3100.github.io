@@ -35,7 +35,8 @@
         $('#server-token').val(sipValue ? sipValue.replace('live-arena-', '').replace('.agar.io', '') : '');
         if (window.region != null && window.realmode != null) {
             window.currentIPopened = true;
-            if (window.legendmod) window.legendmod.gameMode = window.realmode;
+            /* a Private link's m= is a Private list entry: the mode that entry plays (runtime-globals.js) */
+            if (window.legendmod) window.legendmod.gameMode = window.region === 'Private' && typeof window._lmPrivateGameMode === 'function' ? window._lmPrivateGameMode(window.realmode) : window.realmode;
         }
         $('#server-join').click();
     }
