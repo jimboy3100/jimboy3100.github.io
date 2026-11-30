@@ -2629,7 +2629,9 @@ function lmVideoSkinOwn() {
         for (var i = 0; i < list.length; i++) {
             var s = list[i];
             /* units only (Full Map tiles and the in-game spectator are player false) */
-            if (!s || s === me.unit || s.player !== true || s._lmRemoved) continue;
+            /* a unit no longer valid (a closed or replaced player) is not one of ours, as for the
+             * controlled unit above (MB-R05 7.1) */
+            if (!s || s === me.unit || s.player !== true || s._lmRemoved || (typeof lmMbUnitValid === 'function' && !lmMbUnitValid(s))) continue;
             if (s.nick) me.others.push(s.nick);
             var k = ownKey(typeof s.getOwnPlayerCells === 'function' ? s.getOwnPlayerCells() : null, pr && idx ? pr[idx(s)] : null, '');
             if (k) me.otherUrls.push(k);
