@@ -99,9 +99,9 @@
                 return null;
             };
             /* Numpad + and - were stored as 'k' and 'm' (real letters are upper case);
-             * they are now '+' and '-'. The user's numpad binding wins over the untouched
-             * default on '+' / '-' (quit game / switch server mode); otherwise the old
-             * binding was dropped and numpad + quit the game instead of running it. */
+             * they are now '+' and '-'. The user's numpad binding wins over an untouched
+             * default on '+' / '-' (no command has one now); otherwise the old binding
+             * was dropped and the default ran instead of it. */
             var numpadOld = { 'k': '+', 'm': '-' };
             var keys = Object.keys(hotkeys);
             for (var i = 0; i < keys.length; i++) {
@@ -436,8 +436,8 @@
                     break;
                 case 61:
                 case 187:
-                    /* Shift+= types '+' (US layout): name it '+', the default quit game key,
-                     * which was reachable only with numpad + */
+                    /* Shift+= types '+' (US layout): name it '+', a key otherwise
+                     * reachable only with numpad + */
                     normalKey = (key.shiftKey && key.key === '+') ? '+' : '=';
                     break;
                 /* '-' and ';' have different keyCodes in Firefox and Chrome */
@@ -453,7 +453,7 @@
                     normalKey = 'TILDE';
                     break;
                 /* Numpad + and - came through String.fromCharCode as 'k' and 'm' (firing the
-                 * K / M hotkeys), so the default '+' (quit game) could never be pressed. */
+                 * K / M hotkeys), so a key set on '+' could never be pressed. */
                 case 107:
                     normalKey = '+';
                     break;

@@ -35,7 +35,9 @@ function load(withTools) {
 {
     const { hc, calls } = load(true);
     check('Screenshot mode is not listed any more', Object.keys(hc).indexOf('hk-screenshotMode') < 0);
-    check('Show/hide HUD keeps Alt+H; Capture and the Screenshot window hotkey stay', hc['hk-showHUD'].defaultKey === 'ALT+H' && !!hc['hk-screenshotCapture'] && !!hc['hk-screenshotTool']);
+    /* the Capture and Screenshot window hotkeys were deleted by the owner (commit 272832369
+     * "remove unused hotkeys"); Alt+H stays and its Capture chip still captures */
+    check('Show/hide HUD keeps Alt+H; the Capture and Screenshot window hotkeys are gone (owner, 272832369)', hc['hk-showHUD'].defaultKey === 'ALT+H' && !('hk-screenshotCapture' in hc) && !('hk-screenshotTool' in hc));
     hc['hk-showHUD'].keyDown();
     check('Alt+H hides the whole HUD (the former Screenshot mode, with its Capture chip)', J(calls) === J([['hide all']]));
     calls.length = 0;

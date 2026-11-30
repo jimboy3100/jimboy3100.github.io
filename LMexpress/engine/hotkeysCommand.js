@@ -311,26 +311,6 @@
                 keyUp: null,
                 type: 'normal'
             },
-            'hk-transparentSkins': {
-                get label() { return lmT('settings.hk-transparentSkins'); },
-                    
-                        
-                    
-
-                defaultKey: '',
-
-                keyDown() {
-                    application &&
-                        application
-                            .setTransparentSkins();
-                },
-
-                keyUp: null,
-
-                type: 'normal'
-            },
-
-
             'hk-showSkins': {
                 get label() { return lmT('settings.hk-showSkins'); },
                 defaultKey: 'S',
@@ -488,15 +468,6 @@
                 keyUp: null,
                 type: 'normal'
             },
-            'hk-hideTeammatesNames': {
-                get label() { return lmT('settings.hk-hideTeammatesNames'); },
-                defaultKey: '',
-                keyDown() {
-                    application && application.setHideTeammatesNames();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
             'hk-showMass': {
                 get label() { return lmT('settings.hk-showMass'); },
                 defaultKey: 'M',
@@ -538,15 +509,6 @@
                 defaultKey: '',
                 keyDown() {
                     application && application.toggleAutoResp();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
-            'hk-quitGame': {
-                get label() { return lmT('settings.hk-quitGame'); },
-                defaultKey: '+',
-                keyDown() {
-                    application && application.quitGame();
                 },
                 keyUp: null,
                 type: 'normal'
@@ -634,69 +596,6 @@
                 },
                 keyUp: null,
                 type: 'special'
-            },
-            'hk-showTargeting': {
-                get label() { return lmT('settings.hk-showTargeting'); },
-                defaultKey: '',
-                keyDown() {
-                    application && application.setShowTargeting();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
-            'hk-setTargeting': {
-                get label() { return lmT('settings.hk-setTargeting'); },
-                defaultKey: '',
-                keyDown() {
-                    application && application.setTargeting();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
-            'hk-cancelTargeting': {
-                get label() { return lmT('settings.hk-cancelTargeting'); },
-                defaultKey: '',
-                keyDown() {
-                    application && application.cancelTargeting();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
-            'hk-changeTarget': {
-                get label() { return lmT('settings.hk-changeTarget'); },
-                defaultKey: '',
-                keyDown() {
-                    application && application.changeTarget();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
-            'hk-privateMiniMap': {
-                get label() { return lmT('settings.hk-privateMiniMap'); },
-                defaultKey: '',
-                keyDown() {
-                    application && application.setPrivateMiniMap();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
-            'hk-showSpectator': {
-                get label() { return lmT('settings.hk-showSpectator'); },
-                defaultKey: 'V',
-                keyDown() {
-                    application && application.setShowFullSpectator();
-                },
-                keyUp: null,
-                type: 'normal'
-            },
-            'hk-showIngameSpectator': {
-                get label() { return lmT('settings.hk-showIngameSpectator'); },
-                defaultKey: '',
-                keyDown() {
-                    application && application.setShowIngameSpectator();
-                },
-                keyUp: null,
-                type: 'normal'
             },
             /* the In-game Spectator's camera: follow the server's chosen player or steer it with the cursor */
             'hk-ingameSpectatorMode': {

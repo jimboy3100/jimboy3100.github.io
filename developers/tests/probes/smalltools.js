@@ -16,7 +16,8 @@
   var OPTS = ['a11yTextScale', 'a11yHudTextScale'], keep = {};
   OPTS.forEach(function (k) { keep[k] = s[k]; });
   var inBox = function (r) { return r.width > 0 && r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; };
-  var HK = ['hk-radialMenu', 'hk-screenshotCapture'];
+  /* the radial pair stays; the Capture / Screenshot window hotkeys were deleted (owner, commit 272832369) */
+  var HK = ['hk-radialMenu', 'hk-radialEditor'];
   try {
     need('options off by default', LM_SETTINGS_DEFAULTS.a11yTextScale === 1 && LM_SETTINGS_DEFAULTS.a11yHudTextScale === 1 && LM_THEME_DEFAULTS.gameBrightness === 100 && LM_THEME_DEFAULTS.gameSaturation === 100);
     /* the sector symbol is removed */
@@ -24,6 +25,7 @@
     need('menu controls', ['a11yTextScale-slider', 'a11yHudTextScale-slider', 'gameBrightness-slider', 'gameSaturation-slider'].every(function (id) { return !!document.getElementById(id); }));
     need('removed duplicates are gone', !('hk-bugReport' in hotkeysCommand) && !('a11yPalette' in LM_SETTINGS_DEFAULTS) && !('a11yHighContrast' in LM_SETTINGS_DEFAULTS) && !('a11yNoFlash' in LM_SETTINGS_DEFAULTS) && !('a11yIndicators' in LM_SETTINGS_DEFAULTS) && !document.getElementById('a11yIndicators') && !('_lmA11yPal' in window));
     HK.forEach(function (id) { need(id + ' without a default key', hotkeysCommand[id] && hotkeysCommand[id].defaultKey === ''); });
+    need('Capture screenshot and the screenshot window hotkeys are gone', !('hk-screenshotCapture' in hotkeysCommand) && !('hk-screenshotTool' in hotkeysCommand));
     var allOff = s.a11yTextScale === 1 && s.a11yHudTextScale === 1;
     if (allOff) need('accessibility off: nothing added', !document.getElementById('lm-a11y-text') && !document.getElementById('lm-a11y-ind'));
     /* Skin collections are part of the player profiles: no window, button, setting or

@@ -65,12 +65,13 @@ const v4 = _lmReadSource('ogario/ogario.v4.js');
     check('enlarge: a screen too small for a bigger minimap leaves it', ctx.defaultSettings.miniMapWidth === 250 && !St._lmMiniBigOrig);
 }
 
-/* a key saved on the restored hotkeys stays; one on the settings profile hotkeys is free */
+/* a key saved on the restored hotkey stays; one on the settings profile hotkeys or on the removed
+ * enlarge minimap / precision zoom is free */
 {
     const a = v4.indexOf('function lmRenameOldHotkeys(map) {'), b = v4.indexOf('\n}', a);
     const hk = { M: 'hk-middleMultiView', N: 'hk-bigMinimap', Z: 'hk-precisionZoom', F7: 'hk-lmProfileNext', F8: 'hk-lmProfilePrev', F9: 'hk-lmProfileUndo', W: 'hk-feed' };
     vm.runInNewContext(v4.slice(a, b + 2) + '\nlmRenameOldHotkeys(hk);', { hk });
-    check('stored keys: restored hotkeys kept, settings profile ones dropped', JSON.stringify(hk) === JSON.stringify({ M: 'hk-middleMultiView', N: 'hk-bigMinimap', Z: 'hk-precisionZoom', W: 'hk-feed' }));
+    check('stored keys: restored hotkey kept, settings profile, enlarge minimap and precision zoom ones dropped', JSON.stringify(hk) === JSON.stringify({ M: 'hk-middleMultiView', W: 'hk-feed' }));
 }
 
 /* the texts of the restored hotkeys are shipped (English; other languages keep their old

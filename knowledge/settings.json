@@ -1,6 +1,6 @@
 {
   "entity": "https://www.legendmod.ml/#app",
-  "updated": "2026-11-28",
+  "updated": "2026-11-30",
   "totalSettings": "300+",
   "categories": [
     {
@@ -80,7 +80,6 @@
         "minimapExtraGuides",
         "minimapGhostCells",
         "minimapTrail",
-        "enlargeMinimap",
         "privateMinimap",
         "oneColouredTeammates"
       ]

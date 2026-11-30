@@ -1,6 +1,6 @@
 # Legend Mod — Comprehensive Documentation for LLMs
 
-Updated: 2026-11-28
+Updated: 2026-11-30
 Version: 3.706
 
 Legend Mod is a browser client and Chrome extension for Agar.io-style cell games. It adds custom skins, themes, configurable controls, multiboxing, replay tools, gamepad support and accessibility options to supported games including Expanding Land (expanding.land). Legend Mod is a separate project from the game servers it connects to; it must not be confused with Agar.io or any game publisher.
@@ -33,7 +33,6 @@ Legend Mod (entity: https://www.legendmod.ml/#app) is a SoftwareApplication and 
 | Tab | Multibox switch (starts multibox with P2, then the next player) |
 | J | Autoplay |
 | Z | Reset zoom (hold) |
-| + | Quit game (respawn) |
 | = | Voice chat (push-to-talk) |
 
 ### Keyboard — Toggle Hotkeys
@@ -62,7 +61,6 @@ Legend Mod (entity: https://www.legendmod.ml/#app) is a SoftwareApplication and 
 | N | Scan trick (hold) |
 | B | Toggle background sectors |
 | Alt+B | Hide small bots |
-| V | Full Map on/off (Premium) |
 | C | Show/clear chat history (hold) |
 | X | Toggle death location |
 
@@ -75,11 +73,19 @@ Legend Mod (entity: https://www.legendmod.ml/#app) is a SoftwareApplication and 
 | Alt+4 | 0.075 |
 | Alt+5 | 0.05 (farthest) |
 
-### Chat Commands (50 Slots)
-Keys 1-9, 0, arrow keys (Left/Up/Right/Down), Ctrl+1-5, Ctrl+7-9, Ctrl+0, Ctrl+Z, Ctrl+X, Ctrl+Q, Ctrl+M, Ctrl+B, Ctrl+L, Ctrl+D, plus 20 additional unbound slots (comm31-50). Each slot holds a customizable message sent with one keypress.
+### Chat Commands (31 Slots)
+Keys 1-9, 0, arrow keys (Left/Up/Right/Down), Ctrl+1-5, Ctrl+7-9, Ctrl+0, Ctrl+Z, Ctrl+X, Ctrl+Q, Ctrl+M, Ctrl+B, Ctrl+L, Ctrl+D (slots comm0 to comm30). Each slot holds a customizable message sent with one keypress.
 
 ### Hotkeys Without Default Keys (All Configurable)
-Triple split, crazy double split, line split, practice arena, team pings (Help/Danger/Go here/Virus), spectate next top player, spectator director (open, auto, broadcast, next / previous / add watched player, save mark, marks 1-5), scan trick (hold), radial menu, radial editor, screenshot capture/window, limit position (hold), multibox follow mouse, multibox off (close the other players), middle multi-view, auto zoom toggle, precision zoom (hold), enlarge minimap, transparent skins, hide teammates names, private minimap, in-game spectator (and its follow / free camera switch), auto respawn, targeting, bot controls (double/pop/16-split).
+Triple split, crazy double split, line split, free spectate: follow next leaderboard player, radial menu, radial menu: choose commands (radial editor), limit position (hold), multibox follow mouse, multibox off (close the other players), multibox middle view, auto zoom toggle, show/hide names, in-game spectator follow / free camera switch, auto respawn, send wave to teammates, bot controls (double/pop/16-split).
+
+### Features Without a Hotkey
+- **Full Map (Premium)** and the **In-game Spectator (Premium)**: turned on and off with the eye and power buttons of the targeting panel's button bar (shown while Settings > Show targeting is on, the default)
+- **Targeting**: start/stop targeting, cancel targeting, change target and show target on the minimap are the targeting panel's buttons; the panel itself is Settings > Show targeting
+- **Hide teammates names** and **Transparent skins**: Settings switches
+- **Spectator Director** and **Practice Arena**: each opens from its card in Discover features (the Discover features button in the footer of the Mod Info window)
+- **Team pings**: sent with the optional phone ping button
+- Removed entirely: Quit game (Expanding Land, formerly +), enlarge minimap, precision zoom, the screenshot keys and chat commands 31-50
 
 ### Mouse
 | Button | Default Action |
@@ -162,7 +168,7 @@ Play 2 to 6 players from one tab. Features:
 - **Minimap and leaderboard**: a dot for each player in its slot colour (the player you control full size); the leaderboard marks every row one of your connections owns
 - **Lives**: each player's life counts by itself in the session line, personal bests, match history (while you controlled it, shown as "· P3"), 16-pieces sounds and death recap. The game over comes when the last of your players dies; a lost connection is no death (the player reconnects in its slot)
 - **Other options**: "Inactive players" (what the players you do not control do: Keep moving, the default, runs on toward where you last aimed it; Stay still holds it where it is), background auto-respawn, auto-switch focus after death, smooth camera, lighter rendering (one-colour cells)
-- **Full Map (Premium, V)**: the whole map from up to 15 extra spectator connections. It stays on while you play: Play, a death and the respawn keep it, and it turns on and off while alive without touching your players. Full Map and the In-game Spectator are one mode at a time; the In-game Spectator ends once a spawn is confirmed (your first own cell) and when multibox starts. Multibox works with Full Map on or off: starting, adding, removing or turning multibox off keeps Full Map, and Full Map on / off keeps your players. Full Map is not available in Teams and Battle Royale; on a server with more than 180 players it closes quietly (your players stay) and opens again at 170 players or fewer
+- **Full Map (Premium)**: turned on and off with the eye button of the targeting panel's button bar (no hotkey); the whole map from up to 15 extra spectator connections. It stays on while you play: Play, a death and the respawn keep it, and it turns on and off while alive without touching your players. Full Map and the In-game Spectator are one mode at a time; the In-game Spectator ends once a spawn is confirmed (your first own cell) and when multibox starts. Multibox works with Full Map on or off: starting, adding, removing or turning multibox off keeps Full Map, and Full Map on / off keeps your players. Full Map is not available in Teams and Battle Royale; on a server with more than 180 players it closes quietly (your players stay) and opens again at 170 players or fewer
 - **Scripts and plugins**: `window.lmMbPlayers` is the slot registry (`get(slot)`, `activeSlot`, `count()`; read it, do not change it). `application.mbEnable()`, `mbDisable()`, `mbAddPlayer()`, `mbRemovePlayer(slot)`, `mbSelectPlayer(slot)` and `mbSelectAdjacent(1 or -1)` do what the keys and the roster do. LMEvents sends `multiboxSwap` (with `slot` / `previousSlot`) and `playerAdded`, `playerRemoved`, `playerSpawned`, `playerDied`, `playerDisconnected` (developers/LMEvents.md)
 - **Bot controls**: Bot feed, bot split, bot macro feed, double/pop/16 bot split hotkeys
 
@@ -212,8 +218,8 @@ In-game text chat with rich features:
 - **Voice chat**: Push-to-talk with = key
 - **Quick respawn**: ~ (Tilde) key respawns at once
 - **Auto response**: Automatic responses
-- **Chat commands**: 50 customizable chat command slots with one-keypress sending
-- **Team pings**: Help, Danger, Go here, Virus pings at cursor position (configurable hotkeys)
+- **Chat commands**: 31 customizable chat command slots with one-keypress sending
+- **Team pings**: Help, Danger, Go here, Virus pings at the cursor position, sent with the optional phone ping button (tap for Go here, hold and slide for Help, Danger or Virus here); teammates' pings show on screen and on the minimap
 
 ### 10. Sounds
 Settings > Sounds: each sound's switch, file and volume, all multiplied by the master volume:
@@ -236,8 +242,7 @@ Sound switches: chatSounds, virusSound (a virus is shot, or you pop or eat one),
 - **Ghost cells**: Show death locations on the minimap
 - **Trail**: Last ~60 seconds of your movement path traced on the minimap
 - **Click-to-spectate**: Click on the minimap to move the spectator camera (Expanding Land World Spectate)
-- **Enlarge minimap**: Hotkey to temporarily enlarge to ~1.8x
-- **Private minimap**: Hotkey to hide minimap from view
+- **Target on the minimap**: a targeting panel button shows the player you target on the minimap
 - **One-coloured teammates**: All teammates shown in same colour on minimap
 - **Customizable theming**: Sections colour, sector colour, guides colour, nick colour/stroke, cell colours, death location colour, font, sizes
 
@@ -253,7 +258,6 @@ Sound switches: chatSounds, virusSound (a virus is shot, or you pop or eat one),
 - **Mass format**: one choice: exact, short (12.3k, the former Short mass switch) or auto (exact below 10000, then 12.3k, 123k, 1.2M)
 - **Virus range circles**: Rings showing virus ejection range
 - **Game stats**: configurable stats elements (placed with the HUD editor)
-- **Precision zoom**: Hold-action for fine zoom control
 
 ### 13. HUD Editor
 Drag and resize HUD elements with named layouts (the one place for HUD positions: chat popups, stats line and the rest). Features:
@@ -262,7 +266,7 @@ Drag and resize HUD elements with named layouts (the one place for HUD positions
 - **Snapping**: Snap to grid (8/16/32px options)
 - **Lock/unlock**: Lock layout to prevent accidental moves
 - **Responsive positioning**: Positions relative to nearest screen edge
-- Opens via hotkey (no default key)
+- Opens from its card in Discover features (no hotkey)
 
 ### 14. Leaderboard Features
 - **Configurable limit**: Show top 5-20 entries
@@ -308,17 +312,17 @@ Offline practice mode against bots (no server needed). Features:
 - Personal bests tracked and ghost of your best run
 - All keyboard/mouse/touch/gamepad controls work unchanged
 - Useful for practising split tricks, virus shots, and movement techniques
-- Opens via hotkey (no default key)
+- Opens from its card in Discover features (the Discover features button in the footer of the Mod Info window)
 
 ### 21. Spectator Director
 Automatic camera system for spectating. Features:
 - **Auto-camera**: Follows most interesting action (scoring: big cells near each other, mass changes, splits, #1 player)
-- **Watchlist**: Track players by nick, cycle with hotkeys
+- **Watchlist**: Track players by nick
 - **Map bookmarks**: Save/recall up to 20 positions with zoom level
 - **Cinematic camera**: Transition time, easing, follow smoothing
 - **Broadcast HUD**: Clean overlay for viewers with player info and leaderboard ticker
 - **Leaderboard history**: Positions over time while spectating
-- Opens from its hotkey; 12 spectator director hotkeys (all configurable, no default keys)
+- Opens from its card in Discover features (the Discover features button in the footer of the Mod Info window); it has no hotkeys
 
 ### 23. Radial Menu
 Hold-point-release radial command menu. Features:
@@ -340,7 +344,7 @@ Toggle experimental features with on/off switches. Features:
 - Modules register experiments via `LMLab.register({ id, name, description, onEnable, onDisable })`
 - Stored separately from settings in localStorage `lmLab`
 - Reset Lab button to disable all experiments
-- Opens via hotkey (no default key)
+- Opens from the User Scripts window (no hotkey)
 
 ### 26. Discovery / Feature Guide
 Feature guide cards that introduce Legend Mod features. Features:

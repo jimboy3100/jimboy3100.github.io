@@ -1,6 +1,6 @@
 {
   "entity": "https://expanding.land/#game",
-  "updated": "2026-11-28",
+  "updated": "2026-11-30",
   "controls": [
     {
       "input": "Mouse movement",
@@ -96,12 +96,6 @@
       "input": "Z",
       "action": "Reset zoom (hold)",
       "notes": "Return to default zoom level",
-      "category": "core"
-    },
-    {
-      "input": "+ (Plus)",
-      "action": "Quit game",
-      "notes": "Respawn with new cell",
       "category": "core"
     },
     {
@@ -249,12 +243,6 @@
       "category": "toggle"
     },
     {
-      "input": "V",
-      "action": "Full Map (Premium)",
-      "notes": "Whole-map view from extra spectator connections; it can stay on while you play",
-      "category": "toggle"
-    },
-    {
       "input": "C",
       "action": "Show/clear chat history (hold)",
       "notes": "Hold to view, release to clear",
@@ -377,7 +365,7 @@
     {
       "input": "Chat commands 1-9, 0",
       "action": "Send chat command 1-10",
-      "notes": "50 total chat command slots, keys 1-0 = slots 1-10",
+      "notes": "31 chat command slots (comm0 to comm30), keys 1-0 = slots 1-10",
       "category": "chat"
     },
     {

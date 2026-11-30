@@ -503,9 +503,6 @@
                 $('#top5-hud').hide();
             }
         },
-        setShowTargeting() {
-            this.setSettings('showTargeting', !defaultmapsettings.showTargeting);
-        },
         setTargetingHUD() {
             if (defaultmapsettings.showTargeting) {
                 $('#target-hud, #target-panel-hud').show();
@@ -557,9 +554,6 @@
             /* "Skins: off", or the mode now shown ("Skins are visible!" did not say which) */
             if (!this.skinsModeMsg()) this.displayChatInfo(!this.noSkins, 'showSkinsMsg');
         },
-        setTransparentSkins() {
-            this.setSettings('transparentSkins', !defaultmapsettings.transparentSkins);
-        },
         setShowStats() {
             /* the setting, not only the element: that showed a frozen HUD when "Show game stats"
              * was off (its 250 ms update stops then) */
@@ -601,9 +595,6 @@
         setShowNames() {
             this.setSettings('noNames', !defaultmapsettings.noNames);
         },
-        setHideTeammatesNames() {
-            this.setSettings('hideTeammatesNames', !defaultmapsettings.hideTeammatesNames);
-        },
         setShowMass() {
             this.setSettings('showMass', !defaultmapsettings.showMass);
         },
@@ -617,8 +608,8 @@
                 $('#minimap-hud').hide();
             }
         },
-        /* hotkeys hk-showSpectator / hk-showIngameSpectator; the top bar buttons are
-         * setFullSpectator / setIngameSpectator: the same modes (LM._lmSpecSetMode) */
+        /* toggles of the Full / In-game spectator modes (no hotkey now); the top bar buttons
+         * are setFullSpectator / setIngameSpectator: the same modes (LM._lmSpecSetMode) */
         setShowFullSpectator() {
             LM._lmSpecSetMode(window.lmSpecMode === 'full' ? 'off' : 'full');
         },
@@ -693,13 +684,6 @@
                 this.retryResp = 0;
                 this.tryResp();
             }
-        },
-        quitGame() {
-            /* opcode 57 is an Expanding Land command; elsewhere it only left
-             * _forceGameOverStats set for the next death */
-            if (!_isExpandingLandClient(LM)) return;
-            window._forceGameOverStats = true;
-            LM.sendQuitGame();
         },
         autoResp() {
             /* a death Replay Studio handles again to rebuild is no reason to respawn (lmReplayChatCut) */

@@ -66,10 +66,11 @@ check('no Command Centre button in the Tools tab', !/LMCommandCentre|addMenuButt
 check('no Command Centre texts', !/"modules\.commandcentre\.|"settings\.(hk-)?commandCentre(Bar)?"/.test(read('developers/i18n/src/modules.json') + read('developers/i18n/src/settings.json')) &&
   !/modules\.commandcentre\.|settings\.(hk-)?commandCentre/.test(read('languages/lm-en.js')));
 check('no Command Centre tests or probe', ['developers/tests/commandcentre.js', 'developers/tests/ccpoll.js', 'developers/tests/probes/command-centre.js'].every(p => !fs.existsSync(path.join(root, p))));
-/* the two windows it opened open by their own hotkeys (no default keys) */
+/* the Radial menu editor it opened keeps its own hotkey (no default key); the Screenshot window
+ * hotkey was deleted by the owner (commit 272832369 "remove unused hotkeys") */
 {
   const hc = read('ogario/hotkeysCommand.js');
-  check('Radial menu editor and Screenshot window keep their hotkeys', /'hk-radialEditor': \{[\s\S]{0,300}LMSmallTools\.toggle\('radial'\)/.test(hc) && /'hk-screenshotTool': \{[\s\S]{0,300}LMSmallTools\.toggle\('screenshot'\)/.test(hc));
+  check('Radial menu editor keeps its hotkey; the Screenshot window hotkey is gone (owner, 272832369)', /'hk-radialEditor': \{[\s\S]{0,300}LMSmallTools\.toggle\('radial'\)/.test(hc) && !/'hk-screenshotTool'/.test(hc) && !/LMSmallTools\.toggle\('screenshot'\)/.test(hc));
 }
 
 if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }

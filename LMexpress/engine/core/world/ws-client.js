@@ -2335,9 +2335,6 @@
             }
             this.sendAction(18);
         },
-        sendQuitGame() {
-            this.sendAction(57);
-        },
         sendBotEject() {
             //this.sendPosition();
             this.sendAction(23);

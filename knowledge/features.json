@@ -1,11 +1,11 @@
 {
   "entity": "https://www.legendmod.ml/#app",
-  "updated": "2026-11-28",
+  "updated": "2026-11-30",
   "features": [
     {
       "id": "controls",
       "name": "Configurable controls and hotkeys",
-      "description": "Fully rebindable keyboard, mouse and gamepad controls. 146 hotkey commands covering gameplay, toggles, zoom levels, chat commands and windows. Default: Space=split, W=eject, E=macro, Q=double-split. Mouse buttons and scroll wheel are configurable. All hotkeys can be rebound or left unassigned.",
+      "description": "Fully rebindable keyboard, mouse and gamepad controls. 94 hotkey commands covering gameplay, toggles, zoom levels, chat commands and windows. Default: Space=split, W=eject, E=macro, Q=double-split. Mouse buttons and scroll wheel are configurable. All hotkeys can be rebound or left unassigned.",
       "url": "https://www.legendmod.ml/features.html"
     },
     {
@@ -65,7 +65,7 @@
     {
       "id": "chat",
       "name": "Chat system",
-      "description": "In-game text chat with image/video sharing, emoticons, auto-translation, universal cross-server chat, mention notifications, coloured nicks, player ID display. 50 customizable chat command slots. Voice chat (push-to-talk). Team pings (Help, Danger, Go here, Virus). Chat message and command sounds with their own volumes (Settings > Sounds).",
+      "description": "In-game text chat with image/video sharing, emoticons, auto-translation, universal cross-server chat, mention notifications, coloured nicks, player ID display. 31 customizable chat command slots. Voice chat (push-to-talk). Team pings (Help, Danger, Go here, Virus). Chat message and command sounds with their own volumes (Settings > Sounds).",
       "url": "https://www.legendmod.ml/features.html"
     },
     {

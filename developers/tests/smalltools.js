@@ -83,12 +83,15 @@ check('radial store: garbage gives an empty ring', J(C.cleanRadial('x')) === '[]
     const a = v4.indexOf('function lmRenameOldHotkeys(map) {'), b = v4.indexOf('\n}', a);
     const hk = { R: 'hk-radialMenu', T: 'hk-radialEditor', P: 'hk-screenshotCapture', O: 'hk-screenshotTool', M: 'hk-customMacro1', N: 'hk-customMacro3', B: 'hk-notifCentre', 'ALT+H': 'hk-showHUD', W: 'hk-feed' };
     vm.runInNewContext(v4.slice(a, b + 2) + '\nlmRenameOldHotkeys(hk);', { hk });
-    check('a key on the custom macros and the notification centre is free again; the radial menu, its editor, Capture, the screenshot window and Alt+H keys stay', J(hk) === J({ R: 'hk-radialMenu', T: 'hk-radialEditor', P: 'hk-screenshotCapture', O: 'hk-screenshotTool', 'ALT+H': 'hk-showHUD', W: 'hk-feed' }));
+    /* Capture and the screenshot window hotkeys were deleted (owner, commit 272832369), so their saved keys are freed too */
+    check('a key on the custom macros, the notification centre, Capture and the screenshot window is free again; the radial menu, its editor and Alt+H keys stay', J(hk) === J({ R: 'hk-radialMenu', T: 'hk-radialEditor', 'ALT+H': 'hk-showHUD', W: 'hk-feed' }));
     const hc = _lmReadSource('ogario/hotkeysCommand.js');
-    /* the radial editor and the screenshot window open by their own hotkeys (the Command Centre is deleted) */
-    check('the radial menu, its editor, Capture screenshot and the screenshot window are hotkeys (no default keys); the notification centre and custom macro ones are gone',
-        ['hk-radialMenu', 'hk-radialEditor', 'hk-screenshotCapture', 'hk-screenshotTool'].every(id => { const i = hc.indexOf("'" + id + "': {"); return i >= 0 && hc.slice(i, i + 200).indexOf("defaultKey: ''") >= 0; }) && !/'hk-(customMacro[1-3]|notifCentre)'/.test(hc) && /'hk-showHUD'/.test(hc) &&
-        /LMSmallTools\.toggle\('radial'\)/.test(hc) && /LMSmallTools\.toggle\('screenshot'\)/.test(hc));
+    /* the radial menu and its editor keep their own hotkeys (the Command Centre is deleted; the owner
+     * keeps the radial pair). Capture screenshot and the screenshot window hotkeys were deleted by
+     * the owner (commit 272832369 "remove unused hotkeys"); Capture stays on Alt+H's chip. */
+    check('the radial menu and its editor are hotkeys (no default keys); Capture screenshot, the screenshot window, the notification centre and custom macro ones are gone',
+        ['hk-radialMenu', 'hk-radialEditor'].every(id => { const i = hc.indexOf("'" + id + "': {"); return i >= 0 && hc.slice(i, i + 200).indexOf("defaultKey: ''") >= 0; }) && !/'hk-(customMacro[1-3]|notifCentre|screenshotCapture|screenshotTool)'/.test(hc) && /'hk-showHUD'/.test(hc) &&
+        /LMSmallTools\.toggle\('radial'\)/.test(hc) && !/LMSmallTools\.toggle\('screenshot'\)/.test(hc));
     /* the phone M1-M3 option's label (named by the settings profiles' phone list) is not shipped */
     const en = _lmReadSource('languages/lm-en.js');
     check('removed: the phone custom macro buttons text is not shipped', en.indexOf('pkg.agm.') >= 0 && en.indexOf('pkg.agm.m_macroBtns') < 0);

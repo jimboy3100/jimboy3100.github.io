@@ -125,7 +125,7 @@
       "id": "hotkeysCommand",
       "file": "LMexpress/engine/hotkeysCommand.js",
       "lines": 1073,
-      "description": "Hotkey command system with 146+ unique hotkey bindings. Toggle hotkeys, zoom levels, chat commands, bot controls.",
+      "description": "Hotkey command system with 94 hotkey commands. Toggle hotkeys, zoom levels, chat commands, bot controls.",
       "feature": "Controls"
     },
     {
@@ -144,5 +144,5 @@
     }
   ],
   "totalModules": 19,
-  "totalHotkeyBindings": "146+"
+  "totalHotkeyBindings": "94"
 }
