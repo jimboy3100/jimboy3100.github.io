@@ -1774,6 +1774,55 @@ async function sec26() {
         check('    ... AP-23: a unit\'s sent message is counted once with its key (plain opcode back), nothing while the inventory is off',
             offOk && onOk && offSeen === 0 && seen.length === 1 && seen[0][0] && seen[0][1] === 18 && seen[0][2] === (ciph ? k0 : 0) && (!ciph || p3.clientKey !== k0), JSON.stringify(seen));
     }
+    {
+        /* AP-23: incoming raw opcodes and decoded 102 types of a unit and a spectator, counted by the
+         * real inventory (profiler.js) under their roles; off: the audit object is never touched */
+        const pf = _lmReadSource(path.join(R, 'LMexpress', 'engine', 'core', 'world', 'profiler.js')).replace(/\r\n/g, '\n');
+        const a0 = pf.indexOf('    window.lmProtocolAudit = (function () {'), a1 = pf.indexOf('\n    })();', a0);
+        Object.assign(c, { Uint32Array, Float64Array });
+        const sp = vm.runInContext('new Spect()', c);
+        const lm = c.legendmod, keep = { serverType: lm.serverType, gameMode: lm.gameMode, isLegendWorld: lm.isLegendWorld, ws: lm.ws };
+        const n0 = p3.nicks;
+        let touched = 0;
+        c.lmProtocolAudit = new Proxy({}, { get() { touched++; return () => { touched++; }; }, has() { touched++; return false; } });
+        const feed = async () => {
+            for (const u of [p3, sp]) { u.handleMessage(raw(5, 1, 2)); u.handleMessage(p102(33)); }
+            p3.handleMessage(z102(34));
+            for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 20));
+        };
+        await feed();
+        check('    ... AP-23 off: raw, decoded and inflated 102 packets on a unit and a spectator never touch the audit object', touched === 0, touched);
+        vm.runInContext(pf.slice(a0, a1 + 10), c);
+        const P = c.lmProtocolAudit;
+        Object.assign(lm, { serverType: 'agario', gameMode: ':ffa', isLegendWorld: false, ws: 'wss://live-arena-x.agar.io:443' });
+        c._lmProtocolAuditEnabled = true;
+        await feed();
+        const rep = P.report();
+        const rows = rep.rows.map((r) => r.mode + ' ' + r.role + ' ' + r.layer + ' ' + r.op + ' ' + r.count + ' ' + r.min + ' ' + r.max).sort();
+        const roles = JSON.stringify(rep.roles), la = p102(33).byteLength, lb = z102(34).byteLength;
+        const want = [':ffa spect proto 33 1 null null', ':ffa spect raw 102 1 ' + la + ' ' + la, ':ffa spect raw 5 1 3 3',
+            ':ffa unit proto 33 1 null null', ':ffa unit proto 34 1 null null', ':ffa unit raw 102 2 ' + Math.min(la, lb) + ' ' + Math.max(la, lb),
+            ':ffa unit raw 5 1 3 3'].sort();
+        check('    ... AP-23 on: a unit\'s and a spectator\'s raw opcodes and decoded (also inflated) 102 types counted once each under their roles',
+            rows.join('|') === want.join('|') && roles === '{"unit":{"raw":3,"proto":2},"spect":{"raw":2,"proto":1}}' &&
+            JSON.stringify(Object.keys(rep.proto).sort()) === '["33","34"]' && rep.proto[33].count === 2 && rep.proto[34].count === 1,
+            rows.join('|') + ' ' + roles + ' ' + JSON.stringify(rep.proto));
+        P.reset();
+        lm.ws = 'wss://replay-x.agar.io';
+        await feed();
+        const r1 = P.report().rows.length;
+        lm.ws = 'wss://live-arena-x.agar.io:443'; lm.isLegendWorld = true;
+        await feed();
+        const r2 = P.report().rows.length;
+        lm.isLegendWorld = false; lm.serverType = 'private';
+        await feed();
+        check('    ... AP-23 on: a unit and a spectator of a replay, a Legend World or a private server: nothing counted (the main connection decides)',
+            r1 === 0 && r2 === 0 && P.report().rows.length === 0 && Object.keys(P.report().proto).length === 0, [r1, r2, P.report().rows.length].join());
+        c._lmProtocolAuditEnabled = false; delete c.lmProtocolAudit;
+        Object.assign(lm, keep);
+        check('    ... AP-23: the audited packets (an opcode 5, unrelated 102s) spawned nothing', p3.nicks === n0, p3.nicks - n0);
+        sp.closedByUser = true;
+    }
     /* the guest never logs in: also not on an opcode 103 */
     const pops = c.popups;
     c.application.cacheCustomSkin = () => { };

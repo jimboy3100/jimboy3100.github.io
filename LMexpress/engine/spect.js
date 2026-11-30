@@ -2263,6 +2263,8 @@ class Spect {
         };
         offset = 0;
         let opCode = view.getUint8(offset++);
+        /* AP-23: the raw opcode as the main connection counts it (before 54 -> 53), role from .player */
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'raw', opCode, view.byteLength);
         if (opCode === 54) {
             opCode = 53;
         }
@@ -2516,6 +2518,8 @@ class Spect {
                     _lm102 = window.decodeMobileData(new Uint8Array(view.buffer, view.byteOffset + 1, view.byteLength - 1));
                     if (_lm102 && _lm102.uncompressedData) _lm102Type = _lm102.uncompressedData.type;
                 } catch (e102) { _lm102 = null; }
+                /* AP-23: the decoded type and its field presence, as the main unpackageMessage */
+                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) { window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0); window.lmProtocolAudit.protoFields(this, _lm102Type, _lm102.uncompressedData); }
                 if (this.player && _lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
                     typeof window.decodeCompressedMobileData === 'function') {
                     /* a compressed envelope (the main client inflates it too): decided once inflated,
@@ -2528,6 +2532,7 @@ class Spect {
                         /* AP-01: counted as the main connection's stale inflate (no replay here: these
                          * sockets never open for a replay, so no protocol epoch to compare) */
                         if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
+                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0); window.lmProtocolAudit.protoFields(this, u.type, u); }
                         this._lm102(u ? u.type : -1, _lm102At);
                     }, () => { });
                 } else this._lm102(_lm102Type);
