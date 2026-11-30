@@ -304,7 +304,7 @@
             return String(string).replace(/\&lt\;3/g, '<3').replace(/(&(?:#x?[0-9a-fA-F]+|[a-zA-Z]+);|O\:\)|3\:\)|8\=\)|\:\)|\;\)|\=\)|\:D|X\-D|\=D|\:\(|\;\(|\:P|\;P|\:\*|\$\)|\<3|\:o|\(\:\||\:\||\:\\|\:\@|\|\-\)|\^\_\^|\-\_\-|\$\_\$|\(poop\)|\(fuck\)|\(clap\)|\(ok\)|\(victory\)|\(y\)|\(n\)|\(angry\)|\(clown\)|\(crazy\)|\(devil\)|\(devil2\)|\(fb\)|\(google\)|\(ghost\)|\(heel\)|\(kiss\)|\(lipstick\)|\(rage\)|\(teacher\)|\(together\)|\(toothy\)|\(evil\)|\(baby\)|\(wow\))/g, function (string) {
                 //console.log(d[string]);
                 if (string.charAt(0) === '&' || !emoticonicons.hasOwnProperty(string)) return string;
-                return '<img src=\"https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + emoticonicons[string] + '\" alt=\"' + string + '\" class=\"emoticon\">';
+                return '<img src=\"https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + /** @type {Record<string, string>} the code looks the matched text up */ (emoticonicons)[string] + '\" alt=\"' + string + '\" class=\"emoticon\">';
             });
 
         },

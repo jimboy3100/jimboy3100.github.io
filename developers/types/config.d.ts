@@ -52,7 +52,6 @@ type LmExportKey = (LmExportKeyBase & { type: 'o' | 'a' }) | (LmExportKeyBase & 
 interface LmFbFriend { id: unknown; [key: string]: unknown; }
 
 /* engine/core/ui/gui-context-chat.js: 12345 -> "12.3k" (a number up to 999 comes back as it is) */
-declare function kFormatter(num: number): string | number;
 
 /* master-config.js: the agar.io master headers (window.LMagarioheaders), from EnvConfig or the shipped values */
 interface LmAgarHeaders {
@@ -154,13 +153,10 @@ declare function _lmHudScaleLimit(screenH?: number): number;
 declare function _lmHudScaleNow(value?: unknown, screenH?: number): number;
 declare function _lmMenuFitQueue(): void;
 /* engine/core/stats/history-badges.js: ' data-i18n-<attr>="key" <attr>="text"' */
-declare function _lmG1a(attr: string, key: string): string;
 
 /* master-client.js globals by bare name */
 /* window.LM (modules/utils/_namespace.js) */
 declare var LM: LmModules;
-/* window.ogario: the old ogario core's settings object (untyped page object: any member) */
-declare var ogario: Record<string, any>;
 /* engine/ogario.v4.master.regionobj.js: country code -> agar.io region */
 declare var regionobj: Record<string, string>;
 /* master-client.js window.userData: the jqXHR of the /getCountry request (jQuery, compatibility boundary) */

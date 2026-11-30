@@ -2,27 +2,13 @@
  * as merged from its files, the cell objects of cell-model.js, and the page globals these files use
  * by their bare name (with the file that defines them). */
 
-/* window._lmMergeDescriptors (engine/core/boot/lib-guard.js): copies the property descriptors of
- * source onto target (getters stay getters). The source's methods are typed by the target's type
- * (`this` is the target), so an object merged into window.application (cast to LmApplication) gets
- * the parameter types of LmApplication; an `any` target keeps the old untyped call. NoInfer: the
- * target alone decides T. Same form as render.d.ts's in u-jsd-render (its LmMergeSource does this
- * for DrawRender only): at the merge one generic declaration is enough. */
-type LmAppMergeSource<T> = 0 extends (1 & T) ? any : Partial<T> & ThisType<T>;
-interface Window {
-    _lmMergeDescriptors<T>(target: T, source: NoInfer<LmAppMergeSource<T>>): T;
-}
+/* window._lmMergeDescriptors: typed in render.d.ts (LmMergeSource): an object merged into the
+ * target gets the target's member types; the app files cast their `application` to LmApplication. */
 
-/* A cell (engine/core/world/cell-model.js ogarbasicassembly, not checked: another session changes
- * its jelly points now). The fields its constructor sets that the checked files read; the world,
- * multibox, skin and render code add ~150 more, so any other key stays `any` (the compatibility
- * boundary until cell-model.js has its own contract). Same base as render.d.ts's LmCell in
- * u-jsd-render (interfaces merge: x, y, size have the same types there). */
+/* A cell (engine/core/world/cell-model.js ogarbasicassembly): render.d.ts declares the base (index
+ * signature, x, y, size, the jelly points); these are the other fields its constructor sets that
+ * the app files read (interfaces merge). */
 interface LmCell {
-    [key: string]: any;
-    x: number;
-    y: number;
-    size: number;
     /* the u32 the server sent (main connection) */
     id: CellId;
     targetX: number;
@@ -36,9 +22,6 @@ interface LmCell {
     isVirus: boolean;
     isPlayerCell: boolean;
     removed: boolean;
-    /* the jelly perimeter points and their velocities: their shape is being changed, read them loosely */
-    points: unknown;
-    pointsVel: unknown;
 }
 
 /* window.application as the checked app files see it (each casts its local `application` to
@@ -180,7 +163,6 @@ interface LmApplication {
     _lmSecPt?: { x?: number; y?: number };
     targetLbgpi?: number;
 }
-declare var emoticonicons: Record<string, string>;                             /* engine/core/settings/theme-presets.js */
 declare function lmSoundVolume(key: string): number;                            /* engine/core/agar-config/agar-actions.js */
 declare var Languageletter369: string;                                          /* the language packs ("dead") */
 /* window.SpecialDeals (modules/shop/shop-modal.js): the shop window, opened on a tab (undefined until it loads) */
@@ -343,7 +325,6 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown }
 declare var _lmMbTrails: (LmMbTrail | null)[];
 /* engine/core/multibox/mb-food-dedup.js: every pellet placed again, and the pellet box (rev: its changes) */
 declare function lmFoodReplaceAll(): void;
-declare var _lmFoodBox: { arr: unknown; len: number; ok: boolean; rev: number; x0: number; y0: number; x1: number; y1: number };
 
 /* engine/core/app/app-skins.js */
 /* a picture of customSkinsCache: the downloaded image (_failed: this candidate was rejected, _lmBlob:
@@ -352,14 +333,14 @@ declare var _lmFoodBox: { arr: unknown; len: number; ok: boolean; rev: number; x
  * of its circle canvases (_lmSrc / _lmSrcRect: the source picture and the part of it drawn, for the
  * WebGL upload; _lmCircle: already cut to a circle) */
 interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number }
-interface LmSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean }
-type LmSkinPic = LmSkinImage | LmSkinCanvas;
+interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean }
+type LmSkinPic = LmSkinImage | LmAppSkinCanvas;
 /* url (+ '_cached', '_cached2', '_cached3', '_cached4') -> picture */
 type LmSkinCache = Record<string, LmSkinPic>;
 /* loadSkin's third argument: true (a 2-frame sheet), 'animatedSkins', 'fbSkin' or none */
 type LmSkinAnim = boolean | 'animatedSkins' | 'fbSkin' | undefined;
 /* a loaded skin waiting for its canvases (_lmSkinJobAdd) */
-interface LmAppSkinJob extends LmSkinJob { img: LmSkinCache; url: string; obj: LmSkinImage; animated: LmSkinAnim }
+interface LmAppSkinJob extends LmSkinQueued { img: LmSkinCache; url: string; obj: LmSkinImage; animated: LmSkinAnim }
 /* the download queue shared by all loadSkin calls (window._skinLoadQueue) and a waiting download */
 interface LmSkinLoadTask { run: (done: () => void) => void; prio: boolean; cancel: (() => void) | undefined }
 /* _lmSkinKeys: the map keys of a nick (cn: clean nick; n0 / c0: + "#000000"; nh / ch: + the lowered
@@ -367,8 +348,6 @@ interface LmSkinLoadTask { run: (done: () => void) => void; prio: boolean; cance
 interface LmSkinNickKeys { cn: string; n0: string; c0: string; hx: string | null; nh: string; ch: string; col: string | null; nc: string }
 /* a minimap context (ogarioCtx: marks the contexts the old ogario drawing code made) */
 interface LmOgarioCtx extends CanvasRenderingContext2D { ogarioCtx?: boolean }
-/* navigator.deviceMemory (Chromium only: undefined elsewhere) */
-interface Navigator { deviceMemory?: number }
 interface LmApplication {
     loadSkin(img: LmSkinCache, url: string, animated?: LmSkinAnim, isPriority?: boolean): void;
     checkgraphics(): void;
@@ -388,7 +367,7 @@ interface LmApplication {
     cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
     _lmCacheWholeSkin(queue: string[], suffix: string): void;
     _lmSkinDepth(): number;
-    _lmSkinCircle(depth: number): LmSkinCanvas;
+    _lmSkinCircle(depth: number): LmAppSkinCanvas;
     _lmSkinCacheMax: number;
     _lmTouchSkin(url: string): void;
     _lmActiveSkinKeys(): string[];
@@ -508,19 +487,15 @@ declare var RecordedArenasSpecifications: Record<string, unknown[]>;
 /* window.changeUrl (engine/core/input/input-handlers.js): takes no argument (the one createServerToken passes is ignored) */
 declare function changeUrl(ignored?: string): void;
 /* self.master (engine/master/master-client.js): the agar.io master client, untyped (compatibility boundary) */
-declare var master: any;
 /* window.LMHudHelpers (modules/hudhelpers.js): the Mass format text */
 declare var LMHudHelpers: { formatMass(mass: number, mode: number, shortMass: boolean): string };
 declare function getActiveSpect(unitNumber: number | null): LmMbUnit | null;    /* engine/core/multibox/mb-players.js */
 declare function lmGhostListExpired(lm: LmConnection, now: number): boolean;   /* engine/core/multibox/mb-ghosts.js */
 /* engine/core/multibox/mb-camera-hud.js: the minimap trail and the multibox dots (false: none drawn) */
 declare var LM_MINIMAP_TRAIL_MS: number;
-declare var LM_MB_RING_DEFAULT_COLORS: Record<number, string>;
 declare function lmMiniMapTrail(ctx: CanvasRenderingContext2D, tr: { x: number; y: number }[], x: number, y: number, tick: boolean,
     mapSize: number, r: number, l: number, n: number, col: string): void;
 declare function lmMbMiniMapMarkers(ctx: CanvasRenderingContext2D, r: number, l: number, n: number, th: unknown, trail: boolean): boolean;
-declare function _lmElTeamsActive(client: unknown): boolean;                    /* engine/core/settings/theme-presets.js */
-declare function _isExpandingLandClient(client: unknown): boolean;              /* engine/core/settings/theme-presets.js */
 /* engine/core/boot/runtime-globals.js: a <video> (src, appended to the page when append is true).
  * loadSkin's video branch keeps it where the images go and reads it through the fields they share */
 declare var Video: new (src?: string, append?: boolean) => LmSkinImage;
@@ -659,24 +634,18 @@ type LmEventListener = ((data: LmEventData) => unknown) & { _lmOrig?: LmEventLis
 
 /* globals of other areas' files these files call by their bare name */
 declare function lmMyPosition(): { x: number; y: number; mass: number } | null; /* engine/core/multibox/mb-camera-hud.js */
-declare function _lmElTeamChat(client: unknown): boolean;                       /* engine/core/settings/theme-presets.js */
 declare function lmObsResetAll(): void;                                         /* engine/core/multibox/mb-food-dedup.js */
 
 /* app-helpers.js: skin layers, skin jobs, the WebGL text atlas */
-/* the layers of the WebGL skin texture array: used[layer] = frame it was last drawn (-1: free),
- * owner[layer] = what uploaded it (the renderer's keys; null: nobody) */
-interface LmSkinLayers { max: number; next: number; used: number[]; owner: unknown[] }
-/* a skin job (cacheSkin canvases, GPU uploads): seen = Date.now() a draw last asked for it (0: never),
- * own: asked for by an own or multibox unit cell */
-interface LmSkinJob { seen: number; own?: boolean }
+/* LmSkinLayers, LmSkinLayerOwner, LmSkinJob (the GPU upload job) and the label atlas shapes
+ * (LmAtlasAlloc / LmAtlasPage / LmAtlasShelf / LmAtlasSlot): render.d.ts. A skin job as the two
+ * skin queues share it (cacheSkin canvases, GPU uploads): seen = Date.now() a draw last asked for
+ * it (0: never), own: asked for by an own or multibox unit cell */
+interface LmSkinQueued { seen: number; own?: boolean }
 /* the per-frame budget both skin queues share (lmSkinSlack) and a queue's lane (lmSkinJobsRun) */
 interface LmSkinSlack { stamp: number | null; used: number }
 interface LmSkinLane { starved?: boolean }
 interface LmSkinSlackFn { (): LmSkinSlack; s?: LmSkinSlack }
-interface LmTextShelf { y: number; h: number; used: number; free: number[] }
-interface LmTextPage { top: number; shelves: LmTextShelf[] }
-interface LmTextAtlas { w: number; h: number; maxPages: number; pages: LmTextPage[]; freed: number }
-interface LmTextSlot { page: number; x: number; y: number; cw: number; h: number; shelf: LmTextShelf; freed?: boolean }
 
 /* stats/history-badges.js */
 /* lmHudBg: one box image being loaded (n: failed fetches so far, timer: the retry) */
@@ -721,7 +690,6 @@ interface LmFullscreenElement extends HTMLElement {
 declare var temp: any;                    /* repeatSendingSpecialSkins, many old handlers */
 declare var Socket3: any;                 /* engine/core/agar-config/agar-actions.js: the team relay socket */
 declare var customLMID: number;           /* engine/core/agar-config/agar-actions.js */
-declare var SpecialEffectPlayers: Record<string, string>; /* engine/core/agar-config/agar-actions.js: nick -> effect */
 declare var clanpass: string | null;      /* modules/boot/boot-state.js (?pass=) */
 declare var MSGCOMMANDS: string;          /* modules/boot/boot-state.js, modules/chat/chat-embeds.js */
 declare var MSGCOMMANDS2: string;         /* modules/chat/chat-embeds.js */
@@ -731,10 +699,6 @@ declare var consoleMsgLM: string;         /* engine/core/boot/runtime-globals.js
 /* defined by engine/core/settings/map-settings.js and engine/master/master-config.js, which u-jsd-cfg
  * checks (its types win there): declared here only until those files are checked on this branch
  * too; DROP THIS BLOCK AT THE MERGE */
-declare var ogarcopythelb: any;
-declare var textLanguage: Record<string, string>;
-declare var profiles: { nick: string; clanTag: string; skinURL: string; color: string }[];
-declare function fancyCount2(str: string | null | undefined): number;
 /* window.chatCommand (engine/master/master-config.js sets it on window only): the bare name needs this */
 declare var chatCommand: Record<string, string>;
 
@@ -825,7 +789,8 @@ interface LmRoomCreateBody { mode: string; bots: number; tier: number; maxPlayer
 interface LmRoomModal extends HTMLDivElement {
     _lmPaint?: (note?: string, isErr?: boolean) => void;
     _lmOnOpen?: () => void;
-    _lmClose?: (replaced?: boolean) => void;
+    /* (an Event when shop.d.ts's HTMLElement._lmClose form calls it) */
+    _lmClose?: (replaced?: boolean | Event) => void;
     _lmEsc?: boolean;
 }
 /* the room window's sliders: _lmRoomOpen sets min, max, step and value as numbers (the DOM converts them) */

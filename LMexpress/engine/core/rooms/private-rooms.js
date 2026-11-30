@@ -708,7 +708,7 @@ function _lmRoomOpen(tab, code) {
         e.preventDefault(); e.stopPropagation(); close();
     };
     /* closed without joining: the server list shows the server the player is still on */
-    /** @param {boolean} [replaced] */
+    /** @param {boolean | Event} [replaced] true: another window replaces it (an Event when called as HTMLElement._lmClose) */
     var close = function (replaced) {
         window.removeEventListener('keydown', onKey, true);
         if (md.parentNode) md.parentNode.removeChild(md);

@@ -16,7 +16,8 @@
  * render-webgl-cells, render-webgl-init. render-webgl-text, render-webgl-shaders, render-frame and
  * render-2d-overlays are not checked yet (they need code changes: unchecked nulls); their members
  * are typed here from their code and their callers. */
-type LmMergeSource<T> = 0 extends (1 & T) ? any : [T] extends [DrawRender] ? Partial<DrawRender> & ThisType<DrawRender> : any;
+/* any target: the old untyped call; else the target's own type (DrawRender here, LmApplication in app.d.ts) */
+type LmMergeSource<T> = 0 extends (1 & T) ? any : Partial<T> & ThisType<T>;
 interface Window {
     /* engine/core/boot/lib-guard.js: Object.defineProperties(target, getOwnPropertyDescriptors(source)) */
     _lmMergeDescriptors<T>(target: T, source: NoInfer<LmMergeSource<T>>): T;
@@ -170,21 +171,6 @@ declare var LM_MB_RING_DEFAULT_COLORS: Record<PlayerSlotId, string>;
 declare function lmMultiboxRing(cell: LmCell, radius: number, scale: number): LmMbRing | null;
 declare function lmMultiboxRingPlayer(cell: LmCell | null | undefined): PlayerSlotId | 0;
 /* app/app-helpers.js */
-declare function lmTextTexBudget(deviceMemory: number): number;
-declare function lmTextCacheEvict(cache: Map<string, { bytes?: number; frame: number }>, bytes: number, maxCount: number, maxBytes: number, keepFrame: number, limit?: number): string[];
-declare function lmTextAtlasNew(w: number, h: number, maxPages: number): LmAtlasAlloc;
-declare function lmTextAtlasStep(n: number, max: number): number;
-declare function lmTextAtlasBankCap(max: number, banks: number): number;
-declare function lmTextAtlasUnit(b: number): number;
-declare function lmTextAtlasMaxPages(budget: number, w: number, h: number, maxLayers: number): number;
-declare function lmTextAtlasAlloc(at: LmAtlasAlloc, w: number, h: number): LmAtlasSlot | null;
-declare function lmTextAtlasFree(at: LmAtlasAlloc, slot: LmAtlasSlot | null): void;
-declare function lmTextAtlasLayers(at: LmAtlasAlloc): number;
-declare function lmMassTexDue(entry: LmMassEntry | undefined, text: string, style: string, now: number, spentMs: number, budgetMs: number, forced: number, maxForced: number, busy: boolean | undefined): 0 | 1 | 2;
-declare function lmMassDue(now: number, lagMs: number, rnd: number): number;
-declare function lmMassLag(deferred: number, drawn: number, frameMs: number, minLagMs: number): number;
-declare function lmMassPoolTrim<K>(pool: Map<K, { bytes?: number; frame: number }>, bytes: number, maxBytes: number, frame: number, staleFrames: number, keepFrame: number, limit: number): K[];
-declare function lmClockMs(): number;
 /* Navigator.deviceMemory (GB), Chromium only */
 interface Navigator { readonly deviceMemory?: number; }
 /* ---- the GPU food (render-webgl-land.js) ---- */
@@ -219,7 +205,6 @@ declare var _lmFood: {
 /* LM.food's pellet box (rev: counts its changes) */
 declare var _lmFoodBox: { arr: LmCell[] | null; len: number; ok: boolean; rev: number; x0: number; y0: number; x1: number; y1: number };
 /* rooms/private-rooms.js: the map border colour (#rrggbb, rainbow borders cycle) */
-declare function _lmBorderColorNow(): string;
 /* an LmFoodFlat that _lmFoodFlat made (ok) */
 interface LmFoodFlatOk extends LmFoodFlat {
     px: Float64Array; py: Float64Array; pr: Float32Array; pg: Int32Array;
@@ -276,14 +261,6 @@ interface LmSkinJob {
 /* app/app-helpers.js lmSkinLayersNew: which skin each layer holds and when it was last drawn */
 interface LmSkinLayerOwner { node: LmSkinNode | WeakRef<LmSkinNode>; keys: string[]; }
 interface LmSkinLayers { max: number; next: number; used: number[]; owner: (LmSkinLayerOwner | null)[]; }
-declare function lmSkinLayersNew(max: number): LmSkinLayers;
-declare function lmSkinLayerPick(st: LmSkinLayers, frame: number): number;
-declare function lmSkinLayerTake(st: LmSkinLayers, layer: number, owner: LmSkinLayerOwner, frame: number): LmSkinLayerOwner | null;
-declare function lmSkinLayerTouch(st: LmSkinLayers | null, layer: number, frame: number): void;
-declare function lmSkinLayersGrow(st: LmSkinLayers, extra: number): LmSkinLayers;
-declare function lmSkinUnpremulLut(): Uint8Array;
-declare function lmSkinSlack(): { stamp: number | null; used: number };
-declare function lmSkinJobsRun<J>(jobs: J[], budgetMs: number, avg: number, clock: () => number, now: number, seenMs: number, run: (job: J) => void, slack: { stamp: number | null; used: number } | null, stamp: number | null, lane: { starved: boolean } | null): number;
 /* boot/runtime-globals.js */
 declare var _lmDlVirus: string | null;
 declare var LM_DL_VIRUS_A: number;
@@ -321,8 +298,6 @@ interface LmMbCamera {
     out: LmMbCameraOut;
 }
 /* app/app-helpers.js: jelly index runs (they return the next write position) */
-declare function lmJellyFanIndices(out: Uint32Array | number[], at: number, center: number, n: number): number;
-declare function lmJellyBandIndices(out: Uint32Array | number[], at: number, base: number, n: number): number;
 /* boot/runtime-globals.js: cell colours and skins of both renderers */
 declare function lmOwnColorPlaying(): boolean;
 declare function lmOwnBodyColor(cell: LmCell | null | undefined): string | null;

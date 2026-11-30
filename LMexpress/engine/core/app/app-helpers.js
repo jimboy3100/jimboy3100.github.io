@@ -39,7 +39,7 @@
      * @returns {LmSkinLayers}
      */
     function lmSkinLayersNew(max) {
-        var /** @type {number[]} */ used = [], /** @type {unknown[]} */ owner = [];
+        var /** @type {number[]} */ used = [], /** @type {(LmSkinLayerOwner | null)[]} */ owner = [];
         for (var i = 0; i < max; i++) {
             used.push(-1);
             owner.push(null);
@@ -66,7 +66,7 @@
     /**
      * @param {LmSkinLayers} st
      * @param {number} layer
-     * @param {unknown} owner
+     * @param {LmSkinLayerOwner} owner
      * @param {number} frame
      */
     function lmSkinLayerTake(st, layer, owner, frame) {
@@ -180,7 +180,7 @@
      * multibox unit cell) before the others, else the oldest one; -1 when there is none.
      */
     /**
-     * @param {LmSkinJob[]} jobs
+     * @param {LmSkinQueued[]} jobs
      * @param {number} now
      * @param {number} seenMs
      */
@@ -204,7 +204,7 @@
      * expected to fit into what is left, unless it ran nothing in its previous frame
      * (lane.starved): every queue still moves at least every other frame. */
     /**
-     * @template {LmSkinJob} J
+     * @template {LmSkinQueued} J
      * @param {J[]} jobs
      * @param {number} budgetMs
      * @param {number} avg
@@ -305,7 +305,7 @@
      * @param {number} w
      * @param {number} h
      * @param {number} maxPages
-     * @returns {LmTextAtlas}
+     * @returns {LmAtlasAlloc}
      */
     function lmTextAtlasNew(w, h, maxPages) {
         /* freed: slots given back so far (a label left without a slot tries again after one) */
@@ -355,10 +355,10 @@
     /* a slot { page, x, y, cw, h, shelf } for a w x h label, or null (too big, or all pages full);
      * may add a page (at.pages.length grows: the caller makes the texture array bigger) */
     /**
-     * @param {LmTextAtlas} at
+     * @param {LmAtlasAlloc} at
      * @param {number} w
      * @param {number} h
-     * @returns {LmTextSlot | null}
+     * @returns {LmAtlasSlot | null}
      */
     function lmTextAtlasAlloc(at, w, h) {
         if (!(w > 0 && h > 0) || w > at.w || h > at.h) return null;
@@ -369,7 +369,7 @@
                 if (at.pages.length >= at.maxPages) return null;
                 at.pages.push({ top: 0, shelves: [] });
             }
-            var page = at.pages[p], /** @type {LmTextShelf | null} */ best = null, bestF = -1, s, f, sh;
+            var page = at.pages[p], /** @type {LmAtlasShelf | null} */ best = null, bestF = -1, s, f, sh;
             /* the lowest fitting shelf with room */
             for (s = 0; s < page.shelves.length; s++) {
                 sh = page.shelves[s];
@@ -397,28 +397,28 @@
     /* gives the slot's span back (merged with free neighbours); empty shelves at the top of their
      * page are removed, so the page's height can be used for any label again */
     /**
-     * @param {LmTextAtlas} at
-     * @param {LmTextSlot | null | undefined} slot (none, or one without a shelf: returns at once)
+     * @param {LmAtlasAlloc} at
+     * @param {LmAtlasSlot | null | undefined} slot (none, or one without a shelf: returns at once)
      */
     function lmTextAtlasFree(at, slot) {
         var sh = slot && slot.shelf;
         /* slot is set from here on: sh is its shelf */
-        if (!sh || /** @type {LmTextSlot} */ (slot).freed) return;
-        /** @type {LmTextSlot} */ (slot).freed = true;
+        if (!sh || /** @type {LmAtlasSlot} */ (slot).freed) return;
+        /** @type {LmAtlasSlot} */ (slot).freed = true;
         var fr = sh.free, i = 0;
-        while (i < fr.length && fr[i] < /** @type {LmTextSlot} */ (slot).x) i += 2;
-        fr.splice(i, 0, /** @type {LmTextSlot} */ (slot).x, /** @type {LmTextSlot} */ (slot).cw);
+        while (i < fr.length && fr[i] < /** @type {LmAtlasSlot} */ (slot).x) i += 2;
+        fr.splice(i, 0, /** @type {LmAtlasSlot} */ (slot).x, /** @type {LmAtlasSlot} */ (slot).cw);
         if (i + 2 < fr.length && fr[i] + fr[i + 1] === fr[i + 2]) { fr[i + 1] += fr[i + 3]; fr.splice(i + 2, 2); }
         if (i >= 2 && fr[i - 2] + fr[i - 1] === fr[i]) { fr[i - 1] += fr[i + 1]; fr.splice(i, 2); }
         sh.used--;
         at.freed = (at.freed || 0) + 1;
-        var page = at.pages[/** @type {LmTextSlot} */ (slot).page];
+        var page = at.pages[/** @type {LmAtlasSlot} */ (slot).page];
         while (page && page.shelves.length && !page.shelves[page.shelves.length - 1].used) {
-            page.top = /** @type {LmTextShelf} the loop checked shelves.length */ (page.shelves.pop()).y;
+            page.top = /** @type {LmAtlasShelf} the loop checked shelves.length */ (page.shelves.pop()).y;
         }
     }
     /* pages up to the last one that holds a label */
-    /** @param {LmTextAtlas} at */
+    /** @param {LmAtlasAlloc} at */
     function lmTextAtlasLayers(at) {
         for (var p = at.pages.length - 1; p >= 0; p--) if (at.pages[p].shelves.length) return p + 1;
         return 0;
@@ -557,7 +557,7 @@
      * when it is asked for again.
      */
     /**
-     * @template {LmSkinJob} J
+     * @template {LmSkinQueued} J
      * @param {J[]} jobs
      * @param {number} now
      * @param {number} seenMs
