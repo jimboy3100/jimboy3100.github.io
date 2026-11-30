@@ -438,7 +438,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showStatsN16: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
     showStatsWorldSize: { owner: 'expanding land', consumers: ['app-core', 'app-menu'] },
     showStatsDecayInfo: { owner: 'expanding land', consumers: ['app-core', 'app-menu'] },
-    showStatsFPS: { owner: 'stats', consumers: ['app-core', 'app-menu', 'render-2d-overlays', 'utils/dyinglight'] },
+    showStatsFPS: { owner: 'stats', consumers: ['app-core', 'app-menu', 'utils/dyinglight'] },
     showStatsAlive: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
     mergeRings: { owner: 'merge', consumers: ['app-menu', 'render-2d-overlays', 'map-settings', 'mergetimer'] },
     mentionNotify: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu'] },

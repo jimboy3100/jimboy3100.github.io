@@ -59,6 +59,17 @@ check('frame time: 144 frames a second: 6.9 ms', stats(true, 144) === '6.9 ms');
 check('frame time: 30 frames a second: 33.3 ms', stats(true, 30) === '33.3 ms');
 check('frame time before the first second is counted: -- ms', stats(true, 0) === '-- ms');
 
+/* countFps (the real method) counts the frames also with the FPS stat off: the merge timer beat
+ * hint (anti.js celltimer) and the commander animation (60 / fps) read drawRender.fps */
+{
+    const cf = cut('        countFps(fake) {', "        //'renderFrame'").trim().replace(/,$/, '');
+    let clock = 1000;
+    const dr = vm.runInNewContext('({ fps: 0, renderedFrames: 0, fpsLastRequest: null, renderingDelay: 5, ' + cf + ' })', { defaultmapsettings: { showStatsFPS: false }, Date: { now: () => clock } });
+    for (let i = 0; i < 50; i++) { dr.countFps(); clock += 20; }
+    dr.countFps();
+    check('countFps counts with the FPS stat off (50 frames a second: fps 50)', dr.fps === 50 && dr.renderingDelay === 0);
+}
+
 /* the removed ping jitter option: the ping after the FPS is the plain value, an old saved
  * showStatsJitter is ignored, and the pong handler keeps no ping history any more */
 const pingLine = cut('                    var activeSpect', '                    /* [MB slot/players]');

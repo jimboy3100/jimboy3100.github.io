@@ -3446,23 +3446,23 @@
             this.heartIndicator.src = canvas.toDataURL();
             canvas = null;
         },
+        /* frames drawn in the last second, counted always (one clock read): the FPS stat only
+         * shows it (showStatsFPS, app-core.js); the merge timer beat hint (anti.js celltimer),
+         * the commander animation (60 / fps) and the render time window read it too */
         countFps(fake) {
-            if (defaultmapsettings.showStatsFPS) {
-                var Time = Date.now();
-                if (!this.fpsLastRequest) {
-                    this.fpsLastRequest = Time;
-                }
-                if (Time - this.fpsLastRequest >= 1000) {
-                    this.fps = this.renderedFrames;
-                    this.renderedFrames = 0;
-                    //
-                    this.renderingDelay = 0
-                    //
-                    this.fpsLastRequest = Time;
-                }
-                this.renderedFrames++;
-
+            var Time = Date.now();
+            if (!this.fpsLastRequest) {
+                this.fpsLastRequest = Time;
             }
+            if (Time - this.fpsLastRequest >= 1000) {
+                this.fps = this.renderedFrames;
+                this.renderedFrames = 0;
+                //
+                this.renderingDelay = 0
+                //
+                this.fpsLastRequest = Time;
+            }
+            this.renderedFrames++;
         },
         //'renderFrame': async function() { //Sonia5
         //await this.sleep(4); //Sonia5				
