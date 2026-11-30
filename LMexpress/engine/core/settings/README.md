@@ -39,7 +39,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   through `application.saveSettings(defaultmapsettings, 'ogarioSettings')`; `lmSettingsCommit` compares
   with the last save and emits `settingsChange` only for changed keys.
 - Control bindings are not settings: they live in the Hotkeys window only.
-- Theme values follow the same pattern with `LM_THEME_SCHEMA` and `lmThemeValue`.
+- Theme values follow the same pattern with `LM_THEME_SCHEMA` and `lmThemeValue`. `lmThemeValue` also
+  maps old picture addresses of stored and imported themes: `cursors/`, `banners/` and
+  `banners/dyinglight/` (moved under `LMexpress/assets/` on 2026-11-29) and the dead
+  `cdn.ogario.ovh` cursors and menu pattern (to the local copies).
 
 ## Entry points
 
@@ -49,4 +52,5 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 ## Verification
 
 `node developers/tests/<name>.js`: `settings.js` (schema, S9, change path, profile count),
-`settingsmerge.js`, `themesettings.js`, `importlive.js`, `cloudsettings.js`, `profiles.js`, `toolstab.js`.
+`settingsmerge.js`, `themesettings.js`, `importlive.js`, `cloudsettings.js`, `profiles.js`, `toolstab.js`,
+`massformat.js`, `themebridge.js`, `frametime.js` (`node developers/tools/verify.js settings`).

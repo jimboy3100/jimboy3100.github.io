@@ -39,7 +39,9 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 
 ## Invariants
 
-- One load path: a feature script is loaded with `L.load`, never with its own `<script>` injector.
+- One load path: a feature script is loaded with `L.load`, never with its own `<script>` injector
+  (still open: `engine/gamepad.js` loads `modules/gamepad-ui.js` and `modules/hudeditor.js` loads
+  `modules/hudeditor-ui.js` with their own `<script>`).
 - Every URL gets `?v=` + `window.OgVer`, so an update never runs a stale cached copy.
 - A feature started at boot stays idle while its option is off or its window closed (the comment at
   each `L.load` says what runs; analytics records every game, the gamepad reads only connected pads).
@@ -59,4 +61,6 @@ loaded), `window._lmAnalyticsLoad`.
 
 `node developers/tests/<name>.js`: `loader-contract.js`, `loadorder.js`, `public-url-contract.js`,
 `loadernotice.js`, `extension.js`, `helperowners.js`; `node developers/loader-build.js --check`.
+`node developers/tools/verify.js loaders` runs the feature's set (with `repo-integrity.js`, `libguard.js`,
+`publicapi.js`, `auditmedia.js`; `helperowners.js` runs with the architecture checks).
 The feature modules have their own tests ([developers/tests/README.md](../../../../developers/tests/README.md)).

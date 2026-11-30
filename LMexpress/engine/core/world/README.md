@@ -27,9 +27,13 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   (`lmCounters` `obsoleteSocketCallbacks`).
 - One reconnect path per disconnect (`onClose`): `master.onDisconnect` for official agar.io servers,
   the private-server auto reconnect otherwise. Do not restructure `onClose`; observe it.
-- Every game packet (live and replay) enters `handleMessage`. A handler that reads past the end throws a
-  RangeError; `_lmBadPacket` counts it (`invalidPackets`), logs it at most once per 5 s and drops the
-  packet. Any other error is rethrown. The Sigmally and Senpa parsers in `onMessage` use the same guard.
+- Every game packet (live and replay) enters `handleMessage`, except Sigmally's and Senpa's, which
+  `onMessage` reads itself. `_lmHandlePacket` records the packets it gets for replays; Sigmally and
+  Senpa games are therefore not recorded (`LM_REPLAY_PROTOCOLS` in `../replay/replay-runtime.js` leaves
+  them out; `LmUnrecordedServerType` in `developers/types/connection.d.ts`, compared by `typecheck.js`).
+  A handler that reads past the end throws a RangeError; `_lmBadPacket` counts it (`invalidPackets`),
+  logs it at most once per 5 s and drops the packet. Any other error is rethrown. The Sigmally and Senpa
+  parsers in `onMessage` use the same guard.
 - World updates (opcode 16) are all or nothing: `updateCells`, `garixUpdateCells` and
   `_handleSigmallyCellUpdate` first walk the whole packet with `_lmWorldWalk` and the family's layout
   (`_lmWuLay`: `agar`, `legacy` (protocol 6-10), `garix`, `sigmally`); if any section does not fit,
@@ -91,4 +95,4 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 
 `node developers/tests/<name>.js`: `packets.js`, `malformed.js`, `cellparsers.js`, `privatepackets.js`,
 `sendbounds.js`, `reconnect.js`, `mapborder.js`, `nativeproto.js`, `elidentity.js`, `cellindex.js`,
-`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`.
+`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`, `potionquest.js`, `debugreport.js`.

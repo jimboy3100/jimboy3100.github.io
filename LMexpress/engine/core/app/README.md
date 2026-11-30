@@ -47,4 +47,5 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 `node developers/tests/<name>.js`: `skinresolver.js`, `skincache.js`, `teamskins.js`, `skintoggles.js`,
 `videoskins.js`, `specialskins.js`, `animskins.js`, `textskin.js`, `playerkeys.js`, `minimaptrail.js`,
-`timealive.js`; `node developers/skins/build-registry.js --check`.
+`timealive.js`, `massformat.js` (`node developers/tools/verify.js app skins`);
+`node developers/skins/build-registry.js --check`.

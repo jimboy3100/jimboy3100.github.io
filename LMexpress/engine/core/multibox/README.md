@@ -323,5 +323,6 @@ F 6p, G 6p-fm, H spect (the main connection spectating + the in-game spectator),
 ## Verification
 
 `node developers/tests/<name>.js`: `mbswap.js`, `mbring.js`, `mbdeath.js`, `mbtwin.js`, `linesplit.js`,
-`mainflush.js`, `profiles.js`; Full Map and spectators: `fullmaplifecycle.js`, `fullmapfood.js`,
-`fullmaptwin.js`, `ingamespect.js`, `spectcoords.js`, `debugviewports.js`.
+`mainflush.js`, `playgate.js`, `x16sound.js`, `profiles.js`; Full Map and spectators: `fullmaplifecycle.js`,
+`fullmapfood.js`, `fullmaptwin.js`, `fullmapgpu.js`, `ingamespect.js`, `spectcoords.js`, `debugviewports.js`.
+`node developers/tools/verify.js multibox fullmap` runs all of these except `profiles.js` (feature `settings`).

@@ -17,16 +17,15 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | `LMmobile/` | Mobile controls and layout. |
 | `lib/` | One shared copy of each library (see `lib/README.md`); `lib/lm-i18n.js` and `lib/lm-theme-bridge.js` are shared with the other sites. |
 | `languages/` | Language packs. `lm-*.js` are generated from `developers/i18n/src/*.json` by `node developers/i18n/build.js` and `node developers/i18n/extension.js` (committed on purpose, never edit them by hand); `LanguagePack*.js` are kept for old URLs. |
-| `vanillaskins/`, `lowresskins/`, `skins/`, `banners/`, `cursors/`, `sounds/`, `img/`, `fonts/`, `css/`, `themes/` | Skins, pictures, sounds, fonts, styles and the themes page. Saved settings, profiles, cloud configs and replays hold many of these addresses. |
+| `LMexpress/skins/` (`vanilla/`, `lowres/`), `LMexpress/assets/` (`icons/`, `cursors/`, `sounds/`, `img/`, `fonts/`, `dyinglight/`), `skins/`, `css/`, `themes/` | Skins, pictures, sounds, fonts, styles and the themes page (moved under `LMexpress/` on 2026-11-29). Saved settings, profiles, cloud configs and replays hold many of these addresses; `lmThemeValue` maps the old `cursors/` and `banners/` ones. `banners/` and `cursors/` keep only kept copies (below). |
 | `agario/` | Copies of agar.io's client; `agario/live/` is in use (see `agario/README.md`). |
 | `Lc/` | The Legend Clan site: `Lc.html`, `index.html`, rules, members, articles, the Discord sign-in relay (`auth/`). |
-| `quarantine/extras-old/`, `LMexpress/utils/` | Smaller tools and helpers opened by the game or the site (`LMexpress/utils/dyinglight.js`, `LMexpress/utils/legendhelper.js`, `LMexpress/utils/LanguagePackHandler.js`) and quarantined legacy pages (`quarantine/extras-old/`); old redirects/archives stay at compatibility URLs where noted in `developers/audit/public-urls.json`. |
-| `ExampleScripts/`, `LMexpress/addons/` | Userscripts. `LMexpress/addons/` holds the current ones: `gamepad.user.js` (the /mobile mode of `LMexpress.user.js`), `LMTiny.user.js` and `BleedingMod.user.js` (home page), `Voicechat.user.js`, `VidMod.user.js`, `expanding-land.user.js`, `LmAddonForDelta.user.js`, `expanding-land-description.html` (in the sitemap), `compatibility/` (`Neoprivate.js`, loaded by the /neo mode; the AgarTool bridge `LMAgartool*.js`, `LMtoAgartool*.js`, `libLM.user.js`, `socket-io.min.js`) and `packet-sniffer/AgarPacketSniffer/`. `ExampleScripts/` keeps only copies at the old addresses for copies people installed by them (compatibility entries in `developers/audit/public-urls.json`, records in `developers/audit/manifest.json`): `LMAgartool.user.js` and `LMAgartool.js`, `LMtoAgartool.user.js` and `LMtoAgartool.js`, `socket-io.min.js`, `libLM.user.js`, `LmAddonForDelta.user.js`, `Neoprivate.js` and `AgarPacketSniffer/` (`AgarPacketSniffer.user.js`, `socket.io_agar.js`); no page links them. The bot servers' code `agario-bots2/` is in `LMexpress/bots/`. |
-| `agarscripts/` | Old Legend userscripts that pages still link (`DiscordSIP.user.js`, `VidMod.user.js`, `Voicechat.user.js`, `legendmod.user.js`, `goodoldlegendmod.user.js`) and `icon16.png`. |
-| `server-side/` | Source of the small servers behind the site (socket and monitor server, settings store, clan server and extension), kept as reference for redeploying them; the site never loads them. |
+| `extras/`, `LMexpress/utils/`, `quarantine/` | `extras/legendffa.html` (help.expanding.land shows it) and the `extras/website/` forwarders; smaller tools and helpers opened by the game or the site (`LMexpress/utils/dyinglight.js`, `legendhelper.js`, `LanguagePackHandler.js`, `DiscordSIP.user.js`); `quarantine/` holds legacy pages (`extras-old/`), the 2017 userscripts (`agarscripts-old/`) and the servers' source (`server-side/`), none loaded by the game; `repo-integrity.js` does not check references inside `quarantine/` (`developers/audit/exceptions.json`). |
+| `ExampleScripts/`, `LMexpress/addons/` | Userscripts. `LMexpress/addons/` holds the current ones: `gamepad.user.js` (the /mobile mode of `LMexpress.user.js`), `LMTiny.user.js` and `BleedingMod.user.js` (home page), `Voicechat.user.js`, `VidMod.user.js`, `expanding-land.user.js`, `LmAddonForDelta.user.js`, `expanding-land-description.html` (in the sitemap), `compatibility/` (`Neoprivate.js`, loaded by the /neo mode; the AgarTool bridge `LMAgartool*.js`, `LMtoAgartool*.js`, `libLM.user.js`, `socket-io.min.js`) and `packet-sniffer/AgarPacketSniffer/`. `ExampleScripts/` keeps only copies at the old addresses for copies people installed by them (compatibility entries in `developers/audit/public-urls.json`, records in `developers/audit/manifest.json`): `LMAgartool.user.js` and `LMAgartool.js`, `LMtoAgartool.user.js` and `LMtoAgartool.js`, `socket-io.min.js`, `libLM.user.js`, `LmAddonForDelta.user.js`, `Neoprivate.js`, `AgarPacketSniffer/` (`AgarPacketSniffer.user.js`, `socket.io_agar.js`) and `agario-bots2/config.json` (the old bytes: installed bot servers fetch it as their update check); no page links them. The bot servers' code `agario-bots2/` is in `LMexpress/bots/`. |
+| `quarantine/server-side/` | Source of the small servers behind the site (socket and monitor server, settings store, clan server and extension), kept as reference for redeploying them; the site never loads them. |
 | `knowledge/`, `.well-known/` | Facts for search engines and assistants, app links, security contact, certificate validation. |
 | `developers/` | The developers page, `i18n/` (language sources, scanner, build), `tests/` (local test suite, see `tests/README.md`), `tools/`, `types/` (contracts and page globals of the type check: the types are JSDoc comments in the plain .js files, checked by `tools/typecheck.js`, whose checker `package.json` pins), `bench/`, `audit/manifest.json`. |
-| `wasm/`, `monitor/`, `nicks/`, `AjaxData/` | WebAssembly parser sources and builds, the player monitor pages, nickname tools, old licence data. |
+| `wasm/`, `monitor/`, `nicks/` | WebAssembly parser sources and builds (not loaded by the game), the player monitor pages, nickname tools. |
 
 ## Deletion rules
 
@@ -53,6 +52,18 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
    the redirect pages (`skins/skins.html`, `skins/skins3.html`, `skins/skinsworking.html`, `extras/website/index.html`),
    the extension zips, `LMexpress/mobileApp/`, `knowledge/`, `llms*.txt`, `.well-known/`, `CNAME` and the
    verification files.
+7. Kept copies at old addresses: when a move breaks an address that something outside this repository
+   loads (another site, an installed userscript or bot server, saved data), a copy stays at the old
+   address (the new file's content, or the old bytes where old installs need them), while every file
+   here uses the new path. Each one is a `compatibility` entry of `developers/audit/public-urls.json`
+   (its `why` names who loads it and what it is a copy of) and, for a moved file, a
+   `developers/audit/manifest.json` record (`oldPath` the kept address, `canonicalPath` the new one,
+   `externalUrlNeeded: true`, `approvedForDeletion: false`);
+   `developers/audit/deletion-guard.js` refuses to remove a compatibility path. Restored on 2026-11-30
+   after the 2026-11-29 reorganisation: `cursors/cursor_01|02|07.cur` (Delta), `banners/expanding*`
+   (expanding.land, help.expanding.land), the `ExampleScripts/` userscripts and
+   `ExampleScripts/agario-bots2/config.json`; `extras/legendffa.html` moved back from quarantine to its
+   public address.
 
 ## Public URL and deletion safety gate
 
@@ -132,14 +143,15 @@ Identical content at multiple skin names is a compatibility issue, not permissio
 
 The URL scanner now handles explicit refs/heads branch download URLs (including APK links in
 Expanding Land and its help site), rejects unrelated jsDelivr repository prefixes, and retains
-external dynamic folder references. The lightweight public-url-contract.js test runs in CI.
+external dynamic folder references. The lightweight public-url-contract.js test runs in the Tests
+workflow (`.github/workflows/tests.yml`, started by hand only), with loader-contract.js and deletion-guard.js.
 The strict cross-repository mode rejects dirty checkouts, and coverage reports show the inspected
 commit and working-tree status. A local commit is not proof of current remote deployment.
 
 The legacy game page LMexpress/LMexpress.html remains a supported public entry point.
 Its skin registry/resolver load before the game engine, and its single reCAPTCHA API script
 invokes both existing callbacks in the same order as play.html, retaining blocking loading
-for the legacy page. The lightweight loader-contract.js CI check protects these invariants.
+for the legacy page. The lightweight loader-contract.js check protects these invariants.
 
 ### Extracted modules (`LMexpress/modules/`)
 
@@ -172,6 +184,12 @@ in `LMexpress.html` (and dynamically in strict dependency order by the thin `LMe
 | `profile/` | `profile-stats.js`, `promo-banner.js`, `boost-dropdown.js`, `profile-sync.js` | Player stats modal, promo reward token banner, `#s-boost` selector, profile tab button injection & auto-sync |
 | `server/` | `snez-api.js`, `snez-relay.js`, `server-search.js`, `auto-join.js`, `agar-versions.js` | SNEZ HTTP API, WebSocket player presence & search relay, URL/token/IP/player search, launch auto-joiners, Agar.io version history manager |
 | `admin/` | `admin.js`, `ban-system.js` | Admin tools & moderator commands, UID ban CRUD & modal |
+
+The files directly in `LMexpress/modules/` (`replaystudio.js`, `practice.js`, `discovery.js`,
+`themeworkshop.js`, `hudeditor.js`, `notifications.js`, ...) are optional features that
+`engine/core/loader/feature-loaders.js` loads through `_lmLoader.load`, at boot or on first use
+([loader README](../LMexpress/engine/core/loader/README.md)); the window parts `gamepad-ui.js` and
+`hudeditor-ui.js` are loaded by `engine/gamepad.js` / `hudeditor.js` when their window first opens.
 
 **Module convention:**
 ```js

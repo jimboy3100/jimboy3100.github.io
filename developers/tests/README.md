@@ -82,7 +82,15 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   and no checked file or `developers/types/*.d.ts` with more `any` in its types than
   `fixtures/unsafetypes-baseline.json`; `--update` only lowers it, `--list` prints the counts).
 - `node developers/tools/verify.js <feature>` (or `--changed`) runs a feature's quick tests from
-  `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests.
+  `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests,
+  `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`)
+  picks the features whose `paths` (or `tsconfig` files) match the changed files and always adds
+  `architecture` (the architecture checks of the bullet above plus `helperowners.js`, `settings.js` and
+  `tools/typecheck`); changed
+  files of no feature are listed. Features: one per area and per feature module, plus `types`, `app`,
+  `hud`, `director`, and `sourcepaths`, `differential`, `i18nenv` for the shared helpers of `lib/`.
+- `node developers/tools/typecheck.js` (JSDoc type check, see `developers/tools/README.md`) fails when the
+  TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP.
 
 ## Repository audit (before deleting or moving files)
 

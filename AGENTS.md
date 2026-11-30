@@ -34,8 +34,9 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
 - **No second implementation.** Before adding or changing a feature, find what already exists for it:
   settings and translations, public and internal functions, event handlers, renderers, resource
   managers, UI controls, tests and compatibility shims. If an equivalent exists, extend or fix that one;
-  never add a parallel system or another local forwarding wrapper (translation, escaping, shop
-  helpers, script loaders, ghost identity, skin resolution, ring or shader setup). Merge shared
+  never add a parallel system or another local forwarding wrapper (translation, escaping (one owner:
+  `LM.utils.escapeHtml`, `modules/utils/html-escape.js`), shop helpers, script loaders (feature and
+  on-demand scripts: `window._lmLoader.load`), ghost identity, skin resolution, ring or shader setup). Merge shared
   behaviour, not independent state: P1-P6, Full Map sources, Practice and Replay, protocol families,
   Canvas2D and WebGL, and public userscript URLs stay separate. One place per purpose: every input
   binding lives in the Hotkeys window only.
@@ -92,7 +93,7 @@ Every changed JS file: `node --check <file>`. Then the node tests of the area (e
 | Hotkeys, input, gamepad | `hotkeysautosave.js`, `hotkeysrestore.js`, `zoomlevels.js`, `deadhotkeys.js`, `gamepad.js`, `splitmacros.js`, `scantrick.js` |
 | Feature modules (`LMexpress/modules/*.js`) | the test of the same name: `replaystudio.js`, `practice.js`, `hudeditor.js`, `notifications.js`, `plugins.js`, `winstack.js`, `discovery.js`, `analytics.js`, `deathrecap.js`, `smalltools.js`, `themeworkshop.js`, `agartool.js`, `a11ypoll.js` |
 | HUD | `hudhelpers.js`, `hudscale.js`, `hudhide.js`, `massformat.js`, `menufit.js` |
-| Phones (`LMmobile/`) | `phonejoystick.js`, `phoneextras.js`, `mobileeditor.js`, `minimaprows.js`, `mobilestatsping.js` |
+| Phones (`LMmobile/`) | `phonejoystick.js`, `phoneextras.js`, `mobileeditor.js`, `minimaprows.js`, `mobilestatsping.js`, `shortcutrows.js`, `clickfollow.js`; emulated mouse events (`window.lmIsEmulatedMouse`): `scantrick.js` |
 | Translations | `i18n.js` and `node developers/i18n/scan.js --strict` |
 | Deleting or moving files | `repo-integrity.js` and the audit in [developers/REPOSITORY.md](developers/REPOSITORY.md#public-url-and-deletion-safety-gate) |
 
@@ -109,7 +110,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 | `node developers/tests/loadorder.js` | no file needs a global at load time that no earlier script is sure to define; no new or grown load-time cycle (baseline `developers/tests/fixtures/loadorder-cycles.json`; `--update` only lowers it) |
 | `node developers/tests/settings.js` | S9: each setting of `LM_SETTINGS_SCHEMA` names its owner and every file that uses it |
 | `node developers/tests/helperowners.js` | modules take the translation, escaping and shop helpers from their one owner module |
-| `node developers/tools/typecheck.js` | type check (checkJs) of the files in `developers/tsconfig.check.json` with `developers/types/lm-globals.d.ts`; fails (exit 1) when the pinned TypeScript is not found, `--contracts-only` prints SKIP instead |
+| `node developers/tools/typecheck.js` | type check (checkJs) of the files in `developers/tsconfig.check.json` with `developers/types/lm-globals.d.ts` (strict, `noImplicitOverride`, `exactOptionalPropertyTypes`); fails (exit 1) when the pinned TypeScript is not found, `--contracts-only` prints SKIP instead |
 | `node developers/tests/unsafetypes.js` | no `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`, and no file of `developers/tsconfig.check.json` or `developers/types/*.d.ts` with more `any` in its types than its baseline (`developers/tests/fixtures/unsafetypes-baseline.json`; `--update` only lowers it) |
 | `node developers/tests/globals.js` | no new `window.*` global without an entry and a reason in `developers/tests/fixtures/globals-allowlist.json` |
 | `node developers/tests/boundaries.js` | no new dependency in a forbidden direction (`developers/tests/fixtures/boundaries.json`: DOM in parsers, multibox calling render internals, ...) |
@@ -117,4 +118,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 | `node developers/tests/generated.js` | generated files equal what their generator writes (language packs, skin registry, settings types, loader bootstrap) |
 
 Shortcut: `node developers/tools/verify.js --changed` runs the quick tests of the features your changed
-files belong to plus these checks (`node developers/tools/verify.js <feature>` for one feature).
+files belong to plus, always, all of these checks (the `architecture` feature); changed files that belong
+to no feature are listed, only these checks cover them. `node developers/tools/verify.js <feature>` runs
+one feature, `--list` shows them (`developers/tests/fixtures/features.json`: one per area and per feature
+module, plus `types`, `app`, `hud`, `director`, `differential`, `sourcepaths`, `i18nenv`).

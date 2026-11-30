@@ -31,6 +31,13 @@ the fallback. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   DEPTH_TEST / CULL_FACE, blend function and viewport change only through `_lmGlProgram`, `_lmGlVao`,
   `_lmGlCap`, `_lmGlBlend`, `_lmGlViewport` (cache `_lmGlSt` per context). The cache is reset when a
   context is made or restored and after `_lmSkinGpuPut`.
+- The `gridGl` members are reset in named groups (`_lmGlSets`: grid, retry, rings, elMap, ...) by one
+  helper, `_lmGlDispose(gl, names, zero)` (render-webgl-init.js): it deletes their programs, VAOs and
+  buffers on a live context (`gl` null: nothing deleted) and sets them to null; the context-loss and
+  restore handlers and the lazy builders use it.
+- `_lmGlGen` (render-webgl-shaders.js) goes up on every `webglcontextlost` and `webglcontextrestored`
+  of `gl`: a skin upload job carries the generation it was queued in and is dropped when it differs
+  (a restored context is the same object, so `gl` alone cannot tell).
 - Fallback rule: `canUseWebGLScene` is a capability and safety gate, not a second renderer choice. A
   frame it refuses is drawn whole by Canvas2D; the reason is left in `_lmGlWhy` (`GLW`, names in
   `GLW_IDS`, e.g. `off` when the setting `webgl2Acceleration` is false, `contextLost`) and counted by
@@ -48,5 +55,5 @@ the fallback. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 `node developers/tests/<name>.js`: `renderbatch.js`, `overlayfx.js`, `gltextstate.js`, `textskin.js`,
 `viewbounds.js`, `hotpaths.js`, `jelly.js`, `jellycadence.js`, `gridclear.js`, `spawnburst.js`,
-`frametime.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`. Headless Chrome checks (`glbatch.js`,
+`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`. Headless Chrome checks (`glbatch.js`,
 `skinbanks.js`, `skinqueue.js`, `bench.js`) are for releases only.
