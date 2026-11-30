@@ -65,7 +65,7 @@ type LmShopModules = LmModules & {
 /* ---- the agar.io GameConfiguration (window.GameConfiguration, shop-config-loader.js) ----
  * Server JSON. A row field is the value itself or { _value: value } (the code reads
  * (f && f._value) || f), so a field the code reads that way is LmGcField: any, the server boundary.
- * Only the sheets and fields the area reads are listed; every other sheet is unknown. */
+ * Only the rows and fields the area reads are typed (the sheets themselves stay any, config.d.ts). */
 type LmGcField = any;
 /* 'Wallet - In-App Purchases' */
 interface LmGcIapRow {
@@ -87,14 +87,7 @@ interface LmGcSoftPurchaseRow {
     id?: LmGcField; purchaseId?: LmGcField; productId?: LmGcField; currencyAmount?: LmGcField;
     currencyProductId?: LmGcField; currencyType?: LmGcField; currency?: LmGcField; [field: string]: unknown;
 }
-interface LmGameConfigSheets {
-    'Wallet - In-App Purchases'?: LmGcIapRow[];
-    [sheet: string]: unknown;
-}
-interface LmGameConfiguration {
-    gameConfig?: LmGameConfigSheets;
-    [key: string]: unknown;
-}
+/* the whole file: LmGameConfiguration (config.d.ts) */
 /* the skin entries the shop lists and checks (gameplay / shop rows, getOwnedCustomSkinEntries) */
 interface LmShopSkinEntry {
     productId?: string; image?: string; skinType?: string; gameplayId?: LmGcField; cellColor?: LmGcField;
@@ -450,8 +443,7 @@ interface LmStore {
 }
 
 /* ---- page globals the area uses by bare name ---- */
-/* jQuery (vendor, untyped: the compatibility boundary) */
-declare var $: any;
+/* jQuery: $ is declared in config.d.ts */
 /* the agar.io client's game object (store/promo-capture.js: Core.ui.mainUI; untyped game code) */
 declare var Core: any;
 /* i18n/i18n-bridge.js (window._lmxT): lmT for the LMexpress.js modules */

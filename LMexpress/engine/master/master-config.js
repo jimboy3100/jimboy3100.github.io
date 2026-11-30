@@ -302,7 +302,7 @@ var Lmagarversion = "";
 
 /** @type {LmGameConfiguration | null} */
 window.LMGameConfiguration = null;
-/** @type {Promise<LmGameConfiguration | null>} */
+/** @type {Promise<LmGameConfiguration | null> | null} null: the shop picked another library version or URL (shop-modal.js) */
 window.LMGameConfigurationReady = new Promise(function(resolve) {
     var version = window.agarversion || (typeof Lmagarversion !== 'undefined' && Lmagarversion) || window.LM_STORED_AGARVERSION() || "v15/10935/";
     if (!version.endsWith('/')) version += '/';
