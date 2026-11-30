@@ -175,9 +175,12 @@
         $('#Userscript' + letter).blur(/** @param {any} e a jQuery event (untyped library) */ function (e) {
             var newUrl = $('#Userscript' + letter).val();
             var prevUrl = window[urlKey];
+            /* only a plain http(s) address is fetched (//host, \\host, https:\\host reach a third
+             * party without the check of plugins.js) */
+            var fetchable = /^https?:\/\//i.test(String(newUrl || '').trim());
             if (!e.isTrigger && newUrl !== '' && newUrl !== prevUrl) {
-                _lmUserscriptSetEnabled(slot, true);
-                window._lmUsAsk[slot] = true;
+                _lmUserscriptSetEnabled(slot, fetchable);
+                window._lmUsAsk[slot] = fetchable;
             }
             if (newUrl === '' && prevUrl) {
                 window[urlKey] = '';
@@ -185,7 +188,7 @@
             } else if (newUrl !== '' && newUrl !== prevUrl) {
                 window[urlKey] = newUrl;
                 localStorage.setItem(urlKey, newUrl);
-                $.get(newUrl, null, /** @param {string} code */ function (code) {
+                if (fetchable) $.get(newUrl, null, /** @param {string} code */ function (code) {
                     $('#Userscripttexture' + slot).val(code);
                     $('#userscriptBtn' + slot).click();
                 }, 'text');

@@ -161,6 +161,21 @@ check('sha256 matches the standard digest', P.sha256('abc') === require('crypto'
     check('third-party slot: refused code stays unapproved', ctx._lmUsGate(2, 'two()', false) === false && asks === 2);
     store.Userscript2 = 'https://www.legendmod.ml/p.js'; asks = 0;
     check('official slot: starts without asking', ctx._lmUsGate(2, 'three()', false) === true && asks === 0);
+    /* a URL the browser still fetches from a third party but that is not a plain http(s) address:
+     * never run unchecked (not at start, not when typed in, not even when the confirm would say yes) */
+    answer = true;
+    const odd = ['//evil.example/x.js', '\\\\evil.example\\x.js', 'https:\\\\evil.example/x.js', 'ht\ttps://evil.example/x.js', ' //evil.example/x.js '];
+    check('odd third-party URLs: refused without running', odd.every(u => {
+        store.Userscript3 = u; asks = 0;
+        return ctx._lmUsGate(3, 'four()', false) === false && ctx._lmUsGate(3, 'four()', true) === false && asks === 0;
+    }));
+    store.Userscript3 = ''; asks = 0;
+    check('pasted code without a URL still runs', ctx._lmUsGate(3, 'five()', false) === true && asks === 0);
+    store.Userscript3 = 'null';
+    check('an old "null" URL value counts as no URL', ctx._lmUsGate(3, 'five()', false) === true);
+    /* the URL box fetches only a plain http(s) address */
+    const us = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'userscripts', 'userscripts.js'), 'utf8');
+    check('userscripts: the URL box fetches only http(s) addresses', /var fetchable = \/\^https\?:\\\/\\\/\/i\.test\(/.test(us) && /if \(fetchable\) \$\.get\(newUrl/.test(us) && (us.match(/\$\.get\(/g) || []).length === 1);
 })();
 
 /* ---- Lab storage ---- */

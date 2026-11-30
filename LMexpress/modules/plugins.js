@@ -472,8 +472,14 @@
         n = +n;
         if (!(n >= 1 && n <= SLOTS)) return true;
         code = typeof code === 'string' ? code : '';
-        var pm = parseMeta(code), url = safeUrl(lsGet('Userscript' + n) || '');
+        var raw = (lsGet('Userscript' + n) || '').trim();
+        var pm = parseMeta(code), url = safeUrl(raw);
         var r = R(n);
+        /* fail closed: a URL that is not a plain http(s) address (//host/x.js, \\host\x.js,
+         * https:\\host/x.js, a tab in the scheme) can still be fetched by the browser from a third
+         * party, so it is refused as a declined confirm is, never run unchecked ('null': an old
+         * empty value, as _lmUserscriptEnabled reads it) */
+        if (raw && raw !== 'null' && !url) { refresh(); return false; }
         if (pm.ok) {
             var c = compat(pm.meta, ogVer());
             if (!c.ok) {
