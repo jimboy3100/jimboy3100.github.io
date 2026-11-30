@@ -4381,8 +4381,10 @@
             }
         },
         updateProducts(prod) {
+            /* a message without product updates (game over, 62) stopped the rest of its handling here */
+            if (!prod || !prod.length) return;
             for (var i = 0; i < prod.length; i++) {
-                this.updateWalletInfo([prod[i].userWalletItem])
+                if (prod[i] && prod[i].userWalletItem) this.updateWalletInfo([prod[i].userWalletItem])
             }
         }
     });
