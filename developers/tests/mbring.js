@@ -30,7 +30,9 @@ vm.createContext(ctx);
 const fnOpt = n => main.indexOf('\nfunction ' + n + '(') < 0 ? '' : fn(n);
 const regAt = main.indexOf('\nvar lmMbPlayers = ');
 if (regAt < 0) throw new Error('missing lmMbPlayers');
-vm.runInContext(v('LM_MB_MAX_PLAYERS') + '\n' + main.slice(regAt + 1, main.indexOf('\n});\n', regAt) + 4) + '\n' +
+/* the registry literal ends at its first line `})...;` (the closing parentheses of its JSDoc casts) */
+const regEnd = regAt + main.slice(regAt).search(/\n\}\)+;\n/);
+vm.runInContext(v('LM_MB_MAX_PLAYERS') + '\n' + main.slice(regAt + 1, main.indexOf(';\n', regEnd) + 1) + '\n' +
     ['lmMbUnitValid', 'lmMbAlive', '_lmMbOwnLive'].map(fnOpt).join('\n') + '\n' + fnOpt('lmMbMainHeld'), ctx);
 vm.runInContext(['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map(v).join('\n') + '\n' +
     ['getActiveSpect', 'lmMbSlotOf', 'lmMultiboxRingPlayer', 'lmMultiboxControlledPlayer', 'lmMultiboxRing'].map(fn).join('\n'), ctx);

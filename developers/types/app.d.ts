@@ -469,7 +469,7 @@ declare var LMHudHelpers: {
     /* the module's other functions (read by the tests) */
     [key: string]: unknown;
 };
-declare function getActiveSpect(unitNumber: number | null): LmMbUnit | null;    /* engine/core/multibox/mb-players.js */
+/* getActiveSpect: engine/core/multibox/mb-players.js (checked), typed by its JSDoc */
 /* lmGhostListExpired (multibox/mb-ghosts.js), LM_MINIMAP_TRAIL_MS, lmMiniMapTrail and lmMbMiniMapMarkers
  * (multibox/mb-camera-hud.js): checked, typed by their JSDoc */
 

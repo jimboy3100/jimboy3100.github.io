@@ -307,8 +307,7 @@ interface LmMbCamera {
 /* boot/lib-guard.js: the top-level alias of window.application */
 declare var application: Window['application'];
 /* ---- page globals of render-frame.js (the camera and renderFrame) ---- */
-/* multibox/mb-players.js: the spect.js connections (units, Full Map tiles, the spectator) */
-declare var spects: LmMbUnit[];
+/* multibox/mb-players.js (checked): spects, the spect.js connections, is typed by its JSDoc */
 /* multibox/mb-camera-hud.js (checked): LM_MB_CAMERA_NEAR / FAR, lmSmoothstep, lmMbEachPlayer and
  * lmMbCameraCollect are typed by its JSDoc */
 /* multibox/mb-food-dedup.js */

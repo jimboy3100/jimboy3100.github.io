@@ -1,7 +1,9 @@
+// @ts-check
 /* mb-players.js — Multibox player registry, death scope, and slot management.
  * Extracted from LMexpress/engine/ogario.v4.js (L225-L657).
  */
 window.spects = window.spects || [];
+/** @type {LmMbUnit[]} the spect.js connections (units, Full Map tiles, the in-game spectator) */
 var spects = window.spects;
 /* Multibox players (lmMbPlayers): which client plays in which slot. P1 is the main client
  * (window.legendmod), P2..P6 are spect.js units (player true) in window.spects; the registry
@@ -19,7 +21,8 @@ var spects = window.spects;
 var LM_MB_MAX_PLAYERS = 6;
 /* how long after the last player's death its menu may still be hidden by a unit spawning (spect.js) */
 var LM_MB_DEATH_MENU_MS = 30000;
-var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lmMbPlayers : (window.lmMbPlayers = {
+/** @type {LmMbPlayers} */
+var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lmMbPlayers : (window.lmMbPlayers = /** @type {LmMbPlayers} the lifecycle and selection members are added below (the function at the end of this file) */ (/** @type {LmMbPlayersCore} */ ({
     _lm: 1,
     slots: [null, null, null, null, null, null, null],
     reserved: [0, 0, 0, 0, 0, 0, 0],
@@ -54,7 +57,7 @@ var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lm
         for (var i = 2; i <= LM_MB_MAX_PLAYERS; i++) {
             if (this.slots[i] || this.reserved[i]) continue;
             this.reserved[i] = ++this._epoch;
-            return { slotId: i, slotEpoch: this._epoch };
+            return { slotId: /** @type {PlayerSlotId} i runs 2 .. LM_MB_MAX_PLAYERS */ (i), slotEpoch: this._epoch };
         }
         return null;
     },
@@ -92,16 +95,18 @@ var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lm
     },
     _rebuild: function () {
         this.ordered.length = 0;
-        for (var i = 2; i <= LM_MB_MAX_PLAYERS; i++) if (this.slots[i]) this.ordered.push(this.slots[i]);
+        for (var i = 2; i <= LM_MB_MAX_PLAYERS; i++) if (this.slots[i]) this.ordered.push(/** @type {LmMbUnit} checked */ (this.slots[i]));
         this.revision++;
     }
-});
-/* Look up a multibox unit by its connection number (.number): the registry, else (a unit not
+})));
+/** Look up a multibox unit by its connection number (.number): the registry, else (a unit not
  * made by addBox: an older spect.js, a script) the units in spects.
  * Unit numbers are max(existing)+1, NOT necessarily array index+1.
  * After deleting a middle unit the indices drift. Full Map tiles and the in-game spectator
  * share the numbering (a unit opened while Full Map runs gets 16 or more), but a spectator
- * (player false) is never the unit you control. */
+ * (player false) is never the unit you control.
+ * @param {number | null} unitNumber a connection number (window.multiboxPlayerEnabled; 0 / null: none)
+ * @returns {LmMbUnit | null} */
 function getActiveSpect(unitNumber) {
     if (!unitNumber) return null;
     var sp = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers.bySource.get(unitNumber) : null;
@@ -112,14 +117,16 @@ function getActiveSpect(unitNumber) {
     }
     return null;
 }
-/* The slot of a player: 1 for the main client (or none), a unit's slotId, 2 for a unit without
- * one (not made by addBox: the old single unit) */
+/** The slot of a player: 1 for the main client (or none), a unit's slotId, 2 for a unit without
+ * one (not made by addBox: the old single unit); lmSetMbUnit passes {} for a unit not found (2)
+ * @param {LmConnection | LmMbUnit | { slotId?: number } | null | undefined} p
+ * @returns {PlayerSlotId} */
 function lmMbSlotOf(p) {
     if (!p || p === window.legendmod) return 1;
     return p.slotId >= 2 ? p.slotId : 2;
 }
 window.lmMbSlotOf = lmMbSlotOf;
-/* The one place that changes the multibox unit you control (window.multiboxPlayerEnabled:
+/** The one place that changes the multibox unit you control (window.multiboxPlayerEnabled:
  * a unit number, null = the main player). LMEvents 'multiboxSwap' is sent from here, once per
  * real change, so every path reports it: hotkeys, a unit dying, focus at spawn, reconnects.
  * lmMbPlayers.activeSlot follows it (slot and previousSlot in the event).
@@ -133,17 +140,20 @@ window.lmMbSlotOf = lmMbSlotOf;
  * spawn again (application._lmMbFocus: respawn opens its socket first). So multiboxPlayerEnabled,
  * activeSlot, lmMbFocused and lmActiveUnit name the same player before anything routes an action.
  * Everything is written before the event: a listener that switches, adds or removes players sees
- * the new state and its change stays. */
+ * the new state and its change stays.
+ * @param {number | null} unit a unit's connection number; 0 / null: the main player
+ * @param {LmMbUnit} [sp] the unit that asks (selectPlayer): the number must still be its own */
 function lmSetMbUnit(unit, sp) {
-    var prev = +window.multiboxPlayerEnabled || 0, reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
+    var prev = +/** @type {number} null (the main) gives +null = 0 */ (window.multiboxPlayerEnabled) || 0, reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
     var prevSlot = reg ? reg.activeSlot || 1 : (prev ? 2 : 1);
-    var takes = function (s) { return lmMbUnitValid(s) && lmMbStatus(s) !== 'offline'; };
-    unit = +unit || 0;
+    var takes = /** @param {LmMbUnit | null} s */ function (s) { return lmMbUnitValid(s) && lmMbStatus(s) !== 'offline'; };
+    unit = +/** @type {number} null gives 0 (the main) */ (unit) || 0;
     if (unit) {
         var want = getActiveSpect(unit);
         if (!takes(want) || (sp && want !== sp)) unit = prev && takes(getActiveSpect(prev)) ? prev : lmMbFallbackUnit(null, 'removed');
     }
     window.multiboxPlayerEnabled = unit || null;
+    /** @type {PlayerSlotId} */
     var slot = unit ? lmMbSlotOf(getActiveSpect(unit) || {}) : 1;
     if (reg) reg._activeSlot = slot;
     if (unit === prev) return;
@@ -157,10 +167,11 @@ function lmSetMbUnit(unit, sp) {
     }
     if (window.LMEvents._has('multiboxSwap')) window.LMEvents.emit('multiboxSwap', { unit: unit, previous: prev, slot: slot, previousSlot: prevSlot });
 }
-/* scope of a death for LMEvents 'death' (unit: 0 = the main player, else a multibox unit number):
+/** scope of a death for LMEvents 'death' (unit: 0 = the main player, else a multibox unit number):
  * 'unit' while the main player or another multibox unit still lives (only that one is lost, the
  * game goes on), 'all' when nothing of ours lives any more. Full Map / in-game spectators are no
- * units (player false) and never count. */
+ * units (player false) and never count.
+ * @param {number} unit @returns {'unit' | 'all'} */
 function lmDeathScope(unit) {
     unit = +unit || 0;
     var lm = window.legendmod, list = window.spects;
@@ -172,9 +183,10 @@ function lmDeathScope(unit) {
     return 'all';
 }
 window.lmDeathScope = lmDeathScope;
-/* A player of ours alive: the main client while it plays (LM.play); a spect.js connection only
+/** A player of ours alive: the main client while it plays (LM.play); a spect.js connection only
  * as a playing unit (player) with a life (active). A Full Map or in-game spectator never is,
- * whatever its active flag. */
+ * whatever its active flag.
+ * @param {LmConnection | LmMbUnit | null | undefined} p @returns {boolean} */
 function lmMbAlive(p) {
     if (!p) return false;
     if (p === window.legendmod) return !!p.play;
@@ -182,21 +194,23 @@ function lmMbAlive(p) {
 }
 window.lmMbAlive = lmMbAlive;
 window.lmSetMbUnit = lmSetMbUnit;
-/* A multibox unit that may hold the focus: a playing connection of ours (never a Full Map tile or
+/** A multibox unit that may hold the focus: a playing connection of ours (never a Full Map tile or
  * the in-game spectator: player false), not closed for good (_lmRemoved), in its player slot
- * (lmMbPlayers) or, a unit without one (an older spect.js), in spects. */
+ * (lmMbPlayers) or, a unit without one (an older spect.js), in spects.
+ * @param {LmConnection | LmMbUnit | null | undefined} sp @returns {boolean} */
 function lmMbUnitValid(sp) {
     if (!sp || sp === window.legendmod || sp.player === false || sp._lmRemoved) return false;
-    if (sp.slotId >= 2) return lmMbPlayers.isCurrent(sp);
+    if (sp.slotId >= 2) return lmMbPlayers.isCurrent(/** @type {LmMbUnit} not window.legendmod: a spect.js connection */ (sp));
     var list = window.spects;
-    return !!list && list.indexOf(sp) !== -1;
+    return !!list && list.indexOf(/** @type {LmMbUnit} not window.legendmod */ (sp)) !== -1;
 }
 window.lmMbUnitValid = lmMbUnitValid;
-/* MB-R23: is the dead main client's view held for a multibox unit now (window.mainPlayerDeadMbActive,
+/** MB-R23: is the dead main client's view held for a multibox unit now (window.mainPlayerDeadMbActive,
  * read through here, never raw)? Only while a unit of ours lives that lmMbAlive and lmMbUnitValid
  * accept: a flag left set after every unit died, closed or was removed (cells of it still listed)
  * holds nothing, and the main view (its server viewport, its coverage) counts again. Read-only (the
- * flag itself is released by _lmKeepMainSuppressed); nothing allocated (read per frame). */
+ * flag itself is released by _lmKeepMainSuppressed); nothing allocated (read per frame).
+ * @returns {boolean} */
 function lmMbMainHeld() {
     if (!window.mainPlayerDeadMbActive) return false;
     var list = window.spects;
@@ -204,30 +218,34 @@ function lmMbMainHeld() {
     return false;
 }
 window.lmMbMainHeld = lmMbMainHeld;
-/* May the player p take the mouse and keys now: the main client while it plays; a unit of ours
+/** May the player p take the mouse and keys now: the main client while it plays; a unit of ours
  * with a life and its orientation known (transformReady: verified, or CONFLICTED after it was
  * verified on this socket; a spawn held by Spect._lmSpawnHold is one not verified). A PROVISIONAL
  * unit never is, however long it waits. This is the one test of the manual choice
  * (application._lmMbFocus), the fallbacks (lmMbFallbackUnit, onPlayerDeath) and the spawn focus
- * (Spect.beforecalculation, _lmFocusWait). */
+ * (Spect.beforecalculation, _lmFocusWait).
+ * @param {LmConnection | LmMbUnit | null | undefined} p @returns {boolean} */
 function lmMbCanSteer(p) {
     if (!p) return false;
     if (p === window.legendmod) return !!p.play;
     return lmMbAlive(p) && lmMbUnitValid(p) && (typeof p.transformReady !== 'function' || p.transformReady());
 }
 window.lmMbCanSteer = lmMbCanSteer;
-/* A living unit that is due the focus but cannot take it yet (its orientation not verified):
+/** A living unit that is due the focus but cannot take it yet (its orientation not verified):
  * it takes it once its place is known, while the player in focus is still not alive
- * (Spect.beforecalculation, _lmFocusWait 2); a spawn still held decides that itself. */
+ * (Spect.beforecalculation, _lmFocusWait 2); a spawn still held decides that itself.
+ * @param {LmMbUnit | null | undefined} sp */
 function lmMbFocusLater(sp) {
     if (sp && sp.openSecond && !sp._lmFocusWait && lmMbAlive(sp)) sp._lmFocusWait = 2;
 }
+/** @type {LmMbUnit[]} */
 var _lmMbPendList = [];
-/* The unit the player chose that waits to take the focus (application._lmMbFocus: a dead one
+/** The unit the player chose that waits to take the focus (application._lmMbFocus: a dead one
  * spawning again, a spawn held, an orientation not verified yet; _lmWantFocusAt with
- * _lmFocusOnSpawn or _lmFocusWait), null when none. At most one: a new choice ends the others. */
+ * _lmFocusOnSpawn or _lmFocusWait), null when none. At most one: a new choice ends the others.
+ * @returns {LmMbUnit | null} */
 function lmMbPendingUnit() {
-    var u = lmMbUnits(_lmMbPendList), f = +window.multiboxPlayerEnabled || 0;
+    var u = lmMbUnits(_lmMbPendList), f = +/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) || 0;
     for (var i = 0; i < u.length; i++) {
         var s = u[i];
         if (s._lmWantFocusAt && (s._lmFocusOnSpawn || s._lmFocusWait) && +s.number !== f && !s._lmRemoved) return s;
@@ -251,18 +269,20 @@ function lmMbChoicesEnd() {
     }
 }
 window.lmMbChoicesEnd = lmMbChoicesEnd;
-/* May a focus due because the player in focus is not alive (Spect.beforecalculation) go to sp:
+/** May a focus due because the player in focus is not alive (Spect.beforecalculation) go to sp:
  * not over a choice that still waits, another unit chosen (lmMbPendingUnit) or the dead unit in
  * focus chosen and spawning again (its _lmWantFocusAt, 25 s as its own grace). The dead main
- * player chosen does not hold it (Play may never come: the unit takes the focus as before). */
+ * player chosen does not hold it (Play may never come: the unit takes the focus as before).
+ * @param {LmMbUnit} sp @returns {boolean} */
 function lmMbAutoFocusOk(sp) {
     var p = lmMbPendingUnit(), f = lmMbFocused();
     if (p && p !== sp) return false;
     return !(f && f !== sp && f !== window.legendmod && !lmMbAlive(f) && f._lmWantFocusAt && Date.now() - f._lmWantFocusAt < 25000);
 }
 window.lmMbAutoFocusOk = lmMbAutoFocusOk;
-/* The multibox units in slot order (lmMbPlayers.ordered), then any unit in spects without a
- * slot (not made by addBox), into out (a new list without it). Spectators never. */
+/** The multibox units in slot order (lmMbPlayers.ordered), then any unit in spects without a
+ * slot (not made by addBox), into out (a new list without it). Spectators never.
+ * @param {LmMbUnit[]} [out] @returns {LmMbUnit[]} */
 function lmMbUnits(out) {
     out = out || [];
     out.length = 0;
@@ -275,44 +295,48 @@ function lmMbUnits(out) {
     return out;
 }
 window.lmMbUnits = lmMbUnits;
+/** @type {LmMbUnit[]} */
 var _lmMbList = [];
-/* how many of our players live (the main one and the units) */
+/** how many of our players live (the main one and the units) @returns {number} */
 function lmMbLiving() {
     var n = lmMbAlive(window.legendmod) ? 1 : 0, u = lmMbUnits(_lmMbList);
     for (var i = 0; i < u.length; i++) if (lmMbAlive(u[i])) n++;
     return n;
 }
-/* The focus checked before it is read: left on a source that is no unit of ours any more (closed
+/** The focus checked before it is read: left on a source that is no unit of ours any more (closed
  * or removed without a transition, a spectator) it is moved on through lmSetMbUnit, the one
- * place that changes it. true when it was moved. */
+ * place that changes it. true when it was moved.
+ * @returns {boolean} */
 function lmMbFocusCheck() {
-    var n = +window.multiboxPlayerEnabled || 0;
+    var n = +/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) || 0;
     if (!n || lmMbUnitValid(getActiveSpect(n))) return false;
     lmSetMbUnit(n);
     return true;
 }
 window.lmMbFocusCheck = lmMbFocusCheck;
-/* the player the mouse and keys move now: the focused unit, else the main client */
+/** the player the mouse and keys move now: the focused unit, else the main client
+ * @returns {LmConnection | LmMbUnit | null} */
 function lmMbFocused() {
     lmMbFocusCheck();
-    var n = +window.multiboxPlayerEnabled || 0;
+    var n = +/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) || 0;
     return n ? getActiveSpect(n) : window.legendmod || null;
 }
-/* true while the player you control is a living multibox unit (a playing connection with a life,
+/** true while the player you control is a living multibox unit (a playing connection with a life,
  * never a spectator), whatever the main player does: dead or spectating, the unit plays on and
  * takes the keys, mouse buttons, pad and phone buttons (window.core.act sends them to it), so no
- * death menu is put over it and a spectate click or tap is not taken from it */
+ * death menu is put over it and a spectate click or tap is not taken from it
+ * @returns {boolean} */
 function lmMbSteersLiving() {
-    var n = +window.multiboxPlayerEnabled || 0;
+    var n = +/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) || 0;
     return !!n && lmMbAlive(getActiveSpect(n));
 }
 window.lmMbSteersLiving = lmMbSteersLiving;
-/* Settings "Auto-switch focus after death" (on unless set to false) */
+/** Settings "Auto-switch focus after death" (on unless set to false) @returns {boolean} */
 function lmMbSwitchOnDeath() {
     return !(typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.mbSwitchAfterDeath === false);
 }
 window.lmMbSwitchOnDeath = lmMbSwitchOnDeath;
-/* Where the focus goes when the player sp loses it (sp: a unit or the main player). A connection
+/** Where the focus goes when the player sp loses it (sp: a unit or the main player). A connection
  * number, 0 = the main player.
  * - reason 'death' (its last cell went) or 'lost' (the unit in focus has no life, beforecalculation):
  *   with "Auto-switch focus after death" on, the next living player after it in slot order, the
@@ -326,11 +350,13 @@ window.lmMbSwitchOnDeath = lmMbSwitchOnDeath;
  *   setting says: a player that is gone cannot keep the focus.
  * A unit is taken only when it can be steered (lmMbCanSteer): a living one whose orientation is
  * not verified yet is passed and, when nothing else is found, takes the focus once its place is
- * known (lmMbFocusLater). Never a spectator (lmMbUnits lists playing units only). */
+ * known (lmMbFocusLater). Never a spectator (lmMbUnits lists playing units only).
+ * @param {LmConnection | LmMbUnit | null | undefined} sp @param {string} reason
+ * @returns {number} a connection number, 0: the main player */
 function lmMbFallbackUnit(sp, reason) {
     var lm = window.legendmod, main = !sp || sp === lm;
-    var u = lmMbUnits(_lmMbList), n = u.length, k = main ? -1 : u.indexOf(sp), i, s, later = null;
-    var pick = function (x) {
+    var u = lmMbUnits(_lmMbList), n = u.length, k = main ? -1 : u.indexOf(/** @type {LmMbUnit} not main: a unit */ (sp)), i, s, /** @type {LmMbUnit | null} */ later = null;
+    var pick = /** @param {LmMbUnit} x @returns {boolean} */ function (x) {
         if (!x || x === sp || !lmMbAlive(x)) return false;
         if (lmMbCanSteer(x)) return true;
         if (!later) later = x;
@@ -339,7 +365,7 @@ function lmMbFallbackUnit(sp, reason) {
     if ((reason === 'death' || reason === 'lost') && (main || k !== -1)) {
         if (!lmMbSwitchOnDeath()) {
             if (main) return 0;
-            if (!sp._lmRemoved && sp.socket) return +sp.number || 0;
+            if (!/** @type {LmMbUnit} not main: a unit */ (sp)._lmRemoved && /** @type {LmMbUnit} */ (sp).socket) return +/** @type {LmMbUnit} */ (sp).number || 0;
         } else {
             for (i = k + 1; i < n; i++) if (pick(u[i])) return +u[i].number || 0;
             if (!main && lmMbAlive(lm)) return 0;
@@ -357,27 +383,29 @@ function lmMbFallbackUnit(sp, reason) {
     return 0;
 }
 window.lmMbFallbackUnit = lmMbFallbackUnit;
-/* After the main player's death: the death menu only when nothing of ours lives any more, not
+/** After the main player's death: the death menu only when nothing of ours lives any more, not
  * while another player still plays (also with "Auto-switch focus after death" off, the focus then
  * staying on the dead main player: Play, the switch keys or the roster go on from there). When a
  * dead unit in focus is spawning again at the player's request, its spawn hides that menu again
- * (the latch of spect.js terminate). */
+ * (the latch of spect.js terminate).
+ * @returns {boolean} */
 function lmMbDeathMenuDue() {
     /* lmMbSteersLiving (the living unit you control) is one case of lmMbLiving */
     if (lmMbSteersLiving() || lmMbLiving()) return false;
-    var f = +window.multiboxPlayerEnabled ? getActiveSpect(+window.multiboxPlayerEnabled) : null;
+    var f = +/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) ? getActiveSpect(+/** @type {number} not null here */ (window.multiboxPlayerEnabled)) : null;
     if (f && f._lmFocusOnSpawn) window._lmMbDeathMenuAt = Date.now();
     return true;
 }
 window.lmMbDeathMenuDue = lmMbDeathMenuDue;
-/* how many players Add Player may open (the main one included): Settings "Maximum Multibox players",
- * 2 to 6. It opens nothing by itself. */
+/** how many players Add Player may open (the main one included): Settings "Maximum Multibox players",
+ * 2 to 6. It opens nothing by itself.
+ * @returns {number} */
 function lmMbCapacity() {
     var d = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? Math.floor(+defaultmapsettings.multiboxAmount) : 0;
     return d >= 2 ? Math.min(LM_MB_MAX_PLAYERS, d) : 2;
 }
 window.lmMbCapacity = lmMbCapacity;
-/* The profile a player plays: application.mbSlots[slot - 1] (P1 index 0, P2 index 1 ...), else
+/** The profile a player plays: application.mbSlots[slot - 1] (P1 index 0, P2 index 1 ...), else
  * the selected profile (P1) or, while nothing is assigned at all (mbSlots empty), the second
  * selected one (P2). It only reads: application.ensureMbSlots is the one place that gives a slot
  * a profile (the first one no slot has: Add Player, a load, an import, the profile count). A slot
@@ -387,27 +415,29 @@ window.lmMbCapacity = lmMbCapacity;
  * MB-R10 (strict read): only a whole number naming an existing profile (0 .. profiles.length - 1)
  * is an index; any other entry (99, 2.5, "5", NaN, a profile cut away by the profile count) and
  * a player that is none (a Full Map tile / spectator: player false; a slot outside 1..6) is
- * unassigned (-1), P1 included. Inline tests, no closure (called per cell). */
+ * unassigned (-1), P1 included. Inline tests, no closure (called per cell).
+ * @param {LmConnection | LmMbUnit | null | undefined} p @returns {ProfileId | -1} */
 function lmMbProfileIdx(p) {
-    var app = window.application, slot = lmMbSlotOf(p), s = app && app.mbSlots, v, p1, k;
+    var app = window.application, slot = lmMbSlotOf(p), /** @type {(ProfileId | null)[] | null} (application may be missing) */ s = app && app.mbSlots, v, p1, k;
     var n = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
     if (!(slot >= 1 && slot <= LM_MB_MAX_PLAYERS && slot % 1 === 0)) return -1;
     if (p && p !== window.legendmod && p.player === false) return -1;
-    if (!app) return slot === 1 && n > 0 ? 0 : -1;
+    if (!app) return slot === 1 && n > 0 ? /** @type {ProfileId} the first profile */ (0) : -1;
     if (!Array.isArray(s)) s = null;
     p1 = s && s[0] != null ? s[0] : app.selectedProfile;
     if (slot === 1) return typeof p1 === 'number' && p1 >= 0 && p1 < n && p1 % 1 === 0 ? p1 : -1;
     v = s && s[slot - 1] != null ? s[slot - 1] : (slot === 2 && !(s && s.length) ? app.selectedOldProfile : -1);
     if (!(typeof v === 'number' && v >= 0 && v < n && v % 1 === 0) || v === p1) return -1;
     for (k = 1; s && k < slot - 1 && k < s.length; k++) if (s[k] === v) return -1;
-    return v;
+    return /** @type {ProfileId} checked: a whole number naming a profile */ (v);
 }
 window.lmMbProfileIdx = lmMbProfileIdx;
-/* MB-01: the profile each open unit (P2..P6) plays now, into was[slot] (undefined: no unit). After
+/** MB-01: the profile each open unit (P2..P6) plays now, into was[slot] (undefined: no unit). After
  * the allocator (application.ensureMbSlots, setProfileCount) moved a profile, lmMbProfileLooksAgain
  * gives each unit whose profile changed its look again through its own refresh
  * (Spect._lmRefreshProfileSkin, as assignMbSlot does): it kept the old skin until it died. Not per
- * frame: only around an allocation. */
+ * frame: only around an allocation.
+ * @param {(ProfileId | -1 | undefined)[]} was @returns {(ProfileId | -1 | undefined)[]} was */
 function lmMbProfilesNow(was) {
     /* P1 (the main engine) too: its live cells keep a profile skin as well (application._lmRefreshP1ProfileSkin) */
     var lm = window.legendmod;
@@ -415,6 +445,7 @@ function lmMbProfilesNow(was) {
     for (var sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) was[sl] = lmMbPlayers.slots[sl] ? lmMbProfileIdx(lmMbPlayers.slots[sl]) : undefined;
     return was;
 }
+/** @param {(ProfileId | -1 | undefined)[]} was what lmMbProfilesNow gave before the allocation */
 function lmMbProfileLooksAgain(was) {
     var app = window.application;
     if (was[1] !== undefined && window.legendmod && lmMbProfileIdx(window.legendmod) !== was[1] &&
@@ -426,15 +457,16 @@ function lmMbProfileLooksAgain(was) {
 }
 window.lmMbProfilesNow = lmMbProfilesNow;
 window.lmMbProfileLooksAgain = lmMbProfileLooksAgain;
-/* legendmod.multiBoxPlayerExists: one writer, true while a unit (player) exists */
+/** legendmod.multiBoxPlayerExists: one writer, true while a unit (player) exists @returns {boolean} */
 function lmMbSyncExists() {
     var lm = window.legendmod, has = lmMbUnits(_lmMbList).length > 0;
     if (lm) lm.multiBoxPlayerExists = has;
     return has;
 }
 window.lmMbSyncExists = lmMbSyncExists;
-/* 'alive', 'dead', 'connecting' (no life on this socket yet) or 'offline' (it gave up
- * reconnecting) */
+/** 'alive', 'dead', 'connecting' (no life on this socket yet) or 'offline' (it gave up
+ * reconnecting)
+ * @param {LmConnection | LmMbUnit | null | undefined} p @returns {'alive' | 'dead' | 'connecting' | 'offline'} */
 function lmMbStatus(p) {
     if (!p) return 'offline';
     if (p === window.legendmod) return p.play ? 'alive' : 'dead';
@@ -449,7 +481,10 @@ window.lmMbStatus = lmMbStatus;
  * _lmLife), 'playerDisconnected' (the socket, connectionGeneration). p: the main client or a
  * unit. Nothing is built while nobody listens. extra: fields added to the data ('playerDied':
  * mass, msAlive and scope of that life). */
+/** @type {Object<string, 'slotEpoch' | '_lmLife' | 'connectionGeneration'>} event -> the field whose change it reports */
 var _lmMbEvBy = { playerAdded: 'slotEpoch', playerRemoved: 'slotEpoch', playerSpawned: '_lmLife', playerDied: '_lmLife', playerDisconnected: 'connectionGeneration' };
+/** @param {string} type @param {LmConnection | LmMbUnit | null | undefined} p @param {string} [reason]
+ * @param {{ [field: string]: unknown }} [extra] */
 function lmMbPlayerEvent(type, p, reason, extra) {
     var by = _lmMbEvBy[type];
     if (!p || !by) return;
@@ -458,9 +493,10 @@ function lmMbPlayerEvent(type, p, reason, extra) {
     seen[type] = v;
     if (!window.LMEvents._has(type)) return;
     var main = p === window.legendmod, slot = lmMbSlotOf(p);
+    /** @type {{ [field: string]: unknown }} LmPlayerEvent (modules.d.ts) and the extra fields */
     var d = {
         slot: slot, source: main ? 0 : +p.number || 0, slotEpoch: main ? 0 : +p.slotEpoch || 0,
-        socketGeneration: main ? +p._connectSeq || 0 : +p.connectionGeneration || 0, life: +p._lmLife || 0,
+        socketGeneration: main ? +/** @type {number} undefined gives NaN, then 0 */ (p._connectSeq) || 0 : +p.connectionGeneration || 0, life: +p._lmLife || 0,
         role: main ? 'main' : 'unit', active: lmMbFocused() === p,
         living: lmMbLiving(), reason: reason || ''
     };
@@ -468,11 +504,12 @@ function lmMbPlayerEvent(type, p, reason, extra) {
     window.LMEvents.emit(type, d);
 }
 window.lmMbPlayerEvent = lmMbPlayerEvent;
-/* Closes one unit for good (removePlayer, a captcha): its life ends ('removed': no death menu
+/** Closes one unit for good (removePlayer, a captcha): its life ends ('removed': no death menu
  * latch), the focus moves on if it had it, its socket closes, it leaves spects and its slot is
  * freed (the others keep theirs). Once per unit. With nothing of ours alive after it the menu
  * opens (terminate opens it for a living unit; a dead one, as the one the switch key chose that
- * met a captcha on its spawn, only moved the focus and left no menu). */
+ * met a captcha on its spawn, only moved the focus and left no menu).
+ * @param {LmMbUnit | null | undefined} sp @param {string} [reason] @returns {boolean} */
 function lmMbRemoveUnit(sp, reason) {
     if (!sp || sp.player !== true || sp._lmRemoved) return false;
     sp._lmRemoved = true;
@@ -485,7 +522,7 @@ function lmMbRemoveUnit(sp, reason) {
     var err = null, done = false;
     try {
         if (live) sp.terminate(reason);
-        else if (+window.multiboxPlayerEnabled === +sp.number) lmMbPlayers.selectPlayer(getActiveSpect(lmMbFallbackUnit(sp, reason)), reason);
+        else if (+/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) === +sp.number) lmMbPlayers.selectPlayer(getActiveSpect(lmMbFallbackUnit(sp, reason)), reason);
     } catch (e) { err = e; }
     try {
         try { if (typeof sp.closeConnection === 'function') sp.closeConnection(); } catch (e) { err = err || e; }
@@ -499,7 +536,7 @@ function lmMbRemoveUnit(sp, reason) {
     if (err) {
         console.error('[MB] Unit ' + sp.number + ': error while removing (removed anyway):', err);
         /* the focus move may be what threw: the removed unit keeps no focus (the main player) */
-        if (+window.multiboxPlayerEnabled === +sp.number) lmMbPlayers.selectPlayer(null, reason);
+        if (+/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) === +sp.number) lmMbPlayers.selectPlayer(null, reason);
     }
     /* its lifecycle state (closeConnection wrote it; a removal undone above is written back) */
     lmMbPlayers.unitSync(sp, 'remove');
@@ -509,10 +546,11 @@ function lmMbRemoveUnit(sp, reason) {
     return true;
 }
 window.lmMbRemoveUnit = lmMbRemoveUnit;
-/* Login with the other provider's account (spect.js case 242): one unit at a time holds it, the
+/** Login with the other provider's account (spect.js case 242): one unit at a time holds it, the
  * first to ask while no unit in a slot holds it; the others play as guests (one account on two
  * sockets logs the other out, and they kept kicking each other). A unit without a slot (older
- * spect.js) asks as before. */
+ * spect.js) asks as before.
+ * @param {LmMbUnit | null | undefined} sp @returns {boolean} */
 function lmMbTokenSlot(sp) {
     if (!sp || !(sp.slotId >= 2)) return true;
     var reg = lmMbPlayers, h = reg.tokenSlot;
@@ -541,11 +579,11 @@ window.lmMbTokenSlot = lmMbTokenSlot;
  * (developer use, off by default) and adds what it finds to lmCounters 'mbInvariantViolations'.
  * selectPlayer(target, why) is the one selection operation (below).
  * Members of lmMbPlayers, no new global. */
-(function (reg) {
-    /** @enum {number} unit lifecycle states (numbers on the hot side; names for debugging only) */
+(/** @param {LmMbPlayersOwn} reg the registry (its read-only members are set here, once) */ function (reg) {
+    /** @type {Readonly<Record<LmMbUnitStateName, LmMbUnitState>>} unit lifecycle states (numbers on the hot side; names for debugging only) */
     var ST = { NONE: 0, CONNECTING: 1, HANDSHAKE: 2, LOGIN_WAIT: 3, LOBBY: 4, SPAWN_REQUESTED: 5, ALIVE: 6, RESET_WAIT: 7,
         DEAD_IDLE: 8, RESPAWN_REQUESTED: 9, RECONNECTING: 10, FAILED: 11, REMOVED: 12, OBSERVING: 13, STALLED: 14 };
-    /** @type {string[]} */
+    /** @type {LmMbUnitStateName[]} */
     var NAMES = ['NONE', 'CONNECTING', 'HANDSHAKE', 'LOGIN_WAIT', 'LOBBY', 'SPAWN_REQUESTED', 'ALIVE', 'RESET_WAIT',
         'DEAD_IDLE', 'RESPAWN_REQUESTED', 'RECONNECTING', 'FAILED', 'REMOVED', 'OBSERVING', 'STALLED'];
     /* invariant ids (index into invCounts; 0 unused) */
@@ -556,12 +594,12 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         'staleReset', 'aliveNoSocket', 'autoRespAlive', 'genAhead', 'tokenSlotEmpty'];
     /** @type {number[]} */
     var counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    var A = -1, S = ST;
+    var /** @type {-1} any state */ A = -1, S = ST;
     /* the transitions of unitTo: [from, why, to]; a step from a state to itself is always legal (no
      * change). Events with no row ('world rejected', 'game over (old life)', 'game over (old
      * socket)') may change nothing: a malformed packet or an obsolete game over is no evidence about
      * a life (handoff 2026-11-30 sections 2-3). */
-    /** @type {Array<[number, string, number]>} */
+    /** @type {Array<[LmMbUnitState | -1, string, LmMbUnitState]>} */
     var TABLE = [
         /* connect() refused (a private room's ticket, a replay, Practice: Spect._lmNoUnitServer) */
         [S.NONE, 'add', S.CONNECTING], [A, 'connect', S.CONNECTING], [A, 'connect', S.FAILED],
@@ -602,17 +640,17 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     ];
     var RESET_MS = function () { return typeof LM_MB_RESET_MS !== 'undefined' ? LM_MB_RESET_MS : 5000; };
     var STALE_MS = function () { return typeof LM_TILE_STALE_MS !== 'undefined' ? LM_TILE_STALE_MS : 3000; };
-    /** @param {any} p @returns {number} */
+    /** @param {LmMbUnit} p @returns {number} */
     function ownCount(p) {
         var o = typeof p.getOwnPlayerCells === 'function' ? p.getOwnPlayerCells() : p._lmOwn;
         return o && o.length ? o.length : 0;
     }
-    /** @param {any} p @returns {boolean} the socket open (isSocketOpen, as spect.js reads it) */
+    /** @param {LmConnection | LmMbUnit} p @returns {boolean} the socket open (isSocketOpen, as spect.js reads it) */
     function sockOpen(p) {
         return typeof p.isSocketOpen === 'function' ? !!p.isSocketOpen() : !!p.socket && p.socket.readyState === 1;
     }
     /** P1 (window.legendmod): its connection state (ws-client.js _lmConnState) and LM.play
-     * @param {any} lm @returns {number} */
+     * @param {LmConnection} lm @returns {LmMbUnitState} */
     function p1State(lm) {
         var c = lm._lmConnState;
         if (c === 'connecting') return ST.CONNECTING;
@@ -623,7 +661,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         return lm.play ? ST.ALIVE : ST.LOBBY;
     }
     /** A Full Map tile / the in-game spectator (player false): never a life
-     * @param {any} p @param {number} now @returns {number} */
+     * @param {LmConnection | LmMbUnit} p a spect.js connection (unitState returned for window.legendmod)
+     * @param {number} now @returns {LmMbUnitState} */
     function spectState(p, now) {
         var t = p._lmTileState, s = p.socket;
         if (t === 'failed' || t === 'refused' || t === 'captcha') return ST.FAILED;
@@ -636,7 +675,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         return ST.OBSERVING;
     }
     /** The one derived state of a player (P1, a unit) or a spectator; reads only.
-     * @param {any} p @param {number=} now @returns {number} */
+     * @param {LmConnection | LmMbUnit | null | undefined} p @param {number=} now @returns {LmMbUnitState} */
     function unitState(p, now) {
         if (!p) return ST.NONE;
         if (p === window.legendmod) return p1State(p);
@@ -661,12 +700,12 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (life === 0 && gen && p._lmSpawnGen === gen) return ST.SPAWN_REQUESTED;
         return life > 0 && p._lmDeadIdle ? ST.DEAD_IDLE : ST.LOBBY;
     }
-    /** @param {number} k @param {any} p */
+    /** @param {number} k @param {LmMbUnit | null} p */
     function bad(k, p) {
         counts[k]++;
         if (!reg.invFirst) { reg.invFirst = k; reg.invUnit = p ? +p.number || 0 : 0; }
     }
-    /** @param {any} u @param {number} now */
+    /** @param {LmMbUnit} u @param {number} now */
     function unitChecks(u, now) {
         if (u._lmRemoved) { bad(I_REMOVED_HOLDS, u); return; }
         var gen = +u.connectionGeneration || 0;
@@ -678,7 +717,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
              * cells and it still lives (_lmOwnLost ends such a life at that update) */
             if (ownCount(u) === 0 && u._lmWorldAt > 0 && !(u._lmResetGen && u._lmResetGen === gen && u._lmWorldAt - (u._lmResetAt || 0) < RESET_MS())) bad(I_ALIVE_NOCELL, u);
         } else if (u._lmDeadIdle && typeof u._lmRecovered === 'function' && u._lmRecovered()) bad(I_DEADIDLE_SENT, u);
-        if (u._lmSpawnGen > gen || u._lmAutoRespGen > gen || u._lmIdleReq > gen || (window.MultiPending === u && u._lmPendGen > gen)) bad(I_GEN_AHEAD, u);
+        /* not set yet (undefined): the comparison is false */
+        if (/** @type {number} */ (u._lmSpawnGen) > gen || /** @type {number} */ (u._lmAutoRespGen) > gen || /** @type {number} */ (u._lmIdleReq) > gen || (window.MultiPending === u && /** @type {number} */ (u._lmPendGen) > gen)) bad(I_GEN_AHEAD, u);
     }
     /** Counts the forbidden combinations now (0: none); per kind in invCounts, the first one in
      * invFirst / invUnit. Reads only, allocates nothing.
@@ -704,7 +744,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (mp && typeof mp === 'object' && mp.player === true &&
             (mp._lmRemoved || mp.closedByUser || (!mp.socket && !mp.reconnectTimer) || !list || list.indexOf(mp) === -1)) bad(I_LOGIN, mp);
         /* the focus: on a unit of ours that is not removed / offline, activeSlot naming its slot */
-        var f = +window.multiboxPlayerEnabled || 0;
+        var f = +/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) || 0;
         u = null;
         if (f) {
             u = reg.bySource.get(f) || null;
@@ -717,7 +757,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         for (k = 1, n = 0; k < counts.length; k++) n += counts[k];
         return n;
     }
-    /** @param {number} from @param {string} why @param {number} to @returns {boolean} */
+    /** @param {LmMbUnitState} from @param {string} why @param {LmMbUnitState} to @returns {boolean} */
     function unitStepOk(from, why, to) {
         if (from === to) return true;
         for (var i = 0; i < TABLE.length; i++) {
@@ -731,7 +771,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     /** The one writer of a unit's _lmUnitState (players only): a step not in the table is counted
      * (lmCounters 'mbIllegalUnitStep', illegalSteps) and still applied, as _lmConnTo. Returns
      * whether it changed. Nothing allocated unless an illegal pair is warned once in developer mode.
-     * @param {any} u @param {number} next @param {string} why @returns {boolean} */
+     * @param {LmMbUnit} u @param {LmMbUnitState} next @param {string} why @returns {boolean} */
     function unitTo(u, next, why) {
         if (!u || u.player !== true) return false;
         var from = u._lmUnitState === undefined ? ST.NONE : u._lmUnitState;
@@ -753,7 +793,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         return true;
     }
     /** The state the unit's flags give now, written (spect.js Spect._lmUnitSync, where they change)
-     * @param {any} u @param {string} why @returns {boolean} */
+     * @param {LmMbUnit} u @param {string} why @returns {boolean} */
     function unitSync(u, why) {
         return u && u.player === true ? unitTo(u, unitState(u), why) : false;
     }
@@ -769,6 +809,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     }
     /* selectPlayer: the kinds of a user's choice (application._lmMbFocus: a dead player chosen
      * spawns again); every other why is an automatic focus change (lmSetMbUnit: never a spawn) */
+    /** @type {Object<string, boolean>} */
     var USER_WHY = { user: true, roster: true, 'switch': true, api: true };
     /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
      * window.legendmod), or null (P1). why: 'roster' (the roster chip, mbSelectPlayer), 'switch'
@@ -784,13 +825,13 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * why): lmSetMbUnit, which stays the only writer of window.multiboxPlayerEnabled, activeSlot and
      * focusSeq. Every focus change goes through here but lmSetMbUnit's own check (lmMbFocusCheck).
      * Returns false for a slot without a player or a choice _lmMbFocus refused.
-     * @param {number|any} target @param {string=} why @returns {boolean} */
+     * @param {number | LmConnection | LmMbUnit | null} target @param {LmMbSelectWhy=} why @returns {boolean} */
     function selectPlayer(target, why) {
         var lm = window.legendmod, p = null;
         why = why || 'api';
         if (typeof target === 'number') {
-            if (target !== 1) { p = reg.get(target); if (!p) return false; }
-        } else if (target && target !== lm) p = target;
+            if (target !== 1) { p = /** @type {LmMbUnit | null} slots 2-6 hold units */ (reg.get(target)); if (!p) return false; }
+        } else if (target && target !== lm) p = /** @type {LmMbUnit} a player other than window.legendmod: a unit */ (target);
         if (why !== 'chosen') {
             reg.selectWhy = why;
             reg.selectCount++;
@@ -804,7 +845,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         else lmSetMbUnit(0);
         return true;
     }
-    var watch = null, warned = [];
+    var /** @type {ReturnType<typeof setInterval> | null} */ watch = null, /** @type {boolean[]} by invariant id (0: the drift) */ warned = [];
     /** Developer use, off by default: checkInvariants and stateDrift every ms (at least 250; 0
      * stops), what they find added to lmCounters 'mbInvariantViolations', one warning per kind.
      * @param {number} ms @returns {boolean} running */
@@ -834,7 +875,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.invUnit = 0;
     reg.unitTable = TABLE;
     reg.unitState = unitState;
-    /** @param {any} p @returns {string} the state's name (debugging) */
+    /** @param {LmConnection | LmMbUnit | null | undefined} p @returns {LmMbUnitStateName} the state's name (debugging) */
     reg.stateName = function (p) { return NAMES[unitState(p)]; };
     reg.unitStepOk = unitStepOk;
     reg.checkInvariants = checkInvariants;
@@ -850,8 +891,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * read-only getter over _activeSlot, which lmSetMbUnit writes, replaces it */
     var asd = Object.getOwnPropertyDescriptor(reg, 'activeSlot');
     if (asd && !asd.get) {
-        reg._activeSlot = +asd.value || 1;
-        delete reg.activeSlot;
+        reg._activeSlot = /** @type {PlayerSlotId} the old field's value */ (+asd.value || 1);
+        delete /** @type {{ activeSlot?: unknown }} a plain field here (asd has no getter) */ (reg).activeSlot;
         Object.defineProperty(reg, 'activeSlot', { get: function () { return this._activeSlot; }, enumerable: true, configurable: true });
     }
 })(lmMbPlayers);

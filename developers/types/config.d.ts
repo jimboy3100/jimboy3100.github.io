@@ -11,8 +11,7 @@ declare var $: any;
 declare var legendmod: LmConnection;
 declare var application: LmApplicationMultibox & { [key: string]: any };
 
-/* the most Multibox players, P1 included (engine/core/multibox/mb-players.js) */
-declare var LM_MB_MAX_PLAYERS: number;
+/* LM_MB_MAX_PLAYERS, the most Multibox players with P1: engine/core/multibox/mb-players.js (checked) */
 
 /* old IE / Edge: the language of the system (map-settings.js reads it after navigator.language) */
 interface Navigator { userLanguage?: string; }

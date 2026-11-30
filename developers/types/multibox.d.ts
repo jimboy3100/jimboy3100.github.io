@@ -86,10 +86,66 @@ interface LmMbUnit {
     _lmTileArrived(raw?: number[] | null, now?: number): boolean;
     /* its server view [x0, y0, x1, y1] in the main display space, filled into out (null: unknown) */
     _lmServerViewDisplay(out?: number[], anyAge?: boolean): number[] | null;
+    /* ---- what mb-players.js reads and writes (focus, lifecycle state, invariants) ---- */
+    /* closed for good (lmMbRemoveUnit); closedByUser: its socket closed on purpose */
+    _lmRemoved?: boolean;
+    closedByUser: boolean;
+    /* the pending reconnect (setTimeout id), null: none */
+    reconnectTimer: number | null;
+    /* the server's hello came on this socket; integrity / clientKey: the cipher (null: none) */
+    connectionOpened: boolean;
+    integrity: unknown;
+    clientKey: unknown;
+    /* Date.now() of the socket's open (0: not open) */
+    _openedAt?: number;
+    /* a life began once (a dead unit, not one still connecting) */
+    _lmSpawnedOnce?: boolean;
+    /* the player chose it: take the focus at its spawn / when its place is known (1) or because the
+     * player in focus is not alive (2); _lmWantFocusAt: Date.now() of that choice (0: none) */
+    _lmFocusOnSpawn?: boolean;
+    _lmFocusWait?: number;
+    _lmWantFocusAt?: number;
+    /* a life on this socket that may take the focus at its spawn */
+    openSecond: boolean;
+    /* lmMbPlayerEvent: the value its last event of each kind reported */
+    _lmEvSeen?: { [type: string]: unknown };
+    /* lifecycle flags (core/multibox/README.md "Lifecycle"; spect.js writes them): the generation of a
+     * world reset waiting for its decision (0: none) and its Date.now(); dead and idle; the generation
+     * a respawn was asked for (-1: before its socket, 0: none); the generations of its first spawn, its
+     * automatic respawn and its login popup (-1: none); the automatic respawn timer */
+    _lmResetGen?: number;
+    _lmResetAt?: number;
+    _lmDeadIdle?: boolean;
+    _lmIdleReq?: number;
+    _lmSpawnGen?: ConnectionGeneration;
+    _lmAutoRespGen?: ConnectionGeneration;
+    _lmPendGen?: number;
+    _lmAutoRespTimer?: number | null;
+    /* Date.now() of its last accepted world update (0: none on this socket) */
+    _lmWorldAt: number;
+    /* its own cells (getOwnPlayerCells gives the same list) */
+    _lmOwn?: LmCell[];
+    /* a Full Map tile's state (Spect#_lmTileTo, Spect._lmTileTable) */
+    _lmTileState?: string;
+    /* a respawn of this socket's own went out; the hello allows a spawn; the login popup is bound to it */
+    _lmRecovered(): boolean;
+    _lmSpawnReady(): boolean;
+    _lmPendBound(): boolean;
+    /* its life ends (removePlayer: why 'removed'), the socket closes (closeConnection) */
+    terminate(why?: string): void;
+    closeConnection(): void;
+    /* its look again from the profile its slot plays now (lmMbProfileLooksAgain) */
+    _lmRefreshProfileSkin(): void;
 }
+/* spect.js (not checked): the grace of a unit's world reset; a tile's updates are stale after this */
+declare var LM_MB_RESET_MS: number;
+declare var LM_TILE_STALE_MS: number;
+/* the registry as mb-players.js fills it: its read-only members are set there once */
+type LmMbPlayersOwn = { -readonly [K in keyof LmMbPlayers]: LmMbPlayers[K] };
 /* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit) or an automatic change (never spawns) */
 type LmMbSelectWhy = 'roster' | 'switch' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | 'session' | 'play' | 'practice' | 'chosen' | string;
-interface LmMbPlayers {
+/* the registry itself (the object literal of mb-players.js) */
+interface LmMbPlayersCore {
     readonly _lm: 1;
     /* index = slot (0 and 1 unused: P1 is window.legendmod) */
     readonly slots: (LmMbUnit | null)[];
@@ -106,6 +162,11 @@ interface LmMbPlayers {
     /* the slot whose unit logs in with the other provider's account, 0: none */
     tokenSlot: number;
     revision: number;
+    /* the last slotEpoch given (reserve); true while addBox makes a unit (reserve then gives none) */
+    _epoch: number;
+    _busy: boolean;
+    /* ordered and revision made again from slots (attach / release / releaseAll) */
+    _rebuild(): void;
     get(slot: number): LmConnection | LmMbUnit | null;
     getBySource(n: number): LmMbUnit | null;
     isCurrent(sp: LmMbUnit | null | undefined): boolean;
@@ -115,6 +176,9 @@ interface LmMbPlayers {
     attach(sp: LmMbUnit): boolean;
     release(slot: number, epoch: number): boolean;
     releaseAll(): LmMbUnit[];
+}
+/* with the lifecycle and selection members mb-players.js adds to it at load */
+interface LmMbPlayers extends LmMbPlayersCore {
     /* the player lifecycle (core/multibox/README.md "Lifecycle"): the derived state of P1 / a unit /
      * a spectator, read from the flags (writes nothing) */
     readonly ST: Readonly<Record<LmMbUnitStateName, LmMbUnitState>>;
@@ -188,20 +252,12 @@ interface LmApplicationMultibox {
     /* false: sp is no unit of ours (removed, a spectator) */
     _lmMbFocus(sp: LmMbUnit | null): boolean;
 }
-declare var lmMbPlayers: LmMbPlayers;
-declare function lmSetMbUnit(unit: number | null, sp?: LmMbUnit): void;
+/* lmMbPlayers, lmSetMbUnit, lmMbFocusCheck, lmMbAlive, lmMbUnitValid, lmMbSlotOf, lmMbProfileIdx,
+ * getActiveSpect, lmMbMainHeld, spects ...: mb-players.js (checked), typed by its JSDoc */
 /* lmActiveUnit: mb-camera-hud.js (checked), typed by its JSDoc */
-/* mb-players.js (not checked): the focus left on a unit gone moved on (true: it moved); alive (P1:
- * play, a unit: active); a unit of ours in its slot, not removed */
-declare function lmMbFocusCheck(): boolean;
-declare function lmMbAlive(p: LmConnection | LmMbUnit | null | undefined): boolean;
-declare function lmMbUnitValid(sp: LmConnection | LmMbUnit | null | undefined): boolean;
 /* mb-food-dedup.js (not checked): a unit's world updates stopped for more than LM_MB_STALL_MS; the
  * cell's connection feeds this frame (_lmMbFeed) */
 declare function _lmMbStalled(sp: LmMbUnit | LmConnection, now: number): boolean;
 declare function _lmMbFeeds(c: LmCell): boolean;
 /* a leaderboard row (opcode 53 / 49): the nick shown and its id ('isPlayer': this connection's player) */
 interface LmLbRow { nick: string; id: number | string; }
-declare function lmMbSlotOf(p: LmConnection | LmMbUnit | null | undefined): PlayerSlotId;
-/* -1: the slot has no profile of its own (the default look) */
-declare function lmMbProfileIdx(p: LmConnection | LmMbUnit | null | undefined): ProfileId | -1;
