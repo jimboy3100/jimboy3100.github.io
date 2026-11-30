@@ -1,8 +1,9 @@
+// @ts-check
 /* render-webgl-shaders.js — WebGL shader compilation, skin texture uploader, grid shader.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var Settings = window.Settings;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -19,8 +20,14 @@
          */
         _lmGlLinkProgram(gl, vsSource, fsSource, label, throws) {
             var error = null;
+            /** @param {number} type @param {string} source */
             function compile(type, source) {
                 var shader = gl.createShader(type);
+                /* null on a lost context: no shader, the same failure as a compile error */
+                if (!shader) {
+                    error = (label || 'WebGL') + ' shader create failed (context lost)';
+                    return null;
+                }
                 gl.shaderSource(shader, source);
                 gl.compileShader(shader);
                 if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
@@ -33,6 +40,10 @@
             var fs = vs ? compile(gl.FRAGMENT_SHADER, fsSource) : null;
             if (vs && fs) {
                 prog = gl.createProgram();
+                /* null on a lost context: the shaders are deleted below, null or the Error is returned */
+                if (!prog) error = (label || 'WebGL') + ' program create failed (context lost)';
+            }
+            if (vs && fs && prog) {
                 gl.attachShader(prog, vs);
                 gl.attachShader(prog, fs);
                 gl.linkProgram(prog);
@@ -47,7 +58,8 @@
             if (vs) gl.deleteShader(vs);
             if (fs) gl.deleteShader(fs);
             if (prog) return prog;
-            if (throws) throw new Error(error);
+            /* prog is null only after a failure that set error */
+            if (throws) throw new Error(/** @type {string} */ (error));
             console.warn('[LegendMod WebGL] ' + error);
             return null;
         },
@@ -1871,7 +1883,8 @@
             /* no skin array while WebGL is off for a while (_lmGlSkinRelease) */
             if (!this.gl || !this.glSkinArray || !sourceNode) return -1;
 
-            var node = keyNode || sourceNode;
+            /* a string sourceNode: node becomes keyNode (the canvas) below, or it returns */
+            var node = /** @type {LmSkinNode} */ (keyNode || sourceNode);
 
             if (typeof sourceNode === 'string') {
                 var url = sourceNode;
@@ -1978,6 +1991,8 @@
                 tmp.height = size;
             }
             var tmpCtx = tmp.getContext('2d');
+            /* no 2D context: both callers catch it as a failed upload (-1, fresh scratch next time) */
+            if (!tmpCtx) throw new Error('skin scratch canvas: no 2D context');
             tmpCtx.clearRect(0, 0, size, size);
             tmpCtx.drawImage(node, 0, 0, size, size);
             return tmp;
@@ -2008,7 +2023,7 @@
             var bitmap = typeof createImageBitmap === 'function' && !node._lmBmpFail && typeof HTMLImageElement !== 'undefined' &&
                 src instanceof HTMLImageElement && src.complete && src.naturalWidth > 0 && !src._failed;
             var canvas = !bitmap && typeof HTMLCanvasElement !== 'undefined' && node instanceof HTMLCanvasElement && node.width > 0 && node.height > 0;
-            var sync = !bitmap && !canvas && (node.width > 0 && node.height > 0 || node.naturalWidth > 0 && node.naturalHeight > 0);
+            var sync = !bitmap && !canvas && (node.width > 0 && node.height > 0 || /* undefined on a canvas: > 0 is false then */ /** @type {number} */ (node.naturalWidth) > 0 && /** @type {number} */ (node.naturalHeight) > 0);
             if (!bitmap && !canvas && !sync) return false;
             var size = this.glSkinTexSize || 512;
             /* same intermediate size as before: the cacheSkin canvas (512 / graphics) */
@@ -2019,6 +2034,7 @@
                 (this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax)) return true;
             var pend = this._lmSkinPend || (this._lmSkinPend = { nodes: new WeakMap(), keys: {} });
             /* seen: the last frame a draw asked for it (_lmSkinStale) */
+            /** @type {LmSkinJob} */
             var job = { node: node, keys: key ? [key] : [], clip: !!node._lmCircle && node !== src, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own };
             pend.nodes.set(node, job);
             if (key) pend.keys[key] = job;
@@ -2029,8 +2045,9 @@
                 this._lmScheduleSkinUploads();
                 return true;
             }
-            var opts = { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' };
+            var opts = /** @type {ImageBitmapOptions} */ ({ resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
             var r = node !== src && node._lmSrcRect;
+            /** @param {ImageBitmapSource} from */
             var make = function (from) {
                 try {
                     return r ? createImageBitmap(from, r[0], r[1], r[2], r[3], opts) : createImageBitmap(from, opts);
@@ -2137,7 +2154,8 @@
                         /* cut on the CPU canvas as before: a GPU canvas draws the circle edge a little differently */
                         cv = this._lmSkinCpuScratch;
                         if (!cv) {
-                            cv = this._lmSkinCpuScratch = document.createElement('canvas');
+                            /* the scratch canvas keeps its 2D context on it */
+                            cv = this._lmSkinCpuScratch = /** @type {LmSkinCanvas} */ (document.createElement('canvas'));
                             cv._lmCtx = cv.getContext('2d', { willReadFrequently: true });
                         }
                         if (cv.width !== size || cv.height !== size) {
@@ -2145,6 +2163,11 @@
                             cv.height = size;
                         }
                         var ctx = cv._lmCtx;
+                        /* no 2D context: what the catch below did with the TypeError (fresh scratch next time; finally closes bmp) */
+                        if (!ctx) {
+                            this._lmSkinCpuScratch = null;
+                            return;
+                        }
                         ctx.save();
                         ctx.clearRect(0, 0, size, size);
                         if (job.clip) {
@@ -2160,9 +2183,10 @@
                         if (!bmp) cv = this._lmSkinSized(node, size);
                         /* job.sync: any other picture, uploaded from itself exactly as the synchronous path did */
                         window.lmCounters && window.lmCounters.inc('textureUploads');
-                        if (job.sync || !this._lmSkinGpuPut(cv, layer, !!bmp)) {
+                        /* cv is set: the scratch above with bmp, _lmSkinSized without */
+                        if (job.sync || !this._lmSkinGpuPut(/** @type {LmSkinNode} */ (cv), layer, !!bmp)) {
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lmSkinArrayOf(layer));
-                            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+                            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {LmSkinNode} */ (cv));
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
                         }
                     } catch (upErr) {
@@ -2331,6 +2355,11 @@
                     gc.width = size;
                     gc.height = size;
                 }
+                /* no 2D context: the bail-out above (the caller uploads from the canvas); a fresh scratch next time */
+                if (!gc._lmCtx) {
+                    this._lmSkinGpuScratch = null;
+                    return false;
+                }
                 gc._lmCtx.globalCompositeOperation = 'copy';
                 gc._lmCtx.drawImage(src, 0, 0);
                 src = gc;
@@ -2356,7 +2385,8 @@
             }
             try {
                 gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, g.fb);
-                var arr = this._lmSkinArrayOf(layer);
+                /* checked at the top: the layer has its array */
+                var arr = /** @type {LmSkinArray} */ (this._lmSkinArrayOf(layer));
                 gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, 0, layer % (this.glSkinMaxLayers || 128));
                 /* WebGL reports no error by throwing: whether the layers can be drawn into is asked
                  * once per texture array (every layer has the same format), not per skin (the

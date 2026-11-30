@@ -1,8 +1,9 @@
+// @ts-check
 /* render-webgl-text.js — WebGL text atlas & cell label batching.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var Settings = window.Settings;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -99,6 +100,7 @@
                 gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
                 gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
                 gl.bufferData(gl.ARRAY_BUFFER, this.glTextAtlasData.byteLength, gl.DYNAMIC_DRAW);
+                /** @type {[string, number, number][]} */
                 var attrs = [['a_quad', 4, 0], ['a_offZ', 2, 4], ['a_rect', 4, 6], ['a_layer', 1, 10]];
                 for (var i = 0; i < attrs.length; i++) {
                     loc = gl.getAttribLocation(prog, attrs[i][0]);
@@ -140,7 +142,8 @@
          * here, the question waited for the GPU, 0.3 to 0.5 s per bank on an Intel UHD.
          */
         _lmTextAtlasBank(a, layers) {
-            var gl = this.gl, n = layers - a.layers;
+            /* a: the atlas of this.gl (_lmTextAtlasGet checked it), via _lmTextStore / _lmTextAdopt */
+            var gl = /** @type {WebGL2RenderingContext} */ (this.gl), n = layers - a.layers;
             if (n <= 0) return true;
             if (a.banks.length >= (this.glTextAtlasBanks || 1)) return false;
             var tex = gl.createTexture();
@@ -168,7 +171,8 @@
          * has, as when a bank could not be made. Nothing else in the client asks getError.
          */
         _lmTextAtlasCheck(a) {
-            var gl = this.gl, frame = this._lmTextFrame || 0, bad = -1;
+            /* its one caller (_lmTextFrameBegin) checked gl and a.gl === gl */
+            var gl = /** @type {WebGL2RenderingContext} */ (this.gl), frame = this._lmTextFrame || 0, bad = -1;
             if (gl.isContextLost && gl.isContextLost()) return;
             a.unsure = false;
             for (var b = 0; b < a.banks.length; b++) {
@@ -186,15 +190,17 @@
                 }
             }
             if (bad < 0) return;
-            var start = a.banks[bad].start, maps = [this.glTextCache, this._lmMassTex], bytesKey = ['_lmTextBytes', '_lmMassBytes'];
+            /* the nick cache and the mass pool: both hold text entries */
+            var start = a.banks[bad].start, maps = /** @type {(Map<unknown, LmTextEntry> | null)[]} */ ([this.glTextCache, this._lmMassTex]), bytesKey = /** @type {('_lmTextBytes' | '_lmMassBytes')[]} */ (['_lmTextBytes', '_lmMassBytes']);
             for (var m = 0; m < 2; m++) {
                 var map = maps[m];
                 if (!map) continue;
-                map.forEach(function (e, key) {
+                map.forEach(/** @this {DrawRender} @param {LmTextEntry} e @param {unknown} key */ function (e, key) {
                     if (e.atlas !== a || !e.slot || e.slot.page < start) return;
                     this._lmTextRelease(e);
                     this[bytesKey[m]] -= e.bytes || 0;
-                    map.delete(key);
+                    /* checked before the forEach */
+                    /** @type {Map<unknown, LmTextEntry>} */ (map).delete(key);
                 }, this);
             }
             while (a.banks.length > bad) this._lmTextAtlasDrop(a);
@@ -227,7 +233,8 @@
          * The caller sets entry.w / entry.h afterwards.
          */
         _lmTextStore(entry, w, h) {
-            var gl = this.gl;
+            /* both callers (_lmTextCached via getOrCreateTextTexture, _lmMassTexture) return early without gl */
+            var gl = /** @type {WebGL2RenderingContext} */ (this.gl);
             var a = this._lmTextAtlasGet();
             var slot = entry.slot;
             if (slot && !(a && entry.atlas === a && w <= slot.cw && h <= slot.h && slot.h <= h + (h >> 3) + 2)) {
@@ -240,9 +247,10 @@
                     gl.deleteTexture(entry.tex);
                     entry.tex = null;
                 }
-                this._lmTextAtlasPut(a, slot, w, h);
+                /* a slot here is one of a (a kept entry.slot only with a, a new one comes from a) */
+                this._lmTextAtlasPut(/** @type {LmTextAtlas} */ (a), slot, w, h);
                 entry.slot = slot;
-                entry.atlas = a;
+                entry.atlas = /** @type {LmTextAtlas} */ (a);
                 return;
             }
             var fresh = !entry.tex;
@@ -301,7 +309,8 @@
             }
             var keep = frame - 1, maxH = h + (h >> 3) + 2, slot = null, n = 0;
             for (var m = 0; m < 2 && !slot && n < 16; m++) {
-                var map = m ? this._lmMassTex : this.glTextCache;
+                /* the mass pool or the nick cache: both hold text entries */
+                var map = /** @type {Map<unknown, LmTextEntry> | null} */ (m ? this._lmMassTex : this.glTextCache);
                 if (!map || !map.size) continue;
                 var it = m ? a.walkMass : a.walkCache;
                 /* a walk of this map, made when the last one ended (or the map was made again) */
@@ -316,7 +325,8 @@
                     }
                 }
                 for (;;) {
-                    if (m ? a.walkLeftM-- <= 0 : a.walkLeftC-- <= 0) break;
+                    /* both set above in this frame (walkFrame) */
+                    if (m ? /** @type {number} */ (a.walkLeftM)-- <= 0 : /** @type {number} */ (a.walkLeftC)-- <= 0) break;
                     var r = it.next();
                     if (r.done) {
                         if (m) a.walkMass = null;
@@ -333,7 +343,8 @@
                         continue;
                     }
                     var sl = e.slot, sh = sl && sl.shelf;
-                    if (!sh || e.atlas !== a || sl.freed || sh.h < h || sh.h > (sh.used > 1 ? maxH : 2 * h)) continue;
+                    /* sh is set only with sl */
+                    if (!sh || e.atlas !== a || /** @type {LmAtlasSlot} */ (sl).freed || sh.h < h || sh.h > (sh.used > 1 ? maxH : 2 * h)) continue;
                     this._lmTextRelease(e);
                     if (m) this._lmMassBytes -= e.bytes || 0;
                     else this._lmTextBytes -= e.bytes || 0;
@@ -387,7 +398,8 @@
          * 6 to 70 ms per label on an Intel UHD (developers/tests/bench.js), against 0.2 ms here.
          */
         _lmTextAtlasPut(a, slot, w, h) {
-            var gl = this.gl;
+            /* its one caller (_lmTextStore) has the atlas of this.gl */
+            var gl = /** @type {WebGL2RenderingContext} */ (this.gl);
             if (!a.upTex) {
                 a.upTex = gl.createTexture();
                 a.upFb = gl.createFramebuffer();
@@ -403,8 +415,9 @@
             if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             gl.bindTexture(gl.TEXTURE_2D, null);
             /* (no read framebuffer after, as in _lmTextAdopt) */
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
-            gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a.upTex, 0);
+            /* upFb is made with upTex above */
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, /** @type {WebGLFramebuffer | null} */ (a.upFb));
+            gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, /** @type {WebGLTexture | null} */ (a.upTex), 0);
             var bank = this._lmTextAtlasBankOf(a, slot.page);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
             gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, w, h);
@@ -434,7 +447,8 @@
             gl.uniform2f(this.u_textAtlas_viewCenter, this.camX, this.camY);
             gl.uniform2f(this.u_textAtlas_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
             gl.uniform2f(this.u_textAtlas_atlasInv, 1 / a.w, 1 / a.h);
-            gl.uniform1f(this.u_textAtlas_alpha, alpha >= 0 ? alpha : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
+            /* none: undefined >= 0 is false */
+            gl.uniform1f(this.u_textAtlas_alpha, /** @type {number} */ (alpha) >= 0 ? /** @type {number} */ (alpha) : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
             gl.uniform2f(this.u_textAtlas_res, this.glCanvas ? this.glCanvas.width : this.canvasWidth, this.glCanvas ? this.glCanvas.height : this.canvasHeight);
             /* every bank on its unit; units of banks not made get bank 0 (a sampler without a
              * texture array of its kind would be an incomplete texture) */
@@ -497,6 +511,8 @@
         _lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth) {
             var tc = this._textCanvas;
             var tctx = this._textCtx;
+            /* no 2D context: nothing to draw (the null every caller handles) */
+            if (!tctx) return null;
             tctx.font = font;
             var metrics = tctx.measureText(text);
             /* Match the old Canvas2D text box: its height was always
@@ -526,9 +542,10 @@
             tctx.font = font;
             tctx.textAlign = 'center';
             tctx.textBaseline = 'middle';
-            if (strokeStyle && strokeWidth > 0) {
+            /* none: undefined > 0 is false */
+            if (strokeStyle && /** @type {number} */ (strokeWidth) > 0) {
                 tctx.strokeStyle = strokeStyle;
-                tctx.lineWidth = strokeWidth;
+                tctx.lineWidth = /** @type {number} */ (strokeWidth);
                 tctx.lineJoin = 'round';
                 tctx.miterLimit = 2;
                 tctx.strokeText(text, fullW / 2, fullH / 2);
@@ -549,6 +566,8 @@
             var k = Math.min(1, 2048 / sw, 2048 / sh);
             var w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
             var tc = this._textCanvas, tctx = this._textCtx;
+            /* no 2D context: nothing to draw (the null every caller handles) */
+            if (!tctx) return null;
             tc.width = w;
             tc.height = h;
             tctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -584,7 +603,8 @@
                 if (entry.frame !== frame) this._lmMassTouched = (this._lmMassTouched || 0) + 1;
                 entry.frame = frame;
             }
-            var clock = typeof performance !== 'undefined' && performance.now ? performance : Date;
+            /* (performance.now is missing in very old browsers) */
+            var clock = typeof performance !== 'undefined' && /** @type {{ now?: () => number }} */ (performance).now ? performance : Date;
             var t0 = clock.now();
             var due = lmMassTexDue(entry, text, style, t0, this._lmMassSpent || 0, 2, this._lmMassForced || 0, 6, this._lmMassBusy);
             if (!due) {
@@ -672,7 +692,8 @@
                     this._lmMassTrimSize = pool.size;
                 }
                 for (i = 0; i < gone.length; i++) {
-                    var e = pool.get(gone[i]);
+                    /* gone: keys of pool */
+                    var e = /** @type {LmMassEntry} */ (pool.get(gone[i]));
                     this._lmTextRelease(e);
                     this._lmMassBytes -= e.bytes || 0;
                     pool.delete(gone[i]);
@@ -721,13 +742,15 @@
             }
             var gl = this.gl;
             var live = gl && !(gl.isContextLost && gl.isContextLost());
-            var maps = [pool, cache], bytesKey = ['_lmMassBytes', '_lmTextBytes'], n = 0;
+            /* the mass pool and the nick cache: both hold text entries */
+            var maps = /** @type {(Map<unknown, LmTextEntry> | null)[]} */ ([pool, cache]), bytesKey = /** @type {('_lmMassBytes' | '_lmTextBytes')[]} */ (['_lmMassBytes', '_lmTextBytes']), n = 0;
             for (var m = 0; m < 2; m++) {
                 var map = maps[m];
                 if (!map) continue;
                 var it = map.keys();
                 for (var r = it.next(); !r.done && n < 64; r = it.next()) {
-                    var e = map.get(r.value);
+                    /* r.value: a key of map, deleted only below */
+                    var e = /** @type {LmTextEntry} */ (map.get(r.value));
                     this._lmTextRelease(e);
                     this[bytesKey[m]] -= e.bytes || 0;
                     map.delete(r.value);
@@ -836,6 +859,8 @@
                     p.width = 1;
                     p.height = 1;
                     var pc = p.getContext('2d');
+                    /* no 2D context: the catch below, as the TypeError it was (not clean, a new probe next time) */
+                    if (!pc) throw new Error('no 2D context');
                     pc.drawImage(src, 0, 0, 1, 1);
                     pc.getImageData(0, 0, 1, 1);
                     ok = true;
@@ -860,7 +885,8 @@
                 w = sw;
                 h = sh;
             }
-            if (!(w > 0 && h > 0)) return;
+            /* h is given with w (undefined > 0 is false) */
+            if (!(w > 0 && /** @type {number} */ (h) > 0)) return;
             var v = src._lmDrawn || 0, u = src.src || '';
             if (!src._lmMkKey || src._lmMkV !== v || src._lmMkU !== u || src._lmMkW !== sw || src._lmMkH !== sh) {
                 if (!src._lmMkId) src._lmMkId = this._lmMkIds = (this._lmMkIds || 0) + 1;
@@ -874,7 +900,8 @@
             var e = this._lmTextCached(src._lmMkKey, src);
             if (!e) return;
             var ta = defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
-            this._lmTextQuadAt(e, x + w * 0.5, y + h * 0.5, w * 0.5, h * 0.5, 0, z, alpha === ta ? -1 : alpha);
+            /* h > 0 above */
+            this._lmTextQuadAt(e, x + w * 0.5, y + /** @type {number} */ (h) * 0.5, w * 0.5, /** @type {number} */ (h) * 0.5, 0, z, alpha === ta ? -1 : alpha);
         },
         /* The teammate indicator (which 1: before the cell's nick and mass, as in Canvas2D) or
          * the chat bubble (2: after them) of a WebGL cell canUseWebGLScene gave to the GL
@@ -891,6 +918,8 @@
             try {
                 if (which < 2) {
                     /* the rule and size of cell.draw (eat pulse included) */
+                    /* read only by which 0 and 1 (set here); undefined in the type: the checker does not follow which */
+                    /** @type {number | undefined} */
                     var y = cell.size;
                     if (cell._eatPulseTime) {
                         var el = Date.now() - cell._eatPulseTime;
@@ -905,18 +934,20 @@
                         /* drawn with the moved cell centre, as cell.draw */
                         c.dx = 0;
                         c.dy = 0;
-                        this._lmGlFgMoved(cell, c, y);
+                        /* y: set above (which < 2) */
+                        this._lmGlFgMoved(cell, c, /** @type {number} */ (y));
                     } else {
-                        this._lmGlFg(cell, c, y);
+                        this._lmGlFg(cell, c, /** @type {number} */ (y));
                     }
                     /* the cell's multibox ring over them, as in Canvas2D (the ring pass left it out) */
                     this._lmGlRingOne(cell);
                     return;
                 }
                 if (which === 1) {
-                    if (ms.teammatesInd && !cell.isPlayerCell && y <= 800 && window.teammatenicks && cell.targetNick != "" &&
+                    /* y: set above (which < 2) */
+                    if (ms.teammatesInd && !cell.isPlayerCell && /** @type {number} */ (y) <= 800 && window.teammatenicks && cell.targetNick != "" &&
                         (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(cell.targetNick) : window.teammatenicks.includes(cell.targetNick))) {
-                        this.drawTeammatesInd(c, cell.x, cell.y, y);
+                        this.drawTeammatesInd(c, cell.x, cell.y, /** @type {number} */ (y));
                     }
                     return;
                 }
@@ -1045,7 +1076,8 @@
         /* (in its own method, as _lmMarkCtxMake: no closure context per _lmGlFgMoved call) */
         _lmFgMvMake() {
             var r = this;
-            return this._lmFgMvFn = function () { r._lmGlFg(r._lmFgMvCell, r._lmFgMvCtx, r._lmFgMvY); };
+            /* called only inside _lmGlFgMoved, which sets the cell and context around it */
+            return this._lmFgMvFn = function () { r._lmGlFg(/** @type {LmCell} */ (r._lmFgMvCell), /** @type {LmMarkCtx} */ (r._lmFgMvCtx), r._lmFgMvY); };
         },
         /* true when the GL text pass drew this cell's FB badge and special effect */
         _lmGlFgDone(cell) {
@@ -1075,6 +1107,8 @@
          * below 0: the label alpha (textAlpha); otherwise the quad is drawn with that alpha. */
         _lmTextQuadAt(texEntry, worldX, worldY, halfW, halfH, offsetY, z, alpha) {
             var gl = this.gl;
+            /* no context: nothing can be drawn (the callers' own gl checks) */
+            if (!gl) return;
             if (texEntry.slot) {
                 /* another alpha than the queued labels: they are drawn first */
                 if (alpha >= 0 && this._lmTextBatchN) this._lmTextFlush();
@@ -1100,7 +1134,8 @@
                 d[o + 7] = sl.y;
                 d[o + 8] = texEntry.w;
                 d[o + 9] = texEntry.h;
-                d[o + 10] = texEntry.premul ? -1 - texEntry.atlas.code[sl.page] : texEntry.atlas.code[sl.page];
+                /* an entry with a slot has its atlas (set together) */
+                d[o + 10] = texEntry.premul ? -1 - /** @type {LmTextAtlas} */ (texEntry.atlas).code[sl.page] : /** @type {LmTextAtlas} */ (texEntry.atlas).code[sl.page];
                 this._lmTextBatchN = n + 1;
                 /* outside the text pass nothing would draw the queue */
                 if (alpha >= 0 || !this._lmTextBatchOn) this._lmTextFlush(alpha);

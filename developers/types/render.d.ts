@@ -160,8 +160,9 @@ interface LmTextAtlas {
     reclaimFrame: number; adoptFreed: number; adoptFrame: number; adoptN: number;
     unsure?: boolean;
     walkFrame?: number; walkLeftC?: number; walkLeftM?: number;
-    walkCache?: Iterator<[unknown, LmTextEntry]> | null; walkCacheMap?: Map<string, LmTextEntry> | Map<LmCell, LmMassEntry>;
-    walkMass?: Iterator<[unknown, LmTextEntry]> | null; walkMassMap?: Map<string, LmTextEntry> | Map<LmCell, LmMassEntry>;
+    /* the map each walk belongs to (glTextCache / _lmMassTex), compared by identity only */
+    walkCache?: Iterator<[unknown, LmTextEntry]> | null; walkCacheMap?: Map<unknown, LmTextEntry>;
+    walkMass?: Iterator<[unknown, LmTextEntry]> | null; walkMassMap?: Map<unknown, LmTextEntry>;
     upTex?: WebGLTexture | null; upFb?: WebGLFramebuffer | null;
 }
 
@@ -790,7 +791,7 @@ interface DrawRender {
     _lmSkinJobMs: number;
     /* the canvas every WebGL label / mark is drawn on before its upload */
     _textCanvas: HTMLCanvasElement;
-    _textCtx: CanvasRenderingContext2D;
+    _textCtx: CanvasRenderingContext2D | null;
     gl: WebGL2RenderingContext | null;
     glBubbleData: Float32Array;
     glBubbleInstanceVBO: WebGLBuffer | null;
