@@ -616,11 +616,18 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
 {
     const diff = require('./lib/differential');
     const util = require('util');
-    const proto = new Function('return {' + ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch', '_lmGridRingsBatch', '_lmGridGlBlend', '_lmGridGlView']
+    /* the pass-state helpers changed after DUP-07 (GPU-01: _lmGlPass and its state cache replaced
+     * _lmGridGlBlend): take the ones the source has, and compare without pure state calls
+     * (program, VAO, caps, blend, viewport, depth), which that change set explicitly per pass */
+    const helpers = ['_lmGridRingsBatch', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlPass']
+        .filter((n) => src.indexOf('        ' + n + '(') >= 0);
+    const proto = new Function('return {' + ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch'].concat(helpers)
         .map((n) => diff.method(src, n)).join(',\n') + '};')();
+    const STATE = /^(useProgram|bindVertexArray|enable|disable|blendFunc|blendFuncSeparate|viewport|depthFunc|depthMask|cullFace)$/;
+    const core = (r) => ({ ret: r.ret, log: r.log.filter((c) => !STATE.test(c[0])) });
     const fx = diff.fixture('diff-ringbatch.json');
     const scenes = diff.ringScenes();
-    const bad = fx.scenes.filter((f, i) => !scenes[i] || scenes[i].name !== f.name || !util.isDeepStrictEqual(JSON.parse(JSON.stringify(diff.runRingScene(proto, scenes[i]))), f.result)).map((f) => f.name);
+    const bad = fx.scenes.filter((f, i) => !scenes[i] || scenes[i].name !== f.name || !util.isDeepStrictEqual(core(JSON.parse(JSON.stringify(diff.runRingScene(proto, scenes[i])))), core(f.result))).map((f) => f.name);
     check('differential: ring batches = the separate solid / dashed methods before DUP-07 (' + fx.scenes.length + ' scenes: styles, culling, invalid input, fallback, 5000 cap)' + (bad.length ? ' [' + bad.join('; ') + ']' : ''), bad.length === 0);
 }
 
