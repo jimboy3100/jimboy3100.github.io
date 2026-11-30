@@ -247,7 +247,7 @@ check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothin
 T._lmPixi.lost = true;
 check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
 check('labels, PixiJS: a label without an atlas slot keeps the frame on Canvas2D; the pass resets PixiJS state after its raw uploads',
-    /if \(!this\.gl\) \{\n\s+if \(this\._lmPixi\) this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray\)\)/.test(pcells));
+    /if \(!this\.gl\) \{\n\s+if \(this\._lmPixi\) this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
 
 /* ---- P5: the helper rings ---- */
 const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
@@ -303,7 +303,7 @@ check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble
 check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
     /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
     /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
-    /this\.buildWebGLMultiboxRingData\(lists, B\.data, max\)/.test(pfx) && /this\._lmMbRingPut\(cell, B\.data, 0\)/.test(pfx));
+    /this\.buildWebGLMultiboxRingData\(lists, B\.data, max\)/.test(pfx) && /this\._lmMbRingPut\(cell, (B\.data|one), 0\)/.test(pfx));
 check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines, the label pass ring)',
     /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
     /if \(!gl && this\._lmPixi\) \{\n\s+this\._lmPixiRingOne\(cell\);/.test(text));
@@ -325,7 +325,10 @@ FD._textCtx = { font: '', textAlign: 'center', textBaseline: 'middle', measureTe
     return { width: w, actualBoundingBoxLeft: al === 'center' ? w / 2 : al === 'end' || al === 'right' ? w : 0, actualBoundingBoxAscent: bl === 'middle' ? 5 : bl === 'top' ? 0 : 8 };
 } };
 FD.getOrCreateTextTexture = (t, font, fill, stroke, sw) => ({ w: t.length * 10 + 2, h: 14, slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw });
-FD._lmTextQuadAt = (e, x, y, hw, hh) => quads.push([x, y, hw, hh, e.fill]);
+/* the stand-in's own text entries (premultiplied texels); h as _lmRasterText makes it (1.4 x the font size) */
+FD._lmTextOk = () => true;
+FD._lmTextCached = (key, src, t, font, fill, stroke, sw, premul) => ({ w: t.length * 10 + 2, h: Math.ceil(1.4 * +/(\d+)px/.exec(font)[1]), slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw, premul });
+FD._lmTextQuadAt = (e, x, y, hw, hh) => quads.push([x, y, hw, hh, e.fill, e]);
 FD._lmTextFlush = () => { FD._lmTextBatchN = 0; };
 const Ctx = FD._lmPixiCtxClass(), fxL = { c: { kids: [], addChild(m) { this.kids.push(m); } }, tgt: { segs: [], n: 0 } };
 const cx = new Ctx(FD, 1);
@@ -375,9 +378,17 @@ cx.globalAlpha = 1; cx.fillStyle = '#ffffff'; cx.font = '64px sans-serif'; cx.te
 cx.fillText('Viewport', 1000, 500); cx._close();
 const q = quads[quads.length - 1];
 check('stand-in: fillText (align end, baseline top) is one atlas quad left of x and below y (text metrics of its font)', q && near(q[0], 1000 - 40) && near(q[1], 500 + 5) && q[4] === '#ffffff');
-const miss0 = FD._lmPixi.fxMiss;
+check('stand-in: its text rasters are kept with premultiplied texels (filtered as Canvas2D filters them)', q && q[5].premul === true);
+/* zoom standing still: the raster at the whole pixel size of the text on screen, its baseline on a pixel row */
+FD._lmPixi.zoomStill = true; FD.scale = 0.984; cx.font = '100px sans-serif'; cx.textBaseline = 'top';
+cx.fillText('Abc', 0, 500); cx._close();
+const qs = quads[quads.length - 1], qk = 98.4 / 98, qrb = Math.round(qs[5].h / 2 + 3), dev = qs[1] * 0.984 + 300 - (qs[5].h / 2 - qrb) * qk;
+check('stand-in: while the zoom stands still, text is rastered at its whole pixel size (98 px for 98.4) with its baseline on a pixel row',
+    qs[5].font === '98px sans-serif' && Math.abs(dev - Math.round(dev)) < 1e-6 && Math.round(dev) === Math.round(500 * 0.984 + 300 + 8 * 0.984));
+FD._lmPixi.zoomStill = false; FD.scale = 1; cx.font = '64px sans-serif'; cx.textBaseline = 'top';
+const miss0 = FD._lmPixi.fxMiss, nq0 = quads.length;
 cx.save(); cx.rotate(0.5); cx.fillText('x', 0, 0); cx.restore();
-check('stand-in: what it cannot draw (rotated text) is counted, not drawn', FD._lmPixi.fxMiss === miss0 + 1 && quads[quads.length - 1] === q);
+check('stand-in: what it cannot draw (rotated text) is counted, not drawn', FD._lmPixi.fxMiss === miss0 + 1 && quads.length === nq0);
 check('stand-in: save / restore keep the transform and the styles', (cx.save(), cx.translate(5, 6), cx.fillStyle = '#123456', cx.restore(), cx.m[4] === 0 && cx.fillStyle === '#ffffff'));
 check('stand-in: colours with their alpha (#rrggbbaa, rgba())', JSON.stringify(FD._lmPixiRgba('#ff000080').map((v) => Math.round(v * 100))) === '[100,0,0,50]' &&
     JSON.stringify(FD._lmPixiRgba('rgba(0, 230, 255, 0.4)').map((v) => Math.round(v * 100))) === '[0,90,100,40]');

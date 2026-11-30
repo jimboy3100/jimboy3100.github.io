@@ -145,6 +145,88 @@
                 if (P.skins) self._lmPixiSkinsReset();
             }, false);
         },
+        /* An instance arena: one buffer and one geometry of a kind for the whole frame. The draws of
+         * that kind whose number grows with the scene (the runs of the ordered mode, the label batches,
+         * the shadows of a run, the ring of one cell) put their instances in it one after the other
+         * (_lmPxArenaPut) and each is drawn from its offset (_lmPxRun / _lmPxRunDraw), so the GL
+         * buffers and vertex arrays stay one per kind however many draws a frame has. attrs: name ->
+         * [byte offset, format] of the instance attributes; quad: [name, buffer] of the unit quad;
+         * buf / data: an existing buffer and its array (the bodies: P.cellBuf, filled by _lmCellPack) */
+        _lmPxArena(P, name, stride, attrs, quad, buf, data) {
+            var As = P.arenas || (P.arenas = {}), A = As[name];
+            if (A) return A;
+            var X = window.PIXI, own = !buf;
+            if (!buf) {
+                data = new Float32Array(stride * 256);
+                buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            }
+            var at = {}, inst = [];
+            /* the non-instanced quad first: PixiJS takes the vertex count from it */
+            at[quad[0]] = { buffer: quad[1], format: 'float32x2' };
+            for (var k in attrs) {
+                var f = attrs[k][1], m = /x(\d)$/.exec(f);
+                at[k] = { buffer: buf, format: f, stride: stride * 4, offset: attrs[k][0], instance: true };
+                inst.push({ name: k, off: attrs[k][0], size: m ? +m[1] : 1 });
+            }
+            var geom = new X.Geometry({ attributes: at, topology: 'triangle-strip' });
+            geom.instanceCount = 0;
+            return (As[name] = { stride: stride, data: /** @type {Float32Array} */ (data), buf: buf, geom: geom, inst: inst, n: 0, own: own, dirty: false });
+        },
+        /* count instances of src from instance from on at the end of the arena: their first index */
+        _lmPxArenaPut(A, src, from, count) {
+            var st = A.stride, need = (A.n + count) * st;
+            if (need > A.data.length) {
+                var g = new Float32Array(Math.max(need, A.data.length * 2));
+                g.set(A.data.subarray(0, A.n * st));
+                A.data = g;
+            }
+            A.data.set(src.subarray(from * st, (from + count) * st), A.n * st);
+            var base = A.n;
+            A.n += count;
+            A.dirty = true;
+            return base;
+        },
+        /* a draw from an arena (pooled by its caller): shader and state as a Mesh would have them
+         * (the blend of the batch: normal-npm); base / n: its instances, set per frame */
+        _lmPxRun(A, shader, state) {
+            var self = this, X = window.PIXI;
+            var D = { A: A, shader: shader, state: state, base: 0, n: 0, rc: /** @type {any} */ (null) };
+            state.blendMode = 'normal-npm';
+            D.rc = new X.RenderContainer({ render: function (r) { self._lmPxRunDraw(r, D); } });
+            D.rc.label = 'lm-run';
+            return D;
+        },
+        /* as PixiJS's encoder draws a Mesh, with the instance attributes pointed at the run's offset
+         * in the arena's buffer (the vertex array of the arena's geometry is only drawn from here) */
+        _lmPxRunDraw(r, D) {
+            var A = D.A;
+            if (!(D.n > 0)) return;
+            /* an indexed geometry (the jelly meshes): its index range base .. base + n */
+            if (A.indexed) {
+                r.shader.bind(D.shader, false);
+                r.geometry.bind(A.geom, D.shader.glProgram);
+                r.state.set(D.state);
+                r.geometry.draw('triangle-list', D.n, D.base);
+                return;
+            }
+            /* the arena's instances of this frame go up once, at its first draw */
+            if (A.dirty && A.own) {
+                if (A.buf.data !== A.data) A.buf.data = A.data;
+                else A.buf.update(A.n * A.stride * 4);
+            }
+            A.dirty = false;
+            r.shader.bind(D.shader, false);
+            var prog = D.shader.glProgram;
+            r.geometry.bind(A.geom, prog);
+            r.state.set(D.state);
+            var gl = r.gl, ad = prog._attributeData, st = A.stride * 4, o = D.base * st;
+            r.buffer.bind(A.buf);
+            for (var i = 0; i < A.inst.length; i++) {
+                var a = A.inst[i], d = ad[a.name];
+                if (d && d.location >= 0) gl.vertexAttribPointer(d.location, a.size, gl.FLOAT, false, st, o + a.off);
+            }
+            r.geometry.draw('triangle-strip', 4, 0, D.n);
+        },
         /* a 2D canvas shown in the stage: a sprite of a CanvasSource at the canvas's pixel size
          * (resolution 1, so the source never resizes the canvas), drawn at CSS size */
         _lmPixiBridge(canvas) {
@@ -231,6 +313,8 @@
             }
             P.inkN = (P.inkN || 0) + (P.ink || 0);
             P.ink = 0;
+            /* the arenas start empty (_lmPxArena) */
+            if (P.arenas) for (var an in P.arenas) P.arenas[an].n = 0;
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
             if (P.skins && !this.glSkinArray && this._lmPixiActive()) this._lmPixiSkinsMake();
             P.ringN = 0;

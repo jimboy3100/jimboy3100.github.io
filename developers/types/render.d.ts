@@ -499,7 +499,7 @@ interface DrawRender {
     getOrCreateTextTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo?: LmTextMemo | null): LmTextEntry | null;
     _lmNickFont(weight: number | string, px: number, family: string): string;
     /* on a miss the entry is made from src (an image or canvas: a mark) or from the text */
-    _lmTextCached(cacheKey: string, src: LmMarkSource | null, text?: string, font?: string, fillStyle?: string, strokeStyle?: string | null, strokeWidth?: number): LmTextEntry | null;
+    _lmTextCached(cacheKey: string, src: LmMarkSource | null, text?: string, font?: string, fillStyle?: string, strokeStyle?: string | null, strokeWidth?: number, premul?: boolean): LmTextEntry | null;
     /* assigned only */
     _gridHelperRingContext: WebGL2RenderingContext | null;
     /* the context the helper ring programs failed on (not tried again on it) */

@@ -64,23 +64,12 @@
             P.rawGl = true;
             return { src: src, tex: glt.texture };
         },
-        /* one label mesh (instances: the 11 floats of glTextAtlasData); depth: tested LEQUAL without
-         * writes (the cell pass), else not tested (the layers of render-pixi-fx.js) */
+        /* one label draw (instances: the 11 floats of glTextAtlasData, in the frame's label arena:
+         * _lmPxArena); depth: tested LEQUAL without writes (the cell pass), else not tested (the
+         * layers of render-pixi-fx.js) */
         _lmPixiTextMesh(P, depth) {
-            var X = window.PIXI, cap = 256, data = new Float32Array(cap * 11);
-            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
-            var inst = function (offset, format) { return { buffer: buf, format: format, stride: 44, offset: offset, instance: true }; };
-            var geom = new X.Geometry({
-                attributes: {
-                    a_pos: { buffer: P.textQuad, format: 'float32x2' },
-                    a_quad: inst(0, 'float32x4'),
-                    a_offZ: inst(16, 'float32x2'),
-                    a_rect: inst(24, 'float32x4'),
-                    a_layer: inst(40, 'float32')
-                },
-                topology: 'triangle-strip'
-            });
-            geom.instanceCount = 0;
+            var X = window.PIXI;
+            var A = this._lmPxArena(P, 'text', 11, { a_quad: [0, 'float32x4'], a_offZ: [16, 'float32x2'], a_rect: [24, 'float32x4'], a_layer: [40, 'float32'] }, ['a_pos', P.textQuad]);
             var u = new X.UniformGroup({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
                 u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -90,17 +79,13 @@
             });
             var res = { lmText: u };
             for (var b = 0; b < (this.glTextAtlasBanks || 8); b++) res['u_atlas' + b] = P.textNone;
-            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.textProg, resources: res }) });
-            /* the frame blend of the WebGL pass (_lmGlBlend 1), depth tested, no depth writes */
-            m.blendMode = 'normal-npm';
+            /* the frame blend of the WebGL pass (_lmGlBlend 1: normal-npm), depth tested, no depth writes */
             var st = X.State.for2d();
             st.depthTest = depth !== false;
             st.depthMask = false;
-            m.state = st;
-            m.label = 'lm-text';
-            m.visible = false;
-            P.parts.push(m);
-            return { mesh: m, geom: geom, buf: buf, data: data, cap: cap, u: u };
+            var D = this._lmPxRun(A, new X.Shader({ glProgram: P.textProg, resources: res }), st);
+            D.u = u;
+            return D;
         },
         /* _lmTextFlush with PixiJS: the n queued instances (alpha: that alpha, else the label
          * alpha) as the next label mesh of this frame, in the order of the batches: in the cell
@@ -112,25 +97,16 @@
             if (T) {
                 S = T.segs[T.n] || (T.segs[T.n] = this._lmPixiTextMesh(P, false));
                 T.n++;
-                T.into.addChild(S.mesh);
+                T.into.addChild(S.rc);
             } else {
                 var k = P.textN++;
                 S = P.textSegs[k] || (P.textSegs[k] = this._lmPixiTextMesh(P, true));
                 /* ordered mode (P7): the bodies of the run before these labels */
                 this._lmPixiOrdBefore();
-                P.textPool.addChild(S.mesh);
+                P.textPool.addChild(S.rc);
             }
-            var src = this.glTextAtlasData.subarray(0, n * 11);
-            if (S.cap < n) {
-                S.cap = Math.max(n, S.cap * 2);
-                S.data = new Float32Array(S.cap * 11);
-                S.data.set(src);
-                S.buf.data = S.data;
-            } else {
-                S.data.set(src);
-                S.buf.update(n * 44);
-            }
-            S.geom.instanceCount = n;
+            S.base = this._lmPxArenaPut(S.A, this.glTextAtlasData, 0, n);
+            S.n = n;
             var u = S.u.uniforms, s = this.scale || 1;
             u.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = this.camY;
@@ -144,13 +120,12 @@
             /* none: undefined >= 0 is false */
             u.u_alpha = alpha >= 0 ? alpha : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
             S.u.update();
-            var res = S.mesh.shader.resources;
+            var res = S.shader.resources;
             for (var b = 0, nb = this.glTextAtlasBanks || 8; b < nb; b++) {
                 var bk = a.banks[b] || a.banks[0];
                 var want = (bk && bk.src) || P.textNone;
                 if (res['u_atlas' + b] !== want) res['u_atlas' + b] = want;
             }
-            S.mesh.visible = true;
         },
         /* the text pass with PixiJS (drawPixiCellScene, after the bodies): false when a label of
          * it could not be drawn (the frame goes to Canvas2D) */
@@ -187,7 +162,6 @@
                 }
             }
             if (this._lmPixiTextMiss) {
-                for (var i = 0; i < P.textSegs.length; i++) P.textSegs[i].mesh.visible = false;
                 P.textPool.removeChildren();
                 return false;
             }

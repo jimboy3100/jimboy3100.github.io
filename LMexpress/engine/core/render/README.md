@@ -91,8 +91,11 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   background, and over the cells the split guide, merge rings, HUD arrow, particles, selected ring,
   pings, FB arrow) draw as before on a stand-in 2D context (`_lmPixiCtxFor(k)`, layers bg, map, help,
   under, over in the Canvas2D order) that turns paths, texts and images into instances of the shared
-  GLSL (`_lmGlslLine`, `_lmGlslMbRing`, `_lmGlslFood`, `_lmGlslElMap`, the label atlas); a soft disc
-  GLSL of its own draws Canvas2D shadows and two-stop linear or centred radial gradients of discs
+  GLSL (`_lmGlslLine`, `_lmGlslMbRing`, `_lmGlslFood`, `_lmGlslElMap`, the label atlas; its text
+  rasters premultiplied, and while the zoom stands still at the whole pixel size of the text on screen
+  with the baseline on the pixel row Canvas2D rounds it to, `P.zoomStill`); a soft disc GLSL of its own
+  draws Canvas2D shadows (the disc blurred by a Gaussian of half the blur: erf along the chords, six
+  samples across them) and two-stop linear or centred radial gradients of discs
   (the spawn burst's flash); a picture drawn inside a clip to the circle it fills is cut to it
   (`_lmPixiDiscImg`, the death cinematic's skins). The spawn burst, the death cinematic and the team pie
   (a sprite of its canvas, uploaded when `drawPieChart` drew it) are in the layer over the cells, the
@@ -110,9 +113,16 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   Cell.draw draws over the cells (labels on the overlay: an effect the label pass cannot draw, a cell
   outside the GPU view, a "Player 1 & 2" glow) gets a 2D canvas of its own in its place
   (`_lmPixiSlotAdd`; renderFrame's cell loop hands it to Cell.draw, `_lmFgFor` moves it to its box).
-  The replay colour filter is a colour matrix on the cell layers. Fixed-circle cells only: jelly keeps
-  its reasons, and so do cell shadows with contours. Cell.draw is split into `tick` (redrawed,
-  moveCell) and `paint`.
+  The replay colour filter is a colour matrix on the cell layers (its texture antialiased as the
+  canvas). Jelly too: its runs are ranges of the jelly index lists (`cell._lmJellyI`,
+  `_lmPixiOrdJSeg`), its bands start a new run where a later body reaches them, its shadow is a soft
+  disc of the perimeter's mean radius. Not cell shadows with contours. Cell.draw is split into `tick`
+  (redrawed, moveCell) and `paint`.
+- Instance arenas (`_lmPxArena`, `render-pixi-init.js`): the draws whose number grows with the scene
+  (the ordered runs' bodies, every label batch, the runs' shadows, the ring of one cell) take their
+  instances from one buffer and geometry per kind and are drawn at their offset (`_lmPxRun`,
+  `_lmPxRunDraw`: a RenderContainer per draw, no GL object), so the GL buffers and vertex arrays do
+  not grow with the runs (`glbatch.js --pixi`, Full Map rounds).
 - `canUseWebGLScene` keeps its rules; `_lmPixiCan` gives what PixiJS cannot draw yet: `pixiLoading`,
   and `pixiTodo` while a part is not made (label meshes, skin arrays, jelly meshes) (those frames are Canvas2D on `#canvas`, seen through the
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.

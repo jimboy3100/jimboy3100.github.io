@@ -648,8 +648,12 @@
             };
             LP.fillText = function (t, x, y) { this._text(t, x, y, false); };
             LP.strokeText = function (t, x, y) { this._text(t, x, y, true); };
-            /* text: a label atlas entry rastered at the size it has on screen (steps of 1/6 octave),
-             * placed where Canvas2D puts it for this align and baseline */
+            /* text: a label atlas entry rastered at the size it has on screen, placed where Canvas2D
+             * puts it for this align and baseline. While the zoom stands still: the whole pixel size,
+             * its rows on the pixel rows and its baseline on the pixel row Canvas2D rounds it to (as
+             * Canvas2D hints and places glyphs: a raster of another size scaled to it has stems
+             * rounded at that size, about 3 % more or less ink); while it moves: steps of 1/6 octave
+             * (fewer rasters) */
             LP._text = function (t, x, y, stroke) {
                 if (t == null) return;
                 t = String(t);
@@ -662,17 +666,31 @@
                 if (!col || !(col[3] * this.globalAlpha > 0)) return;
                 var fm = /(\d+(?:\.\d+)?)px/.exec(this.font);
                 if (!fm) return this._miss('font');
-                var k = Math.abs(this.m[0]), wpx = +fm[1] * k, spx = wpx * (R.scale || 1) * (R.dpr || 1);
+                var k = Math.abs(this.m[0]), s = R.scale || 1, dpr = R.dpr || 1, wpx = +fm[1] * k, spx = wpx * s * dpr;
                 if (!(spx > 0.5)) return;
-                var rp = Math.max(4, Math.min(256, Math.round(Math.pow(2, Math.round(Math.log2(spx) * 6) / 6))));
+                var still = R._lmPixi.zoomStill;
+                var rp = Math.max(4, Math.min(256, Math.round(still ? spx : Math.pow(2, Math.round(Math.log2(spx) * 6) / 6))));
                 /* the font at its raster size; world units per raster pixel */
                 var rfont = this.font.replace(fm[0], rp + 'px'), ratio = wpx / rp;
-                var e = stroke ? R.getOrCreateTextTexture(t, rfont, 'rgba(0,0,0,0)', style, (+this.lineWidth || 1) * k / ratio) :
-                    R.getOrCreateTextTexture(t, rfont, style, null, 0);
+                /* premultiplied texels (as Canvas2D keeps them): the edges filtered towards
+                 * transparent, not towards black (the straight texels of the cell labels) */
+                var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
+                var e = R._lmTextOk() ? R._lmTextCached('\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, t, rfont, fill, sc, sw, true) : null;
                 if (!e) return this._miss('text raster');
                 if (!e.slot) return this._miss('text atlas full');
                 var off = R._lmPixiTextOff(t, rfont, this.textAlign, this.textBaseline);
                 var wx = this._tx(x, y) + off[0] * ratio, wy = this._ty(x, y) + off[1] * ratio;
+                /* device pixels per raster pixel */
+                var q = spx / rp;
+                if (still && Math.abs(q - 1) < 0.03 && e.h === Math.ceil(rp * 1.4)) {
+                    /* the baseline row: Canvas2D's (the alphabetic baseline of this one, from the
+                     * metrics of this font size transformed, rounded), the raster's (its middle at
+                     * h / 2) on it */
+                    var H = R.canvasHeight || window.innerHeight, cy = R.camY;
+                    var offU = R._lmPixiTextOff(t, this.font, this.textAlign, this.textBaseline);
+                    var yb = Math.round(((this._ty(x, y) - cy) * s + H / 2) * dpr + offU[2] * k * s * dpr), rb = Math.round(e.h / 2 + off[3]);
+                    wy = cy + ((yb + (e.h / 2 - rb) * q) / dpr - H / 2) / s;
+                }
                 var ga = this.globalAlpha;
                 if (this.b && this.b.kind === 'text' && this.tAlpha !== ga) this._close();
                 this._b('text', 0);
@@ -811,7 +829,16 @@
                     float bl = so ? -1.0 - v_blur : v_blur;
                     float a = so && bl > 0.0 ? 0.0 : ga * cov;
                     if (bl > 0.0) {
-                        float sh = 0.5 * (1.0 + lmErf(e / (bl * 0.5 * 1.41421356)));
+                        /* the disc blurred by Canvas2D's Gaussian (sigma: half the blur): along x the
+                         * chord at y in closed form (erf), along y six samples of the Gaussian over
+                         * the chords it reaches (exact for small discs too, where one edge's erf is not) */
+                        float sg = bl * 0.5, k = 1.0 / (sg * 1.41421356), r = v_r * u_px, d = length(v_off) * u_px;
+                        float lo = max(-r, -3.0 * sg), hi = min(r, 3.0 * sg), st = (hi - lo) / 6.0, sh = 0.0;
+                        for (int i = 0; i < 6; i++) {
+                            float y = lo + (float(i) + 0.5) * st, w = sqrt(max(0.0, r * r - y * y));
+                            sh += exp(-0.5 * y * y / (sg * sg)) * 0.5 * (lmErf((d + w) * k) - lmErf((d - w) * k));
+                        }
+                        sh *= st * 0.39894228 / sg;
                         a = a + ga * sh * (1.0 - a);
                     }
                     if (a < 0.002) discard;
@@ -1114,9 +1141,11 @@
             var m = this._lmPxOff || (this._lmPxOff = new Map()), key = t + '\u0001' + font + '\u0001' + align + '\u0001' + base;
             var v = m.get(key);
             if (v) return v;
-            v = [0, 0];
+            /* [2]: from this baseline down to the alphabetic one, [3]: from the middle one (the
+             * raster's) down to it, in raster pixels */
+            v = [0, 0, 0, 0];
             var c = this._textCtx;
-            if (c && !(align === 'center' && base === 'middle')) {
+            if (c) {
                 c.font = font;
                 c.textAlign = 'center';
                 c.textBaseline = 'middle';
@@ -1124,8 +1153,12 @@
                 c.textAlign = align;
                 c.textBaseline = base;
                 var b = c.measureText(t);
+                c.textBaseline = 'alphabetic';
+                var z = c.measureText(t);
                 v[0] = a.actualBoundingBoxLeft - b.actualBoundingBoxLeft;
                 v[1] = a.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
+                v[2] = z.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
+                v[3] = z.actualBoundingBoxAscent - a.actualBoundingBoxAscent;
                 c.textAlign = 'center';
                 c.textBaseline = 'middle';
             }
@@ -1174,6 +1207,10 @@
         /* frame start: every layer empty */
         _lmPixiFxFrame(P) {
             P.frameN = (P.frameN || 0) + 1;
+            /* the zoom stands still (under 0.1 % since the last frame): text at its exact size */
+            var zs = this.scale || 1;
+            P.zoomStill = !(P.zoomS > 0) || Math.abs(zs - P.zoomS) <= zs * 1e-3;
+            P.zoomS = zs;
             for (var i = 0; i < P.fx.length; i++) {
                 var Ly = P.fx[i];
                 Ly.c.removeChildren();
@@ -1267,20 +1304,30 @@
         _lmPixiRingOne(cell) {
             var P = this._lmPixi, LM = window.legendmod;
             if (!P || !P.fxOk || !LM || !LM.multiBoxPlayerExists) return;
-            var pool = P.ringOne || (P.ringOne = []), k = P.ringOneN || 0;
-            var B = pool[k] || (pool[k] = this._lmPixiFxMesh(P, 'ring', true));
-            if (!this._lmMbRingPut(cell, B.data, 0)) return;
+            var one = this._lmPxRing1 || (this._lmPxRing1 = new Float32Array(9));
+            if (!this._lmMbRingPut(cell, one, 0)) return;
+            /* one draw per ring from the frame's ring arena (_lmPxArena); its two shaders (view, y
+             * flipped view) shared, depth tested LEQUAL without writes as the WebGL ring pass */
+            var X = window.PIXI, pool = P.ringOne || (P.ringOne = []), k = P.ringOneN || 0;
+            if (!P.ring1Sh) P.ring1Sh = [new X.Shader({ glProgram: P.fxProg.ring, resources: { lmView: P.fxView } }), new X.Shader({ glProgram: P.fxProg.ring, resources: { lmView: P.fxViewF } })];
+            var B = pool[k];
+            if (!B) {
+                var A = this._lmPxArena(P, 'ring1', 9, { a_center: [0, 'float32x2'], a_radius: [8, 'float32'], a_inner: [12, 'float32'], a_color: [16, 'float32x4'], a_z: [32, 'float32'] }, ['a_unitPos', P.fxQuad]);
+                var st = X.State.for2d();
+                st.depthTest = true;
+                st.depthMask = false;
+                B = pool[k] = this._lmPxRun(A, P.ring1Sh[0], st);
+            }
             P.ringOneN = k + 1;
             /* the labels queued so far are below it */
             if (this._lmTextBatchN) this._lmTextFlush();
             /* ordered mode (P7): the bodies of the run too; in the replay filter the y flipped view */
             this._lmPixiOrdBefore();
-            B.into = this._lmPxFlip ? /** @type {any} */ (P.textPool) : null;
+            B.shader = P.ring1Sh[this._lmPxFlip ? 1 : 0];
+            B.base = this._lmPxArenaPut(B.A, one, 0, 1);
             B.n = 1;
             this._lmPixiFxView(P);
-            this._lmPixiFxSubmit(B);
-            P.textPool.addChild(B.mesh);
-            B.mesh.visible = true;
+            P.textPool.addChild(B.rc);
         },
         /* drawWebGLBubbleBatchCursor with PixiJS: the same instances (_lmBubblePack) in a bubble
          * mesh over the cells */

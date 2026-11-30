@@ -1702,12 +1702,40 @@ function pageLib() {
                         var gy = Math.round(0.2126 * a.px[gi] + 0.7152 * a.px[gi + 1] + 0.0722 * a.px[gi + 2]);
                         a.px[gi] = a.px[gi + 1] = a.px[gi + 2] = Math.min(gy, a.px[gi + 3]);
                     }
+                    /* jelly: the polygons' edges are antialiased by the canvas's samples, and the filter's
+                     * texture is drawn y up (its sample pattern mirrored): the pixels within 1 px of a
+                     * perimeter are left out */
+                    if (cfg.jelly) {
+                        var jm = document.createElement('canvas');
+                        jm.width = W; jm.height = H;
+                        var jx = jm.getContext('2d'), js = cfg.scale;
+                        jx.setTransform(js, 0, 0, js, W / 2 - R.camX * js, H / 2 - R.camY * js);
+                        jx.lineWidth = 2 / js;
+                        env.LM.cells.forEach(function (c) {
+                            if (!c.points || c.points.length < 3) return;
+                            jx.beginPath();
+                            c.points.forEach(function (p, pi) { if (pi) jx.lineTo(p.x, p.y); else jx.moveTo(p.x, p.y); });
+                            jx.closePath();
+                            jx.stroke();
+                        });
+                        var jd = jx.getImageData(0, 0, W, H).data;
+                        mask = new Uint8Array(W * H);
+                        for (var jy = 0; jy < H; jy++) for (var jxx = 0; jxx < W; jxx++) mask[(H - 1 - jy) * W + jxx] = jd[(jy * W + jxx) * 4 + 3] ? 1 : 0;
+                    }
                 }
                 else {
                     /* Canvas2D: each disc in the cell order with Cell.draw's shadow, premultiplied, rows as readPixels */
                     var c2 = document.createElement('canvas');
                     c2.width = W; c2.height = H;
                     var x = c2.getContext('2d'), ds = env.defaultSettings, s = cfg.scale;
+                    var jellyPath = function (g, c) {
+                        var k = c._lmJellyI, jv = R.glJellyVertexData, st = R.glJellyStride;
+                        if (!cfg.jelly || !(k >= 0) || !c._webglRendered) return false;
+                        var o = R.glJellyDrawStarts[k] * st, n = R.glJellyDrawCounts[k];
+                        for (var q = 1; q <= n; q++) { if (q > 1) g.lineTo(jv[o + q * st], jv[o + q * st + 1]); else g.moveTo(jv[o + q * st], jv[o + q * st + 1]); }
+                        g.closePath();
+                        return true;
+                    };
                     x.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
                     env.LM.cells.forEach(function (c) {
                         x.save();
@@ -1717,7 +1745,9 @@ function pageLib() {
                         x.shadowOffsetY = ds.cellShadowOffsetY;
                         x.fillStyle = c.color;
                         x.beginPath();
-                        x.arc(c.x, c.y, c.size, 0, Math.PI * 2);
+                        /* jelly: the perimeter the jelly batch drew (_lmJellyPack; its outline itself is compared
+                         * with WebGL's by the body cases), the shadow of that polygon */
+                        if (!jellyPath(x, c)) x.arc(c.x, c.y, c.size, 0, Math.PI * 2);
                         x.fill();
                         x.restore();
                     });
@@ -1736,7 +1766,12 @@ function pageLib() {
                     mk.width = W; mk.height = H;
                     var mx = mk.getContext('2d');
                     mx.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
-                    env.LM.cells.forEach(function (c) { mx.beginPath(); mx.arc(c.x, c.y, c.size + 3 / s, 0, Math.PI * 2); mx.fill(); });
+                    env.LM.cells.forEach(function (c) {
+                        mx.beginPath();
+                        /* the jelly perimeter widened by 3 px */
+                        if (jellyPath(mx, c)) { mx.fill(); mx.lineWidth = 6 / s; mx.stroke(); }
+                        else { mx.arc(c.x, c.y, c.size + 3 / s, 0, Math.PI * 2); mx.fill(); }
+                    });
                     var md = mx.getImageData(0, 0, W, H).data;
                     mask = new Uint8Array(W * H);
                     for (var my = 0; my < H; my++) for (var mxx = 0; mxx < W; mxx++) mask[(H - 1 - my) * W + mxx] = md[(my * W + mxx) * 4 + 3] ? 1 : 0;
@@ -1819,7 +1854,9 @@ function pageLib() {
                     return { tex: live.Texture.size, buf: live.Buffer.size, vao: live.VertexArray.size, fb: live.Framebuffer.size, rb: live.Renderbuffer.size,
                         managed: P.renderer.texture.managedTextures ? P.renderer.texture.managedTextures.length : -1,
                         meshes: n(P.textSegs) + n(P.ordSegs) + n(P.ordSh) + n(P.ringOne) + fxm, slots: n(P.slots), banks: a ? a.banks.length : 0, pages: a ? a.layers : 0,
-                        nicks: R.glTextCache.size, mass: R._lmMassTex ? R._lmMassTex.size : 0, skinArrays: (R.glSkinArray ? 1 : 0) + (R.glSkinArray2 ? 1 : 0), skinKeys: keys, skinOk: ok };
+                        nicks: R.glTextCache.size, mass: R._lmMassTex ? R._lmMassTex.size : 0, skinArrays: (R.glSkinArray ? 1 : 0) + (R.glSkinArray2 ? 1 : 0), skinKeys: keys, skinOk: ok,
+                        /* the body runs of the last ordered frame (_lmPixiOrdEmit) */
+                        runs: R._lmPxO ? R._lmPxO.segN : 0 };
                 };
                 var on = [], off = [], drawn = 0, frames = 0, nodes = [];
                 for (var r = 0; r < cfg.rounds; r++) {
@@ -2260,7 +2297,7 @@ async function main() {
                 else {
                     const show = (c) => 'GL textures ' + c.tex + ', buffers ' + c.buf + ', vertex arrays ' + c.vao + ', framebuffers ' + c.fb + ', renderbuffers ' + c.rb + ', PixiJS textures ' + c.managed +
                         ', meshes ' + c.meshes + ', canvases ' + c.slots + ', atlas banks ' + c.banks + ' (' + c.pages + ' pages), nicks ' + c.nicks + ', mass ' + c.mass + ', skin arrays ' + c.skinArrays + ', skin keys ' + c.skinKeys;
-                    r.on.forEach((c, i) => console.log('     round ' + (i + 1) + ' on:  ' + show(c) + '\n     round ' + (i + 1) + ' off: ' + show(r.off[i])));
+                    r.on.forEach((c, i) => console.log('     round ' + (i + 1) + ' on:  ' + show(c) + (i % 2 ? ', ordered runs ' + c.runs : '') + '\n     round ' + (i + 1) + ' off: ' + show(r.off[i])));
                     const GPU = ['tex', 'buf', 'vao', 'fb', 'rb', 'managed', 'meshes', 'slots', 'banks', 'pages', 'skinArrays'];
                     /* rounds 1 and 2 (plain, ordered) set the pools; from round 3 on nothing grows */
                     const okDraw = r.drawn === r.frames && r.glError === 0 && r.ordFrames > 0;
@@ -2270,7 +2307,12 @@ async function main() {
                     console.log((okDraw ? 'ok   ' : 'FAIL ') + fmName + ': every frame drawn by PixiJS (' + r.drawn + ' / ' + r.frames + ', ' + r.ordFrames + ' ordered), no GL error');
                     console.log((okOff && okOn ? 'ok   ' : 'FAIL ') + fmName + ': from round 3 on no more GL objects, PixiJS textures, meshes, canvases or atlas pages than in rounds 1 and 2');
                     console.log((okSk ? 'ok   ' : 'FAIL ') + fmName + ': at most the two skin arrays (256 layers), every skin key on a layer that holds it, the nick cache back to 500 when off');
-                    if (!okDraw || !okOff || !okOn || !okSk) pf2++;
+                    /* the runs of the ordered mode draw from one instance buffer per kind (_lmPxArena): the
+                     * ordered round has its runs but at most 4 GL buffers and vertex arrays more than the plain one */
+                    const okRuns = r.on[1].runs >= 20 && r.on[1].buf <= r.on[0].buf + 4 && r.on[1].vao <= r.on[0].vao + 4;
+                    console.log((okRuns ? 'ok   ' : 'FAIL ') + fmName + ': ' + r.on[1].runs + ' ordered runs drawn from ' + r.on[1].buf + ' GL buffers and ' + r.on[1].vao +
+                        ' vertex arrays (the plain round: ' + r.on[0].buf + ' and ' + r.on[0].vao + '; at most 4 more, not one per run)');
+                    if (!okDraw || !okOff || !okOn || !okSk || !okRuns) pf2++;
                 }
             }
             /* P7: the ordered mode */
@@ -2285,7 +2327,12 @@ async function main() {
                 { name: 'ordered runs = one run per cell (cell shadows, labels)', kind: 'strict', labels: true, map: { showCellShadows: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered: the canvas of a cell Cell.draw draws over the cells, in its place (later cells cover it)', kind: 'slot', labels: true, map: { transparentViruses: false } },
                 { name: 'ordered: the replay grayscale filter over the cells = the cells in grey', kind: 'replay', labels: true },
-                { name: 'ordered cell shadows = Canvas2D shadows', kind: 'shadow', map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } }
+                { name: 'ordered cell shadows = Canvas2D shadows', kind: 'shadow', map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                /* jelly (the runs are ranges of the jelly index lists) */
+                { name: 'ordered runs = one run per cell (jelly, transparent cells, labels)', kind: 'strict', jelly: true, labels: true, map: { transparentCells: true }, settings: { cellsAlpha: 0.6 } },
+                { name: 'ordered runs = one run per cell (jelly, cell shadows, labels, zoomed in)', kind: 'strict', jelly: true, labels: true, scale: 1.1, camX: 300, camY: -200, map: { showCellShadows: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: 'ordered: the replay grayscale filter over the cells = the cells in grey (jelly)', kind: 'replay', jelly: true, labels: true },
+                { name: 'ordered cell shadows = Canvas2D shadows (jelly)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } }
             ];
             for (const c of ocases) {
                 if (ONLY && c.name.indexOf(ONLY) < 0) continue;
@@ -2307,8 +2354,8 @@ async function main() {
                 const lim = c.kind === 'shadow' ? 1920 * 1080 * 4 * 0.01 : 1920 * 1080 * 4 * 0.0005;
                 console.log('     ' + c.name + ': runs ' + r.runsB + ' (reference ' + r.runsA + '), max diff ' + r.max + ', channels > 8: ' + r.over8 + ', lit pixels ' + r.litPixels);
                 const okO = r.okA && r.okB && r.pixiGlError === 0 && r.litPixels > 0 && r.ordFrames > 0 &&
-                    (c.kind === 'shadow' ? r.max <= 64 && r.over8 < r.litPixels * 4 * 0.05 : r.max <= 8 || r.over8 < lim);
-                console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= 64, under 5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
+                    (c.kind === 'shadow' ? r.max <= 24 && r.over8 < r.litPixels * 4 * 0.005 : r.max <= 8 || r.over8 < lim);
+                console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= 24, under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
                 if (!okO) pf2++;
             }
             for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }, { name: 'helper rings', scale: 0.35, rings: true, nofood: true, map: { showGrid: false } }, { name: 'helper rings and food', scale: 0.35, rings: true, map: { showGrid: false } }, { name: 'grid, helper rings and food', scale: 0.35, rings: true }]) {

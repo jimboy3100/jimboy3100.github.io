@@ -188,7 +188,7 @@
         },
         /* the jelly frame _lmJellyPack wrote: vertices, the index lists that changed (all of them in a
          * new array), the draw sizes */
-        _lmPixiJellySubmit(P) {
+        _lmPixiJellySubmit(P, ord) {
             var J = this._lmJellyU, r = J.idx, s = J.viewScale;
             var put = function (buf, data, bytes) {
                 if (buf.data !== data) buf.data = data;
@@ -209,8 +209,10 @@
             u.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = this.camY;
             u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
-            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            /* (ordered: drawn by the runs, _lmPixiOrdJSeg; the replay filter draws them into a texture, y up) */
+            u.u_viewScale[1] = (ord && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
             P.jellyU.update();
+            if (ord) P.jellyFill.mesh.visible = P.jellyBand.mesh.visible = false;
             var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0, res = P.jellyFill.mesh.shader.resources;
             if (res.u_skinArray !== s0) res.u_skinArray = s0;
             if (res.u_skinArray2 !== s1) res.u_skinArray2 = s1;
@@ -264,7 +266,7 @@
         },
         _lmPixiOrdOk() {
             var P = this._lmPixi, ms = defaultmapsettings;
-            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !ms.jellyPhisycs && !(ms.cellContours && ms.showCellShadows));
+            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !(ms.jellyPhisycs && !P.jelly) && !(ms.cellContours && ms.showCellShadows));
         },
         /* the frame's run state; the shadow of Cell.draw (the values it sets, in canvas pixels) */
         _lmPixiOrdBegin(P) {
@@ -275,6 +277,8 @@
             });
             O.from = O.to = O.tn = O.bn = O.shN = O.segN = O.sdN = O.slotN = 0;
             var ds = defaultSettings, ms = defaultmapsettings;
+            /* jelly: the runs are ranges of the jelly index lists (_lmJellyPack, cell._lmJellyI) */
+            O.jelly = !!ms.jellyPhisycs;
             O.px = (this.scale || 1) * (P.canvas.width / (this.canvasWidth || P.canvas.width));
             O.sh = !!ms.showCellShadows && this._lmShadowSeen();
             if (O.sh) {
@@ -359,15 +363,41 @@
         /* a GPU cell into the run: its body (and shadow); a new run first when they reach a label of
          * the run (or the shadow a body of it), which this cell must cover */
         _lmPixiOrdAdd(c) {
-            var P = this._lmPixi, O = this._lmPxO, d = P.cellData, ci = c._lmGpuI, U = this._lmCellU;
-            if (!(ci >= 0) || !O) return;
-            var o = ci * 10, x = d[o], y = d[o + 1], r = d[o + 2], vir = d[o + 7] < -1.5;
-            var R = r + (vir ? U.virusExtraRadius : Math.max(0, U.contour[1]));
+            var P = this._lmPixi, O = this._lmPxO, d = P.cellData, U = this._lmCellU, ci, x, y, r, vir, R, jo = 0;
+            if (!O) return;
+            if (O.jelly) {
+                /* a jelly body: its centre vertex (deformation included), its perimeter within 1.25 r
+                 * (spikes, wobble), its contour ring or bands 10 more */
+                ci = c._lmJellyI;
+                if (!(ci >= 0)) return;
+                var jv = this.glJellyVertexData;
+                jo = this.glJellyDrawStarts[ci] * this.glJellyStride;
+                x = jv[jo];
+                y = jv[jo + 1];
+                r = c.size;
+                vir = !!c.isVirus;
+                R = r * 1.25 + 10;
+            } else {
+                ci = c._lmGpuI;
+                if (!(ci >= 0)) return;
+                var o = ci * 10;
+                x = d[o];
+                y = d[o + 1];
+                r = d[o + 2];
+                vir = d[o + 7] < -1.5;
+                R = r + (vir ? U.virusExtraRadius : Math.max(0, U.contour[1]));
+            }
             var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x - R, y - R, x + R, y + R);
             var sh = O.sh && !c.isEjected && !c.isFood, sx = 0, sy = 0, sr = 0, se = 0;
             if (sh) {
                 /* Canvas2D: the shadow of the body fill (a virus: of its fill and stroke) */
                 sr = vir ? r + Math.max(0, +defaultSettings.virusStrokeSize || 0) * 0.5 : r;
+                /* jelly: the mean radius of its perimeter (the soft disc stands for the polygon Cell.draw fills) */
+                if (O.jelly && !vir) {
+                    var jn = this.glJellyDrawCounts[ci], jp = this.glJellyVertexData, js = this.glJellyStride, j0 = jo + js, sum = 0;
+                    for (var q = 0; q < jn; q++, j0 += js) sum += Math.sqrt((jp[j0] - x) * (jp[j0] - x) + (jp[j0 + 1] - y) * (jp[j0 + 1] - y));
+                    if (jn > 2) sr = sum / jn;
+                }
                 sx = x + O.shOx / O.px;
                 sy = y + O.shOy / O.px;
                 se = sr + 1.5 * O.shBlur / O.px + 2 / O.px;
@@ -380,6 +410,12 @@
             if (O.sh) {
                 O.bb = this._lmPxBoxPut(O.bb, O.bn, O.bu, x - R, y - R, x + R, y + R);
                 O.bn++;
+            }
+            /* jelly bands (the second draw of a run) of this body: a later body of the run that reaches
+             * them covers them, so it starts a new run (as a label) */
+            if (O.jelly && this.glJellyDrawBands[ci] > 0) {
+                O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x - R, y - R, x + R, y + R);
+                O.tn++;
             }
             if (sh) {
                 var ms = defaultmapsettings, ds = defaultSettings, a = O.shC[3];
@@ -407,36 +443,34 @@
             if (!P || !O || O.to <= O.from) return;
             var pool = P.textPool;
             if (O.shN) {
-                var sp = P.ordSh || (P.ordSh = []), b = sp[O.sdN] || (sp[O.sdN] = this._lmPixiFxMesh(P, 'sdisc', false));
+                var sp = P.ordSh || (P.ordSh = []), b = sp[O.sdN] || (sp[O.sdN] = this._lmPixiOrdShRun(P));
                 O.sdN++;
-                if (b.data.length < O.shN * 13) b.data = new Float32Array(O.shN * 13 * 2);
-                b.data.set(O.shD.subarray(0, O.shN * 13));
+                b.base = this._lmPxArenaPut(b.A, O.shD, 0, O.shN);
                 b.n = O.shN;
-                /* (into: the y flipped view in the replay filter) */
-                b.into = this._lmPxFlip ? /** @type {any} */ (pool) : null;
+                /* (the y flipped view in the replay filter) */
+                b.shader = P.ordShSh[this._lmPxFlip ? 1 : 0];
                 this._lmPixiFxView(P);
-                this._lmPixiFxSubmit(b);
-                pool.addChild(b.mesh);
-                b.mesh.visible = true;
+                pool.addChild(b.rc);
                 O.shN = 0;
             }
-            var S = this._lmPixiOrdSeg(P, O.segN++), n = O.to - O.from;
-            if (S.cap < n) {
-                S.cap = Math.max(n, S.cap * 2);
-                S.data = new Float32Array(S.cap * 10);
-                S.data.set(P.cellData.subarray(O.from * 10, O.to * 10));
-                S.buf.data = S.data;
+            if (O.jelly) {
+                /* jelly: the fill and band indices of the run's bodies (_lmJellyBuildIndices ranges) */
+                var J = this._lmPixiOrdJSeg(P, O.segN++), l = O.to - 1, cn = this.glJellyDrawCounts;
+                var fa = this.glJellyFillIdxStarts, sa = this.glJellyStrokeIdxStarts;
+                J.fill.base = fa[O.from];
+                J.fill.n = fa[l] + cn[l] * (3 + 6 * this.glJellyDrawRings[l]) - J.fill.base;
+                J.band.base = sa[O.from];
+                J.band.n = sa[l] + cn[l] * this.glJellyDrawBands[l] * 6 - J.band.base;
+                if (J.fill.n > 0) pool.addChild(J.fill.rc);
+                if (J.band.n > 0 && this._glJellyStrokeVertexCount > 0) pool.addChild(J.band.rc);
             } else {
-                S.data.set(P.cellData.subarray(O.from * 10, O.to * 10));
-                S.buf.update(n * 40);
-            }
-            S.geom.instanceCount = n;
-            pool.addChild(S.body);
-            S.body.visible = true;
-            var U = this._lmCellU;
-            if (U && U.virusGlowOn && U.virusGlowSize > 0) {
-                pool.addChild(S.glow);
-                S.glow.visible = true;
+                /* the run's bodies: instances from .. to of the frame's instance buffer (P.cellBuf) */
+                var S = this._lmPixiOrdSeg(P, O.segN++), n = O.to - O.from;
+                S.body.base = S.glow.base = O.from;
+                S.body.n = S.glow.n = n;
+                pool.addChild(S.body.rc);
+                var U = this._lmCellU;
+                if (U && U.virusGlowOn && U.virusGlowSize > 0) pool.addChild(S.glow.rc);
             }
             O.from = O.to;
             O.bn = 0;
@@ -456,36 +490,46 @@
             O.tn = 0;
             O.fl++;
         },
-        /* body segment k: an instanced geometry of its own on the body and glow shaders */
+        /* body run k: draws of the body and glow shaders from the frame's instance buffer (the one
+         * the normal frame draws, P.cellBuf: an arena with a geometry of its own, _lmPxArena) */
         _lmPixiOrdSeg(P, k) {
             var segs = P.ordSegs || (P.ordSegs = []);
             if (segs[k]) return segs[k];
-            var X = window.PIXI, cap = 64, data = new Float32Array(cap * 10);
-            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
-            var inst = function (offset, format) { return { buffer: buf, format: format, stride: 40, offset: offset, instance: true }; };
-            var geom = new X.Geometry({
-                attributes: {
-                    a_unitPos: { buffer: P.cellQuad, format: 'float32x2' },
-                    a_cellPos: inst(0, 'float32x2'),
-                    a_radius: inst(8, 'float32'),
-                    a_color: inst(12, 'float32x4'),
-                    a_skinLayer: inst(28, 'float32'),
-                    a_skinAlpha: inst(32, 'float32'),
-                    a_z: inst(36, 'float32')
-                },
-                topology: 'triangle-strip'
-            });
-            geom.instanceCount = 0;
-            var mk = function (src) {
-                var m = new X.Mesh({ geometry: geom, shader: src.shader });
-                m.blendMode = 'normal-npm';
-                m.state = src.state;
-                m.label = src.label + '-ord';
-                m.visible = false;
-                P.parts.push(m);
-                return m;
+            var X = window.PIXI;
+            var A = this._lmPxArena(P, 'cells', 10, { a_cellPos: [0, 'float32x2'], a_radius: [8, 'float32'], a_color: [12, 'float32x4'], a_skinLayer: [28, 'float32'],
+                a_skinAlpha: [32, 'float32'], a_z: [36, 'float32'] }, ['a_unitPos', P.cellQuad], P.cellBuf, P.cellData);
+            var st = function (src) {
+                var s = X.State.for2d();
+                s.depthTest = src.state.depthTest;
+                s.depthMask = src.state.depthMask;
+                return s;
             };
-            return (segs[k] = { data: data, buf: buf, geom: geom, cap: cap, body: mk(P.cells), glow: mk(P.cellsGlow) });
+            return (segs[k] = { body: this._lmPxRun(A, P.cells.shader, st(P.cells)), glow: this._lmPxRun(A, P.cellsGlow.shader, st(P.cellsGlow)) });
+        },
+        /* jelly run k: the fill and band meshes' geometries drawn from an index range (_lmPxRunDraw) */
+        _lmPixiOrdJSeg(P, k) {
+            var segs = P.ordJSegs || (P.ordJSegs = []);
+            if (segs[k]) return segs[k];
+            var X = window.PIXI;
+            var st = function (src) {
+                var s = X.State.for2d();
+                s.depthTest = src.state.depthTest;
+                s.depthMask = src.state.depthMask;
+                return s;
+            };
+            var F = P.jellyFill, B = P.jellyBand;
+            return (segs[k] = { fill: this._lmPxRun({ indexed: true, geom: F.geom }, F.mesh.shader, st(F.mesh)), band: this._lmPxRun({ indexed: true, geom: B.geom }, B.mesh.shader, st(B.mesh)) });
+        },
+        /* a shadow draw of a run: soft discs (_lmGlslSoftDisc) from the shadow arena; its two shaders
+         * (view, y flipped view) are shared by every run */
+        _lmPixiOrdShRun(P) {
+            var X = window.PIXI;
+            if (!P.ordShSh) {
+                P.ordShSh = [new X.Shader({ glProgram: P.fxProg.sdisc, resources: { lmDisc: P.fxDisc } }), new X.Shader({ glProgram: P.fxProg.sdisc, resources: { lmDisc: P.fxDiscF } })];
+            }
+            var A = this._lmPxArena(P, 'shadows', 13, { a_center: [0, 'float32x2'], a_radius: [8, 'float32'], a_color: [12, 'float32x4'], a_blur: [28, 'float32'],
+                a_grad: [32, 'float32x3'], a_gradA: [44, 'float32x2'] }, ['a_unitPos', P.fxQuad]);
+            return this._lmPxRun(A, P.ordShSh[0], X.State.for2d());
         },
         /* the replay colour filter of Cell.draw's Canvas2D branch (style.filter) as a colour matrix, or null */
         _lmPixiReplayMatrix() {
@@ -503,6 +547,8 @@
             var X = window.PIXI, F = P.replayF;
             if (on && !F) {
                 F = P.replayF = new X.ColorMatrixFilter();
+                /* its texture antialiased as the canvas (the jelly polygons have no edge of their own) */
+                F.antialias = 'inherit';
                 P.replayArea = new X.Rectangle(0, 0, 1, 1);
             }
             if (on) {
@@ -630,16 +676,19 @@
             /* jelly bodies (P4): the jelly half of the WebGL batch, its meshes here */
             if (defaultmapsettings.jellyPhisycs) {
                 if (!P.jelly) return false;
+                /* ordered mode (P7): the jelly bodies go with the labels in the cell order too */
+                var ordJ = !!this._lmPxOrd;
                 var jn = this._lmJellyPack(cellsArray);
                 if (jn < 0) return false;
-                if (jn === 0) return true;
-                if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray)) {
+                if (jn === 0 && !ordJ) return true;
+                if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ordJ)) {
                     this._lmGlWhy = this.GLW.PIXI_TODO;
                     return false;
                 }
-                this._lmPixiJellySubmit(P);
+                if (jn > 0) this._lmPixiJellySubmit(P, ordJ);
                 this._lmPixiBands(cellsArray, true);
-                if (P.fx) this._lmPixiMbRings();
+                if (P.fx && !ordJ) this._lmPixiMbRings();
+                if (ordJ) this._lmPixiReplay(P);
                 if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
                 return true;
             }
@@ -683,8 +732,9 @@
                 if (res.u_skinArray !== s0) res.u_skinArray = s0;
                 if (res.u_skinArray2 !== s1) res.u_skinArray2 = s1;
             }
+            /* (the ordered runs draw from it too: _lmPixiOrdSeg) */
+            if (n > 0) P.cellBuf.update(n * 40);
             if (!ord) {
-                P.cellBuf.update(n * 40);
                 P.cellGeom.instanceCount = n;
                 P.cells.visible = true;
                 P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0);

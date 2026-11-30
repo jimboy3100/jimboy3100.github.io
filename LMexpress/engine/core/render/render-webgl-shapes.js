@@ -1375,8 +1375,10 @@
             return f;
         },
         /* The text cache entry of cacheKey; on a miss made from src (an image or canvas of a
-         * mark, _lmRasterImage) or else from the text (_lmRasterText). */
-        _lmTextCached(cacheKey, src, text, font, fillStyle, strokeStyle, strokeWidth) {
+         * mark, _lmRasterImage) or else from the text (_lmRasterText). premul: a text raster kept
+         * with premultiplied texels as a mark's (branch pixi-renderer: the stand-in context's text,
+         * filtered as Canvas2D filters it) */
+        _lmTextCached(cacheKey, src, text, font, fillStyle, strokeStyle, strokeWidth, premul) {
             var cached = this.glTextCache.get(cacheKey);
             var now = Date.now();
             var frame = this._lmTextFrame || 0;
@@ -1403,8 +1405,8 @@
             var gl = this.gl;
             /* in the label atlas, or its own texture (_lmTextStore); an image of a mark with
              * premultiplied texels (filtered as Canvas2D draws it scaled) */
-            var entry = { tex: null, slot: null, w: 0, h: 0, lastUsed: now, bytes: w * h * 4, frame: frame, premul: !!src };
-            this._lmUpPremul = !!src;
+            var entry = { tex: null, slot: null, w: 0, h: 0, lastUsed: now, bytes: w * h * 4, frame: frame, premul: !!(src || premul) };
+            this._lmUpPremul = entry.premul;
             try {
                 this._lmTextStore(entry, w, h, size);
             } finally {

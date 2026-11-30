@@ -3541,6 +3541,10 @@
                     this.glJellyDrawStrokeStarts[jellyDrawCount] =
                         strokeStart;
 
+                    /* (branch pixi-renderer: its index ranges for the ordered mode) */
+                    cell._lmJellyI =
+                        jellyDrawCount;
+
                     jellyDrawCount++;
 
 
