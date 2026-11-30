@@ -108,6 +108,9 @@
         for (var s = 1; s <= SCRIPT_COUNT; s++) {
             put('Userscript' + s, 'Userscript' + s);
             put('Userscripttexture' + s, 'Userscripttexture' + s);
+            /* its on/off switch and name (a script turned off stays off on the other device) */
+            put('UserscriptEnabled' + s, 'UserscriptEnabled' + s);
+            put('Userscripttext1' + s, 'Userscripttext1' + s);
         }
 
         return obj;
@@ -212,6 +215,8 @@
     function importUserscripts(ls) {
         /** @type {string[]} */
         var changed = [];
+        /* the slot names are text, no code: imported as any setting */
+        for (var m = 1; m <= SCRIPT_COUNT; m++) importSet('Userscripttext1' + m, ls['Userscripttext1' + m]);
         for (var n = 1; n <= SCRIPT_COUNT; n++) {
             ['Userscript' + n, 'Userscripttexture' + n].forEach(function (k) {
                 var v = ls[k];
@@ -235,7 +240,9 @@
             txSet(k, ls[k]);
             var slot = k.charAt(k.length - 1);
             var v = String(ls[k]);
-            if (v !== '' && v !== 'null') txSet('UserscriptEnabled' + slot, '1');
+            /* the file's switch when it has one (only '1' turns on); an older export had none: on */
+            var on = ls['UserscriptEnabled' + slot];
+            if (v !== '' && v !== 'null') txSet('UserscriptEnabled' + slot, on === undefined || on === null || String(on) === '1' ? '1' : '0');
         });
         /* a user script runs when the page loads: the import offers a Reload */
         if (Array.isArray(window._lmImportReload)) window._lmImportReload.push('userscripts');

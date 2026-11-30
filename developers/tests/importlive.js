@@ -167,7 +167,7 @@ delete w.LMi18n.code;
     lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other' });
     check('Legend: an unchanged webhook is not asked about', asked.length === 2);
 }
-check('Legend: new user scripts offer Reload',/txSet\('UserscriptEnabled' \+ slot, '1'\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
+check('Legend: new user scripts offer Reload',/txSet\('UserscriptEnabled' \+ slot, [^;]*\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
 check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{ window\._lmImportReload = null; return; \}/.test(lmx) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(lmx));
 /* S4: the Legend Mod part is written in the import's transaction. A full storage rolls it back with
  * the storage-full error (and the main import does not run); once written, the main import takes
@@ -201,6 +201,24 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     check('S4: written: the language is not switched yet, the main import gets it and the backup (user script and its switch included), once', ok === true && !b.langs.length && t && t.lang === '3' &&
         !!t && t.backup.note1 === 'old' && t.backup.languagemod === '1' && t.backup.Userscript1 === null && t.backup.UserscriptEnabled1 === null && t.touched.indexOf('UserscriptEnabled1') !== -1 &&
         b.c._takeTx() === null, t);
+    /* MS-2: a user script's switch and name travel with the export: a script turned off on one
+     * device stays off on the other, names kept; an older export (no switch) still turns it on */
+    {
+        const exSrc = cut(lmx, '    /* ---- export (parseLegendJSONAPI)', '    /* ---- import helpers');
+        const ec = { localStorage: mk({ Userscript1: '', Userscripttexture1: 'one()', UserscriptEnabled1: '1', Userscripttext11: 'My HUD',
+            Userscript2: '', Userscripttexture2: 'two()', UserscriptEnabled2: '0', Userscripttext12: 'Old bot' }) };
+        vm.createContext(ec);
+        vm.runInContext(cut(lmx, '    var SIMPLE_KEYS = [', '    /* ---- helpers') + exSrc + '\nthis.exp = parseLegendJSON;', ec);
+        const file = ec.exp({}).legendSettings;
+        const lsU = mk({});
+        boot(lsU, file).c._save();
+        check('MS-2: export and import keep a script off, the other on, and both names', exSrc.length > 0 && file.UserscriptEnabled2 === '0' &&
+            lsU.st.UserscriptEnabled1 === '1' && lsU.st.UserscriptEnabled2 === '0' && lsU.st.Userscripttexture2 === 'two()' &&
+            lsU.st.Userscripttext11 === 'My HUD' && lsU.st.Userscripttext12 === 'Old bot', lsU.st);
+        const lsO = mk({});
+        boot(lsO, { Userscripttexture3: 'three()' }).c._save();
+        check('MS-2: an older export without the switch still turns the imported script on', lsO.st.UserscriptEnabled3 === '1', lsO.st);
+    }
     /* an error that is not a full storage rolls the part back with its own message, not "storage full" */
     {
         const lsB = mk({ languagemod: '1', note1: 'old' });
