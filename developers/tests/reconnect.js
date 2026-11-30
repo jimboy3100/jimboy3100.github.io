@@ -159,6 +159,13 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('the Expanding Land game mode is reset on the next connect', w.LM.gameMode !== ':teams', w.LM.gameMode);
     w.LM.serverType = 'private'; const t = w.LM.socket; t.readyState = 3; t.onclose({ code: 1006 });
     check('an unknown private host (no beacon) still does not auto-reconnect', !w.LM._reconnTimer);
+    /* Garix (garix.io, no integrity: master does not retry it): a drop is retried like the other
+     * known private servers (it stayed idle with no retry, no toast and Play off) */
+    const g = world({ loggedIn: false }), GX = 'wss://eu.garix.io:443';
+    g.LM.connect(EL); const gs = g.LM.socket; gs.readyState = 1;
+    g.LM.ws = GX; g.LM.serverType = 'garix'; g.LM.integrity = false;
+    g.now = 5000; gs.readyState = 3; gs.onclose({ code: 1006 });
+    check('Garix: a drop arms the auto-reconnect to the same server (reconnect-wait)', !!g.LM._reconnTimer && g.LM._lmReconnWs === GX && g.LM._lmConnState === 'reconnect-wait', g.LM._lmConnState);
 })();
 
 /* 4b2. A script's LMEvents 'disconnect' handler connects to another private server inside onClose:

@@ -2013,6 +2013,8 @@
                 lastWs.indexOf('sigmally.com') !== -1 ||
                 lastWs.indexOf('senpa.io') !== -1 ||
                 lastWs.indexOf('mi.com') !== -1 ||
+                /* Garix (no integrity: master never retried it either; a drop or the watchdog's close left it idle) */
+                lastWs.indexOf('garix.io') !== -1 ||
                 lastWs.indexOf('delt.io') !== -1) &&
                 /* the replay URL never connects: reconnecting to it only wiped the replayed cells */
                 lastWs.indexOf('imsolo.pro.replay') === -1 &&
