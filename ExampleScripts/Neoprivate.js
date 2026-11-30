@@ -11,7 +11,7 @@
 // @run-at		 document-start
 // ==/UserScript==
     /* GM_info only exists when a userscript manager runs this; the browser extension loads it as a plain <script> */
-    window.scver = (typeof GM_info !== "undefined" && GM_info && GM_info.script) ? GM_info.script.version : (window.lmModVersion || "")
+    window.scver = (typeof GM_info !== "undefined" && GM_info && GM_info.script) ? GM_info.script.version : "4.2" /* its @version */
     /* Removed: the script downloaded and ran code from deltav4.glitch.me (a dead third-party host) and
      * replaced window.RegExp with a wrapper that dropped the flags argument for the whole page. */
 
