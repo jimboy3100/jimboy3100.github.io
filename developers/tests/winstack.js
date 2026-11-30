@@ -255,7 +255,8 @@ check('empty list', order([]).length === 0);
 
 /* ── the room window after a create and a join (the real room code of ogario/ogario.v4.js, argv[3]) with a
  * fake broker: EN-2 the idle-close minutes of a created room belong to that room only (joining another one
- * showed room A's minutes for room B); a Rejoin of the same room keeps them ── */
+ * showed room A's minutes for room B); a Rejoin of the same room keeps them. EN-3 in a friend's room the
+ * owner can still close the room this device created (Close room was hidden, a new room got 409) ── */
 const roomsDone = (async () => {
   const main = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
   const a = main.indexOf('\nvar _lmRoomApi = '), b = main.indexOf('\nwindow._lmRoomOpen = _lmRoomOpen;');
@@ -281,8 +282,10 @@ const roomsDone = (async () => {
   const D = { readyState: 'complete', body, createElement: (t) => new El(t), getElementById: (id) => all.find((e) => e.id === id && attached(e)) || null, querySelectorAll: () => [], addEventListener() { } };
   /* the broker: create -> room AAAAAA closing after 10 idle minutes, with an owner key; join -> the asked code */
   let pending = [];
+  const closed = [];
   const fetch = (url, opt) => new Promise((res) => {
     const q = opt.body ? JSON.parse(opt.body) : {};
+    if (/close$/.test(url)) { closed.push(q.code + ':' + q.ownerKey); pending.push(() => res({ status: 204, text: () => Promise.resolve('') })); return; }
     const data = /create$/.test(url) ? { code: 'AAAAAA', url: 'wss://api.legendmod.ml/el-room/AAAAAA?t=tk1', mode: 'ffa', expiresIdleMin: 10, ownerKey: 'k'.repeat(20) }
       : { url: 'wss://api.legendmod.ml/el-room/' + (q.code || 'CCCCCC') + '?t=tk2', mode: 'ffa', name: 'friend' };
     pending.push(() => res({ status: 200, text: () => Promise.resolve(JSON.stringify(data)) }));
@@ -313,7 +316,14 @@ const roomsDone = (async () => {
   byId('lm-room-join').fire('click');
   await flush();
   check('EN-2: joining another room (BBBBBB) clears room AAAAAA\'s idle-close minutes', S.code === 'BBBBBB' && S.idleMin === 0);
-  return { W, S, byId, flush, store };
+  W._lmRoomOpen('create');
+  check('EN-3: in a friend\'s room the window offers Close room for "Your room AAAAAA"',
+    byId('lm-room-own').style.display === '' && byId('lm-room-ownname').style.display === '' && /AAAAAA/.test(byId('lm-room-ownname').textContent));
+  byId('lm-room-closeroom').fire('click');
+  byId('lm-room-closeyes').fire('click');
+  await flush();
+  check('EN-3: ...Close room closes AAAAAA with its owner key, the player stays in BBBBBB, and the key is dropped',
+    closed.join() === 'AAAAAA:' + 'k'.repeat(20) && S.code === 'BBBBBB' && W._lmRoomOwnedCode() === '' && !store.lmRoomOwnerKeys);
 })().catch((e) => { check('the room window checks ran to the end', false); console.log(e && e.stack); });
 
 roomsDone.then(() => {

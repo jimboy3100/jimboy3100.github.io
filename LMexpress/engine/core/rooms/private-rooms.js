@@ -153,12 +153,17 @@ function _lmRoomDropKey(code) {
     var o = _lmRoomKeys();
     if (o[code]) { delete o[code]; _lmRoomKeysSave(o); }
 }
-/* the current room, or after a reload the last room, when this device created it */
+/* the current room, or after a reload the last room, when this device created it; otherwise (in a
+ * friend's room) the newest room this device still owns, so its owner can close it */
 /** @returns {string} */
 function _lmRoomOwnedCode() {
     var c = _lmRoomState.code;
     if (!c) { try { c = _lmRoomCode(localStorage.getItem('lmLastRoom')); } catch (e) { c = ''; } }
-    return c && _lmRoomOwnerKey(c) ? c : '';
+    if (c && _lmRoomOwnerKey(c)) return c;
+    var o = _lmRoomKeys(), best = '', bt = 0;
+    Object.keys(o).forEach(function (k) { if (o[k].t > bt) { bt = o[k].t; best = k; } });
+    if (!best && _lmRoomState.ownerCode && _lmRoomState.ownerKey) best = _lmRoomState.ownerCode;
+    return best;
 }
 try { _lmRoomKeys(); } catch (e) { }
 /** @returns {boolean} */
