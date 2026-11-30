@@ -931,6 +931,15 @@
     LM.economy.renderAgarEconomyPanel = renderAgarEconomyPanel;
     window.renderAgarEconomyPanel = renderAgarEconomyPanel;
 
+    /* A request of the panel was not sent. The login not confirmed yet is the one refusal
+     * without a notice of its own (a missing protocol or connection already showed one). */
+    /** @param {string} tagKey the toast tag (lmx.ui.tagPotion, lmx.ui.tagEvent) */
+    function warnIfLoginWait(tagKey) {
+        if (window.toastr && typeof window.lmAccountReady === 'function' && !window.lmAccountReady()) {
+            toastr.warning('<b>[' + _lmUE(tagKey) + ']:</b> ' + _lmUE('lmx.ui.loginWaitConnected'));
+        }
+    }
+
 
     /*
      * ─────────────────────────────────────────────────────────────────
@@ -1005,7 +1014,10 @@
                     typeof window.openPotion === 'function'
                 ) {
                     button.prop('disabled', true);
-                    window.openPotion(slot, true);
+                    if (window.openPotion(slot, true) === false) {
+                        button.prop('disabled', false);
+                        warnIfLoginWait('lmx.ui.tagPotion');
+                    }
                     return false;
                 }
 
@@ -1158,15 +1170,7 @@
                         'disabled',
                         false
                     );
-                    if (
-                        window.toastr &&
-                        typeof window.lmAccountReady === 'function' &&
-                        !window.lmAccountReady()
-                    ) {
-                        toastr.warning(
-                            '<b>[' + _lmUE('lmx.ui.tagPotion') + ']:</b> ' + _lmUE('lmx.ui.loginWaitConnected')
-                        );
-                    }
+                    warnIfLoginWait('lmx.ui.tagPotion');
                 }
 
 
@@ -1288,7 +1292,7 @@
                 });
 
 
-                window
+                var eventSent = window
                     .softPurchase(
                         purchaseId,
                         {
@@ -1349,6 +1353,10 @@
                                 }
                         }
                     );
+                /* not sent: the button comes back by _lmRestoreWhenPurchaseSettled above */
+                if (eventSent !== true) {
+                    warnIfLoginWait('lmx.ui.tagEvent');
+                }
 
 
                 return false;
@@ -1466,13 +1474,12 @@
                             .brewPotion ===
                             'function'
                     ) {
-                        window
-                            .brewPotion(
-                                slot
-                            );
-
-
-                        if (
+                        if (window.brewPotion(slot) === false) {
+                            /* nothing sent: free the slot now, no "Brewing" toast */
+                            delete window._lmPotionBusy[slot];
+                            warnIfLoginWait('lmx.ui.tagPotion');
+                            window.renderAgarEconomyPanel();
+                        } else if (
                             window.toastr
                         ) {
                             toastr.info(
@@ -1500,14 +1507,12 @@
                             .openPotion ===
                             'function'
                     ) {
-                        window
-                            .openPotion(
-                                slot,
-                                true
-                            );
-
-
-                        if (
+                        if (window.openPotion(slot, true) === false) {
+                            /* nothing sent: free the slot now, no "Opening" toast */
+                            delete window._lmPotionBusy[slot];
+                            warnIfLoginWait('lmx.ui.tagPotion');
+                            window.renderAgarEconomyPanel();
+                        } else if (
                             window.toastr
                         ) {
                             toastr.info(
