@@ -40,3 +40,19 @@ declare var c: number;
  * as an image, which JSDoc on a function declaration cannot say): what cell-model.js calls */
 declare function lmDlVirusDraw(ctx: CanvasRenderingContext2D, cell: LmCell, r: number, jelly: boolean): void;
 declare function _getFallbackGradient(nameOrId: string | number): HTMLCanvasElement;
+/* world-state.js updateQuadtree: the jelly point index of a frame (LM.quadtree) */
+interface LmJellyBox { x: number; y: number; w: number; h: number; }
+/* engine/wasm_quadtree.js (not checked): the packed point grid; ready once it can build */
+interface LmJellyGrid {
+    ready: boolean;
+    rebuild(x: number, y: number, w: number, h: number, cells: LmCell[]): boolean;
+    some(box: LmJellyBox, test: (item: LmJellyPoint | null | undefined) => unknown): boolean;
+    clear(): void;
+}
+declare var WasmQuadTree: LmJellyGrid | undefined;
+/* engine/quadtree.js (not checked): the JS point quadtree, when wasm_quadtree.js did not load */
+interface LmPointQuadTree {
+    insert(point: LmJellyPoint): void;
+    some(box: LmJellyBox, test: (item: LmJellyPoint | null | undefined) => unknown): boolean;
+}
+declare var PointQuadTree: (new (x: number, y: number, w: number, h: number, maxPoints: number) => LmPointQuadTree) | undefined;

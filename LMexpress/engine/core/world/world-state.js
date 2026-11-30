@@ -1,8 +1,9 @@
+// @ts-check
 /* world-state.js — World/legendmod base state, jelly prep, quadtree.
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (integrity..chatableServer).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;
@@ -45,6 +46,7 @@
          * by such frames is first put back where its last step left it, so
          * the step starts from exactly the points it would have at 60 Hz.
          */
+        /** @param {LmCell[]} cells @param {LmCell[]} out @param {boolean} hold @param {number} pad */
         prepareJellyCells: function (
             cells,
             out,
@@ -253,6 +255,7 @@
          * the shape) and gave its shape to no other cell in this pass (one source, one taker).
          * seedJellyCell then checks kind, size, name and place.
          */
+        /** @param {LmCell} cell @param {LmCell | null | undefined} from @returns {boolean} */
         jellyFromOk: function (cell, from) {
             if (!from || from === cell) return false;
             if ((from.spectator > 0 ? from.spectator : 0) !== cell._lmJellyFromSrc ||
@@ -275,6 +278,7 @@
          * ejected), size or server name.
          * Returns whether cell has a perimeter now.
          */
+        /** @param {LmCell} cell @param {LmCell} from @returns {boolean} */
         seedJellyCell: function (cell, from) {
             var src = from.points, srcVel = from.pointsVel;
             var n = src ? src.length : 0;
@@ -305,7 +309,8 @@
             cell.jellyClear();
             vel.length = 0;
             from.jellySync();
-            var sb = from._lmJp, db = cell.jellyCap(n);
+            /* from has n >= 3 points: jellySync packed them */
+            var sb = /** @type {number[]} */ (from._lmJp), db = cell.jellyCap(n);
             for (i = 0; i < n; i++) {
                 o = i * 3;
                 db[o] = sb[o] + dx;
@@ -334,6 +339,7 @@
          * as before. now: the frame's time (requestAnimationFrame time) in
          * milliseconds.
          */
+        /** @param {number} now @returns {boolean} */
         jellyStepDue: function (now) {
             var stepMs = 1000 / 60;
             var last = this._lmJellyClock;
@@ -359,6 +365,7 @@
          * centre, so cells still move smoothly on every frame. The next step
          * puts it back first (prepareJellyCells).
          */
+        /** @param {LmCell[]} cells */
         holdJellyCells: function (
             cells
         ) {
@@ -400,6 +407,7 @@
                 }
             }
         },
+        /** @param {LmCell[]} cells */
         updateQuadtree: function (
             cells
         ) {
