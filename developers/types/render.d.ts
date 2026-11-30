@@ -784,6 +784,10 @@ interface DrawRender {
     /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
     _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
     _lmPixiGhosts(): boolean;
+    /* P8: the stand-in of the layer over the cells in screen space (CSS pixels; the caller restores it), null: none */
+    _lmPixiScreen(): CanvasRenderingContext2D | null;
+    /* the team pie at x, y (CSS pixels) in that layer: a sprite of its canvas */
+    _lmPixiPie(c: CanvasRenderingContext2D, img: HTMLCanvasElement | HTMLImageElement, x: number, y: number): void;
     /* drawCustomBackgrounds on the PixiJS background layer; false: on backgroundCanvas */
     _lmPixiBackground(): boolean;
     /* backgroundCanvas was cleared for the PixiJS background layer */

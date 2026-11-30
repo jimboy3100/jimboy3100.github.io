@@ -16,16 +16,19 @@
          *   strokes of full circles      the multibox ring program (_lmGlslMbRing), edges as buildWebGLSelectedRingData
          *   other strokes                the line program (_lmGlslLine), dashes walked on the CPU (Canvas2D dash
          *                                semantics along the whole path), miter joins as segment extensions
-         *   fills of circles             the food disc program (_lmGlslFood: the canvas edge), or with a shadow
-         *                                or a linear gradient the soft disc program below (ghost glow, bubbles)
+         *   fills of circles             the food disc program (_lmGlslFood: the canvas edge), or with a shadow,
+         *                                a linear gradient or a radial one from its centre (spawn burst flash) the
+         *                                soft disc program below (ghost glow, bubbles)
          *   other fills                  triangles of the Expanding Land material program (_lmGlslElMap)
          *   fillText / strokeText        the label atlas (_lmRasterText, getOrCreateTextTexture, _lmTextQuadAt):
          *                                placed by the text metrics of the font (align / baseline as Canvas2D)
-         *   drawImage                    the mark quads of the label atlas (_lmGlMarkQuad); a big picture a sprite
+         *   drawImage                    the mark quads of the label atlas (_lmGlMarkQuad); a big picture a sprite;
+         *                                inside a clip to one circle that it fills, a copy of the picture cut to
+         *                                that circle (_lmPixiDiscImg: the death cinematic's skins)
          *   createPattern + fillRect     a tiling sprite (Dying Light fog)
          * A fill of several shapes at an alpha below 1 is drawn once at full alpha into a group with that
          * alpha (AlphaFilter): Canvas2D fills the union. In the order of the calls, one PixiJS Mesh per run of
-         * one kind. What the stand-in cannot draw (rotated text or images, radial gradients, clips, filters)
+         * one kind. What the stand-in cannot draw (rotated text or images, other gradients or clips, filters)
          * is counted (P.fxMiss) and not drawn: such callers are not routed (they stay on the bridges).
          * Also here: the cursor bubbles (drawWebGLBubbleBatchCursor), the line batch (drawWebGLLineBatch) and
          * the multibox rings of the GPU cells (drawWebGLMultiboxRings, _lmGlRingOne) as PixiJS meshes.
@@ -121,6 +124,7 @@
                 for (var i = 0; i < LMPX_KEYS.length; i++) s[LMPX_KEYS[i]] = this[LMPX_KEYS[i]];
                 for (i = 0; i < 6; i++) s.m[i] = this.m[i];
                 s.dash = this._dash;
+                s.clip = this._clip;
                 this._sn++;
             };
             LP.restore = function () {
@@ -129,6 +133,7 @@
                 for (var i = 0; i < LMPX_KEYS.length; i++) this[LMPX_KEYS[i]] = s[LMPX_KEYS[i]];
                 for (i = 0; i < 6; i++) this.m[i] = s.m[i];
                 this._dash = s.dash;
+                this._clip = s.clip;
             };
             /* a new frame: the default state (as a fresh 2D context) */
             LP._reset = function () {
@@ -144,6 +149,7 @@
                 this.filter = 'none';
                 this.m[0] = 1; this.m[1] = 0; this.m[2] = 0; this.m[3] = 1; this.m[4] = 0; this.m[5] = 0;
                 this._dash = [];
+                this._clip = null;
                 this.beginPath();
             };
             LP.translate = function (x, y) {
@@ -185,9 +191,14 @@
             };
             /* styles the stand-in can draw only in part: a marker object */
             LP.createLinearGradient = function (x0, y0, x1, y1) { return { _lmPx: 'lin', x0: x0, y0: y0, x1: x1, y1: y1, stops: [], addColorStop: function (o, c) { this.stops.push(+o, c); } }; };
-            LP.createRadialGradient = function () { return { _lmPx: 'rad', stops: [], addColorStop: function (o, c) { this.stops.push(+o, c); } }; };
+            LP.createRadialGradient = function (x0, y0, r0, x1, y1, r1) { return { _lmPx: 'rad', x0: x0, y0: y0, r0: r0, x1: x1, y1: y1, r1: r1, stops: [], addColorStop: function (o, c) { this.stops.push(+o, c); } }; };
             LP.createPattern = function (img, rep) { return img ? { _lmPx: 'pat', img: img, rep: rep } : null; };
-            LP.clip = function () { this._miss('clip'); };
+            /* a clip to one full circle (the death cinematic's skins, drawImage below); any other: not drawn */
+            LP.clip = function () {
+                var s = this._subN === 1 ? this._sub[0] : null;
+                if (s && s.circ && s.only && !this._clip) this._clip = [s.circ[0], s.circ[1], s.circ[2]];
+                else this._miss('clip');
+            };
             LP.clearRect = function () { };
             LP.isPointInPath = function () { return false; };
             /* the transformed point */
@@ -379,6 +390,7 @@
             LP.stroke = function () {
                 if (!this._subN) return;
                 if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none')) return this._miss('composite');
+                if (this._clip) return this._miss('clipped stroke');
                 var c = this._color(this.strokeStyle, 'stroke');
                 if (!c) return;
                 var a = c[3] * this.globalAlpha;
@@ -477,10 +489,14 @@
             LP.fill = function () {
                 if (!this._subN) return;
                 if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none')) return this._miss('composite');
-                var fs = this.fillStyle, lin = fs && fs._lmPx === 'lin' ? fs : null, c, i, s;
+                if (this._clip) return this._miss('clipped fill');
+                var fs = this.fillStyle, lin = fs && fs._lmPx === 'lin' ? fs : null, rad = fs && fs._lmPx === 'rad' ? fs : null, c, i, s;
                 if (lin) {
                     c = this._gradColor(lin);
                     if (!c) return this._miss('gradient');
+                } else if (rad) {
+                    c = this._radColor(rad);
+                    if (!c) return this._miss('radial gradient');
                 } else {
                     c = this._color(fs, 'fill');
                     if (!c) return;
@@ -503,7 +519,7 @@
                     else if (((s.e - s.s) >> 1) >= 3) other++;
                 }
                 /* several shapes at an alpha below 1: their union once, at that alpha (as Canvas2D) */
-                var group = a < 0.999 && !sh && !lin && discs + other > 1;
+                var group = a < 0.999 && !sh && !lin && !rad && discs + other > 1;
                 if (group) {
                     this._close();
                     this.into = this.R._lmPixiFxGroup(this.L, a);
@@ -513,10 +529,11 @@
                     for (i = 0; i < this._subN; i++) {
                         s = this._sub[i];
                         if (s.circ && s.only) {
-                            if (sh || lin) this._sdisc(s.circ[0], s.circ[1], s.circ[2], c, a, sh, lin);
+                            if (rad) this._rdisc(s.circ[0], s.circ[1], s.circ[2], c, a);
+                            else if (sh || lin) this._sdisc(s.circ[0], s.circ[1], s.circ[2], c, a, sh, lin);
                             else this._disc(s.circ[0], s.circ[1], s.circ[2], c, a);
-                        } else if (!lin && ((s.e - s.s) >> 1) >= 3) this._fan(s, c, a);
-                        else if (lin) this._miss('gradient shape');
+                        } else if (!lin && !rad && ((s.e - s.s) >> 1) >= 3) this._fan(s, c, a);
+                        else if (lin || rad) this._miss('gradient shape');
                     }
                 } finally {
                     if (group) {
@@ -536,6 +553,36 @@
                 this._gradA0 = c0[3];
                 this._gradA1 = c1[3];
                 return [base[0], base[1], base[2], 1];
+            };
+            /* a radial gradient of two stops from its centre (r0 0) out to r1, the second colour the first one
+             * or a transparent black: the colour, the end factor of its rgb in _radK (Canvas2D interpolates the
+             * colours unpremultiplied: towards black), the alphas in _gradA, the centre and radius in world units */
+            LP._radColor = function (g) {
+                var st = g.stops;
+                if (st.length !== 4 || st[0] !== 0 || st[2] !== 1 || g.r0 !== 0 || g.x0 !== g.x1 || g.y0 !== g.y1 || !(g.r1 > 0)) return null;
+                var c0 = lmPxRgba(st[1]), c1 = lmPxRgba(st[3]);
+                if (!c0 || !c1) return null;
+                if (c1[0] === c0[0] && c1[1] === c0[1] && c1[2] === c0[2]) this._radK = 1;
+                else if (c1[0] === 0 && c1[1] === 0 && c1[2] === 0) this._radK = 0;
+                else return null;
+                this._gradA0 = c0[3];
+                this._gradA1 = c1[3];
+                this._radX = this._tx(g.x0, g.y0);
+                this._radY = this._ty(g.x0, g.y0);
+                this._radR = g.r1 * this._k();
+                return [c0[0], c0[1], c0[2], 1];
+            };
+            /* a disc with that radial gradient (centred on it) */
+            LP._rdisc = function (x, y, r, c, a) {
+                if (Math.abs(x - this._radX) > 1e-3 * Math.max(1, r) || Math.abs(y - this._radY) > 1e-3 * Math.max(1, r)) return this._miss('radial gradient centre');
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                d[o] = x; d[o + 1] = y; d[o + 2] = r;
+                d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
+                d[o + 7] = 0;
+                /* (_lmGlslSoftDisc: z -2 a radial gradient, x the rgb end factor, y 1 / its radius) */
+                d[o + 8] = this._radK; d[o + 9] = 1 / this._radR; d[o + 10] = -2;
+                d[o + 11] = this._gradA0; d[o + 12] = this._gradA1;
+                b.n++;
             };
             LP._disc = function (x, y, r, c, a) {
                 var b = this._b('disc', 0), d = this._room(b, 1), o = b.n * 7;
@@ -608,6 +655,7 @@
                 t = String(t);
                 if (!t) return;
                 if (!this._axis()) return this._miss('rotated text');
+                if (this._clip) return this._miss('clipped text');
                 var R = this.R, style = stroke ? this.strokeStyle : this.fillStyle;
                 if (typeof style !== 'string') return this._miss('text style');
                 var col = lmPxRgba(style);
@@ -648,6 +696,15 @@
                     /* (a picture WebGL may not read: the caller draws it in Canvas2D, _lmPixiBackground) */
                     R._lmPixi.fxTaint = true;
                     return this._miss('tainted image');
+                }
+                /* clipped to a circle it fills: the picture cut to that circle */
+                if (this._clip) {
+                    var cc = this._clip, tol = 0.01 * cc[2] + 1e-6;
+                    if (Math.abs(x0 - (cc[0] - cc[2])) > tol || Math.abs(y0 - (cc[1] - cc[2])) > tol || Math.abs(ww - 2 * cc[2]) > 2 * tol || Math.abs(hh - 2 * cc[2]) > 2 * tol) return this._miss('clipped image');
+                    img = R._lmPixiDiscImg(img);
+                    if (!img) return this._miss('clipped image');
+                    sw = img.width;
+                    sh = img.height;
                 }
                 if (sw > 1024 || sh > 1024) return this._big(img, x0, y0, ww, hh, ga);
                 this._b('text', 0);
@@ -695,7 +752,9 @@
          * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same
          * colour under it (shadowBlur in device pixels: a Gaussian of sigma blur / 2) and a linear
          * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of
-         * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode */
+         * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode. A
+         * gradient z of -2: radial from the centre, t = distance * y, alpha mix(a0, a1, t), rgb times
+         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash) */
         _lmGlslSoftDisc() {
             return {
                 vs: `#version 300 es
@@ -744,7 +803,10 @@
                 void main() {
                     float e = (v_r - length(v_off)) * u_px;
                     float cov = clamp(e + 0.4, 0.0, 1.0);
-                    float ga = v_color.a * mix(v_gradA.x, v_gradA.y, clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0));
+                    bool rad = v_grad.z < -1.5;
+                    float gt = rad ? clamp(length(v_off) * v_grad.y, 0.0, 1.0) : clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0);
+                    float ga = v_color.a * mix(v_gradA.x, v_gradA.y, gt);
+                    vec3 rgb = rad ? v_color.rgb * mix(1.0, v_grad.x, gt) : v_color.rgb;
                     bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
                     float a = so && bl > 0.0 ? 0.0 : ga * cov;
@@ -753,7 +815,7 @@
                         a = a + ga * sh * (1.0 - a);
                     }
                     if (a < 0.002) discard;
-                    fragColor = vec4(v_color.rgb, a);
+                    fragColor = vec4(rgb, a);
                 }`
             };
         },
@@ -824,6 +886,15 @@
                 return Ly;
             });
             /* the multibox rings of the GPU cells, after the bodies with LEQUAL (as drawWebGLMultiboxRings) */
+            /* the team pie: a sprite of its canvas, uploaded again only when drawPieChart drew it */
+            var self2 = this, pie0 = this.drawPieChart;
+            if (typeof pie0 === 'function' && !pie0._lmPx) {
+                this.drawPieChart = function () {
+                    P.pieDirty = true;
+                    return pie0.apply(self2, arguments);
+                };
+                this.drawPieChart._lmPx = true;
+            }
             P.mbRing = this._lmPixiFxMesh(P, 'ring', true);
             var cl = P.layers.cells;
             /* (before the RenderContainer that sets LESS again) */
@@ -1114,6 +1185,63 @@
             }
             P.textTo = null;
             P.mbRing.mesh.visible = false;
+        },
+        /* P8: the stand-in of the layer over the cells in screen space (CSS pixels, as the overlay draws
+         * the team pie and the death cinematic): its transform maps them to the world units the layer
+         * draws in. null when PixiJS does not draw (the overlay then). The caller restores it. */
+        _lmPixiScreen() {
+            var c = this._lmPixiCtxFor(4);
+            if (!c) return null;
+            var s = this.scale || 1, W = this.canvasWidth || window.innerWidth, H = this.canvasHeight || window.innerHeight;
+            c.save();
+            c.setTransform(1 / s, 0, 0, 1 / s, this.camX - W / (2 * s), this.camY - H / (2 * s));
+            return c;
+        },
+        /* the team pie at x, y (CSS pixels) in the layer over the cells: a sprite of its canvas */
+        _lmPixiPie(c, img, x, y) {
+            var P = this._lmPixi, X = window.PIXI;
+            var L = /** @type {any} */ (c);
+            L._close();
+            var S = P.pie;
+            if (!S || S.img !== img || S.w !== img.width || S.h !== img.height) {
+                var src = new X.CanvasSource({ resource: img, width: img.width, height: img.height, resolution: 1, autoGarbageCollect: false });
+                var tex = new X.Texture({ source: src });
+                if (S) { try { S.tex.destroy(true); } catch (e) { } }
+                S = P.pie = { img: img, w: img.width, h: img.height, src: src, tex: tex, sprite: S ? S.sprite : new X.Sprite(tex) };
+                S.sprite.texture = tex;
+            } else if (P.pieDirty) S.src.update();
+            P.pieDirty = false;
+            S.sprite.x = x;
+            S.sprite.y = y;
+            S.sprite.width = img.width;
+            S.sprite.height = img.height;
+            (L.into || L.L.c).addChild(S.sprite);
+        },
+        /* a picture cut to the circle it fills (drawImage inside a clip to that circle), cached per picture
+         * (a new cut when it is drawn again: _lmDrawn, src) */
+        _lmPixiDiscImg(img) {
+            var sw = img.naturalWidth || img.videoWidth || img.width, sh = img.naturalHeight || img.videoHeight || img.height;
+            if (!(sw > 0 && sh > 0)) return null;
+            var m = this._lmPxDiscs || (this._lmPxDiscs = new WeakMap()), e = m.get(img), v = img._lmDrawn || 0, u = img.src || '';
+            if (e && e.v === v && e.u === u && e.w === sw && e.h === sh) return e.c;
+            var n = Math.max(1, Math.min(512, Math.max(sw, sh)));
+            if (!e) {
+                e = { c: document.createElement('canvas'), v: v, u: u, w: sw, h: sh };
+                m.set(img, e);
+            }
+            e.v = v; e.u = u; e.w = sw; e.h = sh;
+            e.c.width = e.c.height = n;
+            var x = e.c.getContext('2d');
+            if (!x) return null;
+            x.save();
+            x.beginPath();
+            x.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2);
+            x.clip();
+            try { x.drawImage(img, 0, 0, n, n); } catch (er) { x.restore(); return null; }
+            x.restore();
+            /* (the label atlas takes it again) */
+            e.c._lmDrawn = (e.c._lmDrawn || 0) + 1;
+            return e.c;
         },
         /* drawWebGLMultiboxRings with PixiJS: the rings of the GPU cells after the bodies */
         _lmPixiMbRings() {

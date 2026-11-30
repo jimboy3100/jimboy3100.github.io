@@ -304,10 +304,11 @@ check('one instance writer for both backends: cursor bubbles (_lmBubblePack), li
 check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines, the label pass ring)',
     /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
     /if \(!gl && this\._lmPixi\) \{\n\s+this\._lmPixiRingOne\(cell\);/.test(text));
-check('renderFrame: the callers of #canvas under the cells and of the overlay draw on the stand-in contexts when PixiJS draws (else as before)',
+check('renderFrame: the callers of #canvas under the cells and of the overlay (P8: the spawn burst, the team pie, the death cinematic) draw on the stand-in contexts when PixiJS draws (else as before)',
     /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /\(!defaultmapsettings\.borderGlow && this\._lmPixi && this\._lmPixiCtxFor\(1\)\) \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
     /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\) this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\) this\.drawGhostCells\(\);/.test(frameSrc) &&
-    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_lmFxReal\);/.test(frameSrc) && /this\._lmPixiBackground\(\)/.test(frameSrc));
+    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc) && /this\._lmPixiBackground\(\)/.test(frameSrc) &&
+    /var _pxS = this\._lmPixi \? this\._lmPixiScreen\(\) : null;/.test(frameSrc) && /var dCtx = _pxS \|\| oCtx;/.test(frameSrc) && /this\._lmPixiPie\(_pxS, this\.pieChart, /.test(frameSrc));
 /* the stand-in 2D context on stand-ins of its batches (no PixiJS) */
 const fxPage = page('?renderer=pixi', makeStorage());
 const FD = fxPage.dr, batches = [], groups = [], quads = [];

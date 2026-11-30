@@ -90,11 +90,15 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   pings, FB arrow) draw as before on a stand-in 2D context (`_lmPixiCtxFor(k)`, layers bg, map, help,
   under, over in the Canvas2D order) that turns paths, texts and images into instances of the shared
   GLSL (`_lmGlslLine`, `_lmGlslMbRing`, `_lmGlslFood`, `_lmGlslElMap`, the label atlas); a soft disc
-  GLSL of its own draws Canvas2D shadows and two-stop linear gradients of discs. What it cannot draw
-  (rotated text, radial gradients, clips) is counted (`P.fxMiss`): those callers stay on `#canvas`
-  (waves, battle royale, the border glow) or the overlay (spawn burst, death cinematic, team pie, the
-  marks `Cell.draw` puts there). The fading removed cells stay on `#canvas` as on WebGL. The bridge is
-  uploaded only in a frame that drew on `#canvas` (`P.ink` counts its 2D calls).
+  GLSL of its own draws Canvas2D shadows and two-stop linear or centred radial gradients of discs
+  (the spawn burst's flash); a picture drawn inside a clip to the circle it fills is cut to it
+  (`_lmPixiDiscImg`, the death cinematic's skins). The spawn burst, the death cinematic and the team pie
+  (a sprite of its canvas, uploaded when `drawPieChart` drew it) are in the layer over the cells, the
+  last two in screen space (`_lmPixiScreen`). What it cannot draw (rotated text, other gradients and
+  clips) is counted (`P.fxMiss`): those callers stay on `#canvas` (waves, battle royale, the border
+  glow) or the overlay (the marks `Cell.draw` puts there outside the ordered mode). The fading removed
+  cells stay on `#canvas` as on WebGL. The bridge is uploaded only in a frame that drew on `#canvas`
+  (`P.ink` counts its 2D calls).
 - Ordered mode (P7, `render-pixi-cells.js`): a frame WebGL hands to Canvas2D for the order of what is
   drawn (`alpha`, `cellShadows`, `replay`, the `covered*` marks, `mbShadow`, `merge`, `chatNew`,
   `ownLabel`, `cinematic`) is checked again as an ordered one (`_lmPixiCanScene`, `_lmPxOrd`) and drawn

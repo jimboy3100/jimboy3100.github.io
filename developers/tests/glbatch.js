@@ -2203,11 +2203,50 @@ async function main() {
             }
             /* P5 / P8: the Canvas2D drawing code on the PixiJS stand-in context against Canvas2D itself
              * (no GPU path draws these on WebGL: Canvas2D is the reference) */
+            /* P8: the death cinematic's own drawing code (theme-presets.js), in the scene's source */
+            const tp = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'settings', 'theme-presets.js'), 'utf8');
+            const fnSrc = (name) => {
+                const a = tp.indexOf('function ' + name + '(');
+                if (a < 0) throw new Error(name + ' not found');
+                let i = tp.indexOf('{', a), depth = 0;
+                for (; i < tp.length; i++) { if (tp[i] === '{') depth++; else if (tp[i] === '}' && --depth === 0) break; }
+                return tp.slice(a, i + 1);
+            };
+            const deathSrc = 'function (ctx, R, LM, kind) {\n' + fnSrc('_elCanDrawImageNode') + '\n' + 'var _particleBlobCache = {};\n' + fnSrc('_getParticleBlob') + '\n' + fnSrc('_drawExpandingLandDeathSnapshotCell') + '\n' +
+                '(' + function (ctx, R, kind, snap, blob) {
+                    /* screen space (CSS pixels): the overlay's transform, or the stand-in moved there */
+                    if (kind === '2d') ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    else { ctx.restore(); ctx = R._lmPixiScreen(); }
+                    var sk = window.__glbDeathSkin;
+                    if (!sk) {
+                        sk = window.__glbDeathSkin = document.createElement('canvas');
+                        sk.width = sk.height = 256;
+                        var x = sk.getContext('2d');
+                        for (var i = 0; i < 8; i++) { x.fillStyle = i & 1 ? '#fd3' : '#d33'; x.beginPath(); x.moveTo(128, 128); x.arc(128, 128, 128, i * Math.PI / 4, (i + 1) * Math.PI / 4); x.fill(); }
+                    }
+                    var pieces = [{ color: '#33aaff', skinNode: sk, x: 700, y: 400, r: 140 }, { color: '#ff5533', skinNode: null, x: 1150, y: 560, r: 90 }, { color: '#55ee77', skinNode: sk, x: 900, y: 700, r: 60 }];
+                    pieces.forEach(function (p, k) { snap(ctx, p, p.x, p.y, p.r, k === 1 ? 0.6 : 1); });
+                    for (var q = 0; q < 24; q++) {
+                        ctx.save();
+                        ctx.globalAlpha = 0.4 + 0.6 * ((q * 7) % 10) / 10;
+                        var pr = 6 + (q % 5) * 3, px = 600 + (q * 37) % 700, py = 300 + (q * 53) % 450;
+                        ctx.drawImage(blob(q & 1 ? '#ffcc00' : '#66ddff'), px - pr, py - pr, pr * 2, pr * 2);
+                        ctx.restore();
+                    }
+                    if (kind !== '2d') { ctx.restore(); ctx.save(); }
+                }.toString() + ')(ctx, R, kind, _drawExpandingLandDeathSnapshotCell, _getParticleBlob);\n}';
             const FXS = [
                 { name: 'map border and sector lines', scale: 0.12, camX: 1500, camY: 1000, layer: 1, scene: function (ctx, R) {
                     R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, '#6a6a6a', 'rgba(0,0,0,0)', 6, true);
                     R.drawMapBorders(ctx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);
                 } },
+                { name: 'spawn burst: rings, rays and the radial flash (drawSpawnEffect)', scale: 0.35, layer: 4, scene: function (ctx, R) {
+                    var dn = Date.now;
+                    Date.now = function () { return 1e12 + 150; };
+                    R._spawnEffect = { active: true, startTime: 1e12, duration: 1200, x: 200, y: -100, color: '#33ccff', numRays: 12, el: false };
+                    try { R.drawSpawnEffect(ctx); } finally { Date.now = dn; }
+                } },
+                { name: 'death cinematic: snapshot discs, skins cut to them, particles (screen space)', scale: 0.35, layer: 4, sceneSrc: deathSrc },
                 { name: 'sector labels', text: true, scale: 0.12, layer: 1, scene: function (ctx, R) {
                     R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, 'rgba(0,0,0,0)', '#e6e6e6', 6, true);
                 } },
@@ -2281,7 +2320,7 @@ async function main() {
                 if (ONLY && fc.name.indexOf(ONLY) < 0) continue;
                 const cfg = Object.assign({ dump: !!opt('--dump', null) }, fc);
                 delete cfg.scene;
-                const r = await evaluate('__glb.pixiFxCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(fc.scene.toString()) + ')');
+                const r = await evaluate('__glb.pixiFxCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(fc.sceneSrc || fc.scene.toString()) + ')');
                 if (r.pngGl) {
                     for (const k of ['pngGl', 'pngPixi']) fs.writeFileSync(path.join(opt('--dump'), 'pixifx' + FXS.indexOf(fc) + '-' + (k === 'pngGl' ? '2d' : 'pixi') + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
                     delete r.pngGl; delete r.pngPixi;
