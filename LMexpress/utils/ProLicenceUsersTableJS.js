@@ -1,3 +1,4 @@
+// @ts-check
 ProLicenceUsersTable = {};
 ProLicenceUsersTable = {
     "ProLicenceUsers": {
@@ -73,10 +74,6 @@ ProLicenceUsersTable = {
             "reason": "Junky",
             "notes": "Admin"
         }, 	
-        "7bb006df-2994-4e4c-9ed8-1f40aa541196": {
-            "reason": "idk",
-            "notes": "CoronaAgar"
-        }, 	    
         "81831afa-0a11-4fce-82b3-81067f6cc9bc": {
             "reason": "Shiro",
             "notes": "Advertiser-Japan-Google"
@@ -105,10 +102,6 @@ ProLicenceUsersTable = {
             "reason": "Donate",
             "notes": "TeachMe"
         },
-        "40252edd-4ec4-41a0-865f-aa9d967a3706": {
-            "reason": "Nov2021",
-            "notes": "Java"
-        }, 	    
         "21e8e56d-b2b7-44a0-a35e-e9004309fa2a": {
             "reason": "Donate",
             "notes": "Kristina"
@@ -193,10 +186,6 @@ ProLicenceUsersTable = {
             "reason": "Donate",
             "notes": "CentralAsia"
         }, 		
-        "3361c3f4-3d94-49d2-b19c-c1b8241d4574": {
-            "reason": "Give@20200910",
-            "notes": "AngelDeltaServer"
-        },		
         "e8a49e32-7f71-4449-b1ae-1bf2fe4dc3b": {
             "reason": "Give@20200910",
             "notes": "MaximumDeltaServer"
@@ -212,10 +201,6 @@ ProLicenceUsersTable = {
 		"0dfc5abc-68d1-40b4-a2b1-4791999aa464": {
             "reason": "Give@20200910",
             "notes": "Mahir Abdurahiman"
-        },
-        "7c8b2a0f-d4a7-4eff-bfao-d892921e5d48": {
-            "reason": "Give@20200910",
-            "notes": "DevaRei"
         },
         "f63d05cd-3322-4ed7-b8f5-795e2feb3dbb": {
             "reason": "Give@20200910",
@@ -269,10 +254,6 @@ ProLicenceUsersTable = {
             "reason": "Give@20200910",
 			 "notes": "Chosenbyddevilowo-綾辻芙月渚"	
         },     
-          "8edf92ef-1fed-4022-948c-a1308cfa3adf": {
-            "reason": "Give@20200926",
-            "notes": "ChosenbyJimboy-Judah"	
-        },       
         "f27c8c1a-77d4-4641-9160-cf0d6f7281da": {
             "reason": "Give@20200910",
             "notes": "Chosenbyddevilowo-ALI-cicineLC"			
@@ -357,10 +338,6 @@ ProLicenceUsersTable = {
             "reason": "Give@20200910",
             "notes": "RewardDay-ChristianDolot"
         }, 				 			
-        "4e50ef3d-626e-4bf6-a376-2a0fc0629864": {
-            "reason": "Donate",
-            "notes": "Lizzie"	
-		},
 		"7c8bc4e2-3b20-4f92-b929-d80033150dbb": {
 	    "reason": "drlazzam",
 	    "notes": "jimboy3100"		
@@ -377,7 +354,9 @@ ProLicenceUsersTable = {
             "reason": "ahmetkalendar",
             "notes": "junkyxl"		
 		},
-    "versionsInfo": ["v-0.3", "LM-v2.5"]
+    /* not a licence: the table's version note (any: the licence entry type has no place for it; the
+     * table is data, read like server JSON by premium.js and shop.js) */
+    "versionsInfo": /** @type {any} */ (["v-0.3", "LM-v2.5"])
 }};	
 	
 	
