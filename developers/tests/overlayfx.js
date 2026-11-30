@@ -180,7 +180,8 @@ function block(s, i) {
 const cellStart = src.indexOf('function ogarbasicassembly(');
 const cellEnd = src.indexOf('}).call(ogarbasicassembly.prototype)');
 function cellMethod(name) {
-    const re = new RegExp('\\n\\s*this\\.' + name + ' = function', 'g');
+    /* (a JSDoc comment may sit between "=" and "function") */
+    const re = new RegExp('\\n\\s*this\\.' + name + ' = (?:\\/\\*\\*[^]*?\\*\\/ )?function', 'g');
     re.lastIndex = cellStart;
     /* the last one: an old copy of setMass sits in a comment above the real one */
     let m = null;

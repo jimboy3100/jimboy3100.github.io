@@ -183,7 +183,10 @@ function readEngineCore(root = ROOT) {
             if (flagAt >= 0) txt = txt.slice(0, flagAt).replace(/\s+$/, '');
         } else if (rel.endsWith('/world/cell-model.js')) {
             const expAt = txt.indexOf('window.irenderfromagario = irenderfromagario;');
-            const protoAt = txt.indexOf('\n    (function () {\n        this.reset =', expAt >= 0 ? expAt : 0);
+            /* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
+            const protoRe = /\n    \((?:\/\*\*[^\n]*?\*\/ )?function \(\) \{\n(?: *\/\*\*[^]*?\*\/\n)? *this\.reset =/g;
+            protoRe.lastIndex = expAt >= 0 ? expAt : 0;
+            const protoM = protoRe.exec(txt), protoAt = protoM ? protoM.index : -1;
             if (expAt >= 0 && protoAt >= 0) {
                 txt = txt.slice(0, expAt).replace(/\s+$/, '') + '\n' + txt.slice(protoAt + 1);
             }

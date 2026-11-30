@@ -489,7 +489,8 @@ check('the next server: the nick has its server colour, not the previous server\
 const cellStart = src.indexOf('function ogarbasicassembly(');
 const cellEnd = src.indexOf('}).call(ogarbasicassembly.prototype)');
 function cellMethod(name) {
-    const re = new RegExp('\\n\\s*this\\.' + name + ' = function', 'g');
+    /* (a JSDoc comment may sit between "=" and "function") */
+    const re = new RegExp('\\n\\s*this\\.' + name + ' = (?:\\/\\*\\*[^]*?\\*\\/ )?function', 'g');
     re.lastIndex = cellStart;
     let m = null;
     for (let x; (x = re.exec(src)) && x.index < cellEnd;) m = x;
