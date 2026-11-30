@@ -47,6 +47,16 @@ function lmMbOwnUnitCell(cell, rawId) {
     var tw = cell._lmMbTwin;
     if (tw && tw.spectator > 0 && _lmMbOwnLive(tw)) return true;
     if (_lmMbOwnLive(cell._lmOwnProxy)) return true;
+    /* The raw-id fallback: the main connection's copy (rawId: the id the main socket sent) is a
+     * unit's own cell when a playing unit (s.player; Full Map spectator tiles are skipped) has a
+     * live own cell under the same raw id. It assumes the server sends a cell's id unchanged to
+     * every connection in its world (one id per cell: e.g. a Garix / LegendWorld server with
+     * scramble_level 0, protocols/garix-legendworld.md). Where ids are scrambled per
+     * connection (MultiOgar / Garix XOR each id with the client's scrambleID) the same cell has other raw ids, so the lookup finds nothing: only a chance equality of a
+     * scrambled 32-bit number with one of the unit's few current own ids (_lmOwnsId in
+     * _lmMbOwnLive) matches. Its readers (world-cell-updates.js: the 'kill' event, the death
+     * recap, the replay's kill bookmark, the Dying Light burst colour) then only treat that one
+     * cell as ours. */
     var sps = window.spects, LM = window.legendmod;
     if (rawId == null || !sps || !sps.length || !LM || !LM.indexedCells) return false;
     for (var i = 0; i < sps.length; i++) {
