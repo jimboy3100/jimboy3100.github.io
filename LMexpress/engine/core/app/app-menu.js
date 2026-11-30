@@ -739,7 +739,8 @@
                         if (typeof profiles[pi].nick !== 'string') profiles[pi].nick = 'Profile #' + (pi + 1);
                         if (typeof profiles[pi].clanTag !== 'string') profiles[pi].clanTag = '';
                         if (typeof profiles[pi].skinURL !== 'string') profiles[pi].skinURL = '';
-                        if (typeof profiles[pi].color !== 'string') profiles[pi].color = defaultSettings.mainColor;
+                        /* only a colour the picker writes (#rrggbb) or none ('': the server colour): an imported file's colour went into the menu's HTML */
+                        if (typeof profiles[pi].color !== 'string' || !/^(#[0-9a-fA-F]{6})?$/.test(profiles[pi].color)) profiles[pi].color = defaultSettings.mainColor;
                         /* the field of the removed favourite stars goes with this load's save */
                         delete profiles[pi].fav;
                     }
@@ -862,7 +863,7 @@
                 if (typeof restored.nick !== 'string') restored.nick = 'Profile #' + (profiles.length + 1);
                 if (typeof restored.clanTag !== 'string') restored.clanTag = '';
                 if (typeof restored.skinURL !== 'string') restored.skinURL = '';
-                if (typeof restored.color !== 'string') restored.color = defaultSettings.mainColor;
+                if (typeof restored.color !== 'string' || !/^(#[0-9a-fA-F]{6})?$/.test(restored.color)) restored.color = defaultSettings.mainColor;
                 delete restored.fav;
                 profiles.push(restored);
             }
@@ -1674,7 +1675,9 @@
             $("#nick").before('<input id="clantag" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.clanTagPh') + ' maxlength="10"><div class="input-group nick"></div>');
             $("#nick").appendTo($(".nick"));
             $(".nick").append('<span class="input-group-btn"><button id="stream-mode" class="btn active ogicon-eye"' + _lmG1a('title', 'pkg.i.streamModeTip') + '></button></span>');
-            $(".nick").after('<div class="input-group skin"><input id="skin" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.skinUrlPh') + ' maxlength="150"><input type="hidden" id="color" value="' + ogarcopythelb.color + '" maxlength="7" /><span class="input-group-addon"><i></i></span><span class="input-group-btn"><button id="hide-url" class="btn active ogicon-eye"' + _lmG1a('title', 'pkg.pt.hideSkinUrl') + ' style="display: none"></button></span></div>');
+            $(".nick").after('<div class="input-group skin"><input id="skin" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.skinUrlPh') + ' maxlength="150"><input type="hidden" id="color" maxlength="7" /><span class="input-group-addon"><i></i></span><span class="input-group-btn"><button id="hide-url" class="btn active ogicon-eye"' + _lmG1a('title', 'pkg.pt.hideSkinUrl') + ' style="display: none"></button></span></div>');
+            /* the profile colour set as a value, not written into the HTML (a stored or imported one ran as markup) */
+            $('#color').val(ogarcopythelb.color);
             $('#stream-mode').before('<button id="opennamechars" class="btn btn-info" style="background-color: transparent;" onclick="opennamechars();return false;"><i class="fa fa-language"></i></button>');
             $('#opennamechars').tooltip({
                 title: function () { return lmT('game1.menu.nickFont'); },

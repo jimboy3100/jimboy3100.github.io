@@ -1119,5 +1119,38 @@ tplIds.forEach(id => {
   }
 }
 
+// ── a profile colour from a stored or imported file is a colour only: setMenu wrote it into the
+// menu's HTML (value="' + ogarcopythelb.color + '"), so '"><img onerror=...>' ran on every load
+{
+  const store = makeStorage(0);
+  const c = { console, JSON, Math, Object, Array, Number, String, isFinite, parseInt, setTimeout() { }, clearTimeout() { }, localStorage: store };
+  c.window = c;
+  vm.createContext(c);
+  vm.runInContext(cut('function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage'), c);
+  vm.runInContext('var defaultmapsettings = { profileNumber: 4 }; var defaultSettings = { mainColor: "#01d9cc" }; var profiles = []; var ogarcopythelb = {};' +
+    'function lmMbSlotsRead() { return null; } function lmMergeSkinCollections() { return {}; }', c);
+  const app = vm.runInContext('({' + cut('        loadProfiles() {', '        marqueeSkins(t) {') +
+    '\n _lmMbSlotsLoad() {}, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); }, profiling() {} })', c);
+  c.application = app;
+  const evil = '"><img src=x onerror=alert(1)>';
+  store.setItem('ogarioPlayerProfiles', JSON.stringify([{ nick: 'a', clanTag: '', skinURL: '', color: evil }, { nick: 'b', clanTag: '', skinURL: '', color: '#A1b2C3' }, { nick: 'e', clanTag: '', skinURL: '', color: '' }]));
+  /* a hidden profile (a lower profile count) comes back through _lmFitProfiles */
+  store.setItem('ogarioPlayerProfilesExtra', JSON.stringify([{ nick: 'c', clanTag: '', skinURL: '', color: 'red"><script>x()</script>' }]));
+  store.setItem('ogarioSelectedProfile', '0');
+  app.loadProfiles();
+  const P = vm.runInContext('profiles', c);
+  check('profile colour: an imported colour that is not #rrggbb becomes the default (loaded and restored hidden profile), a real one and none (empty: the server colour) are kept',
+    c.ogarcopythelb.color === '#01d9cc' && P[0].color === '#01d9cc' && P[1].color === '#A1b2C3' && P[2].color === '' && P[3].nick === 'c' && P[3].color === '#01d9cc' &&
+    JSON.parse(store.getItem('ogarioPlayerProfiles'))[0].color === '#01d9cc', J(P.map(p => p.color)));
+  /* the skin row as setMenu builds it (the real line), with a colour that slipped through anyway */
+  const line = cut("            $(\".nick\").after('<div class=\"input-group skin\">", '\n');
+  const arg = line.slice(line.indexOf('.after(') + 7, line.lastIndexOf(');'));
+  const html = vm.runInNewContext(arg, { _lmG1a: (a) => ' ' + a + '="x"', ogarcopythelb: { color: evil } });
+  const setMenu = cut('        setMenu() {', "$('#stream-mode').before(");
+  check('setMenu: the colour is set with .val(), not written into the skin row\'s HTML (no extra element)',
+    html.indexOf('<img') < 0 && html.indexOf('onerror') < 0 && (html.match(/</g) || []).length === (html.replace(evil, '').match(/</g) || []).length &&
+    /<input type="hidden" id="color" maxlength="7" \/>/.test(html) && setMenu.indexOf("$('#color').val(ogarcopythelb.color);") > 0, html);
+}
+
 console.log(fail ? fail + ' failed' : 'all profiles checks passed');
 process.exit(fail ? 1 : 0);
