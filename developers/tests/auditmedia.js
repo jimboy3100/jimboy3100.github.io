@@ -24,6 +24,8 @@ if (!man || !Array.isArray(man.records)) process.exit(1);
 
 const tracked = new Set(execSync('git ls-files', { cwd: repo, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean));
 const BOOL = ['internalReferencesMigrated', 'legacyResolverSupported', 'externalUrlSupported', 'approvedForDeletion'];
+/* the evidence entry of an old public address retired by the 2026-11-29 move into LMexpress/ */
+const RETIRED = 'public-url-retired';
 const seen = new Set();
 man.records.forEach((r) => {
     const id = r && r.oldPath;
@@ -31,9 +33,17 @@ man.records.forEach((r) => {
         'canonicalPath' in r && (r.canonicalPath === null || typeof r.canonicalPath === 'string') && BOOL.every((k) => typeof r[k] === 'boolean'));
     check('oldPath listed once: ' + id, !seen.has(id));
     seen.add(id);
+    /* an old public address retired by a move (owner decision 2026-11-30, evidence RETIRED): the old address
+       is gone and not claimed as served, the file stays in the tree at movedTo, nothing is approved for
+       deletion, and the mod maps the old name itself */
+    const retired = r.evidence === RETIRED;
+    if (retired) check('retired public address is gone, its file is at movedTo, not claimed as served or approved for deletion, the old name is mapped: ' + id,
+        !!man.evidence && typeof man.evidence[RETIRED] === 'string' && typeof r.movedTo === 'string' && r.movedTo !== id &&
+        tracked.has(r.movedTo) && !tracked.has(id) && !fs.existsSync(path.join(repo, id)) &&
+        r.externalUrlSupported === false && r.approvedForDeletion === false && r.legacyResolverSupported === true);
     /* "deleted": false is an approved deletion not carried out yet (the manifest-driven deletion step removes it) */
     if (r.approvedForDeletion && r.deleted !== false) check('approved deletion is gone from the tree: ' + id, !tracked.has(id) && !fs.existsSync(path.join(repo, id)));
-    if (r.deleted === false) check('approved deletion not carried out yet is still in the tree: ' + id, tracked.has(id));
+    if (r.deleted === false && !retired) check('approved deletion not carried out yet is still in the tree: ' + id, tracked.has(id));
     /* a file kept for its public URL must still be published */
     if (r.externalUrlSupported && !r.approvedForDeletion) check('kept for its public URL, still in the tree: ' + id, tracked.has(id));
     if (r.canonicalPath && !/^https:\/\//.test(r.canonicalPath)) {

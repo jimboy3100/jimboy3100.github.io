@@ -266,8 +266,11 @@ const EVIDENCE = {
     'skin-config-name': 'A file name of the official agar.io configuration (two products with the same picture): old clients and other mods request it by that name. Stays published.',
     'skin-flag-name': 'A flag name skin: old clients build agario/live/flags/<name>.png from the player name. Stays published.',
     'skin-old-variant': 'A spelling of the file name that older configurations and older Legend Mod versions (space -> underscore) requested; public since 2025-12 / 2026-03. Stays published until those clients are gone.',
-    'skin-download-copy': 'Never published: the download script found the same bytes already in the repository and did not keep the copy.'
+    'skin-download-copy': 'Never published: the download script found the same bytes already in the repository and did not keep the copy.',
+    'public-url-retired': 'Old public address retired: the file moved into LMexpress/ on 2026-11-29 (vanillaskins/ -> LMexpress/skins/vanilla/, lowresskins/ -> LMexpress/skins/lowres/, banners/ -> LMexpress/assets/icons/) and is published only at its new path (movedTo); www.legendmod.ml/<oldPath> answers 404 since then. The mod maps the old name itself: skin addresses through the skin resolver (LMexpress/engine/skinresolver.js, LMexpress/engine/skinregistry.js), banners/ addresses in saved and imported theme settings through lmThemeValue (LMexpress/engine/core/settings/theme-presets.js). Owner decision 2026-11-30: the old public address is not restored, so a link from outside to it stays broken (externalUrlNeeded stays true, externalUrlSupported is false, nothing is approved for deletion). formerEvidence names why the address had been kept published until the move.'
 };
+/* the evidence entry of an old public address retired by the 2026-11-29 move (see manifestRecords) */
+const RETIRED = 'public-url-retired';
 /* the approval rule of the manifest (developers/tests/manifestrefs.js): a record approved without an
  * external URL names its evidence in verification.external (the text is in the evidence table) */
 const VERIFIED_ON = '2026-11-27';
@@ -289,10 +292,15 @@ function manifestRecords(res) {
             else if (CONFIG.has(nameOf(p))) ev = 'skin-config-name';
             else ev = 'skin-old-variant';
             const external = ev !== 'skin-lowres-sync';
+            /* a copy kept for its public URL in a folder that moved into LMexpress/ on 2026-11-29: the old
+             * address is retired (owner decision 2026-11-30), the copy stays in the tree at its new path and
+             * the resolver still maps the old name; the evidence it was kept for stays as formerEvidence */
+            const retired = external && !!SITE_DIR[d];
             const r = {
                 oldPath: p, canonicalPath: sitePath(g.canonical), reason: 'byte-identical copy', sha: g.sha.slice(0, 16),
                 internalReferencesMigrated: true, legacyResolverSupported: true, legacyResolverNeeded: true,
-                externalUrlSupported: external, externalUrlNeeded: external, approvedForDeletion: !external, deleted: false, evidence: ev, package: 'CL3W'
+                externalUrlSupported: external && !retired, externalUrlNeeded: external, approvedForDeletion: !external, deleted: false,
+                evidence: retired ? RETIRED : ev, ...(retired ? { formerEvidence: ev, movedTo: sitePath(p) } : {}), package: 'CL3W'
             };
             if (!external) r.verification = verification(ev);
             out.push(r);

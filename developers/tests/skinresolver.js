@@ -104,8 +104,14 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     bad = dupPaths.filter((p) => !recBy.has(p));
     check('deletion manifest: a record for every duplicate (' + dupPaths.length + ')', bad.length === 0, bad.slice(0, 5).join(', '));
     bad = mine.filter((r) => !keys.every((k) => k in r) || R.canonicalPath(r.oldPath) !== R.canonicalPath(logical(r.canonicalPath)) || !exists(logical(r.canonicalPath)) ||
-        r.approvedForDeletion !== (r.internalReferencesMigrated && r.legacyResolverSupported && !r.externalUrlSupported) || !man.evidence[r.evidence]).map((r) => r.oldPath);
+        r.approvedForDeletion !== (r.internalReferencesMigrated && r.legacyResolverSupported && !r.externalUrlSupported && !r.externalUrlNeeded) || !man.evidence[r.evidence]).map((r) => r.oldPath);
     check('  every record complete, resolvable without its file, approved only when migrated + resolvable + no external need, with evidence', bad.length === 0, bad.slice(0, 5).join(', '));
+    /* old public addresses retired by the 2026-11-29 move (owner decision 2026-11-30): the copy is in the
+     * tree at movedTo (the same name in LMexpress/skins/), the evidence it was kept for stays in the table */
+    const retired = mine.filter((r) => r.evidence === 'public-url-retired');
+    bad = retired.filter((r) => typeof r.movedTo !== 'string' || logical(r.movedTo) !== r.oldPath || r.movedTo === r.oldPath || !exists(r.oldPath) ||
+        r.externalUrlSupported !== false || !man.evidence[r.formerEvidence]).map((r) => r.oldPath);
+    check('  retired old addresses (' + retired.length + '): the copy kept at movedTo, not served at the old address, former evidence named', bad.length === 0, bad.slice(0, 5).join(', '));
     const approved = mine.filter((r) => r.approvedForDeletion);
     check('  approved for deletion only the lowres sync copies of 2026-11-20 (' + approved.length + '), kept: gallery links, flag and config names, old variants', approved.every((r) => r.evidence === 'skin-lowres-sync' && r.oldPath.indexOf('lowresskins/') === 0));
 }
