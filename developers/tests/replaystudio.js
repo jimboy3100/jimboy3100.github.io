@@ -181,6 +181,11 @@ const coreSrc = {
   death: cut4('        onPlayerDeath() {\n', '        findOwnedVanillaSkin() {')
 };
 check('game replay hooks found in ogario.v4.js', Object.keys(coreSrc).every(k => coreSrc[k]));
+/* the Expanding Land map event methods of the main client (opcode 200 handleMapEvent; _lmResetMapEvent
+ * and _lmMapEventElapsed are new, missing in older cores) and the recording's clock they read */
+const mevSrc = (cut4('        _lmResetMapEvent() {\n', '        /* \u2500\u2500 Expanding Land: Handle map resize events') || '') +
+  (cut4('        handleMapEvent(eventType', '        /* Every game packet (live and replay) comes here.') || '');
+const rcSrc = cut4('function lmReplayClockMs(lm) {', 'window.lmReplayClockMs = lmReplayClockMs;') || '';
 /* the game's own handlers of what packets do besides the world (chat, sounds, spawn, death, respawn,
  * menu) and its renderer's frame callback; lmReplayChatCut is new (missing in older cores) */
 const sideSrc = {
@@ -198,7 +203,8 @@ check('game chat, sound, spawn, death, respawn, menu and render handlers found i
 const pk = (...b) => new DataView(new Uint8Array(b).buffer);
 /* the stand-in protocol: 1 add id x size, 2 remove id, 3 eat eater eaten, 4 move id x, 32 own id,
  * 20 clear own, 18 clear all (Expanding Land keeps the border), 64 border half-size/10, 17 camera x,
- * 49 leaderboard n (also your place) */
+ * 49 leaderboard n (also your place), 200 Expanding Land map event type (the game's handleMapEvent
+ * where the world has it, else its phase and active only) */
 function applyPk(w, d, env) {
   const op = d.getUint8(0), a = d.byteLength > 1 ? d.getUint8(1) : 0, b = d.byteLength > 2 ? d.getUint8(2) : 0, c = d.byteLength > 3 ? d.getUint8(3) : 0;
   const del = id => { const x = w.indexedCells[id]; if (!x) return; delete w.indexedCells[id]; w.cells = w.cells.filter(e => e !== x); const o = w.playerCellIDs.indexOf(id); if (o !== -1) { w.playerCellIDs.splice(o, 1); w.playerCells = w.playerCells.filter(e => e !== x); if (!w.playerCellIDs.length && w.play) { w.play = false; env && env.died(); } } };
@@ -215,8 +221,13 @@ function applyPk(w, d, env) {
   else if (op === 64) { w.mapMinX = -a * 10; w.mapMaxX = a * 10; w.mapSize = a * 20; w._lmServerBorder = Object.freeze({ minX: -a * 10, maxX: a * 10 }); }
   else if (op === 17) { w.viewX = a; w.scale = b / 10; }
   else if (op === 49) { w.leaderboard = []; for (let i = 0; i < a; i++) w.leaderboard.push({ nick: 'p' + i + '.' + b, id: i }); w.playerPosition = a; }
+  else if (op === 200) {
+    const tr = d.byteLength >= 43 ? d.getUint32(34, true) : b;
+    if (w.handleMapEvent) w.handleMapEvent(a, 20000, 10000, 0, 0, tr, 50, -1);
+    else { const me = w.mapEvent = Object.assign({}, w.mapEvent); me.phase = a >= 1 && a <= 4 ? a : 0; me.active = !!me.phase; }
+  }
 }
-const WORLD_KEYS = ['indexedCells', 'cells', 'playerCells', 'playerCellIDs', 'cellcolors', 'play', 'mapMinX', 'mapMaxX', 'mapSize', '_lmServerBorder', 'viewX', 'scale', 'leaderboard', 'playerPosition', 'isLegendWorld'];
+const WORLD_KEYS = ['indexedCells', 'cells', 'playerCells', 'playerCellIDs', 'cellcolors', 'play', 'mapMinX', 'mapMaxX', 'mapSize', '_lmServerBorder', 'viewX', 'scale', 'leaderboard', 'playerPosition', 'isLegendWorld', 'mapEvent'];
 function cloneWorld(l) {
   const w = {};
   WORLD_KEYS.forEach(k => { w[k] = l[k]; });
@@ -224,6 +235,7 @@ function cloneWorld(l) {
   Object.values(l.indexedCells).forEach(x => { const y = Object.assign({}, x); w.indexedCells[y.id] = y; w.cells.push(y); });
   w.playerCells = l.playerCells.map(x => w.indexedCells[x.id]).filter(Boolean);
   w.playerCellIDs = l.playerCellIDs.slice(); w.cellcolors = Object.assign({}, l.cellcolors); w.leaderboard = JSON.parse(JSON.stringify(l.leaderboard || []));
+  w.mapEvent = l.mapEvent && Object.assign({}, l.mapEvent);
   return w;
 }
 function sig(w) {
@@ -231,7 +243,7 @@ function sig(w) {
     cells: Object.values(w.indexedCells).map(x => [x.id, x.x, x.size]).sort((p, q) => p[0] - q[0]), list: w.cells.length,
     own: w.playerCellIDs.slice().sort(), ownCells: w.playerCells.length, colors: Object.keys(w.cellcolors).sort().length, play: !!w.play,
     border: [w.mapMinX, w.mapMaxX, w.mapSize, w._lmServerBorder && w._lmServerBorder.maxX], cam: [w.viewX, w.scale],
-    lb: (w.leaderboard || []).map(e => e.nick), place: w.playerPosition
+    lb: (w.leaderboard || []).map(e => e.nick), place: w.playerPosition, zone: w.mapEvent ? [!!w.mapEvent.active, w.mapEvent.phase | 0] : null
   });
 }
 function driverEnv(packets, opts) {
@@ -266,12 +278,19 @@ function driverEnv(packets, opts) {
   const l = g.legendmod = {
     ws: 'wss://live.example:443', play: false, indexedCells: {}, cells: [], playerCells: [], playerCellIDs: [], food: [], viruses: [], removedCells: [], cellcolors: Object.create(null),
     mapMinX: -500, mapMaxX: 500, mapSize: 1000, _lmServerBorder: null, viewX: 77, scale: 1, leaderboard: [{ nick: 'live', id: 9 }], playerPosition: 3, isLegendWorld: !!opts.el,
+    mapEvent: { active: false, phase: 0 }, decayInfo: { active: false },
     handleMessage(d) { env.handled++; env.seenCtx.push(!!g._lmEvReplayOn); if (env.costMs) { clock += env.costMs; env.busy += env.costMs; } applyPk(l, d, env); }
   };
   env.l = l;
   /* LMEvents: the game emits spawn / death from the packets and massUpdate every frame while playing */
   vm.createContext(g);
   vm.runInContext(coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play +'\nwindow.playReplayLM = playReplayLM;', g);
+  /* the game's map event methods on the stand-in client (its own LM) */
+  if (mevSrc && rcSrc) {
+    g.LM = l;
+    vm.runInContext(rcSrc + '\nwindow.lmReplayClockMs = lmReplayClockMs;', g);
+    Object.assign(l, vm.runInContext('({' + mevSrc.replace(/,\s*$/, '') + '})', g));
+  }
   ['spawn', 'death', 'massUpdate'].forEach(n => g.LMEvents.on(n, d => env.ctxLog.push(n + ':' + d.context)));
   ['replayStart', 'replayStop'].forEach(n => g.LMEvents.on(n, d => env.log.push(n + (d.reason ? ':' + d.reason : ''))));
   env.spawned = () => g.LMEvents.emit('spawn', { time: clock });
@@ -678,6 +697,51 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check(name + ': the clip starts at that clear all, with the newest border, beacon, leaderboard and camera from before it at time 0',
       !!c && c.packets.length === 5 + (out + 1 - cp) && c.packets[5] === rec[cp] && [0, 1, 20, 21, 22].every((j, i) => c.packets[i] === rec[j]) && c.packets[c.side.start] === rec[a]);
   });
+  /* RP-2: the Expanding Land map event (opcode 200, its zone) follows the replay: a seek back to
+   * before it ends it and the map deformation (lmReplayResetWorld, as connect does), its progress runs
+   * on the recording's clock (a pause stops it, a seek puts it where the recording was), and a clip
+   * cut after a "clear all" takes the newest one before it along (Agar2's shorter 200 is not one) */
+  {
+    /* opcode 200 as Expanding Land sends it (43 bytes): type, sizes, centre, durations in ticks, tier */
+    const mev = (type, ticks) => { const v = new DataView(new ArrayBuffer(43)); v.setUint8(0, 200); v.setUint8(1, type); v.setFloat64(2, 20000, true); v.setFloat64(10, 10000, true); v.setUint32(34, ticks, true); v.setUint32(38, 50, true); v.setUint8(42, 255); return v; };
+    check('carry kind: an Expanding Land map event, not an Agar2 shop reply', L.carryKind(mev(2, 250)) === 'me' && L.carryKind(pk(200, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)) === '');
+    const e = driverEnv(null, { el: true });
+    const g = e.g, l = e.l;
+    g.Date = class extends Date { static now() { return e.now(); } };
+    let resets = 0;
+    g.drawRender = { resetLegendWorldMapDeformation() { resets++; } };
+    /* the zone's progress as the overlay reads it (drawWebGLZone) */
+    const elapsed = () => l._lmMapEventElapsed ? l._lmMapEventElapsed() : g.Date.now() - l.mapEvent.startTime;
+    const list = [pk(64, 50), pk(1, 1, 5, 5)];
+    for (let i = 0; i < 300; i++) list.push(i === 100 ? mev(2, 250) : pk(4, 1, i % 200)); /* packet 102: a shrink warning, 10 s */
+    const k = e.add('wss://ffa.legendmod.ml:8080', list);
+    e.start(k, 0, false);
+    e.RS.drive.seek(200, false); e.advance(2000);
+    const on = l.mapEvent.active === true && l.mapEvent.phase === 2 && sig(l) === e.ref(200), r0 = resets;
+    e.RS.drive.seek(50, false); e.advance(2000);
+    check('RP-2: a seek back to before a map event ends its zone and the map deformation, as playing forwards',
+      on && l.mapEvent.active === false && l.mapEvent.phase === 0 && resets > r0 && sig(l) === e.ref(50));
+    e.RS.drive.seek(105, false); e.advance(100);
+    const p0 = elapsed();
+    e.advance(20000);
+    const p1 = elapsed();
+    check('RP-2: the zone stands still while the replay is paused (' + p0 + ' / ' + p1 + ' ms of the recording after the event)', !e.st().playing && p0 === 80 && p1 === 80);
+    e.RS.drive.seek(150, false); e.advance(100); e.advance(5000);
+    e.RS.drive.seek(104, false); e.advance(100);
+    check('RP-2: a seek back after the event puts the zone where the recording was (' + elapsed() + ' ms)', l.mapEvent.phase === 2 && elapsed() === 40);
+    /* a clip from after a clear all: the zone of the warning before it comes along */
+    const rec = [pk(64, 50), pk(240, 0x4C, 0x57, 1), pk(1, 1, 5, 5), mev(2, 250), pk(18)];
+    const cp = rec.length - 1;
+    for (let i = 0; i < 20; i++) rec.push(pk(1, 2 + i, i, 3));
+    const k1 = e.add('wss://clip.legendmod.ml:8080', rec);
+    e.start(k1, rec.length, false);
+    const c = e.RS.drive.clip((cp + 4) * 40, (rec.length - 1) * 40);
+    /* a new connection (connect) ends the zone before the clip plays */
+    l.mapEvent.active = false; l.mapEvent.phase = 0;
+    const k2 = e.add('clip-zone.lm', c ? c.packets : [pk(16)]);
+    e.start(k2, c ? c.packets.length : 1, false);
+    check('RP-2: a clip cut after a clear all carries the map event before it (its zone is on)', !!c && c.packets.indexOf(rec[3]) !== -1 && l.mapEvent.active === true && l.mapEvent.phase === 2);
+  }
   /* the game's death handler: no session stats, personal bests or match history for a replay; a live
    * death always has its match history (no switch: an old saved recordReplays false is ignored) */
   {

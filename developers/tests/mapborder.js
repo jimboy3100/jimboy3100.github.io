@@ -36,7 +36,7 @@ function between(a, b, from) {
     return i < 0 || j < 0 ? null : src.slice(i, j + b.length);
 }
 const methods = ['        _lmBorderValid(', '        _lmOnServerBorder(', '        _lmServerBorderNow()', '        _lmReapplyServerBorder(',
-    '        setMapOffset(left', '        handleMapEvent(eventType',
+    '        setMapOffset(left', '        handleMapEvent(eventType', '        _lmResetMapEvent() {', '        _lmMapEventElapsed() {',
     '        handleSubmessage(message) {', '        calMinMax() {', '        drawMapBorders(ctx, macros', '        _lmApplyFullBorder(', '        _lmFullBorderNow()',
     '        translateX(x) {', '        translateY(x) {'].map((m) => [m, block(m)]);
 const sectorFn = block('        calculateMapSector(t, xgh2');
@@ -377,6 +377,8 @@ const foodBox = (h, half) => { h.food = []; for (let x = -half; x <= half; x += 
             targetSize: TIERS[2], prevMinX: -diam(3) / 2, prevMaxX: diam(3) / 2, prevMinY: -diam(3) / 2, prevMaxY: diam(3) / 2 },
             mapMinX: -diam(3) / 2, mapMaxX: diam(3) / 2, mapMinY: -diam(3) / 2, mapMaxY: diam(3) / 2 } };
         vm.createContext(g);
+        /* the zone's elapsed time (live: Date.now() since the event) */
+        Object.assign(g.LM, vm.runInContext('({' + block('        _lmMapEventElapsed() {') + '})', g));
         try {
             const obj = vm.runInContext('({' + zf + '})', g);
             Object.assign(obj, { gridGl: { uniform1f: (k, v) => { u[k] = v; }, uniform2f: noop, drawArrays: noop, TRIANGLES: 4, TRIANGLE_STRIP: 5 },

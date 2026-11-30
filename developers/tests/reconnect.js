@@ -27,6 +27,8 @@ const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.ind
 const methods = [
     cut(src, '        connect(t) {\n', '        onOpen() {'),
     cut(src, '        onClose(t) {\n', '        replayfunctions() {'),
+    /* connect() ends the map event of the server before with it */
+    cut(src, '        _lmResetMapEvent() {\n', '        /* ms since the current map event began'),
     cut(src, '        closeConnection() {\n            /* P1 fix', '        isSocketOpen() {')
 ].join(',\n');
 const onlineBody = (function () {

@@ -400,7 +400,8 @@
      * (64; 'bg' the handshake one with the game type, 'bf' a full agar.io border, which comes only
      * at the handshake, 'b' the others, such as agar.io's view rects or Expanding Land's tier
      * changes), the Expanding Land beacon (240 'LW', else it is read as a private server), the
-     * leaderboard (49, 53, 54), the team pie (50) and the camera (17). */
+     * leaderboard (49, 53, 54), the team pie (50), the camera (17) and the Expanding Land map event
+     * (200 'me', its zone; Agar2's shop reply, also 200, is shorter). */
     /** @param {DataView} d */
     function carryKind(d) {
         try {
@@ -415,6 +416,7 @@
             if (op === 49 || op === 53 || op === 54) return 'lb';
             if (op === 50) return 'pie';
             if (op === 17) return 'cam';
+            if (op === 200) return n >= 42 ? 'me' : '';
         } catch (e) { }
         return '';
     }
@@ -923,7 +925,7 @@
             }
             if (op === 18 && i > 0) { r.cps.push(i); r.cpSet[i] = 1; }
             /* what a clip that starts at a later checkpoint takes along (cutInterval carry) */
-            var ck = (op === 64 || op === 240 || op === 49 || op === 50 || op === 53 || op === 54 || op === 17) ? carryKind(dv) : '';
+            var ck = (op === 64 || op === 240 || op === 49 || op === 50 || op === 53 || op === 54 || op === 17 || op === 200) ? carryKind(dv) : '';
             if (ck) r.carry.push(i, ck);
         }
         r.cpsScan = n;
@@ -1073,13 +1075,13 @@
     }
 
     /* What a world reset (lmReplayResetWorld) keeps but the packets change: the map border (Expanding
-     * Land grows and shrinks it), the camera, the leaderboard, the colours by name. A rebuild puts back
+     * Land grows and shrinks it) and its map event (zone), the camera, the leaderboard, the colours by name. A rebuild puts back
      * the copy taken at its starting packet, so it ends where playing forwards got: P.base is taken at
      * the take-over (before packet 0), P.cpRec[i] before "clear all" packet i when the playback passes
      * it (only those checkpoints are used). Own cells and every other cell go with the reset. */
     var CARRY = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
         'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
-        'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors'];
+        'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent'];
     var CP_MAX = 64;
     /* a copy one level deep (leaderboard rows, colours by name); frozen values are shared */
     /** @param {unknown} v @returns {unknown} */

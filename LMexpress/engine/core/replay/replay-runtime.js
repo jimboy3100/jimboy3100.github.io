@@ -34,6 +34,10 @@ function lmReplayResetWorld() {
     /* AP-04: the opcode-242 server clock was the world before's (a seek handles the recording's
      * 242 again; readers treat null as no anchor and the 242 handler makes a new one) */
     legendmod._lmServerClock = null;
+    /* the Expanding Land map event (zone, map deformation) of the world before, as connect() ends
+     * it: a seek handles the recording's opcode 200 again (Replay Studio carries mapEvent across a
+     * "clear all" checkpoint) */
+    if (typeof legendmod._lmResetMapEvent === 'function') legendmod._lmResetMapEvent();
 }
 window.lmReplayResetWorld = lmReplayResetWorld;
 /* AP-04: the recording's time (ms) at the playback position: the packet being handled

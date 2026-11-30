@@ -1507,11 +1507,11 @@
                 Date.now();
 
             /*
-             * Compute transition progress [0..1].
+             * Compute transition progress [0..1]: in a replay on the
+             * recording's clock (pause, speed and seek follow it).
              */
             var elapsed =
-                now -
-                me.startTime;
+                LM._lmMapEventElapsed();
 
             var progress =
                 me.transitionDuration > 0
