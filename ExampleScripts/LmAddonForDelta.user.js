@@ -920,7 +920,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         // Bind events
         document.getElementById('lm-search-in').oninput = () => {
             LM_MASTER.searching = true; refreshHUD();
-            if (LM_MASTER.socket?.readyState === 1) LM_MASTER.socket.send(JSON.stringify({ type: "get_players" }));
+            requestPlayers();
         };
         document.getElementById('lm-help').onclick = () => document.getElementById('lm-h-panel').style.display = 'block';
         document.getElementById('lm-h-close').onclick = () => document.getElementById('lm-h-panel').style.display = 'none';
@@ -956,6 +956,21 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         return "h:" + ("0000000" + h.toString(16)).slice(-8);
     }
 
+    /* text from the network (other players' nicks, servers) for the HTML below */
+    function lmEsc(v) {
+        return String(v == null ? "" : v).replace(/[&<>"'`]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" })[c]);
+    }
+
+    /* lm-server answers { type: "search" } with the whole players_list (the client filters);
+     * it has no "get_players". At most one request every 3 s while typing. */
+    function requestPlayers() {
+        if (LM_MASTER.socket?.readyState !== 1) return;
+        const now = Date.now();
+        if (now - (LM_MASTER.lastSearchAt || 0) < 3000) return;
+        LM_MASTER.lastSearchAt = now;
+        LM_MASTER.socket.send(JSON.stringify({ type: "search", data: "" }));
+    }
+
     function refreshHUD() {
         const rawQuery = document.getElementById('lm-search-in').value;
         const query = rawQuery.toLowerCase();
@@ -972,17 +987,18 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 const token = srv.split('live-arena-').pop().split('.agar.io')[0];
                 const region = (new RegExp('[\\?&]\\??r=([^&#]*)').exec(srv)?.[1]) || "Unknown";
                 const mode = (new RegExp('[\\?&]\\??m=([^&#]*)').exec(srv)?.[1]) || ":ffa";
-                const iso = getISO(p.country || p.c || p.loc || "un");
+                let iso = getISO(p.country || p.c || p.loc || "un");
+                if (!/^[a-z]{2}$/.test(iso)) iso = "un";
 
                 const row = document.createElement('div');
                 row.className = 'lm-row';
                 row.innerHTML = `
                     <div style="display:flex; align-items:center;">
                         <span class="flag-icon flag-icon-${iso}" style="font-size:20px; margin-right:12px;"></span>
-                        <div><b>${p.nickname}</b><br><small style="color:#666;">${region} • ${mode}</small></div>
+                        <div><b>${lmEsc(p.nickname)}</b><br><small style="color:#666;">${lmEsc(region)} • ${lmEsc(mode)}</small></div>
                     </div>
                     <div style="text-align:right; display:flex; align-items:center;">
-                        <div><b style="color:${THEME.gold}; font-family:monospace; font-size:15px;">${token}</b><br><small style="color:#444;">Lvl ${p.agarioLEVEL || '?'}</small></div>
+                        <div><b style="color:${THEME.gold}; font-family:monospace; font-size:15px;">${lmEsc(token)}</b><br><small style="color:#444;">Lvl ${lmEsc(p.agario_level || p.agarioLEVEL || '?')}</small></div>
                         <i class="fa fa-discord lm-ds-icon"></i>
                     </div>
                 `;
@@ -1021,12 +1037,19 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 };
                 LM_MASTER.socket.send(JSON.stringify(payload));
             }, 10000);
-            LM_MASTER.socket.send(JSON.stringify({ type: "get_players" }));
+            LM_MASTER.lastSearchAt = 0;
+            requestPlayers();
         };
         LM_MASTER.socket.onmessage = (msg) => {
-            const data = JSON.parse(msg.data);
+            let data;
+            try { data = JSON.parse(msg.data); } catch (e) { return; }
+            if (!data) return;
+            /* the server drops a socket that does not answer its ping */
+            if (data.type === "ping") { try { LM_MASTER.socket.send(JSON.stringify({ type: "pong" })); } catch (e) { } return; }
             if (data.type === "players_list") {
-                LM_MASTER.playerCache = JSON.parse(data.data);
+                let list = data.data;
+                if (typeof list === "string") { try { list = JSON.parse(list); } catch (e) { list = []; } }
+                LM_MASTER.playerCache = Array.isArray(list) ? list : [];
                 const countLabel = document.getElementById('lm-st-online');
                 if (countLabel) countLabel.innerText = `Network Online: ${LM_MASTER.playerCache.length} players`;
                 if (LM_MASTER.searching) refreshHUD();
