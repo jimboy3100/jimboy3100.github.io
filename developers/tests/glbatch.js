@@ -19,6 +19,8 @@
  *   node developers/tests/glbatch.js --bench --simplified   + the working copy with Simplified cell colors off -> on
  *   node developers/tests/glbatch.js --fx         only the GL marks, FB badge / effects, merge timer, selected ring and cell contours
  *                                                 against Canvas2D (quick)
+ *   node developers/tests/glbatch.js --labels     only the nick and mass of the GPU text pass against Cell.draw's Canvas2D ones
+ *                                                 (where their ink is; a few seconds)
  *   node developers/tests/glbatch.js --dlvirus    only the Dying Light virus picture, WebGL against Canvas2D (a few seconds)
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608)
  *     --old FILE     reference ogario.v4.js from a file instead of git
@@ -42,6 +44,7 @@ const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && i + 
 const BENCH = args.indexOf('--bench') >= 0;
 const FX = args.indexOf('--fx') >= 0;
 const DLVIRUS = args.indexOf('--dlvirus') >= 0;
+const LABELS = args.indexOf('--labels') >= 0;
 
 function findChrome() {
     if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -117,6 +120,59 @@ function rendererFactory(src) {
             'var R = ' + lit + ';\n' +
             'return R;\n}'
     };
+}
+
+/* Cell.draw's Canvas2D nick and mass, cut out of the same source: irenderfromagario and the
+ * cell methods that lay out and draw them (labelAlign in the page); null when one is missing */
+function cellLabels(src) {
+    src = src.replace(/\r\n/g, '\n');
+    const tr = grabFn(src, 'irenderfromagario');
+    if (!tr) return null;
+    const parts = [tr];
+    for (const n of ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass']) {
+        const m = new RegExp('\\n\\s*this\\.' + n + ' = function').exec(src);
+        if (!m) return null;
+        parts.push('cell.' + block(src, src.indexOf('this.' + n, m.index)).slice(5) + ';');
+    }
+    return 'function (env) {\n' +
+        'var window = env.window, defaultSettings = env.defaultSettings, defaultmapsettings = env.defaultmapsettings, application = env.application,\n' +
+        '  ogario = env.ogario, drawRender = { _drawSettings: null };\n' +
+        parts[0] + '\nreturn function (cell) {\n' + parts.slice(1).join('\n') + '\nreturn cell;\n};\n}';
+}
+
+/* A reference version's nick and mass placed as the working copy places them (its baseline where
+ * Cell.draw's Canvas2D has it, _lmLabelBase): the statements are cut out of the working copy and put
+ * in place of the reference's ('middle' baseline, the nick at the cell centre, the mass box right
+ * below 1.4 font sizes), so the pixel comparisons with the reference still check everything else to
+ * the bit. The --labels checks compare the placement itself with Canvas2D. Unchanged when a
+ * version has none of it (already placed so) or an anchor is missing (noted). */
+function labelsAsNow(ref, now) {
+    if (ref.factory.indexOf('_lmLabelBase(') >= 0) return ref;
+    const f = now.factory;
+    const stmt = (start) => { const i = f.indexOf(start); if (i < 0) throw new Error(start); return f.slice(i, f.indexOf(';', i) + 1); };
+    const i = f.indexOf('_lmLabelBase(px) {');
+    if (i < 0) return ref;
+    const base = block(f, i);
+    const nickPx = stmt('var nickPx = '), nickDy = stmt('var nickDy = '), massPx = stmt('var massPx = '), massOff = stmt('var massOffsetY =');
+    const baseY = stmt("tctx.textBaseline = 'alphabetic';") + ' ' + stmt('var baseY = ');
+    let s = ref.factory;
+    const swap = (from, to, all) => {
+        if (s.indexOf(from) < 0) throw new Error(from);
+        s = all ? s.split(from).join(to) : s.replace(from, () => to);
+    };
+    try {
+        swap('\n        _lmRasterText(text, font,', '\n        ' + base + ',\n        _lmRasterText(text, font,');
+        swap("tctx.textBaseline = 'middle';", baseY);
+        swap('fullW / 2, fullH / 2)', 'fullW / 2, baseY)', true);
+        swap('this.drawWebGLTextQuad(nickEntry, cell.x, cell.y, 0, nickWorldH, z);', nickPx + ' ' + nickDy + ' this.drawWebGLTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);');
+        const m = /var massOffsetY =[^;]*;/.exec(s);
+        if (!m) throw new Error('var massOffsetY');
+        s = s.slice(0, m.index) + nickPx + ' ' + massPx + ' ' + massOff + s.slice(m.index + m[0].length);
+    } catch (e) {
+        console.log('     reference labels left as they were (anchor not found: ' + e.message + ')');
+        return ref;
+    }
+    return { defaults: ref.defaults, factory: s };
 }
 
 function readOld() {
@@ -1322,7 +1378,74 @@ function pageLib() {
         R.gl.getExtension('WEBGL_lose_context').loseContext();
         return res;
     }
+    /* The nick and mass of the GPU text pass against Cell.draw's Canvas2D nick and mass (c2d: the
+     * working copy's irenderfromagario and cell methods, cellLabels() of the node part), one cell per frame:
+     * nick red and mass blue (strokes darker), the ink centre (weighted by that channel) of each
+     * in both pictures. A frame that falls back to Canvas2D must not move the labels.
+     * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus. */
+    function labelAlign(src, defaults, cfg, c2d) {
+        var dpr = cfg.dpr || 1, sc = cfg.scale * dpr;
+        var o = setup(src, defaults, { scale: cfg.scale, jelly: false,
+            map: Object.assign({ noNames: false, showMass: true, namesStroke: true, massStroke: true, shortMass: false }, cfg.map || {}),
+            settings: Object.assign({ namesColor: '#ff0000', namesStrokeColor: '#800000', massColor: '#0000ff', massStrokeColor: '#000080', textAlpha: 1 }, cfg.settings || {}) }, []);
+        var R = o.R, env = o.env, gl = R.gl;
+        R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
+        env.application.setAutoHideCellInfo = function () { return false; };
+        env.window.LM_DPR = dpr;
+        env.window.legendmod5 = { mergeTimer: false };
+        var make = (0, eval)('(' + c2d + ')')(env);
+        var cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        var x = cv.getContext('2d');
+        /* ink centre row and ink rows (weight over 64) of channel ch; gl: readPixels rows, premultiplied */
+        function ink(px, isGl, ch) {
+            var sw = 0, sy = 0, top = H, bot = -1;
+            for (var yy = 0; yy < H; yy++) {
+                var row = isGl ? (H - 1 - yy) * W * 4 : yy * W * 4;
+                for (var xx = 0; xx < W; xx++) {
+                    var i = row + xx * 4, wgt = isGl ? px[i + ch] : px[i + ch] * px[i + 3] / 255;
+                    if (!wgt) continue;
+                    sw += wgt; sy += wgt * (yy + 0.5);
+                    if (wgt > 64) { if (yy < top) top = yy; if (yy > bot) bot = yy; }
+                }
+            }
+            return sw ? { y: sy / sw, h: bot - top + 1, w: sw } : null;
+        }
+        var nick = cfg.virus ? '' : cfg.nick || 'Legend', out = [];
+        for (var k = 0; k < cfg.sizes.length; k++) {
+            var r = cfg.sizes[k];
+            var cell = { id: k + 1, x: 13, y: -7, size: r, isVirus: !!cfg.virus, isFood: false, isEjected: false, invisible: false, removed: false, points: [], maxPointRad: r,
+                color: '#000000', targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0,
+                _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; } };
+            env.LM.cells = [cell];
+            R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+            gl.clearColor(0, 0, 0, 0);
+            gl.depthMask(true);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+            R.drawWebGLTextPass(gl, [cell]);
+            var g = pixels(R);
+            /* the constructor's virMassSize (cell-model.js) */
+            var c = make({ x: cell.x, y: cell.y, size: r, isVirus: cell.isVirus, targetNick: nick, nick: nick, isPlayerCell: false, isPlayerCellMulti: false, margin: 0, virMassSize: 26 });
+            x.setTransform(1, 0, 0, 1, 0, 0);
+            x.clearRect(0, 0, W, H);
+            x.setTransform(sc, 0, 0, sc, W / 2 - R.camX * sc, H / 2 - R.camY * sc);
+            c.setDrawing();
+            c.setDrawingScale();
+            if (!env.defaultmapsettings.noNames && c.setNick(c.targetNick)) c.drawNick(x);
+            if (env.defaultmapsettings.showMass && c.setMass(c.size)) c.drawMass(x);
+            x.setTransform(1, 0, 0, 1, 0, 0);
+            var p = x.getImageData(0, 0, W, H).data;
+            var gn = ink(g, true, 0), cn = ink(p, false, 0), gm = ink(g, true, 2), cm = ink(p, false, 2);
+            out.push({ size: r, font: Math.round(Math.max(r * 0.3, 26) * sc),
+                nickGl: gn && +gn.y.toFixed(2), nick2d: cn && +cn.y.toFixed(2), nickDy: gn && cn ? +(gn.y - cn.y).toFixed(2) : null, nickH: [gn && gn.h, cn && cn.h],
+                massGl: gm && +gm.y.toFixed(2), mass2d: cm && +cm.y.toFixed(2), massDy: gm && cm ? +(gm.y - cm.y).toFixed(2) : null, massH: [gm && gm.h, cm && cm.h] });
+        }
+        var res = { rows: out, glError: gl.getError() };
+        gl.getExtension('WEBGL_lose_context').loseContext();
+        return res;
+    }
     return {
+        labelAlign: labelAlign,
         contoursGpu: contoursGpu,
         ringGpu: ringGpu,
         marksGpu: marksGpu,
@@ -1405,7 +1528,7 @@ async function main() {
     let oldText;
     try { oldText = readOld(); } catch (e) { console.log('glbatch: skipped (reference version not available: ' + e.message.split('\n')[0] + ')'); return; }
     const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
-    const OLD = rendererFactory(oldText);
+    const OLD = labelsAsNow(rendererFactory(oldText), NEW);
 
     const J = bench.loadJelly();
     await J.initWasm();
@@ -1477,13 +1600,50 @@ async function main() {
             console.log(dlFailed ? dlFailed + ' check(s) failed' : 'glbatch ok (--dlvirus)');
             return done(dlFailed ? 1 : 0);
         }
+        /* ---- nick and mass: the GPU text pass where Cell.draw's Canvas2D puts them (--labels: only this) ---- */
+        let labelFailed = 0;
+        if (!FX) {
+            const c2d = cellLabels(_lmReadSource('ogario/ogario.v4.js'));
+            if (!c2d) {
+                labelFailed++;
+                console.log('FAIL label alignment: irenderfromagario or a cell label method could not be cut out of the source');
+            } else {
+                await evaluate('window.__glbC2d = ' + JSON.stringify(c2d) + '; true');
+                for (const lc of [{ scale: 0.35, dpr: 1, sizes: [100, 300, 800, 1500] }, { scale: 1, dpr: 1, sizes: [45, 120, 300, 600] }, { scale: 1, dpr: 2, sizes: [45, 120, 300] },
+                    { scale: 0.6, dpr: 3, sizes: [45, 120, 300] }, { scale: 2, dpr: 1, sizes: [45, 150, 300] }, { scale: 1, dpr: 1, sizes: [60, 250], map: { namesStroke: false, massStroke: false } },
+                    { scale: 1, dpr: 2, sizes: [60, 250], settings: { namesScale: 1.5, massScale: 4, strokeScale: 2 } }, { scale: 1, dpr: 1, sizes: [60, 250], settings: { namesFontFamily: 'Arial', massFontFamily: 'Arial' } },
+                    { scale: 1, dpr: 1, sizes: [60, 250], map: { noNames: true } }, { scale: 0.8, dpr: 1.25, sizes: [45, 140, 400] }, { scale: 0.7, dpr: 1.5, sizes: [45, 140, 400] },
+                    { scale: 1, dpr: 1, sizes: [100, 150], virus: true }, { scale: 0.5, dpr: 2, sizes: [100, 150], virus: true }]) {
+                    const la = await evaluate('__glb.labelAlign(__glbNew, __glbDefaults, ' + JSON.stringify(lc) + ', __glbC2d)');
+                    const nm = 'labels where Canvas2D has them ' + JSON.stringify(Object.assign({}, lc, { sizes: undefined }));
+                    let worst = 0, drawn = la.glError === 0;
+                    for (const r of la.rows) {
+                        console.log('     ' + nm + ' size ' + r.size + ' (nick ' + r.font + ' px): nick ink centre GPU ' + r.nickGl + ' / Canvas2D ' + r.nick2d + ' (dy ' + r.nickDy + ', ink rows ' + r.nickH.join('/') +
+                            '), mass GPU ' + r.massGl + ' / Canvas2D ' + r.mass2d + ' (dy ' + r.massDy + ', ink rows ' + r.massH.join('/') + ')');
+                        if (!lc.virus && !(lc.map && lc.map.noNames)) { if (r.nickDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.nickDy)); }
+                        if (r.massDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.massDy));
+                    }
+                    /* 1 px; when a world unit is more than a pixel, a world unit and a half pixel more:
+                     * Canvas2D (layoutNick) cuts the nick box and its half to whole world units */
+                    const wu = lc.scale * lc.dpr, tol = wu > 1 ? +(wu + 0.5).toFixed(2) : 1;
+                    const okl = drawn && worst <= tol;
+                    if (!okl) labelFailed++;
+                    console.log((okl ? 'ok   ' : 'FAIL ') + nm + ': drawn by both, nick and mass at most ' + tol + ' px above or below the Canvas2D ones (worst ' + worst.toFixed(2) + ' px)');
+                }
+            }
+            if (LABELS) {
+                if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); labelFailed++; }
+                console.log(labelFailed ? labelFailed + ' check(s) failed' : 'glbatch ok (--labels)');
+                return done(labelFailed ? 1 : 0);
+            }
+        }
         const sceneCache = new Map();
         const scene = async (n, seed) => {
             const k = n + ':' + seed;
             if (!sceneCache.has(k)) sceneCache.set(k, await buildScene(J, n, seed));
             return sceneCache.get(k);
         };
-        let failed = dlFailed;
+        let failed = dlFailed + labelFailed;
         const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
 
         /* ---- visual comparison ---- */
@@ -1608,7 +1768,7 @@ async function main() {
         /* the label atlas in banks against the version before them (one texture array): the
          * same frame to the bit, labels in the same place, spread over several banks */
         let bankRef = null;
-        try { bankRef = rendererFactory(execFileSync('git', ['-C', root, 'show', opt('--atlas-ref', '2c6f70ad') + ':ogario/ogario.v4.js'], { encoding: 'utf8', maxBuffer: 64 * 1048576 })); } catch (e) { }
+        try { bankRef = labelsAsNow(rendererFactory(execFileSync('git', ['-C', root, 'show', opt('--atlas-ref', '2c6f70ad') + ':ogario/ogario.v4.js'], { encoding: 'utf8', maxBuffer: 64 * 1048576 })), NEW); } catch (e) { }
         if (bankRef) {
             await evaluate('window.__glbBankRef = ' + JSON.stringify(bankRef.factory) + '; true');
             const ao = await evaluate('__glb.atlasOracle(__glbBankRef, __glbNew, __glbDefaults, ' + JSON.stringify({ scale: 0.35, jelly: true }) + ', ' + JSON.stringify(await scene(500, 777)) + ')');

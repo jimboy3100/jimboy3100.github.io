@@ -521,6 +521,8 @@ interface DrawRender {
     /* alpha < 0 or none: the text alpha setting */
     _lmTextFlush(alpha?: number): void;
     drawWebGLTextPass(worldGl: WebGL2RenderingContext, cells: ArrayLike<LmCell | null | undefined>): void;
+    /* how far below its box middle Canvas2D's label of a font of px pixels has its baseline */
+    _lmLabelBase(px: number): number;
     /* [w, h] of the text drawn on _textCanvas, null: nothing to draw */
     _lmRasterText(text: string, font: string, fillStyle: string, strokeStyle: string | null | undefined, strokeWidth: number | undefined): number[] | null;
     _lmRasterImage(src: LmMarkSource): number[] | null;

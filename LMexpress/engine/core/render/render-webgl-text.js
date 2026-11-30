@@ -506,6 +506,13 @@
                 this._lmTextBatchN = 0;
             }
         },
+        /* Cell.draw's Canvas2D label (irenderfromagario.drawTxt) of a font of px whole pixels: a box
+         * of px plus two margins of ~~(px / 5), the baseline ~~(px + margin / 2) from its top.
+         * Returns how far that baseline is below the box middle, in the same pixels. */
+        _lmLabelBase(px) {
+            var m = ~~(px * 0.2);
+            return ~~(px + m * 0.5) - (px + 2 * m) / 2;
+        },
         /* Draws text on this._textCanvas (resized to fit) the way every WebGL text texture is
          * made; returns [w, h] or null */
         _lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth) {
@@ -541,17 +548,21 @@
             if (texScale < 1) tctx.scale(w / fullW, h / fullH);
             tctx.font = font;
             tctx.textAlign = 'center';
-            tctx.textBaseline = 'middle';
+            /* The baseline where Cell.draw's Canvas2D label has it (_lmLabelBase), below the middle.
+             * 'middle' put the text about a tenth of the font size higher than Canvas2D: labels
+             * jumped on every frame that changed renderer (glbatch.js --labels). */
+            tctx.textBaseline = 'alphabetic';
+            var baseY = fullH / 2 + this._lmLabelBase(fontPx);
             /* none: undefined > 0 is false */
             if (strokeStyle && /** @type {number} */ (strokeWidth) > 0) {
                 tctx.strokeStyle = strokeStyle;
                 tctx.lineWidth = /** @type {number} */ (strokeWidth);
                 tctx.lineJoin = 'round';
                 tctx.miterLimit = 2;
-                tctx.strokeText(text, fullW / 2, fullH / 2);
+                tctx.strokeText(text, fullW / 2, baseY);
             }
             tctx.fillStyle = fillStyle;
-            tctx.fillText(text, fullW / 2, fullH / 2);
+            tctx.fillText(text, fullW / 2, baseY);
             tctx.setTransform(1, 0, 0, 1, 0, 0);
             return [w, h];
         },
@@ -1291,20 +1302,24 @@
 
             if (!showNick && !showMass) return;
 
-            /* Old Canvas2D geometry:
-             * - nick centered on the cell;
-             * - mass below the nick;
-             * - each text box is 1.4 * its font size high.
-             * WebGL adds a small, fixed world-space gap and hard bounds so the
-             * mass can never collide with the nick or leave the cell. */
+            /* Canvas2D geometry (Cell.layoutNick, drawMass, irenderfromagario.drawTxt):
+             * - nick box centred on the cell, mass box right below it (centred without a nick);
+             * - a label of a font of n whole CSS pixels is a box of n + 2 * ~~(n / 5), its baseline
+             *   _lmLabelBase(n) below the box middle.
+             * The quads keep 1.4 * the world font size; each is moved so its baseline is where the
+             * Canvas2D one is (labels must not move on a frame that changes renderer). */
             var nickWorldH = 0;
+            /* the nick font of the Canvas2D label in CSS pixels (Cell.setFontSize) */
+            var nickPx = Math.max(6, Math.round(nickWorldFontSize * viewScale));
 
             if (showNick) {
                 var nickEntry = this.getOrCreateTextTexture(cell.targetNick, nickFont, nickColor, nickStrokeColor, nickStrokeW,
                     cell._lmNickKey || (cell._lmNickKey = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '' }));
                 if (nickEntry) {
                     nickWorldH = nickWorldFontSize * 1.4;
-                    this.drawWebGLTextQuad(nickEntry, cell.x, cell.y, 0, nickWorldH, z);
+                    /* the Canvas2D baseline less the texture's (_lmRasterText) */
+                    var nickDy = this._lmLabelBase(nickPx) / viewScale - this._lmLabelBase(nickFontSize) * nickWorldH / Math.ceil(nickFontSize * 1.4);
+                    this.drawWebGLTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
                 }
             }
 
@@ -1515,14 +1530,18 @@
                     /*
                      * Stack mass below nickname without any circle-chord fit.
                      * Width affects horizontal extent only, never height.
+                     * Its baseline where the Canvas2D one is (drawMass): the mass font in CSS
+                     * pixels as Cell.setFontSize makes it, its box right below the nick box.
                      */
+                    var massPx = cell.isVirus
+                        ? Math.max(4, Math.round(26 * viewScale * configuredMassScale))
+                        : Math.max(1, Math.round(nickPx * 0.85 * normalizedMassScale));
                     var massOffsetY =
-                        nickWorldH > 0
-                            ? nickWorldH *
-                                0.5 +
-                                massWorldH *
-                                0.5
-                            : 0;
+                        (nickWorldH > 0
+                            ? (nickPx + 2 * ~~(nickPx * 0.2) + massPx + 2 * ~~(massPx * 0.2)) * 0.5 / viewScale
+                            : 0) +
+                        this._lmLabelBase(massPx) / viewScale -
+                        this._lmLabelBase(massFontSize) * massWorldH / Math.ceil(massFontSize * 1.4);
 
                     this.drawWebGLTextQuad(
                         massEntry,
