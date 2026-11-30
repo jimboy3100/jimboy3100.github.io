@@ -45,7 +45,11 @@
     }
 
     function initShopEnvironment() {
-        if (typeof window.LM_CONFIG_URL === 'function') {
+        /* a library version or URL the user picked (shop-modal.js) stays the config destination: its
+         * catalogue is still the one shown, and resetting only the URL made the shop treat that older
+         * catalogue as live (_lmShopShowsLiveConfig), so its purchases skipped the live IAP check */
+        var keepChosenConfig = !!window._lmShopConfigUrlChosen && !!window.MiniclipConfigDestination;
+        if (typeof window.LM_CONFIG_URL === 'function' && !keepChosenConfig) {
             window.MiniclipConfigDestination = window.LM_CONFIG_URL();
         }
         if (typeof window.LM_CDN_BASE === 'function') {
@@ -54,7 +58,7 @@
         if (window.agarversion) {
             var av = String(window.agarversion);
             if (!av.endsWith('/')) av += '/';
-            window.MiniclipConfigDestination = window.LM_CONFIG_CDN + '/' + av + 'GameConfiguration.json';
+            if (!keepChosenConfig) window.MiniclipConfigDestination = window.LM_CONFIG_CDN + '/' + av + 'GameConfiguration.json';
             window.MiniclipDestination = window.LM_CONFIG_CDN + '/' + av;
         }
     }

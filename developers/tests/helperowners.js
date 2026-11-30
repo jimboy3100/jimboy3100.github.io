@@ -104,6 +104,29 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('shop: Esc closes each sub-window first (' + listed.join(' ') + ')', Object.keys(subs).every(id =>
         listed.indexOf('#' + id) !== -1 && rd('LMexpress/modules/shop/' + subs[id]).indexOf("'" + id + "'") !== -1));
 }
+/* an older library version stays guarded after the shop is closed and opened again: initShopEnvironment
+ * (shop-loader.js, every reopen) reset only the config URL, so the older catalogue still shown passed
+ * as live and its real-money purchases skipped the live IAP check */
+{
+    const live = { gameConfig: { 'Wallet - In-App Purchases': [{ id: 'com.miniclip.agar.io.pack_a', bundleId: 'live_bundle' }] } };
+    const old = { gameConfig: { 'Wallet - In-App Purchases': [{ id: 'com.miniclip.agar.io.pack_a', bundleId: 'old_bundle' }, { id: 'com.miniclip.agar.io.old_only', bundleId: 'x' }] } };
+    shop.LM_CONFIG_CDN = 'https://cdn.test/live'; shop.agarversion = 'v15/12000/';
+    shop.LM_CDN_BASE = () => shop.LM_CONFIG_CDN + '/' + shop.agarversion;
+    shop.LM_CONFIG_URL = () => shop.LM_CDN_BASE() + 'GameConfiguration.json';
+    shop.LM.shop.initShopEnvironment();
+    shop.GameConfiguration = live; shop._lmRememberLiveIAPs(live);
+    const allowed = () => shop._lmPurchaseAllowedForShownConfig('com.miniclip.agar.io.pack_a') || shop._lmPurchaseAllowedForShownConfig('com.miniclip.agar.io.old_only');
+    check('shop: the live config allows its purchases', shop._lmShopShowsLiveConfig() && shop._lmPurchaseAllowedForShownConfig('com.miniclip.agar.io.pack_a'));
+    const chosen = shop.LM_CONFIG_CDN + '/v15/9000/GameConfiguration.json';
+    shop.MiniclipConfigDestination = chosen; shop._lmShopConfigUrlChosen = true; shop.GameConfiguration = old; /* shop-modal.js version select */
+    check('shop: an older version refuses its changed and removed purchases', !allowed());
+    shop.LM.shop.initShopEnvironment(); /* closed and opened again */
+    check('shop: after a reopen the older version is still the destination and still refused', shop.MiniclipConfigDestination === chosen && !shop._lmShopShowsLiveConfig() && !allowed());
+    shop._lmShopConfigUrlChosen = false; shop.GameConfiguration = live;
+    shop.LM.shop.initShopEnvironment();
+    check('shop: without a chosen version the reopen follows the live config', shop.MiniclipConfigDestination === shop.LM_CONFIG_URL());
+    shop.MiniclipConfigDestination = undefined; shop.LM_CONFIG_URL = undefined; shop.agarversion = undefined;
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');
