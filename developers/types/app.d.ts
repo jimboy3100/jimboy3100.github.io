@@ -251,6 +251,8 @@ interface LmTeamMateExtra {
     _elRawCoords?: boolean;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
+    /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
+    _lmColorSent?: boolean;
 }
 type LmTeamMate = InstanceType<typeof minimapCell> & LmTeamMateExtra;
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
@@ -540,6 +542,12 @@ interface LmSkinResolver {
     /* the URL of an agar.io skin picture, of a flag (name) skin ('' for none) */
     vanilla(image: string): string;
     flag(name: string): string;
+    /* the kind of a skin id ('custom', 'level', 'premium', 'spine', ... 'unknown') and the URLs of an
+     * uploaded custom, a level and any agar.io skin id ('' for none); world-cell-updates.js vanillaskins */
+    classify(id: unknown): string;
+    custom(id: unknown): string;
+    level(id: unknown): string;
+    idUrl(id: string): string;
 }
 declare var _RE_CLAN_TAG: RegExp;                                              /* engine/core/boot/runtime-globals.js */
 /* window.RecordedArenasSpecifications (runtime-globals.js): an array used as a map, protocol key -> recorded data */

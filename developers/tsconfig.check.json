@@ -65,6 +65,7 @@
     "../LMexpress/engine/core/world/cell-model.js",
     "../LMexpress/engine/core/world/packet-dispatcher.js",
     "../LMexpress/engine/core/world/profiler.js",
+    "../LMexpress/engine/core/world/world-cell-updates.js",
     "../LMexpress/engine/core/world/world-state.js",
     "../LMexpress/engine/master/master-client.js",
     "../LMexpress/engine/master/master-config.js",

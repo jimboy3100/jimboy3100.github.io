@@ -12,7 +12,8 @@
  *   engine/captcha.js, utils/foggy.js), input.d.ts (engine/core/input: window.hotkeysSetup, the
  *   hotkeys, the key and mouse handlers), app-core.d.ts (window.core of boot/core-init.js, the
  *   application members of app/app-core.js), packets.d.ts (world/packet-dispatcher.js: its members of
- *   window.legendmod, the records its parsers build, the decoded protobuf messages). */
+ *   window.legendmod, the records its parsers build, the decoded protobuf messages), world.d.ts (the
+ *   world update parsers of world/world-cell-updates.js: packet buffer, record layouts, cell identities). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />
@@ -41,6 +42,7 @@
 /// <reference path="dyinglight.d.ts" />
 /// <reference path="misc.d.ts" />
 /// <reference path="runtime-globals.d.ts" />
+/// <reference path="world.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part). The fields after VERSION are the other ones the checked files use: isLegendWorld (reset by
  * ws-client.js, master-client.js, runtime-globals.js, app-menu.js), user (profile-sync.js makes it

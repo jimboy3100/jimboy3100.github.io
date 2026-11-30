@@ -276,7 +276,7 @@
     /** @type {LmCell[]} */
     var ogarCellPool = [];
     /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
-     * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+     * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
      * @param {boolean} shortMass @param {boolean} virusMassShots @returns {LmCell} */
     function getPooledCell(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
         if (ogarCellPool.length > 0) {
@@ -293,10 +293,10 @@
      *     Constructor for every cell in the game. Handles position interpolation
      *     (moveCell), removal (removeCell), rendering (draw), and jelly physics.
      * ═══════════════════════════════════════════════════════════════════════════ */
-    /* id: the u32 the server sent (main connection); e, s: x, y; isFood: 1 / 0 from some connections;
-     * shortMass, virusMassShots: the Mass format and virus shots settings */
+    /* id: the u32 the server sent (main connection); e, s: x, y; isFood, isVirus: 1 / 0 from some
+     * connections (updateCells: flags & 1); shortMass, virusMassShots: the Mass format and virus shots settings */
     /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
-     * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+     * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
      * @param {boolean} shortMass @param {boolean} virusMassShots */
     function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
         /*
@@ -503,7 +503,7 @@ window.ogarbasicassembly = ogarbasicassembly;
     var drawRender = window.drawRender;
     (/** @this {LmCell} */ function () {
         /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
-         * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+         * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
          * @param {boolean} shortMass @param {boolean} virusMassShots
          * @returns {LmCell} */
         this.reset = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
@@ -654,7 +654,7 @@ window.ogarbasicassembly = ogarbasicassembly;
          * new cell and in the same order (one object shape); the jelly point arrays are kept, empty
          * (the constructor empties and keeps them: it makes no array, no closure for a reused one). */
         /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
-         * @param {boolean | number} isFood @param {boolean} isVirus @param {boolean} isPlayer
+         * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
          * @param {boolean} shortMass @param {boolean} virusMassShots
          * @returns {LmCell} */
         this._lmRenew = function (id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {

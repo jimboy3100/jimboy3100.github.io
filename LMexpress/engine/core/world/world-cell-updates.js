@@ -1,8 +1,9 @@
+// @ts-check
 /* world-cell-updates.js — Cell updates (Agar, Garix, Sigmally), death detection, cursor & LM.init.
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (vanillaskins..init).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;
@@ -11,10 +12,12 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
+        /** @param {string | null | undefined} y the name @param {string | null | undefined} g the skin id sent with the cell
+         * @param {string | null} [cellColor] */
         vanillaskins(y, g, cellColor) {
             try {
                 if (!y && !g) return;
-                var playerKey = y || g;
+                var playerKey = /** @type {string} one of them is set (checked above) */ (y || g);
                 if (LM.gameMode === ":party" && cellColor) {
                     playerKey = playerKey + cellColor;
                 }
@@ -149,18 +152,23 @@
             }
         },
         //Sonia3 Adding three below functions
+        /** @param {number} x @returns {number} */
         translateX(x) {
             return this.mapMaxX - (x - this.mapMinX);
         },
+        /** @param {number} x @returns {number} */
         translateY(x) {
             return this.mapMaxY - (x - this.mapMinY);
         },
+        /** @param {number} x @returns {number} */
         untranslateX(x) {
             return 0 - (x - this.mapMaxX + this.mapMinX);
         },
+        /** @param {number} x @returns {number} */
         untranslateY(x) {
             return 0 - (x - this.mapMaxY + this.mapMinY);
         },
+        /** @param {number} x @param {number} y @returns {number} the quadrant (0-3, 4: none) */
         calculatebgpi(x, y) {
             var ofs = 150;
             //var ofs = 1;
@@ -184,11 +192,13 @@
                 this.totalPlayerMass += this.playerMass
             }
         },
+        /** @param {number} x1 @param {number} y1 @param {string} color1 @param {number} length
+         * @param {string} sender @param {boolean} moreAnimation */
         sendWaves(x1, y1, color1, length, sender, moreAnimation) {
-            var wave = {
+            var wave = /** @type {LmWave} the other fields are set below */ ({
                 x: x1,
                 y: y1
-            }
+            })
             wave.time = Date.now();
             wave.color = color1;
             wave.wavelength = length;
@@ -196,6 +206,8 @@
             wave.moreAnimation = moreAnimation
             this.Waves.push(wave)
         },
+        /** @param {number} x1 @param {number} y1 @param {string} color1 @param {number} length
+         * @param {string} sender @param {boolean} moreAnimation */
         changeWaves(x1, y1, color1, length, sender, moreAnimation) {
             if (this.Waves && this.Waves[0] && this.Waves[0].sender === sender) {
                 this.Waves[0].x = x1
@@ -212,6 +224,7 @@
          * All or nothing, as updateCells: the packet is walked whole first (_lmWorldWalk,
          * _lmWuLay.garix) and only then applied, so a packet cut short or malformed in any
          * section changes nothing; it is counted by _lmWuIncomplete and false is returned. */
+        /** @param {DataView} data @param {number} offset @returns {boolean} false: incomplete, nothing applied */
         garixUpdateCells(data, offset) {
             if (this._lmWorldWalk(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset, null, this._lmWuLay.garix) < 0) {
                 this._lmWuIncomplete('Garix');
@@ -232,7 +245,9 @@
                 var eaterID = data.getUint32(offset, true);
                 var eatenID = data.getUint32(offset + 4, true);
                 offset += 8;
+                /** @type {LmCell | undefined} */
                 var eater = this.indexedCells[eaterID];
+                /** @type {LmCell | undefined} */
                 var eaten = this.indexedCells[eatenID];
                 /*
                  * Garix keeps its normal eat animation.
@@ -279,7 +294,7 @@
             // flags: 0x01 virus, 0x10 agitated, 0x20 ejected, 0x40 other food.
             // accountID is the owner's tab id from opcode 161 (own cells).
             for (var sections = 2; sections;) {
-                var id = data.getUint32(offset, true); offset += 4;
+                var id = /** @type {CellId} the main connection: the id as sent */ (data.getUint32(offset, true)); offset += 4;
                 if (id === 0) { sections--; continue; }
                 var x = data.getInt32(offset, true); offset += 4;
                 var y = data.getInt32(offset, true); offset += 4;
@@ -323,9 +338,10 @@
                     this.vanillaskins(name, skin, color);
                 }
 
+                /** @type {LmCell | null} */
                 var cellObj = null;
                 if (this.indexedCells.hasOwnProperty(id)) {
-                    cellObj = this.indexedCells[id];
+                    cellObj = /** @type {LmCell} */ (this.indexedCells[id]);
                     if (color && !cellObj.isFood && !cellObj.isVirus) cellObj.color = color;
                 } else {
                     /* Own cell: the owner accountID is one of our tab ids (Delta giveCellToUnit). */
@@ -385,6 +401,7 @@
             for (var ri = 0; ri < removeCount; ri++) {
                 var removeID = data.getUint32(offset, true); offset += 4;
                 if (removeID === 0) break;
+                /** @type {LmCell | undefined} */
                 var rcell = this.indexedCells[removeID];
                 if (rcell) rcell.removeCell();
             }
@@ -413,6 +430,7 @@
          * its counts and terminators say: counted in _lmWuBadN (the console line gives it) and named in
          * the console at most every 5 s. Only the server name and the count are logged, never
          * packet bytes. Rare: nothing runs for a complete update. */
+        /** @param {string} server */
         _lmWuIncomplete(server) {
             this._lmWuBadN = (this._lmWuBadN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
@@ -436,6 +454,7 @@
          * returned. Bytes after the remove list are ignored. Nothing here throws on a short
          * packet (onMessage calls it with no RangeError catch around it).
          * ═══════════════════════════════════════════════════════════════ */
+        /** @param {DataView} data @returns {boolean} false: incomplete, nothing applied */
         _handleSigmallyCellUpdate(data) {
             var offset = 1; // skip opcode byte
             var u8 = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
@@ -483,7 +502,9 @@
                 if (eaterID === 0) { offset += 4; break; }
                 var victimID = data.getUint32(offset + 4, true);
                 offset += 8;
+                /** @type {LmCell | undefined} */
                 var eater = this.indexedCells[eaterID];
+                /** @type {LmCell | undefined} */
                 var victim = this.indexedCells[victimID];
                 if (victim) {
                     if (eater) {
@@ -504,7 +525,7 @@
 
             // 2. Cell update/add loop: u32 id (0 = terminator)
             for (; ;) {
-                var id = data.getUint32(offset, true); offset += 4;
+                var id = /** @type {CellId} the main connection: the id as sent */ (data.getUint32(offset, true)); offset += 4;
                 if (id === 0) break;
 
                 // Sigmally uses Int16 for x,y (not Int32 like agar.io)
@@ -574,6 +595,7 @@
                 }
 
                 // Create or update cell
+                /** @type {LmCell | undefined} */
                 var cellObj = this.indexedCells[id];
                 if (cellObj) {
                     // Existing cell: update color if not food/virus
@@ -642,6 +664,7 @@
             var removeCount = data.getUint16(offset, true); offset += 2;
             for (var ri = 0; ri < removeCount; ri++) {
                 var removeID = data.getUint32(offset, true); offset += 4;
+                /** @type {LmCell | undefined} */
                 var rcell = this.indexedCells[removeID];
                 if (rcell) rcell.removeCell();
             }
@@ -670,6 +693,7 @@
          *   [u32 id][utf8z nick][u32 unknown][u32 unknown]
          * id === 1 means the entry is the local player.
          * ═══════════════════════════════════════════════════════════════ */
+        /** @param {DataView} data */
         _handleSigmallyLeaderboard(data) {
             var offset = 1; // skip opcode
             var textDecoder = window._textDecoderSIMD || (window._textDecoderSIMD = new TextDecoder('utf-8'));
@@ -749,19 +773,21 @@
          * main client while a multibox unit plays): only keeps the cell identities of updateCells
          * (_lmIdMem) current, so cells it added are not nameless and grey once updates flow again.
          * Elsewhere the identities exist only after the multibox death switch (agar.io format). */
+        /** @param {LmWuBuffer} view @param {number} offset */
         _lmCellIdentityScan(view, offset) {
+            /** @type {Map<number, LmCellIdentity> | null | undefined} */
             var mem = this._lmCellIdentity;
             if (!mem) return;
             /* a packet updateCells would drop (a section cut short) keeps every identity */
             var rem = this._lmWorldWalk(view, offset);
             if (rem < 0) return;
-            var str = function (at) {
+            var str = /** @param {number} at */ function (at) {
                 for (var text = ''; view[at]; at++) text += String.fromCharCode(view[at]);
                 try { return decodeURIComponent(escape(text)); } catch (e) { return text; }
             };
             var self = this, n = view.readUInt16LE(offset), i;
             for (i = 0; i < n; i++) mem.delete(view.readUInt32LE(offset + 2 + 8 * i + 4));
-            this._lmWorldWalk(view, offset, function (r) {
+            this._lmWorldWalk(view, offset, /** @param {LmWuRecord} r */ function (r) {
                 if (r.ext & 1) return;
                 var color = null, srv = null, skin = null, name = '', named = r.name >= 0, accKnown = r.acc >= 0;
                 if (r.rgb >= 0) {
@@ -776,8 +802,8 @@
                     if (!LM.integrity && name && name.includes('}')) name = name.split('}')[1];
                 }
                 if (!(color || skin !== null || named || accKnown)) return;
-                var e = mem.get(r.id);
-                if (!e) mem.set(r.id, e = { color: null, srv: null, skin: null, name: '', named: false });
+                var e = /** @type {Map<number, LmCellIdentity>} checked at the top */ (mem).get(r.id);
+                if (!e) /** @type {Map<number, LmCellIdentity>} */ (mem).set(r.id, e = { color: null, srv: null, skin: null, name: '', named: false });
                 if (color) { e.color = color; e.srv = srv; }
                 if (skin !== null) e.skin = skin;
                 if (named) { e.name = name; e.named = true; }
@@ -797,6 +823,7 @@
          * (ext 8) before rgb (Garix), otherwise the account id after the name; sec: record sections,
          * each ended by id 0; eat0 / rem0: an id 0 may end the eat (eater, 4 bytes) / remove list
          * early, so a count bigger than the packet is fine when that 0 is inside it. */
+        /** @type {LmWuLayouts} */
         _lmWuLay: {
             agar: { head: 11, fl: 10, z: 0, leg: 0, pre: 0, sec: 1, eat0: 0, rem0: 0 },
             legacy: { head: 11, fl: 10, z: 0, leg: 1, pre: 0, sec: 1, eat0: 0, rem0: 0 },
@@ -813,10 +840,12 @@
          * or -1 when any section, record, string or id 0 end does not fit the packet (bytes after
          * the remove list are left alone). onRec(r), when given, gets each whole record: r.id,
          * r.flags, r.ext and the offsets r.rgb, r.skin, r.name, r.acc (-1: absent). */
+        /** @param {Uint8Array} view @param {number} offset @param {((r: LmWuRecord) => void) | null} [onRec]
+         * @param {LmWuLayout} [lay] @returns {number} */
         _lmWorldWalk(view, offset, onRec, lay) {
-            lay = lay || (this._lmWuLegacy() ? this._lmWuLay.legacy : this._lmWuLay.agar);
+            lay = lay || /** @type {LmWuLayout} */ (this._lmWuLegacy() ? this._lmWuLay.legacy : this._lmWuLay.agar);
             var len = view.length, legacy = lay.leg, head = lay.head, fl = lay.fl, pre = lay.pre, sec = lay.sec,
-                r = onRec ? {} : null, flags, ext, id, n;
+                r = onRec ? /** @type {LmWuRecord} filled for each record */ ({}) : null, flags, ext, id, n;
             if (offset + 2 > len) return -1;
             n = view[offset] | view[offset + 1] << 8;
             offset += 2;
@@ -862,7 +891,7 @@
                     }
                 } else if (!pre && ext & 4) { if (r) r.acc = offset; offset += 4; }
                 if (offset > len) return -1;
-                if (r) onRec(r);
+                if (r) /** @type {(r: LmWuRecord) => void} r is made only with onRec */ (onRec)(r);
             }
             if (offset + 2 > len) return -1;
             n = view[offset] | view[offset + 1] << 8;
@@ -877,6 +906,7 @@
          * so a packet cut short or malformed in any section changes nothing (no eat, record or
          * removal, no own death, no freeze-detector stamp). It is counted and dropped: the
          * RangeError goes to the caller's incomplete-update count (_lmWuIncomplete, or handleMessage), which counts it once. */
+        /** @param {LmWuBuffer} view @param {number} offset */
         updateCells(view, offset) {
             /* a world packet: the multibox search index is built again (_lmMbGridFor) */
             if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
@@ -885,6 +915,7 @@
             }
             this._lmUpdateCellsRun(view, offset);
         },
+        /** @param {LmWuBuffer} view @param {number} offset */
         _lmUpdateCellsRun(view, offset) {
             /* (updateCells walked the whole packet first: every read below is inside it) */
             var eatEventsLength = view.readUInt16LE(offset);
@@ -1042,11 +1073,13 @@
                 if (_lmIdMem) _lmIdMem.delete(victimRawID);
 
 
+                /** @type {LmCell | undefined} */
                 var eaterID =
                     this.indexedCells[
                         eaterRawID
                     ];
 
+                /** @type {LmCell | undefined} */
                 var victimID =
                     this.indexedCells[
                         victimRawID
@@ -1418,7 +1451,7 @@
             var _lmLegacy = this._lmWuLegacy();
             for (var cellIdx = 0; ;) {
                 //extendedFlags = false;
-                var id = view.readUInt32LE(offset);
+                var id = /** @type {CellId} the main connection: the id as sent */ (view.readUInt32LE(offset));
                 if (offset += 4, 0 === id) break;
                 var x = view.readInt32LE(offset);
                 var _lmRawX = x; /* before Rotate Map (see cellUpdateCells._lmRawX) */
@@ -1568,6 +1601,7 @@
                 //if (!isVirus && !isFood && name != "" && this.gameMode != ":teams") {
                 //
                 //
+                /** @type {LmCell | undefined} */
                 var cellUpdateCells = this.indexedCells[id];
                 /* a name that comes later for a live piece (agar.io too: a piece can come nameless
                  * and get its name a few packets later): its look is decided again, once, as with
@@ -1588,26 +1622,26 @@
                  * A record without the name is the known cell's player (a private server sends the
                  * colour alone: also the player its look was given for); a new nameless piece is
                  * the one named player of its server colour (lmMbRawName), or its own. */
-                var _lmIdCol = serverColor || rawServerColor, _lmSeq = this._connectSeq || 0;
+                var _lmIdCol = serverColor || rawServerColor, _lmSeq = /** @type {ConnectionGeneration | 0} 0: before the first connect */ (this._connectSeq || 0);
                 /* (the known piece's player: one resolver with spect.js and the share step) */
-                var _lmColName = name || (cellUpdateCells ? lmMbLookName(cellUpdateCells, 0, _lmSeq, _lmIdCol) : '');
+                var _lmColName = name || (cellUpdateCells ? lmMbLookName(cellUpdateCells, /** @type {ConnectionId} the main connection */ (0), _lmSeq, _lmIdCol) : '');
                 var _lmOwnRec = cellUpdateCells ? !!cellUpdateCells.isPlayerCell : (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) != -1);
                 /* a new socket: the old one's looks go (lmMbLooksDropSrc), once */
                 if (this._lmLookSeq !== _lmSeq) {
-                    if (this._lmLookSeq !== undefined) lmMbLooksDropSrc(0, this._lmLookSeq);
+                    if (this._lmLookSeq !== undefined) lmMbLooksDropSrc(/** @type {ConnectionId} the main connection */ (0), this._lmLookSeq);
                     this._lmLookSeq = _lmSeq;
                 }
                 if (!isVirus && !isFood) {
                     /* split pieces come without the name: private servers, Expanding Land */
                     var _lmNamelessPieces = !isEjected && _lmIdCol && (!LM.integrity || _isExpandingLandClient(this));
                     /* (only near a live piece of that player: where its split piece can be) */
-                    if (!_lmColName && _lmIdCol && !isEjected) _lmColName = lmMbRawName(0, _lmSeq, _lmIdCol, x, y, size);
+                    if (!_lmColName && _lmIdCol && !isEjected) _lmColName = lmMbRawName(/** @type {ConnectionId} the main connection */ (0), _lmSeq, _lmIdCol, x, y, size);
                     /* Ejected mass keeps its server colour (it took the teammate's or nick's). A
                      * nick's colour is one live player's (lmMbNickOwns): two players of one nick
                      * at once are two colours (the second one took the first one's, and so did its
                      * nameless pieces); a player of that nick after it (a respawn) takes it. */
                     var _lmNickOn = this.gameMode != ":teams" && this.gameMode != ":party" && !isEjected;
-                    if (_lmNickOn && _lmColName != "" && !_lmOwnRec && _lmIdCol) _lmNickOn = lmMbNickOwns(0, _lmSeq, _lmIdCol, _lmColName);
+                    if (_lmNickOn && _lmColName != "" && !_lmOwnRec && _lmIdCol) _lmNickOn = lmMbNickOwns(/** @type {ConnectionId} the main connection */ (0), _lmSeq, _lmIdCol, _lmColName);
                     if (_lmColName != "" && _lmNickOn) {
                         /* Team colour first: a nick cached before the team relay gave its
                          * colour must not keep the raw server colour for the session. */
@@ -1625,9 +1659,9 @@
                      * server colour for one player); a team colour replaces it */
                     if (_lmIdCol && color && !_lmOwnRec && !isEjected) {
                         /* (a nameless one: the look of its split group, by its cell or place) */
-                        _lmLook = lmMbLookPut(0, _lmSeq, _lmIdCol, _lmColName, color, !!_lmTmColor, cellUpdateCells, x, y, size);
+                        _lmLook = lmMbLookPut(/** @type {ConnectionId} the main connection */ (0), _lmSeq, _lmIdCol, _lmColName, color, !!_lmTmColor, /** @type {LmCell | null} undefined for a new cell, read as null */ (cellUpdateCells), x, y, size);
                         if (_lmLook) color = _lmLook.c;
-                        if (_lmLook && name) lmMbRawNote(0, _lmSeq, _lmIdCol, name, _lmLook, !!_lmNamelessPieces, x, y, size);
+                        if (_lmLook && name) lmMbRawNote(/** @type {ConnectionId} the main connection */ (0), _lmSeq, _lmIdCol, name, _lmLook, !!_lmNamelessPieces, x, y, size);
                     }
                     /* the nick's colour is the one its piece is shown with, stored after the look
                      * was read (stored from the server colour before, the first piece showed the
@@ -1703,7 +1737,7 @@
                 if (cellUpdateCells.isPlayerCell) {
                     name = this.playerNick;
                     if (this.ws && this.ws.includes("replay")) {
-                        name = window.RecordedArenasSpecifications[legendmod.playingReplayServer][3]
+                        name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ (window.RecordedArenasSpecifications[legendmod.playingReplayServer][3])
                     }
                 }
                 if (name || namePresent) {
@@ -1818,15 +1852,16 @@
                 length < eatEventsLength;
                 length++
             ) {
-                var id =
+                var id = /** @type {CellId} */ (
                     view.readUInt32LE(
                         offset
-                    );
+                    ));
 
                 offset += 4;
                 if (_lmIdMem) _lmIdMem.delete(id);
 
 
+                /** @type {LmCell | undefined} */
                 var cell =
                     this.indexedCells[
                         id
@@ -2504,6 +2539,7 @@
          * creates it, or at opcode 32 when its record came first (it stayed a stranger's cell: no
          * own mass, camera or time alive). color: the colour it is shown with, rawServerColor:
          * the server's. Once per cell. */
+        /** @param {LmCell} cell @param {string | null} color @param {string | null} rawServerColor */
         _lmOwnCellAdopt(cell, color, rawServerColor) {
             if (lmIdxOf(this.playerCells, cell, '_playerIdx') !== -1) return;
             cell.isPlayerCell = true;
@@ -2521,10 +2557,12 @@
             indexedPush(this.playerCells, cell, '_playerIdx');
             lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
         },
+        /** @param {number} number 0-255 @returns {string} */
         color2Hex(number) {
             var color = number.toString(16);
             return 1 === color.length ? '0' + color : color;
         },
+        /** @param {number} r @param {number} g @param {number} b @returns {string} */
         rgb2Hex(r, g, b) {
             return '#' + this.color2Hex(r) + this.color2Hex(g) + this.color2Hex(b);
         },
@@ -2574,12 +2612,14 @@
             }
         },
         /* draw order of sortCells: smaller first, equal sizes by id */
+        /** @param {LmCell} p @param {LmCell} q @returns {number} */
         _lmCellOrder(p, q) {
             if (p.size > q.size || (p.size === q.size && p.id > q.id)) return 1;
             if (q.size > p.size || (q.size === p.size && q.id > p.id)) return -1;
             return 0;
         },
         /* Rebuild _cellsIdx for every element after the native sort or a dedup reorders LM.cells */
+        /** @param {LmCell[]} a LM.cells (an empty slot is skipped) */
         _lmRebuildCellsIdx(a) {
             for (var i = 0, len = a.length; i < len; i++) {
                 if (a[i]) a[i]._cellsIdx = i;
@@ -2650,7 +2690,7 @@
             if (this.multiBoxPlayerExists && typeof spects !== "undefined" && spects) {
                 for (var s = 0; s < spects.length; s++) {
                     if (spects[s] && spects[s].playerCellIDs && spects[s].playerCellIDs.length) {
-                        spects[s].calculatePlayerMassAndPosition();
+                        /** @type {LmMbUnit & LmWuUnitMass} a spect.js unit */ (spects[s]).calculatePlayerMassAndPosition();
                     }
                 }
             }
@@ -2668,7 +2708,7 @@
             }
             var mass
             if (window.multiboxPlayerEnabled && getActiveSpect(window.multiboxPlayerEnabled)) {
-                mass = this.selectBiggestCell ? getActiveSpect(window.multiboxPlayerEnabled).playerMaxMass : getActiveSpect(window.multiboxPlayerEnabled).playerMinMass;
+                mass = this.selectBiggestCell ? /** @type {LmMbUnit & LmWuUnitMass} checked above */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMaxMass : /** @type {LmMbUnit & LmWuUnitMass} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMinMass;
             } else {
                 mass = this.selectBiggestCell ? this.playerMaxMass : this.playerMinMass;
             }
@@ -2706,7 +2746,7 @@
              * playerCellsMulti counted, so a dead selected unit compared everything with mass 0) */
             var _lmSelUnit = !!(window.multiboxPlayerEnabled && getActiveSpect && getActiveSpect(window.multiboxPlayerEnabled));
             var _isPlaying = _lmSelUnit ?
-                lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmActCells || (this._lmActCells = [])).length > 0 :
+                lmUnitCellsInto(/** @type {number} set (_lmSelUnit) */ (window.multiboxPlayerEnabled), this._lmActCells || (this._lmActCells = [])).length > 0 :
                 !!(this.play && this.playerCells && this.playerCells.length > 0);
             /* the selected unit has own cells this frame: its opponent colours (judged here) and the
              * virus colours are drawn also while the main player is dead (they asked LM.play only) */
@@ -2729,7 +2769,7 @@
                     if (!this._cachePool) {
                         /* One-time init: pre-allocate 256-slot object pools per category */
                         this._cachePool = true;
-                        var _initPool = function (arr) {
+                        var _initPool = /** @param {LmThreatRec[] & { _pool?: (LmThreatRec & { targetX: number, targetY: number })[] }} arr */ function (arr) {
                             if (!arr._pool) { arr._pool = []; for (var pi = 0; pi < 256; pi++) arr._pool.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: 0, threatLevel: 0, motionConfidence: 0 }); }
                         };
                         (this.biggerSTECellsCache || (this.biggerSTECellsCache = []));
@@ -2750,7 +2790,7 @@
                 var _integrity = LM.integrity;
                 var _sizeThreshold = _integrity ? 13 : 14;
                 var _mass;
-                var _activeSpect2 = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+                var _activeSpect2 = window.multiboxPlayerEnabled ? /** @type {(LmMbUnit & LmWuUnitMass) | null} a spect.js unit */ (getActiveSpect(window.multiboxPlayerEnabled)) : null;
                 if (_activeSpect2) {
                     _mass = this.selectBiggestCell ? _activeSpect2.playerMaxMass : _activeSpect2.playerMinMass;
                 } else {
@@ -2910,7 +2950,7 @@
                 _tsteArr.length = _wTSTE;
                 if (_dlThr) {
                     _lmDlThreat.t = window.performance.now();
-                    _lmDlThreat.unit = _activeSpect2 ? +window.multiboxPlayerEnabled || 0 : 0;
+                    _lmDlThreat.unit = _activeSpect2 ? +/** @type {number} set (_activeSpect2) */ (window.multiboxPlayerEnabled) || 0 : 0;
                     _lmDlThreat.level = _dlLvl;
                     /* from the own cells themselves: playerMinMass / playerMaxMass are only kept
                      * up while an opponent indicator is on */
@@ -2939,6 +2979,7 @@
                 }
             }
         },
+        /** @param {boolean} isPlayer @param {number} mass @returns {string} */
         setCellOppColor(isPlayer, mass) {
             if (isPlayer) {
                 return ogarcopythelb.color
@@ -2989,7 +3030,7 @@
              */
             var unit = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
             if (unit && unit.transport === 'spect') {
-                var sp = unit.target;
+                var sp = /** @type {LmMbUnit} the target of a spect transport */ (unit.target);
                 if (unit.alive && sp.playerCellIDs && sp.playerCellIDs.length && Number.isFinite(sp.playerX) && Number.isFinite(sp.playerY)) {
                     originX = sp.playerX;
                     originY = sp.playerY;
@@ -3013,6 +3054,7 @@
             };
         },
 
+        /** @param {unknown} enabled */
         setScanTrickHeld(enabled) {
             enabled =
                 !!enabled;
@@ -3053,6 +3095,7 @@
             this.getCursorPosition();
         },
 
+        /** @param {unknown} enabled */
         setScanTrickLMB(enabled) {
             enabled =
                 !!enabled;
@@ -3424,7 +3467,9 @@
          * update clientX/clientY, so the real cursor is back on release.
          * Nothing here depends on the renderer.
          */
+        /** @returns {LmLineSplitSettings} */
         getLineSplitSettings() {
+            /** @param {number | string | null | undefined} value (imported settings) @param {number} min @param {number} max @param {number} fallback @returns {number} */
             function num(value, min, max, fallback) {
                 value = Number(value);
                 if (!Number.isFinite(value)) return fallback;
@@ -3445,6 +3490,7 @@
             return unit && unit.transport === 'spect' ? unit.sourceId : 0;
         },
         /* Biggest cell of that unit, or null when it has none. */
+        /** @param {number} unitNumber 0: the main player @returns {LmCell | null} */
         getLineSplitCell(unitNumber) {
             var cells = this.playerCells;
             if (unitNumber) {
@@ -3478,6 +3524,7 @@
          * point 3000 units out. null when there is no usable direction.
          * Client space in and out (the map box is the same box mirrored).
          */
+        /** @param {LmCell} cell @param {number} cursorX @param {number} cursorY @returns {{ x: number, y: number } | null} */
         getLineSplitAimPoint(cell, cursorX, cursorY) {
             var dx = cursorX - cell.x;
             var dy = cursorY - cell.y;
@@ -3541,6 +3588,7 @@
             if (!Number.isFinite(cursorX) || !Number.isFinite(cursorY)) return;
             /* No direction (cursor on the cell): hold the cursor where it is. */
             var target = this.getLineSplitAimPoint(cell, cursorX, cursorY) || { x: cursorX, y: cursorY };
+            /** @type {LmLineSplitSettings} */
             var settings = this.getLineSplitSettings();
             var app = this;
             var seq = this.lineSplitSeq = (this.lineSplitSeq + 1) >>> 0;
@@ -3553,9 +3601,10 @@
             /* Imsolo and Agar2 have one opcode for a 2-, 3- and 4-split, which
              * the double, triple and 16 split hotkeys use there too. */
             var core = window.core;
+            /** @type {string | null} */
             var atomic = null;
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
-                atomic = { 2: 'doubleSplit', 3: 'tripleSplit', 4: 'quadSplit' }[settings.splits] || null;
+                atomic = /** @type {Record<number, string>} */ ({ 2: 'doubleSplit', 3: 'tripleSplit', 4: 'quadSplit' })[settings.splits] || null;
             }
             var fired = 0, bound = lmActiveUnit(true), sent;
             var release = function () {
@@ -3622,6 +3671,7 @@
             el.style.display = text ? 'block' : 'none';
         },
 
+        /** @param {{ wheelDelta: number, detail: number }} t a wheel event (DOMMouseScroll: no wheelDelta, so detail) */
         setZoom(t) {
             //t.preventDefault(), this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2, t.wheelDelta / -120 || t.detail || 0), this.zoomValue > 4 / this.viewScale && (this.zoomValue = 4 / this.viewScale);
             this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2 + 1, t.wheelDelta / -120 || t.detail || 0);
@@ -3632,6 +3682,7 @@
                 this.zoomValue = 0.01;
             }
         },
+        /** @param {number} t @param {number} e */
         setTargetPosition(t, e) {
             this.targetX = t - this.mapOffsetX;
             this.targetY = e - this.mapOffsetY;
@@ -3746,12 +3797,12 @@
              * page (HUD and menus) besides the game zoom */
             try {
                 window.addEventListener('wheel', function (e) {
-                    if (e.ctrlKey && e.target && e.target.id === 'canvas') e.preventDefault();
+                    if (e.ctrlKey && e.target && /** @type {Element} a wheel event's target */ (e.target).id === 'canvas') e.preventDefault();
                 }, { passive: false });
             } catch (e) { }
             /firefox/i.test(navigator.userAgent) ? document.addEventListener('DOMMouseScroll', function (e) {
                 app.setZoom(e);
-            }, false) : document.body.onmousewheel = function (e) {
+            }, false) : /** @type {HTMLElement & { onmousewheel: unknown }} the old wheel event (not in the DOM types) */ (document.body).onmousewheel = /** @param {WheelEvent} e */ function (e) {
                 app.setZoom(e);
             }, setInterval(function () {
                 /* role timing (profiler.js clientProfiler.net; off: this one check): this timer's
