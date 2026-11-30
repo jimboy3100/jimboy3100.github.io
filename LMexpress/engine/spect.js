@@ -3713,7 +3713,8 @@ class Spect {
              * named player of its server colour on this connection, as on the main connection */
             const namelessPieces = !isVirus && !isFood && !isEjected && !!idColour && (!this.integrity || legendmod.serverType === 'expandingland');
             if (!colName && idColour && !isVirus && !isFood && !isEjected && typeof lmMbRawName === 'function') {
-                colName = lmMbRawName(this.number, this.connectionGeneration, idColour);
+                /* (only near a live piece of that player: where its split piece can be) */
+                colName = lmMbRawName(this.number, this.connectionGeneration, idColour, x, y, size);
             }
             /* ejected mass keeps its server colour; a nick's colour is one live player's on this
              * connection (lmMbNickOwns: two players of one nick are two colours) */
@@ -3748,9 +3749,10 @@ class Spect {
              * team colour replaces it. Not for the unit's own cells (their profile colour). */
             let look = null;
             if (!isVirus && !isFood && !isEjected && !ownRec && idColour && color && typeof lmMbLookPut === 'function') {
-                look = lmMbLookPut(this.number, this.connectionGeneration, idColour, colName, color, teamColour);
+                /* (a nameless one: the look of its split group, by its cell or place) */
+                look = lmMbLookPut(this.number, this.connectionGeneration, idColour, colName, color, teamColour, knownHere ? known : null, x, y, size);
                 if (look) color = look.c;
-                if (look && name) lmMbRawNote(this.number, this.connectionGeneration, idColour, name, look, namelessPieces);
+                if (look && name) lmMbRawNote(this.number, this.connectionGeneration, idColour, name, look, namelessPieces, x, y, size);
             }
             /* the nick's colour is the one its piece is shown with, stored after the look was read
              * (stored from the server colour before, the first piece showed the look and every

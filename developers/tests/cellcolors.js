@@ -83,8 +83,10 @@ vm.runInContext(helpers + '\n' + [...helpers.matchAll(/^ {4}function (\w+)\(/gm)
     '\nthis._isExpandingLandClient = _isExpandingLandClient;\nvar _lmColorIntCache = new Map(), _lmColorCtx = null;\n' + lmc + '\nthis.lmColorInt = lmColorInt;', g);
 /* the real colour registry of the players' pieces (mb-food-dedup.js: _lmMbLooks and its helpers),
  * as the parser calls it in the page */
-const looks = cut('/*\n * One look for the copies of one cell', '/* Nearest copy to `cell` in idx');
-if (!looks) { console.log('FAIL colour registry not found in ogario.v4.js'); process.exit(1); }
+const looks = cut('/*\n * One look for the copies of one cell', '/* Nearest copy to `cell` in idx'), looksRadius = cut('function _lmMbCellRadius(', '/* Bucket size of the search index');
+if (!looks || !looksRadius) { console.log('FAIL colour registry not found in ogario.v4.js'); process.exit(1); }
+/* (with a cell's size: where a split piece of a player can be, _lmMbNearPiece) */
+vm.runInContext(looksRadius, g);
 vm.runInContext(looks, g);
 g.__h = null;
 g.__env =new Proxy({}, { has: (t, k) => typeof k === 'string' && !(k in g), get: (t, k) => k in t ? t[k] : noop });
@@ -383,6 +385,24 @@ check('the next server: the nick has its server colour, not the previous server\
     feed([{ id: 642, color: BLUE, name: 'Twin', skin: '' }]);
     feed([{ id: 643, color: BLUE, size: 50 }]);
     check('two players of one nick at once: the second keeps its colour, and its nameless piece', C(641) === hex(...PINK) && C(642) === hex(...BLUE) && C(643) === hex(...BLUE), [C(641), C(642), C(643)]);
+    /* a nameless piece takes a named player's look only where a split piece of it can be: near
+     * one of its live pieces (a nameless player of that exact server colour far from it took the
+     * named player's colour, its team colour too) */
+    reset();
+    g.application.teamPlayers = [mate('Xen', '#3366ff')];
+    feed([{ id: 681, color: PINK, name: 'Xen', skin: '', x: 1000, y: 1000, size: 100 }]);
+    feed([{ id: 682, color: PINK, x: 1150, y: 1000, size: 60 }, { id: 683, color: PINK, x: 6000, y: 6000, size: 60 }]);
+    check('a nameless piece near a named player\'s piece takes its look, one far from it keeps its own', C(681) === '#3366ff' && C(682) === '#3366ff' && C(683) === hex(...PINK), [C(681), C(682), C(683)]);
+    g.application.teamPlayers = [];
+    /* two nameless players of one exact server colour far apart: one's look is not the other's */
+    reset();
+    g.spects = [{ number: 1 }];
+    feed([{ id: 691, color: PINK, x: 1000, y: 1000, size: 80 }, { id: 692, color: PINK, x: 5000, y: 5000, size: 80 }]);
+    feed([{ id: 693, color: PINK, x: 1100, y: 1000, size: 50 }, { id: 694, color: PINK, x: 5100, y: 5000, size: 50 }]);
+    const n1 = L.indexedCells[691], n2 = L.indexedCells[692];
+    check('two nameless players of one server colour far apart: two looks, each split piece in its own player\'s', !!n1._lmMbLookE && n1._lmMbLookE !== n2._lmMbLookE &&
+        L.indexedCells[693]._lmMbLookE === n1._lmMbLookE && L.indexedCells[694]._lmMbLookE === n2._lmMbLookE, [n1._lmMbLookE && n1._lmMbLookE.k, n2._lmMbLookE && n2._lmMbLookE.k]);
+    g.spects = undefined;
     /* private server: a nameless piece given its player's look keeps it once a stranger with that
      * server colour comes (it took the nameless look again at its next colour record) */
     reset({ connectionIntegrity: false, integrity: false, serverType: 'private' });

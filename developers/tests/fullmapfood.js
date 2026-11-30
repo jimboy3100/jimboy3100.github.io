@@ -594,7 +594,8 @@ reset();
     tq.integrity = false;
     tq.updateCells(packet([], [{ id: 90, x: 500, y: 100, size: 60, food: false, name: 'Rex', color: 0xc80000 },
         { id: 91, x: 900, y: 100, size: 60, food: false, name: 'Ray', color: 0xc80001 }], []), 0);
-    tq.updateCells(packet([], [{ id: 92, x: 1500, y: 100, size: 50, food: false, color: 0xc80001 }], []), 0);
+    /* (a split piece: next to its player's piece) */
+    tq.updateCells(packet([], [{ id: 92, x: 1100, y: 100, size: 50, food: false, color: 0xc80001 }], []), 0);
     check('private server, spectator: a nameless piece takes the colour of the one player of its exact server colour', byRaw(tq, 92).color === '#222222', byRaw(tq, 92).color);
     check('spectator: the exact server RGB is kept beside the shown colour', byRaw(tq, 92)._lmServerColor === '#c80001' && byRaw(tq, 92)._lmRawColor === hex(0xc80001), byRaw(tq, 92)._lmServerColor);
     tq.updateCells(packet([], [{ id: 93, x: 1900, y: 100, size: 60, food: false, name: 'Rob', color: 0xc80001 }], []), 0);
@@ -626,6 +627,23 @@ reset();
         const other = { c: '#010101', t: 1, f: false, l: null, ln: 8, k: 'x', n: '' }, apply = vm.runInContext('lmMbApplyLook', g);
         apply(p96, other); apply(p96, e); apply(p96, other); apply(p96, e);
         check('a look\'s list: a removed piece leaves it, a piece moved back and forth is on it once', gone && e.l.filter((x) => x === p96).length === 1 && other.l.indexOf(p96) < 0, [gone, e.l.length, other.l.length]);
+    }
+    /* two nameless players of one exact server colour on a tile, far apart: the main copy of one
+     * gives its look to that one only (and to its next split piece), not to the other */
+    reset();
+    {
+        const tn = spect(5);
+        views(tn);
+        tn.updateCells(packet([], [{ id: 110, x: 500, y: 100, size: 60, food: false, color: 0xee00ee },
+            { id: 111, x: 3500, y: 100, size: 60, food: false, color: 0xee00ee }], []), 0);
+        const na = byRaw(tn, 110), nb = byRaw(tn, 111);
+        const mn = { id: 9110, spectator: false, _lmGen: 0, x: na.x, y: na.y, size: 60, targetSize: 60, color: '#0000ee', _lmRawColor: '#0000ee', _lmMbLookT: 1,
+            isFood: false, isVirus: false, isPlayerCell: false };
+        vm.runInContext('lmMbShareLook', g)(na, mn);
+        tn.updateCells(packet([], [{ id: 112, x: 650, y: 100, size: 40, food: false, color: 0xee00ee }, { id: 113, x: 3650, y: 100, size: 40, food: false, color: 0xee00ee }], []), 0);
+        check('two nameless players of one server colour on a tile: the shared look reaches only the matched one and its split piece',
+            na.color === '#0000ee' && byRaw(tn, 112).color === '#0000ee' && nb.color === hex(0xee00ee) && byRaw(tn, 113).color === hex(0xee00ee),
+            [na.color, byRaw(tn, 112).color, nb.color, byRaw(tn, 113).color]);
     }
     ['srvViewMinX', 'srvViewMinY', 'srvViewMaxX', 'srvViewMaxY', '_lmLastWorldUpdate'].forEach((k) => { delete LM[k]; });
     /* Teams with "one colour for spectator cells": the unit's own cells keep the team colour */

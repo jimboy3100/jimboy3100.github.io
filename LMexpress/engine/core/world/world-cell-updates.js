@@ -1593,7 +1593,8 @@
                 if (!isVirus && !isFood) {
                     /* split pieces come without the name: private servers, Expanding Land */
                     var _lmNamelessPieces = !isEjected && _lmIdCol && (!LM.integrity || _isExpandingLandClient(this));
-                    if (!_lmColName && _lmIdCol && !isEjected) _lmColName = lmMbRawName(0, _lmSeq, _lmIdCol);
+                    /* (only near a live piece of that player: where its split piece can be) */
+                    if (!_lmColName && _lmIdCol && !isEjected) _lmColName = lmMbRawName(0, _lmSeq, _lmIdCol, x, y, size);
                     /* Ejected mass keeps its server colour (it took the teammate's or nick's). A
                      * nick's colour is one live player's (lmMbNickOwns): two players of one nick
                      * at once are two colours (the second one took the first one's, and so did its
@@ -1616,9 +1617,10 @@
                      * another connection's copy of it was shown with: each connection gets its own
                      * server colour for one player); a team colour replaces it */
                     if (_lmIdCol && color && !_lmOwnRec && !isEjected) {
-                        _lmLook = lmMbLookPut(0, _lmSeq, _lmIdCol, _lmColName, color, !!_lmTmColor);
+                        /* (a nameless one: the look of its split group, by its cell or place) */
+                        _lmLook = lmMbLookPut(0, _lmSeq, _lmIdCol, _lmColName, color, !!_lmTmColor, cellUpdateCells, x, y, size);
                         if (_lmLook) color = _lmLook.c;
-                        if (_lmLook && name) lmMbRawNote(0, _lmSeq, _lmIdCol, name, _lmLook, !!_lmNamelessPieces);
+                        if (_lmLook && name) lmMbRawNote(0, _lmSeq, _lmIdCol, name, _lmLook, !!_lmNamelessPieces, x, y, size);
                     }
                     /* the nick's colour is the one its piece is shown with, stored after the look
                      * was read (stored from the server colour before, the first piece showed the

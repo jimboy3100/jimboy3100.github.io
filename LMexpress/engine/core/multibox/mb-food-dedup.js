@@ -656,6 +656,9 @@ function _lmMbLookSet(c, force) {
      * on one connection store their looks in turn, each frame) */
     var k = c._lmMbLookSK !== undefined && c._lmMbLookSS === src && c._lmMbLookSG === gen && c._lmMbLookSR === raw &&
         c._lmMbLookSN === nm ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
+    /* a nameless piece: the look of its split group (lmMbLookPut), not of every nameless piece of
+     * that server colour */
+    if (k && !nm && c._lmMbLookE && c._lmMbLookE.k && c._lmMbLookE.k.lastIndexOf(k + '\u0001', 0) === 0) k = c._lmMbLookE.k;
     c._lmMbLookSR = raw;
     c._lmMbLookSN = nm;
     c._lmMbLookSS = src;
@@ -690,15 +693,74 @@ function lmMbLookOf(src, gen, raw, name) {
 /* The look of a player cell's record with a colour, for both parsers (updateCells, spect.js): the
  * player's look on this connection when it has one, else the colour the parser chose (team, nick
  * or server colour), which becomes it. auth: a team colour sent over the relay, which replaces
- * the player's look and reaches its live pieces. raw is the exact server colour. */
-function lmMbLookPut(src, gen, raw, name, colour, auth) {
+ * the player's look and reaches its live pieces. raw is the exact server colour. A nameless
+ * record (cell: its cell when known; px, py, pr: its place and size) has the look of its split
+ * group (_lmMbGroupKey): nameless players of one exact colour on one connection shared one look,
+ * so one's copy matched on another connection recoloured the other, thousands of units away. */
+function lmMbLookPut(src, gen, raw, name, colour, auth, cell, px, py, pr) {
     if (!raw || !colour) return null;
     if (_lmMbLooks.size !== _lmMbLooksN) {
         _lmMbLooksEp++;
         _lmMbLooksN = _lmMbLooks.size;
     }
     var LMp = typeof window !== 'undefined' ? window.legendmod : null;
-    return _lmMbLookAt(_lmMbLookKey(src, gen, raw, name), colour, (LMp && LMp.time) || 1, !!auth, name);
+    var k = _lmMbLookKey(src, gen, raw, name), b = null;
+    if (!name && px !== undefined) {
+        k = _lmMbGroupKey(k, cell, px, py, pr);
+        b = _lmMbNewGroup;
+        _lmMbNewGroup = null;
+    }
+    var e = _lmMbLookAt(k, colour, (LMp && LMp.time) || 1, !!auth, name);
+    if (b) _lmMbGroupAdd(b, e);
+    return e;
+}
+/* Where a split piece of a player can be when it is first sent: near one of its live pieces (its
+ * place or its last server place), within twice both radii and LM_MB_SPLIT_NEAR */
+var LM_MB_SPLIT_NEAR = 200;
+function _lmMbNearPiece(e, px, py, pr, not) {
+    var l = e ? e.l : null, best = null, bd = Infinity;
+    for (var i = 0; l && i < l.length; i++) {
+        var x = l[i];
+        if (x === not || x._lmMbLookE !== e || x.removed) continue;
+        var cx = Number.isFinite(x.targetX) ? x.targetX : x.x, cy = Number.isFinite(x.targetY) ? x.targetY : x.y;
+        var dx = cx - px, dy = cy - py, d2 = dx * dx + dy * dy, reach = 2 * (_lmMbCellRadius(x) + (pr > 0 ? pr : 0)) + LM_MB_SPLIT_NEAR;
+        if (d2 <= reach * reach && d2 < bd) { bd = d2; best = x; }
+    }
+    return best ? bd : -1;
+}
+/* The split groups of the nameless pieces of one server colour on one connection (key k0 + '\u0002':
+ * their looks, g; new group numbers, id): a nameless piece belongs to the group of its cell, else of
+ * the nearest live piece it can be split from, else to a new group (_lmMbNewGroup: its bucket, the
+ * look is added once made). Only when a nameless record comes with a colour, over that colour's
+ * nameless pieces on that connection. */
+var _lmMbNewGroup = null;
+function _lmMbGroupKey(k0, cell, px, py, pr) {
+    var p = k0 + '\u0001', ce = cell ? cell._lmMbLookE : null;
+    if (ce && ce.k && ce.k.lastIndexOf(p, 0) === 0 && _lmMbLooks.get(ce.k) === ce) return ce.k;
+    var bk = k0 + '\u0002', b = _lmMbLookUse(bk);
+    if (!b) {
+        _lmMbLookRoom();
+        _lmMbLooks.set(bk, b = { g: [], id: 0, ep: 0 });
+    }
+    var best = null, bd = Infinity;
+    for (var i = 0; i < b.g.length; i++) {
+        var ge = b.g[i];
+        if (_lmMbLooks.get(ge.k) !== ge) continue;
+        var d = _lmMbNearPiece(ge, px, py, pr, cell);
+        if (d >= 0 && d < bd) { bd = d; best = ge; }
+    }
+    if (best) return best.k;
+    _lmMbNewGroup = b;
+    return p + (++b.id);
+}
+function _lmMbGroupAdd(b, e) {
+    var g = b.g;
+    if (g.length >= 16 && (g.length & (g.length - 1)) === 0) {
+        var j = 0;
+        for (var i = 0; i < g.length; i++) if (_lmMbLooks.get(g[i].k) === g[i] && _lmMbLookLive(g[i])) g[j++] = g[i];
+        g.length = j;
+    }
+    if (g.indexOf(e) < 0) g.push(e);
 }
 /* A key read: to the young end of the cap's order (the raw-colour and nick keys were never
  * stored again, so the cap dropped them first) */
@@ -734,27 +796,47 @@ function lmMbLooksDropSrc(src, gen) {
 function _lmMbRawKey(src, gen, raw) {
     return src + '.' + (gen || 0) + '|' + raw;
 }
-function lmMbRawName(src, gen, raw) {
+/* (px, py, pr: the nameless record's place and size; a piece not near a live piece of that player
+ * is not a split piece of it: a nameless player of the same exact colour that came later took
+ * the noted player's colour, its team colour too) */
+function lmMbRawName(src, gen, raw, px, py, pr) {
     var a = raw ? _lmMbLookUse(_lmMbRawKey(src, gen, raw)) : undefined;
-    return a && a.n ? a.n : '';
+    if (!a || !a.n) return '';
+    if (px !== undefined && _lmMbNearPiece(_lmMbLooks.get(_lmMbLookKey(src, gen, raw, a.n)), px, py, pr, null) < 0) return '';
+    return a.n;
 }
-/* A named record's player noted for its server colour (e: its look); another name with that
- * colour: no nameless piece of it can be told apart (n null). before: split pieces come without
- * the name (private server, Expanding Land): the nameless pieces that came first take the
- * player's look once it is known. Else (agar.io) a nameless player of that colour may be there
- * (its live nameless pieces): no nameless piece can be told apart either. */
-function lmMbRawNote(src, gen, raw, name, e, before) {
+/* the nameless split groups of one server colour on one connection (live ones) */
+function _lmMbGroupsOf(src, gen, raw) {
+    var b = _lmMbLooks.get(_lmMbLookKey(src, gen, raw, '') + '\u0002');
+    return b ? b.g : null;
+}
+/* A named record's player noted for its server colour (e: its look; px, py, pr: the record's
+ * place and size); another name with that colour: no nameless piece of it can be told apart (n
+ * null). before: split pieces come without the name (private server, Expanding Land): the
+ * nameless split groups that came first near this piece take the player's look once it is known.
+ * Else (agar.io) a nameless player of that colour may be there (live nameless pieces): no
+ * nameless piece can be told apart either. */
+function lmMbRawNote(src, gen, raw, name, e, before, px, py, pr) {
     if (!raw || !name) return;
     var k = _lmMbRawKey(src, gen, raw), a = _lmMbLookUse(k);
     if (a) {
         if (a.n !== null && a.n !== name) a.n = null;
         return;
     }
-    var e0 = e ? _lmMbLooks.get(_lmMbLookKey(src, gen, raw, '')) : undefined;
+    var e0 = e ? _lmMbLooks.get(_lmMbLookKey(src, gen, raw, '')) : undefined, g = e ? _lmMbGroupsOf(src, gen, raw) : null, live = false, i;
     if (e0 === e) e0 = undefined;
+    if (e0 && _lmMbLookLive(e0)) live = true;
+    for (i = 0; !live && g && i < g.length; i++) if (g[i] !== e && _lmMbLooks.get(g[i].k) === g[i] && _lmMbLookLive(g[i])) live = true;
     _lmMbLookRoom();
-    _lmMbLooks.set(k, { n: before || !e0 || !_lmMbLookLive(e0) ? name : null, ep: 0 });
-    var l = before && e0 ? e0.l : null;
+    _lmMbLooks.set(k, { n: before || !live ? name : null, ep: 0 });
+    if (!before) return;
+    _lmMbMoveNameless(e0, e);
+    for (i = 0; g && i < g.length; i++) {
+        if (g[i] !== e && (px === undefined || _lmMbNearPiece(g[i], px, py, pr, null) >= 0)) _lmMbMoveNameless(g[i], e);
+    }
+}
+function _lmMbMoveNameless(e0, e) {
+    var l = e0 ? e0.l : null;
     for (var i = l ? l.length - 1 : -1; i >= 0; i--) {
         var x = l[i];
         if (x && x._lmMbLookE === e0 && !x.removed && !x._lmSrvName) lmMbApplyLook(x, e);

@@ -287,6 +287,21 @@ check('the drawn colour changes only when the player\'s looks meet: 2 on this ca
      * tile's colour) */
     r = pair('', 3, 32, { 0: all, 1: all, 2: all });
     check('one nameless cell seen by two tiles (same size, in both views): the copies share the older look', r.hid && r.X.color === '#00ee00' && r.Y.color === '#00ee00', [r.hid, r.X.color, r.Y.color].join(' '));
+    /* two distinct cells 30 apart, both seen by both tiles in full views (named alike, or
+     * nameless): each copy shares with its own cell's copy, no look goes to the other cell */
+    for (const name of ['bob', '']) {
+        const c = fresh(2), L = c.window.legendmod;
+        L.time = 1000;
+        views(c, { 0: all, 1: all, 2: all });
+        const X1 = mk(L, T + 1, 1, 1000, 32, '#aa0000', name), Y1 = mk(L, T + 2, 1, 1030, 32, '#bb0000', name);
+        const X2 = mk(L, 2 * T + 1, 2, 1000, 32, '#cc0000', name), Y2 = mk(L, 2 * T + 2, 2, 1030, 32, '#dd0000', name);
+        X1._lmMbLookT = Y1._lmMbLookT = 500;
+        X2._lmMbLookT = 100;
+        Y2._lmMbLookT = 200;
+        for (let f = 0; f < 3; f++) { L.time += 16; views(c, { 0: all, 1: all, 2: all }); c._frame(); }
+        check('two distinct cells 30 apart in both full views (' + (name ? 'one nick' : 'nameless') + '): each keeps its own look',
+            X1.color === '#cc0000' && X2.color === '#cc0000' && Y1.color === '#dd0000' && Y2.color === '#dd0000', [X1.color, X2.color, Y1.color, Y2.color].join(' '));
+    }
     r = pair('bob', 30, 32, { 0: all, 1: [0, 0, 1010, 2000], 2: [1020, 0, 4000, 2000] });
     check('two enemies of one nick at the edge between two tiles\' views: no colour taken', kept(r), [r.hid, r.X.color, r.e].join(' '));
     r = pair('agar', 20, 34, { 0: all, 1: all, 2: all }, true);
