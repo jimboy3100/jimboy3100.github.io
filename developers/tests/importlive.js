@@ -167,8 +167,53 @@ delete w.LMi18n.code;
     lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other' });
     check('Legend: an unchanged webhook is not asked about', asked.length === 2);
 }
-check('Legend: new user scripts offer Reload',/localStorage\.setItem\('UserscriptEnabled' \+ slot, '1'\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
-check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];\s*if \(typeof window\.saveLegendJSONAPI === 'function'\) window\.saveLegendJSONAPI\(\);/.test(lmx) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(lmx));
+check('Legend: new user scripts offer Reload',/txSet\('UserscriptEnabled' \+ slot, '1'\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
+check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{ window\._lmImportReload = null; return; \}/.test(lmx) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(lmx));
+/* S4: the Legend Mod part is written in the import's transaction. A full storage rolls it back with
+ * the storage-full error (and the main import does not run); once written, the main import takes
+ * its backup, so a failure of the main import rolls back the Legend Mod keys too (user scripts
+ * switched on included) and "all changes rolled back" is true. The real saveLegendJSON and the real
+ * importSettings run here. */
+{
+    const io = cut(lmx, '    var SIMPLE_KEYS = [', '    /* ---- helpers') + cut(lmx, '    var IMPORT_LIVE_KEYS = ', '    /* ---- namespace registration');
+    const mk = (init, full) => {
+        const st = Object.assign({}, init);
+        return { st, getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { if (k === full) throw new Error('QuotaExceededError'); st[k] = String(v); }, removeItem: k => { delete st[k]; } };
+    };
+    const boot = (ls, legend) => {
+        const shown = [], langs = [];
+        const c = { localStorage: ls, String, Object, Array, confirm: () => true, $: () => ({ length: 0 }) };
+        c.window = { LegendJSON: { legendSettings: legend }, _lmImportReload: [], toastr: { error: (m) => shown.push(m) }, _lmG1tag: (t, k, v) => k + ':' + v.join(), LMi18n: { setLang: n => langs.push(n) } };
+        vm.createContext(c);
+        vm.runInContext(io + '\nthis._save = saveLegendJSON; this._takeTx = importTx;', c);
+        return { c, shown, langs };
+    };
+    const legend = { languagemod: '3', note1: 'new', note3: 'big', Userscript1: 'alert(1)' };
+    let ls = mk({ languagemod: '1', note1: 'old' }, 'note3');
+    let b = boot(ls, legend);
+    const r = b.c._save();
+    check('S4: storage full in the Legend Mod part: rolled back, the storage-full error shown, the language kept', io.length > 0 && r === false &&
+        JSON.stringify(ls.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && b.shown.join() === 'game1.import.fullRolledBack:note3' && !b.langs.length && b.c._takeTx() === null, { r, st: ls.st, shown: b.shown, langs: b.langs });
+    ls = mk({ languagemod: '1', note1: 'old' });
+    b = boot(ls, legend);
+    const ok = b.c._save(), t = b.c._takeTx();
+    check('S4: written: the language switched once, the main import gets the backup (user script and its switch included), once', ok === true && b.langs.join() === '3' &&
+        !!t && t.backup.note1 === 'old' && t.backup.languagemod === '1' && t.backup.Userscript1 === null && t.backup.UserscriptEnabled1 === null && t.touched.indexOf('UserscriptEnabled1') !== -1 &&
+        b.c._takeTx() === null, t);
+    /* the main import fails (storage full at ogarioCommands): the Legend Mod keys go back too */
+    const impM = cut(og, '        importSettings() {', '        /* Import without a reload');
+    const shown = [];
+    const c = { JSON, Object, Array, clearTimeout() { }, toastr: { error: (m) => shown.push(m) }, _lmG1tag: (t, k, v) => k + ':' + (v || []).join(),
+        lmFoldLegacySettings() { }, lmSettingValue: (k, v) => v, lmThemeValue: (k, v) => v, lmImportExtras() { } };
+    c.$ = (sel) => ({ blur() { }, val: () => '{"ogarioCommands":{"a":"b"}}', prop: () => sel === '#import-ogarioCommands', text(t) { return { html: () => t }; } });
+    c.window = { localStorage: ls, LM: { settings: { importTx: () => t } } };
+    const full = ls.setItem; ls.setItem = (k, v) => { if (k === 'ogarioCommands') throw new Error('QuotaExceededError'); full(k, v); };
+    vm.createContext(c);
+    vm.runInContext('this.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ' };', c);
+    c.app.importSettings();
+    check('S4: the main import fails: the Legend Mod part is rolled back too ("all changes rolled back" is true)', impM.length > 0 &&
+        JSON.stringify(ls.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && shown.join() === 'game1.import.fullRolledBack:ogarioCommands', { st: ls.st, shown });
+}
 
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it
  * (need), setSettings's own "reload for anti-aliasing" toast is not shown during the import.

@@ -15,6 +15,11 @@
             /* a pending slider save would overwrite the imported settings before the reload */
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
+            /* the Legend Mod part of this import, written just before (settings-io.js): the keys it
+             * wrote and their old values, rolled back with the rest when the import fails */
+            var _impIo = window.LM && window.LM.settings;
+            /** @type {{ backup: Record<string, string | null>, touched: string[] } | null} */
+            var _impLegend = _impIo && typeof _impIo.importTx === 'function' ? _impIo.importTx() : null;
             $('#import-settings').blur();
             let importValue = $('#import-settings').val();
             if (importValue) {
@@ -68,6 +73,12 @@
                 var _impBackup = {};
                 /** @type {string[]} */
                 var _impTouched = [];
+                /* the Legend Mod part is in it too: "all changes rolled back" is then true */
+                if (_impLegend) _impLegend.touched.forEach(function (k) {
+                    if (Object.prototype.hasOwnProperty.call(_impBackup, k)) return;
+                    _impBackup[k] = /** @type {NonNullable<typeof _impLegend>} */ (_impLegend).backup[k];
+                    _impTouched.push(k);
+                });
                 /** @param {string} key */
                 var _impKeep = function (key) {
                     if (Object.prototype.hasOwnProperty.call(_impBackup, key)) return;

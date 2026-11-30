@@ -129,13 +129,43 @@
         return I && typeof I.code === 'function' ? !I.code(v) : !/^\d{1,2}$/.test(v);
     }
 
+    /* The Legend Mod part of an import is written just before the main import (app-menu.js
+     * importSettings) and belongs to its transaction: while saveLegendJSON runs, each key's old
+     * value is kept the first time it is written (null: none). A full storage rolls the part back
+     * here; once written, the main import takes the backup (importTx) and a failure of its own
+     * rolls back both. The language is switched once the part is written. */
+    /** @type {{ backup: Record<string, string | null>, touched: string[], lang: string | null } | null} */
+    var tx = null;
+    /** @param {string} key @param {string} value */
+    function txSet(key, value) {
+        if (tx && !Object.prototype.hasOwnProperty.call(tx.backup, key)) {
+            tx.backup[key] = localStorage.getItem(key);
+            tx.touched.push(key);
+        }
+        localStorage.setItem(key, value);
+    }
+    /* what the part wrote goes first (the storage is full), then the old values back; returns the
+     * keys that could not be put back */
+    /** @param {{ backup: Record<string, string | null>, touched: string[] }} t */
+    function txRollback(t) {
+        /** @type {string[]} */
+        var failed = [];
+        t.touched.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { } });
+        t.touched.forEach(function (k) {
+            var old = t.backup[k];
+            if (old === null) return;
+            try { localStorage.setItem(k, old); } catch (e) { failed.push(k); }
+        });
+        return failed;
+    }
+
     /** @param {string} key @param {any} value a value of an imported settings file (JSON; stored as text) */
     function importSet(key, value) {
         if (value === undefined || value === null || importEmpty(key, value)) return;
         var before = localStorage.getItem(key);
-        localStorage.setItem(key, value);
+        txSet(key, value);
         if (String(value) === String(before == null ? '' : before)) return;
-        if (key === 'languagemod') { importLanguage(String(value)); return; }
+        if (key === 'languagemod') { if (tx) tx.lang = String(value); else importLanguage(String(value)); return; }
         if (!IMPORT_LIVE_KEYS[key] && Array.isArray(window._lmImportReload)) window._lmImportReload.push(key);
     }
 
@@ -201,10 +231,10 @@
             : 'Import user scripts: ' + changed.join(', ') + '?';
         if (ask && !confirm(askMsg)) return;
         changed.forEach(function (k) {
-            localStorage.setItem(k, ls[k]);
+            txSet(k, ls[k]);
             var slot = k.charAt(k.length - 1);
             var v = String(ls[k]);
-            if (v !== '' && v !== 'null') localStorage.setItem('UserscriptEnabled' + slot, '1');
+            if (v !== '' && v !== 'null') txSet('UserscriptEnabled' + slot, '1');
         });
         /* a user script runs when the page loads: the import offers a Reload */
         if (Array.isArray(window._lmImportReload)) window._lmImportReload.push('userscripts');
@@ -212,11 +242,38 @@
 
     /* ---- import (saveLegendJSONAPI) ------------------------------------ */
 
+    /* false: the storage is full; the part was rolled back and the error shown (the main import
+     * does not run then, settings-ui.js) */
     function saveLegendJSON() {
         var json = window.LegendJSON;
         if (!json || typeof json !== 'object' || json.legendSettings == undefined) return;
-        var ls = json.legendSettings;
+        var t = tx = { backup: {}, touched: [], lang: null };
+        try {
+            writeLegend(json.legendSettings);
+        } catch (err) {
+            tx = null;
+            var failed = txRollback(t);
+            var G = window._lmG1tag;
+            /** @param {string} k @param {string[]} v */
+            var msg = function (k, v) { return typeof G === 'function' ? G('game1.tag.settings', k, v) : window._lmxT(k, v); };
+            if (window.toastr) {
+                if (failed.length) window.toastr.error(msg('game1.import.fullNoRestore', [failed.join(', ')]));
+                else window.toastr.error(msg('game1.import.fullRolledBack', [t.touched[t.touched.length - 1] || '']));
+            }
+            return false;
+        }
+        if (t.lang !== null) importLanguage(t.lang);
+        return true;
+    }
+    /* the main import takes the backup of the part just written (once; null when none) */
+    function importTx() {
+        var t = tx;
+        tx = null;
+        return t ? { backup: t.backup, touched: t.touched } : null;
+    }
 
+    /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON; each value checked by importSet) */
+    function writeLegend(ls) {
         /* Mapped keys */
         MAPPED_KEYS.forEach(function (m) {
             importSet(m.ls, ls[m.json]);
@@ -258,6 +315,7 @@
     LM.settings.saveLegendJSON    = saveLegendJSON;
     LM.settings.importSet         = importSet;
     LM.settings.importLanguage    = importLanguage;
+    LM.settings.importTx          = importTx;
     LM.settings.importUserscripts = importUserscripts;
     LM.settings.IMPORT_LIVE_KEYS  = IMPORT_LIVE_KEYS;
 

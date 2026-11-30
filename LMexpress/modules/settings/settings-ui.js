@@ -127,7 +127,9 @@
                 return;
             }
             window._lmImportReload = [];
-            if (typeof window.saveLegendJSONAPI === 'function') window.saveLegendJSONAPI();
+            /* false: the browser storage is full, the Legend Mod part was rolled back and the
+             * error shown (settings-io.js); the main import does not run */
+            if (typeof window.saveLegendJSONAPI === 'function' && window.saveLegendJSONAPI() === false) { window._lmImportReload = null; return; }
             setTimeout(function () {
                 $('#import-settings-btn').click();
             }, 100);
