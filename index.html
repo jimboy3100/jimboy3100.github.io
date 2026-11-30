@@ -1704,7 +1704,8 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     <script>
         // Open the tab named in the URL hash (/#Changelog, /#Features from the FAQ/Features pages)
         var lmTab = /^#(\w+)(&|$)/.exec(location.hash); /* "&lm=..." can follow: the theme from Legend Mod */
-        if (lmTab) $('#nav a[name="' + lmTab[1] + '"]').trigger('click');
+        /* after skins.js binds the #nav clicks in its own ready handler (as the ?nav= code above) */
+        if (lmTab) $(function () { setTimeout(function () { $('#nav a[name="' + lmTab[1] + '"]').trigger('click'); }, 0); });
         // Inject footer
         $('body').append('<div class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/features.html" data-i18n="site.features">Features</a> · <a href="/faq.html">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/developers/" data-i18n="site.developers">Developers</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a></div>');
         /* the footer is built here: its data-i18n texts get the visitor's language */
