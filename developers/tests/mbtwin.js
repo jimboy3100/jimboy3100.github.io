@@ -1112,10 +1112,14 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
         A.log.filter((x) => x === 'k').length >= 8 && at(100) === 'k' && at(101) === 'b' && A.log[7] === 'k' && B.log.every((x) => x === 'b'), A.log.join(''));
     check('kept search index: a packet between two frames at one time, an own cell adopted, a cell listed under another connection: built again',
         A.log[8] === 'b' && at(179) === 'b' && at(211) === 'b', A.log.join(''));
-    /* a speed far beyond any cell's (300 units/ms: a raw id taken by a cell elsewhere) or a clock
-     * jump: built again, not searched thousands of buckets wide */
+    /* world packets that only move cells (every packet: with Full Map about 8 per frame, so it was
+     * built every frame): kept, its drift measured cell by cell */
+    check('kept search index: kept across a world packet that only moves cells', at(259) === 'k', A.log.join(''));
+    /* a speed far beyond any cell's (300 units/ms: a raw id taken by a cell elsewhere) moves a
+     * cell's matching position past the bound, or a clock jump: built again, not searched
+     * thousands of buckets wide; the frames after it, that cell held at its 200 ms limit, kept */
     check('kept search index: built again while its drift would pass LM_MB_GRID_MAX_DRIFT, and after a clock jump',
-        at(371) === 'b' && at(387) === 'b' && at(5387) === 'b', A.log.join(''));
+        at(355) === 'b' && at(371) === 'k' && at(5387) === 'b', A.log.join(''));
 }
 
 if (failed) {

@@ -59,22 +59,27 @@ var LM_MB_GONE_MS = 250;
  * between them: the index of the frame before was used without its new cells) */
 var _lmMbGridTime = -1;
 var _lmMbGridBuilt = false;
-/* The search index is built from the cells' packet data (targetX/Y, updateTime, speed), so it is
- * kept from frame to frame until a world packet comes (_lmMbPktRev: the main updateCells and
- * spect.js updateCells count them, lmMbWorldPacket), the hide step finds a cell it does not
- * hold, holds a cell that went or a cell whose packet data or connection changed (its check of
- * every cell, the stamps _lmMbG* of the build), it is LM_MB_GRID_MAX_AGE old (either way: the
- * clock can go back) or its drift would pass LM_MB_GRID_MAX_DRIFT. Every test still takes the
- * positions at the frame's time (_lmMbBuildT = LM.time: positions are moved on every frame without
- * packets too); only the stored ones (px / py, the buckets) are from the build (_lmMbGridT0). A
- * cell moves at most its speed (<= _lmMbMaxSpeed) times that age away from them, so a search
- * reaches that much farther into the index (_lmMbDrift) and applies its own reach to each cell's
- * position now; of equal matches it takes the one a new build would list first (_lmMbListedFirst:
- * its bucket and its place in LM.cells now, also at age 0, as LM.cells is sorted every frame).
- * The same matches as with a new build every frame. */
+/* The search index (the cells' matching positions at the build, _lmMbGridT0) is kept from frame
+ * to frame while it holds exactly the cells a new build would hold, on the same connections (the
+ * hide step's check of every cell, _lmMbGridKept: a cell it does not hold, one that went or
+ * changed connection or own flag builds it again), it is at most LM_MB_GRID_MAX_AGE old (either
+ * way: the clock can go back) and no cell is more than LM_MB_GRID_MAX_DRIFT from its stored
+ * position. World packets that only move cells (every packet: with Full Map about 8 per frame)
+ * keep it: that check measures each cell's matching position at the frame's time against the
+ * stored one (the largest distance is _lmMbDrift) and takes the fastest speed a new build would
+ * take (_lmMbMaxSpeed). Every test takes the positions at the frame's time (_lmMbBuildT = LM.time);
+ * only the stored ones (px / py, the buckets) are from the build, so a search reaches _lmMbDrift
+ * farther into the index and applies its own reach to each cell's position now; of equal matches
+ * it takes the one a new build would list first (_lmMbListedFirst: its bucket and its place in
+ * LM.cells now, also at age 0, as LM.cells is sorted every frame). A packet after that check
+ * (_lmMbPktRev: the main updateCells and spect.js updateCells count them, lmMbWorldPacket) builds
+ * it again. The same matches as with a new build every frame. */
 var _lmMbPktRev = 0, _lmMbGridRev = -1, _lmMbGridId = 0, _lmMbGridT0 = 0, _lmMbGridOkF = -1, _lmMbStale = false;
-var _lmMbDrift = new Float64Array(1);
-var _lmMbGU = new Float64Array(64), _lmMbGX = new Float64Array(64), _lmMbGY = new Float64Array(64), _lmMbGVX = new Float64Array(64), _lmMbGVY = new Float64Array(64);
+/* _lmMbDrift[0]: how far a kept index's stored positions may be (its searches); [1] - [3]: the
+ * hide step's check (_lmMbGridKept, made with _lmMbGridRev packets counted): its time, the largest
+ * distance of a cell from its stored position and the fastest speed it found (a typed array: no
+ * heap numbers per cell) */
+var _lmMbDrift = new Float64Array(4);
 var _lmMbGC = new Float64Array(64);
 var LM_MB_GRID_MAX_AGE = 100;
 /* one bucket (LM_MB_BUCKET): a kept index is searched at most one bucket wider each way; more
@@ -97,9 +102,10 @@ var LM_MB_BUCKET = 64;
  * empty bucket in a big (or zoomed-out) cell's reach. conns holds each cell's connection (its
  * spectator number, 0 for the main one), px / py its matching position, so copies on the
  * searching cell's own connection and cells out of reach are passed over without the full
- * test. Arrays are reused (no per-frame garbage). */
+ * test. Arrays are reused (no per-frame garbage). rank: the place of each build slot (-1: not in
+ * this index), so the hide step's check of a kept index writes each cell's position now there. */
 function _lmMbIndexNew() {
-    return { cells: [], conns: [], keys: new Float64Array(64), px: new Float64Array(64), py: new Float64Array(64), n: 0, minKey: 0, maxKey: 0 };
+    return { cells: [], conns: [], keys: new Float64Array(64), px: new Float64Array(64), py: new Float64Array(64), rank: new Int32Array(64), n: 0, minKey: 0, maxKey: 0 };
 }
 var _lmMbAll = _lmMbIndexNew();
 /* A main-connection cell can only be hidden behind a unit's own cell (another connection, so a
@@ -133,7 +139,8 @@ function _lmMbSortInto(idx, count, ownOnly) {
         if (!(k <= maxAbs)) maxAbs = k;
     }
     var cells = idx.cells, conns = idx.conns, keys = idx.keys = _lmMbGrow(idx.keys, n), order = _lmMbTmpOrder, slot, c;
-    var px = idx.px = _lmMbGrow(idx.px, n), py = idx.py = _lmMbGrow(idx.py, n);
+    var px = idx.px = _lmMbGrow(idx.px, n), py = idx.py = _lmMbGrow(idx.py, n), rank = idx.rank = _lmMbGrow(idx.rank, count);
+    if (ownOnly) rank.fill(-1, 0, count);
     if (n && (maxAbs + 1) * n < 9007199254740992) {
         /* exact key * n + rank: one numeric sort, equal keys stay in LM.cells order */
         var comp = _lmMbTmpSort = _lmMbGrow(_lmMbTmpSort, n);
@@ -142,6 +149,7 @@ function _lmMbSortInto(idx, count, ownOnly) {
         view.sort();
         for (i = 0; i < n; i++) {
             slot = order[((view[i] % n) + n) % n];
+            rank[slot] = i;
             keys[i] = _lmMbTmpKeys[slot];
             cells[i] = c = _lmMbTmpCells[slot];
             conns[i] = c.spectator > 0 ? c.spectator : 0;
@@ -152,6 +160,7 @@ function _lmMbSortInto(idx, count, ownOnly) {
         /* keys too far out for that (no real map has them): compare keys, then the order */
         var list = Array.prototype.slice.call(order.subarray(0, n)).sort(_lmMbOrderCmp);
         for (i = 0; i < n; i++) {
+            rank[list[i]] = i;
             keys[i] = _lmMbTmpKeys[list[i]];
             cells[i] = c = _lmMbTmpCells[list[i]];
             conns[i] = c.spectator > 0 ? c.spectator : 0;
@@ -194,7 +203,6 @@ function _lmMbBuildGrid() {
     var LM = window.legendmod;
     var cells = LM && LM.cells, count = 0, i, p = _lmMbPos, maxSpeed = 0, id = ++_lmMbGridId;
     _lmMbGridT0 = _lmMbBuildT = (LM && LM.time) || 0;
-    _lmMbGridRev = _lmMbPktRev;
     _lmMbStale = false;
     _lmMbDrift[0] = 0;
     for (i = 0; cells && i < cells.length; i++) {
@@ -218,24 +226,12 @@ function _lmMbBuildGrid() {
         if (count >= _lmMbTmpKeys.length) _lmMbTmpKeys = _lmMbGrow(_lmMbTmpKeys, count + 1);
         _lmMbTmpKeys[count] = Math.floor(p.x / LM_MB_BUCKET) * 65536 + Math.floor(p.y / LM_MB_BUCKET);
         _lmMbTmpCells[count++] = c;
-        /* what the stored position was made of (the hide step's check, _lmMbGridKept): numbers in
-         * typed arrays at this slot (a number stored on the cell was a new heap number each time);
-         * a speed not known yet (undefined) as NaN */
-        if (count > _lmMbGU.length) {
-            _lmMbGU = _lmMbGrow(_lmMbGU, count);
-            _lmMbGX = _lmMbGrow(_lmMbGX, count);
-            _lmMbGY = _lmMbGrow(_lmMbGY, count);
-            _lmMbGVX = _lmMbGrow(_lmMbGVX, count);
-            _lmMbGVY = _lmMbGrow(_lmMbGVY, count);
-            _lmMbGC = _lmMbGrow(_lmMbGC, count);
-        }
-        /* its connection (idx.conns): an object listed again under another one is another cell */
+        /* the hide step's check (_lmMbGridKept): its slot (its stored position stays in
+         * _lmMbTmpPX / PY [slot] until the next build) and its connection (idx.conns: an object
+         * listed again under another one is another cell), in a typed array (a number stored
+         * on the cell was a new heap number each time) */
+        if (count > _lmMbGC.length) _lmMbGC = _lmMbGrow(_lmMbGC, count);
         _lmMbGC[count - 1] = c.spectator > 0 ? c.spectator : 0;
-        _lmMbGU[count - 1] = c.updateTime;
-        _lmMbGX[count - 1] = c.targetX;
-        _lmMbGY[count - 1] = c.targetY;
-        _lmMbGVX[count - 1] = c._lmVX === undefined ? NaN : c._lmVX;
-        _lmMbGVY[count - 1] = c._lmVY === undefined ? NaN : c._lmVY;
         c._lmMbGB = id;
         c._lmMbGS = count - 1;
         c._lmMbGO = !!c.isPlayerCellMulti;
@@ -535,10 +531,20 @@ function _lmMbLookKey(src, gen, raw, name) {
  * passed over without a map read. */
 var _lmMbLooksEp = 1, _lmMbLooksN = 0;
 /* room for one more key: at the cap only the oldest goes (clear() also dropped every live
- * player's look) */
+ * player's look). One key map for the looks, raw colours, nicks and split groups of every
+ * connection: a look with a live piece (a player in the world whose copies are not stored each
+ * frame) goes to the young end instead, as a read does, and the next oldest goes; at most
+ * 8 of them per key (bounded work; the map never passes the cap). */
 function _lmMbLookRoom() {
     if (_lmMbLooks.size < LM_MB_LOOKS_MAX) return;
-    var old = _lmMbLooks.keys().next().value, oe = _lmMbLooks.get(old);
+    var old, oe, scan = 8;
+    for (var i = 0; i <= scan; i++) {
+        old = _lmMbLooks.keys().next().value;
+        oe = _lmMbLooks.get(old);
+        if (i === scan || !oe || !oe.l || !_lmMbLookLive(oe)) break;
+        _lmMbLooks.delete(old);
+        _lmMbLooks.set(old, oe);
+    }
     if (oe) oe.ep = 0;
     _lmMbLooks.delete(old);
 }
@@ -910,6 +916,8 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther) {
     if (!n) return null;
     /* an index kept from an earlier frame: its stored positions are up to _lmMbDrift away */
     var stale = _lmMbStale, wide = stale ? reach + _lmMbDrift[0] : reach, q = _lmMbPosD;
+    /* cur: its px / py are the positions now (the hide step's check wrote them, no packet since) */
+    var cur = stale && _lmMbGridRev === _lmMbPktRev, lim = cur ? reach : wide;
     var gx = Math.floor(px / LM_MB_BUCKET), gy = Math.floor(py / LM_MB_BUCKET);
     var rb = Math.max(1, Math.ceil(wide / LM_MB_BUCKET));
     var keys = idx.keys, list = idx.cells, conns = idx.conns, xs = idx.px, ys = idx.py, lo = 0, best = null, bestD = Infinity;
@@ -929,9 +937,9 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther) {
         }
         for (; a < n && keys[a] <= k1; a++) {
             if (conn >= 0 ? conns[a] !== conn : conns[a] === notConn) continue;
-            if (Math.abs(xs[a] - px) > wide || Math.abs(ys[a] - py) > wide) continue;
+            if (Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
             var o = list[a];
-            if (stale) {
+            if (stale && !cur) {
                 _lmMbPosOf(o, q);
                 if (Math.abs(q.x - px) > reach || Math.abs(q.y - py) > reach) continue;
             }
@@ -1094,9 +1102,13 @@ function lmMbFrameHide() {
         _lmMbView[3] = vy1;
     }
     var n = cells.length, maxConn = 0, late = 0;
-    /* the search index kept from an earlier frame (_lmMbGridFor): only while no world packet came
-     * since, and it holds exactly the cells it would hold now (held: their count), unchanged */
-    var kept = _lmMbGridBuilt && _lmMbGridRev === _lmMbPktRev, held = 0;
+    /* the search index kept from an earlier frame (_lmMbGridFor): only while it holds exactly the
+     * cells it would hold now (held: their count) on their connections; how far they moved from
+     * their stored positions and their fastest speed are measured at this time (_lmMbGridKept) */
+    var kept = _lmMbGridBuilt, held = 0;
+    _lmMbDrift[1] = LM.time;
+    _lmMbDrift[2] = 0;
+    _lmMbDrift[3] = 0;
     if (_lmMbOrdKey.length < n) {
         _lmMbOrdKey = new Int32Array(n * 2);
         _lmMbOrdIdx = new Int32Array(n * 2);
@@ -1159,6 +1171,7 @@ function lmMbFrameHide() {
         key[i] = s;
     }
     _lmMbGridOkF = kept && held === _lmMbAll.n ? _lmMbFrame : -1;
+    _lmMbGridRev = _lmMbPktRev;
     /* rank: 0 main, 1..M drawn last frame (by number), M+1..2M the others (by number) */
     var nb = 2 * maxConn + 2;
     if (_lmMbOrdCnt.length < nb) _lmMbOrdCnt = new Int32Array(nb * 2);
@@ -1268,34 +1281,52 @@ function _lmMbSeenElsewhere(cell, mainView, vx0, vy0, vx1, vy1) {
     return false;
 }
 var _lmMbPosC = { x: 0, y: 0 };
-/* the search index of this frame (at most once per hide step; kept from an earlier frame while no
- * world packet came, this hide step found it still holds exactly the cells it would hold with
- * their packet data then (_lmMbGridOkF), it is at most LM_MB_GRID_MAX_AGE old and its drift at
- * most LM_MB_GRID_MAX_DRIFT; see _lmMbGridTime) */
+/* the search index of this frame (at most once per hide step; kept from an earlier frame while
+ * this hide step found it still holds exactly the cells it would hold (_lmMbGridOkF) at this time
+ * with no world packet since, it is at most LM_MB_GRID_MAX_AGE old and no cell is more than
+ * LM_MB_GRID_MAX_DRIFT from its stored position; see _lmMbGridTime) */
 function _lmMbGridFor(LM) {
     var t = LM.time;
     if (_lmMbGridTime === _lmMbFrame && _lmMbBuildT === t && _lmMbGridBuilt) return;
-    /* the stored positions are at most the fastest cell's speed times the age away (plus rounding) */
-    var age = Math.abs(t - _lmMbGridT0), drift = _lmMbMaxSpeed[0] * age * (1 + 1e-9) + 1e-6;
-    if (_lmMbGridBuilt && _lmMbGridOkF === _lmMbFrame && _lmMbGridRev === _lmMbPktRev && t && _lmMbGridT0 &&
+    /* the largest distance the check measured (plus rounding) */
+    var age = Math.abs(t - _lmMbGridT0), drift = _lmMbDrift[2] * (1 + 1e-9) + 1e-6;
+    if (_lmMbGridBuilt && _lmMbGridOkF === _lmMbFrame && _lmMbGridRev === _lmMbPktRev && _lmMbDrift[1] === t && t && _lmMbGridT0 &&
         age <= LM_MB_GRID_MAX_AGE && drift <= LM_MB_GRID_MAX_DRIFT) {
-        /* the frame's time for every test; searched with the drift and the order of a new build
-         * also at age 0 (LM.cells was sorted since the build) */
+        /* the frame's time for every test; searched with the drift, the fastest speed and the
+         * order of a new build also at age 0 (LM.cells was sorted since the build) */
         _lmMbBuildT = t;
         _lmMbStale = true;
         _lmMbDrift[0] = drift;
+        _lmMbMaxSpeed[0] = _lmMbDrift[3];
     } else _lmMbBuildGrid();
     _lmMbGridBuilt = true;
     _lmMbGridTime = _lmMbFrame;
 }
 /* The hide step's check of one cell that a new index would hold (not removed, not food, fed or a
- * unit's own cell): does the kept index hold it with the packet data and connection it holds now? */
+ * unit's own cell): does the kept index hold it on the connection it is on now? Its matching
+ * position now (_lmMbDrift[1]) against the stored one and its speed as _lmMbBuildGrid takes them:
+ * the largest of each in _lmMbDrift[2] / [3]. */
 function _lmMbGridKept(c) {
     if (c._lmMbGB !== _lmMbGridId || c._lmMbGO !== !!c.isPlayerCellMulti) return false;
-    var s = c._lmMbGS, vx = c._lmVX, vy = c._lmVY, sx = _lmMbGVX[s], sy = _lmMbGVY[s];
-    return _lmMbGC[s] === (c.spectator > 0 ? c.spectator : 0) && _lmMbGU[s] === c.updateTime && _lmMbGX[s] === c.targetX && _lmMbGY[s] === c.targetY &&
-        (vx === undefined ? sx !== sx : sx === vx) && (vy === undefined ? sy !== sy : sy === vy) &&
-        Number.isFinite(c.targetX) && Number.isFinite(c.targetY) && Number.isFinite(c.x) && Number.isFinite(c.y);
+    var s = c._lmMbGS;
+    if (_lmMbGC[s] !== (c.spectator > 0 ? c.spectator : 0) || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return false;
+    var p = _lmMbPosAt(c, _lmMbDrift[1], _lmMbPos);
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+    var d = Math.abs(p.x - _lmMbTmpPX[s]), dy = Math.abs(p.y - _lmMbTmpPY[s]), r = _lmMbAll.rank[s];
+    /* searched at this position (the buckets stay those of the build) */
+    _lmMbAll.px[r] = p.x;
+    _lmMbAll.py[r] = p.y;
+    r = _lmMbOwn.rank[s];
+    if (r >= 0) {
+        _lmMbOwn.px[r] = p.x;
+        _lmMbOwn.py[r] = p.y;
+    }
+    if (dy > d) d = dy;
+    if (d > _lmMbDrift[2]) _lmMbDrift[2] = d;
+    var sp = _lmMbSpeed(c);
+    if (c._lmVX === undefined && sp < LM_MB_NEW_SPEED) sp = LM_MB_NEW_SPEED;
+    if (sp > _lmMbDrift[3]) _lmMbDrift[3] = sp;
+    return true;
 }
 /* Has a verified connection a copy of this cell (same kind, size and name, in any drawing
  * order, within 1.5 times the twin tolerance: a draw-only unit's offset is known, only its
@@ -1324,6 +1355,7 @@ function _lmMbResent(rc) {
     var reach = 1.5 * _lmMbTwinReach(radius, _lmMbReachSpeed(rc));
     /* a kept index (_lmMbNearest): reach its stored positions that much farther, test the ones now */
     var stale = _lmMbStale, wide = stale ? reach + _lmMbDrift[0] : reach, q = _lmMbPosD;
+    var cur = stale && _lmMbGridRev === _lmMbPktRev, lim = cur ? reach : wide;
     var gx = Math.floor(px / LM_MB_BUCKET), gy = Math.floor(py / LM_MB_BUCKET), rb = Math.max(1, Math.ceil(wide / LM_MB_BUCKET));
     var keys = idx.keys, list = idx.cells, conns = idx.conns, xs = idx.px, ys = idx.py, lo = 0;
     for (var ox = -rb; ox <= rb; ox++) {
@@ -1337,9 +1369,9 @@ function _lmMbResent(rc) {
             else b = m;
         }
         for (; a < n && keys[a] <= k1; a++) {
-            if (conns[a] !== mine || Math.abs(xs[a] - px) > wide || Math.abs(ys[a] - py) > wide) continue;
+            if (conns[a] !== mine || Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
             var o = list[a], on = _lmMbSrvName(o), ox2 = xs[a], oy2 = ys[a];
-            if (stale) {
+            if (stale && !cur) {
                 _lmMbPosOf(o, q);
                 ox2 = q.x;
                 oy2 = q.y;
@@ -1411,6 +1443,7 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
     /* a kept index (_lmMbNearest): reach its stored positions that much farther, test the ones now,
      * and of several copies take the one a new build lists first (the one found first then) */
     var stale = _lmMbStale, wide = stale ? reach + _lmMbDrift[0] : reach, q = _lmMbPosD, hit = null;
+    var cur = stale && _lmMbGridRev === _lmMbPktRev, lim = cur ? reach : wide;
     var gx = Math.floor(px / LM_MB_BUCKET), gy = Math.floor(py / LM_MB_BUCKET), rb = Math.max(1, Math.ceil(wide / LM_MB_BUCKET));
     var keys = idx.keys, list = idx.cells, conns = idx.conns, xs = idx.px, ys = idx.py, lo = 0;
     for (var ox = -rb; ox <= rb; ox++) {
@@ -1424,9 +1457,9 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
             else b = m;
         }
         for (; a < n && keys[a] <= k1; a++) {
-            if ((conn === 0 ? conns[a] !== 0 : conns[a] === mine) || Math.abs(xs[a] - px) > wide || Math.abs(ys[a] - py) > wide) continue;
+            if ((conn === 0 ? conns[a] !== 0 : conns[a] === mine) || Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
             var o = list[a], on = _lmMbSrvName(o), ox2 = xs[a], oy2 = ys[a];
-            if (stale) {
+            if (stale && !cur) {
                 _lmMbPosOf(o, q);
                 ox2 = q.x;
                 oy2 = q.y;

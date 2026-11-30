@@ -3703,10 +3703,14 @@ class Spect {
             this._lmBadWorldUpdate();
             return false;
         }
-        /* a world packet applied: the multibox search index is built again (ogario.v4.js _lmMbGridFor) */
+        /* a world packet applied: the multibox search index kept is checked again before it is
+         * searched (mb-food-dedup.js _lmMbGridFor) */
         if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
         this.time = Date.now();
         this.removePlayerCell = false;
+        /* the feed state the food list's stored one was last compared with in this packet (-1:
+         * none): the next pellets of that state need no Map lookups (only lmFoodFrame sets it) */
+        let foodChk = -1;
         /* this connection's cells by the raw id it sent (no unit id string per record) */
         const ids = this._lmIdsFor();
         let eatEventsLength = view.readUInt16LE(offset);
@@ -4043,7 +4047,10 @@ class Spect {
                  * one (hidden tab, food hidden): the next frame looks at its pellets again (compared
                  * with the stored value's own rule: with _lmFeedOk alone a dead unit's every pellet
                  * dropped the entry and the next frame rescanned the whole connection) */
-                if (typeof _lmFood !== 'undefined' && _lmFood.feed.has(this.number) && _lmFood.feed.get(this.number) !== feedsNow) _lmFood.feed.delete(this.number);
+                if (feedsNow !== foodChk) {
+                    foodChk = feedsNow;
+                    if (typeof _lmFood !== 'undefined' && _lmFood.feed.has(this.number) && _lmFood.feed.get(this.number) !== feedsNow) _lmFood.feed.delete(this.number);
+                }
             }
 
             // In multibox mode or for player cells, cells must NEVER be hidden

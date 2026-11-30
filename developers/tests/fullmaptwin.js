@@ -210,6 +210,14 @@ check('the drawn colour changes only when the player\'s looks meet: 2 on this ca
     check('colour cache past 4096 keys: the 20 live players keep their shared colour, the map stays capped', kept === 20 && size <= 4096, kept + ' of 20, size ' + size);
     const oldest = vm.runInContext('!!lmMbLookOf(4, 1, "#a0", "o0")', ctx);
     check('colour cache past 4096 keys: the oldest unused look is the one dropped', !oldest);
+    /* a live player's look (its piece in the world, not matched, so not stored again) is not the
+     * one dropped at the cap: 5000 other keys later its split pieces still find it */
+    vm.runInContext('lmMbLooksReset(); var _W = { id: 99001, spectator: 3, _lmGen: 1, _lmRawColor: "#77aa00", _lmSrvName: "W", color: "#77aa00", _lmMbLookT: 3 };' +
+        'window.legendmod.indexedCells[_W.id] = _W; var _wE = _lmMbLookSet(_W);' +
+        'for (var i = 0; i < 5000; i++) _lmMbLookSet({ spectator: 4, _lmGen: 1, _lmRawColor: "#d" + i, _lmSrvName: "w" + i, color: "#e" + i, _lmMbLookT: 12 });', ctx);
+    const wKept = vm.runInContext('lmMbLookOf(3, 1, "#77aa00", "W") === _wE && _wE.l[0] === _W', ctx), wSize = vm.runInContext('_lmMbLooks.size', ctx);
+    vm.runInContext('delete window.legendmod.indexedCells[_W.id]', ctx);
+    check('colour cache past 4096 keys: a live player\'s look not stored again is kept, the map stays capped', wKept && wSize <= 4096, wKept + ', size ' + wSize);
     /* a look only read (a player stored once, whose new pieces read it) stays; a pair stored
      * every frame is not stored again whenever another look is dropped (no global churn) */
     vm.runInContext('lmMbLooksReset(); var _P = { spectator: 7, _lmGen: 1, _lmRawColor: "#aa0000", _lmSrvName: "P", color: "#00ff00", _lmMbLookT: 5 }; _lmMbLookSet(_P);' +
