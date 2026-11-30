@@ -229,16 +229,21 @@
     window.thelegendmodproject = function thelegendmodproject() {
         if (window._lmEngineProjectStarted) return;
         window._lmEngineProjectStarted = true;
-        if (typeof window._lmInitInputHandlers === 'function') window._lmInitInputHandlers();
-    if (window.master && window.master.getClientVersion) window.master.getClientVersion();
-    Settings.init();
-    application.init();
-    application.getDefaultSettings();
-    application.connect();
-    hotkeysSetup.init();
-    LM.init();
-    drawRender.init();
-    if (window.master && window.master.init) window.master.init();
+        /* One throwing step (a missing #skin, a DOM part of setMenu/setUI) skipped every later
+         * step and the started flag blocked a retry: each step now logs its error and the rest run. */
+        var _lmBootStep = function (name, fn) {
+            try { fn(); } catch (e) { console.error('[Boot] ' + name + ' failed:', e); }
+        };
+        _lmBootStep('input handlers', function () { if (typeof window._lmInitInputHandlers === 'function') window._lmInitInputHandlers(); });
+    _lmBootStep('client version', function () { if (window.master && window.master.getClientVersion) window.master.getClientVersion(); });
+    _lmBootStep('Settings.init', function () { Settings.init(); });
+    _lmBootStep('application.init', function () { application.init(); });
+    _lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); });
+    _lmBootStep('application.connect', function () { application.connect(); });
+    _lmBootStep('hotkeysSetup.init', function () { hotkeysSetup.init(); });
+    _lmBootStep('LM.init', function () { LM.init(); });
+    _lmBootStep('drawRender.init', function () { drawRender.init(); });
+    _lmBootStep('master.init', function () { if (window.master && window.master.init) window.master.init(); });
     (function () {
         setInterval(function () {
             /* leaving a life without a death (server change, quick respawn, token change) did not
@@ -270,18 +275,20 @@
     /* Initialize WASM acceleration modules (async, non-blocking) */
     /* WasmCellParser is not used since its updateCells path was removed: its init only downloaded and
      * compiled cell_parser.wasm from jsDelivr on every load */
-    if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); });
-    ogarhusettings();
-    ogarhusettingsImportExportMobile();
-    setGUIEvents();
+    _lmBootStep('WasmQuadTree.init', function () { if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); }); });
+    _lmBootStep('ogarhusettings', function () { ogarhusettings(); });
+    _lmBootStep('ogarhusettingsImportExportMobile', function () { ogarhusettingsImportExportMobile(); });
+    _lmBootStep('setGUIEvents', function () { setGUIEvents(); });
 
     /* #canvas, not the first <canvas>: the background layer (pointer-events:none) is inserted before it. */
-    window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
-    window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
-    document.getElementById("skin").addEventListener('contextmenu', openContextMenu4, false);
-    PreLcCelebration();
-    consoleNotice();
-    $("#overlays").css("z-index", "100")
+    _lmBootStep('canvas context menu', function () {
+        window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
+        window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
+    });
+    _lmBootStep('skin context menu', function () { document.getElementById("skin").addEventListener('contextmenu', openContextMenu4, false); });
+    _lmBootStep('PreLcCelebration', function () { PreLcCelebration(); });
+    _lmBootStep('consoleNotice', function () { consoleNotice(); });
+    _lmBootStep('overlays z-index', function () { $("#overlays").css("z-index", "100"); });
     //    })(ogario);
     };
 
