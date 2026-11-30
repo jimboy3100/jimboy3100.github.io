@@ -797,6 +797,9 @@
         },
         setMiniMapFont() {
             this.setFont('miniMapFont', defaultSettings.miniMapFont);
+            /* the minimap nicks are drawn from miniMapNickFontFamily / Weight: a preset, package or
+             * import that sets only miniMapNickFont gets them here, as the list's change handler does */
+            this.setFont('miniMapNickFont', defaultSettings.miniMapNickFont);
             if (application) {
                 application.resetMiniMapSectors();
             }

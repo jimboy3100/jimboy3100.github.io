@@ -198,6 +198,33 @@ const W = pc.LMThemeWorkshop.core;
 check('workshop: the same schema (fitted, choices, colours)', W.themeValue('bordersWidth', 13) === 14 && W.themeValue('namesScale', 99) === 2 && W.themeValue('namesFont', 'bad') === undefined && W.themeValue('preset', 'legendv1') === undefined && W.themeValue('bgColor', 'url(x)') === undefined && W.themeValue('bgColor', '#010203') === '#010203');
 check('workshop: every default it takes is kept exactly', Object.keys(TD).every(k => { const v = W.themeValue(k, TD[k]); return v === undefined || v === TD[k]; }));
 
+/* every game preset / menu theme through the real font setters of setTheme (setFonts, setHudFont,
+ * setMiniMapFont): each <p>Font agrees with the <p>FontFamily / <p>FontWeight that are drawn
+ * (Legend v2 and Colorblind set only miniMapNickFont, whose nicks stayed in the old font) */
+{
+  const fc = { console, JSON, Math, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { }, lmT: k => k, ogario: {}, application: { resetMiniMapSectors() { } } };
+  const fe = () => new Proxy(function () { }, { get: (t, p) => p === 'length' ? 0 : fe, apply: () => fe() });
+  fc.window = fc; fc.$ = fe; fc.textLanguage = {}; fc._lmCssNum = (v, a, b, d) => d;
+  vm.createContext(fc);
+  vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), fc);
+  vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), fc);
+  const FS = vm.runInContext('({ addCustomCSS() { },\n' + cut('        setFont(id, fontFamily) {', '        addFontBox(') + cut('        setFontFamily(name) {', '        setThemeMenu() {') +
+    cut('        setFonts() {', '        setBgColor() {') + cut('        setHudFont() {', '        setHudScale() {') + cut('        setMiniMapFont() {', '        setMiniMapWidth() {') + '\n})', fc);
+  const FD = fc.defaultSettings, base = JSON.parse(JSON.stringify(FD));
+  const fontKeys = Object.keys(TD).filter(k => /Font$/.test(k) && own(TD, k + 'Family') && own(TD, k + 'Weight'));
+  const fontOff = [];
+  [['themePresets', fc.themePresets], ['themeMenus', fc.themeMenus]].forEach(([n, m]) => Object.keys(m).forEach(p => {
+    Object.assign(FD, base);
+    /* a stale family / weight, as a save made before the preset left it */
+    fontKeys.forEach(k => { FD[k + 'Family'] = 'Allura'; FD[k + 'Weight'] = 100; });
+    Object.keys(m[p]).forEach(k => { if (own(TD, k)) FD[k] = m[p][k]; });
+    FS.setFonts(); FS.setHudFont(); FS.setMiniMapFont();
+    fontKeys.forEach(k => { if (FD[k + 'Family'] !== FS.setFontFamily(FD[k]) || FD[k + 'Weight'] !== FS.setFontWeight(FD[k])) fontOff.push(n + '.' + p + '.' + k + '=' + FD[k] + ' drawn ' + FD[k + 'Weight'] + ' ' + FD[k + 'Family']); });
+  }));
+  check('fonts: the setters cover every font setting (' + fontKeys.join(', ') + ')', fontKeys.length === 6);
+  check('fonts: after every preset / menu theme each font\'s family and weight are the font\'s', fontOff.length === 0 || (console.log('   ' + fontOff.slice(0, 8).join('; ')), false));
+}
+
 /* Game brightness / saturation (Theme > Basic theming): the real setGameFilter, one CSS rule on the
  * game canvases, none at 100 / 100 */
 {
