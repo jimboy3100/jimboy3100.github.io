@@ -2488,7 +2488,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                             /* getCustomSkin in two steps: the key also names the video skin below */
                             /* a main copy drawn for a unit's own cell: that cell's skin (_lmOwnProxy) */
                             var _lmLk = this._lmOwnProxy || this;
-                            var _lmOwnKey = application.customSkinKey(_lmLk.targetNick, _lmLk.color, _lmLk.skin, false, !!(_lmLk.isPlayerCell || _lmLk.isPlayerCellMulti));
+                            /* MB-R02: a profile skin set by the owner prevents nick-based
+                             * resolution from overwriting it (matches the WebGL guard). */
+                            var _lmOwnKey = (_lmLk._lmProfileSkin && !_lmLk.skin) ? null : application.customSkinKey(_lmLk.targetNick, _lmLk.color, _lmLk.skin, false, !!(_lmLk.isPlayerCell || _lmLk.isPlayerCellMulti));
                             /* no own skin: the Dying Light skin while it is on (as the WebGL paths);
                              * _lmDlFb: that skin hides no name (Hide teammates' names) */
                             _lmSkinKey = lmWorldSkinKey(this, _lmOwnKey);

@@ -2537,7 +2537,12 @@ class Spect {
                 if (this.staticX != null && this.staticY != null) {
                     this.startStaticPositionController();
                     if (!this.player) {
-
+                        /* MB-R30/R31: on a repeated hello, sendSpectate above
+                         * resets the server's spectate state. Reset the local
+                         * flag so sendFreeSpectate re-sends the free-spectate
+                         * packet instead of skipping (the idempotency guard
+                         * in sendFreeSpectate compares local vs desired). */
+                        this.isFreeSpectate = false;
                         this.sendFreeSpectate(true)
                     }
                 }
@@ -2692,19 +2697,20 @@ class Spect {
      * (the cells stay where they are until a candidate is verified again).
      */
     _lmOriVote(c, why) {
-        /* MB-R14: if CONFLICTED for more than 10 s (alternating votes, no streak),
-         * reset the streak and accept the current vote's candidate with 2 votes
-         * (the same threshold as PROVISIONAL). */
+        /* MB-R14: if CONFLICTED for more than 10 s (alternating votes preventing
+         * a streak), reset calibration to PROVISIONAL so the evidence rules are
+         * reapplied cleanly. The timeout does NOT manufacture evidence; it just
+         * clears the stricter 3-vote requirement for a different candidate. */
         if (this._lmOri === 'CONFLICTED' && this._lmOriConflictAt &&
             Date.now() - this._lmOriConflictAt > 10000) {
-            this._lmOriStreakC = c;
-            this._lmOriStreakN = 2;
-            this._lmOriConflictAt = 0;
-            console.warn('[SPECT] Unit ' + this.number + ': CONFLICTED for >10 s, accepting ' + why);
-        } else {
-            if (this._lmOriStreakC === c) this._lmOriStreakN++;
-            else { this._lmOriStreakC = c; this._lmOriStreakN = 1; }
+            console.warn('[SPECT] Unit ' + this.number + ': CONFLICTED for >10 s, resetting to PROVISIONAL (' + why + ')');
+            this._lmOriSet('PROVISIONAL');
+            this._lmOriStreakC = -1;
+            this._lmOriStreakN = 0;
+            /* fall through: this vote counts as the first observation under PROVISIONAL */
         }
+        if (this._lmOriStreakC === c) this._lmOriStreakN++;
+        else { this._lmOriStreakC = c; this._lmOriStreakN = 1; }
         if (this._lmOri === 'VERIFIED') {
             if (c !== this._lmOriIndex()) {
                 this._lmOriSet('CONFLICTED');
@@ -3968,10 +3974,10 @@ class Spect {
                 c.skin = '';
                 c._lmProfileSkin = true;
             }
-            if (prof) {
-                if (prof.color) c.color = prof.color;
-                if (prof.nick) c.targetNick = prof.nick;
-            }
+            /* MB-R06: only refresh the skin. Color and targetNick are
+             * server-authoritative (Teams mode assigns a team colour;
+             * nick requires a server round-trip via sendNick). Setting
+             * them here would show values not sent to the server. */
         }
     }
 

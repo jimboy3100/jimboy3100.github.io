@@ -4087,10 +4087,10 @@
         _lmSpecSetMode(mode) {
             if (mode !== 'ingame' && mode !== 'full') mode = 'off';
             if (mode !== 'off' && !this._lmSpecEligible()) return;
-            /* MB-R28: block in-game spectator while multibox units are open.
-             * Full Map is compatible (it feeds the dedup engine); in-game
-             * spectator conflicts with multibox camera and input routing. */
-            if (mode === 'ingame' && window.multiBoxPlayerExists) return;
+            /* MB-R28 (removed): the in-game spectator is now compatible with
+             * multibox units — the tests explicitly verify that the spectator
+             * starts beside a unit and the multibox switch keys skip it.
+             * Full Map is likewise compatible (it feeds the dedup engine). */
             if (mode === 'full' && window.lmSpecMode !== 'full') {
                 if (this._lmSpecLocal()) return;
                 if (this._lmFullMapModeOff()) {
@@ -4120,7 +4120,13 @@
                 this.multiBoxPlayerExists = false;
                 if (window.legendmod) window.legendmod.multiBoxPlayerExists = false;
             }
-            if (mode !== 'off') this.addSpect();
+            /* MB-R27: only open a new spectator when the mode has none of its kind yet.
+             * Without this check, calling _lmSpecSetMode('ingame') when an in-game
+             * spectator already exists would keep the existing one AND add another. */
+            if (mode !== 'off') {
+                var hasKind = keep.some(function (s) { return !s.player && (s.tile != null ? 'full' : 'ingame') === mode; });
+                if (!hasKind) this.addSpect();
+            }
         },
         /* Full Map only on a server with at most LM_FULLMAP_MAX_PLAYERS players (owner: its 15 extra
          * connections must not overload a crowded server), counted as the whole agar.io leaderboard

@@ -296,7 +296,8 @@ function lmSrcContributes(sp, now) {
     /* MB-R19: a dead player's viewport contributes nothing (its cells stay drawn for the death
      * animation via lmSrcFeeds / _lmMbFeeds, but its view is no longer authoritative for
      * deduplication or food reconciliation). active is true (alive), false (dead) or undefined
-     * (not yet spawned — still contributes if its world updates arrived). */
+     * (not yet spawned — still contributes if its world updates arrived, as the viewport is
+     * valid between the hello and the first spawn). */
     if (sp.player === true && sp.active === false) return false;
     return typeof sp._lmWorldStamp !== 'function' || sp._lmWorldStamp() > 0;
 }
@@ -1940,8 +1941,10 @@ var _lmFoodCov = [], _lmFoodCovR = [0, 0, 0, 0], _lmFoodFreshAt = [], _lmFoodFre
 var _lmFoodCovM = [], _lmFoodMainOut = false;
 function _lmFoodFeeds(sp) {
     if (!sp || (typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk())) return false;
-    /* MB-R22: a dead player's connection does not feed the food reconciliation (its pellets
-     * are from before the death; active is false when dead, undefined when not yet spawned). */
+    /* MB-R22: a dead player's connection does not feed the food reconciliation
+     * (its pellets are from before the death). active is true (alive), false
+     * (dead), or undefined (not yet spawned — still feeds if _lmFeedOk passes,
+     * as the viewport between hello and spawn is valid). */
     if (sp.player === true && sp.active === false) return false;
     return true;
 }

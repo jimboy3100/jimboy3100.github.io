@@ -86,12 +86,17 @@ var LM_MB_STALL_MS = 1000;
 var LM_SRC_STALE_MS = 400;
 function lmSrcMainFresh(now) {
     var LMs = window.legendmod, mw = LMs ? LMs._lmLastWorldUpdate : 0;
+    /* MB-R24: when P1 is dead during multibox the main view is centred on
+     * the death location — it must not count as authoritative coverage. */
+    if (window.mainPlayerDeadMbActive) return false;
     return mw > 0 && now - mw <= LM_SRC_STALE_MS;
 }
 function lmSrcStale(sp, now) {
     /* MB-R24: a dead player's viewport is stale (centred on death location).
      * Only active === false (died / disconnected) counts; null / undefined
-     * (not yet spawned, initial) does not. */
+     * (not yet spawned, initial) is handled by lmSrcContributes which
+     * rejects unspawned players from contribution while allowing them to
+     * remain in draw-only mode through lmSrcFeeds. */
     if (sp.player === true) return sp.active === false;
     var w = typeof sp._lmWorldStamp === 'function' ? sp._lmWorldStamp() : 0;
     if (!(w > 0)) return false;
