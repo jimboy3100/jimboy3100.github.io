@@ -59,3 +59,223 @@ interface LmApplication {
     getDefaultSettings(): void;
 }
 declare function ogarhusettingsImportExportMobile(): void;   /* engine/core/input/input-handlers.js */
+
+/* ---- engine/core/app/app-core.js ---- */
+/* who a split macro or held feed acts for: lmActiveUnit(true) (target null: nobody) with the main
+ * socket and the session type (_lmMacroId); core.act compares its fields with the player now */
+interface LmMacroId extends Partial<LmActiveUnitLite> { main?: WebSocket | null; session?: string }
+/* a held / permanent feed: the player it feeds (lmActiveUnit(true) at the press, then the same
+ * player's new socket or life) */
+interface LmFeedBind { to: LmActiveUnitLite | null }
+/* a drag of the multibox roster box by its handle (_lmMbRosterDrag): the pointer, where it pressed
+ * (x, y; dx, dy inside the box), the box size and scale (s), its place, the inline place before the
+ * move (was: [value, priority] per PLACE property; null: not moved yet) and its one end */
+interface LmMbRosterHeld {
+    id: number; mouse: boolean; x: number; y: number; dx: number; dy: number; w: number; h: number; s: number;
+    left: number; top: number; moved: boolean; was: string[][] | null; end: ((ok: boolean) => void) | null;
+}
+/* a leaderboard column element with the HTML last written to it */
+type LmLbHud = HTMLElement & { _lmHtml?: string };
+/* engine/core/app/app-skins.js: a teamboard picture is an image or a cached canvas; a canvas has no
+ * complete / src (displayTop5 reads them, undefined: the Legend icon) */
+interface LmAppSkinCanvas { complete?: undefined; src?: undefined }
+/* app-ppv7.js updateTeamPlayers / team-panels.js: the teamboard row's skin as resolved (displayTop5)
+ * and a teammate shown from the temporary socket */
+interface LmTop5Row { skinURL?: string; temp?: boolean }
+/* spect.js (not checked): what app-core.js reads and calls on a unit */
+interface LmMbUnit {
+    respawn(): void;
+    sendFreeSpectate(want?: boolean): void;
+    isSpectateEnabled?: boolean;
+    isFreeSpectate?: boolean;
+    /* an extra player does not take the focus at its first spawn (mbAddPlayer, _lmMbFocus) */
+    _lmFocusClaimed?: boolean;
+    /* the stats line: own cells and the split / eat masses (world-cell-updates.js names) */
+    playerSplitCells?: number;
+    BSTE?: number; BMTE?: number; MTE?: number; STE?: number; TTE?: number; PTE?: number;
+}
+interface LmApplication {
+    /* the camera position of the spectated ghost (getghostX / getghostY) */
+    ghostX: number;
+    ghostY: number;
+    /* the feed macros: timers (null: none), the frame of the held feed loops */
+    feedInterval: number | null;
+    feedIntervalPerm: number | null;
+    macroFeedActive?: boolean;
+    macroFeedFrame?: number | null;
+    macrobotFeedActive?: boolean;
+    macrobotFeedFrame?: number | null;
+    feed(bound?: LmMacroId | null): boolean;
+    _lmFeedTick(bind: LmFeedBind, mode: 'bot' | 'perm' | 'held'): boolean;
+    macroFeedPerm(on?: boolean): void;
+    macrobotFeed(on?: boolean): void;
+    dance(on?: boolean): void;
+    Botsplit(bound?: LmMacroId | null): boolean;
+    Botseject(bound?: LmMacroId | null): boolean;
+    _lmMacroId(): LmMacroId;
+    _lmMacroSame(a: LmMacroId, b: LmMacroId): boolean;
+    /* gaps[k]: ms from the first split to split k; send gets the macro id (null without guard) */
+    _lmSplitRun(gaps: number[], send: (id: LmMacroId | null) => void, guard: boolean, done?: () => void): void;
+    /* the skins hotkeys' toast text ('' when none was shown); the toast (toastr's jQuery element) */
+    skinsModeMsg(modeChanged?: boolean): string;
+    _lmSkinsToast?: { length: number };
+    syncHotkeyOption(key: LmSettingKey): void;
+    /* engine/core/app/app-menu.js setUI: closes the multibox slot menu */
+    _lmCloseMbSlotMenu?: () => void;
+    /* info + 'A' / 'B': the textLanguage key of the on / off toast */
+    displayChatInfo(on: boolean, info: string): void;
+    resetZoom(on?: boolean): void;
+    setZoom(value: number): void;
+    /* quick respawn: Play pressed up to 20 times (retryResp), every 500 ms (the timer) */
+    retryResp: number;
+    _lmTryRespT?: number | null;
+    tryResp(): void;
+    /* Date.now() auto-respawn pressed Play, the timer of the menu it put off */
+    _lmAutoRespAt?: number;
+    _lmAutoRespMenuT?: number;
+    skipStats: boolean;
+    _lmSkipStatsByAutoResp?: boolean;
+    agarStatsAfterDeath(): boolean;
+    showSplitInd: boolean;
+    spectatorFollow: boolean;
+    /* the "No skins" setting (app-menu.js setSettings) */
+    noSkins: boolean;
+    /* multibox: the unit opened (null: none), the players (P1 the main one, slot numbers) */
+    _lmMbStart(): LmMbUnit | null;
+    mbEnable(): LmMbUnit | null;
+    /* the number of units closed (LM._lmMbStop, economy-handlers.js) */
+    mbDisable(): number;
+    mbAddPlayer(): LmMbUnit | null;
+    mbRemovePlayer(slot: number | string): boolean;
+    mbSelectPlayer(slot: number | string): boolean;
+    mbSelectAdjacent(dir: number): boolean;
+    multiboxchange(): void;
+    /* the multibox roster box: its chips' HTML, the box (null without a page), its listeners and
+     * style once (On), the chips last written, its size under a HUD layout, its place from the
+     * handle, the drag going on and the last tap on the handle */
+    _lmMbRosterHtml(): string;
+    _lmMbRosterBind(): void;
+    _lmMbRosterBox(): HTMLElement | null;
+    _lmMbRosterPaint(h: string): void;
+    _lmMbRosterDrag(e: PointerEvent): void;
+    _lmMbRosterReset(): void;
+    _lmMbRosterFree(): void;
+    _lmMbRosterOn?: boolean;
+    _lmMbRosterEl?: HTMLElement;
+    _lmMbRosterLast?: string | null;
+    _lmMbRosterSize?: string | null;
+    _lmMbRosterAt?: { left: number; top: number } | null;
+    _lmMbRosterHeld?: LmMbRosterHeld | null;
+    _lmMbRosterTapAt?: number;
+    _lmRainbowApplied?: boolean;
+    blockPopups(): void;
+    unblockPopups(): void;
+    /* the HUD elements (app-menu.js setUI finds them; null before it, read only after it ran) */
+    statsHUD: HTMLElement;
+    timeHUD: HTMLElement;
+    activeParties: HTMLElement;
+    top5pos: HTMLElement;
+    top5totalMass: HTMLElement;
+    top5totalPlayers: HTMLElement;
+    leaderboardPositionsHUD: LmLbHud | null;
+    leaderboardDataHUD: LmLbHud | null;
+    displayLeaderboardData(data: string): void;
+    /* the stats line: the HTML and element last written, the 250 ms / 1 s timers (null: off) */
+    _statsHUDLastHTML?: string | null;
+    _statsHUDLastEl?: HTMLElement;
+    _displayStatsInterval?: number | null;
+    _displayTimeInterval?: number | null;
+    /* n: the player's own-cell count (undefined: lmTimeAlive only reads) */
+    _lmAliveText(p: LmConnection | LmMbUnit, n?: number): string;
+    /* the clock and leaderboard fit: phone (no fit), the minimap rows' top, the leaderboard observer */
+    _lmClockPhone?: boolean;
+    _lmClockClear(): void;
+    _lmMmRowsTop(mm: HTMLElement, m: DOMRect): number;
+    _lmLbFitWatch(lb: HTMLElement, mm: HTMLElement | null): void;
+    _lmLbFitRo?: ResizeObserver;
+    _lastTop5Html?: string;
+    _lmTop5Write(html: string, mass: number, players: number): void;
+    displayChatHistory(on: boolean): void;
+    clearChatHistory(on: boolean): void;
+    setHideChat(): void;
+    /* the echo of a line this socket sent: true, 'team' for a team line, false: not ours */
+    _lmElOwnChatEcho(text: string, socket: WebSocket | null): boolean | 'team';
+}
+interface LmApplication {
+    /* the base state of app-core.js's literal: name and version of the client, the minimap update
+     * ticks, the FPS counter (fpsLastRequest: its last second, null before), the teamboard rows
+     * shown, the minimap text, the canvas scale and the colour, sound and skin lists */
+    name: string;
+    version: string;
+    updateTick: number;
+    updateMaxTick: number;
+    rFps: number;
+    renderedFrames: number;
+    fpsLastRequest: number | null;
+    top5limit: number;
+    minimapText: string;
+    noColors: boolean;
+    virusSound: HTMLAudioElement | null;
+    blacklist: string[];
+    /* skin URL -> 1: skins that do not load */
+    brokenSkins: Record<string, number>;
+    /* the old replay buffer (not filled any more: Replay Studio keeps its own) */
+    replayData: unknown[];
+    replays: { r: unknown[] };
+    replayMode: boolean;
+    /* the spectated ghost's position (+ the map offset), kept in ghostX / ghostY */
+    getghostX(): number;
+    getghostY(): number;
+    /* hotkeys, macros and menu actions without a value */
+    doubleBotSplit(): void;
+    popBotSplit(): void;
+    splitBot16(): void;
+    crazyDoubleSplit(): void;
+    popSplit(): void;
+    tripleSplit(): void;
+    toggleSkins(): void;
+    toggleCells(): void;
+    setShowTop5(): void;
+    setShowTime(): void;
+    setShowSplitRange(): void;
+    setShowGhostCellsInfo(): void;
+    setShowSplitInd(): void;
+    setShowTeammatesInd(): void;
+    setShowOppColors(): void;
+    setShowSkins(): void;
+    setShowStats(): void;
+    setShowFood(): void;
+    setShowHUD(): void;
+    setShowGrid(): void;
+    setShowMiniMapGuides(): void;
+    setShowLb(): void;
+    setShowBgSectors(): void;
+    setHideSmallBots(): void;
+    setShowNames(): void;
+    setShowMass(): void;
+    setShowMiniMap(): void;
+    setShowFullSpectator(): void;
+    setShowIngameSpectator(): void;
+    toggleAutoZoom(): void;
+    toggleDeath(): void;
+    autoResp(): void;
+    toggleAutoResp(): void;
+    changeSpectatorMode(): void;
+    multiboxback(): void;
+    multiboxFollowMouse(): void;
+    setAnimatedRainbowColor(): void;
+    displayPartyBots(): void;
+    tempUnblockPopups(): void;
+    applyHudBlur(): void;
+    displayParties(): void;
+    hideChat(): void;
+    exportSettings(): void;
+}
+declare function addBox(): LmMbUnit | null;              /* engine/spect.js (window.addBox) */
+declare function lmPreloadUnitSkin(url: string): void;   /* engine/spect.js */
+declare function play(): void;                          /* modules/server/server-search.js (window.play) */
+declare function initTilt(): void;                      /* engine/core/agar-config/agar-actions.js */
+declare function stopTilt(): void;                      /* engine/core/agar-config/agar-actions.js */
+declare var Languageletter366: string;                  /* the language packs */
+/* modules/ui/copy-tools.js (window.tcm2): the animated canvas text hooks */
+declare var tcm2: { f?: { override?: () => void; restore?: () => void } } | undefined;

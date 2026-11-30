@@ -30,6 +30,7 @@
     "../LMexpress/engine/core/agar-config/config-evaluators.js",
     "../LMexpress/engine/core/agar-config/config-index.js",
     "../LMexpress/engine/core/app/app-chat-upload.js",
+    "../LMexpress/engine/core/app/app-core.js",
     "../LMexpress/engine/core/app/app-helpers.js",
     "../LMexpress/engine/core/app/app-ppv7.js",
     "../LMexpress/engine/core/app/app-skins.js",

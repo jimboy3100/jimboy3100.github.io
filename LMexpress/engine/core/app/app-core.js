@@ -1,9 +1,10 @@
+// @ts-check
 /* app-core.js — Application base state, targeting getters, stats & top5 overlays.
  * Extracted from LMexpress/engine/ogario.v4.js application (name..exportSettings).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
-    var application = window.application = window.application || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var application = /** @type {LmApplication} */ (window.application = window.application || /** @type {LmApplication} */ ({}));
     var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
@@ -20,7 +21,8 @@
         updateMaxTick: 2,
         currentSector: '',
         miniMap: null,
-        miniMapCtx: null,
+        /* null until drawMiniMap (app-skins.js) makes it; read only after that */
+        miniMapCtx: /** @type {LmOgarioCtx} */ (/** @type {unknown} */ (null)),
         miniMapSectors: null,
         pi2: 2 * Math.PI,
         socket: null,
@@ -46,8 +48,9 @@
         deathLocations: [],
         playerID: null,
         playerMass: 0,
-        selectedProfile: 0,
-        selectedOldProfile: 0,
+        /* profile 0 (P1's) */
+        selectedProfile: /** @type {ProfileId} */ (0),
+        selectedOldProfile: /** @type {ProfileId} */ (0),
         lastDeath: 0,
         skipServerData: false,
         gameMode: ':ffa',
@@ -68,15 +71,16 @@
         rFps: 0,
         renderedFrames: 0,
         fpsLastRequest: null,
-        statsHUD: null,
+        /* the HUD elements: null until setUI (app-menu.js) finds them; read only after it ran */
+        statsHUD: /** @type {HTMLElement} */ (/** @type {unknown} */ (null)),
         leaderboardPositionsHUD: null,
         leaderboardDataHUD: null,
-        activeParties: null,
-        top5pos: null,
-        top5totalMass: null,
-        top5totalPlayers: null,
+        activeParties: /** @type {HTMLElement} */ (/** @type {unknown} */ (null)),
+        top5pos: /** @type {HTMLElement} */ (/** @type {unknown} */ (null)),
+        top5totalMass: /** @type {HTMLElement} */ (/** @type {unknown} */ (null)),
+        top5totalPlayers: /** @type {HTMLElement} */ (/** @type {unknown} */ (null)),
         top5limit: 5,
-        timeHUD: null,
+        timeHUD: /** @type {HTMLElement} */ (/** @type {unknown} */ (null)),
         retryResp: 0,
         minimapText: '',
         canvasScale: 1,
@@ -154,10 +158,12 @@
          * life of it): a unit number no one has any more (a removed or closed unit) feeds nobody
          * until the focus is on a player again. */
         _lmFeedTick(bind, mode) {
+            /** @type {'Botseject' | 'feed'} */
             var send = mode === 'bot' ? 'Botseject' : 'feed';
             if (this[send](bind.to)) return true;
             if (mode !== 'held' || typeof window._lmMobileFeedHeld !== 'function' || !window._lmMobileFeedHeld()) return false;
-            var n = +window.multiboxPlayerEnabled || 0, to = lmActiveUnit(true);
+            /* +null is 0 (the main player) */
+            var n = +/** @type {number} */ (window.multiboxPlayerEnabled) || 0, to = lmActiveUnit(true);
             if (to && bind.to && to.focus !== bind.to.focus) return false;
             if (!to || to.target !== (n ? getActiveSpect(n) : window.legendmod)) return true;
             bind.to = to;
@@ -203,6 +209,7 @@
 
                 this.Botseject();
 
+                /** @param {number} now */
                 function loop(now) {
                     if (!app.macrobotFeedActive) {
                         app.macrobotFeedFrame = null;
@@ -263,6 +270,7 @@
 
                 this.feed();
 
+                /** @param {number} now */
                 function loop(now) {
                     if (!app.macroFeedActive) {
                         app.macroFeedFrame = null;
@@ -335,7 +343,8 @@
         /* Who a split macro acts for, as window.core picks it: lmActiveUnit(true) (the player,
          * its socket, connection and life) with the main socket and the session type. */
         _lmMacroId() {
-            var lm = window.legendmod || null, id = lmActiveUnit(true) || { target: null };
+            /* the record gets main and session below */
+            var lm = window.legendmod || null, id = /** @type {LmMacroId} */ (lmActiveUnit(true) || { target: null });
             id.main = lm ? lm.socket : null;
             id.session = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
             return id;
@@ -358,6 +367,7 @@
             var now = function () { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); };
             var t0 = now(), last = t0, k = 1, ended = false;
             var end = function () { if (ended) return; ended = true; if (done) done(); };
+            /** @param {number} i */
             var dueOf = function (i) { return Math.max(t0 + gaps[i], last + (gaps[i] - gaps[i - 1]) / 2); };
             var step = function () {
                 if (id && !app._lmMacroSame(id, app._lmMacroId())) { end(); return; }
@@ -460,6 +470,7 @@
             var key = hidden && !modeChanged ? off : ms.customSkins && ms.vanillaSkins ? 'pkg.q4.skinsBoth' :
                 ms.customSkins ? 'pkg.q4.skinsCustom' : ms.vanillaSkins ? 'pkg.q4.skinsVanilla' : off;
             /* no text when the language packs did not load (lmT then returns the key) */
+            /** @param {string} k */
             var t = function (k) { var s = typeof lmT === 'function' ? lmT(k) : ''; return s && s !== k ? s : ''; };
             var text = t(key), note = t('pkg.q4.skinsHidden');
             if (!text || typeof toastr === 'undefined' || !toastr || typeof toastr.info !== 'function') return '';
@@ -485,9 +496,10 @@
          * the handler never saw the old value. */
         syncHotkeyOption(key) {
             if (!defaultmapsettings.hasOwnProperty(key)) return;
-            var v = defaultmapsettings[key], el = document.getElementById(key);
+            /* the setting's switch (an input) */
+            var v = defaultmapsettings[key], el = /** @type {HTMLInputElement | null} */ (document.getElementById(key));
             if (typeof v === 'boolean') {
-                defaultmapsettings[key] = el && el.type === 'checkbox' ? !!el.checked : !v;
+                /** @type {Record<LmSettingKey, unknown>} */ (defaultmapsettings)[key] = el && el.type === 'checkbox' ? !!el.checked : !v;
                 if (ogario.hasOwnProperty(key)) ogario[key] = defaultmapsettings[key];
             }
             this.setSettings(key, v);
@@ -646,7 +658,8 @@
             this.retryResp++;
             const app = this;
             /* one chain only (pressing quick respawn twice ran two, each sending spawns) */
-            clearTimeout(this._lmTryRespT);
+            /* null clears nothing */
+            clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
             this._lmTryRespT = setTimeout(() => {
                 app._lmTryRespT = null;
                 if ($('.btn-play-guest').is(':visible')) {
@@ -671,17 +684,18 @@
                     var u = lmActiveUnit(true);
                     if (!u || u.alive) return;
                     if (u.transport === 'spect') {
-                        if (typeof u.target.respawn === 'function') u.target.respawn();
+                        /* a 'spect' target is a unit */
+                        if (typeof /** @type {LmMbUnit} */ (u.target).respawn === 'function') /** @type {LmMbUnit} */ (u.target).respawn();
                         return;
                     }
-                    clearTimeout(this._lmTryRespT);
+                    clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
                     this.retryResp = 0;
                     this.tryResp();
                     return;
                 }
                 this.gameServerConnect(this.ws);
                 ogario.play = false;
-                clearTimeout(this._lmTryRespT);
+                clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
                 this.retryResp = 0;
                 this.tryResp();
             }
@@ -737,11 +751,13 @@
          * rows together ("1. Alice2. Bob3. ..."). A row made only of other rows (the battle
          * royale lines) is split into them; line breaks inside a row become spaces. */
         boardText(id) {
+            /** @type {string[]} */
             var rows = [];
+            /** @param {Element} box */
             var add = function (box) {
                 for (var c = box.firstElementChild; c; c = c.nextElementSibling) {
                     var own = false;
-                    for (var n = c.firstChild; n && !own; n = n.nextSibling) own = n.nodeType === 3 && /\S/.test(n.nodeValue);
+                    for (var n = c.firstChild; n && !own; n = n.nextSibling) own = n.nodeType === 3 && /\S/.test(/** @type {string} */ (n.nodeValue)); /* a text node's value */
                     if (!own && c.tagName === 'SPAN' && c.firstElementChild && c.firstElementChild.tagName === 'SPAN') { add(c); continue; }
                     var s = String(c.textContent || '').replace(/\s*\n\s*/g, ' ').trim();
                     if (s) rows.push(s);
@@ -862,7 +878,8 @@
         mbRemovePlayer(slot) {
             var sp = lmMbPlayers.get(+slot);
             if (!sp || sp === window.legendmod) return false;
-            return lmMbRemoveUnit(sp, 'removed');
+            /* not the main player (checked): a unit */
+            return lmMbRemoveUnit(/** @type {LmMbUnit} */ (sp), 'removed');
         },
         /* the roster chip: the user's choice through the one selection operation (lmMbPlayers.selectPlayer) */
         mbSelectPlayer(slot) {
@@ -876,7 +893,7 @@
         mbSelectAdjacent(dir) {
             dir = dir < 0 ? -1 : 1;
             var units = lmMbUnits(), n = 1 + units.length, cur = 0, i, k, pend = lmMbPendingUnit();
-            var at = pend ? +pend.number : +window.multiboxPlayerEnabled || 0;
+            var at = pend ? +pend.number : +/** @type {number} */ (window.multiboxPlayerEnabled) || 0;
             if (n < 2) return false;
             if (at) {
                 for (i = 0; i < units.length; i++) {
@@ -919,7 +936,7 @@
          * object that never had it. false: sp is no unit of ours (removed, a spectator). */
         _lmMbFocus(sp) {
             if (sp && !lmMbUnitValid(sp)) return false;
-            var others = lmMbUnits(), f = +window.multiboxPlayerEnabled || 0;
+            var others = lmMbUnits(), f = +/** @type {number} */ (window.multiboxPlayerEnabled) || 0;
             if (sp) sp._lmFocusWait = 0;
             for (var i = 0; i < others.length; i++) {
                 if (others[i] === sp) continue;
@@ -1038,8 +1055,9 @@
                 '#lm-mb-roster{width:max-content;max-width:100vw;box-sizing:border-box}#lm-mb-roster .lm-mb-chips,#lm-mb-roster .lm-mb-roster{display:inline;white-space:normal}' +
                 '.lm-mb-grip{display:inline-block;vertical-align:middle;pointer-events:auto;cursor:move;touch-action:none;user-select:none;padding:0 6px 0 0;line-height:1.6;opacity:.7}.lm-mb-grip:hover{opacity:1}';
             (document.head || document.documentElement).appendChild(css);
-            var app = this, chip = function (e) { var t = e.target; return t && t.closest ? t.closest('.lm-mb-chip') : null; };
-            var grip = function (e) { var t = e.target; return t && t.closest ? t.closest('.lm-mb-grip') : null; };
+            /* the target: an element, or the document / window (no closest) */
+            var app = this, chip = /** @param {Event} e */ function (e) { var t = /** @type {Element | null} */ (e.target); return t && t.closest ? t.closest('.lm-mb-chip') : null; };
+            var grip = /** @param {Event} e */ function (e) { var t = /** @type {Element | null} */ (e.target); return t && t.closest ? t.closest('.lm-mb-grip') : null; };
             /* the game below never sees the press (no split, no feed, no aim); a press on the handle
              * starts moving the box */
             ['mousedown', 'pointerdown', 'touchstart'].forEach(function (type) {
@@ -1047,7 +1065,7 @@
                     if (chip(e)) e.stopPropagation();
                     else if (grip(e)) {
                         e.stopPropagation();
-                        if (type === 'pointerdown') app._lmMbRosterDrag(e);
+                        if (type === 'pointerdown') app._lmMbRosterDrag(/** @type {PointerEvent} */ (e));
                     }
                 }, { capture: true, passive: true });
             });
@@ -1058,11 +1076,13 @@
                     return;
                 }
                 e.stopPropagation();
-                var rm = e.target.closest('[data-lm-mb-rm]');
-                if (e.target.closest('[data-lm-mb-off]')) app.mbDisable();
-                else if (rm) app.mbRemovePlayer(+rm.getAttribute('data-lm-mb-rm'));
+                /* on a chip (c): an element */
+                var rm = /** @type {Element} */ (e.target).closest('[data-lm-mb-rm]');
+                if (/** @type {Element} */ (e.target).closest('[data-lm-mb-off]')) app.mbDisable();
+                /* the attributes the chips are made with (_lmMbRosterHtml) */
+                else if (rm) app.mbRemovePlayer(+/** @type {string} */ (rm.getAttribute('data-lm-mb-rm')));
                 else if (c.hasAttribute('data-lm-mb-add')) app.mbAddPlayer();
-                else app.mbSelectPlayer(+c.getAttribute('data-lm-mb-slot'));
+                else app.mbSelectPlayer(+/** @type {string} */ (c.getAttribute('data-lm-mb-slot')));
                 app._statsHUDLastHTML = app._lmMbRosterLast = null;
             }, true);
         },
@@ -1098,8 +1118,9 @@
                 return;
             }
             if (this._lmMbRosterLast !== h) {
-                el.lastChild.innerHTML = h;
-                el.firstChild.title = lmT('game1.hud.mbMove');
+                /* the box's handle and chips (_lmMbRosterBox) */
+                /** @type {HTMLElement} */ (el.lastChild).innerHTML = h;
+                /** @type {HTMLElement} */ (el.firstChild).title = lmT('game1.hud.mbMove');
                 this._lmMbRosterLast = h;
             }
             if (el.style.display !== 'block') el.style.display = 'block';
@@ -1129,6 +1150,7 @@
                 return;
             }
             var r = st.getBoundingClientRect();
+            /** @type {number | string} the px value, then its CSS text */
             var top = r.bottom + 2;
             if (top + eh > vh && r.top - eh - 2 >= 0) top = r.top - eh - 2;
             var left = Math.round(Math.max(0, Math.min(r.left, vw - w))) + 'px';
@@ -1157,23 +1179,31 @@
             if (!el || this._lmMbRosterHeld || e.button > 0 || typeof window.addEventListener !== 'function') return;
             var en = ed && typeof ed.entry === 'function' ? ed.entry('mbRoster') : null;
             if ((en && en.lock) || (ed && typeof ed.isEditing === 'function' && ed.isEditing())) return;
-            var r = el.getBoundingClientRect(), grip = el.firstChild, cap = e.target && typeof e.target.setPointerCapture === 'function' ? e.target : null;
+            /* cap: the element pressed, when it can capture the pointer */
+            var r = el.getBoundingClientRect(), grip = el.firstChild, cap = e.target && typeof /** @type {Element} */ (e.target).setPointerCapture === 'function' ? /** @type {Element} */ (e.target) : null;
+            /** @type {LmMbRosterHeld} */
             var d = this._lmMbRosterHeld = { id: e.pointerId, mouse: e.pointerType !== 'touch', x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height,
                 s: en && en.s > 0 ? en.s : 1, left: r.left, top: r.top, moved: false, was: null, end: null };
-            var put = function (k, v) { el.style.setProperty(k, v, 'important'); };
+            /* el: checked above (the closures below do not keep that) */
+            /** @param {string} k @param {string} v */
+            var put = function (k, v) { /** @type {HTMLElement} */ (el).style.setProperty(k, v, 'important'); };
             var PLACE = ['left', 'top', 'right', 'bottom', 'margin', 'transform', 'transform-origin'];
             var HOLD = ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'mousemove', 'mouseup', 'touchmove', 'touchend', 'touchcancel', 'blur', 'visibilitychange'];
             var TAIL = ['pointerdown', 'mousedown', 'mouseup', 'touchend', 'touchcancel'];
+            /** @param {string[]} list @param {EventListener} fn @param {boolean} on */
             var listen = function (list, fn, on) {
                 for (var i = 0; i < list.length; i++) {
                     if (on) window.addEventListener(list[i], fn, true);
                     else window.removeEventListener(list[i], fn, true);
                 }
             };
-            var onGrip = function (ev) { var t = ev.target; return !!(grip && t && t.closest && t.closest('.lm-mb-grip') === grip); };
+            /** @param {Event} ev */
+            var onGrip = function (ev) { var t = /** @type {Element | null} */ (ev.target); return !!(grip && t && t.closest && t.closest('.lm-mb-grip') === grip); };
             /* the gesture's own mouse / touch copy (see above) */
+            /** @param {Event} ev */
             var copy = function (ev) { return onGrip(ev) || (d.mouse && (ev.type === 'mousemove' || ev.type === 'mouseup')); };
             var tail = 0;
+            /** @param {Event} ev */
             var late = function (ev) {
                 if (ev.type === 'pointerdown' || ev.type === 'mousedown') {
                     if (d.mouse) quit();
@@ -1189,6 +1219,7 @@
                 tail = 0;
                 listen(TAIL, late, false);
             };
+            /** @param {Event} ev a pointer event once the other types returned */
             var hold = function (ev) {
                 var t = ev.type;
                 /* the window's own blur (a field's blur reaches this capture listener too) */
@@ -1198,22 +1229,22 @@
                     if (copy(ev)) ev.stopPropagation();
                     return;
                 }
-                if (ev.pointerId !== d.id) return;
+                if (/** @type {PointerEvent} */ (ev).pointerId !== d.id) return;
                 ev.stopPropagation();
                 if (t === 'pointerup') return end(true);
                 if (t !== 'pointermove') return end(false);
-                if (!d.moved && Math.abs(ev.clientX - d.x) + Math.abs(ev.clientY - d.y) < 4) return;
+                if (!d.moved && Math.abs(/** @type {PointerEvent} */ (ev).clientX - d.x) + Math.abs(/** @type {PointerEvent} */ (ev).clientY - d.y) < 4) return;
                 if (!d.moved) {
                     /* over the layout's !important place while it moves (the stylesheet takes over on
                      * release); the inline place before it comes back if the drag is cancelled */
                     d.moved = true;
-                    d.was = PLACE.map(function (k) { return [el.style.getPropertyValue(k), el.style.getPropertyPriority(k)]; });
+                    d.was = PLACE.map(function (k) { return [/** @type {HTMLElement} */ (el).style.getPropertyValue(k), /** @type {HTMLElement} */ (el).style.getPropertyPriority(k)]; });
                     put('right', 'auto'); put('bottom', 'auto'); put('margin', '0');
                     put('transform-origin', 'left top'); put('transform', 'scale(' + d.s + ')');
                 }
                 var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
-                d.left = Math.round(Math.max(0, Math.min(ev.clientX - d.dx, vw - d.w)));
-                d.top = Math.round(Math.max(0, Math.min(ev.clientY - d.dy, vh - d.h)));
+                d.left = Math.round(Math.max(0, Math.min(/** @type {PointerEvent} */ (ev).clientX - d.dx, vw - d.w)));
+                d.top = Math.round(Math.max(0, Math.min(/** @type {PointerEvent} */ (ev).clientY - d.dy, vh - d.h)));
                 put('left', d.left + 'px'); put('top', d.top + 'px');
             };
             var end = d.end = function (ok) {
@@ -1227,8 +1258,8 @@
                     app._lmMbRosterTapAt = 0;
                     if (d.was) {
                         for (var i = 0; i < PLACE.length; i++) {
-                            if (d.was[i][0]) el.style.setProperty(PLACE[i], d.was[i][0], d.was[i][1]);
-                            else el.style.removeProperty(PLACE[i]);
+                            if (d.was[i][0]) /** @type {HTMLElement} */ (el).style.setProperty(PLACE[i], d.was[i][0], d.was[i][1]);
+                            else /** @type {HTMLElement} */ (el).style.removeProperty(PLACE[i]);
                         }
                     }
                     return;
@@ -1263,7 +1294,7 @@
         /* the inline place the handle gave (the layout or the stats line places it again) */
         _lmMbRosterFree() {
             var el = this._lmMbRosterEl;
-            if (el) ['left', 'top', 'right', 'bottom', 'margin', 'transform', 'transform-origin'].forEach(function (k) { el.style.removeProperty(k); });
+            if (el) ['left', 'top', 'right', 'bottom', 'margin', 'transform', 'transform-origin'].forEach(function (k) { /** @type {HTMLElement} */ (el).style.removeProperty(k); });
         },
         multiboxFollowMouse() {
             if (!window.multiboxFollowMouse) {
@@ -1373,7 +1404,8 @@
         },
         /* ' | m:ss' time alive of a player for the stats line (lmTimeAlive; n: its own-cell count) */
         _lmAliveText(p, n) {
-            var s = Math.floor(lmTimeAlive(p, n) / 1000);
+            /* n undefined: lmTimeAlive only reads it */
+            var s = Math.floor(lmTimeAlive(p, /** @type {number} */ (n)) / 1000);
             return ' | \u23F1 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
         },
         displayStats() {
@@ -1382,38 +1414,39 @@
                 /* a multibox unit's time alive runs from its first own cell to its death or lost
                  * socket (spect.js _lmAdoptOwn / terminate), whether this line is shown or not */
                 if (window.multiboxPlayerEnabled && getActiveSpect(window.multiboxPlayerEnabled)) {
-                    if (defaultmapsettings.showStatsMass && getActiveSpect(window.multiboxPlayerEnabled).playerMass) {
+                    /* the unit checked above (the same one on every call here) */
+                    if (defaultmapsettings.showStatsMass && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMass) {
                         //t += textLanguage.mass + ': ' + i.playerMass + ' | '
-                        t += Languageletter49 + ': ' + getActiveSpect(window.multiboxPlayerEnabled).playerMass + ' | '
+                        t += Languageletter49 + ': ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMass + ' | '
                     }
-                    if (getActiveSpect(window.multiboxPlayerEnabled).playerScore) {
+                    if (/** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerScore) {
                         //t += textLanguage.score + ': ' + i.playerScore
-                        t += Languageletter366 + ': ' + getActiveSpect(window.multiboxPlayerEnabled).playerScore
+                        t += Languageletter366 + ': ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerScore
                     }
                     /* the controlled unit's own time alive */
-                    if (defaultmapsettings.showStatsAlive && getActiveSpect(window.multiboxPlayerEnabled)._lmAliveAt && !getActiveSpect(window.multiboxPlayerEnabled)._lmAliveEnd) {
-                        t += this._lmAliveText(getActiveSpect(window.multiboxPlayerEnabled));
+                    if (defaultmapsettings.showStatsAlive && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled))._lmAliveAt && !/** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled))._lmAliveEnd) {
+                        t += this._lmAliveText(/** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)));
                     }
-                    if (defaultmapsettings.showStatsN16 && getActiveSpect(window.multiboxPlayerEnabled).playerSplitCells) {
-                        t += ' | ' + getActiveSpect(window.multiboxPlayerEnabled).playerSplitCells + '/16'
+                    if (defaultmapsettings.showStatsN16 && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerSplitCells) {
+                        t += ' | ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerSplitCells + '/16'
                     }
-                    if (defaultmapsettings.showStatsESTE && getActiveSpect(window.multiboxPlayerEnabled).BSTE) {
-                        t += ' | ◎◎➛◉: ' + getActiveSpect(window.multiboxPlayerEnabled).BSTE //Sonia6
+                    if (defaultmapsettings.showStatsESTE && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).BSTE) {
+                        t += ' | ◎◎➛◉: ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).BSTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsEMTE && getActiveSpect(window.multiboxPlayerEnabled).BMTE) {
-                        t += ' | ◎➛◉: ' + getActiveSpect(window.multiboxPlayerEnabled).BMTE //Sonia6
+                    if (defaultmapsettings.showStatsEMTE && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).BMTE) {
+                        t += ' | ◎➛◉: ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).BMTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsMTE && getActiveSpect(window.multiboxPlayerEnabled).MTE) {
-                        t += ' | ◉➛◎: ' + getActiveSpect(window.multiboxPlayerEnabled).MTE //Sonia6
+                    if (defaultmapsettings.showStatsMTE && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).MTE) {
+                        t += ' | ◉➛◎: ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).MTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsSTE && getActiveSpect(window.multiboxPlayerEnabled).STE) {
-                        t += ' | ◉◉➛◎: ' + getActiveSpect(window.multiboxPlayerEnabled).STE //Sonia6
+                    if (defaultmapsettings.showStatsSTE && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).STE) {
+                        t += ' | ◉◉➛◎: ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).STE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsTTE && getActiveSpect(window.multiboxPlayerEnabled).TTE) {
-                        t += ' | ◉➚◉: ' + getActiveSpect(window.multiboxPlayerEnabled).TTE //Sonia6
+                    if (defaultmapsettings.showStatsTTE && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).TTE) {
+                        t += ' | ◉➚◉: ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).TTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsPTE && getActiveSpect(window.multiboxPlayerEnabled).PTE) {
-                        t += ' | ➚◎➘: ' + getActiveSpect(window.multiboxPlayerEnabled).PTE //Sonia6
+                    if (defaultmapsettings.showStatsPTE && /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).PTE) {
+                        t += ' | ➚◎➘: ' + /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).PTE //Sonia6
                     }
                     if (defaultmapsettings.showStatsFPS) {
                         t += ' | '
@@ -1569,7 +1602,8 @@
         applyHudBlur() {
             var px = Math.max(0, Math.min(8, +defaultmapsettings.hudBlur || 0));
             var st = document.getElementById('lm-hud-blur');
-            if (!px) { if (st) st.parentNode.removeChild(st); return; }
+            /* the style found in the page has a parent */
+            if (!px) { if (st) /** @type {Node} */ (st.parentNode).removeChild(st); return; }
             if (!st) { st = document.createElement('style'); st.id = 'lm-hud-blur'; document.head.appendChild(st); }
             st.textContent = '.hud,.hud-b,.hud-c{-webkit-backdrop-filter:blur(' + px + 'px);backdrop-filter:blur(' + px + 'px)}';
         },
@@ -1601,7 +1635,8 @@
             if (!t || !mm || t.style.display === 'none' || !t.getClientRects().length) return;
             if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) return;
             /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
-            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            /* an old browser may have no matchMedia */
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ (window.matchMedia) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
             if (this._lmClockPhone) return;
             var base = window._lmClockTop;
             if (!(base >= 0)) return;
@@ -1623,7 +1658,8 @@
         _lmMmRowsTop(mm, m) {
             var rowsTop = m.top;
             for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
-                if (c.offsetTop >= 0 || !c.getClientRects().length) continue;
+                /* the minimap's rows are HTML elements */
+                if (/** @type {HTMLElement} */ (c).offsetTop >= 0 || !c.getClientRects().length) continue;
                 var r = c.getBoundingClientRect();
                 if (r.height && r.top < rowsTop) rowsTop = r.top;
             }
@@ -1638,7 +1674,8 @@
         _lmLbFit() {
             var lb = document.getElementById('leaderboard-hud'), mm = document.getElementById('minimap-hud');
             if (!lb || lb.style.getPropertyPriority('transform') === 'important') return;
-            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            /* an old browser may have no matchMedia */
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ (window.matchMedia) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
             if (this._lmClockPhone) return;
             this._lmLbFitWatch(lb, mm);
             var hs = _lmHudScaleNow(), s = hs, ed = window.LMHudEditor;
@@ -1673,7 +1710,7 @@
                     var ro = this._lmLbFitRo;
                     new MutationObserver(function (list) {
                         for (var i = 0; i < list.length; i++) {
-                            for (var n = list[i].addedNodes, k = 0; k < n.length; k++) if (n[k].nodeType === 1) ro.observe(n[k]);
+                            for (var n = list[i].addedNodes, k = 0; k < n.length; k++) if (n[k].nodeType === 1) ro.observe(/** @type {Element} */ (n[k]));
                         }
                         queue();
                     }).observe(mm, { childList: true });
@@ -1772,7 +1809,8 @@
                                 }
                             }                            //t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>';
 
-                            if (flag === false && ((this.top5[o].lbgpi >= 0) || !LM.integrity)) {
+                            /* no lbgpi: undefined >= 0 is false */
+                            if (flag === false && ((/** @type {number} */ (this.top5[o].lbgpi) >= 0) || !LM.integrity)) {
                                 t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
                             }
                             else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
@@ -1820,14 +1858,15 @@
                             /* a blank (transparent or black) skin shows the Legend icon instead */
                             var isValidSkinUrl = skinUrl && typeof skinUrl === 'string' && (/^(https?:\/\/|data:image\/)/i.test(skinUrl)) && !window._lmBlankSkins[skinUrl];
                             /* the image is kept under the resolved key (another spelling of the same file) */
-                            var tbKey = isValidSkinUrl ? application._lmSkinCacheKey(skinUrl) : null;
+                            /* isValidSkinUrl: skinUrl is a string and tbKey its key */
+                            var tbKey = isValidSkinUrl ? application._lmSkinCacheKey(/** @type {string} */ (skinUrl)) : null;
                             if (isValidSkinUrl) {
-                                if (!p.skinURL) p.skinURL = skinUrl;
-                                if (!this.customSkinsCache[tbKey]) {
-                                    application.loadSkin(this.customSkinsCache, skinUrl);
+                                if (!p.skinURL) p.skinURL = /** @type {string} */ (skinUrl);
+                                if (!this.customSkinsCache[/** @type {string} */ (tbKey)]) {
+                                    application.loadSkin(this.customSkinsCache, /** @type {string} */ (skinUrl));
                                 }
                             }
-                            var teamboardskin = isValidSkinUrl ? (this.customSkinsCache[tbKey + "_cached2"] || this.customSkinsCache[tbKey + "_cached"] || this.customSkinsCache[tbKey]) : null;
+                            var teamboardskin = isValidSkinUrl ? (this.customSkinsCache[tbKey + "_cached2"] || this.customSkinsCache[tbKey + "_cached"] || this.customSkinsCache[/** @type {string} */ (tbKey)]) : null;
                             var teamboardImgSrc;
                             if (teamboardskin && teamboardskin.complete && teamboardskin.width) {
                                 teamboardImgSrc = teamboardskin.src;
@@ -1860,7 +1899,8 @@
                                     }
                                 }
                             }
-                            if (flag === false && ((this.top5[o].lbgpi >= 0) || !LM.integrity)) {
+                            /* no lbgpi: undefined >= 0 is false */
+                            if (flag === false && ((/** @type {number} */ (this.top5[o].lbgpi) >= 0) || !LM.integrity)) {
                                 t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
                             }
                             else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
@@ -2171,9 +2211,12 @@
         },
         escapeHTML: function (string) {
             return String(string).replace(/[&<>"'\/]/g, function (event) {
-                return escapeChar[event];
+                /* one of the characters the pattern matches */
+                return escapeChar[/** @type {keyof typeof escapeChar} */ (event)];
             });
         },
+        /* url: any value; its union type (unknown is none) lets url = url.trim() narrow to a string */
+        /** @param {string | number | boolean | bigint | symbol | object | null | undefined} url */
         checkSkinURL: function (url) {
             if (!url || typeof url !== 'string') return '';
             url = url.trim();
@@ -2212,7 +2255,8 @@
             /* the old Game stats position: a place other than the top goes once into the HUD layout */
             /* Performance mode gone: the effects it had turned off come back once (lmEndPerfMode) */
             var _lmPerfGone = lmEndPerfMode(settings);
-            if (settings && (lmFoldLegacySettings(settings) | lmHudAdoptOld(settings, false) | _lmPerfGone)) {
+            /* | runs all three (no short circuit): booleans as numbers */
+            if (settings && (/** @type {number} */ (/** @type {unknown} */ (lmFoldLegacySettings(settings))) | /** @type {number} */ (/** @type {unknown} */ (lmHudAdoptOld(settings, false))) | /** @type {number} */ (/** @type {unknown} */ (_lmPerfGone)))) {
                 try { window.localStorage.setItem('ogarioSettings', JSON.stringify(settings)); } catch (e) { }
             }
             for (const option in defaultmapsettings) {
@@ -2220,10 +2264,11 @@
                     if (settings && Object.prototype.hasOwnProperty.call(settings, option)) {
                         /* a stored "false" was truthy and a stored NaN broke the maths: such a value keeps the default */
                         var _lmLoaded = lmSettingValue(option, settings[option]);
-                        if (_lmLoaded !== undefined) defaultmapsettings[option] = _lmLoaded;
+                        /* option: a key of defaultmapsettings (hasOwnProperty) */
+                        if (_lmLoaded !== undefined) /** @type {Record<LmSettingKey, unknown>} */ (defaultmapsettings)[/** @type {LmSettingKey} */ (option)] = _lmLoaded;
                     }
                     if (ogario.hasOwnProperty(option)) {
-                        ogario[option] = defaultmapsettings[option];
+                        ogario[option] = defaultmapsettings[/** @type {LmSettingKey} */ (option)];
                     }
                 }
             }
@@ -2262,6 +2307,7 @@
                 _expTheme.miniMapWidth = _expMiniOrig;
                 _expTheme.miniMapTop = Math.round(20 * _expMiniOrig / 200);
             }
+            /** @type {Record<string, unknown> | string | null} the export, then its JSON */
             let options = {
                 ogarioCommands: chatCommand,
                 ogarioHotkeys: hotkeys,
