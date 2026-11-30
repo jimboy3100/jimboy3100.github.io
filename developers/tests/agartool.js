@@ -209,6 +209,12 @@ const lmtoRaw = lmtoLogs.filter((s) => ['playerName', 'message', 'name'].some((k
     return s.split(field).length !== s.split('_0x897ex44(String(' + field + '))').length;
 }));
 check('LMtoAgartool.js: AgarTool chat shown in a toast is escaped (name, message)', lmtoLogs.length === 3 && lmtoRaw.length === 0, lmtoRaw);
+/* libLM.user.js (the relay socket of the AgarTool-page bridge LMAgartool.js) talks to Legend Mod's relay */
+const libLM = addonCopies('libLM.user.js');
+check('libLM.user.js: both copies equal', libLM[0] === libLM[1]);
+const relayKey = (/var RELAY_KEY = '([^']+)'/.exec(src) || [])[1];
+const libIP = (/^\s*'publicIP': "([^"]+)"/m.exec(libLM[0]) || [])[1];
+check('libLM.user.js: publicIP is the Legend Mod relay of modules/agartool.js (RELAY_KEY)', !!relayKey && libIP === relayKey, { libIP, relayKey });
 
 console.log(fail ? fail + ' failed' : 'all agartool checks passed');
 process.exit(fail ? 1 : 0);

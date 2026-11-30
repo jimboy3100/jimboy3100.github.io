@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lib Legend Mod
 // @namespace    Legend mod agar.io socket
-// @version      0.6
+// @version      0.7
 // @description  client side handler of communication socket
 // @author       You
 // @match        https://jimboy3100.github.io/play*
@@ -18,7 +18,7 @@
 	window.stat = my;
 	Object.assign(window.stat, {
         //'publicIP': "wss://wss.ogario.eu:3443",
-        'publicIP': "wss://snez.org:8080/ws",
+        'publicIP': "wss://chat.delt.io/ws", /* Legend Mod relay (snez.org:8080 is gone) */
 		"miniMapTeammatesColor": "#01d9cc",
 	});
 	//var cfg = {}, cfg_org = {
@@ -50,7 +50,7 @@
 			'<br/><textarea id="chat" cols="60" rows="10" ></textarea>'+
 			'');
 		$('#websocket').click(function(){
-			if ($('#websocket').val()=="snez") window.stat.publicIP = "wss://snez.org:8080/ws"
+			if ($('#websocket').val()=="snez") window.stat.publicIP = "wss://chat.delt.io/ws"
 			else if ($('#websocket').val()=="ogario") window.stat.publicIP = "wss://wss.ogario.eu:3443"
 		});	
 		//window.ogario;		
