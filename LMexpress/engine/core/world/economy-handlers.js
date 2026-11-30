@@ -3653,33 +3653,7 @@
                 teamText += '</span>';
             }
             if (defaultmapsettings.showLbData) {
-                /* an opcode-69 list is in board order (a line per ghost); Senpa's records are found by
-                 * client (lmGhostAtRow), so a line per row */
-                var _lmLbN = this.ghostCells.length && this.ghostCells[0] && this.ghostCells[0].rawX === undefined ? this.leaderboard.length : this.ghostCells.length;
-                for (var l2ngth = 0; l2ngth < _lmLbN && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
-                    if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
-                    /* the mass and sector of this row are its player's ghost only when the list says
-                     * that ghost is his (lmGhostAtRow: the list's own row of that rank, while nothing
-                     * says the board order changed; on Senpa the one record of his client); else the
-                     * line stays blank (kept, so the lines below stay beside their rows) and has no
-                     * click: the ghost of that rank was shown, and targeted, as this row's player
-                     * after ranks moved */
-                    var _lmLbGi = lmGhostAtRow(this, l2ngth);
-                    if (_lmLbGi < 0) { text += '<span class=\"lb-data\">&nbsp;</span>'; continue; }
-                    var _lmLbG = this.ghostCells[_lmLbGi];
-                    //
-                    var w = _lmLbG.x;
-                    var u = _lmLbG.y;
-                    /*
-                    w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(this.ghostCells[o].x) : this.ghostCells[o].x; 
-                    u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(this.ghostCells[o].y) : this.ghostCells[o].y; 
-                    */
-                    //
-                    text += '<span class=\"lb-data\" id= "' + 'leaderboardtargeting' + l2ngth + '" style="pointer-events: auto;" onclick="window.legendmod.targetingLead(' + l2ngth + ');">';
-                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmLbG.mass) + ']</span>';
-                    //e += '<span class=\"hud-main-color\">[' + application.calculateMapSector(this.ghostCells[o].x, this.ghostCells[o].y) + ']</span>', e += '</span>';
-                    text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + ']</span>', text += '</span>';
-                }
+                text = this._lmBuildLbGhostData(_lmLbHidden);
             }
             /* optional: toast when you move up 1-3 places while playing (bigger jumps are
              * respawns, multibox swaps or server changes, not passes) */
@@ -3728,6 +3702,81 @@
             /* Drop entries beyond the current ghost count (or from the previous server). */
             window.predictedGhostCells.length = legendmod.ghostCells.length;
             if (window.clientProfiler) window.clientProfiler.recordLeaderboard(performance.now() - _tLb);
+        },
+        /* Build the ghost-dependent mass/sector text for the leaderboard data column.
+         * Separated from handleLeaderboard so opcode 69 can refresh it independently.
+         * Returns the HTML string for the data column. */
+        _lmBuildLbGhostData(_lmLbHidden) {
+            var text = '';
+            if (!this.ghostCells || !this.ghostCells.length || !this.leaderboard) return text;
+            /* an opcode-69 list is in board order (a line per ghost); Senpa's records are found by
+             * client (lmGhostAtRow), so a line per row */
+            var _isRank69 = this.ghostCells[0] && this.ghostCells[0].rawX !== undefined;
+            var _lmLbN = !_isRank69 ? this.leaderboard.length : this.ghostCells.length;
+            for (var l2ngth = 0; l2ngth < _lmLbN && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
+                if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
+                var _lmLbGi = lmGhostAtRow(this, l2ngth);
+                var _lmLbG = null, _lmApprox = false;
+                if (_lmLbGi >= 0) {
+                    _lmLbG = this.ghostCells[_lmLbGi];
+                } else if (_isRank69 && l2ngth < this.ghostCells.length &&
+                           /* Only fall back to approximate display when the ghost list belongs to
+                            * the current connection, the row identity data isn't flagged bad, and
+                            * the row is within the board.  An older connection's data is stale;
+                            * a flagged-bad list has a size mismatch; a row past the board has no
+                            * player to show it beside. */
+                           this._lmGhostRowsSeq === this._connectSeq &&
+                           !this._lmGhostRowsBad &&
+                           l2ngth < this.leaderboard.length) {
+                    /* Approximate fallback: the identity resolver cannot confirm this
+                     * ghost belongs to the current row's player (ranks may have changed),
+                     * but the server-supplied rank-ordered data is still useful for
+                     * display. Show it with a ~ prefix and no click handler. */
+                    var _cand = this.ghostCells[l2ngth];
+                    if (_cand && _cand.rawX !== undefined && Number.isFinite(_cand.mass) && _cand.mass >= 0) {
+                        _lmLbG = _cand;
+                        _lmApprox = true;
+                    }
+                }
+                if (!_lmLbG) { text += '<span class=\"lb-data\">&nbsp;</span>'; continue; }
+                var w = _lmLbG.x;
+                var u = _lmLbG.y;
+                if (_lmApprox) {
+                    /* approximate: visible but not clickable, slightly dimmed */
+                    text += '<span class=\"lb-data\" style=\"opacity:0.75;cursor:default;\">';
+                    text += '<span class=\"top5-mass-color\">[~' + application.shortMassFormat(_lmLbG.mass) + ']</span>';
+                } else {
+                    text += '<span class=\"lb-data\" id= "' + 'leaderboardtargeting' + l2ngth + '" style="pointer-events: auto;" onclick="window.legendmod.targetingLead(' + l2ngth + ');">';
+                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmLbG.mass) + ']</span>';
+                }
+                text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + ']</span>', text += '</span>';
+            }
+            return text;
+        },
+        /* Refresh only the ghost-dependent data column of the leaderboard.
+         * Called from opcode 69 so newly available ghost data shows immediately
+         * without re-running the full handleLeaderboard. */
+        _lmRefreshLbGhostData() {
+            if (!defaultmapsettings.showLbData) return;
+            /* Reconstruct _lmLbHidden from lbHideBots (same logic as handleLeaderboard) */
+            var _lmLbHidden = null;
+            if (defaultmapsettings.lbHideBots && this.leaderboard) {
+                var _lmBotCnt = Object.create(null), _lmBotSeen = Object.create(null);
+                _lmLbHidden = Object.create(null);
+                for (var _lmBi = 0; _lmBi < this.leaderboard.length; _lmBi++) {
+                    var _lmBk = '#' + this.leaderboard[_lmBi].nick;
+                    _lmBotCnt[_lmBk] = (_lmBotCnt[_lmBk] || 0) + 1;
+                }
+                for (var _lmBi2 = 0; _lmBi2 < this.leaderboard.length && _lmBi2 < defaultmapsettings.leaderboardlimit; _lmBi2++) {
+                    var _lmBk2 = '#' + this.leaderboard[_lmBi2].nick;
+                    if (_lmBotCnt[_lmBk2] > 2) {
+                        if (_lmBotSeen[_lmBk2]) { _lmLbHidden[_lmBi2] = 1; continue; }
+                        _lmBotSeen[_lmBk2] = 1;
+                    }
+                }
+            }
+            var data = this._lmBuildLbGhostData(_lmLbHidden);
+            application.displayLeaderboardData(data);
         },
         targetingLead(o) {
             /* the click is on row o's mass and sector: the ghost of that row's player (lmGhostAtRow,

@@ -510,6 +510,11 @@
                     this.ghostCellsTime = Date.now();
                     /* the board rows of this list (lmGhostRowLevel) */
                     lmGhostRowsList(this);
+                    /* Refresh the leaderboard data column immediately so newly available
+                     * ghost mass/sector data shows without waiting for the next opcode 53. */
+                    if (this === window.legendmod) {
+                        this._lmRefreshLbGhostData();
+                    }
                     /* Bots on FFA/EXP find their own map orientation by comparing their ghost
                        cells with the player's (as multibox units do in spect.js): send the
                        player's ghost cells, centred like the mouse, about once a second. */

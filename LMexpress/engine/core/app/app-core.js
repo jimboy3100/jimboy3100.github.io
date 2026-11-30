@@ -1147,6 +1147,13 @@
                 this.leaderboardPositionsHUD.innerHTML = position;
                 this.leaderboardPositionsHUD._lmHtml = position;
             }
+            this.displayLeaderboardData(data);
+        },
+        /* Ghost-data-only refresh: updates only the mass/sector column without
+         * touching the name column. Called from opcode 69 (ghost list) so
+         * newly resolved identities show immediately. */
+        displayLeaderboardData(data) {
+            if (!this.leaderboardDataHUD) return;
             if (this.leaderboardDataHUD._lmHtml !== data) {
                 this.leaderboardDataHUD.innerHTML = data;
                 this.leaderboardDataHUD._lmHtml = data;
