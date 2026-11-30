@@ -1,0 +1,424 @@
+{
+ "about": "Public API snapshot (developers/tests/publicapi.js). globals: window names outside code uses (addons, examples, docs = developers/LMEvents.md, tests), with who uses them. members: the documented calls and fields of the public objects (developers/LMEvents.md). events: the LMEvents event names. Adding is fine (node developers/tests/publicapi.js --update adds the names in use now); removing or renaming a listed name fails: keep an alias, or remove the entry in the same commit with the reason. The public URLs are in developers/audit/public-urls.json.",
+ "members": {
+  "LMEvents": [
+   "on",
+   "off",
+   "once",
+   "api"
+  ],
+  "LMEvents.api": [
+   "getMass",
+   "getPosition",
+   "isPlaying",
+   "getContext",
+   "getServerType",
+   "sendChat",
+   "toast"
+  ],
+  "lmMbPlayers": [
+   "get",
+   "getBySource",
+   "count",
+   "ordered",
+   "activeSlot",
+   "revision"
+  ],
+  "application": [
+   "mbEnable",
+   "mbDisable",
+   "mbAddPlayer",
+   "mbRemovePlayer",
+   "mbSelectPlayer",
+   "mbSelectAdjacent"
+  ],
+  "LMDyingLight": [
+   "state",
+   "generation",
+   "isEnabled",
+   "enable",
+   "disable",
+   "saved",
+   "intensity",
+   "setIntensity",
+   "effect",
+   "setEffect",
+   "getFallbackSkinKey",
+   "variants",
+   "getBackground",
+   "virusTexture",
+   "particlePalette",
+   "hasForegroundFx",
+   "needsThreatData",
+   "replayLook",
+   "replay",
+   "replayScoped",
+   "addPart"
+  ],
+  "LMPlugins": [
+   "ready"
+  ],
+  "LMLab": [
+   "register",
+   "set",
+   "isEnabled",
+   "list",
+   "reset",
+   "open"
+  ]
+ },
+ "globals": {
+  "EquippableSkins": [
+   "tests"
+  ],
+  "ExternalScripts": [
+   "tests"
+  ],
+  "LMAccessibility": [
+   "tests"
+  ],
+  "LMAnalytics": [
+   "tests"
+  ],
+  "LMBotsWorkerSocket": [
+   "tests"
+  ],
+  "LMDeathRecap": [
+   "tests"
+  ],
+  "LMDirector": [
+   "tests"
+  ],
+  "LMDyingLight": [
+   "docs",
+   "tests"
+  ],
+  "LMDyingLightDirector": [
+   "docs"
+  ],
+  "LMEvents": [
+   "docs",
+   "tests"
+  ],
+  "LMGamepad": [
+   "tests"
+  ],
+  "LMHudEditorUI": [
+   "tests"
+  ],
+  "LMHudHelpers": [
+   "tests"
+  ],
+  "LMLab": [
+   "docs",
+   "tests"
+  ],
+  "LMPlugins": [
+   "docs",
+   "tests"
+  ],
+  "LMPractice": [
+   "tests"
+  ],
+  "LMReplayStudio": [
+   "tests"
+  ],
+  "LMSkinResolver": [
+   "tests"
+  ],
+  "LMSmallTools": [
+   "tests"
+  ],
+  "LMThemeWorkshop": [
+   "tests"
+  ],
+  "LMWinStack": [
+   "tests"
+  ],
+  "LM_DPR": [
+   "tests"
+  ],
+  "LM_SETTINGS_SCHEMA": [
+   "tests"
+  ],
+  "LM_THEME_SCHEMA": [
+   "tests"
+  ],
+  "OgVer": [
+   "docs"
+  ],
+  "RecordedArenasSpecifications": [
+   "tests"
+  ],
+  "RecordedProtocol": [
+   "tests"
+  ],
+  "RecordedProtocolArenas": [
+   "tests"
+  ],
+  "Settings": [
+   "addons",
+   "tests"
+  ],
+  "VanillaSkinUrlMap": [
+   "tests"
+  ],
+  "WasmQuadTree": [
+   "tests"
+  ],
+  "WebSocket": [
+   "addons",
+   "examples"
+  ],
+  "__WS_send": [
+   "addons"
+  ],
+  "_lmDROn": [
+   "tests"
+  ],
+  "_lmMatchHistoryRefreshOpen": [
+   "tests"
+  ],
+  "_lmRecLive": [
+   "tests"
+  ],
+  "_lmRoomOpen": [
+   "tests"
+  ],
+  "_lmServerMatchHistory": [
+   "tests"
+  ],
+  "_lmTeammateNickSet": [
+   "tests"
+  ],
+  "_lmUsGate": [
+   "tests"
+  ],
+  "_lwAuth": [
+   "tests"
+  ],
+  "_skinLoadQueue": [
+   "tests"
+  ],
+  "_skinMemoryCache": [
+   "tests"
+  ],
+  "addBox": [
+   "docs",
+   "tests"
+  ],
+  "addKeyListeners": [
+   "tests"
+  ],
+  "application": [
+   "docs",
+   "tests"
+  ],
+  "connectionBots": [
+   "tests"
+  ],
+  "core": [
+   "tests"
+  ],
+  "decryptPacket": [
+   "addons",
+   "examples"
+  ],
+  "decryptionKey": [
+   "addons",
+   "examples"
+  ],
+  "defaultSettings": [
+   "tests"
+  ],
+  "defaultmapsettings": [
+   "tests"
+  ],
+  "drawRender": [
+   "tests"
+  ],
+  "dyinglight1load": [
+   "docs"
+  ],
+  "encryptionKey": [
+   "addons",
+   "examples"
+  ],
+  "fullSpectator": [
+   "tests"
+  ],
+  "holdOffSpawn": [
+   "addons"
+  ],
+  "iAgar": [
+   "addons"
+  ],
+  "isMobile": [
+   "addons"
+  ],
+  "key254": [
+   "addons",
+   "examples"
+  ],
+  "key255": [
+   "addons",
+   "examples"
+  ],
+  "keyDown": [
+   "addons"
+  ],
+  "keyUp": [
+   "addons"
+  ],
+  "languagemod": [
+   "tests"
+  ],
+  "legendmod": [
+   "docs",
+   "tests"
+  ],
+  "legendmod5": [
+   "tests"
+  ],
+  "legendmod6": [
+   "tests"
+  ],
+  "lmApplyLanguagePack": [
+   "tests"
+  ],
+  "lmDlThreat": [
+   "tests"
+  ],
+  "lmFoodDrawList": [
+   "tests"
+  ],
+  "lmFullMapPlan": [
+   "tests"
+  ],
+  "lmHudScale": [
+   "tests"
+  ],
+  "lmMbPlayers": [
+   "docs"
+  ],
+  "lmPractice": [
+   "tests"
+  ],
+  "lmReplayStudio": [
+   "tests"
+  ],
+  "lmT": [
+   "tests"
+  ],
+  "lmThemeChanged": [
+   "tests"
+  ],
+  "lmThemeUrl": [
+   "tests"
+  ],
+  "mainPlayerDeadMbActive": [
+   "tests"
+  ],
+  "messageone": [
+   "addons"
+  ],
+  "multiboxPlayerEnabled": [
+   "tests"
+  ],
+  "ogario": [
+   "addons",
+   "examples",
+   "tests"
+  ],
+  "ogarioWS": [
+   "addons"
+  ],
+  "opendyinglight": [
+   "docs"
+  ],
+  "playerCellsId": [
+   "tests"
+  ],
+  "prevBg": [
+   "addons",
+   "examples"
+  ],
+  "replayGreyScale": [
+   "tests"
+  ],
+  "replayHueRotate": [
+   "tests"
+  ],
+  "replaySepia": [
+   "tests"
+  ],
+  "replayStart": [
+   "docs"
+  ],
+  "rotateKey": [
+   "addons",
+   "examples"
+  ],
+  "scver": [
+   "addons"
+  ],
+  "setcanvasbgname": [
+   "tests"
+  ],
+  "spects": [
+   "tests"
+  ],
+  "stat": [
+   "addons",
+   "examples"
+  ],
+  "stopdyinglight": [
+   "docs"
+  ],
+  "teammatenicks": [
+   "tests"
+  ],
+  "temporaryRecordedProtocol": [
+   "tests"
+  ],
+  "textLanguage": [
+   "tests"
+  ],
+  "videoSkinPlayer": [
+   "tests"
+  ],
+  "videoSkinSweeper": [
+   "tests"
+  ],
+  "xorBuf": [
+   "addons",
+   "examples"
+  ]
+ },
+ "events": [
+  "chat",
+  "connectionReady",
+  "death",
+  "disconnect",
+  "dyingLightChange",
+  "gameModeChange",
+  "gameStats",
+  "kill",
+  "leaderboard",
+  "massUpdate",
+  "merge",
+  "multiboxSwap",
+  "personalBest",
+  "playerAdded",
+  "playerDied",
+  "playerDisconnected",
+  "playerRemoved",
+  "playerSpawned",
+  "replayStart",
+  "replayStop",
+  "serverChange",
+  "settingsChange",
+  "spawn",
+  "split"
+ ]
+}

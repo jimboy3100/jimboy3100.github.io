@@ -30,7 +30,7 @@
  * node developers/tests/loadorder.js [--report]   (--report also prints every need and the graph) */
 'use strict';
 const fs = require('fs'), path = require('path');
-const { scan, loadTimeCode } = require('./lib/jsscan');
+const { scan, loadTimeCode, fileScopeCode, topDeclarations } = require('./lib/jsscan');
 const ROOT = path.join(__dirname, '..', '..');
 const args = new Set(process.argv.slice(2));
 const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -82,18 +82,13 @@ for (const f of files) {
     const r = scan(rd(f));
     const load = loadTimeCode(r);
     /* file scope: not inside any function */
-    const fileScope = r.code.split('');
-    for (const fn of r.fns) for (let k = fn.start + 1; k < fn.end; k++) if (fileScope[k] !== '\n') fileScope[k] = ' ';
-    const top = fileScope.join('');
+    const top = fileScopeCode(r);
     const defs = new Set();
     for (const m of load.matchAll(new RegExp('\\bwindow\\.(' + ID + ')\\s*=(?!=)', 'g'))) defs.add(m[1]);
     for (const m of load.matchAll(new RegExp('\\bwindow\\.LM\\.(' + ID + ')\\s*=(?!=)', 'g'))) defs.add('LM.' + m[1]);
     const lmAlias = new RegExp('\\b(?:var|let|const)\\s+LM\\s*=\\s*(?:window\\.LM\\b|\\(?\\s*window\\.LM\\s*=)').test(r.code);
     if (lmAlias) for (const m of load.matchAll(new RegExp('(?:^|[^.\\w$])LM\\.(' + ID + ')\\s*=(?!=)', 'g'))) defs.add('LM.' + m[1]);
-    /* a statement start: only blanks since the last ; { } (or the file start) */
-    const stmt = (i) => { let k = i - 1; while (k >= 0 && (top[k] === ' ' || top[k] === '\n' || top[k] === '\t')) k--; return k < 0 || top[k] === ';' || top[k] === '{' || top[k] === '}'; };
-    for (const m of top.matchAll(new RegExp('\\b(?:var|let|const)\\s+(' + ID + ')', 'g'))) if (stmt(m.index)) defs.add(m[1]);
-    for (const m of top.matchAll(new RegExp('\\bfunction\\s+(' + ID + ')\\s*\\(', 'g'))) if (stmt(m.index)) defs.add(m[1]);
+    for (const d of topDeclarations(top)) defs.add(d.name);
     const needs = [];
     const lines = load.split('\n');
     const guarded = (lineText, name) => {

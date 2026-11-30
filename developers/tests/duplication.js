@@ -24,15 +24,6 @@ const MIN_LINES = 15;
 const args = new Set(process.argv.slice(2));
 const t0 = Date.now();
 
-function files(dir, out) {
-    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
-        const rel = dir + '/' + e.name;
-        if (e.isDirectory()) files(rel, out);
-        else if (e.name.endsWith('.js') && !SKIP.test(rel)) out.push(rel);
-    }
-    return out;
-}
-
 /* the functions of one file (developers/tests/lib/jsscan.js) with their body text */
 function scan(rel) {
     const r = jsscan.scan(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -43,7 +34,7 @@ function normalise(body) {
     return body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"\\])\/\/.*$/, '$1').trim()).filter(Boolean);
 }
 
-const list = files('LMexpress', []).sort();
+const list = jsscan.listJs(ROOT, 'LMexpress', SKIP);
 const all = [];
 for (const f of list) all.push(...scan(f));
 

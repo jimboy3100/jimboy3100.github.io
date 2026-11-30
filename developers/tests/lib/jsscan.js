@@ -1,4 +1,5 @@
-/* A small one-pass JavaScript scanner for the structure tests (duplication.js, loadorder.js): no
+/* A small one-pass JavaScript scanner for the structure tests (duplication.js, loadorder.js,
+ * globals.js, boundaries.js, publicapi.js): no
  * parser and no dependency. It skips strings, template literals, comments and regex literals,
  * matches every brace that opens a function body to its closing brace and returns
  *   fns   [{ name, kind, top, line, start, end, iife }]  start/end: the body's braces.
@@ -93,4 +94,105 @@ function loadTimeCode(res) {
     return out.join('');
 }
 
-module.exports = { scan, loadTimeCode };
+/* the file scope: the code with the bodies of all functions blanked (their braces stay) */
+function fileScopeCode(res) {
+    const out = res.code.split('');
+    for (const f of res.fns) for (let k = f.start + 1; k < f.end; k++) if (out[k] !== '\n') out[k] = ' ';
+    return out.join('');
+}
+
+const ID = '[A-Za-z_$][\\w$]*';
+/* the names a classic script declares at its top level (top: fileScopeCode): var / let / const /
+ * function / class at the start of a statement, with every name of a "var a = 1, b = 2" list; let /
+ * const / class only outside blocks (they are block scoped). [{ name, index }] */
+function topDeclarations(top) {
+    const out = [];
+    const stmt = (i) => { let k = i - 1; while (k >= 0 && (top[k] === ' ' || top[k] === '\n' || top[k] === '\t')) k--; return k < 0 || top[k] === ';' || top[k] === '{' || top[k] === '}'; };
+    const depthAt = new Int32Array(top.length + 1);
+    for (let i = 0, d = 0; i < top.length; i++) { if (top[i] === '{') d++; else if (top[i] === '}') d--; depthAt[i] = d; }
+    for (const m of top.matchAll(new RegExp('\\b(var|let|const|function|class)\\s+(' + ID + ')', 'g'))) {
+        if (!stmt(m.index) || (m[1] !== 'var' && m[1] !== 'function' && depthAt[m.index] > 0)) continue;
+        out.push({ name: m[2], index: m.index + m[0].length - m[2].length });
+        if (m[1] === 'function' || m[1] === 'class') continue;
+        /* the further names of the list: after a comma outside brackets, up to the statement's end
+         * (a ; or a line break that does not continue the expression) */
+        let d = 0, nameNext = false;
+        for (let k = m.index + m[0].length; k < top.length; k++) {
+            const c = top[k];
+            if (c === '(' || c === '[' || c === '{') d++;
+            else if (c === ')' || c === ']' || c === '}') { if (--d < 0) break; }
+            else if (d === 0 && c === ';') break;
+            else if (d === 0 && c === ',') nameNext = true;
+            else if (d === 0 && c === '\n' && !nameNext && !/[,=+\-*/&|?:.(]\s*$/.test(top.slice(Math.max(0, k - 40), k)) && !/^\s*[,=+\-*/&|?:.]/.test(top.slice(k + 1, k + 40))) break;
+            else if (nameNext && c !== ' ' && c !== '\t' && c !== '\n' && c !== '\r') {
+                nameNext = false;
+                const n = new RegExp('^' + ID).exec(top.slice(k, k + 80));
+                if (n) { out.push({ name: n[0], index: k }); k += n[0].length - 1; }
+            }
+        }
+    }
+    return out;
+}
+
+/* the window.X a file assigns anywhere (also inside functions): window.X = (also ||= &&= ??= and the
+ * chain window.a = window.b = ...; also through an alias: var W = window; W.X =), window['X'] =,
+ * Object.defineProperty(window, 'X', ...) and the copy loop window[k] = obj[k] of an object literal
+ * of the file (var obj = { a: ..., 'b': ... }: its keys). Not counted: window.X.y = (a property of a
+ * global), names built at run time, browser properties of window (on* handlers, location, name,
+ * status, opener). [{ name, index }] */
+const BROWSER_PROPS = /^(?:on[a-z]+|location|name|status|opener)$/;
+function windowAssignments(res) {
+    const out = [], code = res.code, src = res.src, isId = new RegExp('^' + ID + '$');
+    const push = (name, index) => { if (isId.test(name) && !BROWSER_PROPS.test(name)) out.push({ name, index }); };
+    const quoted = (q) => src.slice(q + 1, src.indexOf(src[q], q + 1));
+    const aliases = ['window'];
+    for (const m of code.matchAll(new RegExp('(?:\\b(?:var|let|const)|,)\\s*(' + ID + ')\\s*=\\s*window\\s*(?=[,;\\n)])', 'g'))) if (aliases.indexOf(m[1]) === -1) aliases.push(m[1]);
+    const W = '(?:' + aliases.map((a) => a.replace(/\$/g, '\\$')).join('|') + ')';
+    for (const m of code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\.(' + ID + ')\\s*(?:=(?![=>])|\\|\\|=|&&=|\\?\\?=)', 'g'))) push(m[1], m.index + m[0].length - m[0].slice(m[0].indexOf('.') + 1).length);
+    for (const m of code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\s*\\[\\s*([\'"])[^\'"\\n]*\\1\\s*\\]\\s*=(?![=>])', 'g'))) { const q = m.index + m[0].indexOf(m[1]); push(quoted(q), q + 1); }
+    for (const m of code.matchAll(new RegExp('\\bObject\\.defineProperty\\s*\\(\\s*' + W + '\\s*,\\s*([\'"])[^\'"\\n]*\\1', 'g'))) { const q = m.index + m[0].indexOf(m[1], m[0].indexOf(',')); push(quoted(q), q + 1); }
+    for (const m of code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\s*\\[\\s*(' + ID + ')\\s*\\]\\s*=(?![=>])\\s*(' + ID + ')\\s*\\[\\s*\\1\\s*\\]', 'g'))) {
+        const lit = new RegExp('\\b(?:var|let|const)\\s+' + m[2].replace(/\$/g, '\\$') + '\\s*=\\s*\\{').exec(code);
+        if (!lit) continue;
+        /* the keys at the literal's own level: after its { or a comma, a name or a quoted string */
+        let d = 0, keyNext = true;
+        for (let k = lit.index + lit[0].length; k < code.length; k++) {
+            const c = code[k];
+            if (c === '{' || c === '(' || c === '[') d++;
+            else if (c === '}' || c === ')' || c === ']') { if (--d < 0) break; }
+            else if (d === 0 && c === ',') keyNext = true;
+            else if (keyNext && c !== ' ' && c !== '\t' && c !== '\n' && c !== '\r') {
+                keyNext = false;
+                if (c === "'" || c === '"') { push(quoted(k), k + 1); continue; }
+                const n = new RegExp('^' + ID).exec(code.slice(k, k + 80));
+                if (n) { push(n[0], k); k += n[0].length - 1; }
+            }
+        }
+    }
+    return out;
+}
+
+/* the 1-based line of an offset (the line starts of the last text are kept) */
+let lastText = null, lastStarts = null;
+function lineAt(text, index) {
+    if (text !== lastText) { lastText = text; lastStarts = [0]; for (let k = text.indexOf('\n'); k !== -1; k = text.indexOf('\n', k + 1)) lastStarts.push(k + 1); }
+    let lo = 0, hi = lastStarts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lastStarts[mid] <= index) lo = mid; else hi = mid - 1; }
+    return lo + 1;
+}
+
+/* the .js files under dir (relative to root, '/' separated, sorted); skip: a RegExp of the relative
+ * paths left out */
+function listJs(root, dir, skip, out) {
+    const fs = require('fs'), path = require('path');
+    const top = !out;
+    out = out || [];
+    for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+        const rel = dir + '/' + e.name;
+        if (e.isDirectory()) listJs(root, rel, skip, out);
+        else if (e.name.endsWith('.js') && !(skip && skip.test(rel))) out.push(rel);
+    }
+    return top ? out.sort() : out;
+}
+
+module.exports = { scan, loadTimeCode, fileScopeCode, topDeclarations, windowAssignments, lineAt, listJs };
