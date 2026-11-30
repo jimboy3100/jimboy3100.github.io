@@ -1300,8 +1300,6 @@
                         var response = node.readFlag();
                         var response_2 = node.readUint32();
                         //if (defaultmapsettings.showDevConsole) console.log(option, response, response_2); //see dis
-                        /* a DataView has no length (undefined): this dump never runs (never: no value of its own) */
-                        for (var ai = 0; ai < /** @type {DataView & { length: never }} */ (data).length; ai++) console.log(data.getUint8(ai));
                         switch (option) {
                             case 1:
                                 window.testobjects1021 = node;
