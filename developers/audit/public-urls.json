@@ -115,7 +115,13 @@
         { "path": "ExampleScripts/LmAddonForDelta.user.js", "why": "userscript for Delta that people installed by its address (kept until the owner decides about old installs)" },
         { "path": "ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js", "why": "userscript linked from the home page 2020 to 2026-02-25; installed copies @require ExampleScripts/AgarPacketSniffer/socket.io_agar.js" },
         { "path": "ExampleScripts/libLM.user.js", "why": "userscript linked from the home page until 2026-11-23 and the old site copies until 2026-11-26 (installed copies)" },
-        { "path": "LMexpress/addons/Voicechat.user.js", "why": "Agario Voice Chat Rooms userscript, linked from the home page (www.legendmod.ml address); its @updateURL and @downloadURL since 2.0" }
+        { "path": "LMexpress/addons/Voicechat.user.js", "why": "Agario Voice Chat Rooms userscript, linked from the home page (www.legendmod.ml address); its @updateURL and @downloadURL since 2.0" },
+        { "path": "cursors/cursor_01.cur", "why": "Delta (deltav4 DeltaClient/js/setup.ts) loads it by this address (Delta is read-only); same bytes as LMexpress/assets/cursors/cursor_01.cur, restored after 0d53d0c86 moved it" },
+        { "path": "cursors/cursor_02.cur", "why": "Delta (deltav4 DeltaClient/js/setup.ts) loads it by this address (Delta is read-only); same bytes as LMexpress/assets/cursors/cursor_02.cur, restored after 0d53d0c86 moved it" },
+        { "path": "cursors/cursor_07.cur", "why": "Delta (deltav4 DeltaClient/js/setup.ts) loads it by this address (Delta is read-only); same bytes as LMexpress/assets/cursors/cursor_07.cur, restored after 0d53d0c86 moved it" },
+        { "path": "banners/expanding-land.png", "why": "Expanding Land app icon in expandingland's manifest.json; same bytes as LMexpress/assets/icons/expanding-land.png, restored after 0d53d0c86 moved it" },
+        { "path": "banners/expanding_ico.ico", "why": "search box icon in the opensearch.xml of expandingland and legendworld-help; same bytes as LMexpress/assets/icons/expanding_ico.ico, restored after 0d53d0c86 moved it" },
+        { "path": "banners/expanding-land-50bots.png", "why": "picture of help.expanding.land's rss.xml (legendworld-help); same bytes as LMexpress/assets/icons/expanding-land-50bots.png, restored after 0d53d0c86 moved it" }
     ],
     "dataDrivenCollections": [
         { "glob": "vanillaskins/**", "why": "agar.io skin images by the names in agar.io's configuration (vanilla skins, shop, rotator)" },

@@ -114,7 +114,7 @@
             $('#LMShop').remove();
             $('.modal-backdrop').remove();
             $('#helloContainer').after('<div class="modal fade in" id="LMShop" aria-hidden="false" style="display: block;">' +
-				'<link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/specialeffects.css">' +
+				'<link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/LMexpress/css/specialeffects.css">' +
 				/* the lazyload plugin stays on jQuery after the window is closed: load it once */
 				(window.jQuery && jQuery.fn.lazyload ? '' : '<script src="https://www.legendmod.ml/skins/jquery.lazyload.min.js"></script>') +
 				'<style>' +

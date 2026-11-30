@@ -44,9 +44,10 @@ man.records.forEach((r) => {
 /* text that can name a file: pages, scripts, styles, data, docs, userscript headers */
 const TEXT = /\.(html?|js|mjs|css|json|md|txt|xml|ps1|py|svg|webmanifest|yml)$|^[^.]+$/i;
 const SKIP = /^LMexpress\/skins\/(vanilla|lowres)\//;
-/* the registers of the deletions themselves (they name every deleted file on purpose) */
+/* the registers of the deletions themselves (they name every deleted file on purpose), and the register
+   of the public addresses kept for other sites (public-urls.json "compatibility" names the kept copy) */
 const RECORDS = new Set(['developers/audit/manifest.json', 'developers/i18n/scan-config.json',
-    'developers/tests/auditmedia.js']);
+    'developers/tests/auditmedia.js', 'developers/audit/public-urls.json']);
 /* the skin resolver's register, its generator input, its test and that test's recording of the old
    resolver's URLs (fixtures/diff-skinkinds.json: what the code before dd11c2e1c returned, old paths included) */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');

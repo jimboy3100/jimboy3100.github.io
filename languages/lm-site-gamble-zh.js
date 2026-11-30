@@ -4,7 +4,7 @@
 (window._lmI18nQueue = window._lmI18nQueue || []).push(["zh", "site-gamble", {
 "site.gamble.gambleWithYourFriends": "和朋友一起來賭一把",
 "site.gamble.theNames100In": "名稱（共 100 個）如下：",
-"site.gamble.clickHere": "點擊<a href=\"https://jimboy3100.github.io/css/website/game.html\">這裡</a>",
+"site.gamble.clickHere": "點擊<a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">這裡</a>",
 "site.gamble.ate": "{0} 吃掉了 {1}"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();

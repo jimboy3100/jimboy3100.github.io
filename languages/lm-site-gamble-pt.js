@@ -4,7 +4,7 @@
 (window._lmI18nQueue = window._lmI18nQueue || []).push(["pt", "site-gamble", {
 "site.gamble.gambleWithYourFriends": "Aposte com seus amigos",
 "site.gamble.theNames100In": "Os nomes (100 no total) são:",
-"site.gamble.clickHere": "clique <a href=\"https://jimboy3100.github.io/css/website/game.html\">aqui</a>",
+"site.gamble.clickHere": "clique <a href=\"https://www.legendmod.ml/quarantine/extras-old/game.html\">aqui</a>",
 "site.gamble.ate": "{0} comeu {1}"
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();
