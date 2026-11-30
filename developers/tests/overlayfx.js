@@ -1812,6 +1812,8 @@ function recorder() {
     });
     return { ctx, log };
 }
+/* the transparent end of the gradient: the colour itself at alpha 0 (OVL-01; was color + "00") */
+const clearOf = (c) => 'rgba(' + [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(',') + ',0)';
 /* the loop as it was before the helper: translate, rotate, gradient, alpha, arc at size - r */
 function reference(cells, angleOf, color, alpha, resetAlpha) {
     const { ctx, log } = recorder();
@@ -1820,7 +1822,7 @@ function reference(cells, angleOf, color, alpha, resetAlpha) {
         const r = t.size / 3;
         ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(angleOf(t));
         const g = ctx.createLinearGradient(0, -t.size, 0, r * 2 - t.size);
-        g.addColorStop(0, color); g.addColorStop(1, color + '00');
+        g.addColorStop(0, color); g.addColorStop(1, clearOf(color));
         ctx.fillStyle = g; ctx.globalAlpha = alpha; ctx.beginPath();
         ctx.arc(0, -(t.size - r), r, 0, Math.PI * 2, false); ctx.fill();
         if (resetAlpha) ctx.globalAlpha = 1;
@@ -1867,6 +1869,55 @@ const noReset = (log) => log.filter((x, i) => !(x === 'globalAlpha=1' && log[i +
     const r2 = recorder();
     R.drawBCursorTracking(r2.ctx, cells, 500, -200);
     check('cursor bubble: light theme alpha 0.35', r2.log.indexOf('globalAlpha=0.35') >= 0);
+}
+/* OVL-01: every colour the Theme tab accepts (LM_THEME_COLOR: #rgb, #rrggbbaa, rgb()/rgba(), names)
+ * as the bubble or FB arrow colour: no throw (addColorStop throws on a string that is no colour,
+ * as '#f0f00' or 'red00' were), the save stack balanced, the transparent stop the colour at alpha 0;
+ * a string that is no colour draws nothing */
+{
+    const names = { red: '#ff0000' };
+    globalThis.document = { createElement: () => ({ getContext: () => {
+        let fs = '#000000';
+        return { get fillStyle() { return fs; }, set fillStyle(v) { const c = String(v).toLowerCase(); if (/^#[0-9a-f]{6}$/.test(c)) fs = c; else if (names[c]) fs = names[c]; else if (/^rgba?\(/.test(c)) fs = c; } };
+    } }) };
+    const isColour = (c) => /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c) || /^rgba?\([\d.,\s%]+\)$/i.test(c) || !!names[c];
+    const strictCtx = () => {
+        const st = { depth: 0, stops: [], fills: 0 };
+        st.ctx = { save() { st.depth++; }, restore() { st.depth--; }, translate() { }, rotate() { }, beginPath() { }, arc() { }, fill() { st.fills++; },
+            createLinearGradient() { return { addColorStop(o, c) { if (!isColour(c)) throw new SyntaxError('addColorStop: ' + c); st.stops.push(c); } }; } };
+        return st;
+    };
+    const cell = { x: 10, y: 20, size: 90 };
+    const want = { '#f0f': 'rgba(255,0,255,0)', 'red': 'rgba(255,0,0,0)', '#8000ffcc': 'rgba(128,0,255,0)', 'rgba(0, 200, 10, 0.5)': 'rgba(0,200,10,0)' };
+    const keep = D.defaultSettings.splitRangeColor;
+    for (const col of Object.keys(want)) {
+        for (const fn of ['bubble', 'FB arrow']) {
+            const st = strictCtx();
+            let err = '';
+            try {
+                if (fn === 'bubble') R._lmDrawGradBubble(st.ctx, cell, 0.5, col, 0.75);
+                else { D.defaultSettings.splitRangeColor = col; R.drawFBTracking(st.ctx, [cell], 500, 500); }
+            } catch (e) { err = e.message; }
+            check('OVL-01 ' + fn + ' in ' + JSON.stringify(col) + ': no throw, save stack balanced, fades to ' + want[col],
+                !err && st.depth === 0 && st.fills === 1 && st.stops[1] === want[col], err || ('depth ' + st.depth + ' stops ' + st.stops.join(' ')));
+        }
+    }
+    {
+        const st = strictCtx();
+        let err = '';
+        try { R._lmDrawGradBubble(st.ctx, cell, 0, 'notacolour', 0.75); D.defaultSettings.splitRangeColor = 'notacolour'; R.drawFBTracking(st.ctx, [cell], 500, 500); } catch (e) { err = e.message; }
+        check('OVL-01 a string that is no colour: nothing drawn, no throw, save stack balanced', !err && st.depth === 0 && st.fills === 0, err || ('depth ' + st.depth));
+    }
+    /* a canvas call that throws (a broken canvas) still restores what was saved */
+    {
+        const st = strictCtx();
+        st.ctx.arc = () => { throw new Error('arc'); };
+        try { R._lmDrawGradBubble(st.ctx, cell, 0, '#00ff00', 0.75); } catch (e) { }
+        try { D.defaultSettings.splitRangeColor = '#00ff00'; R.drawFBTracking(st.ctx, [cell], 500, 500); } catch (e) { }
+        check('OVL-01 a canvas call that throws: save/restore still balanced (try/finally)', st.depth === 0, 'depth ' + st.depth);
+    }
+    D.defaultSettings.splitRangeColor = keep;
+    delete globalThis.document;
 }
 /* Cursor tracking and its looks: which one draws */
 {

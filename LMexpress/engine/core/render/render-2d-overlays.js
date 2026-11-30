@@ -1108,6 +1108,10 @@
             ctx.restore();
         },
         drawFBTracking(ctx, players, x, y) { //Yahnych
+            var fbColor = defaultSettings.splitRangeColor;
+            /* a string that is no colour: no arrow (addColorStop would throw and end the frame) */
+            var fbClear = this._lmClearStop(fbColor);
+            if (!fbClear) return;
             for (let length = 0; length < players.length; length++) {
                 let t = players[length];
                 if (!t) continue;
@@ -1124,35 +1128,33 @@
                 }
                 // Store the current context state (i.e. rotation, translation etc..)
                 ctx.save()
+                try {
+                    //Convert degrees to radian
+                    var rad = angl * Math.PI / 180;
 
-                //Convert degrees to radian 
-                var rad = angl * Math.PI / 180;
+                    /* EXPANDING LAND — deform cell center for rendering (jelly ON = no-op) */
+                    var _fbPt = this.getLegendWorldAttachedRenderPoint(t.x, t.y, this._elMapPointA);
 
-                /* EXPANDING LAND — deform cell center for rendering (jelly ON = no-op) */
-                var _fbPt = this.getLegendWorldAttachedRenderPoint(t.x, t.y, this._elMapPointA);
+                    //Set the origin to the center of the image
+                    ctx.translate(_fbPt.x, _fbPt.y);
 
-                //Set the origin to the center of the image
-                ctx.translate(_fbPt.x, _fbPt.y);
+                    //Rotate the canvas around the origin
+                    ctx.rotate(rad);
 
-                //Rotate the canvas around the origin
-                ctx.rotate(rad);
+                    let grad = ctx.createLinearGradient(0, -t.size, 0, r * 2 - t.size); //Yahnych
+                    grad.addColorStop(0, fbColor);
+                    grad.addColorStop(1, fbClear);
 
-                //draw the image    
-                //ctx.drawImage(c, t.size * (-1),t.size * (-1),t.size*2,t.size*2);
-
-                let grad = ctx.createLinearGradient(0, -t.size, 0, r * 2 - t.size); //Yahnych
-                grad.addColorStop(0, defaultSettings.splitRangeColor);
-                grad.addColorStop(1, defaultSettings.splitRangeColor + "00");
-
-
-                ctx.fillStyle = grad;
-                ctx.globalAlpha = defaultSettings.darkTheme ? 0.75 : 0.35;
-                ctx.beginPath();
-                ctx.arc(0, 0 - (t.size - r), r, 0, Math.PI * 2, false)
-                ctx.fill();
-                ctx.globalAlpha = 1;
-                // Restore canvas state as saved from above
-                ctx.restore();
+                    ctx.fillStyle = grad;
+                    ctx.globalAlpha = defaultSettings.darkTheme ? 0.75 : 0.35;
+                    ctx.beginPath();
+                    ctx.arc(0, 0 - (t.size - r), r, 0, Math.PI * 2, false)
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                } finally {
+                    // Restore canvas state as saved from above
+                    ctx.restore();
+                }
             }
         },
         drawViewport: function (ctx, text, minX, maxY, maxX, minY, stroke, width) {
@@ -2509,19 +2511,40 @@
         /* Canvas2D gradient bubble on the cell edge (radius size/3), rad turns it from straight up:
          * the cursor bubble and the opponent bubbles differ only in the angle and the colour */
         _lmDrawGradBubble(ctx, t, rad, color, alpha) {
+            /* a string that is no colour: no bubble (addColorStop would throw and end the frame) */
+            var clear = this._lmClearStop(color);
+            if (!clear) return;
             var r = t.size / 3;
             ctx.save();
-            ctx.translate(t.x, t.y);
-            ctx.rotate(rad);
-            var grad = ctx.createLinearGradient(0, -t.size, 0, r * 2 - t.size);
-            grad.addColorStop(0, color);
-            grad.addColorStop(1, color + "00");
-            ctx.fillStyle = grad;
-            ctx.globalAlpha = alpha;
-            ctx.beginPath();
-            ctx.arc(0, -(t.size - r), r, 0, 6.283185307179586, false);
-            ctx.fill();
-            ctx.restore();
+            try {
+                ctx.translate(t.x, t.y);
+                ctx.rotate(rad);
+                var grad = ctx.createLinearGradient(0, -t.size, 0, r * 2 - t.size);
+                grad.addColorStop(0, color);
+                grad.addColorStop(1, clear);
+                ctx.fillStyle = grad;
+                ctx.globalAlpha = alpha;
+                ctx.beginPath();
+                ctx.arc(0, -(t.size - r), r, 0, 6.283185307179586, false);
+                ctx.fill();
+            } finally {
+                ctx.restore();
+            }
+        },
+        /* The transparent end of a gradient that fades colour c out: 'rgba(r,g,b,0)' of every colour
+         * the Theme tab accepts (#rgb, #rrggbbaa, rgb()/rgba(), names; lmColorInt). c + "00" is no
+         * colour for most of them ('#f0f00', 'red00') and made addColorStop throw inside ctx.save().
+         * null: c is no colour. Cached per string. */
+        /** @param {unknown} c @returns {string | null} */
+        _lmClearStop(c) {
+            var cache = this._lmClearStops || (this._lmClearStops = new Map());
+            var v = cache.get(c);
+            if (v !== undefined) return v;
+            var n = lmColorInt(c);
+            v = n < 0 ? null : 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',0)';
+            if (cache.size > 64) cache.clear();
+            cache.set(c, v);
+            return v;
         },
         drawCircles(
             ctx,

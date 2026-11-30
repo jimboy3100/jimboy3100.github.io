@@ -1016,6 +1016,9 @@ interface DrawRender {
     drawOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], reset?: boolean): void;
     drawBCursorTracking(ctx: CanvasRenderingContext2D, players: LmCell[], cursorX: number, cursorY: number): void;
     _lmDrawGradBubble(ctx: CanvasRenderingContext2D, t: LmCell, rad: number, color: string, alpha: number): void;
+    /* the transparent end of a gradient of colour c ('rgba(r,g,b,0)'), null: c is no colour; cached per string */
+    _lmClearStop(c: unknown): string | null;
+    _lmClearStops?: Map<unknown, string | null>;
     drawCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string, forceCanvas2D?: boolean, urgent?: boolean): boolean | void;
     drawBubbleCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string): void;
     draw2Circles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, color: string): boolean;
