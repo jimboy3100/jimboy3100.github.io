@@ -25,9 +25,22 @@ window.ExternalScripts = true;
         cellData._mergeTriggerActive = false;
     }
 
+    /* The merge time of an own cell, the one rule of every merge countdown (the seconds timer
+     * here, the merge rings, the HUD helpers' merge sound): 29 s + 8/300 s per mass. That is the
+     * LegendWorld / Expanding Land server's rule (server.c: merge_seconds = 29 + 8/300 * mass) and
+     * the agar.io estimate. The mass is the server's (targetSize), not the drawn size that is still
+     * animating after a split. */
+    function cellMass(cell) {
+        var s = cell && (cell.targetSize || cell.size);
+        return s > 0 ? s * s / 100 : (Number(cell && cell.mass) || 0);
+    }
+
+    function duration(mass) {
+        return 29 + (8 / 300) * (mass > 0 ? mass : 0);
+    }
+
     function armCellMergeTimer(cellData, mass, now) {
-        var mergeDurationSec =
-            29 + (8 / 300) * mass;
+        var mergeDurationSec = duration(mass);
 
         cellData._mergeDeadline =
             now + mergeDurationSec * 1000;
@@ -122,7 +135,7 @@ window.ExternalScripts = true;
                 continue;
             }
 
-            var mass = Number(cell.mass);
+            var mass = cellMass(cell);
             if (!Number.isFinite(mass) || mass <= 0) {
                 continue;
             }
@@ -197,6 +210,8 @@ window.ExternalScripts = true;
         reset: reset,
         isActive: isActive,
         clearCellState: clearCellMergeState,
+        cellMass: cellMass,
+        duration: duration,
         updateCell: updateCellMergeTimer
     };
 

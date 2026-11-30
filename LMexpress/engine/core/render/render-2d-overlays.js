@@ -277,6 +277,10 @@
                 if (playerCells[0]) playerCells[0].splitTime = 0;
                 return;
             }
+            /* the merge time of ogario/mergetimer.js (MergeTimerController.duration), the one rule
+             * of the seconds timer and the merge sound (was 30 s + 0.02 s per mass here) */
+            var MT = window.MergeTimerController;
+            if (!MT || typeof MT.duration !== 'function') return;
             var now = Date.now();
             ctx.save();
             try {
@@ -287,8 +291,7 @@
                     if (!cell.splitTime) {
                         cell.splitTime = now;
                     }
-                    var mass = cell.mass || ~~(cell.size * cell.size / 100);
-                    var duration = 30 + (mass * 0.02);
+                    var duration = MT.duration(MT.cellMass(cell));
                     var elapsed = (now - cell.splitTime) / 1000;
                     var remaining = Math.max(0, duration - elapsed);
                     var progress = Math.min(1, elapsed / duration);

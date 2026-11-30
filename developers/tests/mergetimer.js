@@ -126,5 +126,13 @@ check('first tick after reset arms no timer', !win.playerCellsId[80] || win.play
     check('Follow Mouse off, unit 2 controlled: unit 2\'s cells only (unchanged)', guideFor(null, 2) === '2', guide.join(','));
 }
 
+/* DUP-12: one merge time for every countdown: the merge rings use the timer's rule and mass */
+{
+    const i = core.indexOf('        drawMergeProgressRings(ctx, playerCells) {'), body = core.slice(i, core.indexOf('        drawMiscRings() {', i));
+    check('merge rings: the duration and mass of the merge timer (they had 30 s + 0.02 s per mass)', i > 0 && body.indexOf('MT.duration(MT.cellMass(cell))') > 0 && body.indexOf('mass * 0.02') < 0);
+    const MT = win.MergeTimerController;
+    check('merge timer: 29 s + 8/300 s per mass of the size the server sent', Math.abs(MT.duration(MT.cellMass({ size: 10, targetSize: 300 })) - (29 + 8 / 300 * 900)) < 1e-9);
+}
+
 console.log(fail ? fail + ' failed' : 'all merge timer checks passed');
 process.exit(fail ? 1 : 0);

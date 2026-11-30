@@ -14,12 +14,15 @@ const ctx = {
     performance: { now: () => nowT },
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     document: { body: null, getElementById: () => null, createElement: () => ({ style: {} }) },
-    toastr: { info: m => toasts.push(m) }
+    toastr: { info: m => toasts.push(m) },
+    setInterval: () => 0, clearInterval: () => { }
 };
 ctx.window = ctx;
 ctx.legendmod5 = { massFormat: 0, shortMass: false, hudRelativeMass: false };
 vm.createContext(ctx);
 i18n(ctx);
+/* the merge time comes from the merge timer (ogario/mergetimer.js), the one rule of every merge countdown */
+vm.runInContext(_lmReadSource(_lmResolvePath('ogario/' + 'mergetimer.js')), ctx);
 vm.runInContext(src, ctx);
 vm.runInContext(src, ctx); /* loading twice must keep the first copy */
 const H = ctx.LMHudHelpers, P = H._pure;
@@ -82,7 +85,9 @@ check('mass auto: 1.2M', P.formatMass(1234567, 3) === '1.2M');
 check('mass bad values', P.formatMass(-5, 1) === '0' && P.formatMass(NaN, 3) === '0' && P.formatMass(12.9, 1) === '12');
 
 // merge timing (the merge sound); the merge countdown in seconds is removed
-check('merge duration (mergetimer.js formula)', near(P.mergeDuration(300), 37) && near(P.mergeDuration(0), 29));
+const MT = ctx.MergeTimerController;
+check('merge duration: one rule, that of the merge timer (LegendWorld server.c: 29 + 8/300 per mass)', near(MT.duration(300), 37) && near(MT.duration(0), 29) && !('mergeDuration' in P));
+check('merge mass: the size the server sent (targetSize), not the drawn one', near(MT.cellMass({ size: 100, targetSize: 200, mass: 100 }), 400) && near(MT.cellMass({ size: 100 }), 100) && MT.cellMass({ mass: 70 }) === 70);
 check('the merge countdown in seconds is gone', !('countdownText' in P) && !('mergeLeft' in H));
 {
     const owner = { prevCount: 0, beep: false };
@@ -92,7 +97,7 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     big.targetSize = big.size = Math.sqrt(20000); /* split: 200 mass each */
     const piece = { size: big.size, targetSize: big.size };
     r = P.trackMerge(owner, [big, piece], 2, 1000);
-    const d = P.mergeDuration(200);
+    const d = MT.duration(200);
     check('merge: split arms both pieces', near(big._lmHHEnd, 1000 + d * 1000) && near(piece._lmHHEnd, 1000 + d * 1000) && owner.beep);
     r = P.trackMerge(owner, [big, piece], 2, 1000 + d * 500);
     check('merge: half way, not ready', r === 0 && near((big._lmHHEnd - (1000 + d * 500)) / 1000, d / 2));
@@ -232,7 +237,7 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     nowT += 16; H.frame(R, g, LM);
     nowT += 5000; H.frame(R, g, LM);
     check('merge sound: not before the merge time', sounds.length === 0);
-    nowT += P.mergeDuration(200) * 1000; H.frame(R, g, LM);
+    nowT += MT.duration(200) * 1000; H.frame(R, g, LM);
     check('merge sound: plays once the cells can merge', sounds.length === 1 && sounds[0] === 'mergeReady');
     check('merge sound: no seconds drawn on the cells (old hudMergeCountdown value ignored)', drawn === 0);
     s.hudMergeSound = false; delete s.hudMergeCountdown; delete ctx.application;

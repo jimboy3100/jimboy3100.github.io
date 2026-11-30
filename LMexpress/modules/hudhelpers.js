@@ -53,11 +53,6 @@
         return st;
     }
 
-    /* Merge time estimate, the formula of ogario/mergetimer.js (agar.io): 29 s + 8/300 s per mass */
-    function mergeDuration(mass) {
-        return 29 + (8 / 300) * (mass > 0 ? mass : 0);
-    }
-
     /*
      * Merge time bookkeeping (for the merge sound) for one owner's cells (main player or one multibox unit).
      * A piece that appears while the count grows, and a piece that lost a large part of its mass
@@ -65,19 +60,22 @@
      * a split (option turned on mid-game) are unknown (-1) and never count as ready.
      * Writes cell._lmHHEnd (ms, same clock as now; 0 = nothing to merge, -1 = unknown) and
      * cell._lmHHDur (s). Returns the number of pieces whose countdown has run out.
+     * The mass and merge time are the merge timer's (ogario/mergetimer.js: MergeTimerController
+     * cellMass / duration), so the sound and the shown countdowns agree.
      */
     function trackMerge(owner, cells, count, now) {
+        var MT = window.MergeTimerController;
+        if (!MT || typeof MT.duration !== 'function') return 0;
         var grew = owner.prevCount > 0 && count > owner.prevCount;
-        var ready = 0, i, c, s, m;
+        var ready = 0, i, c, m;
         for (i = 0; i < count; i++) {
             c = cells[i];
             if (!c) continue;
-            s = c.targetSize || c.size || 0;
-            m = s * s / 100;
+            m = MT.cellMass(c);
             if (count <= 1) {
                 c._lmHHEnd = 0;
             } else if (grew && (c._lmHHPm === undefined || c._lmHHPm > m * 1.4)) {
-                c._lmHHDur = mergeDuration(m);
+                c._lmHHDur = MT.duration(m);
                 c._lmHHEnd = now + c._lmHHDur * 1000;
                 owner.beep = true;
                 /* P1 fix #62: record the earliest time the new cells' merge countdowns
@@ -683,7 +681,6 @@
         /* pure parts, for the tests */
         _pure: {
             updateDirection: updateDirection,
-            mergeDuration: mergeDuration,
             trackMerge: trackMerge,
             ratioText: ratioText,
             formatMass: formatMass,
