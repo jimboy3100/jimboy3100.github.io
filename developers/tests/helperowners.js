@@ -213,6 +213,41 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
         shop.core = undefined; shop.application = undefined; shop.useConfiguredBoost = undefined; shop.validateShopIntegrity = undefined;
     }
 }
+/* a refused activation shows one refusal: the room notice (private-rooms.js _lmRoomShopOff) or the
+ * protocol / connection error (app-chat-upload.js sendProto) is not followed by the owner's failMsg;
+ * the real useBoost, application.activateBoost and sendProto */
+{
+    const src = rd('LMexpress/engine/core/agar-config/agar-actions.js');
+    const fn = /\nfunction useBoost\([\s\S]*?\n\}\r?\n/.exec(src);
+    const app = rd('LMexpress/engine/core/app/app-chat-upload.js');
+    const act = /\n        activateBoost\(productId\) \{[\s\S]*?\n        \},/.exec(app);
+    const sp = /\n        sendProto\(type, payload\) \{[\s\S]*?\n        \},/.exec(app);
+    const room = /window\._lmRoomShopOff = function \(\) \{[\s\S]*?\n\};/.exec(rd('LMexpress/engine/core/rooms/private-rooms.js'));
+    check('boost refusals: useBoost, activateBoost, sendProto and _lmRoomShopOff found', !!(fn && act && sp && room));
+    if (fn && act && sp && room) {
+        const toasts = [];
+        let inRoom = false, ready = true;
+        const c = { console: { error() {}, log() {}, warn() {} }, Date, Object,
+            toastr: { error: (m) => toasts.push('E:' + m), info: (m) => toasts.push('I:' + m) },
+            _lmG1tag: (t, k) => k, _lmG1e: (x) => x, lmT: (k) => k, _lmTH: (k) => k,
+            getAgarBoostInfo: (id) => ({ productId: id }),
+            _lmInPrivateRoom: () => inRoom, lmAccountReady: () => ready };
+        c.window = c; vm.createContext(c);
+        vm.runInContext('var _lmRoomShopNoteAt = 0;\n' + room[0] + '\nwindow.application = {' + act[0] + sp[0] + '\n};\n' + fn[0], c);
+        const run = () => { toasts.length = 0; c._lmBoostPending = {}; return c.useBoost('xp', { failMsg: 'boostFailed' }); };
+        const activating = 'I:<b>[game1.tag.server]:</b> activatingBoost';
+        inRoom = true;
+        check('boost refusals: in a private room, one notice (the room\'s) and no failMsg', run() === false && toasts.join() === 'I:roomShopOff');
+        inRoom = false;
+        check('boost refusals: no protocol (mesega), its error and no failMsg', run() === false && toasts.join() === activating + ',E:game1.buy.protocol');
+        c.mesega = { encode: () => ({ finish: () => new Uint8Array(1) }) };
+        check('boost refusals: no connection, its error and no failMsg', run() === false && toasts.join() === activating + ',E:game1.buy.notConnected');
+        ready = false;
+        check('boost refusals: login not confirmed (sendProto is silent), failMsg says it', run() === false && toasts.join() === activating + ',E:boostFailed');
+        ready = true; c.core = { proxyMobileData() {} };
+        check('boost refusals: sent, no failure message', run() === true && toasts.join() === activating);
+    }
+}
 /* a new shop modal (after a logout or server switch removed the old one) starts without the old upload
  * image: Upload & Buy sent the previous account's encoded image from a blank canvas */
 {

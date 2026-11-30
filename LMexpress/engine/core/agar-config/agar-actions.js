@@ -1235,7 +1235,12 @@ function useBoost(
             }
             var _lmBoostSent = window.application.activateBoost(boostId);
             if (_lmBoostSent) _lmBoostPend[boostId] = Date.now();
-            else if (opts && opts.failMsg && window.toastr) toastr.error(opts.failMsg);
+            /* failMsg only for a refusal that showed no notice of its own: a private room
+             * (_lmRoomShopOff) and a missing protocol or transport (sendProto) already gave one */
+            else if (opts && opts.failMsg && window.toastr &&
+                !(window._lmInPrivateRoom && window._lmInPrivateRoom()) &&
+                !(typeof window.lmAccountReady === 'function' && window.lmAccountReady() &&
+                    (!window.mesega || !window.core || !window.core.proxyMobileData))) toastr.error(opts.failMsg);
             return _lmBoostSent;
     }
 
