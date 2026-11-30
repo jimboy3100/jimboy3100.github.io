@@ -1,3 +1,4 @@
+// @ts-check
 /* Loader version notice & single-owner loader detection.
  * Extracted from LMexpress.js (L378-448).
  */
@@ -6,16 +7,20 @@
     if (window._lmBootVersionLoaded) return;
     window._lmBootVersionLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
+    /** @type {Record<string, string>} */
     var LMX_LATEST = { userscript: '1.9', extension: '1.8.5' };
     var LMX_OWNER_SINCE = '1.9';
+    /** @type {Record<string, string>} */
     var LMX_UPDATE_URL = {
         userscript: 'https://www.legendmod.ml/LMexpress/LMexpress.user.js',
         extension: 'https://www.legendmod.ml/LMexpress/LegendExpressExtension.zip' // i18n-ok: static URL
     };
 
+    /** @param {unknown} a @param {unknown} b @returns {number} */
     function _lmxCompareVersions(a, b) {
         var x = String(a == null ? '' : a).split('.');
         var y = String(b == null ? '' : b).split('.');
@@ -39,6 +44,7 @@
         return '';
     }
 
+    /** @param {unknown} modVersion @param {string} [loaderName] @returns {string} */
     function _lmxLoaderKind(modVersion, loaderName) {
         if (loaderName === 'website' || _lmOnLegendWebsite()) return 'website';
         if (loaderName === 'userscript' || loaderName === 'extension') return loaderName;
@@ -53,6 +59,7 @@
         return 'userscript';
     }
 
+    /** @param {unknown} modVersion @param {string} [loaderName] @returns {string} */
     function _lmxUpdateNotice(modVersion, loaderName) {
         var kind = _lmxLoaderKind(modVersion, loaderName);
         if (kind === 'website') return '';

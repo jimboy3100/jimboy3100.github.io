@@ -1,3 +1,4 @@
+// @ts-check
 /* launch-params.js — Early launch URL persistence and URL query parameter parser.
  *
  * Extracted from LMexpress.sniff.js.
@@ -10,9 +11,11 @@
     if (window._lmLaunchParamsLoaded) return;
     window._lmLaunchParamsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
+    /** @param {string | null | undefined} name @returns {string} */
     function getParameterByName2(name) {
         if (name !== '' && name !== null && name !== undefined) {
             name = name.replace(/[\[]/, '\\[').replace(/[\]]/, '\\]');

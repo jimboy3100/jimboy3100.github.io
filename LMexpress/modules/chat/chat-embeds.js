@@ -1,3 +1,4 @@
+// @ts-check
 /* Chat Embeds, Shortcodes & Protocol Command Handler.
  * Extracts _lmYoutubeId, _lmHostIs, _lmSafeChatUrl, MsgCommands1, isLegendExpress,
  * MsgServCommandsreturner2, MsgServCommandsreturner, Universalchatfix
@@ -12,13 +13,15 @@
     if (window._lmChatEmbedsLoaded) return;
     window._lmChatEmbedsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
 
     var xT = window._lmxT || String;
     var xE = window._lmxE || String;
-    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
+    var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
 
+    /** @param {unknown} url */
     function _lmYoutubeId(url) {
         var id = typeof window.getParameterByName === 'function' ? window.getParameterByName('v', url) : null;
         if (!id) {
@@ -28,29 +31,34 @@
         return /^[A-Za-z0-9_-]{6,20}$/.test(String(id || '')) ? id : null;
     }
 
+    /** @param {string} value @param {RegExp} re */
     function _lmHostIs(value, re) {
         try { return re.test(new URL(value).hostname.toLowerCase()); } catch (e) { return false; }
     }
 
+    /** @param {unknown} value */
     function _lmSafeChatUrl(value) {
         return /^https?:\/\/[^\s"'<>`\\]+$/i.test(String(value || ''));
     }
 
     /** Process incoming Legend Mod chat shortcodes ([url], [tag], [yut], [discord], Legend.Mod, [Dos*]).
      *  trusted: false = the line is not from the team (an AgarTool chat line, a replayed line);
-     *  the chat observer passes it (_lmTeamLine), direct callers leave it out. */
+     *  the chat observer passes it (_lmTeamLine), direct callers leave it out.
+     *  @param {string} MSGCOMMANDS @param {string} MSGNICK
+     *  @param {any} MSGEL the line's jQuery element (jQuery is untyped) @param {boolean} [trusted] */
     function MsgCommands1(MSGCOMMANDS, MSGNICK, MSGEL, trusted) {
         MSGNICK = esc(MSGNICK);
         function _lmRemoveCmdMsg() {
             if (MSGEL && MSGEL.length) MSGEL.remove();
         }
         var toastOpts = { timeOut: 20000, extendedTimeOut: 20000 };
-        var noBtn = function (cls) {
+        var noBtn = /** @param {string} cls */ function (cls) {
             return '<br><button class="btn btn-sm btn-warning btn-spectate ' + cls + '" style="width: 100%;margin-top: -10px;">' + window.Premadeletter25 + '</button>';
         };
 
+        /* below: split() returns at least one part, so pop() is a string */
         if (MSGCOMMANDS.includes('[url]')) {
-            MSGCOMMANDS = MSGCOMMANDS.split('[url]').pop().split('[/url]')[0];
+            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[url]').pop()).split('[/url]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
             if ($('#nick').val().includes('url') == false) _lmRemoveCmdMsg();
@@ -63,7 +71,7 @@
             tUrl.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank'); });
         } else if (MSGCOMMANDS.includes('[tag]') && MSGCOMMANDS.includes('[/tag]')) {
             if ($('#nick').val().includes('tag') == false) _lmRemoveCmdMsg();
-            MSGCOMMANDS = MSGCOMMANDS.split('[tag]').pop().split('[/tag]')[0];
+            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[tag]').pop()).split('[/tag]')[0];
             var tagVerb = MSGCOMMANDS != '' ? xE('pack.wantsYouToUse') : xE('pack.wantsYouToRemove');
             var tTag = toastr.warning(
                 window.Premadeletter22 + ' ' + MSGNICK + ' ' + tagVerb +
@@ -77,7 +85,7 @@
                 if (typeof window.newsubmit === 'function') window.newsubmit();
             });
         } else if (MSGCOMMANDS.includes('[yut]')) {
-            MSGCOMMANDS = MSGCOMMANDS.split('[yut]').pop().split('[/yut]')[0];
+            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[yut]').pop()).split('[/yut]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
             var yutId = _lmYoutubeId(MSGCOMMANDS);
@@ -94,7 +102,7 @@
             ).css('width', '250px');
             tYut.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank'); });
         } else if (MSGCOMMANDS.includes('[discord]')) {
-            MSGCOMMANDS = MSGCOMMANDS.split('[discord]').pop().split('[/discord]')[0];
+            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[discord]').pop()).split('[/discord]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
             if (_lmHostIs(MSGCOMMANDS, /(^|\.)(discord\.gg|discord\.com|discordapp\.com)$/)) {
@@ -191,7 +199,7 @@
                 var item = tactical[ti];
                 if (!MSGCOMMANDS.includes('[' + item.tag + ']')) continue;
                 if ($('#nick').val().includes(item.nickFlag) == false) _lmRemoveCmdMsg();
-                var coords = MSGCOMMANDS.split('[' + item.tag + ']').pop().split('[/' + item.tag + ']')[0].split(',');
+                var coords = /** @type {string} */ (MSGCOMMANDS.split('[' + item.tag + ']').pop()).split('[/' + item.tag + ']')[0].split(',');
                 if (!isFinite(parseFloat(coords[0])) || !isFinite(parseFloat(coords[1]))) return;
                 window.targetingLeadclientX = coords[0];
                 window.targetingLeadclientY = coords[1];
@@ -208,11 +216,14 @@
         return (window.messageone != '0' && window.messageone != '1') ? 'False' : 'True';
     }
 
+    /** @template T @param {T} val @returns {T} */
     function MsgServCommandsreturner2(val) {
         return val;
     }
 
     /* Accept button of a server invite: take the sender's tag (pass) and join his party or server */
+    /** @param {any} toast toastr's jQuery result (untyped) @param {string | null} partyToken
+     *  @param {string | null} serverToken @param {unknown} pass */
     function _lmAcceptServer(toast, partyToken, serverToken, pass) {
         if (!toast || typeof toast.find !== 'function') return;
         toast.find('#acceptServer').click(function () {
@@ -291,6 +302,7 @@
     /* A chat line from the team: our own line (no mute button), the Legend Mod relay (its room is the
      * clan tag; ids below 0x40000000) or game-server chat (ids from serverChatUserId; with a clan tag
      * only team chat and official lines are shown). Not: AgarTool chat ('at:' ids), replayed lines. */
+    /** @param {any} $el the line's jQuery element (jQuery is untyped) */
     function _lmTeamLine($el) {
         if ($el.attr('data-lm-rp') != null) return false;
         if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return false;
@@ -303,8 +315,11 @@
         if (window._lmEmbedObserverInit) return;
         window._lmEmbedObserverInit = true;
 
+        /** @type {Element[]} */
         var chatPending = [];
+        /** @type {number | null} */
         var chatFlushTimer = null;
+        /** @param {Element | null} el */
         function queueChatEl(el) {
             if (el && chatPending.indexOf(el) === -1) chatPending.push(el);
         }
@@ -326,17 +341,20 @@
                 catch (e) { console.warn('[LM] chat command failed:', e); }
             }
         }
+        /* mutations: MutationRecords, or one record-like entry for an existing container */
+        /** @param {ArrayLike<{ target: Node, addedNodes: ArrayLike<Node> }>} mutations @param {string} selector */
         function processChatEmbeds(mutations, selector) {
             for (var i = 0; i < mutations.length; i++) {
                 var m = mutations[i];
                 var t = m.target && m.target.nodeType === 3 ? m.target.parentNode : m.target;
-                if (t && t.nodeType === 1) queueChatEl(t.closest(selector));
+                if (t && t.nodeType === 1) queueChatEl(/** @type {Element} */ (t).closest(selector));
                 for (var j = 0; j < m.addedNodes.length; j++) {
+                    /** @type {Node | null} */
                     var n = m.addedNodes[j];
                     if (n && n.nodeType === 3) n = n.parentNode;
                     if (!n || n.nodeType !== 1) continue;
-                    queueChatEl(n.closest(selector));
-                    var inner = n.querySelectorAll(selector);
+                    queueChatEl(/** @type {Element} */ (n).closest(selector));
+                    var inner = /** @type {Element} */ (n).querySelectorAll(selector);
                     for (var q = 0; q < inner.length; q++) queueChatEl(inner[q]);
                 }
             }
@@ -346,6 +364,7 @@
         var toastObs = new MutationObserver(function (mutations) {
             processChatEmbeds(mutations, '.toast.toast-success');
         });
+        /** @type {HTMLElement | null} */
         var observedToastEl = null;
         var attachToastObs = function () {
             var el = document.getElementById('toast-container');

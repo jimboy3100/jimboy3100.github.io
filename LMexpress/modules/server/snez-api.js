@@ -1,3 +1,4 @@
+// @ts-check
 /* SNEZ / lm-settings HTTP API helpers (postSNEZ / getSNEZ).
  * Extracted from LMexpress.js (L306-326).
  *
@@ -8,7 +9,7 @@
     if (window._lmSnezApiLoaded) return;
     window._lmSnezApiLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.server = LM.server || {};
 
     /**

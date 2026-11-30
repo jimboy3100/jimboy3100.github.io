@@ -1,3 +1,4 @@
+// @ts-check
 /* Chat Panel Toggles — data-driven replacement for 4 identical toggle
  * functions + 8 show/hide helpers + changePhotoFun in LMexpress.js (L2945–3135).
  *
@@ -15,6 +16,7 @@
     if (window._lmChatPanelTogglesLoaded) return;
     window._lmChatPanelTogglesLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
 
@@ -29,6 +31,7 @@
     /**
      * Show a panel (set state to "NO" = visible).
      */
+    /** @param {{ key: string, stateVar: string, selector: string }} panel */
     function showPanel(panel) {
         $(panel.selector).show();
         window[panel.stateVar] = 'NO';
@@ -37,6 +40,7 @@
     /**
      * Hide a panel (set state to "YES" = hidden).
      */
+    /** @param {{ key: string, stateVar: string, selector: string }} panel */
     function hidePanel(panel) {
         $(panel.selector).hide();
         window[panel.stateVar] = 'YES';
@@ -93,6 +97,7 @@
     }
 
     /* ---- Register named globals (overwritten later by frozen LMexpress.js) ---- */
+    /** @type {Record<string, string>} */
     var TOGGLE_MAP = {
         'seticonfunction':       'icon',
         'setmessagecomfunction': 'messagecom',
@@ -108,6 +113,7 @@
     }
 
     /* Show/hide helpers (8 functions) */
+    /** @type {Record<string, () => unknown>} */
     var HELPER_MAP = {
         'NoseticonReturn':          function () { showPanel(PANELS[0]); return window.seticon; },
         'YesseticonReturn':         function () { hidePanel(PANELS[0]); return window.seticon; },

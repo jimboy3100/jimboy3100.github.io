@@ -1,3 +1,4 @@
+// @ts-check
 /* animated-skins.js — Legacy animated skin frame table (animatedskins).
  *
  * Extracted from LMexpress.sniff2.js.
@@ -7,7 +8,7 @@
     if (window._lmAnimatedSkinsLoaded) return;
     window._lmAnimatedSkinsLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.skins = LM.skins || {};
 
     var animatedskins =      {

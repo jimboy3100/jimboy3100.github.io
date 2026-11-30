@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — i18n bridge (extracted from LMexpress.js L3512-3658).
  *
  * Thin wrapper around the full language system (languages/lm-i18n.js) and
@@ -20,15 +21,18 @@
     if (window._lmI18nBridgeLoaded) return;
     window._lmI18nBridgeLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.i18n = LM.i18n || {};
 
-    /** Return translated string for key k with optional interpolation args. */
+    /** Return translated string for key k with optional interpolation args.
+     * @param {string} k @param {any} [v] lmT's vars (any, as lmT takes them) @returns {string} */
     function _lmxT(k, v) {
         return window.lmT ? window.lmT(k, v) : String(k);
     }
 
-    /** Return HTML-escaped translated string for key k with optional interpolation args. */
+    /** Return HTML-escaped translated string for key k with optional interpolation args.
+     * @param {string} k @param {any} [v] @returns {string} */
     function _lmxE(k, v) {
         return String(_lmxT(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
@@ -50,17 +54,20 @@
 
     /* ---- canonical accessors ------------------------------------------- */
 
-    /** Get a translated string by key. */
+    /** Get a translated string by key.
+     * @param {string} key @param {any} [args] lmT's vars @returns {string} */
     function t(key, args) {
         return _lmxT(key, args);
     }
 
-    /** Get an HTML-escaped translated string by key. */
+    /** Get an HTML-escaped translated string by key.
+     * @param {string} key @param {any} [args] @returns {string} */
     function e(key, args) {
         return _lmxE(key, args);
     }
 
-    /** HTML-escape a raw language string (replaces &, <, >). */
+    /** HTML-escape a raw language string (replaces &, <, >).
+     * @param {unknown} s @returns {string} */
     function escLang(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
@@ -70,8 +77,8 @@
     /**
      * Load a <script> from legendmod.ml; on failure retry from github.io.
      * @param {string}   src     — the full URL
-     * @param {Function} onload  — called on success
-     * @param {Function} onfail  — called when both origins fail
+     * @param {() => void} onload  — called on success
+     * @param {() => void} onfail  — called when both origins fail
      */
     function addScript(src, onload, onfail) {
         var script = document.createElement('script');
@@ -92,6 +99,7 @@
 
     /* ---- language pack handler ------------------------------------------ */
 
+    /** @type {{ loading: boolean } | undefined} */
     var langHandler;
 
     function runLanguageHandler() {
@@ -102,7 +110,7 @@
         if (!langHandler) langHandler = { loading: false };
         if (langHandler.loading) return;
         langHandler.loading = true;
-        var done = function () { langHandler.loading = false; };
+        var done = function () { /** @type {{ loading: boolean }} */ (langHandler).loading = false; }; /* made above */
         addScript('https://www.legendmod.ml/LMexpress/utils/LanguagePackHandler.js?v=' + (window.OgVer || ''), done, done);
     }
 
@@ -132,7 +140,7 @@
     function showLanguageChooser() {
         if (document.getElementById('lm-lang-first')) return;
         var L = window.LMi18n;
-        var esc = function (k) { return escLang(window.lmT(k)); };
+        var esc = function (/** @type {string} */ k) { return escLang(window.lmT(k)); };
         var box = $('<div class="modal fade in" id="lm-lang-first" role="dialog" aria-modal="true" aria-hidden="false" style="display:block;">' +
             '<div class="modal-backdrop fade in"></div>' +
             '<div class="modal-dialog" style="width:340px;max-width:calc(100vw - 16px);">' +
@@ -165,6 +173,7 @@
             if ($('#legendlanguages').length) changeLang(true);
             else L.setLang(n);
         });
+        /** @param {KeyboardEvent} ev */
         function onKey(ev) {
             if (ev.key === 'Escape' || ev.keyCode === 27) { ev.preventDefault(); ev.stopImmediatePropagation(); close(); }
             else if ((ev.key === 'Enter' || ev.keyCode === 13) && document.activeElement === sel[0]) { ev.preventDefault(); ev.stopImmediatePropagation(); box.find('.lm-lang-first-ok').trigger('click'); }
@@ -183,7 +192,8 @@
         firstLanguageChooser();
     }
 
-    /** Handle language change from dropdown or programmatic call. */
+    /** Handle language change from dropdown or programmatic call.
+     * @param {unknown} [fromUser] true when the player chose it (also bound as an event handler) */
     function changeLang(fromUser) {
         window.languagemod = $('#legendlanguages').val();
         if (!window.LMi18n) {
@@ -198,7 +208,7 @@
 
     /* peer language changes (from parent frame) */
     if (window.LMi18n && typeof window.LMi18n.onChange === 'function') {
-        window.LMi18n.onChange(function (code, prev, from) {
+        window.LMi18n.onChange(/** @param {string} code @param {string} prev @param {string} from */ function (code, prev, from) {
             var n = window.LMi18n.num();
             if (from !== 'peer' || String(window.languagemod) === n) return;
             window.languagemod = n;
@@ -219,6 +229,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, Function>} */
     var globals = {
         languagemodfun:          langSetup,
         changeModLanguage:       changeLang,

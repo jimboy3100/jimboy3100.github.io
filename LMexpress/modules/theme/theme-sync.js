@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Theme cross-frame sync (extracted from LMexpress.js L7788-7884).
  *
  * Manages live theme distribution to Legend pages (embedded iframes and tabs)
@@ -11,19 +12,23 @@
     if (window._lmThemeSyncLoaded) return;
     window._lmThemeSyncLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.theme = LM.theme || {};
 
     /* shortcuts to theme-data.js exports */
-    var td = LM.theme;
+    /* LM.theme: seeded on the line above; theme-data.js (loaded before) fills these */
+    var td = /** @type {{ ORIGINS?: string[], themeData?: () => Record<string, string>, themeUrl?: (u: string) => string }} */ (LM.theme);
     var ORIGINS = function () { return td.ORIGINS || window.LM_THEME_ORIGINS || []; };
     var themeData = function () { return (td.themeData || window.lmThemeData)(); };
-    var themeUrl  = function (u) { return (td.themeUrl || window.lmThemeUrl)(u); };
+    var themeUrl  = function (/** @type {string} */ u) { return (td.themeUrl || window.lmThemeUrl)(u); };
 
     /* ---- link interception --------------------------------------------- */
 
+    /** @param {Event} ev */
     function onLink(ev) {
-        var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+        /* the target as an Element: used only when it has closest (checked) */
+        var a = ev.target && /** @type {Element} */ (ev.target).closest ? /** @type {Element} */ (ev.target).closest('a[href]') : null;
         if (!a) return;
         var href = a.getAttribute('href');
         if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
@@ -36,7 +41,8 @@
 
     /* ---- peer tracking ------------------------------------------------- */
 
-    /** The origins a Legend page can have; empty for other sites. */
+    /** The origins a Legend page can have; empty for other sites.
+     * @param {string} url @returns {string[]} */
     function themeOrigins(url) {
         try {
             var o = new URL(url, location.href).origin;
@@ -46,14 +52,17 @@
         return [];
     }
 
-    var peers = [], timer = 0;
+    /* the frames that asked for the theme (their window, origin and how many times they asked) */
+    var /** @type {Array<{ win: Window, origin: string, n: number }>} */ peers = [], timer = 0;
 
+    /** @param {unknown} win */
     function findPeer(win) {
         for (var i = 0; i < peers.length; i++) if (peers[i].win === win) return peers[i];
         return null;
     }
 
-    /** Send theme to a specific iframe element. */
+    /** Send theme to a specific iframe element.
+     * @param {HTMLIFrameElement} iframeEl */
     function themeSend(iframeEl) {
         if (!iframeEl || !iframeEl.contentWindow) return;
         var p = findPeer(iframeEl.contentWindow);
@@ -61,7 +70,7 @@
         if (!to.length) return;
         var msg = { type: 'lm-theme', theme: themeData() };
         to.forEach(function (o) {
-            try { iframeEl.contentWindow.postMessage(msg, o); } catch (e) { }
+            try { /** @type {Window} */ (iframeEl.contentWindow).postMessage(msg, o); } catch (e) { } /* checked at the top */
         });
     }
 
@@ -92,18 +101,19 @@
             p.origin = ev.origin;
         } else {
             if (peers.length >= 16) peers.shift();
-            peers.push({ win: ev.source, origin: ev.origin, n: 1 });
+            peers.push({ win: /** @type {Window} */ (ev.source), origin: ev.origin, n: 1 }); /* a frame's page posts it */
         }
-        try { ev.source.postMessage({ type: 'lm-theme', theme: themeData() }, ev.origin); } catch (e) { }
+        try { /** @type {Window} */ (ev.source).postMessage({ type: 'lm-theme', theme: themeData() }, ev.origin); } catch (e) { }
     });
 
     /* i18n language changes should re-broadcast theme */
     try { if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(themeChanged); } catch (e) { }
 
-    /** Send theme to all iframes inside a modal selector (after build). */
+    /** Send theme to all iframes inside a modal selector (after build).
+     * @param {string} sel */
     function themeSendToModalIframes(sel) {
         setTimeout(function () {
-            $(sel).find('iframe').each(function () {
+            $(sel).find('iframe').each(/** @this {HTMLIFrameElement} */ function () {
                 themeSend(this);
                 var el = this;
                 $(this).on('load', function () { themeSend(el); });
@@ -131,6 +141,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, unknown>} */
     var globals = {
         lmThemeOrigins:             themeOrigins,
         lmThemeSend:                themeSend,

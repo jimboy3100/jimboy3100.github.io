@@ -1,3 +1,4 @@
+// @ts-check
 /* Menu, HUD, Tools tab, minimap shortcut rows, leaderboard dropdowns & footer DOM setup.
  * Extracted cleanly from initializeLM in LMexpress.js (L5645-5973, L6393-6435).
  *
@@ -8,12 +9,13 @@
     if (window._lmBootDomSetupLoaded) return;
     window._lmBootDomSetupLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
     var xT = window._lmxT || String;
     var xE = window._lmxE || String;
-    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
+    var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
 
     function snapshotThemeInputs() {
         window.legbgcolor   = $('#menuPanelColor').val();
@@ -130,7 +132,7 @@
             if (after.length && after.parent().is(host)) row.insertAfter(after); else row.appendTo(host);
         });
         [['minimapPicture', 'minimapbckimg'], ['leadbPicture', 'leadbimg'], ['teambPicture', 'teambimg']].forEach(function (f) {
-            var el = document.getElementById(f[0]), v = null;
+            var el = /** @type {HTMLInputElement | null} */ (document.getElementById(f[0])), v = null;
             try { v = localStorage.getItem(f[1]); } catch (e) { }
             if (el && !el.value && v && v !== 'null') el.value = v;
         });
@@ -144,7 +146,7 @@
         if (typeof window.changeFrameWorkStart === 'function') window.changeFrameWorkStart();
 
         for (var n = 1; n <= 7; n++) $('#note' + n).val(localStorage.getItem('note' + n));
-        $('.note').on('input change keyup', function (event) {
+        $('.note').on('input change keyup', /** @param {{ target: HTMLElement }} event jQuery's event */ function (event) {
             localStorage.setItem(event.target.id, $(event.target).val());
         });
 
@@ -231,6 +233,7 @@
         $('#searchBtn').tooltip('disable');
     }
 
+    /** @param {string} modVersion */
     function buildFooterAndCloudButtons(modVersion) {
         $('#menu-footer').text('').css('position', 'relative');
         $('#menu-footer').prepend(
@@ -272,7 +275,7 @@
     }
 
     LM.boot.snapshotThemeInputs = snapshotThemeInputs;
-    LM.boot.buildDom = function (modVersion) {
+    LM.boot.buildDom = /** @param {string} modVersion */ function (modVersion) {
         snapshotThemeInputs();
         buildOverlaysAndNotes();
         buildToolsTab();

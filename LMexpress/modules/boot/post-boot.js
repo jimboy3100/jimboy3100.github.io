@@ -1,3 +1,4 @@
+// @ts-check
 /* post-boot.js — Opt-in legacy mobile gamepad fallback and lazy twemoji parsing.
  *
  * Extracted from LMexpress.sniff3.js.
@@ -7,6 +8,7 @@
     if (window._lmPostBootLoaded) return;
     window._lmPostBootLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
@@ -38,6 +40,7 @@
     }
 
     function parseEmojiLazy() {
+        /** @type {(Element & { _lmTwemojiParsed?: boolean }) | undefined} */
         var emojiContainer = document.getElementsByClassName('emoji-content')[0];
         if (!emojiContainer || !window.twemoji) return false;
         if (emojiContainer._lmTwemojiParsed) return true;

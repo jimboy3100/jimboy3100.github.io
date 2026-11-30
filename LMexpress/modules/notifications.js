@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod notification centre and sound mixer.
  *
  * Notification centre (option "notificationCentre", off by default): every toastr toast
@@ -13,10 +14,15 @@
  * asks LMNotifications.soundVolume / videoVolume where it plays a sound and reports the started
  * playback with duckPlayback (LMNotifications.play does both).
  */
-(function (root) {
+(/** @param {Window} root */ function (root) {
     'use strict';
     if (root._lmNotificationsLoaded) return;
     root._lmNotificationsLoaded = true;
+
+    /** @typedef {{ id: number, t: number, ty: string, c: string, m: string }} NfItem  a kept toast (ty: its type, c: its category, m: its text) */
+    /** @typedef {{ items: NfItem[], nextId: number }} NfState */
+    /** @typedef {{ readId: number, muted: Record<string, true>, cat: string, type: string }} NfPrefs */
+    /** @typedef {HTMLMediaElement & { _lmDuckL?: boolean }} NfAudio  a sound's element (_lmDuckL: its end listeners are on) */
 
     var CATEGORIES = ['achievements', 'bests', 'party', 'replay', 'connection', 'settings', 'chat', 'other'];
     var TYPES = ['success', 'info', 'warning', 'error'];
@@ -29,10 +35,13 @@
     var DUCK_MAX_MS = 10000;     /* at most, for a long sound */
     var DUCK_LEVEL = 0.3;        /* their volume meanwhile, as a fraction */
     /* channels whose sound lowers the video skins while "audioDucking" is on */
+    /** @type {Record<string, number>} */
     var DUCK_CHANNELS = { chat: 1, commands: 1, notifications: 1 };
+    /** @type {Record<string, string>} */
     var CHANNEL_KEYS = { chat: 'volChat', commands: 'volCommands', gameplay: 'volGameplay', notifications: 'volNotifications' };
     /* "[TAG]:" prefixes used by the toasts. SERVER (the generic prefix) and ERROR are not
      * listed: their text decides. */
+    /** @type {Record<string, string>} */
     var TAGS = {
         'SETTINGS': 'settings', 'PRESET': 'settings', 'MULTIBOX': 'settings',
         'PARTY': 'party', 'TEAM': 'party', 'CLAN': 'party', 'INVITE': 'party',
@@ -42,6 +51,7 @@
         'BADGE': 'achievements', 'ACHIEVEMENT': 'achievements', 'ACHIEVEMENTS': 'achievements',
         'BEST': 'bests', 'RECORD': 'bests'
     };
+    /** @type {Array<[string, RegExp]>} */
     var CONTENT_RULES = [
         ['achievements', /\bbadges?\b|achievement|\bunlocked\b/],
         ['bests', /personal best|new best|new record|record broken|\bbeat your (best|record)/],
@@ -53,7 +63,9 @@
 
     /* ── pure helpers (also used by developers/tests/notifications.js) ── */
 
+    /** @param {string} s */
     function decodeEntities(s) {
+        /** @type {Record<string, string>} */
         var named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
         return s.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6}|#39);/gi, function (all, code) {
             var c = code.toLowerCase();
@@ -72,6 +84,7 @@
 
     /* Toast HTML to plain text without parsing it as HTML (no DOM, so nothing in it can
      * load or run): script/style blocks and tags removed, entities decoded, spaces folded. */
+    /** @param {*} html the toast text: a string, number or jQuery object (any: toastr callers pass any of them) @param {number} [max] */
     function stripHtml(html, max) {
         if (html == null) return '';
         var s = typeof html === 'string' ? html : (typeof html === 'number' || typeof html === 'boolean') ? String(html) : '';
@@ -90,6 +103,7 @@
     }
 
     /* Category of a toast: chat popups by their markup, then the "[TAG]:" prefix, then words. */
+    /** @param {unknown} rawHtml @param {unknown} text */
     function detectCategory(rawHtml, text) {
         var raw = typeof rawHtml === 'string' ? rawHtml : '';
         if (/class\s*=\s*["']?(message|command)-(nick|text)\b/i.test(raw)) return 'chat';
@@ -107,6 +121,7 @@
         return 'other';
     }
 
+    /** @param {string} type @param {unknown} message @param {unknown} title @param {number} id @param {number} now @returns {NfItem} */
     function makeItem(type, message, title, id, now) {
         var msg = stripHtml(message);
         var ttl = typeof title === 'string' ? stripHtml(title, 80) : '';
@@ -122,8 +137,9 @@
     }
 
     /* Stored list -> clean list: anything malformed is dropped, text re-capped, ids unique. */
+    /** @param {unknown} arr @returns {NfItem[]} */
     function sanitizeItems(arr) {
-        var out = [], seen = {};
+        var out = /** @type {NfItem[]} */ ([]), seen = /** @type {Record<number, number>} */ ({});
         if (!Array.isArray(arr)) return out;
         for (var i = 0; i < arr.length; i++) {
             var it = arr[i];
@@ -140,7 +156,9 @@
         return out;
     }
 
+    /** @param {unknown} raw @returns {NfState} */
     function parseStore(raw) {
+        /** @type {NfState} */
         var state = { items: [], nextId: 1 };
         if (typeof raw !== 'string' || !raw || raw.length > MAX_BYTES * 4) return state;
         var o = null;
@@ -154,6 +172,7 @@
     }
 
     /* JSON for storage, oldest entries dropped until it fits maxBytes (characters). */
+    /** @param {{ items?: NfItem[], nextId: number }} state @param {number} [maxBytes] */
     function serializeStore(state, maxBytes) {
         var items = (state.items || []).slice(-MAX_ITEMS);
         var limit = maxBytes || MAX_BYTES;
@@ -165,8 +184,11 @@
         return json;
     }
 
+    /** @param {unknown} raw @returns {NfPrefs} */
     function parsePrefs(raw) {
+        /** @type {NfPrefs} */
         var p = { readId: 0, muted: {}, cat: 'all', type: 'all' };
+        /** @type {any} the JSON.parse result (stored data, checked below) */
         var o = null;
         try { o = typeof raw === 'string' && raw.length < 4000 ? JSON.parse(raw) : null; } catch (e) { o = null; }
         if (!o || typeof o !== 'object') return p;
@@ -180,12 +202,14 @@
         return p;
     }
 
+    /** @param {NfItem[]} items @param {number} readId */
     function unreadCount(items, readId) {
         var n = 0;
         for (var i = items.length - 1; i >= 0 && items[i].id > readId; i--) n++;
         return n;
     }
 
+    /** @param {NfItem[]} items @param {string} [cat] @param {string} [type] */
     function filterItems(items, cat, type) {
         var out = [];
         for (var i = items.length - 1; i >= 0; i--) {
@@ -198,6 +222,7 @@
     }
 
     /* a volume setting: a number 0..1, anything else counts as 1 (unchanged) */
+    /** @param {unknown} v */
     function vol(v) {
         var n = typeof v === 'number' ? v : (typeof v === 'string' && v !== '' ? Number(v) : NaN);
         if (!Number.isFinite(n)) return 1;
@@ -205,6 +230,7 @@
     }
 
     /* base volume x channel x master x ducking, kept inside 0..1 (media elements throw outside) */
+    /** @param {unknown} base @param {unknown} channel @param {unknown} master @param {unknown} [duck] */
     function mixVolume(base, channel, master, duck) {
         var b = Number(base);
         if (!Number.isFinite(b)) b = 0;
@@ -219,7 +245,8 @@
     function storage() { try { return root.localStorage || null; } catch (e) { return null; } }
     function now() { return Date.now(); }
 
-    var state = null, prefs = null, saveTimer = null;
+    /* state, prefs: set by load(), which every user calls first (the casts below: after load()) */
+    var state = /** @type {NfState | null} */ (null), prefs = /** @type {NfPrefs | null} */ (null), saveTimer = /** @type {number | null} */ (null);
 
     function load() {
         if (state) return;
@@ -230,6 +257,7 @@
         if (prefs.readId >= state.nextId) prefs.readId = state.nextId - 1;
     }
 
+    /** @param {string} key @param {string} value */
     function writeKey(key, value) {
         var ls = storage();
         if (!ls) return false;
@@ -253,13 +281,14 @@
         saveTimer = setTimeout(saveNow, 1000);
     }
 
+    /** @param {string} type @param {unknown} message @param {unknown} [title] */
     function record(type, message, title) {
         load();
-        var it = makeItem(type, message, title, state.nextId, now());
+        var it = makeItem(type, message, title, /** @type {NfState} */ (state).nextId, now());
         if (!it.m) return null;
-        state.nextId++;
-        state.items.push(it);
-        if (state.items.length > MAX_ITEMS) state.items.splice(0, state.items.length - MAX_ITEMS);
+        /** @type {NfState} */ (state).nextId++;
+        /** @type {NfState} */ (state).items.push(it);
+        if (/** @type {NfState} */ (state).items.length > MAX_ITEMS) /** @type {NfState} */ (state).items.splice(0, /** @type {NfState} */ (state).items.length - MAX_ITEMS);
         saveSoon();
         ui.changed();
         return it;
@@ -267,18 +296,19 @@
 
     /* ── toastr wrapper ── */
 
+    /** @param {any} t the toastr object (vendor library, untyped) */
     function wrapToastr(t) {
         if (!t || t._lmNotifWrapped) return false;
         TYPES.forEach(function (type) {
             var orig = t[type];
             if (typeof orig !== 'function') return;
-            var wrapped = function (message, title) {
+            var wrapped = /** @this {unknown} @param {unknown} message @param {unknown} [title] */ function (message, title) {
                 var it = null;
                 if (enabled()) {
                     try { it = record(type, message, title); } catch (e) { it = null; }
                     /* a category the player muted: recorded, not shown. An empty jQuery set stands
                      * in for the toast so callers that chain on it (.css(...)) keep working. */
-                    if (it && prefs.muted[it.c]) return root.jQuery ? root.jQuery() : undefined;
+                    if (it && /** @type {NfPrefs} */ (prefs).muted[it.c]) return root.jQuery ? root.jQuery() : undefined;
                 }
                 return orig.apply(this, arguments);
             };
@@ -293,6 +323,7 @@
      * mute he just set with its Unmute button): kept in the list like any other, but shown also
      * when its category is muted. With Other muted the Muted users list never showed, so nobody
      * could be unmuted. */
+    /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [options] */
     function showAlways(type, message, title, options) {
         var t = root.toastr;
         if (!t || TYPES.indexOf(type) < 0 || typeof t[type] !== 'function') return undefined;
@@ -305,6 +336,7 @@
 
     var duckUntil = 0;
 
+    /** @param {string} channel */
     function channelVolume(channel) {
         var s = settings();
         var key = CHANNEL_KEYS[channel];
@@ -315,6 +347,7 @@
         return settings().audioDucking && now() < duckUntil ? DUCK_LEVEL : 1;
     }
 
+    /** @param {number} base */
     function videoVolume(base) {
         var s = settings();
         /* base is the video skin sound level already (one volume slider for them, Settings > Skins) */
@@ -324,6 +357,7 @@
     /* Ducks of the sounds playing now, { a: audio element, until: ms }: the video skins stay low until
      * the latest deadline. Their 500 ms volume tick (lmVideoSkinRegistry in ogario.v4.js) keeps them
      * low until then and brings them back afterwards. */
+    /** @type {{ a: NfAudio | null, until: number }[]} */
     var ducks = [];
     function duckRecompute() {
         var t = now(), max = 0;
@@ -331,6 +365,7 @@
         ducks.forEach(function (d) { if (d.until > max) max = d.until; });
         duckUntil = max;
     }
+    /** @param {number} until @param {NfAudio | null} [audio] */
     function duck(until, audio) {
         var wasDucked = now() < duckUntil;
         /* the same element played again: its new playback replaces the old one */
@@ -347,10 +382,12 @@
         }
     }
     /* a sound ended or failed: its duck ends (others keep theirs) */
+    /** @param {NfAudio} audio */
     function release(audio) {
         ducks = ducks.filter(function (d) { return d.a !== audio; });
         duckRecompute();
     }
+    /** @param {NfAudio} audio */
     function listenEnd(audio) {
         if (audio._lmDuckL || typeof audio.addEventListener !== 'function') return;
         try { audio._lmDuckL = true; } catch (e) { return; }
@@ -360,6 +397,7 @@
      * heard: volume above 0, not muted, and play() succeeded (a muted channel or a refused play,
      * e.g. no user gesture yet, must not lower the video). Lasts as long as the sound still plays
      * (DUCK_MS when its length is unknown, at most DUCK_MAX_MS), less when it ends or fails. */
+    /** @param {NfAudio | null | undefined} audio @param {string} channel @param {Promise<void> | undefined} [p] */
     function duckPlayback(audio, channel, p) {
         if (!audio || !settings().audioDucking || !DUCK_CHANNELS[channel]) return;
         if (audio.muted || !(+audio.volume > 0)) return;
@@ -376,12 +414,14 @@
     }
 
     /* volume for a sound of this channel (ducking: duckPlayback once it plays) */
+    /** @param {string} channel */
     function soundVolume(channel) {
         return channelVolume(channel);
     }
 
     /* gain of one sound inside its channel (0..1, default 1): a quiet effect stays below the
      * channel volume, never above it, so the channel / master sliders and a muted channel still win */
+    /** @param {unknown} g */
     function gainOf(g) {
         if (g == null) return 1;
         var n = Number(g);
@@ -390,6 +430,7 @@
 
     /* for scripts: play an Audio element on a mixer channel; gain (optional, 0..1) lowers it inside
      * the channel (soundVolume(channel) x gain) */
+    /** @param {NfAudio | null | undefined} audio @param {string} [channel] @param {unknown} [gain] */
     function play(audio, channel, gain) {
         if (!audio || typeof audio.play !== 'function') return;
         try {
@@ -406,15 +447,21 @@
 
     /* texts: the settings keys of the language packs (developers/i18n/src/settings.json), the same
      * labels the menu shows */
+    /** @type {Record<string, string>} */
     var CAT_KEYS = {
         achievements: 'lmNotifCatAchievements', bests: 'lmNotifCatBests', party: 'lmNotifCatParty', replay: 'lmNotifCatReplay',
         connection: 'lmNotifCatConnection', settings: 'lmNotifCatSettings', chat: 'lmNotifCatChat', other: 'lmNotifCatOther'
     };
+    /** @type {Record<string, string>} */
     var TYPE_KEYS = { success: 'lmNotifTypeSuccess', info: 'lmNotifTypeInfo', warning: 'lmNotifTypeWarning', error: 'lmNotifTypeError' };
+    /** @type {Record<string, string>} */
     var TYPE_COLORS = { success: '#51a351', info: '#2f96b4', warning: '#f89406', error: '#bd362f' };
 
+    /** @param {string} key */
     function L(key) { return typeof root.lmT === 'function' ? root.lmT('settings.' + key) : key; }
+    /** @param {string} c */
     function catLabel(c) { return L(CAT_KEYS[c] || CAT_KEYS.other); }
+    /** @param {string} ty */
     function typeLabel(ty) { return L(TYPE_KEYS[ty] || TYPE_KEYS.info); }
 
     var CSS = '' +
@@ -447,6 +494,12 @@
         '#lm-notif-panel .lmn-meta{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,rgba(238,238,238,.65));margin-bottom:2px}' +
         '#lm-notif-panel .lmn-empty{padding:16px 10px;text-align:center;color:var(--lm-tc2,rgba(238,238,238,.6))}';
 
+    /** @typedef {{ bell: HTMLButtonElement | null, count: HTMLSpanElement | null, panel: (HTMLDivElement & { _lmEsc?: boolean }) | null,
+     *   list: HTMLElement | null, timer: null, placedAt: { x: number, y: number, w: number, h: number, free: boolean } | null,
+     *   muteBoxes?: Record<string, HTMLInputElement>, note?: HTMLElement,
+     *   changed(): void, css(): void, sync(): void, updateCount(): void, place(): void, build(): void, renderList(): void,
+     *   open(): void, close(): void, toggle(): void, syncMutes(): void, relabel(): void }} NfUi  the bell and its panel */
+    /** @type {NfUi} */
     var ui = {
         bell: null,
         count: null,
@@ -506,9 +559,9 @@
         updateCount: function () {
             if (!this.bell) return;
             load();
-            var n = unreadCount(state.items, prefs.readId);
-            this.count.style.display = n ? '' : 'none';
-            this.count.textContent = n > 99 ? '99+' : String(n);
+            var n = unreadCount(/** @type {NfState} */ (state).items, /** @type {NfPrefs} */ (prefs).readId);
+            /** @type {HTMLSpanElement} */ (this.count).style.display = n ? '' : 'none';
+            /** @type {HTMLSpanElement} */ (this.count).textContent = n > 99 ? '99+' : String(n);
             var title = L('lmNotifTitle') + (n ? ' (' + n + ')' : '');
             this.bell.title = title;
             this.bell.setAttribute('aria-label', title);
@@ -523,7 +576,7 @@
             var w = root.innerWidth || d.documentElement.clientWidth, h = root.innerHeight || d.documentElement.clientHeight;
             var size = 32, gap = 6;
             var rects = avoidRects();
-            var free = function (x, y) {
+            var free = /** @param {number} x @param {number} y */ function (x, y) {
                 for (var i = 0; i < rects.length; i++) {
                     var r = rects[i];
                     if (x < r.right + gap && x + size > r.left - gap && y < r.bottom + gap && y + size > r.top - gap) return false;
@@ -544,7 +597,7 @@
         build: function () {
             var d = root.document;
             this.css();
-            var p = d.createElement('div');
+            var p = /** @type {HTMLDivElement & { _lmEsc?: boolean }} */ (d.createElement('div'));
             p.id = 'lm-notif-panel';
             p.classList.add('lm-modal-container', 'lm-w');
             p.setAttribute('role', 'dialog');
@@ -570,15 +623,15 @@
             cat.setAttribute('aria-label', L('lmNotifCategory'));
             addOpt(cat, 'all', L('lmNotifAllCats'));
             CATEGORIES.forEach(function (c) { addOpt(cat, c, catLabel(c)); });
-            cat.value = prefs.cat;
-            cat.addEventListener('change', function () { prefs.cat = cat.value; saveSoon(); ui.renderList(); });
+            cat.value = /** @type {NfPrefs} */ (prefs).cat;
+            cat.addEventListener('change', function () { /** @type {NfPrefs} */ (prefs).cat = cat.value; saveSoon(); ui.renderList(); });
             var type = d.createElement('select');
             type.className = 'lmn-type';
             type.setAttribute('aria-label', L('lmNotifType'));
             addOpt(type, 'all', L('lmNotifAllTypes'));
             TYPES.forEach(function (t) { addOpt(type, t, typeLabel(t)); });
-            type.value = prefs.type;
-            type.addEventListener('change', function () { prefs.type = type.value; saveSoon(); ui.renderList(); });
+            type.value = /** @type {NfPrefs} */ (prefs).type;
+            type.addEventListener('change', function () { /** @type {NfPrefs} */ (prefs).type = type.value; saveSoon(); ui.renderList(); });
             var mutesBtn = btn(L('lmNotifMutesBtn'), function () {
                 mutes.style.display = mutes.style.display === 'none' ? '' : 'none';
             });
@@ -591,15 +644,15 @@
             var mutes = el('div', 'lmn-mutes');
             mutes.style.display = 'none';
             mutes.appendChild(el('div', 'lmn-meta', L('lmNotifMutesTitle')));
-            var boxes = this.muteBoxes = {};
+            var boxes = this.muteBoxes = /** @type {Record<string, HTMLInputElement>} */ ({});
             CATEGORIES.forEach(function (c) {
                 var lab = d.createElement('label');
                 var cb = d.createElement('input');
                 cb.type = 'checkbox';
-                cb.checked = !!prefs.muted[c];
+                cb.checked = !!/** @type {NfPrefs} */ (prefs).muted[c];
                 boxes[c] = cb;
                 cb.addEventListener('change', function () {
-                    if (cb.checked) prefs.muted[c] = true; else delete prefs.muted[c];
+                    if (cb.checked) /** @type {NfPrefs} */ (prefs).muted[c] = true; else delete /** @type {NfPrefs} */ (prefs).muted[c];
                     saveNow();
                 });
                 lab.appendChild(cb);
@@ -628,8 +681,8 @@
             var d = root.document, list = this.list;
             if (!list) return;
             while (list.firstChild) list.removeChild(list.firstChild);
-            this.note.style.display = enabled() ? 'none' : '';
-            var items = filterItems(state.items, prefs.cat, prefs.type);
+            /** @type {HTMLElement} */ (this.note).style.display = enabled() ? 'none' : '';
+            var items = filterItems(/** @type {NfState} */ (state).items, /** @type {NfPrefs} */ (prefs).cat, /** @type {NfPrefs} */ (prefs).type);
             if (!items.length) {
                 list.appendChild(el('li', 'lmn-empty', L('lmNotifEmpty')));
                 return;
@@ -637,7 +690,7 @@
             var frag = d.createDocumentFragment();
             items.forEach(function (it) {
                 var li = d.createElement('li');
-                if (it.id > prefs.readId) li.className = 'lmn-unread';
+                if (it.id > /** @type {NfPrefs} */ (prefs).readId) li.className = 'lmn-unread';
                 li.style.borderLeftColor = TYPE_COLORS[it.ty] || '#888';
                 li.appendChild(el('div', 'lmn-meta', fmtTime(it.t) + ' \u00b7 ' + typeLabel(it.ty) + ' \u00b7 ' + catLabel(it.c)));
                 li.appendChild(el('div', 'lmn-text', it.m)); /* textContent: stored text is never HTML */
@@ -650,7 +703,7 @@
             if (!root.document || !root.document.body) return;
             load();
             if (!this.panel) this.build();
-            this.panel.style.display = '';
+            /** @type {HTMLDivElement} */ (this.panel).style.display = '';
             this.renderList();
             root.addEventListener('keydown', onEsc, true);
         },
@@ -665,7 +718,7 @@
         /* the mute boxes follow a change made from outside the panel (LMNotifications.setMuted) */
         syncMutes: function () {
             var boxes = this.panel && this.muteBoxes;
-            if (boxes) CATEGORIES.forEach(function (c) { if (boxes[c]) boxes[c].checked = !!prefs.muted[c]; });
+            if (boxes) CATEGORIES.forEach(function (c) { if (/** @type {Record<string, HTMLInputElement>} */ (boxes)[c]) /** @type {Record<string, HTMLInputElement>} */ (boxes)[c].checked = !!/** @type {NfPrefs} */ (prefs).muted[c]; });
         },
         /* another language: the panel is built again (open again if it was open), the bell retitled */
         relabel: function () {
@@ -680,6 +733,7 @@
         }
     };
 
+    /** @param {KeyboardEvent} e */
     function onEsc(e) {
         if (!(e.key === 'Escape' || e.keyCode === 27) || !ui.panel || ui.panel.style.display === 'none') return;
         if (root.LMWinStack && typeof root.LMWinStack.escFor === 'function' && !root.LMWinStack.escFor(ui.panel, e)) return;
@@ -687,25 +741,30 @@
         e.stopPropagation();
         ui.close();
     }
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} [cls] @param {string | null} [text] */
     function el(tag, cls, text) {
         var e = root.document.createElement(tag);
         if (cls) e.className = cls;
         if (text != null) e.textContent = text;
         return e;
     }
+    /** @param {string} text @param {() => void} fn */
     function btn(text, fn) {
         var b = el('button', null, text);
         b.type = 'button';
         b.addEventListener('click', function (ev) { ev.preventDefault(); fn(); });
         return b;
     }
+    /** @param {HTMLSelectElement} sel @param {string} value @param {string} text */
     function addOpt(sel, value, text) {
         var o = root.document.createElement('option');
         o.value = value;
         o.textContent = text;
         sel.appendChild(o);
     }
+    /** @param {number} n */
     function pad2(n) { return n < 10 ? '0' + n : String(n); }
+    /** @param {number} t */
     function fmtTime(t) {
         var dt = new Date(t), today = new Date();
         var hm = pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()) + ':' + pad2(dt.getSeconds());
@@ -715,6 +774,7 @@
 
     /* the bell's spots: along the top edge (outwards from just right of the centre, where the
      * target HUD is not), then the right and left edges, then the bottom */
+    /** @param {number} w @param {number} h @param {number} size @returns {number[][]} */
     function candidateSpots(w, h, size) {
         var m = 8, step = 36, out = [], xs = [], i;
         var maxX = Math.max(m, w - size - m), maxY = Math.max(m, h - size - m);
@@ -732,10 +792,13 @@
      * wrappers) are looked into instead of avoided. Left out: toasts (they come and go) and
      * the main menu (it covers the bell anyway; avoiding it made the bell jump on every
      * menu open / close). */
+    /** @type {Record<string, number>} */
     var SKIP_IDS = { 'lm-notif-bell': 1, 'lm-notif-panel': 1, 'toast-container': 1, 'overlays': 1 };
     /* nothing to see: no children, no text, no background or border (the font preload line
      * "&nbsp;" spans the whole top edge) */
+    /** @type {Record<string, number>} */
     var REPLACED = { IMG: 1, CANVAS: 1, VIDEO: 1, INPUT: 1, BUTTON: 1, SELECT: 1, TEXTAREA: 1, IFRAME: 1, svg: 1, SVG: 1, OBJECT: 1, EMBED: 1 };
+    /** @param {Element} c @param {CSSStyleDeclaration} cs */
     function looksEmpty(c, cs) {
         if (c.children.length || REPLACED[c.tagName]) return false;
         if (String(c.textContent || '').trim()) return false;
@@ -752,9 +815,10 @@
         return true;
     }
     function avoidRects() {
-        var d = root.document, out = [];
+        var d = root.document, out = /** @type {{ left: number, top: number, right: number, bottom: number }[]} */ ([]);
         var w = root.innerWidth || 0, h = root.innerHeight || 0, area = w * h;
         var budget = 1500;
+        /** @param {Element} parent @param {number} depth */
         function visit(parent, depth) {
             var kids = parent.children;
             for (var i = 0; i < kids.length && budget > 0; i++) {
@@ -776,21 +840,21 @@
                 if (depth < 4 && tag !== 'CANVAS' && tag !== 'VIDEO' && tag !== 'IFRAME') visit(c, depth + 1);
             }
         }
-        if (d && d.body && root.getComputedStyle) visit(d.body, 0);
+        if (d && d.body && /** @type {Partial<Window>} */ (root).getComputedStyle) /* missing outside a browser */ visit(d.body, 0);
         return out;
     }
 
     function markAllRead() {
         load();
-        prefs.readId = state.nextId - 1;
+        /** @type {NfPrefs} */ (prefs).readId = /** @type {NfState} */ (state).nextId - 1;
         saveNow();
         ui.changed();
     }
 
     function clearAll() {
         load();
-        state.items = [];
-        prefs.readId = state.nextId - 1;
+        /** @type {NfState} */ (state).items = [];
+        /** @type {NfPrefs} */ (prefs).readId = /** @type {NfState} */ (state).nextId - 1;
         saveNow();
         ui.changed();
     }
@@ -801,6 +865,7 @@
      * switch, a preset, an import, a script) announces it, and refresh is idempotent (one timer at
      * most). The look stays a timer: no single event covers every HUD move (menu, panels, chat,
      * the HUD editor, the phone buttons). */
+    /** @type {number | null} */
     var pollTimer = null;
     function refresh() {
         if (root.toastr && !root.toastr._lmNotifWrapped) wrapToastr(root.toastr);
@@ -815,21 +880,21 @@
     load();
     wrapToastr(root.toastr);
     var api = {
-        record: function (type, message, title) { return record(type, message, title); },
+        record: /** @param {string} type @param {unknown} message @param {unknown} [title] */ function (type, message, title) { return record(type, message, title); },
         showAlways: showAlways,
-        items: function () { load(); return state.items.map(function (it) { return { id: it.id, t: it.t, type: it.ty, category: it.c, text: it.m }; }); },
-        unread: function () { load(); return unreadCount(state.items, prefs.readId); },
+        items: function () { load(); return /** @type {NfState} */ (state).items.map(function (it) { return { id: it.id, t: it.t, type: it.ty, category: it.c, text: it.m }; }); },
+        unread: function () { load(); return unreadCount(/** @type {NfState} */ (state).items, /** @type {NfPrefs} */ (prefs).readId); },
         markAllRead: markAllRead,
         clear: clearAll,
         open: function () { ui.open(); },
         close: function () { ui.close(); },
         toggle: function () { ui.toggle(); },
         refresh: refresh,
-        isMuted: function (cat) { load(); return !!prefs.muted[cat]; },
-        setMuted: function (cat, on) {
+        isMuted: /** @param {string} cat */ function (cat) { load(); return !!/** @type {NfPrefs} */ (prefs).muted[cat]; },
+        setMuted: /** @param {string} cat @param {unknown} on */ function (cat, on) {
             load();
             if (CATEGORIES.indexOf(cat) < 0) return;
-            if (on) prefs.muted[cat] = true; else delete prefs.muted[cat];
+            if (on) /** @type {NfPrefs} */ (prefs).muted[cat] = true; else delete /** @type {NfPrefs} */ (prefs).muted[cat];
             saveNow();
             ui.syncMutes();
         },
@@ -863,7 +928,7 @@
             if (root._lmSettingsReload) {
                 var ls = storage(), raw = null;
                 try { raw = ls && ls.getItem(PREFS_KEY); } catch (e) { }
-                prefs.muted = parsePrefs(raw).muted;
+                /** @type {NfPrefs} */ (prefs).muted = parsePrefs(raw).muted;
             }
             saveNow();
         });

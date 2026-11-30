@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod Lab: experimental features with a switch each, shown in the User Scripts window
  * (plugins.js: next to the plugin that added one, the others under "Experiments"; its hotkey,
  * and the Tools tab button open it).
@@ -20,19 +21,26 @@
      * Pure logic (no DOM)
      * ------------------------------------------------------------------------------------ */
 
+    /** @typedef {{ v: number, on: Record<string, true> }} LabStore */
+    /** @typedef {{ id: string, name: string, description: string, onEnable: (() => void) | null, onDisable: (() => void) | null,
+     *   builtIn?: boolean, key?: string, slot?: number }} LabExperiment */
+
     var STORE_KEY = 'lmLab';
     var MAX = 100;
     var ID_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 
+    /** @param {object} o @param {string} k */
     function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+    /** @param {unknown} v @param {number} max @returns {string} */
     function cleanText(v, max) {
         if (v == null) return '';
         var s = String(v).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
         return s.length > max ? s.slice(0, max).trim() : s;
     }
     /* stored switches -> { v: 1, on: { id: true } } (only valid ids that are on) */
+    /** @param {any} raw JSON text or an object (any: localStorage / caller data, checked here) @returns {LabStore} */
     function validateStore(raw) {
-        var o = raw, out = { v: 1, on: {} }, n = 0;
+        var o = raw, out = /** @type {LabStore} */ ({ v: 1, on: {} }), n = 0;
         if (typeof raw === 'string') { try { o = JSON.parse(raw); } catch (e) { o = null; } }
         if (!o || typeof o !== 'object' || !o.on || typeof o.on !== 'object' || Array.isArray(o.on)) return out;
         for (var k in o.on) {
@@ -42,6 +50,7 @@
         return out;
     }
     /* a registration -> the cleaned experiment, or null */
+    /** @param {any} x a plugin's registration (any: caller data, checked here) @returns {LabExperiment | null} */
     function validateExperiment(x) {
         if (!x || typeof x !== 'object') return null;
         var id = typeof x.id === 'string' && ID_RE.test(x.id) ? x.id : '';
@@ -70,23 +79,29 @@
 
     /* texts: developers/i18n/src (modules.lab.*, pkg.lb2.*) */
     var P = 'modules.lab.';
+    /** @param {string} k @param {object} [vars] */
     function tx(k, vars) { return typeof window.lmT === 'function' ? window.lmT(P + k, vars) : k; }
+    /** @param {string} k */
     function tx2(k) { return typeof window.lmT === 'function' ? window.lmT(k) : k; }
 
     function load() { var raw = null; try { raw = window.localStorage.getItem(STORE_KEY); } catch (e) { } return validateStore(raw); }
+    /** @param {LabStore} st */
     function save(st) { try { window.localStorage.setItem(STORE_KEY, JSON.stringify(validateStore(st))); } catch (e) { } }
 
-    var list = [], byId = {}, active = {};
+    var list = /** @type {LabExperiment[]} */ ([]), byId = /** @type {Record<string, LabExperiment>} */ ({}), active = /** @type {Record<string, boolean>} */ ({});
+    /** @param {LabExperiment} x @param {'onEnable' | 'onDisable'} fn */
     function call(x, fn) {
         if (!x[fn]) return;
-        try { x[fn](); } catch (e) { try { console.warn('[LM Lab] "' + x.id + '" ' + fn + ' failed:', e); } catch (e2) { } }
+        try { /** @type {() => void} */ (x[fn])(); } /* checked above */ catch (e) { try { console.warn('[LM Lab] "' + x.id + '" ' + fn + ' failed:', e); } catch (e2) { } }
     }
+    /** @param {LabExperiment} x @param {boolean} on */
     function apply(x, on) {
         if (!!active[x.id] === on) return;
         active[x.id] = on;
         call(x, on ? 'onEnable' : 'onDisable');
     }
 
+    /** @param {any} def a plugin's registration (any: caller data, checked by validateExperiment) */
     function register(def) {
         var x = validateExperiment(def);
         if (!x || hasOwn(byId, x.id)) return false;
@@ -100,6 +115,7 @@
         notify();
         return true;
     }
+    /** @param {string} id @param {unknown} on */
     function set(id, on) {
         var x = byId[id];
         if (!x) return false;
@@ -111,9 +127,13 @@
         return !!on;
     }
     /* the name / description shown: built-ins in the chosen language, plugins as they gave them */
+    /** @param {LabExperiment} x */
     function nameOf(x) { return x.key ? tx(x.key) : x.name; }
+    /** @param {LabExperiment} x */
     function descOf(x) { return x.key ? tx(x.key + 'Desc') : x.description; }
+    /** @param {string} id */
     function isEnabled(id) { return !!active[id]; }
+    /** @param {unknown} [skipConfirm] */
     function reset(skipConfirm) {
         if (!skipConfirm && !window.confirm(tx2('pkg.lb2.confirmReset'))) return false;
         list.forEach(function (x) { apply(x, false); });
@@ -132,7 +152,7 @@
     }
     /* the User Scripts slot (1-5) whose script registers it now (its top level), 0 otherwise */
     function slotOfCaller() {
-        var cs = document.currentScript, text = cs && typeof cs.text === 'string' ? cs.text : '';
+        var cs = /** @type {HTMLScriptElement | null} */ (document.currentScript), text = cs && typeof cs.text === 'string' ? cs.text : '';
         var ran = window._lmUsRan;
         if (!text || !ran) return 0;
         for (var n = 1; n <= 5; n++) if (ran[n] === text) return n;

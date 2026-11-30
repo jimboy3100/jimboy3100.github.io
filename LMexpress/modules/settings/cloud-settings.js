@@ -1,3 +1,4 @@
+// @ts-check
 /* cloud-settings.js — Cloud settings upload/download via LM account.
  *
  * Extracts: IdfromLegendmod, _lmCloudCode, _lmCloudPass, _lmCloudLogin,
@@ -13,12 +14,12 @@
     if (window._lmCloudSettingsLoaded) return;
     window._lmCloudSettingsLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /** @type {LmModules} */ var LM = window.LM || (window.LM = {});
     LM.settings = LM.settings || {};
 
     function IdfromLegendmod() {
         if (typeof _lmOnLegendWebsite === 'function' && _lmOnLegendWebsite() && $("#UserProfileID2a").val() != "") {
-            window.userid = $("#UserProfileID2a").val();
+            window.userid = /** @type {string} */ ($("#UserProfileID2a").val());
             localStorage.setItem("userid", window.userid);
         }
     }
@@ -27,10 +28,13 @@
         try { return localStorage.getItem('lmCloudSyncCode') || ''; } catch (e) { return ''; }
     }
 
+    /** @param {string} code */
     function _lmCloudPass(code) {
         return code ? 'LMSettings:' + code : 'LMSettings';
     }
 
+    /** @typedef {{ user: string, auth: string }} LmCloudLogin */
+    /** @returns {LmCloudLogin | null} */
     function _lmCloudLogin() {
         var m = window.master;
         if (!m || !m.accessToken || (m.context !== 'google' && m.context !== 'facebook')) return null;
@@ -46,6 +50,8 @@
         return { user: user, auth: m.context + ':' + m.accessToken };
     }
 
+    /** @param {string} method @param {Record<string, string>} headers @param {string | null} body
+     * @param {(x: XMLHttpRequest | null) => void} cb */
     function _lmCloudRequest(method, headers, body, cb) {
         try {
             var x = new XMLHttpRequest();
@@ -57,6 +63,7 @@
         } catch (e) { cb(null); }
     }
 
+    /** @param {boolean} expired */
     function _lmCloudNeedLogin(expired) {
         toastr.warning(_lmxT(expired ? 'lmx.ex.cloudLoginExpired' : 'lmx.ex.cloudNeedLogin'));
     }
@@ -72,14 +79,16 @@
                 if (!x) { toastr.error(_lmxT('lmx.ex.cloudUploadNetwork')); return; }
                 if (x.status === 401) { _lmCloudNeedLogin(true); return; }
                 if (x.status !== 200) { toastr.error(_lmxT('lmx.ex.cloudUploadFailed', [x.status])); return; }
-                postSNEZ("https://api.legendmod.ml/lm-settings", login.user, _lmCloudPass(''), '{}');
+                /* login: checked before the request (the closure loses the narrowing) */
+                postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ (login).user, _lmCloudPass(''), '{}');
                 var code = _lmCloudCode();
-                if (code) postSNEZ("https://api.legendmod.ml/lm-settings", login.user, _lmCloudPass(code), '{}');
-                toastr.info(_lmxT('lmx.ex.cloudSaved', [login.auth.indexOf('google:') === 0 ? 'Google' : 'Facebook']));
+                if (code) postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ (login).user, _lmCloudPass(code), '{}');
+                toastr.info(_lmxT('lmx.ex.cloudSaved', [/** @type {LmCloudLogin} */ (login).auth.indexOf('google:') === 0 ? 'Google' : 'Facebook']));
             }
         );
     }
 
+    /** @param {string} text */
     function _lmCloudSettingsFilter(text) {
         var json;
         try { json = JSON.parse(text); } catch (e) { return text; }
@@ -109,23 +118,25 @@
         IdfromLegendmod();
         var login = _lmCloudLogin();
         if (!login) { _lmCloudNeedLogin(false); return; }
-        var empty = function (x) {
+        var empty = /** @param {XMLHttpRequest} x */ function (x) {
             var b = String(x.response || '').trim();
             return x.status === 404 || (x.status === 200 && (b === '' || b === '{}' || b === '%7B%7D'));
         };
-        var apply = function (x) {
+        var apply = /** @param {XMLHttpRequest} x */ function (x) {
             var _decoded;
             try { _decoded = decodeURIComponent(x.response); } catch (_e) { _decoded = unescape(x.response); }
             $('#import-settings').val(_lmCloudSettingsFilter(_decoded));
             $("#import-settings-btn2").click();
         };
+        /** @type {string[]} */
         var legacy = [];
         var code = _lmCloudCode();
         if (code) legacy.push(_lmCloudPass(code));
         legacy.push(_lmCloudPass(''));
         var nextLegacy = function () {
             if (!legacy.length) { toastr.warning(_lmxT('lmx.ex.cloudNone')); return; }
-            _lmCloudRequest('GET', { username: login.user, password: legacy.shift() }, null, function (x) {
+            /* login: checked above; legacy: not empty (checked just before) */
+            _lmCloudRequest('GET', { username: /** @type {LmCloudLogin} */ (login).user, password: /** @type {string} */ (legacy.shift()) }, null, function (x) {
                 if (!x || x.status !== 200 || empty(x)) return nextLegacy();
                 apply(x);
             });
@@ -151,6 +162,7 @@
     LM.settings.cloudDownload        = SNEZOgarDownload;
 
     /* Backward-compat window globals */
+    /** @type {Record<string, Function>} */
     var globals = {
         IdfromLegendmod: IdfromLegendmod,
         _lmCloudCode: _lmCloudCode,

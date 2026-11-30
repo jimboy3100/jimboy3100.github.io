@@ -1,3 +1,4 @@
+// @ts-check
 /* Shared boot state, launch link parser, localStorage globals & framework helpers.
  * Extracted from LMexpress.js (L4-305, L464-502, L7652-7659).
  *
@@ -8,6 +9,7 @@
     if (window._lmBootStateLoaded) return;
     window._lmBootStateLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
@@ -101,7 +103,8 @@
     window.usedonceSkin          = 0;
     window.detailed              = '';
 
-    try { window.userData = JSON.parse(localStorage.getItem('userData')) || {}; }
+    /* JSON.parse(null) is null (no stored data): the || {} covers it */
+    try { window.userData = JSON.parse(/** @type {string} */ (localStorage.getItem('userData'))) || {}; }
     catch (e) { window.userData = {}; }
 
     window.userip        = '0.0.0.0:0';

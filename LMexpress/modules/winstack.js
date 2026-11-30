@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod window stacking: the window opened or touched last is in front.
  * Each module window has a fixed z-index tier (999990 standard, 999992 stacking windows, panels at
  * 100000-100005; the menu #overlays 100), so a window opened later could open behind one already
@@ -25,9 +26,15 @@
 
     var MAX = 999992;
 
+    /** @typedef {{ base: number, menu: boolean, vis: boolean }} WsState  a tracked window: its own z-index, the menu, shown */
+    /** @typedef {{ v: string, p: string, set?: string }} WsZ  its own inline z-index (value, priority) and the one set here */
+    /** @typedef {HTMLElement & { _lmWs?: WsState | null, _lmWsZ?: WsZ | null, _lmWsBd?: WsEl | null, _lmEsc?: unknown, _lmEscTop?: unknown }} WsEl
+     *  a window root (_lmEsc / _lmEscTop: set by the windows' modules) */
+
     /* z-index per window from their own values, oldest first: the newest gets the highest of them
      * (keepTop: its own, for the menu), each older one at most its own value and below the next
      * newer one */
+    /** @param {number[]} bases @param {boolean} keepTop @returns {number[]} */
     function order(bases, keepTop) {
         var n = bases.length, out = new Array(n);
         if (!n) return out;
@@ -36,25 +43,31 @@
         return out;
     }
 
+    /** @type {WsEl[]} */
     var stack = [];     /* tracked windows, oldest first */
+    /** @type {MutationObserver | null} */
     var mo = null;
 
+    /** @param {WsEl | null} el @returns {WsEl | null} */
     function rootOf(el) {
         var b = D.body;
         while (el && el.parentElement && el.parentElement !== b) el = el.parentElement;
         return el && el.parentElement === b ? el : null;
     }
+    /** @param {Element} el */
     function baseZ(el) {
         var z = parseInt(W.getComputedStyle(el).zIndex, 10);
         return isNaN(z) ? 0 : z;
     }
     /* a module window (not the menu, not the toasts, not a full-screen editor) */
+    /** @param {WsEl | null} el */
     function eligible(el) {
         if (!el || el.nodeType !== 1 || el.parentElement !== D.body || el.id === 'overlays') return false;
         if (!(el.classList.contains('lm-modal-container') || el.querySelector('.lm-modal-container'))) return false;
         var cs = W.getComputedStyle(el), z = parseInt(cs.zIndex, 10);
         return (cs.position === 'fixed' || cs.position === 'absolute') && z >= 1 && z <= MAX;
     }
+    /** @param {WsEl} el */
     function visible(el) {
         if (!el.isConnected) return false;
         var cs = W.getComputedStyle(el);
@@ -62,19 +75,22 @@
     }
     /* an empty full-screen element right before the window that takes taps and lies under it: its
      * backdrop (a layer above the window or one taps go through is something else, e.g. an effect) */
+    /** @param {WsEl} el a tracked window @returns {WsEl | null} */
     function backdropOf(el) {
-        var p = el.previousElementSibling;
+        var p = /** @type {WsEl | null} */ (el.previousElementSibling);
         if (!p || p.children.length) return null;
         var cs = W.getComputedStyle(p);
-        if (cs.position !== 'fixed' || cs.pointerEvents === 'none' || baseZ(p) > el._lmWs.base) return null;
+        if (cs.position !== 'fixed' || cs.pointerEvents === 'none' || baseZ(p) > /** @type {WsState} */ (el._lmWs).base) return null;
         var r = p.getBoundingClientRect();
         return r.width >= W.innerWidth - 2 && r.height >= W.innerHeight - 2 ? p : null;
     }
     /* the z-index on the element is still the one set here (not one its module set since) */
+    /** @param {WsEl} el */
     function ours(el) {
         var o = el._lmWsZ;
         return !!o && el.style.getPropertyValue('z-index') === o.set && el.style.getPropertyPriority('z-index') === 'important';
     }
+    /** @param {WsEl | null} el @param {number} z */
     function setZ(el, z) {
         if (!el) return;
         /* the element's own value, read again when its module changed it meanwhile */
@@ -82,6 +98,7 @@
         el._lmWsZ.set = String(z);
         if (el.style.getPropertyValue('z-index') !== String(z) || el.style.getPropertyPriority('z-index') !== 'important') el.style.setProperty('z-index', String(z), 'important');
     }
+    /** @param {WsEl | null | undefined} el */
     function restoreZ(el) {
         if (!el || !el._lmWsZ) return;
         var mine = ours(el), o = el._lmWsZ;
@@ -90,6 +107,7 @@
         if (!mine) return;
         if (o.v) el.style.setProperty('z-index', o.v, o.p); else el.style.removeProperty('z-index');
     }
+    /** @param {WsEl} el */
     function untrack(el) {
         var i = stack.indexOf(el);
         if (i >= 0) stack.splice(i, 1);
@@ -97,6 +115,7 @@
         if (el._lmWsBd) { restoreZ(el._lmWsBd); el._lmWsBd = null; }
         el._lmWs = null;
     }
+    /** @param {WsEl} el @param {boolean} menu */
     function track(el, menu) {
         if (!el._lmWs) {
             /* its own value, read before anything is changed */
@@ -108,27 +127,28 @@
         stack.push(el);
     }
     function restack() {
+        /** @type {WsEl[]} */
         var vis = [];
         stack.slice().forEach(function (el) {
             if (!el.isConnected) { untrack(el); return; }
             var v = visible(el);
-            el._lmWs.vis = v;
+            /** @type {WsState} */ (el._lmWs).vis = v;
             /* the menu leaves the stack when it closes */
-            if (!v && el._lmWs.menu) { untrack(el); return; }
+            if (!v && /** @type {WsState} */ (el._lmWs).menu) { untrack(el); return; }
             if (v) vis.push(el);
             else { restoreZ(el); if (el._lmWsBd) restoreZ(el._lmWsBd); }
         });
         /* the menu stays in front only until another window opens or is touched: then the windows
          * are above it again as usual */
-        for (var i = vis.length - 2; i >= 0; i--) if (vis[i]._lmWs.menu) { untrack(vis[i]); vis.splice(i, 1); }
+        for (var i = vis.length - 2; i >= 0; i--) if (/** @type {WsState} */ (vis[i]._lmWs).menu) { untrack(vis[i]); vis.splice(i, 1); }
         if (vis.length < 2) {
             vis.forEach(function (el) { restoreZ(el); if (el._lmWsBd) restoreZ(el._lmWsBd); });
             return;
         }
-        var menu = vis[vis.length - 1]._lmWs.menu;
-        var z = order(vis.map(function (el) { return el._lmWs.base; }), menu);
+        var menu = /** @type {WsState} */ (vis[vis.length - 1]._lmWs).menu;
+        var z = order(vis.map(function (el) { return /** @type {WsState} */ (el._lmWs).base; }), menu);
         vis.forEach(function (el, i) {
-            if (el._lmWs.menu) return;
+            if (/** @type {WsState} */ (el._lmWs).menu) return;
             setZ(el, z[i]);
             /* its backdrop stays just under it (it would cover the window once the window goes lower) */
             var bd = el._lmWsBd || backdropOf(el);
@@ -138,6 +158,7 @@
         });
     }
     /* brings a window (or the menu, #overlays) to the front of the open windows */
+    /** @param {WsEl | null} el */
     function front(el) {
         var r = el && el.id === 'overlays' ? el : rootOf(el);
         if (!r) return;
@@ -147,18 +168,19 @@
         restack();
     }
 
+    /** @param {MutationRecord[]} list */
     function onMutations(list) {
-        var raise = [], changed = false;
+        var raise = /** @type {WsEl[]} */ ([]), changed = false;
         list.forEach(function (m) {
             if (m.type === 'childList') {
                 Array.prototype.forEach.call(m.addedNodes, function (n) { if (eligible(n)) raise.push(n); });
                 Array.prototype.forEach.call(m.removedNodes, function (n) { if (n._lmWs) { untrack(n); changed = true; } });
-            } else if (m.target._lmWs) {
-                var el = m.target, was = el._lmWs.vis, now = visible(el);
+            } else if (/** @type {WsEl} */ (m.target)._lmWs) {
+                var el = /** @type {WsEl} */ (m.target), was = /** @type {WsState} */ (el._lmWs).vis, now = visible(el);
                 /* its module set another z-index: that is its own value from now on */
-                if (el._lmWsZ ? !ours(el) : !el._lmWs.menu && baseZ(el) !== el._lmWs.base) {
+                if (el._lmWsZ ? !ours(el) : !/** @type {WsState} */ (el._lmWs).menu && baseZ(el) !== /** @type {WsState} */ (el._lmWs).base) {
                     el._lmWsZ = null;
-                    el._lmWs.base = baseZ(el);
+                    /** @type {WsState} */ (el._lmWs).base = baseZ(el);
                     changed = true;
                 }
                 /* shown again: opened last; hidden: the others may go back to their own values */
@@ -178,8 +200,9 @@
         }
         /* a touch or click on a window, or the keyboard focus moving into one (Tab), brings it to
          * the front */
+        /** @type {(e: Event) => void} */
         var touched = function (e) {
-            var r = rootOf(e.target);
+            var r = rootOf(/** @type {WsEl | null} */ (e.target));
             if (r && (r._lmWs || eligible(r)) && stack[stack.length - 1] !== r) front(r);
         };
         D.addEventListener('pointerdown', touched, true);
@@ -192,15 +215,16 @@
          * editor, gamepad window), whose Esc is their own. */
         W.addEventListener('keydown', function (e) {
             if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-            var top = stack[stack.length - 1], t = e.target || {};
-            if (!top || !top._lmWs.menu || !visible(top)) return;
+            /* t: any, the target may be the window or missing (not a Node): checked below */
+            var top = stack[stack.length - 1], t = /** @type {any} */ (e.target || {});
+            if (!top || !/** @type {WsState} */ (top._lmWs).menu || !visible(top)) return;
             if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return;
             /* a target that is not a Node (window, from window.dispatchEvent, or none) is left to the
              * other Esc handlers: contains() throws on it */
             if (t !== D.body && t !== D.documentElement && t !== D && !(t.nodeType && top.contains(t))) return;
-            if (!stack.some(function (el) { return !el._lmWs.menu && el.isConnected && visible(el); })) return;
+            if (!stack.some(function (el) { return !/** @type {WsState} */ (el._lmWs).menu && el.isConnected && visible(el); })) return;
             for (var c = D.body.children, i = 0; i < c.length; i++) {
-                var o = c[i];
+                var o = /** @type {WsEl} */ (c[i]);
                 if (o === top || o._lmWs) continue;
                 var cs = W.getComputedStyle(o), z = parseInt(cs.zIndex, 10);
                 if ((o.id === 'hotkeys' || z > MAX) && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.pointerEvents !== 'none' && o.getClientRects().length) return;
@@ -221,12 +245,13 @@
      * with two of them open one Esc closed both, or only the one underneath. A window asks here
      * whether the Esc (e) is its own: yes when no newer open window that closes on Esc is in front
      * of it (or it is not tracked here), and only one window takes the same key press. */
+    /** @param {HTMLElement | null} el its window @param {Event & { _lmEscTaken?: boolean }} [e] the Esc keydown @returns {boolean} */
     function escFor(el, e) {
         if (e && e._lmEscTaken) return false;
         var r = rootOf(el), mine = true;
         /* a full-screen window above all of these (Discover: root._lmEscTop) that is open takes the Esc
          * first: a window opened under it is hidden there, and that Esc closed the hidden one */
-        var kids = D.body ? D.body.children : [];
+        var kids = /** @type {ArrayLike<WsEl>} */ (D.body ? D.body.children : []);
         for (var k = 0; k < kids.length; k++) {
             if (kids[k]._lmEscTop && kids[k] !== r && visible(kids[k])) return false;
         }

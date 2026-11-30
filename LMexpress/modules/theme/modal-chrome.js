@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Shared Modal Chrome, Theme Palette, Escaping & Overlay Routing.
  *
  * Consolidates shared UI/theme helpers previously duplicated across
@@ -14,6 +15,7 @@
     if (window._lmModalChromeLoaded) return;
     window._lmModalChromeLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.theme = LM.theme || {};
     LM.ui    = LM.ui    || {};
@@ -21,10 +23,12 @@
 
     /* ---- Canonical i18n text + escape shims ----------------------------- */
 
+    /** @param {string} k @param {any} [v] lmT's vars (any, as lmT takes them) @returns {string} */
     function ur(k, v) {
         return window.lmT ? window.lmT(k, v) : String(k);
     }
 
+    /** @param {unknown} s @returns {string} */
     function escapeText(s) {
         if (LM.utils && typeof LM.utils.escapeHtml === 'function') {
             return LM.utils.escapeHtml(s);
@@ -37,6 +41,7 @@
             .replace(/'/g, '&#39;');
     }
 
+    /** @param {string} k @param {any} [v] @returns {string} */
     function ue(k, v) {
         return escapeText(ur(k, v));
     }
@@ -48,6 +53,7 @@
 
     /* ---- Soft-purchase settle poller ------------------------------------ */
 
+    /** @param {unknown} purchaseId passed on to _lmHasPendingSoftPurchase @param {() => void} restore */
     function restoreWhenPurchaseSettled(purchaseId, restore) {
         var started = Date.now();
         var timer = setInterval(function () {
@@ -68,6 +74,8 @@
     function getModalTheme() {
         var ds = (typeof window.lmThemeEffective === 'function' && window.lmThemeEffective()) ||
                  window.defaultSettings || {};
+        /* getShopTheme(): the shop's theme (shop config, untyped), colour strings by key */
+        /** @type {Record<string, any>} */
         var external = {};
 
         if (typeof window.getShopTheme === 'function') {
@@ -78,6 +86,7 @@
             }
         }
 
+        /** @type {Record<string, string>} */
         var theme = {
             mc:  external.mc  || ds.menuMainColor    || '#01d9cc',
             pc:  external.pc  || external.bg          || ds.menuPanelColor  || '#00243e',
@@ -118,6 +127,7 @@
         };
     }
 
+    /** @param {unknown} price @param {string} [currency] @param {string} [fallbackText] @returns {string} */
     function formatPrice(price, currency, fallbackText) {
         if (price !== null && price !== undefined) {
             if (typeof window.formatAgarCurrency === 'function') {
@@ -218,6 +228,9 @@
     /**
      * Create a fresh modal overlay by id, removing any prior instance and
      * ensuring shared styles are active.
+     * @param {string} id
+     * @param {number | string | null} [zIndex]
+     * @returns {HTMLDivElement}
      */
     function createModalOverlay(id, zIndex) {
         ensureModalCSS();
@@ -241,6 +254,9 @@
 
     /**
      * Build a standard store modal header element (back button, title, DNA/Coins badges, close button).
+     * @param {{ theme?: Record<string, string>, onBack?: (this: GlobalEventHandlers, ev: MouseEvent) => any, backTitle?: string, backColor?: string, title?: string,
+     *   showDna?: boolean, showCoins?: boolean, onClose?: ((this: GlobalEventHandlers, ev: MouseEvent) => any) | null }} opts
+     * @returns {HTMLDivElement}
      */
     function createStoreHeader(opts) {
         var t = opts.theme || getModalTheme();
@@ -317,7 +333,7 @@
     if (typeof window.$ === 'function') {
         $(document)
             .off('click.lmModal', '.lm-modal-overlay')
-            .on('click.lmModal', '.lm-modal-overlay', function (e) {
+            .on('click.lmModal', '.lm-modal-overlay', /** @this {HTMLElement & { _lmCloseCallback?: (why: string) => void }} @param {{ target: unknown }} e jQuery event */ function (e) {
                 if (e.target !== this) return;
                 var overlay = this;
                 if (typeof overlay._lmCloseCallback === 'function') {
@@ -334,7 +350,7 @@
 
         $(document)
             .off('keydown.lmModal')
-            .on('keydown.lmModal', function (e) {
+            .on('keydown.lmModal', /** @param {{ which: number, key: string }} e jQuery event */ function (e) {
                 if (e.which !== 27 && e.key !== 'Escape') return;
                 var overlays = $('.lm-modal-overlay').toArray().reverse();
                 for (var i = 0; i < overlays.length; i++) {

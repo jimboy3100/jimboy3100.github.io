@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — HUD background setters (extracted from LMexpress.js L3361-3415).
  *
  * Consolidates the repeated pattern of:
@@ -15,6 +16,7 @@
     if (window._lmHudBgLoaded) return;
     window._lmHudBgLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.theme = LM.theme || {};
 
@@ -23,6 +25,8 @@
     /**
      * Apply or clear a background image on a HUD element.
      * ogario.v4.js may supply its own lmHudBg; defer to it when present.
+     * @param {string} sel
+     * @param {string} url  the input's value (empty clears it)
      */
     function hudBgImage(sel, url) {
         if (window.lmHudBg) return window.lmHudBg.apply(sel, url);
@@ -33,6 +37,8 @@
     /**
      * Retrieve a saved HUD background from localStorage.
      * Returns '' for missing, null, or the literal string "null".
+     * @param {string} key
+     * @returns {string}
      */
     function hudBgSaved(key) {
         var v = null;
@@ -48,7 +54,7 @@
      * @param {string} storageKey — localStorage key
      * @param {string} targetSel  — jQuery selector for the HUD element
      * @param {string} globalVar  — name of the legacy global variable
-     * @param {Object} [opts]     — { isCanvas: true } for canvas (opacity 1 + cover)
+     * @param {{ isCanvas?: boolean }} [opts]  isCanvas: true for canvas (opacity 1 + cover)
      */
     function makeHudBgSetter(inputSel, storageKey, targetSel, globalVar, opts) {
         return function () {
@@ -97,6 +103,7 @@
     /* ---- backward-compat window globals -------------------------------- */
     /* Only set if the frozen LMexpress.js hasn't defined them yet */
 
+    /** @type {Record<string, unknown>} */
     var globals = {
         lmHudBgImage:    hudBgImage,
         lmHudBgSaved:    hudBgSaved,

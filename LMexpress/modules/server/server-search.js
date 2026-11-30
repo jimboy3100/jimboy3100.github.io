@@ -1,3 +1,4 @@
+// @ts-check
 /* Server token watcher, address-bar URL state sync, connect helpers, and
  * search handlers (?sip=, ?search=, party token, IP:port, player leaderboard search).
  *
@@ -8,25 +9,30 @@
     if (window._lmServerSearchLoaded) return;
     window._lmServerSearchLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.server = LM.server || {};
 
     var serverTokenWaitId = 0;
+    /** @type {(() => void) | null} */
     var _lmAdresCancelWait = null;
 
-    var xT = window._lmxT || String;
-    var esc = (LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }; /* owner: utils/html-escape.js */
+    /** @type {typeof _lmxT} */ var xT = window._lmxT || String;
+    var esc = /** @type {(s: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }); /* owner: utils/html-escape.js */
 
     function enableshortcuts() {
         if ($('#IPBtn').attr('aria-pressed') === 'false') $('#IPBtn').click();
         if ($('#SHOSHOBtn').attr('aria-pressed') === 'false') $('#SHOSHOBtn').click();
     }
 
+    /** @param {string} sel @param {unknown} value */
     function _lmSelectHasValue(sel, value) {
         value = String(value);
-        return $(sel + ' option').filter(function () { return this.value === value; }).length > 0;
+        return $(sel + ' option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === value; }).length > 0;
     }
 
+    /** @param {(token: string) => void} callback
+     * @param {{ previousToken?: unknown, allowCurrentToken?: boolean }} [options]
+     * @returns {() => void} cancels the wait */
     function whenServerTokenReady(callback, options) {
         if (typeof callback !== 'function') return function () { };
         options = options || {};
@@ -41,6 +47,7 @@
 
         var active = true;
         var namespace = '.lmState' + (++serverTokenWaitId);
+        /** @param {unknown} event @param {unknown} emittedToken */
         function handler(event, emittedToken) {
             if (!active) return;
             var readyToken = String(emittedToken || $('#server-token').val() || '').trim();
@@ -58,6 +65,7 @@
         };
     }
 
+    /** @param {unknown} info @param {string | null} [thismode] @param {string | null} [thisregion] */
     function adres(info, thismode, thisregion) {
         if (thismode == null || thisregion == null) {
             if (typeof window.joinSERVERfindinfo === 'function') window.joinSERVERfindinfo();
@@ -96,14 +104,14 @@
                         window.realmode = thismode || $('#gamemode').val();
                         return;
                     }
-                    window.history.pushState(null, null, window.location.pathname);
+                    window.history.pushState(null, /** @type {string} */ (/** @type {unknown} */ (null)), window.location.pathname);  /* the unused title */
                     window.location.href = 'https://agar.io/#' + $('#party-token').val();
                 }
             }, { previousToken: previousServerToken, allowCurrentToken: true });
         } else {
             if (window.legendModFromWebsite) return;
             _lmAdresCancelWait = whenServerTokenReady(function () {
-                window.history.pushState(null, null, window.location.pathname);
+                window.history.pushState(null, /** @type {string} */ (/** @type {unknown} */ (null)), window.location.pathname);  /* the unused title */
                 window.location.href = 'https://agar.io/#' + $('#party-token').val();
             });
         }
@@ -117,6 +125,7 @@
     }
 
     /* a value for the address bar query (an & or # in it broke the link); ":" and "/" stay readable */
+    /** @param {unknown} v */
     function _lmQv(v) {
         return encodeURIComponent(String(v)).replace(/%3A/gi, ':').replace(/%2F/gi, '/');
     }
@@ -150,6 +159,7 @@
         $('*[data-itr="page_play"]').click();
     }
 
+    /** @param {boolean} [fromSearchTimer] */
     function changeServer(fromSearchTimer) {
         if (fromSearchTimer && window.legendmod && window.legendmod.play) {
             if (window.timerId) clearInterval(window.timerId);
@@ -162,11 +172,13 @@
         if (typeof window.appendLog === 'function') window.appendLog($('#leaderboard-positions').text());
     }
 
+    /** @param {string} input @param {number} min @param {number} max */
     function validateNum(input, min, max) {
         var num = +input;
         return num >= min && num <= max && input == num.toString();
     }
 
+    /** @param {string} input */
     function isValidIpAndPort(input) {
         var parts = input.split(':');
         var ip = parts[0].split('.');
@@ -174,6 +186,7 @@
         return validateNum(port, 1, 65535) && ip.length === 4 && ip.every(function (s) { return validateNum(s, 0, 255); });
     }
 
+    /** @param {string} token */
     function joinToken(token) {
         if (typeof window.appendLog === 'function') window.appendLog($('#leaderboard-positions').text());
         $('#joinPartyToken').val(token);
@@ -183,6 +196,7 @@
         $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
     }
 
+    /** @param {string} str */
     function searchHandler(str) {
         str = str.trim();
         if (_lmSearchSipHandler(str)) {
@@ -193,6 +207,7 @@
         }
     }
 
+    /** @param {string} str */
     function _lmSearchSipHandler(str) {
         var sipLink = str;
         if (/^sip=/i.test(sipLink)) sipLink = '?' + sipLink;
@@ -218,6 +233,7 @@
         return true;
     }
 
+    /** @param {string} str */
     function searchTKHandler(str) {
         str = str.trim();
         if (str.startsWith('https://agar.io/#')) {
@@ -247,6 +263,7 @@
         return window.region, window.realmode;
     }
 
+    /** @param {string} str */
     function searchIPHandler(str) {
         window.region   = $('#regioncheck').length ? $('#regioncheck').val() : $('#region').val();
         window.realmode = $('#gamemodecheck').length ? $('#gamemodecheck').val() : $('#gamemode').val();
@@ -270,7 +287,7 @@
             findIP(str.replace('https://agar.io/?search=wss://', ''));
         } else if (window.getParameterByName('search', str)) {
             if (window.region) {
-                $('#region option').filter(function () { return this.value === window.region; }).prop('selected', 'selected').change();
+                $('#region option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === window.region; }).prop('selected', 'selected').change();
                 if (!_lmOnLegendWebsite() && typeof window.getInfo === 'function') window.getInfo();
             }
             findIP(window.getParameterByName('search', str).replace('wss://', ''));
@@ -288,8 +305,9 @@
         ).css('width', '210px');
     }
 
+    /** @param {string} searchIP */
     function findIP(searchIP) {
-        var _lmModeOpt = window.realmode ? $('#gamemode option').filter(function () { return this.value === window.realmode; }) : $();
+        var _lmModeOpt = window.realmode ? $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === window.realmode; }) : $();
         if (_lmModeOpt.length && $('#gamemode').val() !== window.realmode) _lmModeOpt.prop('selected', 'selected').change();
         if (!window.searching) {
             if ($.trim(searchIP) !== '') {
@@ -336,10 +354,12 @@
         }
     }
 
+    /** @param {string} leaderboard @param {string} name */
     function foundName(leaderboard, name) {
         return leaderboard.includes(name);
     }
 
+    /** @param {string} leaderboard @param {string[]} names @param {number} minNamesFound */
     function foundNames(leaderboard, names, minNamesFound) {
         var countFound = 0;
         for (var i = 0; i < names.length; i++) {
@@ -348,6 +368,7 @@
         return countFound >= minNamesFound;
     }
 
+    /** @param {string} searchString */
     function searchPlayer(searchString) {
         if (!window.searching) {
             if ($.trim(searchString) !== '') {
@@ -403,6 +424,7 @@
         }
     }
 
+    /** @param {string} [thismode] */
     function joinpartyfromconnect(thismode) {
         $('#party-token').val(String(thismode || $('#server').val() || '').trim());
         $('#join-party-btn-2').click();
@@ -410,6 +432,7 @@
         return (window.realmode = ':party');
     }
 
+    /** @param {string} message2 */
     function connectto(message2) {
         $('#server-token').val(message2);
         $('#server-join').click();
@@ -418,6 +441,7 @@
         }, 1500);
     }
 
+    /** @param {string} message2 */
     function connectto1a(message2) {
         $('#server-ws').val('wss://' + message2);
         $('#server-connect').click();
@@ -426,10 +450,12 @@
         }, 1500);
     }
 
+    /** @param {string} message3 */
     function connectto2(message3) {
         if (_lmSelectHasValue('#region', message3)) $('#region').val(message3);
     }
 
+    /** @param {string} message4 */
     function connectto3(message4) {
         if (_lmSelectHasValue('#gamemode', message4)) $('#gamemode').val(message4);
     }
@@ -447,6 +473,7 @@
     LM.server.searchHandler       = searchHandler;
     LM.server.connectTo           = connectto;
 
+    /** @type {Record<string, Function>} */
     var globals = {
         enableshortcuts: enableshortcuts,
         _lmSelectHasValue: _lmSelectHasValue,

@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Panel toggle system (extracted from LMexpress.js L2944-3051).
  *
  * Replaces 12 duplicated functions (4 toggle functions × 3 patterns each)
@@ -19,6 +20,7 @@
     if (window._lmPanelTogglesLoaded) return;
     window._lmPanelTogglesLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.ui = LM.ui || {};
 
@@ -28,6 +30,7 @@
      * Each panel: { flag: global variable name, sel: HUD jQuery selector }
      * "YES" = hidden, "NO" = visible (legacy convention from the original code)
      */
+    /** @type {Record<string, { flag: string, sel: string }>} */
     var PANELS = {
         icon:      { flag: 'seticon',        sel: '#images-hud' },
         msgcom:    { flag: 'setmessagecom',  sel: '#msgcommands-hud' },
@@ -38,6 +41,7 @@
     var PANEL_NAMES = Object.keys(PANELS);
 
     /** Show a panel (set flag = "NO", show element). */
+    /** @param {string} name */
     function showPanel(name) {
         var p = PANELS[name];
         if (!p) return;
@@ -46,6 +50,7 @@
     }
 
     /** Hide a panel (set flag = "YES", hide element). */
+    /** @param {string} name */
     function hidePanel(name) {
         var p = PANELS[name];
         if (!p) return;
@@ -58,6 +63,7 @@
      * This matches the original behaviour where clicking one panel's button
      * closes all other panels before toggling the selected one.
      */
+    /** @param {string} name */
     function togglePanel(name) {
         var p = PANELS[name];
         if (!p) return;

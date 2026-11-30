@@ -1,3 +1,4 @@
+// @ts-check
 /* Inject Helper — shared inject(type, code) function from LMexpress.js (L3198-3212).
  * Used by StartEditGameNames and other places to inject JS/CSS into the page.
  *
@@ -10,6 +11,7 @@
     if (window._lmInjectLoaded) return;
     window._lmInjectLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.utils = LM.utils || {};
 

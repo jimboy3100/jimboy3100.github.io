@@ -1,3 +1,4 @@
+// @ts-check
 /* Chat emphasis (OChatBetter message highlights) & Discord webhook configuration.
  * Extracted from LMexpress.js (L3454-3490, L4299-4418).
  */
@@ -6,9 +7,11 @@
     if (window._lmChatEmphasisLoaded) return;
     window._lmChatEmphasisLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
 
+    /** @param {number} slot */
     function setDiscordWebhook(slot) {
         var val = $('#discwebhook' + slot).val();
         var varName = 'discwebhook' + slot;
@@ -35,11 +38,16 @@
     /** Observe #chat-box and #message-box to emphasize newly arrived messages. */
     function emphasischat() {
         var global = window;
-        var my = {
+        /* the handlers below are added after the literal (hist_add ... inpt_hide) */
+        /** @typedef {{ name: string, log: (msg: string) => void, hist_add: (nodes: NodeList) => void,
+         *     hist_show: (withTimer: boolean) => void, inpt_show: () => void, inpt_hide: () => void }} OChatMy */
+        var my = /** @type {OChatMy} */ ({
             name: 'OChatBetter', // i18n-ok: internal module name
             log: function (msg) { console.log(this.name + ':' + msg); }
-        };
+        });
+        /** @type {{ obs_hist?: MutationObserver, obs_inpt?: MutationObserver, histhide_timeID?: number | null, histhide_enable?: boolean }} */
         var stat = {};
+        /** @type {{ emphasis_bgcolor?: string, emphasis_time?: number, histhide_time?: number, scroll_dulation?: number }} */
         var cfg = {};
         var cfgOrg = {
             emphasis_bgcolor: 'rgba(128,128,128,0.9)',
@@ -60,7 +68,7 @@
             stat.obs_inpt = new MutationObserver(function (mutations) {
                 mutations.forEach(function (mutation) {
                     if (mutation.attributeName !== 'style') return;
-                    var displayValue = mutation.target.style.display;
+                    var displayValue = /** @type {HTMLElement} */ (mutation.target).style.display;
                     if (displayValue === 'block') my.inpt_show();
                     else if (displayValue === 'none') my.inpt_hide();
                 });

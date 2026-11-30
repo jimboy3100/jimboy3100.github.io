@@ -1,3 +1,4 @@
+// @ts-check
 /* Copy Tools panel (#tcm / #Cutnames) and canvas text effects (tcm2).
  * Extracted from LMexpress.js (L330-365, L3214-3347).
  *
@@ -8,11 +9,17 @@
     if (window._lmCopyToolsLoaded) return;
     window._lmCopyToolsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
     var xT = window._lmxT || String;
     var xE = window._lmxE || String;
+    /* the patched prototype's methods by name (a monkey-patch of CanvasRenderingContext2D.prototype) */
+    /** @typedef {Record<string, Function>} LmProtoMethods */
+    /** @typedef {(ctx: CanvasRenderingContext2D, args: IArguments) => void} LmFillTextHook */
+
+    /** @param {string} type @param {string} code */
     function injectCode(type, code) {
         if (typeof window.inject === 'function') return window.inject(type, code);
         if (LM.utils && typeof LM.utils.inject === 'function') return LM.utils.inject(type, code);
@@ -20,20 +27,22 @@
 
     /* Animated gradient canvas text override helper */
     var tcm2 = {
-        prototypes: {
+        prototypes: /** @type {{ canvas: LmProtoMethods, old: Record<string, LmProtoMethods> }} */ ({
             canvas: typeof CanvasRenderingContext2D !== 'undefined' ? CanvasRenderingContext2D.prototype : {},
             old: {}
-        },
+        }),
         f: {
+            /** @param {'canvas'} type @param {string} name @param {string} runat @param {LmFillTextHook} callback */
             prototype_override: function (type, name, runat, callback) {
                 if (!(type in tcm2.prototypes.old)) tcm2.prototypes.old[type] = {};
                 if (!(name in tcm2.prototypes.old[type])) tcm2.prototypes.old[type][name] = tcm2.prototypes[type][name];
-                tcm2.prototypes[type][name] = function () {
+                tcm2.prototypes[type][name] = /** @this {CanvasRenderingContext2D} */ function () {
                     if (runat === 'before') callback(this, arguments);
                     tcm2.prototypes.old[type][name].apply(this, arguments);
                     if (runat === 'after') callback(this, arguments);
                 };
             },
+            /** @param {CanvasRenderingContext2D} a */
             gradient: function (a) {
                 var c = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff'];
                 var g = a.createLinearGradient(0, 0, a.canvas.width, 0);
@@ -76,17 +85,19 @@
             if (typeof document.getElementsByTagName('head')[0] !== 'undefined' &&
                 typeof document.getElementsByTagName('body')[0] !== 'undefined') {
                 var t = {
-                    l: {
+                    l: /** @type {{ score: number, names: string[], leaderboard: Record<string, string>, prototypes: { canvas: LmProtoMethods, old: Record<string, LmProtoMethods> }, panel?: HTMLElement | null }} */ ({
                         score: 0,
                         names: [],
                         leaderboard: {},
-                        prototypes: { canvas: CanvasRenderingContext2D.prototype, old: {} }
-                    },
+                        /* the prototype, used as its methods by name (via unknown: an interface has no index signature) */
+                        prototypes: { canvas: /** @type {LmProtoMethods} */ (/** @type {unknown} */ (CanvasRenderingContext2D.prototype)), old: {} }
+                    }),
                     f: {
+                        /** @param {'canvas'} e @param {string} fn @param {string} s @param {LmFillTextHook} a */
                         prototype_override: function (e, fn, s, a) {
                             if (!(e in t.l.prototypes.old)) t.l.prototypes.old[e] = {};
                             if (!(fn in t.l.prototypes.old[e])) t.l.prototypes.old[e][fn] = t.l.prototypes[e][fn];
-                            t.l.prototypes[e][fn] = function () {
+                            t.l.prototypes[e][fn] = /** @this {CanvasRenderingContext2D} */ function () {
                                 /* a failing collector must never stop the text from being drawn */
                                 if (s === 'before') { try { a(this, arguments); } catch (err) { } }
                                 t.l.prototypes.old[e][fn].apply(this, arguments);
@@ -105,10 +116,11 @@
                                     var n = s.split(/\.(.+)?/);
                                     t.l.leaderboard[n[0]] = n[1];
                                     for (var k in t.l.leaderboard) a += t.u.span('leaderboard name #' + k, t.l.leaderboard[k]); // i18n-ok: legacy data attribute label
-                                    document.getElementById('tcm-leaderboard').innerHTML = a;
+                                    /* the lists exist while the panel does; a missing one throws, which prototype_override catches */
+                                    /** @type {HTMLElement} */ (document.getElementById('tcm-leaderboard')).innerHTML = a;
                                 } else if (s.match(/^score\:\s([0-9]+)$/i)) {
                                     t.l.score = parseInt(s.split(/score:\s([0-9]+)?/i)[1], 10);
-                                    document.getElementById('tcm-score').innerHTML = t.u.span('score', t.l.score); // i18n-ok: legacy data attribute label
+                                    /** @type {HTMLElement} */ (document.getElementById('tcm-score')).innerHTML = t.u.span('score', t.l.score); // i18n-ok: legacy data attribute label
                                 } else if (s !== '' && s.length <= 15 && t.l.names.indexOf(s) === -1 &&
                                     !s.match(/(leaderboard|connect|loading|starting\smass|xp\sboost|open\sshop|([0-9]{2})m\s(([0-9]{2})h\s)?([0-9]{2})s)/i) &&
                                     !s.match(/^(free\scoins|\s?([0-9]+)\scoins|\s?with\soffers|collect\sin\:|hourly\scoins|come\sback\sin|to\searn\:|starter\spack|hourly\sbonus|level\s([0-9]+)|([0-9\.]+)|.([0-9\.]+)|([0-9\.]+)\%|mass\sboost|coins|skins|shop|banana|cookie|jupiter|birdie|mercury|apple|halo|neptune|black\shole|uranus|star\sball|target|galaxy|venus|breakfast|saturn|pluto|tiger|hot\sdog|heart|mouse|wolf|goldfish|piggie|blueberry|bomb|bowling|candy|frog|hamburger|nose|seal|panda|pizza|snowman|sun|baseball|basketball|bug|cloud|moo|tomato|mushroom|donuts|terrible|ghost|apple\sface|turtle|brofist|puppy|footprint|pineapple|zebra|toon|octopus|radar|eye|owl|virus|smile|army|cat|nuclear|toxic|dog|sad|facepalm|luchador|zombie|bite|crazy|hockey|brain|evil|pirate|evil\seye|halloween|monster|scarecrow|spy|fly|spider|wasp|lizard|bat|snake|fox|coyote|hunter|sumo|bear|cougar|panther|lion|crocodile|shark|mammoth|raptor|t-rex|kraken|gingerbread|santa|evil\self|cupcake|boy\skiss|girl\skiss|cupid|shuttle|astronaut|space\sdog|alien|meteor|ufo|rocket|boot|gold\spot|hat|horseshoe|lucky\sclover|leprechaun|rainbow|choco\segg|carrot|statue|rooster|rabbit|jester|earth\sday|chihuahua|cactus|sombrero|hot\spepper|chupacabra|taco|piAƒA£A‚A±ata|thirteen|black\scat|raven|mask|goblin|green\sman|slime\sface|blob|invader|space\shunter)$/i)) {
@@ -116,13 +128,14 @@
                                 }
                             });
                         },
+                        /** @param {string} s */
                         add_name: function (s) {
                             t.l.names.push(s);
                             if (t.l.names.length > 200) t.l.names.shift();
                             var list = document.getElementById('tcm-names');
                             if (!list) return;
                             list.insertAdjacentHTML('beforeend', t.u.span(xT('lmx.ex.cellName'), s));
-                            while (list.children.length > 200) list.removeChild(list.firstElementChild);
+                            while (list.children.length > 200) list.removeChild(/** @type {Element} */ (list.firstElementChild)); /* over 200 children: it exists */
                         }
                     },
                     u: {
@@ -132,8 +145,9 @@
                         html: function () {
                             return '<div id="tcm" style="display:block;"><div id="tcm-header"><span data-i18n="lmx.ex.copyTools">' + xE('lmx.ex.copyTools') + '</span><p data-i18n="lmx.ex.copyCellNamesHint">' + xE('lmx.ex.copyCellNamesHint') + '</p></div><div id="tcm-main"><div><span style="display: none;" data-i18n="lmx.ex.leaderboardNames">' + xE('lmx.ex.leaderboardNames') + '</span><div id="tcm-leaderboard" style="display: none;"></div></div><div><span data-i18n="lmx.ex.cellNames">' + xE('lmx.ex.cellNames') + '</span><div id="tcm-names"></div></div><div></div></div></div>';
                         },
+                        /** @param {string} label @param {unknown} val */
                         span: function (label, val) {
-                            var esc = function (v, quote) {
+                            var esc = /** @param {unknown} v @param {boolean} quote */ function (v, quote) {
                                 var s = String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                                 return quote ? s.replace(/"/g, '&quot;') : s;
                             };
@@ -146,7 +160,8 @@
                 var panel = document.getElementById('tcm');
                 if (panel && typeof panel.addEventListener === 'function') {
                     panel.addEventListener('click', function (event) {
-                        var target = event.target && event.target.closest ? event.target.closest('.tcm-copy-name') : null;
+                        /* the target is an Element (the .closest check stays the runtime test) */
+                        var target = event.target && /** @type {Element} */ (event.target).closest ? /** @type {Element} */ (event.target).closest('.tcm-copy-name') : null;
                         if (!target || !this.contains(target)) return;
                         prompt(target.getAttribute('data-copy-label') || xT('lmx.ex.cellName'), target.getAttribute('data-copy-value') || '');
                     });

@@ -1,3 +1,4 @@
+// @ts-check
 /* Visual easter eggs & canvas safety guard.
  * Extracts openbleedmod, openrotatingmod, settrolling, preventcanvasimagecrash
  * from LMexpress.js (L3495-3511, L4238-4279).
@@ -9,9 +10,11 @@
     if (window._lmEffectsLoaded) return;
     window._lmEffectsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
+    /** @param {string} flagKey @param {string} src */
     function loadOnceScript(flagKey, src) {
         if (window[flagKey]) return;
         window[flagKey] = true;
@@ -67,7 +70,7 @@
     function preventcanvasimagecrash() {
         if (CanvasRenderingContext2D.prototype._drawImage) return;
         CanvasRenderingContext2D.prototype._drawImage = CanvasRenderingContext2D.prototype.drawImage;
-        CanvasRenderingContext2D.prototype.drawImage = function () {
+        CanvasRenderingContext2D.prototype.drawImage = /** @this {CanvasRenderingContext2D & { _drawImage: Function }} _drawImage: set just above (Function: applied to the raw arguments) */ function () {
             var image = arguments[0];
             if (!image || image.width < 1 || image.height < 1) {
                 return void console.log('Preventing canvas to crash from image width and height');

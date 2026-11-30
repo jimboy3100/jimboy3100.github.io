@@ -1,3 +1,4 @@
+// @ts-check
 /* Search Log HUD helpers & quick play-submit trigger.
  * Extracts appendLog, appendLog2, appendLog3, appendLog4, bumpLog, newsubmit
  * from LMexpress.js (L2505-2694, L2726-2730, L3659-3663).
@@ -9,16 +10,18 @@
     if (window._lmHudLogsLoaded) return;
     window._lmHudLogsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
-    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
+    var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
 
     function bumpLog() {
         $('#log').animate({ scrollTop: 0 }, 'slow');
     }
 
     /* Shared builder for appendLog2/3/4 trusted markup entries */
+    /** @param {unknown} markup trusted HTML @param {() => void} onClick */
     function prependLogLink(markup, onClick) {
         var paragraph = document.createElement('p');
         paragraph.style.display = 'none';
@@ -45,6 +48,7 @@
         bumpLog();
     }
 
+    /** @param {unknown} message */
     function appendLog(message) {
         var region = String($('#region').val() || '');
         $('#log').prepend(
@@ -56,6 +60,7 @@
         bumpLog();
     }
 
+    /** @param {unknown} message @param {unknown} message2 */
     function appendLog2(message, message2) {
         prependLogLink(message, function () {
             if (!message2) return;
@@ -63,6 +68,7 @@
         });
     }
 
+    /** @param {unknown} message @param {unknown} message2 @param {unknown} message3 @param {unknown} message4 */
     function appendLog3(message, message2, message3, message4) {
         prependLogLink(message, function () {
             if (typeof window.connectto === 'function')  window.connectto(String(message2 || ''));
@@ -71,6 +77,7 @@
         });
     }
 
+    /** @param {unknown} message @param {unknown} message2 */
     function appendLog4(message, message2) {
         prependLogLink(message, function () {
             if (typeof window.connectto1a === 'function') window.connectto1a(String(message2 || ''));

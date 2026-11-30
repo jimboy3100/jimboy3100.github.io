@@ -1,3 +1,4 @@
+// @ts-check
 /* Launch-parameter auto-joiners (?sip=, ?player=, ?room=, ?replay=, ?autoplayer=yes),
  * private room share links, and crowd-sourced server region/mode lookup.
  *
@@ -10,12 +11,12 @@
     if (window._lmAutoJoinLoaded) return;
     window._lmAutoJoinLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.server = LM.server || {};
 
-    var xT = window._lmxT || String;
-    var xE = window._lmxE || String;
-    var esc = (LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }; /* owner: utils/html-escape.js */
+    /** @type {typeof _lmxT} */ var xT = window._lmxT || String;
+    /** @type {typeof _lmxE} */ var xE = window._lmxE || String;
+    var esc = /** @type {(s: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }); /* owner: utils/html-escape.js */
 
     function _lmRoomShareFor() {
         var m = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(String(window.legendmod && window.legendmod.ws || ''));
@@ -44,7 +45,7 @@
             var _lmRoomSip = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(String(window.getParameterByName('sip', window.url) || ''));
             if (_lmRoomSip) {
                 setTimeout(function () {
-                    if (typeof window._lmRoomOpen === 'function') window._lmRoomOpen('join', _lmRoomSip[1]);
+                    if (typeof window._lmRoomOpen === 'function') window._lmRoomOpen('join', /** @type {RegExpExecArray} */ (_lmRoomSip)[1]);  /* checked just before */
                 }, 1500);
                 return;
             }
@@ -118,7 +119,7 @@
         if (window.searchedplayer != null && typeof window.getSNEZServers === 'function') {
             $('#searchInput').val(window.searchedplayer);
             var client = window.getSNEZServers('NoText');
-            client.onDataReady = function (count, results) {
+            client.onDataReady = /** @param {number} count @param {any[]} results the search records (server data) */ function (count, results) {
                 if (!results || results.length === 0) return;
                 var record = results[0];
                 toastr.info(xT('lmx.ex.playerFoundConnected', [
@@ -165,9 +166,9 @@
         if (searchedtoken && String(searchedtoken).trim().length >= 4 && typeof window.getSNEZServers === 'function') {
             $('#searchInput').val(searchedtoken);
             var client = window.getSNEZServers('NoText');
-            client.onDataReady = function (count, results) {
+            client.onDataReady = /** @param {number} count @param {any[]} results the search records (server data) */ function (count, results) {
                 if (!results || results.length === 0) return;
-                var regionCounts = {}, modeCounts = {};
+                var /** @type {Record<string, number>} */ regionCounts = {}, /** @type {Record<string, number>} */ modeCounts = {};
                 var nicknameToIgnore = $('#nick').val() || '';
                 for (var i = 0; i < results.length; i++) {
                     var record = results[i];
@@ -225,6 +226,7 @@
     LM.server.joinSERVERfindinfo  = joinSERVERfindinfo;
     LM.server.ModeRegionregion    = ModeRegionregion;
 
+    /** @type {Record<string, Function>} */
     var globals = {
         _lmRoomShareFor: _lmRoomShareFor,
         _lmRoomCopyLink: _lmRoomCopyLink,

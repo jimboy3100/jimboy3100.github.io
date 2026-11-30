@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod death recap.
  * Option (Settings > Stats, off by default): gameOverStats (the Game Over card, which shows the
  * recap of the last 20 s).
@@ -28,6 +29,21 @@
 
     /* ---------- pure helpers (also used by developers/tests/deathrecap.js) ---------- */
 
+    /* types (JSDoc only). DrRing: the sample ring (nn: nick of the biggest enemy near, '' unnamed, null none) */
+    /** @typedef {{ cap: number, len: number, head: number, t: Float64Array, m: Float64Array, c: Uint16Array, p: Int32Array, nn: Array<string | null>, nm: Float64Array }} DrRing */
+    /* an event as summarise() reads it (evList); the kept ring entry also has low */
+    /** @typedef {{ type: string, t: number, t2: number, a: number, peak: number, nick: string | null, near: string | null, v: boolean }} DrEv */
+    /** @typedef {DrEv & { low: number }} DrEvent */
+    /** @typedef {{ nick: string | null, virus: boolean, exact: boolean }} DrKiller */
+    /* one recap step (s: seconds before death; score: only while summarise() picks the steps) */
+    /** @typedef {{ kind: string, t: number, s?: number, m?: number, c?: number, a?: number, pct?: number, nick?: string | null, virus?: boolean, exact?: boolean, score?: number, pkt?: number }} DrStep */
+    /** @typedef {{ steps: DrStep[], spark: number[], first: number, deathAt: number, slot: string | null, killer: DrKiller | null, player: number }} DrRecap */
+    /* the card's colours: r.* for the canvas, r.v.* CSS variables for the page */
+    /** @typedef {{ mc?: string, pc?: string, pc2?: string, tc?: string, tc2?: string }} DrThemeIn */
+    /** @typedef {{ mc: string, pc: string, pc2: string, tc: string, tc2: string, v: { mc: string, pc: string, pc2: string, tc: string, tc2: string } }} DrTheme */
+    /** @typedef {HTMLDivElement & { _lmWide?: boolean }} DrPanel */
+
+    /** @param {any} n any value: what is not a number counts as 0 (+n || 0) */
     function fmtNum(n) {
         n = Math.round(+n || 0);
         var s = String(Math.abs(n)), out = '';
@@ -35,13 +51,16 @@
         return (n < 0 ? '-' : '') + s + out;
     }
 
+    /** @param {number} cap @returns {DrRing} */
     function makeRing(cap) {
         var nn = new Array(cap);
         for (var i = 0; i < cap; i++) nn[i] = null;
         return { cap: cap, len: 0, head: 0, t: new Float64Array(cap), m: new Float64Array(cap), c: new Uint16Array(cap), p: new Int32Array(cap), nn: nn, nm: new Float64Array(cap) };
     }
+    /** @param {DrRing} R */
     function ringClear(R) { R.len = 0; R.head = 0; for (var i = 0; i < R.cap; i++) R.nn[i] = null; }
     /* nick: biggest visible enemy near you that is bigger than one of your cells ('' = unnamed, null = none) */
+    /** @param {DrRing} R @param {number} t @param {number} m @param {number} c @param {number} p @param {string | null} nick @param {number} [nmass] */
     function ringPush(R, t, m, c, p, nick, nmass) {
         var i = R.head;
         R.t[i] = t; R.m[i] = m; R.c[i] = c; R.p[i] = p; R.nn[i] = nick; R.nm[i] = nmass || 0;
@@ -49,8 +68,10 @@
         if (R.len < R.cap) R.len++;
     }
     /* buffer index of the k-th oldest sample */
+    /** @param {DrRing} R @param {number} k */
     function ringIdx(R, k) { return (R.head - R.len + k + R.cap * 2) % R.cap; }
     /* the last sample at or before t (the oldest one when all are later); -1 when empty */
+    /** @param {DrRing} R @param {number} t */
     function sampleAt(R, t) {
         if (!R.len) return -1;
         var best = ringIdx(R, 0);
@@ -60,6 +81,7 @@
         }
         return best;
     }
+    /** @param {DrRing} R @param {number} since */
     function peakSince(R, since) {
         var peak = 0;
         for (var k = R.len - 1; k >= 0; k--) {
@@ -70,14 +92,16 @@
         return peak;
     }
     /* the mass lost since the peak when it is a real loss, else 0 */
+    /** @param {number} peak @param {number} mass @param {number} pct @param {number} [minAbs] */
     function lossCheck(peak, mass, pct, minAbs) {
         var drop = peak - mass;
         if (!(peak > 0) || drop < (minAbs || 0) || drop * 100 < pct * peak) return 0;
         return drop;
     }
     /* the enemy that ate the most of your cells in [t0, t1] (exact eat events), or null */
+    /** @param {Array<DrEv | null | undefined>} events @param {number} t0 @param {number} t1 */
     function attribute(events, t0, t1) {
-        var sums = null, best = null, bestA = 0;
+        var sums = /** @type {Record<string, number> | null} */ (null), best = null, bestA = 0;
         for (var i = 0; i < events.length; i++) {
             var e = events[i];
             if (!e || e.type !== 'eaten' || e.t2 < t0 || e.t > t1) continue;
@@ -89,18 +113,21 @@
         return best ? { nick: best.nick, virus: !!best.v, a: bestA } : null;
     }
 
+    /** @type {Record<string, number>} */
     var SCORE = { loss: 100, virus: 70, split: 50, eaten: 40, ate: 30, merge: 20 };
 
     /* The last ~20 s as 3-6 steps: where you started, up to 4 notable events, how you died.
      * R: sample ring; events: plain array of { type, t, t2, a, peak, nick, v, near };
      * killer: { nick, virus, exact } or null. Steps: { kind, t, s (seconds before death), ... }. */
+    /** @param {DrRing} R @param {Array<DrEv | null | undefined>} events @param {number} deathAt @param {DrKiller | null} killer @param {{ span?: number, maxMid?: number }} [opt] @returns {DrStep[]} */
     function summarise(R, events, deathAt, killer, opt) {
         opt = opt || {};
-        var span = opt.span || RECAP_MS, maxMid = opt.maxMid || 4, steps = [];
+        var span = opt.span || RECAP_MS, maxMid = opt.maxMid || 4, steps = /** @type {DrStep[]} */ ([]);
         if (!R.len) return steps;
         var startT = Math.max(deathAt - span, R.t[ringIdx(R, 0)]);
         var si = sampleAt(R, startT);
         steps.push({ kind: 'mass', t: R.t[si], m: R.m[si], c: R.c[si] });
+        /** @param {number} t */
         var cellsAfter = function (t) { var i = sampleAt(R, t + 300); return i < 0 ? 0 : R.c[i]; };
         var losses = [], cands = [], i, e;
         for (i = 0; i < events.length; i++) {
@@ -111,7 +138,7 @@
         for (i = 0; i < events.length; i++) {
             e = events[i];
             if (!e || e.t <= startT || e.t > deathAt + 500) continue;
-            var st = null;
+            var st = /** @type {DrStep | null} */ (null);
             if (e.type === 'loss') {
                 /* the death step already says it when the loss ends in the death */
                 if (e.t >= deathAt - 1500) continue;
@@ -119,7 +146,7 @@
                 st = { kind: 'loss', t: e.t, a: e.a, pct: e.peak ? Math.round(e.a * 100 / e.peak) : 0 };
                 if (who) { st.nick = who.nick; st.virus = who.virus; st.exact = true; }
                 else if (e.near != null) { st.nick = e.near; st.exact = false; }
-                st.score = SCORE.loss + Math.min(100, st.pct);
+                st.score = SCORE.loss + Math.min(100, /** @type {number} */ (st.pct)); /* set just above */
             } else if (e.type === 'eaten') {
                 var covered = false;
                 for (var j = 0; j < losses.length; j++) if (e.t2 >= losses[j].t - LOSS_WIN - 500 && e.t <= losses[j].t2 + 500) { covered = true; break; }
@@ -138,7 +165,8 @@
             if (st) cands.push(st);
         }
         if (cands.length > maxMid) {
-            cands.sort(function (x, y) { return y.score - x.score || x.t - y.t; });
+            /* every candidate has a score */
+            cands.sort(function (x, y) { return /** @type {number} */ (y.score) - /** @type {number} */ (x.score) || x.t - y.t; });
             cands.length = maxMid;
         }
         cands.sort(function (x, y) { return x.t - y.t; });
@@ -148,7 +176,7 @@
             var mi = sampleAt(R, (startT + deathAt) / 2);
             if (mi >= 0 && R.t[mi] - steps[0].t >= 3000) steps.push({ kind: 'mass', t: R.t[mi], m: R.m[mi], c: R.c[mi] });
         }
-        var d = { kind: 'death', t: deathAt };
+        var d = /** @type {DrStep} */ ({ kind: 'death', t: deathAt });
         if (killer) { d.nick = killer.nick; d.virus = !!killer.virus; d.exact = !!killer.exact; }
         steps.push(d);
         for (i = 0; i < steps.length; i++) { steps[i].s = Math.min(0, Math.round((steps[i].t - deathAt) / 1000)); delete steps[i].score; }
@@ -157,14 +185,18 @@
 
     /* texts come from the language packs (developers/i18n/src/modules*.json): {0} {1} are filled in by lmT */
     var TK = 'modules.deathrecap.';
+    /** @param {string} key @param {unknown[]} [args] */
     function tr(key, args) { return typeof window.lmT === 'function' ? window.lmT(TK + key, args) : key; }
     function dir() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
+    /** @param {string | null | undefined} nick @param {boolean | undefined} virus */
     function who(nick, virus) {
         if (virus) return tr('virusCell');
         return nick ? String(nick).slice(0, 40) : tr('unnamed');
     }
     /* plain text of one step (insert with textContent: nicks come from players) */
+    /** @param {DrStep} st */
     function stepText(st) {
+        /** @param {number | undefined} c */
         var cells = function (c) { return c === 1 ? tr('cell') : tr('cells', [c]); };
         switch (st.kind) {
             case 'mass': return tr('mass', [fmtNum(st.m), cells(st.c)]);
@@ -182,20 +214,25 @@
         }
         return '';
     }
+    /** @param {DrStep} st */
     function stepLabel(st) { return st.kind === 'death' ? '\u2620' : (st.s === 0 ? '-0 s' : st.s + ' s'); }
 
     /* ---------- live state ---------- */
 
     var R = makeRing(CAP);
-    var EV = new Array(EV_CAP), evHead = 0, evLen = 0;
+    var EV = /** @type {DrEvent[]} */ (new Array(EV_CAP)), evHead = 0, evLen = 0;
     for (var _i = 0; _i < EV_CAP; _i++) EV[_i] = { type: '', t: 0, t2: 0, a: 0, peak: 0, low: 0, nick: null, near: null, v: false };
-    var timer = null, listening = false, prevCells = 0, recSlot = null, lastAlive = 0;
+    var timer = /** @type {number | null} */ (null), listening = false, prevCells = 0, recSlot = /** @type {string | null} */ (null), lastAlive = 0;
+    /** @type {DrRecap | null} */
     var recap = null;       /* last recap of the main player: { steps, spark, deathAt, slot, player } */
+    /** @type {DrRecap | null} */
     var unitRecap = null;   /* last recap of a multibox unit's life (player: its slot) */
     /* the life the ring follows: its player (window.legendmod or a unit), slot and key
      * ('slot:slotEpoch:life'); recapKey: the main player's life of recap */
-    var trackP = null, trackSlot = 0, trackKey = '', recapKey = '';
+    var trackP = /** @type {LmConnection | LmMbUnit | null} */ (null), trackSlot = 0, trackKey = '', recapKey = '';
+    /** @type {DrPanel | null} */
     var recapEl = null;     /* recap panel on the open Game Over card */
+    /** @type {DrTheme | null} */
     var cardTheme = null;
 
     function opts() {
@@ -203,6 +240,7 @@
         return s ? { recap: !!s.gameOverStats } : { recap: false };
     }
 
+    /** @param {string} type @param {number} t */
     function evAdd(type, t) {
         var e = EV[evHead];
         evHead = (evHead + 1) % EV_CAP;
@@ -213,6 +251,7 @@
     /* the newest event of this type still open at 'since' (t2 >= since); nick compared when given.
      * Every kept event is looked at: an older one can still be open (its t2 moves on) behind a
      * newer one that is over, e.g. eats of one player around a split */
+    /** @param {string} type @param {number} since @param {string | null} [nick] @param {boolean} [virus] */
     function evFind(type, since, nick, virus) {
         for (var k = 0; k < evLen; k++) {
             var e = EV[(evHead - 1 - k + EV_CAP * 2) % EV_CAP];
@@ -232,6 +271,7 @@
     }
 
     /* packet index of the replay recording now (catholicCalculator), -1 when not recording */
+    /** @param {LmConnection} lm */
     function recPacket(lm) {
         var rp = window.RecordedProtocol, slot = window.temporaryRecordedProtocol;
         if (!rp || !slot || !rp[slot] || rp[slot].length !== window.catholicCalculator) return -1;
@@ -242,10 +282,12 @@
     }
 
     /* a player of ours alive: the main client while it plays, a multibox unit (player) with a life */
+    /** @param {LmConnection | LmMbUnit | null | undefined} p */
     function alive(p) {
         var lm = window.legendmod;
         return !!p && (p === lm ? !!lm.play : p.player === true && p.active === true);
     }
+    /** @param {LmConnection | LmMbUnit} p */
     function keyOf(p) {
         var lm = window.legendmod;
         if (p === lm) return '1:0:' + (+lm._lmLife || 0);
@@ -254,12 +296,13 @@
     /* the player the recap follows now: the one you control while it lives, else the one followed
      * so far while it still lives (the same life), else none */
     function followed() {
-        var lm = window.legendmod, n = +window.multiboxPlayerEnabled || 0;
+        var lm = window.legendmod, n = +/** @type {number} */ (window.multiboxPlayerEnabled) || 0; /* null: +null is 0 */
         var c = n ? (typeof window.getActiveSpect === 'function' ? window.getActiveSpect(n) : null) : lm;
         if (alive(c)) return c;
         return trackP && alive(trackP) && keyOf(trackP) === trackKey ? trackP : null;
     }
     /* the ring starts over for another life (another player, or the next life of the same one) */
+    /** @param {LmConnection | LmMbUnit} p */
     function follow(p) {
         var k = keyOf(p);
         if (k === trackKey && p === trackP) return;
@@ -332,6 +375,7 @@
     }
 
     /* From the eat loop (ogario.v4.js), only while an option is on: an eat with my cell as eater or victim. */
+    /** @param {any} eater @param {any} victim the eat loop's cells (cell-model.js objects, untyped) @param {boolean} eaterMine @param {boolean} victimMine @param {number} vSize */
     function eat(eater, victim, eaterMine, victimMine, vSize) {
         /* Replay Studio handling packets again to rebuild a seek or a step backwards (ogario.v4.js
          * lmReplayChatCut): those eats were shown already or are skipped over */
@@ -367,6 +411,7 @@
         }
     }
 
+    /** @returns {DrKiller | null} */
     function killerNow() {
         /* the server's report (_lmKiller) is of the main player's death */
         var lm = window.legendmod, k = trackSlot > 1 ? null : lm && lm._lmKiller, now = Date.now();
@@ -390,6 +435,7 @@
         return null;
     }
 
+    /** @returns {DrRecap | null} */
     function buildRecap() {
         if (!R.len) return null;
         var deathAt = Math.max(lastAlive, R.t[(R.head - 1 + R.cap) % R.cap]);
@@ -415,19 +461,21 @@
 
     /* ---------- Game Over card ---------- */
 
+    /** @param {DrThemeIn | null | undefined} th */
     function themeOf(th) {
         th = th || {};
-        var r = { mc: th.mc || '#01d9cc', pc: th.pc || '#00243e', pc2: th.pc2 || '#002f52', tc: th.tc || '#ffffff', tc2: th.tc2 || '#8096a7' };
+        var r = /** @type {DrTheme} */ ({ mc: th.mc || '#01d9cc', pc: th.pc || '#00243e', pc2: th.pc2 || '#002f52', tc: th.tc || '#ffffff', tc2: th.tc2 || '#8096a7' }); /* r.v is set below */
         /* r.* for the canvas (no CSS variables there); r.v.* for the page, following a theme change */
         r.v = { mc: 'var(--lm-mc,' + r.mc + ')', pc: 'var(--lm-pc,' + r.pc + ')', pc2: 'var(--lm-pc2,' + r.pc2 + ')', tc: 'var(--lm-tc,' + r.tc + ')', tc2: 'var(--lm-tc2,' + r.tc2 + ')' };
         return r;
     }
+    /** @param {HTMLCanvasElement} cv @param {DrRecap} rc @param {DrTheme} th */
     function drawSpark(cv, rc, th) {
         var g = cv.getContext && cv.getContext('2d');
         if (!g || rc.spark.length < 2) return;
         var w = cv.width, h = cv.height, max = 1, i, d = rc.spark;
         for (i = 0; i < d.length; i++) if (d[i] > max) max = d[i];
-        var px = function (k) { return k / (d.length - 1) * (w - 2) + 1; }, py = function (m) { return h - 2 - m / max * (h - 6); };
+        var px = /** @param {number} k */ function (k) { return k / (d.length - 1) * (w - 2) + 1; }, py = /** @param {number} m */ function (m) { return h - 2 - m / max * (h - 6); };
         /* step marks */
         g.fillStyle = th.tc2; g.globalAlpha = 0.5;
         var span = Math.max(1, rc.deathAt - rc.first);
@@ -440,6 +488,7 @@
         g.globalAlpha = 0.18; g.fillStyle = th.mc; g.fill(); g.globalAlpha = 1;
     }
     /* again: the same recap in the new language (no rebuild: the killer info may have expired since) */
+    /** @param {boolean} [again] */
     function renderPanel(again) {
         if (!recapEl || !recapEl.parentNode || !document.body.contains(recapEl)) { recapEl = null; return; }
         /* the card is the main player's: the ring while it follows that life, else (multibox: it
@@ -447,7 +496,7 @@
         var lmKey = window.legendmod ? keyOf(window.legendmod) : '', live = !trackKey || trackKey === lmKey;
         var rc = again && recap ? recap : live ? buildRecap() : recapKey === lmKey ? recap : null;
         if (live) recap = rc || recap;
-        var th = cardTheme;
+        var th = /** @type {DrTheme} */ (cardTheme); /* card() sets it before recapEl */
         recapEl.dir = dir();
         while (recapEl.firstChild) recapEl.removeChild(recapEl.firstChild);
         var title = document.createElement('div');
@@ -471,9 +520,10 @@
             var tx = document.createElement('span');
             tx.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (st.kind === 'death' || (st.kind === 'loss' && st.exact) ? th.v.mc : th.v.tc) + ';' + (st.kind === 'death' ? 'font-weight:700;' : '');
             tx.textContent = stepText(st);
-            tx.title = tx.textContent;
+            tx.title = /** @type {string} */ (tx.textContent);
             row.appendChild(lb); row.appendChild(tx);
-            if (rc.slot && st.pkt >= 0) {
+            /* buildRecap() gives every step a pkt when it sets slot */
+            if (rc.slot && /** @type {number} */ (st.pkt) >= 0) {
                 var a = document.createElement('span');
                 a.textContent = '\u25b6';
                 a.title = tr('watch');
@@ -492,6 +542,7 @@
         }
     }
     /* Called by showSessionStats after the card is in the page. */
+    /** @param {HTMLElement | null | undefined} modal @param {DrThemeIn | null | undefined} theme */
     function card(modal, theme) {
         /* the shared window sizes (LMexpress.js) */
         if (typeof window.lmUiKit === 'function') window.lmUiKit();
@@ -504,7 +555,7 @@
         var lmKey = window.legendmod ? keyOf(window.legendmod) : '';
         if (trackKey && trackKey !== lmKey && recapKey !== lmKey) return;
         if (!R.len && !recap) return;
-        var th = cardTheme, el = document.createElement('div'), wide = (window.innerWidth || 0) >= 830;
+        var th = cardTheme, el = /** @type {DrPanel} */ (document.createElement('div')), wide = (window.innerWidth || 0) >= 830;
         el.id = 'lm-go-recap';
         el._lmWide = wide;
         if (wide) {
@@ -529,9 +580,11 @@
 
     /* practice arena and replay lives get no recap (LMEvents context; older cores: the flags) */
     function liveNow() { return !(window.LMPractice && window.LMPractice.on) && !window._lmEvReplayOn; }
+    /** @param {LmEventBase | null | undefined} e */
     function liveEvent(e) { return e && e.context ? e.context === 'live' : liveNow(); }
     /* the main player's spawn: a new life (not while you control another player that lives:
      * that life is followed on) */
+    /** @param {LmEventMap['spawn']} [e] */
     function onSpawn(e) {
         recapEl = null;
         if (!liveEvent(e)) { stopTimer(); return; }
@@ -550,6 +603,7 @@
         if (recapEl) renderPanel();
         else if (opts().recap) recap = buildRecap();
     }
+    /** @param {LmEventMap['death']} [e] */
     function onDeath(e) {
         if (!liveEvent(e)) { stopTimer(); return; }
         if (trackSlot <= 1) ended();
@@ -557,10 +611,12 @@
     }
     /* a multibox unit's death (the main player's comes as 'death'): its recap when it is the life
      * followed; a spawn or a switch (re)starts the timer */
+    /** @param {LmEventMap['playerDied']} [e] */
     function onPlayerDied(e) {
         if (e && e.role === 'unit' && liveEvent(e) && trackSlot > 1 && trackKey === e.slot + ':' + (+e.slotEpoch || 0) + ':' + (+e.life || 0)) ended();
         if (!followed()) stopTimer();
     }
+    /** @param {LmEventMap['playerSpawned'] | LmEventMap['multiboxSwap']} [e] */
     function onPlayerStart(e) { if (liveEvent(e)) start(); }
     function start() {
         var lm = window.legendmod;
@@ -604,6 +660,7 @@
         /* the recap of the main player's last death (steps as shown on the card), or null */
         last: function () { return recap; },
         /* the recap of the last death of a player slot (1 the main player, 2-6 a multibox unit) */
+        /** @param {number} slot */
         lastOf: function (slot) { return slot > 1 ? (unitRecap && unitRecap.player === slot ? unitRecap : null) : recap; },
         /* who ate me by the recap's rule (the server's report, else the most mass taken in the last
          * 2 s): the Game Over card's "Eaten by" and the match history name the same player */
@@ -612,7 +669,9 @@
         /* for developers/tests (unit test and smoke probe): feed samples and events by hand */
         _test: {
             tick: tick, onSpawn: onSpawn, onDeath: onDeath, onPlayerDied: onPlayerDied, build: buildRecap,
+            /** @param {number} t @param {number} m @param {number} c @param {string | null} [nick] */
             sample: function (t, m, c, nick) { ringPush(R, t, m, c, -1, nick == null ? null : nick, 0); lastAlive = Math.max(lastAlive, t); },
+            /** @param {string} type @param {number} t @param {number} [a] @param {string | null} [nick] @param {number} [peak] */
             event: function (type, t, a, nick, peak) { var e = evAdd(type, t); e.a = a || 0; e.nick = nick == null ? null : nick; e.peak = peak || 0; e.low = e.peak - e.a; return e; },
             reset: function () { ringClear(R); evClear(); prevCells = 0; recSlot = null; lastAlive = 0; recapEl = null; recap = unitRecap = null; trackP = null; trackSlot = 0; trackKey = recapKey = ''; }
         }

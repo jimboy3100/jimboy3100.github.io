@@ -1,3 +1,4 @@
+// @ts-check
 /* voice-chat.js — Speech-to-text chat recognition & Voice UI configuration.
  *
  * Extracted from LMexpress.sniff3.js (VoiceDeOChat).
@@ -8,13 +9,15 @@
     if (window._lmVoiceChatLoaded) return;
     window._lmVoiceChatLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.voice = LM.voice || {};
 
+    /** @param {string} k @param {any} [v] lmT vars (any, as lmT) */
     function _lmvoT(k, v) {
         return window.lmT ? window.lmT(k, v) : String(k);
     }
 
+    /** @param {string} k @param {any} [v] lmT vars (any, as lmT) */
     function _lmvoE(k, v) {
         return String(_lmvoT(k, v))
             .replace(/&/g, '&amp;')
@@ -26,6 +29,7 @@
     function initializeVoiceChat() {
         if (document.getElementById('voice-prefix')) return;
 
+        /** @type {Record<string, string>} */
         var langHash = {
             'en-US': 'English',
             'default': _lmvoT('lmx.vo.allLanguages'),
@@ -47,7 +51,7 @@
         cfg.lang = localStorage.getItem('lang');
         if (cfg.lang == null) cfg.lang = 'en-US';
 
-        $('#message-box').mousedown(function (e) {
+        $('#message-box').mousedown(/** @param {any} e a jQuery event (untyped library) */ function (e) {
             e.stopPropagation();
             if (!$(e.target).is('input, textarea, select')) e.preventDefault();
         });
@@ -58,10 +62,13 @@
         });
 
         window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        /** the browser's SpeechRecognition (not in lib.dom); its events are untyped too
+         * @typedef {{ lang: string, start(): void, addEventListener(type: string, fn: (event: any) => void, capture: boolean): void }} LmSpeechRecognition */
+        /** @type {LmSpeechRecognition | undefined} */
         var recognition;
         var recognitionRunning = false;
         if (typeof window.SpeechRecognition !== 'undefined') {
-            recognition = new window.SpeechRecognition();
+            recognition = /** @type {LmSpeechRecognition} */ (new window.SpeechRecognition());
             if (cfg.lang !== 'default') {
                 recognition.lang = cfg.lang;
             }
@@ -147,9 +154,9 @@
         $('#voice-lang').change(function () { fnConfigSave(); });
 
         function fnConfigSave() {
-            cfg.prefix = $('#voice-prefix').val();
+            cfg.prefix = /** @type {string} */ ($('#voice-prefix').val());
             localStorage.setItem('prefix', cfg.prefix);
-            cfg.lang = $('#voice-lang').val();
+            cfg.lang = /** @type {string} */ ($('#voice-lang').val());
             localStorage.setItem('lang', cfg.lang);
             if (recognition) {
                 recognition.lang = cfg.lang !== 'default' ? cfg.lang : '';

@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod plugins, inside the User Scripts panel (its 5 slots: a URL or pasted code each).
  *
  * A user script can start with a header that makes it a plugin:
@@ -35,6 +36,15 @@
      * Pure logic (no DOM): also loaded by developers/tests/plugins.js
      * ------------------------------------------------------------------------------------ */
 
+    /** @typedef {{ id: string, name: string, version: string, description: string, author: string, minVersion: number | null,
+     *   maxVersion: number | null, permissions: string[], unknownPermissions: string[] }} PlMeta  a cleaned plugin header */
+    /** @typedef {{ ok: boolean, meta: PlMeta | null, errors: string[], warnings: string[] }} PlParse  parseMeta (meta set when ok) */
+    /** @typedef {{ ok: boolean, reason: string, need: number | null }} PlCompat */
+    /** @typedef {{ key: string, type: string, label: string, default?: boolean | number | string, min?: number, max?: number, maxLength?: number }} PlSetting
+     *  one setting of a plugin (min / max: number settings, maxLength: text settings) */
+    /** @typedef {{ n: number, empty: boolean, url: string, badUrl: boolean, official: boolean, pasted: boolean, name: string, enabled: boolean,
+     *   meta: PlMeta | null }} PlSlot  a user script slot */
+
     var SET_KEY = 'lmPluginSettings.';
     var SLOTS = 5;
     var MAX_CODE = 200000;      /* characters of a script that is read for its header */
@@ -46,6 +56,7 @@
 
     /* a header may use a permission id or one of the plain words */
     /* known permissions -> the key of their label (modules.plugins.<key>) */
+    /** @type {Record<string, string>} */
     var PERMS = {
         'game.read': 'permGameRead',
         'chat.read': 'permChatRead',
@@ -56,6 +67,7 @@
         'storage': 'permStorage',
         'controls': 'permControls'
     };
+    /** @type {Record<string, string>} */
     var PERM_WORDS = {
         'reads game': 'game.read', 'reads game state': 'game.read', 'reads the game': 'game.read', 'game': 'game.read',
         'reads chat': 'chat.read', 'read chat': 'chat.read', 'chat': 'chat.read',
@@ -67,38 +79,45 @@
         'presses keys': 'controls', 'game keys': 'controls', 'input': 'controls'
     };
 
+    /** @param {object} o @param {string} k */
     function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
     /* one line of plain text: no control or direction-changing characters, single spaces */
+    /** @param {unknown} v @param {number} [max] @returns {string} */
     function cleanText(v, max) {
         if (v == null) return '';
         var s = String(v).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ');
         s = s.replace(/\s+/g, ' ').trim();
         return max && s.length > max ? s.slice(0, max).trim() : s;
     }
+    /** @param {unknown} s */
     function escapeHtml(s) {
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
     /* "Chat word highlighter!" -> "chat-word-highlighter" */
+    /** @param {string} s */
     function slug(s) {
         s = cleanText(s, 80).toLowerCase();
         try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
         s = s.replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '').replace(/-{2,}/g, '-').slice(0, 48).replace(/[-._]+$/, '');
         return ID_RE.test(s) ? s : '';
     }
+    /** @param {unknown} v */
     function cleanId(v) {
         var s = typeof v === 'string' ? v.trim().toLowerCase() : '';
         return ID_RE.test(s) ? s : '';
     }
     /* Legend Mod versions are decimal numbers (3.568): "3.6" means 3.600. Anything else is no
      * version (null). */
+    /** @param {unknown} v @returns {number | null} */
     function lmVersion(v) {
         if (typeof v === 'number') return isFinite(v) && v >= 0 && v < 1000 ? v : null;
         var s = typeof v === 'string' ? v.trim() : '';
         if (!/^\d{1,3}(\.\d{1,6})?$/.test(s)) return null;
         return parseFloat(s);
     }
+    /** @param {string | null | undefined} u */
     function safeUrl(u) {
         if (typeof u !== 'string') return '';
         u = u.trim();
@@ -110,9 +129,11 @@
             return p.href.length <= MAX_URL ? p.href : '';
         } catch (e) { return ''; }
     }
+    /** @param {string} u */
     function hostOf(u) {
         try { return new URL(u).hostname.toLowerCase(); } catch (e) { return ''; }
     }
+    /** @param {string | null | undefined} u */
     function isOfficialUrl(u) {
         u = safeUrl(u);
         if (!u || u.indexOf('https:') !== 0) return false;
@@ -120,8 +141,10 @@
     }
 
     /* "reads chat, sends chat; network" -> known ids + the words that are no known permission */
+    /** @param {unknown} list */
     function parsePermissions(list) {
-        var known = [], unknown = [];
+        var known = /** @type {string[]} */ ([]), unknown = /** @type {string[]} */ ([]);
+        /** @type {string[]} */
         var parts = [];
         (Array.isArray(list) ? list : [list]).forEach(function (x) {
             if (typeof x === 'string') parts = parts.concat(x.split(/[,;|]/));
@@ -138,6 +161,7 @@
     }
 
     /* the fields of a header (or a stored copy of one), cleaned; null without a name */
+    /** @param {any} m a parsed header or a stored copy (any: script / stored data, checked here) @returns {PlMeta | null} */
     function cleanMeta(m) {
         if (!m || typeof m !== 'object') return null;
         var name = cleanText(m.name, 60);
@@ -158,6 +182,7 @@
         };
     }
 
+    /** @type {Record<string, string>} */
     var FIELD_MAP = {
         name: 'name', id: 'id', version: 'version', description: 'description', desc: 'description',
         author: 'author', minversion: 'minVersion', 'min-version': 'minVersion', maxversion: 'maxVersion',
@@ -165,13 +190,16 @@
     };
     /* Reads the ==LMPlugin== header of a script.
      * -> { ok, meta, errors: ['noHeader' | 'noName'], warnings: ['minVersion' | 'maxVersion' | 'range' | 'tooLong'] } */
+    /** @param {unknown} src @returns {PlParse} */
     function parseMeta(src) {
+        /** @type {PlParse} */
         var res = { ok: false, meta: null, errors: [], warnings: [] };
         if (typeof src !== 'string') { res.errors.push('noHeader'); return res; }
         if (src.length > MAX_CODE) res.warnings.push('tooLong');
         var head = src.slice(0, 20000);
         var a = head.indexOf('==LMPlugin=='), b = head.indexOf('==/LMPlugin==');
         if (a === -1 || b === -1 || b < a) { res.errors.push('noHeader'); return res; }
+        /** @type {{ permissions: string[], [key: string]: string | string[] }} */
         var raw = { permissions: [] };
         head.slice(a + 12, b).split(/\r\n|\r|\n/).forEach(function (line) {
             var m = /^\s*(?:\/\/+|\/?\*+|#)?\s*@([A-Za-z][A-Za-z0-9_-]{0,30})(?:\s+(.*))?$/.exec(line) ||
@@ -195,8 +223,9 @@
     }
 
     /* Can it run on this Legend Mod version? -> { ok, reason: 'ok' | 'old' | 'new' | 'unknown', need } */
+    /** @param {PlMeta | null} meta @param {unknown} ogVer @returns {PlCompat} */
     function compat(meta, ogVer) {
-        var v = +ogVer;
+        var v = +/** @type {number} */ (ogVer); /* window.OgVer: a number, or anything (then NaN: unknown) */
         if (!meta) return { ok: false, reason: 'unknown', need: null };
         if (!isFinite(v) || v <= 0) return { ok: true, reason: 'unknown', need: null };
         var eps = 1e-9;
@@ -206,8 +235,9 @@
     }
 
     /* a plugin's own settings: [{ key, type: 'checkbox' | 'number' | 'text', label, default, min, max }] */
+    /** @param {unknown} list @returns {PlSetting[]} */
     function validateSchema(list) {
-        var out = [], seen = {};
+        var out = /** @type {PlSetting[]} */ ([]), seen = /** @type {Record<string, number>} */ ({});
         if (!Array.isArray(list)) return out;
         for (var i = 0; i < list.length && out.length < MAX_SETTINGS; i++) {
             var s = list[i];
@@ -215,13 +245,14 @@
             var key = typeof s.key === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,30}$/.test(s.key) ? s.key : '';
             if (!key || hasOwn(seen, key)) continue;
             var type = s.type === 'checkbox' || s.type === 'number' ? s.type : 'text';
+            /** @type {PlSetting} */
             var item = { key: key, type: type, label: cleanText(s.label, 80) || key };
             if (type === 'checkbox') item['default'] = s['default'] === true;
             else if (type === 'number') {
                 item.min = typeof s.min === 'number' && isFinite(s.min) ? s.min : -1e9;
-                item.max = typeof s.max === 'number' && isFinite(s.max) && s.max >= item.min ? s.max : 1e9;
+                item.max = typeof s.max === 'number' && isFinite(s.max) && s.max >= /** @type {number} */ (item.min) ? s.max : 1e9; /* item.min, item.max: set just above */
                 var d = typeof s['default'] === 'number' && isFinite(s['default']) ? s['default'] : 0;
-                item['default'] = Math.min(item.max, Math.max(item.min, d));
+                item['default'] = Math.min(/** @type {number} */ (item.max), Math.max(/** @type {number} */ (item.min), d));
             } else {
                 item.maxLength = typeof s.maxLength === 'number' && s.maxLength > 0 ? Math.min(500, Math.floor(s.maxLength)) : 200;
                 item['default'] = cleanText(s['default'], item.maxLength);
@@ -232,8 +263,11 @@
         return out;
     }
     /* stored or typed values -> one value of the right type per setting */
+    /** @param {PlSetting[]} schema @param {unknown} values @returns {Record<string, boolean | number | string | undefined>} */
     function cleanValues(schema, values) {
+        /** @type {Record<string, boolean | number | string | undefined>} */
         var out = {};
+        /** @type {any} stored JSON or typed values (checked per setting below) */
         var o = values;
         if (typeof values === 'string') { try { o = JSON.parse(values); } catch (e) { o = null; } }
         if (!o || typeof o !== 'object') o = {};
@@ -242,7 +276,7 @@
             if (s.type === 'checkbox') out[s.key] = typeof v === 'boolean' ? v : s['default'];
             else if (s.type === 'number') {
                 var n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? +v : NaN);
-                out[s.key] = isFinite(n) ? Math.min(s.max, Math.max(s.min, n)) : s['default'];
+                out[s.key] = isFinite(n) ? Math.min(/** @type {number} */ (s.max), Math.max(/** @type {number} */ (s.min), n)) /* a number setting has both */ : s['default'];
             } else out[s.key] = typeof v === 'string' ? cleanText(v, s.maxLength) : s['default'];
         });
         return out;
@@ -250,9 +284,10 @@
 
     /* One user script slot as stored ({ url, code, name, enabled } from localStorage, any of them
      * missing or "null") -> a checked entry with the header of its code. */
+    /** @param {number} n @param {any} raw the stored slot (any: localStorage values, checked here) @returns {PlSlot} */
     function slotEntry(n, raw) {
         raw = raw && typeof raw === 'object' ? raw : {};
-        var str = function (v) { return typeof v === 'string' && v !== 'null' && v !== 'undefined' ? v : ''; };
+        var str = /** @param {unknown} v */ function (v) { return typeof v === 'string' && v !== 'null' && v !== 'undefined' ? v : ''; };
         var rawUrl = str(raw.url).trim(), code = str(raw.code);
         var url = safeUrl(rawUrl);
         var pm = code ? parseMeta(code.length > MAX_CODE ? code.slice(0, MAX_CODE) : code) : { ok: false };
@@ -265,15 +300,16 @@
             pasted: !rawUrl && !!code.trim(),
             name: cleanText(str(raw.name), 60),
             enabled: raw.enabled === true,
-            meta: pm.ok ? pm.meta : null
+            meta: pm.ok ? /** @type {PlParse} */ (pm).meta : null
         };
     }
 
     /* SHA-256 (hex) of a text's UTF-8 bytes, synchronous: the gate below decides at once whether
      * the code a third-party URL sends now is the code the user approved (crypto.subtle is async) */
-    var SHA_K = null, SHA_H = null;
+    var SHA_K = /** @type {number[] | null} */ (null), SHA_H = /** @type {number[] | null} */ (null);
+    /** @param {unknown} str */
     function sha256(str) {
-        var ror = function (v, k) { return (v >>> k) | (v << (32 - k)); };
+        var ror = /** @param {number} v @param {number} k */ function (v, k) { return (v >>> k) | (v << (32 - k)); };
         var i, j, p, q;
         if (!SHA_K) {
             SHA_K = []; SHA_H = [];
@@ -285,7 +321,7 @@
             }
         }
         var s = unescape(encodeURIComponent(String(str))), l = s.length, nw = (((l + 8) >> 6) + 1) * 16;
-        var w = [], W = [], H = SHA_H.slice();
+        var w = /** @type {number[]} */ ([]), W = /** @type {number[]} */ ([]), H = /** @type {number[]} */ (SHA_H).slice(); /* made above */
         for (i = 0; i < nw; i++) w[i] = 0;
         for (i = 0; i < l; i++) w[i >> 2] |= (s.charCodeAt(i) & 255) << (24 - (i & 3) * 8);
         w[l >> 2] |= 0x80 << (24 - (l & 3) * 8);
@@ -299,7 +335,7 @@
                     var x = W[i - 15], y = W[i - 2];
                     W[i] = (W[i - 16] + (ror(x, 7) ^ ror(x, 18) ^ (x >>> 3)) + W[i - 7] + (ror(y, 17) ^ ror(y, 19) ^ (y >>> 10))) | 0;
                 }
-                var t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0;
+                var t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + /** @type {number[]} */ (SHA_K)[i] + W[i]) | 0;
                 var t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
                 h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
             }
@@ -333,45 +369,61 @@
 
     /* texts: developers/i18n/src (modules.plugins.*); tx('key', a, b) fills {0} {1} */
     var P = 'modules.plugins.';
+    /** @param {string} k the key; more arguments fill {0} {1}... */
     function tx(k) {
         var v = Array.prototype.slice.call(arguments, 1);
         return typeof window.lmT === 'function' ? window.lmT(P + k, v.length ? v : undefined) : k;
     }
+    /** @param {string} id */
     function permLabel(id) { return hasOwn(PERMS, id) ? tx(PERMS[id]) : id; }
     /* the label of the panel's own Erase button (language pack) */
     function eraseLabel() { return typeof window.lmT === 'function' ? window.lmT('pack.eraseScript') : 'pack.eraseScript'; }
+    /** @param {Element | null} e */
     function setDir(e) {
         try { if (e && window.LMi18n && window.LMi18n.dir) e.setAttribute('dir', window.LMi18n.dir()); } catch (er) { }
     }
+    /** @param {string} type @param {unknown} text */
     function toast(type, text) {
         try { if (window.toastr) window.toastr[type](escapeHtml(text)); } catch (e) { }
     }
     function ogVer() { return +window.OgVer || 0; }
     function jq() { return window.jQuery || null; }
 
+    /** @param {string} k */
     function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+    /** @param {string} k @param {string} v */
     function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
 
     /* ---------- the slots (LMexpress/LMexpress.sniff2.js) ---------- */
 
+    /** @param {number} n */
     function slotEnabled(n) {
         try { return typeof window._lmUserscriptEnabled === 'function' ? !!window._lmUserscriptEnabled(n) : lsGet('UserscriptEnabled' + n) === '1'; } catch (e) { return false; }
     }
+    /** @param {number} n */
     function slotCode(n) {
-        var ta = document.getElementById('Userscripttexture' + n);
+        var ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('Userscripttexture' + n));
         var v = ta && typeof ta.value === 'string' ? ta.value : '';
         return v || lsGet('Userscripttexture' + n) || '';
     }
+    /** @param {number} n */
     function slot(n) {
         // i18n-ok: localStorage key
         return slotEntry(n, { url: lsGet('Userscript' + n), code: slotCode(n), name: lsGet('Userscripttext1' + n), enabled: slotEnabled(n) });
     }
     function slots() { var out = []; for (var n = 1; n <= SLOTS; n++) out.push(slot(n)); return out; }
+    /** @param {number} n */
     function ranCode(n) { var r = window._lmUsRan; return r && typeof r[n] === 'string' ? r[n] : null; }
 
+    /** @typedef {{ opts: { [key: string]: any } | null, schema: PlSetting[], id: string, status: string }} PlRt
+     *  opts: what the plugin gave LMPlugins.ready() (any: plugin data) */
+    /** @type {Record<number, PlRt>} */
     var rt = {};        /* slot -> { opts, schema, id, status } for this page */
+    /** @type {Record<number, string>} */
     var confirmed = {}; /* slot -> code the user confirmed in this page */
+    /** @param {number} n */
     function R(n) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
+    /** @param {number} n @param {string} name @param {unknown} [arg] */
     function callOpt(n, name, arg) {
         var o = rt[n] && rt[n].opts;
         if (!o || typeof o[name] !== 'function') return false;
@@ -379,6 +431,7 @@
         return true;
     }
 
+    /** @param {PlMeta | null} meta @param {string} url */
     function confirmText(meta, url) {
         var lines = [meta ? tx('confirmRun', meta.name) : tx('confirmScript'), ''];
         if (meta) {
@@ -391,6 +444,7 @@
         if (url && !isOfficialUrl(url)) lines.push('', tx('confirmThird', hostOf(url) || url));
         return lines.join('\n');
     }
+    /** @param {PlCompat} c */
     function needText(c) { return c.reason === 'old' ? tx('needOld', c.need) : tx('needNew', c.need); }
 
     /* slot -> { u: URL, h: SHA-256 } of the third-party code last approved (lmPluginApproved) */
@@ -400,12 +454,14 @@
         try { o = JSON.parse(lsGet(APPROVED_KEY) || 'null'); } catch (e) { }
         return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
     }
+    /** @param {number} n @param {string} url */
     function approvedSum(n, url) {
         var e = approvedAll()[n];
         return e && typeof e === 'object' && e.u === url && typeof e.h === 'string' ? e.h : '';
     }
+    /** @param {number} n @param {string} url @param {string} sum */
     function setApprovedSum(n, url, sum) {
-        var o = approvedAll(), out = {};
+        var o = approvedAll(), out = /** @type {Record<number, { u: string, h: string }>} */ ({});
         for (var i = 1; i <= SLOTS; i++) if (i !== n && o[i] && typeof o[i] === 'object') out[i] = { u: String(o[i].u || ''), h: String(o[i].h || '') };
         out[n] = { u: url, h: sum };
         lsSet(APPROVED_KEY, JSON.stringify(out));
@@ -413,6 +469,7 @@
 
     /* Asked by the slots before a script runs (sniff2 _lmUsGateRun). ask = the user loads it now
      * (Load button, a URL typed in, a switch here); otherwise it is the run at start. */
+    /** @param {number | string} n @param {string | null | undefined} code @param {unknown} [ask] */
     function gate(n, code, ask) {
         n = +n;
         if (!(n >= 1 && n <= SLOTS)) return true;
@@ -423,7 +480,8 @@
             var c = compat(pm.meta, ogVer());
             if (!c.ok) {
                 r.status = c.reason;
-                toast('warning', tx('notCompat', pm.meta.name, needText(c)));
+                /* pm.ok: meta is set */
+                toast('warning', tx('notCompat', /** @type {PlMeta} */ (pm.meta).name, needText(c)));
                 refresh();
                 return false;
             }
@@ -433,7 +491,7 @@
         var third = !!url && !isOfficialUrl(url), sum = third ? sha256(code) : '';
         var changed = third && approvedSum(n, url) !== sum;
         if ((ask || changed) && confirmed[n] !== code && (pm.ok || third)) {
-            if (!window.confirm(confirmText(pm.ok ? pm.meta : null, url))) { refresh(); return false; }
+            if (!window.confirm(confirmText(pm.ok ? /** @type {PlMeta} */ (pm.meta) : null, url))) { refresh(); return false; }
         }
         confirmed[n] = code;
         if (changed) setApprovedSum(n, url, sum);
@@ -444,7 +502,7 @@
         r.status = 'running';
         r.opts = null;
         r.schema = [];
-        r.id = pm.ok ? pm.meta.id : '';
+        r.id = pm.ok ? /** @type {PlMeta} */ (pm.meta).id : '';
         refresh();
         return true;
     }
@@ -452,17 +510,18 @@
 
     /* ---------- the plugin side: LMPlugins.ready() ---------- */
 
+    /** @param {any} opts the plugin's options (any: plugin data, checked where used) */
     function ready(opts) {
         opts = opts && typeof opts === 'object' ? opts : {};
-        var cs = document.currentScript, text = cs && typeof cs.text === 'string' ? cs.text : '';
+        var cs = /** @type {HTMLScriptElement | null} */ (document.currentScript), text = cs && typeof cs.text === 'string' ? cs.text : '';
         var n = 0;
         for (var i = 1; i <= SLOTS && !n; i++) if (text && ranCode(i) === text) n = i;
         var schema = validateSchema(opts.settings);
         var pm = parseMeta(text);
-        var id = pm.ok ? pm.meta.id : '';
+        var id = pm.ok ? /** @type {PlMeta} */ (pm.meta).id : '';
         if (!n || !id) {
             /* the console or a script without a header: only the defaults */
-            return { id: null, get: function (k) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };
+            return { id: null, get: /** @param {string} k */ function (k) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };
         }
         var r = R(n);
         r.opts = opts;
@@ -471,17 +530,18 @@
         r.status = 'running';
         refresh();
         var read = function () { return cleanValues(schema, lsGet(SET_KEY + id)); };
-        return { id: id, get: function (k) { return read()[k]; }, values: read };
+        return { id: id, get: /** @param {string} k */ function (k) { return read()[k]; }, values: read };
     }
 
     /* ---------- fetching ---------- */
 
+    /** @param {string} url @returns {Promise<string>} */
     function fetchText(url) {
         return new Promise(function (resolve, reject) {
             var done = false;
             var timer = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, 15000);
-            var ok = function (t) { if (done) return; done = true; clearTimeout(timer); resolve(String(t || '')); };
-            var bad = function (e) { if (done) return; done = true; clearTimeout(timer); reject(e || new Error('failed')); };
+            var ok = /** @param {unknown} t */ function (t) { if (done) return; done = true; clearTimeout(timer); resolve(String(t || '')); };
+            var bad = /** @param {unknown} e */ function (e) { if (done) return; done = true; clearTimeout(timer); reject(e || new Error('failed')); };
             try {
                 fetch(url, { cache: 'no-store', credentials: 'omit' }).then(function (r) {
                     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -493,12 +553,13 @@
 
     /* ---------- turning slots on and off ---------- */
 
+    /** @param {number} n */
     function runNow(n) {
         var $ = jq();
         if (!$) return;
         var s = slot(n);
-        var go = function (code) {
-            var ta = document.getElementById('Userscripttexture' + n);
+        var go = /** @param {string} [code] */ function (code) {
+            var ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('Userscripttexture' + n));
             if (ta && code) ta.value = code;
             /* already confirmed here: the triggered Load is not asked again */
             confirmed[n] = code || (ta ? ta.value : '');
@@ -507,6 +568,7 @@
         if (s.url) fetchText(s.url).then(go, function () { toast('error', tx('readFail')); });
         else go(slotCode(n));
     }
+    /** @param {number | string} n @param {unknown} on @param {unknown} [skipConfirm] */
     function setSlotEnabled(n, on, skipConfirm) {
         n = +n;
         if (!(n >= 1 && n <= SLOTS)) return false;
@@ -557,13 +619,15 @@
 
     /* the list of the 5 slots is the main view; the editor of one slot opens from its Edit button
      * (a separate Editor tab showed the same slots a second way) */
-    var view = 'plugins', settingsFor = 0, opening = false;
+    var view = /** @type {string | null} */ ('plugins'), settingsFor = 0, opening = false;
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [cls] @param {string} [text] */
     function el(tag, cls, text) {
         var e = document.createElement(tag);
         if (cls) e.className = cls;
         if (text !== undefined) e.textContent = text;
         return e;
     }
+    /** @param {string} text @param {string} act @param {number | null} [n] @param {string} [cls] */
     function btn(text, act, n, cls) {
         var b = el('button', 'btn btn-xs lm-us-btn' + (cls ? ' ' + cls : ''), text);
         b.type = 'button';
@@ -621,6 +685,7 @@
             '.lm-us-lab .lm-us-meta{display:block;padding-left:22px}';
         document.head.appendChild(st);
     }
+    /** @param {PlSlot} s @returns {{ t: string, bad?: boolean, good?: boolean }} */
     function statusOf(s) {
         var r = rt[s.n];
         if (s.meta) {
@@ -634,6 +699,7 @@
         if (st === 'running' || ranCode(s.n) !== null) return { t: tx('stRunning'), good: true };
         return { t: tx('stNotRun') };
     }
+    /** @param {Element} box @param {PlMeta} meta */
     function chips(box, meta) {
         box.appendChild(document.createTextNode(tx('perms') + ': '));
         if (!meta.permissions.length && !meta.unknownPermissions.length) { box.appendChild(el('span', 'lm-us-perm', tx('noPerms'))); return; }
@@ -644,6 +710,7 @@
             box.appendChild(c);
         });
     }
+    /** @param {PlMeta} meta */
     function versionLine(meta) {
         if (meta.minVersion == null && meta.maxVersion == null) return tx('compatAny');
         var r = [];
@@ -651,12 +718,14 @@
         if (meta.maxVersion != null) r.push('\u2264 ' + meta.maxVersion);
         return 'Legend Mod ' + r.join(', ');
     }
+    /** @param {PlSlot} s */
     function sourceText(s) {
         if (s.pasted) return tx('pasted');
         if (!s.url) return '';
         return s.official ? tx('official') : tx('thirdParty', hostOf(s.url));
     }
     /* the header of a slot: name, version, author, description, permissions, compatibility, source */
+    /** @param {Element} box @param {PlSlot} s @param {boolean} [withName] */
     function describe(box, s, withName) {
         var m = s.meta;
         if (withName) {
@@ -678,7 +747,7 @@
     function renderInfo() {
         var box = document.getElementById('lm-us-info');
         if (!box) return;
-        var sel = document.getElementById('Userscriptpages3');
+        var sel = /** @type {HTMLSelectElement | null} */ (document.getElementById('Userscriptpages3'));
         var n = sel ? (+sel.value || 1) : 1;
         var s = slot(n);
         box.textContent = '';
@@ -699,6 +768,7 @@
         if (rt[n] && rt[n].schema.length && s.enabled) acts.appendChild(btn(tx('settings'), 'settings', n));
         box.appendChild(acts);
     }
+    /** @param {PlSlot} s */
     function toggleFor(s) {
         var tg = el('label', 'lm-us-tg'), cb = document.createElement('input');
         cb.type = 'checkbox';
@@ -710,12 +780,15 @@
         return tg;
     }
 
+    /** @typedef {{ id: string, name: string, description: string, enabled: boolean, slot: number, builtIn?: boolean }} PlLabItem  LMLab.list() */
     /* the Lab experiments (lab.js), [] before it is loaded */
+    /** @returns {PlLabItem[]} */
     function experiments() {
         var L = window.LMLab;
         try { return L && typeof L.list === 'function' ? L.list() : []; } catch (e) { return []; }
     }
     /* one experiment: the window's own switch (as "Runs at start"), stored by the Lab in 'lmLab' */
+    /** @param {PlLabItem} x @param {boolean} fromPlugin */
     function labRow(x, fromPlugin) {
         var row = el('div', 'lm-us-lab'), tg = el('label', 'lm-us-tg'), cb = document.createElement('input');
         cb.type = 'checkbox';
@@ -729,11 +802,13 @@
         if (d) row.appendChild(el('span', 'lm-us-meta', d));
         return row;
     }
+    /** @param {string} k */
     function lt(k) { return typeof window.lmT === 'function' ? window.lmT(k) : k; }
+    /** @param {HTMLElement} body */
     function renderPlugins(body) {
         body.appendChild(el('div', 'lm-us-warn', tx('warn')));
         body.appendChild(el('div', 'lm-us-note', tx('offNote')));
-        var exps = experiments(), all = slots(), shown = {};
+        var exps = experiments(), all = slots(), shown = /** @type {Record<string, number>} */ ({});
         all.forEach(function (s) {
             var row = el('div', 'lm-us-item'), main = el('div', 'lm-us-main');
             row.setAttribute('data-slot', String(s.n));
@@ -774,6 +849,7 @@
         }
         body.appendChild(g);
     }
+    /** @param {HTMLElement} body */
     function renderSettings(body) {
         var n = settingsFor, r = rt[n], s = slot(n);
         if (!r || !r.schema.length || !r.id) { settingsFor = 0; render(); return; }
@@ -793,7 +869,7 @@
                 box.appendChild(el('div', '', f.label));
                 var i = document.createElement('input');
                 i.type = f.type === 'number' ? 'number' : 'text';
-                if (f.type === 'number') { i.min = String(f.min); i.max = String(f.max); } else i.maxLength = f.maxLength;
+                if (f.type === 'number') { i.min = String(f.min); i.max = String(f.max); } else i.maxLength = /** @type {number} */ (f.maxLength); /* a text setting has one */
                 i.value = String(vals[f.key]);
                 i.setAttribute('data-key', f.key);
                 box.appendChild(i);
@@ -831,6 +907,7 @@
         refreshTimer = setTimeout(function () { refreshTimer = 0; if (!settingsFor) render(); }, 0);
     }
 
+    /** @param {string | null} act @param {number} n @param {string | null} [id] */
     function onAct(act, n, id) {
         var $ = jq();
         if (act === 'edit') {
@@ -847,9 +924,9 @@
         else if (act === 'saveSettings') {
             var r = rt[n];
             if (!r || !r.id) return;
-            var raw = {}, inputs = document.querySelectorAll('#lm-us-ext [data-key]');
+            var raw = /** @type {Record<string, string | boolean>} */ ({}), inputs = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#lm-us-ext [data-key]'));
             for (var i = 0; i < inputs.length; i++) {
-                var k = inputs[i].getAttribute('data-key');
+                var k = /** @type {string} */ (inputs[i].getAttribute('data-key')); /* selected by it */
                 raw[k] = inputs[i].type === 'checkbox' ? inputs[i].checked : inputs[i].value;
             }
             var vals = cleanValues(r.schema, raw);
@@ -898,27 +975,28 @@
         else hud.appendChild(info);
         var panel = document.getElementById('userscripts') || hud;
         panel.addEventListener('click', function (e) {
-            var t = e.target;
+            var t = /** @type {Element} */ (e.target);
             var vb = t.closest ? t.closest('#lm-us-bar button') : null;
             if (vb) { e.preventDefault(); view = vb.getAttribute('data-view'); settingsFor = 0; render(); return; }
-            var a = t.closest ? t.closest('#lm-us-ext [data-act], #lm-us-info [data-act]') : null;
-            if (a && !a.disabled) { e.preventDefault(); onAct(a.getAttribute('data-act'), +a.getAttribute('data-n') || 0, a.getAttribute('data-id')); }
+            var a = /** @type {HTMLButtonElement | null} */ (t.closest ? t.closest('#lm-us-ext [data-act], #lm-us-info [data-act]') : null); /* btn() buttons */
+            /* no data-n: +null, 0 */
+            if (a && !a.disabled) { e.preventDefault(); onAct(a.getAttribute('data-act'), +/** @type {string} */ (a.getAttribute('data-n')) || 0, a.getAttribute('data-id')); }
         });
         panel.addEventListener('change', function (e) {
-            var t = e.target;
-            if (t && t.hasAttribute && t.hasAttribute('data-slot-toggle')) setSlotEnabled(+t.getAttribute('data-slot-toggle'), t.checked);
+            var t = /** @type {HTMLInputElement | null} */ (e.target);
+            if (t && t.hasAttribute && t.hasAttribute('data-slot-toggle')) setSlotEnabled(+/** @type {string} */ (t.getAttribute('data-slot-toggle')), t.checked);
             else if (t && t.hasAttribute && t.hasAttribute('data-lab-id')) { if (window.LMLab && typeof window.LMLab.set === 'function') window.LMLab.set(t.getAttribute('data-lab-id'), t.checked); }
             else if (t && (t.id === 'Userscriptpages3' || /^Userscript/.test(t.id || ''))) refresh();
         });
         /* the header line follows what is typed or erased in the editor */
-        panel.addEventListener('focusout', function (e) { if (e.target && /^Userscript/.test(e.target.id || '')) setTimeout(refresh, 50); });
+        panel.addEventListener('focusout', function (e) { if (e.target && /^Userscript/.test(/** @type {Element} */ (e.target).id || '')) setTimeout(refresh, 50); });
         /* the menu's User Scripts button opens the list of slots again (not the last slot edited) */
         var ob = document.getElementById('OpenuserScripts');
         if (ob) ob.addEventListener('click', function () { if (!opening && view === 'editor') { view = 'plugins'; settingsFor = 0; render(); } });
         /* a language change: the views and the header line again in the new language */
         if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () {
             setDir(bar); setDir(ext); setDir(info);
-            for (var i = 0; i < bar.children.length; i++) bar.children[i].textContent = bar.children[i].id === 'lm-us-allslots' ? tx('allSlots') : tx(bar.children[i].getAttribute('data-view'));
+            for (var i = 0; i < bar.children.length; i++) bar.children[i].textContent = bar.children[i].id === 'lm-us-allslots' ? tx('allSlots') : tx(/** @type {string} */ (bar.children[i].getAttribute('data-view'))) /* every view button has one */;
             render();
         });
         var eb = document.getElementById('EraseScripter');
@@ -929,6 +1007,7 @@
 
     /* opens the User Scripts panel (LMLab.open: 'experiments' shows the plugins view scrolled to
      * the experiments) */
+    /** @param {string} [v] 'editor', 'experiments' or the list */
     function open(v) {
         var $ = jq();
         /* the list of slots unless a view is asked for */
@@ -971,7 +1050,7 @@
                 return { slot: s.n, id: s.meta ? s.meta.id : '', name: s.meta ? s.meta.name : s.name, version: s.meta ? s.meta.version : '', empty: s.empty, enabled: s.enabled, status: r ? r.status : '', registered: !!(r && r.opts), compatible: s.meta ? compat(s.meta, ogVer()).ok : true };
             });
         },
-        setEnabled: function (n, on, skipConfirm) { return setSlotEnabled(n, !!on, !!skipConfirm); },
+        setEnabled: /** @param {number} n @param {unknown} on @param {unknown} [skipConfirm] */ function (n, on, skipConfirm) { return setSlotEnabled(n, !!on, !!skipConfirm); },
         /* redraws the window (lab.js after an experiment was added or switched) */
         _refresh: refresh,
         _pure: pure

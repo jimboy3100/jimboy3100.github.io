@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Menu visibility helpers (extracted from LMexpress.js L2449-2504).
  *
  * Consolidates menu show/hide functions.  showMenu and showMenu2 had
@@ -16,6 +17,7 @@
     if (window._lmMenuLoaded) return;
     window._lmMenuLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.ui = LM.ui || {};
 
@@ -57,7 +59,7 @@
 
     function showBotNameHud() {
         $('#searchHud').fadeOut();
-        var esc  = typeof window._lmEscHtml === 'function' ? window._lmEscHtml : (LM.utils && LM.utils.escapeHtml ? LM.utils.escapeHtml : String);
+        var esc  = typeof window._lmEscHtml === 'function' ? window._lmEscHtml : (LM.utils && LM.utils.escapeHtml ? /** @type {(v: unknown) => string} */ (LM.utils.escapeHtml) : String);
         var xE   = typeof window._lmxE     === 'function' ? window._lmxE     : String;
         var log2 = typeof window.appendLog2 === 'function' ? window.appendLog2 : function () { };
         if (window.legendmod.botNicks.length == 0) {
@@ -91,6 +93,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, Function>} */
     var globals = {
         showMenu:        showMenu,
         showMenu2:       showMenu,   /* merged: identical to showMenu */

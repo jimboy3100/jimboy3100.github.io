@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * HUD helpers (Legend Mod).
  *
@@ -25,6 +26,12 @@
     if (window._lmHudHelpersLoaded) return;
     window._lmHudHelpersLoaded = true;
 
+    /** @typedef {{ has: boolean, x: number, y: number, t: number, n: number, vx: number, vy: number }} HhDir  smoothed movement */
+    /** @typedef {any} HhCell  a cell-model.js cell (not typed yet, as LmActiveUnit.cells); this file adds _lmHHEnd / _lmHHDur / _lmHHPm */
+    /** @typedef {{ num: number, cells: HhCell[], dir: HhDir, prevCount: number, beep: boolean, beepAfter: number,
+     *   maxSize: number, sx: number, sy: number, sw: number, n: number }} HhOwner  one owner's cells (main player or a unit) */
+    /** @typedef {{ [key: string]: any }} HhRender  the ogario.v4.js renderer (untyped engine object: scale, camX / camY, canvas, dpr...) */
+
     /* ───────────────────────── pure parts (developers/tests/hudhelpers.js) ───────────────────────── */
 
     /*
@@ -33,6 +40,7 @@
      * centre without the group moving: re-anchor then instead of reading it as a jump. A long gap
      * (hidden tab) or a teleport (respawn, multibox swap) starts over.
      */
+    /** @param {HhDir} st @param {number} x @param {number} y @param {number} count @param {number} t @param {number} tau */
     function updateDirection(st, x, y, count, t, tau) {
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(t)) return st;
         var dt = st.has ? t - st.t : 0;
@@ -64,6 +72,7 @@
      * The mass and merge time are the merge timer's (ogario/mergetimer.js: MergeTimerController
      * cellMass / duration), so the sound and the shown countdowns agree.
      */
+    /** @param {HhOwner} owner @param {HhCell[]} cells @param {number} count @param {number} now */
     function trackMerge(owner, cells, count, now) {
         var MT = window.MergeTimerController;
         if (!MT || typeof MT.duration !== 'function') return 0;
@@ -94,8 +103,10 @@
         return ready;
     }
 
+    /** @type {Map<number, string>} */
     var _ratioTxt = new Map();
     /* other / own mass: "=" within 5 %, two decimals below 10x, whole numbers above */
+    /** @param {number} r @returns {string} */
     function ratioText(r) {
         if (!(r > 0) || !Number.isFinite(r)) return '';
         var key = r < 9.995 ? Math.round(r * 100) : 1000 + Math.round(r);
@@ -109,11 +120,13 @@
         return t;
     }
 
+    /** @type {Map<number, string>[]} */
     var _massTxt = [new Map(), new Map(), new Map(), new Map()];
     /*
      * Mass as text. mode 0: as before (shortMass: 1000 and more as 1.2k), 1: exact,
      * 2: 12.3k from 1000, 3: auto (exact below 10000, 12.3k below 100k, 123k, then 1.2M).
      */
+    /** @param {number} mass @param {number} mode @param {boolean} [shortMass] @returns {string} */
     function formatMass(mass, mode, shortMass) {
         var m = mass > 0 ? Math.floor(mass) : 0;
         mode = mode === 1 || mode === 2 || mode === 3 ? mode : (shortMass ? 2 : 1);
@@ -133,6 +146,8 @@
      * Where an off-screen point (tx, ty) shows on the screen edge: the line from the screen centre
      * toward it, cut at a margin inside the edges. out.x/out.y on screen, out.a the angle.
      */
+    /** @param {number} cx @param {number} cy @param {number} tx @param {number} ty @param {number} w @param {number} h
+     *  @param {number} margin @param {{ x: number, y: number, a: number }} out */
     function edgePoint(cx, cy, tx, ty, w, h, margin, out) {
         var dx = tx - cx, dy = ty - cy;
         out.a = Math.atan2(dy, dx);
@@ -150,6 +165,7 @@
     /* ───────────────────────── state ───────────────────────── */
 
     var MAX_OWNERS = 9; /* main player + up to 8 multibox units */
+    /** @type {HhOwner[]} */
     var owners = [];
     for (var _oi = 0; _oi < MAX_OWNERS; _oi++) {
         owners.push({
@@ -164,12 +180,15 @@
     var _lastBeep = 0;
     var api;
 
+    /** @returns {Partial<LmSettingsValues>} window.legendmod5 is defaultmapsettings ({} before it loads) */
     function S() { return window.legendmod5 || {}; }
+    /** @param {HhCell} c */
     function isOwn(c) { return !!(c && (c.isPlayerCell || c.isPlayerCellMulti)); }
 
     /* The entry of a multibox unit: units are numbered by connection (with Full Map spectators a
      * unit can be 18), so the number is no index; the entry it has, else a free one (its movement
      * and merge state start again). 0: none free (more than 8 units). */
+    /** @param {number} num */
     function ownerOf(num) {
         var i, free = 0, o;
         for (i = 1; i < MAX_OWNERS; i++) {
@@ -184,6 +203,7 @@
     }
 
     /* Own cells of every owner into owners[k].cells (arrays reused), with their centre and size. */
+    /** @param {LmConnection} LM */
     function gatherOwners(LM) {
         var i, o, c, w;
         for (i = 0; i < MAX_OWNERS; i++) owners[i].cells.length = 0;
@@ -217,7 +237,7 @@
         /* reference for the relative mass and the threat arrows: the unit you
          * control, as the opponent colours (compareCells) use it: the focused multibox unit, else
          * the main player; when that one has no cells, the main player or the biggest unit */
-        var act = window.multiboxPlayerEnabled | 0, ro = 0;
+        var act = /** @type {number} */ (window.multiboxPlayerEnabled) | 0, ro = 0; /* null | 0: 0 */
         for (i = 1; act > 0 && i < MAX_OWNERS; i++) if (owners[i].num === act && owners[i].n) { ro = i; break; }
         if (!ro && !owners[0].n) for (i = 1; i < MAX_OWNERS; i++) if (owners[i].maxSize > owners[ro].maxSize) ro = i;
         var ref = owners[ro].maxSize;
@@ -227,6 +247,7 @@
 
     /* ───────────────────────── 1. movement direction (hudMoveDir) ───────────────────────── */
 
+    /** @param {CanvasRenderingContext2D} ctx @param {HhRender} render @param {number} now */
     function drawMoveDir(ctx, render, now) {
         var scale = render.scale || 1;
         ctx.save();
@@ -268,6 +289,7 @@
 
     /* ───────────────────────── 2. merge sound ───────────────────────── */
 
+    /** @param {LmConnection} LM @param {number} now */
     function mergeFrame(LM, now) {
         /* agar.io (integrity: its official hosts) and Expanding Land / LegendWorld: the merge time
          * of both is MergeTimerController.duration; other servers have their own rules */
@@ -289,24 +311,27 @@
     /* ───────────────────────── 3. mass text (called by both renderers) ───────────────────────── */
 
     /* Text for a cell's mass with massFormat / hudRelativeMass; mass already as the game shows it. */
+    /** @param {number} mass @param {HhCell} cell */
     function massText(mass, cell) {
         var s = S();
         if (s.hudRelativeMass && refMass > 0 && cell && !isOwn(cell) && !cell.isVirus && !cell.isFood && !cell.isEjected) {
             var r = ratioText(mass / refMass);
             if (r) return r;
         }
-        return formatMass(mass, +s.massFormat || 0, !!s.shortMass);
+        return formatMass(mass, +/** @type {number} */ (s.massFormat) || 0, !!s.shortMass); /* undefined: NaN, then 0 */
     }
 
     /* ───────────────────────── 4. edge indicators (hudEdgeTeammates, hudEdgeThreats) ───────────────────────── */
 
-    var edgeCv = null, edgeCtx = null, edgeShown = false;
+    var edgeCv = /** @type {HTMLCanvasElement | null} */ (null), edgeCtx = /** @type {CanvasRenderingContext2D | null} */ (null), edgeShown = false;
     var THREAT_SLOTS = 8, THREAT_FADE = 4000;
+    /** @type {{ id: number, x: number, y: number, mass: number, seen: number }[]} */
     var threats = [];
     for (var _ti = 0; _ti < THREAT_SLOTS; _ti++) threats.push({ id: -1, x: 0, y: 0, mass: 0, seen: 0 });
     var _threatScanAt = 0;
     var FONT_SMALL = '600 10px Ubuntu, Arial, sans-serif', FONT_NORMAL = '600 12px Ubuntu, Arial, sans-serif';
 
+    /** @param {HhRender} render */
     function ensureEdgeCanvas(render) {
         if (edgeCv) return edgeCv;
         var parent = (render && render.canvas && render.canvas.parentNode) || document.body;
@@ -324,8 +349,9 @@
 
     function hideEdges() {
         if (edgeCv && edgeShown) {
-            edgeCtx.setTransform(1, 0, 0, 1, 0, 0);
-            edgeCtx.clearRect(0, 0, edgeCv.width, edgeCv.height);
+            /* made with edgeCv */
+            /** @type {CanvasRenderingContext2D} */ (edgeCtx).setTransform(1, 0, 0, 1, 0, 0);
+            /** @type {CanvasRenderingContext2D} */ (edgeCtx).clearRect(0, 0, edgeCv.width, edgeCv.height);
             /* P1 fix #65: release the VRAM backing buffer when edges are off.
              * A hidden full-screen canvas still holds width × height × 4 bytes
              * of GPU memory. Setting dimensions to 0 releases it. */
@@ -335,6 +361,7 @@
         edgeShown = false;
     }
 
+    /** @param {string} nick */
     function ownNick(nick) {
         for (var i = 0; i < MAX_OWNERS; i++) {
             var o = owners[i];
@@ -343,6 +370,7 @@
         return false;
     }
 
+    /** @param {LmConnection} LM @param {number} now */
     function scanThreats(LM, now) {
         var cells = LM.cells;
         if (!cells || !(refMass > 0)) return;
@@ -370,6 +398,8 @@
         }
     }
 
+    /** @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} a @param {number} size
+     *  @param {string} color @param {number} alpha */
     function drawArrow(ctx, x, y, a, size, color, alpha) {
         ctx.globalAlpha = alpha;
         ctx.fillStyle = color;
@@ -389,6 +419,7 @@
         ctx.restore();
     }
 
+    /** @param {{ nick?: unknown, _lmHHNickSrc?: string, _lmHHNick?: string }} tm a team player (application.teamPlayers) */
     function nickOf(tm) {
         var n = typeof tm.nick === 'string' ? tm.nick : '';
         if (tm._lmHHNickSrc !== n) {
@@ -410,12 +441,13 @@
      * A teammate who is one of our players (a unit's nick seen by the team server) gets no
      * teammate arrow: one player never gets two. The team list has no id of our units, so the
      * match is the nick each one spawned with (_mbNicks). */
-    var _mbUnits = [], _mbNicks = [], _mbAt = { x: 0, y: 0 };
+    var _mbUnits = /** @type {LmMbUnit[]} */ ([]), _mbNicks = /** @type {string[]} */ ([]), _mbAt = { x: 0, y: 0 };
     var MB_LABELS = ['', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
     var MB_STALL_MS = 1000; /* LM_MB_STALL_MS of ogario.v4.js */
 
     /* The nick a unit spawned with: the one it sent (spect.js handleSendNick: this.nick), else
      * its slot's profile nick (the lookup handleSendNick uses: lmUnitProfileIdx) */
+    /** @param {LmMbUnit} p */
     function unitNick(p) {
         if (typeof p.nick === 'string' && p.nick) return p.nick;
         var idx = window.lmUnitProfileIdx, pr = window.profiles;
@@ -426,6 +458,7 @@
     /* Our multibox units into _mbUnits (window.lmMbUnits) and the nicks of all our players into
      * _mbNicks (0: P1's, LM.playerNick, the nick it spawned with). Both lists are rewritten in
      * place: an entry changes only when a unit or a nick does; nothing allocated per frame. */
+    /** @param {LmConnection} LM */
     function gatherOwnPlayers(LM) {
         var units = typeof window.lmMbUnits === 'function' ? window.lmMbUnits(_mbUnits) : null;
         if (!units || units !== _mbUnits) { _mbUnits.length = 0; _mbNicks.length = 0; return 0; }
@@ -439,12 +472,14 @@
         return units.length;
     }
 
+    /** @param {unknown} nick */
     function isOwnPlayerNick(nick) {
         if (typeof nick !== 'string' || !nick) return false;
         for (var i = 0; i < _mbNicks.length; i++) if (_mbNicks[i] === nick) return true;
         return false;
     }
 
+    /** @param {LmConnection | LmMbUnit} p @param {{ x: number, y: number }} out */
     function ownUnitAt(p, out) {
         if (!p || p.player !== true) return false;
         var can = window.lmMbCanSteer;
@@ -470,10 +505,12 @@
     }
 
     /* after gatherOwnPlayers: the units are in _mbUnits */
+    /** @param {CanvasRenderingContext2D} ctx @param {LmConnection} LM @param {number} cx @param {number} cy @param {number} W @param {number} H
+     *  @param {number} camX @param {number} camY @param {number} scale @param {number} size @param {number} margin */
     function drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin) {
         var units = _mbUnits;
         if (!units.length) return;
-        var n = +window.multiboxPlayerEnabled || 0, gs = window.getActiveSpect;
+        var n = +/** @type {number} */ (window.multiboxPlayerEnabled) || 0, /* +null: 0 */ gs = window.getActiveSpect;
         var active = (n && typeof gs === 'function' ? gs(n) : null) || LM;
         var cols = window.LM_MB_RING_DEFAULT_COLORS, slotOf = window.lmMbSlotOf, o0 = owners[0];
         for (var i = -1; i < units.length; i++) {
@@ -502,6 +539,7 @@
         }
     }
 
+    /** @param {HhRender} render @param {LmConnection} LM @param {number} now @param {Partial<LmSettingsValues>} s */
     function drawEdges(render, LM, now, s) {
         var cv = ensureEdgeCanvas(render);
         if (!cv) return;
@@ -512,7 +550,7 @@
             cv.width = pw; cv.height = ph;
             cv.style.width = W + 'px'; cv.style.height = H + 'px';
         }
-        var ctx = edgeCtx;
+        var ctx = /** @type {CanvasRenderingContext2D} */ (edgeCtx); /* made with cv */
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, pw, ph);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -597,12 +635,14 @@
 
     /* ───────────────────────── frame ───────────────────────── */
 
+    /** @param {Partial<LmSettingsValues>} s */
     function anyOn(s) {
         return !!(s.hudMoveDir || s.hudMergeSound || s.hudRelativeMass || s.hudEdgeTeammates || s.hudEdgeThreats);
     }
 
     /* true when frame() will draw on the world context this frame (ogario.v4.js then uses the
      * overlay canvas above the WebGL cells, like for the cursor lines) */
+    /** @param {LmConnection | null | undefined} LM */
     function worldActive(LM) {
         var s = S();
         return !!(s.hudMoveDir && LM &&
@@ -610,6 +650,7 @@
     }
 
     var _wasOn = false;
+    /** @param {HhRender | null | undefined} render @param {CanvasRenderingContext2D | null | undefined} ctx @param {LmConnection | null | undefined} LM */
     function frame(render, ctx, LM) {
         if (_precisionSaved !== null) precisionCheck();
         var s = S();
@@ -638,11 +679,15 @@
      * _precisionMultiplier. The zoom to return to is always the current zoom divided by it, so a
      * wheel zoom while held is kept on release.
      * Held for one connection and unit: a reconnect, server switch or unit switch releases it. */
+    /** @type {number | null} */
     var _precisionSaved = null;     /* not null while held (the zoom when it was pressed) */
     var _precisionMultiplier = 1;
-    var _precisionSock = null, _precisionUnit = 0;
+    var _precisionSock = /** @type {WebSocket | null} */ (null), _precisionUnit = 0;
+    /** @param {number} z */
     function clampZoom(z) { return Math.min(40, Math.max(0.01, z > 0 && Number.isFinite(z) ? z : 1)); }
+    /** @param {LmConnection} LM */
     function precisionBase(LM) { return clampZoom(LM.zoomValue / _precisionMultiplier); }
+    /** @param {unknown} down */
     function precisionZoom(down) {
         var LM = window.legendmod;
         if (!LM) return;
@@ -651,7 +696,7 @@
             _precisionSaved = clampZoom(LM.zoomValue);
             _precisionMultiplier = Math.min(_precisionSaved * 2.5, 40) / _precisionSaved;
             _precisionSock = LM.socket || null;
-            _precisionUnit = window.multiboxPlayerEnabled | 0;
+            _precisionUnit = /** @type {number} */ (window.multiboxPlayerEnabled) | 0;
             LM.zoomValue = _precisionSaved * _precisionMultiplier;
         } else if (_precisionSaved !== null) {
             /* P1 fix #64: preserve any wheel zoom adjustments made during precision mode.
@@ -666,7 +711,7 @@
     /* every frame while held */
     function precisionCheck() {
         var LM = window.legendmod;
-        if (!LM || (LM.socket || null) !== _precisionSock || (window.multiboxPlayerEnabled | 0) !== _precisionUnit) {
+        if (!LM || (LM.socket || null) !== _precisionSock || (/** @type {number} */ (window.multiboxPlayerEnabled) | 0) !== _precisionUnit) {
             if (LM) precisionZoom(false);
             else { _precisionSaved = null; _precisionMultiplier = 1; _precisionSock = null; }
         }

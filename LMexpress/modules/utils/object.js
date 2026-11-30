@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — object comparison utilities.
  *
  * Extracts:
@@ -16,13 +17,14 @@
     if (window._lmObjectUtilsLoaded) return;
     window._lmObjectUtilsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.utils = LM.utils || {};
 
     /**
      * Shallow property equality check.
-     * @param {Object} a
-     * @param {Object} b
+     * @param {Record<string, unknown>} a
+     * @param {Record<string, unknown>} b
      * @returns {boolean}
      */
     function isEquivalent(a, b) {
@@ -48,7 +50,8 @@
 
     /**
      * Compose an array of constructor functions right-to-left (legacy joint helper).
-     * @param {Function[]} a
+     * @param {any} a  an array of constructors (Function[]); the code reassigns it to the composed
+     *   constructor below, so it holds both shapes (legacy helper, no callers)
      * @returns {Function}
      */
     function joint(a) {

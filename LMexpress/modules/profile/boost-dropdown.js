@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Compact Profile Boost Selector (#s-boost).
  *
  * Signature-diffed sync of the boost <select> with GameConfiguration + wallet inventory.
@@ -12,11 +13,12 @@
     if (window._lmBoostDropdownLoaded) return;
     window._lmBoostDropdownLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
 
     var _ur = window._lmUR || String;
 
+    /** @param {boolean} [force] */
     function initBoostDropdown(force) {
         var sel = $('#s-boost');
         if (!sel.length) return;
@@ -60,7 +62,7 @@
                 ? window.formatAgarDurationSeconds((Number(info.durationMins) || 0) * 60, true)
                 : _ur('lmx.ui.durM', [info.durationMins || 0]);
 
-            var priceText = LM.theme.formatPrice(info.price, info.currency, '');
+            var priceText = /** @type {(price: unknown, currency: unknown, fallback: string) => string} */ (/** @type {Record<string, unknown>} */ (LM.theme).formatPrice)(info.price, info.currency, '');
             var label = icon + ' ' + _ur('lmx.ui.boostOption', [info.multiplier, typeName, duration]);
             if (priceText) label += ' \u2014 ' + priceText;
             if (owned > 0) label += ' \u2014 ' + _ur('lmx.ui.ownedLower', [owned]);
@@ -80,7 +82,7 @@
         }
 
         if (selectedBefore) {
-            var exists = sel.children('option').filter(function () { return this.value === selectedBefore; }).length > 0;
+            var exists = sel.children('option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === selectedBefore; }).length > 0;
             if (exists) sel.val(selectedBefore);
         }
     }

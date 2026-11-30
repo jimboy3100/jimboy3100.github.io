@@ -1,3 +1,4 @@
+// @ts-check
 /* SNEZ / lm-ws real-time player presence & search relay.
  * Extracts _lmPresenceSkinURL, SNEZServers, normalizeSnezText, parseSnezServer,
  * parseSnezPlayerRecord, appendSafeSnezLog, getSNEZServers, showonceusers3returner
@@ -8,9 +9,18 @@
     if (window._lmSnezRelayLoaded) return;
     window._lmSnezRelayLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.server = LM.server || {};
 
+    /** a search result (parseSnezPlayerRecord)
+     * @typedef {{ nickname: string, token: string, region: string, mode: string, country: string }} LmSnezRecord */
+    /** the search client of getSNEZServers (window.client2)
+     * @typedef {{ server: string, ws: WebSocket | null, isOpen: boolean, generation: number, ifcalled: string | undefined,
+     *   onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onMessageCallback: unknown,
+     *   onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null,
+     *   isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, isEmpty(obj: unknown): boolean,
+     *   updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void }} LmSnezClient */
+    /** @type {LmSnezClient | null} */
     var activeSnezClient = null;
     var snezClientGeneration = 0;
 
@@ -21,11 +31,12 @@
         var app = window.application;
         var list = window.profiles;
         if ((!profile || typeof profile.skinURL !== 'string') && app && list) profile = list[app.selectedProfile];
-        var input = document.getElementById('skin');
+        var input = /** @type {HTMLInputElement | null} */ (document.getElementById('skin'));
         var raw = profile && typeof profile.skinURL === 'string'
             ? (typeof profile.skinURLBefore === 'string' ? profile.skinURLBefore : profile.skinURL)
             : input && input.value;
         var resolver = window.LMSkinResolver;
+        /** @param {string | null | undefined} value */
         function usable(value) {
             if (typeof value !== 'string') return '';
             value = value.trim();
@@ -36,6 +47,7 @@
                 return u.href.length <= 500 ? u.href : '';
             } catch (e) { return ''; }
         }
+        /** @param {string | null | undefined} value */
         function resolved(value) {
             var u = usable(value);
             if (!u) return '';
@@ -56,7 +68,7 @@
     }
 
     function SNEZServers() {
-        var onUILoaded = function (callback, params) {
+        var onUILoaded = /** @param {(params: unknown) => void} callback @param {unknown} params */ function (callback, params) {
             var timerID = setInterval(function () {
                 var elements = ['nick', 'server-token', 'clantag', 'server-reconnect'];
                 var loaded = true;
@@ -70,6 +82,7 @@
             }, 100);
         };
 
+        /** @param {string | null | undefined} tag */
         function _lmTagHash(tag) {
             tag = String(tag || '');
             if (!tag) return '';
@@ -83,6 +96,9 @@
             return 'h:' + ('0000000' + h.toString(16)).slice(-8);
         }
 
+        /** the presence sent to the relay (agarioUID, AID, agarioLEVEL: untyped window values)
+         * @type {{ nickname: string | null, server: string | null, tag: string | null, tagPlain: string | null, hidecountry: boolean,
+         *   isPlaying: boolean, AID: unknown, agarioUID: unknown, agarioLEVEL?: unknown, userfirstname: string, userlastname: string, skinURL: string }} */
         var state = {
             nickname: null,
             server: null,
@@ -96,7 +112,8 @@
             userlastname: '',
             skinURL: ''
         };
-        var nameConsent = null, nameCheckbox = null;
+        /* nameConsent: the monitor profile the player agreed to share (master._lmMonitorProfile, untyped) */
+        var /** @type {unknown} */ nameConsent = null, /** @type {HTMLInputElement | null} */ nameCheckbox = null;
 
         function currentNameProfile() {
             var m = window.master, p = m && m._lmMonitorProfile;
@@ -124,7 +141,7 @@
             label.appendChild(nameCheckbox);
             label.appendChild(document.createTextNode(' Share my Google/Facebook name with the private Player Monitor (may be retained in player history).')); // i18n-ok: privacy consent notice
             nameCheckbox.addEventListener('change', function () {
-                nameConsent = nameCheckbox.checked ? currentNameProfile() : null;
+                nameConsent = /** @type {HTMLInputElement} */ (nameCheckbox).checked ? currentNameProfile() : null;  /* set just before */
                 socket.updateDetails();
             });
             anchor.appendChild(label);
@@ -132,6 +149,9 @@
         }
 
         var elements = { nickname: 'nick', server: 'server-token', tag: 'clantag', reconnectButton: 'server-reconnect' };
+        /** @type {{ server: string, client: WebSocket | null, _retryDelay?: number, _updateIntervalId?: ReturnType<typeof setInterval>,
+         *   connect(): void, reconnect(): void, updateServerDetails(): void, updateDetails(force?: unknown): void,
+         *   send(msg: unknown): void, onMessage(message: MessageEvent): void }} */
         var socket = {
             server: 'wss://api.legendmod.ml/lm-ws',
             client: null,
@@ -155,11 +175,11 @@
                 socket.send({ id: getSessionID(), type: 'update_details', data: state });
             },
             updateDetails: function (force) {
-                var nick = document.getElementById(elements.nickname);
+                var nick = /** @type {HTMLInputElement | null} */ (document.getElementById(elements.nickname));
                 var servertemp = (window.realmode != null && window.region != null)
                     ? 'live-arena-' + $('#server-token').val() + '.agar.io&r=' + $('#region').val() + '&m=' + window.realmode
                     : 'live-arena-' + $('#server-token').val() + '.agar.io';
-                var tag = document.getElementById(elements.tag);
+                var tag = /** @type {HTMLInputElement | null} */ (document.getElementById(elements.tag));
                 if (!nick || !tag) return;
                 installNamePermission();
                 var name = syncNamePermission();
@@ -221,10 +241,11 @@
             nick.addEventListener('change', socket.updateDetails);
             if (server) server.addEventListener('change', socket.updateDetails);
             if (tag) tag.addEventListener('change', socket.updateDetails);
+            /** @type {ReturnType<typeof setTimeout> | null} */
             var reconnectTimer = null;
             if (reconnectButton) {
                 reconnectButton.addEventListener('click', function () {
-                    clearTimeout(reconnectTimer);
+                    clearTimeout(/** @type {ReturnType<typeof setTimeout>} */ (reconnectTimer));  /* null: nothing to clear */
                     reconnectTimer = setTimeout(socket.updateDetails, 5000);
                 });
             }
@@ -233,6 +254,7 @@
         };
 
         function getSessionID() {
+            /** @type {string | null} */
             var id = getCookie('__cfduid');
             if (!id) {
                 id = localStorage.getItem('lm_session_id');
@@ -243,6 +265,7 @@
             }
             return id;
         }
+        /** @param {string} cname */
         function getCookie(cname) {
             var name = cname + '=';
             var ca = decodeURIComponent(document.cookie).split(';');
@@ -257,12 +280,14 @@
         onUILoaded(initLc, null);
     }
 
+    /** @param {string | null | undefined} value @param {number} maxLength */
     function normalizeSnezText(value, maxLength) {
         value = String(value == null ? '' : value).replace(/[\u0000-\u001F\u007F]/g, '').trim();
         if (value.length > maxLength) value = value.substring(0, maxLength);
         return value;
     }
 
+    /** @param {string | null | undefined} serverValue */
     function parseSnezServer(serverValue) {
         var server = normalizeSnezText(serverValue, 500);
         var result = { token: '', region: '', mode: '' };
@@ -287,6 +312,7 @@
         return result;
     }
 
+    /** @param {any} player a players_list entry (relay server data) @returns {LmSnezRecord | null} */
     function parseSnezPlayerRecord(player) {
         if (!player || typeof player !== 'object') return null;
         var serverInfo = parseSnezServer(player.server);
@@ -305,6 +331,7 @@
         };
     }
 
+    /** @param {LmSnezRecord | null} record */
     function appendSafeSnezLog(record) {
         var log = document.getElementById('log');
         if (!log || !record) return;
@@ -368,14 +395,17 @@
         if (typeof window.bumpLog === 'function') window.bumpLog();
     }
 
+    /** @param {unknown} v */
     function showonceusers3returner(v) {
         return v;
     }
 
+    /** @param {string} [ifcalled] 'NoText': no result toasts */
     function getSNEZServers(ifcalled) {
         var generation = ++snezClientGeneration;
         if (activeSnezClient) activeSnezClient.disconnect();
 
+        /** @type {LmSnezClient} */
         var client = {
             server: 'wss://api.legendmod.ml/lm-ws',
             ws: null,
@@ -391,6 +421,7 @@
             },
             connect: function () {
                 if (!client.isCurrent()) return;
+                /** @type {WebSocket} */
                 var socket;
                 try { socket = new WebSocket(client.server); }
                 catch (error) { console.warn('[SNEZ] WebSocket creation failed:', error); return; }
@@ -446,6 +477,7 @@
                 }
                 if (!Array.isArray(data)) { client.finish([]); return client; }
                 var searchValue = String($('#searchInput').val() || '');
+                /** @type {LmSnezRecord[]} */
                 var results = [];
                 for (var playerIndex = 0; playerIndex < data.length; playerIndex++) {
                     var player = data[playerIndex];

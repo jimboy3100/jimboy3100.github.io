@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — skin display name and asset URL utilities.
  *
  * Consolidates helpers duplicated 6+ times across:
@@ -15,7 +16,7 @@
     if (window._lmSkinUtilsLoaded) return;
     window._lmSkinUtilsLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /** @type {LmModules} */ var LM = window.LM || (window.LM = {});
     LM.skins = LM.skins || {};
 
     /**
@@ -36,8 +37,8 @@
     /**
      * Resolve the CDN image URL for a skin object.
      * Handles the "uses_spine" case via SpineSkinMap.
-     * @param {Object} skin — { productId, image, ... }
-     * @param {string} [cdnBase] — base CDN URL (default: current config CDN)
+     * @param {{ productId: string, image?: string }} skin — { productId, image, ... }
+     * @param {string} [cdnBase] - base CDN URL (default: current config CDN)
      * @returns {string} full image URL or empty string
      */
     function resolveSkinAssetUrl(skin, cdnBase) {

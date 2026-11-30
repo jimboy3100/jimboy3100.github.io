@@ -1,3 +1,4 @@
+// @ts-check
 /* Settings Export/Import UI controls (Switchery toggles, Download JSON, Load from file).
  * Extracted from LMexpress.js (L1559-1643, L1874-1893).
  *
@@ -9,7 +10,7 @@
     if (window._lmSettingsUILoaded) return;
     window._lmSettingsUILoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.settings = LM.settings || {};
 
     var xT = window._lmxT || String;
@@ -35,7 +36,7 @@
         });
 
         try {
-            window.LegendJSON = JSON.parse(document.getElementById('export-settings').value);
+            window.LegendJSON = JSON.parse(/** @type {HTMLTextAreaElement} */ (document.getElementById('export-settings')).value);
         } catch (e) {
             console.warn('Invalid settings JSON:', e);
         }
@@ -73,7 +74,7 @@
             $('<button id="lm-import-file" class="btn btn-block btn-primary" type="button" data-i18n="lmx.ex.loadSettingsFile">' + xE('lmx.ex.loadSettingsFile') + '</button>')
                 .insertBefore('#import-settings')
                 .on('click', function () { fileIn.val(''); fileIn.trigger('click'); });
-            fileIn.insertBefore('#import-settings').on('change', function () {
+            fileIn.insertBefore('#import-settings').on('change', /** @this {HTMLInputElement} */ function () {
                 var file = this.files && this.files[0];
                 if (!file) return;
                 var reader = new FileReader();
@@ -96,28 +97,30 @@
         });
     }
 
+    /** @param {any} LegendJSON the settings JSON (JSON.parse result) @param {{ isChecked(): boolean } | undefined} switcheryLegendSwitch a Switchery instance */
     function LegendSettingsfirstAPI(LegendJSON, switcheryLegendSwitch) {
         if (switcheryLegendSwitch && switcheryLegendSwitch.isChecked()) {
-            try { LegendJSON = JSON.parse(document.getElementById('export-settings').value); }
+            try { LegendJSON = JSON.parse(/** @type {HTMLTextAreaElement} */ (document.getElementById('export-settings')).value); }
             catch (e) { console.warn('Invalid settings JSON:', e); return; }
             window.LegendJSON = LegendJSON;
             if (typeof window.parseLegendJSONAPI === 'function') window.parseLegendJSONAPI(LegendJSON);
-            document.getElementById('export-settings').value = JSON.stringify(LegendJSON, null, 4);
+            /** @type {HTMLTextAreaElement} */ (document.getElementById('export-settings')).value = JSON.stringify(LegendJSON, null, 4);
         } else {
-            try { LegendJSON = JSON.parse(document.getElementById('export-settings').value); }
+            try { LegendJSON = JSON.parse(/** @type {HTMLTextAreaElement} */ (document.getElementById('export-settings')).value); }
             catch (e) { console.warn('Invalid settings JSON:', e); return; }
             window.LegendJSON = LegendJSON;
             if (typeof window.parseLegendJSONAPI === 'function') window.parseLegendJSONAPI(LegendJSON);
             delete LegendJSON.legendSettings;
-            document.getElementById('export-settings').value = JSON.stringify(LegendJSON, null, 4);
+            /** @type {HTMLTextAreaElement} */ (document.getElementById('export-settings')).value = JSON.stringify(LegendJSON, null, 4);
         }
         return LegendJSON;
     }
 
+    /** @param {{ isChecked(): boolean } | undefined} switcheryLegendSwitch2 a Switchery instance */
     function LegendSettingsImport(switcheryLegendSwitch2) {
         if (switcheryLegendSwitch2 && switcheryLegendSwitch2.isChecked()) {
             try {
-                window.LegendJSON = JSON.parse(document.getElementById('import-settings').value);
+                window.LegendJSON = JSON.parse(/** @type {HTMLTextAreaElement} */ (document.getElementById('import-settings')).value);
             } catch (e) {
                 console.warn('Invalid import JSON:', e);
                 if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));

@@ -1,3 +1,4 @@
+// @ts-check
 /* AgarTool team (Settings > Chat > "AgarTool team", off by default): Legend Mod also joins
  * AgarTool's team server (wss://minimap.agartool.io), so players of the AgarTool extension with
  * the same clan tag on the same agar.io server are Legend Mod teammates: in the team list, on the
@@ -18,7 +19,7 @@
  * who is on both servers is shown once (from the Legend Mod relay).
  *
  * No socket, listener or timer while the option is off or the game is not on agar.io. */
-(function (root) {
+(/** @param {Window} root */ function (root) {
     'use strict';
     if (root.LMAgarTool) return;
 
@@ -30,6 +31,12 @@
     var MAX_MEMBERS = 250;
     var enc = new TextEncoder(), dec = new TextDecoder();
 
+    /** @typedef {{ id: string, nick: string, skin: string, alive: boolean, x: number, y: number, mass: number, og: number[] | null, hasPos: boolean }} AtMember
+     *  an AgarTool player in our room (og: the relay player IDs from its ogIds) */
+    /** @typedef {{ nick: string, skin: string, skinName: string, alive: boolean, mass: number, og: string, x?: number, y?: number }} AtOwn  our state for 0xa1 */
+    /** @type {{ ws: WebSocket | null, open: boolean, ready: boolean, id: string, joined: string, tries: number, retry: number, tick: number,
+     *   last: Record<string, unknown>, members: Map<string, AtMember>, lastOwn: { t: number, nick: string, text: string } | null, listening: boolean }}
+     *  last: the AgarTool fields last sent (AtOwn keys); retry / tick: timer ids, 0 when none */
     var S = {
         ws: null, open: false, ready: false, id: '', joined: '',
         tries: 0, retry: 0, tick: 0,
@@ -37,10 +44,15 @@
     };
 
     /* ---------- packets ---------- */
+    /** @param {number} op */
     function Writer(op) { this.b = [op & 255]; }
+    /** @param {number} n */
     Writer.prototype.u8 = function (n) { this.b.push(n & 255); return this; };
+    /** @param {number} n */
     Writer.prototype.u32 = function (n) { n = n >>> 0; this.b.push(n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24); return this; };
+    /** @param {number} n */
     Writer.prototype.i32 = function (n) { return this.u32(n | 0); };
+    /** @param {unknown} s */
     Writer.prototype.str = function (s) {
         var bytes = enc.encode(String(s == null ? '' : s).replace(/\0/g, ''));
         for (var i = 0; i < bytes.length; i++) this.b.push(bytes[i]);
@@ -49,6 +61,7 @@
     };
     Writer.prototype.buffer = function () { return new Uint8Array(this.b).buffer; };
 
+    /** @param {ArrayBuffer} buf */
     function Reader(buf) { this.v = new DataView(buf); this.u = new Uint8Array(buf); this.o = 1; }
     Reader.prototype.u8 = function () { return this.v.getUint8(this.o++); };
     Reader.prototype.u16 = function () { var n = this.v.getUint16(this.o, true); this.o += 2; return n; };
@@ -76,18 +89,19 @@
         return m ? m[1] : ws;
     }
     function tag() {
-        var el = root.document && root.document.getElementById('clantag');
+        var el = root.document && /** @type {HTMLInputElement | null} */ (root.document.getElementById('clantag'));
         return String(el && el.value || '').trim().slice(0, 30);
     }
     function nick() {
         var n = root.ogarcopythelb && root.ogarcopythelb.nick;
-        if (!n) { var el = root.document && root.document.getElementById('nick'); n = el && el.value; }
+        if (!n) { var el = root.document && /** @type {HTMLInputElement | null} */ (root.document.getElementById('nick')); n = el && el.value; }
         return String(n || '').slice(0, 30);
     }
     function skinUrl() {
-        var el = root.document && root.document.getElementById('skin');
+        var el = root.document && /** @type {HTMLInputElement | null} */ (root.document.getElementById('skin'));
         return String(el && el.value || '').slice(0, 500);
     }
+    /** @param {number} axis 0: x, 1: y */
     function scale(axis) {
         var a = app();
         var k = a && typeof a.lmTeamScale === 'function' ? a.lmTeamScale(axis) : 1;
@@ -95,6 +109,7 @@
     }
 
     /* ---------- socket ---------- */
+    /** @param {Writer} w @param {boolean} [beforeReady] */
     function send(w, beforeReady) {
         var ws = S.ws;
         if (!ws || !S.open || ws.readyState !== 1 || (!S.ready && !beforeReady)) return false;
@@ -119,6 +134,7 @@
     }
     function connect() {
         close();
+        /** @type {WebSocket} */
         var ws;
         try { ws = new WebSocket(SERVER); } catch (e) { scheduleRetry(); return; }
         ws.binaryType = 'arraybuffer';
@@ -163,6 +179,7 @@
         /* alive while the main player or the multibox unit you control plays (lmActiveUnit) */
         var au = typeof root.lmActiveUnit === 'function' ? root.lmActiveUnit(true) : null;
         var alive = !!(g && (g.play || (au && au.transport === 'spect' && au.alive)));
+        /** @type {AtOwn} */
         var next = { nick: nick(), skin: skinUrl(), skinName: '', alive: alive, mass: 0, og: '{}' };
         if (alive && a && typeof a.getPlayerX === 'function') {
             /* where you are, as the Legend Mod team position (lmMyPosition: the player you
@@ -173,7 +190,7 @@
             next.y = Math.round((me ? me.y + (+g.mapOffsetY || 0) : a.getPlayerY()) * scale(1));
             next.mass = Math.max(0, Math.round(Number(me && typeof me.mass === 'number' ? me.mass : g.playerMass) || 0));
         }
-        if (a && a.playerID) { var o = {}; o[RELAY_KEY] = a.playerID >>> 0; next.og = JSON.stringify(o); }
+        if (a && a.playerID) { var o = /** @type {Record<string, number>} */ ({}); o[RELAY_KEY] = a.playerID >>> 0; next.og = JSON.stringify(o); }
         var L = S.last, f = 0;
         if (next.nick !== L.nick) f |= 1;
         if (next.skin !== L.skin) f |= 2;
@@ -189,16 +206,19 @@
         if (f & 2) w.str(next.skin);
         if (f & 4) w.str(next.skinName);
         if (f & 8) w.u8(next.alive ? 1 : 0);
-        if (f & 16) w.i32(next.x);
-        if (f & 32) w.i32(next.y);
+        /* x, y: set when the flag is (checked above) */
+        if (f & 16) w.i32(/** @type {number} */ (next.x));
+        if (f & 32) w.i32(/** @type {number} */ (next.y));
         if (f & 64) w.u32(next.mass);
         if (f & 128) w.u8(1).str(next.og);
         if (send(w)) {
+            /** @type {Array<[number, keyof AtOwn]>} */
             var keys = [[1, 'nick'], [2, 'skin'], [4, 'skinName'], [8, 'alive'], [16, 'x'], [32, 'y'], [64, 'mass'], [128, 'og']];
             for (var i = 0; i < keys.length; i++) if (f & keys[i][0]) L[keys[i][1]] = next[keys[i][1]];
         }
     }
 
+    /** @param {string} text @returns {number[] | null} */
     function parseOg(text) {
         try {
             var o = JSON.parse(text);
@@ -208,6 +228,7 @@
             return ids.length ? ids.slice(0, 8) : null;
         } catch (e) { return null; }
     }
+    /** @param {string} id @returns {AtMember | null} */
     function member(id) {
         if (!id || id === S.id) return null;
         var m = S.members.get(id);
@@ -217,6 +238,7 @@
         }
         return m || null;
     }
+    /** @param {Reader} r */
     function readPlayer(r) {
         var id = r.str(), name = r.str(), skin = r.str();
         r.str(); /* agar.io skin name */
@@ -226,9 +248,10 @@
         m.nick = name; m.skin = skin; m.alive = alive; m.x = x; m.y = y; m.mass = mass; m.og = parseOg(og);
         m.hasPos = alive;
     }
+    /** @param {Reader} r */
     function readUpdate(r) {
         var id = r.str(), f = r.u8();
-        var m = member(id), t = m || {}; /* every field is read, also our own, so the offset stays right */
+        var m = member(id), t = /** @type {Partial<AtMember>} */ (m || {}); /* every field is read, also our own, so the offset stays right */
         if (f & 1) t.nick = r.str();
         if (f & 2) t.skin = r.str();
         if (f & 4) r.str();
@@ -238,6 +261,7 @@
         if (f & 64) t.mass = r.u32();
         if (f & 128) { if (r.u8() & 1) t.og = parseOg(r.str()); }
     }
+    /** @param {Reader} r */
     function readChat(r) {
         var type = r.u8(), name = r.str(), text = r.str();
         if (!text || type !== 0) return;
@@ -251,6 +275,7 @@
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
         try { a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text); } catch (e) { }
     }
+    /** @param {any} data a socket message (any: server data, an ArrayBuffer checked here) */
     function onMessage(data) {
         if (Object.prototype.toString.call(data) !== '[object ArrayBuffer]' || !data.byteLength) return;
         var r = new Reader(data);
@@ -273,9 +298,9 @@
     function syncTeam() {
         var a = app();
         if (!a || !Array.isArray(a.teamPlayers)) return;
-        var list = a.teamPlayers, relay = {}, i;
+        var list = a.teamPlayers, relay = /** @type {Record<number, boolean>} */ ({}), i;
         for (i = 0; i < list.length; i++) if (typeof list[i].id === 'number') relay[list[i].id >>> 0] = true;
-        var want = {}, now = Date.now(), kx = scale(0), ky = scale(1);
+        var want = /** @type {Record<string, boolean>} */ ({}), now = Date.now(), kx = scale(0), ky = scale(1);
         S.members.forEach(function (m) {
             if (m.og && m.og.some(function (id) { return relay[id]; })) return; /* on the relay too: shown from there */
             var key = KEY + m.id;
@@ -334,6 +359,7 @@
     /* Typed team chat goes to AgarTool too (called by enterChatMessage). echoed: the relay also
      * shows our line, so AgarTool's copy of it is dropped. Lines with Legend Mod's own codes are
      * not sent: AgarTool players would see the raw codes. */
+    /** @param {string | null | undefined} text @param {boolean} [echoed] */
     function sendChat(text, echoed) {
         text = String(text || '').trim();
         if (!text || !S.ready || !S.joined) return false;
@@ -357,4 +383,4 @@
         root.LMEvents.on('settingsChange', function (d) { if (d && d.key === 'agarToolTeam') setTimeout(sync, 0); });
     }
     sync();
-})(typeof window !== 'undefined' ? window : this);
+})(typeof window !== 'undefined' ? window : /** @type {Window} */ (/** @type {unknown} */ (this))); /* this: the global object outside a page (tests), standing in for window */

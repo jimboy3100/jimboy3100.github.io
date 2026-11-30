@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod game stats: the Dashboard, Heatmaps, Coach and Objectives views of the Replays window
  * (ogario/modules/replaystudio.js draws them with LMAnalytics.paint; its Match history view is
  * ogario.v4.js _lmMatchHistoryPaint).
@@ -10,6 +11,32 @@
     'use strict';
     if (window._lmAnalyticsLoaded) return;
     window._lmAnalyticsLoaded = true;
+
+    /* ------------------------------------------------------------------ types (JSDoc only) */
+    /* a game record (sanitizeGame, schema below). end ... loss20 exist on src 'lm' games only (an old
+     * match history game, src 'mh', has none): they are read for traced() lives */
+    /** @typedef {{ v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string }} AnGame */
+    /** @typedef {{ v: number, t: number, map: number, shape: string, p: string, s: string, d: string }} AnTrack */
+    /** @typedef {{ games: number, avgPeak: number, avgMs: number, top10: number | null }} AnSummary */
+    /** @typedef {{ name: string, n: number, avgPeak: number }} AnModeAvg */
+    /** @typedef {AnSummary & { highest: number, longest: number, perMin: number, firstMs: number, modes: AnModeAvg[], weeks: Array<{ start: number, n: number, avgPeak: number }>, thisWeek: AnSummary, lastWeek: AnSummary }} AnAggregate */
+    /** @typedef {'survival' | 'growth' | 'splits' | 'movement' | 'retention' | 'overall' | 'rate'} AnScoreKey */
+    /** @typedef {{ survival: number, growth: number, splits: number | null, movement: number | null, retention: number | null, overall: number, rate: number }} AnScores */
+    /* recent averages: null where no earlier game has a value */
+    /** @typedef {{ n: number, ms: number | null } & Record<AnScoreKey, number | null>} AnRecent */
+    /** @typedef {{ n: number, medPeak: number, topPeak: number, medMin: number, maxPeak: number }} AnModeStats */
+    /** @typedef {{ start: number, end: number, n: number }} AnSession */
+    /** @typedef {ReturnType<typeof playerProfile>} AnProfile */
+    /** @typedef {{ mode: string, tier: number | null, prof: AnProfile, rec: AnRecent, early: { n: number, k: number, ms: number }, top: { n: number, k: number, avgFirst: number }, session: { span: number, lives: AnGame[] } }} AnContext */
+    /* a suggestion line: [text key, values] */
+    /** @typedef {[string, Array<string | number>]} AnTip */
+    /** @typedef {{ id: string, type: string, target: number, mass?: number, since?: number, mk?: string }} AnGoal */
+    /** @typedef {{ v: number, day: string, daily: AnGoal[], custom: AnGoal[], done: Record<string, number> }} AnGoals */
+    /* the life being recorded (null between lives) */
+    /** @typedef {{ start: number, pos: string[], interval: number, lastSample: number, spawn: string, map: number, shape: string, peak: number, end: number, log: number[][], bestPos: number, lastPos: number, prevPos: number, lbAt: number, first: number, pending: Array<{ t: number, m0: number, min: number }>, splitLoss: number[], lastSplit: number, srv: string, st: string, mode: string, mk: string, seq: number, spawnApprox?: boolean }} AnLife */
+    /** @typedef {{ mc: string, pc: string, pc2: string, tc: string, tc2: string }} AnTheme */
+    /* the element a view is drawn into (the Replays window sets _lmAnView to null for its other views) */
+    /** @typedef {HTMLElement & { _lmAnView?: string | null }} AnHost */
 
     /* ------------------------------------------------------------------ constants */
     var SCHEMA = 1;
@@ -27,38 +54,51 @@
     var DAY = 86400000;
 
     /* ------------------------------------------------------------------ small helpers */
+    /** @param {any} v any stored value (Number() converts it) @param {number} min @param {number} max @param {number} def @returns {number} */
     function num(v, min, max, def) {
         v = Number(v);
         if (!isFinite(v)) return def;
         return v < min ? min : v > max ? max : v;
     }
+    /** @param {number} v */
     function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+    /** @param {unknown} v @param {number} n */
     function str(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
+    /** @param {number[]} a */
     function avg(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : 0; }
+    /** @param {number[]} a */
     function maxOf(a) { var m = 0; for (var i = 0; i < a.length; i++) if (a[i] > m) m = a[i]; return m; }
     /* linear interpolation between the closest ranks of an ascending list */
+    /** @param {number[]} sorted @param {number} q */
     function quantile(sorted, q) {
         if (!sorted.length) return 0;
         var p = (sorted.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p);
         return sorted[lo] + (sorted[hi] - sorted[lo]) * (p - lo);
     }
+    /** @param {number[]} a */
     function sortNum(a) { return a.slice().sort(function (x, y) { return x - y; }); }
     /* rounds down to two significant digits (3456 -> 3400) so a target taken from history stays reachable */
+    /** @param {number} v */
     function niceFloor(v) {
         if (!(v > 0)) return 0;
         var mag = Math.pow(10, Math.max(0, Math.floor(Math.log(v) / Math.LN10) - 1));
         return Math.max(1, Math.floor(v / mag) * mag);
     }
+    /** @param {string} s */
     function hashStr(s) {
         var h = 2166136261;
         for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619) | 0; }
         return h >>> 0;
     }
+    /** @param {number} n */
     function pad2(n) { return (n < 10 ? '0' : '') + n; }
     /* local calendar day, so the objectives change at the player's midnight */
+    /** @param {number} t */
     function dayKey(t) { var d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+    /** @param {number} t */
     function dayStart(t) { var d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
     /* Monday 00:00 local time of the week holding t */
+    /** @param {number} t */
     function weekStart(t) {
         var d = new Date(t);
         d.setHours(0, 0, 0, 0);
@@ -67,9 +107,13 @@
     }
 
     /* ------------------------------------------------------------------ positions */
+    /** @param {number} v */
     function cellOf(v) { return Math.min(GRID - 1, Math.max(0, Math.floor(clamp01(v) * GRID))); }
+    /** @param {number} x @param {number} y */
     function encodeCell(x, y) { return ALPH.charAt(cellOf(x)) + ALPH.charAt(cellOf(y)); }
+    /** @param {unknown} s */
     function decodeCells(s) {
+        /** @type {number[][]} */
         var out = [];
         if (typeof s !== 'string') return out;
         for (var i = 0; i + 1 < s.length; i += 2) {
@@ -78,17 +122,20 @@
         }
         return out;
     }
+    /** @param {unknown} s @param {number} maxChars */
     function validCells(s, maxChars) { return typeof s === 'string' && s.length % 2 === 0 && s.length <= maxChars && /^[A-Za-z0-9_-]*$/.test(s); }
     /* near the border: a band along the sides of a square map, the outer ring of a round one
      * (Expanding Land). Cells are tested at their centres. */
+    /** @param {number} ix @param {number} iy @param {string} shape */
     function isEdgeCell(ix, iy, shape) {
         var x = (ix + 0.5) / GRID, y = (iy + 0.5) / GRID;
         if (shape === 'c') { var dx = x - 0.5, dy = y - 0.5; return Math.sqrt(dx * dx + dy * dy) > 0.5 - EDGE; }
         return x < EDGE || y < EDGE || x > 1 - EDGE || y > 1 - EDGE;
     }
     /* movement facts of one life: visited cells of an 8x8 grid (0-64) and the edge share (0-1) */
+    /** @param {number[][]} cells @param {string} shape */
     function trackFacts(cells, shape) {
-        var seen = {}, cov = 0, edge = 0;
+        var seen = /** @type {Record<number, number>} */ ({}), cov = 0, edge = 0;
         for (var i = 0; i < cells.length; i++) {
             var k = (cells[i][0] >> 3) * 8 + (cells[i][1] >> 3);
             if (!seen[k]) { seen[k] = 1; cov++; }
@@ -98,9 +145,10 @@
     }
     /* Heatmap binning: res x res counts from the stored 64x64 cells of the given tracks.
      * layer 'move' uses every position sample, 'death' and 'spawn' one point per game. */
+    /** @param {AnTrack[]} tracks @param {string} layer @param {number} res */
     function binHeat(tracks, layer, res) {
         res = Math.max(1, Math.min(GRID, res | 0));
-        var cells = new Array(res * res), max = 0, total = 0, i, j;
+        var cells = /** @type {number[]} */ (new Array(res * res)), max = 0, total = 0, i, j;
         for (i = 0; i < cells.length; i++) cells[i] = 0;
         for (i = 0; i < tracks.length; i++) {
             var tr = tracks[i];
@@ -132,16 +180,18 @@
      * slot (2-6, absent for the main player): a multibox unit's life. It has only its time alive and
      * best mass (no positions, splits, leaderboard or final mass are measured for a unit), so its
      * other numbers are 0 and it is no traced life (traced()). */
+    /** @param {any} r a stored record (untrusted JSON, checked field by field) @returns {AnGame | null} */
     function sanitizeGame(r) {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
         var t = num(r.t, 0, 4102444800000, 0);
         if (!t) return null;
-        var g = {
+        /* the src 'lm' fields are set below */
+        var g = /** @type {AnGame} */ ({
             v: SCHEMA, src: r.src === 'mh' ? 'mh' : 'lm', t: t,
             ms: Math.round(num(r.ms, 0, 6 * 3600000, 0)),
             peak: Math.round(num(r.peak, 0, 1e9, 0)),
             srv: str(r.srv, 80), mode: str(r.mode, 30), st: str(r.st, 20)
-        };
+        });
         if (g.src === 'lm') {
             g.end = Math.min(g.peak, Math.round(num(r.end, 0, 1e9, 0)));
             g.map = Math.round(num(r.map, 0, 1e7, 0));
@@ -165,19 +215,23 @@
     }
     /* a life recorded here with its whole trace (positions, splits, leaderboard, final mass): the
      * Coach, the top-10 share and the leaderboard objective use only these */
+    /** @param {AnGame} g */
     function traced(g) { return g.src === 'lm' && !g.slot; }
 
     /* ------------------------------------------------------------------ game modes
      * The Coach and the daily objectives compare a game only with games of the same kind:
      * agar.io FFA, Teams, Experimental, Party and Battle Royale, Expanding Land ('el'), a private
      * server and each other supported server type (its serverType). */
+    /** @type {Record<string, string>} */
     var CLONES = { agar2: 'Agar2', deltio: 'Delt.io', garix: 'Garix', imsolo: 'Imsolo', senpa: 'Senpa', sigmally: 'Sigmally' };
     var MODE_KEYS = ['ffa', 'teams', 'exp', 'party', 'br', 'el', 'private'].concat(Object.keys(CLONES));
+    /** @type {Record<string, string>} */
     var MODE_VALUE = { ffa: 'ffa', teams: 'teams', experimental: 'exp', party: 'party', battleroyale: 'br' };
     /* the agar.io mode names of the language packs, read when an old record has only the name */
     var MODE_TEXT = [['br', 'agario.page_gamemode_battle_royale'], ['exp', 'agario.page_gamemode_experimental'],
         ['party', 'agario.page_party'], ['teams', 'agario.page_gamemode_teams'], ['ffa', 'agario.page_gamemode_ffa']];
     /* parts of those names in the 16 languages (a record keeps the name in the language of its day) */
+    /** @type {Array<[string, string[]]>} */
     var MODE_WORDS = [
         ['br', ['battle', 'royal', 'باتل', '大逃殺', 'королевская', 'バトル']],
         ['exp', ['experim', 'expérim', 'πειραμ', 'експер', 'تجريب', '實驗', 'экспер', 'deney', 'eksper', '実験', 'speriment']],
@@ -186,7 +240,8 @@
     ];
     /* the mass and time scale of a mode against FFA: Teams and Experimental games grow bigger,
      * Battle Royale rounds are short */
-    var MODE_MASS = { teams: 1.5, exp: 1.5, br: 0.5 }, MODE_TIME = { br: 0.5 };
+    var MODE_MASS = /** @type {Record<string, number>} */ ({ teams: 1.5, exp: 1.5, br: 0.5 }), MODE_TIME = /** @type {Record<string, number>} */ ({ br: 0.5 });
+    /** @param {unknown} text @returns {string} */
     function modeFromText(text) {
         var s = String(text || '').trim().toLowerCase(), i, j;
         if (!s) return 'ffa';
@@ -202,14 +257,17 @@
         for (i = 0; i < MODE_WORDS.length; i++) for (j = 0; j < MODE_WORDS[i][1].length; j++) if (s.indexOf(MODE_WORDS[i][1][j]) !== -1) return MODE_WORDS[i][0];
         return 'ffa';
     }
+    /** @param {AnGame | null | undefined} g @returns {string} */
     function modeKind(g) {
         if (!g) return 'ffa';
-        if (MODE_KEYS.indexOf(g.mk) !== -1) return g.mk;
+        /* a missing mk: indexOf gives -1 */
+        if (MODE_KEYS.indexOf(/** @type {string} */ (g.mk)) !== -1) return /** @type {string} */ (g.mk);
         if (g.st === 'expandingland') return 'el';
         if (g.st === 'private') return 'private';
         if (CLONES.hasOwnProperty(g.st)) return g.st;
         return modeFromText(g.mode);
     }
+    /** @param {string} k */
     function modeName(k) {
         if (k === 'el') return 'Expanding Land';
         if (k === 'private') return TF('misc.page.private');
@@ -217,6 +275,7 @@
         for (var i = 0; i < MODE_TEXT.length; i++) if (MODE_TEXT[i][0] === k) return TF(MODE_TEXT[i][1]);
         return k;
     }
+    /** @param {any} r a stored track (untrusted JSON, checked field by field) @returns {AnTrack | null} */
     function sanitizeTrack(r) {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
         var t = num(r.t, 0, 4102444800000, 0);
@@ -229,7 +288,9 @@
     /* { v: 1, games: [...] }; anything else (other version, broken JSON) reads as empty.
      * P0 fix: a schema version bump used to wipe all history. Now migrate old data
      * by re-validating each entry through the clean function instead of discarding. */
+    /** @template {{ t: number }} R @param {unknown} raw @param {string} field @param {(r: unknown) => R | null} clean @param {number} cap @returns {R[]} */
     function parseStore(raw, field, clean, cap) {
+        /** @type {R[]} */
         var out = [];
         try {
             var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -243,7 +304,9 @@
         return out.length > cap ? out.slice(out.length - cap) : out;
     }
     /* old match history entries ({ t, mass, ms, killer, server, mode }) as schema 1 games */
+    /** @param {unknown} raw */
     function fromMatchHistory(raw) {
+        /** @type {AnGame[]} */
         var out = [];
         try {
             var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -259,6 +322,7 @@
     }
     /* recorded games plus the old match history entries that are not the same life
      * (both options on record the same death within a moment of each other) */
+    /** @param {AnGame[]} lm @param {AnGame[]} legacy */
     function mergeGames(lm, legacy) {
         var out = lm.slice();
         for (var i = 0; i < legacy.length; i++) {
@@ -272,6 +336,7 @@
     }
 
     /* ------------------------------------------------------------------ dashboard aggregation */
+    /** @param {AnGame[]} list @returns {AnSummary} */
     function summary(list) {
         var lm = list.filter(function (g) { return traced(g); });
         return {
@@ -283,8 +348,9 @@
         };
     }
     /* best modes: highest average peak mass; with any group of 2+ games, single games are left out */
+    /** @param {AnGame[]} games @param {'mode' | 'srv' | 'st'} key */
     function groupBest(games, key) {
-        var m = {}, list = [];
+        var m = /** @type {Record<string, { name: string, n: number, sum: number }>} */ ({}), list = /** @type {Array<{ name: string, n: number, sum: number }>} */ ([]);
         games.forEach(function (g) {
             var k = g[key];
             if (!k) return;
@@ -300,8 +366,9 @@
     }
     /* Mass per minute = sum of peak masses / sum of minutes alive, over lives of 10 s or more
      * (a ratio of sums, so a few very short lives cannot inflate it). */
+    /** @param {AnGame[]} games @param {number} now @param {any} [extraBest] @param {any} [extraMs] the all-time bests (lmPersonalBests): not a number counts as 0 */
     function aggregate(games, now, extraBest, extraMs) {
-        var res = summary(games);
+        var res = /** @type {AnAggregate} */ (summary(games)); /* the rest is set below */
         res.highest = Math.max(maxOf(games.map(function (g) { return g.peak; })), +extraBest || 0);
         /* the longest life: of the stored games or the all-time personal best */
         res.longest = Math.max(maxOf(games.map(function (g) { return g.ms; })), +extraMs || 0);
@@ -343,9 +410,11 @@
      *   retention = 100 * end mass / peak mass              end mass = mass in the last update before the death
      *   overall   = rounded average of the parts that have a value
      * Old match history games have no positions, splits or end mass: only survival and growth. */
+    /** @type {AnScoreKey[]} */
     var PARTS = ['survival', 'growth', 'splits', 'movement', 'retention'];
+    /** @param {AnGame} g @returns {AnScores} */
     function coachScores(g) {
-        var min = g.ms / 60000, s = {};
+        var min = g.ms / 60000, s = /** @type {AnScores} */ ({}); /* filled below */
         s.survival = Math.round(100 * (1 - Math.exp(-min / 5)));
         /* P1 fix #50: cap the time denominator to 5 minutes so long domination runs
          * are not penalized. Without this, rate = peak/minutes decreases as the player
@@ -360,31 +429,35 @@
         } else s.movement = null;
         s.retention = lm && g.peak > 0 ? Math.round(100 * clamp01(g.end / g.peak)) : null;
         var have = PARTS.map(function (k) { return s[k]; }).filter(function (v) { return v !== null; });
-        s.overall = have.length ? Math.round(avg(have)) : 0;
+        s.overall = have.length ? Math.round(avg(/** @type {number[]} */ (have))) : 0; /* nulls filtered out */
         s.rate = Math.round(rate);
         return s;
     }
     /* averages of the up to 10 games before game index i (scores, time alive, growth rate) */
+    /** @param {AnGame[]} games @param {number} i @param {number} [count] @param {(g: AnGame) => boolean} [only] @returns {AnRecent} */
     function recentAverages(games, i, count, only) {
         count = count || 10;
         /* only: which earlier games count (the Coach passes the same mode's own lives) */
         var prev = only ? games.slice(0, i).filter(only) : games.slice(0, i);
         prev = prev.slice(Math.max(0, prev.length - count));
-        var out = { n: prev.length };
+        var out = /** @type {AnRecent} */ ({ n: prev.length }); /* filled below */
         var sc = prev.map(coachScores);
         PARTS.concat(['overall', 'rate']).forEach(function (k) {
             var v = sc.map(function (s) { return s[k]; }).filter(function (x) { return x !== null; });
-            out[k] = v.length ? Math.round(avg(v)) : null;
+            out[k] = v.length ? Math.round(avg(/** @type {number[]} */ (v))) : null; /* nulls filtered out */
         });
         out.ms = prev.length ? Math.round(avg(prev.map(function (g) { return g.ms; }))) : null;
         return out;
     }
+    /** @param {any} ms any value: what is not a number counts as 0 (+ms || 0) */
     function fmtTime(ms) {
         var s = Math.max(0, Math.round((+ms || 0) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
         s = s % 60;
         return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s);
     }
+    /** @param {any} n any value: what is not a number counts as 0 (+n || 0) */
     function fmtNum(n) { n = Math.round(+n || 0); return n.toLocaleString ? n.toLocaleString('en-US') : String(n); }
+    /** @param {number} f */
     function pct(f) { return Math.round(f * 100); }
 
     /* ------------------------------------------------------------------ player profile
@@ -399,12 +472,15 @@
      * median session (of the last 20) lasts 60 min or more, or holds 12+ lives, plays long sessions. */
     var TIER_PEAK = [1500, 4000, 9000, 18000], TIER_TOP = [3000, 8000, 15000, 30000], TIER_MIN = [2, 4, 7, 12];
     var MIN_MODE_N = 5, SESSION_GAP = 30 * 60000, LONG_SESSION = 60 * 60000, LONG_SESSION_N = 12;
+    /** @param {AnGame} g */
     function own(g) { return !g.slot; }
+    /** @param {AnGame[]} list @returns {AnModeStats} */
     function modeStats(list) {
         var r = list.slice(-DAILY_RECENT);
         var peaks = sortNum(r.map(function (g) { return g.peak; })), mins = sortNum(r.map(function (g) { return g.ms / 60000; }));
         return { n: r.length, medPeak: quantile(peaks, 0.5), topPeak: quantile(peaks, 0.75), medMin: quantile(mins, 0.5), maxPeak: peaks.length ? peaks[peaks.length - 1] : 0 };
     }
+    /** @param {AnModeStats} st @param {string} mode */
     function tierOf(st, mode) {
         if (st.n < MIN_MODE_N) return null;
         var fm = MODE_MASS[mode] || 1, ft = MODE_TIME[mode] || 1, p = 0;
@@ -416,8 +492,9 @@
         return Math.round(p / 3);
     }
     /* sessions of the given lives (oldest first): { start, end, n } */
+    /** @param {AnGame[]} games */
     function sessionsOf(games) {
-        var out = [], cur = null;
+        var out = /** @type {AnSession[]} */ ([]), cur = /** @type {AnSession | null} */ (null);
         games.forEach(function (g) {
             var start = g.t - g.ms;
             if (!cur || start - cur.end > SESSION_GAP) { cur = { start: start, end: g.t, n: 0 }; out.push(cur); }
@@ -428,15 +505,17 @@
         return out;
     }
     /* mode: the mode to fit (the one played now); without it the most played of the last 50 lives */
+    /** @param {AnGame[]} games @param {string} [mode] */
     function playerProfile(games, mode) {
-        var mine = games.filter(own), by = {}, count = {}, most = '', i;
+        var mine = games.filter(own), by = /** @type {Record<string, AnGame[]>} */ ({}), count = /** @type {Record<string, number>} */ ({}), most = '', i;
         mine.forEach(function (g) { var k = modeKind(g); (by[k] = by[k] || []).push(g); });
         mine.slice(-DAILY_RECENT).forEach(function (g) {
             var k = modeKind(g);
             count[k] = (count[k] || 0) + 1;
             if (!most || count[k] > count[most]) most = k;
         });
-        mode = MODE_KEYS.indexOf(mode) !== -1 ? mode : most || 'ffa';
+        /* a missing mode: indexOf gives -1 */
+        mode = MODE_KEYS.indexOf(/** @type {string} */ (mode)) !== -1 ? /** @type {string} */ (mode) : most || 'ffa';
         var list = by[mode] || [], st = modeStats(list), tier = tierOf(st, mode), est = false;
         if (tier === null) {
             var order = Object.keys(by).sort(function (a, b) { return by[b].length - by[a].length; });
@@ -457,11 +536,13 @@
     /* What the Coach knows about game index i beside the game itself: its mode, the player's tier,
      * the recent averages of the same mode, the pattern of early deaths and of time held in 1st
      * place, and the current session (for results dropping late in a long session). */
+    /** @param {AnGame[]} games @param {number} i @returns {AnContext} */
     function coachContext(games, i) {
         var g = games[i], mode = modeKind(g), ft = MODE_TIME[mode] || 1;
+        /** @param {AnGame} x */
         var same = function (x) { return own(x) && modeKind(x) === mode; };
         var prof = playerProfile(games.slice(0, i), mode);
-        var cx = { mode: mode, tier: prof.tier, prof: prof, rec: recentAverages(games, i, 10, same) };
+        var cx = /** @type {AnContext} */ ({ mode: mode, tier: prof.tier, prof: prof, rec: recentAverages(games, i, 10, same) }); /* early, top, session: below */
         var last = games.slice(0, i).filter(same).slice(-19).concat([g]);
         cx.early = { n: last.length, k: last.filter(function (x) { return x.ms < 60000 * ft; }).length, ms: 60000 * ft };
         var tr = last.filter(traced), reach = tr.filter(function (x) { return x.bestPos >= 1 && x.bestPos <= 3; });
@@ -477,11 +558,13 @@
     }
     /* the line drops in the second half of a long session: the last 4 lives of the mode against its
      * first half, peak mass or time alive 30 % lower, after 8+ lives and 60+ min */
+    /** @param {AnContext | null | undefined} cx */
     function fatigue(cx) {
         var L = cx && cx.session && cx.session.lives;
-        if (!L || L.length < 8 || cx.session.span < LONG_SESSION) return null;
+        /* L is set only with cx */
+        if (!L || L.length < 8 || /** @type {AnContext} */ (cx).session.span < LONG_SESSION) return null;
         var first = L.slice(0, Math.floor(L.length / 2)), last = L.slice(-4);
-        var pk = function (a) { return avg(a.map(function (x) { return x.peak; })); }, ms = function (a) { return avg(a.map(function (x) { return x.ms; })); };
+        var pk = /** @param {AnGame[]} a */ function (a) { return avg(a.map(function (x) { return x.peak; })); }, ms = /** @param {AnGame[]} a */ function (a) { return avg(a.map(function (x) { return x.ms; })); };
         var p0 = pk(first), p1 = pk(last), m0 = ms(first), m1 = ms(last);
         if (!(p0 > 0) || !(m0 > 0)) return null;
         var drop = Math.max(1 - p1 / p0, 1 - m1 / m0);
@@ -492,8 +575,9 @@
      * (tipText). cx (coachContext) fits them to the player: recent averages of the same mode only,
      * early deaths that repeat, a late-session drop, time held in 1st for strong players, advanced
      * tips for strong players and a Teams tip; without cx the lines compare with rec alone. */
+    /** @param {AnGame} g @param {AnScores} s @param {AnRecent} rec @param {AnContext} [cx] @returns {AnTip[]} */
     function coachSuggestions(g, s, rec, cx) {
-        var bad = [], good = [], min = g.ms / 60000, lm = traced(g);
+        var bad = /** @type {AnTip[]} */ ([]), good = /** @type {AnTip[]} */ ([]), min = g.ms / 60000, lm = traced(g);
         if (cx) rec = cx.rec;
         var strong = !!cx && cx.tier !== null && cx.tier >= 3;
         var finalLoss = lm && g.peak >= 200 && g.loss20 >= 0.25;
@@ -501,23 +585,26 @@
         if (lm && g.spl >= 2 && g.splLoss >= 0.2) bad.push(['sgSplits', [g.splBad, g.spl, pct(g.splLoss)]]);
         /* early deaths (first minute, 30 s in Battle Royale) in 35 % or more of the last 8-20 lives of the mode, this one too */
         var early = cx && cx.early.n >= 8 && g.ms < cx.early.ms && cx.early.k / cx.early.n >= 0.35;
-        if (early) bad.push(['pkg.coachfit.early', [cx.early.k, cx.early.n, modeName(cx.mode), Math.round(cx.early.ms / 1000)]]);
+        /* early, tired and strong are set only with cx */
+        if (early) bad.push(['pkg.coachfit.early', [/** @type {AnContext} */ (cx).early.k, /** @type {AnContext} */ (cx).early.n, modeName(/** @type {AnContext} */ (cx).mode), Math.round(/** @type {AnContext} */ (cx).early.ms / 1000)]]);
         if (lm && g.n >= 20 && g.edge >= 0.35) bad.push(['sgEdge', [pct(g.edge)]]);
         if (lm && g.n >= 20 && min >= 3 && g.cov / Math.min(24, 3 + 3 * min) < 0.4) bad.push(['sgCoverage', [Math.round(g.cov / 64 * 100)]]);
-        if (!early && rec.n >= 3 && rec.ms > 0 && g.ms < 0.6 * rec.ms) bad.push(['sgShort', [pct(1 - g.ms / rec.ms), fmtTime(rec.ms)]]);
-        if (rec.n >= 3 && rec.rate > 0 && s.rate < 0.7 * rec.rate) bad.push(['sgGrowth', [fmtNum(s.rate), fmtNum(rec.rate)]]);
+        /* rec.n >= 3: the averages have values */
+        if (!early && rec.n >= 3 && /** @type {number} */ (rec.ms) > 0 && g.ms < 0.6 * /** @type {number} */ (rec.ms)) bad.push(['sgShort', [pct(1 - g.ms / /** @type {number} */ (rec.ms)), fmtTime(rec.ms)]]);
+        if (rec.n >= 3 && /** @type {number} */ (rec.rate) > 0 && s.rate < 0.7 * /** @type {number} */ (rec.rate)) bad.push(['sgGrowth', [fmtNum(s.rate), fmtNum(rec.rate)]]);
         var tired = fatigue(cx);
-        if (tired) bad.push(['pkg.coachfit.fatigue', [tired.n, fmtNum(tired.peak), pct(tired.drop), fmtTime(cx.session.span)]]);
+        if (tired) bad.push(['pkg.coachfit.fatigue', [tired.n, fmtNum(tired.peak), pct(tired.drop), fmtTime(/** @type {AnContext} */ (cx).session.span)]]);
         /* strong players who often reach the top 3 but hold 1st only briefly */
-        if (strong && lm && g.bestPos >= 1 && g.bestPos <= 3 && g.first < 20000 && cx.top.n >= 8 && cx.top.k / cx.top.n >= 0.3 && cx.top.avgFirst < 20000)
-            bad.push(['pkg.coachfit.holdTop', [pct(cx.top.k / cx.top.n), fmtTime(cx.top.avgFirst)]]);
+        if (strong && lm && g.bestPos >= 1 && g.bestPos <= 3 && g.first < 20000 && /** @type {AnContext} */ (cx).top.n >= 8 && /** @type {AnContext} */ (cx).top.k / /** @type {AnContext} */ (cx).top.n >= 0.3 && /** @type {AnContext} */ (cx).top.avgFirst < 20000)
+            bad.push(['pkg.coachfit.holdTop', [pct(/** @type {AnContext} */ (cx).top.k / /** @type {AnContext} */ (cx).top.n), fmtTime(/** @type {AnContext} */ (cx).top.avgFirst)]]);
         if (lm && s.retention !== null && s.retention < 50 && !finalLoss) bad.push(['sgRetention', [s.retention]]);
         if (lm && g.first >= 30000) good.push(['sgFirst', [fmtTime(g.first)]]);
         if (rec.n >= 3 && rec.overall !== null && s.overall >= rec.overall + 10) good.push(['sgBetter', [s.overall - rec.overall]]);
         var out = bad.slice(0, 3).concat(good).slice(0, 4);
         if (out.length < 2) {
-            var low = null;
-            PARTS.forEach(function (k) { if (s[k] !== null && (low === null || s[k] < s[low])) low = k; });
+            var low = /** @type {AnScoreKey | null} */ (null);
+            /* low: a part with a value */
+            PARTS.forEach(function (k) { if (s[k] !== null && (low === null || /** @type {number} */ (s[k]) < /** @type {number} */ (s[low]))) low = k; });
             var part = low && low.charAt(0).toUpperCase() + low.slice(1);
             var tip = low && (cx && cx.mode === 'teams' && (low === 'survival' || low === 'retention') ? 'pkg.coachfit.tipTeams'
                 : strong ? 'pkg.coachfit.adv' + part : 'sgTip' + part);
@@ -527,9 +614,11 @@
         return out;
     }
     /* a suggestion line in the chosen language (keys of pkg-coachfit.json are full keys) */
+    /** @param {AnTip} x */
     function tipText(x) { return x[0].indexOf('pkg.') === 0 ? TF(x[0], x[1]) : T(x[0], x[1]); }
     /* the profile line of the Coach: mode, tier and the usual session */
     var TIER_KEYS = ['tierNew', 'tierDeveloping', 'tierGood', 'tierStrong', 'tierTop'];
+    /** @param {AnProfile | null | undefined} p */
     function profileText(p) {
         if (!p || p.tier === null) return '';
         var t = TF('pkg.coachfit.' + TIER_KEYS[p.tier]);
@@ -545,12 +634,15 @@
      * playtime (target minutes alive in all games together). Progress counts games from the start of
      * the day (daily) or from `since` (custom). */
     var GOAL_TYPES = ['mass', 'survive', 'top', 'games', 'beatAvg', 'big', 'playtime'];
+    /** @type {Record<string, number>} */
     var GOAL_MAX = { mass: 1e7, survive: 360, top: 100, games: 100, beatAvg: 1e9, big: 100, playtime: 1440 };
+    /** @param {any} r a stored objective (untrusted JSON, checked field by field) @param {boolean} custom @returns {AnGoal | null} */
     function sanitizeGoal(r, custom) {
         if (!r || typeof r !== 'object' || GOAL_TYPES.indexOf(r.type) === -1) return null;
         var target = Number(r.target);
         if (!(target >= 1)) return null;
         target = Math.round(Math.min(target, GOAL_MAX[r.type]));
+        /** @type {AnGoal} */
         var g = { id: str(r.id, 40) || (r.type + ':' + target), type: r.type, target: target };
         if (r.type === 'big') {
             g.mass = Math.round(num(r.mass, 0, 1e9, 0));
@@ -585,6 +677,7 @@
     var FLOOR_MASS = [1000, 2500, 5000, 8000, 12000], FLOOR_BIG = [500, 1200, 2500, 4000, 6000], FLOOR_BIG_N = [2, 2, 3, 3, 3];
     var FLOOR_SURVIVE = [2, 3, 5, 6, 8], FLOOR_PLAYTIME = [10, 20, 30, 45, 60];
     /* opts: { mode } the mode played now */
+    /** @param {AnGame[]} games @param {string} key @param {{ m?: unknown, t?: unknown } | null} [pb] @param {{ mode?: string }} [opts] @returns {AnGoal[]} */
     function generateDaily(games, key, pb, opts) {
         var prof = playerProfile(games, opts && opts.mode), mode = prof.mode;
         var recent = prof.list.slice(-DAILY_RECENT);
@@ -593,9 +686,11 @@
         var fSurv = Math.max(1, Math.round(FLOOR_SURVIVE[T0] * ft)), fPlay = FLOOR_PLAYTIME[T0];
         pb = pb || {};
         var pbM = num(pb.m, 0, 1e9, 0), pbMin = num(pb.t, 0, 6 * 3600000, 0) / 60000;
+        /** @param {string} type @param {number} target @param {number} [mass] @returns {AnGoal} */
         var mk = function (type, target, mass) {
+            /** @type {AnGoal} */
             var g = { id: key + ':' + type, type: type, target: Math.max(1, Math.round(Math.min(target, GOAL_MAX[type]))), mk: mode };
-            if (type === 'big') g.mass = Math.max(1, Math.round(mass));
+            if (type === 'big') g.mass = Math.max(1, Math.round(/** @type {number} */ (mass))); /* every 'big' call passes it */
             return g;
         };
         if (recent.length < MIN_MODE_N) {
@@ -613,7 +708,7 @@
         var q = TIER_Q[T0], kf = TIER_K[T0];
         var peaks = sortNum(recent.map(function (g) { return g.peak; }));
         var mins = sortNum(recent.map(function (g) { return g.ms / 60000; }));
-        var perDay = {}, playDay = {}, days = [];
+        var perDay = /** @type {Record<string, number>} */ ({}), playDay = /** @type {Record<string, number>} */ ({}), days = /** @type {string[]} */ ([]);
         recent.forEach(function (g) {
             var k = dayKey(g.t);
             if (!perDay[k]) { perDay[k] = 0; playDay[k] = 0; days.push(k); }
@@ -640,11 +735,12 @@
         for (var i = 0; i < cand.length && out.length < 3; i++) out.push(cand[(rot + i) % cand.length]);
         return out;
     }
+    /** @param {AnGoal} goal @param {AnGame[]} games @param {number} from */
     function goalProgress(goal, games, from) {
         var list = games.filter(function (g) { return g.t >= from && (!goal.mk || modeKind(g) === goal.mk); }), v = 0, done = false, frac = 0;
         if (goal.type === 'games') { v = list.length; frac = v / goal.target; done = v >= goal.target; }
         else if (goal.type === 'survive') { v = Math.floor(maxOf(list.map(function (g) { return g.ms; })) / 6000) / 10; frac = v / goal.target; done = v >= goal.target; }
-        else if (goal.type === 'big') { v = list.filter(function (g) { return g.peak >= goal.mass; }).length; frac = v / goal.target; done = v >= goal.target; }
+        else if (goal.type === 'big') { v = list.filter(function (g) { return g.peak >= /** @type {number} */ (goal.mass); }).length; /* a 'big' objective has mass (sanitizeGoal) */ frac = v / goal.target; done = v >= goal.target; }
         else if (goal.type === 'playtime') {
             v = 0;
             list.forEach(function (g) { v += g.ms; });
@@ -668,11 +764,14 @@
      * From the language packs (developers/i18n/src, keys modules.analytics.*): the chosen language,
      * else English. vals fill {0} {1} {2}. */
     var TP = 'modules.analytics.';
+    /** @param {string} key @param {unknown[]} [vals] */
     function T(key, vals) { return typeof window.lmT === 'function' ? window.lmT(TP + key, vals) : key; }
     /* texts by their full key (developers/i18n/src/pkg-rpm.json) */
+    /** @param {string} key @param {unknown[]} [vals] */
     function TF(key, vals) { return typeof window.lmT === 'function' ? window.lmT(key, vals) : key; }
     /* dates in the chosen language (zh is Traditional Chinese) */
     function locale() { var c = window.LMi18n && window.LMi18n.lang ? window.LMi18n.lang() : 'en'; return c === 'zh' ? 'zh-TW' : c; }
+    /** @param {AnGoal} goal */
     function goalText(goal) {
         var t = goal.target;
         if (goal.type === 'mass') return T('gMass', [fmtNum(t)]);
@@ -683,16 +782,19 @@
         if (goal.type === 'playtime') return TF('pkg.coachobj.playtime', [t]);
         return T('gBeatAvg', [fmtNum(t)]);
     }
+    /** @param {unknown} s */
     function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
     /* ------------------------------------------------------------------ storage */
+    /** @param {string} k */
     function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
     /* full or blocked storage: repeatedly halve the list until the write succeeds or list is empty.
      * P1 fix #52: original code only tried twice; a very large list may need several halvings. */
+    /** @param {string} k @param {string} field @param {unknown[]} list */
     function lsSetList(k, field, list) {
         while (true) {
             try {
-                var o = { v: SCHEMA };
+                var o = /** @type {Record<string, unknown>} */ ({ v: SCHEMA });
                 o[field] = list;
                 window.localStorage.setItem(k, JSON.stringify(o));
                 return true;
@@ -709,27 +811,31 @@
      * death, also of games older than the stored ones): best mass and longest life */
     function personalBests() {
         try {
-            var o = JSON.parse(lsGet('lmPersonalBests'));
+            var o = JSON.parse(/** @type {string} */ (lsGet('lmPersonalBests'))); /* null parses as null */
             if (o && typeof o === 'object') return { m: num(o.m, 0, 1e9, 0), t: num(o.t, 0, 6 * 3600000, 0) };
         } catch (e) { }
         return { m: 0, t: 0 };
     }
     function loadGoals() {
+        /** @type {AnGoals} */
         var s = { v: SCHEMA, day: '', daily: [], custom: [], done: {} };
         try {
-            var o = JSON.parse(lsGet(KEY_GOALS));
+            var o = JSON.parse(/** @type {string} */ (lsGet(KEY_GOALS))); /* null parses as null */
             if (o && o.v === SCHEMA) {
                 s.day = /^\d{4}-\d\d-\d\d$/.test(o.day) ? o.day : '';
-                s.daily = (Array.isArray(o.daily) ? o.daily : []).slice(0, 5).map(function (g) { return sanitizeGoal(g, false); }).filter(Boolean);
-                s.custom = (Array.isArray(o.custom) ? o.custom : []).slice(0, MAX_CUSTOM).map(function (g) { return sanitizeGoal(g, true); }).filter(Boolean);
+                /* filter(Boolean) drops the nulls */
+                s.daily = /** @type {AnGoal[]} */ ((Array.isArray(o.daily) ? o.daily : []).slice(0, 5).map(/** @param {unknown} g a stored objective */ function (g) { return sanitizeGoal(g, false); }).filter(Boolean));
+                s.custom = /** @type {AnGoal[]} */ ((Array.isArray(o.custom) ? o.custom : []).slice(0, MAX_CUSTOM).map(/** @param {unknown} g */ function (g) { return sanitizeGoal(g, true); }).filter(Boolean));
                 if (o.done && typeof o.done === 'object') Object.keys(o.done).slice(0, 50).forEach(function (k) { if (o.done[k] === 1) s.done[k.slice(0, 40)] = 1; });
             }
         } catch (e) { }
         return s;
     }
+    /** @param {AnGoals} s */
     function saveGoals(s) { try { window.localStorage.setItem(KEY_GOALS, JSON.stringify(s)); } catch (e) { } }
     /* a new day replaces the daily objectives and forgets their completion marks; they are made
      * from the games before today, so the first game of the day does not change them */
+    /** @param {AnGoals} s @param {AnGame[]} games @param {number} now @param {string} [mode] */
     function ensureDaily(s, games, now, mode) {
         var key = dayKey(now);
         if (s.day === key && s.daily.length) return false;
@@ -743,10 +849,11 @@
         s.daily = generateDaily(games.filter(function (g) { return g.t < start; }), key, personalBests(), { mode: mode });
         return true;
     }
-    function goalFrom(goal, custom, now) { return custom ? goal.since : dayStart(now); }
+    /** @param {AnGoal} goal @param {boolean} custom @param {number} now @returns {number} */
+    function goalFrom(goal, custom, now) { return custom ? /** @type {number} */ (goal.since) : dayStart(now); } /* a custom objective has since (sanitizeGoal) */
 
     /* ------------------------------------------------------------------ recorder */
-    var life = null, listening = false;
+    var life = /** @type {AnLife | null} */ (null), listening = false;
     function lm() { return window.legendmod || null; }
     /* Own position as a 0-1 share of the map, the same projection as the minimap:
      * (playerX + mapOffsetX + mapOffset) / mapSize, without mapOffset on Expanding Land.
@@ -766,7 +873,7 @@
     }
     function modeText() {
         try {
-            var s = document.getElementById('gamemode');
+            var s = /** @type {HTMLSelectElement | null} */ (document.getElementById('gamemode'));
             if (!s) return '';
             var o = s.options && s.options[s.selectedIndex];
             return String((o && o.text || '').trim() || s.value || '').slice(0, 30);
@@ -781,12 +888,13 @@
         if (st === 'private') return 'private';
         if (CLONES.hasOwnProperty(st)) return st;
         try {
-            var s = typeof document !== 'undefined' && document.getElementById('gamemode');
+            var s = typeof document !== 'undefined' && /** @type {HTMLSelectElement | null} */ (document.getElementById('gamemode'));
             var v = s ? String(s.value || '').replace(/^:/, '') : '';
             if (MODE_VALUE[v]) return MODE_VALUE[v];
         } catch (e) { }
         return modeFromText(modeText());
     }
+    /** @param {number} now */
     function beginLife(now) {
         var o = lm();
         life = {
@@ -800,25 +908,27 @@
     }
     /* one position sample per interval; past MAX_SAMPLES every second sample goes and the
      * interval doubles, so a long life keeps an even (coarser) trace */
+    /** @param {number} now (onMass calls it once life is set) */
     function sample(now) {
-        if (now - life.lastSample < life.interval) return;
+        if (now - /** @type {AnLife} */ (life).lastSample < /** @type {AnLife} */ (life).interval) return;
         var p = curPos();
         if (!p) return;
-        life.lastSample = now;
+        /** @type {AnLife} */ (life).lastSample = now;
         var c = encodeCell(p.x, p.y);
         /* P1 fix #51: when analytics is enabled mid-match, the first position
          * sample is the current position, not the actual spawn. Flag it so the
          * analytics display can show "approximate" rather than a misleading pin. */
-        if (!life.spawn) { life.spawn = c; if (life.start && Date.now() - life.start > 3000) life.spawnApprox = true; }
-        life.map = p.map;
-        life.shape = p.shape;
-        life.pos.push(c);
-        if (life.pos.length >= MAX_SAMPLES) {
-            life.pos = life.pos.filter(function (x, i) { return i % 2 === 0; });
-            life.interval *= 2;
+        if (!/** @type {AnLife} */ (life).spawn) { /** @type {AnLife} */ (life).spawn = c; if (/** @type {AnLife} */ (life).start && Date.now() - /** @type {AnLife} */ (life).start > 3000) /** @type {AnLife} */ (life).spawnApprox = true; }
+        /** @type {AnLife} */ (life).map = p.map;
+        /** @type {AnLife} */ (life).shape = p.shape;
+        /** @type {AnLife} */ (life).pos.push(c);
+        if (/** @type {AnLife} */ (life).pos.length >= MAX_SAMPLES) {
+            /** @type {AnLife} */ (life).pos = /** @type {AnLife} */ (life).pos.filter(function (x, i) { return i % 2 === 0; });
+            /** @type {AnLife} */ (life).interval *= 2;
         }
     }
     /* a split is judged SPLIT_WINDOW after it, or at the death (dying within the window = all lost) */
+    /** @param {AnLife} L @param {number} now @param {boolean} dead */
     function settleSplits(L, now, dead) {
         L.pending = L.pending.filter(function (sp) {
             var over = now - sp.t >= SPLIT_WINDOW;
@@ -831,24 +941,29 @@
     /* practice arena lives (ogario/modules/practice.js) are not games */
     function practising() { return !!(window.LMPractice && window.LMPractice.on); }
     /* replays too: LMEvents says where an event comes from (context); older cores: the flags */
+    /** @param {LmEventBase | null | undefined} e */
     function notLive(e) { return e && e.context ? e.context !== 'live' : practising() || !!window._lmEvReplayOn; }
+    /** @param {LmEventMap['spawn']} e */
     function onSpawn(e) {
         if (notLive(e)) { life = null; return; }
         beginLife(+e.time || Date.now());
     }
+    /** @param {LmEventMap['massUpdate']} e */
     function onMass(e) {
         var now = Date.now(), m = +e.mass || 0;
         if (m <= 0 || notLive(e)) return;
         checkSession();
         if (!life) beginLife(now);
-        if (m > life.peak) life.peak = m;
-        life.end = m;
-        life.log.push([now, m]);
-        while (life.log.length && now - life.log[0][0] > FINAL_WINDOW) life.log.shift();
-        for (var i = 0; i < life.pending.length; i++) if (m < life.pending[i].min) life.pending[i].min = m;
-        settleSplits(life, now, false);
+        /* beginLife() has set life */
+        if (m > /** @type {AnLife} */ (life).peak) /** @type {AnLife} */ (life).peak = m;
+        /** @type {AnLife} */ (life).end = m;
+        /** @type {AnLife} */ (life).log.push([now, m]);
+        while (/** @type {AnLife} */ (life).log.length && now - /** @type {AnLife} */ (life).log[0][0] > FINAL_WINDOW) /** @type {AnLife} */ (life).log.shift();
+        for (var i = 0; i < /** @type {AnLife} */ (life).pending.length; i++) if (m < /** @type {AnLife} */ (life).pending[i].min) /** @type {AnLife} */ (life).pending[i].min = m;
+        settleSplits(/** @type {AnLife} */ (life), now, false);
         sample(now);
     }
+    /** @param {LmEventMap['split']} e */
     function onSplit(e) {
         /* a multibox unit's split (unit: its number): the life measured here is the main player's */
         if (e && e.unit) return;
@@ -858,6 +973,7 @@
         if (now - life.lastSplit > SPLIT_GROUP && life.end > 0) life.pending.push({ t: now, m0: life.end, min: life.end });
         life.lastSplit = now;
     }
+    /** @param {LmEventMap['leaderboard']} e */
     function onLeaderboard(e) {
         checkSession();
         if (!life) return;
@@ -868,6 +984,7 @@
         life.lastPos = p;
         if (p > 0 && (!life.bestPos || p < life.bestPos)) life.bestPos = p;
     }
+    /** @param {LmEventMap['death']} e */
     function onDeath(e) {
         checkSession();
         var L = life;
@@ -903,6 +1020,7 @@
         }
         afterGame(g);
     }
+    /** @param {AnGame} g */
     function keepGame(g) {
         var games = loadGames();
         games.push(g);
@@ -912,6 +1030,7 @@
     /* A multibox unit's life (LMEvents 'playerDied' with role 'unit'; the main player's life is the
      * spawn ... death above): one record with its slot, time alive and best mass. Its own mass
      * updates, splits, leaderboard place and positions are not measured. */
+    /** @param {LmEventMap['playerDied']} e */
     function onPlayerDied(e) {
         if (!e || e.role !== 'unit' || notLive(e)) return;
         var now = Date.now(), ms = Math.max(0, Math.min(+e.msAlive || 0, 6 * 3600000)), peak = Math.max(0, +e.mass || 0);
@@ -926,11 +1045,13 @@
         keepGame(g);
         afterGame(g);
     }
+    /** @param {string} kind @param {string} html @param {() => void} [onclick] */
     function toast(kind, html, onclick) {
         if (!window.toastr) return;
         try { window.toastr[kind](html, '', onclick ? { onclick: onclick } : undefined); } catch (e) { }
     }
     /* the Coach and Objectives views live in the Replays window (ogario/modules/replaystudio.js) */
+    /** @param {string} which */
     function open(which) {
         if (typeof window.lmReplayStudio === 'function') window.lmReplayStudio('view', which);
     }
@@ -940,6 +1061,7 @@
         return !!(s && s.coachToast);
     }
     /* after each recorded game: the Coach toast (when switched on), then one toast per objective completed for the first time */
+    /** @param {AnGame} g */
     function afterGame(g) {
         var games = allGames();
         var i = games.length - 1;
@@ -964,8 +1086,9 @@
         });
         saveGoals(st);
         /* a shown view draws again with the game that just ended */
-        if (shown && shown.parentNode && VIEWS[shown._lmAnView]) redraw();
+        if (shown && shown.parentNode && VIEWS[/** @type {string} */ (shown._lmAnView)]) redraw(); /* none / null: no view */
     }
+    /** @param {boolean} on */
     function setListening(on) {
         var E = window.LMEvents;
         if (!E || on === listening) return;
@@ -990,10 +1113,12 @@
     }
 
     /* ------------------------------------------------------------------ views */
+    /** @type {Record<string, number>} */
     var VIEWS = { dash: 1, heat: 1, coach: 1, goals: 1 };
-    var shown = null, coachIdx = -1, heat = { layer: 'move', n: 25, map: 0 };
+    var shown = /** @type {AnHost | null} */ (null), coachIdx = -1, heat = { layer: 'move', n: 25, map: 0 };
     /* theme() gives CSS (var(--lm-x, current) so an open window follows a theme change);
      * theme(true) gives the resolved colours for SVG attributes and canvas */
+    /** @param {boolean} [raw] @returns {AnTheme} */
     function theme(raw) {
         /* the theme as shown (an expansion's colours while it is on), not only the saved one */
         var ds = (typeof window.lmThemeEffective === 'function' && window.lmThemeEffective()) || window.defaultSettings || {};
@@ -1006,24 +1131,28 @@
     var BLUE = '#3987e5';
     var RAMP_BLUE = ['#0d366b', '#184f95', '#256abf', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'];
     var RAMP_ORANGE = ['#5c2a06', '#86400c', '#b35a12', '#dd7a20', '#f39c4b', '#f8bf86', '#fde0c2'];
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} [css] @param {string | null} [text] */
     function el(tag, css, text) {
         var e = document.createElement(tag);
         if (css) e.style.cssText = css;
         if (text !== undefined && text !== null) e.textContent = text;
         return e;
     }
+    /** @param {string} label @param {string} css @param {(e: MouseEvent) => void} on */
     function btn(label, css, on) {
         var b = el('button', 'cursor:pointer;font:inherit;font-size:var(--lm-w-fs,12px);min-height:var(--lm-w-ctl,28px);padding:3px 10px;border-radius:var(--lm-radius-s,4px);border:1px solid var(--lm-pc2,rgba(255,255,255,0.15));background:var(--lm-w-btn,rgba(255,255,255,0.06));color:inherit;touch-action:manipulation;' + (css || ''), label);
         b.type = 'button';
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); on(e); });
         return b;
     }
+    /** @param {HTMLElement} body @param {string} title */
     function section(body, title) {
         body.appendChild(el('div', 'margin:10px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:' + theme().tc2 + ';', title));
     }
     /* draws the Dashboard ('dash'), Heatmaps ('heat'), Coach ('coach') or Objectives ('goals') into
      * host; paint() draws the last one again. The Replays window sets host._lmAnView to null when it
      * shows something else there. */
+    /** @param {AnHost | null} [host] @param {string | null} [which] @param {boolean} [fresh] */
     function paint(host, which, fresh) {
         if (host) shown = host;
         host = shown;
@@ -1032,10 +1161,10 @@
         if (which === 'coach' && fresh) coachIdx = -1;
         if (which) host._lmAnView = which;
         which = host._lmAnView;
-        if (!VIEWS[which]) return;
+        if (!VIEWS[/** @type {string} */ (which)]) return; /* none / null: no view */
         /* Objectives drawn again (a language change, a game that ends): the objective being typed,
          * its type, the focus and the scroll stay (they were lost mid-typing) */
-        var keep = null, gt = host.querySelector('#lm-analytics-goal-type'), gn = host.querySelector('#lm-analytics-goal-target');
+        var keep = null, gt = /** @type {HTMLSelectElement | null} */ (host.querySelector('#lm-analytics-goal-type')), gn = /** @type {HTMLInputElement | null} */ (host.querySelector('#lm-analytics-goal-target'));
         if (which === 'goals' && gt && gn) keep = { type: gt.value, n: gn.value, focus: document.activeElement === gn ? gn.id : document.activeElement === gt ? gt.id : '', y: host.scrollTop };
         while (host.firstChild) host.removeChild(host.firstChild);
         try {
@@ -1046,8 +1175,9 @@
         } catch (e) { try { console.warn('[LM stats] could not draw the view:', e); } catch (e2) { } }
         if (keep) restoreGoalForm(host, keep);
     }
+    /** @param {HTMLElement} body @param {{ type: string, n: string, focus: string, y: number }} k */
     function restoreGoalForm(body, k) {
-        var gt = body.querySelector('#lm-analytics-goal-type'), gn = body.querySelector('#lm-analytics-goal-target');
+        var gt = /** @type {HTMLSelectElement | null} */ (body.querySelector('#lm-analytics-goal-type')), gn = /** @type {HTMLInputElement | null} */ (body.querySelector('#lm-analytics-goal-target'));
         if (!gt || !gn) return;
         if (gt.value !== k.type && gt.querySelector('option[value="' + k.type + '"]')) {
             gt.value = k.type;
@@ -1055,19 +1185,22 @@
         }
         gn.value = k.n;
         body.scrollTop = k.y;
-        var f = k.focus && body.querySelector('#' + k.focus);
+        var f = k.focus && /** @type {HTMLElement | null} */ (body.querySelector('#' + k.focus));
         if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
     }
     function redraw() { paint(null); }
+    /** @param {HTMLElement} body @param {string} text */
     function note(body, text) {
         body.appendChild(el('div', 'padding:6px 8px;margin:4px 0;border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);color:' + theme().tc2 + ';', text));
     }
+    /** @param {HTMLElement} row @param {string} label @param {string} value */
     function tile(row, label, value) {
         var t = theme(), b = el('div', 'flex:1 1 120px;min-width:110px;padding:6px 8px;border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);box-sizing:border-box;');
         b.appendChild(el('div', 'font-size:11px;color:' + t.tc2 + ';', label));
         b.appendChild(el('div', 'font-size:16px;font-weight:700;color:' + t.tc + ';', value));
         row.appendChild(b);
     }
+    /** @param {HTMLElement} body */
     function paintDash(body) {
         var t = theme(), games = allGames(), pb = personalBests(), a = aggregate(games, Date.now(), pb.m, pb.t);
         if (!games.length) { note(body, TF('pkg.rpm.noGames')); return; }
@@ -1090,13 +1223,14 @@
         ['', T('thisWeek'), T('lastWeek'), T('change')].forEach(function (h) { hr.appendChild(el('th', 'text-align:left;padding:3px 6px;font-weight:400;font-size:11px;color:' + t.tc2 + ';', h)); });
         tb.appendChild(hr);
         var tw = a.thisWeek, lw = a.lastWeek;
+        /** @param {number | null} x @param {number | null} y */
         var diff = function (x, y) {
             if (x === null || y === null || !y) return '—';
             var d = Math.round((x - y) / y * 100);
             return (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '') + d + '%';
         };
-        [[T('games'), tw.games, lw.games, fmtNum], [T('avgPeak'), tw.avgPeak, lw.avgPeak, fmtNum], [T('avgSurv'), tw.avgMs, lw.avgMs, fmtTime],
-         [T('top10'), tw.top10, lw.top10, function (v) { return v === null ? '—' : pct(v) + '%'; }]].forEach(function (r) {
+        /** @type {Array<[string, number | null, number | null, (v: number | null) => string]>} */ ([[T('games'), tw.games, lw.games, fmtNum], [T('avgPeak'), tw.avgPeak, lw.avgPeak, fmtNum], [T('avgSurv'), tw.avgMs, lw.avgMs, fmtTime],
+         [T('top10'), tw.top10, lw.top10, function (v) { return v === null ? '—' : pct(v) + '%'; }]]).forEach(function (r) {
             var tr = el('tr');
             [r[0], r[3](r[1]), r[3](r[2]), diff(r[1], r[2])].forEach(function (v, i) {
                 tr.appendChild(el('td', 'padding:3px 6px;border-top:1px solid rgba(255,255,255,0.06);' + (i === 0 ? 'color:' + t.tc2 + ';' : ''), v));
@@ -1105,7 +1239,7 @@
         });
         body.appendChild(tb);
         var lists = el('div', 'display:flex;flex-wrap:wrap;gap:12px;');
-        [[T('bestModes'), a.modes]].forEach(function (x) {
+        /** @type {Array<[string, AnModeAvg[]]>} */ ([[T('bestModes'), a.modes]]).forEach(function (x) {
             var box = el('div', 'flex:1 1 220px;min-width:0;');
             section(box, x[0]);
             if (!x[1].length) box.appendChild(el('div', 'color:' + t.tc2 + ';', T('none')));
@@ -1122,16 +1256,18 @@
     }
     /* single-series bar chart in inline SVG: values on the bars, week dates under them, a <title>
      * per bar for hover; text uses the theme's text colours, the bars one fixed blue */
+    /** @param {Array<{ start: number, n: number, avgPeak: number }>} weeks */
     function weekChart(weeks) {
         var t = theme(true), NS = 'http://www.w3.org/2000/svg', W = 600, H = 170, top = 18, bottom = 22, gap = 12;
         var max = Math.max(1, maxOf(weeks.map(function (w) { return w.avgPeak; })));
-        var svg = document.createElementNS(NS, 'svg');
+        var svg = /** @type {SVGSVGElement} */ (document.createElementNS(NS, 'svg'));
         svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
         svg.setAttribute('width', '100%');
         svg.setAttribute('role', 'img');
         svg.setAttribute('aria-label', T('weekChart'));
         svg.style.cssText = 'display:block;max-height:180px;';
         svg.id = 'lm-analytics-weeks';
+        /** @param {string} tag @param {Record<string, any>} attrs SVG attributes: numbers too (setAttribute makes them text) @param {string} [text] */
         var mk = function (tag, attrs, text) {
             var n = document.createElementNS(NS, tag);
             for (var k in attrs) if (attrs.hasOwnProperty(k)) n.setAttribute(k, attrs[k]);
@@ -1156,15 +1292,17 @@
         });
         return svg;
     }
+    /** @param {string[]} ramp @param {number} f */
     function rampColor(ramp, f) {
         var i = Math.min(ramp.length - 1, Math.max(0, Math.round(f * (ramp.length - 1))));
         return ramp[i];
     }
+    /** @param {HTMLElement} body */
     function paintHeat(body) {
         var t = theme(), all = loadTracks();
         if (!all.length) { note(body, TF('pkg.rpm.noTracks')); return; }
         /* map sizes, newest first; the newest game's map is the default */
-        var maps = [], count = {};
+        var maps = [], count = /** @type {Record<number, number>} */ ({});
         for (var i = all.length - 1; i >= 0; i--) { var m = all[i].map; if (!count[m]) { count[m] = 0; maps.push(m); } count[m]++; }
         if (maps.indexOf(heat.map) === -1) heat.map = maps[0];
         var tracks = all.filter(function (x) { return x.map === heat.map; });
@@ -1179,6 +1317,7 @@
             lrow.appendChild(b);
         });
         side.appendChild(lrow);
+        /** @param {string} label @param {Array<[number, string]>} opts @param {number} val @param {(v: number) => void} on */
         var sel = function (label, opts, val, on) {
             var r = el('label', 'display:flex;gap:6px;align-items:center;'), s = el('select', 'font:inherit;font-size:var(--lm-w-fs,12px);min-height:var(--lm-w-ctl,28px);max-width:180px;color:var(--lm-tc,#000);background:var(--lm-w-field,var(--lm-pc2,#fff));border:1px solid var(--lm-pc2,rgba(255,255,255,0.2));border-radius:var(--lm-radius-s,4px);');
             r.appendChild(el('span', 'color:' + t.tc2 + ';', label));
@@ -1236,9 +1375,12 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
     }
+    /** @param {number} v @param {number} ref */
     function deltaText(v, ref) { var d = Math.round(v - ref); return (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d); }
+    /** @param {HTMLElement} body */
     function paintCoach(body) {
         var t = theme(), games = allGames();
+        /** @type {number[]} */
         var idxs = [];
         games.forEach(function (g, i) { if (traced(g)) idxs.push(i); });
         if (!idxs.length) { note(body, T('coachNoneYet')); return; }
@@ -1278,7 +1420,7 @@
             if (rec[k] !== null && rec[k] !== undefined) track.appendChild(el('span', 'position:absolute;top:-1px;bottom:-1px;width:2px;left:calc(' + rec[k] + '% - 1px);background:' + t.tc + ';opacity:.7;'));
             row.appendChild(track);
             row.appendChild(el('span', 'flex:0 0 28px;text-align:right;font-weight:700;', s[k] === null ? '—' : String(s[k])));
-            row.appendChild(el('span', 'flex:0 0 36px;text-align:right;color:' + t.tc2 + ';', s[k] !== null && rec[k] !== null && rec[k] !== undefined ? deltaText(s[k], rec[k]) : ''));
+            row.appendChild(el('span', 'flex:0 0 36px;text-align:right;color:' + t.tc2 + ';', s[k] !== null && rec[k] !== null && rec[k] !== undefined ? deltaText(/** @type {number} */ (s[k]), /** @type {number} */ (rec[k])) : '')); /* both checked (a union key does not narrow) */
             left.appendChild(row);
         });
         wrap.appendChild(left);
@@ -1291,6 +1433,7 @@
         wrap.appendChild(right);
         body.appendChild(wrap);
     }
+    /** @param {HTMLElement} list @param {AnGoal} goal @param {ReturnType<typeof goalProgress>} prog @param {() => void} [onDelete] */
     function goalRow(list, goal, prog, onDelete) {
         var t = theme(), row = el('div', 'display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.06);');
         row.className = 'lm-analytics-goal';
@@ -1315,6 +1458,7 @@
         }
         list.appendChild(row);
     }
+    /** @param {HTMLElement} body */
     function paintGoals(body) {
         var t = theme(), games = allGames(), now = Date.now(), st = loadGoals(), o = lm();
         /* a new day's objectives fit the mode connected to now, else the most played one */

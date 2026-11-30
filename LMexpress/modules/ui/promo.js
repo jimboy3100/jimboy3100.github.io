@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Promo/modal window chrome (extracted from LMexpress.js L7891-7971).
  *
  * Shared modal helpers used by all Legend Mod promo windows, the admin panel,
@@ -13,6 +14,7 @@
     if (window._lmPromoLoaded) return;
     window._lmPromoLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.ui = LM.ui || {};
 
@@ -26,6 +28,7 @@
      * Vertically centre a Bootstrap modal dialog.
      * Called when the modal is shown and after content changes.
      */
+    /** @param {string} sel */
     function promoCentre(sel) {
         var d = $(sel).last().find('.modal-dialog');
         var h = d.outerHeight() || 0;
@@ -40,6 +43,7 @@
      * Injects shared CSS once, adds the lm-promo class, centres the dialog,
      * makes it draggable (if jQuery UI is available), and sends the theme
      * to any iframes inside.
+     * @param {string} sel
      */
     function promoChrome(sel) {
         /* sync theme vars to :root */
@@ -113,6 +117,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, Function>} */
     var globals = {
         lmPromoCentre:      promoCentre,
         lmPromoChrome:      promoChrome,

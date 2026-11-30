@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Promo Reward Token Banner (?awardToken=...).
  *
  * Exposes on LM.profile + window.* globals:
@@ -10,12 +11,14 @@
     if (window._lmPromoBannerLoaded) return;
     window._lmPromoBannerLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
 
     var _ue = window._lmUE || String;
 
+    /** @param {string} href */
     function parseRewardToken(href) {
+        /** @param {unknown} u */
         function pick(u) {
             if (!u) return '';
             try { return new URL(String(u), location.href).searchParams.get('awardToken') || ''; }
@@ -62,7 +65,7 @@
 
         bannerEl.dataset.token = token;
         var displayToken = LM.utils && LM.utils.escapeHtml
-            ? LM.utils.escapeHtml(token.length > 20 ? (token.substring(0, 18) + '...') : token)
+            ? /** @type {(v: unknown) => string} */ (LM.utils.escapeHtml)(token.length > 20 ? (token.substring(0, 18) + '...') : token)
             : $('<div>').text(token.length > 20 ? (token.substring(0, 18) + '...') : token).html();
 
         bannerEl.innerHTML =

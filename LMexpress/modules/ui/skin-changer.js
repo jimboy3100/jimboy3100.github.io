@@ -1,3 +1,4 @@
+// @ts-check
 /* Skin Changer modal (Report Fakes / Leaderboard Skin Changer).
  * Extracted from LMexpress.js (L1235-1465); relies on leaderboard-skins.js for
  * fakeSkinReport, SkinBtnsPut, Leader11-20, Teamer11-20.
@@ -9,6 +10,7 @@
     if (window._lmSkinChangerLoaded) return;
     window._lmSkinChangerLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 

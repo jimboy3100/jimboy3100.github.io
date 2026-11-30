@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod "Discover features" guide.
  *
  * Discover features: one short card per optional feature (HUD helpers, Replay Studio,
@@ -16,21 +17,28 @@
  *
  * The pure parts are in LMDiscovery.core (developers/tests/discovery.js runs this file in a vm).
  */
-(function () {
+(/** @this {unknown} undefined (strict mode); window is used in a page */ function () {
     'use strict';
-    var W = typeof window !== 'undefined' ? window : this;
+    var W = typeof window !== 'undefined' ? window : /** @type {Window} */ (this);
     if (W._lmDiscoveryLoaded) return;
     W._lmDiscoveryLoaded = true;
+
+    /** @typedef {{ v: string, seen: string[], had: boolean }} DcStore  the stored state ('lmDiscover') */
+    /** @typedef {{ path: string, avail: () => boolean, run: () => void }} DcWin  a card's window */
+    /** @typedef {{ id: string, opts: string[], win?: DcWin, show?: Record<string, string>, phoneOnly?: boolean, cv?: number }} DcCard */
+    /** @typedef {HTMLElement & { _lmEsc?: boolean, _lmEscTop?: boolean }} DcRoot  the window (winstack.js reads the flags) */
 
     var KEY = 'lmDiscover';
     var MAX_SEEN = 100;
 
     /* texts from the language packs (developers/i18n/src) */
     var P = 'modules.discovery.';
+    /** @param {string} k @param {object} [vars] */
     function t(k, vars) { return typeof W.lmT === 'function' ? W.lmT(P + k, vars) : k; }
 
     /* ═══ Stored state ═══ */
 
+    /** @param {unknown} raw @returns {DcStore} */
     function parseStore(raw) {
         var o = null;
         if (typeof raw === 'string' && raw.length < 20000) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
@@ -45,19 +53,23 @@
         /* 'off' of older versions (the "Show after updates" switch) is dropped: nothing opens by itself */
         return { v: typeof o.v === 'string' ? o.v.slice(0, 40) : '', seen: seen, had: true };
     }
+    /** @param {{ v?: string, seen?: string[] }} st */
     function serializeStore(st) {
         return JSON.stringify({ v: st.v || '', seen: (st.seen || []).slice(0, MAX_SEEN) });
     }
+    /** @param {DcStore} st @param {string[]} ids */
     function unseenIds(st, ids) {
         return ids.filter(function (id) { return st.seen.indexOf(id) < 0; });
     }
     /* what is kept in 'seen' for a card: its id, plus '-v2'... once the card was changed (cv), so
      * a changed card is NEW again by itself; the stored format stays a list of ids */
+    /** @param {DcCard} card */
     function seenKey(card) {
-        var v = card && +card.cv;
+        var v = card && +/** @type {number} */ (card.cv); /* none: NaN, not > 1 */
         return v > 1 ? card.id + '-v' + Math.floor(v) : card.id;
     }
     /* marks the cards seen, dropping older versions of the same cards */
+    /** @param {DcStore} st @param {DcCard[]} cards */
     function markSeen(st, cards) {
         cards.forEach(function (c) {
             var k = seenKey(c), re = new RegExp('^' + c.id + '(-v[0-9]+)?$');
@@ -72,6 +84,7 @@
 
     /* name and text: card.<id> and card.<id>.desc in the packs; opts: option keys (checkboxes of the settings menu); show: where a switched-on option appears;
      * win: the window (path: the function that opens it), avail: whether it can be opened here */
+    /** @param {string} path */
     function fn(path) {
         return function () {
             var o = W, p = path.split('.');
@@ -79,8 +92,9 @@
             return o && typeof o[p[p.length - 1]] === 'function' ? o : null;
         };
     }
+    /** @param {string} path @param {string} [arg] @returns {DcWin} */
     function opener(path, arg) {
-        var get = fn(path), name = path.split('.').pop();
+        var get = fn(path), name = /** @type {string} */ (path.split('.').pop());
         return { path: path, avail: function () { return !!get(); }, run: function () { var o = get(); if (o) o[name](arg); } };
     }
     /* the game stats (Dashboard, Heatmaps, Coach, Objectives) are views of the Replays window */
@@ -93,6 +107,7 @@
      * Analytics switches (every game is recorded), the kill feed and the mass-loss alert, Performance mode and its window,
      * the settings profiles window, the stream companion and the custom macros; the User Scripts catalogue
      * and the gamepad profiles are gone from their cards' texts) */
+    /** @type {DcCard[]} */
     var CARDS = [
         { id: 'hudHelpers', opts: ['hudMoveDir', 'hudMergeSound', 'hudRelativeMass', 'hudEdgeTeammates', 'hudEdgeThreats'] },
         { id: 'replayStudio', opts: [], win: opener('lmReplayStudio', 'open') },
@@ -114,6 +129,7 @@
     /* a switch goes through the real checkbox, as the presets do: the
      * bubbling change runs setSettings (side effects, save) and moves the Switchery. A switch the
      * menu shows as unavailable (disabled, read-only) is refused: null */
+    /** @param {HTMLInputElement | null} cb @returns {boolean | null} */
     function toggleBox(cb) {
         try {
             if (!cb || cb.disabled || cb.readOnly || cb.getAttribute('aria-disabled') === 'true' ||
@@ -132,11 +148,13 @@
         parseStore: parseStore, serializeStore: serializeStore, unseenIds: unseenIds,
         seenKey: seenKey, markSeen: markSeen, t: t
     };
+    /** @type {{ core: typeof core, open?: () => void, close?: () => void, isOpen?: () => boolean }} */
     var api = W.LMDiscovery = { core: core };
 
     var D = W.document;
     if (!D || typeof D.createElement !== 'function' || typeof D.addEventListener !== 'function') return;
 
+    /** @param {unknown} s */
     function plain(s) {
         if (s == null) return '';
         return String(s).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -148,6 +166,7 @@
         try { raw = W.localStorage.getItem(KEY); } catch (e) { }
         return parseStore(raw);
     }
+    /** @param {DcStore} st */
     function save(st) {
         try { W.localStorage.setItem(KEY, serializeStore(st)); } catch (e) { }
     }
@@ -163,7 +182,9 @@
 
     /* ═══ Window ═══ */
 
-    var root = null, body = null, msgTimer = null, lastFocus = null;
+    /* root, body: made by build() */
+    var root = /** @type {DcRoot | null} */ (null), body = /** @type {HTMLElement | null} */ (null), msgTimer = null, lastFocus = /** @type {HTMLElement | null} */ (null);
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} [cls] @param {string | null} [text] */
     function mk(tag, cls, text) {
         var e = D.createElement(tag);
         if (cls) e.className = cls;
@@ -210,6 +231,7 @@
             '@media (pointer:coarse){#lm-dc .lm-dc-chip,#lm-dc .lm-dc-btn{min-height:38px}}';
         (D.head || D.documentElement).appendChild(st);
     }
+    /** @param {Event} e */
     function stop(e) { e.stopPropagation(); }
     function build() {
         injectStyle();
@@ -222,7 +244,7 @@
         root.tabIndex = -1;
         /* the game reads mouse buttons, the wheel and keys from window handlers */
         ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'wheel', 'pointerdown', 'pointerup', 'keyup', 'keypress'].forEach(function (ev) {
-            root.addEventListener(ev, stop, false);
+            /** @type {DcRoot} */ (root).addEventListener(ev, stop, false);
         });
         root.addEventListener('keydown', function (e) {
             e.stopPropagation();
@@ -250,35 +272,43 @@
         if (!root) return;
         root.setAttribute('aria-label', t('title'));
         try { root.setAttribute('dir', W.LMi18n && W.LMi18n.dir ? W.LMi18n.dir() : 'ltr'); } catch (e) { }
-        root.querySelector('.lm-dc-title').textContent = t('title');
-        var x = root.querySelector('.lm-dc-x');
+        /* both made by build() */
+        /** @type {Element} */ (root.querySelector('.lm-dc-title')).textContent = t('title');
+        var x = /** @type {HTMLElement} */ (root.querySelector('.lm-dc-x'));
         x.title = t('close');
         x.setAttribute('aria-label', t('close'));
     }
 
+    /** @param {string} key */
     function checkbox(key) {
-        var el = D.getElementById(key);
+        var el = /** @type {HTMLInputElement | null} */ (D.getElementById(key));
         return el && el.type === 'checkbox' ? el : null;
     }
+    /** @param {string} key */
     function optLabel(key) {
         var tl = W.textLanguage || {};
         return plain(tl[key]) || key;
     }
+    /** @param {HTMLElement} card @param {string} [text] */
     function setMsg(card, text) {
         var m = card.querySelector('.lm-dc-msg');
         if (m) m.textContent = text || '';
     }
+    /** @param {string} key */
     function toggle(key) { return toggleBox(checkbox(key)); }
+    /** @param {Element | null} el */
     function visible(el) {
         if (!el || !el.getBoundingClientRect) return false;
         var r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < W.innerHeight && r.left < W.innerWidth;
     }
     /* live demo: wait for the HUD part of a switched-on option and make it blink */
+    /** @param {string} sel @param {HTMLElement} card */
     function highlight(sel, card) {
         var tries = 0;
         var look = function () {
-            var el = D.querySelector(sel);
+            /* used only once visible(el) said yes (false for null) */
+            var el = /** @type {HTMLElement} */ (D.querySelector(sel));
             if (visible(el)) {
                 el.style.setProperty('--lm-dc-mc', mainColor());
                 el.classList.remove('lm-dc-flash');
@@ -293,6 +323,7 @@
         };
         setTimeout(look, 150);
     }
+    /** @param {HTMLButtonElement} chip @param {string} key */
     function renderChip(chip, key) {
         var cb = checkbox(key);
         var on = !!(cb && cb.checked);
@@ -303,15 +334,17 @@
         chip.appendChild(mk('b', null, on ? t('on') : t('off')));
         chip.appendChild(D.createTextNode(optLabel(key)));
     }
+    /** @param {string} key */
     function revealOpt(key) {
         var ST = W.LMSmallTools;
         if (!ST || typeof ST.jump !== 'function') return false;
         close();
         return ST.jump(key);
     }
+    /* only with the window built (open(), a language change while open) */
     function renderFeatures() {
-        body.innerHTML = '';
-        body.appendChild(mk('p', 'lm-dc-intro', t('intro')));
+        /** @type {HTMLElement} */ (body).innerHTML = '';
+        /** @type {HTMLElement} */ (body).appendChild(mk('p', 'lm-dc-intro', t('intro')));
         var st = load();
         var grid = mk('div', 'lm-dc-grid');
         visibleCards().forEach(function (c) {
@@ -351,7 +384,7 @@
                 ob.setAttribute('data-act', 'open');
                 ob.addEventListener('click', function () {
                     close();
-                    setTimeout(function () { try { c.win.run(); } catch (e) { console.warn('[LM] Discover:', c.id, e); } }, 0);
+                    setTimeout(function () { try { /** @type {DcWin} */ (c.win).run(); } catch (e) { console.warn('[LM] Discover:', c.id, e); } }, 0);
                 });
                 acts.appendChild(ob);
             }
@@ -365,10 +398,10 @@
             if (acts.childNodes.length) card.appendChild(acts);
             grid.appendChild(card);
         });
-        body.appendChild(grid);
+        /** @type {HTMLElement} */ (body).appendChild(grid);
     }
     function isOpen() { return !!(root && root.parentNode); }
-    W.addEventListener('keydown', function (e) {
+    W.addEventListener('keydown', /** @param {KeyboardEvent & { _lmEscTaken?: boolean }} e */ function (e) {
         if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || !isOpen()) return;
         /* a window opened over it that took this Esc closes first */
         if (e._lmEscTaken) return;
@@ -380,21 +413,23 @@
     function open() {
         if (!D.body) return;
         if (!root) build();
-        root.style.setProperty('--dc-mc', mainColor());
+        /* build() made it */
+        /** @type {DcRoot} */ (root).style.setProperty('--dc-mc', mainColor());
         applyTexts();
         if (!isOpen()) {
-            lastFocus = D.activeElement;
-            D.body.appendChild(root);
+            lastFocus = /** @type {HTMLElement | null} */ (D.activeElement);
+            D.body.appendChild(/** @type {DcRoot} */ (root));
         }
         renderFeatures();
-        body.scrollTop = 0;
-        var x = root.querySelector('.lm-dc-x');
+        /** @type {HTMLElement} */ (body).scrollTop = 0;
+        var x = /** @type {HTMLElement | null} */ (/** @type {DcRoot} */ (root).querySelector('.lm-dc-x'));
         try { if (x) x.focus(); } catch (e) { }
     }
     /* closing marks the cards as seen (their NEW badges go) and the version as handled */
     function close() {
         if (!isOpen()) return;
-        root.parentNode.removeChild(root);
+        /* isOpen(): root is in the page */
+        /** @type {Node} */ (/** @type {DcRoot} */ (root).parentNode).removeChild(/** @type {DcRoot} */ (root));
         var st = markSeen(load(), visibleCards());
         st.v = ver();
         save(st);
@@ -407,9 +442,9 @@
         W.LMi18n.onChange(function () {
             if (!isOpen()) return;
             applyTexts();
-            var top = body.scrollTop;
+            var top = /** @type {HTMLElement} */ (body).scrollTop;
             renderFeatures();
-            body.scrollTop = top;
+            /** @type {HTMLElement} */ (body).scrollTop = top;
         });
     }
 

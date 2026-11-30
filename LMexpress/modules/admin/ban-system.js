@@ -1,3 +1,4 @@
+// @ts-check
 /* ban-system.js — UID ban list management (admin-only).
  *
  * Extracts: UIDcontroller, _lmCheckBannedUID, AgarBannedUIDs,
@@ -16,7 +17,7 @@
     if (window._lmBanSystemLoaded) return;
     window._lmBanSystemLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /** @type {LmModules} */ var LM = window.LM || (window.LM = {});
     LM.admin = LM.admin || {};
     window.bannedUserUIDs = window.bannedUserUIDs || [];
 
@@ -40,7 +41,7 @@
         if (window._lmBanApplied) return;
         if ((window.agarioUID && bannedUserUIDs.includes(window.agarioUID)) || bannedUID == "true") {
             window._lmBanApplied = true;
-            localStorage.setItem("bannedUID", true);
+            localStorage.setItem("bannedUID", /** @type {string} */ (/** @type {unknown} */ (true)));  /* stored as "true" */
             /* the banned account: only its removal from the list lifts the flag */
             if (window.agarioUID && bannedUserUIDs.includes(window.agarioUID)) localStorage.setItem("bannedUIDFor", window.agarioUID);
             document.documentElement.innerHTML = "";
@@ -51,6 +52,7 @@
         }
     }
 
+    /** @param {() => void} [onLoaded] */
     function AgarBannedUIDs(onLoaded) {
         try {
             getSNEZ("https://api.legendmod.ml/lm-settings", "LMAgarBannedUIDs", "LMAgarBannedUIDsPass", function (xhttp) {
@@ -76,6 +78,7 @@
         } catch (error) { }
     }
 
+    /** @param {boolean} [forcePrompt] */
     function _lmBanAdminKey(forcePrompt) {
         var key = '';
         try { key = localStorage.getItem('lmBanAdminKey') || ''; } catch (e) { }
@@ -137,6 +140,7 @@
         });
     }
 
+    /** @param {string} UID */
     function AddAgarBannedUIDs(UID) {
         if (window.bannedUserUIDs && window.AgarBannedUIDsAdded) {
             if (!window.bannedUserUIDs.includes(UID) && UID != null && UID != "" && String(UID).includes('-')) {
@@ -146,6 +150,7 @@
         }
     }
 
+    /** @param {string | null} UID */
     function RemoveAgarBannedUIDs(UID) {
         if (window.bannedUserUIDs && window.AgarBannedUIDsAdded) {
             if (UID != null) {
@@ -160,9 +165,9 @@
     function BannedUIDS() {
         if (AdminRights == 1) {
             if (window.AgarBannedUIDsAdded) {
-                var _e = typeof _lmEscHtml === 'function' ? _lmEscHtml : function (s) { return s; };
-                var _t = typeof _lmxE === 'function' ? _lmxE : function (k) { return k; };
-                var _tt = typeof _lmxT === 'function' ? _lmxT : function (k) { return k; };
+                var _e = typeof _lmEscHtml === 'function' ? _lmEscHtml : /** @param {string} s */ function (s) { return s; };
+                var _t = typeof _lmxE === 'function' ? _lmxE : /** @param {string} k */ function (k) { return k; };
+                var _tt = typeof _lmxT === 'function' ? _lmxT : /** @param {string} k */ function (k) { return k; };
 
                 $('#helloContainer').after(
                     '<div class="modal fade in" id="BannedUIDSModal" aria-hidden="false" style="display: block;">' +
@@ -196,7 +201,7 @@
                         if (!bannedUserUIDs.includes(temp)) bannedUserUIDs.push(temp);
                         var opt = document.createElement("option");
                         opt.text = temp;
-                        document.getElementById('ss-select-BannedUIDS').options.add(opt);
+                        /** @type {HTMLSelectElement} */ (document.getElementById('ss-select-BannedUIDS')).options.add(opt);
                         toastr.info(_tt('lmx.ex.banAdded', [_e(temp)]));
                     } else {
                         toastr.info(_tt('lmx.ex.banBadUid', [_e(temp)]));
@@ -204,7 +209,7 @@
                 });
                 $("#RemoveBannedUID").click(function () {
                     var temp = $("#ss-select-BannedUIDS").val();
-                    var x = document.getElementById("ss-select-BannedUIDS");
+                    var x = /** @type {HTMLSelectElement} */ (document.getElementById("ss-select-BannedUIDS"));
                     x.remove(x.selectedIndex);
                     RemoveAgarBannedUIDs(temp);
                     toastr.info(_tt('lmx.ex.banRemoved', [_e(temp)]));
@@ -218,7 +223,7 @@
     }
 
     function populateBanListConfig() {
-        var select = document.getElementById("ss-select-BannedUIDS");
+        var select = /** @type {HTMLSelectElement} */ (document.getElementById("ss-select-BannedUIDS"));
         for (var i = 0; i < Object.keys(window.bannedUserUIDs).length; i++) {
             select.options[select.options.length] = new Option(window.bannedUserUIDs[i]);
         }
@@ -237,6 +242,7 @@
     LM.admin.populateBanList      = populateBanListConfig;
 
     /* Backward-compat window globals */
+    /** @type {Record<string, Function>} */
     var globals = {
         UIDcontroller: UIDcontroller,
         _lmCheckBannedUID: _lmCheckBannedUID,

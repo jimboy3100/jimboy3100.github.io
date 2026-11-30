@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Dying Light theme controller (extracted from LMexpress.js L3859-4011).
  *
  * Manages the Dying Light optional theme: lazy-loads the DyingLight script,
@@ -15,18 +16,24 @@
     if (window._lmDyingLightModuleLoaded) return;
     window._lmDyingLightModuleLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /** @type {LmModules} */ var LM = window.LM || (window.LM = {});
     LM.dl = LM.dl || {};
 
     /* ---- state --------------------------------------------------------- */
 
-    var dlScript = null, dlWant = 0, dlFetching = false, dlBound = false;
+    /** window.LMDyingLight (LMexpress/utils/dyinglight.js), the parts used here
+     * @typedef {{ _lm: 1, state: string, enable(o: { confirm: boolean }): Promise<boolean>, disable(): Promise<boolean>,
+     *   replayScoped?: () => boolean, setIntensity(name: unknown): boolean }} LmDyingLightApi */
+    /** @typedef {'dyingLightIntensity' | 'dyingLightVolume' | 'dyingLightCycle' | 'dyingLightScares'} LmDlOptKey */
+
+    var /** @type {Promise<LmDyingLightApi> | null} */ dlScript = null, dlWant = 0, dlFetching = false, dlBound = false;
 
     /* helper: escaped i18n string */
     var xE = window._lmxE || String;
 
     /* ---- script loader ------------------------------------------------- */
 
+    /** @returns {Promise<LmDyingLightApi>} */
     function loadScript() {
         if (window.LMDyingLight && window.LMDyingLight._lm === 1) return Promise.resolve(window.LMDyingLight);
         if (dlScript) return dlScript;
@@ -63,6 +70,7 @@
 
     /* ---- save ---------------------------------------------------------- */
 
+    /** @param {boolean} on */
     function save(on) {
         var ok = typeof defaultmapsettings === 'object' && !!defaultmapsettings && !window._lmSettingsReload;
         if (ok && defaultmapsettings.dyingLight !== on) {
@@ -75,6 +83,7 @@
 
     /* ---- open / stop --------------------------------------------------- */
 
+    /** @param {boolean} [startup] */
     function open(startup) {
         var want = ++dlWant;
         var p = loadScript();
@@ -101,6 +110,7 @@
 
     /* ---- state queries ------------------------------------------------- */
 
+    /** @param {LmDyingLightApi | undefined} api */
     function ownState(api) {
         if (!(api && api._lm === 1)) return dlFetching ? 'loading' : 'off';
         return typeof api.replayScoped === 'function' && api.replayScoped() ? 'off' : api.state;
@@ -129,14 +139,16 @@
 
     /* ---- controls ------------------------------------------------------ */
 
+    /** @type {LmDlOptKey[]} */
     var OPT_KEYS = ['dyingLightIntensity', 'dyingLightVolume', 'dyingLightCycle', 'dyingLightScares'];
 
     function opts() {
+        /** @type {Partial<LmSettingsValues>} */
         var s = typeof defaultmapsettings === 'object' && defaultmapsettings ? defaultmapsettings : {};
         var it = s.dyingLightIntensity || 'immersive', v = Number(s.dyingLightVolume);
         var vol = Math.round((Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1) * 100);
-        var optEl = function (k, t) { return '<option value="' + k + '"' + (it === k ? ' selected' : '') + '>' + xE(t) + '</option>'; };
-        var chk = function (k, t) {
+        var optEl = /** @param {string} k @param {string} t */ function (k, t) { return '<option value="' + k + '"' + (it === k ? ' selected' : '') + '>' + xE(t) + '</option>'; };
+        var chk = /** @param {LmDlOptKey} k @param {string} t */ function (k, t) {
             return '<label style="margin:0;font-weight:400;cursor:pointer"><input type="checkbox" data-lm-dl-opt="' + k + '"' + (s[k] !== false ? ' checked' : '') +
                 ' style="vertical-align:middle;margin:0 4px 0 0"> ' + xE(t) + '</label>';
         };
@@ -150,13 +162,16 @@
             '<div style="flex-basis:100%;opacity:.8">' + xE('pkg.dlv3dir.themeNote') + '</div></div>';
     }
 
+    /** @param {HTMLInputElement} el the changed control (an input, or the intensity select: read the same way) */
     function opt(el) {
         var key = el && el.getAttribute && el.getAttribute('data-lm-dl-opt');
-        if (OPT_KEYS.indexOf(key) < 0 || typeof defaultmapsettings !== 'object' || !defaultmapsettings || window._lmSettingsReload) return false;
+        if (/** @type {unknown[]} */ (OPT_KEYS).indexOf(key) < 0 || typeof defaultmapsettings !== 'object' || !defaultmapsettings || window._lmSettingsReload) return false;
+        /* key: one of OPT_KEYS from here on (checked above) */
+        /** @type {boolean | number | string | undefined} */
         var v = el.type === 'checkbox' ? !!el.checked : el.type === 'range' ? Number(el.value) / 100 : String(el.value);
-        if (typeof window.lmSettingValue === 'function') v = window.lmSettingValue(key, v);
+        if (typeof window.lmSettingValue === 'function') v = window.lmSettingValue(/** @type {LmDlOptKey} */ (key), v);
         if (v === undefined) return false;
-        defaultmapsettings[key] = v;
+        /** @type {Record<LmDlOptKey, unknown>} */ (defaultmapsettings)[/** @type {LmDlOptKey} */ (key)] = v;
         try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }
         var api = window.LMDyingLight;
         if (key === 'dyingLightIntensity' && api && api._lm === 1) api.setIntensity(v);
@@ -170,12 +185,12 @@
         try { legacy = localStorage.getItem('dyinglight1load'); } catch (e) { }
         if (legacy !== null) save(legacy === 'yes');
         window.dyinglight1load = null;
-        $(document).off('click.lmDl').on('click.lmDl', '[data-lm-dl]', function (e) {
+        $(document).off('click.lmDl').on('click.lmDl', '[data-lm-dl]', /** @this {HTMLElement} @param {any} e a jQuery event (untyped library) */ function (e) {
             e.preventDefault();
             if (this.getAttribute('data-lm-dl') === 'on') open();
             else toggle();
         });
-        $(document).off('change.lmDl').on('change.lmDl', '[data-lm-dl-opt]', function () { opt(this); });
+        $(document).off('change.lmDl').on('change.lmDl', '[data-lm-dl-opt]', /** @this {HTMLInputElement} */ function () { opt(this); });
         banner();
         if (typeof defaultmapsettings === 'object' && defaultmapsettings && defaultmapsettings.dyingLight === true) open(true);
     }
@@ -196,6 +211,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, unknown>} */
     var globals = {
         lmDyingLightScript:  loadScript,
         lmDyingLightSave:    save,

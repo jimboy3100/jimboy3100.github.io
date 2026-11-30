@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Player Profile Stats Modal.
  *
  * Exposes on LM.profile:
@@ -10,7 +11,7 @@
     if (window._lmProfileStatsLoaded) return;
     window._lmProfileStatsLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
 
     var _ue = window._lmUE || String;
@@ -18,6 +19,7 @@
     /* AP-15: a uint64 count with all its digits. A Long (protobufjs with long.js) or a
      * decimal string is formatted from its digits (BigInt), not through Number, which
      * rounds above 2^53; a plain number as the other cards. */
+    /** @param {any} v a protobufjs Long, a decimal string or a number (server data) */
     function fmtCount(v) {
         if (v && typeof v === 'object' && typeof v.low === 'number' && typeof v.toString === 'function') v = v.toString();
         if (typeof v === 'string' && /^\d+$/.test(v)) {
@@ -27,14 +29,16 @@
         return (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString();
     }
     /* seconds -> "1h 05m 09s", as the account stats of the profile (economy-handlers.js) */
+    /** @param {unknown} v */
     function fmtSeconds(v) {
         var s = Math.max(0, Math.floor(Number(v) || 0));
         return (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + ('0' + Math.floor(s % 3600 / 60)).slice(-2) + 'm ' + ('0' + s % 60).slice(-2) + 's';
     }
 
+    /** @param {any} stats the account stats (server data) */
     function showUserStatsModal(stats) {
-        var t = LM.theme.getModalTheme();
-        var modal = LM.ui.createModalOverlay('lm-stats-modal');
+        var t = /** @type {() => Record<string, string>} */ (/** @type {Record<string, unknown>} */ (LM.theme).getModalTheme)();
+        var modal = /** @type {(id: string) => HTMLElement} */ (/** @type {Record<string, unknown>} */ (LM.ui).createModalOverlay)('lm-stats-modal');
 
         stats = stats || {};
         var avgMass = (Number(stats.gamesPlayed) > 0 && stats.allTimeScore != null && isFinite(Number(stats.allTimeScore)))

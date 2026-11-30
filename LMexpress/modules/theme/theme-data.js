@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Theme data serialisation (extracted from LMexpress.js L7669-7785).
  *
  * Pure functions that collect the current theme, serialise it as a base64url
@@ -15,6 +16,7 @@
     if (window._lmThemeDataLoaded) return;
     window._lmThemeDataLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.theme = LM.theme || {};
 
@@ -25,7 +27,8 @@
 
     /* ---- helpers -------------------------------------------------------- */
 
-    /** UTF-8 safe base64url (btoa only handles Latin-1). */
+    /** UTF-8 safe base64url (btoa only handles Latin-1).
+     * @param {string} str @returns {string} */
     function utf8ToBase64(str) {
         try {
             return btoa(encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, function (_, p) {
@@ -34,13 +37,18 @@
         } catch (e) { return ''; }
     }
 
-    /** Sanitise a CSS colour value; return default `d` on failure. */
+    /** Sanitise a CSS colour value; return default `d` on failure.
+     * @param {any} v a settings value of any type (defaultSettings, a field); only a string is kept.
+     *   any, not unknown: the code reassigns v, and an unknown parameter is not narrowed by that
+     * @param {string} d @returns {string} */
     function themeColor(v, d) {
         v = typeof v === 'string' ? v.trim() : '';
         return v.length <= 64 && /^(#[0-9a-fA-F]{3,8}|(rgba?|hsla?)\([0-9.,%\s\/-]+\)|[a-zA-Z]{3,20})$/.test(v) ? v : d;
     }
 
-    /** Sanitise a background-image URL for embedding in a theme. */
+    /** Sanitise a background-image URL for embedding in a theme.
+     * @param {any} v a settings value of any type; only a string is kept (any: reassigned, as above)
+     * @returns {string} */
     function themeSafeImage(v) {
         if (typeof v !== 'string') return '';
         v = v.trim();
@@ -48,6 +56,7 @@
         var u;
         try { u = new URL(v); } catch (e) { return ''; }
         if (u.protocol !== 'https:' || u.username || u.password || !u.hostname) return '';
+        /** @type {string[]} */
         var q = [];
         (u.search ? u.search.slice(1).split('&') : []).forEach(function (p) {
             var kv = p.split('='), val = kv.length > 1 ? kv.slice(1).join('=') : '';
@@ -58,11 +67,13 @@
         return u.href.length <= 1024 && !/[\s"'()\\\<\>]/.test(u.href) ? u.href : '';
     }
 
-    /** Collect the full theme object from current settings + DOM. */
+    /** Collect the full theme object from current settings + DOM (every value a string).
+     * @returns {Record<string, string>} */
     function themeData() {
         var ds = typeof lmThemeEffective === 'function' ? lmThemeEffective() : null;
         if (!ds) ds = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
         var c = themeColor;
+        /** @type {Record<string, string>} */
         var d = {
             pc:  c(ds.menuPanelColor  || $('#menuPanelColor').val(),  '#00243e'),
             pc2: c(ds.menuPanelColor2 || $('#menuPanelColor2').val(), '#002f52'),
@@ -113,7 +124,8 @@
     function themeQuery() { var t = themeToken(); return t ? '?lm=' + t : ''; }
     function themeHash()  { var t = themeToken(); return t ? '#lm=' + t : ''; }
 
-    /** Add theme hash to a Legend-origin URL; leave everything else unchanged. */
+    /** Add theme hash to a Legend-origin URL; leave everything else unchanged.
+     * @param {string} url @returns {string} */
     function themeUrl(url) {
         try {
             var u = new URL(url, location.href);
@@ -143,6 +155,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, unknown>} */
     var globals = {
         LM_THEME_ORIGINS:  ORIGINS,
         LM_THEME_MAX:      MAX,

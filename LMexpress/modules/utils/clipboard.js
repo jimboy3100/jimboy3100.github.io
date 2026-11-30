@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — canonical clipboard utility.
  *
  * Replaces the 2 implementations in LMexpress.js:
@@ -17,6 +18,7 @@
     if (window._lmClipboardLoaded) return;
     window._lmClipboardLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.utils = LM.utils || {};
 
@@ -44,7 +46,7 @@
      */
     function legacyCopy(text) {
         /* Prefer the existing #tempCopy element if present (created by LMexpress.js) */
-        var el = document.getElementById('tempCopy');
+        var el = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('tempCopy'));
         var created = false;
         if (!el) {
             el = document.createElement('textarea');
@@ -80,17 +82,21 @@
         return copyText(decoder.value);
     }
 
+    /** @param {string} id @returns {string} */
     function boardHtml(id) {
         var t = window.application && typeof window.application.boardText === 'function'
             ? window.application.boardText(id)
             : (window.jQuery ? window.jQuery('#' + id).text() : '');
-        var esc = LM.utils.escapeHtml || window._lmEscHtml || function (v) { return String(v == null ? '' : v); };
+        /* LM.utils: seeded above (this module's load) */
+        var esc = /** @type {(v: unknown) => string} */ (/** @type {Record<string, unknown>} */ (LM.utils).escapeHtml || window._lmEscHtml || function (/** @type {unknown} */ v) { return String(v == null ? '' : v); });
         return (t.indexOf('\n') !== -1 ? '<br>' : '') + esc(t).replace(/\n/g, '<br>');
     }
 
     /**
      * Legacy synchronous copy(text) contract used across settings/server copy handlers.
      * Returns true when document.execCommand('copy') succeeded synchronously.
+     * @param {string} text
+     * @returns {boolean}
      */
     function copySync(text) {
         return legacyCopy(text);
@@ -100,8 +106,9 @@
         var $ = window.jQuery || window.$;
         if (!$) return false;
         $('#CopyTkPwLb').remove();
-        var tokenText = (LM.utils.escapeHtml || window._lmEscHtml || String)(window.CopyTkPwLb2 || '');
-        var nickText = (LM.utils.escapeHtml || window._lmEscHtml || String)($('#nick').val());
+        /* LM.utils: seeded above; escapeHtml from utils/html-escape.js */
+        var tokenText = /** @type {(v: unknown) => string} */ (/** @type {Record<string, unknown>} */ (LM.utils).escapeHtml || window._lmEscHtml || String)(window.CopyTkPwLb2 || '');
+        var nickText = /** @type {(v: unknown) => string} */ (/** @type {Record<string, unknown>} */ (LM.utils).escapeHtml || window._lmEscHtml || String)($('#nick').val());
         if ($('#top5-pos').text() !== '') {
             $('#server-join').after('<er id="CopyTkPwLb" style="display: none;">Server: ' + tokenText + '<br>Leaderboard: ' + boardHtml('leaderboard-positions') + '<br>Teamboard:' + boardHtml('top5-pos') + '<br>My Game Name: ' + nickText + '</er>'); // i18n-ok: copied text is pasted to teammates/Discord, kept the same for everyone
         } else {

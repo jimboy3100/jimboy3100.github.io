@@ -1,3 +1,4 @@
+// @ts-check
 /* Leaderboard / Teamboard fake-skin report dispatchers.
  * Replaces 20 copy-pasted Leader11-20 & Teamer11-20 functions and the 20-line SkinBtnsPut()
  * from LMexpress.js (L1327-1546). Fixes the historical Leader10 typo for slot 10 -> Leader20.
@@ -9,6 +10,7 @@
     if (window._lmLeaderboardLoaded) return;
     window._lmLeaderboardLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
@@ -49,6 +51,7 @@
         oc.playBefore        = null;
     }
 
+    /** @param {string} prefix @param {number} slot */
     function leaderSkinReport(prefix, slot) {
         var val = $('#' + prefix + 'Input' + slot).val();
         fakeSkinReport(val);

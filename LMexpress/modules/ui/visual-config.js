@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Visual Configuration Bridge & Battle Royale Status Banner.
  *
  * Exposes official GameConfiguration minimap/zone colors as :root CSS variables
@@ -14,11 +15,13 @@
     if (window._lmVisualConfigLoaded) return;
     window._lmVisualConfigLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
     var _ue = window._lmUE || String;
 
+    /** @template {string | null} F @param {string} key @param {F} fallback @returns {string | F} */
     function resolveParsedSettingColor(key, fallback) {
         if (typeof window.getAgarMinimapSetting !== 'function' ||
             typeof window.parseAgarRgbaColor !== 'function') {
@@ -36,6 +39,7 @@
         var root = document.documentElement;
         if (!root) return false;
 
+        /** @param {string} name @param {string} key */
         function setColorVariable(name, key) {
             var css = resolveParsedSettingColor(key, null);
             if (css) root.style.setProperty(name, css);
@@ -69,7 +73,7 @@
     var BR_PHASE_SHRINK = 5;
     document.addEventListener('battleRoyalePhaseUpdate', function (e) {
         var lm = window.legendmod;
-        var phase = e.detail;
+        var phase = /** @type {CustomEvent<{ phaseId?: number } | null>} */ (e).detail;
         if (!(phase && phase.phaseId === BR_PHASE_SHRINK && lm && lm.gameMode === ':battleroyale')) phase = null;
         var banner = document.getElementById('br-hud-banner');
         if (!banner && !phase) return;

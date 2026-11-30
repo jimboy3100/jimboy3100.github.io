@@ -1,3 +1,4 @@
+// @ts-check
 /* Chat Message Commands — data-driven replacement for msgcommand1f–msgcommand6f
  * and dosendmsgcommand() from frozen LMexpress.js (L3135–3192).
  *
@@ -13,10 +14,12 @@
     if (window._lmMsgCommandsLoaded) return;
     window._lmMsgCommandsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
 
     /* ---- Command table ---- */
+    /** @type {Record<number, string>} */
     var COMMANDS = {
         1: 'Hello',
         2: 'Team5',

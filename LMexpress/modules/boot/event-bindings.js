@@ -1,3 +1,4 @@
+// @ts-check
 /* UI, HUD, search, copy, nickname/EasterEgg & server connection event bindings.
  * Extracted cleanly from initializeLM in LMexpress.js (L5955-6529).
  *
@@ -8,11 +9,12 @@
     if (window._lmBootEventBindingsLoaded) return;
     window._lmBootEventBindingsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
     var xT = window._lmxT || String;
-    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
+    var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
 
     function bindLeaderboardCopyAndServerButtons() {
         $('#copySIPBtn').mouseenter(function () {
@@ -59,6 +61,7 @@
             if (typeof window.copy === 'function') window.copy(q);
         });
 
+        /** @param {boolean} withPass */
         function buildSipUrl(withPass) {
             var token = $('#server-token').val();
             var passPart = withPass ? '&pass=' + encodeURIComponent($('#clantag').val()) : '';
@@ -103,7 +106,7 @@
     }
 
     function bindSearchHandlers() {
-        $('#searchInput').bind('paste', function (e) {
+        $('#searchInput').bind('paste', /** @param {{ originalEvent: { clipboardData: DataTransfer } }} e jQuery's event (a paste always has clipboardData) */ function (e) {
             if (!window.searching) {
                 var pastedData = e.originalEvent.clipboardData.getData('text');
                 $('#searchInput').val(pastedData);
@@ -142,7 +145,7 @@
             }
         });
 
-        $('#searchInput').keyup(function (event) {
+        $('#searchInput').keyup(/** @param {{ keyCode: number }} event jQuery's event */ function (event) {
             if (event.keyCode === 13) $('#searchBtn').click();
         });
         $('#closeBtn').click(function () {
@@ -209,7 +212,7 @@
             }
         });
 
-        $(document).keyup(function (event) {
+        $(document).keyup(/** @param {{ which: number }} event jQuery's event */ function (event) {
             if (event.which === 8) {
                 if (!$(document.activeElement).is('input, textarea, select, [contenteditable], [contenteditable] *')) {
                     $('#searchShortcut').click();
@@ -217,7 +220,7 @@
             }
         });
 
-        $('#Cutnames').click(function () {
+        $('#Cutnames').click(/** @returns {number | void} jQuery handler: the value is ignored */ function () {
             if (typeof window.CutNameConflictwithMessageFunction === 'function') window.CutNameConflictwithMessageFunction();
             if (window.checkedGameNames === 0) {
                 if (typeof window.StartEditGameNames === 'function') window.StartEditGameNames();
@@ -283,27 +286,29 @@
 
         $('#HideAllBthn').tooltip({ title: function () { return xT('lmx.ex.hideAllTip'); }, placement: 'bottom' });
 
-        $('#SHOSHOBtn').click(function () {
+        $('#SHOSHOBtn').click(/** @this {HTMLElement} @returns {string | void} jQuery handler: the value is ignored */ function () {
             var checked = $(this).attr('aria-pressed') !== 'true';
             $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
             if (checked) {
-                localStorage.setItem('SHOSHOBtn', true);
+/* setItem stores String(true) ('true', read back as text by boot-state.js) */
+                localStorage.setItem('SHOSHOBtn', /** @type {string} */ (/** @type {unknown} */ (true)));
                 $('#shortcuts-hud').show();
                 $(this).html('<i class="fa fa-puzzle-piece"></i>' + window.Premadeletter43);
             } else {
-                localStorage.setItem('SHOSHOBtn', false);
+/* setItem stores String(false) ('false', read back as text by boot-state.js) */
+                localStorage.setItem('SHOSHOBtn', /** @type {string} */ (/** @type {unknown} */ (false)));
                 $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
                 $(this).html('<i class="fa fa-puzzle-piece"></i>' + window.Premadeletter42);
                 return (window.seticon = 'YES');
             }
         });
 
-        $('#HideAllBthn').click(function () {
+        $('#HideAllBthn').click(/** @this {HTMLElement} */ function () {
             var checked = $(this).attr('aria-pressed') !== 'true';
             $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
             var hudSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud';
             if (checked) {
-                window._lmHiddenHuds = $(hudSel).filter(function () { return $(this).css('display') !== 'none'; });
+                window._lmHiddenHuds = $(hudSel).filter(/** @this {HTMLElement} */ function () { return $(this).css('display') !== 'none'; });
                 $(hudSel).hide();
                 $(this).html('<i class="fa fa-exclamation-triangle"></i>' + window.Premadeletter48);
             } else if (window._lmHiddenHuds) {
@@ -325,7 +330,7 @@
     function bindServerConnectionHooks() {
         if (window.core && typeof window.core.disconnect === 'function' && !window.core.disconnect._lmExpressWrapped) {
             var originalCoreDisconnect = window.core.disconnect;
-            var wrappedCoreDisconnect = function () {
+            var wrappedCoreDisconnect = /** @this {unknown} */ function () {
                 if (typeof window.adres === 'function') window.adres(null, $('#gamemode').val(), $('#region').val());
                 if (typeof window.pauseVideos === 'function') window.pauseVideos();
                 return originalCoreDisconnect.apply(this, arguments);

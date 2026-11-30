@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Canonical account, UID & provider validation.
  *
  * Consolidates the repeated login/UID/Facebook/connection checks from
@@ -21,17 +22,19 @@
     if (window._lmAuthModuleLoaded) return;
     window._lmAuthModuleLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.auth = LM.auth || {};
 
+    /** @param {string} key @param {any} [vars] lmT vars (any, as lmT) */
     function _t(key, vars) {
         if (typeof window._lmUR === 'function') return window._lmUR(key, vars);
         return typeof window.lmT === 'function' ? window.lmT(key, vars) : String(key);
     }
 
+    /** @param {string} key @param {any} [vars] lmT vars (any, as lmT) */
     function _e(key, vars) {
         if (typeof window._lmUE === 'function') return window._lmUE(key, vars);
-        if (LM.utils && typeof LM.utils.escapeHtml === 'function') return LM.utils.escapeHtml(_t(key, vars));
+        if (LM.utils && typeof LM.utils.escapeHtml === 'function') return /** @type {(v: unknown) => string} */ (LM.utils.escapeHtml)(_t(key, vars));
         return String(_t(key, vars)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 

@@ -1,3 +1,4 @@
+// @ts-check
 /* userscripts.js — 5-slot User Scripts manager UI, persistence, and plugin gate.
  *
  * Extracted and deduplicated from LMexpress.sniff2.js.
@@ -10,15 +11,17 @@
     if (window._lmUserscriptsLoaded) return;
     window._lmUserscriptsLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.userscripts = LM.userscripts || {};
 
     var LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
+    /** @param {string} k @param {any} [v] lmT vars (any, as lmT) */
     function _lmsnT(k, v) {
         return window.lmT ? window.lmT(k, v) : String(k);
     }
 
+    /** @param {string} k @param {any} [v] lmT vars (any, as lmT) */
     function _lmsnE(k, v) {
         return String(_lmsnT(k, v))
             .replace(/&/g, '&amp;')
@@ -27,6 +30,7 @@
             .replace(/"/g, '&quot;');
     }
 
+    /** @param {number} n */
     function _lmUsDefaultName(n) {
         return _lmsnT('lmx.sn.scriptN', [n]);
     }
@@ -34,6 +38,7 @@
     window._lmUsRan = window._lmUsRan || {};
     window._lmUsAsk = window._lmUsAsk || {};
 
+    /** @param {number} n */
     function _lmUserscriptEnabled(n) {
         try {
             if (localStorage.getItem('UserscriptEnabledInit') !== '1') {
@@ -53,12 +58,15 @@
         }
     }
 
+    /** @param {number} n @param {boolean} on */
     function _lmUserscriptSetEnabled(n, on) {
         try {
             localStorage.setItem('UserscriptEnabled' + n, on ? '1' : '0');
         } catch (e) {}
     }
 
+    /** @param {number} n @param {{ isTrigger?: boolean, _lmWaited?: boolean } | undefined} e the click (a jQuery event) or the wait marker
+     * @param {() => void} run */
     function _lmUsGateRun(n, e, run) {
         var trig = !!(e && e.isTrigger);
         if (typeof window._lmUsGate === 'function') {
@@ -141,6 +149,7 @@
         _lmUserscriptSetEnabled(slot, false);
     }
 
+    /** @param {number} slot */
     function _makeSlotNameHandler(slot) {
         var letter = LETTERS[slot - 1];
         return function () {
@@ -156,13 +165,14 @@
         window['Userscripttext1' + s] = _makeSlotNameHandler(s);
     }
 
+    /** @param {number} slot */
     function _bindSlotEvents(slot) {
         var letter = LETTERS[slot - 1];
         var urlKey = 'Userscript' + slot;
         var texKey = 'Userscripttexture' + slot;
         var nameKey = 'Userscripttext1' + slot;
 
-        $('#Userscript' + letter).blur(function (e) {
+        $('#Userscript' + letter).blur(/** @param {any} e a jQuery event (untyped library) */ function (e) {
             var newUrl = $('#Userscript' + letter).val();
             var prevUrl = window[urlKey];
             if (!e.isTrigger && newUrl !== '' && newUrl !== prevUrl) {
@@ -175,7 +185,7 @@
             } else if (newUrl !== '' && newUrl !== prevUrl) {
                 window[urlKey] = newUrl;
                 localStorage.setItem(urlKey, newUrl);
-                $.get(newUrl, null, function (code) {
+                $.get(newUrl, null, /** @param {string} code */ function (code) {
                     $('#Userscripttexture' + slot).val(code);
                     $('#userscriptBtn' + slot).click();
                 }, 'text');
@@ -194,7 +204,7 @@
             }
         });
 
-        $('#userscriptBtn' + slot).click(function (e) {
+        $('#userscriptBtn' + slot).click(/** @param {any} e a jQuery event (untyped library) */ function (e) {
             _lmUsGateRun(slot, e, function () {
                 var code = $('#Userscripttexture' + slot).val();
                 window._lmUsRan[slot] = code;
@@ -209,15 +219,16 @@
             });
         });
 
-        document.getElementById('Userscripttext' + letter).value = localStorage.getItem(nameKey);
+        /* the stored values: null (not stored) makes the box empty */
+        /** @type {HTMLInputElement} */ (document.getElementById('Userscripttext' + letter)).value = /** @type {string} */ (localStorage.getItem(nameKey));
         $('#Userscript' + letter).val(localStorage.getItem(urlKey));
         if (!_lmUserscriptEnabled(slot)) {
             window[urlKey] = $('#Userscript' + letter).val();
-            document.getElementById('Userscripttexture' + slot).value = localStorage.getItem(texKey);
+            /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = /** @type {string} */ (localStorage.getItem(texKey));
         } else if ($('#Userscript' + letter).val() !== '') {
             $('#Userscript' + letter).blur();
         } else {
-            document.getElementById('Userscripttexture' + slot).value = localStorage.getItem(texKey);
+            /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = /** @type {string} */ (localStorage.getItem(texKey));
             $('#userscriptBtn' + slot).click();
         }
     }

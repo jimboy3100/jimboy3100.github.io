@@ -1,3 +1,4 @@
+// @ts-check
 /* On-device chat translation using the browser's Translator + LanguageDetector APIs (Chrome 138+).
  * Extracted from LMexpress.js (L7550-7651).
  *
@@ -8,10 +9,15 @@
     if (window._lmChatTranslationLoaded) return;
     window._lmChatTranslationLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.i18n = LM.i18n || {};
 
+    /* Translator / LanguageDetector: the browser's built-in AI APIs (self.Translator ...), not in
+     * lib.dom, so their objects are any (compatibility boundary) */
+    /** @type {Record<string, Promise<any>>} */
     var _lmTrCache = {};
+    /** @type {Promise<any> | null} */
     var _lmDetector = null;
 
     /** Detect the user's preferred non-English language tag from navigator.languages. */
@@ -35,6 +41,7 @@
         }
     }
 
+    /** @param {string} src @param {string} dst @returns {Promise<any>} a Translator, or null when it can't be made */
     function _lmTrGet(src, dst) {
         var k = src + '>' + dst;
         if (!_lmTrCache[k]) {
@@ -64,17 +71,17 @@
                 return null;
             });
         }
-        _lmDetector.then(function (det) {
+        /** @type {Promise<any>} */ (_lmDetector).then(function (/** @type {any} */ det) { /* made just above */
             if (!det) return null;
-            return det.detect(bb).then(function (res) {
+            return det.detect(bb).then(function (/** @type {Array<{ confidence: number, detectedLanguage: string }> | null} */ res) {
                 var best = res && res[0];
                 var src = best && best.confidence >= 0.5 ? String(best.detectedLanguage || '').split('-')[0] : '';
                 if (!src || src === 'und' || src === dst) return null;
                 return _lmTrGet(src, dst);
             });
-        }).then(function (tr) {
+        }).then(function (/** @type {any} */ tr) {
             return tr ? tr.translate(bb) : null;
-        }).then(function (text) {
+        }).then(function (/** @type {string | null} */ text) {
             if (!text || text === bb) return;
             var trHost = msgNode ? msgNode.lastChild : (targetNode.lastChild && targetNode.lastChild.lastChild);
             if (!trHost) return;
@@ -97,9 +104,11 @@
         }).catch(function () { });
     }
 
-    /** Attach a MutationObserver to #chat-box (waiting up to 2 min for game UI build). */
+    /** Attach a MutationObserver to #chat-box (waiting up to 2 min for game UI build).
+     * @param {any} [_lmTry] tries so far: a number, left out by the first call (window.startTranslating(),
+     *   boot/init.js); `| 0` turns that into 0, which TS rejects for number | undefined, hence any */
     function startTranslating(_lmTry) {
-        var targetNode = document.querySelector('#chat-box');
+        var targetNode = /** @type {(Element & { _lmTrObserved?: boolean }) | null} */ (document.querySelector('#chat-box'));
         if (!targetNode) {
             if ((_lmTry | 0) < 120) {
                 setTimeout(function () { startTranslating((_lmTry | 0) + 1); }, 1000);
@@ -113,7 +122,8 @@
             if (!window.defaultmapsettings || !window.defaultmapsettings.showChatTranslation) return;
             mutationList.forEach(function (mutation) {
                 for (var ai = 0; ai < mutation.addedNodes.length; ai++) {
-                    var msgNode = mutation.addedNodes[ai];
+                    /* an element: other nodes are skipped by the nodeType check below */
+                    var msgNode = /** @type {Element} */ (mutation.addedNodes[ai]);
                     if (!msgNode || msgNode.nodeType !== 1 || !msgNode.classList) continue;
                     if (!msgNode.classList.contains('message') || msgNode.classList.contains('command')) continue;
                     if (msgNode.getAttribute('data-lm-translated')) continue;
@@ -121,7 +131,7 @@
                     var textNode = textHost && textHost.firstChild;
                     if (!textNode || !textNode.textContent) continue;
                     msgNode.setAttribute('data-lm-translated', '1');
-                    doMainTranslation(targetNode, textNode.textContent, msgNode);
+                    doMainTranslation(/** @type {Element} */ (targetNode), textNode.textContent, msgNode); /* found at the top */
                 }
             });
         });

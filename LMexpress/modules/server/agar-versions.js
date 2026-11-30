@@ -1,3 +1,4 @@
+// @ts-check
 /* agar-versions.js — Agar.io version history manager.
  *
  * Extracts: AgarVersionDestinations, _lmVerId, _lmVerMerge,
@@ -17,9 +18,10 @@
     if (window._lmAgarVersionsLoaded) return;
     window._lmAgarVersionsLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /** @type {LmModules} */ var LM = window.LM || (window.LM = {});
     LM.server = LM.server || {};
 
+    /** @param {unknown} v */
     function _lmVerId(v) {
         var m = /^v(\d+)\/(\d+)\/$/.exec(String(v || ''));
         return m ? Number(m[1]) * 1e7 + Number(m[2]) : -1;
@@ -34,19 +36,21 @@
         }
         refreshDropdown();
 
-        var _lmVerServer = null, _lmVerServerStatus = 0, _lmVerRepo = [], _lmVerPending = 2;
+        /* _lmVerServer: the stored versions map (server JSON); _lmVerRepo: versions.json */
+        var /** @type {Record<string, unknown> | null} */ _lmVerServer = null, _lmVerServerStatus = 0, /** @type {unknown[]} */ _lmVerRepo = [], _lmVerPending = 2;
 
         function _lmVerMerge() {
             if (--_lmVerPending > 0) return;
             try {
-                var seen = {}, versions = [];
-                var add = function (v) {
+                var /** @type {Record<string, boolean>} */ seen = {}, /** @type {string[]} */ versions = [];
+                var add = /** @param {unknown} v */ function (v) {
                     if (typeof v === 'string' && _lmVerId(v) >= 0 && !seen[v]) {
                         seen[v] = true; versions.push(v);
                     }
                 };
+                /** @type {unknown[]} */
                 var serverList = [];
-                if (_lmVerServer) Object.keys(_lmVerServer).forEach(function (k) { serverList.push(_lmVerServer[k]); });
+                if (_lmVerServer) Object.keys(_lmVerServer).forEach(function (k) { serverList.push(/** @type {Record<string, unknown>} */ (_lmVerServer)[k]); });  /* checked just before */
                 serverList.forEach(add);
                 _lmVerRepo.forEach(add);
                 add(window.agarversion);
@@ -93,7 +97,7 @@
             _lmVerXhr.send();
         } catch (e) { _lmVerMerge(); }
 
-        window._lmAddAgarVersion = function (version) {
+        window._lmAddAgarVersion = /** @param {string} version */ function (version) {
             if (_lmVerPending > 0 || _lmVerId(version) < 0) return;
             var known = Object.keys(window.agarversionDestinations || {}).map(function (k) {
                 return window.agarversionDestinations[k];

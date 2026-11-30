@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — GameConfiguration-Aware Popup Queue (extracted from lm_extended_ui.js L6776-7870).
  *
  * VERY IMPORTANT:
@@ -37,10 +38,22 @@
     if (window._lmPopupQueueLoaded) return;
     window._lmPopupQueueLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.ui = LM.ui || {};
 
     /* ---- queue state --------------------------------------------------- */
+
+    /**
+     * A queued popup (built by enqueueAgarConfigPopup; the queue lives on window, so it reads back as any).
+     * @typedef {{ id: string, sequence: number, popupId: unknown, stateId: unknown, priority: number,
+     *     showImmediately: boolean, dedupeKey: string }} LmConfigPopupEntry
+     */
+    /**
+     * enqueueAgarConfigPopup's options (see its comment).
+     * @typedef {{ popupId?: unknown, stateId?: unknown, priority?: unknown, showImmediately?: unknown,
+     *     dedupeKey?: unknown, metadata?: unknown, open?: Function, onClose?: Function }} LmConfigPopupOptions
+     */
 
     window._lmConfigPopupQueue = window._lmConfigPopupQueue || [];
     window._lmConfigPopupActive = window._lmConfigPopupActive || null;
@@ -50,6 +63,7 @@
 
     /* ---- event dispatch helper ----------------------------------------- */
 
+    /** @param {string} eventName @param {unknown} detail */
     function _lmDispatchConfigPopupEvent(eventName, detail) {
         try {
             document.dispatchEvent(
@@ -69,6 +83,10 @@
     /**
      * State is mandatory for configured lookup because popupId alone is not
      * globally unique in the GameConfiguration priority table.
+     * @param {unknown} popupId
+     * @param {unknown} stateId
+     * @param {unknown} explicitPriority
+     * @param {unknown} explicitShowImmediately
      */
     function _lmResolveConfigPopupPriority(popupId, stateId, explicitPriority, explicitShowImmediately) {
         var hasPopupId =
@@ -135,7 +153,7 @@
      * Preempting an active modal could destroy user interaction/state.
      */
     function _lmSortConfigPopupQueue() {
-        window._lmConfigPopupQueue.sort(function (a, b) {
+        window._lmConfigPopupQueue.sort(/** @param {LmConfigPopupEntry} a @param {LmConfigPopupEntry} b */ function (a, b) {
             var immediateDelta =
                 (b.showImmediately ? 1 : 0) -
                 (a.showImmediately ? 1 : 0);
@@ -218,6 +236,7 @@
 
     /* ---- find existing entry by dedupe key ----------------------------- */
 
+    /** @param {unknown} dedupeKey */
     function _lmFindConfigPopupByDedupeKey(dedupeKey) {
         if (
             dedupeKey === undefined ||
@@ -285,7 +304,7 @@
         /*
          * One and only one completion path.
          */
-        entry.finish = function (reason, payload) {
+        entry.finish = /** @param {string} [reason] @param {unknown} [payload] */ function (reason, payload) {
             if (entry._finished) {
                 return false;
             }
@@ -376,6 +395,7 @@
      *   metadata
      *   open(done, entry)
      *   onClose(reason, payload, entry)
+     * @param {LmConfigPopupOptions} [options]
      */
     function enqueueAgarConfigPopup(options) {
         options = options || {};
@@ -454,6 +474,7 @@
 
     /* ---- public close active ------------------------------------------- */
 
+    /** @param {string} [reason] */
     function closeActiveAgarConfigPopup(reason) {
         var active = window._lmConfigPopupActive;
 
@@ -493,7 +514,7 @@
                 }
                 : null,
             queueLength: window._lmConfigPopupQueue.length,
-            queue: window._lmConfigPopupQueue.map(function (entry) {
+            queue: window._lmConfigPopupQueue.map(/** @param {LmConfigPopupEntry} entry */ function (entry) {
                 return {
                     id: entry.id,
                     popupId: entry.popupId,
@@ -521,6 +542,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, Function>} */
     var globals = {
         _lmDispatchConfigPopupEvent:      _lmDispatchConfigPopupEvent,
         _lmResolveConfigPopupPriority:   _lmResolveConfigPopupPriority,

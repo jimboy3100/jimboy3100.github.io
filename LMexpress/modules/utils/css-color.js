@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — canonical CSS colour helpers.
  *
  * Consolidates colour-related utilities scattered across the codebase:
@@ -20,15 +21,20 @@
     if (window._lmCssColorLoaded) return;
     window._lmCssColorLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.utils = LM.utils || {};
 
-    /** Sanitize a string for use as a CSS colour value. */
+    /** Sanitize a string for use as a CSS colour value.
+     * @param {unknown} c
+     * @returns {string} */
     function cssColor(c) {
         return String(c == null ? '' : c).replace(/[^#a-zA-Z0-9(),.%\s-]/g, '');
     }
 
-    /** Sanitize a string for use inside CSS url(...). */
+    /** Sanitize a string for use inside CSS url(...).
+     * @param {unknown} u
+     * @returns {string} */
     function cssUrl(u) {
         return String(u == null ? '' : u).replace(/["'()<>\\\s`]/g, '');
     }
@@ -45,7 +51,10 @@
         return 'rgb(' + ((n >> 16) & 0xFF) + ',' + ((n >> 8) & 0xFF) + ',' + (n & 0xFF) + ')';
     }
 
-    /** Same as hexToRgb but with an alpha channel. */
+    /** Same as hexToRgb but with an alpha channel.
+     * @param {number|string} hex
+     * @param {number} [a]
+     * @returns {string} */
     function hexToRgba(hex, a) {
         var n = typeof hex === 'string' ? parseInt(hex, 16) : hex;
         if (!isFinite(n)) return 'rgba(0,0,0,' + (a || 1) + ')';

@@ -1,3 +1,4 @@
+// @ts-check
 /* hud-fixes.js — Early DOM CSS / visibility fixes extracted from LMexpress.sniff2.js.
  *
  * - Clears inline vertical-align on .agario-profile-name when mounted.
@@ -9,13 +10,14 @@
     if (window._lmHudFixesLoaded) return;
     window._lmHudFixesLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
     window.bannedUserUIDs = window.bannedUserUIDs || [];
 
     function fixProfileNameAlignment() {
-        var el = document.querySelector('.agario-profile-name');
+        var el = /** @type {HTMLElement | null} */ (document.querySelector('.agario-profile-name'));
         if (el) {
             if (window.$) $(el).css('vertical-align', '');
             else el.style.verticalAlign = '';
@@ -35,6 +37,7 @@
         return true;
     }
 
+    /** @param {() => boolean} checkFn */
     function observeUntil(checkFn) {
         if (checkFn()) return;
         if (!document.body || typeof MutationObserver === 'undefined') {

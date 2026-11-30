@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — UI Kit: shared window chrome styles (extracted from LMexpress.js L7984-8067).
  *
  * Injects the shared CSS custom properties and base styles for Legend Mod
@@ -15,6 +16,7 @@
     if (window._lmUiKitLoaded) return;
     window._lmUiKitLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.theme = LM.theme || {};
 
@@ -23,6 +25,8 @@
     /**
      * Parse a hex or rgb() colour and return its relative luminance.
      * Uses LM.utils.luminance when available, otherwise inline fallback.
+     * @param {string} c
+     * @returns {number} 0..1, or -1 when it can't be parsed
      */
     function lum(c) {
         /* LM.utils.luminance only parses hex (returns 0 for rgb()/rgba()), so use it for hex only. */
@@ -41,6 +45,7 @@
         return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
     }
 
+    /** @param {number} a @param {number} b */
     function ratio(a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
 
     /* ---- uiAccent ------------------------------------------------------ */
@@ -77,7 +82,7 @@
         if (document.getElementById('lm-ui-kit')) return;
         var mix = false;
         try { mix = !!(window.CSS && CSS.supports && CSS.supports('color', 'color-mix(in srgb, red 50%, transparent)')); } catch (e) { }
-        var A = function (c, k) { return mix ? 'color-mix(in srgb, ' + c + ' ' + k + ', transparent)' : c; };
+        var A = function (/** @type {string} */ c, /** @type {string} */ k) { return mix ? 'color-mix(in srgb, ' + c + ' ' + k + ', transparent)' : c; };
         var op = 'calc(max(var(--lm-op, 1), 0.82) * 100%)';
         var s1 = A('var(--lm-pc, #00243e)', op), s2 = A('var(--lm-pc2, #002f52)', op);
         var st = document.createElement('style');

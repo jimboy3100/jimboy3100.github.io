@@ -1,3 +1,4 @@
+// @ts-check
 /* Admin Tools panel & moderator commands (adminstuff, administrationtools,
  * banlistLM, disconnect2min, disconnectnow, showstatsphp2, dosendadmincommand).
  *
@@ -12,10 +13,12 @@
     if (window._lmAdminLoaded) return;
     window._lmAdminLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.admin = LM.admin || {};
 
+    /** @param {string} key */
     function xE(key) { return typeof window._lmxE === 'function' ? window._lmxE(key) : String(key); }
+    /** @param {string} key @param {any} [args] _lmxT vars (any, as lmT) */
     function xT(key, args) { return typeof window._lmxT === 'function' ? window._lmxT(key, args) : String(key); }
 
     function adminstuff() {
@@ -60,12 +63,12 @@
             localStorage.setItem('AdminClanSymbol', window.AdminClanSymbol);
         });
 
-        $('#AdminPassword').blur(function () {
+        $('#AdminPassword').blur(/** @returns {number | void} */ function () {
             window.AdminPassword = $('#AdminPassword').val();
             if ($('#AdminClanSymbol').val() !== '') {
                 if (window.AdminPassword == atob('TEVHRU5ENjk=')) {
                     localStorage.setItem('AdminPassword', window.AdminPassword);
-                    toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(document.getElementById('nick').value).html() + '</font>']) + '</b>');
+                    toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(/** @type {HTMLInputElement} */ (document.getElementById('nick')).value).html() + '</font>']) + '</b>');
                     $('#main-menu').show();
                     $('#skins-panel').show();
                     $('#quick-menu').show();

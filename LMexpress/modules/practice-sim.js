@@ -1,3 +1,4 @@
+// @ts-check
 /* Practice arena simulation for Legend Mod: a small agar-like world that runs in the browser
  * with no server. ogario/modules/practice.js drives it: the world state is encoded as the
  * same binary packets a MultiOgar-style private server sends (opcodes 16, 18, 32, 49, 64),
@@ -16,6 +17,47 @@
     'use strict';
     if (root && root.LMPracticeSim) return;
 
+    /* ------------------------------------------------------------------ */
+    /* Types (JSDoc only)                                                  */
+    /* ------------------------------------------------------------------ */
+    /** @typedef {keyof typeof FIELDS} SimField */
+    /** @typedef {Record<SimField, number> & { exercise: string, splitMode: string, name: string, color: number[] }} SimConfig */
+    /** @typedef {{ uses: Array<SimField | 'splitMode'>, defaults: Partial<SimConfig>, decay?: boolean }} SimExerciseDef */
+    /** @typedef {{ x: number, y: number }} SimPoint */
+    /** @typedef {{ x: number, y: number, r: number }} SimCircle */
+    /* a cell: k = K_PLAYER / K_FOOD / K_VIRUS / K_EJECT, o = owner's player index (-1 none);
+     * src: the player that ejected it; _px/_py: last tick's position (set together, movePlayers) */
+    /** @typedef {{ id: number, k: number, o: number, x: number, y: number, m: number, r: number, bx: number, by: number, bd: number, born: number, mergeAt: number, fed: number, ldx: number, ldy: number, dead: boolean, pellet: boolean, color: number[] | null, name: string, src?: number, shot?: boolean, shooter?: number, _px?: number, _py?: number }} SimCell */
+    /* mode: 'bot' (thinks), 'dummy' / 'skittish' (driven by the exercise); drift: the exercise moves it */
+    /** @typedef {{ lvl: number, mode: string, hunt?: boolean, drift?: boolean | null, trigger?: number }} SimAi */
+    /** @typedef {{ idx: number, human: boolean, name: string, color: number[], cells: SimCell[], mx: number, my: number, splitQ: number, ejectQ: number, ejectCd: number, ai: SimAi | null, passive: boolean, shield: boolean, noLb: boolean, respawnAt: number, respawnMass: number, kills: number, splits: number, ejects: number, pops: number, think: number, wx: number, wy: number, splitCd: number, flee: number }} SimPlayer */
+    /** @typedef {SimPlayer & { ai: SimAi }} SimBot */
+    /* the human's commands (decodeClient, tests); input() checks them */
+    /** @typedef {{ t: 'move', x: number, y: number } | { t: 'split', n?: number } | { t: 'eject' } | { t: 'spawn' } | { t: 'spectate' }} SimCmd */
+    /* an exercise's result(); finish() adds ticks, reason and peak (SimResult) */
+    /** @typedef {{ ok: boolean, score: number, lines: Array<Array<string | number>>, rounds?: Array<{ ok: boolean, ms: number, splits: number, delay: number, score?: number }> }} SimScore */
+    /** @typedef {SimScore & { ticks: number, reason: string, peak: number }} SimResult */
+    /* the exercise's state (w.ex): the hooks the engine calls, plus each exercise's own fields */
+    /** @typedef {{ clear?: SimCircle[], allowDeath?: boolean, onSplit?(w: SimWorld, p: SimPlayer, n: number): void, onEject?(w: SimWorld, p: SimPlayer, n: number): void, onFood?(w: SimWorld, A: SimCell, B: SimCell): void, onEjectEaten?(w: SimWorld, A: SimCell, B: SimCell): void, onPop?(w: SimWorld, A: SimCell, V: SimCell): void, onKill?(w: SimWorld, A: SimCell, B: SimCell): void, onShot?(w: SimWorld, V: SimCell, nv: SimCell): void, [key: string]: unknown }} SimExBase */
+    /** @typedef {{ cfg: SimConfig, rnd: () => number, tick: number, nextId: number, cells: SimCell[], players: SimPlayer[], half: number, inQ: Array<{ at: number, c: SimCmd }>, ev: { eats: number[], own: number[] }, foodN: number, virusN: number, foodMax: number, virusMax: number, over: boolean, result: SimResult | null, reason: string, ex: SimExBase, samples: number[], noSpawn: boolean, decay: boolean, latTicks: number, lastSample: number, peak: number, msg: string, grid?: Map<number, SimCell[]> }} SimWorld */
+    /** @typedef {{ setup(w: SimWorld): void, update(w: SimWorld): void, result(w: SimWorld): SimScore }} SimExercise */
+    /** @typedef {{ ok: boolean, ms: number, splits: number, delay: number, start: number, first: number, dist: number, score?: number }} SplitRound */
+    /* cur: the round being played (null in the 'gap' phase); targetP.ai.trigger is set every round */
+    /** @typedef {SimWorld & { ex: SimExBase & { round: number, phase: string, until: number, log: SplitRound[], cur: SplitRound | null, target: (SimCircle & { lo: number, hi: number }) | null, targetP: SimPlayer & { ai: SimAi & { trigger: number } } } }} SplitWorld */
+    /** @typedef {{ ok: boolean, ms: number, ejects: number, start: number, selfPop: boolean, score?: number }} VirusRound */
+    /** @typedef {SimWorld & { ex: SimExBase & { round: number, phase: string, until: number, log: VirusRound[], cur: VirusRound | null, targetP: SimBot } }} VirusWorld */
+    /** @typedef {SimWorld & { ex: SimExBase & { goals: SimCircle[], next: number, pops: number, start: SimPoint, clear: SimCircle[], lastAt?: number } }} DodgeWorld */
+    /** @typedef {SimWorld & { ex: SimExBase & { path: SimPoint[], total: number, eaten: number, dev: number, devN: number } }} PathWorld */
+    /** @typedef {SimWorld & { ex: SimExBase & { mate: SimBot, got: number, shots: number, moveAt: number } }} FeedWorld */
+    /** @typedef {SimWorld & { ex: SimExBase & { ready: number, done: number } }} MergeWorld */
+    /* what the client was sent (encodeFrame); hw / hh: null until the first viewBox() */
+    /** @typedef {{ known: Map<number, { x: number, y: number, s: number }>, started: boolean, lbAt: number, cx: number, cy: number, hw: number | null, hh: number | null }} SimView */
+    /* a decoded update cell; type: undefined when flag 0x80 is missing (then type >= 0 is false) */
+    /** @typedef {{ id: number, x: number, y: number, size: number, color?: number[], skin?: string, name?: string, owner?: number, type: number, party?: string, virus: boolean, ejected: boolean, food: boolean }} SimDecodedCell */
+    /** @typedef {{ eats: number[][], cells: SimDecodedCell[], removes: number[], length?: number }} SimDecoded */
+    /** @typedef {{ s: number, t: number, ok: boolean, d: number, g: number[] }} SimBest */
+    /** @typedef {{ v: number, best: Record<string, SimBest>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> }} SimStore */
+
     var TICK_MS = 40;
     var MAX_CELLS = 16;
     var MIN_SPLIT = 36;        /* mass a cell needs to split or feed */
@@ -31,11 +73,13 @@
     var K_PLAYER = 0, K_FOOD = 1, K_VIRUS = 2, K_EJECT = 3;
 
     /* names shown on the cells, from the language packs of the page (lmT); in Node the key */
+    /** @param {string} k @param {unknown} [v] lmT's vars */
     function nameT(k, v) { return root && typeof root.lmT === 'function' ? root.lmT('modules.practicesim.' + k, v) : k; }
 
     /* ------------------------------------------------------------------ */
     /* Random numbers (mulberry32): the only source of randomness          */
     /* ------------------------------------------------------------------ */
+    /** @param {number} seed @returns {() => number} */
     function rng(seed) {
         var a = (seed >>> 0) || 1;
         return function () {
@@ -46,9 +90,13 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
     }
+    /** @param {number} m */
     function radius(m) { return Math.sqrt(m * 100); }
+    /** @param {number} r */
     function speedOf(r) { return 2.2 * Math.pow(Math.max(r, 1), -0.439) * 40; }
+    /** @param {number} v @param {number} a @param {number} b */
     function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+    /** @param {unknown} v */
     function isNum(v) { return typeof v === 'number' && isFinite(v); }
 
     /* ------------------------------------------------------------------ */
@@ -70,6 +118,7 @@
     };
 
     /* exercises: the settings each one uses (others keep its defaults) and its defaults */
+    /** @type {Record<string, SimExerciseDef>} */
     var EXERCISES = {
         free: { uses: ['startMass', 'oppMass', 'bots', 'difficulty', 'viruses', 'mapSize', 'duration', 'mergeSecs'], defaults: { startMass: 150, oppMass: 150, bots: 10, difficulty: 2, viruses: 2, mapSize: 6000, duration: 180, mergeSecs: 30 }, decay: true },
         split: { uses: ['splitMode', 'startMass', 'rounds', 'difficulty'], defaults: { startMass: 1000, rounds: 10, difficulty: 2, bots: 0, viruses: 0, mapSize: 5000, mergeSecs: 30, splitMode: 'single' } },
@@ -83,13 +132,14 @@
     var EX_IDS = Object.keys(EXERCISES);
 
     /* a complete, valid settings object (untrusted input: storage, the window) */
+    /** @param {any} c untrusted settings (storage, the window): every field is checked below @returns {SimConfig} */
     function sanitizeConfig(c) {
         c = c && typeof c === 'object' ? c : {};
         var ex = EX_IDS.indexOf(c.exercise) !== -1 ? c.exercise : 'free';
-        var d = EXERCISES[ex].defaults, out = { exercise: ex };
-        Object.keys(FIELDS).forEach(function (k) {
+        var d = EXERCISES[ex].defaults, out = /** @type {SimConfig} */ ({ exercise: ex }); /* the other fields are set below */
+        /** @type {SimField[]} */ (Object.keys(FIELDS)).forEach(function (k) {
             var f = FIELDS[k], v = Number(c[k]);
-            if (!isNum(v)) v = d[k] != null ? d[k] : f.def;
+            if (!isNum(v)) v = d[k] != null ? /** @type {number} */ (d[k]) : f.def;
             out[k] = Math.round(clamp(v, f.min, f.max));
         });
         out.splitMode = SPLIT_MODES.indexOf(c.splitMode) !== -1 ? c.splitMode : (d.splitMode || 'single');
@@ -99,15 +149,17 @@
         return out;
     }
     /* the exercise's defaults over the current settings (when another exercise is chosen) */
+    /** @param {Record<string, unknown>} c @param {string} ex */
     function withDefaults(c, ex) {
-        var o = {}, k;
+        var o = /** @type {Record<string, unknown>} */ ({}), k;
         for (k in c) if (Object.prototype.hasOwnProperty.call(c, k)) o[k] = c[k];
         o.exercise = ex;
-        var d = (EXERCISES[ex] || EXERCISES.free).defaults;
+        var d = /** @type {Record<string, unknown>} */ ((EXERCISES[ex] || EXERCISES.free).defaults);
         for (k in d) o[k] = d[k];
         return sanitizeConfig(o);
     }
     /* the personal best key: exercise, seed, latency and the settings it uses */
+    /** @param {any} c settings in any state, e.g. from storage (sanitized on the first line) */
     function bestKey(c) {
         c = sanitizeConfig(c);
         var parts = [c.exercise, c.seed, c.latency];
@@ -120,7 +172,9 @@
     /* World                                                               */
     /* ------------------------------------------------------------------ */
     var PALETTE = [[255, 80, 80], [255, 160, 60], [255, 230, 70], [120, 230, 90], [60, 220, 200], [80, 150, 255], [170, 110, 255], [255, 100, 200]];
+    /** @param {SimWorld} w @param {{ human?: boolean, name?: string, color?: number[], ai?: SimAi, passive?: boolean, shield?: boolean, noLb?: boolean, respawnMass?: number }} opts @returns {SimPlayer} */
     function newPlayer(w, opts) {
+        /** @type {SimPlayer} */
         var p = {
             idx: w.players.length, human: !!opts.human, name: opts.name || '', color: opts.color || PALETTE[w.players.length % PALETTE.length],
             cells: [], mx: 0, my: 0, splitQ: 0, ejectQ: 0, ejectCd: 0, ai: opts.ai || null, passive: !!opts.passive, shield: !!opts.shield,
@@ -129,13 +183,15 @@
         w.players.push(p);
         return p;
     }
+    /** @param {SimWorld} w @param {number} kind @param {SimPlayer | null} owner @param {number} x @param {number} y @param {number} m @param {Record<string, unknown>} [extra] the cell's own fields (color, src, pellet, shot, shooter) @returns {SimCell} */
     function addCell(w, kind, owner, x, y, m, extra) {
+        /** @type {SimCell} */
         var c = {
             id: w.nextId++, k: kind, o: owner ? owner.idx : -1, x: x, y: y, m: m, r: radius(m),
             bx: 0, by: 0, bd: 0, born: w.tick, mergeAt: 0, fed: 0, ldx: 1, ldy: 0, dead: false, pellet: false,
             color: null, name: ''
         };
-        if (extra) for (var k in extra) c[k] = extra[k];
+        if (extra) for (var k in extra) /** @type {Record<string, unknown>} */ (c)[k] = extra[k];
         if (owner && kind === K_PLAYER) {
             owner.cells.push(c);
             c.color = owner.color;
@@ -145,6 +201,7 @@
         w.cells.push(c);
         return c;
     }
+    /** @param {SimWorld} w @param {SimCell} c @param {SimCell | null} eater */
     function kill(w, c, eater) {
         if (c.dead) return;
         c.dead = true;
@@ -152,13 +209,17 @@
         if (c.k === K_FOOD && !c.pellet) w.foodN--;
         if (c.k === K_VIRUS) w.virusN--;
     }
+    /** @param {SimCell} c @param {number} m */
     function setMass(c, m) { c.m = clamp(m, 1, MAX_MASS); c.r = radius(c.m); }
+    /** @param {SimWorld} w @param {number} m */
     function mergeTicks(w, m) { return Math.round(w.cfg.mergeSecs * (1 + 0.000777 * m) * 1000 / TICK_MS); }
 
+    /** @param {any} cfg settings in any state, e.g. from storage (sanitized on the first line) @param {{ bare?: boolean }} [opts] @returns {SimWorld} */
     function createWorld(cfg, opts) {
         cfg = sanitizeConfig(cfg);
         opts = opts || {};
         var half = cfg.mapSize / 2;
+        /** @type {SimWorld} */
         var w = {
             cfg: cfg, rnd: rng(cfg.seed), tick: 0, nextId: 1, cells: [], players: [], half: half,
             inQ: [], ev: { eats: [], own: [] }, foodN: 0, virusN: 0, foodMax: 0, virusMax: 0,
@@ -176,17 +237,21 @@
         }
         return w;
     }
+    /** @param {SimWorld} w */
     function human(w) { return w.players[HUMAN]; }
+    /** @param {SimPlayer} p */
     function centre(p) {
         var x = 0, y = 0, m = 0;
         for (var i = 0; i < p.cells.length; i++) { var c = p.cells[i]; if (c.dead) continue; x += c.x * c.m; y += c.y * c.m; m += c.m; }
         return m ? { x: x / m, y: y / m, m: m } : null;
     }
+    /** @param {SimPlayer} p */
     function biggest(p) {
         var b = null;
         for (var i = 0; i < p.cells.length; i++) if (!p.cells[i].dead && (!b || p.cells[i].m > b.m)) b = p.cells[i];
         return b;
     }
+    /** @param {SimWorld} w @param {number} minDist @param {SimPoint | null} from @param {number} [tries] @returns {SimPoint} */
     function freeSpot(w, minDist, from, tries) {
         var h = w.half * 0.95, best = null, bestD = -1;
         for (var i = 0; i < (tries || 12); i++) {
@@ -195,8 +260,10 @@
             if (d >= minDist) return { x: x, y: y };
             if (d > bestD) { bestD = d; best = { x: x, y: y }; }
         }
-        return best;
+        /* the first try always sets it (d > -1) */
+        return /** @type {SimPoint} */ (best);
     }
+    /** @param {SimWorld} w @param {number} n */
     function spawnFood(w, n) {
         var h = w.half * 0.98;
         for (var i = 0; i < n && w.foodN < w.foodMax; i++) {
@@ -205,6 +272,7 @@
         }
     }
     /* viruses keep away from players and the exercise's clear zones */
+    /** @param {SimWorld} w @param {number} n */
     function spawnViruses(w, n) {
         var h = w.half * 0.92;
         for (var i = 0; i < n && w.virusN < w.virusMax; i++) {
@@ -228,18 +296,20 @@
     /* ------------------------------------------------------------------ */
     /* Input (the human's commands, delayed by the simulated latency)      */
     /* ------------------------------------------------------------------ */
+    /** @param {SimWorld} w @param {SimCmd | null | undefined} cmd */
     function input(w, cmd) {
         if (!cmd || typeof cmd !== 'object') return;
         if (cmd.t === 'move' && !(isNum(cmd.x) && isNum(cmd.y))) return;
         if (w.inQ.length > 2000) w.inQ.shift();
         w.inQ.push({ at: w.tick + w.latTicks, c: cmd });
     }
+    /** @param {SimWorld} w */
     function applyInput(w) {
         var p = human(w);
         while (w.inQ.length && w.inQ[0].at <= w.tick) {
-            var c = w.inQ.shift().c;
+            var c = /** @type {{ at: number, c: SimCmd }} */ (w.inQ.shift()).c; /* the loop checked inQ.length */
             if (c.t === 'move') { p.mx = clamp(c.x, -w.half * 4, w.half * 4); p.my = clamp(c.y, -w.half * 4, w.half * 4); }
-            else if (c.t === 'split') { p.splitQ = Math.min(8, p.splitQ + Math.max(1, Math.min(4, c.n | 0 || 1))); }
+            else if (c.t === 'split') { p.splitQ = Math.min(8, p.splitQ + Math.max(1, Math.min(4, /** @type {number} */ (c.n) | 0 || 1))); }
             else if (c.t === 'eject') p.ejectQ = Math.min(4, p.ejectQ + 1);
         }
     }
@@ -247,6 +317,7 @@
     /* ------------------------------------------------------------------ */
     /* Actions                                                             */
     /* ------------------------------------------------------------------ */
+    /** @param {SimWorld} w @param {SimPlayer} p */
     function splitOnce(w, p) {
         var list = p.cells.filter(function (c) { return !c.dead; }).sort(function (a, b) { return b.m - a.m || a.id - b.id; });
         var n = 0, count = list.length;
@@ -268,6 +339,7 @@
         if (n && w.ex.onSplit) w.ex.onSplit(w, p, n);
         return n;
     }
+    /** @param {SimWorld} w @param {SimPlayer} p */
     function ejectOnce(w, p) {
         var n = 0;
         for (var i = 0; i < p.cells.length; i++) {
@@ -287,7 +359,9 @@
         return n;
     }
     /* virus pop: the pieces a popped cell of this mass splits into (MultiOgar's rule) */
+    /** @param {number} mass @param {number} cellsLeft @param {number} minMass */
     function popPieces(mass, cellsLeft, minMass) {
+        /** @type {number[]} */
         var out = [];
         if (cellsLeft <= 0) return out;
         if (mass / cellsLeft < minMass) {
@@ -311,6 +385,7 @@
         }
         return out;
     }
+    /** @param {SimWorld} w @param {SimPlayer} p @param {SimCell} c */
     function popCell(w, p, c) {
         var alive = p.cells.filter(function (x) { return !x.dead; }).length;
         var pieces = popPieces(c.m, MAX_CELLS - alive, MIN_SPLIT);
@@ -332,6 +407,7 @@
     /* Bots                                                                */
     /* ------------------------------------------------------------------ */
     var THINK = [0, 12, 6, 3, 1];
+    /** @param {SimWorld} w @param {SimPlayer} p */
     function enemyCells(w, p) {
         var out = [];
         for (var i = 0; i < w.players.length; i++) {
@@ -341,8 +417,9 @@
         }
         return out;
     }
+    /** @param {SimWorld} w @param {number} x @param {number} y @param {number} rad */
     function nearestFood(w, x, y, rad) {
-        var best = null, bd = rad * rad;
+        var best = /** @type {SimCell | null} */ (null), bd = rad * rad;
         queryGrid(w, x, y, rad, function (c) {
             if (c.k !== K_FOOD && c.k !== K_EJECT) return;
             var d = (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y);
@@ -350,14 +427,15 @@
         });
         return best;
     }
+    /** @param {SimWorld} w @param {SimPlayer} p */
     function botThink(w, p) {
-        var ai = p.ai, lvl = ai.lvl;
+        var ai = /** @type {SimAi} */ (p.ai), lvl = ai.lvl; /* step() calls it only when p.ai is set */
         /* exercise-driven cells (targets, teammate): they stay put unless the exercise moves them */
         if (ai.mode !== 'bot') { if (!ai.drift) { var b0 = biggest(p); if (b0) { p.mx = b0.x; p.my = b0.y; } } return; }
         if (p.splitCd > 0) p.splitCd--;
         if (w.tick < p.think) return;
         p.think = w.tick + THINK[lvl];
-        var me = biggest(p), ctr = centre(p);
+        var me = /** @type {SimCell} */ (biggest(p)), ctr = centre(p); /* null: checked on the next line */
         if (!me || !ctr) return;
         var sight = 900 + me.r * 3;
         var foes = enemyCells(w, p), threat = null, threatD = Infinity, prey = null, preyS = 0;
@@ -387,7 +465,7 @@
         }
         if (prey && (lvl >= 2 || preyS > 0.5)) {
             var px = prey.x, py = prey.y;
-            if (lvl >= 4 && prey._px != null) { px += (prey.x - prey._px) * 6; py += (prey.y - prey._py) * 6; }
+            if (lvl >= 4 && prey._px != null) { px += (prey.x - prey._px) * 6; py += (prey.y - /** @type {number} */ (prey._py)) * 6; }
             p.mx = px; p.my = py;
             var pd = Math.hypot(prey.x - me.x, prey.y - me.y);
             if (lvl >= 3 && p.splitCd <= 0 && !threat) {
@@ -418,6 +496,7 @@
             });
         }
     }
+    /** @param {SimWorld} w */
     function respawnBots(w) {
         var hc = centre(human(w));
         for (var i = 1; i < w.players.length; i++) {
@@ -432,6 +511,7 @@
             p.respawnAt = -1;
         }
     }
+    /** @param {SimWorld} w @param {number} n @param {number} mass @param {number} lvl @param {{ hunt?: boolean, minDist?: number, exact?: boolean }} [extra] */
     function addBots(w, n, mass, lvl, extra) {
         var hc = centre(human(w)) || { x: 0, y: 0 };
         for (var i = 0; i < n; i++) {
@@ -447,7 +527,9 @@
     /* Spatial grid                                                        */
     /* ------------------------------------------------------------------ */
     var G = 256;
+    /** @param {SimWorld} w */
     function buildGrid(w) {
+        /** @type {Map<number, SimCell[]>} */
         var g = new Map();
         for (var i = 0; i < w.cells.length; i++) {
             var c = w.cells[i];
@@ -459,6 +541,7 @@
         w.grid = g;
     }
     /* calls fn for every live cell whose centre may be within rad of (x, y) */
+    /** @param {SimWorld} w @param {number} x @param {number} y @param {number} rad @param {(c: SimCell) => void} fn */
     function queryGrid(w, x, y, rad, fn) {
         var g = w.grid;
         if (!g) return;
@@ -473,6 +556,7 @@
     /* ------------------------------------------------------------------ */
     /* Tick                                                                */
     /* ------------------------------------------------------------------ */
+    /** @param {SimWorld} w @param {SimCell} c */
     function moveBoost(w, c) {
         if (c.bd <= 1) { c.bd = 0; return; }
         var s = c.bd / 9;
@@ -485,11 +569,13 @@
             if (c.y < -h || c.y > h) { c.by = -c.by; c.y = clamp(c.y, -h, h); }
         }
     }
+    /** @param {SimWorld} w @param {SimCell} c */
     function border(w, c) {
         var h = w.half - c.r / 2;
         if (h < 0) h = 0;
         c.x = clamp(c.x, -h, h); c.y = clamp(c.y, -h, h);
     }
+    /** @param {SimWorld} w */
     function movePlayers(w) {
         for (var i = 0; i < w.players.length; i++) {
             var p = w.players[i];
@@ -515,6 +601,7 @@
         }
     }
     /* own cells: push apart until they may merge, then the bigger one absorbs the other */
+    /** @param {SimWorld} w @param {SimPlayer} p */
     function ownCollisions(w, p) {
         var a = p.cells;
         for (var i = 0; i < a.length; i++) {
@@ -544,6 +631,7 @@
         }
     }
     /* shielded cells (the feeding drill's teammate) cannot be eaten: other cells bump into them */
+    /** @param {SimWorld} w */
     function shieldPush(w) {
         for (var i = 0; i < w.players.length; i++) {
             var s = w.players[i];
@@ -566,6 +654,7 @@
             }
         }
     }
+    /** @param {SimWorld} w */
     function eatAll(w) {
         var pcs = [];
         for (var i = 0; i < w.cells.length; i++) if (!w.cells[i].dead && w.cells[i].k === K_PLAYER) pcs.push(w.cells[i]);
@@ -624,6 +713,7 @@
             });
         }
     }
+    /** @param {SimWorld} w */
     function decay(w) {
         if (!w.decay) return;
         for (var i = 0; i < w.cells.length; i++) {
@@ -631,11 +721,13 @@
             if (!c.dead && c.k === K_PLAYER && c.m > 200) setMass(c, c.m - c.m * 0.002 / 25);
         }
     }
+    /** @param {SimWorld} w */
     function compact(w) {
         if (!w.cells.some(function (c) { return c.dead; })) return;
         w.cells = w.cells.filter(function (c) { return !c.dead; });
         for (var i = 0; i < w.players.length; i++) w.players[i].cells = w.players[i].cells.filter(function (c) { return !c.dead; });
     }
+    /** @param {SimWorld} w */
     function sample(w) {
         var p = human(w), c = centre(p);
         if (c && c.m > w.peak) w.peak = c.m;
@@ -644,6 +736,7 @@
         if (w.samples.length >= 4000) return;
         w.samples.push(w.tick, c ? Math.round(c.x) : 0, c ? Math.round(c.y) : 0, c ? Math.round(c.m) : 0);
     }
+    /** @param {SimWorld} w */
     function step(w) {
         if (w.over) return;
         applyInput(w);
@@ -672,24 +765,27 @@
         if (impl && !w.noSpawn) impl.update(w);
         if (!w.over && !w.noSpawn && !human(w).cells.length && !(w.ex.allowDeath)) finish(w, 'eaten');
     }
+    /** @param {SimWorld} w @param {string} [reason] */
     function finish(w, reason) {
         if (w.over) return;
         w.over = true;
         w.reason = reason || 'done';
         var impl = EXERCISE_IMPL[w.cfg.exercise];
-        var r = impl.result(w);
+        var r = /** @type {SimResult} */ (impl.result(w)); /* its other fields are set below */
         r.score = Math.max(0, Math.round(r.score || 0));
         r.ticks = w.tick;
         r.reason = w.reason;
         r.peak = Math.round(w.peak);
         w.result = r;
     }
+    /** @param {SimWorld} w */
     function secs(w) { return w.tick * TICK_MS / 1000; }
 
     /* ------------------------------------------------------------------ */
     /* Exercises                                                           */
     /* ------------------------------------------------------------------ */
     /* the human back to one cell (drill rounds): its old cells are removed, not eaten */
+    /** @param {SimWorld} w @param {number} mass @param {number} x @param {number} y */
     function resetHuman(w, mass, x, y) {
         var p = human(w);
         for (var i = 0; i < p.cells.length; i++) kill(w, p.cells[i], null);
@@ -699,13 +795,16 @@
         p.mx = x; p.my = y;
         return c;
     }
+    /** @param {SimWorld} w @param {SimPlayer} p */
     function clearOwner(w, p) {
         for (var i = 0; i < p.cells.length; i++) kill(w, p.cells[i], null);
         p.cells = [];
     }
     /* how far the front piece of n splits (gap ticks apart) reaches, measured with the same
      * physics in an empty world: drill targets are placed from it */
+    /** @type {Record<string, number>} */
     var reachCache = {};
+    /** @param {number} mass @param {number} n @param {number} gap */
     function splitReach(mass, n, gap) {
         var key = Math.round(mass) + ':' + n + ':' + gap;
         if (reachCache[key] != null) return reachCache[key];
@@ -725,8 +824,10 @@
         }
         return (reachCache[key] = Math.round(best));
     }
+    /** @type {Record<string, number>} */
     var SPLIT_NEED = { single: 1, double: 2, pop: 2, trick: 4 };
     /* one split drill round: hit, time to the kill, splits used (and the popsplit delay) */
+    /** @param {SplitRound | null | undefined} r @param {string} mode */
     function scoreSplitRound(r, mode) {
         if (!r || !r.ok) return 0;
         var s = 100 + clamp(Math.round(100 - (r.ms - 400) / 40), 0, 100);
@@ -735,6 +836,7 @@
         else if (r.splits === need) s += 50;
         return s;
     }
+    /** @type {Record<string, SimExercise>} */
     var EXERCISE_IMPL = {};
     EXERCISE_IMPL.free = {
         setup: function (w) {
@@ -768,6 +870,7 @@
             w.ex = { round: 0, phase: 'gap', until: 0, log: [], cur: null, target: null, allowDeath: false };
             w.ex.targetP = newPlayer(w, { name: nameT('target'), ai: { lvl: 1, mode: 'dummy' }, passive: true, noLb: true });
             resetHuman(w, w.cfg.startMass, 0, 0);
+            /** @param {SplitWorld} w2 @param {SimPlayer} p @param {number} n */
             w.ex.onSplit = function (w2, p, n) {
                 if (!p.human || !w2.ex.cur) return;
                 var cur = w2.ex.cur;
@@ -775,11 +878,13 @@
                 if (cur.splits === 1) cur.first = w2.tick;
                 if (cur.splits === 2) cur.delay = (w2.tick - cur.first) * TICK_MS;
             };
+            /** @param {SplitWorld} w2 @param {SimCell} A @param {SimCell} B */
             w.ex.onKill = function (w2, A, B) {
                 var cur = w2.ex.cur;
                 if (cur && B.o === w2.ex.targetP.idx && A.o === HUMAN) { cur.ok = true; cur.ms = (w2.tick - cur.start) * TICK_MS; }
             };
         },
+        /** @param {SplitWorld} w */
         update: function (w) {
             var ex = w.ex, cfg = w.cfg;
             if (ex.phase === 'gap') {
@@ -814,15 +919,17 @@
                 else { tp.mx = tc.x; tp.my = tc.y; }
                 if (cfg.difficulty >= 4 && !near2) { tp.ai.drift = true; tp.mx = tc.x + Math.cos(w.tick / 20) * 200; tp.my = tc.y + Math.sin(w.tick / 27) * 200; }
             }
-            if (ex.cur.ok || w.tick >= ex.until || !human(w).cells.length) {
-                ex.log.push(ex.cur);
-                ex.cur.score = scoreSplitRound(ex.cur, cfg.splitMode);
+            /* phase 'play': the round is set */
+            if (/** @type {SplitRound} */ (ex.cur).ok || w.tick >= ex.until || !human(w).cells.length) {
+                ex.log.push(/** @type {SplitRound} */ (ex.cur));
+                /** @type {SplitRound} */ (ex.cur).score = scoreSplitRound(ex.cur, cfg.splitMode);
                 ex.cur = null;
                 ex.phase = 'gap';
                 ex.until = w.tick + 30;
                 if (!human(w).cells.length) resetHuman(w, cfg.startMass, 0, 0);
             }
         },
+        /** @param {SplitWorld} w */
         result: function (w) {
             var log = w.ex.log, hits = log.filter(function (r) { return r.ok; }), s = 0;
             log.forEach(function (r) { s += r.score || 0; });
@@ -836,7 +943,9 @@
             w.ex = { round: 0, phase: 'gap', until: 0, log: [], cur: null };
             w.ex.targetP = newPlayer(w, { name: nameT('target'), ai: { lvl: 1, mode: 'dummy' }, passive: true, noLb: true });
             resetHuman(w, w.cfg.startMass, 0, 0);
+            /** @param {VirusWorld} w2 @param {SimPlayer} p */
             w.ex.onEject = function (w2, p) { if (p.human && w2.ex.cur) w2.ex.cur.ejects++; };
+            /** @param {VirusWorld} w2 @param {SimCell} A @param {SimCell} V */
             w.ex.onPop = function (w2, A, V) {
                 var cur = w2.ex.cur;
                 if (!cur) return;
@@ -844,6 +953,7 @@
                 else if (A.o === HUMAN) cur.selfPop = true;
             };
         },
+        /** @param {VirusWorld} w */
         update: function (w) {
             var ex = w.ex, cfg = w.cfg;
             if (ex.phase === 'gap') {
@@ -865,8 +975,9 @@
                 ex.until = w.tick + Math.round(15000 / TICK_MS);
                 return;
             }
-            if (ex.cur.ok || ex.cur.selfPop || w.tick >= ex.until) {
-                var r = ex.cur;
+            /* phase 'play': the round is set */
+            if (/** @type {VirusRound} */ (ex.cur).ok || /** @type {VirusRound} */ (ex.cur).selfPop || w.tick >= ex.until) {
+                var r = /** @type {VirusRound} */ (ex.cur);
                 r.score = r.ok ? 100 + clamp(60 - (r.ejects - VIRUS_FEED) * 10, 0, 60) + clamp(Math.round(80 - r.ms / 125), 0, 80) : 0;
                 ex.log.push(r);
                 ex.cur = null;
@@ -874,6 +985,7 @@
                 ex.until = w.tick + 30;
             }
         },
+        /** @param {VirusWorld} w */
         result: function (w) {
             var log = w.ex.log, hits = log.filter(function (r) { return r.ok; }), s = 0, ej = 0;
             log.forEach(function (r) { s += r.score || 0; if (r.ok) ej += r.ejects; });
@@ -888,8 +1000,10 @@
             w.ex = { goals: goals, next: 0, pops: 0, start: start, clear: [{ x: start.x, y: start.y, r: radius(w.cfg.startMass) + 350 }].concat(goals.map(function (g) { return { x: g.x, y: g.y, r: 260 }; })) };
             addCell(w, K_PLAYER, human(w), start.x, start.y, w.cfg.startMass);
             human(w).mx = start.x; human(w).my = start.y;
+            /** @param {DodgeWorld} w2 @param {SimCell} A */
             w.ex.onPop = function (w2, A) { if (A.o === HUMAN) w2.ex.pops++; };
         },
+        /** @param {DodgeWorld} w */
         update: function (w) {
             var ex = w.ex, g = ex.goals[ex.next], p = human(w);
             if (g) {
@@ -900,12 +1014,14 @@
             if (ex.next >= ex.goals.length) finish(w, 'done');
             else if (secs(w) >= w.cfg.duration) finish(w, 'time');
         },
+        /** @param {DodgeWorld} w */
         result: function (w) {
             var ex = w.ex, all = ex.next >= ex.goals.length, left = Math.max(0, w.cfg.duration - secs(w));
             return { ok: all && ex.pops === 0, score: ex.next * 150 - ex.pops * 100 + (all ? left * 3 : 0), lines: [['goals', ex.next + ' / ' + ex.goals.length], ['pops', ex.pops], ['time', secs(w).toFixed(1) + ' s']] };
         }
     };
     /* a smooth seeded path of pellets (sum of two sines), resampled every 70 units of length */
+    /** @param {SimWorld} w */
     function makePath(w) {
         var L = Math.min(w.cfg.mapSize * 0.7, 3200), lvl = w.cfg.difficulty;
         var A1 = 200 + lvl * 110, A2 = lvl >= 3 ? 90 + lvl * 40 : 0, f1 = 0.8 + w.rnd() * 0.6 + lvl * 0.2, f2 = 2.5 + w.rnd() * 1.5;
@@ -921,6 +1037,7 @@
         }
         return pts;
     }
+    /** @param {SimPoint[]} pts @param {number} x @param {number} y */
     function distToPath(pts, x, y) {
         var best = Infinity;
         for (var i = 1; i < pts.length; i++) {
@@ -939,14 +1056,17 @@
             for (var i = 1; i < pts.length; i++) addCell(w, K_FOOD, null, pts[i].x, pts[i].y, 1, { pellet: true, color: [255, 215, 0] });
             addCell(w, K_PLAYER, human(w), pts[0].x, pts[0].y, w.cfg.startMass);
             human(w).mx = pts[0].x; human(w).my = pts[0].y;
+            /** @param {PathWorld} w2 @param {SimCell} A @param {SimCell} B */
             w.ex.onFood = function (w2, A, B) { if (B.pellet && A.o === HUMAN) w2.ex.eaten++; };
         },
+        /** @param {PathWorld} w */
         update: function (w) {
             var ex = w.ex, c = centre(human(w));
             if (c && ex.eaten < ex.total) { ex.dev += distToPath(ex.path, c.x, c.y); ex.devN++; }
             if (ex.eaten >= ex.total) finish(w, 'done');
             else if (secs(w) >= w.cfg.duration) finish(w, 'time');
         },
+        /** @param {PathWorld} w */
         result: function (w) {
             var ex = w.ex, all = ex.eaten >= ex.total, dev = ex.devN ? ex.dev / ex.devN : 0, left = Math.max(0, w.cfg.duration - secs(w));
             return { ok: ex.eaten >= ex.total * 0.9, score: ex.eaten * 20 + (all ? left * 5 : 0) - Math.max(0, dev - 30) * 2, lines: [['pellets', ex.eaten + ' / ' + ex.total], ['deviation', Math.round(dev)], ['time', secs(w).toFixed(1) + ' s']] };
@@ -959,10 +1079,13 @@
             addCell(w, K_PLAYER, human(w), 0, 0, w.cfg.startMass);
             var a = w.rnd() * Math.PI * 2;
             addCell(w, K_PLAYER, mate, Math.cos(a) * 450, Math.sin(a) * 450, 300);
+            /** @param {FeedWorld} w2 @param {SimPlayer} p @param {number} n */
             w.ex.onEject = function (w2, p, n) { if (p.human) w2.ex.shots += n; };
+            /** @param {FeedWorld} w2 @param {SimCell} A @param {SimCell} B */
             w.ex.onEjectEaten = function (w2, A, B) { if (A.o === mate.idx && B.src === HUMAN) w2.ex.got += B.m; };
             w.ex.moveAt = w.tick + [0, 0, 125, 75, 75][w.cfg.difficulty];
         },
+        /** @param {FeedWorld} w */
         update: function (w) {
             var ex = w.ex, lvl = w.cfg.difficulty, mc = ex.mate.cells[0];
             if (mc && lvl >= 2 && w.tick >= ex.moveAt) {
@@ -975,6 +1098,7 @@
             if (mc && mc.m > 600) setMass(mc, 600);
             if (secs(w) >= w.cfg.duration) finish(w, 'time');
         },
+        /** @param {FeedWorld} w */
         result: function (w) {
             var ex = w.ex, acc = ex.shots ? ex.got / (ex.shots * EJECT_MASS) : 0;
             return { ok: acc >= 0.7 && ex.got >= 300, score: ex.got + acc * 500, lines: [['fed', Math.round(ex.got)], ['accuracy', Math.round(acc * 100) + '%'], ['shots', ex.shots]] };
@@ -991,11 +1115,13 @@
             p.mx = 0; p.my = 0;
             w.ex = { ready: mergeTicks(w, m), done: -1 };
         },
+        /** @param {MergeWorld} w */
         update: function (w) {
             var ex = w.ex, p = human(w);
             if (ex.done < 0 && p.cells.length === 1 && w.tick >= ex.ready) { ex.done = w.tick; finish(w, 'done'); return; }
             if (w.tick > ex.ready + Math.round(30000 / TICK_MS)) finish(w, 'time');
         },
+        /** @param {MergeWorld} w */
         result: function (w) {
             var ex = w.ex, ms = ex.done >= 0 ? (ex.done - ex.ready) * TICK_MS : -1;
             return { ok: ms >= 0 && ms <= 6000, score: ms >= 0 ? 1000 * clamp(1 - ms / 15000, 0, 1) : 0, lines: [['mergeTime', ms >= 0 ? (ms / 1000).toFixed(2) + ' s' : '-'], ['cells', human(w).cells.length]] };
@@ -1006,18 +1132,25 @@
     /* Packets (MultiOgar private-server layout, as ogario.v4.js reads it) */
     /* ------------------------------------------------------------------ */
     function Writer() { this.b = new Uint8Array(4096); this.n = 0; }
+    /** @param {number} k */
     Writer.prototype.room = function (k) {
         if (this.n + k <= this.b.length) return;
         var nb = new Uint8Array(Math.max(this.b.length * 2, this.n + k + 1024));
         nb.set(this.b.subarray(0, this.n));
         this.b = nb;
     };
+    /** @param {number} v */
     Writer.prototype.u8 = function (v) { this.room(1); this.b[this.n++] = v & 255; };
+    /** @param {number} v */
     Writer.prototype.u16 = function (v) { this.room(2); this.b[this.n++] = v & 255; this.b[this.n++] = (v >>> 8) & 255; };
+    /** @param {number} v */
     Writer.prototype.u32 = function (v) { this.room(4); for (var i = 0; i < 4; i++) this.b[this.n++] = (v >>> (8 * i)) & 255; };
+    /** @param {number} v */
     Writer.prototype.i32 = function (v) { this.u32(v | 0); };
+    /** @param {number} v */
     Writer.prototype.f64 = function (v) { this.room(8); var dv = new DataView(this.b.buffer, this.n, 8); dv.setFloat64(0, v, true); this.n += 8; };
     /* names are UTF-8, zero-terminated (the client decodes them with decodeURIComponent(escape())) */
+    /** @param {string | null | undefined} s */
     Writer.prototype.str = function (s) {
         s = unescape(encodeURIComponent(String(s || '')));
         this.room(s.length + 1);
@@ -1027,12 +1160,15 @@
     Writer.prototype.done = function () { return this.b.slice(0, this.n).buffer; };
 
     function encodeClear() { return new Uint8Array([18]).buffer; }
+    /** @param {SimWorld} w */
     function encodeBorder(w) {
         var b = new Writer();
         b.u8(64); b.f64(-w.half); b.f64(-w.half); b.f64(w.half); b.f64(w.half);
         return b.done();
     }
+    /** @param {number} id */
     function encodeAddOwn(id) { var b = new Writer(); b.u8(32); b.u32(id); return b.done(); }
+    /** @param {SimWorld} w */
     function encodeLeaderboard(w) {
         var list = w.players.filter(function (p) { return p.cells.length && !p.noLb; })
             .map(function (p) { var c = centre(p); return { p: p, m: c ? c.m : 0 }; })
@@ -1043,6 +1179,7 @@
         return b.done();
     }
     /* what the client is shown: a box around the human's cells, larger when it is bigger */
+    /** @param {SimWorld} w @param {SimView} view @returns {SimView} */
     function viewBox(w, view) {
         var p = human(w), c = centre(p);
         if (c) {
@@ -1053,10 +1190,12 @@
         } else if (view.hw == null) { view.cx = 0; view.cy = 0; view.hw = 2000; view.hh = 1500; }
         return view;
     }
+    /** @returns {SimView} */
     function createView() { return { known: new Map(), started: false, lbAt: -999, cx: 0, cy: 0, hw: null, hh: null }; }
     var TYPE_OF = [0, 1, 2, 3];
     /* this tick's packets for the client: border and clear first, then own cells (32) before
      * the update (16) that holds them, then the leaderboard twice a second */
+    /** @param {SimWorld} w @param {SimView} view */
     function encodeFrame(w, view) {
         var out = [];
         if (!view.started) { out.push(encodeClear()); out.push(encodeBorder(w)); view.started = true; }
@@ -1067,7 +1206,8 @@
         b.u8(16);
         b.u16(eatPairs.length / 2);
         for (i = 0; i < eatPairs.length; i++) b.u32(eatPairs[i]);
-        var seen = new Set(), x0 = view.cx - view.hw, x1 = view.cx + view.hw, y0 = view.cy - view.hh, y1 = view.cy + view.hh;
+        /* viewBox() above has set hw / hh */
+        var seen = new Set(), x0 = view.cx - /** @type {number} */ (view.hw), x1 = view.cx + /** @type {number} */ (view.hw), y0 = view.cy - /** @type {number} */ (view.hh), y1 = view.cy + /** @type {number} */ (view.hh);
         for (i = 0; i < w.cells.length; i++) {
             var c = w.cells[i];
             if (c.dead || c.x + c.r < x0 || c.x - c.r > x1 || c.y + c.r < y0 || c.y - c.r > y1) continue;
@@ -1077,12 +1217,14 @@
             var fresh = !k;
             var flags = 0x80 | (c.k === K_VIRUS ? 1 : 0) | (c.k === K_EJECT ? 32 : 0) | (fresh && c.color ? 2 : 0) | (fresh && c.name ? 8 : 0);
             b.u32(c.id); b.i32(x); b.i32(y); b.u16(s); b.u8(flags);
-            if (flags & 2) { b.u8(c.color[0]); b.u8(c.color[1]); b.u8(c.color[2]); }
+            /* flag 2: only when the cell has a colour */
+            if (flags & 2) { b.u8(/** @type {number[]} */ (c.color)[0]); b.u8(/** @type {number[]} */ (c.color)[1]); b.u8(/** @type {number[]} */ (c.color)[2]); }
             if (flags & 8) b.str(c.name);
             b.u16(TYPE_OF[c.k]); b.u8(0); /* cell type (1 = food) + empty party code */
             if (k) { k.x = x; k.y = y; k.s = s; } else known.set(c.id, { x: x, y: y, s: s });
         }
         b.u32(0);
+        /** @type {number[]} */
         var gone = [];
         known.forEach(function (v, id) { if (!seen.has(id)) gone.push(id); });
         b.u16(gone.length);
@@ -1093,8 +1235,9 @@
         return out;
     }
     /* reads an update the way updateCells reads a non-integrity private server (tests) */
+    /** @param {ArrayBuffer} buf @returns {SimDecoded | null} */
     function decodeUpdate(buf) {
-        var dv = new DataView(buf), o = 0, r = { eats: [], cells: [], removes: [] };
+        var dv = new DataView(buf), o = 0, r = /** @type {SimDecoded} */ ({ eats: [], cells: [], removes: [] });
         var str = function () { var s = ''; for (; ;) { var ch = dv.getUint8(o++); if (!ch) break; s += String.fromCharCode(ch); } try { return decodeURIComponent(escape(s)); } catch (e) { return s; } };
         if (dv.getUint8(o++) !== 16) return null;
         var n = dv.getUint16(o, true); o += 2;
@@ -1102,7 +1245,7 @@
         for (; ;) {
             var id = dv.getUint32(o, true); o += 4;
             if (!id) break;
-            var c = { id: id, x: dv.getInt32(o, true), y: dv.getInt32(o + 4, true), size: dv.getUint16(o + 8, true) };
+            var c = /** @type {SimDecodedCell} */ ({ id: id, x: dv.getInt32(o, true), y: dv.getInt32(o + 4, true), size: dv.getUint16(o + 8, true) }); /* the rest is read below */
             o += 10;
             var flags = dv.getUint8(o++);
             if (flags & 2) { c.color = [dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2)]; o += 3; }
@@ -1120,7 +1263,9 @@
         return r;
     }
     /* the client's packets (sendPosition, sendSplit, sendEject, spawn) -> commands */
+    /** @type {Record<number, number>} */
     var MACRO_SPLITS = { 28: 2, 26: 3, 27: 4 };
+    /** @param {any} buf what the client passes to send(): an ArrayBuffer, a typed array or a DataView (untyped, as WebSocket.send) @returns {SimCmd | null} */
     function decodeClient(buf) {
         if (!buf) return null;
         var u = buf instanceof Uint8Array ? buf : new Uint8Array(buf.buffer ? buf.buffer : buf, buf.byteOffset || 0, buf.byteLength);
@@ -1143,6 +1288,7 @@
     /* ------------------------------------------------------------------ */
     var MAX_BESTS = 24, MAX_GHOST = 600, MAX_HIST = 100;
     /* at most MAX_GHOST samples (t, x, y, mass) kept evenly */
+    /** @param {number[]} flat */
     function thinGhost(flat) {
         var n = Math.floor(flat.length / 4);
         if (n <= MAX_GHOST) return flat.slice(0, n * 4);
@@ -1152,6 +1298,7 @@
         out.splice(out.length - 4, 4, flat[last], flat[last + 1], flat[last + 2], flat[last + 3]);
         return out;
     }
+    /** @param {unknown} g */
     function cleanGhost(g) {
         if (!Array.isArray(g) || g.length % 4 || g.length > MAX_GHOST * 4) return null;
         var prev = -1;
@@ -1163,7 +1310,9 @@
         }
         return g;
     }
+    /** @returns {SimStore} */
     function emptyStore() { return { v: 1, best: {}, hist: [] }; }
+    /** @param {any} o parsed localStorage JSON (untrusted, checked field by field) @returns {SimStore} */
     function validateStore(o) {
         var s = emptyStore();
         if (!o || typeof o !== 'object' || o.v !== 1) return s;
@@ -1180,12 +1329,13 @@
             if (keys.length > MAX_BESTS) keys.sort(function (a, b) { return s.best[b].t - s.best[a].t; }).slice(MAX_BESTS).forEach(function (k) { delete s.best[k]; });
         }
         if (Array.isArray(o.hist)) {
-            s.hist = o.hist.filter(function (h) { return h && typeof h === 'object' && KEY_RE.test(h.k) && isNum(h.s) && h.s >= 0 && h.s <= 1e7 && isNum(h.t); })
-                .slice(-MAX_HIST).map(function (h) { return { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; });
+            s.hist = o.hist.filter(/** @param {any} h a stored entry (checked here) */ function (h) { return h && typeof h === 'object' && KEY_RE.test(h.k) && isNum(h.s) && h.s >= 0 && h.s <= 1e7 && isNum(h.t); })
+                .slice(-MAX_HIST).map(/** @param {any} h */ function (h) { return { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; });
         }
         return s;
     }
     /* records a finished run; returns { store, best: true when it is a new personal best } */
+    /** @param {SimStore | null | undefined} store the saved store (validated again here) @param {string} key @param {SimResult} result @param {number[] | null | undefined} samples @param {number} now */
     function recordRun(store, key, result, samples, now) {
         store = validateStore(store);
         var prev = store.best[key], isBest = !prev || result.score > prev.s;
@@ -1195,6 +1345,7 @@
         return { store: validateStore(store), best: isBest, prev: prev ? prev.s : null };
     }
     /* position and mass of a ghost at a tick (linear between samples), null outside it */
+    /** @param {number[] | null | undefined} g @param {number} tick */
     function ghostAt(g, tick) {
         if (!g || g.length < 4) return null;
         var n = g.length / 4;
@@ -1206,6 +1357,7 @@
         return { x: g[a + 1] + (g[b + 1] - g[a + 1]) * f, y: g[a + 2] + (g[b + 2] - g[a + 2]) * f, m: g[a + 3] + (g[b + 3] - g[a + 3]) * f };
     }
     /* a short text that changes with every cell (determinism tests) */
+    /** @param {SimWorld} w */
     function hash(w) {
         var h = 2166136261 >>> 0, s = w.tick + ';';
         for (var i = 0; i < w.cells.length; i++) { var c = w.cells[i]; s += c.id + ',' + Math.round(c.x * 100) + ',' + Math.round(c.y * 100) + ',' + Math.round(c.m * 1000) + ';'; }

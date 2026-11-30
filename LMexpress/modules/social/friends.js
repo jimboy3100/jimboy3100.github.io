@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Official Friends Modal (opcode 147).
  *
  * Unifies authentication/Facebook/connection validation cleanly with the
@@ -11,22 +12,25 @@
     if (window._lmFriendsLoaded) return;
     window._lmFriendsLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.social = LM.social || {};
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
+    /** @param {unknown} v */
     function _esc(v) {
         if (typeof v !== 'string' && typeof v !== 'number') return '';
-        return LM.utils && LM.utils.escapeHtml ? LM.utils.escapeHtml(v) : String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+        return LM.utils && LM.utils.escapeHtml ? /** @type {(v: unknown) => string} */ (LM.utils.escapeHtml)(v) : String(v).replace(/[&<>"']/g, function (c) { return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; });
     }
 
+    /** @param {any} data the friend list (server data) */
     function renderFriendsList(data) {
-        var t = LM.theme.getModalTheme();
+        var t = /** @type {() => Record<string, string>} */ (/** @type {Record<string, unknown>} */ (LM.theme).getModalTheme)();
         var content = document.getElementById('lm-friends-content');
         var summary = document.getElementById('lm-friends-summary');
         if (!content) return;
 
+        /** @type {any[]} the friend records (server data) */
         var friends = (data && data.friends) || [];
         var totalOnline = (data && data.totalOnline) || 0;
 
@@ -106,7 +110,7 @@
 
     function refreshFriendsList() {
         var content = document.getElementById('lm-friends-content');
-        var t = LM.theme.getModalTheme();
+        var t = /** @type {() => Record<string, string>} */ (/** @type {Record<string, unknown>} */ (LM.theme).getModalTheme)();
         if (content && (!window._friendListData || !window._friendListData.friends || !window._friendListData.friends.length)) {
             content.innerHTML =
                 '<div style="text-align:center;padding:40px;color:' + t.tc2 + ';">' +
@@ -137,6 +141,7 @@
         }, 5000);
     }
 
+    /** @param {string} realmId */
     function spectateFriend(realmId) {
         if (!realmId) return;
         console.log('[Friends] Spectating friend on realm:', realmId);
@@ -156,24 +161,24 @@
     }
 
     function showFriendsModal() {
-        var loggedIn = LM.auth.isLoggedIn();
+        var loggedIn = /** @type {LmAuthApi} */ (LM.auth).isLoggedIn();
         var token = window.legendmod ? window.legendmod.accessToken : null;
 
         if ((!token && !loggedIn) || !loggedIn) {
             if (window.toastr) toastr.error('<b>[' + _ue('lmx.ui.tagFriendsUpper') + ']:</b> ' + _ue('lmx.ui.friendsLogin'));
             return;
         }
-        if (!LM.auth.isFacebookAccount()) {
+        if (!/** @type {LmAuthApi} */ (LM.auth).isFacebookAccount()) {
             if (window.toastr) toastr.error('<b>[' + _ue('lmx.ui.tagFriendsUpper') + ']:</b> ' + _ue('lmx.ui.friendsNeedFb'));
             return;
         }
-        if (!LM.auth.hasServerConnection()) {
+        if (!/** @type {LmAuthApi} */ (LM.auth).hasServerConnection()) {
             if (window.toastr) toastr.error('<b>[' + _ue('lmx.ui.tagFriendsUpper') + ']:</b> ' + _ue('lmx.ui.friendsNoServer'));
             return;
         }
 
-        var t = LM.theme.getModalTheme();
-        var modal = LM.ui.createModalOverlay('lm-friends-modal', 1000000);
+        var t = /** @type {() => Record<string, string>} */ (/** @type {Record<string, unknown>} */ (LM.theme).getModalTheme)();
+        var modal = /** @type {(id: string, zIndex?: number) => HTMLDivElement} */ (/** @type {Record<string, unknown>} */ (LM.ui).createModalOverlay)('lm-friends-modal', 1000000);
 
         modal.innerHTML =
             '<div class="lm-modal-container" style="background:' + t.pc + ';width:420px;">' +
@@ -201,7 +206,7 @@
         if (window._friendsModalListener) {
             document.removeEventListener('friendListUpdate', window._friendsModalListener);
         }
-        window._friendsModalListener = function (e) { renderFriendsList(e.detail); };
+        window._friendsModalListener = /** @param {CustomEvent} e */ function (e) { renderFriendsList(e.detail); };
         document.addEventListener('friendListUpdate', window._friendsModalListener);
 
         if (window._friendListData) {
@@ -214,7 +219,7 @@
         new MutationObserver(function (mutations) {
             mutations.forEach(function (m) {
                 m.removedNodes.forEach(function (node) {
-                    if (node.id === 'lm-friends-modal' && window._friendsModalListener) {
+                    if (/** @type {Element} */ (node).id === 'lm-friends-modal' && window._friendsModalListener) {
                         document.removeEventListener('friendListUpdate', window._friendsModalListener);
                         window._friendsModalListener = null;
                     }

@@ -1,3 +1,4 @@
+// @ts-check
 /* Chat Media Slots — canonical single source of truth for the 6 chat image/GIF
  * shortcuts and 6 YouTube video shortcuts (sendicon1-6, setpic1data/url-6,
  * sendyt1-6, setyt1data/url-6) + default slot URLs/labels.
@@ -12,10 +13,12 @@
     if (window._lmChatMediaLoaded) return;
     window._lmChatMediaLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
 
     /* Default presets when localStorage slots are blank */
+    /** @type {Record<string, string>} */
     var DEFAULT_MEDIA = {
         pic1urlimg: 'https://i.imgur.com/RVBi3T1.gif',
         pic2urlimg: 'https://i.imgur.com/p2T29QE.gif',
@@ -58,6 +61,7 @@
         };
     }
 
+    /** @param {number | string} n slot 1-6 */
     function sendIcon(n) {
         var url = window['pic' + n + 'urlimg'];
         if (url && window.application && typeof window.application.sendChatMessage === 'function') {
@@ -65,6 +69,7 @@
         }
     }
 
+    /** @param {number | string} n slot 1-6 */
     function setPicData(n) {
         var $ = window.jQuery || window.$;
         var val = $ ? $('#pic' + n + 'data').val() : '';
@@ -75,6 +80,7 @@
         }
     }
 
+    /** @param {number | string} n slot 1-6 */
     function setPicUrl(n) {
         var $ = window.jQuery || window.$;
         var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
@@ -85,6 +91,7 @@
         return val;
     }
 
+    /** @param {number | string} n slot 1-6 */
     function sendYt(n) {
         var $ = window.jQuery || window.$;
         var clantag = $ ? $('#clantag').val() : '';
@@ -101,6 +108,7 @@
         }
     }
 
+    /** @param {number | string} n slot 1-6 */
     function setYtData(n) {
         var $ = window.jQuery || window.$;
         var val = $ ? $('#yt' + n + 'data').val() : '';
@@ -111,6 +119,7 @@
         }
     }
 
+    /** @param {number | string} n slot 1-6 */
     function setYtUrl(n) {
         var $ = window.jQuery || window.$;
         var defaults = window._lmChatDefaults || DEFAULT_MEDIA;

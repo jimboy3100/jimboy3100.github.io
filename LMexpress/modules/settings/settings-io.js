@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Settings export/import key registry (extracted from LMexpress.js L1645-2013).
  *
  * Replaces ~370 lines of copy-pasted localStorage.getItem/setItem blocks
@@ -20,7 +21,7 @@
     if (window._lmSettingsIOLoaded) return;
     window._lmSettingsIOLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /** @type {LmModules} */ var LM = window.LM || (window.LM = {});
     LM.settings = LM.settings || {};
 
     /* ---- key descriptor ------------------------------------------------ */
@@ -63,7 +64,7 @@
 
     /* ---- helpers -------------------------------------------------------- */
 
-    /** Get a localStorage value, returning '' for null/"null"/missing. */
+    /** Get a localStorage value, returning '' for null/"null"/missing. @param {string} key */
     function getSafe(key) {
         var v = null;
         try { v = localStorage.getItem(key); } catch (e) { }
@@ -72,7 +73,9 @@
 
     /* ---- export (parseLegendJSONAPI) ----------------------------------- */
 
+    /** @param {any} obj the settings export object (JSON of the export box) */
     function parseLegendJSON(obj) {
+        /** @type {Record<string, string>} */
         var ls = {};
         obj.legendSettings = ls;
 
@@ -113,8 +116,10 @@
 
     /* ---- import helpers ------------------------------------------------ */
 
+    /** @type {Record<string, number>} */
     var IMPORT_LIVE_KEYS = { gamemode: 1, checkonlyonce: 1, previousnickname: 1, timesopened: 1, lastIP: 1 };
 
+    /** @param {string} key @param {any} value a value of an imported settings file (JSON; stored as text) */
     function importSet(key, value) {
         if (value === undefined || value === null) return;
         var before = localStorage.getItem(key);
@@ -124,6 +129,7 @@
         if (!IMPORT_LIVE_KEYS[key] && Array.isArray(window._lmImportReload)) window._lmImportReload.push(key);
     }
 
+    /** @param {string} n */
     function importLanguage(n) {
         try {
             if ($('#legendlanguages').length) {
@@ -137,8 +143,10 @@
 
     /* Discord webhooks: the server link, clan tag and profile are posted there, so a shared settings
      * file must not change them silently (the cloud download asks the same, cloud-settings.js) */
+    /** @type {Record<string, number>} */
     var WEBHOOK_KEYS = { discwebhook1: 1, discwebhook2: 1 };
 
+    /** @param {any} ls the legendSettings of an imported settings file (JSON) */
     function importWebhooks(ls) {
         var changed = Object.keys(WEBHOOK_KEYS).filter(function (k) {
             var v = ls[k];
@@ -159,7 +167,9 @@
         changed.forEach(function (k) { importSet(k, ls[k]); });
     }
 
+    /** @param {any} ls the legendSettings of an imported settings file (JSON) */
     function importUserscripts(ls) {
+        /** @type {string[]} */
         var changed = [];
         for (var n = 1; n <= SCRIPT_COUNT; n++) {
             ['Userscript' + n, 'Userscripttexture' + n].forEach(function (k) {
@@ -243,6 +253,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, unknown>} */
     var globals = {
         parseLegendJSONAPI:   parseLegendJSON,
         saveLegendJSONAPI:    saveLegendJSON,

@@ -1,3 +1,4 @@
+// @ts-check
 /* Main Legend Mod bootstrapper (init, startLM, initializeLM, triggerLMbtns, website boot).
  * Extracted from LMexpress.js (L20-53, L168-197, L3665-3856, L449-460, L5622-6609).
  *
@@ -8,8 +9,11 @@
     if (window._lmBootInitLoaded) return;
     window._lmBootInitLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
+    /* what this file calls on LM.boot (set by dom-setup.js / event-bindings.js; LM.boot is seeded above) */
+    /** @typedef {{ buildDom?: (modVersion: string) => void, bindEvents?: () => void, snapshotThemeInputs?: () => void }} LmBootReads */
 
     var xT = window._lmxT || String;
 
@@ -48,14 +52,15 @@
             ['yt5data',  'yt5dataimg',  'setyt5data'],  ['yt6data',  'yt6dataimg',  'setyt6data']
         ];
         fieldMap.forEach(function (item) {
-            var el = document.getElementById(item[0]);
+            /* value: null sets '' (the DOM's null-to-empty-string setter) */
+            var el = /** @type {(HTMLElement & { value: string | null }) | null} */ (document.getElementById(item[0]));
             if (!el) return;
             el.value = localStorage.getItem(item[1]);
             if ($('#' + item[0]).val() !== '' && typeof window[item[2]] === 'function') window[item[2]]();
         });
 
         ['discwebhook1', 'discwebhook2'].forEach(function (id, idx) {
-            var el = document.getElementById(id);
+            var el = /** @type {(HTMLElement & { value: string | null }) | null} */ (document.getElementById(id));
             if (!el) return;
             el.value = localStorage.getItem(id);
             var val = $('#' + id).val();
@@ -68,14 +73,15 @@
         if (typeof window.lmDyingLightStartup === 'function') window.lmDyingLightStartup();
     }
 
+    /** @param {string} modVersion */
     function initializeLM(modVersion) {
         if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
             window.proLicenceUID = null;
             localStorage.setItem('proLicenceUID', window.proLicenceUID);
         }
         /* by their agar.io text key too */
-        if (LM.boot.buildDom) LM.boot.buildDom(modVersion);
-        if (LM.boot.bindEvents) LM.boot.bindEvents();
+        if (/** @type {LmBootReads} */ (LM.boot).buildDom) /** @type {LmBootReads} */ (LM.boot).buildDom(modVersion);
+        if (/** @type {LmBootReads} */ (LM.boot).bindEvents) /** @type {LmBootReads} */ (LM.boot).bindEvents();
         if (typeof window.LMserverbox === 'function') window.LMserverbox();
         if (typeof window.bluebtns === 'function') window.bluebtns();
         if (typeof window.SNEZServers === 'function') window.SNEZServers();
@@ -87,6 +93,7 @@
         if (LM.chat && typeof LM.chat.initEmbedObserver === 'function') LM.chat.initEmbedObserver();
     }
 
+    /** @param {string} modVersion @param {string} [loaderName] */
     function startLM(modVersion, loaderName) {
         if (!window.LMstarted) {
             window.LMstarted = true;
@@ -97,6 +104,7 @@
         }
     }
 
+    /** @param {string} modVersion @param {string} [loaderName] */
     function init(modVersion, loaderName) {
         if (!document.getElementById('message-box')) {
             var obs = new MutationObserver(function (m, observer) {
@@ -118,7 +126,7 @@
         if (typeof window.loadericon === 'function') window.loadericon();
         if (typeof window.findUserLang === 'function') window.findUserLang();
         if (window.userLanguage && typeof window.startTranslating === 'function') window.startTranslating();
-        if (LM.boot.snapshotThemeInputs) LM.boot.snapshotThemeInputs();
+        if (/** @type {LmBootReads} */ (LM.boot).snapshotThemeInputs) /** @type {LmBootReads} */ (LM.boot).snapshotThemeInputs();
 
         if (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite()) {
             window.legendModFromWebsite = true;

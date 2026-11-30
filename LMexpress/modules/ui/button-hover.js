@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Button hover effects (extracted from LMexpress.js L4013-4233).
  *
  * Replaces ~220 lines of copy-pasted mouseenter/mouseleave jQuery blocks
@@ -15,6 +16,7 @@
     if (window._lmBlueBtnsLoaded) return;
     window._lmBlueBtnsLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.ui = LM.ui || {};
 

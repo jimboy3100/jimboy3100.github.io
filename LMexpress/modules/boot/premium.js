@@ -1,3 +1,4 @@
+// @ts-check
 /* Legacy Premium grants, giveaway checks, and website Social ID helper.
  * Extracted from LMexpress.js (L60-83, L504-597, L4420-4432).
  *
@@ -9,14 +10,16 @@
     if (window._lmBootPremiumLoaded) return;
     window._lmBootPremiumLoaded = true;
 
+    /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
     var xT = window._lmxT || String;
-    var esc = (LM.utils && LM.utils.escapeHtml) || String; /* owner: utils/html-escape.js */
+    var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
 
     /* Thanks to the players of the builds before 2026-11-28: once per browser (lmLegacyCheck = date of
      * the check), a browser with Legend Mod data of an earlier build gets a permanent Premium licence. */
+    /** @param {Storage} ls */
     function _lmLegacyPremiumCheck(ls) {
         try {
             if (ls.getItem('lmLegacyCheck') !== null) return false;
@@ -30,8 +33,10 @@
         } catch (e) { return false; }
     }
 
+    /** @param {number} tries */
     function _lmLegacyPremiumToast(tries) {
-        if (window.toastr && window.lmT) {
+        /* lmT: languages/lm-i18n.js may not have loaded yet (optional here: the check is real) */
+        if (window.toastr && /** @type {{ lmT?: unknown }} */ (window).lmT) {
             try {
                 toastr.warning(_lmxT('pkg.legpremw.thanks'), '', { timeOut: 20000, extendedTimeOut: 20000 }).css('width', '350px');
             } catch (e) { }
