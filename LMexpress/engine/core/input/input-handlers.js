@@ -561,9 +561,18 @@
             /* a mouse button runs the command its key is bound to in the Hotkeys window, like a
              * key: keyDown now, keyUp on mouseup (held commands such as macro feed) */
             var _lmCmd = _lmMouseCmd(event.which);
+            /* the preventDefault of a button that runs a command on the game kept the focus in a
+             * text field (the chat input): Space / W then typed into it until Esc or Enter. The
+             * field lets the focus go, as a plain click on the game does. */
+            var _lmBlurField = function () {
+                var _lmAE = /** @type {HTMLElement | null} */ (window.document && window.document.activeElement);
+                if (_lmAE && (_lmAE.tagName === 'INPUT' || _lmAE.tagName === 'TEXTAREA' || _lmAE.tagName === 'SELECT')) {
+                    try { _lmAE.blur(); } catch (eB) { }
+                }
+            };
             if (2 === event.which) {
                 event.preventDefault();
-                if (application && _lmCmd) _lmMouseCmdDown(2, _lmCmd);
+                if (application && _lmCmd) { _lmBlurField(); _lmMouseCmdDown(2, _lmCmd); }
                 if (defaultmapsettings.stickyCell) {
                     LM.selected = null
                 }
@@ -582,7 +591,7 @@
                  * ran the MOUSE LEFT hotkey (split, feed...) wherever the finger tapped */
                 if (1 === event.which && window.LM_IS_MOBILE && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(event) : event.isTrusted)) return;
                 event.preventDefault();
-                if (application) _lmMouseCmdDown(event.which, _lmCmd);
+                if (application) { _lmBlurField(); _lmMouseCmdDown(event.which, _lmCmd); }
             }
         }
     }

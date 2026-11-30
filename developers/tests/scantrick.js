@@ -191,6 +191,21 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
   ictx.window.LM_IS_MOBILE = false;
   ictx.window.onmousedown(mev({ isTrusted: true, sourceCapabilities: fromTouch }));
   check('window.onmousedown: desktop runs the left-click hotkey', down.length === 3);
+  /* IN-6: a button that runs a command on the game takes the focus from a text field (the chat
+   * input kept it: Space / W typed into it); a button without a command or a click in a field
+   * leaves the focus alone */
+  let blurred = 0;
+  ictx.window.document = { activeElement: { tagName: 'INPUT', blur() { blurred++; } } };
+  ictx.window.onmousedown(mev({ isTrusted: true }));
+  check('window.onmousedown: the chat input focused, a left click running its hotkey takes the focus from it', blurred === 1 && down.length === 4);
+  const b1 = blurred;
+  ictx.window.onmousedown(mev({ which: 3, isTrusted: true }));
+  ictx.window.onmousedown(mev({ isTrusted: true, target: { tagName: 'INPUT' } }));
+  check('window.onmousedown: no command on the button, or a click in a field: the focus stays', blurred === b1);
+  ictx.window.document.activeElement = { tagName: 'BODY', blur() { blurred++; } };
+  ictx.window.onmousedown(mev({ isTrusted: true }));
+  check('window.onmousedown: nothing typed into (body focused): nothing blurred', blurred === b1 && down.length === 5);
+  delete ictx.window.document;
   at(800, 300);
 }
 
