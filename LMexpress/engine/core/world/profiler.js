@@ -1,8 +1,9 @@
+// @ts-check
 /* profiler.js — Online auto-reconnect, fingerprint, clientProfiler, _lmG2Tag, and pickPlayerCellBySize.
  * Extracted from LMexpress/engine/ogario.v4.js (L60675-L60984).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     /* Network back while an auto-reconnect is waiting: connect now instead of
      * sitting out the backoff; after the retries gave up, reopen that server
@@ -52,10 +53,11 @@
      * staleAsync). Counts only, no meaning assumed. */
     window.lmProtocolAudit = (function () {
         var ROLES = ['main', 'unit', 'spect'], LAYERS = ['raw', 'proto', 'sub', 'out'];
-        var modes = new Map(), nRows = 0, overflow = 0, ghostByte = null, lb54 = new Map();
+        var modes = /** @type {Map<string, Map<number, LmAuditRow>>} */ (new Map()), nRows = 0, overflow = 0, ghostByte = /** @type {Uint32Array | null} */ (null), lb54 = /** @type {Map<number, number>} */ (new Map());
         var roleCount = new Uint32Array(3 * 8);
-        var ptypes = new Map(), pOverflow = 0;
+        var ptypes = /** @type {Map<number, LmAuditProtoType>} */ (new Map()), pOverflow = 0;
         var SHAPES = ['61.appeared', '61.changed', '61.disappeared', '61.died', '63.partyCells', '63.totalPartyMembersInArena', '64.partyLeaderboardEntries'];
+        /** @type {Float64Array | null} */
         var shape = null;
         var hasOwn = Object.prototype.hasOwnProperty;
         /* Idea 10: the session (reset() steps it) and what it dropped of an earlier one */
@@ -64,7 +66,7 @@
         /* breakdown rows (type x role x mode), at most BD_MAX in all; per row at most LS_MAX list
          * fields of at most LS_NAMES record field names and LS_MASKS shapes, REC_MAX records read */
         var BD_MAX = 192, LS_MAX = 4, LS_NAMES = 16, LS_MASKS = 16, REC_MAX = 32;
-        var bd = new Map(), bdOverflow = 0;
+        var bd = /** @type {Map<number, LmAuditBdRow>} */ (new Map()), bdOverflow = 0;
         /* 69: per context (role, playing, mode), overlap class (ownGhost) and rank slot: samples +
          * 8 bit counts. Overlap classes, geometry only (report: ghost69.ownOverlap; until
          * 2026-11-30 ghost69.owner with self / other, read by nothing but its test) */
@@ -73,12 +75,14 @@
          * ALIGN_MS before it (about 5 server ticks; same Date.now() clock); older, it may have moved,
          * and a time after the list's arrival (a clock step) is not aligned either */
         var ALIGN_MS = 200;
-        var gx = null, states = null;
+        var gx = /** @type {LmAuditGhostTables | null} */ (null), states = /** @type {WeakMap<LmAuditSource, LmAuditSourceState> | null} */ (null);
         /* 54: per role LB_W counters (see lb54Board) */
-        var DELTA = ['0', '+1', '+2..8', '+9..255', '+256..', '-1', '-2..255', '-256..', 'wrap'], LB_W = 11 + DELTA.length, lbr = null;
+        var DELTA = ['0', '+1', '+2..8', '+9..255', '+256..', '-1', '-2..255', '-256..', 'wrap'], LB_W = 11 + DELTA.length, lbr = /** @type {Uint32Array | null} */ (null);
+        /** @param {string} m the game mode (any other: 'other') */
         function modeIdx(m) { var i = MODES.indexOf(m); return i < 0 ? NM - 1 : i; }
         /* the source's own official context: the main connection itself, or a unit / spectator
          * socket opened on the main connection's current official arena */
+        /** @param {LmAuditSource} lm @param {number} role */
         function sourceOk(lm, role) {
             if (!role) return official(lm);
             var main = window.legendmod;
@@ -86,6 +90,7 @@
                 typeof lm.ws === 'string' && lm.ws === main.ws;
         }
         /* per source (connection object), its current socket only */
+        /** @param {LmAuditSource} lm @param {number} role @returns {LmAuditSourceState} */
         function stateOf(lm, role) {
             var conn = role ? lm.connectionGeneration : lm._connectSeq, m = states || (states = new WeakMap()), st = m.get(lm);
             if (!st || st.conn !== conn) {
@@ -93,10 +98,12 @@
             }
             return st;
         }
+        /** @param {Uint32Array} a @param {number} o @param {number} v */
         function bitsAdd(a, o, v) {
             a[o]++;
             for (var b = 0; b < 8; b++) if (v & (1 << b)) a[o + 1 + b]++;
         }
+        /** @param {Uint32Array} a @param {number} o @returns {LmAuditBits} */
         function bitsOut(a, o) { return { count: a[o], bits: Array.prototype.slice.call(a, o + 1, o + 9) }; }
         /* the overlap class (OVERLAP index) of a decoded ghost against the main player's own cells
          * at now, the ghost list's arrival. Geometry, a proxy, never identity: an overlapping ghost
@@ -109,6 +116,7 @@
          * 0 overlapOwn: inside an aligned cell; 1 noOverlap: every live own cell aligned, none
          * contains it; 3 unknown: no place, or no overlap while a cell was not aligned (it may
          * have covered the ghost). */
+        /** @param {ArrayLike<LmCell | null | undefined>} cells @param {LmAuditGhostPoint | null | undefined} g @param {number} now @returns {number} */
         function ownGhost(cells, g, now) {
             if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y)) return 3;
             var misaligned = false;
@@ -122,14 +130,17 @@
             }
             return misaligned ? 3 : 1;
         }
+        /** @param {Uint32Array} a @param {number} o @param {number} x @param {number} y */
         function cmp3(a, o, x, y) { a[o + (x === y ? 0 : x < y ? 1 : 2)]++; }
         /* DELTA index of header v after prev (wrap: from the top 256 values to the lowest 256) */
+        /** @param {number} prev @param {number} v */
         function deltaIdx(prev, v) {
             var d = v - prev;
             if (prev >= 0xff00 && v <= 0xff) return 8;
             return d === 0 ? 0 : d === 1 ? 1 : d > 1 && d <= 8 ? 2 : d > 8 && d <= 255 ? 3 : d > 255 ? 4 : d === -1 ? 5 : d >= -255 ? 6 : 7;
         }
         /* one decoded message of type (its table t, presence mask, own fields in src) in its row */
+        /** @param {LmAuditSource} lm @param {number} role @param {number} type @param {number} mask @param {LmAuditMsg} src */
         function bdAdd(lm, role, type, mask, src) {
             var main = role ? window.legendmod : lm, mi = modeIdx(main.gameMode), key = type * 32 + role * 8 + mi, r = bd.get(key), k;
             if (!r) {
@@ -167,18 +178,23 @@
                 }
             }
         }
-        function namesOf(map) { var names = []; map.forEach(function (b, name) { names[b] = name; }); return names; }
+        /** @param {Map<string, number>} map @returns {string[]} */
+        function namesOf(map) { var names = /** @type {string[]} */ ([]); map.forEach(function (b, name) { names[b] = name; }); return names; }
+        /** @param {Map<number, number>} map @param {string[]} names @returns {LmAuditMaskCount[]} */
         function masksOut(map, names) {
-            var out = [];
+            var out = /** @type {LmAuditMaskCount[]} */ ([]);
             map.forEach(function (c, mask) { out.push({ fields: names.filter(function (n, b) { return mask & (1 << b); }), count: c }); });
             return out.sort(function (a, b) { return b.count - a.count; });
         }
+        /** @param {LmAuditSource | null | undefined} lm */
         function official(lm) {
             return !!lm && lm.serverType === 'agario' && !lm.isLegendWorld &&
                 String(lm.ws || '').indexOf('replay') === -1;
         }
         /* 0 main, 1 multibox unit, 2 spectator: no allocation */
+        /** @param {LmAuditSource} lm */
         function roleOf(lm) { return lm.player === true ? 1 : lm.player === false ? 2 : 0; }
+        /** @param {number} i the SHAPES index @param {number} v a length (not >= 0: none) */
         function shapeAdd(i, v) {
             if (!(v >= 0)) return;
             var s = (shape || (shape = new Float64Array(SHAPES.length * 3))), o = i * 3;
@@ -186,7 +202,9 @@
             if (!s[o] || v > s[o + 2]) s[o + 2] = v;
             s[o]++;
         }
+        /** @param {LmAuditLen} a @returns {number} */
         function len(a) { return a && typeof a.length === 'number' ? a.length : -1; }
+        /** @type {LmProtocolAudit} */
         var api = {
             /* ep: the session an asynchronous result began in (undefined: now), as protoFields */
             add: function (lm, layer, op, size, ep) {
@@ -209,7 +227,8 @@
                 r.count++;
                 if (r.min !== null) {
                     if (size < r.min) r.min = size;
-                    if (size > r.max) r.max = size;
+                    /* max is null only with min (a 'proto' row) */
+                    if (size > /** @type {number} */ (r.max)) r.max = size;
                 }
             },
             /* ws-client sendMessage, after a message went out: key is the client key it was
@@ -227,7 +246,7 @@
                 if (ep !== undefined && ep !== epoch) { stale++; return; }
                 var role = roleOf(lm);
                 if (!official(role ? window.legendmod : lm)) return;
-                var t = ptypes.get(type), k, body = null;
+                var t = ptypes.get(type), k, body = /** @type {LmAuditMsg | null} */ (null);
                 if (!t) {
                     if (ptypes.size >= 64) { pOverflow++; return; }
                     ptypes.set(type, t = { field: null, count: 0, bits: new Map(), masks: new Map(), lostNames: 0, lostMasks: 0 });
@@ -235,7 +254,8 @@
                 t.count++;
                 /* the envelope holds type and one sub-message: its own fields are the payload's */
                 for (k in msg) {
-                    if (k !== 'type' && hasOwn.call(msg, k) && msg[k] && typeof msg[k] === 'object') { body = msg[k]; if (t.field === null) t.field = k; break; }
+                    /* an object (checked just before): the sub-message */
+                    if (k !== 'type' && hasOwn.call(msg, k) && msg[k] && typeof msg[k] === 'object') { body = /** @type {LmAuditMsg} */ (msg[k]); if (t.field === null) t.field = k; break; }
                 }
                 var src = body || msg, mask = 0;
                 for (k in src) {
@@ -273,7 +293,8 @@
                 var cells = role === 0 ? lm.playerCells : role === 1 ? lm._lmOwn : null, playing = cells && cells.length > 0 ? 1 : 0;
                 bitsAdd(R.ctx, ((role * 2 + playing) * NM + modeIdx((role ? window.legendmod : lm).gameMode)) * 9, v);
                 /* overlap with the main player's cells only (a unit's ghosts are in its own frame: unknown) */
-                bitsAdd(R.own, (!playing ? 2 : role === 0 ? ownGhost(cells, ghost, Date.now()) : 3) * 9, v);
+                /* playing: cells is a list with cells */
+                bitsAdd(R.own, (!playing ? 2 : role === 0 ? ownGhost(/** @type {LmCell[]} */ (cells), ghost, Date.now()) : 3) * 9, v);
                 if (!(rank >= 0 && rank < RANKS && rank === (rank | 0))) { R.rankOverflow++; return; }
                 bitsAdd(R.rank, rank * 9, v);
                 var st = stateOf(lm, role);
@@ -309,7 +330,8 @@
             /* the current session: an asynchronous result passes the one it began in (add, protoFields) */
             get epoch() { return epoch; },
             report: function () {
-                var g = {}, i, all = [], roles = {}, proto = {}, shapes = {};
+                var g = /** @type {Record<number, number>} */ ({}), i, all = /** @type {LmAuditRow[]} */ ([]), roles = /** @type {Record<string, Record<string, number>>} */ ({}),
+                    proto = /** @type {Record<number, LmAuditProtoReport>} */ ({}), shapes = /** @type {Record<string, { count: number, min: number, max: number }>} */ ({});
                 if (ghostByte) for (i = 0; i < 256; i++) if (ghostByte[i]) g[i] = ghostByte[i];
                 modes.forEach(function (m) { m.forEach(function (r) { all.push(Object.assign({}, r)); }); });
                 all.sort(function (a, b) {
@@ -320,9 +342,9 @@
                     if (roleCount[ro * 8 + i]) (roles[ROLES[ro]] || (roles[ROLES[ro]] = {}))[LAYERS[i]] = roleCount[ro * 8 + i];
                 }
                 ptypes.forEach(function (t, type) {
-                    var names = [];
+                    var names = /** @type {string[]} */ ([]);
                     t.bits.forEach(function (b, name) { names[b] = name; });
-                    var masks = [];
+                    var masks = /** @type {LmAuditMaskCount[]} */ ([]);
                     t.masks.forEach(function (c, mask) {
                         masks.push({ fields: names.filter(function (n, b) { return mask & (1 << b); }), count: c });
                     });
@@ -330,9 +352,9 @@
                     proto[type] = { field: t.field, count: t.count, fields: names, masks: masks, lostNames: t.lostNames, lostMasks: t.lostMasks };
                 });
                 if (shape) for (i = 0; i < SHAPES.length; i++) if (shape[i * 3]) shapes[SHAPES[i]] = { count: shape[i * 3], min: shape[i * 3 + 1], max: shape[i * 3 + 2] };
-                var breakdown = [];
+                var breakdown = /** @type {LmAuditBreakdownRow[]} */ ([]);
                 bd.forEach(function (r) {
-                    var t = ptypes.get(r.type), names = t ? namesOf(t.bits) : [], fields = {}, lists = {};
+                    var t = ptypes.get(r.type), names = t ? namesOf(t.bits) : [], fields = /** @type {Record<string, number>} */ ({}), lists = /** @type {Record<string, LmAuditListReport>} */ ({});
                     for (var b = 0; b < names.length; b++) if (names[b] !== undefined) fields[names[b]] = r.present[b];
                     if (r.lists) r.lists.forEach(function (ls, k) {
                         lists[k] = { records: ls.records, unread: ls.unread, masks: masksOut(ls.masks, namesOf(ls.names)), lostNames: ls.lostNames, lostMasks: ls.lostMasks };
@@ -342,7 +364,7 @@
                 breakdown.sort(function (a, b) { return a.type - b.type || (a.role < b.role ? -1 : a.role > b.role ? 1 : a.mode < b.mode ? -1 : a.mode > b.mode ? 1 : 0); });
                 var ghost69 = null, lb = null, j;
                 if (gx) {
-                    var ctx = [], overlap = {}, ranks = [];
+                    var ctx = [], overlap = /** @type {Record<string, LmAuditBits>} */ ({}), ranks = [];
                     for (i = 0; i < 3 * 2 * NM; i++) if (gx.ctx[i * 9]) {
                         j = Math.floor(i / NM);
                         ctx.push(Object.assign({ role: ROLES[j >> 1], playing: !!(j & 1), mode: i % NM < MODES.length ? MODES[i % NM] : 'other' }, bitsOut(gx.ctx, i * 9)));
@@ -355,11 +377,11 @@
                     ghost69 = { contexts: ctx, ownOverlap: overlap, alignMs: ALIGN_MS, ranks: ranks, rankOverflow: gx.rankOverflow };
                 }
                 if (lbr) {
-                    lb = {};
+                    lb = /** @type {Record<string, LmAuditLb54Role>} */ ({});
                     for (i = 0; i < 3; i++) {
                         var o = i * LB_W;
                         if (!lbr[o]) continue;
-                        var delta = {};
+                        var delta = /** @type {Record<string, number>} */ ({});
                         for (j = 0; j < DELTA.length; j++) if (lbr[o + 11 + j]) delta[DELTA[j]] = lbr[o + 11 + j];
                         lb[ROLES[i]] = {
                             boards: lbr[o], vsEntries: { eq: lbr[o + 1], lt: lbr[o + 2], gt: lbr[o + 3] },
@@ -389,7 +411,8 @@
         if (LM.garixFingerprint) return; // already generated
         try {
             var canvas = document.createElement("canvas");
-            var ctx = canvas.getContext("2d");
+            /* no 2D context (null) throws below: the catch reports the failure */
+            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
             ctx.textBaseline = "top";
             ctx.font = "14px Arial";
             ctx.fillStyle = "#f60";
@@ -401,7 +424,8 @@
             var canvasData = canvas.toDataURL();
             var webgl = "";
             try {
-                var gl = document.createElement("canvas").getContext("webgl");
+                /* no WebGL (null) throws on the next line: the catch leaves webgl "" */
+                var gl = /** @type {WebGLRenderingContext} */ (document.createElement("canvas").getContext("webgl"));
                 var ext = gl.getExtension("WEBGL_debug_renderer_info");
                 if (ext) webgl = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
             } catch (e) { }
@@ -418,16 +442,18 @@
         }
     };
     try {
+        /* in a frame window.top is the top window (null only for a detached one: the catch) */
         if (window.top !== window.self) {
-            window.top.legendmod = LM;
-            if (typeof defaultSettings !== 'undefined') window.top.defaultSettings = defaultSettings;
-            if (typeof core !== 'undefined') window.top.core = core;
-            if (typeof application !== 'undefined') window.top.application = application;
+            /** @type {Window} */ (window.top).legendmod = LM;
+            if (typeof defaultSettings !== 'undefined') /** @type {Window} */ (window.top).defaultSettings = defaultSettings;
+            if (typeof core !== 'undefined') /** @type {Window} */ (window.top).core = core;
+            if (typeof application !== 'undefined') /** @type {Window} */ (window.top).application = application;
         }
     } catch (e) {
         // Cross-origin restriction blocks this unless CORS is disabled
     }
 
+    /** @param {number} action the action opcode (LM.sendAction) */
     window.sendAction = function (
         action
     ) {
@@ -467,16 +493,17 @@
          * Spect#_lmCalibrate), illegalTileSteps (a spectator's tile state step not in
          * Spect._lmTileTable, Spect#_lmTileTo). */
         counters: (function () {
+            /** @type {LmCounterName[]} */
             var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
                 'mbHandoffs', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps'];
-            var v = Object.create(null), since = Date.now();
+            var v = /** @type {LmCounterValues} */ (Object.create(null)), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {
-                var o = {};
+                var o = /** @type {LmCounterValues} */ ({});
                 for (var k = 0; k < NAMES.length; k++) o[NAMES[k]] = v[NAMES[k]];
                 return o;
             }
-            return {
+            return /** @satisfies {LmCounters} */ ({
                 names: NAMES.slice(),
                 inc: function (name, n) {
                     if (!(name in v)) {
@@ -494,7 +521,8 @@
                 },
                 report: function () {
                     var lm = window.legendmod, now = Date.now();
-                    var ago = function (t) { return t > 0 ? now - t : null; };
+                    /* t undefined (no connection yet): undefined > 0 is false, null */
+                    var ago = /** @param {number | undefined} t */ function (t) { return /** @type {number} */ (t) > 0 ? now - /** @type {number} */ (t) : null; };
                     return {
                         counters: snapshot(),
                         sinceMs: now - since,
@@ -506,7 +534,7 @@
                         } : null
                     };
                 }
-            };
+            });
         })(),
         /* Role timing (handoff GP-04/05): where the main thread's time goes per connection role,
          * and how late the controlled player's input goes out. Off until net.start() (or the
@@ -525,11 +553,13 @@
          * walk over a world update with LM._lmWorldWalk, before it is applied); the rest of cb is the parse + apply. */
         net: (function () {
             var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
-            var EXTRA = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap'];
+            /** @type {LmNetExtraName[]} */
+            var EXTRA =['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap'];
             var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
             var NB = 64, NM = Y + ROLES.length * STAGES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
             var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
             var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
+            /** @param {number} m the metric @param {number} ms */
             function put(m, ms) {
                 if (!(ms >= 0)) return;
                 var b = ms < 0.01 ? 0 : (Math.log2(ms * 100) * 4) | 0;
@@ -537,9 +567,11 @@
                 agg[m * 3]++; agg[m * 3 + 1] += ms;
                 if (ms > agg[m * 3 + 2]) agg[m * 3 + 2] = ms;
             }
+            /** @param {LmNetSource} c @returns {number} the ROLES index */
             function role(c) {
                 return c === window.legendmod ? 0 : c.player === true ? (window.multiboxPlayerEnabled === c.number ? 1 : 2) : c.tile != null ? 4 : 3;
             }
+            /** @param {number} m @param {number} q the fraction (0.5: p50) */
             function bucketTop(m, q) {
                 for (var b = 0, k = Math.ceil(agg[m * 3] * q), s = 0; b < NB; b++) {
                     /* the last bucket has no top: the max */
@@ -547,11 +579,13 @@
                 }
                 return 0;
             }
+            /** @param {number} m @returns {LmNetRow | null} */
             function row(m) {
-                var n = agg[m * 3], f = function (v) { return Math.round(v * 1000) / 1000; };
+                var n = agg[m * 3], f = /** @param {number} v */ function (v) { return Math.round(v * 1000) / 1000; };
                 return n ? { n: n, mean: f(agg[m * 3 + 1] / n), p50: f(bucketTop(m, 0.5)), p95: f(bucketTop(m, 0.95)), p99: f(bucketTop(m, 0.99)), max: f(agg[m * 3 + 2]) } : null;
             }
             function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
+            /** @type {LmClientNet} */
             var api = {
                 roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(),
                 /* a new capture; auto: the developer mode's switch (sync), which leaves one started
@@ -559,15 +593,16 @@
                 start: function (auto) {
                     if (!auto) manual = true;
                     api.reset();
-                    if (window.clientProfiler.netOn) return;
-                    window.clientProfiler.netOn = true;
+                    /* net is clientProfiler's own: it is defined */
+                    if (/** @type {LmClientProfiler} */ (window.clientProfiler).netOn) return;
+                    /** @type {LmClientProfiler} */ (window.clientProfiler).netOn = true;
                     probeAt = performance.now();
                     probe = setInterval(onProbe, 50);
                 },
                 stop: function (auto) {
                     if (auto && manual) return;
                     manual = false;
-                    window.clientProfiler.netOn = false;
+                    /** @type {LmClientProfiler} */ (window.clientProfiler).netOn = false;
                     if (probe) clearInterval(probe);
                     probe = 0;
                 },
@@ -580,7 +615,8 @@
                 apply: function (c, t0) {
                     var r = role(c);
                     put(r * 3 + 1, performance.now() - t0);
-                    if (c._lmNetAt > since) put(r * 3 + 2, t0 - c._lmNetAt);
+                    /* undefined before c's first: > since is false */
+                    if (/** @type {number} */ (c._lmNetAt) > since) put(r * 3 + 2, t0 - /** @type {number} */ (c._lmNetAt));
                     c._lmNetAt = t0;
                 },
                 input: function (e) {
@@ -591,7 +627,8 @@
                 /* a run of connection c's cursor timer (ctl: of the player in control); its time */
                 tick: function (c, ctl) {
                     var now = performance.now();
-                    if (ctl && c._lmNetTick > since) put(X, now - c._lmNetTick - 40 > 0 ? now - c._lmNetTick - 40 : 0);
+                    /* undefined before c's first run: > since is false */
+                    if (ctl && /** @type {number} */ (c._lmNetTick) > since) put(X, now - /** @type {number} */ (c._lmNetTick) - 40 > 0 ? now - /** @type {number} */ (c._lmNetTick) - 40 : 0);
                     c._lmNetTick = now;
                     return now;
                 },
@@ -607,7 +644,8 @@
                     lastFrame = now;
                 },
                 report: function () {
-                    var o = { on: !!(window.clientProfiler && window.clientProfiler.netOn), sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1] };
+                    /* the EXTRA rows are added below */
+                    var o = /** @type {LmNetReport} */ ({ on: !!(window.clientProfiler && window.clientProfiler.netOn), sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1] });
                     for (var r = 0; r < ROLES.length; r++) {
                         if (agg[r * 9] || agg[r * 9 + 3] || errs[r]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
                             shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2) };
@@ -647,6 +685,7 @@
         },
         /* the last 120 samples of each part in a ring (oldest at head - n) */
         _history: (function () {
+            /** @type {Record<string, LmProfRing>} */
             var h = {};
             ['frame', 'cpu', 'webgl', 'packet', 'physics', 'grid', 'text', 'minimap', 'lb'].forEach(function (c) { h[c] = { buf: new Float64Array(120), head: 0, n: 0 }; });
             return h;
@@ -743,6 +782,7 @@
         printReport() {
             this._refreshAvgs();
             var frameAvg = parseFloat(this.stats.frameAvgMs) || 0.001;
+            /** @param {string} catAvg */
             function calcPct(catAvg) {
                 var val = parseFloat(catAvg) || 0;
                 return frameAvg > 0 ? ((val / frameAvg) * 100).toFixed(1) + '%' : '0%';
@@ -777,11 +817,13 @@
     window.toggleClientProfilerHUD = function () {
         if (window.clientProfiler) window.clientProfiler.toggleHUD();
     };
-    window.printClientProfile = function () { window.clientProfiler.printReport(); };
-    window.startProfile = function (label) { console.profile(label || 'LegendMod_ClientProfile'); };
-    window.stopProfile = function (label) { console.profileEnd(label || 'LegendMod_ClientProfile'); };
+    /* set above, before this console helper can run */
+    window.printClientProfile = function () { /** @type {LmClientProfiler} */ (window.clientProfiler).printReport(); };
+    window.startProfile = /** @param {string} [label] */ function (label) { console.profile(label || 'LegendMod_ClientProfile'); };
+    window.stopProfile = /** @param {string} [label] */ function (label) { console.profileEnd(label || 'LegendMod_ClientProfile'); };
 /* The bold "[SERVER]:" style prefix of the toasts in the chosen language (game2.tag.* in developers/i18n/src/game2.json). */
 })();
+/** @param {string} tag @returns {string} '<b>[tag]:</b> ' */
 function _lmG2Tag(tag) { /* i18n-ok: the key is game2.tag.<tag> */ return '<b>[' + window.lmT('game2.tag.' + tag) + ']:</b> '; }
 
 /*
@@ -790,6 +832,11 @@ function _lmG2Tag(tag) { /* i18n-ok: the key is game2.tag.<tag> */ return '<b>['
  * NEVER assume playerCells[] is sorted.
  * Multibox, removal, interpolation and packet ordering can all invalidate
  * the old [0] / [length - 1] assumption.
+ */
+/**
+ * @param {ArrayLike<LmCell | null | undefined> | null | undefined} players
+ * @param {boolean} selectBiggest
+ * @returns {LmCell | null} the biggest (or smallest) cell of the list, null for none
  */
 function pickPlayerCellBySize(players, selectBiggest) {
     if (!players || !players.length) {

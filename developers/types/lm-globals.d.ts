@@ -4,7 +4,7 @@
  * bare name are declared here with the file that defines them. One file per domain:
  *   ids.d.ts (CellId, ConnectionId, ProfileId, ConnectionGeneration, PlayerSlotId), coords.d.ts,
  *   connection.d.ts (window.legendmod's socket lifecycle), multibox.d.ts, food.d.ts, settings.d.ts
- *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), loader.d.ts (_lmLoader), mergetimer.d.ts, config.d.ts
+ *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), profiler.d.ts (clientProfiler, lmProtocolAudit), loader.d.ts (_lmLoader), mergetimer.d.ts, config.d.ts
  *   (settings, agar config and master files: jQuery, profiles, master headers), core.d.ts (LmCell
  *   from world/cell-model.js, the jelly point index and the globals of the core world files),
  *   extension.d.ts (the extension's own pages: the chrome.* calls they make), dyinglight.d.ts
@@ -20,6 +20,7 @@
 /// <reference path="settings.generated.d.ts" />
 /// <reference path="settings.d.ts" />
 /// <reference path="counters.d.ts" />
+/// <reference path="profiler.d.ts" />
 /// <reference path="loader.d.ts" />
 /// <reference path="mergetimer.d.ts" />
 /// <reference path="config.d.ts" />

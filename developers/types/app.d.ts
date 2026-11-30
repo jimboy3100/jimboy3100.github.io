@@ -792,7 +792,6 @@ interface Document {
     getElementById(elementId: LmBotsPanelId): HTMLElement;
 }
 /* ui/server-browser.js */
-declare function _lmG2Tag(tag: string): string;  /* engine/core/world/profiler.js: '<b>[tag]:</b> ' */
 /* a known arena of a region + mode list (players: the last count, null: not counted yet; names: the
  * named players of its last leaderboard, to spot one arena listed under two addresses) */
 interface LmSbEntry {

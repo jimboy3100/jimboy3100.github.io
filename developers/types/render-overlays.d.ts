@@ -8,8 +8,6 @@
 type DrawRender2D = DrawRender & { ctx: CanvasRenderingContext2D };
 
 /* multibox/mb-camera-hud.js (checked): lmUnitCellsInto and lmPlayGate are typed by its JSDoc */
-/* world/profiler.js (not checked): the biggest (or smallest) cell of the list, null for none */
-declare function pickPlayerCellBySize(players: ArrayLike<LmCell | null | undefined> | null | undefined, selectBiggest: boolean): LmCell | null;
 /* multibox/mb-players.js (checked): lmMbMainHeld is typed by its JSDoc */
 /* spect.js (not checked): a Full Map tile counts as arrived within this many units of its target */
 declare var LM_TILE_SETTLED: number;

@@ -16,6 +16,8 @@ interface LmCounters {
             lastPacketReceivedMsAgo: number | null;
             lastValidPacketMsAgo: number | null;
             lastSuccessfulWorldUpdateMsAgo: number | null;
+            /* window.lmConnState() (null: not defined) */
+            state: LmConnStateInfo | null;
         } | null;
     };
 }
