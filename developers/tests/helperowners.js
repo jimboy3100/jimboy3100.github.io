@@ -354,6 +354,24 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('shop: on a touch screen (hover: none) the skin card buttons are shown', /@media \(hover: none\) \{ \.skin-card-actions \{ opacity: 1; \} \}/.test(css));
     shop.document.createElement = savedCreate; shop.document.getElementById = savedGet;
 }
+/* not on official agar.io the Skins tab goes and the Upload tab opens by its own click (its title; the
+ * header said SKINS); that click's updateShopLoginState call does not click again */
+{
+    const active = { '.shop-tabs [data-tab="skins"]': true }, clicks = [];
+    const $ = (sel) => { const p = new Proxy(function () {}, { get(t, k) {
+        if (k === 'length') return 0;
+        if (k === 'hasClass') return () => !!active[sel];
+        if (k === 'removeClass') return () => { if (typeof sel === 'string') active[sel] = false; return p; };
+        if (k === 'trigger') return (ev) => { clicks.push(sel + ' ' + ev); if (clicks.length < 5) shop.LM.shop.updateShopLoginState(); return p; };
+        return () => p;
+    } }); return p; };
+    const saved = [shop.$, shop.jQuery, shop.legendmod];
+    shop.$ = shop.jQuery = $; shop.legendmod = undefined;
+    shop.LM.shop.updateShopLoginState();
+    check('shop: off official agar.io the Upload tab is opened by its own click, once',
+        clicks.length === 1 && clicks[0] === '#specialShopModal .shop-tab[data-tab="upload"] click');
+    [shop.$, shop.jQuery, shop.legendmod] = saved;
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');

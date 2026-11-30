@@ -335,6 +335,9 @@
                 $('#tab-skins').removeClass('active');
                 $('.shop-tabs [data-tab="upload"]').addClass('active');
                 $('#tab-upload').addClass('active');
+                /* the Upload tab's own click (shop-modal.js): its title (the header said SKINS), balance and
+                 * skin URL; its updateShopLoginState call stops here, the Skins tab is no longer active */
+                $('#specialShopModal .shop-tab[data-tab="upload"]').trigger('click');
             }
         } else {
             skinsTab.show();
