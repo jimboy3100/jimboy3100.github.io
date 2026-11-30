@@ -82,9 +82,12 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
 - `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`), helper rings (`_lmGlslHelperRings`,
   `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge. The layers of
   `gridGl` (grid, rings, food, debris) are drawn with its blend (premultiplied `gridGl`, `_lmGlBlend` 1:
-  PixiJS's `normal-npm`) into one render texture without multisampling, as `gridGl`, shown with the
-  premultiplied blend where `gridGl` lies (`_lmPixiGridGroup`): its look, overlaps and ring edges
-  included (pixel-equal in glbatch). Expanding Land: the triangles
+  PixiJS's `normal-npm`) straight on the canvas where `gridGl` lies (`_lmPixiGridGroup`); on a
+  multisampled canvas the helper rings' quads are a pixel wider with the pixels outside their own quad
+  discarded (`_lmPixiRingPad`), so they keep `gridGl`'s pixels. A frame that draws Expanding Land
+  triangles on a multisampled canvas draws the layers into one render texture without multisampling
+  instead, shown with the premultiplied blend (one full-screen pass more). Pixel-equal in glbatch.
+  Expanding Land: the triangles
   `drawLegendWorldMapMaterialWebGL` / `drawLegendWorldMapDebrisWebGL` write, one mesh per
   `_flushLegendWorldMapTriangleBatch` with the material GLSL (`_lmGlslElMap`); the deformed food.
 - `render-pixi-fx.js`: what Canvas2D draws around the cells. The routed callers of renderFrame

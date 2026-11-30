@@ -2030,7 +2030,8 @@ function pageLib() {
                 return { n: n, bad: bad, max: max };
             };
             var c1 = cmp(pa, pb), cg = cmp(pa, pc), cp = cmp(pb, pc);
-            var res = { ok: okG && okF && okG2 && okF2, okParts: [okG, okF, okG2, okF2], n: c1.n, bad: c1.bad, max: c1.max, gl2d: cg, pixi2d: cp, glError: g.getError(), pixiGlError: g2.getError() };
+            var res = { ok: okG && okF && okG2 && okF2, okParts: [okG, okF, okG2, okF2], n: c1.n, bad: c1.bad, max: c1.max, gl2d: cg, pixi2d: cp, glError: g.getError(), pixiGlError: g2.getError(),
+                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa };
             if (cfg.dump) { res.pngGl = png(pa); res.pngPixi = png(pb); }
             try { P.renderer.destroy(); } catch (e) { }
             g.getExtension('WEBGL_lose_context').loseContext();
@@ -2183,7 +2184,8 @@ function pageLib() {
                 if (d > max) max = d;
                 if (d > 8) bad++;
             }
-            var res = { ok: okA && okAd && okB && okBd, okParts: [okA, okAd, okB, okBd], n: n, bad: bad, max: max, meshes: P.landN.slice(), glError: g.getError(), pixiGlError: g2.getError() };
+            var res = { ok: okA && okAd && okB && okBd, okParts: [okA, okAd, okB, okBd], n: n, bad: bad, max: max, meshes: P.landN.slice(), glError: g.getError(), pixiGlError: g2.getError(),
+                rtFrames: P.gridRTFrames || 0, msaa: !!P.msaa };
             if (cfg.dump) { res.pngGl = png(pa); res.pngPixi = png(pb); }
             try { P.renderer.destroy(); } catch (e) { }
             g.getExtension('WEBGL_lose_context').loseContext();
@@ -2481,9 +2483,11 @@ async function main() {
                     delete r.pngGl; delete r.pngPixi;
                 }
                 if (r.why) { console.log('FAIL ' + wc.name + ': ' + r.why); pf2++; continue; }
-                console.log('     ' + wc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * r.bad / Math.max(1, r.n)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + '; against Canvas2D (drawGrid / drawCachedFood): gridGl ' + r.gl2d.bad + ' / ' + r.gl2d.n + ', PixiJS ' + r.pixi2d.bad + ' / ' + r.pixi2d.n);
-                const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01;
-                console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
+                console.log('     ' + wc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * r.bad / Math.max(1, r.n)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + '; against Canvas2D (drawGrid / drawCachedFood): gridGl ' + r.gl2d.bad + ' / ' + r.gl2d.n + ', PixiJS ' + r.pixi2d.bad + ' / ' + r.pixi2d.n +
+                    '; render texture frames ' + r.rtFrames + (r.msaa ? ' (multisampled canvas)' : ''));
+                /* grid, food and helper rings: straight on the canvas, multisampled or not (_lmPixiGridGroup) */
+                const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01 && r.rtFrames === 0;
+                console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8), drawn without the render texture');
                 if (!okW) pf2++;
             }
             /* P5 / P8: the Canvas2D drawing code on the PixiJS stand-in context against Canvas2D itself
@@ -2624,7 +2628,9 @@ async function main() {
             /* P6: the Expanding Land land on gridGl and on the PixiJS land meshes */
             /* (no MSAA on either: gridGl has none, PixiJS's one context follows the Anti-aliasing setting) */
             for (const lc of [{ name: 'Expanding Land land: deformed grid, sectors, border', scale: 0.08 }, { name: 'Expanding Land land, zoomed in', scale: 0.45, camX: 3000, camY: 500 },
-                { name: 'Expanding Land land and debris', scale: 0.15, debris: true }].map((c) => Object.assign(c, { map: { glAntialias: false } }))) {
+                { name: 'Expanding Land land and debris', scale: 0.15, debris: true }].map((c) => Object.assign(c, { map: { glAntialias: false } })).concat(
+                /* a multisampled canvas: the land's triangles through the render texture (_lmPixiGridGroup) */
+                [{ name: 'Expanding Land land and debris, multisampled canvas', scale: 0.15, debris: true, map: { glAntialias: true } }])) {
                 if (ONLY && lc.name.indexOf(ONLY) < 0) continue;
                 const cfg = Object.assign({ dump: !!opt('--dump', null) }, lc);
                 const r = await evaluate('__glb.pixiLandCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
@@ -2633,8 +2639,9 @@ async function main() {
                     delete r.pngGl; delete r.pngPixi;
                 }
                 if (r.why) { console.log('FAIL ' + lc.name + ': ' + r.why); pf2++; continue; }
-                console.log('     ' + lc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * r.bad / Math.max(1, r.n)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + ', PixiJS meshes ' + JSON.stringify(r.meshes));
-                const okL = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01;
+                console.log('     ' + lc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * r.bad / Math.max(1, r.n)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + ', PixiJS meshes ' + JSON.stringify(r.meshes) +
+                    ', render texture frames ' + r.rtFrames + (r.msaa ? ' (multisampled canvas)' : ''));
+                const okL = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01 && (r.rtFrames > 0) === r.msaa;
                 console.log((okL ? 'ok   ' : 'FAIL ') + lc.name + ': PixiJS land = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
                 if (!okL) pf2++;
             }

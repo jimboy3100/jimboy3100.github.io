@@ -13,42 +13,85 @@
         /* gridGl is premultiplied and every pass of it (grid, helper rings, food, Expanding Land land
          * and debris) blends as the main canvas (_lmGlBlend 1: colour SRC_ALPHA / ONE_MINUS_SRC_ALPHA,
          * alpha ONE / ONE_MINUS_SRC_ALPHA, PixiJS's normal-npm); it has no multisampling. Its layers
-         * are drawn with that blend into a render texture of the canvas size (no multisampling either:
-         * on the antialiased PixiJS canvas the edges of the ring quads came out fainter), shown as
-         * one sprite with the premultiplied blend (normal) where gridGl lies, right above the
-         * background and under the sectors and borders of #canvas (the map layer). The LM programs
-         * ignore PixiJS's projection, so the texture holds them upside down: the sprite is flipped. */
+         * lie right above the background and under the sectors and borders of #canvas (the map
+         * layer), drawn straight on the canvas with that blend. A multisampled canvas (the
+         * "Anti-aliasing" setting, glAntialias) gives a pixel the share of its samples a triangle
+         * covers, gridGl all or nothing by the pixel's centre: the shader edges of the grid, the
+         * food (its quad a pad wider) and the helper rings (their quad a pixel wider in PixiJS, the
+         * pixels whose centre lies outside the ring's own quad discarded: _lmPixiRingPad) come out
+         * the same, the Expanding Land triangles (land, debris, deformed food) do not. A frame that
+         * draws one of those on a multisampled canvas draws the layers into a render texture of the
+         * canvas size instead (no multisampling), shown as one sprite with the premultiplied blend
+         * (normal) in their place: one full-screen pass more. The LM programs ignore PixiJS's
+         * projection, so the texture holds them upside down: the sprite is flipped. */
         _lmPixiGridGroup(P) {
             var X = window.PIXI;
             var G = P.gridGroup = new X.Container();
             G.label = 'lm-gridgl';
-            ['grid', 'rings', 'food', 'debris'].forEach(function (k) {
-                P.stage.removeChild(P.layers[k]);
-                G.addChild(P.layers[k]);
-            });
             P.gridRT = X.RenderTexture.create({ width: 1, height: 1, resolution: 1 });
             var sp = P.gridSprite = new X.Sprite(P.gridRT);
             sp.blendMode = 'normal';
             sp.label = 'lm-gridgl-sprite';
+            sp.visible = false;
             P.stage.addChildAt(sp, P.stage.getChildIndex(P.layers.bg) + 1);
+            var ca = P.gl && typeof P.gl.getContextAttributes === 'function' ? P.gl.getContextAttributes() : null;
+            P.msaa = !ca || ca.antialias !== false;
+            P.gridInRT = true;
+            this._lmPixiGridPlace(P, false);
         },
-        /* before presenting: the layers of gridGl into their texture (only when one of them draws) */
+        /* the gridGl layers into the render texture's group (rt) or straight on the stage after the sprite */
+        _lmPixiGridPlace(P, rt) {
+            if (P.gridInRT === rt) return;
+            P.gridInRT = rt;
+            var at = P.stage.getChildIndex(P.gridSprite) + 1, G = P.gridGroup;
+            ['grid', 'rings', 'food', 'debris'].forEach(function (k, i) {
+                var L = P.layers[k];
+                if (L.parent) L.parent.removeChild(L);
+                if (rt) G.addChild(L);
+                else P.stage.addChildAt(L, at + i);
+            });
+            if (!rt) P.gridSprite.visible = false;
+        },
+        /* before presenting: straight, or (a multisampled canvas, an Expanding Land triangle or an
+         * unpadded ring drawn) the layers into their texture */
         _lmPixiGridDraw(P) {
-            var G = P.gridGroup, any = false;
-            for (var i = 0; i < G.children.length && !any; i++) {
-                var L = G.children[i];
-                for (var j = 0; j < L.children.length && !any; j++) any = L.children[j].visible;
+            var rt = false;
+            if (P.msaa) {
+                for (var i = 0; i < P.parts.length && !rt; i++) rt = P.parts[i].visible && P.parts[i]._lmPixelEdge === true;
             }
-            P.gridSprite.visible = any;
-            if (!any) return;
+            this._lmPixiGridPlace(P, rt);
+            if (!rt) return;
+            P.gridSprite.visible = true;
             var w = P.canvas.width, h = P.canvas.height, T = P.gridRT;
             if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) T.source.resize(w, h, 1);
-            P.renderer.render({ container: G, target: T, clear: true, clearColor: [0, 0, 0, 0] });
+            P.renderer.render({ container: P.gridGroup, target: T, clear: true, clearColor: [0, 0, 0, 0] });
+            P.gridRTFrames = (P.gridRTFrames || 0) + 1;
             var cw = this.canvasWidth || w, ch = this.canvasHeight || h;
             /* y up (a render texture): the scale set itself, as PixiJS's height setter keeps the sign
              * the scale had (height -ch on a flipped sprite flipped it back, every other frame) */
             P.gridSprite.scale.set(cw / w, -ch / h);
             P.gridSprite.y = ch;
+        },
+        /* the helper ring GLSL (_lmGlslHelperRings) with its quad u_lmPad world units wider and the
+         * fragments whose pixel centre lies outside the ring's own quad discarded (its window edges
+         * as the rasterizer has them: snapped to 1/256 pixel, left and bottom edge in, right and top
+         * out; u_lmVp the canvas in pixels): on a multisampled canvas the pixels gridGl draws, whole
+         * (_lmPixiGridGroup); null when its lines are not found */
+        _lmPixiRingPad(R) {
+            var vs = R.vs, a = '    v_unitPos = a_unitPos;', b = '    vec2 worldPos = a_cellPos + a_unitPos * a_radius;', m = 'void main() {';
+            if (vs.indexOf(a) < 0 || vs.indexOf(b) < 0 || vs.indexOf('uniform vec2 u_viewScale;') < 0) return null;
+            var cut = 'flat in vec4 v_lmEdge;\n' + m + '\n    if (gl_FragCoord.x < v_lmEdge.x || gl_FragCoord.x >= v_lmEdge.y || gl_FragCoord.y < v_lmEdge.z || gl_FragCoord.y >= v_lmEdge.w) discard;';
+            if (R.solid.indexOf(m) < 0 || R.dashed.indexOf(m) < 0) return null;
+            return {
+                vs: vs.replace('uniform vec2 u_viewScale;', 'uniform vec2 u_viewScale;\nuniform float u_lmPad;\nuniform vec2 u_lmVp;\nflat out vec4 v_lmEdge;')
+                    .replace(a, '    vec2 lmU = a_unitPos * (1.0 + u_lmPad / max(a_radius, 1e-6));\n    v_unitPos = lmU;\n' +
+                        '    vec2 lmC0 = (a_cellPos - vec2(a_radius) - u_viewCenter) * u_viewScale, lmC1 = (a_cellPos + vec2(a_radius) - u_viewCenter) * u_viewScale;\n' +
+                        '    vec4 lmE = vec4((lmC0.x * 0.5 + 0.5) * u_lmVp.x, (lmC1.x * 0.5 + 0.5) * u_lmVp.x, (-lmC1.y * 0.5 + 0.5) * u_lmVp.y, (-lmC0.y * 0.5 + 0.5) * u_lmVp.y);\n' +
+                        '    v_lmEdge = floor(lmE * 256.0 + 0.5) / 256.0;')
+                    .replace(b, '    vec2 worldPos = a_cellPos + lmU * a_radius;'),
+                solid: R.solid.replace(m, cut),
+                dashed: R.dashed.replace(m, cut)
+            };
         },
         /* the grid quad and the two food meshes, made once with the renderer (_lmPixiBuild) */
         _lmPixiWorldBuild(P) {
@@ -110,7 +153,10 @@
             });
             /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
              * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
-            var R = this._lmGlslHelperRings();
+            var R = this._lmGlslHelperRings(), Rp = this._lmPixiRingPad(R);
+            /* (unpadded: drawn through the render texture on a multisampled canvas) */
+            P.ringPad = !!Rp;
+            if (Rp) R = Rp;
             P.ringProg = [new X.GlProgram({ vertex: R.vs, fragment: R.solid, name: 'lm-ring' }),
                 new X.GlProgram({ vertex: R.vs, fragment: R.dashed, name: 'lm-ring-dashed' })];
             P.ringQuad = quad;
@@ -154,6 +200,7 @@
             m.blendMode = 'normal-npm';
             m.state = X.State.for2d();
             m.label = 'lm-el-food';
+            m._lmPixelEdge = true;
             m.visible = false;
             P.layers.food.addChild(m);
             P.parts.push(m);
@@ -198,6 +245,7 @@
                 m.blendMode = 'normal-npm';
                 m.state = X.State.for2d();
                 m.label = k ? 'lm-el-debris' : 'lm-el-land';
+                m._lmPixelEdge = true;
                 m.visible = false;
                 (k ? P.layers.debris : P.layers.grid).addChild(m);
                 P.parts.push(m);
@@ -256,15 +304,16 @@
                 topology: 'triangle-strip'
             });
             geom.instanceCount = 0;
-            var u = new X.UniformGroup({
+            var u = new X.UniformGroup(Object.assign({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
                 u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
-            });
+            }, P.ringPad ? { u_lmPad: { value: 0, type: 'f32' }, u_lmVp: { value: new Float32Array(2), type: 'vec2<f32>' } } : {}));
             var meshes = P.ringProg.map(function (prog, k) {
                 var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmRing: u } }) });
                 m.blendMode = 'normal-npm';
                 m.state = X.State.for2d();
                 m.label = k ? 'lm-ring-dashed' : 'lm-ring';
+                m._lmPixelEdge = !P.ringPad;
                 m.visible = false;
                 P.layers.rings.addChild(m);
                 P.parts.push(m);
@@ -297,6 +346,12 @@
             u.u_viewCenter[1] = this.camY;
             u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
             u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            /* (_lmPixiRingPad: a device pixel) */
+            if (P.ringPad) {
+                u.u_lmPad = 1 / (s * (this.dpr || 1));
+                u.u_lmVp[0] = P.canvas.width;
+                u.u_lmVp[1] = P.canvas.height;
+            }
             S.u.update();
             S.meshes[dashed ? 1 : 0].visible = true;
             return true;
