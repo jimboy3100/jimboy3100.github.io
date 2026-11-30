@@ -30,9 +30,12 @@ function collect() {
         const r = jsscan.scan(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
         scans.set(rel, r);
         for (const a of jsscan.windowAssignments(r)) add(a.name, rel + ':' + jsscan.lineAt(r.src, a.index));
-        /* a userscript, a Node file or an ES module has no classic-script top level */
-        const classic = !/==UserScript==/.test(r.src.slice(0, 2000)) && !/(?:^|\n)[ \t]*(?:import|export)\s[\w{*]/.test(r.code) && r.code.indexOf('module.exports') === -1;
-        if (classic) for (const d of jsscan.topDeclarations(jsscan.fileScopeCode(r))) add(d.name, rel + ':' + jsscan.lineAt(r.src, d.index));
+        /* a userscript, a Node file or an ES module has no classic-script top level. A Node file sets
+         * module.exports at its file scope; a classic script that also exports for the node tests does
+         * it inside its function (if (typeof module === 'object' && module.exports) ...), which keeps it classic */
+        const top = jsscan.fileScopeCode(r);
+        const classic = !/==UserScript==/.test(r.src.slice(0, 2000)) && !/(?:^|\n)[ \t]*(?:import|export)\s[\w{*]/.test(r.code) && !/\bmodule\.exports\b/.test(top);
+        if (classic) for (const d of jsscan.topDeclarations(top)) add(d.name, rel + ':' + jsscan.lineAt(r.src, d.index));
     }
     return { found, files, scans };
 }
