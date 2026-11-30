@@ -19,7 +19,7 @@
    "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js", "developers/tests/potionquest.js"],
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js", "developers/tests/potionquest.js", "LMexpress/utils/buffer.js", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js"],
    "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest", "debugreport"]
   },
   "render": {
@@ -33,7 +33,7 @@
    "chrome": ["skinqueue", "skinbanks"]
   },
   "settings": {
-   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "lib/lm-theme-bridge.js"],
+   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json"],
    "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat", "themebridge", "frametime"]
   },
   "shop": {
@@ -45,12 +45,12 @@
    "tests": ["i18n", "generated", "helperowners"]
   },
   "loaders": {
-   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js"],
+   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/loader-build.js", "developers/extension-zip.js", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/exceptions.json"],
    "tests": ["loader-contract", "loadorder", "public-url-contract", "loadernotice", "extension", "libguard", "publicapi", "repo-integrity", "voicechat", "legacyextras", "auditmedia"],
    "chrome": ["agarloader"]
   },
   "bots": {
-   "paths": ["LMexpress/bots/**"],
+   "paths": ["LMexpress/bots/**", "developers/bots-zip.js", "developers/tools/packaging/bots-zip.js"],
    "tests": ["bots", "lbbots"]
   },
   "hotkeys": {
@@ -132,7 +132,7 @@
    "tests": ["smalltools", "debugreport"]
   },
   "themeworkshop": {
-   "paths": ["LMexpress/modules/themeworkshop.js"],
+   "paths": ["LMexpress/modules/themeworkshop.js", "LMexpress/themes/catalogue.json"],
    "tests": ["themeworkshop", "themepreview"]
   },
   "agartool": {
