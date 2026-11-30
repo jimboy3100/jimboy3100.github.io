@@ -7,7 +7,7 @@
  *   LM.viruses: spect.js lists a virus once, so its range ring was gone)
  * - a connection flush ends the Expanding Land spawn gate (it dropped the new connection's updates)
  * - an update cut short is dropped whole (its own-cell eat too); the next whole one ends the life
- * - the Expanding Land resync's ClearAll keeps a living player's own cell ids (R14-1)
+ * - the Expanding Land resync's ClearAll keeps a living player's own cell ids (R14-1) and the camera (R14-2)
  * node developers/tests/mainflush.js [ogario.v4.js] */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -287,6 +287,14 @@ for (const [what, n] of [['a cell record', 1 + 2 + 8 + 6], ['the remove list', n
     A.serverType = 'agar'; A.isLegendWorld = false; A.play = true; A.playerCellIDs = [50];
     A.handleMessage(dv([18]));
     check('R14-1: a ClearAll while dead, or off Expanding Land, keeps no own id', D.playerCellIDs.length === 0 && A.playerCellIDs.length === 0, [D.playerCellIDs, A.playerCellIDs]);
+    /* R14-2: an Expanding Land ClearAll (the resync after a refused join, the tab return) leaves
+     * the camera where it is: reset to 0, it glided again from the map centre. A connection flush
+     * (server change) still resets it. */
+    const cam = run((L) => { L.g.drawRender = { camX: 3100, camY: -2400, _staticGridPattern: 1 }; });
+    const dr = cam.L.g.drawRender;
+    check('R14-2: the resync ClearAll after a refused join keeps the camera', cam.sent.join() === '206' && dr.camX === 3100 && dr.camY === -2400, dr);
+    cam.L.flushCellsData();
+    check('R14-2: a connection flush still resets the camera', dr.camX === 0 && dr.camY === 0, dr);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all main flush checks passed');
