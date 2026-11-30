@@ -5,16 +5,18 @@
 // @description Packet sniffer for Agar.io packets 
 // @author StrikerJS 
 // @require https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js 
-// @require http://code.jquery.com/jquery-latest.js 
+// @require https://code.jquery.com/jquery-latest.js 
 // @require https://jimboy3100.github.io/LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js
 // @require https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js 
-// @require http://altrekker.de/agarlibs/vue.min.js 
 // @resource https://raw.githubusercontent.com/necolas/css3-github-buttons/master/gh-buttons.css 
 // @resource https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css 
 // @resource https://raw.githubusercontent.com/necolas/css3-github-buttons/master/gh-icons.png 
 // @match *agar.io/* 
 // @grant none 
 // ==/UserScript== 
+// ARCHIVED (kept only because its public URL is linked): this sniffer no longer works.
+// agar.io stopped serving agario.core.js (403) and the Vue library host altrekker.de is gone,
+// so its @require (plain http) was removed. Not maintained; do not install.
 _WebSocket = window.WebSocket;
 window.key255 = null;
 window.key254 = null;

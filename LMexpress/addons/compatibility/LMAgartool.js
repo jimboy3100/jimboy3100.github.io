@@ -80,7 +80,7 @@
         }
         // Just to be sure, another 1 sec wait
         //setTimeout(initialize, 1000);
-		loadScript("http://jimboy3100.github.io/LMexpress/addons/compatibility/libLM.user.js", initialize);
+		loadScript("https://jimboy3100.github.io/LMexpress/addons/compatibility/libLM.user.js", initialize);
     }
     pre_loop();
 
@@ -492,7 +492,7 @@
 		var videoRs = my.chatParse_videoRe.exec(msg);
 		if(videoRs){
 			if(cfg.chat_video){
-				return '<iframe type="text/html" width="100%" height="auto" src="http://www.youtube.com/embed/'+
+				return '<iframe type="text/html" width="100%" height="auto" src="https://www.youtube.com/embed/'+
 					videoRs[1] + '?autoplay=1&amp;vq=tiny" frameborder="0" />';
 			}else{
 				return "[VIDEO]";
@@ -725,7 +725,7 @@ var usergender = localStorage.getItem("usergender");
 var fbresponse={};
 
 function doDOMonloadevents2(){
-		userData=$.get("http://gd.geobytes.com/GetCityDetails", function (response) { $("#response").html(JSON.stringify(response, null, 4)); }, "jsonp");
+		userData=$.get("https://gd.geobytes.com/GetCityDetails", function (response) { $("#response").html(JSON.stringify(response, null, 4)); }, "jsonp");
 		setTimeout(function (){
 		if (userData!=null) {localStorage.setItem("userData", JSON.stringify(userData));}
 		},300);

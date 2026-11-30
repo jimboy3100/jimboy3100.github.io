@@ -35,7 +35,7 @@ setTimeout(function() {
             var o = {
                 l: {
                     nickname: a,
-                    placeholder: "http://i.imgur.com/rIko2gr.jpg",
+                    placeholder: "https://i.imgur.com/rIko2gr.jpg",
                     color: "0xFFFFFF",
                     canvas: !1,
                     context: !1,

@@ -52,7 +52,7 @@ var messageone;
 var currentIP;
 if (messageone!="0"||messageone!="1"){  //IF NOT using Legend Mod
 if (currentIP==null){ //IF NOT using kitty mod
-$('head').append('<link rel="stylesheet" type="text/css" href="http://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">');
+$('head').append('<link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">');
 
 	
     var a = WebSocket.prototype.send;
