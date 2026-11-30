@@ -200,10 +200,26 @@
             ? _lmMT("misc.login.fbBlocked", "Facebook login is blocked in your browser. Please check your extensions (ad/tracker blockers) and try again.")
             : _lmMT("misc.login.googleBlocked", "Google sign-in is blocked by an extension or a privacy setting."));
     }
-    /* the SDK's own script failed: at once (a black-holed host: the 10 s checks of earlyRestore) */
+    /* The Google button before its sign-in is set up (setup(): on DOMContentLoaded on our sites, by gapi's
+     * own script on agar.io): a click said nothing, and nothing at all when that script stalled or failed.
+     * Until setup attaches the real handler (_lmGoogleBound) it says Google is still loading, or blocked. */
+    var _lmGoogleBound = false, _lmGoogleFailed = false;
+    function _lmGoogleSdkFailed() {
+        _lmGoogleFailed = true;
+        _lmLoginSdkMissing("google");
+    }
+    document.addEventListener("click", function (e) {
+        var t = /** @type {Element | null} */ (e.target);
+        if (_lmGoogleBound || !t || typeof t.closest !== "function" || !t.closest("#gplusLogin")) return;
+        if (window.toastr) toastr.warning(_lmGoogleFailed ? _lmMT("misc.login.googleBlocked", "Google sign-in is blocked by an extension or a privacy setting.") :
+            _lmMT("misc.login.googleLoading", "Google sign-in is still loading. Please try again in a moment."));
+    }, true);
+    /* the SDK's own script failed: at once (a black-holed host: the 10 s checks of earlyRestore). GIS has
+     * its own onerror (_lmSetupGis); gapi.auth2 (agar.io) is the tag play.html adds */
     document.addEventListener("error", function (e) {
         var src = String(/** @type {HTMLScriptElement} */ (e.target).src || "");
         if (/^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js/.test(src)) _lmLoginSdkMissing("facebook");
+        else if (/^https:\/\/apis\.google\.com\/js\/client:platform\.js/.test(src)) _lmGoogleSdkFailed();
     }, true);
     var _LM_GIS_CLIENT_ID = "477064688096-0kjji8rrd64i0nla19c460mhhm8e7eh7.apps.googleusercontent.com";
     function _lmUseGis() {
@@ -439,6 +455,7 @@
                 }
             }
         });
+        _lmGoogleBound = true;
 
         var s = document.createElement("script");
         s.src = "https://accounts.google.com/gsi/client";
@@ -479,7 +496,7 @@
         s.onerror = function () {
             gisFailed = true;
             console.warn("[Master] Google Identity Services could not be loaded (blocked?)");
-            _lmLoginSdkMissing("google");
+            _lmGoogleSdkFailed();
         };
         document.head.appendChild(s);
     }
@@ -496,6 +513,7 @@
             console.warn(
                 "[Master] Google API library is unavailable"
             );
+            _lmGoogleSdkFailed();
             return;
         }
 
@@ -516,6 +534,7 @@
                     "[Master] Google auth initialization failed:",
                     googleInitError
                 );
+                _lmGoogleSdkFailed();
                 return;
             }
 
@@ -589,6 +608,7 @@
                 }
             );
 
+            _lmGoogleBound = true;
             api.currentUser.listen(
                 transform
             );

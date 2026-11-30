@@ -1237,7 +1237,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 
     /* 11. A returning player's saved login (master-oauth.js earlyRestore: data-logged-in="1", the login buttons
      * hidden) whose provider's SDK cannot load: the buttons come back with the "blocked" message (it looked
-     * logged in while playing as a guest). */
+     * logged in while playing as a guest). The Google button says something before its setup and when blocked. */
     {
         const hello = (h) => h.domAttrs['#helloContainer:data-logged-in'];
         const blocked = (h, re) => h.toasts.filter((t) => t.kind === 'warning' && re.test(t.msg)).length;
@@ -1257,6 +1257,18 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         if (gScript) gScript.onerror();
         check('    ... Google Identity Services failed (our sites): the login buttons again, one "blocked" warning',
             !!gScript && hello(gis) === '0' && blocked(gis, /google/i) === 1, JSON.stringify(gis.toasts));
+        const g = createMasterHarness({ gisHost: 'agar.io' });
+        const click = () => (g.s.document.docListeners.click || []).forEach((fn) => fn({ target: { closest: (sel) => (sel === '#gplusLogin' ? {} : null) } }));
+        click();
+        const loading = g.toasts.filter((t) => /loading/i.test(t.msg)).length;
+        (g.s.document.docListeners.error || []).forEach((fn) => fn({ target: { src: 'https://apis.google.com/js/client:platform.js?onload=gapiAsyncInit' } }));
+        click();
+        const blockedClick = blocked(g, /blocked/i);
+        const g2 = createMasterHarness({ gisHost: 'agar.io' });
+        g2.s.gapiAsyncInit();
+        (g2.s.document.docListeners.click || []).forEach((fn) => fn({ target: { closest: (sel) => (sel === '#gplusLogin' ? {} : null) } }));
+        check('    ... the Google button before its setup says "still loading", "blocked" once gapi\'s script failed, nothing more once set up',
+            loading === 1 && blockedClick === 1 && !g2.toasts.length, [loading, blockedClick, JSON.stringify(g2.toasts)].join(' / '));
     }
 })();
 
