@@ -5,10 +5,14 @@
  *   globals  window.X names that code uses (and LMEvents.md names), with who uses them;
  *   members  the documented calls and fields of the public objects (LMEvents, LMEvents.api,
  *            lmMbPlayers, application.mb*, LMDyingLight, LMPlugins, LMLab);
- *   events   the LMEvents event names (LMEvents.md and every LMEvents.emit('name') in the code).
- * The check fails when a listed name is no longer there: a global no LMexpress/ file creates any
- * more (globals.js collect), a member no LMexpress/ code defines (name: / .name = / name() {), an
- * event name no LMexpress/ code mentions as a string. Adding is fine (--update adds what the
+ *   addonGlobals  the globals of that list an addon creates for itself (LMexpress/addons/, standalone
+ *            userscripts the examples read), with the addon files that create them;
+ *   events   the LMEvents event names (LMEvents.md and every event the code sends).
+ * The check fails when a listed name is no longer there: a global no LMexpress/ file outside addons/
+ * creates any more (globals.js collect; an addon global: its addon files), a member no LMexpress/
+ * code defines (name: / .name = / name() {), an event the mod no longer sends (LMexpress/ outside
+ * addons/: LMEvents.emit('name'), lmMbPlayerEvent('name') of its _lmMbEvBy table, the replayStart /
+ * replayStop of _lmEvReplay). Adding is fine (--update adds what the
  * sources use now; it never removes). The public loader and asset URLs are not repeated here:
  * developers/audit/public-urls.json is their contract (developers/audit/deletion-guard.js,
  * developers/tests/repo-integrity.js).
@@ -57,19 +61,43 @@ const memberDefined = (obj, name) => {
     }
     return membersOf.get(root).has(name);
 };
-/* short string literals of LMexpress/ (not in comments: their quotes survive in jsscan code) */
-const strings = new Set();
-for (const r of scans.values()) for (const m of r.src.matchAll(/(['"])([A-Za-z]{2,40})\1/g)) if (r.code[m.index] === m[1]) strings.add(m[2]);
-const eventMentioned = (name) => strings.has(name);
+/* a global is created by the mod when a file of LMexpress/ outside addons/ creates it; the addons
+ * (standalone userscripts) create their own, recorded in the snapshot's addonGlobals with their files */
+const ADDON = 'LMexpress/addons/';
+const creators = (n) => [...new Set((found.get(n) || []).map((w) => w.replace(/:\d+$/, '')))];
+const modCreates = (n) => creators(n).some((f) => f.indexOf(ADDON) !== 0);
+const addonFiles = (n) => creators(n).filter((f) => f.indexOf(ADDON) === 0).sort();
+/* the events the mod sends (not addons/): LMEvents.emit('name'), the multibox player events
+ * lmMbPlayerEvent('name') (the names of its _lmMbEvBy table it is called with; it emits its type) and
+ * the replay events of replay-runtime.js (_lmEvReplay: var name = on ? 'replayStart' : 'replayStop') */
+const quoted = (s) => [...s.matchAll(/'([A-Za-z]+)'|"([A-Za-z]+)"/g)].map((m) => m[1] || m[2]);
+const emitted = new Set(), mbCalled = new Set();
+let mbTable = null, replayNames = null;
+for (const [f, r] of scans) {
+    if (f.indexOf(ADDON) === 0) continue;
+    const lit = (re, to) => { for (const m of r.code.matchAll(re)) { const q = m.index + m[0].length - 1; to.add(r.src.slice(q + 1, r.src.indexOf(r.src[q], q + 1))); } };
+    lit(/LMEvents\.emit\s*\(\s*['"]/g, emitted);
+    lit(/(?:^|[^.\w$])lmMbPlayerEvent\s*\(\s*['"]/g, mbCalled);
+    const t = /\bvar _lmMbEvBy\s*=\s*\{[^}]*\}/.exec(r.code);
+    if (t) mbTable = [...r.code.slice(t.index, t.index + t[0].length).matchAll(/[{,]\s*([A-Za-z_$][\w$]*)\s*:/g)].map((m) => m[1]);
+    if (/\/replay\/replay-runtime\.js$/.test(f)) {
+        const fn = r.fns.find((x) => x.name === '_lmEvReplay');
+        const v = fn && /\bvar name\s*=[^;]*;/.exec(r.code.slice(fn.start, fn.end));
+        if (v) replayNames = quoted(r.src.slice(fn.start + v.index, fn.start + v.index + v[0].length));
+    }
+}
+for (const n of mbCalled) if (mbTable && mbTable.indexOf(n) !== -1) emitted.add(n);
+for (const n of replayNames || []) emitted.add(n);
 const docEvents = [...doc.matchAll(/^\| `([A-Za-z]+)` \| (?:`\{|same)/gm)].map((m) => m[1]);
-const emitted = new Set();
-for (const r of scans.values()) for (const m of r.code.matchAll(/LMEvents\.emit\s*\(\s*'/g)) { const q = m.index + m[0].length - 1; emitted.add(r.src.slice(q + 1, r.src.indexOf("'", q + 1))); }
 
 const snap = fs.existsSync(SNAP) ? JSON.parse(fs.readFileSync(SNAP, 'utf8')) : { members: {} };
 if (args.has('--update') || !snap.globals) {
     const g = Object.assign({}, snap.globals || {});
     for (const n of [...used.keys()].sort()) g[n] = [...new Set((g[n] || []).concat([...used.get(n)]))].sort();
     snap.globals = Object.fromEntries(Object.keys(g).sort().map((k) => [k, g[k]]));
+    const a = Object.assign({}, snap.addonGlobals || {});
+    for (const n of Object.keys(g)) if (!a[n] && found.has(n) && !modCreates(n)) a[n] = addonFiles(n);
+    snap.addonGlobals = Object.fromEntries(Object.keys(a).sort().map((k) => [k, a[k]]));
     snap.events = [...new Set((snap.events || []).concat(docEvents, [...emitted]))].sort();
     fs.writeFileSync(SNAP, JSON.stringify(snap, null, 1) + '\n');
     console.log('snapshot: ' + Object.keys(snap.globals).length + ' globals, ' + Object.values(snap.members).reduce((a, l) => a + l.length, 0) + ' members, ' + snap.events.length + ' events');
@@ -80,16 +108,24 @@ let fail = 0;
 const check = (n, c, more) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || !more ? '' : '\n       ' + more)); if (!c) fail++; };
 const HOW = '\n       Keep the old name working (an alias such as window.oldName = window.newName, or the member forwarding to its new home)' +
     '\n       or, when no outside code needs it any more, remove it from developers/tests/fixtures/public-api.json in the same commit and say why.';
-const goneGlobals = Object.keys(snap.globals).filter((n) => !found.has(n));
-check('every public global is still created (' + Object.keys(snap.globals).length + ')', goneGlobals.length === 0, goneGlobals.map((n) => n + ' (used by ' + snap.globals[n].join(', ') + ')').join('\n       ') + HOW);
+const addonGlobals = snap.addonGlobals || {};
+const goneGlobals = Object.keys(snap.globals).filter((n) => !addonGlobals[n] && !modCreates(n));
+check('every public global is still created by the mod (' + (Object.keys(snap.globals).length - Object.keys(addonGlobals).length) + ', LMexpress/ outside addons/)', goneGlobals.length === 0,
+    goneGlobals.map((n) => n + ' (used by ' + snap.globals[n].join(', ') + (found.has(n) ? '; now only created by ' + creators(n).join(', ') : '') + ')').join('\n       ') + HOW);
+/* the globals an addon creates for itself (and the examples read): still created by a file the snapshot names */
+const goneAddon = Object.keys(addonGlobals).filter((n) => !addonGlobals[n].some((f) => addonFiles(n).indexOf(f) !== -1));
+check('every addon global is still created by its addon (' + Object.keys(addonGlobals).length + ')', goneAddon.length === 0,
+    goneAddon.map((n) => n + ' (snapshot: ' + addonGlobals[n].join(', ') + '; now: ' + (creators(n).join(', ') || 'nowhere') + ')').join('\n       ') + HOW);
 const goneMembers = [];
 for (const [obj, list] of Object.entries(snap.members)) {
     if (!found.has(obj.split('.')[0])) goneMembers.push(obj + ' (the object itself)');
     for (const m of list) if (!memberDefined(obj, m)) goneMembers.push(obj + '.' + m);
 }
 check('every public member is still defined (' + Object.values(snap.members).reduce((a, l) => a + l.length, 0) + ' of ' + Object.keys(snap.members).length + ' objects)', goneMembers.length === 0, goneMembers.join('\n       ') + HOW);
-const goneEvents = snap.events.filter((e) => !eventMentioned(e));
-check('every LMEvents event is still sent (' + snap.events.length + ')', goneEvents.length === 0, goneEvents.join(', ') + HOW);
+check('the event emitters were read (_lmMbEvBy of mb-players.js, _lmEvReplay of replay-runtime.js)', !!(mbTable && mbTable.length && replayNames && replayNames.length),
+    'update publicapi.js for their new shape: it reads the names lmMbPlayerEvent and _lmEvReplay send from them');
+const goneEvents = snap.events.filter((e) => !emitted.has(e));
+check('every LMEvents event is still sent (' + snap.events.length + ')', goneEvents.length === 0, goneEvents.join(', ') + ' (no LMEvents.emit, lmMbPlayerEvent or replay event sends it)' + HOW);
 const undocumented = [...emitted].filter((e) => docEvents.indexOf(e) === -1);
 if (undocumented.length) console.log('sent but not in ' + DOC + ': ' + undocumented.join(', '));
 const fresh = [...used.keys()].filter((n) => !snap.globals[n]);

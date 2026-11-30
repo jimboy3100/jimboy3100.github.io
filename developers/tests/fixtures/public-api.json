@@ -1,5 +1,5 @@
 {
- "about": "Public API snapshot (developers/tests/publicapi.js). globals: window names outside code uses (addons, examples, docs = developers/LMEvents.md, tests), with who uses them. members: the documented calls and fields of the public objects (developers/LMEvents.md). events: the LMEvents event names. Adding is fine (node developers/tests/publicapi.js --update adds the names in use now); removing or renaming a listed name fails: keep an alias, or remove the entry in the same commit with the reason. The public URLs are in developers/audit/public-urls.json.",
+ "about": "Public API snapshot (developers/tests/publicapi.js). globals: window names outside code uses (addons, examples, docs = developers/LMEvents.md, tests), with who uses them. addonGlobals: the globals of that list an addon (LMexpress/addons/) creates for itself, with the files that create them (the mod does not create them). members: the documented calls and fields of the public objects (developers/LMEvents.md). events: the LMEvents event names. Adding is fine (node developers/tests/publicapi.js --update adds the names in use now); removing or renaming a listed name fails: keep an alias, or remove the entry in the same commit with the reason. The public URLs are in developers/audit/public-urls.json.",
  "members": {
   "LMEvents": [
    "on",
@@ -400,6 +400,50 @@
   "xorBuf": [
    "addons",
    "examples"
+  ]
+ },
+ "addonGlobals": {
+  "decryptPacket": [
+   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+  ],
+  "decryptionKey": [
+   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+  ],
+  "encryptionKey": [
+   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+  ],
+  "holdOffSpawn": [
+   "LMexpress/addons/LMTiny.user.js"
+  ],
+  "iAgar": [
+   "LMexpress/addons/LMTiny.user.js"
+  ],
+  "key254": [
+   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+  ],
+  "key255": [
+   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+  ],
+  "keyDown": [
+   "LMexpress/addons/gamepad.user.js"
+  ],
+  "keyUp": [
+   "LMexpress/addons/gamepad.user.js"
+  ],
+  "prevBg": [
+   "LMexpress/addons/LmAddonForDelta.user.js"
+  ],
+  "rotateKey": [
+   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+  ],
+  "scver": [
+   "LMexpress/addons/compatibility/Neoprivate.js"
+  ],
+  "stat": [
+   "LMexpress/addons/compatibility/libLM.user.js"
+  ],
+  "xorBuf": [
+   "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
   ]
  },
  "events": [
