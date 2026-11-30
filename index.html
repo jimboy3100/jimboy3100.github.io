@@ -1000,7 +1000,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     target="_blank" rel="noopener"><b>Server side</b></a> directory added.
                 <br>Visit Devs section. Feel free to make your <a
                     href="https://jimboy3100.github.io/developers/index.html" target="_blank" rel="noopener"><b>own mod</b></a></span>.
-            <h2 data-i18n="site.index.step1InstallScript" class="project-tagline">Step 1, Install Script Manager (Tampermonkey)</h2>
+            <h2 class="project-tagline"><span class="step-badge">1</span><span data-i18n="site.index.step1InstallScript">Install Script Manager (Tampermonkey)</span></h2>
                 <div data-i18n-html="site.index.forChromeVivaldiTampermonkey">
                     <span>
                         For
@@ -1061,7 +1061,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     </a> (Open agar.io on desktop mode)
                 </div>
                 <h2 class="project-tagline">
-                    <span data-i18n="site.index.step2InstallScript">Step 2, Install Script</span>
+                    <span class="step-badge">2</span><span data-i18n="site.index.step2InstallScript">Install Script</span>
                     <font data-i18n-html="site.index.disableOtherMainTampermonkey" size="3"><br>Disable other "main" Tampermonkey userscripts or Chrome Extensions</font>
                 </h2>
                 <a align="center" style="cursor:pointer; max-width: 50%; min-width: 15%;" class="btn"
@@ -1073,7 +1073,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     </span>
                 </a>
                 <h2 class="project-tagline">
-                    <span data-i18n="site.index.step3OpenExtensions">Step 3, Open extensions menu</span>
+                    <span class="step-badge">3</span><span data-i18n="site.index.step3OpenExtensions">Open extensions menu</span>
                     <font data-i18n-html="site.index.chromeExtensions" size="3"><br>chrome://extensions/</font>
                     <font data-i18n-html="site.index.enableDeveloperModeUpper" size="3"><br>Enable: Developer Mode (upper right corner)</font>
                     <font data-i18n-html="site.index.tampermonkeyDetails" size="3"><br>Click "Details" at Tampermonkey</font>
@@ -1702,15 +1702,6 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     <script src="https://www.legendmod.ml/skins/jquery.lazyload.min.js"></script>
     <script src="https://www.legendmod.ml/skins/skins.js"></script>
     <script>
-        // Inject step badges into "Step N" headings
-        $('h2.project-tagline, h3.project-tagline').each(function() {
-            var txt = $(this).text().trim();
-            var m = txt.match(/^Step\s+(\d+)/i);
-            if (m) {
-                var rest = $(this).html().replace(/Step\s+\d+[,:]?\s*/i, '');
-                $(this).html('<span class="step-badge">' + m[1] + '</span>' + rest);
-            }
-        });
         // Open the tab named in the URL hash (/#Changelog, /#Features from the FAQ/Features pages)
         var lmTab = /^#(\w+)(&|$)/.exec(location.hash); /* "&lm=..." can follow: the theme from Legend Mod */
         if (lmTab) $('#nav a[name="' + lmTab[1] + '"]').trigger('click');
