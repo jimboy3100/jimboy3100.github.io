@@ -1196,6 +1196,20 @@ for (const withUnit of [false, true]) {
             }
             check('    ... two failing checks queued: each retried once, then its toast (no endless swap)' + tag, (e.ctx.toasts || 0) - t0 === 2 && rounds === 4, [(e.ctx.toasts || 0) - t0, rounds].join());
         }
+        /* opcode 85 (reCAPTCHA v2) while v2 never loaded: it waits ~15 s for it, then the load-failed toast and the
+         * menu as the v3 path (it returned silently); a second request while it waits adds no second toast */
+        {
+            const t0 = e.ctx.toasts || 0, m0 = e.ctx.menuShown || 0;
+            e.ctx.agarCaptcha.requestCaptcha(); e.ctx.agarCaptcha.requestCaptcha();
+            let waits = 0;
+            while (waits < 30 && (e.ctx.toasts || 0) === t0) {
+                const w = [...e.timers.entries()].find(([, x]) => x.ms === 1000 && x.fn.name === 'wait');
+                if (!w) break;
+                e.timers.delete(w[0]); w[1].fn(); waits++;
+            }
+            check('    ... reCAPTCHA v2 never loaded (opcode 85): after 15 s of waiting one toast and the menu as v3' + tag,
+                (e.ctx.toasts || 0) - t0 === 1 && waits === 15 && (e.ctx.menuShown || 0) - m0 === (withUnit ? 0 : 1), [(e.ctx.toasts || 0) - t0, waits, (e.ctx.menuShown || 0) - m0].join());
+        }
         e.app.setShowFullSpectator();
     }
     /* (33) Idea 06: group-aware Full Map renewal. A tile stalled LM_TILE_RENEW_MS is renewed as before when the
