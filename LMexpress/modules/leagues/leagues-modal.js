@@ -471,7 +471,7 @@
                 } else if (rankNum === 3) {
                     rankBadge = `<div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #ff8a65, #d84315); color: #fff; font-weight: 900; font-size: 13px; display: flex; align-items: center; justify-content: center;">3</div>`;
                 } else {
-                    rankBadge = `<div style="padding: 3px 8px; border-radius:var(--lm-radius,6px); background: ${t.b1}; color: ${t.btc}; font-weight: 800; font-size: 12px;">#${rankNum}</div>`;
+                    rankBadge = `<div style="padding: 3px 8px; border-radius:var(--lm-radius,6px); background: ${t.b1}; color: ${t.btc}; font-weight: 800; font-size: 12px;">#${window._escapeLeagueHtmlText(String(rankNum))}</div>`;
                 }
 
                 var name = entry.displayName || entry.id || _lmUR('lmx.ui.playerN', [rankNum]);
@@ -492,12 +492,12 @@
                         <div style="width: 70px;">${rankBadge}</div>
                         <div style="flex: 1; display: flex; align-items: center; gap: 10px;">
                             <img src="${icon}" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.2);" onerror="this.onerror=null; this.src='https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';">
-                            <span style="background: #00e676; color: #000; font-size: 10px; font-weight: 900; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #fff;">${level}</span>
+                            <span style="background: #00e676; color: #000; font-size: 10px; font-weight: 900; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #fff;">${window._escapeLeagueHtmlText(String(level))}</span>
                             <span class="country-icon flag-icon flag-icon-${country}" style="border-radius:var(--lm-radius-s,4px);"></span>
                             <span style="font-weight: 700; color: ${isUser ? '#00e676' : t.tc}; font-size: 13px;">${isUser ? _lmUE('lmx.ui.nameYou', [name]) : window._escapeLeagueHtmlText(name)}</span>
                         </div>
                         <div style="width: 140px; text-align: right; font-weight: 800; color: ${t.tc}; font-size: 13px; display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
-                            ${score} <i class="fa fa-trophy" style="color: ${t.mc};"></i>
+                            ${window._escapeLeagueHtmlText(String(score))} <i class="fa fa-trophy" style="color: ${t.mc};"></i>
                         </div>
                     </div>
                 `;
@@ -532,16 +532,16 @@
             html += `
                 <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; margin-top: 10px; border-radius:var(--lm-radius,6px); background: rgba(0, 230, 118, 0.15); border: 2px solid #00e676; box-shadow: 0 0 12px rgba(0,230,118,0.2);">
                     <div style="width: 70px;">
-                        <div style="padding: 4px 8px; border-radius:var(--lm-radius,6px); background: #00e676; color: #000; font-weight: 900; font-size: 12px; text-align: center;">${currentUserRank}</div>
+                        <div style="padding: 4px 8px; border-radius:var(--lm-radius,6px); background: #00e676; color: #000; font-weight: 900; font-size: 12px; text-align: center;">${window._escapeLeagueHtmlText(String(currentUserRank))}</div>
                     </div>
                     <div style="flex: 1; display: flex; align-items: center; gap: 10px;">
                         <img src="${currentUserAvatar}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid #00e676;" onerror="this.src='https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png'">
-                        <span style="background: #00e676; color: #000; font-size: 10px; font-weight: 900; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #fff;">${currentUserLevel}</span>
+                        <span style="background: #00e676; color: #000; font-size: 10px; font-weight: 900; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #fff;">${window._escapeLeagueHtmlText(String(currentUserLevel))}</span>
                         <span class="country-icon flag-icon flag-icon-${currentUserCountry.toLowerCase()}" style="border-radius:var(--lm-radius-s,4px);"></span>
                         <span style="font-weight: 800; color: #00e676; font-size: 14px;">${_lmUE('lmx.ui.nameYou', [currentUserName])}</span>
                     </div>
                     <div style="width: 140px; text-align: right; font-weight: 800; color: #00e676; font-size: 14px; display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
-                        ${currentUserScore} <i class="fa fa-trophy" style="color: ${t.mc};"></i>
+                        ${window._escapeLeagueHtmlText(String(currentUserScore))} <i class="fa fa-trophy" style="color: ${t.mc};"></i>
                     </div>
                 </div>
             `;
