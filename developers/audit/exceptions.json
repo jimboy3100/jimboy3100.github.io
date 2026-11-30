@@ -61,6 +61,7 @@
         { "glob": "developers/tests/**", "why": "test fixtures use made-up addresses on purpose" },
         { "glob": "agario/mc/**", "why": "old agar.io client snapshot" },
         { "glob": "agario/css/**", "why": "copy of agar.io style sheets; their font and image paths are agar.io paths" },
+        { "glob": "quarantine/**", "why": "dead code kept out of the site's live paths by the 2026-11-29 reorganisation (quarantine/README.md); its own links point at pages and files retired since, and nothing live loads it (a live page moved out of it, like extras/legendffa.html, is checked again)" },
         { "glob": "developers/audit/manifest.json", "why": "the deletion manifest names removed files and their old addresses on purpose; its canonicalPath values are checked apart" }
     ]
 }
