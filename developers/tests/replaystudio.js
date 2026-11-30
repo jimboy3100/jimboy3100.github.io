@@ -795,6 +795,20 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     const k2 = e.add('clip-zone.lm', c ? c.packets : [pk(16)]);
     e.start(k2, c ? c.packets.length : 1, false);
     check('RP-2: a clip cut after a clear all carries the map event before it (its zone is on)', !!c && c.packets.indexOf(rec[3]) !== -1 && l.mapEvent.active === true && l.mapEvent.phase === 2);
+    {
+      /* the map event before a "clear all" the playback has passed: a seek back to after that
+       * checkpoint rebuilds from it with the state taken there (CARRY), so the zone stays on */
+      const e = driverEnv(null, { el: true });
+      const list = [pk(64, 50), pk(240, 0x4C, 0x57, 1), pk(1, 1, 5, 5)];
+      for (let i = 0; i < 150; i++) list.push(i === 10 ? mev(2, 250) : i === 50 ? pk(18) : pk(1, 2 + (i % 40), i % 200, 3));
+      const k = e.add('wss://cp.legendmod.ml:8080', list);
+      e.start(k, 0, false);
+      e.RS.drive.seek(140, false); e.advance(2000);
+      const h0 = e.handled;
+      e.RS.drive.seek(100, false); e.advance(2000);
+      check('RP-2: a seek back to after a passed clear all keeps the map event from before it (zone ' + e.l.mapEvent.active + ', phase ' + e.l.mapEvent.phase + ', ' + (e.handled - h0) + ' packets)',
+        e.l.mapEvent.active === true && e.l.mapEvent.phase === 2 && e.handled - h0 === 100 - 53 && sig(e.l) === e.ref(100));
+    }
   }
   /* RP-3: Play pressed in the menu while an Expanding Land replay shows the recorded player dead: the
    * spawn gate of onPlay (app-menu.js) leaves the replayed world and its cell updates (opcode 16) alone */
