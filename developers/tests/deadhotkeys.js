@@ -216,6 +216,19 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
     const hid = c.boxHidden;
     e = down(inMsg('ESC', 27, 'Escape'));
     check('Esc in the chat still cancels: text cleared, box closed, nothing sent', e.dp && msg.value === '' && c.boxHidden === hid + 1 && log.join() === 'blur', log);
+
+    /* IN-4: a key pressed on a hotkey field binds it and runs nothing, also not the keyUp of the
+     * command it was just bound to (C on Clear chat emptied the chat on release); the same for a
+     * bare Shift bound on its release */
+    const fld = { tagName: 'INPUT', id: 'hk-clearChat', className: 'custom-key-in' };
+    reset({});
+    down(ev('C', 67, { target: fld })); up(ev('C', 67, { target: fld }));
+    check('C pressed on the Clear chat field: bound, its keyUp does not run', c.hotkeys.C === 'hk-clearChat' && log.join() === 'bind C' && !c.keyBlind.C, log);
+    reset({});
+    down(ev('SHIFT', 16, { target: fld })); up(ev('SHIFT', 16, { target: fld }));
+    check('Shift pressed alone on the field: bound on release, its keyUp does not run', c.hotkeys.SHIFT === 'hk-clearChat' && log.join() === 'bind SHIFT', log);
+    down(ev('SHIFT', 16)); up(ev('SHIFT', 16));
+    check('    ... on the game the bound key then works (keyDown and keyUp)', log.join() === 'bind SHIFT,clear down,clear up', log);
   }
 }
 

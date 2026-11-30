@@ -361,6 +361,9 @@
             /* casts: a key event of the page always has its target element */
             if (/** @type {HTMLElement} */ (event.target).className === hotkeysSetup.inputClassName) {
                 event.preventDefault();
+                /* a key pressed on a hotkey field runs no command: its keyup released the command
+                 * it was just bound to (binding C to Clear chat emptied the chat on release) */
+                _lmHeldCmd[pressedKey] = '';
                 /* a bare Shift, Ctrl or Alt is bound when it is released alone: Shift + left click
                  * binds the left button, and the first half of Alt + J / Ctrl + U no longer takes
                  * ALT / CTRL from the command that has it */
