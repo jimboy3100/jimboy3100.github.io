@@ -18,6 +18,7 @@
  *
  * Usage:
  *   WasmQuadTree.rebuild(x, y, w, h, cells);   // cells = [{points: [{x,y},...]}], viewport box
+ *                                              // (a cell with jellySync(): its packed _lmJp)
  *   var ord = WasmQuadTree.beginCell(cell);    // before a cell changes its points (movePoints)
  *   WasmQuadTree.touches(px, py, ord);         // a point of another cell within 5 units?
  *   WasmQuadTree.anyForeign(x, y, w, h, ord);  // any point of another cell in the box?
@@ -32,20 +33,25 @@ var WasmQuadTree = (function () {
     var MIN_BUCKETS = 65536;  /* bucket table size allowed regardless of the point count */
 
     /* Point storage, grown by doubling and reused every frame (no per-frame allocation).
-     * px/py/own/bucketOf/refs: insertion order. Sorted by bucket: packed (float32 x, y and the
-     * owner per point, read by every question), exact (the float64 x, y at build time) and
-     * sortedRef (index into refs). Sorting indexes instead of the point objects saves a second
-     * object-reference write per point. */
+     * px/py/own/bucketOf/slotOf: insertion order. Sorted by bucket: packed (float32 x, y and the
+     * owner per point, read by every question), exact (the float64 x, y at build time),
+     * sortedRef (insertion index) and sortedSlot (the point's index in its cell).
+     * Cells with a packed perimeter (cell._lmJp, x y rl per point, see Cell.jellySync) are read
+     * from it: cellOf[ord] is the cell, no point object is touched. refs: the point objects of
+     * other cells (no jellySync), refsHigh past the last one written. */
     var cap = 0;
-    var px = null, py = null, own = null, bucketOf = null;
+    var px = null, py = null, own = null, bucketOf = null, slotOf = null;
     var packed = null, exact = null;
     var refs = [];
-    var sortedRef = null;
+    var refsHigh = 0;
+    var cellOf = [];
+    var ordHigh = 0;
+    var sortedRef = null, sortedSlot = null;
     var count = 0;
 
     /* moved[ord] = 1 once that cell's movePoints() started this frame (beginCell): its points
-     * then have new positions and are read from the point objects. Until then the build-time
-     * position is the current one, read from `exact` without touching the scattered objects. */
+     * then have new positions and are read from the cell's packed perimeter (or its point
+     * objects). Until then the build-time position is the current one, read from `exact`. */
     var moved = new Uint8Array(256);
 
     /* start[b] .. start[b + 1] are the sorted points of bucket b = row * cols + col. */
@@ -62,10 +68,10 @@ var WasmQuadTree = (function () {
         var c = cap || 4096;
         while (c < n) c *= 2;
         px = new Float64Array(c); py = new Float64Array(c);
-        own = new Int32Array(c); bucketOf = new Int32Array(c);
+        own = new Int32Array(c); bucketOf = new Int32Array(c); slotOf = new Int32Array(c);
         packed = new Float32Array(c * 3);
         exact = new Float64Array(c * 2);
-        sortedRef = new Int32Array(c);
+        sortedRef = new Int32Array(c); sortedSlot = new Int32Array(c);
         /* Point references grow by push: setting a large length or writing far past the end
          * would turn the arrays into slow dictionary storage. */
         while (refs.length < c) refs.push(null);
@@ -90,6 +96,9 @@ var WasmQuadTree = (function () {
             if (c && c.points) total += c.points.length;
         }
         ensureCapacity(total);
+        /* point objects of the last build that had any */
+        for (var rr = 0; rr < refsHigh; rr++) refs[rr] = null;
+        refsHigh = 0;
 
         var n = 0;
         var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -102,6 +111,26 @@ var WasmQuadTree = (function () {
             if (cell._lmJellyQtBuild === buildId) ord = cell._lmJellyQtOrd;
             else { ord = cellCount++; cell._lmJellyQtBuild = buildId; cell._lmJellyQtOrd = ord; }
             var pts = cell.points;
+            var jn = typeof cell.jellySync === 'function' ? cell.jellySync() : -1;
+            while (cellOf.length <= ord) cellOf.push(null);
+            if (ord >= ordHigh) ordHigh = ord + 1;
+            cellOf[ord] = jn >= 0 ? cell : null;
+            if (jn >= 0) {
+                var jp = cell._lmJp;
+                for (var j3 = 0; j3 < jn; j3++) {
+                    var jx = jp[j3 * 3], jy = jp[j3 * 3 + 1];
+                    if (!isFinite(jx) || !isFinite(jy)) continue;
+                    var gx = fround(jx), gy = fround(jy);
+                    if (gx < rootX0 || gx > rootX1 || gy < rootY0 || gy > rootY1) continue;
+                    px[n] = jx; py[n] = jy; own[n] = ord; slotOf[n] = j3;
+                    if (gx < minX) minX = gx;
+                    if (gx > maxX) maxX = gx;
+                    if (gy < minY) minY = gy;
+                    if (gy > maxY) maxY = gy;
+                    n++;
+                }
+                continue;
+            }
             for (var k = 0; k < pts.length; k++) {
                 var pt = pts[k];
                 if (!pt || !isFinite(pt.x) || !isFinite(pt.y)) continue;
@@ -110,7 +139,8 @@ var WasmQuadTree = (function () {
                 if (pt.parent !== cell) pt.parent = cell;
                 var fx = fround(pt.x), fy = fround(pt.y);
                 if (fx < rootX0 || fx > rootX1 || fy < rootY0 || fy > rootY1) continue;
-                px[n] = pt.x; py[n] = pt.y; own[n] = ord; refs[n] = pt;
+                px[n] = pt.x; py[n] = pt.y; own[n] = ord; refs[n] = pt; slotOf[n] = k;
+                refsHigh = n + 1;
                 if (fx < minX) minX = fx;
                 if (fx > maxX) maxX = fx;
                 if (fy < minY) minY = fy;
@@ -121,9 +151,9 @@ var WasmQuadTree = (function () {
         count = n;
         if (moved.length < cellCount) moved = new Uint8Array(Math.max(cellCount, moved.length * 2));
         else moved.fill(0, 0, cellCount);
-        /* Do not keep last frame's extra points (and their cells) alive. */
-        /* (to the first empty slot, not only to the old count: also after a build that threw) */
-        for (var r = n; r < refs.length && refs[r] !== null; r++) refs[r] = null;
+        /* Do not keep last frame's extra cells alive. */
+        for (var r = cellCount; r < ordHigh; r++) cellOf[r] = null;
+        ordHigh = cellCount;
         if (n === 0) { cols = rows = 0; return true; }
 
         /* Buckets span the indexed points. 10 units wide when that fits the table budget,
@@ -160,6 +190,7 @@ var WasmQuadTree = (function () {
             packed[o] = px[q]; packed[o + 1] = py[q]; packed[o + 2] = own[q];
             exact[slot * 2] = px[q]; exact[slot * 2 + 1] = py[q];
             sortedRef[slot] = q;
+            sortedSlot[slot] = slotOf[q];
         }
         for (var u = buckets; u > 0; u--) start[u] = start[u - 1];
         start[0] = 0;
@@ -213,8 +244,14 @@ var WasmQuadTree = (function () {
                 /* distance from the point's current position */
                 var dx, dy;
                 if (moved[owner] === 1) {
-                    var it = refs[sortedRef[k]];
-                    dx = it.x - x; dy = it.y - y;
+                    var oc = cellOf[owner];
+                    if (oc !== null) {
+                        var jo = sortedSlot[k] * 3, jb = oc._lmJp;
+                        dx = jb[jo] - x; dy = jb[jo + 1] - y;
+                    } else {
+                        var it = refs[sortedRef[k]];
+                        dx = it.x - x; dy = it.y - y;
+                    }
                 } else {
                     dx = exact[k * 2] - x; dy = exact[k * 2 + 1] - y;
                 }
@@ -252,6 +289,12 @@ var WasmQuadTree = (function () {
         return false;
     }
 
+    /* the point object of sorted slot k (a packed cell's own record of that point) */
+    function pointAt(k) {
+        var oc = cellOf[packed[k * 3 + 2]];
+        return oc !== null ? oc.points[sortedSlot[k]] : refs[sortedRef[k]];
+    }
+
     /* Points in the box; visit(point) returning true stops the walk. A box covering more
      * buckets than there are points is answered by scanning all points (same result). */
     function walkBox(aabb, visit) {
@@ -269,7 +312,7 @@ var WasmQuadTree = (function () {
         if ((c1 - c0 + 1) * (r1 - r0 + 1) > count) {
             for (k = 0; k < count; k++) {
                 o = k * 3;
-                if (packed[o] >= ax && packed[o] <= axe && packed[o + 1] >= ay && packed[o + 1] <= aye && visit(refs[sortedRef[k]])) return true;
+                if (packed[o] >= ax && packed[o] <= axe && packed[o + 1] >= ay && packed[o + 1] <= aye && visit(pointAt(k))) return true;
             }
             return false;
         }
@@ -277,7 +320,7 @@ var WasmQuadTree = (function () {
             var base = row * cols;
             for (k = start[base + c0], e = start[base + c1 + 1]; k < e; k++) {
                 o = k * 3;
-                if (packed[o] >= ax && packed[o] <= axe && packed[o + 1] >= ay && packed[o + 1] <= aye && visit(refs[sortedRef[k]])) return true;
+                if (packed[o] >= ax && packed[o] <= axe && packed[o + 1] >= ay && packed[o + 1] <= aye && visit(pointAt(k))) return true;
             }
         }
         return false;
@@ -300,11 +343,13 @@ var WasmQuadTree = (function () {
         return results;
     }
 
-    /** Release point references and reset counts (disconnect/jelly disabled/empty scene). */
+    /** Release point and cell references and reset counts (disconnect/jelly disabled/empty scene). */
     function clear() {
-        /* refs is always filled from 0 without gaps, but a rebuild that threw half way leaves
-         * count from the build before: walk to the first empty slot instead of to count. */
-        for (var i = 0; i < refs.length && refs[i] !== null; i++) refs[i] = null;
+        /* (refsHigh and ordHigh are kept up to date while a build writes: also after one that threw) */
+        for (var i = 0; i < refsHigh; i++) refs[i] = null;
+        refsHigh = 0;
+        for (var c = 0; c < ordHigh; c++) cellOf[c] = null;
+        ordHigh = 0;
         count = 0;
         cellCount = 0;
         cols = rows = 0;

@@ -134,21 +134,22 @@ function attachFlush(J) {
         const scratch = [];
         const s = denseFrame(J, scratch, 301);
         scratch.length = 0;
-        /* a small scene whose 5th point throws on its first read: the grid has then written
-         * 4 new references over the dense scene's and still counts the dense scene */
+        /* a small scene whose 2nd cell's packed perimeter (the grid reads the points from it,
+         * not from the point records) throws on its first read: the grid has then written the
+         * first cell's points over the dense scene's and still counts the dense scene */
         const cells = B.makeScene(J, 40, 0, 302);
         J.drawRender._jellyFrameId++;
         const jc = J.LM.prepareJellyCells(J.LM.cells, scratch);
-        const pt = jc[0].points[4], vx = pt.x;
+        const pc = jc[1], pj = pc._lmJp;
         let thrown = 0;
-        Object.defineProperty(pt, 'x', { configurable: true, enumerable: true, get() { if (!thrown) { thrown = 1; throw new Error('test: bad point'); } return vx; }, set(v) { } });
+        Object.defineProperty(pc, '_lmJp', { configurable: true, enumerable: true, get() { if (!thrown) { thrown = 1; throw new Error('test: bad point'); } return pj; }, set(v) { } });
         J.LM.updateQuadtree(jc);
         check('failed build: the rebuild threw and the JS fallback is the index', thrown === 1 && J.LM.quadtree && J.LM.quadtree !== J.WasmQuadTree && typeof J.LM.quadtree.some === 'function');
         check('failed build: grid stats reset', statsZero(J), JSON.stringify(J.WasmQuadTree.stats()));
         const left = await aliveCount(s.weak);
         check('failed build: the dense scene is no longer held by the grid', left === 0, left + '/' + s.weak.length + ' alive');
         /* the next normal build uses the grid again */
-        delete pt.x; pt.x = vx;
+        delete pc._lmJp; pc._lmJp = pj;
         J.LM.updateQuadtree(jc);
         check('after a failed build the grid is used again', J.LM.quadtree === J.WasmQuadTree && J.WasmQuadTree.stats().points > 0);
         cells.length = 0;

@@ -275,16 +275,23 @@
         /*
          * Jelly physics state.
          *
-         * The point objects are kept directly on each cell, matching the
-         * Delta-style CPU perimeter simulation.
-         * A pellet made new on its old object (_lmRenew) keeps its two arrays, emptied: none is
-         * made here for it (a new cell has none: the prototype holds no points).
+         * The perimeter (Delta-style CPU simulation) is packed per cell: _lmJp is one array
+         * of doubles with point i at 3 * i (x, y, rl), _lmJn its point count, _lmJa the
+         * points array it belongs to (see jellySync). points keeps one record per point for
+         * every other reader: a view of its packed slot (jellyBind). A plain array of numbers
+         * (unboxed doubles in V8), not a typed array: no backing store per cell outside the
+         * JS heap.
+         * A pellet made new on its old object (_lmRenew) keeps its arrays and buffer, emptied:
+         * none is made here for it (a new cell has none: the prototype holds no points).
          */
         var _lmPts = this.points, _lmPtsV = this.pointsVel;
         if (_lmPts) _lmPts.length = 0;
         if (_lmPtsV) _lmPtsV.length = 0;
         this.points = _lmPts || [];
         this.pointsVel = _lmPtsV || [];
+        this._lmJp = this._lmJp || null;
+        this._lmJn = 0;
+        this._lmJa = this.points;
         this.maxPointRad = 0;
         /* centre the last movePoints() placed the points around (NaN: none yet) and
          * whether frames between jelly steps moved them since (LM.holdJellyCells) */
@@ -549,6 +556,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             else {
                 this.pointsVel = [];
             }
+            this._lmJn = 0;
+            this._lmJa = this.points;
 
             this.maxPointRad = 0;
             this._lmJellyCX = this._lmJellyCY = NaN;
@@ -639,55 +648,64 @@ window.ogarbasicassembly = ogarbasicassembly;
              * order and velocity sequence. Avoid splice's temporary arrays and
              * recycle retired point records in a bounded shared pool.
              * The collision index is rebuilt after all perimeters are prepared;
-             * no queries use the previous frame's retired point records. */
+             * no queries use the previous frame's retired point records.
+             * The packed slots (x, y, rl) move with their records. */
+            this.jellySync();
             var points = this.points, velocities = this.pointsVel;
             if (points.length === numPoints) return;
-            var pool = window._lmJellyPointPool || (window._lmJellyPointPool = []);
-            var len, k, point, velocity, copy;
+            var len, k, o, velocity, copy, buf;
             while (points.length > numPoints) {
                 len = points.length;
                 var removeIndex = Math.random() * len | 0;
-                var retired = points[removeIndex];
+                /* detached with its values before its slot is overwritten */
+                this.jellyRetire(points[removeIndex]);
+                buf = this._lmJp;
                 for (k = removeIndex; k + 1 < len; k++) {
                     points[k] = points[k + 1];
+                    points[k]._i = k;
                     velocities[k] = velocities[k + 1];
+                    o = k * 3;
+                    buf[o] = buf[o + 3];
+                    buf[o + 1] = buf[o + 4];
+                    buf[o + 2] = buf[o + 5];
                 }
                 points.pop();
                 velocities.pop();
-                if (retired && pool.length < 8192) {
-                    retired.parent = null; // never retain the old logical cell
-                    pool.push(retired);
-                }
+                this._lmJn = len - 1;
             }
 
             if (points.length === 0 && numPoints !== 0) {
-                copy = pool.pop() || { x: 0, y: 0, rl: 0, parent: null };
-                copy.x = this.x;
-                copy.y = this.y;
-                copy.rl = this.size;
-                copy.parent = this;
-                points.push(copy);
+                buf = this.jellyCap(1);
+                buf[0] = this.x;
+                buf[1] = this.y;
+                buf[2] = this.size;
+                points.push(this.jellyBind(0));
                 velocities.push(Math.random() - 0.5);
+                this._lmJn = 1;
             }
 
             while (points.length < numPoints) {
                 len = points.length;
                 var insertIndex = Math.random() * len | 0;
-                point = points[insertIndex];
                 velocity = velocities[insertIndex];
-                copy = pool.pop() || { x: 0, y: 0, rl: 0, parent: null };
-                copy.x = point.x;
-                copy.y = point.y;
-                copy.rl = point.rl;
-                copy.parent = this;
+                buf = this.jellyCap(len + 1);
+                /* the copy takes insertIndex; the copied point and those after it move up
+                 * one, so slot insertIndex keeps its values: they are the copy's */
+                copy = this.jellyBind(insertIndex);
                 points.push(copy);
                 velocities.push(velocity);
                 for (k = len; k > insertIndex; k--) {
                     points[k] = points[k - 1];
+                    points[k]._i = k;
                     velocities[k] = velocities[k - 1];
+                    o = k * 3;
+                    buf[o] = buf[o - 3];
+                    buf[o + 1] = buf[o - 2];
+                    buf[o + 2] = buf[o - 1];
                 }
                 points[insertIndex] = copy;
                 velocities[insertIndex] = velocity;
+                this._lmJn = len + 1;
             }
         };
 
@@ -714,14 +732,15 @@ window.ogarbasicassembly = ogarbasicassembly;
          * ═══════════════════════════════════════════════════════════════
          */
         this.movePoints = function () {
-            var points =
-                this.points;
+            /* the packed perimeter: point i at 3 * i (x, y, rl) */
+            var len =
+                this.jellySync();
+
+            var jp =
+                this._lmJp;
 
             var velocity =
                 this.pointsVel;
-
-            var len =
-                points.length;
 
             if (
                 len === 0 ||
@@ -841,6 +860,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             var collisionProbe = null;
             var collisionPoint = null;
             var collisionTest = null;
+            /* the point a JS PointQuadTree question is about */
+            var collisionAt = null;
 
             /*
              * Broad phase: one query over the bounding box of all this cell's
@@ -862,6 +883,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 !collisionGrid
             ) {
                 collisionProbe = { x: 0, y: 0, w: 10, h: 10 };
+                collisionAt = { x: 0, y: 0 };
                 collisionTest = function (item) {
                     return (
                         item &&
@@ -877,8 +899,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 var broadMinX = Infinity, broadMinY = Infinity, broadMaxX = -Infinity, broadMaxY = -Infinity;
                 var broadOk = true;
                 for (var broadIndex = 0; broadIndex < len; broadIndex++) {
-                    var broadP = points[broadIndex];
-                    var broadX = broadP.x, broadY = broadP.y;
+                    var broadX = jp[broadIndex * 3], broadY = jp[broadIndex * 3 + 1];
                     if (!isFinite(broadX) || !isFinite(broadY)) { broadOk = false; break; }
                     if (broadX < broadMinX) broadMinX = broadX;
                     if (broadX > broadMaxX) broadMaxX = broadX;
@@ -928,28 +949,32 @@ window.ogarbasicassembly = ogarbasicassembly;
                 pointIndex < len;
                 pointIndex++
             ) {
-                var curP =
-                    points[
-                        pointIndex
-                    ];
+                var curO =
+                    pointIndex * 3;
+
+                var curX =
+                    jp[curO];
+
+                var curY =
+                    jp[curO + 1];
 
                 var curRl =
-                    curP.rl;
+                    jp[curO + 2];
 
-                /* neighbours without a modulo (points[i - 1] is already this step's) */
+                /* neighbours without a modulo (point i - 1 is already this step's) */
                 var prevRl =
-                    points[
-                        pointIndex > 0
+                    jp[
+                        (pointIndex > 0
                             ? pointIndex - 1
-                            : len - 1
-                    ].rl;
+                            : len - 1) * 3 + 2
+                    ];
 
                 var nextRl =
-                    points[
-                        pointIndex + 1 < len
+                    jp[
+                        (pointIndex + 1 < len
                             ? pointIndex + 1
-                            : 0
-                    ].rl;
+                            : 0) * 3 + 2
+                    ];
 
 
                 /*
@@ -964,8 +989,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                 ) {
                     affected =
                         gridTouches(
-                            curP.x,
-                            curP.y,
+                            curX,
+                            curY,
                             collisionOrd
                         );
                 }
@@ -975,9 +1000,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                     !skipCollisionQueries
                 ) {
                     // Reuse one probe rect and predicate (no per-point allocations).
-                    collisionProbe.x = curP.x - 5;
-                    collisionProbe.y = curP.y - 5;
-                    collisionPoint = curP;
+                    collisionProbe.x = curX - 5;
+                    collisionProbe.y = curY - 5;
+                    collisionAt.x = curX;
+                    collisionAt.y = curY;
+                    collisionPoint = collisionAt;
 
                     affected =
                         collisionIndex.some(
@@ -1046,7 +1073,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     ) /
                     10;
 
-                curP.rl =
+                jp[curO + 2] =
                     newRl;
 
 
@@ -1078,12 +1105,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                 }
 
 
-                curP.x =
+                jp[curO] =
                     cellX +
                     trigC[pointIndex] *
                     renderRadius;
 
-                curP.y =
+                jp[curO + 1] =
                     cellY +
                     trigS[pointIndex] *
                     renderRadius;
@@ -1119,20 +1146,132 @@ window.ogarbasicassembly = ogarbasicassembly;
          * movePoints(): around the step's own centre this gives back exactly the points
          * that step left. Changes no radius, velocity or point count. */
         this.placeJellyPoints = function (cx, cy) {
-            var points = this.points;
-            var len = points.length;
+            var len = this.jellySync();
             if (len === 0) return;
+            var jp = this._lmJp;
             var _lmTrig = this.jellyTrig(len);
             var isVirus = this.isVirus;
             for (var i = 0; i < len; i++) {
-                var p = points[i];
-                var renderRadius = p.rl;
+                var o = i * 3;
+                var renderRadius = jp[o + 2];
                 if (isVirus && (i & 1) === 0) {
                     renderRadius += (defaultSettings.virusSpikesSize || 6);
                 }
-                p.x = cx + _lmTrig.c[i] * renderRadius;
-                p.y = cy + _lmTrig.s[i] * renderRadius;
+                jp[o] = cx + _lmTrig.c[i] * renderRadius;
+                jp[o + 1] = cy + _lmTrig.s[i] * renderRadius;
             }
+        };
+
+        /*
+         * Packed perimeter (see the constructor). jellySync() before the packed values are
+         * read: an array put in this.points from outside (records with x, y, rl) or one whose
+         * length changed is taken over (jellyAdopt). Returns the point count.
+         * Other readers keep using this.points: each record is a view of its slot.
+         */
+        this.jellySync = function () {
+            var pts = this.points;
+            if (pts && pts === this._lmJa && pts.length === this._lmJn) return this._lmJn;
+            return this.jellyAdopt();
+        };
+        /* Copy the records of this.points into the packed slots, then make each record a view
+         * of its slot (a record that is not already this cell's view of that slot is
+         * replaced in the array; its values are those it had). */
+        this.jellyAdopt = function () {
+            var pts = this.points;
+            this._lmJa = pts || null;
+            this._lmJn = 0;
+            if (!pts) return 0;
+            var n = pts.length, i, p;
+            /* read all first: the records may be views of this cell's own slots */
+            var tmp = LM._lmJellyAdoptTmp;
+            if (!tmp || tmp.length < n * 3) tmp = LM._lmJellyAdoptTmp = new Float64Array(Math.max(n * 3, 384));
+            for (i = 0; i < n; i++) {
+                p = pts[i];
+                tmp[i * 3] = p ? p.x : NaN;
+                tmp[i * 3 + 1] = p ? p.y : NaN;
+                tmp[i * 3 + 2] = p ? p.rl : NaN;
+            }
+            var buf = this.jellyCap(n);
+            for (i = 0; i < n * 3; i++) buf[i] = tmp[i];
+            var View = this.jellyPointType();
+            for (i = 0; i < n; i++) {
+                p = pts[i];
+                if (!(p instanceof View && p._c === this && p._i === i)) pts[i] = this.jellyBind(i);
+            }
+            this._lmJn = n;
+            return n;
+        };
+        /* the packed array with room for n points (grown by doubling, values kept; filled
+         * with NaN, a double, so it stays an array of unboxed doubles) */
+        this.jellyCap = function (n) {
+            var b = this._lmJp;
+            if (b && b.length >= n * 3) return b;
+            if (!b) b = this._lmJp = [];
+            var c = 8;
+            while (c < n) c *= 2;
+            while (b.length < c * 3) b.push(NaN);
+            return b;
+        };
+        /* The point record type, one per window: x, y and rl read and write slot _i of the
+         * cell _c; a detached record (_c null: retired to the pool) keeps its last values. */
+        this.jellyPointType = function () {
+            var View = LM._lmJellyPointType;
+            if (View) return View;
+            View = function LmJellyPoint() {
+                this._c = null;
+                this._i = 0;
+                this._x = 0;
+                this._y = 0;
+                this._rl = 0;
+                this.parent = null;
+            };
+            var slot = function (k, own) {
+                return {
+                    enumerable: true,
+                    get: function () { var c = this._c; return c !== null ? c._lmJp[this._i * 3 + k] : this[own]; },
+                    set: function (v) { var c = this._c; if (c !== null) c._lmJp[this._i * 3 + k] = v; else this[own] = v; }
+                };
+            };
+            Object.defineProperties(View.prototype, { x: slot(0, '_x'), y: slot(1, '_y'), rl: slot(2, '_rl') });
+            LM._lmJellyPointType = View;
+            return View;
+        };
+        /* a record for slot i of this cell, from the shared pool when it has one */
+        this.jellyBind = function (i) {
+            var View = this.jellyPointType();
+            var pool = window._lmJellyPointPool || (window._lmJellyPointPool = []);
+            var p = pool.pop();
+            if (!(p instanceof View)) p = new View();
+            p._c = this;
+            p._i = i;
+            p.parent = this;
+            return p;
+        };
+        /* A record leaves the perimeter: it keeps its values, holds no cell (never retain the
+         * old logical cell) and goes back to the bounded pool. */
+        this.jellyRetire = function (p) {
+            if (!p) return;
+            var c = p._c;
+            if (c && c._lmJp) {
+                var o = p._i * 3;
+                p._x = c._lmJp[o];
+                p._y = c._lmJp[o + 1];
+                p._rl = c._lmJp[o + 2];
+            }
+            p._c = null;
+            p.parent = null;
+            var pool = window._lmJellyPointPool || (window._lmJellyPointPool = []);
+            if (pool.length < 8192) pool.push(p);
+        };
+        /* drop the whole perimeter: its records go back to the pool, points and the packed
+         * count are empty (velocities are the caller's) */
+        this.jellyClear = function () {
+            var pts = this.points;
+            if (!pts) return;
+            this.jellySync();
+            for (var i = 0; i < pts.length; i++) this.jellyRetire(pts[i]);
+            pts.length = 0;
+            this._lmJn = 0;
         };
 
         this.update = function (x, y, mass, isVirus, isPlayer, nick) {
@@ -2683,12 +2822,15 @@ window.ogarbasicassembly = ogarbasicassembly;
                              * Viruses already received alternating outward
                              * jaggedness inside movePoints().
                              */
-                            var point =
-                                this.points[0];
+                            var jellyPointCount =
+                                this.jellySync();
+
+                            var jellyXY =
+                                this._lmJp;
 
                             style.moveTo(
-                                point.x,
-                                point.y
+                                jellyXY[0],
+                                jellyXY[1]
                             );
 
                             for (
@@ -2696,18 +2838,13 @@ window.ogarbasicassembly = ogarbasicassembly;
                                     1;
 
                                 jellyPointIndex <
-                                this.points.length;
+                                jellyPointCount;
 
                                 jellyPointIndex++
                             ) {
-                                point =
-                                    this.points[
-                                        jellyPointIndex
-                                    ];
-
                                 style.lineTo(
-                                    point.x,
-                                    point.y
+                                    jellyXY[jellyPointIndex * 3],
+                                    jellyXY[jellyPointIndex * 3 + 1]
                                 );
                             }
                         }

@@ -600,6 +600,30 @@ function maxDiff(a, b) {
             J.window._lmJellyPointPool.every(p => p.parent === null));
     }
 
+    /* PERF-JELLY differential: the packed point storage gives exactly the perimeters the
+     * point-object code gave (fixtures/diff-jelly.json, recorded from 0e2bc9166) */
+    {
+        const diff = require('./lib/differential.js');
+        const fx = diff.fixture('diff-jelly.json');
+        for (const want of fx.runs) {
+            const J = B.loadJelly();
+            await J.initWasm();
+            const got = diff.runJellyFrames(J, B, want.engine, want.frames);
+            check('differential ' + want.engine + ', ' + want.frames + ' frames: same points, radii and velocities as the point-object code',
+                got.sha1 === want.sha1 && got.points === want.points, got.points + ' points, sha1 ' + got.sha1.slice(0, 12) + ' / ' + want.sha1.slice(0, 12));
+        }
+        /* records put in from outside are taken over; the records stay views of the packed slots */
+        const J = B.loadJelly();
+        const c = ring(body(J, 1, 0, 0, 80), 12, 4, B.makeRng(5));
+        J.drawRender.scale = 12 / 80;
+        c.updateNumPoints();
+        const View = J.LM._lmJellyPointType;
+        check('plain records put in points are taken over as views of the packed perimeter',
+            c.points.length === 12 && c.points.every((p, i) => p instanceof View && p.parent === c && p.x === c._lmJp[i * 3] && p.rl === c._lmJp[i * 3 + 2]));
+        c.points[3].x = 7;
+        check('  writes through a record reach the packed slot', c._lmJp[9] === 7);
+    }
+
     {
         /* movePoints() looks up touches() on the grid once per point: it must be a fast-mode
          * object (a literal with getters is a dictionary) */

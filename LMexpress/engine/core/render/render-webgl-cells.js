@@ -1191,11 +1191,35 @@
 
 
         /*
+         * The perimeter of a jelly body packed (point i at 3 * i: x, y, rl): the cell's own
+         * buffer while it matches cell.points (Cell.jellySync), else the points copied into a
+         * scratch buffer (bodies made from plain records). Reads only; the count is
+         * cell.points.length.
+         */
+        _lmJellyPacked(
+            cell
+        ) {
+            var pts = cell.points;
+            var n = pts ? pts.length : 0;
+            if (cell._lmJp && cell._lmJa === pts && cell._lmJn === n) return cell._lmJp;
+            var s = this._lmJellyScratchXY;
+            if (!s || s.length < n * 3) s = this._lmJellyScratchXY = new Float64Array(Math.max(n * 3, 384));
+            for (var i = 0; i < n; i++) {
+                var p = pts[i];
+                s[i * 3] = p.x;
+                s[i * 3 + 1] = p.y;
+                s[i * 3 + 2] = p.rl;
+            }
+            return s;
+        },
+
+
+        /*
          * Fill vertices of one jelly body (format above): the centre, then this
-         * frame's perimeter points. Everything per vertex comes from locals: this
-         * object has hundreds of properties, and reading them for each of the
-         * 11 floats of every vertex was a large part of the frame. Returns the
-         * index of the centre vertex.
+         * frame's perimeter points (packed, see _lmJellyPacked). Everything per
+         * vertex comes from locals: this object has hundreds of properties, and
+         * reading them for each of the 11 floats of every vertex was a large part
+         * of the frame. Returns the index of the centre vertex.
          */
         _lmJellyWriteFill(
             cell,
@@ -1234,7 +1258,7 @@
                 2 *
                 textureRadius;
             var n =
-                points.length;
+                cell.points.length;
 
             d[o] = cx + offX;
             d[o + 1] = cy + offY;
@@ -1253,12 +1277,10 @@
                 i < n;
                 i++
             ) {
-                var p =
-                    points[i];
                 var px =
-                    p.x;
+                    points[i * 3];
                 var py =
-                    p.y;
+                    points[i * 3 + 1];
 
                 o +=
                     stride;
@@ -1400,7 +1422,8 @@
 
 
         /*
-         * Build a real thick perimeter from the final jelly polygon.
+         * Build a real thick perimeter from the final jelly polygon (points: packed,
+         * see _lmJellyPacked; the count is cell.points.length).
          *
          * Averaged edge normals keep:
          *
@@ -1422,8 +1445,8 @@
             toFill
         ) {
             var n =
-                points
-                    ? points.length
+                points && cell && cell.points
+                    ? cell.points.length
                     : 0;
 
 
@@ -1498,10 +1521,11 @@
                     n;
                 i++
             ) {
-                var cur =
-                    points[
-                        i
-                    ];
+                var curX =
+                    points[i * 3];
+
+                var curY =
+                    points[i * 3 + 1];
 
                 var x, y, len;
 
@@ -1515,11 +1539,11 @@
                      * created by movePoints() (+virusSpikesSize on even indices).
                      */
                     x =
-                        cur.x -
+                        curX -
                         cell.x;
 
                     y =
-                        cur.y -
+                        curY -
                         cell.y;
 
                     len =
@@ -1532,35 +1556,35 @@
                         1;
                 }
                 else {
-                    var prev =
-                        points[
+                    var prevO =
+                        (
                             (
                                 i -
                                 1 +
                                 n
                             ) %
                             n
-                        ];
+                        ) * 3;
 
 
-                    var next =
-                        points[
+                    var nextO =
+                        (
                             (
                                 i +
                                 1
                             ) %
                             n
-                        ];
+                        ) * 3;
 
 
                     var tx =
-                        next.x -
-                        prev.x;
+                        points[nextO] -
+                        points[prevO];
 
 
                     var ty =
-                        next.y -
-                        prev.y;
+                        points[nextO + 1] -
+                        points[prevO + 1];
 
 
                     x =
@@ -1572,12 +1596,12 @@
 
 
                     var rx =
-                        cur.x -
+                        curX -
                         cell.x;
 
 
                     var ry =
-                        cur.y -
+                        curY -
                         cell.y;
 
 
@@ -1664,11 +1688,11 @@
                 var fOffX = this._glJellyOffX || 0;
                 var fOffY = this._glJellyOffY || 0;
                 for (var fe = 0; fe < n; fe++) {
-                    var fp = points[fe];
+                    var fpx = points[fe * 3], fpy = points[fe * 3 + 1];
                     for (var side = 0; side < 2; side++) {
                         var off = side ? outerOffset : innerOffset;
-                        fd[fo] = fp.x + nx[fe] * off + fOffX;
-                        fd[fo + 1] = fp.y + ny[fe] * off + fOffY;
+                        fd[fo] = fpx + nx[fe] * off + fOffX;
+                        fd[fo + 1] = fpy + ny[fe] * off + fOffY;
                         fd[fo + 2] = 0.5;
                         fd[fo + 3] = 0.5;
                         fd[fo + 4] = r;
@@ -1702,11 +1726,13 @@
                     n;
                 e++
             ) {
-                var p =
-                    points[e];
+                var epx =
+                    points[e * 3];
+                var epy =
+                    points[e * 3 + 1];
 
-                d[o] = p.x + nx[e] * innerOffset + offX;
-                d[o + 1] = p.y + ny[e] * innerOffset + offY;
+                d[o] = epx + nx[e] * innerOffset + offX;
+                d[o + 1] = epy + ny[e] * innerOffset + offY;
                 d[o + 2] = r;
                 d[o + 3] = g;
                 d[o + 4] = b;
@@ -1716,8 +1742,8 @@
                 o +=
                     stride;
 
-                d[o] = p.x + nx[e] * outerOffset + offX;
-                d[o + 1] = p.y + ny[e] * outerOffset + offY;
+                d[o] = epx + nx[e] * outerOffset + offX;
+                d[o + 1] = epy + ny[e] * outerOffset + offY;
                 d[o + 2] = r;
                 d[o + 3] = g;
                 d[o + 4] = b;
@@ -2620,11 +2646,13 @@
 
 
                     var points =
-                        cell.points;
+                        this._lmJellyPacked(
+                            cell
+                        );
 
 
                     var pointCount =
-                        points.length;
+                        cell.points.length;
 
 
                     /*

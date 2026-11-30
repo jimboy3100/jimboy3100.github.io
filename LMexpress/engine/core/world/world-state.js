@@ -104,15 +104,7 @@
 
                         /* the dropped records go back to the shared pool (the copy above took
                          * its own from it); no index is queried before the next step rebuilds it */
-                        var dropPool = window._lmJellyPointPool || (window._lmJellyPointPool = []);
-                        for (var dp = 0; dp < cell.points.length; dp++) {
-                            var dropped = cell.points[dp];
-                            if (dropped && dropPool.length < 8192) {
-                                dropped.parent = null;
-                                dropPool.push(dropped);
-                            }
-                        }
-                        cell.points.length = 0;
+                        cell.jellyClear();
 
                         if (cell.pointsVel) {
                             cell.pointsVel.length = 0;
@@ -308,27 +300,21 @@
             if (!(dx * dx + dy * dy <= r * r)) return false;
             var points = cell.points || (cell.points = []);
             var vel = cell.pointsVel || (cell.pointsVel = []);
-            var pool = window._lmJellyPointPool || (window._lmJellyPointPool = []);
-            var i, p, q;
+            var i, o;
             /* a short start set (fewer than 3 points) goes back to the pool */
-            for (i = 0; i < points.length; i++) {
-                if (points[i] && pool.length < 8192) {
-                    points[i].parent = null;
-                    pool.push(points[i]);
-                }
-            }
-            points.length = 0;
+            cell.jellyClear();
             vel.length = 0;
+            from.jellySync();
+            var sb = from._lmJp, db = cell.jellyCap(n);
             for (i = 0; i < n; i++) {
-                q = src[i];
-                p = pool.pop() || { x: 0, y: 0, rl: 0, parent: null };
-                p.x = q.x + dx;
-                p.y = q.y + dy;
-                p.rl = q.rl;
-                p.parent = cell;
-                points.push(p);
+                o = i * 3;
+                db[o] = sb[o] + dx;
+                db[o + 1] = sb[o + 1] + dy;
+                db[o + 2] = sb[o + 2];
+                points.push(cell.jellyBind(i));
                 vel.push(srcVel[i]);
             }
+            cell._lmJn = n;
             /* around this frame's centre, as its own last step would lay it */
             if (typeof cell.placeJellyPoints === "function") cell.placeJellyPoints(cell.x, cell.y);
             cell.maxPointRad = from.maxPointRad || 0;
@@ -641,6 +627,10 @@
                 ) {
                     continue;
                 }
+
+                /* the records are views of the packed perimeter (an array put there from
+                 * outside is taken over first, so movePoints() moves these records) */
+                if (typeof cell.jellySync === "function") cell.jellySync();
 
 
                 for (

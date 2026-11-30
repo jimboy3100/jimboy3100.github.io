@@ -74,4 +74,32 @@ const lib = require(path.join(ROOT, 'developers', 'tests', 'lib', 'differential.
         ids: ids, stub: stubOut, resolver: resOut
     });
 }
-console.log('fixtures written to ' + OUT);
+/* ---------- E. jelly perimeters with point objects (0e2bc9166, before the packed point storage) ---------- */
+(async function () {
+    const rev = '0e2bc9166';
+    const os = require('os');
+    const sp = require(path.join(ROOT, 'developers', 'tests', 'lib', 'source-paths.js'));
+    const B = require(path.join(ROOT, 'developers', 'tests', 'bench-dense.js'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-diff-jelly-'));
+    try {
+        /* the engine of that commit (its module files rebuilt into ogario.v4.js like the tests do) */
+        fs.writeFileSync(path.join(dir, 'old.tar'), cp.execFileSync('git', ['-C', ROOT, 'archive', '--format=tar', rev, 'LMexpress/engine'], { maxBuffer: 1 << 28 }));
+        cp.execFileSync('tar', ['-xf', 'old.tar'], { cwd: dir });
+        const src = path.join(dir, 'ogario.v4.js'), qt = path.join(dir, 'wasm_quadtree.js');
+        fs.writeFileSync(src, sp.readSource('ogario/ogario.v4.js', dir));
+        fs.writeFileSync(qt, fs.readFileSync(path.join(dir, 'LMexpress', 'engine', 'wasm_quadtree.js')));
+        const runs = [];
+        for (const [engine, frames] of [['wasm', 40], ['js', 15]]) {
+            const J = B.loadJelly({ src: src, qt: qt });
+            await J.initWasm();
+            runs.push(lib.runJellyFrames(J, B, engine, frames));
+        }
+        write('diff-jelly.json', {
+            about: 'PERF-JELLY: jelly perimeters of the point-object code (git show 0e2bc9166, LMexpress/engine rebuilt into ogario.v4.js) after N frames of lib/differential.js runJellyFrames (seeded dense scene, zoom changes, hold frames, copies handed over): sha1 of every body point count, maxPointRad, step centre and x, y, rl, velocity per point as float64, on the point grid (wasm) and on the JS PointQuadTree fallback (js).',
+            runs: runs
+        });
+    } finally {
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { }
+    }
+    console.log('fixtures written to ' + OUT);
+})().catch((e) => { console.error(e); process.exit(1); });

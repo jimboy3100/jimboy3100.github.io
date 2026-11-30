@@ -6,6 +6,7 @@
  *   renderbatch.js diff-ringbatch.json   DUP-07 gridGl ring batch instance data (39dab0b86)
  *   sendbounds.js  diff-sendbuffer.json  DUP-02/NET-01 sendBuffer / sendMessage bytes (1bed4d57f)
  *   skinresolver.js diff-skinkinds.json  DUP-06 skin kinds (dd11c2e1c)
+ *   jelly.js       diff-jelly.json       PERF-JELLY packed jelly point storage (0e2bc9166)
  * A fixture records what the old code did; where a consolidation corrected a defect on purpose,
  * the test names the case and checks the corrected value instead. */
 'use strict';
@@ -182,4 +183,51 @@ function runSkinKinds(o, ids) {
     return ids.map((id) => ({ kind: safe(() => R.classify(id)), url: safe(() => R.idUrl(id) || '') }));
 }
 
-module.exports = { block, method, fixture, ringScenes, runRingScene, sendSteps, runSendSteps, skinIds, runSkinKinds };
+/* ---- PERF-JELLY: jelly perimeters after N frames (packed point storage) ----
+ * J: a developers/tests/bench-dense.js loadJelly() of the code to run, B: bench-dense.js. A seeded
+ * dense scene runs `frames` frames of the real passes (prepareJellyCells, updateQuadtree,
+ * movePoints; every third frame a hold frame with holdJellyCells; the zoom changes every 6
+ * frames, so point counts change; coincident copies hide and show behind each other, so
+ * perimeters are dropped and handed over). Returns the point count, the sha1 of every body's
+ * count, maxPointRad, step centre and x, y, rl, velocity of each point (float64) and the first
+ * values in clear. */
+function runJellyFrames(J, B, engine, frames) {
+    J.setEngine(engine);
+    J.setRandomSeed(29);
+    const cells = B.makeScene(J, 400, 150, 4242);
+    const pairs = [];
+    for (let i = 0; i + 1 < cells.length && pairs.length < 12; i++) {
+        const a = cells[i], b = cells[i + 1];
+        if (!a.isFood && !b.isFood && a.x === b.x && a.y === b.y && a.size === b.size) { pairs.push([a, b]); i++; }
+    }
+    pairs.forEach((p, k) => p.forEach((c) => { c.spectator = 1 + (k & 1); c._lmGen = 1; c._lmRawId = 500 + k; }));
+    const scales = [0.35, 0.3, 0.42, 0.5, 0.33];
+    const scratch = [];
+    for (let f = 0; f < frames; f++) {
+        J.drawRender.scale = scales[((f / 6) | 0) % scales.length];
+        B.stepWorld(J, cells);
+        if (f % 5 === 2) pairs.forEach((p, k) => {
+            const show = p[((f / 5) + k) & 1], hide = show === p[0] ? p[1] : p[0];
+            hide.invisible = true; hide._lmMbTwin = show; show.invisible = false; show._lmMbTwin = null;
+        });
+        J.drawRender._jellyFrameId++;
+        const hold = f % 3 === 1;
+        const jc = J.LM.prepareJellyCells(J.LM.cells, scratch, hold, 0);
+        if (hold) { J.LM.holdJellyCells(jc); continue; }
+        if (jc.length) J.LM.updateQuadtree(jc); else J.LM.clearJellyIndex();
+        for (const c of jc) c.movePoints();
+    }
+    const v = [];
+    let points = 0;
+    for (const c of cells) {
+        if (c.isFood) continue;
+        const pts = c.points || [], vel = c.pointsVel || [];
+        v.push(pts.length, c.maxPointRad || 0, c._lmJellyCX, c._lmJellyCY);
+        for (let i = 0; i < pts.length; i++) v.push(pts[i].x, pts[i].y, pts[i].rl, vel[i]);
+        points += pts.length;
+    }
+    const f64 = Float64Array.from(v);
+    return { engine, frames, points, values: v.length, sha1: crypto.createHash('sha1').update(Buffer.from(f64.buffer)).digest('hex'), head: v.slice(0, 24) };
+}
+
+module.exports = { block, method, fixture, ringScenes, runRingScene, sendSteps, runSendSteps, skinIds, runSkinKinds, runJellyFrames };
