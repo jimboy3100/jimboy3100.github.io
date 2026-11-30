@@ -3503,15 +3503,148 @@
 
             var data =
                 this.glCellInstanceData;
+            var count = this._lmCellPack(cellsArray, data, this.glCellMaxInstances, false);
+            if (count < 0) return false;
+            var U = /** @type {LmCellUniforms} */ (this._lmCellU);
+            var viewScale = U.viewScale;
+            var _virusExtraRadius = U.virusExtraRadius, _virusStrokeWidth = U.virusStrokeWidth, _virusSpikesRatio = U.virusSpikesRatio,
+                _virusSpikesSize = U.virusSpikesSize, _virusGlowSize = U.virusGlowSize, _virusGlowRGB = U.virusGlowRGB;
 
+            if (count === 0) return true;
 
+            // Depth testing: closer fragments (lower Z) occlude farther ones; the frame blend
+            this._lmGlPass(gl, this.glCellProgram, this.glCellVAO, 1, gl.LESS, true);
+
+            // Bind skin texture arrays (unit 0, the second one on unit 11)
+            this._lmSkinBind(gl);
+
+            gl.uniform2f(
+                this.u_cell_viewCenter,
+                this.camX,
+                this.camY
+            );
+
+            gl.uniform2f(
+                this.u_cell_viewScale,
+                2.0 *
+                    viewScale /
+                    this.canvasWidth,
+                2.0 *
+                    viewScale /
+                    this.canvasHeight
+            );
+
+            gl.uniform1i(
+                this.u_skinArray,
+                0
+            );
+            gl.uniform1i(this.u_skinArray2, 11);
+
+            /*
+             * ============================================================
+             * VIRUS SHADER SETTINGS
+             * ============================================================
+             */
+
+            gl.uniform1f(
+                this.u_cell_virusExtraRadius,
+                _virusExtraRadius
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusStrokeWidth,
+                _virusStrokeWidth
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusSpikesEnabled,
+                defaultmapsettings
+                    .virusSpikes
+                    ? 1.0
+                    : 0.0
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusSpikesRatio,
+                _virusSpikesRatio
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusSpikesSize,
+                _virusSpikesSize
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusGlowEnabled,
+                defaultmapsettings
+                    .virusGlow
+                    ? 1.0
+                    : 0.0
+            );
+
+            gl.uniform1f(
+                this.u_cell_virusGlowSize,
+                _virusGlowSize
+            );
+
+            gl.uniform3f(
+                this.u_cell_virusGlowColor,
+                _virusGlowRGB[0],
+                _virusGlowRGB[1],
+                _virusGlowRGB[2]
+            );
+
+            /* Cell contours (0: filled bodies): the quad of an ordinary cell grows by
+             * the outer half of the stroke and 1.5 px for its antialiased edge. */
+            if (this.u_cell_contour) {
+                gl.uniform2f(this.u_cell_contour, U.contour[0], U.contour[1]);
+            }
+
+            gl.bindBuffer(
+                gl.ARRAY_BUFFER,
+                this.glCellInstanceVBO
+            );
+            gl.bufferSubData(
+                gl.ARRAY_BUFFER,
+                0,
+                data.subarray(
+                    0,
+                    count * 10
+                )
+            );
+
+            if (this.u_cell_glowPass) gl.uniform1f(this.u_cell_glowPass, 0.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+            /*
+             * Virus glow halo: second pass without depth writes (like the jelly
+             * path), so the halo does not hide smaller cells' nick/mass in the
+             * text pass. Pass 1 above discarded the glow-only fragments.
+             */
+            if (
+                this.u_cell_glowPass &&
+                defaultmapsettings.virusGlow &&
+                _virusGlowSize > 0
+            ) {
+                gl.uniform1f(this.u_cell_glowPass, 1.0);
+                gl.depthMask(false);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                gl.depthMask(true);
+                gl.uniform1f(this.u_cell_glowPass, 0.0);
+            }
+
+            if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - _tGL);
+            return true;
+        },
+        /* The fixed-circle instance writer of drawWebGLCellBatch (jelly off): the 10 floats of
+         * every GPU cell into data (at most max), _webglRendered / _webglZ as the batch sets them,
+         * and the uniform values of the frame in this._lmCellU. The count, or -1 when the whole
+         * frame must go to Canvas2D (every cell flag reset). noSkins: the backend has no skin
+         * layers (PixiJS before P2): a skinned cell aborts (_lmPackNoSkin). Shared by the raw
+         * WebGL submit below and the PixiJS body mesh of branch pixi-renderer (drawPixiCellScene). */
+        _lmCellPack(cellsArray, data, max, noSkins) {
+            this._lmPackNoSkin = false;
             var count =
                 0;
-
-
-            var max =
-                this.glCellMaxInstances;
-
 
             var viewScale =
                 this.scale ||
@@ -3528,7 +3661,7 @@
                     if (abortCell._webglCellIdx !== undefined) abortCell._webglCellIdx = undefined;
                     if (abortCell._webglZ !== undefined) abortCell._webglZ = undefined;
                 }
-                return false;
+                return -1;
             };
 
             /* the array is only replaced by initWebGL (context restore); layers
@@ -3975,6 +4108,11 @@
                         /* MB-R02: empty profile skin = no skin; skip nick-based fallback */
                         (_lk._lmProfileSkin && !_lk.skin) ? null :
                         application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
+                    if (skinUrl && noSkins) {
+                        /* the backend has no skin layers yet (branch pixi-renderer, before P2) */
+                        this._lmPackNoSkin = true;
+                        return abortCellBatch();
+                    }
                     if (skinUrl) {
                         /* A video URL found through an alternate skin-map key must
                          * also force the complete batch to Canvas2D. */
@@ -4110,6 +4248,10 @@
 
                 /* a virus with the Dying Light picture: -3 - its layer (still < -1.5) */
                 var _dlVirusLayer = -1;
+                if (cell.isVirus && _lmDlVirus && noSkins) {
+                    this._lmPackNoSkin = true;
+                    return abortCellBatch();
+                }
                 if (cell.isVirus && _lmDlVirus) {
                     _dlVirusLayer = this._lmDlVirusLayer();
                     if (this.glSkinArray !== skinArrayAtStart) {
@@ -4199,132 +4341,23 @@
                 }
             }
 
-            if (count === 0) return true;
-
-            // Depth testing: closer fragments (lower Z) occlude farther ones; the frame blend
-            this._lmGlPass(gl, this.glCellProgram, this.glCellVAO, 1, gl.LESS, true);
-
-            // Bind skin texture arrays (unit 0, the second one on unit 11)
-            this._lmSkinBind(gl);
-
-            gl.uniform2f(
-                this.u_cell_viewCenter,
-                this.camX,
-                this.camY
-            );
-
-            gl.uniform2f(
-                this.u_cell_viewScale,
-                2.0 *
-                    viewScale /
-                    this.canvasWidth,
-                2.0 *
-                    viewScale /
-                    this.canvasHeight
-            );
-
-            gl.uniform1i(
-                this.u_skinArray,
-                0
-            );
-            gl.uniform1i(this.u_skinArray2, 11);
-
-            /*
-             * ============================================================
-             * VIRUS SHADER SETTINGS
-             * ============================================================
-             */
-
-            gl.uniform1f(
-                this.u_cell_virusExtraRadius,
-                _virusExtraRadius
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusStrokeWidth,
-                _virusStrokeWidth
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusSpikesEnabled,
-                defaultmapsettings
-                    .virusSpikes
-                    ? 1.0
-                    : 0.0
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusSpikesRatio,
-                _virusSpikesRatio
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusSpikesSize,
-                _virusSpikesSize
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusGlowEnabled,
-                defaultmapsettings
-                    .virusGlow
-                    ? 1.0
-                    : 0.0
-            );
-
-            gl.uniform1f(
-                this.u_cell_virusGlowSize,
-                _virusGlowSize
-            );
-
-            gl.uniform3f(
-                this.u_cell_virusGlowColor,
-                _virusGlowRGB[0],
-                _virusGlowRGB[1],
-                _virusGlowRGB[2]
-            );
-
+            var _contourHW = defaultmapsettings.cellContours ? 10 : 0;
+            var U = this._lmCellU || (this._lmCellU = { viewScale: 1, virusExtraRadius: 0, virusStrokeWidth: 0, virusSpikesOn: 0, virusSpikesRatio: 0, virusSpikesSize: 0, virusGlowOn: 0, virusGlowSize: 0, virusGlowRGB: [0, 0, 0], contour: [0, 0] });
+            U.viewScale = viewScale;
+            U.virusExtraRadius = _virusExtraRadius;
+            U.virusStrokeWidth = _virusStrokeWidth;
+            U.virusSpikesOn = defaultmapsettings.virusSpikes ? 1.0 : 0.0;
+            U.virusSpikesRatio = _virusSpikesRatio;
+            U.virusSpikesSize = _virusSpikesSize;
+            U.virusGlowOn = defaultmapsettings.virusGlow ? 1.0 : 0.0;
+            U.virusGlowSize = _virusGlowSize;
+            U.virusGlowRGB = _virusGlowRGB;
             /* Cell contours (0: filled bodies): the quad of an ordinary cell grows by
              * the outer half of the stroke and 1.5 px for its antialiased edge (filled
              * bodies too: their edge is centred on the radius, as Canvas2D's). */
-            var _contourHW = defaultmapsettings.cellContours ? 10 : 0;
-            if (this.u_cell_contour) {
-                gl.uniform2f(this.u_cell_contour, _contourHW, _contourHW + 1.5 / viewScale);
-            }
-
-            gl.bindBuffer(
-                gl.ARRAY_BUFFER,
-                this.glCellInstanceVBO
-            );
-            gl.bufferSubData(
-                gl.ARRAY_BUFFER,
-                0,
-                data.subarray(
-                    0,
-                    count * 10
-                )
-            );
-
-            if (this.u_cell_glowPass) gl.uniform1f(this.u_cell_glowPass, 0.0);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            /*
-             * Virus glow halo: second pass without depth writes (like the jelly
-             * path), so the halo does not hide smaller cells' nick/mass in the
-             * text pass. Pass 1 above discarded the glow-only fragments.
-             */
-            if (
-                this.u_cell_glowPass &&
-                defaultmapsettings.virusGlow &&
-                _virusGlowSize > 0
-            ) {
-                gl.uniform1f(this.u_cell_glowPass, 1.0);
-                gl.depthMask(false);
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-                gl.depthMask(true);
-                gl.uniform1f(this.u_cell_glowPass, 0.0);
-            }
-
-            if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - _tGL);
-            return true;
+            U.contour[0] = _contourHW;
+            U.contour[1] = _contourHW + 1.5 / viewScale;
+            return count;
         }
     });
     window._lmCore_render_webgl_cells = true;

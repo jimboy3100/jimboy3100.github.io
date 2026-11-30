@@ -10,6 +10,138 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /* GLSL of the instanced food program (gridGlMapFoodProgram): shared by
+         * ensureLegendWorldMapMaterialWebGL and the PixiJS food mesh of branch pixi-renderer
+         * (render-pixi-world.js) */
+        _lmGlslFood() {
+            return {
+                vs: `#version 300 es
+
+                    precision highp float;
+
+                    layout(location = 0)
+                    in vec2 a_unitPosition;
+
+                    layout(location = 1)
+                    in vec2 i_center;
+
+                    layout(location = 2)
+                    in float i_radius;
+
+                    layout(location = 3)
+                    in vec4 i_color;
+
+                    uniform vec2 u_viewCenter;
+                    uniform vec2 u_viewScale;
+                    /* normal food (drawFoodWebGL): world units round the pellet for its edge, and
+                     * device pixels per world unit; both 0 for Expanding Land */
+                    uniform float u_pad;
+                    uniform float u_px;
+
+                    out vec2 v_unitPosition;
+                    out vec4 v_color;
+                    out float v_rpx;
+
+                    void main() {
+                        float quadRadius =
+                            i_radius +
+                            u_pad;
+
+                        vec2 worldPosition =
+                            i_center +
+                            a_unitPosition *
+                            quadRadius;
+
+                        vec2 clip =
+                            (
+                                worldPosition -
+                                u_viewCenter
+                            ) *
+                            u_viewScale;
+
+                        gl_Position =
+                            vec4(
+                                clip.x,
+                                -clip.y,
+                                0.0,
+                                1.0
+                            );
+
+                        v_unitPosition =
+                            a_unitPosition *
+                            (quadRadius / i_radius);
+
+                        v_rpx =
+                            i_radius *
+                            u_px;
+
+                        v_color =
+                            i_color;
+                    }`,
+                fs: `#version 300 es
+
+                    precision highp float;
+
+                    in vec2 v_unitPosition;
+                    in vec4 v_color;
+                    in float v_rpx;
+
+                    out vec4 fragColor;
+
+                    void main() {
+                        float distanceFromCenter =
+                            length(
+                                v_unitPosition
+                            );
+
+                        float aa =
+                            max(
+                                fwidth(
+                                    distanceFromCenter
+                                ),
+                                0.001
+                            );
+
+                        float bodyAlpha =
+                            1.0 -
+                            smoothstep(
+                                1.0 - aa,
+                                1.0 + aa,
+                                distanceFromCenter
+                            );
+
+                        /* normal food: the canvas edge, coverage falling over one pixel
+                         * (Chrome's canvas circle sits ~0.1 px inside the exact one) */
+                        if (
+                            v_rpx >
+                            0.0
+                        ) {
+                            bodyAlpha =
+                                clamp(
+                                    v_rpx *
+                                    (1.0 - distanceFromCenter) +
+                                    0.4,
+                                    0.0,
+                                    1.0
+                                );
+                        }
+
+                        if (
+                            bodyAlpha <=
+                            0.001
+                        ) {
+                            discard;
+                        }
+
+                        fragColor =
+                            vec4(
+                                v_color.rgb,
+                                v_color.a *
+                                bodyAlpha
+                            );
+                    }`
+            };
+        },
         ensureLegendWorldMapMaterialWebGL() {
             var gl =
                 this.gridGl;
@@ -226,134 +358,9 @@
                  *
                  * 7 floats = 28 bytes.
                  */
-                var foodVertexSource =
-                    `#version 300 es
+                var foodVertexSource = self._lmGlslFood().vs;
 
-                    precision highp float;
-
-                    layout(location = 0)
-                    in vec2 a_unitPosition;
-
-                    layout(location = 1)
-                    in vec2 i_center;
-
-                    layout(location = 2)
-                    in float i_radius;
-
-                    layout(location = 3)
-                    in vec4 i_color;
-
-                    uniform vec2 u_viewCenter;
-                    uniform vec2 u_viewScale;
-                    /* normal food (drawFoodWebGL): world units round the pellet for its edge, and
-                     * device pixels per world unit; both 0 for Expanding Land */
-                    uniform float u_pad;
-                    uniform float u_px;
-
-                    out vec2 v_unitPosition;
-                    out vec4 v_color;
-                    out float v_rpx;
-
-                    void main() {
-                        float quadRadius =
-                            i_radius +
-                            u_pad;
-
-                        vec2 worldPosition =
-                            i_center +
-                            a_unitPosition *
-                            quadRadius;
-
-                        vec2 clip =
-                            (
-                                worldPosition -
-                                u_viewCenter
-                            ) *
-                            u_viewScale;
-
-                        gl_Position =
-                            vec4(
-                                clip.x,
-                                -clip.y,
-                                0.0,
-                                1.0
-                            );
-
-                        v_unitPosition =
-                            a_unitPosition *
-                            (quadRadius / i_radius);
-
-                        v_rpx =
-                            i_radius *
-                            u_px;
-
-                        v_color =
-                            i_color;
-                    }`;
-
-                var foodFragmentSource =
-                    `#version 300 es
-
-                    precision highp float;
-
-                    in vec2 v_unitPosition;
-                    in vec4 v_color;
-                    in float v_rpx;
-
-                    out vec4 fragColor;
-
-                    void main() {
-                        float distanceFromCenter =
-                            length(
-                                v_unitPosition
-                            );
-
-                        float aa =
-                            max(
-                                fwidth(
-                                    distanceFromCenter
-                                ),
-                                0.001
-                            );
-
-                        float bodyAlpha =
-                            1.0 -
-                            smoothstep(
-                                1.0 - aa,
-                                1.0 + aa,
-                                distanceFromCenter
-                            );
-
-                        /* normal food: the canvas edge, coverage falling over one pixel
-                         * (Chrome's canvas circle sits ~0.1 px inside the exact one) */
-                        if (
-                            v_rpx >
-                            0.0
-                        ) {
-                            bodyAlpha =
-                                clamp(
-                                    v_rpx *
-                                    (1.0 - distanceFromCenter) +
-                                    0.4,
-                                    0.0,
-                                    1.0
-                                );
-                        }
-
-                        if (
-                            bodyAlpha <=
-                            0.001
-                        ) {
-                            discard;
-                        }
-
-                        fragColor =
-                            vec4(
-                                v_color.rgb,
-                                v_color.a *
-                                bodyAlpha
-                            );
-                    }`;
+                var foodFragmentSource = self._lmGlslFood().fs;
 
                 /* throws = true: it throws instead of returning null */
                 var foodProgram =

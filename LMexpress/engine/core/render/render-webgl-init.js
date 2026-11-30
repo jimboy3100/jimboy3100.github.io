@@ -189,174 +189,11 @@
                 };
         },
 
-        initGridWebGL() {
-            /*
-             * ============================================================
-             * DEDICATED WEBGL2 GRID LAYER
-             * ============================================================
-             *
-             * The grid is intentionally isolated from this.glCanvas.
-             *
-             * Final DOM order:
-             *
-             *   backgroundCanvas   custom image background
-             *   gridCanvas         WebGL procedural grid
-             *   canvas             Canvas2D world primitives
-             *   glCanvas           WebGL cells / skins / text
-             *   overlayCanvas      foreground/UI effects
-             *
-             * Therefore the grid can NEVER appear above:
-             *
-             *   food
-             *   viruses
-             *   opponent rings
-             *   Canvas fallback cells
-             *   WebGL cells
-             *   map border
-             *
-             * merely because they use another rendering backend.
-             */
-
-            try {
-                if (
-                    !this.canvas ||
-                    !this.canvas.parentNode
-                ) {
-                    return false;
-                }
-
-                if (!this.gridCanvas) {
-                    var gridCanvas =
-                        document.createElement(
-                            'canvas'
-                        );
-
-                    gridCanvas.id =
-                        'legendmod-webgl-grid';
-
-                    gridCanvas.style.cssText =
-                        'position:absolute;' +
-                        'top:0;' +
-                        'left:0;' +
-                        'pointer-events:none;' +
-                        'background:transparent;';
-
-                    this.canvas.parentNode.appendChild(
-                        gridCanvas
-                    );
-
-                    this.gridCanvas =
-                        gridCanvas;
-
-                    var self =
-                        this;
-
-                    gridCanvas.addEventListener(
-                        'webglcontextlost',
-                        function (event) {
-                            event.preventDefault();
-
-                            console.warn(
-                                '[LegendMod Grid WebGL] Context lost'
-                            );
-
-                            self._lmGlDispose(null, self._lmGlSets.grid);
-
-                            /* lazy builds that failed in the lost context are tried again */
-                            self._lmGlDispose(null, self._lmGlSets.retry);
-
-                            /* food list buffers of the lost context (_lmFoodSlot) */
-                            self._lmFoodGl =
-                                null;
-
-                            /* Helper ring pipeline — rebuilt lazily by ensureGridHelperRings() */
-                            self._lmGlDispose(null, self._lmGlSets.rings);
-
-                            /*
-                             * =================================================
-                             * EXPANDING LAND MAP-MATERIAL PIPELINE
-                             * =================================================
-                             *
-                             * All WebGL objects belong to the lost gridGl
-                             * context. Never reuse them after restoration.
-                             */
-                            self._lmGlDispose(null, self._lmGlSets.elMap, self._lmGlSets.elMapBytes);
-                            self._lmGlDispose(null, self._lmGlSets.elMapLoc);
-                        },
-                        false
-                    );
-
-                    gridCanvas.addEventListener(
-                        'webglcontextrestored',
-                        function () {
-                            console.log(
-                                '[LegendMod Grid WebGL] Context restored'
-                            );
-
-                            /* the failed lazy builds are tried again; the grid pipeline is made again below */
-                            self._lmGlDispose(null, self._lmGlSets.retry);
-                            self._lmGlDispose(null, self._lmGlSets.grid);
-
-                            self.initGridWebGL();
-                            self.initOverlayCanvas();
-                            self.resizeCanvas();
-                        },
-                        false
-                    );
-                }
-
-                if (
-                    this.gridGl &&
-                    this.gridGlProgram &&
-                    this.gridGlVAO &&
-                    this.gridGlZoneProgram &&
-                    this.gridGlZoneVAO
-                ) {
-                    return true;
-                }
-
-                var gl =
-                    this.gridCanvas.getContext(
-                        'webgl2',
-                        {
-                            alpha: true,
-                            /* premultiplied, as the passes blend (_lmGlBlend 1) */
-                            premultipliedAlpha: true,
-                            antialias: false,
-                            depth: false,
-                            stencil: false,
-                            preserveDrawingBuffer: false
-                        }
-                    );
-
-                if (!gl) {
-                    console.error(
-                        '[LegendMod Grid WebGL] WebGL2 unavailable'
-                    );
-
-                    return false;
-                }
-
-                this.gridGl =
-                    gl;
-                /* a restored context is the same object, with the default state */
-                this._lmGlStReset(gl);
-
-                /*
-                 * Keep TWO coordinate systems:
-                 *
-                 * v_gridPos:
-                 *     wrapped coordinates for fract().
-                 *     Small values prevent float32 precision loss.
-                 *
-                 * v_viewOffset:
-                 *     world position relative to camera.
-                 *     Used to clip against map bounds without sending huge
-                 *     absolute coordinates into the fragment shader.
-                 */
-
-                var vertexSource =
-                    `#version 300 es
+        /* GLSL of the grid program (gridGlProgram): shared by initGridWebGL and the PixiJS grid
+         * quad of branch pixi-renderer (render-pixi-world.js) */
+        _lmGlslGrid() {
+            return {
+                vs: `#version 300 es
 
                     precision highp float;
 
@@ -392,10 +229,8 @@
                         v_gridPos =
                             u_gridPhase +
                             worldOffset;
-                    }`;
-
-                var fragmentSource =
-                    `#version 300 es
+                    }`,
+                fs: `#version 300 es
 
                     precision highp float;
 
@@ -641,7 +476,178 @@
                                 line *
                                 fadeAlpha
                             );
-                    }`;
+                    }`
+            };
+        },
+        initGridWebGL() {
+            /*
+             * ============================================================
+             * DEDICATED WEBGL2 GRID LAYER
+             * ============================================================
+             *
+             * The grid is intentionally isolated from this.glCanvas.
+             *
+             * Final DOM order:
+             *
+             *   backgroundCanvas   custom image background
+             *   gridCanvas         WebGL procedural grid
+             *   canvas             Canvas2D world primitives
+             *   glCanvas           WebGL cells / skins / text
+             *   overlayCanvas      foreground/UI effects
+             *
+             * Therefore the grid can NEVER appear above:
+             *
+             *   food
+             *   viruses
+             *   opponent rings
+             *   Canvas fallback cells
+             *   WebGL cells
+             *   map border
+             *
+             * merely because they use another rendering backend.
+             */
+
+            try {
+                if (
+                    !this.canvas ||
+                    !this.canvas.parentNode
+                ) {
+                    return false;
+                }
+
+                if (!this.gridCanvas) {
+                    var gridCanvas =
+                        document.createElement(
+                            'canvas'
+                        );
+
+                    gridCanvas.id =
+                        'legendmod-webgl-grid';
+
+                    gridCanvas.style.cssText =
+                        'position:absolute;' +
+                        'top:0;' +
+                        'left:0;' +
+                        'pointer-events:none;' +
+                        'background:transparent;';
+
+                    this.canvas.parentNode.appendChild(
+                        gridCanvas
+                    );
+
+                    this.gridCanvas =
+                        gridCanvas;
+
+                    var self =
+                        this;
+
+                    gridCanvas.addEventListener(
+                        'webglcontextlost',
+                        function (event) {
+                            event.preventDefault();
+
+                            console.warn(
+                                '[LegendMod Grid WebGL] Context lost'
+                            );
+
+                            self._lmGlDispose(null, self._lmGlSets.grid);
+
+                            /* lazy builds that failed in the lost context are tried again */
+                            self._lmGlDispose(null, self._lmGlSets.retry);
+
+                            /* food list buffers of the lost context (_lmFoodSlot) */
+                            self._lmFoodGl =
+                                null;
+
+                            /* Helper ring pipeline — rebuilt lazily by ensureGridHelperRings() */
+                            self._lmGlDispose(null, self._lmGlSets.rings);
+
+                            /*
+                             * =================================================
+                             * EXPANDING LAND MAP-MATERIAL PIPELINE
+                             * =================================================
+                             *
+                             * All WebGL objects belong to the lost gridGl
+                             * context. Never reuse them after restoration.
+                             */
+                            self._lmGlDispose(null, self._lmGlSets.elMap, self._lmGlSets.elMapBytes);
+                            self._lmGlDispose(null, self._lmGlSets.elMapLoc);
+                        },
+                        false
+                    );
+
+                    gridCanvas.addEventListener(
+                        'webglcontextrestored',
+                        function () {
+                            console.log(
+                                '[LegendMod Grid WebGL] Context restored'
+                            );
+
+                            /* the failed lazy builds are tried again; the grid pipeline is made again below */
+                            self._lmGlDispose(null, self._lmGlSets.retry);
+                            self._lmGlDispose(null, self._lmGlSets.grid);
+
+                            self.initGridWebGL();
+                            self.initOverlayCanvas();
+                            self.resizeCanvas();
+                        },
+                        false
+                    );
+                }
+
+                if (
+                    this.gridGl &&
+                    this.gridGlProgram &&
+                    this.gridGlVAO &&
+                    this.gridGlZoneProgram &&
+                    this.gridGlZoneVAO
+                ) {
+                    return true;
+                }
+
+                var gl =
+                    this.gridCanvas.getContext(
+                        'webgl2',
+                        {
+                            alpha: true,
+                            /* premultiplied, as the passes blend (_lmGlBlend 1) */
+                            premultipliedAlpha: true,
+                            antialias: false,
+                            depth: false,
+                            stencil: false,
+                            preserveDrawingBuffer: false
+                        }
+                    );
+
+                if (!gl) {
+                    console.error(
+                        '[LegendMod Grid WebGL] WebGL2 unavailable'
+                    );
+
+                    return false;
+                }
+
+                this.gridGl =
+                    gl;
+                /* a restored context is the same object, with the default state */
+                this._lmGlStReset(gl);
+
+                /*
+                 * Keep TWO coordinate systems:
+                 *
+                 * v_gridPos:
+                 *     wrapped coordinates for fract().
+                 *     Small values prevent float32 precision loss.
+                 *
+                 * v_viewOffset:
+                 *     world position relative to camera.
+                 *     Used to clip against map bounds without sending huge
+                 *     absolute coordinates into the fragment shader.
+                 */
+
+                var vertexSource = this._lmGlslGrid().vs;
+
+                var fragmentSource = this._lmGlslGrid().fs;
 
                 /* throws = true: it throws instead of returning null */
                 var program =

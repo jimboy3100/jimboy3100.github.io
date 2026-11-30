@@ -291,6 +291,25 @@ interface LmJellyIndexRange {
     fillFrom: number; strokeFrom: number; fillTo: number; strokeTo: number;
     fillTotal: number; strokeTotal: number;
 }
+/* the GLSL of one program (_lmGlslCell, _lmGlslGrid, _lmGlslFood): shared by the WebGL builders and
+ * the PixiJS meshes of branch pixi-renderer */
+interface LmGlslPair {
+    vs: string;
+    fs: string;
+}
+/* the uniform values of a fixed-circle cell frame (_lmCellPack), read by both submit halves */
+interface LmCellUniforms {
+    viewScale: number;
+    virusExtraRadius: number;
+    virusStrokeWidth: number;
+    virusSpikesOn: number;
+    virusSpikesRatio: number;
+    virusSpikesSize: number;
+    virusGlowOn: number;
+    virusGlowSize: number;
+    virusGlowRGB: number[];
+    contour: number[];
+}
 interface LmJellySkinResult {
     requested: boolean; layer: number; alpha: number; arrayChanged: boolean; video: boolean; canvasOnly: boolean;
 }
@@ -467,6 +486,7 @@ interface DrawRender {
     u_mbRing_viewScale: WebGLUniformLocation | null;
     /* ---- render-webgl-land.js: Expanding Land map material (border, grid, sectors) and food on
      * gridGl, the GPU food of every server, map debris ---- */
+    _lmGlslFood(): LmGlslPair;
     ensureLegendWorldMapMaterialWebGL(): boolean;
     /* _elMapTriangleData with room for additionalFloats more after _elMapTriangleWrite */
     _ensureLegendWorldMapTriangleCapacity(additionalFloats: number): Float32Array;
@@ -644,6 +664,7 @@ interface DrawRender {
     _lmGlPass(gl: WebGL2RenderingContext, prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, blend: number, depthFunc: GLenum, depthWrite?: boolean): void;
     _lmGridGlView(scale: number, width: number, height: number): boolean;
     setCanvas(): void;
+    _lmGlslGrid(): LmGlslPair;
     initGridWebGL(): boolean;
     initOverlayCanvas(): void;
     /* padding: world units around the view (none: 250) */
@@ -758,6 +779,7 @@ interface DrawRender {
     /* ---- render-webgl-shaders.js: shader linking, initWebGL (gl and its programs), the skin
      * texture arrays and their uploads, the grid shader ---- */
     _lmGlLinkProgram: LmGlLinkProgram;
+    _lmGlslCell(): LmGlslPair;
     initWebGL(): void;
     /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not
      * (yet) uploaded; own: a skin of one of our players (uploaded first) */
@@ -915,6 +937,11 @@ interface DrawRender {
     /* [fill, stroke] colours of a virus (one reused array) */
     _lmGlVirus(cell: LmCell): string[];
     drawWebGLCellBatch(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* the instance writer of the fixed-circle batch: the count, -1 when the frame goes to Canvas2D */
+    _lmCellPack(cellsArray: ArrayLike<LmCell | null | undefined>, data: Float32Array, max: number, noSkins: boolean): number;
+    _lmCellU: LmCellUniforms | undefined;
+    /* the last _lmCellPack aborted for a skin the backend cannot draw */
+    _lmPackNoSkin: boolean;
     /* assigned only */
     _glJellyIdxCells: number;
     _glJellyOffX: number;

@@ -63,129 +63,11 @@
             console.warn('[LegendMod WebGL] ' + error);
             return null;
         },
-        initWebGL() {
-            try {
-                /* (removed: unused Worker + 16 MB WebAssembly.Memory "fake WASM" block; nothing called it) */
-
-                if (!this.glCanvas) {
-                    this.glCanvas =
-                        document.createElement(
-                            'canvas'
-                        );
-
-                    /*
-                     * initOverlayCanvas() owns ALL z-indices.
-                     *
-                     * Never hardcode z-index here.
-                     */
-                    this.glCanvas.style.cssText =
-                        'position:absolute;' +
-                        'top:0;' +
-                        'left:0;' +
-                        'pointer-events:none;' +
-                        'background:transparent;';
-
-                    if (
-                        this.canvas &&
-                        this.canvas.parentNode
-                    ) {
-                        this.canvas.parentNode.appendChild(
-                            this.glCanvas
-                        );
-                    }
-
-                    if (this.canvas) {
-                        this.canvas.style.background =
-                            'transparent';
-                    }
-
-                    /* WebGL context loss recovery: GPU driver reset, tab backgrounding, etc.
-                     * On loss: null out gl so batch functions return false → Canvas2D fallback.
-                     * On restore: re-initialize all shaders, buffers, textures from scratch. */
-                    var _self = this;
-                    this.glCanvas.addEventListener('webglcontextlost', function (e) {
-                        e.preventDefault();
-                        console.warn('[LegendMod WebGL] Context lost — falling back to Canvas2D');
-                        _self.gl = null;
-                        /* counted as "contextLost" until a context is back */
-                        _self._lmGlLost = true;
-                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
-                    }, false);
-                    this.glCanvas.addEventListener('webglcontextrestored', function () {
-                        console.log('[LegendMod WebGL] Context restored — re-initializing');
-                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
-                        _self.gl = null;
-                        _self.glSkinMap = {};
-                        _self._glSkinLayers = null;
-                        _self.glTextCache = new Map();
-                        _self._lmTextBytes = 0;
-                        _self._lmMassTex = null;
-                        _self._lmMassBytes = 0;
-                        _self._lmTextAtlas = null;
-                        /* a bank out of memory in the lost context turned the atlas off; the new one gets it again */
-                        _self._lmTextAtlasOff = false;
-                        if (_self.glCanvas) _self.glCanvas.style.display = '';
-                        /* hidden again by _lmGlFrameStart while WebGL acceleration is off */
-                        _self._lmGlHidden = false;
-                        _self.initWebGL();
-                        _self.resizeCanvas();
-                    }, false);
-                }
-                /* antialias follows the "Anti-aliasing" setting (MSAA is costly on integrated GPUs) */
-                /* premultipliedAlpha + blendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA):
-                 * translucent pixels (virus body, edges, text) were faded twice by the page compositor */
-                var gl = this.glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: defaultmapsettings.glAntialias !== false, depth: true });
-                if (!gl) return;
-                this.gl = gl;
-                /* a restored context is the same object, with the default state */
-                this._lmGlStReset(gl);
-                /* what the context was made with: a context restored after a loss keeps it, so a
-                 * change of Anti-aliasing needs a reload only while it differs (lmGlAAPending) */
-                if (this._lmGlAA === undefined) this._lmGlAA = defaultmapsettings.glAntialias !== false;
-                try { var _ca = gl.getContextAttributes(); if (_ca && typeof _ca.antialias === 'boolean') this._lmGlAAGot = _ca.antialias; } catch (e) { }
-
-                /* the shared compile + link (_lmGlLinkProgram); the builders get it as a parameter */
-                var createAndLinkProgram = this._lmGlLinkProgram;
-
-                var unitQuad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-                var quadVBO = gl.createBuffer();
-                gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
-                gl.bufferData(gl.ARRAY_BUFFER, unitQuad, gl.STATIC_DRAW);
-
-                /* (the legacy circle and border programs, their instance buffer and VAOs were
-                 * removed with their unused draw functions) */
-                /*
-                 * ============================================================
-                 * UNIFIED WEBGL2 CELL + VIRUS SHADER
-                 * ============================================================
-                 *
-                 * ONE instance stream.
-                 * ONE draw call.
-                 * ONE depth buffer.
-                 *
-                 * Existing 10-float instance layout is retained:
-                 *
-                 *  0 x
-                 *  1 y
-                 *  2 radius
-                 *  3 red
-                 *  4 green
-                 *  5 blue
-                 *  6 body alpha
-                 *  7 skin layer
-                 *  8 skin alpha
-                 *  9 depth Z
-                 *
-                 * For viruses only:
-                 *
-                 *     skinLayer = -2
-                 *
-                 * identifies a virus.
-                 *
-                 * The otherwise-unused skinAlpha float stores packed
-                 * 0xRRGGBB virus stroke colour.
-                 */
-                var cellVsSource = `#version 300 es
+        /* GLSL of the cell / virus program (glCellProgram): shared by initWebGL and the PixiJS body
+         * mesh of branch pixi-renderer (render-pixi-cells.js), so both draw with one shader */
+        _lmGlslCell() {
+            return {
+                vs: `#version 300 es
 
                 precision highp float;
 
@@ -290,9 +172,8 @@
                                 1.0
                             );
                     }
-                }`;
-
-                var cellFsSource = `#version 300 es
+                }`,
+                fs: `#version 300 es
 
                 precision highp float;
                 precision highp sampler2DArray;
@@ -1068,7 +949,134 @@
                             outAlpha *
                             edgeAlpha
                         );
-                }`;
+                }`
+            };
+        },
+        initWebGL() {
+            try {
+                /* (removed: unused Worker + 16 MB WebAssembly.Memory "fake WASM" block; nothing called it) */
+
+                if (!this.glCanvas) {
+                    this.glCanvas =
+                        document.createElement(
+                            'canvas'
+                        );
+
+                    /*
+                     * initOverlayCanvas() owns ALL z-indices.
+                     *
+                     * Never hardcode z-index here.
+                     */
+                    this.glCanvas.style.cssText =
+                        'position:absolute;' +
+                        'top:0;' +
+                        'left:0;' +
+                        'pointer-events:none;' +
+                        'background:transparent;';
+
+                    if (
+                        this.canvas &&
+                        this.canvas.parentNode
+                    ) {
+                        this.canvas.parentNode.appendChild(
+                            this.glCanvas
+                        );
+                    }
+
+                    if (this.canvas) {
+                        this.canvas.style.background =
+                            'transparent';
+                    }
+
+                    /* WebGL context loss recovery: GPU driver reset, tab backgrounding, etc.
+                     * On loss: null out gl so batch functions return false → Canvas2D fallback.
+                     * On restore: re-initialize all shaders, buffers, textures from scratch. */
+                    var _self = this;
+                    this.glCanvas.addEventListener('webglcontextlost', function (e) {
+                        e.preventDefault();
+                        console.warn('[LegendMod WebGL] Context lost — falling back to Canvas2D');
+                        _self.gl = null;
+                        /* counted as "contextLost" until a context is back */
+                        _self._lmGlLost = true;
+                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
+                    }, false);
+                    this.glCanvas.addEventListener('webglcontextrestored', function () {
+                        console.log('[LegendMod WebGL] Context restored — re-initializing');
+                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
+                        _self.gl = null;
+                        _self.glSkinMap = {};
+                        _self._glSkinLayers = null;
+                        _self.glTextCache = new Map();
+                        _self._lmTextBytes = 0;
+                        _self._lmMassTex = null;
+                        _self._lmMassBytes = 0;
+                        _self._lmTextAtlas = null;
+                        /* a bank out of memory in the lost context turned the atlas off; the new one gets it again */
+                        _self._lmTextAtlasOff = false;
+                        if (_self.glCanvas) _self.glCanvas.style.display = '';
+                        /* hidden again by _lmGlFrameStart while WebGL acceleration is off */
+                        _self._lmGlHidden = false;
+                        _self.initWebGL();
+                        _self.resizeCanvas();
+                    }, false);
+                }
+                /* antialias follows the "Anti-aliasing" setting (MSAA is costly on integrated GPUs) */
+                /* premultipliedAlpha + blendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA):
+                 * translucent pixels (virus body, edges, text) were faded twice by the page compositor */
+                var gl = this.glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: defaultmapsettings.glAntialias !== false, depth: true });
+                if (!gl) return;
+                this.gl = gl;
+                /* a restored context is the same object, with the default state */
+                this._lmGlStReset(gl);
+                /* what the context was made with: a context restored after a loss keeps it, so a
+                 * change of Anti-aliasing needs a reload only while it differs (lmGlAAPending) */
+                if (this._lmGlAA === undefined) this._lmGlAA = defaultmapsettings.glAntialias !== false;
+                try { var _ca = gl.getContextAttributes(); if (_ca && typeof _ca.antialias === 'boolean') this._lmGlAAGot = _ca.antialias; } catch (e) { }
+
+                /* the shared compile + link (_lmGlLinkProgram); the builders get it as a parameter */
+                var createAndLinkProgram = this._lmGlLinkProgram;
+
+                var unitQuad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+                var quadVBO = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+                gl.bufferData(gl.ARRAY_BUFFER, unitQuad, gl.STATIC_DRAW);
+
+                /* (the legacy circle and border programs, their instance buffer and VAOs were
+                 * removed with their unused draw functions) */
+                /*
+                 * ============================================================
+                 * UNIFIED WEBGL2 CELL + VIRUS SHADER
+                 * ============================================================
+                 *
+                 * ONE instance stream.
+                 * ONE draw call.
+                 * ONE depth buffer.
+                 *
+                 * Existing 10-float instance layout is retained:
+                 *
+                 *  0 x
+                 *  1 y
+                 *  2 radius
+                 *  3 red
+                 *  4 green
+                 *  5 blue
+                 *  6 body alpha
+                 *  7 skin layer
+                 *  8 skin alpha
+                 *  9 depth Z
+                 *
+                 * For viruses only:
+                 *
+                 *     skinLayer = -2
+                 *
+                 * identifies a virus.
+                 *
+                 * The otherwise-unused skinAlpha float stores packed
+                 * 0xRRGGBB virus stroke colour.
+                 */
+                var cellVsSource = this._lmGlslCell().vs;
+
+                var cellFsSource = this._lmGlslCell().fs;
 
                 var cellProgram =
                     createAndLinkProgram(
