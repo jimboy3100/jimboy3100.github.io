@@ -142,7 +142,8 @@
      *   change   min(activity, 1) * 1.2 * base
      *   split    0.8 * base, fading over SPLIT_MS
      *   top      leaderboard #1: 0.4 * base + 10
-     *   watch    on the watchlist: 0.3 * base + 5
+     *   watch    on the watchlist (keys of nickKey: a nick with bidi or other controls is found
+     *            by its cleaned text, as the watchlist stores it): 0.3 * base + 5
      * Sorted by score, then key (deterministic).
      */
     function scoreGroups(groups, tracks, ctx) {
@@ -180,7 +181,8 @@
                 if (age >= 0 && age < SPLIT_MS) s.split = 0.8 * s.base * (1 - age / SPLIT_MS);
             }
             if (lbTop && s.nick === lbTop) s.top = 0.4 * s.base + 10;
-            if (s.nick && watch[s.nick] === true) s.watch = 0.3 * s.base + 5;
+            var wk = nickKey(s.nick);
+            if (wk && watch[wk] === true) s.watch = 0.3 * s.base + 5;
             s.score = 0.5 * s.base + s.fight + s.change + s.split + s.top + s.watch;
         }
         out.sort(function (x, y) { return y.score - x.score || cmpStr(x.key, y.key); });
@@ -269,6 +271,22 @@
     function validNick(n) {
         var s = cleanText(n, NICK_MAX);
         return s.trim() ? s : '';
+    }
+    /* The key a watched or followed nick is matched by: its cleaned text (cleanText, NICK_MAX), what
+     * validNick keeps on the watchlist. The server's nicks (cells, ghosts, leaderboard rows) keep
+     * their bidi and other control characters (shown and grouped as received); every match of a
+     * watched or followed nick compares keys, so a "reversed" nick (U+202E ...) is found. Two nicks
+     * that differ only in such characters have one key: one watched name, as the watchlist (which
+     * keeps only the cleaned text) cannot tell them apart either. Cached by the raw string (the
+     * per-frame loops allocate nothing for a nick seen before); the cache is emptied when full. */
+    var NICK_KEY_MAX = 512, _nickKeys = Object.create(null), _nickKeyN = 0;
+    function nickKey(n) {
+        if (typeof n !== 'string' || !n) return '';
+        var k = _nickKeys[n];
+        if (k !== undefined) return k;
+        if (_nickKeyN >= NICK_KEY_MAX) { _nickKeys = Object.create(null); _nickKeyN = 0; }
+        _nickKeyN++;
+        return (_nickKeys[n] = cleanText(n, NICK_MAX));
     }
     function parseWatch(raw) {
         var v = typeof raw === 'string' ? parseJSON(raw) : raw, out = [], seen = Object.create(null);
@@ -386,7 +404,7 @@
         ease: ease, EASINGS: EASINGS, isPlayerCell: isPlayerCell, groupKey: groupKey, groupCells: groupCells,
         updateTracks: updateTracks, scoreGroups: scoreGroups, pickFocus: pickFocus, followStep: followStep,
         transitionPoint: transitionPoint, validBookmark: validBookmark, parseBookmarks: parseBookmarks,
-        validNick: validNick, parseWatch: parseWatch, parseConfig: parseConfig, lbSnapshot: lbSnapshot,
+        validNick: validNick, nickKey: nickKey, parseWatch: parseWatch, parseConfig: parseConfig, lbSnapshot: lbSnapshot,
         diffLeaderboard: diffLeaderboard, pushHistory: pushHistory, rankSeries: rankSeries, pickSpot: pickSpot,
         LIMITS: { MAX_BOOKMARKS: MAX_BOOKMARKS, MAX_WATCH: MAX_WATCH, MAX_HISTORY: MAX_HISTORY, COORD_MAX: COORD_MAX }
     };
@@ -461,9 +479,11 @@
         var e = LM && LM.leaderboard && LM.leaderboard[i];
         return e && typeof e.nick === 'string' ? e.nick : '';
     }
+    /* rank of the row with this nick's key (nickKey), 0 none */
     function lbRank(LM, nick) {
-        if (!nick || !LM || !LM.leaderboard) return 0;
-        for (var i = 0; i < LM.leaderboard.length; i++) if (lbNick(LM, i) === nick) return i + 1;
+        var key = nickKey(nick);
+        if (!key || !LM || !LM.leaderboard) return 0;
+        for (var i = 0; i < LM.leaderboard.length; i++) if (nickKey(lbNick(LM, i)) === key) return i + 1;
         return 0;
     }
     /* Who a ghost is: the core's ghost identity (mb-ghosts.js: lmGhostName, lmGhostAtRow,
@@ -489,13 +509,26 @@
     function rowPlaced(LM, i) { return rowObs(LM, i).status === W.LM_OBS_RESOLVED; }
     function placed(g) { return g && fin(g.x) && fin(g.y) ? g : null; }
     /* the placed ghost of the player with this nick: only while exactly one ghost is known as him
-     * (lmGhostOfName; two players of one nick are not told apart by it) */
+     * (lmGhostOfName; two players of one nick are not told apart by it). lmGhostOfName matches the
+     * name exactly, so it is asked for the one spelling (lmGhostName) of the ghosts whose name has
+     * this nick's key (nickKey); two spellings of one key are two players: none is taken */
+    function ghostSpelling(LM, nick) {
+        var key = nickKey(nick), gc = LM.ghostCells, n = gc ? gc.length : 0, sp = null;
+        for (var i = 0; i < n; i++) {
+            var gn = gc[i] ? W.lmGhostName(LM, i) : null;
+            if (!gn || nickKey(gn) !== key) continue;
+            if (sp === null) sp = gn;
+            else if (sp !== gn) return '';
+        }
+        return sp === null ? nick : sp;
+    }
     function ghostOf(LM, nick) {
-        var k = nick && LM && !ghostsOld(LM) ? W.lmGhostOfName(LM, nick) : -1;
+        var k = nick && LM && !ghostsOld(LM) ? W.lmGhostOfName(LM, ghostSpelling(LM, nick)) : -1;
         return k >= 0 ? placed(LM.ghostCells[k]) : null;
     }
-    /* centre and mass of one group (nick + colour) or, with color === undefined, of the biggest group
-     * with that nick (prefer: the colour followed last). Fresh every frame: no stale positions. */
+    /* centre and mass of one group (nick + colour: the raw nick of groupCells' key) or, with
+     * color === undefined, of the biggest group with that nick's key (nickKey: a watched or followed
+     * nick; prefer: the colour followed last). Fresh every frame: no stale positions. */
     var _pos = { x: 0, y: 0, mass: 0, color: null };
     function playerPos(LM, nick, color, preferColor) {
         var cs = LM.cells || [], best = null, map = null, i, c;
@@ -511,9 +544,10 @@
             return _pos;
         }
         map = Object.create(null);
+        var key = nickKey(nick);
         for (i = 0; i < cs.length; i++) {
             c = cs[i];
-            if (!isPlayerCell(c) || (c.nick || '') !== nick) continue;
+            if (!isPlayerCell(c) || nickKey(c.nick) !== key) continue;
             var k = String(c.color), g = map[k];
             if (!g) g = map[k] = { w: 0, x: 0, y: 0, color: c.color };
             var w2 = c.size * c.size; g.w += w2; g.x += c.x * w2; g.y += c.y * w2;
@@ -1402,10 +1436,11 @@
                 }
                 this.list('cands', rows, sig);
             } else if (this.tab === 'watch') {
-                var cur = st.manual && st.manual.type === 'player' ? st.manual.nick : null, vis = {};
-                for (i = 0; i < st.ranked.length; i++) vis[st.ranked[i].nick] = true;
+                /* watched nicks are keys (nickKey); the server's nicks are matched by theirs */
+                var cur = st.manual && st.manual.type === 'player' ? nickKey(st.manual.nick) : null, vis = Object.create(null);
+                for (i = 0; i < st.ranked.length; i++) vis[nickKey(st.ranked[i].nick)] = true;
                 var cs = (LM && LM.cells) || [];
-                if (watch.length) for (i = 0; i < cs.length; i++) if (isPlayerCell(cs[i]) && cs[i].nick) vis[cs[i].nick] = true;
+                if (watch.length) for (i = 0; i < cs.length; i++) if (isPlayerCell(cs[i]) && cs[i].nick) vis[nickKey(cs[i].nick)] = true;
                 sig = cur + '|' + watch.map(function (n) { return n + (vis[n] ? 1 : 0) + lbRank(LM, n); }).join('\u0002');
                 for (i = 0; i < watch.length; i++) {
                     var n = watch[i], r = lbRank(LM, n), meta = [];
@@ -1417,7 +1452,7 @@
                 var lb = [], lbSig = '';
                 var L = (LM && LM.leaderboard) || [];
                 for (i = 0; i < L.length && i < LB_DEPTH; i++) {
-                    var ln = lbNick(LM, i), lw = watch.indexOf(ln) >= 0, la = !lw && !!validNick(ln);
+                    var ln = lbNick(LM, i), lw = watch.indexOf(nickKey(ln)) >= 0, la = !lw && !!validNick(ln);
                     /* LB-R17: the mass of this row's player's own ghost only (rowObs, as the leaderboard:
                      * a mass and a place), never of the list's ghost of its rank; 0 shows 0, maybe one
                      * (ambiguous), not known or an expired list (LB-R02, rowObs) shows nothing. Everything
@@ -1474,7 +1509,8 @@
             if (end - start < 30000) start = end - 30000;
             var last = h[h.length - 1].r, names = [];
             for (i = 0; i < last.length && names.length < 5; i++) if (last[i] && last[i].trim() && names.indexOf(last[i]) < 0) names.push(last[i]);
-            var f = followed(LMo());
+            /* the history keeps cleaned nicks (lbSnapshot): the followed player by his key */
+            var f = nickKey(followed(LMo()));
             if (f && names.indexOf(f) < 0 && f.trim()) names.push(f);
             var colors = ['#4fc3f7', '#ffb74d', '#81c784', '#e57373', '#ba68c8', '#fff176'];
             var xOf = function (tm) { return padL + (W2 - padL - padR) * (Math.max(tm, start) - start) / (end - start); };
@@ -1562,7 +1598,7 @@
              * else of the one ghost known by his nick (ghostOf); null not known (a mass of 0 is one) */
             var p = f ? playerPos(LM, f, undefined, st.manual && st.manual.color) : null, mass = p ? p.mass : null, g;
             if (!p) {
-                if (!st.manual && f === lbNick(LM, 0) && rowPlaced(LM, 0)) mass = _obs.mass;
+                if (!st.manual && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0)) mass = _obs.mass;
                 else if ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0) mass = g.mass;
             }
             var rank = lbRank(LM, f);

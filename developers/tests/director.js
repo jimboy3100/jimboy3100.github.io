@@ -213,6 +213,23 @@ const sizeOf = m => Math.sqrt(m * 100);
   const many = []; for (let i = 0; i < 40; i++) many.push('n' + i);
   check('watch: capped at 20', P.parseWatch(many).length === P.LIMITS.MAX_WATCH);
   check('watch: nick capped at 60', P.validNick('x'.repeat(80)).length === 60);
+  /* EC-04: a watched nick is matched by its key (nickKey = the cleaned text validNick keeps), so a
+   * server nick with bidi controls ("reversed", U+202E) is found; plain nicks are their own key */
+  {
+    const R = '‮olleh', R2 = '⁦olleh⁩';
+    check('EC-04 nickKey: bidi controls go, as on the watchlist', P.nickKey(R) === 'olleh' && P.nickKey(R2) === 'olleh' && P.validNick(R) === 'olleh');
+    check('EC-04 nickKey: plain nicks unchanged (spaces, case)', P.nickKey(' a b ') === ' a b ' && P.nickKey('Olleh') === 'Olleh' && P.nickKey('') === '' && P.nickKey(null) === '');
+    const odd = ['x'.repeat(80), 'cd', ' spaced ', R, '‪ab‬'];
+    check('EC-04 nickKey: a watchlist entry is its own key', odd.every(n => P.nickKey(P.validNick(n)) === P.validNick(n) && P.nickKey(n) === P.validNick(n)));
+    for (let i = 0; i < 1500; i++) P.nickKey('‮f' + i);
+    check('EC-04 nickKey: right after the cache was emptied (bounded)', P.nickKey(R) === 'olleh' && P.nickKey('‮f7') === 'f7' && P.nickKey('‮f1499') === 'f1499');
+    const gs = P.groupCells([cell(R, 1, 0, 0, sizeOf(1000)), cell(R2, 2, 9000, 0, sizeOf(900)), cell('olleh ', 3, -9000, 0, sizeOf(800)), cell('Olleh', 4, 0, 9000, sizeOf(700))]);
+    const sc = P.scoreGroups(gs, {}, { now: 0, watch: { olleh: true } }), w = n => sc.find(x => x.nick === n).watch;
+    check('EC-04 score: a watched nick with bidi controls on its cells gets the watch bonus', w(R) > 0);
+    check('EC-04 score: two nicks of one key (other controls) are one watched name', w(R2) > 0);
+    check('EC-04 score: other plain nicks are not the watched one', w('olleh ') === 0 && w('Olleh') === 0);
+    check('EC-04 group: cells keep their nick as received (grouped raw)', gs.length === 4 && gs.some(g => g.nick === R) && gs.some(g => g.nick === R2));
+  }
   const c0 = P.parseConfig(null);
   check('config: defaults', c0.transitionMs === 1200 && c0.easing === 'smooth' && c0.dwellSec === 6 && c0.overrideSec === 8 && c0.bcTicker === true && c0.hide.bell === false);
   const c1 = P.parseConfig(JSON.stringify({ transitionMs: 99999, dwellSec: -5, easing: 'evil', bcName: 'yes', hide: { bell: true, quickBar: true, other: true } }));
@@ -702,6 +719,44 @@ const sizeOf = m => Math.sqrt(m * 100);
         lm.ghostCellsTime = Date.now() - 1000; step(150, 16);
         check('watch: the list 1 s old again: his ghost is followed again', near(D.camPoint(lm), 3000));
         D.removeWatch('Alpha'); D.setBroadcast(false); lm.ghostCellsTime = 0;
+      }
+      /* EC-04: the server's nick with bidi controls (U+202E: a "reversed" nick) on the cells, the
+       * leaderboard and the ghosts; the watchlist keeps its cleaned text: found by its key for the
+       * camera, followed(), the broadcast mass and rank and the Watch tab */
+      {
+        const step = (n, ms) => { for (let i = 0; i < n; i++) { clock += ms; rafs.splice(0).forEach(f => f()); D.camPoint(lm); } };
+        const near = (p, x) => !!p && Math.abs(p.x - x) < 2;
+        const bcText = () => { const e = body.children.find(c => c.id === 'lm-dir-bc'); return e && e.style.display !== 'none' ? e.textContent : ''; };
+        const wRow = () => { const li = all(panel(), n => n.tagName === 'LI' && n.children[0] && n.children[0].textContent === 'olleh')[0]; return li ? li.textContent : ''; };
+        const R = '‮olleh', R2 = '⁦olleh⁩';
+        lm.leaderboard = lm._lmGhostRows = [{ nick: 'Alpha', id: 0 }, { nick: R, id: 0 }]; lm._lmGhostRowsNext = null; lm.ghostCellsTime = 0;
+        lm.ghostCells = [{ x: 7000, y: 0, rawX: 7000, mass: 5000 }, { x: -6000, y: 0, rawX: -6000, mass: 4200 }];
+        lm.cells = [cell(R, '#f00', 2500, 0, sizeOf(1500))];
+        D.setAuto(false); D.setBroadcast(true);
+        check('EC-04 watch: the reversed nick is kept cleaned', D.addWatch(R) && D.watchlist().join() === 'olleh');
+        tick();
+        check('EC-04 watch tab: his leaderboard row counts as watched (no +)', adds() === '+-', adds());
+        check('EC-04 watch tab: in view, with his rank', wRow().indexOf(T('inView')) >= 0 && wRow().indexOf('#2') >= 0, wRow());
+        D.watchNext(); step(150, 16);
+        check('EC-04 camera: goes to his cells', near(D.camPoint(lm), 2500) && D.followed() === 'olleh');
+        check('EC-04 broadcast: his mass and rank (name as watched)', bcText().indexOf('olleh') >= 0 && bcText().indexOf('1500') >= 0 && bcText().indexOf('#2') >= 0, bcText());
+        lm.cells = []; step(150, 16);
+        check('EC-04 camera: out of view, his ghost (its name has the controls)', near(D.camPoint(lm), -6000));
+        check('EC-04 broadcast: the ghost mass and his rank', bcText().indexOf('4200') >= 0 && bcText().indexOf('#2') >= 0, bcText());
+        /* two spellings of one key: one watched name; on the cells his biggest group, on the ghosts
+         * (two players for lmGhostOfName's rule) neither is taken */
+        lm.cells = [cell(R, '#f00', 2500, 0, sizeOf(1500)), cell(R2, '#0f0', -2500, 0, sizeOf(3000))];
+        D.watchNext(); step(150, 16);
+        check('EC-04 two spellings in view: the biggest group of the watched name', near(D.camPoint(lm), -2500) && bcText().indexOf('3000') >= 0, bcText());
+        lm.cells = []; lm.leaderboard = lm._lmGhostRows = [{ nick: R2, id: 0 }, { nick: R, id: 0 }];
+        step(30, 16);
+        check('EC-04 two spellings on the ghosts: neither ghost is taken, no ghost mass', !near(D.camPoint(lm), 7000) && bcText().indexOf('5000') < 0 && bcText().indexOf('4200') < 0, bcText());
+        /* plain nicks: exact as before */
+        lm.leaderboard = lm._lmGhostRows = [{ nick: 'Alpha', id: 0 }, { nick: 'olleh ', id: 0 }];
+        lm.cells = [cell('Olleh', '#f00', 2500, 0, sizeOf(1500))];
+        D.watchNext(); step(30, 16); step(1, 4500);
+        check('EC-04 plain nicks: other nicks (case, a space) are not the watched one', D.camPoint(lm) === null && bcText().indexOf('#') < 0 && bcText().indexOf('1500') < 0, bcText());
+        D.removeWatch('olleh'); D.setBroadcast(false); lm.cells = [];
       }
     }
     D.disable();
