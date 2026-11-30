@@ -162,11 +162,10 @@
     }
 
     function joinSERVERfindinfo() {
-        $('#log').html('');
         var searchedtoken = $('#server-token').val();
         if (searchedtoken && String(searchedtoken).trim().length >= 4 && typeof window.getSNEZServers === 'function') {
-            $('#searchInput').val(searchedtoken);
-            var client = window.getSNEZServers('NoText');
+            /* the token is looked up on its own: the player's search box and search results stay */
+            var client = window.getSNEZServers('NoText', String(searchedtoken).trim());
             client.onDataReady = /** @param {number} count @param {any[]} results the search records (server data) */ function (count, results) {
                 if (!results || results.length === 0) return;
                 var /** @type {Record<string, number>} */ regionCounts = {}, /** @type {Record<string, number>} */ modeCounts = {};

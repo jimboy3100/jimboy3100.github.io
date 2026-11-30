@@ -413,8 +413,11 @@
         return v;
     }
 
-    /** @param {string} [ifcalled] 'NoText': no result toasts */
-    function getSNEZServers(ifcalled) {
+    /** @param {string} [ifcalled] 'NoText': no result toasts
+     * @param {string} [term] a lookup of its own (auto-join.js joinSERVERfindinfo): searches this instead of #searchInput
+     *   and adds no line to the search log, so the player's search box and results stay as they are */
+    function getSNEZServers(ifcalled, term) {
+        var lookup = term == null ? null : String(term);
         var generation = ++snezClientGeneration;
         if (activeSnezClient) activeSnezClient.disconnect();
 
@@ -442,7 +445,7 @@
                 socket.onopen = function () {
                     if (!client.isCurrent() || client.ws !== socket) return;
                     client.isOpen = true;
-                    client.send({ type: 'search', data: String($('#searchInput').val() || '') });
+                    client.send({ type: 'search', data: lookup != null ? lookup : String($('#searchInput').val() || '') });
                     if (typeof client.onOpenCallback === 'function') client.onOpenCallback();
                 };
                 socket.onclose = function () {
@@ -489,7 +492,7 @@
                     catch (error) { console.warn('[SNEZ] Invalid players_list JSON:', error); client.finish([]); return client; }
                 }
                 if (!Array.isArray(data)) { client.finish([]); return client; }
-                var searchValue = String($('#searchInput').val() || '');
+                var searchValue = lookup != null ? lookup : String($('#searchInput').val() || '');
                 /** @type {LmSnezRecord[]} */
                 var results = [];
                 for (var playerIndex = 0; playerIndex < data.length; playerIndex++) {
@@ -503,7 +506,7 @@
                     var record = parseSnezPlayerRecord(player);
                     if (!record) continue;
                     results.push(record);
-                    appendSafeSnezLog(record);
+                    if (lookup == null) appendSafeSnezLog(record);
                 }
                 window.showonceusers3 = results.length;
                 showonceusers3returner(window.showonceusers3);

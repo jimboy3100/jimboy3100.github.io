@@ -10,6 +10,8 @@
  * and without snez-relay.js it falls back to the server search;
  * the HideAll command accepted while the HUD is hidden keeps it hidden.
  * ui/button-hover.js: a shortcut button lights up in the current team-board mass colour.
+ * The player search: snez-relay.js reads every presence token form; a party link search leaves #Backtomenu shown;
+ * a join by token looks the token up without touching the search box or the search log.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -262,6 +264,31 @@ ctx.LM.boot.bindEvents();
     vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'server', 'server-search.js')), c);
     c.searchHandler('agar.io/#ABCDEF');
     check('party link search: #Backtomenu is not hidden', hidden.indexOf('#Backtomenu') < 0, hidden.join());
+}
+/* 15. server/auto-join.js joinSERVERfindinfo (a join by token, e.g. a click on a player search result): the token's
+ * region / mode lookup searches the token itself and leaves the player's search box and search results as they are */
+{
+    const sockets = [];
+    function WS(url) { this.url = url; this.readyState = 0; this.sent = []; sockets.push(this); }
+    WS.prototype.send = function (d) { this.sent.push(d); }; WS.prototype.close = function () { };
+    WS.OPEN = 1;
+    ctx.WebSocket = WS;
+    ctx._lmSelectHasValue = () => false;
+    vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'server', 'auto-join.js')), ctx);
+    let logCleared = false;
+    node('#log').html = (v) => { if (v === '') logCleared = true; return node('#log'); };
+    node('#searchInput').v = 'MyFriend';
+    node('#server-token').v = 'ffa.legendmod.ml:8080';
+    ctx.joinSERVERfindinfo();
+    const ws = sockets[sockets.length - 1];
+    ws.readyState = 1; ws.onopen();
+    let err = '';
+    try {
+        ws.onmessage({ data: JSON.stringify({ type: 'players_list', data: [{ nickname: 'Bob', server: 'live-arena-ffa.legendmod.ml:8080.agar.io&r=EU-London&m=:ffa' }] }) });
+    } catch (e) { err = e.message; }
+    check('join by token: the lookup searches the token', ws.sent.length === 1 && JSON.parse(ws.sent[0]).data === 'ffa.legendmod.ml:8080', ws.sent.join());
+    check('...the search box keeps the player\'s search, the search log is not cleared and gets no lookup line',
+        node('#searchInput').v === 'MyFriend' && !logCleared && !err, node('#searchInput').v + ' / ' + logCleared + ' / ' + err);
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
