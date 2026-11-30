@@ -3587,16 +3587,27 @@
              * 1-based) and each unit's (0-based rows, shown as +1); playerPositionMulti = the first unit row */
             this.playerPositionMulti = _lmMbRows.length ? _lmMbRows[0] : null;
             var _lmLbLimit = defaultmapsettings.leaderboardlimit, _lmMainPos = this.playerPosition > _lmLbLimit ? this.playerPosition : 0;
+            /* LB-R12: collect the extra row indexes (in name-column order) so the data
+             * column can produce corresponding entries for owned players beyond the limit. */
+            var _lmLbExtra = null;
             for (var _lmMr = 0; _lmMr < _lmMbRows.length; _lmMr++) {
                 var _lmRow = _lmMbRows[_lmMr];
                 if (_lmRow < _lmLbLimit || _lmRow + 1 === this.playerPosition) continue;
                 if (_lmMainPos && _lmMainPos < _lmRow + 1) {
                     teamText += '<span class=\"me\">' + _lmMainPos + '. <bdi>' + application.escapeHTML(this.playerNick) + '</bdi></span>';
+                    if (!_lmLbExtra) _lmLbExtra = [];
+                    _lmLbExtra.push(this.playerPosition - 1); /* 0-based row index */
                     _lmMainPos = 0;
                 }
                 teamText += '<span class=\"me\">' + (_lmRow + 1) + '. <bdi>' + application.escapeHTML(this.leaderboard[_lmRow].nick) + '</bdi></span>';
+                if (!_lmLbExtra) _lmLbExtra = [];
+                _lmLbExtra.push(_lmRow);
             }
-            if (_lmMainPos) teamText += '<span class=\"me\">' + _lmMainPos + '. <bdi>' + application.escapeHTML(this.playerNick) + '</bdi></span>';
+            if (_lmMainPos) {
+                teamText += '<span class=\"me\">' + _lmMainPos + '. <bdi>' + application.escapeHTML(this.playerNick) + '</bdi></span>';
+                if (!_lmLbExtra) _lmLbExtra = [];
+                _lmLbExtra.push(this.playerPosition - 1);
+            }
 
 
             // Expanding Land: Use server-sent player/bot counts (opcode 203)
@@ -3653,12 +3664,14 @@
                 teamText += '</span>';
             }
             if (defaultmapsettings.showLbData) {
-                text = this._lmBuildLbGhostData(_lmLbHidden);
+                text = this._lmBuildLbGhostData(_lmLbHidden, _lmLbExtra);
             }
             /* Save the visible-row projection so _lmRefreshLbGhostData can reuse it
              * without reconstructing it (LB-R01: the original hides own/teammate/friend
-             * rows; a separate reconstruction would mis-align the data column). */
+             * rows; a separate reconstruction would mis-align the data column).
+             * LB-R12: also save the extra owned-player rows beyond the limit. */
             this._lmLbHidden = _lmLbHidden;
+            this._lmLbExtra = _lmLbExtra;
             this._lmLbHiddenSeq = this._connectSeq || 0;
             /* optional: toast when you move up 1-3 places while playing (bigger jumps are
              * respawns, multibox swaps or server changes, not passes) */
@@ -3699,8 +3712,9 @@
          * LB-R03: size-mismatch uses lmGhostRowLevel's own check (n > a.length).
          * LB-R04: both _lmGhostRowsSeq and _lmLbConn must match the current connection.
          * LB-R06: always produces one entry per visible board row.
-         * LB-R07: validates coordinates as well as mass. */
-        _lmBuildLbGhostData(_lmLbHidden) {
+         * LB-R07: validates coordinates as well as mass.
+         * LB-R12: also produces entries for owned-player rows beyond the limit. */
+        _lmBuildLbGhostData(_lmLbHidden, _lmLbExtra) {
             var text = '';
             if (!this.ghostCells || !this.ghostCells.length || !this.leaderboard) return text;
             /* LB-R02: expired ghost data should not be shown at all */
@@ -3708,16 +3722,21 @@
             var _isRank69 = this.ghostCells[0] && this.ghostCells[0].rawX !== undefined;
             /* LB-R06: always one data position per visible board row */
             var _lmLbN = this.leaderboard.length;
-            /* LB-R03/R04: approximate fallback requires the ghost list to belong to the
-             * current connection (both ghost-list seq and leaderboard seq), and the ghost
+            /* LB-R03/R04/R10: approximate fallback requires the ghost list to belong to
+             * the current connection (both ghost-list seq and leaderboard seq), the ghost
              * count must not exceed the row snapshot's length (the same size check that
-             * lmGhostRowLevel uses: n > a.length => level 0). */
+             * lmGhostRowLevel uses: n > a.length => level 0), and the bracket must not
+             * have been broken by a truncated board (_lmGhostRowsBad) or a subsequent
+             * board shorter than the ghost list (_lmGhostRowsNext length). */
             var _seq = this._connectSeq || 0;
             var _approxOk = _isRank69 &&
                             (this._lmGhostRowsSeq || 0) === _seq &&
                             (this._lmLbConn || 0) === _seq &&
                             !!this._lmGhostRows &&
-                            this.ghostCells.length <= this._lmGhostRows.length;
+                            !this._lmGhostRowsBad &&
+                            this.ghostCells.length <= this._lmGhostRows.length &&
+                            (!this._lmGhostRowsNext ||
+                             this.ghostCells.length <= this._lmGhostRowsNext.length);
             for (var l2ngth = 0; l2ngth < _lmLbN && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
                 if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
                 var _lmLbGi = lmGhostAtRow(this, l2ngth);
@@ -3749,6 +3768,25 @@
                 }
                 text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + ']</span>', text += '</span>';
             }
+            /* LB-R12: data entries for owned-player rows beyond the leaderboard limit
+             * (the main player and multibox units appended by the name column). Each row
+             * gets a strict-identity lookup only (no approximate fallback for extra rows:
+             * they are outside the visible leaderboard limit, so rank-ordered data would
+             * be meaningless). */
+            if (_lmLbExtra) {
+                for (var _lmEi = 0; _lmEi < _lmLbExtra.length; _lmEi++) {
+                    var _lmEr = _lmLbExtra[_lmEi];
+                    var _lmEGi = lmGhostAtRow(this, _lmEr);
+                    var _lmEG = _lmEGi >= 0 ? this.ghostCells[_lmEGi] : null;
+                    if (!_lmEG || !Number.isFinite(_lmEG.mass) || _lmEG.mass < 0 ||
+                        !Number.isFinite(_lmEG.x) || !Number.isFinite(_lmEG.y)) {
+                        text += '<span class=\"lb-data\">&nbsp;</span>'; continue;
+                    }
+                    text += '<span class=\"lb-data\" id= \"' + 'leaderboardtargeting' + _lmEr + '\" style=\"pointer-events: auto;\" onclick=\"window.legendmod.targetingLead(' + _lmEr + ');\">';
+                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmEG.mass) + ']</span>';
+                    text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(_lmEG.x + legendmod.mapOffsetX, _lmEG.y + legendmod.mapOffsetY) + ']</span></span>';
+                }
+            }
             return text;
         },
         /* Refresh only the ghost-dependent data column of the leaderboard.
@@ -3760,12 +3798,13 @@
         _lmRefreshLbGhostData() {
             /* LB-R01: reuse the last handleLeaderboard's hidden map if it belongs
              * to the current connection; otherwise null (no rows hidden). */
-            var _lmLbHidden = null;
-            if (this._lmLbHidden && (this._lmLbHiddenSeq || 0) === (this._connectSeq || 0)) {
-                _lmLbHidden = this._lmLbHidden;
+            var _lmLbHidden = null, _lmLbExtra = null;
+            if ((this._lmLbHiddenSeq || 0) === (this._connectSeq || 0)) {
+                if (this._lmLbHidden) _lmLbHidden = this._lmLbHidden;
+                if (this._lmLbExtra) _lmLbExtra = this._lmLbExtra;
             }
             if (defaultmapsettings.showLbData) {
-                var data = this._lmBuildLbGhostData(_lmLbHidden);
+                var data = this._lmBuildLbGhostData(_lmLbHidden, _lmLbExtra);
                 application.displayLeaderboardData(data);
             }
             /* LB-R08: refresh predictedGhostCells independently of showLbData */
@@ -3779,6 +3818,12 @@
          * _lmRefreshLbGhostData (opcode 69). */
         _lmRefreshPredictedGhosts() {
             if (!legendmod.ghostCells) return;
+            /* LB-R11: expired ghost observations should not populate the teamboard.
+             * Clear the array so the teamboard falls back to its own position data. */
+            if (lmGhostListExpired(legendmod, Date.now())) {
+                window.predictedGhostCells.length = 0;
+                return;
+            }
             for (var e = 0; e < legendmod.ghostCells.length; e++) {
                 var _lmPg = window.predictedGhostCells[e] = Object.assign({}, legendmod.ghostCells[e]);
                 var _lmPgRow = lmGhostRowOf(legendmod, e), _lmPgName = lmGhostName(legendmod, e);

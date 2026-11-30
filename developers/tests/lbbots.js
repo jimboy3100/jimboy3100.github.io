@@ -41,7 +41,7 @@ vm.createContext(g);
  * methods, because _lmBuildLbGhostData calls lmGhostListExpired / lmGhostAtRow
  * and _lmRefreshPredictedGhosts calls lmGhostRowOf / lmGhostName at runtime. */
 vm.runInContext(src.slice(src.indexOf('var LM_GHOST_LIST_MAX_AGE'), src.indexOf('/* A ghost is hidden by live cells only')), g);
-const lb = vm.runInContext('({' + block('        handleLeaderboard() {') + ',' + block('        _lmBuildLbGhostData(') + ',' + block('        _lmRefreshPredictedGhosts(') + '})', g);
+const lb = vm.runInContext('({' + block('        handleLeaderboard() {') + ',' + block('        _lmBuildLbGhostData(') + ',' + block('        _lmRefreshPredictedGhosts(') + ',' + block('        _lmRefreshLbGhostData(') + '})', g);
 
 function run(on) {
     g.defaultmapsettings.lbHideBots = on;
@@ -211,6 +211,64 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     check('predicted ghosts: the next board swaps a and b: ghosts 1 and 2 unnamed (not b and a, approximate display does not affect teamboard), ghost 3 c', pg === '-,-,c', pg);
     ann(abc);
     check('predicted ghosts: no board since the list: a, b, c', g.predictedGhostCells.map((p) => p.nick).join(',') === 'a,b,c');
+    /* LB-R11: expired ghost observations should clear predictedGhostCells */
+    {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        var _ghPgExp = gh();
+        var oPgExp = Object.assign(Object.create(lb), { leaderboard: abc, ghostCells: _ghPgExp,
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0,
+            ghostCellsTime: Date.now() - 10000 /* 10s old: expired */ });
+        oPgExp._lmLbConn = 0;
+        lmGhostRowsList(oPgExp);
+        g.legendmod = Object.assign(oPgExp, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        g.predictedGhostCells = [{ nick: 'stale' }]; /* non-empty before */
+        oPgExp.handleLeaderboard();
+        check('predicted ghosts: expired ghost list clears predictedGhostCells', g.predictedGhostCells.length === 0, g.predictedGhostCells.length);
+    }
+    /* LB-R10: truncated leaderboard snapshot blocks approximate fallback */
+    {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        var _ghTrunc = gh();
+        var _rTrunc = [R('a'), R('b'), R('c')];
+        var oTrunc = Object.assign(Object.create(lb), { leaderboard: _rTrunc, ghostCells: _ghTrunc,
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() });
+        oTrunc._lmLbConn = 0;
+        lmGhostRowsList(oTrunc);
+        /* Simulate a truncated board arriving (lmGhostRowsBoardCut sets _lmGhostRowsBad) */
+        g.lmGhostRowsBoardCut(oTrunc);
+        /* Then a normal board with same order */
+        oTrunc.leaderboard = _rTrunc;
+        lmGhostRowsBoard(oTrunc);
+        g.legendmod = Object.assign(oTrunc, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        data = null;
+        oTrunc.handleLeaderboard();
+        var rTrunc = (data.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => { var m = s.match(/\[(~?\d+)\]/); return m ? m[1] : ''; }).join(',');
+        check('lb data: truncated snapshot (_lmGhostRowsBad): no approximate fallback', rTrunc === '900,800,700' || rTrunc === ',,', rTrunc);
+    }
+    /* LB-R14: test _lmRefreshLbGhostData() directly (opcode 69 path) */
+    {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        var _ghRefr = gh();
+        var _rRefr = [R('a'), R('b'), R('c')];
+        var oRefr = Object.assign(Object.create(lb), { leaderboard: _rRefr, ghostCells: _ghRefr,
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() });
+        oRefr._lmLbConn = 0;
+        lmGhostRowsList(oRefr);
+        g.legendmod = Object.assign(oRefr, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        /* First call handleLeaderboard to establish _lmLbHidden and _lmLbExtra */
+        data = null;
+        oRefr.handleLeaderboard();
+        var dataAfterLb = data;
+        /* Now simulate a new ghost list arriving (opcode 69) and call _lmRefreshLbGhostData */
+        var refreshData = null;
+        g.application.displayLeaderboardData = (d) => { refreshData = d; };
+        g.predictedGhostCells = [];
+        oRefr._lmRefreshLbGhostData();
+        check('lb data: _lmRefreshLbGhostData produces same output as handleLeaderboard', refreshData === dataAfterLb, refreshData);
+        check('lb data: _lmRefreshLbGhostData also refreshes predictedGhostCells', g.predictedGhostCells.length === 3, g.predictedGhostCells.length);
+        /* Restore displayLeaderboard for subsequent tests */
+        g.application.displayLeaderboard = (t, d) => { data = d; };
+    }
 }
 
 /* REVISED 2026-11-28 (FM-R03): Senpa's minimap records (case 22, no rawX) carry their player's client
