@@ -686,11 +686,17 @@
      * (counting wraps every method: not timed) */
     var DRAW = { drawArrays: 1, drawElements: 1, drawArraysInstanced: 1, drawElementsInstanced: 1, drawRangeElements: 1 };
     var UPLOAD = { bufferData: 1, bufferSubData: 1, texImage2D: 1, texSubImage2D: 1, texImage3D: 1, texSubImage3D: 1, copyTexSubImage2D: 1, copyTexSubImage3D: 1 };
+    /* the methods back as they were: a method the page itself set on the object (branch
+     * pixi-renderer: the 2D call counter of #canvas, _lmPixiInk) is kept, not deleted */
+    function unwrap(o, names, own) {
+        return function () { names.forEach(function (k) { if (own[k]) o[k] = own[k]; else delete o[k]; }); };
+    }
     function instrumentGL(gl, st) {
-        var names = [];
+        var names = [], own = {};
         for (var k in gl) if (typeof gl[k] === 'function' && k !== 'getError') names.push(k);
         names.forEach(function (k) {
             var f = gl[k];
+            if (Object.prototype.hasOwnProperty.call(gl, k)) own[k] = f;
             gl[k] = function () {
                 st.glCalls++;
                 if (DRAW[k]) {
@@ -713,14 +719,15 @@
                 try { return f.apply(gl, arguments); } finally { st.uploadMs += now() - t0; st.uploads++; }
             };
         });
-        return function () { names.forEach(function (k) { delete gl[k]; }); };
+        return unwrap(gl, names, own);
     }
     var CTX_OPS = { fill: 1, stroke: 1, drawImage: 1, fillText: 1, strokeText: 1, fillRect: 1, strokeRect: 1, clearRect: 1, putImageData: 1 };
     function instrumentCtx(ctx, st) {
-        var names = [];
+        var names = [], own = {};
         for (var k in ctx) if (typeof ctx[k] === 'function') names.push(k);
         names.forEach(function (k) {
             var f = ctx[k];
+            if (Object.prototype.hasOwnProperty.call(ctx, k)) own[k] = f;
             ctx[k] = function () {
                 st.ctxCalls++;
                 if (CTX_OPS[k]) st.ctxDraws++;
@@ -728,7 +735,7 @@
                 return f.apply(ctx, arguments);
             };
         });
-        return function () { names.forEach(function (k) { delete ctx[k]; }); };
+        return unwrap(ctx, names, own);
     }
     function jellyPoints() {
         var dr = DR(), l = LM(), jc = dr._jellyCellsScratch || [], pts = 0;
@@ -749,6 +756,9 @@
             }
             if (dr.gl) un.push(instrumentGL(dr.gl, st));
             if (dr.gridGl && dr.gridGl !== dr.gl) un.push(instrumentGL(dr.gridGl, st));
+            /* branch pixi-renderer: the PixiJS renderer's context */
+            var pg = dr._lmPixi && dr._lmPixi.gl;
+            if (pg && pg !== dr.gl && pg !== dr.gridGl) un.push(instrumentGL(pg, st));
             if (dr.ctx) un.push(instrumentCtx(dr.ctx, st));
             var jp = { cells: 0, submitted: 0, indexed: 0 }, glFrames = 0;
             function f() {
