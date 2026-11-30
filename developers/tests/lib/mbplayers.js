@@ -74,7 +74,7 @@ function load(o) {
     const idx = ['    function lmIdxFilter(', '    function lmIdxClear('].map((m) => need(block(v4, m), m.trim()));
     const app = ['        multiboxchange() {', '        multiboxback() {', '        _lmMbStart() {', '        mbEnable() {', '        mbDisable() {', '        mbAddPlayer() {',
         '        mbRemovePlayer(slot) {', '        mbSelectPlayer(slot) {', '        mbSelectAdjacent(dir) {', '        _lmMbFocus(sp) {',
-        '        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmMbNavSlot() {', '        selectProfile(value) {'].map((m) => need(block(v4, m), m.trim()));
+        '        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        selectProfile(value) {'].map((m) => need(block(v4, m), m.trim()));
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
     const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop');
     const r = {

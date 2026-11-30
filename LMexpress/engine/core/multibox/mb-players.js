@@ -386,10 +386,16 @@ window.lmMbProfileIdx = lmMbProfileIdx;
  * (Spect._lmRefreshProfileSkin, as assignMbSlot does): it kept the old skin until it died. Not per
  * frame: only around an allocation. */
 function lmMbProfilesNow(was) {
+    /* P1 (the main engine) too: its live cells keep a profile skin as well (application._lmRefreshP1ProfileSkin) */
+    var lm = window.legendmod;
+    was[1] = lm && lm.playerCells && lm.playerCells.length ? lmMbProfileIdx(lm) : undefined;
     for (var sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) was[sl] = lmMbPlayers.slots[sl] ? lmMbProfileIdx(lmMbPlayers.slots[sl]) : undefined;
     return was;
 }
 function lmMbProfileLooksAgain(was) {
+    var app = window.application;
+    if (was[1] !== undefined && window.legendmod && lmMbProfileIdx(window.legendmod) !== was[1] &&
+        app && typeof app._lmRefreshP1ProfileSkin === 'function') app._lmRefreshP1ProfileSkin();
     for (var sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) {
         var u = lmMbPlayers.slots[sl];
         if (u && was[sl] !== undefined && lmMbProfileIdx(u) !== was[sl] && typeof u._lmRefreshProfileSkin === 'function') u._lmRefreshProfileSkin();

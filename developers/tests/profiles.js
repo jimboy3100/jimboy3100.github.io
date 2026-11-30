@@ -231,8 +231,8 @@ tplIds.forEach(id => {
   const src = main.replace(/\r\n/g, '\n');
   const blk = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error('not found: ' + start); for (let k = src.indexOf('{', i), d = 0; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
   const evA = src.indexOf('/* LMEvents: hooks'), ev = src.slice(evA, src.indexOf('window.OgVer', evA));
-  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmMbNavSlot() {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {',
-    '        setProfileCount() {'].filter((s) => s !== '        _lmMbNavSlot() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
+  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {',
+    '        setProfileCount() {'].filter((s) => (s !== '        _lmMbNavSlot() {' && s !== '        _lmRefreshP1ProfileSkin() {') || src.indexOf(s) >= 0).map(blk).join(',\n');
   const mk = (cap, n) => {
     const c = { console, Math, Date, JSON, Object, Array, Number, Map, Set };
     c.window = c;
@@ -401,6 +401,20 @@ tplIds.forEach(id => {
       a2.setProfileCount();
       check('    ... the profile count cut P3\'s profile (12) away: P3 refreshed with its new one (' + q3.at + '), P2 / P4 kept theirs, not refreshed (' + J([q2.n, q3.n, q4.n]) + ')',
         a2.mbSlots[2] < 10 && q3.n >= 1 && q3.at === a2.mbSlots[2] && q2.n === 0 && q4.n === 0);
+      /* P1 too: a playing P1 whose profile the cut moves (12 -> 0) shows its new profile now
+       * (application._lmRefreshP1ProfileSkin); a dead P1 (no cells) or an unchanged one is not touched */
+      const c3 = mk(6, 14), a3 = c3.application;
+      c3.legendmod = { playerCells: [{}] };
+      a3.selectedProfile = 12; a3.selectedOldProfile = 1; a3.ensureMbSlots();
+      let n1 = 0;
+      a3._lmRefreshP1ProfileSkin = function () { n1++; };
+      c3.defaultmapsettings.profileNumber = 10;
+      a3.setProfileCount();
+      check('    ... the cut moved a playing P1 off profile 12: P1 refreshed (' + n1 + ', now ' + a3.selectedProfile + ')', a3.selectedProfile < 10 && n1 >= 1);
+      n1 = 0; a3.ensureMbSlots();
+      check('    ... run again, P1 unchanged: not refreshed', n1 === 0);
+      c3.legendmod.playerCells = []; a3.selectedProfile = 3; n1 = 0; a3.ensureMbSlots();
+      check('    ... P1 without cells (dead): its profile changes, nothing to refresh', n1 === 0);
     }
     /* MB-R08: clicks and the prev / next keys change the player you control, with two players as with three */
     for (const k of [1, 2]) {
@@ -558,8 +572,8 @@ tplIds.forEach(id => {
     const helpers = blk('function lmMbSlotsPack(slots) {') + '\n' + blk('function lmMbSlotsRead(raw, n) {') + '\n' +
       src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('\n', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
     const all = ['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
-      '        setProfileboxShadow() {', '        assignMbSlot(slot, value) {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        setProfileCount() {']
-      .filter((s) => s !== '        _lmMbNavSlot() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
+      '        setProfileboxShadow() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        setProfileCount() {']
+      .filter((s) => (s !== '        _lmMbNavSlot() {' && s !== '        _lmRefreshP1ProfileSkin() {') || src.indexOf(s) >= 0).map(blk).join(',\n');
     const page = (ls, cap, n, shadow) => {
       const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, css: {} };
       c.window = c;

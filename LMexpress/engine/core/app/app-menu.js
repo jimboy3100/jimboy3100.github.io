@@ -1125,31 +1125,7 @@
             if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers) {
                 var _refreshSlot = function (sl) {
                     if (sl === 1) {
-                        /* P1: its cells live in LM.playerCells (window.legendmod
-                         * is not a Spect). Iterate them directly and apply the
-                         * profile skin, mirroring Spect._lmRefreshProfileSkin. */
-                        var _lm = window.legendmod;
-                        var _p1cells = _lm && _lm.playerCells;
-                        if (!_p1cells || !_p1cells.length) return;
-                        var _prof = typeof profiles !== 'undefined' && profiles
-                            ? profiles[typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(_lm) : (application.selectedProfile || 0)]
-                            : null;
-                        var _url = _prof && _prof.skinURL ? _prof.skinURL : '';
-                        for (var ci = 0; ci < _p1cells.length; ci++) {
-                            var _c = _p1cells[ci];
-                            if (!_c || _c.removed) continue;
-                            /* MB-R06: a profile without a skin keeps P1's normal skin lookup (account /
-                             * nick skin): only an earlier profile skin set here is undone; skin ''
-                             * under _lmProfileSkin hid every skin until the next death */
-                            if (!_url) {
-                                if (_c._lmProfileSkin) { _c.skin = _c._lmSrvSkin !== undefined ? _c._lmSrvSkin : null; _c._lmProfileSkin = false; }
-                                continue;
-                            }
-                            if (!_c._lmProfileSkin) _c._lmSrvSkin = _c.skin;
-                            _c.skin = _url;
-                            _c._lmProfileSkin = true;
-                            if (typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(_url);
-                        }
+                        application._lmRefreshP1ProfileSkin();
                     } else {
                         var _unit = (sl >= 2 && lmMbPlayers.slots[sl]) || null;
                         if (_unit && typeof _unit._lmRefreshProfileSkin === 'function') {
@@ -1165,6 +1141,33 @@
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
             else this.eraseProfileboxShadow();
             return true;
+        },
+        /* P1's live cells take its slot profile's skin again (assignMbSlot, and lmMbProfileLooksAgain
+         * after the allocator moved P1's profile). P1's cells live in LM.playerCells (window.legendmod
+         * is not a Spect), so this mirrors Spect._lmRefreshProfileSkin. */
+        _lmRefreshP1ProfileSkin() {
+            var _lm = window.legendmod;
+            var _p1cells = _lm && _lm.playerCells;
+            if (!_p1cells || !_p1cells.length) return;
+            var _prof = typeof profiles !== 'undefined' && profiles
+                ? profiles[typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(_lm) : (application.selectedProfile || 0)]
+                : null;
+            var _url = _prof && _prof.skinURL ? _prof.skinURL : '';
+            for (var ci = 0; ci < _p1cells.length; ci++) {
+                var _c = _p1cells[ci];
+                if (!_c || _c.removed) continue;
+                /* MB-R06: a profile without a skin keeps P1's normal skin lookup (account /
+                 * nick skin): only an earlier profile skin set here is undone; skin ''
+                 * under _lmProfileSkin hid every skin until the next death */
+                if (!_url) {
+                    if (_c._lmProfileSkin) { _c.skin = _c._lmSrvSkin !== undefined ? _c._lmSrvSkin : null; _c._lmProfileSkin = false; }
+                    continue;
+                }
+                if (!_c._lmProfileSkin) _c._lmSrvSkin = _c.skin;
+                _c.skin = _url;
+                _c._lmProfileSkin = true;
+                if (typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(_url);
+            }
         },
         /* MB-R08: the slot a profile click and the prev / next profile keys change: the player you
          * control (lmMbPlayers.activeSlot) while it is open, else P1, whatever the number of
