@@ -71,14 +71,8 @@ interface LmSpawnEffect {
     el?: boolean;
 }
 
-/* settings/theme-presets.js: the Expanding Land death cinematic (null: none); its pieces, eater
- * and particles are read by render-frame.js as they are, so the other fields stay any */
-interface LmElDeathVisual {
-    [key: string]: any;
-    active: boolean;
-    startTime: number;
-    duration: number;
-}
+/* settings/theme-presets.js: the Expanding Land death cinematic (null: none); LmElDeathVisual is
+ * typed in config.d.ts */
 declare var _elDeathVisual: LmElDeathVisual | null;
 /* LM.mapEvent (world/world-state.js; opcode 200, packet-dispatcher.js) */
 interface LmElMapEvent {

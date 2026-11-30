@@ -12,9 +12,14 @@
  *   - the contracts list what the code has: LmCounterName = the counter NAMES of profiler.js,
  *     LmServerType = LM_REPLAY_PROTOCOLS (replay-runtime.js, every serverType connect() sets).
  *
- * The checker: developers/node_modules/typescript (cd developers && npm install, pinned in
- * developers/package.json), a typescript package Node finds from here, or the tsc command on the
- * PATH. Without one it says so after the quick checks and exits with their result.
+ * The checker must be the TypeScript version pinned in developers/package.json (devDependencies).
+ * It is looked for, in this order: a typescript package Node finds from developers/ (cd developers &&
+ * npm ci), the one of the main checkout when this is a linked git worktree (the worktrees under
+ * C:\Github_repos\lm-folders-to-be-merged have no node_modules of their own), the tsc command on
+ * the PATH (npm install -g typescript@<pinned>). No checker of the pinned version, or one that does
+ * not start: the check FAILS (exit 1) and names the versions it found. It never prints ok without
+ * having run the checker.
+ *   --contracts-only   only the quick checks; the checker part prints "typecheck SKIP", not ok.
  * The check is incremental: tsc keeps what it learned (errors included) in
  * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
  * again only the files that changed and those that depend on them (a .d.ts change: most of them).
@@ -53,18 +58,46 @@ function contracts() {
     return problems;
 }
 
+/* the TypeScript version developers/package.json pins (written there only; package-lock.json follows it) */
+function pinned() {
+    const v = String((require(path.join(DEV, 'package.json')).devDependencies || {}).typescript || '');
+    return v.replace(/^[~^=v]+/, '');
+}
+
+/* the main checkout's developers/ when ROOT is a linked git worktree (null otherwise) */
+function mainCheckoutDev() {
+    try {
+        const common = cp.execFileSync('git', ['-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+        const main = path.dirname(common);
+        return path.resolve(main) !== path.resolve(ROOT) ? path.join(main, 'developers') : null;
+    } catch (e) { return null; }
+}
+
+/* the checker of the pinned version: { tsc, want, found } (tsc null when none; found: the other versions seen) */
 function findTsc() {
-    for (const from of [DEV, __dirname]) {
+    const want = pinned(), found = [];
+    const pkg = (from) => {
         try {
             const js = require.resolve('typescript/lib/tsc.js', { paths: [from] });
-            return { cmd: process.execPath, pre: [js], version: 'Version ' + require(path.join(path.dirname(js), '..', 'package.json')).version };
-        } catch (e) { }
+            const v = require(path.join(path.dirname(js), '..', 'package.json')).version;
+            return { cmd: process.execPath, pre: [js], v, where: path.dirname(path.dirname(js)) };
+        } catch (e) { return null; }
+    };
+    const onPath = () => {
+        try {
+            const out = cp.execSync('tsc --version', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+            const m = /Version (\S+)/.exec(out);
+            return m ? { cmd: 'tsc', pre: [], shell: true, v: m[1], where: 'tsc on the PATH' } : null;
+        } catch (e) { return null; }
+    };
+    for (const next of [() => pkg(DEV), () => { const m = mainCheckoutDev(); return m ? pkg(m) : null; }, onPath]) {
+        const t = next();
+        if (!t) continue;
+        if (want && t.v === want) return { tsc: { cmd: t.cmd, pre: t.pre, shell: t.shell, version: 'Version ' + t.v }, want, found };
+        found.push(t.v + ' (' + t.where + ')');
     }
-    try {
-        const v = cp.execSync('tsc --version', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-        if (/Version \d/.test(v)) return { cmd: 'tsc', pre: [], shell: true, version: v.trim() };
-    } catch (e) { }
-    return null;
+    return { tsc: null, want, found };
 }
 
 /* the files a project checks: the .js entries of its "files" */
@@ -72,12 +105,16 @@ function countFiles(config) {
     return require(config).files.filter((f) => /\.js$/.test(f)).length;
 }
 
-/* one project: { ok, out, ms, files, errors } */
+/* one project: { ok, out, ms, files, errors, failed } (failed: why the checker did not run to its end) */
 function check(tsc, config) {
     const t0 = Date.now();
     const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
     const out = ((r.stdout || '') + (r.stderr || '')).trim();
-    return { ok: r.status === 0, out, ms: Date.now() - t0, files: countFiles(config), errors: (out.match(/error TS\d+/g) || []).length };
+    const errors = (out.match(/error TS\d+/g) || []).length;
+    const failed = r.error ? 'could not start the checker: ' + r.error.message
+        : r.status === null ? 'the checker was stopped (' + (r.signal || 'no exit code') + ')'
+        : r.status !== 0 && !errors ? 'the checker exited with ' + r.status + ' without reporting errors' : '';
+    return { ok: r.status === 0 && !failed, out, ms: Date.now() - t0, files: countFiles(config), errors, failed };
 }
 
 /* the checker's version line (findTsc knows it without starting tsc) */
@@ -85,7 +122,7 @@ function version(tsc) {
     return tsc.version || cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
 }
 
-module.exports = { findTsc, check, version, contracts, CONFIG };
+module.exports = { findTsc, pinned, check, version, contracts, CONFIG };
 
 if (require.main === module) {
     const t0 = Date.now();
@@ -96,16 +133,25 @@ if (require.main === module) {
         console.log('typecheck FAILED (' + problems.length + ' contract errors, ' + secs() + ')');
         process.exit(1);
     }
-    const tsc = findTsc();
-    if (!tsc) {
-        console.log('contracts ok; typecheck skipped: no TypeScript checker found (cd developers && npm install)');
+    if (process.argv.indexOf('--contracts-only') !== -1) {
+        console.log('contracts ok (' + secs() + ')');
+        console.log('typecheck SKIP: --contracts-only, the TypeScript checker did not run (no type errors were looked for)');
         process.exit(0);
+    }
+    const { tsc, want, found } = findTsc();
+    if (!tsc) {
+        console.log('typecheck FAILED: ' + (want ? 'TypeScript ' + want + ' (pinned in developers/package.json) not found'
+            : 'developers/package.json pins no TypeScript version (devDependencies.typescript)') +
+            (found.length ? '; found ' + found.join(', ') : '; no TypeScript checker found') + '.');
+        console.log('  install it: cd developers && npm ci   (or: npm install -g typescript@' + (want || '<version>') + ')');
+        console.log('  contracts only: node developers/tools/typecheck.js --contracts-only (prints SKIP, not ok)');
+        process.exit(1);
     }
     const v = version(tsc);
     const r = check(tsc, CONFIG);
     if (!r.ok) {
-        console.log(r.out);
-        console.log('typecheck FAILED (' + v + ', ' + r.errors + ' errors)');
+        if (r.out) console.log(r.out);
+        console.log('typecheck FAILED (' + v + ', ' + (r.failed || r.errors + ' errors') + ')');
         process.exit(1);
     }
     console.log('typecheck ok: ' + r.files + ' files strict, 0 errors, ' + v + ' (' + r.ms + ' ms)');

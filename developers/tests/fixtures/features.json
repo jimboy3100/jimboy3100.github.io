@@ -1,9 +1,14 @@
 {
- "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed picks the features whose paths match the changed files). tests: quick node tests in developers/tests (seconds each). chrome: the headless Chrome tests of the feature, run only with --chrome. Keep the lists to existing tests; add a test of a feature here when you add it.",
+ "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed picks the features whose paths match the changed files, and always runs architecture). tsconfig: the feature also owns the files that tsconfig checks. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. Keep the lists to existing tests; add a test of a feature here when you add it.",
  "features": {
   "architecture": {
    "paths": ["LMexpress/**/*.js", "play.html", "developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/audit/inventory.js", "developers/tools/verify.js"],
    "tests": ["duplication", "loadorder", "globals", "boundaries", "publicapi", "generated", "helperowners"]
+  },
+  "types": {
+   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tools/typecheck.js", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
+   "tsconfig": "developers/tsconfig.check.json",
+   "tests": ["tools/typecheck", "generated"]
   },
   "multibox": {
    "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**"],

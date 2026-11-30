@@ -65,7 +65,10 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
 - **Types are comments only.** GitHub Pages serves the `.js` files exactly as committed, so there is no
   TypeScript source and no build or compile step. Types are JSDoc (`@typedef`, `@param`, `@type`) plus
   `// @ts-check` on line 1, checked by `node developers/tools/typecheck.js` against
-  `developers/tsconfig.check.json` and the contracts in `developers/types/`. A JSDoc change must not
+  `developers/tsconfig.check.json` and the contracts in `developers/types/`. It needs the TypeScript
+  version pinned in `developers/package.json` (its own `developers/node_modules`, the main checkout's
+  when run from a worktree, or a global `tsc`; else `cd developers && npm ci`) and fails without it;
+  `--contracts-only` runs only the contract checks and prints SKIP. A JSDoc change must not
   change the code: no `@ts-ignore`, and `any` only at a commented compatibility boundary.
 - **No new GitHub Actions** and no changes to the existing workflows.
 - Keep the file's line endings and encoding (`node developers/tests/crlf.js <repoDir>` restores them).
@@ -106,7 +109,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 | `node developers/tests/loadorder.js` | no file needs a global at load time that no earlier script is sure to define |
 | `node developers/tests/settings.js` | S9: each setting of `LM_SETTINGS_SCHEMA` names its owner and every file that uses it |
 | `node developers/tests/helperowners.js` | modules take the translation, escaping and shop helpers from their one owner module |
-| `node developers/tools/typecheck.js` | type check (checkJs) of the files in `developers/tsconfig.check.json` with `developers/types/lm-globals.d.ts`; exits 0 when no TypeScript checker is installed |
+| `node developers/tools/typecheck.js` | type check (checkJs) of the files in `developers/tsconfig.check.json` with `developers/types/lm-globals.d.ts`; fails (exit 1) when the pinned TypeScript is not found, `--contracts-only` prints SKIP instead |
 | `node developers/tests/globals.js` | no new `window.*` global without an entry and a reason in `developers/tests/fixtures/globals-allowlist.json` |
 | `node developers/tests/boundaries.js` | no new dependency in a forbidden direction (`developers/tests/fixtures/boundaries.json`: DOM in parsers, multibox calling render internals, ...) |
 | `node developers/tests/publicapi.js` | no removal of a `window` API, member or LMEvents event that addons and userscripts use |

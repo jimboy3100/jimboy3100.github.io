@@ -33,9 +33,12 @@
 /// <reference path="misc.d.ts" />
 /// <reference path="runtime-globals.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
- * part); the page also keeps other UI fields on it (gameMode, user ...), so any other key stays any */
+ * part). The fields after VERSION are the other ones the checked files use: isLegendWorld (reset by
+ * ws-client.js, master-client.js, runtime-globals.js, app-menu.js), user (profile-sync.js makes it
+ * with potionsStatus), and legacy fallbacks that the code reads but nothing in this repository
+ * writes (gameMode, safeAreaRing, lastGameOver, playerCells: their live copies are on legendmod /
+ * window._lmLastGameOverField). A field not listed here is a type error: declare it with its writer. */
 interface LmModules {
-    [key: string]: any;
     utils?: Record<string, unknown>; auth?: Record<string, unknown>; chat?: Record<string, unknown>;
     skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: Record<string, unknown>;
     i18n?: Record<string, unknown>; dl?: Record<string, unknown>; server?: Record<string, unknown>;
@@ -44,6 +47,13 @@ interface LmModules {
     store?: Record<string, unknown>; profile?: Record<string, unknown>; userscripts?: Record<string, unknown>;
     voice?: Record<string, unknown>; boot?: Record<string, unknown>;
     VERSION?: string;
+    isLegendWorld?: boolean;
+    /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */
+    user?: { potionsStatus?: Record<string, unknown>; boosts?: Record<string, unknown>; rushBoosts?: Record<string, unknown> };
+    gameMode?: string;                            /* read by config-evaluators.js before legendmod.gameMode */
+    safeAreaRing?: { x: number; y: number; radius: number }; /* app-skins.js minimap ring */
+    lastGameOver?: unknown;                       /* challenges.js, before window._lmLastGameOverField */
+    playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
 }
 interface Window {
     [key: string]: any;
