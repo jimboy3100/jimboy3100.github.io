@@ -70,10 +70,31 @@ function verifyPhoneLoader() {
     const doc = { querySelector: (sel) => (sel === 'script[src*="/LMexpress/engine/ogario.v4.js"]' ? { src: core[1] } : null),
         createElement: () => ({}), body: { appendChild: (el) => added.push(el) } };
     const mm = (q) => ({ matches: q === '(pointer: coarse)' });
-    vm.runInNewContext(loader[1], { document: doc, window: { matchMedia: mm }, matchMedia: mm });
+    const toasts = [], w0 = { matchMedia: mm, toastr: { error: (m) => toasts.push(m) } };
+    vm.runInNewContext(loader[1], { document: doc, window: w0, matchMedia: mm, toastr: w0.toastr, lmT: (k) => k });
     const v = /\?v=[^&#"]+/.exec(core[1])[0];
     assert(added.length === 1 && added[0].src === 'https://www.legendmod.ml/LMmobile/LMmobile.js' + v, 'play.html: a phone loads LMmobile.js with the page\'s version ' + v);
+    /* no feature loader (an older page world): the tag says so when it fails */
+    added[0].onerror();
+    assert(toasts.join() === 'misc.mobile.loadFailed', 'play.html: LMmobile.js failing (no feature loader): the player is told');
     console.log('ok play.html: a phone loads LMmobile.js with the page\'s version (' + v + ')');
+    /* through the one feature loader: a failed download is tried once more, then the player is told */
+    return (async () => {
+        for (const fails of [0, 1, 2]) {
+            const calls = [], told = [];
+            let n = 0;
+            const L = { load: (id, url) => { calls.push(['load', id, url]); return ++n <= fails ? Promise.reject(new Error('x')) : Promise.resolve(); },
+                retry: (id) => { calls.push(['retry', id]); return ++n <= fails ? Promise.reject(new Error('x')) : Promise.resolve(); } };
+            const win = { matchMedia: mm, _lmLoader: L, toastr: { error: (m) => told.push(m) } };
+            vm.runInNewContext(loader[1], { document: doc, window: win, matchMedia: mm, toastr: win.toastr, lmT: (k) => k });
+            await new Promise((r) => setTimeout(r, 0));
+            const want = fails === 0 ? 'load' : 'load,retry';
+            assert(calls.map((c) => c[0]).join() === want && calls[0][1] === 'mobile' && calls[0][2] === 'https://www.legendmod.ml/LMmobile/LMmobile.js' + v &&
+                told.join() === (fails === 2 ? 'misc.mobile.loadFailed' : '') && added.length === 1,
+                'play.html: LMmobile.js through _lmLoader, ' + fails + ' failure(s): ' + JSON.stringify([calls, told]));
+        }
+        console.log('ok play.html: LMmobile.js through the feature loader, one more try, then the player is told');
+    })();
 }
 /* Features loaded on first use (feature-loaders.js lazy): none of them is downloaded at boot; the
  * calls made while the file loads run once, in order, after it; a failed download drops them, says
@@ -112,8 +133,7 @@ function verifyLazy() {
     });
 }
 if (require.main === module) {
-    verifyPhoneLoader();
-    verifyLoaders().then(verifyLazy).catch((e) => { console.error(e); process.exitCode = 1; });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }
 module.exports = verify;
