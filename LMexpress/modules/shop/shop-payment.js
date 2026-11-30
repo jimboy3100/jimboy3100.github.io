@@ -1350,13 +1350,11 @@
             }
 
             /* the one boost owner (agar-actions.js useBoost): it refuses a second activation while the
-             * first waits for the server (opcode 113), so a boost is not used up twice */
-            var sent = window.useConfiguredBoost(productId);
+             * first waits for the server (opcode 113), so a boost is not used up twice. An owned boost
+             * that the shown config does not list is activated by its own id (unlisted); every refusal
+             * is reported once, by the owner (failMsg: the request was not sent) */
+            var sent = window.useConfiguredBoost(productId, { unlisted: true, failMsg: lmShopMsg('shop', 'lmx.sd.boostFailed') });
             if (!sent) {
-                /* a pending activation was already reported by the owner */
-                if (!(window._lmBoostPending && window._lmBoostPending[productId])) {
-                    toastr.error(lmShopMsg('shop', 'lmx.sd.boostFailed'));
-                }
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) { LM.shop.setDealButtonsEnabled(true); }
                 return;
             }

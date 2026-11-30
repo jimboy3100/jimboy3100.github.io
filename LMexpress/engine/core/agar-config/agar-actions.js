@@ -1178,8 +1178,12 @@ function buyBoost(
 }
 
 
+/* opts.unlisted: an owned boost id that the shown config (window.GameConfiguration) does not list
+ * is activated by its own id (the shop's Deals tab: the wallet lists it, the shown config may be an
+ * older version); opts.failMsg: shown when the activation request was not sent */
 function useBoost(
-    productId
+    productId,
+    opts
 ) {
     var info =
         typeof window
@@ -1192,7 +1196,12 @@ function useBoost(
             : null;
 
 
-    if (!info) {
+    var boostId =
+        info
+            ? info.productId
+            : (opts && opts.unlisted && typeof productId === 'string' ? productId : '');
+
+    if (!boostId) {
         console.error(
             '[BOOST] Unknown configured boost:',
             productId
@@ -1220,12 +1229,13 @@ function useBoost(
         /* a second click before the server answered (opcode 113) sent a second activation
              * and could use up another boost item; the 113 reply clears this */
             var _lmBoostPend = window._lmBoostPending || (window._lmBoostPending = {});
-            if (_lmBoostPend[info.productId] && Date.now() - _lmBoostPend[info.productId] < 10000) {
+            if (_lmBoostPend[boostId] && Date.now() - _lmBoostPend[boostId] < 10000) {
                 if (window.toastr) toastr.info(_lmG1tag('game1.tag.boost', 'game1.boost.pending'));
                 return false;
             }
-            var _lmBoostSent = window.application.activateBoost(info.productId);
-            if (_lmBoostSent) _lmBoostPend[info.productId] = Date.now();
+            var _lmBoostSent = window.application.activateBoost(boostId);
+            if (_lmBoostSent) _lmBoostPend[boostId] = Date.now();
+            else if (opts && opts.failMsg && window.toastr) toastr.error(opts.failMsg);
             return _lmBoostSent;
     }
 
@@ -1270,10 +1280,12 @@ window.buyConfiguredBoost =
 
 window.useConfiguredBoost =
     function (
-        productId
+        productId,
+        opts
     ) {
         return useBoost(
-            productId
+            productId,
+            opts
         );
     };
 

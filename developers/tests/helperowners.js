@@ -144,6 +144,42 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('shop: Activate uses the boost owner once, never application.activateBoost directly', used.length === 1 && used[0] === 'xp_boost_2x_1h' && direct.length === 0);
     shop.core = undefined; shop.application = undefined; shop.useConfiguredBoost = undefined;
 }
+/* an owned boost that the shown config (window.GameConfiguration) does not list activates again by its
+ * own id, with the 10 s double-use guard keyed by that id; each refusal gives one message (the owner's) */
+{
+    const src = rd('LMexpress/engine/core/agar-config/agar-actions.js');
+    const fn = /\nfunction useBoost\([\s\S]*?\n\}\r?\n/.exec(src);
+    const bridge = /window\.useConfiguredBoost =[\s\S]*?\};/.exec(src);
+    check('boost owner: useBoost and its bridge found', !!fn && !!bridge);
+    if (fn && bridge) {
+        const toasts = [], sent = [];
+        let answer = true;
+        const c = { console: { error() {}, log() {}, warn() {} }, Date,
+            toastr: { error: (m) => toasts.push('E:' + m), info: (m) => toasts.push('I:' + m) },
+            _lmG1tag: (t, k) => k, getAgarBoostInfo: (id) => id === 'listed_boost' ? { productId: 'listed_boost' } : null,
+            application: { activateBoost: (id) => { sent.push(id); return answer; } } };
+        c.window = c; vm.createContext(c);
+        vm.runInContext(fn[0] + bridge[0], c);
+        c.useConfiguredBoost('old_boost');
+        check('boost owner: an unlisted id from elsewhere is still refused (one message)', sent.length === 0 && toasts.join() === 'E:game1.boost.unknown');
+        toasts.length = 0;
+        shop.useConfiguredBoost = c.useConfiguredBoost; shop.core = { proxyMobileData() {} }; shop.application = c.application;
+        shop.validateShopIntegrity = () => true; shop.toastr = c.toastr;
+        let els = {};
+        const mk = () => ({ style: {}, on: {}, setAttribute() {}, remove() {}, addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); } });
+        shop.document.getElementById = (id) => (els[id] = els[id] || mk());
+        shop.document.createElement = mk;
+        const activate = (id) => { els = {}; shop.activateBoost(id); const h = els['deal-buy-confirm-modal-buy'] && els['deal-buy-confirm-modal-buy'].on.click; if (h) h[0]({ preventDefault() {}, stopPropagation() {} }); };
+        activate('old_boost');
+        check('shop: an owned boost the shown config does not list is activated by its own id', sent.join() === 'old_boost' && toasts.length === 0 && !!c._lmBoostPending && c._lmBoostPending.old_boost > 0);
+        activate('old_boost');
+        check('shop: a second Activate within 10 s is refused once (pending, keyed by the raw id)', sent.length === 1 && toasts.join() === 'I:game1.boost.pending');
+        toasts.length = 0; (c._lmBoostPending = c._lmBoostPending || {}).old_boost = Date.now() - 20000; answer = false;
+        activate('old_boost');
+        check('shop: a request that was not sent shows one failure message, also with a stale pending entry', sent.length === 2 && toasts.length === 1 && /^E:.*boostFailed/.test(toasts[0]));
+        shop.core = undefined; shop.application = undefined; shop.useConfiguredBoost = undefined; shop.validateShopIntegrity = undefined;
+    }
+}
 /* a new shop modal (after a logout or server switch removed the old one) starts without the old upload
  * image: Upload & Buy sent the previous account's encoded image from a blank canvas */
 {
