@@ -76,7 +76,7 @@ function loadJelly(opts) {
     env.Math.random = function () { return env.rng(); };
     const factory = new Function('env',
         'var window = env.window, console = env.console, performance = env.performance, fetch = env.fetch, Math = env.Math;\n' +
-        'var drawRender = { scale: 0.35, canvasWidth: 1920, canvasHeight: 1080, _jellyFrameId: 0 };\n' +
+        'var drawRender = { scale: 0.35, canvasWidth: 1920, canvasHeight: 1080, _jellyFrameId: 0, _lmDeformCullPad: function () { return 0; } };\n' +
         'var defaultSettings = { virusSpikesSize: 6 };\n' +
         'var defaultmapsettings = { jellyPhisycs: true };\n' +
         'var LM_UNIT_ID_STEP = 1e9;\n' +

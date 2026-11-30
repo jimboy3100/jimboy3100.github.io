@@ -380,7 +380,7 @@
         ['legendmod', 'handleMessage', 'packets'], ['legendmod', 'updateCells', 'cells update'], ['legendmod', 'sortCells', 'cell sort'],
         ['legendmod', 'compareCells', 'cell compare'], ['legendmod', 'prepareJellyCells', 'jelly prepare'], ['legendmod', 'updateQuadtree', 'jelly build'],
         ['drawRender', 'renderFrame', 'render'], ['drawRender', 'drawHelpers', 'helpers'], ['drawRender', 'drawFood', 'food'],
-        ['drawRender', 'canUseWebGLScene', 'eligibility'], ['drawRender', 'drawWebGLCellBatch', 'WebGL cells'], ['drawRender', 'drawWebGLBatch', 'WebGL batch'],
+        ['drawRender', 'canUseWebGLScene', 'eligibility'], ['drawRender', 'drawWebGLCellBatch', 'WebGL cells'],
         ['drawRender', 'drawWebGLMultiboxRings', 'multibox rings'], ['drawRender', '_lmRasterText', 'text raster'], ['drawRender', 'drawPostCellOverlays', 'post overlays'],
         ['application', 'drawMiniMap', 'minimap'], ['legendmod', 'handleLeaderboard', 'leaderboard'], ['application', 'displayTop5', 'teamboard'],
         ['application', 'displayStats', 'stats HUD'], ['application', '_lmSkinJobRun', 'skin jobs'], ['drawRender', '_lmUploadSkinJob', 'skin upload']

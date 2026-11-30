@@ -91,7 +91,7 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
 /* 7. wiring: loader; no card or entry of the deleted Command Centre */
 {
   const v4 = _lmReadSource('ogario/ogario.v4.js');
-  check('loaded from ogario.v4.js', /modules\/discovery\.js\?v=' \+ \(window\.OgVer/.test(v4));
+  check('loaded from ogario.v4.js (feature loader, current version)', /L\.load\('discovery', '[^']*modules\/discovery\.js\?v=' \+ v\(\)\)/.test(v4));
   check('no Command Centre card', !C.CARDS.some(c => c.id === 'commandCentre'));
   check('the Command Centre module is gone', !fs.existsSync(_lmResolvePath('ogario/modules/' + 'commandcentre.js')));
   const lx = _lmReadSource('LMexpress/LMexpress.js');

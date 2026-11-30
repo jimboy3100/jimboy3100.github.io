@@ -60,9 +60,18 @@ check('ping jitter: no default and no Settings > Stats switch', !('showStatsJitt
 r = load({ showStatsJitter: true, showMass: true });
 check('ping jitter: an old saved value loads quietly and is not kept', !('showStatsJitter' in r.ms) && r.ms.showMass === true);
 const pong = cut("                case 31:\n                    /* a replay's recorded pong", '                    break;');
-const dr = {};
-vm.runInNewContext(pong.replace('case 31:', ''), { window: { agarpingstarted: Date.now() - 40 }, drawRender: dr, Date, LM: { ws: 'wss://live-arena-1.agar.io:443' } });
+/* the handler runs as a method of the main connection (unpackageMessage): a pong without a
+ * pingId uses the time of the last ping; a pong with one is matched to its ping (lmNativePongRtt) */
+const runPong = (pongField, matched) => {
+  const dr = {}, lm = { ws: 'wss://live-arena-1.agar.io:443' };
+  const win = { agarpingstarted: Date.now() - 40, legendmod: lm, lmNativePongRtt: matched ? () => matched : undefined };
+  vm.runInNewContext('(function (r) {' + pong.replace('case 31:', '') + '}).call(LM, R)',
+    { window: win, drawRender: dr, Date, performance, Object, Math, LM: lm, R: { uncompressedData: { pongField } } });
+  return dr;
+};
+const dr = runPong({});
 check('pong: sets the ping, keeps no history', dr.ping >= 40 && dr.ping < 1000 && !('_lmPingHist' in dr));
+check('pong with its pingId: the matched round trip', runPong({ pingId: 7 }, 55).ping === 55);
 /* replay playback (the replay socket, Replay Studio): the recorded pongs answer pings sent long
  * before (the stats line read PING: 31349), so it shows no ping, and a recorded pong leaves the
  * live ping as it was */
