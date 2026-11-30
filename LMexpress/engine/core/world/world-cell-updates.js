@@ -105,7 +105,7 @@
                     fromName = true;
                 }
                 /*
-                 * 4-6. The skin id, by its kind (ogario/skinresolver.js classify): uploaded custom
+                 * 4-6. The skin id, by its kind (LMexpress/engine/skinresolver.js classify): uploaded custom
                  * (skin_custom_*, %custom*, a number), level, premium/spine (the configuration's
                  * VanillaSkinUrlMap). Any id holding "skin_" used to be taken for an uploaded skin
                  * before the level and vanilla checks, so "skin_shark" or "skin_alien_kid_level_2"
@@ -425,7 +425,7 @@
             /* bytes after the remove list (padding, extensions) are left as they are.
              * A world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
-            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (ogario/mergetimer.js): an accepted update */
+            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
 
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
@@ -687,7 +687,7 @@
             }
             /* a world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
-            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (ogario/mergetimer.js): an accepted update */
+            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
 
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
@@ -1248,7 +1248,7 @@
                     this._lmVirSndAt = Date.now();
                     application.playSound(application.virusSoundurl);
                 }
-                /* Death recap (ogario/modules/deathrecap.js): exact eats by and of my cells
+                /* Death recap (LMexpress/modules/deathrecap.js): exact eats by and of my cells
                  * (merges, viruses, kills, who ate my pieces); one flag check while its options are off */
                 if (window._lmDROn && eaterID) {
                     var _lmDrMine = !!(eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)));
@@ -2218,7 +2218,7 @@
 
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
-            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, _lmMtPop); /* merge timing (ogario/mergetimer.js): an accepted update */
+            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, _lmMtPop); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
 
             this._lmOwnDeathCheck();
 

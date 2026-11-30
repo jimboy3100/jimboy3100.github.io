@@ -204,7 +204,7 @@
         var a = L[name];
         return !!(a && a.length);
     }
-    /* where the event comes from: 'practice' (the practice arena, ogario/modules/practice.js),
+    /* where the event comes from: 'practice' (the practice arena, LMexpress/modules/practice.js),
      * 'replay' (a recorded replay playing) or 'live' */
     function context() {
         if (window.LMPractice && window.LMPractice.on) return 'practice';

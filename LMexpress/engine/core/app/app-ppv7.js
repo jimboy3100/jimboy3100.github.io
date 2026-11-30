@@ -1207,7 +1207,7 @@
         },
         /* ─── §4.16 Player State Sync ─── */
         sendPlayerState(state) {
-            /* Practice arena (ogario/modules/practice.js): its spawns and deaths are not the team's business */
+            /* Practice arena (LMexpress/modules/practice.js): its spawns and deaths are not the team's business */
             if (window.LMPractice && window.LMPractice.on) return;
             if (this.isSocketOpen()) {
                 var view = this.createView(1);

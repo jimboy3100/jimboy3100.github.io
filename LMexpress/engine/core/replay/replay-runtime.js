@@ -56,7 +56,7 @@ function lmReplayClockMs(lm) {
     return typeof v === 'number' && isFinite(v) ? v : null;
 }
 window.lmReplayClockMs = lmReplayClockMs;
-/* Replay Studio (ogario/modules/replaystudio.js seekTo) rebuilds a seek or a step backwards by
+/* Replay Studio (LMexpress/modules/replaystudio.js seekTo) rebuilds a seek or a step backwards by
  * handling the recording's packets again. While it does, window._lmReplayQuiet is set and the
  * packets change only the world: no sounds (playSound), LMEvents, toasts (the Studio puts a silent
  * toastr in place meanwhile), death recap eats (deathrecap.js), spawn / death / respawn handling,
@@ -159,7 +159,7 @@ function lmReplayApplyType(key) {
 window.lmReplayGuessType = lmReplayGuessType;
 window.lmReplayApplyType = lmReplayApplyType;
 /* The replay connection (token replay^<key>) is open: empty the world and let Replay Studio
- * (ogario/modules/replaystudio.js) play the recording. */
+ * (LMexpress/modules/replaystudio.js) play the recording. */
 /**
  * @param {string} temp the replay key
  * @param {number} [startAt]
@@ -315,5 +315,5 @@ Object.defineProperty(Array.prototype, 'stDev', {
 // Replace legendmod.ml URLs with jimboy3100.github.io / expanding.land equivalents.
 // Uses MutationObserver so it catches dynamically created elements too.
 /* jimboy3000.github.io is not rewritten: it is an independent skin mirror holding pictures this
- * site has not (ogario/skinresolver.js), not another name of www.legendmod.ml. */
+ * site has not (LMexpress/engine/skinresolver.js), not another name of www.legendmod.ml. */
 window._lmCore_replay_runtime = true;

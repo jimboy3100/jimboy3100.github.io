@@ -20,7 +20,7 @@ window.RecordedProtocolArenas = []
  * through unknown because an empty array literal has no string index */
 window.RecordedArenasSpecifications = /** @type {Record<string, unknown[]>} */ (/** @type {unknown} */ ([]))
 window.catholicCalculator = 0;
-/* Replay Studio data recorded next to the packets (ogario/modules/replaystudio.js reads it):
+/* Replay Studio data recorded next to the packets (LMexpress/modules/replaystudio.js reads it):
  * the time of every packet (ms since the recording started) and a few cheap samples: mass,
  * cells and leaderboard place (4/s, while playing), the cursor (at most 10/s, while playing),
  * own deaths, spawns, kills, virus pops and splits. It lives on the recording's packet array
@@ -236,7 +236,7 @@ window._lmRecSample = function (lm) {
     /* the Dying Light director's clock, every 5 s once the theme was on in this recording */
     if (m.dl && n - (m.dlt || 0) >= 5000) { m.dlt = n; window._lmRecDl(); }
 };
-/* Dying Light in a recording, so a replay can show that look (extras/dyinglight.js). _lm.dl lists
+/* Dying Light in a recording, so a replay can show that look (LMexpress/utils/dyinglight.js). _lm.dl lists
  * { t, on, i, cy, ck, ps }: ms since the recording started, on (1/0), the intensity, the Day and
  * night setting (1/0), the director's clock at t (ms of visible time since the theme was turned
  * on, its 10 minute cycle position is ck % 600000; absent when the director does not run) and ps 1
@@ -1213,7 +1213,7 @@ function _lmBuildVanillaSkinUrlMap() {
     try { if (window._lmVanillaPreviewSync) window._lmVanillaPreviewSync(); } catch (e) { }
 }
 window._lmBuildVanillaSkinUrlMap = _lmBuildVanillaSkinUrlMap;
-/* called by ogario/skinresolver.js when it arrives after this file */
+/* called by LMexpress/engine/skinresolver.js when it arrives after this file */
 window._lmOnSkinResolver = function () {
     window.LMSkinResolver.onChange(_lmBuildVanillaSkinUrlMap);
     _lmBuildVanillaSkinUrlMap();

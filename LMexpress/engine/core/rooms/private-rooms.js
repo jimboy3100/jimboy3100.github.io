@@ -840,7 +840,7 @@ function lmDebugReport() {
         for (var i = 0; i < errs.length; i++) lines.push('  ' + errs[i]);
     } catch (e) { lines.push('debug info error: ' + e); }
     var text = lines.join('\n');
-    /* nicks, clan tags, skin URLs, tokens and room paths out (ogario/modules/smalltools.js) */
+    /* nicks, clan tags, skin URLs, tokens and room paths out (LMexpress/modules/smalltools.js) */
     try { if (window.LMSmallTools && typeof LMSmallTools.redactReport === 'function') text = LMSmallTools.redactReport(text); } catch (e) { }
     return text;
 }

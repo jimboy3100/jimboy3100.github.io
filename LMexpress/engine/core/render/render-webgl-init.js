@@ -1730,7 +1730,7 @@
                     ? this._chatLookup : null;
 
 
-            /* The seconds merge timer (ogario/mergetimer.js) of own cells: drawn by the GL
+            /* The seconds merge timer (LMexpress/engine/mergetimer.js) of own cells: drawn by the GL
              * text pass at the cell's depth right after its nick and mass, as Canvas2D orders
              * it (_lmGlMerge), so later cells and their labels cover it there; checked per
              * cell below (_lmCellMerge), not a Canvas2D frame whenever the timer is on. */
@@ -2107,7 +2107,7 @@
             /* (a GL timer with no overlay mark before it needs no box) */
             if (!onFg && !n) return n;
             /* the rule of drawMerge */
-            /* (the seconds of the merge timing state, ogario/mergetimer.js, as drawMerge reads them) */
+            /* (the seconds of the merge timing state, LMexpress/engine/mergetimer.js, as drawMerge reads them) */
             var MT = window.MergeTimerController, sec = window.playerCellsId && MT && typeof MT.seconds === 'function' ? MT.seconds(cell) : null;
             if (!(cell.size > 40) || sec === null || !(sec > 1)) return n;
             /* no mass label, no timer (own cells: the skin only changes the nick bit); its place

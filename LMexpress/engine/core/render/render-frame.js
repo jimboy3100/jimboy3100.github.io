@@ -105,7 +105,7 @@
                 targetCamX += LM._worldSpecPanX;
                 targetCamY += LM._worldSpecPanY;
             }
-            /* Spectator director (ogario/modules/director.js) in World Spectate: its camera replaces the
+            /* Spectator director (LMexpress/modules/director.js) in World Spectate: its camera replaces the
              * mouse pan; the pan follows it, so handing the camera back does not jump */
             var _lmDirWS = null;
             if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play && window.LMDirector && window.LMDirector.enabled &&
@@ -2337,7 +2337,7 @@
                 /* The main canvas is below the WebGL canvas: in WebGL frames the above-cell
                  * effects go on the overlay prepared before the cell pass (_lmFxCtx). */
                 this.drawPostCellOverlays(_lmFxCtx);
-                /* HUD helpers (ogario/modules/hudhelpers.js): the movement arrow on the same
+                /* HUD helpers (LMexpress/modules/hudhelpers.js): the movement arrow on the same
                  * context, the merge sound and the edge arrows; returns at once while all are off */
                 if (window.LMHudHelpers) window.LMHudHelpers.frame(this, _lmFxCtx, LM);
                 /* Expanding Land: spawn burst effect (drawn above cells) */

@@ -1663,7 +1663,7 @@
                                 }
                             }
                         });
-                        /* merge timing (ogario/mergetimer.js): the whole packet is applied, an accepted update */
+                        /* merge timing (LMexpress/engine/mergetimer.js): the whole packet is applied, an accepted update */
                         if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(self, self.playerCells, senpaPop);
                         // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)
                         try {
@@ -3260,7 +3260,7 @@
                         cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.cursorY) : this.cursorY; //Sonia3
                         /* a free spectate follow (leaderboard / clicked player) wins over teammate targeting */
                         var _lmSpFol = !this.play && this.isFreeSpectate && (this._lmSpecLb != null || !!this._lmSpecCell);
-                        /* Spectator director (ogario/modules/director.js): the point its camera looks at, local
+                        /* Spectator director (LMexpress/modules/director.js): the point its camera looks at, local
                          * coordinates like the follows below; null while it leaves the camera alone (always while
                          * playing, and while one of the follows below runs) */
                         var _lmDirP = !this.play && this.isFreeSpectate && this === window.legendmod && window.LMDirector && window.LMDirector.enabled ? window.LMDirector.camPoint(this) : null;

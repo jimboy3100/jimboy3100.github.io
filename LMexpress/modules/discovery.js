@@ -12,7 +12,7 @@
  * Cards the player has not seen are marked NEW (a card changed since gets cv: 2, 3... and is NEW
  * again); the card ids seen and the last version are in localStorage 'lmDiscover' (validated on read).
  * Its one entry is the "Discover features" button in the footer of the Mod Info window (the 'i' of
- * the menu's quick bar, extras/legendhelper.js); scripts open it with LMDiscovery.open(). (Its "What works on this
+ * the menu's quick bar, LMexpress/utils/legendhelper.js); scripts open it with LMDiscovery.open(). (Its "What works on this
  * server" table window is removed; Settings keeps its own table for the dimmed "Not available on this server" notes.)
  *
  * The pure parts are in LMDiscovery.core (developers/tests/discovery.js runs this file in a vm).

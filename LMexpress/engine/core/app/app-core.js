@@ -577,7 +577,7 @@
             /* shown or hidden by the player now, not by Auto hide food */
             ogario._lmFoodAutoHid = false;
         },
-        /* Show/hide HUD (Alt+H) is the one HUD hide: with ogario/modules/smalltools.js (loaded at
+        /* Show/hide HUD (Alt+H) is the one HUD hide: with LMexpress/modules/smalltools.js (loaded at
          * start) it hides the whole HUD, also Legend Mod's own boxes, windows and popups, and keeps
          * only the game view and a small Capture / x chip (the former Screenshot mode); Alt+H again,
          * Esc or the x show it. Without that module the HUD box alone, as before. */
@@ -2149,7 +2149,7 @@
                     }
                     //
 
-                    /* AgarTool team (ogario/modules/agartool.js): the line goes to AgarTool's server too.
+                    /* AgarTool team (LMexpress/modules/agartool.js): the line goes to AgarTool's server too.
                      * Sent after the relay, which shows our own line; else AgarTool's echo shows it. */
                     var sentRelay = this.sendChatMessage(101, value);
                     var sentAT = !!(window.LMAgarTool && window.LMAgarTool.sendChat(value, sentRelay || sent99));

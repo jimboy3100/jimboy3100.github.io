@@ -1732,7 +1732,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             }
             this.massTxt = this.mass.toString();
 
-            /* HUD helpers: Mass format auto and relative enemy mass (ogario/modules/hudhelpers.js);
+            /* HUD helpers: Mass format auto and relative enemy mass (LMexpress/modules/hudhelpers.js);
              * the ratio changes with your own mass, so redraw whenever the text changes. Exact and
              * 12.3k (Mass format 1 / 2) are the cell's own text below: shortMass follows Mass format. */
             if (!this.isVirus && (defaultmapsettings.massFormat === 3 || defaultmapsettings.hudRelativeMass) && window.LMHudHelpers) {
@@ -2092,7 +2092,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                         hMass.unshift(this.mass);
                         if (hMass.length > 10) hMass.pop();
                     }
-                    /* the whole seconds left of the merge timing state (ogario/mergetimer.js, armed from
+                    /* the whole seconds left of the merge timing state (LMexpress/engine/mergetimer.js, armed from
                      * accepted world updates; the merge rings and sound read the same deadline): null
                      * while unknown or not counting, also for a multibox unit's cells */
                     var _mtSec = window.MergeTimerController && typeof window.MergeTimerController.seconds === 'function' ? window.MergeTimerController.seconds(this) : null;

@@ -180,7 +180,7 @@
 				},
 				type: 'normal'
 			},
-			/* Small tools (ogario/modules/smalltools.js), no default keys. Radial menu: hold, point, release */
+			/* Small tools (LMexpress/modules/smalltools.js), no default keys. Radial menu: hold, point, release */
 			'hk-radialMenu': {
 				get label() {
 					return lmT('settings.hk-radialMenu');

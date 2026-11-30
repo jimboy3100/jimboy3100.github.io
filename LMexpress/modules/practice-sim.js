@@ -1,6 +1,6 @@
 // @ts-check
 /* Practice arena simulation for Legend Mod: a small agar-like world that runs in the browser
- * with no server. ogario/modules/practice.js drives it: the world state is encoded as the
+ * with no server. LMexpress/modules/practice.js drives it: the world state is encoded as the
  * same binary packets a MultiOgar-style private server sends (opcodes 16, 18, 32, 49, 64),
  * fed to the normal packet handler, and the packets the client sends (mouse 16, split 17,
  * feed 21, spawn 0) are decoded back into input.

@@ -1,6 +1,6 @@
 /* Legend Mod Gamepad window: stick / zoom / trigger tuning and a live controller test with dead
  * zone calibration (the buttons are bound in the Hotkeys window, like keys and mouse buttons).
- * Loaded by ogario/gamepad.js (LMGamepad.openWindow) the first time the window opens; it only
+ * Loaded by LMexpress/engine/gamepad.js (LMGamepad.openWindow) the first time the window opens; it only
  * shows and edits what LMGamepad keeps.
  * While the window is open the pad's buttons are only shown here, not used in the game.
  * Sized for a 915x412 phone screen: the body scrolls, the cross and a tap outside close it.

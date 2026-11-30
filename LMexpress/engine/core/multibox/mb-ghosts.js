@@ -688,7 +688,7 @@ _lmGhostTrk.near = function (lm, k) {
     for (j = 0; j < gc.length; j++) if (j !== at && lmGhostIsRow(lm, j, row)) return -1;
     return at;
 };
-/* for the spectator director (ogario/modules/director.js) */
+/* for the spectator director (LMexpress/modules/director.js) */
 window.lmGhostName = lmGhostName;
 window.lmGhostIsRow = lmGhostIsRow;
 window.lmGhostOfRow = lmGhostOfRow;

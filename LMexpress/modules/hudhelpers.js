@@ -64,7 +64,7 @@
 
     /*
      * Merge readiness (for the merge sound) of one owner's cells (main player or one multibox unit),
-     * read from the merge timing state (ogario/mergetimer.js: MergeTimerController, its one
+     * read from the merge timing state (LMexpress/engine/mergetimer.js: MergeTimerController, its one
      * writer; the seconds timer and the merge rings read the same deadlines). Returns the number of
      * pieces that can merge (remaining 0); pieces without a seen split (unknown, null) never count.
      * A newly armed split (a higher armSeq than the owner saw) sets owner.beep once; beepReady

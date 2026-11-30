@@ -56,7 +56,7 @@ var defaultmapsettings = {
     mbAutoRespawn: false,
     cameraSmoothLerp: true,
     centerWeightCamera: false,    /* camera target = mass-weighted centre of the own cells (like Delta) */
-    mergeTimer: false,            /* seconds until each own cell can merge, under the cell (ogario/mergetimer.js) */
+    mergeTimer: false,            /* seconds until each own cell can merge, under the cell (LMexpress/engine/mergetimer.js) */
     shortMass: true,              /* copy of massFormat === 2 for scripts and older versions (lmFoldLegacySettings) */
     cellContours: false,
     virMassShots: true,
@@ -101,7 +101,7 @@ var defaultmapsettings = {
 
     stickyCell: false,
     gamepadDeadzone: 0.2, /* stick dead zone (0.05-0.5); 0.2 was the fixed value before */
-    /* Gamepad window (ogario/modules/gamepad-ui.js); the button map and profiles are in localStorage 'lmGamepad' */
+    /* Gamepad window (LMexpress/modules/gamepad-ui.js); the button map and profiles are in localStorage 'lmGamepad' */
     gamepadMoveRange: 0.45, /* stick at full tilt = this part of the smaller screen side (0.15-1) */
     gamepadMoveCurve: 1, /* stick response curve (0.5-3), 1 = linear */
     gamepadZoomSens: 1, /* right stick zoom speed multiplier (0.2-4) */
@@ -128,7 +128,7 @@ var defaultmapsettings = {
     qdsplitRange: true, //Sonia2
     sdsplitRange: false, //Sonia2
     tripleSplitRange: false,      /* rings at 3*size+760 around enemies that can triple-split onto you */
-    hudMoveDir: false,            /* HUD helpers (ogario/modules/hudhelpers.js): arrow toward the real movement */
+    hudMoveDir: false,            /* HUD helpers (LMexpress/modules/hudhelpers.js): arrow toward the real movement */
     hudMergeSound: false,         /* short sound when two own cells can merge (agar.io estimate) */
     hudRelativeMass: false,       /* other players' mass as a ratio to your biggest cell */
     hudEdgeTeammates: false,      /* screen-edge arrows toward teammates */
@@ -195,10 +195,10 @@ var defaultmapsettings = {
 
     blockPopups: false,
     /* the Game Over card with everything known about the life that ended: the stats, who ate you,
-     * the mass graph and the last 20 s (ogario/modules/deathrecap.js). massGraph, showKiller and
+     * the mass graph and the last 20 s (LMexpress/modules/deathrecap.js). massGraph, showKiller and
      * deathRecap were a switch per part; they are gone (saved values of them are skipped on load). */
     gameOverStats: true,
-    /* the Coach toast after each recorded game (its score and a tip, ogario/modules/analytics.js); off by
+    /* the Coach toast after each recorded game (its score and a tip, LMexpress/modules/analytics.js); off by
      * default, the Coach view in the Replays window works either way */
     coachToast: false,
     /* personalBests is gone: the all-time personal bests are always kept (localStorage) and shown on the
@@ -237,10 +237,10 @@ var defaultmapsettings = {
     //                commandSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/notification_02.mp3'
     commandSound: 'https://www.legendmod.ml/LMexpress/assets/sounds/chat-message.mp3',
     virusSoundurl: 'https://www.legendmod.ml/LMexpress/assets/sounds/sound-gunshot.mp3',
-    notificationCentre: false,    /* bell + list of the last toasts (ogario/modules/notifications.js) */
+    notificationCentre: false,    /* bell + list of the last toasts (LMexpress/modules/notifications.js) */
     x16Sound: false,              /* sound when the own cells reach 16 pieces */
     non16Sound: false,            /* sound when they merge back below 16 */
-    agarToolTeam: false,          /* AgarTool players with my tag as teammates: team list, minimap, chat (ogario/modules/agartool.js) */
+    agarToolTeam: false,          /* AgarTool players with my tag as teammates: team list, minimap, chat (LMexpress/modules/agartool.js) */
     /* Settings > Sounds volumes, 0..1: the sound's own volume x master; 1 = unchanged */
     volMaster: 1,
     volChat: 1,                   /* chat message sound */
@@ -254,10 +254,10 @@ var defaultmapsettings = {
     middleClick: 'hk-multiboxswap',
     mouse4Click: 'hk-doubleSplit',
     mouse5Click: 'hk-split16',
-    /* accessibility (ogario/modules/accessibility.js); 1 / false = unchanged */
+    /* accessibility (LMexpress/modules/accessibility.js); 1 / false = unchanged */
     a11yTextScale: 1,             /* menu text size */
     a11yHudTextScale: 1,          /* HUD text size, on top of hudScale */
-    /* the Dying Light expansion (extras/dyinglight.js, its banner in the Tools tab); no menu switch.
+    /* the Dying Light expansion (LMexpress/utils/dyinglight.js, its banner in the Tools tab); no menu switch.
      * It replaces the old stored flag dyinglight1load (moved once by LMexpress.js) */
     dyingLight: false,
     /* its controls under the banner while it is on: how much happens (competitive: a fixed scene,
@@ -291,7 +291,7 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
  * range and choices are the one rule for loading, importing, profiles, the Theme Workshop, the
  * cloud download and the sliders (application.addSliderBox builds its range from it), so a value
  * the slider cannot show (fps limit -1, mass format 1.7) never reaches the game. Ranges and steps
- * are those of the menu sliders (the gamepad ones: ogario/modules/gamepad-ui.js). Every number
+ * are those of the menu sliders (the gamepad ones: LMexpress/modules/gamepad-ui.js). Every number
  * setting has a range or choices. */
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA = Object.freeze({
@@ -687,7 +687,7 @@ function lmFoldMbInactive(s) {
 function lmMbInactiveMoves() {
     return !(typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.mbInactive === 'stay');
 }
-/* The HUD editor (Theme > HUD > Edit HUD, ogario/modules/hudeditor.js) is the one place for HUD
+/* The HUD editor (Theme > HUD > Edit HUD, LMexpress/modules/hudeditor.js) is the one place for HUD
  * positions: Settings > HUD "Game stats position" (statsPosition; before it the switches fpsAtTop
  * and statsAtCenter) and Theme > Chat "Chat Position" (chatPos, the corner of the popups) are gone.
  * A saved place other than the default goes once into the active HUD layout: it is left in
@@ -715,7 +715,7 @@ function lmHudAdoptOld(s, theme) {
             var cen = s.statsAtCenter === true || s.statsAtCenter === 'true';
             pos = cen ? 'center' : top ? 'top' : 'bottom';
         }
-        /* 10 px from the left (or centred) and from the bottom (css/legend.css #stats-hud, .hud-bottom);
+        /* 10 px from the left (or centred) and from the bottom (LMexpress/css/legend.css #stats-hud, .hud-bottom);
          * a touch-only phone (LMmobile.js, loaded as play.html decides) draws the line 4 px from the
          * left at 0.75 */
         var ph = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);
@@ -893,13 +893,13 @@ var LM_EXPORT_KEYS = [
     { key: 'lmGamepad', type: 'o' },
     { key: 'lm-mobile-layouts', type: 'o' },
     { key: 'lmHudLayouts', type: 'o' },
-    { key: 'lmThemeWorkshop', type: 'o' },     /* the Theme workshop's saved themes (ogario/modules/themeworkshop.js) */
+    { key: 'lmThemeWorkshop', type: 'o' },     /* the Theme workshop's saved themes (LMexpress/modules/themeworkshop.js) */
     { key: 'lm-director', type: 'o' },
     { key: 'lm-director-bookmarks', type: 'a' },
     { key: 'lmPracticeCfg', type: 'o' },
-    /* Analytics: the Coach's objectives (ogario/modules/analytics.js) */
+    /* Analytics: the Coach's objectives (LMexpress/modules/analytics.js) */
     { key: 'lmAnalyticsGoals', type: 'o' },
-    /* the small tools (ogario/modules/smalltools.js): the radial menu's commands and the
+    /* the small tools (LMexpress/modules/smalltools.js): the radial menu's commands and the
      * screenshot options */
     { key: 'lmRadialMenu', type: 'o' },
     /* importOnly: the old skin collections are player profiles now (lmMergeSkinCollections after
@@ -1100,7 +1100,7 @@ if (window.LMi18n) window.LMi18n.onChange(/** @param {string} code */ function (
     lang = code;
 });
 /* Choose Language: the Theme tab rows take the new names at once, each by its own setting (its colour,
- * font, list, field or slider id); languages/LanguagePackHandler.js named them by row position, which
+ * font, list, field or slider id); LMexpress/utils/LanguagePackHandler.js named them by row position, which
  * gave rows the names of other settings. */
 if (window.LMi18n) window.LMi18n.onChange(function () {
     if (typeof $ !== 'function') return;

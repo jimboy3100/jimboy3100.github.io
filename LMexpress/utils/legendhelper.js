@@ -43,7 +43,7 @@ $('body').append(
     '<div class="modal-footer" style="text-align:left;border-top:1px solid rgba(255,255,255,.1);">' +
     '<button type="button" id="LegendHelperBacktomenu" onclick="return closeLegendHelper(event);" class="btn btn-danger">' + _lmHTx('misc.close') + '</button>' +
     '<button id="TemplatesBtn" onclick="templatesIframe(); return false" class="btn btn-success" style="margin-left:10px;">' + _lmHTx('pack.templates') + '</button>' +
-    /* the Discover features guide (ogario/modules/discovery.js): its only entry, its own title text */
+    /* the Discover features guide (LMexpress/modules/discovery.js): its only entry, its own title text */
     (window.LMDiscovery && typeof window.LMDiscovery.open === 'function' ?
         '<button type="button" id="DiscoverFeaturesBtn" onclick="return openDiscoverFromHelper(event);" class="btn btn-primary" style="margin-left:10px;">' + _lmHTx('modules.discovery.title') + '</button>' : '') +
     '</div>' +

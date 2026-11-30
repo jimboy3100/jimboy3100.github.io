@@ -500,7 +500,7 @@
             container.innerHTML = html;
             var modal = container.firstChild;
             document.body.appendChild(modal);
-            /* Death recap (ogario/modules/deathrecap.js): the last 20 s beside the card */
+            /* Death recap (LMexpress/modules/deathrecap.js): the last 20 s beside the card */
             try { if (window.LMDeathRecap) LMDeathRecap.card(modal, { mc: mc, pc: pc, pc2: pc2, tc: tc, tc2: tc2 }); } catch (e) { }
 
             if (_lmGraph) {
@@ -2416,7 +2416,7 @@
         urlReplaces: {},
         getImg(url, name, callback, tryIndex) {
             const app = this;
-            /* the places to try come from ogario/skinresolver.js, the same list loadSkin uses (it
+            /* the places to try come from LMexpress/engine/skinresolver.js, the same list loadSkin uses (it
              * used to turn any failed legendmod.ml URL into a vanilla skin URL by file name only) */
             var res = _lmSkinRes().resolve(url);
             var cands = res && res.cands && res.cands.length ? res.cands : [url];
@@ -2466,7 +2466,7 @@
                     return [window.LM_CUSTOM_SKINS_CDN + "/" + link + ".png", type];
                 } else if (link.includes && link.includes("_level_")) {
                     type = "potion";
-                    /* the configuration's picture (VanillaSkinUrlMap), else the base skin's name (ogario/skinresolver.js) */
+                    /* the configuration's picture (VanillaSkinUrlMap), else the base skin's name (LMexpress/engine/skinresolver.js) */
                     return [_lmSkinRes().idUrl(link) || _lmSkinRes().level(link), type];
                 } else if (window.VanillaSkinUrlMap) {
                     var mapKey = link.replace('skin_', '%');

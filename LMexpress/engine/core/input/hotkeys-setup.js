@@ -235,7 +235,7 @@
                 if (window.toastr) toastr.error(lmT('modules.smalltools.storageFull'));
                 return false;
             }
-            /* the gamepad buttons bound in this window (ogario/gamepad.js keeps them), only after a
+            /* the gamepad buttons bound in this window (LMexpress/engine/gamepad.js keeps them), only after a
              * pad change here: every key change saves, and the map in memory went over the buttons
              * an import had just written (they take effect at the next load) */
             var gp = this.pad();
@@ -284,13 +284,13 @@
             this.queueSave();
             this.flushSave();
         },
-        /* every key field shows its keys, mouse and gamepad buttons again (ogario/gamepad.js calls
+        /* every key field shows its keys, mouse and gamepad buttons again (LMexpress/engine/gamepad.js calls
          * it when its buttons change from outside) */
         showAllKeys() {
             var setup = this;
             $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () { if (hotkeysCommand[this.id]) setup.showKeys(this.id); });
         },
-        /* ogario/gamepad.js, when it is loaded and has the Hotkeys window's binding functions */
+        /* LMexpress/engine/gamepad.js, when it is loaded and has the Hotkeys window's binding functions */
         pad() {
             var g = window.LMGamepad;
             return g && typeof g.bind === 'function' && typeof g.keysOf === 'function' ? g : null;

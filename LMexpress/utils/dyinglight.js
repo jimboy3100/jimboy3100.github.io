@@ -24,7 +24,7 @@
  *   saved(): whether a reload keeps the switch as it is now (true, 'flag' for a turn-off kept in the
  *     old flag, false; null before the first save)
  *   replayLook({ i, cy, ck }) / replayLook(null[, off]), replay(), replayScoped(): the look of a replay
- *     recorded with the theme on (ogario/modules/replaystudio.js): see replayLook below
+ *     recorded with the theme on (LMexpress/modules/replaystudio.js): see replayLook below
  * LMEvents 'dyingLightChange' { state, enabled, generation } is sent on every state change. */
 (function () {
     'use strict';

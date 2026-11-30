@@ -2,7 +2,7 @@
 /* Legend Mod theme workshop.
  * My themes (save the current theme, rename, copy, delete, the last 5 saved versions of each),
  * live preview (Keep / Revert, back by itself after 15 s), comparison of any two themes and a gallery
- * of themes shipped in the repo (ogario/themes/catalogue.json). No import / export tab of its own
+ * of themes shipped in the repo (LMexpress/themes/catalogue.json). No import / export tab of its own
  * (it confused players next to Settings > Export / Import, which also carries the theme);
  * importText stays for the tests. Opened from its button at the top of the Theme tab (no hotkey;
  * the button is made with the tab, app-menu.js). This file is loaded the first time the window

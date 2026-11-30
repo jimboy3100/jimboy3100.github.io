@@ -3,7 +3,7 @@
  * speed (0.25x-4x) forwards or backwards, pause and packet-by-packet stepping, colour filters,
  * a replay library in IndexedDB and clip export (.lm). Next to the Player and the Library it shows the
  * recorded games: the Match history list (ogario.v4.js _lmMatchHistoryPaint) and their stats, the
- * Dashboard, Heatmaps, Coach and Objectives (ogario/modules/analytics.js LMAnalytics.paint); every game
+ * Dashboard, Heatmaps, Coach and Objectives (LMexpress/modules/analytics.js LMAnalytics.paint); every game
  * is recorded (no switch) and only the latest game's replay stays in memory (the library keeps saved ones). It plays every replay: the Replay button, a replay^ server token, Death recap links and
  * ?replay= links (with ?replayStart= / ?replayEnd= packet numbers) all open it.
  *
@@ -971,7 +971,7 @@
     function setPaused(on) { window._lmReplayPaused = !!on; }
     /* Dying Light in a replay: a recording made with the theme on (REC.side.dl, see cleanDl) is
      * shown with its look while the Studio plays it (LMDyingLight.replayLook in
-     * extras/dyinglight.js: the fallback zombie skins, the recorded intensity, the scene of the
+     * LMexpress/utils/dyinglight.js: the fallback zombie skins, the recorded intensity, the scene of the
      * recorded clock at the position, its sounds and scares silent), the player's switch and
      * settings unchanged; the end of the session (dispose) gives the normal look back. Recordings
      * without dl: one check per tick, nothing else. DLS.on: a look was given to LMDyingLight;

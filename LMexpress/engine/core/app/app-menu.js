@@ -579,7 +579,7 @@
                     case 'autobrewing':
                         if (checked && typeof LM.autobrew === 'function') LM.autobrew();
                         break;
-                    /* one merge countdown or the other: the seconds merge timer (ogario/mergetimer.js)
+                    /* one merge countdown or the other: the seconds merge timer (LMexpress/engine/mergetimer.js)
                      * and the merge progress rings are never on together */
                     case 'mergeTimer':
                         if (checked === true && defaultmapsettings.mergeRings !== false) {
@@ -1473,12 +1473,12 @@
         /* The gamepad in the Hotkeys window, above the keys: every input
          * binding is there and none is in Settings (owner's rule). Mouse buttons are bound in the
          * key fields themselves (hotkeysSetup.mouseKeys), gamepad buttons too ('PAD A', pressed on
-         * the pad; ogario/gamepad.js); gamepad support is always on. */
+         * the pad; LMexpress/engine/gamepad.js); gamepad support is always on. */
         buildHotkeysControls() {
             var cfg = $('#hotkeys-cfg');
             if (!cfg.length || document.getElementById('lm-hk-controls')) return;
             /* the first child is a heading, so the old row-index selectors of
-             * languages/LanguagePackHandler.js (#hotkeys-cfg>div>div:nth-child(1)) still meet the key rows only */
+             * LMexpress/utils/LanguagePackHandler.js (#hotkeys-cfg>div>div:nth-child(1)) still meet the key rows only */
             var box = $('<div id="lm-hk-controls"></div>');
             /** @param {string} key @param {string} sec */
             var head = function (key, sec) {
@@ -1486,8 +1486,8 @@
             };
             box.append(head('modules.gamepadui.title', 'lmHkGamepad'));
             /* Gamepad window: sensitivity, dead zone, triggers, vibration and a live test (the
-             * buttons are bound in the key fields below; ogario/gamepad.js loads
-             * ogario/modules/gamepad-ui.js the first time it opens) */
+             * buttons are bound in the key fields below; LMexpress/engine/gamepad.js loads
+             * LMexpress/modules/gamepad-ui.js the first time it opens) */
             var gpRow = $('<div class="row lm-hk-ctl lm-hk-btnrow"></div>');
             $('<button type="button" id="lm-gamepad-btn" class="btn btn-sm btn-block btn-primary"></button>')
                 .attr('data-i18n', 'settings.gamepadWindow').text(lmT('settings.gamepadWindow'))
@@ -2129,7 +2129,7 @@
             this.addOptions(["disableChat", "chatSounds", "chatEmoticons", "showChatImages", "showChatVideos", "showChatBox", "showChat", "showChatMyOwn", "showChatTranslation", "coloredNicks", "hidecountry", "agarToolTeam", "mentionNotify", "chatShowId"], "chatGroup");
             //this.addOptions(["disableChat", "chatSounds", "chatEmoticons", "showChatImages", "showChatVideos", "showChatBox", "showChat", "showChatMyOwn", "showChatTranslation", "coloredNicks", "hidecountry"], "chatGroup"); // OLD: without universalChat
             /* Sounds: each sound's switch, file and volume, and the master volume, applied where each
-             * sound plays (playSound through the mixer of ogario/modules/notifications.js, lmSoundVolume
+             * sound plays (playSound through the mixer of LMexpress/modules/notifications.js, lmSoundVolume
              * without it; the video skin volume timer); all 1 = unchanged, audio ducking off by default.
              * The virus sound is one switch: a virus shot, and an own cell popping or eating one
              * (the separate virusPopSound / virusEatSound switches became it, lmFoldLegacySettings). */
@@ -2172,7 +2172,7 @@
              * server Hz parts of the stats line (still dimmed while the stats line is off), and
              * Reduced motion (its death shake and particles, its entrance spin) */
             this.addOptions(["showStatsWorldSize", "showStatsDecayInfo", "showStatsServerHz", "reducedMotion"], "expandingLandGroup");
-            /* Accessibility section (ogario/modules/accessibility.js applies these; all off = unchanged) */
+            /* Accessibility section (LMexpress/modules/accessibility.js applies these; all off = unchanged) */
             this.addOptions([], "accessibilityGroup");
             this.addSliderBox(".accessibilityGroup", "a11yTextScale", 1, 1.6, 0.05);
             /* HUD text size is in Theme > HUD, next to the HUD scale (setThemeMenu) */
@@ -2425,7 +2425,7 @@
                 textLanguage.importSettings + "</button>");
             if (Settings) Settings.setThemeMenu();
             /* the Theme workshop's button, at the top of the Theme tab where the Theme preset list was:
-             * the window (ogario/modules/themeworkshop.js) is loaded the first time it is opened
+             * the window (LMexpress/modules/themeworkshop.js) is loaded the first time it is opened
              * (feature-loaders.js LMThemeWorkshop) */
             $('<button type="button" class="btn btn-block btn-info lm-tw-open" data-i18n="modules.themeworkshop.title"></button>')
                 .text(lmT('modules.themeworkshop.title')).prependTo('#theme-main')
@@ -3884,7 +3884,7 @@
             var _lmAliveMs = lmTimeAlive(window.legendmod, 0, _lmNow);
             //
             pauseVideos();
-            /* a practice arena life (ogario/modules/practice.js) is not a game: no session stats,
+            /* a practice arena life (LMexpress/modules/practice.js) is not a game: no session stats,
              * personal bests or match history for it. Nor is a death in a replay (Replay Studio
              * handles it again at every seek and every step played backwards) */
             var _lmPracticeLife = !!(window.LMPractice && window.LMPractice.on) || !!window._lmEvReplayOn;

@@ -1,6 +1,6 @@
 // @ts-check
 /* Practice arena for Legend Mod: offline drills against bots, with personal bests and a ghost
- * of your best run. No server is involved: ogario/modules/practice-sim.js (window.LMPracticeSim)
+ * of your best run. No server is involved: LMexpress/modules/practice-sim.js (window.LMPracticeSim)
  * runs the world in this page.
  *
  * How it plugs into the client: starting a session leaves the current server the way a replay

@@ -15,7 +15,7 @@
  *                                  place for the vanilla files it holds byte-identical (same URLs,
  *                                  browser caches and traffic split as before); it also holds 84
  *                                  pictures this repository has not (level skins).
- * Identical files under several names (ogario/skinregistry.js, generated from file hashes by
+ * Identical files under several names (LMexpress/engine/skinregistry.js, generated from file hashes by
  * developers/skins/build-registry.js) are one resource: one download, one decode, one texture.
  * Everything is computed once per distinct input and kept in a bounded map; nothing runs per frame.
  */

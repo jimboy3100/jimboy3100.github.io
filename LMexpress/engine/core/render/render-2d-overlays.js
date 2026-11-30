@@ -273,7 +273,7 @@
             }
         },
         /* Merge rings of one owner's cells, read only: the deadline of each cell is the merge
-         * timing state's (ogario/mergetimer.js MergeTimerController, armed from accepted world
+         * timing state's (LMexpress/engine/mergetimer.js MergeTimerController, armed from accepted world
          * updates), the one the seconds timer and the merge sound read; a cell without a seen
          * split (null) gets no ring. Writes nothing. */
         drawMergeProgressRings(ctx, playerCells) {
@@ -3506,7 +3506,7 @@
                  * drawn, so the theme keeps the player's values; undone in the finally below */
                 var _lmPv = window._lmPhoneVis;
                 if (_lmPv) _lmPv(true);
-                /* the hook of screenshot mode (ogario/modules/smalltools.js afterFrame) runs right
+                /* the hook of screenshot mode (LMexpress/modules/smalltools.js afterFrame) runs right
                  * after the frame, also when it throws (the error still goes to the handler below) */
                 var _lmAf = window._lmAfterFrame;
                 try {

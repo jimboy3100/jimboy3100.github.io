@@ -6,7 +6,7 @@
  * pad button pressed while it has the focus ('PAD A' ... next to its key), Save keeps it, Close
  * undoes it, Restore gives the default buttons. Stick sensitivity, triggers, inverted axes,
  * vibration and the live test are in the Gamepad window (Hotkeys window > Gamepad;
- * ogario/modules/gamepad-ui.js, loaded the first time it opens).
+ * LMexpress/modules/gamepad-ui.js, loaded the first time it opens).
  * The button map is kept in localStorage 'lmGamepad' (JSON, checked on load); the sliders and
  * toggles are ordinary gameplay settings (gamepad* in defaultmapsettings).
  */

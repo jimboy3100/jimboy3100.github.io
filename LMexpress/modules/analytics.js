@@ -1,6 +1,6 @@
 // @ts-check
 /* Legend Mod game stats: the Dashboard, Heatmaps, Coach and Objectives views of the Replays window
- * (ogario/modules/replaystudio.js draws them with LMAnalytics.paint; its Match history view is
+ * (LMexpress/modules/replaystudio.js draws them with LMAnalytics.paint; its Match history view is
  * ogario.v4.js _lmMatchHistoryPaint).
  * Every game is recorded (no switch), as its replay and match history are; the views show the stored
  * games, the match history (lmMatchHistory) and the all-time personal bests (highest mass, longest
@@ -938,7 +938,7 @@
             return false;
         });
     }
-    /* practice arena lives (ogario/modules/practice.js) are not games */
+    /* practice arena lives (LMexpress/modules/practice.js) are not games */
     function practising() { return !!(window.LMPractice && window.LMPractice.on); }
     /* replays too: LMEvents says where an event comes from (context); older cores: the flags */
     /** @param {LmEventBase | null | undefined} e */
@@ -1050,7 +1050,7 @@
         if (!window.toastr) return;
         try { window.toastr[kind](html, '', onclick ? { onclick: onclick } : undefined); } catch (e) { }
     }
-    /* the Coach and Objectives views live in the Replays window (ogario/modules/replaystudio.js) */
+    /* the Coach and Objectives views live in the Replays window (LMexpress/modules/replaystudio.js) */
     /** @param {string} which */
     function open(which) {
         if (typeof window.lmReplayStudio === 'function') window.lmReplayStudio('view', which);
