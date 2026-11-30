@@ -648,7 +648,7 @@
             this.setHudScale();
             this.setHudCorners();
         },
-        /* Theme > HUD "Rounded corners" (hudRoundedCorners, square by default): --lm-radius (10px
+        /* Theme > HUD "Rounded corners" (hudRoundedCorners, rounded by default): --lm-radius (10px
          * rounded, 0 square) and one stylesheet gives the menu and HUD corners as multiples of it;
          * Legend windows use var(--lm-radius, 6px), so they follow too. --lm-radius-s is for their
          * buttons and fields. !important: ogario.v3.css comes later in the page with the same

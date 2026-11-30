@@ -685,7 +685,7 @@ var escapeChar = {
  *         --lm-menu-bg image, --lm-btn-tc button text, --lm-btn1..4 buttons, --lm-btn1b..4b hover
  *   HUD:  --lm-hud-mc, --lm-hud-bg, --lm-hud-tc, --lm-hud-font, --lm-hud-fw, --lm-hud-scale, --lm-hud-fs
  *   corners: --lm-radius (windows, panels), --lm-radius-s (their buttons, fields): Theme > HUD
- *         "Rounded corners" (hudRoundedCorners; square, 0px, by default), setHudCorners
+ *         "Rounded corners" (hudRoundedCorners; rounded, 10px, by default), setHudCorners
  * lib/lm-theme-bridge.js uses the same names on Legend web pages.
  * Values come from imported settings, so only colour characters pass. */
 /** @param {unknown} v @param {string} d @returns {string} */

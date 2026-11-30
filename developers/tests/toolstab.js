@@ -1,6 +1,6 @@
 /* The Tools tab buttons that became settings, with the real code of ogario/ogario.v4.js and
  * LMexpress/LMexpress.js: "Rounded / Square HUD" is the theme option hudRoundedCorners (Theme >
- * HUD, square by default: its corners, the switch, the one-time carry of the old MAINBTBtn key),
+ * HUD, rounded by default: its corners, the switch, the one-time carry of the old MAINBTBtn key),
  * "Show Timer Calc." (later the stats option showStopwatch) is removed with its stopwatch: old saved
  * values are ignored and the old TIMEcalBtn key is deleted on load.
  * node developers/tests/toolstab.js */
