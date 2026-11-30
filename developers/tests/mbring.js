@@ -181,7 +181,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
         L.lmLabels.call(proxy, 80, null) === 0 && L.lmLabels.call(own, 80, null) === 0 && L.lmLabels.call({ size: 80 }, 80, null) === 3);
     const tI = main.indexOf('        drawWebGLCellText(cell) {');
     const texts = [];
-    const T = vm.runInContext('({' + block(tI).trim() + ', glTextProgram: {}, scale: 1, dpr: 1, _lmNickFont() { return "f"; } })', ctx);
+    const T = vm.runInContext('({' + block(tI).trim() + ', glTextProgram: {}, scale: 1, dpr: 1, _lmNickFont() { return "f"; }, _lmTextOk() { return !!this.glTextProgram; } })', ctx);
     T.getOrCreateTextTexture = (t) => { texts.push(t); return null; };
     T.drawWebGLTextQuad = () => { };
     const glText = (c) => { texts.length = 0; try { T.drawWebGLCellText(c); } catch (e) { texts.push('threw'); } return texts.length; };

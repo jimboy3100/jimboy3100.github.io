@@ -452,6 +452,8 @@ interface DrawRender {
     drawSpawnEffect(ctx: CanvasRenderingContext2D): void;
     /* ---- render-webgl-shapes.js: helper rings (gridGl), multibox / selected rings, bubbles and
      * cursor lines (gl), the text texture cache ---- */
+    /* the GLSL of the helper ring programs (shared with the PixiJS ring meshes) */
+    _lmGlslHelperRings(): { vs: string, solid: string, dashed: string };
     ensureGridHelperRings(): boolean;
     /* players: cells or { x, y, size } (alphaVal, sizeMultiplier, canvasLineWidth: null = default) */
     _drawCanvasRingsFallback(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean, urgent?: boolean): boolean;
@@ -471,6 +473,10 @@ interface DrawRender {
     _lmThreatAlpha(rec: LmThreatRec, alpha: number): number;
     drawWebGLDashedRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
     _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
+    /* the instance writer of the helper ring batch: the count, -1 without a usable view */
+    _lmRingsPack(data: Float32Array, max: number, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean, dashed?: boolean): number;
+    /* branch pixi-renderer (render-pixi-world.js) */
+    drawPixiRings(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     drawWebGLBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     drawWebGLLineBatch(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     /* memo: an object the caller keeps (per cell) with the last key */

@@ -1621,7 +1621,15 @@ function pageLib() {
             Ra.gridCanvas.width = W; Ra.gridCanvas.height = H;
             Ra._lmGlViewport(Ra.gridGl, W, H);
             var noGrid = !!(cfg.map && cfg.map.showGrid === false);
-            var okG = noGrid || Ra.drawWebGLGridShader(), okF = Ra.drawFoodWebGL(food);
+            /* rings: helper rings (solid, dashed, threat alpha) between the grid and the food, as drawHelpers */
+            var ringRecs = [];
+            for (var ri = 0; ri < 60; ri++) ringRecs.push({ x: (rnd() - 0.5) * 5000, y: (rnd() - 0.5) * 3000, size: 60 + rnd() * 300, threatLevel: ri % 3, motionConfidence: 0.5 });
+            var rings = function (R) {
+                if (!cfg.rings) return true;
+                return R.drawWebGLRingsBatch(ringRecs.slice(0, 30), 0, '#ff4040', 0.75, 1, 4) && R.drawWebGLDashedRingsBatch(ringRecs.slice(30), 0, '#40c0ff', 0.6, 1.5, 8) &&
+                    R.drawWebGLRingsBatch(ringRecs, 10, '#ffffff', 0.4, 1, 6, true);
+            };
+            var okG = (noGrid || Ra.drawWebGLGridShader()) && rings(Ra), okF = !!cfg.nofood || Ra.drawFoodWebGL(food);
             var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
             g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, pa);
             /* gridGl keeps straight alpha: premultiplied as the page composites it */
@@ -1632,7 +1640,7 @@ function pageLib() {
             var P = Rb._lmPixi;
             if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
             Rb._lmPixiFrameStart();
-            var okG2 = noGrid || Rb.drawPixiGrid(), okF2 = Rb.drawPixiFood(food);
+            var okG2 = (noGrid || Rb.drawPixiGrid()) && rings(Rb), okF2 = !!cfg.nofood || Rb.drawPixiFood(food);
             Rb._lmPixiPresent();
             var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
             g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
@@ -1643,7 +1651,7 @@ function pageLib() {
             x2.setTransform(s2, 0, 0, s2, W / 2 - Rc.camX * s2, H / 2 - Rc.camY * s2);
             if (!noGrid) Rc.drawGrid(x2);
             x2.setTransform(s2, 0, 0, s2, W / 2 - Rc.camX * s2, H / 2 - Rc.camY * s2);
-            Rc.drawCachedFood(x2, food, s2);
+            if (!cfg.nofood) Rc.drawCachedFood(x2, food, s2);
             var id2 = x2.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
             for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
                 var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a2 = id2[si + 3];
@@ -1819,7 +1827,7 @@ async function main() {
                 console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
                 if (!okDraw || !okPx) pf2++;
             }
-            for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }]) {
+            for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }, { name: 'helper rings', scale: 0.35, rings: true, nofood: true, map: { showGrid: false } }, { name: 'helper rings and food', scale: 0.35, rings: true, map: { showGrid: false } }, { name: 'grid, helper rings and food', scale: 0.35, rings: true }]) {
                 const cfg = Object.assign({ dump: !!opt('--dump', null) }, wc);
                 const r = await evaluate('__glb.pixiWorldCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
                 if (r.pngGl) {

@@ -10,6 +10,92 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /* GLSL of the helper ring programs (one instanced quad per ring; solid and dashed): shared by
+         * ensureGridHelperRings and the PixiJS ring meshes of branch pixi-renderer (render-pixi-world.js) */
+        _lmGlslHelperRings() {
+        var vertexSource = [
+            '#version 300 es',
+            'precision highp float;',
+            '',
+            'in vec2 a_unitPos;',
+            'in vec2 a_cellPos;',
+            'in float a_radius;',
+            'in vec4 a_color;',
+            'in float a_thickness;',
+            '',
+            'uniform vec2 u_viewCenter;',
+            'uniform vec2 u_viewScale;',
+            '',
+            'out vec4 v_color;',
+            'out vec2 v_unitPos;',
+            'out float v_thickness;',
+            'out float v_radius;',
+            '',
+            'void main() {',
+            '    v_color = a_color;',
+            '    v_unitPos = a_unitPos;',
+            '    v_thickness = a_thickness;',
+            '    v_radius = a_radius;',
+            '    vec2 worldPos = a_cellPos + a_unitPos * a_radius;',
+            '    vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;',
+            '    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);',
+            '}'
+        ].join('\n');
+
+        var solidFragmentSource = [
+            '#version 300 es',
+            'precision highp float;',
+            '',
+            'in vec4 v_color;',
+            'in vec2 v_unitPos;',
+            'in float v_thickness;',
+            'in float v_radius;',
+            '',
+            'out vec4 fragColor;',
+            '',
+            'void main() {',
+            '    float dist = length(v_unitPos);',
+            '    float aa = max(fwidth(dist), 0.0005);',
+            '    float inner = max(0.0, 1.0 - v_thickness);',
+            '    float outerAlpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, dist);',
+            '    float innerAlpha = smoothstep(inner - aa, inner + aa, dist);',
+            '    float ringAlpha = outerAlpha * innerAlpha;',
+            '    if (ringAlpha < 0.001) discard;',
+            '    fragColor = vec4(v_color.rgb, v_color.a * ringAlpha);',
+            '}'
+        ].join('\n');
+
+        var dashedFragmentSource = [
+            '#version 300 es',
+            'precision highp float;',
+            '',
+            'in vec4 v_color;',
+            'in vec2 v_unitPos;',
+            'in float v_thickness;',
+            'in float v_radius;',
+            '',
+            'out vec4 fragColor;',
+            '',
+            'const float TAU = 6.28318530717958647692;',
+            '',
+            'void main() {',
+            '    float dist = length(v_unitPos);',
+            '    float aa = max(fwidth(dist), 0.0005);',
+            '    float inner = max(0.0, 1.0 - v_thickness);',
+            '    float outerAlpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, dist);',
+            '    float innerAlpha = smoothstep(inner - aa, inner + aa, dist);',
+            '    float ringAlpha = outerAlpha * innerAlpha;',
+            '    if (ringAlpha < 0.001) discard;',
+            '    float angle = atan(v_unitPos.y, v_unitPos.x);',
+            '    if (angle < 0.0) angle += TAU;',
+            '    float centerRadius = max(v_radius * (1.0 - 0.5 * v_thickness), 0.0001);',
+            '    float arcLength = angle * centerRadius;',
+            '    if (mod(arcLength, 50.0) >= 20.0) discard;',
+            '    fragColor = vec4(v_color.rgb, v_color.a * ringAlpha);',
+            '}'
+        ].join('\n');
+            return { vs: vertexSource, solid: solidFragmentSource, dashed: dashedFragmentSource };
+        },
         ensureGridHelperRings() {
             /*
              * ============================================================
@@ -83,87 +169,7 @@
              * 6 alpha
              * 7 thickness / outer radius
              */
-            var vertexSource = [
-                '#version 300 es',
-                'precision highp float;',
-                '',
-                'in vec2 a_unitPos;',
-                'in vec2 a_cellPos;',
-                'in float a_radius;',
-                'in vec4 a_color;',
-                'in float a_thickness;',
-                '',
-                'uniform vec2 u_viewCenter;',
-                'uniform vec2 u_viewScale;',
-                '',
-                'out vec4 v_color;',
-                'out vec2 v_unitPos;',
-                'out float v_thickness;',
-                'out float v_radius;',
-                '',
-                'void main() {',
-                '    v_color = a_color;',
-                '    v_unitPos = a_unitPos;',
-                '    v_thickness = a_thickness;',
-                '    v_radius = a_radius;',
-                '    vec2 worldPos = a_cellPos + a_unitPos * a_radius;',
-                '    vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;',
-                '    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);',
-                '}'
-            ].join('\n');
-
-            var solidFragmentSource = [
-                '#version 300 es',
-                'precision highp float;',
-                '',
-                'in vec4 v_color;',
-                'in vec2 v_unitPos;',
-                'in float v_thickness;',
-                'in float v_radius;',
-                '',
-                'out vec4 fragColor;',
-                '',
-                'void main() {',
-                '    float dist = length(v_unitPos);',
-                '    float aa = max(fwidth(dist), 0.0005);',
-                '    float inner = max(0.0, 1.0 - v_thickness);',
-                '    float outerAlpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, dist);',
-                '    float innerAlpha = smoothstep(inner - aa, inner + aa, dist);',
-                '    float ringAlpha = outerAlpha * innerAlpha;',
-                '    if (ringAlpha < 0.001) discard;',
-                '    fragColor = vec4(v_color.rgb, v_color.a * ringAlpha);',
-                '}'
-            ].join('\n');
-
-            var dashedFragmentSource = [
-                '#version 300 es',
-                'precision highp float;',
-                '',
-                'in vec4 v_color;',
-                'in vec2 v_unitPos;',
-                'in float v_thickness;',
-                'in float v_radius;',
-                '',
-                'out vec4 fragColor;',
-                '',
-                'const float TAU = 6.28318530717958647692;',
-                '',
-                'void main() {',
-                '    float dist = length(v_unitPos);',
-                '    float aa = max(fwidth(dist), 0.0005);',
-                '    float inner = max(0.0, 1.0 - v_thickness);',
-                '    float outerAlpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, dist);',
-                '    float innerAlpha = smoothstep(inner - aa, inner + aa, dist);',
-                '    float ringAlpha = outerAlpha * innerAlpha;',
-                '    if (ringAlpha < 0.001) discard;',
-                '    float angle = atan(v_unitPos.y, v_unitPos.x);',
-                '    if (angle < 0.0) angle += TAU;',
-                '    float centerRadius = max(v_radius * (1.0 - 0.5 * v_thickness), 0.0001);',
-                '    float arcLength = angle * centerRadius;',
-                '    if (mod(arcLength, 50.0) >= 20.0) discard;',
-                '    fragColor = vec4(v_color.rgb, v_color.a * ringAlpha);',
-                '}'
-            ].join('\n');
+            var ringGlsl = this._lmGlslHelperRings(), vertexSource = ringGlsl.vs, solidFragmentSource = ringGlsl.solid, dashedFragmentSource = ringGlsl.dashed;
 
             /** @param {string} fragmentSource */
             function createPipeline(
@@ -772,6 +778,10 @@
             canvasLineWidth,
             urgent
         ) {
+            /* branch pixi-renderer: the PixiJS ring meshes (render-pixi-world.js) */
+            if (this._lmPixi && this._lmPixi.rings && this._lmPixiActive()) {
+                return this.drawPixiRings(dashed, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent);
+            }
             /*
              * IMPORTANT:
              *
@@ -785,263 +795,27 @@
                     sizeMultiplier, canvasLineWidth, dashed, urgent
                 );
             }
-
             if (
                 !players ||
                 !players.length
             ) {
                 return false;
             }
-
             /* ensureGridHelperRings() returned true above: gridGl is set */
             var gl =
                 /** @type {WebGL2RenderingContext} */ (this.gridGl);
-
             var data =
                 (dashed ? this.gridGlDashedRingData : this.gridGlSolidRingData);
-
-            var count =
-                0;
-
-            var max =
-                5000;
-
-            var sizeMultiplierValue =
-                sizeMultiplier == null
-                    ? 1.0
-                    : Number(
-                        sizeMultiplier
-                    );
-
-            if (
-                !Number.isFinite(
-                    sizeMultiplierValue
-                ) ||
-                sizeMultiplierValue <= 0
-            ) {
-                sizeMultiplierValue =
-                    1.0;
-            }
-
-            /*
-             * Old draw2Circles (dashed) used lineWidth = 2 * width;
-             * width was normally 4, therefore 8.
-             */
-            var defaultLineWidth =
-                dashed ? 8.0 : 4.0;
-
-            var lineWidth =
-                canvasLineWidth == null
-                    ? defaultLineWidth
-                    : Number(
-                        canvasLineWidth
-                    );
-
-            if (
-                !Number.isFinite(
-                    lineWidth
-                ) ||
-                lineWidth <= 0
-            ) {
-                lineWidth =
-                    defaultLineWidth;
-            }
-
-            var alpha =
-                alphaVal == null
-                    ? 0.75
-                    : Number(
-                        alphaVal
-                    );
-
-            if (
-                !Number.isFinite(
-                    alpha
-                )
-            ) {
-                alpha =
-                    0.75;
-            }
-
-            alpha =
-                Math.max(
-                    0,
-                    Math.min(
-                        1,
-                        alpha
-                    )
-                );
-
-            var color =
-                this.parseWebGLOverlayColor(
-                    colorHex,
-                    '#ffffff'
-                );
-
-            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
-            if (!this._lmGridGlView(viewScale, width, height)) {
+            var count = this._lmRingsPack(data, 5000, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed);
+            if (count < 0) {
                 return false;
             }
-
-            var halfW =
-                width /
-                viewScale /
-                2 +
-                500;
-
-            var halfH =
-                height /
-                viewScale /
-                2 +
-                500;
-
-            var minX =
-                this.camX -
-                halfW;
-
-            var maxX =
-                this.camX +
-                halfW;
-
-            var minY =
-                this.camY -
-                halfH;
-
-            var maxY =
-                this.camY +
-                halfH;
-
-            for (
-                var i = 0;
-                i < players.length;
-                i++
-            ) {
-                var player =
-                    players[i];
-
-                if (!player) {
-                    continue;
-                }
-
-                var x =
-                    Number(
-                        player.x
-                    );
-
-                var y =
-                    Number(
-                        player.y
-                    );
-
-                var cellRadius =
-                    Number(
-                        player.size
-                    );
-
-                if (
-                    !Number.isFinite(x) ||
-                    !Number.isFinite(y) ||
-                    !Number.isFinite(cellRadius) ||
-                    cellRadius <= 0
-                ) {
-                    continue;
-                }
-
-                /* EXPANDING LAND — deform render center (jelly ON = no-op) */
-                var ringRenderPoint =
-                    this.getLegendWorldAttachedRenderPoint(
-                        x, y, this._elMapPointA
-                    );
-                x = ringRenderPoint.x;
-                y = ringRenderPoint.y;
-
-                var pathRadius =
-                    cellRadius *
-                    sizeMultiplierValue +
-                    (
-                        Number(
-                            scaleOffset
-                        ) ||
-                        0
-                    );
-
-                if (
-                    !Number.isFinite(
-                        pathRadius
-                    ) ||
-                    pathRadius <= 0
-                ) {
-                    continue;
-                }
-
-                /*
-                 * Canvas strokes were centered on pathRadius.
-                 */
-                var outerRadius =
-                    pathRadius +
-                    lineWidth *
-                    0.5;
-
-                if (
-                    x + outerRadius < minX ||
-                    x - outerRadius > maxX ||
-                    y + outerRadius < minY ||
-                    y - outerRadius > maxY
-                ) {
-                    continue;
-                }
-
-                if (
-                    count >= max
-                ) {
-                    break; /* the cap: the first 5000 rings are drawn, not none */
-                }
-
-                var index =
-                    count *
-                    8;
-
-                data[index] =
-                    x;
-
-                data[index + 1] =
-                    y;
-
-                data[index + 2] =
-                    outerRadius;
-
-                data[index + 3] =
-                    color[0];
-
-                data[index + 4] =
-                    color[1];
-
-                data[index + 5] =
-                    color[2];
-
-                data[index + 6] =
-                    color[3] *
-                    (urgent ? this._lmThreatAlpha(player, alpha) : alpha);
-
-                data[index + 7] =
-                    Math.max(
-                        0.0001,
-                        Math.min(
-                            0.95,
-                            lineWidth /
-                            outerRadius
-                        )
-                    );
-
-                count++;
-            }
-
+            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
             if (
                 count === 0
             ) {
                 return true;
             }
-
             this._lmGlPass(gl, dashed ? this.gridGlDashedRingProgram : this.gridGlSolidRingProgram,
                 dashed ? this.gridGlDashedRingVAO : this.gridGlSolidRingVAO, 1, 0);
             gl.uniform2f(
@@ -1049,7 +823,6 @@
                 this.camX,
                 this.camY
             );
-
             gl.uniform2f(
                 dashed ? this.grid_u_dashedRing_viewScale : this.grid_u_solidRing_viewScale,
                 2.0 *
@@ -1059,12 +832,10 @@
                     viewScale /
                     height
             );
-
             gl.bindBuffer(
                 gl.ARRAY_BUFFER,
                 dashed ? this.gridGlDashedRingInstanceVBO : this.gridGlSolidRingInstanceVBO
             );
-
             gl.bufferSubData(
                 gl.ARRAY_BUFFER,
                 0,
@@ -1074,7 +845,6 @@
                     8
                 )
             );
-
             gl.drawArraysInstanced(
                 gl.TRIANGLE_STRIP,
                 0,
@@ -1085,8 +855,207 @@
                 gl.ARRAY_BUFFER,
                 null
             );
-
             return true;
+        },
+        /* The instance writer of the helper ring batch (8 floats per ring: centre, outer radius,
+         * colour and alpha, thickness / outer radius) into data, at most max: the count, -1 without a
+         * usable view. Shared by _lmGridRingsBatch (gridGl) and drawPixiRings (branch pixi-renderer). */
+        _lmRingsPack(data, max, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed) {
+            var count =
+                0;
+            var sizeMultiplierValue =
+                sizeMultiplier == null
+                    ? 1.0
+                    : Number(
+                        sizeMultiplier
+                    );
+            if (
+                !Number.isFinite(
+                    sizeMultiplierValue
+                ) ||
+                sizeMultiplierValue <= 0
+            ) {
+                sizeMultiplierValue =
+                    1.0;
+            }
+            /*
+             * Old draw2Circles (dashed) used lineWidth = 2 * width;
+             * width was normally 4, therefore 8.
+             */
+            var defaultLineWidth =
+                dashed ? 8.0 : 4.0;
+            var lineWidth =
+                canvasLineWidth == null
+                    ? defaultLineWidth
+                    : Number(
+                        canvasLineWidth
+                    );
+            if (
+                !Number.isFinite(
+                    lineWidth
+                ) ||
+                lineWidth <= 0
+            ) {
+                lineWidth =
+                    defaultLineWidth;
+            }
+            var alpha =
+                alphaVal == null
+                    ? 0.75
+                    : Number(
+                        alphaVal
+                    );
+            if (
+                !Number.isFinite(
+                    alpha
+                )
+            ) {
+                alpha =
+                    0.75;
+            }
+            alpha =
+                Math.max(
+                    0,
+                    Math.min(
+                        1,
+                        alpha
+                    )
+                );
+            var color =
+                this.parseWebGLOverlayColor(
+                    colorHex,
+                    '#ffffff'
+                );
+            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
+            if (!this._lmGridGlView(viewScale, width, height)) {
+                return -1;
+            }
+            var halfW =
+                width /
+                viewScale /
+                2 +
+                500;
+            var halfH =
+                height /
+                viewScale /
+                2 +
+                500;
+            var minX =
+                this.camX -
+                halfW;
+            var maxX =
+                this.camX +
+                halfW;
+            var minY =
+                this.camY -
+                halfH;
+            var maxY =
+                this.camY +
+                halfH;
+            for (
+                var i = 0;
+                i < players.length;
+                i++
+            ) {
+                var player =
+                    players[i];
+                if (!player) {
+                    continue;
+                }
+                var x =
+                    Number(
+                        player.x
+                    );
+                var y =
+                    Number(
+                        player.y
+                    );
+                var cellRadius =
+                    Number(
+                        player.size
+                    );
+                if (
+                    !Number.isFinite(x) ||
+                    !Number.isFinite(y) ||
+                    !Number.isFinite(cellRadius) ||
+                    cellRadius <= 0
+                ) {
+                    continue;
+                }
+                /* EXPANDING LAND — deform render center (jelly ON = no-op) */
+                var ringRenderPoint =
+                    this.getLegendWorldAttachedRenderPoint(
+                        x, y, this._elMapPointA
+                    );
+                x = ringRenderPoint.x;
+                y = ringRenderPoint.y;
+                var pathRadius =
+                    cellRadius *
+                    sizeMultiplierValue +
+                    (
+                        Number(
+                            scaleOffset
+                        ) ||
+                        0
+                    );
+                if (
+                    !Number.isFinite(
+                        pathRadius
+                    ) ||
+                    pathRadius <= 0
+                ) {
+                    continue;
+                }
+                /*
+                 * Canvas strokes were centered on pathRadius.
+                 */
+                var outerRadius =
+                    pathRadius +
+                    lineWidth *
+                    0.5;
+                if (
+                    x + outerRadius < minX ||
+                    x - outerRadius > maxX ||
+                    y + outerRadius < minY ||
+                    y - outerRadius > maxY
+                ) {
+                    continue;
+                }
+                if (
+                    count >= max
+                ) {
+                    break; /* the cap: the first 5000 rings are drawn, not none */
+                }
+                var index =
+                    count *
+                    8;
+                data[index] =
+                    x;
+                data[index + 1] =
+                    y;
+                data[index + 2] =
+                    outerRadius;
+                data[index + 3] =
+                    color[0];
+                data[index + 4] =
+                    color[1];
+                data[index + 5] =
+                    color[2];
+                data[index + 6] =
+                    color[3] *
+                    (urgent ? this._lmThreatAlpha(player, alpha) : alpha);
+                data[index + 7] =
+                    Math.max(
+                        0.0001,
+                        Math.min(
+                            0.95,
+                            lineWidth /
+                            outerRadius
+                        )
+                    );
+                count++;
+            }
+            return count;
         },
         /* WebGL2 gradient bubble batch for cursor tracking — direction is toward cursor, not stored targetX/Y */
         drawWebGLBubbleBatchCursor(players, cursorX, cursorY, colorHex, alphaVal) {

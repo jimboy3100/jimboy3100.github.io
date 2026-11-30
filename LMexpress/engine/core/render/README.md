@@ -75,8 +75,9 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
 - `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the WebGL text pass
   (`_lmTextPassCells`), its rasterizer and label atlas (pages as PixiJS texture array sources,
   `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
-- `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`) and food (`_lmGlslFood`,
-  `_lmFoodPrep` / `_lmFoodFill`) under the bridge.
+- `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`), helper rings (`_lmGlslHelperRings`,
+  `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge; grid and rings
+  keep the straight-alpha look of `gridGl` (`_lmPixiStraight`).
 - `canUseWebGLScene` keeps its rules; `_lmPixiCan` gives what PixiJS cannot draw yet: `pixiLoading`,
   and `pixiTodo` for skins and jelly (labels too while the label meshes are not made) (those frames are Canvas2D on `#canvas`, seen through the
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.

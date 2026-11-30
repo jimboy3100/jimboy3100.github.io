@@ -243,5 +243,14 @@ check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T.
 check('labels, PixiJS: a label without an atlas slot keeps the frame on Canvas2D; the pass resets PixiJS state after its raw uploads',
     /if \(!this\.gl\) \{\n\s+if \(this\._lmPixi\) this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray\)\)/.test(pcells));
 
+/* ---- P5: the helper rings ---- */
+const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
+check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmRingsPack) for gridGl and PixiJS',
+    /var ringGlsl = this\._lmGlslHelperRings\(\)/.test(shapes) && /this\._lmGlslHelperRings\(\)/.test(pworld) &&
+    /var count = this\._lmRingsPack\(data, 5000,/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
+check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before',
+    /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
+    /\['grid', 'rings', 'food', 'bridge', 'cells', 'text'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
+check('grid and rings: the straight-alpha look of gridGl from one wrapper (_lmPixiStraight)', (pworld.match(/this\._lmPixiStraight\(/g) || []).length === 3);
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

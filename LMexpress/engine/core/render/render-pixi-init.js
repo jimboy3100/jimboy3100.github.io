@@ -14,7 +14,7 @@
          * done every frame is Canvas2D (GLW.PIXI_LOADING). If it fails (no WebGL2, load error) the default
          * WebGL renderer is set up instead.
          *
-         * One stage, in today's layer order: grid, food (render-pixi-world.js), the bridge (a sprite of
+         * One stage, in today's layer order: grid, helper rings, food (render-pixi-world.js), the bridge (a sprite of
          * #canvas: what the not yet ported Canvas2D code drew, uploaded every presented frame; #canvas
          * itself then has filter opacity(0), which keeps its pointer events), the cells
          * (render-pixi-cells.js), the labels and marks (render-pixi-text.js). overlayCanvas stays its own DOM layer above (everything on it is above
@@ -114,7 +114,7 @@
             var X = window.PIXI, self = this;
             P.stage = new X.Container();
             P.layers = {};
-            ['grid', 'food', 'bridge', 'cells', 'text'].forEach(function (k) {
+            ['grid', 'rings', 'food', 'bridge', 'cells', 'text'].forEach(function (k) {
                 var c = new X.Container();
                 c.label = 'lm-' + k;
                 P.stage.addChild(c);
@@ -187,6 +187,7 @@
             if (!P) return;
             if (P.state === 'idle' && defaultmapsettings.webgl2Acceleration !== false) this._lmPixiStart();
             for (var i = 0; i < P.parts.length; i++) P.parts[i].visible = false;
+            P.ringN = 0;
         },
         /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge */
         _lmPixiPresent() {

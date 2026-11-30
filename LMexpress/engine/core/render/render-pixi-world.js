@@ -10,6 +10,15 @@
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
 
     window._lmMergeDescriptors(drawRender, {
+        /* gridGl is a straight-alpha canvas and blends the grid and the helper rings with
+         * blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA): over a clear pixel it keeps (rgb * a, a * a) of the
+         * shader's (rgb, a), which the page shows as the premultiplied (rgb * a^3, a^2). Over the clear
+         * PixiJS canvas the same look is that colour written as it is (premultiplied 'normal' blend):
+         * the one GLSL of gridGl (fs, writing fragColor) with that last step after its main. */
+        _lmPixiStraight(fs) {
+            return fs.replace(/void\s+main\s*\(\s*\)/, 'void lmGridMain()') +
+                '\nvoid main() {\n    lmGridMain();\n    float lmA = fragColor.a;\n    fragColor = vec4(fragColor.rgb * lmA * lmA * lmA, lmA * lmA);\n}\n';
+        },
         /* the grid quad and the two food meshes, made once with the renderer (_lmPixiBuild) */
         _lmPixiWorldBuild(P) {
             var X = window.PIXI;
@@ -30,13 +39,7 @@
                 u_mapBoundsRelative: { value: new Float32Array(4), type: 'vec4<f32>' },
                 u_mapCircle: { value: 0, type: 'f32' }
             });
-            /* gridGl is a straight-alpha canvas and blends the grid with blendFunc(SRC_ALPHA,
-             * ONE_MINUS_SRC_ALPHA) over a clear canvas: of the shader's (rgb, a) it keeps (rgb * a, a * a),
-             * which the page shows as the premultiplied (rgb * a^3, a^2). The grid is the first PixiJS
-             * layer (over a clear canvas too), so the same look is that colour written as it is
-             * (premultiplied 'normal' blend): the one grid GLSL with that last step after its main. */
-            var gfs = G.fs.replace(/void\s+main\s*\(\s*\)/, 'void lmGridMain()') +
-                '\nvoid main() {\n    lmGridMain();\n    float lmA = fragColor.a;\n    fragColor = vec4(fragColor.rgb * lmA * lmA * lmA, lmA * lmA);\n}\n';
+            var gfs = this._lmPixiStraight(G.fs);
             var gg = new X.Geometry({ attributes: { a_unitPos: { buffer: quad, format: 'float32x2' } }, topology: 'triangle-strip' });
             var gm = P.grid = new X.Mesh({
                 geometry: gg,
@@ -78,6 +81,77 @@
                 P.parts.push(m);
                 return { S: S, buf: buf, geom: geom, mesh: m };
             });
+            /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
+             * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
+            var R = this._lmGlslHelperRings();
+            P.ringProg = [new X.GlProgram({ vertex: R.vs, fragment: this._lmPixiStraight(R.solid), name: 'lm-ring' }),
+                new X.GlProgram({ vertex: R.vs, fragment: this._lmPixiStraight(R.dashed), name: 'lm-ring-dashed' })];
+            P.ringQuad = quad;
+            P.ringData = new Float32Array(5000 * 8);
+            P.ringSegs = [];
+            P.ringN = 0;
+            P.rings = true;
+        },
+        /* one helper ring pool entry (instances: the 8 floats of _lmRingsPack) */
+        _lmPixiRingSeg(P) {
+            var X = window.PIXI, cap = 256;
+            var buf = new X.Buffer({ data: new Float32Array(cap * 8), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset, format) { return { buffer: buf, format: format, stride: 32, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: {
+                    a_unitPos: { buffer: P.ringQuad, format: 'float32x2' },
+                    a_cellPos: inst(0, 'float32x2'),
+                    a_radius: inst(8, 'float32'),
+                    a_color: inst(12, 'float32x4'),
+                    a_thickness: inst(28, 'float32')
+                },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            var u = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            var meshes = P.ringProg.map(function (prog, k) {
+                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmRing: u } }) });
+                m.blendMode = 'normal';
+                m.state = X.State.for2d();
+                m.label = k ? 'lm-ring-dashed' : 'lm-ring';
+                m.visible = false;
+                P.layers.rings.addChild(m);
+                P.parts.push(m);
+                return m;
+            });
+            return { buf: buf, data: buf.data, cap: cap, geom: geom, u: u, meshes: meshes };
+        },
+        /* _lmGridRingsBatch with PixiJS (its result as on gridGl: false for no players or no view) */
+        drawPixiRings(dashed, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent) {
+            var P = this._lmPixi;
+            if (!players || !players.length) return false;
+            var n = this._lmRingsPack(P.ringData, 5000, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed);
+            if (n < 0) return false;
+            if (n === 0) return true;
+            var S = P.ringSegs[P.ringN] || (P.ringSegs[P.ringN] = this._lmPixiRingSeg(P));
+            P.ringN++;
+            var src = P.ringData.subarray(0, n * 8);
+            if (S.cap < n) {
+                S.cap = Math.max(n, S.cap * 2);
+                S.data = new Float32Array(S.cap * 8);
+                S.data.set(src);
+                S.buf.data = S.data;
+            } else {
+                S.data.set(src);
+                S.buf.update(n * 32);
+            }
+            S.geom.instanceCount = n;
+            var s = this.scale, u = S.u.uniforms;
+            u.u_viewCenter[0] = this.camX;
+            u.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            S.u.update();
+            S.meshes[dashed ? 1 : 0].visible = true;
+            return true;
         },
         /* drawWebGLGridShader with PixiJS: false while it cannot draw (Canvas draws the grid) */
         drawPixiGrid() {

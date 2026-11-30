@@ -622,7 +622,7 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     /* the pass-state helpers changed after DUP-07 (GPU-01: _lmGlPass and its state cache replaced
      * _lmGridGlBlend): take the ones the source has, and compare without pure state calls
      * (program, VAO, caps, blend, viewport, depth), which that change set explicitly per pass */
-    const helpers = ['_lmGridRingsBatch', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlPass']
+    const helpers = ['_lmGridRingsBatch', '_lmRingsPack', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlPass']
         .filter((n) => src.indexOf('        ' + n + '(') >= 0);
     const proto = new Function('return {' + ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch'].concat(helpers)
         .map((n) => diff.method(src, n)).join(',\n') + '};')();
@@ -639,7 +639,7 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
  * its stroke), at the same place; without motion both are the calls they were ---- */
 {
     const diff = require('./lib/differential');
-    const names = ['drawWebGLRingsBatch', '_lmThreatAlpha', '_drawCanvasRingsFallback', '_lmGridRingsBatch', '_lmGridGlView', '_lmGlSt', '_lmGlStReset',
+    const names = ['drawWebGLRingsBatch', '_lmThreatAlpha', '_drawCanvasRingsFallback', '_lmGridRingsBatch', '_lmRingsPack', '_lmGridGlView', '_lmGlSt', '_lmGlStReset',
         '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlPass'].filter((n) => src.indexOf('        ' + n + '(') >= 0);
     const proto = new Function('return {' + names.map((n) => diff.method(src, n)).join(',\n') + '};')();
     const run = (players, alpha, urgent, ready) => {
