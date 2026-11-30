@@ -375,7 +375,11 @@ for (const how of ['terminate', 'beforecalculation']) {
         check('main spectating, no unit: Q still toggles free spectate', sent.length === 1, sent.join());
         /* IN-5: the free spectate key is Double split's in the Hotkeys window (default Q), never
          * while a <select> has the focus */
-        ctx.hotkeysSetup = { getPressedKey: (ev) => ({ 81: 'Q', 69: 'E' })[ev.keyCode] || '' };
+        ctx.hotkeysSetup = {
+            getPressedKey: (ev) => ({ 81: 'Q', 69: 'E' })[ev.keyCode] || '',
+            isMouseKey: (k) => /^MOUSE /.test(k),
+            keysOf: (id) => Object.keys(ctx.hotkeys).filter((k) => k && ctx.hotkeys[k] === id)
+        };
         ctx.hotkeys = { Q: 'hk-doubleSplit' };
         sent.length = 0;
         ctx.onkeydown(q);
@@ -388,6 +392,20 @@ for (const how of ['terminate', 'beforecalculation']) {
         ctx.hotkeys = { Q: 'hk-doubleSplit' };
         ctx.onkeydown({ keyCode: 81, target: { tagName: 'SELECT' } });
         check('a focused <select>: its key picks an option, no free spectate', sent.length === 2, sent.join());
+        /* R9-1: Double split on no key that reaches the handler (a mouse button only, an ALT+ or
+         * CTRL+ key, unbound): Q toggles free spectate, as before IN-5 */
+        for (const hk of [{ 'MOUSE 4': 'hk-doubleSplit' }, { 'ALT+Q': 'hk-doubleSplit', Q: 'hk-feed' }, { 'CTRL+E': 'hk-doubleSplit' }, {}]) {
+            ctx.hotkeys = hk;
+            sent.length = 0;
+            ctx.onkeydown(q);
+            ctx.onkeydown({ keyCode: 69, target: { tagName: 'CANVAS' } });
+            check('Double split on ' + (Object.keys(hk).join(', ') || 'nothing') + ': Q toggles free spectate, E does not', sent.length === 1, sent.length);
+        }
+        ctx.hotkeys = { E: 'hk-doubleSplit', 'MOUSE 4': 'hk-doubleSplit', Q: 'hk-feed' };
+        sent.length = 0;
+        ctx.onkeydown(q);
+        ctx.onkeydown({ keyCode: 69, target: { tagName: 'CANVAS' } });
+        check('Double split on E and MOUSE 4, Q bound to feed: E toggles free spectate, Q does not', sent.length === 1, sent.length);
     }
 }
 

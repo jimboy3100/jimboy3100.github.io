@@ -26,10 +26,16 @@
             if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
             /* the key is Double split's in the Hotkeys window (Q by default): it was always Q, so
              * Q rebound did both and Double split moved left free spectate on Q. Without the
-             * Hotkeys window (hotkeysSetup or hotkeys not there) Q, as before. */
-            var _lmHs = window.hotkeysSetup, _lmHk = window.hotkeys;
-            var _lmFree = _lmHs && typeof _lmHs.getPressedKey === 'function' && _lmHk ?
-                _lmHk[_lmHs.getPressedKey(event)] === 'hk-doubleSplit' : 81 === event.keyCode;
+             * Hotkeys window (hotkeysSetup or hotkeys not there) Q, as before. Double split on no
+             * key that reaches here (only a mouse button, a CTRL+ / ALT+ key, none): Q, as before. */
+            var _lmHs = window.hotkeysSetup, _lmHk = window.hotkeys, _lmFree = 81 === event.keyCode;
+            if (_lmHs && typeof _lmHs.getPressedKey === 'function' && typeof _lmHs.keysOf === 'function' && _lmHk) {
+                var _lmDs = _lmHs.keysOf('hk-doubleSplit'), _lmPlain = false;
+                for (var _lmDi = 0; _lmDi < _lmDs.length; _lmDi++) {
+                    if (!_lmHs.isMouseKey(_lmDs[_lmDi]) && !/^(CTRL|ALT)(\+|$)/.test(_lmDs[_lmDi])) _lmPlain = true;
+                }
+                if (_lmPlain) _lmFree = _lmHk[_lmHs.getPressedKey(event)] === 'hk-doubleSplit';
+            }
             if (_lmFree && window.core.specialOn) {
                 window.core.specialOn();
             }
