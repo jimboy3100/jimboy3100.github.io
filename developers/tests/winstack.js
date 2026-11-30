@@ -144,7 +144,7 @@ check('empty list', order([]).length === 0);
        * window's capture listeners when none of them stopped the Esc (only with a store overlay: the room
        * code runs without jQuery here) */
       let docKey = null;
-      if (order.indexOf('shop') >= 0 || order.indexOf('boost') >= 0) {
+      if (order.some(w => ['shop', 'boost', 'detail', 'leagues'].indexOf(w) >= 0)) {
           W.$ = sel => {
               if (sel === D) return { off() { return this; }, on(n, a, b) { if (n === 'keydown.lmModal') docKey = a; return this; } };
               const list = sel === '.lm-modal-overlay' ? D.body.children.filter(x => (' ' + x.className + ' ').indexOf(' lm-modal-overlay ') >= 0) : [sel];
@@ -179,6 +179,19 @@ check('empty list', order([]).length === 0);
           if (w === 'room') W._lmRoomOpen('rejoin');
           else if (w === 'shop') openStore('lm-main-shop-modal', 100000);
           else if (w === 'boost') openStore('lm-boost-modal', 1000000);
+          /* the "?" detail of Premium Potions (potions-store.js) over its modal: both above 999992 */
+          else if (w === 'detail') openStore('lm-potion-detail-modal', 1000010);
+          /* the Leaderboards modal (leagues-modal.js): an overlay of the windows' tier, without _lmEsc */
+          else if (w === 'leagues') {
+              const m = mkEl('div'), box = mkEl('div');
+              m.id = 'lm-leagues-modal'; m.className = 'lm-modal-overlay'; box.className = 'lm-modal-container';
+              m.appendChild(box);
+              m.querySelector = q => q === '.lm-modal-container' ? box : null;
+              m.style.cssText = 'position:fixed;z-index:999990;';
+              D.body.appendChild(m);
+          }
+          /* a tap brings the shop hub back to the front */
+          else if (w === 'touchshop') W.LMWinStack.front(D.getElementById('lm-main-shop-modal'));
           else openMacros();
       }
       const esc = () => {
@@ -188,7 +201,8 @@ check('empty list', order([]).length === 0);
           if (!e._stop && docKey) docKey({ which: 27, key: 'Escape', originalEvent: e });
       };
       const state = () => ({ macros: macros.isConnected, room: !!D.getElementById('lm-room-modal'),
-          shop: !!D.getElementById('lm-main-shop-modal'), boost: !!D.getElementById('lm-boost-modal') });
+          shop: !!D.getElementById('lm-main-shop-modal'), boost: !!D.getElementById('lm-boost-modal'),
+          detail: !!D.getElementById('lm-potion-detail-modal'), leagues: !!D.getElementById('lm-leagues-modal') });
       const before = state();
       esc();
       const one = state();
@@ -221,6 +235,22 @@ check('empty list', order([]).length === 0);
   chk('the shop hub, then a Boost modal: Esc closes the Boost modal first, then the shop', !r.one.boost && r.one.shop && !r.two.shop, JSON.stringify(r));
   r = run(['shop']);
   chk('the shop hub alone still closes on Esc', r.before.shop && !r.one.shop);
+  r = run(['boost']);
+  chk('a store modal above the windows tier alone closes on Esc', r.before.boost && !r.one.boost, JSON.stringify(r));
+  /* two overlays above 999992 (_lmEscTop): each one counted the other as in front, and Esc closed nothing */
+  r = run(['boost', 'detail']);
+  chk('a store modal, then its detail over it (both above 999992): Esc closes the detail, then the modal',
+      r.before.detail && r.before.boost && !r.one.detail && r.one.boost && !r.two.boost, JSON.stringify(r));
+  r = run(['macros', 'boost', 'detail']);
+  chk('Custom Macros under a store modal and its detail: Esc closes the detail, then the modal; Custom Macros stays',
+      !r.one.detail && r.one.boost && r.one.macros && !r.two.boost && r.two.macros, JSON.stringify(r));
+  /* the Esc handler of the overlays asked only the newest overlay */
+  r = run(['shop', 'leagues']);
+  chk('the shop hub, then the Leaderboards over it: Esc closes the Leaderboards first, then the shop',
+      !r.one.leagues && r.one.shop && !r.two.shop, JSON.stringify(r));
+  r = run(['shop', 'leagues', 'touchshop']);
+  chk('the shop hub tapped back in front of the Leaderboards: Esc closes the shop, then the Leaderboards',
+      r.before.shop && r.before.leagues && !r.one.shop && r.one.leagues && !r.two.leagues, JSON.stringify(r));
 }
 
 console.log(fail ? fail + ' FAILED' : 'all ok');

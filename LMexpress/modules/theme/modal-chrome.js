@@ -347,16 +347,32 @@
             .off('keydown.lmModal')
             .on('keydown.lmModal', /** @param {{ which: number, key: string, originalEvent?: Event }} e jQuery event */ function (e) {
                 if (e.which !== 27 && e.key !== 'Escape') return;
-                /* the Esc is not this overlay's: a window in front of it closes instead (winstack.js) */
-                /** @param {HTMLElement} ov */
-                var notMine = function (ov) {
-                    return !!(window.LMWinStack && typeof window.LMWinStack.escFor === 'function' && !window.LMWinStack.escFor(ov, e.originalEvent));
-                };
                 var overlays = $('.lm-modal-overlay').toArray().reverse();
+                /* with the window stack (winstack.js): the newest overlay whose Esc it is closes, i.e. the
+                 * one in front (an older overlay brought to the front, a store detail over its modal); a
+                 * window in front of all of them closes instead. escFor takes the key press, so only one
+                 * closes; it was asked of the newest overlay only, and then Esc closed nothing */
+                var ws = window.LMWinStack && typeof window.LMWinStack.escFor === 'function' ? window.LMWinStack : null;
+                if (ws) {
+                    for (var j = 0; j < overlays.length; j++) {
+                        var ov = overlays[j];
+                        if (!ov || !ws.escFor(ov, e.originalEvent)) continue;
+                        if (typeof ov._lmCloseCallback === 'function') {
+                            try {
+                                ov._lmCloseCallback('escape');
+                                return;
+                            } catch (stackEscapeError) {
+                                console.error('[LM MODAL] Queue ESC close failed:', stackEscapeError);
+                            }
+                        }
+                        $(ov).remove();
+                        return;
+                    }
+                    return;
+                }
                 for (var i = 0; i < overlays.length; i++) {
                     var overlay = overlays[i];
                     if (!overlay || typeof overlay._lmCloseCallback !== 'function') continue;
-                    if (notMine(overlay)) return;
                     try {
                         overlay._lmCloseCallback('escape');
                     } catch (queueEscapeError) {
@@ -365,7 +381,6 @@
                     }
                     return;
                 }
-                if (overlays.length && notMine(overlays[0])) return;
                 $('.lm-modal-overlay').last().remove();
             });
     }

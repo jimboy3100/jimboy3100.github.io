@@ -248,12 +248,18 @@
     /** @param {HTMLElement | null} el its window @param {Event & { _lmEscTaken?: boolean }} [e] the Esc keydown @returns {boolean} */
     function escFor(el, e) {
         if (e && e._lmEscTaken) return false;
-        var r = rootOf(el), mine = true;
+        var r = rootOf(el), mine = true, seenR = false;
         /* a full-screen window above all of these (Discover: root._lmEscTop) that is open takes the Esc
-         * first: a window opened under it is hidden there, and that Esc closed the hidden one */
+         * first: a window opened under it is hidden there, and that Esc closed the hidden one. Between
+         * two of that layer (a store modal's detail over it) only the one in front does: a higher
+         * z-index, or the same one later in the page; before, Esc closed neither */
         var kids = /** @type {ArrayLike<WsEl>} */ (D.body ? D.body.children : []);
         for (var k = 0; k < kids.length; k++) {
-            if (kids[k]._lmEscTop && kids[k] !== r && visible(kids[k])) return false;
+            var top = kids[k];
+            if (top === r) { seenR = true; continue; }
+            if (!top._lmEscTop || !visible(top)) continue;
+            if (r && r._lmEscTop && (baseZ(top) < baseZ(r) || (!seenR && baseZ(top) === baseZ(r)))) continue;
+            return false;
         }
         if (r && r._lmWs) {
             for (var i = stack.length - 1; i >= 0; i--) {
