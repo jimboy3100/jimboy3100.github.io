@@ -2472,209 +2472,27 @@ class Spect {
         return x;
     }
 
+    /* the packet cipher: the main connection's (runtime-globals.js lmShiftKey / lmShiftMessage),
+     * always on here (plain false). window.disableIntegrity is the main connection's switch only:
+     * a unit or tile takes its cipher from its own socket (this.integrity, connect) and its
+     * handshake sends the real client version (onopen: window.master.clientVersion, not the main
+     * connection's setClientVersion, which the switch sets to 0), so the server enciphers for it
+     * whatever the switch says; plain here would garble every packet it receives. */
     shiftKey(key) {
-        const value = 1540483477;
-        key = Math.imul(key, value) | 0;
-        key = (Math.imul(key >>> 24 ^ key, value) | 0) ^ 114296087;
-        key = Math.imul(key >>> 13 ^ key, value) | 0;
-        return key >>> 15 ^ key;
+        return lmShiftKey(key, false);
     }
 
     shiftMessage(view, key, write) {
-        let length;
-        if (!write) {
-            length = 0;
-            /* byte i ^ key byte i % 4 is the key XORed over each 4 bytes read as a little-endian
-             * word: 4 bytes a step (a DataView reads any offset, either platform byte order); the
-             * last 1-3 bytes and any other view one at a time, as before */
-            if (view instanceof DataView) {
-                for (const words = view.byteLength & ~3; length < words; length += 4) {
-                    view.setUint32(length, view.getUint32(length, true) ^ key, true);
-                }
-            }
-            for (; length < view.byteLength; length++) {
-                view.setUint8(length, view.getUint8(length) ^ key >>> length % 4 * 8 & 255);
-            }
-        } else {
-            for (length = 0; length < view.length; length++) {
-                view.writeUInt8(view.readUInt8(length) ^ key >>> length % 4 * 8 & 255, length);
-            }
-        }
-        return view;
+        return lmShiftMessage(view, key, write, false);
     }
 
+    /* opcode 255: the main client's LZ4 decoder (ws-client.js LM.decompressMessage, which refuses
+     * a block that decodes short). spect.js runs only after it: play.html and LMexpress.html (the
+     * pages the userscript, the extension, the apps and Expanding Land open) load ws-client.js
+     * before spect.js, and a Spect connects only through window.legendmod. Without it the call
+     * throws and handleSubmessage counts it as a block that does not decode. */
     decompressMessage(message) {
-        /* the main client's decoder (it refuses a block that decodes short: the zero tail
-         * read as cell records); the copy below is only for a core without it */
-        const main = window.legendmod && window.legendmod.decompressMessage;
-        if (typeof main === 'function') return main.call(window.legendmod, message);
-        const buffer = window.buffer.Buffer;
-
-        if (!message ||
-            !message.buffer ||
-            typeof message.byteLength !== "number") {
-            throw new TypeError(
-                "Invalid compressed spectator packet object"
-            );
-        }
-
-        const messageBuffer =
-            new buffer(
-                message.buffer,
-                message.byteOffset || 0,
-                message.byteLength
-            );
-
-        const MAX_COMPRESSED_PACKET_SIZE =
-            8 * 1024 * 1024;
-
-        const MAX_DECOMPRESSED_PACKET_SIZE =
-            32 * 1024 * 1024;
-
-        const MAX_COMPRESSION_RATIO =
-            256;
-
-        if (messageBuffer.length < 6) {
-            throw new RangeError(
-                "Compressed spectator packet is too short"
-            );
-        }
-
-        if (messageBuffer.length >
-            MAX_COMPRESSED_PACKET_SIZE) {
-            throw new RangeError(
-                "Compressed spectator packet exceeds size limit"
-            );
-        }
-
-        const outputSize =
-            messageBuffer.readUInt32LE(1);
-
-        const compressedSize =
-            messageBuffer.length - 5;
-
-        if (!Number.isSafeInteger(outputSize) ||
-            outputSize <= 0 ||
-            outputSize >
-                MAX_DECOMPRESSED_PACKET_SIZE) {
-            throw new RangeError(
-                "Invalid spectator decompressed size"
-            );
-        }
-
-        if (compressedSize <= 0 ||
-            outputSize >
-                compressedSize *
-                MAX_COMPRESSION_RATIO) {
-            throw new RangeError(
-                "Invalid spectator compression ratio"
-            );
-        }
-
-        var src = new Uint8Array(
-            message.buffer,
-            (message.byteOffset || 0) + 5,
-            compressedSize
-        );
-
-        /* ── Try WASM path (shared with main client) ── */
-        var wasm = window._lz4wasm;
-        if (wasm &&
-            compressedSize <= 262144 &&
-            outputSize <= 1048576) {
-            wasm.mem.set(src, wasm.srcPtr);
-            var decoded = wasm.decode(
-                compressedSize, outputSize
-            );
-            if (decoded === outputSize) {
-                var out = new Uint8Array(outputSize);
-                out.set(
-                    wasm.mem.subarray(
-                        wasm.dstPtr,
-                        wasm.dstPtr + decoded
-                    )
-                );
-                return new buffer(out.buffer);
-            }
-            throw new RangeError(
-                "Spectator LZ4 WASM decompression failed"
-            );
-        }
-
-        /* ── JS fallback (typed arrays) ── */
-        var dst = new Uint8Array(outputSize);
-        var sPos = 0, dPos = 0;
-        var sEnd = compressedSize;
-
-        while (sPos < sEnd) {
-            var token = src[sPos++];
-
-            var litLen = token >>> 4;
-            if (litLen === 15) {
-                var addByte;
-                do {
-                    addByte = src[sPos++];
-                    litLen += addByte;
-                } while (addByte === 255);
-            }
-            if (sPos + litLen > sEnd) {
-                throw new RangeError(
-                    "LZ4: literal run out of bounds (spectator)"
-                );
-            }
-            if (litLen > 0) {
-                dst.set(
-                    src.subarray(sPos, sPos + litLen),
-                    dPos
-                );
-                sPos += litLen;
-                dPos += litLen;
-            }
-            if (sPos >= sEnd) break;
-
-            var offset =
-                src[sPos] | (src[sPos + 1] << 8);
-            sPos += 2;
-            if (offset === 0) {
-                throw new RangeError(
-                    "LZ4: zero match offset (spectator)"
-                );
-            }
-
-            var matchLen = (token & 0xF) + 4;
-            if ((token & 0xF) === 15) {
-                var addByte2;
-                do {
-                    addByte2 = src[sPos++];
-                    matchLen += addByte2;
-                } while (addByte2 === 255);
-            }
-
-            var matchPos = dPos - offset;
-            if (offset >= matchLen) {
-                dst.set(
-                    dst.subarray(
-                        matchPos,
-                        matchPos + matchLen
-                    ),
-                    dPos
-                );
-                dPos += matchLen;
-            } else {
-                var mEnd = dPos + matchLen;
-                while (dPos < mEnd) {
-                    dst[dPos++] = dst[matchPos++];
-                }
-            }
-        }
-
-        if (dPos !== outputSize) {
-            throw new RangeError(
-                "Spectator LZ4 decompression failed"
-            );
-        }
-
-        return new buffer(dst.buffer);
+        return window.legendmod.decompressMessage(message);
     }
 
     handleMessage(view) {

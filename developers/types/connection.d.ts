@@ -3,6 +3,12 @@
  * keys). Only these are typed: every other property of the object stays `any` (LmConnection's index
  * signature, the page's compatibility boundary). A spect.js unit is another object (its own
  * socket, number, connectionGeneration). */
+/* a Buffer as LM.shiftMessage / Spect.shiftMessage take it with write set (runtime-globals.js lmShiftMessage) */
+interface LmCipherBuffer {
+    readonly length: number;
+    readUInt8(offset: number): number;
+    writeUInt8(value: number, offset: number): unknown;
+}
 type LmServerType = 'agario' | 'imsolo' | 'agar2' | 'garix' | 'sigmally' | 'senpa' | 'deltio' | 'expandingland' | 'private';
 interface LmConnection {
     [key: string]: any;

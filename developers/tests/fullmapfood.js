@@ -1146,17 +1146,19 @@ reset();
         let sp = world(), before = snap(sp);
         sp.handleMessage(new DataView(short));
         check('opcode 255 block cut short (main decoder): nothing changed, counted', snap(sp) === before && sp._lmDecodeErrors === 1);
-        const mainDm = LM.decompressMessage;
+        /* DUP-03: spect.js keeps no copy of the decoder (every page loads ws-client.js before it):
+         * without LM.decompressMessage a whole block is counted as one that does not decode */
+        const mainDm = LM.decompressMessage, error = g.console.error;
         delete LM.decompressMessage;
+        g.console.error = () => { };
         sp = world(); before = snap(sp);
-        sp.handleMessage(new DataView(short));
-        check('opcode 255 block cut short (the copy for a core without the main decoder): nothing changed', snap(sp) === before && sp._lmDecodeErrors === 1);
         sp.handleMessage(new DataView(z(block)));
-        const okCopy = LM.indexedCells[g.lmUnitCellId(102, 1)] && LM.indexedCells[g.lmUnitCellId(102, 1)].accID === 777;
-        LM.decompressMessage = mainDm;
+        const noMain = snap(sp) === before && sp._lmDecodeErrors === 1 && sp._lmBadUpdates === 1;
+        LM.decompressMessage = mainDm; g.console.error = error;
+        check('opcode 255 without the main decoder (no copy in spect.js): nothing changed, counted as a block that does not decode', noMain);
         sp = world();
         sp.handleMessage(new DataView(z(block)));
-        check('opcode 255 whole block: applied (main decoder and the copy)', okCopy && LM.indexedCells[g.lmUnitCellId(102, 1)] && LM.indexedCells[g.lmUnitCellId(102, 1)].accID === 777 && !sp._lmDecodeErrors);
+        check('opcode 255 whole block: applied (the main decoder)', LM.indexedCells[g.lmUnitCellId(102, 1)] && LM.indexedCells[g.lmUnitCellId(102, 1)].accID === 777 && !sp._lmDecodeErrors);
         /* opcode 255 (agar.io's normal world update) cut short three times in a row: the socket is
          * renewed as for opcode 16 (the decode error returned before the bad run was counted) */
         const sock = () => ({ readyState: 1, closes: 0, close() { this.closes++; this.readyState = 2; } });

@@ -365,6 +365,8 @@ for (const how of ['null', 'throw']) {
  * lmFullMapHealth counts "contributing" with it (an older file without it: contributing null) */
 const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].map((re) => (src.match(re) || [''])[0])
     .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes('].map((m) => block(m) || '')).join('\n');
+/* the packet cipher Spect.shiftKey / shiftMessage call (runtime-globals.js, DUP-03) */
+const cipherSrc = ['function lmShiftKey(', 'function lmShiftMessage('].map((m) => block(m) || '').join('\n');
 /* the real ogario/spect.js under the core toggles: sockets and timers are counted */
 function realEnv() {
     const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js')));
@@ -399,6 +401,7 @@ function realEnv() {
         lmMethods.map((m) => m[1]).join(',\n') + ',\n' + sendNick + '}; var LM = legendmod; var ogario = legendmod;' +
         'var application = Object.assign(window.application, {' + appMethods.map((m) => m[1]).join(',\n') + '});', ctx);
     vm.runInContext(contribSrc, ctx);
+    vm.runInContext(cipherSrc, ctx);
     vm.runInContext(spectSrc, ctx);
     const app = ctx.application, LM = ctx.legendmod;
     const open = () => sockets.filter((s) => !s.closed).length;

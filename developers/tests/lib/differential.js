@@ -128,12 +128,14 @@ function sendSteps() {
         { name: 'a view on part of a bigger buffer', state: {}, bytes: [16, 1, 2], sub: true, changed: 'NET-01: only the view\'s own bytes are sent' }
     ];
 }
-function runSendSteps(parts, steps) {
+/* prelude: top-level code the parts call (the cipher helpers of runtime-globals.js, DUP-03) */
+function runSendSteps(parts, steps, prelude) {
     const out = [];
     for (const st of steps) {
         const win = { disableIntegrity: !!st.state.disableIntegrity };
         const ctx = { window: win, console: { log() { }, warn() { }, error() { } }, DataView, ArrayBuffer, Uint8Array, Math, Number };
         vm.createContext(ctx);
+        if (prelude) vm.runInContext(prelude, ctx);
         const lm = vm.runInContext('({' + parts.join(',\n') + '})', ctx);
         const sent = [];
         const sock = { readyState: st.state.readyState === undefined ? 1 : st.state.readyState, OPEN: 1, send(d) { sent.push(Buffer.from(d).toString('hex')); } };

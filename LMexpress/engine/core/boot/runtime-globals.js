@@ -79,6 +79,50 @@ function lmNativeServerNow(lm, nowMono) {
     if (!isFinite(age) || age < 0 || age > 30000) return null;
     return c.serverMs + age;
 }
+/* DUP-03: the agar.io packet cipher, one implementation for the main connection (LM.shiftKey /
+ * LM.shiftMessage, ws-client.js) and the multibox units and Full Map tiles (Spect.shiftKey /
+ * Spect.shiftMessage, spect.js). Each caller says whether its connection runs without the cipher
+ * (plain): the main connection passes window.disableIntegrity, a Spect never does (spect.js says
+ * why). The client key steps once per message that went out (murmur-like step). */
+/**
+ * @param {number} key the client key
+ * @param {boolean} [plain] no cipher: the next key is 0
+ * @returns {number} the next key
+ */
+function lmShiftKey(key, plain) {
+    if (plain) return 0;
+    key = Math.imul(key, 1540483477) | 0;
+    key = (Math.imul(key >>> 24 ^ key, 1540483477) | 0) ^ 114296087;
+    key = Math.imul(key >>> 13 ^ key, 1540483477) | 0;
+    return key >>> 15 ^ key;
+}
+/* Byte i of the view, counted from the view's own start (any byteOffset), XOR key byte i % 4 (the
+ * low byte first), in place; returns the same view. That is the key XORed over each 4 bytes read
+ * as a little-endian word: a DataView (received packets, createView) goes 4 bytes a step (a
+ * DataView reads any offset, either platform byte order) and its last 1-3 bytes one at a time.
+ * write: the view is a Buffer (readUInt8 / writeUInt8), one byte at a time. plain: the bytes
+ * stay as they are. */
+/**
+ * @template {DataView | LmCipherBuffer} T
+ * @param {T} view
+ * @param {number} key
+ * @param {boolean} [write] view is a Buffer
+ * @param {boolean} [plain] no cipher
+ * @returns {T}
+ */
+function lmShiftMessage(view, key, write, plain) {
+    if (plain) return view;
+    var i = 0;
+    if (write) {
+        var b = /** @type {LmCipherBuffer} */ (view);
+        for (; i < b.length; i++) b.writeUInt8(b.readUInt8(i) ^ key >>> i % 4 * 8 & 255, i);
+        return view;
+    }
+    var d = /** @type {DataView} */ (view);
+    for (var words = d.byteLength & ~3; i < words; i += 4) d.setUint32(i, d.getUint32(i, true) ^ key, true);
+    for (; i < d.byteLength; i++) d.setUint8(i, d.getUint8(i) ^ key >>> i % 4 * 8 & 255);
+    return view;
+}
 /**
  * @param {number} deviceMemory GB (navigator.deviceMemory; not a number > 0: unknown)
  * @param {boolean} mobile

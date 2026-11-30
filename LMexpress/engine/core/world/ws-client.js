@@ -3518,33 +3518,14 @@
             return x;
 
         },
+        /* the packet cipher (runtime-globals.js lmShiftKey / lmShiftMessage, the same as a Spect's);
+         * window.disableIntegrity == true turns it off on this connection only: the bytes go as
+         * they are and the next key is 0 (setClientVersion then sends client version 0) */
         "shiftKey": function (key) {
-            if (window.disableIntegrity != true) {
-                var suggestedValue = 1540483477;
-                key = Math.imul(key, suggestedValue) | 0;
-                key = (Math.imul(key >>> 24 ^ key, suggestedValue) | 0) ^ 114296087;
-                key = Math.imul(key >>> 13 ^ key, suggestedValue) | 0;
-                return key >>> 15 ^ key;
-            } else {
-                return 0;
-            }
+            return lmShiftKey(key, window.disableIntegrity == true);
         },
         "shiftMessage": function (view, key, write) {
-            if (window.disableIntegrity != true) {
-                var length = 0;
-                if (!write) {
-                    for (; length < view.byteLength; length++) {
-                        view.setUint8(length, view.getUint8(length) ^ key >>> length % 4 * 8 & 255);
-                    }
-                } else {
-                    for (; length < view.length; length++) {
-                        view.writeUInt8(view.readUInt8(length) ^ key >>> length % 4 * 8 & 255, length);
-                    }
-                }
-                return view;
-            } else {
-                return view;
-            }
+            return lmShiftMessage(view, key, write, window.disableIntegrity == true);
         },
         //https://github.com/pierrec/node-lz4/blob/master/lib/binding.js
         pingTimer() {

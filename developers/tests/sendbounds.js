@@ -3,7 +3,8 @@
  * standard and Garix handshakes, shiftMessage/shiftKey, application.sendBuffer/strToBuff/
  * buildChat99View, core.proxy/proxyMobileData, handleMessage opcode 16 and replay recording),
  * ogario/spect.js (Spect: onopen handshake, sendBuffer, sendMessage, sendAction, sendPosition,
- * shiftMessage/shiftKey), LMexpress/standby-server.js (the team relay send adapter) and
+ * shiftMessage/shiftKey), the one cipher both call (runtime-globals.js lmShiftKey / lmShiftMessage,
+ * DUP-03), LMexpress/standby-server.js (the team relay send adapter) and
  * ogario/modules/replaystudio.js (replay files to packets).
  *
  * LM.sendBuffer and Spect.sendBuffer hand a whole-buffer view's own ArrayBuffer to the socket
@@ -39,6 +40,8 @@ const lmParts = ['        isSocketOpen() {', '        createView(t) {', '       
     '        sendPosition(cell, target2, specialcommand, periodic) {', '        _startGarixPing() {']
     .map((m) => get(src, m, m === '        isSocketOpen() {' ? src.indexOf('        _startGarixPing() {') - 400 : 0));
 lmParts.push(get(src, '        "shiftMessage": function (view, key, write) {'), get(src, '        "shiftKey": function (key) {'));
+/* DUP-03: the cipher LM and Spect call (top-level functions of runtime-globals.js), run in every context first */
+const cipherSrc = [get(src, '\nfunction lmShiftKey('), get(src, '\nfunction lmShiftMessage(')].join('\n');
 /* the handshakes of onOpen: the standard 254 + 255 pair and Garix opcode 171 */
 const hsStd = between(src, '                // ===== Standard Handshake: 0xFE + 0xFF =====', '            } // end of non-garix handshake');
 const hsGarixAt = src.indexOf("            else if (this.serverType === 'garix') {\n                this.garixProtocol = 1;");
@@ -89,6 +92,7 @@ function lmEnv() {
     ctx.LM = { dance: false, ws: 'wss://example.test', integrity: true };
     ctx.legendmod = ctx.LM;
     vm.createContext(ctx);
+    vm.runInContext(cipherSrc, ctx);
     const lm = vm.runInContext('({' + lmParts.join(',\n') + '})', ctx);
     Object.assign(lm, {
         socket: fakeSocket(), serverType: '', connectionOpened: false, connectionIntegrity: true, clientKey: 0, protocolKey: 0x11223344,
@@ -264,6 +268,7 @@ function lmEnv() {
     const win = { master: { clientVersion: 31200, protocolVersion: 22 }, disableIntegrity: false, lockPosition: false };
     const ctx = { window: win, console: { log() { }, warn() { }, error() { } }, DataView, ArrayBuffer, Uint8Array, Date, Math, Number, legendmod: { cursorX: 0, cursorY: 0 } };
     vm.createContext(ctx);
+    vm.runInContext(cipherSrc, ctx);
     const sp = vm.runInContext('({' + spectParts.join(',\n') + '})', ctx);
     Object.assign(sp, { socket: fakeSocket(), integrity: true, connectionOpened: false, clientKey: 0, protocolKey: 0x11223344, number: 1, player: true, active: true });
     const log = spanLog(sp);
@@ -329,6 +334,7 @@ function lmEnv() {
     const ctx = { window: win, console: { log() { }, warn() { }, error() { } }, DataView, ArrayBuffer, Uint8Array, Math, Number, Date: { now: () => clock.t },
         legendmod: { pause: false }, lmMbInactiveMoves: () => false, setInterval: (f) => { tick = f; return 1; }, clearInterval() { } };
     vm.createContext(ctx);
+    vm.runInContext(cipherSrc, ctx);
     const sp = vm.runInContext('({' + spectParts.concat(cursorParts).join(',\n') + '})', ctx);
     const open = () => Object.assign(sp, { socket: fakeSocket(), integrity: false, connectionOpened: true, clientKey: 0, protocolKey: 0x11223344, active: true });
     Object.assign(open(), { number: 2, player: true, playerX: 1000.4, playerY: -2000.7, isFreeSpectate: false,
@@ -490,7 +496,7 @@ function lmEnv() {
 {
     const fx = fixture('diff-sendbuffer.json');
     const parts = lmParts.filter((p) => /^        (sendBuffer\(|sendMessage\(|"shiftMessage"|"shiftKey")/.test(p));
-    const cur = runSendSteps(parts, sendSteps());
+    const cur = runSendSteps(parts, sendSteps(), cipherSrc);
     const K1 = 0x5a5aa5a5 | 0;
     const corrected = {
         'socket closed while enciphered': (r) => r.sent.length === 0 && r.key === K1,
@@ -504,6 +510,64 @@ function lmEnv() {
     }).map((f) => f.name);
     check('differential: sendMessage / sendBuffer bytes and key = before NET-01 (' + (fx.steps.length - 2) + ' steps); a closed socket no longer steps the key and a subview sends only its bytes',
         parts.length === 4 && Object.keys(corrected).every((n) => fx.steps.some((f) => f.name === n)) && bad.length === 0, bad.join('; '));
+}
+
+/* ---- DUP-03: one cipher (runtime-globals.js lmShiftKey / lmShiftMessage) for LM and Spect. Before,
+ * LM.shiftMessage went a byte at a time and honoured window.disableIntegrity, Spect.shiftMessage went
+ * 4 bytes a step and ignored it (the same bytes otherwise: the old two were compared over 215782
+ * cases). Each, against the byte-wise reference refXor / refKey: random keys (0, -1, high bit),
+ * lengths 0-17, 31-33, 1023-1025, 65537, view offsets 0-3 and 5 into a bigger buffer (the bytes
+ * around it untouched), a view from another realm, the Buffer direction (write), the same view
+ * returned; window.disableIntegrity on: LM's bytes stay and its next key is 0, Spect's are
+ * enciphered as always (its handshake sends the real client version: spect.js onopen). ---- */
+{
+    const win = { master: { clientVersion: 31200, protocolVersion: 22 }, disableIntegrity: false, lockPosition: false };
+    const ctx = { window: win, DataView, ArrayBuffer, Uint8Array, Math, legendmod: {} };
+    vm.createContext(ctx);
+    vm.runInContext(cipherSrc, ctx);
+    const L = vm.runInContext('({' + lmParts.filter((p) => /^        "shift/.test(p)).join(',\n') + '})', ctx);
+    const S = vm.runInContext('({' + spectParts.filter((p) => /^    shift/.test(p)).join(',\n') + '})', ctx);
+    const other = vm.runInNewContext('({ DataView, ArrayBuffer })');
+    let seed = 0x2545f491;
+    const rnd = () => (seed = Math.imul(seed ^ seed >>> 15, 2246822507) + 0x9e3779b9 | 0) >>> 0;
+    const keys = [0, 1, -1, 0x80000000 | 0, 0x7fffffff, 0x0a0b0c0d];
+    for (let i = 0; i < 40; i++) keys.push(rnd() | 0);
+    const lens = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 16, 17, 31, 32, 33, 1023, 1024, 1025, 65537];
+    const who = { helper: { shiftKey: (k) => ctx.lmShiftKey(k), shiftMessage: (v, k, w) => ctx.lmShiftMessage(v, k, w) }, LM: L, Spect: S };
+    const bad = [];
+    let cases = 0;
+    for (const dis of [false, true]) {
+        win.disableIntegrity = dis;
+        for (const name of Object.keys(who)) {
+            const impl = who[name], plain = dis && name === 'LM';
+            for (const key of keys) {
+                cases++;
+                if (impl.shiftKey(key) !== (plain ? 0 : refKey(key))) bad.push(name + ' key ' + key + ' disableIntegrity ' + dis);
+                for (const n of lens) for (const off of [0, 1, 2, 3, 5]) for (const kind of ['view', 'realm', 'buffer']) {
+                    if (n > 1025 && (off > 1 || kind !== 'view' || key !== keys[7])) continue;
+                    cases++;
+                    const before = new Uint8Array(off + n + 3);
+                    for (let i = 0; i < before.length; i++) before[i] = rnd() & 255;
+                    const want = Array.from(before);
+                    if (!plain) refXor(Array.from(before.subarray(off, off + n)), key).forEach((b, i) => { want[off + i] = b; });
+                    let ab, view;
+                    if (kind === 'realm') { ab = new other.ArrayBuffer(before.length); new Uint8Array(ab).set(before); view = new other.DataView(ab, off, n); }
+                    else { ab = before.slice().buffer; view = kind === 'buffer' ? Buffer.from(ab, off, n) : new DataView(ab, off, n); }
+                    const back = impl.shiftMessage(view, key, kind === 'buffer');
+                    const got = Array.from(new Uint8Array(ab));
+                    if (back !== view || got.join() !== want.join()) bad.push(name + ' ' + kind + ' key ' + key + ' len ' + n + ' off ' + off + ' disableIntegrity ' + dis);
+                }
+            }
+        }
+    }
+    win.disableIntegrity = false;
+    check('DUP-03: lmShiftMessage / lmShiftKey, LM and Spect = the byte-wise reference (' + cases + ' cases: offsets 0-5, lengths 0-65537, other realm, Buffer; disableIntegrity on: LM plain with key 0, Spect enciphered)',
+        bad.length === 0, bad.slice(0, 4).join('; ') + (bad.length > 4 ? ' (' + bad.length + ')' : ''));
+    /* one implementation: the methods only call the helper (LM with window.disableIntegrity, Spect with false) */
+    const lmSh = lmParts.filter((p) => /^        "shift/.test(p)).join('\n'), spSh = spectParts.filter((p) => /^    shift/.test(p)).join('\n');
+    check('DUP-03: LM and Spect have no cipher of their own (they call lmShiftKey / lmShiftMessage: LM with window.disableIntegrity == true, Spect with false)',
+        !/1540483477|setUint8|writeUInt8/.test(lmSh + spSh) && /lmShiftKey\(key, window\.disableIntegrity == true\)/.test(lmSh) && /lmShiftMessage\(view, key, write, window\.disableIntegrity == true\)/.test(lmSh) &&
+        /lmShiftKey\(key, false\)/.test(spSh) && /lmShiftMessage\(view, key, write, false\)/.test(spSh));
 }
 
 console.log(failed ? failed + ' check(s) failed' : 'all send bounds checks passed');

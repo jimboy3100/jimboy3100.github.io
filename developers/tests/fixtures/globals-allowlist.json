@@ -20,6 +20,8 @@
   "lmObsMotionConf": "motion-aware threat: the trust of lmObsVelocity's speed (mb-food-dedup.js) read by lmDlThreatLevel in runtime-globals.js",
   "lmNativePingDrop": "protocol session",
   "lmNativeServerNow": "protocol session",
+  "lmShiftKey": "DUP-03: the agar.io packet cipher key step (runtime-globals.js), one implementation called by LM.shiftKey (ws-client.js) and Spect.shiftKey (spect.js), which load later and call it at run time",
+  "lmShiftMessage": "DUP-03: the agar.io packet cipher XOR (runtime-globals.js), one implementation called by LM.shiftMessage (ws-client.js) and Spect.shiftMessage (spect.js), which load later and call it at run time",
   "lmReplayClockMs": "replay-runtime.js owns the replay timeline; read by lmNativeServerNow (runtime-globals.js) and the opcode 242 handler (packet-dispatcher.js) so a replayed server clock follows the recording, not real time",
   "lmGhostObsAtRow": "protocol session",
   "LM_OBS_UNAVAILABLE": "protocol session",

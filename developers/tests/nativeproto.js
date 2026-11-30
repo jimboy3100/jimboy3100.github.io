@@ -326,6 +326,8 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   const smSrc = wsc2.slice(s0, s1);
   ok(smSrc.split('if (window._lmProtocolAuditEnabled').length === 3 && smSrc.indexOf('window.lmProtocolAudit.sent(') > smSrc.indexOf('if (!this.sendBuffer(message)) return false;'), 'AP-23 sendMessage: two guarded lines, after the send');
   const fn = start => { const i = wsc2.indexOf(start); return wsc2.slice(i, wsc2.indexOf('\n        },', i) + 11); };
+  const rgSrc = W('core/boot/runtime-globals.js'), topFn = start => { const i = rgSrc.indexOf(start); return rgSrc.slice(i, rgSrc.indexOf('\n}', i) + 2); };
+  vm.runInContext(topFn('function lmShiftKey(') + '\n' + topFn('function lmShiftMessage('), c); /* DUP-03: the cipher LM.shiftKey / shiftMessage call */
   vm.runInContext('this.SM = {' + smSrc.replace(/,\s*$/, '') + ',\n' + fn('        "shiftKey": function (key) {') + '\n' + fn('        "shiftMessage": function (view, key, write) {') + '};', c);
   const L = Object.assign(c.SM, main, { sent: [], ok: true, connectionOpened: false, connectionIntegrity: true, clientKey: 0x5a5aa5a5 | 0,
     sendBuffer(m) { if (this.ok) this.sent.push(m.getUint8(0)); return this.ok; } });
