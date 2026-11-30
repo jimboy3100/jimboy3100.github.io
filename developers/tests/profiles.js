@@ -395,6 +395,85 @@ tplIds.forEach(id => {
     check('the profile count cut (12 -> 10, two profiles gone): P1 / P2 from the selection, P3 (profile 9 gone) gets a free one, P4 keeps 4 (' + J(a.mbSlots) + ')',
       a.mbSlots[0] === 0 && a.mbSlots[1] === 1 && a.mbSlots[2] < 10 && [0, 1, 4].indexOf(a.mbSlots[2]) === -1 && a.mbSlots[3] === 4 && c.lmMbProfileIdx(u3) === a.mbSlots[2]);
   }
+  /* MB-03 asynchronous skin assignment, with the real assignMbSlot / lmMbRemoveUnit and spect.js
+   * lmPreloadUnitSkin / _lmAdoptOwn / _lmRefreshProfileSkin / handleSendNick / _lmSpawn /
+   * _lmArmAutoResp (downloads finished by hand, in any order; timers run by hand): a skin download
+   * is published under its link (customSkinsCache) and never applied to a player, the own cells
+   * carry the link of the profile their slot has now. So a download that finishes late, or one of a
+   * removed player, changes no player's skin, and a delayed spawn of a removed unit or of a slot
+   * given to another unit (slotEpoch, connectionGeneration, lmMbPlayers.isCurrent) sends nothing. */
+  {
+    const spSrc = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
+    const spBlk = (start) => { const i = spSrc.indexOf(start); if (i < 0) throw new Error('not found in spect.js: ' + start); for (let k = spSrc.indexOf('{', i), d = 0; k < spSrc.length; k++) { if (spSrc[k] === '{') d++; else if (spSrc[k] === '}' && !--d) return spSrc.slice(i, k + 1); } };
+    const fns = ['function lmUnitProfileIdx(spect) {', 'function loadMultiCellSkin(spect) {', 'function lmPreloadUnitSkin(url) {'].map(spBlk).join('\n');
+    const ms = ['_lmAdoptOwn(cell) {', '_lmRefreshProfileSkin() {', 'handleSendNick() {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
+      '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'].map((m) => spBlk('\n    ' + m).slice(1)).join('\n');
+    const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (spSrc.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [''])[0]).join('\n');
+    const c = mk(6, 12), a = c.application, reg = c.lmMbPlayers, pend = [], timers = [];
+    a.ensureMbSlots();
+    c.console = Object.assign({}, console, { log() { } });
+    c.legendmod = { gameMode: ':ffa', playerCellsMulti: [] };
+    c.defaultmapsettings.mbAutoRespawn = true;
+    c.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+    c.clearTimeout = () => { };
+    a.customSkinsCache = {};
+    a.loadSkin = (cache, url) => { if (pend.indexOf(url) < 0) pend.push(url); };
+    const done = (url) => { pend.splice(pend.indexOf(url), 1); a.customSkinsCache[url] = { src: url }; };
+    vm.runInContext(consts + '\n' + fns + '\nfunction lmSpectIdx() { return { push: function (arr, x) { arr.push(x); } }; }\n' +
+      'var _lmGenSeq = 0;\nvar Unit = class { constructor(n) { var r = lmMbPlayers.reserve(); this.player = true; this.number = n; this.slotId = r.slotId; this.slotEpoch = r.slotEpoch;\n' +
+      ' this.connectionGeneration = ++_lmGenSeq; this.socket = {}; this.connectionOpened = true; this.integrity = false; this.active = null; this._own = []; this.nicks = [];\n' +
+      ' lmMbPlayers.attach(this); spects.push(this); }\n' +
+      ' getOwnPlayerCells() { return this._own; } _lmOwnsId() { return true; } sendCursor() { } isSocketOpen() { return !!this.socket; }\n' +
+      ' sendNick(n) { this.nicks.push(n); return true; }\n' +
+      ' closeConnection() { this.closedByUser = true; this.connectionGeneration = ++_lmGenSeq; this.socket = null; }\n' + ms + ' };\nwindow.Unit = Unit;', c);
+    const cellOf = (u, id) => ({ id, spectator: u.number, _lmGen: u.connectionGeneration, color: '#ff0000', skin: 'srv' });
+    {
+      /* A then B: the profile changed twice while the unit plays, B's skin comes first, A's last */
+      const p2 = new c.Unit(1), cell = cellOf(p2, 1);
+      p2._lmAdoptOwn(cell);
+      a.assignMbSlot(2, 7);
+      a.assignMbSlot(2, 8);
+      const both = pend.indexOf('s7') >= 0 && pend.indexOf('s8') >= 0;
+      done('s8'); done('s7');
+      check('MB-03: P2 given profile A then B while it plays, B\'s skin loaded first and A\'s last: P2 shows B (' + J([cell.skin, c.lmMbProfileIdx(p2)]) + ')',
+        both && cell.skin === 's8' && cell._lmProfileSkin === true && c.lmMbProfileIdx(p2) === 8 && p2._own.every((x) => x.skin === 's8'));
+      /* P2 removed while its skin loads, a new P2 in the same slot with another profile */
+      a.assignMbSlot(2, 9);
+      const oldEpoch = p2.slotEpoch;
+      c.lmMbRemoveUnit(p2, 'removed');
+      a.assignMbSlot(2, 10);
+      const q2 = new c.Unit(2), qc = cellOf(q2, 2);
+      q2._lmAdoptOwn(qc);
+      const fresh = q2.slotId === 2 && q2.slotEpoch !== oldEpoch && reg.get(2) === q2 && pend.indexOf('s9') >= 0;
+      done('s10'); done('s9');
+      check('MB-03: P2 removed while its skin loads, a new P2 (new slotEpoch) with another profile: the old download finishes last and the new P2 shows its own (' + J([qc.skin, cell.skin]) + ')',
+        fresh && qc.skin === 's10' && c.lmMbProfileIdx(q2) === 10 && q2._own.length === 1 && cell.skin === 's9');
+    }
+    {
+      /* delayed spawn: P3 dies, its auto-respawn armed; P3 removed (its timer runs anyway, a late
+       * callback), a new P3 in the slot. Then P4 dies, its timer armed, and its slot given to a new
+       * unit while the old object still has its socket */
+      const p3 = new c.Unit(5);
+      p3._lmAdoptOwn(cellOf(p3, 3));
+      p3.active = false; p3._own.length = 0; p3._lmHasSpawned = true;
+      const t0 = timers.length, armed = p3._lmArmAutoResp(0) === true && timers.length === t0 + 1;
+      c.lmMbRemoveUnit(p3, 'removed');
+      const n3 = new c.Unit(6);
+      n3.active = false; n3._lmHasSpawned = true;
+      timers.slice(t0).forEach((fn) => fn());
+      const p4 = new c.Unit(7);
+      p4._lmAdoptOwn(cellOf(p4, 4));
+      p4.active = false; p4._own.length = 0; p4._lmHasSpawned = true;
+      const t1 = timers.length, armed4 = p4._lmArmAutoResp(0) === true;
+      reg.release(p4.slotId, p4.slotEpoch);
+      const n4 = new c.Unit(8);
+      n4.active = false;
+      timers.slice(t1).forEach((fn) => fn());
+      check('MB-03: a delayed auto-respawn after its slot was recreated (unit removed / slot given to a new unit): nothing sent by the old unit, the new one not spawned by it (' +
+        J([p3.nicks, n3.nicks, p4.nicks, n4.nicks]) + ')',
+        armed && armed4 && n3.slotId === 3 && n4.slotId === 4 && p3.nicks.length === 0 && n3.nicks.length === 0 && p4.nicks.length === 0 && n4.nicks.length === 0);
+    }
+  }
   /* the Multibox players' profiles kept for the next load (lmMbProfileSlots: { v: 1, slots: [P1..P6] }),
    * with the real setProfile / _lmMbSlotsLoad / ensureMbSlots / selectProfile / setProfileCount /
    * setProfileboxShadow; reload() is a new page on the same storage (the saved pair read as
