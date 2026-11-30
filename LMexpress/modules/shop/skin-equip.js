@@ -243,7 +243,8 @@
         $('.skin-card .skin-btn-equip').text(_lmsdT('lmx.sd.equip'));
 
         if (equippedId) {
-            $('.skin-card[data-product-id="' + equippedId + '"]').each(function() {
+            /* attribute compare, not a selector string: a quote or ] in a server id threw */
+            $('.skin-card').filter(function () { return this.getAttribute('data-product-id') === String(equippedId); }).each(function() {
                 $(this).addClass('equipped');
                 $(this).find('.skin-btn-equip').text(_lmsdT('lmx.sd.equippedShort'));
             });
@@ -266,7 +267,7 @@
         }
         if (!_sdAccountReadyFor('delete the skin')) return;
 
-        var cardBtn = $('.skin-card[data-product-id="' + skinId + '"] .skin-btn-delete, .skin-card[data-product-id="' + skinId + '"] .skin-btn-buy');
+        var cardBtn = $('.skin-card').filter(function () { return this.getAttribute('data-product-id') === String(skinId); }).find('.skin-btn-delete, .skin-btn-buy');
         cardBtn.prop('disabled', true).css({ opacity: 0.5, pointerEvents: 'none' }).text(_lmsdT('lmx.sd.deleting'));
 
         if (window.mesega) {
