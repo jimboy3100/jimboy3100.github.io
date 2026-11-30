@@ -110,8 +110,15 @@ function loadSource(root) {
     const b = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
     const c = between(core, '    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true);
     if (!b || !c) throw new Error('the multibox block or the cell class was not found in ogario.v4.js');
-    const body = [b, c, 'window.legendmod1 = ogarbasicassembly;', prof, spect,
-        'return { Spect: Spect, unitId: typeof lmUnitCellId === "function" ? lmUnitCellId : null };'].join('\n');
+    /* DUP-03: the shared cipher (runtime-globals.js lmShiftKey / lmShiftMessage) that Spect.shiftKey / shiftMessage call */
+    const topFn = (start) => { const i = core.indexOf(start); if (i < 0) throw new Error(start + ' not found'); return core.slice(i, core.indexOf('\n}', i) + 2); };
+    const shift = topFn('function lmShiftKey(') + '\n' + topFn('function lmShiftMessage(');
+    /* DUP-03: Spect.decompressMessage calls the main client's decompressMessage (its own JS LZ4 copy is gone) */
+    const dmA = core.indexOf('        decompressMessage(message) {\n'), dmB = core.indexOf('        /* ── Expanding Land: Handle map resize', dmA);
+    if (dmA < 0 || dmB < 0) throw new Error('decompressMessage not found in ogario.v4.js');
+    const dm = '({' + core.slice(dmA, dmB).trim().replace(/,$/, '') + '})';
+    const body = [b, c, 'window.legendmod1 = ogarbasicassembly;', prof, shift, spect,
+        'return { Spect: Spect, unitId: typeof lmUnitCellId === "function" ? lmUnitCellId : null, decompress: (' + dm + ').decompressMessage };'].join('\n');
     return new Function('__W', '__Date', '__perf', '__console', PRELUDE + '\n' + body);
 }
 
@@ -141,7 +148,9 @@ function makeEnv(factory, perf) {
     };
     W.window = W;
     for (let k = 0; k <= 6; k++) W.profiles.push({ nick: k ? 'Unit' + k : 'Main', color: '#ffffff', skinURL: '' });
+    W._lz4wasmLoading = true; /* the JS LZ4 decoder (no WASM here) */
     const api = factory(W, SimDate, perf || realPerf, quiet);
+    LM.decompressMessage = api.decompress;
     return { clock, W, LM, api, errors };
 }
 

@@ -27,6 +27,9 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), v8 = requi
 const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
 const src = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js'), drSrc = _lmReadSource('ogario/modules/deathrecap.js');
+/* DUP-03: the shared cipher (runtime-globals.js lmShiftKey / lmShiftMessage) that Spect.shiftKey / shiftMessage call */
+const _lmTopFn = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error(start + ' not found'); return src.slice(i, src.indexOf('\n}', i) + 2); };
+const shiftSrc = _lmTopFn('function lmShiftKey(') + '\n' + _lmTopFn('function lmShiftMessage(');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };
@@ -98,7 +101,7 @@ const S = (() => {
     vm.createContext(ctx);
     /* the per-connection observation index of the core (a spectator's flushCellsData empties it) */
     vm.runInContext(cut(src, 'var _lmSrcObs = new Map();', '/* Speed of a cell'), ctx);
-    vm.runInContext(spectSrc + '\n;window.Spect = Spect;', ctx);
+    vm.runInContext(shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
     /* the core's "Inactive players" rule, which the cursor loop of spect.js reads */
     vm.runInContext(cut(src, 'function lmMbInactiveMoves() {', '/* The HUD editor'), ctx);
     /* the core's "a player of ours alive" test, which spect.js calls on a death */
@@ -223,7 +226,7 @@ const M = (() => {
     vm.runInContext(evSrc.replace('var L = Object.create(null)', 'var L = window._lmSoakL = Object.create(null)') + '\n' +
         cut(src, 'function lmTimeAlive(p, n, now) {', '/* Session summary') + '\n' + cut(src, '    function quickSwapDelete(arr, index, idxProp) {', '    var ogarCellPool') +
         '\nwindow.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };', ctx);
-    vm.runInContext(spectSrc + '\n;window.Spect = Spect;', ctx);
+    vm.runInContext(shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
     vm.runInContext(cut(src, 'function lmMbInactiveMoves() {', '/* The HUD editor'), ctx);
     const m = (name, next) => { const b = cut(src, '        ' + name + '(', next); return b.slice(0, b.lastIndexOf('\n        }') + 10); };
     const lmMethods = [
