@@ -9,30 +9,48 @@
 // @grant        none
 // @run-at       document-start
 // ==/UserScript==
+// @ts-check
 
+/**
+ * @param {string} type 'javascript' or 'stylesheet'
+ * @param {string} code
+ */
 function inject(type, code) {
+   var el;
    switch(type) {
       case 'javascript':
-         var inject  = document.createElement('script');
-         inject.type = 'text/javascript';
-         inject.appendChild(document.createTextNode(code));
+         el = document.createElement('script');
+         el.type = 'text/javascript';
+         el.appendChild(document.createTextNode(code));
       break;
       case 'stylesheet':
-         var inject  = document.createElement('style');
-         inject.type = 'text/css';
-         inject.appendChild(document.createTextNode(code));
+         el = document.createElement('style');
+         el.type = 'text/css';
+         el.appendChild(document.createTextNode(code));
       break;
+      default:
+         return; /* another type: nothing (it appended undefined: a TypeError) */
    }
-   (document.head || document.documentElement).appendChild(inject);
+   (document.head || document.documentElement).appendChild(el);
 }
 
-inject('javascript', (function init(w) {
+/* runs here, in the page (@grant none; Legend Mod loads it as a page script): it was passed to
+ * inject(), which then added a script whose text was its result, "undefined" */
+(function init(w) {
    var tcm = {
-      prototypes:  {
+      /* prototypes whose methods are replaced by name, and the old methods (the monkey-patching
+       * boundary: any) */
+      prototypes:  /** @type {Record<string, any>} */ ({
          canvas: (CanvasRenderingContext2D.prototype),
          old:    {}
-      },
+      }),
       f: {
+         /**
+          * @param {string} type
+          * @param {string} name
+          * @param {string} runat 'before' or 'after'
+          * @param {(ctx: CanvasRenderingContext2D, args: IArguments) => void} callback
+          */
          prototype_override: function(type, name, runat, callback) {
             if ( !(type in tcm.prototypes.old) )       tcm.prototypes.old[type]       = {};
             if ( !(name in tcm.prototypes.old[type]) ) tcm.prototypes.old[type][name] = tcm.prototypes[type][name];
@@ -42,6 +60,7 @@ inject('javascript', (function init(w) {
                (runat == 'after'  && callback(this, arguments));
             };
          },
+		   /** @param {CanvasRenderingContext2D} a */
 		   gradient: function(a) {
 		      var c = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff'];
 		      var g = a.createLinearGradient(0, 0, a.canvas.width, 0);
@@ -62,4 +81,4 @@ inject('javascript', (function init(w) {
    var s = new Audio('https://archive.org/download/cancerstorm_20160728/cancer.ogg');
    (s.volume = 1, s.currentTime = 0, s.loop = true, s.play());
    tcm.f.override();
-})(window));
+})(window);

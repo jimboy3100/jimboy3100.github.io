@@ -115,6 +115,24 @@ function makeDom() {
         let ok = true; try { new vm.Script(rd(f)); } catch (e) { ok = false; }
         check(f + ' is there and parses', ok);
     }
+    /* BleedingMod.js runs its canvas hooks in the page; it no longer adds a script with the text
+     * "undefined" (its result), and inject() of another type adds nothing (it appended undefined) */
+    {
+        const added = [], played = [];
+        const proto = { fillText() { }, fill() { }, fillRect() { }, stroke() { }, strokeText() { }, strokeRect() { } };
+        const orig = Object.assign({}, proto);
+        const head = { appendChild: n => { if (n === undefined) throw new TypeError('undefined'); added.push(n); } };
+        const ctx = { CanvasRenderingContext2D: { prototype: proto }, Audio: function () { this.play = () => played.push(1); },
+            document: { head, createElement: t => ({ tag: t, kids: [], appendChild(k) { this.kids.push(k); } }), createTextNode: s => s } };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        let threw = false;
+        try { vm.runInContext(rd('extras/BleedingMod.js'), ctx); vm.runInContext('inject("other", "x")', ctx); } catch (e) { threw = true; }
+        check('BleedingMod: canvas hooked and its sound started, no "undefined" script, another type adds nothing',
+            !threw && added.length === 0 && played.length === 1 && proto.fillText !== orig.fillText && proto.strokeRect !== orig.strokeRect);
+        vm.runInContext('inject("stylesheet", "a{}")', ctx);
+        check('BleedingMod: inject() of a stylesheet adds its style', added.length === 1 && added[0].tag === 'style' && added[0].kids[0] === 'a{}');
+    }
 }
 
 /* ═══ Facebook bubble tracker option ═══ */
