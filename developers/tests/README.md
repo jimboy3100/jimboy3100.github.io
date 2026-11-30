@@ -78,7 +78,9 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt), `publicapi.js`
   (the globals, members and LMEvents events outside code uses, `fixtures/public-api.json`), `generated.js`
   (generated files equal their generator's output, `fixtures/generated.json`; `--all` also runs the ones
-  whose inputs did not change).
+  whose inputs did not change), `unsafetypes.js` (no `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`,
+  and no checked file or `developers/types/*.d.ts` with more `any` in its types than
+  `fixtures/unsafetypes-baseline.json`; `--update` only lowers it, `--list` prints the counts).
 - `node developers/tools/verify.js <feature>` (or `--changed`) runs a feature's quick tests from
   `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests.
 

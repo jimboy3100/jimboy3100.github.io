@@ -110,6 +110,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 | `node developers/tests/settings.js` | S9: each setting of `LM_SETTINGS_SCHEMA` names its owner and every file that uses it |
 | `node developers/tests/helperowners.js` | modules take the translation, escaping and shop helpers from their one owner module |
 | `node developers/tools/typecheck.js` | type check (checkJs) of the files in `developers/tsconfig.check.json` with `developers/types/lm-globals.d.ts`; fails (exit 1) when the pinned TypeScript is not found, `--contracts-only` prints SKIP instead |
+| `node developers/tests/unsafetypes.js` | no `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`, and no file of `developers/tsconfig.check.json` or `developers/types/*.d.ts` with more `any` in its types than its baseline (`developers/tests/fixtures/unsafetypes-baseline.json`; `--update` only lowers it) |
 | `node developers/tests/globals.js` | no new `window.*` global without an entry and a reason in `developers/tests/fixtures/globals-allowlist.json` |
 | `node developers/tests/boundaries.js` | no new dependency in a forbidden direction (`developers/tests/fixtures/boundaries.json`: DOM in parsers, multibox calling render internals, ...) |
 | `node developers/tests/publicapi.js` | no removal of a `window` API, member or LMEvents event that addons and userscripts use |

@@ -110,7 +110,8 @@ One owner per state domain; other code reads it or calls the owner. Files are un
 - **No TypeScript build.** GitHub Pages serves the files as they are. Types are comments only: JSDoc
   and `// @ts-check` in the plain .js files listed in `developers/tsconfig.check.json`, checked strict
   without a build by `developers/tools/typecheck.js`; page globals and domain contracts are declared in
-  `developers/types/` (`lm-globals.d.ts`). No .ts sources, no generated output.
+  `developers/types/` (`lm-globals.d.ts`). No .ts sources, no generated output. `developers/tests/unsafetypes.js`
+  keeps checker directives at 0 and each file's `any` count at or below its baseline.
 - **Large files.** `engine/spect.js`, `core/world/ws-client.js`, `packet-dispatcher.js`,
   `economy-handlers.js` and several render files are thousands of lines.
 
