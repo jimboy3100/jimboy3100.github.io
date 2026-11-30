@@ -27,13 +27,20 @@
     }
 
     function _lmCheckBannedUID() {
-        if (window._lmBanApplied) return;
         var bannedUID = localStorage.getItem("bannedUID");
+        /* unbanned: the list has loaded and no longer holds this account, so the browser's flag goes
+         * too (it stayed set forever, and bannedUID.js blanked every page); one reload brings the page back */
+        if (bannedUID == "true" && window.AgarBannedUIDsAdded && window.agarioUID &&
+            !bannedUserUIDs.includes(window.agarioUID)) {
+            try { localStorage.removeItem("bannedUID"); } catch (e) { }
+            if (localStorage.getItem("bannedUID") == null) location.reload();
+            return;
+        }
+        if (window._lmBanApplied) return;
         if ((window.agarioUID && bannedUserUIDs.includes(window.agarioUID)) || bannedUID == "true") {
             window._lmBanApplied = true;
             localStorage.setItem("bannedUID", true);
             document.documentElement.innerHTML = "";
-            window.localStorage.setItem('HSLO[Saigo]:settings', defaultSettings.lbTeammateColor);
             toastr.error(_lmxT('lmx.ex.banned', [
                 '<a target="_blank" href="https://www.legendmod.ml/">' +
                 '<font color="blue"><b><u>jimboy3100.github.io</u></b></font></a>'
