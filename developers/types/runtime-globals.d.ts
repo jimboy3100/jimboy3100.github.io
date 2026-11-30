@@ -67,10 +67,5 @@ interface Video extends LmSkinImage { }
 /* multibox/mb-ghosts.js (checked): _lmMbOwnLive is typed by its JSDoc */
 /* agar-config/agar-actions.js (not checked): drinks a random potion */
 declare function autoRandomPotionDigger(): void;
-/* multibox/mb-food-dedup.js (not checked): the motion-aware threat of lmDlThreatLevel (the trust of
- * the last call, the squared closest distance within a horizon, the trust of a cell's observed
- * speed and of each own piece's, slot i for own[i]) */
-declare var _lmThrConf: number;
-declare function lmClosestApproach(rx: number, ry: number, vx: number, vy: number, horizon: number): number;
-declare function lmObsMotionConf(c: LmCell, now: number): number;
-declare var lmThrOwnConf: (own: ArrayLike<LmCell | null | undefined>, now: number) => Float64Array;
+/* multibox/mb-food-dedup.js (checked): the motion-aware threat of lmDlThreatLevel (_lmThrConf,
+ * lmClosestApproach, lmObsMotionConf, lmThrOwnConf) is typed by its JSDoc */

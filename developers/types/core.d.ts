@@ -18,24 +18,14 @@ interface LmCell extends ogarbasicassembly {
 }
 /* cell-model.js irenderfromagario: its label canvas (_lmDrawn: pictures drawn, for the WebGL copy) */
 type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number };
-/* multibox/mb-food-dedup.js (not checked): the food box and the reconciled food list */
-declare function lmFoodBoxAdd(arr: LmCell[], c: LmCell): void;
-declare function lmFoodBoxDrop(arr: LmCell[], c: LmCell): void;
-declare function lmFoodAdd(cell: LmCell): void;
+/* multibox/mb-food-dedup.js (checked): the food box and the reconciled food list (lmFoodBoxAdd,
+ * lmFoodBoxDrop, lmFoodAdd, lmFoodRemove), the look lists (lmMbLookLeave), the frame counter
+ * (_lmMbFrame), the gone fade (_lmMbGoneT), lmMbHandoff and lmObsUntrack are typed by its JSDoc */
 /* cell-model.js jellyPointType: a record of cell.points as made (LmJellyPoint with its fields set):
  * bound (_c a cell) or detached (_c null, the values in _x / _y / _rl) */
 interface LmJellyView extends LmJellyPoint { _c: LmCell | null; _i: number; _x: number; _y: number; _rl: number; parent: LmCell | null; }
 /* a chat line a cell shows as a bubble (render-frame.js _chatLookup entries) */
 interface LmChatBubbleLine { time: number; message: string; }
-/* multibox/mb-food-dedup.js (not checked): the look lists, the frame counter, the gone fade and the
- * per-connection observer index */
-declare function lmMbLookLeave(cell: LmCell): void;
-declare var _lmMbFrame: number;
-declare var _lmMbGoneT: number;
-declare function lmFoodRemove(cell: LmCell, eaten?: boolean): void;
-/* the drawn copy of a cell changes from `from` to `to`: `to` drawn on from where `from` was */
-declare function lmMbHandoff(from: LmCell, to: LmCell): void;
-declare function lmObsUntrack(cell: LmCell): void;
 /* multibox/mb-ghosts.js (checked): the ghost verdict hold _lmGhostHold (mark notes a cell that left or
  * joined LM.cells) is typed by its JSDoc */
 /* agar-config/agar-actions.js: plays a video skin (engine/anti.js CellTimerTrigger is checked) */

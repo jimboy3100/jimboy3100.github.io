@@ -255,9 +255,6 @@ interface LmApplicationMultibox {
 /* lmMbPlayers, lmSetMbUnit, lmMbFocusCheck, lmMbAlive, lmMbUnitValid, lmMbSlotOf, lmMbProfileIdx,
  * getActiveSpect, lmMbMainHeld, spects ...: mb-players.js (checked), typed by its JSDoc */
 /* lmActiveUnit: mb-camera-hud.js (checked), typed by its JSDoc */
-/* mb-food-dedup.js (not checked): a unit's world updates stopped for more than LM_MB_STALL_MS; the
- * cell's connection feeds this frame (_lmMbFeed) */
-declare function _lmMbStalled(sp: LmMbUnit | LmConnection, now: number): boolean;
-declare function _lmMbFeeds(c: LmCell): boolean;
+/* _lmMbStalled, _lmMbFeeds: mb-food-dedup.js (checked), typed by its JSDoc (its structures: food.d.ts) */
 /* a leaderboard row (opcode 53 / 49): the nick shown and its id ('isPlayer': this connection's player) */
 interface LmLbRow { nick: string; id: number | string; }

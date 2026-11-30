@@ -1,13 +1,21 @@
+// @ts-check
 /* mb-food-dedup.js — Multibox frame hide and multi-connection food deduplication.
  * Extracted from LMexpress/engine/ogario.v4.js (L2889-L5095).
  */
+/** per connection number: its view takes part in this frame (lmSrcContributes, set by the hide step)
+ * @type {boolean[]} */
 var _lmMbFeed = [];
 /* per connection number: a multibox unit whose cells are drawn while it is not verified
  * (lmMbFrameHide) */
+/** @type {boolean[]} */
 var _lmMbDrawOnly = [];
 /* per connection number: a multibox unit with no place on this map yet (PROVISIONAL: transformReady
  * false), filled by the hide step: its own cells are drawn only where the main connection confirms */
+/** @type {boolean[]} */
 var _lmMbUnplaced = [];
+/** does the cell's connection feed this frame (_lmMbFeed; the main one always)
+ * @param {LmCell} c
+ * @returns {boolean} */
 function _lmMbFeeds(c) {
     return !(c.spectator > 0) || _lmMbFeed[c.spectator] === true;
 }
@@ -89,9 +97,14 @@ var LM_MB_GRID_MAX_AGE = 100;
  * (a speed no cell has, e.g. a raw id taken by a cell elsewhere: thousands of buckets) is built
  * again. Kept frames of the Full Map and Multibox simulations drift less than 20. */
 var LM_MB_GRID_MAX_DRIFT = 64;
+/** a world packet was parsed (the main updateCells, spect.js updateCells): see _lmMbPktRev
+ * @returns {void} */
 function lmMbWorldPacket() {
     _lmMbPktRev++;
 }
+/** the cell's radius (targetSize, else size; 0: none)
+ * @param {LmCell} cell
+ * @returns {number} */
 function _lmMbCellRadius(cell) {
     var r = Number(cell.targetSize);
     if (!Number.isFinite(r) || r <= 0) r = Number(cell.size);
@@ -113,6 +126,7 @@ var LM_MB_BUCKET = 64;
  * table, binary search); srow: the rows (key - column * 65536) of the table and of a search's first
  * row stay within it, so a key orders as (column, row) and the table's place is the one the binary
  * search finds. */
+/** @returns {LmMbIndex} */
 function _lmMbIndexNew() {
     return { cells: [], conns: [], keys: new Float64Array(64), px: new Float64Array(64), py: new Float64Array(64), rank: new Int32Array(64), n: 0, minKey: 0, maxKey: 0,
         start: new Int32Array(64), sx: 0, sy: 0, sw: 0, sh: 0, srow: 30000 };
@@ -123,27 +137,42 @@ var _lmMbAll = _lmMbIndexNew();
  * cells search it instead of every cell nearby (crowded buckets made that quadratic). */
 var _lmMbOwn = _lmMbIndexNew();
 var _lmMbTmpPX = new Float64Array(64), _lmMbTmpPY = new Float64Array(64);
+/** the build's collected cells (null past the count: no reference kept)
+ * @type {(LmCell | null)[]} */
 var _lmMbTmpCells = [], _lmMbTmpKeys = new Float64Array(64), _lmMbTmpSort = new Float64Array(64), _lmMbTmpOrder = new Int32Array(64);
 /* time the matching positions are taken at (the frame's LM.time), a stamp per build, and the
  * fastest indexed cell (bounds every tolerance, so the search reach; _lmMbMaxSpeed[0], a typed
  * array: a number variable read next to a computed speed made each speed a heap number) */
 var _lmMbBuildT = 0, _lmMbMaxSpeed = new Float64Array(1);
+/** a typed array of at least n values: a itself while it is long enough, else a longer one of its kind with its values
+ * @template {Float64Array | Int32Array | Uint8Array} T
+ * @param {T} a
+ * @param {number} n
+ * @returns {T} */
 function _lmMbGrow(a, n) {
     if (a.length >= n) return a;
-    var b = new a.constructor(Math.max(n, a.length * 2));
+    var b = new /** @type {new (n: number) => T} the constructor of a typed array: its own kind */ (a.constructor)(Math.max(n, a.length * 2));
     b.set(a);
     return b;
 }
+/** build slots by key, then slot
+ * @param {number} a
+ * @param {number} b
+ * @returns {number} */
 function _lmMbOrderCmp(a, b) {
     return _lmMbTmpKeys[a] - _lmMbTmpKeys[b] || a - b;
 }
 /* Sorts the collected cells (only units' own cells with ownOnly) into idx by key, keeping the
  * LM.cells order within a key. */
+/** @param {LmMbIndex} idx
+ * @param {number} count
+ * @param {boolean} ownOnly
+ * @returns {void} */
 function _lmMbSortInto(idx, count, ownOnly) {
     var n = 0, i, k, maxAbs = 0;
     _lmMbTmpOrder = _lmMbGrow(_lmMbTmpOrder, count);
     for (i = 0; i < count; i++) {
-        if (ownOnly && !(_lmMbTmpCells[i].spectator > 0 && _lmMbTmpCells[i].isPlayerCellMulti)) continue;
+        if (ownOnly && !(/** @type {LmCell} i < count: a collected cell */ (_lmMbTmpCells[i]).spectator > 0 && /** @type {LmCell} */ (_lmMbTmpCells[i]).isPlayerCellMulti)) continue;
         _lmMbTmpOrder[n++] = i;
         k = Math.abs(_lmMbTmpKeys[i]);
         if (!(k <= maxAbs)) maxAbs = k;
@@ -161,7 +190,7 @@ function _lmMbSortInto(idx, count, ownOnly) {
             slot = order[((view[i] % n) + n) % n];
             rank[slot] = i;
             keys[i] = _lmMbTmpKeys[slot];
-            cells[i] = c = _lmMbTmpCells[slot];
+            cells[i] = c = /** @type {LmCell} a collected slot */ (_lmMbTmpCells[slot]);
             conns[i] = c.spectator > 0 ? c.spectator : 0;
             px[i] = _lmMbTmpPX[slot];
             py[i] = _lmMbTmpPY[slot];
@@ -172,7 +201,7 @@ function _lmMbSortInto(idx, count, ownOnly) {
         for (i = 0; i < n; i++) {
             rank[list[i]] = i;
             keys[i] = _lmMbTmpKeys[list[i]];
-            cells[i] = c = _lmMbTmpCells[list[i]];
+            cells[i] = c = /** @type {LmCell} a collected slot */ (_lmMbTmpCells[list[i]]);
             conns[i] = c.spectator > 0 ? c.spectator : 0;
             px[i] = _lmMbTmpPX[list[i]];
             py[i] = _lmMbTmpPY[list[i]];
@@ -217,6 +246,11 @@ function _lmMbSortInto(idx, count, ownOnly) {
  * one) moved on by its own speed (lmObsVelocity) to time t, at most 200 ms either way. Copies
  * of one cell on two connections then agree whatever their packet times. */
 var _lmMbPos = { x: 0, y: 0 };
+/** c moved on to time t (world frame) into out
+ * @param {LmCell} c
+ * @param {number} t LM.time (0: its packet position)
+ * @param {{ x: number, y: number }} out
+ * @returns {{ x: number, y: number }} out */
 function _lmMbPosAt(c, t, out) {
     var x = Number.isFinite(c.targetX) ? c.targetX : c.x;
     var y = Number.isFinite(c.targetY) ? c.targetY : c.y;
@@ -232,12 +266,20 @@ function _lmMbPosAt(c, t, out) {
     return out;
 }
 /* this build's matching position of a cell */
+/** @param {LmCell} c
+ * @param {{ x: number, y: number }} out
+ * @returns {{ x: number, y: number }} out */
 function _lmMbPosOf(c, out) {
     return _lmMbPosAt(c, _lmMbBuildT, out);
 }
+/** a copy's speed, |vx| + |vy| (units per ms; 0: none yet)
+ * @param {LmCell} c
+ * @returns {number} */
 function _lmMbSpeed(c) {
     return Math.abs(c._lmVX || 0) + Math.abs(c._lmVY || 0);
 }
+/** builds the search index (_lmMbAll, _lmMbOwn) of LM.cells at LM.time
+ * @returns {void} */
 function _lmMbBuildGrid() {
     var LM = window.legendmod;
     var cells = LM && LM.cells, count = 0, i, p = _lmMbPos, maxSpeed = 0, id = ++_lmMbGridId;
@@ -281,6 +323,8 @@ function _lmMbBuildGrid() {
     for (i = 0; i < count; i++) _lmMbTmpCells[i] = null;
 }
 /* server name of a cell as its connection received it ('' or null: none received) */
+/** @param {LmCell} c
+ * @returns {string | null} */
 function _lmMbSrvName(c) {
     return c._lmSrvName || null;
 }
@@ -300,9 +344,16 @@ var LM_MB_EAT_HOLD_MS = 200;
  * 119 ms in the live capture) */
 var LM_MB_SIZE_LAG_MS = 120;
 /* two sizes of one cell (within 10 %, at least 4) */
+/** @param {number} a
+ * @param {number} b
+ * @returns {boolean} */
 function _lmMbSizeNear(a, b) {
     return Number.isFinite(a) && Math.abs(a - b) <= Math.max(4, 0.1 * Math.max(a, b));
 }
+/** a connection's world updates stopped for more than LM_MB_STALL_MS (none yet: not stalled)
+ * @param {LmMbUnit | LmConnection} sp
+ * @param {number} now Date.now()
+ * @returns {boolean} */
 function _lmMbStalled(sp, now) {
     var w = typeof sp._lmWorldStamp === 'function' ? sp._lmWorldStamp() : 0;
     return w > 0 && now - w > LM_MB_STALL_MS;
@@ -325,6 +376,9 @@ function _lmMbStalled(sp, now) {
  * whether it had one: as before. Not the tile's coverage (spect.js _lmCoverageOk: a fresh camera,
  * world within 3 s): a tile can cover its place while its cells are not drawn, and its cells can
  * be drawn while its camera is not fresh. */
+/** @param {LmMbUnit} sp
+ * @param {number} [now] Date.now() (the default)
+ * @returns {boolean} */
 function lmSrcContributes(sp, now) {
     now = now || Date.now();
     if (!lmSrcFeeds(sp, now) || _lmMbStalled(sp, now)) return false;
@@ -339,6 +393,11 @@ function lmSrcContributes(sp, now) {
 /* the speed taken for a copy with one packet so far, when the other copy has none either
  * (units per ms; a small cell moves about 0.4) */
 var LM_MB_NEW_SPEED = 0.3;
+/** the tolerance of two copies a and b of one cell of this radius (see the comment above LM_MB_SPEED_MS)
+ * @param {number} radius
+ * @param {LmCell | null | undefined} a
+ * @param {LmCell | null | undefined} b
+ * @returns {number} */
 function _lmMbTwinTol(radius, a, b) {
     var sa = a ? _lmMbSpeed(a) : 0, sb = b ? _lmMbSpeed(b) : 0;
     /* a copy with one packet so far has no speed yet (lmObsVelocity): it may move as fast as the
@@ -351,10 +410,15 @@ function _lmMbTwinTol(radius, a, b) {
 }
 /* the largest tolerance of a cell of this radius and speed against any indexed cell (a new
  * match; the kept link of last frame is tested without a search) */
+/** @param {number} radius
+ * @param {number} speed
+ * @returns {number} */
 function _lmMbTwinReach(radius, speed) {
     return Math.max(8, 0.12 * radius) + Math.min(60, ((speed || 0) + _lmMbMaxSpeed[0]) * LM_MB_SPEED_MS);
 }
 /* the speed a search from this copy reaches with: a copy with no speed yet may take the other's */
+/** @param {LmCell} c
+ * @returns {number} */
 function _lmMbReachSpeed(c) {
     /* _lmMbSpeed written out: this one is inlined into the search, its call often was not */
     return c._lmVX === undefined ? _lmMbMaxSpeed[0] : Math.abs(c._lmVX || 0) + Math.abs(c._lmVY || 0);
@@ -380,6 +444,7 @@ function _lmMbReachSpeed(c) {
  * connection is that primary view.
  * One object (no more globals of this classic script's top level): ctl, low, was, band, cov and
  * their two readers rank and inCover (below). */
+/** @type {LmMbSrcQ} */
 var _lmMbSrcQ = {
     ctl: 0,
     low: [],
@@ -414,6 +479,11 @@ var _lmMbSrcQ = {
  * (_lmMbSrcQ.ctl), the main connection, the copy drawn last frame (hysteresis), the lower connection
  * number. A total order: of two copies exactly one outranks the other; the hide step's ranks
  * (_lmMbSrcQ.rank) are this order. */
+/** @param {LmCell} a
+ * @param {number} ca
+ * @param {LmCell} b
+ * @param {number} cb
+ * @returns {boolean} */
 function _lmMbOutranks(a, ca, b, cb) {
     var la = _lmMbSrcQ.low[ca] === true, lb = _lmMbSrcQ.low[cb] === true;
     if (la !== lb) return lb;
@@ -430,6 +500,12 @@ function _lmMbOutranks(a, ca, b, cb) {
  * tolerance). keep: the copy it hid behind last frame (1.5 times the tolerance, so a copy does
  * not flicker in and out at the edge of it). */
 var _lmMbPosB = { x: 0, y: 0 };
+/** @param {LmCell} cell
+ * @param {LmCell | null | undefined} other
+ * @param {number | undefined} radius
+ * @param {boolean | 2} anyOrder
+ * @param {boolean} keep
+ * @returns {number} */
 function _lmMbTwinDist2(cell, other, radius, anyOrder, keep) {
     return _lmMbTwinTest(cell, other, anyOrder, keep, radius) ? _lmMbD2[0] : -1;
 }
@@ -438,6 +514,12 @@ function _lmMbTwinDist2(cell, other, radius, anyOrder, keep) {
  * a radius passed in: the radius is the cell's own (_lmMbCellRadius) unless one is given.
  * _lmMbD2[1]: the squared distance of the copy _lmMbNearest returned last. */
 var _lmMbD2 = new Float64Array(2);
+/** @param {LmCell} cell
+ * @param {LmCell | null | undefined} other
+ * @param {boolean | 2} anyOrder
+ * @param {boolean} keep
+ * @param {number} [radius] the radius of cell (default _lmMbCellRadius(cell))
+ * @returns {boolean} */
 function _lmMbTwinTest(cell, other, anyOrder, keep, radius) {
     /* _cellsIdx -1: dropped from LM.cells without removeCell() (spawn gate, a dead main player
      * with a unit), so it is not drawn: the copies behind it stayed hidden for good */
@@ -510,6 +592,9 @@ function _lmMbTwinTest(cell, other, anyOrder, keep, radius) {
  * is shared only between copies proven to be one cell (_lmMbSameCell), and a colour goes from one
  * to the other only when no other copy could be the match as well (_lmMbShareClear).
  */
+/** @param {LmCell} hidden
+ * @param {LmCell} drawn
+ * @returns {void} */
 function lmMbShareLook(hidden, drawn) {
     if (hidden.isVirus || drawn.isVirus || !hidden.color || !drawn.color) return;
     /* ejected mass keeps its server colour */
@@ -562,6 +647,9 @@ function lmMbShareLook(hidden, drawn) {
 /* the one order of looks (the same as _lmMbLookAt's): set by a team or profile colour (of two,
  * the later revision r: one stale on a third connection went back over the newer one), then the
  * older, then the lower colour string */
+/** @param {LmMbLook} a
+ * @param {LmMbLook} b
+ * @returns {boolean} */
 function _lmMbLookFirst(a, b) {
     if (a.f !== b.f) return a.f;
     if (a.f && a.r !== b.r) return a.r > b.r;
@@ -575,6 +663,9 @@ function _lmMbLookFirst(a, b) {
  * one nick and size overlapping were paired crosswise on a tile's first packet, 12 off, and one
  * took the other's colour for good (also an enemy stacked on a unit's own cell: the profile
  * colour). Two searches of the hide step's index, only when a colour would go over (not each frame). */
+/** @param {LmCell} h
+ * @param {LmCell} d
+ * @returns {boolean} */
 function _lmMbShareClear(h, d) {
     if (!_lmMbAll.n) return true;
     /* (the places as numbers: the search writes the shared position objects) */
@@ -602,6 +693,9 @@ function _lmMbShareClear(h, d) {
  * server colour; the name of a named one may come a few packets later). The kept link of the
  * hide step (1.5 times its tolerance) is no proof either: the test is made again here. */
 var LM_MB_LOOK_SIZE = 0.02;
+/** @param {LmCell} a
+ * @param {LmCell} b
+ * @returns {boolean} */
 function _lmMbSameCell(a, b) {
     var na = a._lmSrvName, nb = b._lmSrvName;
     if (na && nb && na !== nb) return false;
@@ -611,7 +705,12 @@ function _lmMbSameCell(a, b) {
 }
 /* the fresh server view of each connection, shrunk by LM_MB_DRAWONLY_EDGE (4 numbers per number,
  * 0 the main socket; NaN: none), read once per hide step (_lmMbIdViewF) */
-var _lmMbIdView = [], _lmMbIdViewF = [], _lmMbIdRect = [0, 0, 0, 0];
+/** @type {number[]} */
+var _lmMbIdView = [], _lmMbIdViewF = /** @type {number[]} */ ([]), _lmMbIdRect = [0, 0, 0, 0];
+/** is cell inside the fresh server view of of's connection
+ * @param {LmCell} of
+ * @param {LmCell} cell
+ * @returns {boolean} */
 function _lmMbInView(of, cell) {
     var s = of.spectator > 0 ? of.spectator | 0 : 0, o = 4 * s, v = _lmMbIdView;
     if (_lmMbIdViewF[s] !== _lmMbFrame) {
@@ -625,6 +724,10 @@ function _lmMbInView(of, cell) {
     var x = cell.x, y = cell.y;
     return x > v[o] && y > v[o + 1] && x < v[o + 2] && y < v[o + 3];
 }
+/** connection s's fresh server view (0: the main socket's; minX minY maxX maxY into out), or null
+ * @param {number} s
+ * @param {number[]} out
+ * @returns {number[] | null} */
 function _lmMbConnView(s, out) {
     var now = Date.now(), LM = window.legendmod;
     if (!s) {
@@ -654,8 +757,15 @@ function _lmMbConnView(s, out) {
  * colour (only another such one replaces it), l its live pieces (each with _lmMbLookE: the
  * entry), so a look that changes reaches the pieces that have it (_lmMbLookSpread), no others.
  */
+/** @type {Map<string, LmMbLookRec>} */
 var _lmMbLooks = new Map();
 var LM_MB_LOOKS_MAX = 4096;
+/** a look's key (null: no server colour)
+ * @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @param {string | null | undefined} name
+ * @returns {string | null} */
 function _lmMbLookKey(src, gen, raw, name) {
     return raw ? src + '.' + (gen || 0) + '|' + raw + '|' + (name || '') : null;
 }
@@ -673,6 +783,7 @@ var _lmMbLooksEp = 1, _lmMbLooksN = 0;
  * at the old end the map grows past the cap, up to LM_MB_LOOKS_OVER more keys; at that bound no
  * key is added (false: the caller stores nothing, a new piece keeps the parser's colour). */
 var LM_MB_LOOKS_OVER = 512;
+/** @returns {boolean} */
 function _lmMbLookRoom() {
     /* (past the cap each new key takes out up to 8 old ones: back under it soon) */
     for (var i = 0; i < 8 && _lmMbLooks.size >= LM_MB_LOOKS_MAX; i++) {
@@ -701,8 +812,16 @@ function _lmMbLookRoom() {
  * (lmMbShareLook: rev, its revision) replaces only an older revision, so a stale one coming back
  * from a third connection does not undo a newer one (CC-16). null: no room (_lmMbLookRoom). */
 var _lmMbLookRev = 0;
+/** the look under key k (see the comment above _lmMbLookRev)
+ * @param {string} k
+ * @param {string} colour
+ * @param {number} t
+ * @param {boolean} force
+ * @param {string} [name]
+ * @param {number} [rev]
+ * @returns {LmMbLook | null} */
 function _lmMbLookAt(k, colour, t, force, name, rev) {
-    var e = _lmMbLooks.get(k), changed = false;
+    var e = /** @type {LmMbLook | undefined} a look's key */ (_lmMbLooks.get(k)), changed = false;
     /* stored again: to the young end */
     if (e) _lmMbLooks.delete(k);
     else if (!_lmMbLookRoom()) return null;
@@ -724,7 +843,7 @@ function _lmMbLookAt(k, colour, t, force, name, rev) {
         if (force && !e.f) {
             e.f = true;
             e.r = rev || ++_lmMbLookRev;
-        } else if (force && rev > e.r) e.r = rev;
+        } else if (force && /** @type {number} undefined > r is false */ (rev) > e.r) e.r = /** @type {number} (above r) */ (rev);
         if (t < e.t) e.t = t;
     }
     _lmMbLooks.set(k, e);
@@ -734,6 +853,8 @@ function _lmMbLookAt(k, colour, t, force, name, rev) {
     return e;
 }
 /* a look that changed: the live pieces that have it take it (its own list, no search) */
+/** @param {LmMbLook} e
+ * @returns {void} */
 function _lmMbLookSpread(e) {
     var l = e.l;
     for (var i = 0; l && i < l.length; i++) {
@@ -746,6 +867,9 @@ function _lmMbLookSpread(e) {
  * pooled cell made again joined a second time). A flush drops cells without removeCell: those
  * (no longer in LM.indexedCells) are dropped when the list has doubled (bounded, no work per
  * frame). */
+/** @param {LmMbLook} e
+ * @param {LmCell} cell
+ * @returns {void} */
 function _lmMbJoin(e, cell) {
     var l = e.l || (e.l = []);
     if (l.length >= e.ln) {
@@ -765,6 +889,9 @@ function _lmMbJoin(e, cell) {
     cell._lmMbLookI = l.length;
     l.push(cell);
 }
+/** a piece leaves its look's list (removeCell, another look)
+ * @param {LmCell} cell
+ * @returns {void} */
 function lmMbLookLeave(cell) {
     var e = cell._lmMbLookE, l = e ? e.l : null, i = cell._lmMbLookI;
     cell._lmMbLookE = null;
@@ -779,6 +906,9 @@ function lmMbLookLeave(cell) {
  * together (the main parser set the look and its age without the colour: drawn in one colour,
  * kept as another). Never on a pellet, virus, ejected mass or an own cell (its profile colour).
  * The renderers compare the colour string with the one they cached, so nothing else is reset. */
+/** @param {LmCell | null | undefined} cell
+ * @param {LmMbLook | null | undefined} e
+ * @returns {boolean} false: not set */
 function lmMbApplyLook(cell, e) {
     if (!cell || !e || !e.c || cell.removed || cell.isFood || cell.isVirus || cell.isEjected || cell.isPlayerCell || cell.isPlayerCellMulti) return false;
     if (cell.color !== e.c) cell.color = e.c;
@@ -793,6 +923,9 @@ function lmMbApplyLook(cell, e) {
 }
 /* The look of a copy matched in the hide step (each frame; force: see lmMbShareLook). Returns the
  * player's look on the copy's connection, which the copy now has. */
+/** @param {LmCell} c
+ * @param {boolean} force
+ * @returns {LmMbLook | null} */
 function _lmMbLookSet(c, force) {
     if (_lmMbLooks.size !== _lmMbLooksN) {
         _lmMbLooksEp++;
@@ -856,6 +989,11 @@ function _lmMbLookSet(c, force) {
  * lmMbRawNote) while that look is still the one of this connection (src), socket (gen) and exact
  * server colour (raw) and still in the registry; '' none. Never written to _lmSrvName (the
  * server's name only). A record with another server colour or another name ends it. */
+/** @param {LmCell} c
+ * @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @returns {string} */
 function lmMbLookName(c, src, gen, raw) {
     if (c._lmSrvName) return c._lmSrvName;
     var e = c._lmMbLookE;
@@ -865,12 +1003,17 @@ function lmMbLookName(c, src, gen, raw) {
 /* the shared colour ({c: colour, t: when it was first shown}) of a cell made with this server
  * colour and name on this connection (number and socket generation), or null. A look read
  * goes to the young end too (only when a cell is made): a player still seen keeps it. */
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @param {string | null | undefined} name
+ * @returns {LmMbLook | null} */
 function lmMbLookOf(src, gen, raw, name) {
     var k = _lmMbLookKey(src, gen, raw, name);
-    var e = k ? _lmMbLooks.get(k) : undefined;
+    var e = k ? /** @type {LmMbLook | undefined} a look's key */ (_lmMbLooks.get(k)) : undefined;
     if (!e) return null;
-    _lmMbLooks.delete(k);
-    _lmMbLooks.set(k, e);
+    _lmMbLooks.delete(/** @type {string} e found: k is set */ (k));
+    _lmMbLooks.set(/** @type {string} */ (k), e);
     return e;
 }
 /* The look of a player cell's record with a colour, for both parsers (updateCells, spect.js): the
@@ -880,6 +1023,17 @@ function lmMbLookOf(src, gen, raw, name) {
  * record (cell: its cell when known; px, py, pr: its place and size) has the look of its split
  * group (_lmMbGroupKey): nameless players of one exact colour on one connection shared one look,
  * so one's copy matched on another connection recoloured the other, thousands of units away. */
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @param {string} name the server name ('' none)
+ * @param {string | null | undefined} colour
+ * @param {boolean} auth
+ * @param {LmCell | null} cell
+ * @param {number} px (undefined: an older caller, no group)
+ * @param {number} py
+ * @param {number} pr
+ * @returns {LmMbLook | null} */
 function lmMbLookPut(src, gen, raw, name, colour, auth, cell, px, py, pr) {
     if (!raw || !colour) return null;
     if (_lmMbLooks.size !== _lmMbLooksN) {
@@ -915,6 +1069,13 @@ function lmMbLookPut(src, gen, raw, name, colour, auth, cell, px, py, pr) {
 /* Where a split piece of a player can be when it is first sent: near one of its live pieces (its
  * place or its last server place), within twice both radii and LM_MB_SPLIT_NEAR */
 var LM_MB_SPLIT_NEAR = 200;
+/** the squared distance to the nearest of e's live pieces the place can be split from (-1: none)
+ * @param {LmMbLook | null | undefined} e
+ * @param {number} px
+ * @param {number} py
+ * @param {number} pr
+ * @param {LmCell | null | undefined} not
+ * @returns {number} */
 function _lmMbNearPiece(e, px, py, pr, not) {
     var l = e ? e.l : null, best = null, bd = Infinity;
     for (var i = 0; l && i < l.length; i++) {
@@ -935,11 +1096,19 @@ function _lmMbNearPiece(e, px, py, pr, not) {
  * first listed, took its colour for good): it gets a group of its own, in the colour the parser
  * gave (its server colour), until a name, a relay colour or a proven copy decides. A known piece
  * keeps its group as it moves. null: no room for the groups (_lmMbLookRoom). */
+/** @type {LmMbLookGroups | null} */
 var _lmMbNewGroup = null;
+/** @param {string} k0
+ * @param {LmCell | null} cell
+ * @param {number} px
+ * @param {number} py
+ * @param {number} pr
+ * @param {boolean} amb
+ * @returns {string | null} */
 function _lmMbGroupKey(k0, cell, px, py, pr, amb) {
     var p = k0 + '\u0001', ce = cell ? cell._lmMbLookE : null;
     if (ce && ce.k && ce.k.lastIndexOf(p, 0) === 0 && _lmMbLooks.get(ce.k) === ce) return ce.k;
-    var bk = k0 + '\u0002', b = _lmMbLookUse(bk);
+    var bk = k0 + '\u0002', b = /** @type {LmMbLookGroups | undefined} a groups key */ (_lmMbLookUse(bk));
     if (!b) {
         if (!_lmMbLookRoom()) return null;
         _lmMbLooks.set(bk, b = { g: [], id: 0, ep: 0 });
@@ -951,10 +1120,14 @@ function _lmMbGroupKey(k0, cell, px, py, pr, amb) {
         best = ge;
         n++;
     }
-    if (n === 1) return best.k;
+    if (n === 1) return /** @type {LmMbLook} n 1: one group found */ (best).k;
     _lmMbNewGroup = b;
     return p + (++b.id);
 }
+/** a split group look listed under its groups record (the dead ones dropped at each power of two from 16)
+ * @param {LmMbLookGroups} b
+ * @param {LmMbLook} e
+ * @returns {void} */
 function _lmMbGroupAdd(b, e) {
     var g = b.g;
     if (g.length >= 16 && (g.length & (g.length - 1)) === 0) {
@@ -966,6 +1139,8 @@ function _lmMbGroupAdd(b, e) {
 }
 /* A key read: to the young end of the cap's order (the raw-colour and nick keys were never
  * stored again, so the cap dropped them first) */
+/** @param {string} k
+ * @returns {LmMbLookRec | undefined} */
 function _lmMbLookUse(k) {
     var a = _lmMbLooks.get(k);
     if (a !== undefined) {
@@ -978,6 +1153,9 @@ function _lmMbLookUse(k) {
  * colours and nicks go, and the looks let go of their pieces (with Full Map on, the main flush
  * keeps the looks of the other connections, and the old main ones stayed until the cap). Once
  * per generation. */
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @returns {void} */
 function lmMbLooksDropSrc(src, gen) {
     var p = src + '.' + (gen || 0), n = p.length;
     _lmMbLooks.forEach(function (v, k) {
@@ -995,6 +1173,10 @@ function lmMbLooksDropSrc(src, gen) {
  * mostly with it, but a piece can come nameless and get its name a few packets later (live Full
  * Map capture), so there too a nameless piece takes the one named player of its colour; one that
  * cannot be told keeps its own until its name comes. */
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string} raw
+ * @returns {string} */
 function _lmMbRawKey(src, gen, raw) {
     return src + '.' + (gen || 0) + '|' + raw;
 }
@@ -1004,21 +1186,32 @@ function _lmMbRawKey(src, gen, raw) {
  * (CC-13): which of the two it was split from is not known, so neither (_lmMbRawAmb: the record's
  * lmMbLookPut gives it a group of its own, not the nameless one near it). */
 var _lmMbRawAmb = false;
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @param {number} px (undefined: an older caller, not by place)
+ * @param {number} py
+ * @param {number} pr
+ * @returns {string} */
 function lmMbRawName(src, gen, raw, px, py, pr) {
     _lmMbRawAmb = false;
-    var a = raw ? _lmMbLookUse(_lmMbRawKey(src, gen, raw)) : undefined;
+    var a = raw ? /** @type {LmMbRawRec | undefined} a raw colour key */ (_lmMbLookUse(_lmMbRawKey(src, gen, raw))) : undefined;
     if (!a || !a.n) return '';
     if (px === undefined) return a.n;
-    if (_lmMbNearPiece(_lmMbLooks.get(_lmMbLookKey(src, gen, raw, a.n)), px, py, pr, null) < 0) return '';
-    var g = _lmMbGroupsOf(src, gen, raw), amb = _lmMbNearPiece(_lmMbLooks.get(_lmMbLookKey(src, gen, raw, '')), px, py, pr, null) >= 0;
+    if (_lmMbNearPiece(/** @type {LmMbLook | undefined} a look's key */ (_lmMbLooks.get(/** @type {string} raw is set (a found) */ (_lmMbLookKey(src, gen, raw, a.n)))), px, py, pr, null) < 0) return '';
+    var g = _lmMbGroupsOf(src, gen, raw), amb = _lmMbNearPiece(/** @type {LmMbLook | undefined} a look's key */ (_lmMbLooks.get(/** @type {string} raw is set */ (_lmMbLookKey(src, gen, raw, '')))), px, py, pr, null) >= 0;
     for (var i = 0; !amb && g && i < g.length; i++) amb = _lmMbLooks.get(g[i].k) === g[i] && _lmMbNearPiece(g[i], px, py, pr, null) >= 0;
     if (!amb) return a.n;
     _lmMbRawAmb = true;
     return '';
 }
 /* the nameless split groups of one server colour on one connection (live ones) */
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @returns {LmMbLook[] | null} */
 function _lmMbGroupsOf(src, gen, raw) {
-    var b = _lmMbLooks.get(_lmMbLookKey(src, gen, raw, '') + '\u0002');
+    var b = /** @type {LmMbLookGroups | undefined} a groups key */ (_lmMbLooks.get(_lmMbLookKey(src, gen, raw, '') + '\u0002'));
     return b ? b.g : null;
 }
 /* A named record's player noted for its server colour (e: its look; px, py, pr: the record's
@@ -1027,14 +1220,24 @@ function _lmMbGroupsOf(src, gen, raw) {
  * nameless split groups that came first near this piece take the player's look once it is known.
  * Else (agar.io) a nameless player of that colour may be there (live nameless pieces): no
  * nameless piece can be told apart either. */
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @param {string} name
+ * @param {LmMbLook | null} e
+ * @param {boolean} before
+ * @param {number} px (undefined: an older caller, every group)
+ * @param {number} py
+ * @param {number} pr
+ * @returns {void} */
 function lmMbRawNote(src, gen, raw, name, e, before, px, py, pr) {
     if (!raw || !name) return;
-    var k = _lmMbRawKey(src, gen, raw), a = _lmMbLookUse(k);
+    var k = _lmMbRawKey(src, gen, raw), a = /** @type {LmMbRawRec | undefined} a raw colour key */ (_lmMbLookUse(k));
     if (a) {
         if (a.n !== null && a.n !== name) a.n = null;
         return;
     }
-    var e0 = e ? _lmMbLooks.get(_lmMbLookKey(src, gen, raw, '')) : undefined, g = e ? _lmMbGroupsOf(src, gen, raw) : null, live = false, i;
+    var e0 = e ? /** @type {LmMbLook | undefined} a look's key */ (_lmMbLooks.get(/** @type {string} raw is set */ (_lmMbLookKey(src, gen, raw, '')))) : undefined, g = e ? _lmMbGroupsOf(src, gen, raw) : null, live = false, i;
     if (e0 === e) e0 = undefined;
     if (e0 && _lmMbLookLive(e0)) live = true;
     for (i = 0; !live && g && i < g.length; i++) if (g[i] !== e && _lmMbLooks.get(g[i].k) === g[i] && _lmMbLookLive(g[i])) live = true;
@@ -1055,10 +1258,14 @@ function lmMbRawNote(src, gen, raw, name, e, before, px, py, pr) {
     }
     if (one) _lmMbMoveNameless(one, e);
 }
+/** the live nameless pieces of look e0 take look e
+ * @param {LmMbLook | null | undefined} e0
+ * @param {LmMbLook | null} e
+ * @returns {void} */
 function _lmMbMoveNameless(e0, e) {
     var l = e0 ? e0.l : null;
     for (var i = l ? l.length - 1 : -1; i >= 0; i--) {
-        var x = l[i];
+        var x = /** @type {LmCell[]} i >= 0: l is set */ (l)[i];
         if (x && x._lmMbLookE === e0 && !x.removed && !x._lmSrvName) lmMbApplyLook(x, e);
     }
 }
@@ -1069,22 +1276,31 @@ function _lmMbMoveNameless(e0, e) {
  * player of that nick at the same time, and its nameless pieces, took the first one's colour. */
 /* (cell: the record's known piece, optional: the nick key kept on its look when the look's parts
  * are these, lmMbLookPut) */
+/** @param {ConnectionId} src
+ * @param {ConnectionGeneration | 0 | undefined} gen
+ * @param {string | null | undefined} raw
+ * @param {string} name
+ * @param {LmCell | null} [cell]
+ * @returns {boolean} */
 function lmMbNickOwns(src, gen, raw, name, cell) {
     if (!raw || !name) return true;
     var ce = cell ? cell._lmMbLookE : null, same = !!ce && ce.ks === src && ce.kg === gen && ce.kn === name;
     var k = same && ce.nk ? ce.nk : src + '.' + (gen || 0) + '#' + name, a;
     if (same) ce.nk = k;
-    a = _lmMbLookUse(k);
+    a = /** @type {LmMbNickRec | undefined} a nick key */ (_lmMbLookUse(k));
     if (!a) {
         if (_lmMbLookRoom()) _lmMbLooks.set(k, { r: raw, ep: 0 });
         return true;
     }
     if (a.r === raw) return true;
-    var e = _lmMbLooks.get(_lmMbLookKey(src, gen, a.r, name));
+    var e = /** @type {LmMbLook | undefined} a look's key */ (_lmMbLooks.get(/** @type {string} a.r is a server colour */ (_lmMbLookKey(src, gen, a.r, name))));
     if (e && _lmMbLookLive(e)) return false;
     a.r = raw;
     return true;
 }
+/** has the look a live piece (in the world)
+ * @param {LmMbLook} e
+ * @returns {boolean} */
 function _lmMbLookLive(e) {
     var l = e.l, LMp = window.legendmod, ic = LMp ? LMp.indexedCells : null;
     for (var i = 0; l && i < l.length; i++) {
@@ -1096,11 +1312,15 @@ function _lmMbLookLive(e) {
 /* A teammate's relay colour changed (the main parser compares the team colours per packet): its
  * live pieces on every connection take it, once (their looks, so their nameless pieces too); not
  * another player of that nick (lmMbNickOwns). */
+/** @param {ArrayLike<LmCell> | null | undefined} cells LM.cells
+ * @param {string} nick
+ * @param {string} colour
+ * @returns {void} */
 function lmMbTeamRecolour(cells, nick, colour) {
     for (var i = 0; cells && i < cells.length; i++) {
         var c = cells[i], e = c ? c._lmMbLookE : null;
         if (!e || c._lmSrvName !== nick || e.c === colour || c.removed) continue;
-        var o = _lmMbLooks.get((c.spectator > 0 ? c.spectator : 0) + '.' + (c._lmGen || 0) + '#' + nick);
+        var o = /** @type {LmMbNickRec | undefined} a nick key */ (_lmMbLooks.get((c.spectator > 0 ? c.spectator : 0) + '.' + (c._lmGen || 0) + '#' + nick));
         if (o && o.r !== (c._lmServerColor || c._lmRawColor)) continue;
         e.c = colour;
         e.f = true;
@@ -1109,6 +1329,8 @@ function lmMbTeamRecolour(cells, nick, colour) {
         _lmMbLookSpread(e);
     }
 }
+/** the look registry emptied (lmObsResetAll)
+ * @returns {void} */
 function lmMbLooksReset() {
     _lmMbLooks.clear();
     _lmMbLooksEp++;
@@ -1124,6 +1346,9 @@ function lmMbLooksReset() {
 var _lmMbQ = new Float64Array(3), _lmMbAmbig = false, _lmMbPosD = { x: 0, y: 0 }, _lmMbPosE = { x: 0, y: 0 };
 /* Of two equal matches (distance, id) in a kept index: is a the one a new build lists first (its
  * bucket now, then its place in LM.cells this frame, _lmMbCI), the one its search finds first? */
+/** @param {LmCell} a
+ * @param {LmCell} b
+ * @returns {boolean} */
 function _lmMbListedFirst(a, b) {
     var p = _lmMbPosOf(a, _lmMbPosE), ka = Math.floor(p.x / LM_MB_BUCKET) * 65536 + Math.floor(p.y / LM_MB_BUCKET);
     p = _lmMbPosOf(b, _lmMbPosE);
@@ -1131,6 +1356,15 @@ function _lmMbListedFirst(a, b) {
     return ka !== kb ? ka < kb : a._lmMbCI < b._lmMbCI;
 }
 /* (skip, skipE: a copy and a look that are no match, _lmMbShareClear) */
+/** @param {LmMbIndex} idx
+ * @param {LmCell} cell
+ * @param {number} conn a connection number, or -1: any
+ * @param {number} notConn with conn -1: not this connection (-1: none)
+ * @param {boolean | 2} anyOrder
+ * @param {boolean} asOther the copies found are tested against cell (cell the other copy)
+ * @param {LmCell} [skip]
+ * @param {LmMbLook | null} [skipE]
+ * @returns {LmCell | null} */
 function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE) {
     var n = idx.n, px = _lmMbQ[0], py = _lmMbQ[1], reach = _lmMbQ[2];
     _lmMbAmbig = false;
@@ -1170,7 +1404,7 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE) 
         for (; a < n && keys[a] <= k1; a++) {
             if (conn >= 0 ? conns[a] !== conn : conns[a] === notConn) continue;
             if (Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
-            var o = list[a];
+            var o = /** @type {LmCell} a < n: a cell */ (list[a]);
             /* (_lmMbShareClear: the pair's own copy and its player's other pieces are no other match) */
             if (o === skip || (skipE && o._lmMbLookE === skipE)) continue;
             if (stale && !cur) {
@@ -1204,6 +1438,9 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE) 
 }
 /* A copy hidden behind `tw` this frame: the count of them (per frame) tells removeCell() whether
  * a live copy is left when `tw` goes, whichever of them was hidden last (_lmMbHides). */
+/** @param {LmCell} tw
+ * @param {LmCell} cell
+ * @returns {void} */
 function _lmMbNoteHide(tw, cell) {
     if (tw._lmMbHidF !== _lmMbFrame) {
         tw._lmMbHidF = _lmMbFrame;
@@ -1228,6 +1465,9 @@ function _lmMbNoteHide(tw, cell) {
  * still: copies are drawn at their packets' places, a tolerance apart at most) or a gap wider
  * than twice the twin tolerance (a real move: Rotate Map, a source's offset corrected). Called by
  * the hide step (_lmMbNoteHide) and by cell-model.js removeCell (the hand-over). */
+/** @param {LmCell | null | undefined} from
+ * @param {LmCell | null | undefined} to
+ * @returns {void} */
 function lmMbHandoff(from, to) {
     var LM = window.legendmod;
     if (!LM || !from || !to || from === to || to.removed || to.isFood || to._deathSlowMo || to.startX == null || to.targetX == null) return;
@@ -1253,11 +1493,16 @@ var _lmMbHideOn = false;
 /* Where a verified spectator draws the cells (its fresh server view, minX minY maxX maxY per
  * spectator, shrunk by LM_MB_DRAWONLY_EDGE): a steered unit's draw-only cell there is left to it.
  * Filled once per frame, only while a draw-only unit is there; kept between frames. */
+/** @type {number[]} */
 var _lmMbDoCov = [], _lmMbDoRect = [0, 0, 0, 0];
 var LM_MB_DRAWONLY_EDGE = 20;
 /* a spectator's server view (into out) while it is fresh (the same test as the ghost cells'
  * coverage) and wider than two edges, or null; also the views a shared look is proven in
  * (_lmMbSameCell) */
+/** @param {LmMbUnit} sp
+ * @param {number} now
+ * @param {number[]} out
+ * @returns {number[] | null} */
 function _lmMbFreshView(sp, now, out) {
     if (typeof sp._lmServerViewDisplay !== 'function') return null;
     if (typeof sp._lmCoverageOk === 'function' ? !sp._lmCoverageOk(now) : (typeof sp.isSocketOpen === 'function' && !sp.isSocketOpen())) return null;
@@ -1268,6 +1513,12 @@ function _lmMbFreshView(sp, now, out) {
 }
 /* the fresh views of the verified spectators into out (_lmMbDoCov), each shrunk by edge
  * (LM_MB_DRAWONLY_EDGE); inStep: only of those not behind (_lmMbSrcQ.low) */
+/** @param {ArrayLike<LmMbUnit | null | undefined>} sps
+ * @param {number} now
+ * @param {number[]} [out] (default _lmMbDoCov)
+ * @param {number} [edge] (default LM_MB_DRAWONLY_EDGE)
+ * @param {boolean} [inStep]
+ * @returns {void} */
 function _lmMbDrawOnlyCover(sps, now, out, edge, inStep) {
     var n = 0;
     if (!out) out = _lmMbDoCov;
@@ -1293,6 +1544,7 @@ function _lmMbDrawOnlyCover(sps, now, out, edge, inStep) {
  * number; a counting sort, O(n)). That order makes the result the same in any order of
  * LM.cells: a copy is only hidden behind a copy already decided to be drawn, never behind a
  * hidden one (searched in list order, the cell's sort by size decided which copy stayed). */
+/** @returns {void} */
 function lmMbFrameHide() {
     var LM = window.legendmod, cells = LM && LM.cells, sps = window.spects, i, cell;
     /* this frame's main copies drawn for a unit's own cell (_lmOwnProxy below), one reused list
@@ -1348,7 +1600,8 @@ function lmMbFrameHide() {
     var drawOnly = false, now = Date.now();
     /* the newest whole world update of the main socket and the contributing sources (Date.now
      * clock, as lmSrcStale), and whether the unit in control is one of them */
-    var newest = LM._lmLastWorldUpdate > 0 ? LM._lmLastWorldUpdate : 0, ctl = +window.multiboxPlayerEnabled || 0, ctlUnit = false;
+    var newest = /** @type {number} undefined > 0 is false, as 0 > 0 */ (LM._lmLastWorldUpdate) > 0 ? /** @type {number} (above 0) */ (LM._lmLastWorldUpdate) : 0,
+        ctl = +/** @type {number} null (the main) gives 0 */ (window.multiboxPlayerEnabled) || 0, ctlUnit = false;
     /* the orientation the own cells of an unverified unit showed last frame: a vote, here between
      * two frames (verified in the middle of the hide step, its cells hidden as unverified were
      * neither drawn nor matched in that frame) */
@@ -1380,7 +1633,7 @@ function lmMbFrameHide() {
     /* the sources behind the newest update (_lmMbSrcQ.low; a source with no stamp, as an older
      * spect.js, never) and the unit in control while in step (_lmMbSrcQ.ctl) */
     var lowAny = false, was = _lmMbSrcQ.was, lowOff = LM_SRC_STALE_MS - _lmMbSrcQ.band;
-    if (LM._lmLastWorldUpdate > 0 && newest - LM._lmLastWorldUpdate > (was[0] === true ? lowOff : LM_SRC_STALE_MS)) _lmMbSrcQ.low[0] = lowAny = true;
+    if (/** @type {number} as above */ (LM._lmLastWorldUpdate) > 0 && newest - /** @type {number} */ (LM._lmLastWorldUpdate) > (was[0] === true ? lowOff : LM_SRC_STALE_MS)) _lmMbSrcQ.low[0] = lowAny = true;
     for (i = 0; i < sps.length; i++) {
         sp = sps[i];
         if (!sp || !(sp.number > 0) || _lmMbFeed[sp.number] !== true || typeof sp._lmWorldStamp !== 'function') continue;
@@ -1578,15 +1831,26 @@ function lmMbFrameHide() {
     }
 }
 /* per connection number: a spectator or Full Map tile, not a played unit (this frame) */
+/** @type {boolean[]} */
 var _lmMbTile = [];
 var LM_MB_MAINVIEW_EDGE = 100;
 /* the main server view of this frame (minX minY maxX maxY, set by the hide step) */
 var _lmMbView = new Float64Array(4);
+/** is the cell more than LM_MB_MAINVIEW_EDGE inside the main server view (_lmMbView)
+ * @param {LmCell} cell
+ * @returns {boolean} */
 function _lmMbInMainView(cell) {
     var e = LM_MB_MAINVIEW_EDGE, x = cell.x, y = cell.y, v = _lmMbView;
     return x > v[0] + e && x < v[2] - e && y > v[1] + e && y < v[3] - e;
 }
 /* Does the main connection or a verified spectator (_lmMbDoCov) see this cell? */
+/** @param {LmCell} cell
+ * @param {boolean} mainView vx0 .. vy1 (the main server view) are known
+ * @param {number} vx0
+ * @param {number} vy0
+ * @param {number} vx1
+ * @param {number} vy1
+ * @returns {boolean} */
 function _lmMbSeenElsewhere(cell, mainView, vx0, vy0, vx1, vy1) {
     var x = cell.x, y = cell.y, r = cell.size > 0 ? cell.size : 0;
     if (mainView && x > vx0 - r && x < vx1 + r && y > vy0 - r && y < vy1 + r) return true;
@@ -1600,6 +1864,8 @@ var _lmMbPosC = { x: 0, y: 0 };
  * this hide step found it still holds exactly the cells it would hold (_lmMbGridOkF) at this time
  * with no world packet since, it is at most LM_MB_GRID_MAX_AGE old and no cell is more than
  * LM_MB_GRID_MAX_DRIFT from its stored position; see _lmMbGridTime) */
+/** @param {LmConnection} LM
+ * @returns {void} */
 function _lmMbGridFor(LM) {
     var t = LM.time;
     if (_lmMbGridTime === _lmMbFrame && _lmMbBuildT === t && _lmMbGridBuilt) return;
@@ -1621,6 +1887,8 @@ function _lmMbGridFor(LM) {
  * unit's own cell): does the kept index hold it on the connection it is on now? Its matching
  * position now (_lmMbDrift[1]) against the stored one and its speed as _lmMbBuildGrid takes them:
  * the largest of each in _lmMbDrift[2] / [3]. */
+/** @param {LmCell} c
+ * @returns {boolean} */
 function _lmMbGridKept(c) {
     if (c._lmMbGB !== _lmMbGridId || c._lmMbGO !== !!c.isPlayerCellMulti) return false;
     var s = c._lmMbGS;
@@ -1646,6 +1914,8 @@ function _lmMbGridKept(c) {
 /* Has a verified connection a copy of this cell (same kind, size and name, in any drawing
  * order, within 1.5 times the twin tolerance: a draw-only unit's offset is known, only its
  * orientation is a guess)? One search of the frame's index. */
+/** @param {LmCell} cell
+ * @returns {boolean} */
 function _lmMbVerifiedNear(cell) {
     var radius = _lmMbCellRadius(cell);
     if (!radius || !Number.isFinite(cell.x) || !Number.isFinite(cell.y)) return false;
@@ -1662,6 +1932,8 @@ function _lmMbVerifiedNear(cell) {
  * it, not before the removal's frame), of the kind, size and name of it, within 1.5 times the twin
  * tolerance. Two cells of one connection are never matched otherwise (_lmMbTwinTest): a cell of
  * the connection that was there before this copy went is another cell. */
+/** @param {LmCell} rc a removed copy
+ * @returns {boolean} */
 function _lmMbResent(rc) {
     var radius = _lmMbCellRadius(rc), idx = _lmMbAll, n = idx.n, mine = rc.spectator > 0 ? rc.spectator : 0;
     if (!radius || !n || !Number.isFinite(rc.x) || !Number.isFinite(rc.y)) return false;
@@ -1685,7 +1957,7 @@ function _lmMbResent(rc) {
         }
         for (; a < n && keys[a] <= k1; a++) {
             if (conns[a] !== mine || Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
-            var o = list[a], on = _lmMbSrvName(o), ox2 = xs[a], oy2 = ys[a];
+            var o = /** @type {LmCell} a < n: a cell */ (list[a]), on = _lmMbSrvName(o), ox2 = xs[a], oy2 = ys[a];
             if (stale && !cur) {
                 _lmMbPosOf(o, q);
                 ox2 = q.x;
@@ -1708,6 +1980,9 @@ function _lmMbResent(rc) {
  * connection with the same server name, and not at its own place (there the main copy hides
  * behind it); conn -1: a draw-only cell, found on any verified connection. Up to four searches
  * of the frame's index, only for such cells. */
+/** @param {LmCell} cell
+ * @param {0 | -1} conn
+ * @returns {boolean} */
 function _lmMbMirrored(cell, conn) {
     var LM = window.legendmod, nm = _lmMbSrvName(cell), radius = _lmMbCellRadius(cell);
     if ((!nm && conn === 0) || !radius || !LM) return false;
@@ -1723,11 +1998,14 @@ function _lmMbMirrored(cell, conn) {
 /* per connection number: the orientation an unverified unit's own cells showed in the last frame
  * (the mirror of the one place where the main connection has a copy: 0 none, 1 x, 2 y, 3 both; -1
  * cells disagreeing), filled by the hide step, voted (Spect._lmOwnCellVote) by the next one */
+/** @type {number[]} */
 var _lmMbOwnEv = [];
 /* Where does the main connection have a copy of an unverified unit's own cell (same server name
  * and size, within 1.5 times the twin tolerance)? A mask: 1 at its place, 2 mirrored on x, 4 on y,
  * 8 on both about the map centre; 0 none (or no name). Four searches of the frame's index, only
  * for such cells. */
+/** @param {LmCell} cell
+ * @returns {number} */
 function _lmMbOwnPlaces(cell) {
     _lmMbOwnHit = null;
     var LM = window.legendmod, nm = _lmMbSrvName(cell), radius = _lmMbCellRadius(cell);
@@ -1748,10 +2026,19 @@ function _lmMbOwnPlaces(cell) {
 }
 /* set by _lmMbOwnPlaces: the main copy of an unverified unit's own cell at its one mirrored place
  * (the copy drawn instead of it), else null; _lmMbCopyHit: the copy _lmMbCopyAt found last */
-var _lmMbOwnHit = null, _lmMbCopyHit = null;
+/** @type {LmCell | null} */
+var _lmMbOwnHit = null, _lmMbCopyHit = /** @type {LmCell | null} */ (null);
 /* a cell of the kind and size of cell within 1.5 times the twin tolerance of (px, py): conn 0
  * a main-connection cell (not the main player's own) named nm; conn -1 a verified connection's
  * cell other than cell's own connection's, of the same name when both have one */
+/** @param {LmCell} cell
+ * @param {string | null} nm
+ * @param {number} radius
+ * @param {number} px
+ * @param {number} py
+ * @param {number} reach
+ * @param {0 | -1} conn
+ * @returns {boolean} */
 function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
     var idx = _lmMbAll, n = idx.n, mine = cell.spectator > 0 ? cell.spectator : 0;
     if (!n) return false;
@@ -1773,7 +2060,7 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
         }
         for (; a < n && keys[a] <= k1; a++) {
             if ((conn === 0 ? conns[a] !== 0 : conns[a] === mine) || Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
-            var o = list[a], on = _lmMbSrvName(o), ox2 = xs[a], oy2 = ys[a];
+            var o = /** @type {LmCell} a < n: a cell */ (list[a]), on = _lmMbSrvName(o), ox2 = xs[a], oy2 = ys[a];
             if (stale && !cur) {
                 _lmMbPosOf(o, q);
                 ox2 = q.x;
@@ -1800,11 +2087,17 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
 /* Is tw an eaten copy whose eat hold still runs (its eat animation, or LM_MB_EAT_HOLD_MS after the
  * eat)? The copies hidden behind it show a cell that is gone (lmMultiboxPositionTwin). One test
  * for the twin search, the one to one test (_lmMbNearest) and the hide step's unverified cells. */
+/** @param {LmCell | null | undefined} tw
+ * @param {LmConnection} LM
+ * @returns {boolean} */
 function _lmMbEatHeld(tw, LM) {
     return !!tw && !!tw.removed && !!tw._lmEaten && ((tw._removedIdx >= 0 &&
         !!LM.removedCells && LM.removedCells[tw._removedIdx] === tw) ||
         LM.time - tw._lmEatenT < LM_MB_EAT_HOLD_MS);
 }
+/** the copy drawn instead of this cell this frame (null: this one is drawn; see the comment at the top)
+ * @param {LmCell | null | undefined} cell
+ * @returns {LmCell | null} */
 function lmMultiboxPositionTwin(cell) {
     var LM = window.legendmod;
     if (!cell || cell.removed || cell.isFood || !LM || !window.spects || !window.spects.length) return null;
@@ -1905,20 +2198,28 @@ function lmMultiboxPositionTwin(cell) {
  * pellets close together stay two. The list only runs while another connection has food;
  * alone, LM.food is drawn as before.
  */
+/** connection number -> its tracked cells (lmObsTrack)
+ * @type {Map<ConnectionId, LmObsSet>} */
 var _lmSrcObs = new Map();
 /* Each connection's set also maps the raw id the connection sent to its cell (set._lmIds): the
  * packet path finds a known cell by that number (lmObsIds). LM.indexedCells, keyed by the unit
  * id (raw id + number * 2^32, above 2^32), made a string of every record's id for its lookup. */
+/** @param {LmCell} cell
+ * @param {ConnectionId} src
+ * @returns {void} */
 function lmObsTrack(cell, src) {
     var set = _lmSrcObs.get(src);
     if (!set) {
-        _lmSrcObs.set(src, set = new Set());
+        _lmSrcObs.set(src, set = /** @type {LmObsSet} its _lmIds is set next */ (new Set()));
         set._lmIds = new Map();
     }
     set.add(cell);
     cell._lmObsSet = set;
     if (cell._lmRawId != null) set._lmIds.set(cell._lmRawId, cell);
 }
+/** a cell leaves its connection's set (removeCell)
+ * @param {LmCell} cell
+ * @returns {void} */
 function lmObsUntrack(cell) {
     var set = cell._lmObsSet;
     if (set) {
@@ -1930,11 +2231,15 @@ function lmObsUntrack(cell) {
     }
 }
 /* raw id -> cell of one connection's tracked cells (a Map, or null) */
+/** @param {ConnectionId} src
+ * @returns {Map<number, LmCell> | null} */
 function lmObsIds(src) {
     var set = _lmSrcObs.get(src);
     return (set && set._lmIds) || null;
 }
 /* the cells of one connection (a Set, or null) */
+/** @param {ConnectionId} src
+ * @returns {LmObsSet | null} */
 function lmObsOfSource(src) {
     return _lmSrcObs.get(src) || null;
 }
@@ -1949,6 +2254,11 @@ function lmObsOfSource(src) {
  * updateTime on but not _lmVelocityAt: the speed ages. 0: no speed the threat may use (none, not
  * finite, after a gap, or from two packets handled within 16 ms, a burst of the network or of the
  * Full Map tile queue's slices, not the server's 40 ms tick: the distance over a compressed time). */
+/** @param {LmCell} cell
+ * @param {number} x the new packet position (world frame)
+ * @param {number} y
+ * @param {number} now
+ * @returns {void} */
 function lmObsVelocity(cell, x, y, now) {
     var t = cell.updateTime;
     if (!t || !Number.isFinite(cell.targetX) || !Number.isFinite(cell.targetY)) {
@@ -1981,6 +2291,12 @@ var _lmThrConf = 0;
 /* The squared closest distance of a relative position (rx, ry) moving at the relative speed
  * (vx, vy) within the next horizon ms (the caller checks the numbers: finite, horizon >= 0). Never
  * more than rx * rx + ry * ry (time 0 counts), so moving away never makes anything safer. */
+/** @param {number} rx
+ * @param {number} ry
+ * @param {number} vx
+ * @param {number} vy
+ * @param {number} horizon
+ * @returns {number} */
 function lmClosestApproach(rx, ry, vx, vy, horizon) {
     var vv = vx * vx + vy * vy;
     var t = 0;
@@ -2005,6 +2321,9 @@ function lmClosestApproach(rx, ry, vx, vy, horizon) {
  * A cell of another connection or socket generation is another cell object, without a speed until
  * its second packet; Rotate Map and the reprojection turn the speed with the positions. 0 keeps the
  * static classification. */
+/** @param {LmCell} c
+ * @param {number} now
+ * @returns {number} */
 function lmObsMotionConf(c, now) {
     var vx = c._lmVX, vy = c._lmVY, s = c.targetSize, at = c._lmVelocityAt;
     if (typeof vx !== 'number' || typeof vy !== 'number' || !isFinite(vx) || !isFinite(vy)) return 0;
@@ -2021,8 +2340,9 @@ function lmObsMotionConf(c, now) {
  * kept (grown only past its length). The pieces are compared too: a reused list (the selected
  * unit's, LM._lmActCells) refilled with another unit's pieces in the same millisecond is not the
  * same list. */
+/** @type {(own: ArrayLike<LmCell | null | undefined>, now: number) => Float64Array} */
 var lmThrOwnConf = (function () {
-    var of = null, at = NaN, n = -1, conf = new Float64Array(16), seen = [];
+    var of = /** @type {ArrayLike<LmCell | null | undefined> | null} */ (null), at = NaN, n = -1, conf = new Float64Array(16), seen = /** @type {(LmCell | null | undefined)[]} */ ([]);
     return function (own, now) {
         var i = 0;
         if (own === of && now === at && own.length === n) {
@@ -2042,6 +2362,7 @@ var lmThrOwnConf = (function () {
 
 var LM_FOOD_BUCKET = 16;
 var LM_FOOD_TOL = 5;
+/** @type {LmFoodState} */
 var _lmFood = {
     on: false,
     /* drawn pellets (one cell per pellet) and their entries, same slots */
@@ -2064,7 +2385,12 @@ var _lmFood = {
 };
 /* LM.food's pellet box (calMinMax; ok while it is right) and a count of its changes (rev: the GPU
  * food copy is made again). Pellets do not move while listed: added, dropped, or the tab snap. */
+/** @type {LmFoodBox} */
 var _lmFoodBox = { arr: null, len: 0, ok: false, rev: 0, x0: 0, y0: 0, x1: 0, y1: 0 };
+/** a pellet c joined the list arr: the box grows (only while it is the box of arr)
+ * @param {LmCell[]} arr
+ * @param {LmCell} c
+ * @returns {void} */
 function lmFoodBoxAdd(arr, c) {
     var B = _lmFoodBox;
     B.rev++;
@@ -2077,6 +2403,10 @@ function lmFoodBoxAdd(arr, c) {
     if (y < B.y0) B.y0 = y;
     if (y > B.y1) B.y1 = y;
 }
+/** a pellet c left the list arr
+ * @param {LmCell[]} arr
+ * @param {LmCell} c
+ * @returns {void} */
 function lmFoodBoxDrop(arr, c) {
     var B = _lmFoodBox;
     B.rev++;
@@ -2085,15 +2415,27 @@ function lmFoodBoxDrop(arr, c) {
     /* a pellet on the box's edge (or not a number): the box is made again */
     if (!c.spectator && !(c.x > B.x0 && c.x < B.x1 && c.y > B.y0 && c.y < B.y1)) B.ok = false;
 }
+/** a pellet's connection (0: the main socket)
+ * @param {LmCell} c
+ * @returns {ConnectionId} */
 function _lmFoodSrcOf(c) {
     return c._lmSrc > 0 ? c._lmSrc : (c.spectator > 0 ? c.spectator : 0);
 }
+/** the key of bucket (bx, by)
+ * @param {number} bx
+ * @param {number} by
+ * @returns {number} */
 function _lmFoodKey(bx, by) {
     return (bx + 32768) * 65536 + (by + 32768);
 }
+/** a pellet's place (its packet's, else the drawn one)
+ * @param {LmCell} c
+ * @returns {number} */
 function _lmFoodPosX(c) {
     return Number.isFinite(c.targetX) ? c.targetX : c.x;
 }
+/** @param {LmCell} c
+ * @returns {number} */
 function _lmFoodPosY(c) {
     return Number.isFinite(c.targetY) ? c.targetY : c.y;
 }
@@ -2104,7 +2446,10 @@ function _lmFoodPosY(c) {
  * connections at once (main + 15 tiles + 6 units is 22). The rank is the connection's while it
  * has a copy in the list (_lmFoodRkN counts them), so no entry keeps the bit of a rank given to
  * another connection. */
-var _lmFoodRk = [], _lmFoodRkN = [], _lmFoodRkUsed = 0;
+/** @type {(number | undefined)[]} */
+var _lmFoodRk = [], _lmFoodRkN = /** @type {number[]} */ ([]), _lmFoodRkUsed = 0;
+/** @param {number} src a connection number (cell._lmFoodSrcN)
+ * @returns {void} */
 function _lmFoodRankIn(src) {
     if (_lmFoodRkN[src] > 0) {
         _lmFoodRkN[src]++;
@@ -2115,22 +2460,32 @@ function _lmFoodRankIn(src) {
     _lmFoodRk[src] = r;
     _lmFoodRkN[src] = 1;
 }
+/** @param {number} src
+ * @returns {void} */
 function _lmFoodRankOut(src) {
     if (!(_lmFoodRkN[src] > 0) || --_lmFoodRkN[src]) return;
     var r = _lmFoodRk[src];
-    if (r < 31) _lmFoodRkUsed &= ~(1 << r);
+    if (/** @type {number} set while its count is above 0 */ (r) < 31) _lmFoodRkUsed &= ~(1 << /** @type {number} */ (r));
     _lmFoodRk[src] = undefined;
 }
+/** @returns {void} */
 function _lmFoodRankReset() {
     _lmFoodRk.length = 0;
     _lmFoodRkN.length = 0;
     _lmFoodRkUsed = 0;
 }
+/** @param {LmFoodEntry} e
+ * @param {number} src a connection number (cell._lmFoodSrcN)
+ * @returns {boolean} */
 function _lmFoodHasSrc(e, src) {
     var r = _lmFoodRk[src];
     if (r === undefined) return false;
     return r < 31 ? (e.mask & (1 << r)) !== 0 : !!(e.maskX && e.maskX.has(r));
 }
+/** @param {LmFoodEntry} e
+ * @param {number} src
+ * @param {boolean} on
+ * @returns {void} */
 function _lmFoodSrcSet(e, src, on) {
     var r = _lmFoodRk[src];
     if (r === undefined) return;
@@ -2159,8 +2514,12 @@ var LM_FOOD_COMP_MAX = 64;
  * places still to look around, the buckets around one place, the entries of the search's current
  * step and the place of the change (_lmFoodGather), the groups made, the candidate
  * pairs (distance, copy, group) and their order; the grid and the constants, read here in one go */
+/** @type {LmFoodWork} */
 var _lmFoodW = { stamp: 0, capped: false, comp: [], front: [], bks: [], lvl: [], ox: 0, oy: 0, groups: [], pairs: [], ord: [], grid: _lmFood.grid, tol: LM_FOOD_TOL, max: LM_FOOD_COMP_MAX, bsz: LM_FOOD_BUCKET };
 /* a copy's connection (_lmFoodSrcOf) is kept on it while it is in the list: _lmFoodSrcN */
+/** @param {LmCell} a
+ * @param {LmCell} b
+ * @returns {number} */
 function _lmFoodCmp(a, b) {
     if (a._lmFoodInv !== b._lmFoodInv) return a._lmFoodInv ? 1 : -1;
     var d = a._lmFoodSrcN - b._lmFoodSrcN;
@@ -2173,6 +2532,8 @@ function _lmFoodCmp(a, b) {
 }
 /* a new entry drawn with (and placed at) the copy `anchor`; Rainbow food draws it in the colour it
  * had first, also when another connection's copy (its own colour) is drawn later */
+/** @param {LmCell} anchor
+ * @returns {LmFoodEntry} */
 function _lmFoodEntNew(anchor) {
     var F = _lmFood, x = anchor._lmFoodX, y = anchor._lmFoodY;
     var e = { x: x, y: y, size: anchor._lmFoodS, obs: [anchor], mask: 0, maskX: null, rep: anchor, slot: F.list.length, key: _lmFoodKey(Math.floor(x / LM_FOOD_BUCKET), Math.floor(y / LM_FOOD_BUCKET)), bslot: -1, st: 0, lone: false, color: anchor.color };
@@ -2180,7 +2541,7 @@ function _lmFoodEntNew(anchor) {
     anchor._lmFoodEnt = e;
     var b = F.grid.get(e.key);
     if (!b) {
-        b = F.pool.length ? F.pool.pop() : [];
+        b = F.pool.length ? /** @type {LmFoodEntry[]} the pool is not empty */ (F.pool.pop()) : [];
         F.grid.set(e.key, b);
     }
     e.bslot = b.length;
@@ -2189,12 +2550,18 @@ function _lmFoodEntNew(anchor) {
     F.ents.push(e);
     return e;
 }
+/** @param {LmFoodEntry} e
+ * @param {LmCell} c
+ * @returns {void} */
 function _lmFoodEntAdd(e, c) {
     e.obs.push(c);
     _lmFoodSrcSet(e, c._lmFoodSrcN, true);
     c._lmFoodEnt = e;
 }
 /* an entry drawn with another of its copies: to that copy's place (and bucket, O(1)) */
+/** @param {LmFoodEntry} ent
+ * @param {LmCell} rep
+ * @returns {void} */
 function _lmFoodEntMove(ent, rep) {
     var F = _lmFood, x = rep._lmFoodX, y = rep._lmFoodY;
     ent.rep = rep;
@@ -2206,7 +2573,7 @@ function _lmFoodEntMove(ent, rep) {
     if (key === ent.key) return;
     var b = F.grid.get(ent.key);
     if (b) {
-        var last = b.pop();
+        var last = /** @type {LmFoodEntry} the bucket holds ent */ (b.pop());
         if (last !== ent) {
             b[ent.bslot] = last;
             last.bslot = ent.bslot;
@@ -2219,19 +2586,21 @@ function _lmFoodEntMove(ent, rep) {
     ent.key = key;
     var nb = F.grid.get(key);
     if (!nb) {
-        nb = F.pool.length ? F.pool.pop() : [];
+        nb = F.pool.length ? /** @type {LmFoodEntry[]} the pool is not empty */ (F.pool.pop()) : [];
         F.grid.set(key, nb);
     }
     ent.bslot = nb.length;
     nb.push(ent);
 }
 /* an entry out of its bucket and of the list (O(1), slots kept right); its copies stay in obs */
+/** @param {LmFoodEntry} ent
+ * @returns {void} */
 function _lmFoodEntDrop(ent) {
     var F = _lmFood;
     if (ent.slot < 0) return;
     var bucket = F.grid.get(ent.key);
     if (bucket) {
-        var last = bucket.pop();
+        var last = /** @type {LmFoodEntry} the bucket holds ent */ (bucket.pop());
         if (last !== ent) {
             bucket[ent.bslot] = last;
             last.bslot = ent.bslot;
@@ -2241,7 +2610,7 @@ function _lmFoodEntDrop(ent) {
             F.pool.push(bucket);
         }
     }
-    var lastEnt = F.ents.pop(), lastRep = F.list.pop();
+    var lastEnt = /** @type {LmFoodEntry} ent is listed: not empty */ (F.ents.pop()), lastRep = /** @type {LmCell} */ (F.list.pop());
     if (lastEnt !== ent) {
         F.ents[ent.slot] = lastEnt;
         F.list[ent.slot] = lastRep;
@@ -2261,6 +2630,9 @@ function _lmFoodEntDrop(ent) {
  * follows the copies that came and went there). The 3x3 buckets of a place are looked up once for
  * all places in one bucket (the copies of one pellet nearly always are); around a lone entry's
  * copies there is nothing more to find. Empties `front`. */
+/** @param {LmCell[]} out
+ * @param {LmCell[]} front
+ * @returns {LmCell[]} out */
 function _lmFoodGather(out, front) {
     var W = _lmFoodW, grid = W.grid, stamp = ++W.stamp, bks = W.bks, lvl = W.lvl, capped = false;
     var tol = W.tol, tol2 = tol * tol, far = 2 * tol, max = W.max, bsz = W.bsz;
@@ -2293,7 +2665,7 @@ function _lmFoodGather(out, front) {
             }
         }
         for (var t = 0; t < nb; t++) {
-            var bucket = bks[t];
+            var bucket = /** @type {LmFoodEntry[]} t < nb: a bucket */ (bks[t]);
             for (var i = 0; i < bucket.length; i++) {
                 var e = bucket[i];
                 /* its copies are within LM_FOOD_TOL of its place */
@@ -2340,6 +2712,9 @@ function _lmFoodGather(out, front) {
 }
 /* entries of the step that went over: by distance to the change, then place, then the drawn
  * copy's connection and raw id (one copy, one entry) */
+/** @param {LmFoodEntry} a
+ * @param {LmFoodEntry} b
+ * @returns {number} */
 function _lmFoodLvlCmp(a, b) {
     var W = _lmFoodW, ax = a.x - W.ox, ay = a.y - W.oy, bx = b.x - W.ox, by = b.y - W.oy;
     var d = ax * ax + ay * ay - (bx * bx + by * by);
@@ -2348,17 +2723,22 @@ function _lmFoodLvlCmp(a, b) {
     if (d) return d;
     d = a.y - b.y;
     if (d) return d;
-    d = a.rep._lmFoodSrcN - b.rep._lmFoodSrcN;
+    d = /** @type {LmCell} a listed entry: its drawn copy */ (a.rep)._lmFoodSrcN - /** @type {LmCell} */ (b.rep)._lmFoodSrcN;
     if (d) return d;
-    return (a.rep._lmRawId || a.rep.id || 0) - (b.rep._lmRawId || b.rep.id || 0);
+    return (/** @type {LmCell} */ (a.rep)._lmRawId || /** @type {LmCell} */ (a.rep).id || 0) - (/** @type {LmCell} */ (b.rep)._lmRawId || /** @type {LmCell} */ (b.rep).id || 0);
 }
 /* candidate pairs by distance; equal distances keep the order they were listed in (the copies,
  * then the groups, in the fixed order) */
+/** @param {number} p
+ * @param {number} q
+ * @returns {number} */
 function _lmFoodPairCmp(p, q) {
     var pairs = _lmFoodW.pairs;
     return pairs[p] - pairs[q] || p - q;
 }
 /* the copies `cells` (their entries dropped first) grouped again, as described above */
+/** @param {LmCell[]} cells
+ * @returns {void} */
 function _lmFoodRegroup(cells) {
     var i, j, k, n = cells.length, tol2 = LM_FOOD_TOL * LM_FOOD_TOL;
     for (i = 0; i < n; i++) {
@@ -2385,7 +2765,7 @@ function _lmFoodRegroup(cells) {
         for (k = i; k < j; k++) {
             c = cells[k];
             for (var g = 0; g < groups.length; g++) {
-                var e = groups[g], r = e.rep;
+                var e = groups[g], r = /** @type {LmCell} a group made here: its drawn copy */ (e.rep);
                 if (_lmFoodHasSrc(e, src) || !(Math.abs(r._lmFoodS - c._lmFoodS) <= 1)) continue;
                 var dx = r._lmFoodX - c._lmFoodX, dy = r._lmFoodY - c._lmFoodY, d = dx * dx + dy * dy;
                 if (d <= tol2) {
@@ -2425,6 +2805,8 @@ function _lmFoodRegroup(cells) {
 }
 /* A copy joins the list. _lmFoodCol: the colour of the pellet it was a copy of before the list
  * was built again (lmFoodReplaceAll, lmFoodRebuild), used once. */
+/** @param {LmCell} cell
+ * @returns {void} */
 function _lmFoodAttach(cell) {
     var F = _lmFood, src = _lmFoodSrcOf(cell), x = _lmFoodPosX(cell), y = _lmFoodPosY(cell), col = cell._lmFoodCol;
     cell._lmFoodCol = null;
@@ -2494,8 +2876,11 @@ function _lmFoodAttach(cell) {
  * of src now join it? Only one within LM_FOOD_TOL (size +-1) of the drawn copy, that made a group
  * of its own or is no nearer to its own group's drawn copy (in _lmFoodRegroup its pair with ent
  * comes first and the slot is free now); else the groups stay as they are. */
+/** @param {LmFoodEntry} ent
+ * @param {number} src a connection number (cell._lmFoodSrcN)
+ * @returns {boolean} */
 function _lmFoodFreedSlot(ent, src) {
-    var W = _lmFoodW, grid = W.grid, tol2 = W.tol * W.tol, r = ent.rep, rx = r._lmFoodX, ry = r._lmFoodY, rs = r._lmFoodS;
+    var W = _lmFoodW, grid = W.grid, tol2 = W.tol * W.tol, r = /** @type {LmCell} a listed entry: its drawn copy */ (ent.rep), rx = r._lmFoodX, ry = r._lmFoodY, rs = r._lmFoodS;
     var bx = Math.floor(rx / W.bsz), by = Math.floor(ry / W.bsz);
     for (var kx = (bx + 32767) * 65536, ox = 0; ox < 3; ox++, kx += 65536) {
         for (var k = kx + by + 32767, oy = 0; oy < 3; oy++, k++) {
@@ -2510,7 +2895,7 @@ function _lmFoodFreedSlot(ent, src) {
                     var dx = m._lmFoodX - rx, dy = m._lmFoodY - ry, d = dx * dx + dy * dy;
                     if (d > tol2) continue;
                     if (m === e.rep) return true;
-                    var hx = m._lmFoodX - e.rep._lmFoodX, hy = m._lmFoodY - e.rep._lmFoodY;
+                    var hx = m._lmFoodX - /** @type {LmCell} a listed entry */ (e.rep)._lmFoodX, hy = m._lmFoodY - /** @type {LmCell} */ (e.rep)._lmFoodY;
                     if (d <= hx * hx + hy * hy) return true;
                 }
             }
@@ -2521,6 +2906,8 @@ function _lmFoodFreedSlot(ent, src) {
 /* A copy leaves its group (removed, or about to be placed again): a hidden copy whose slot no
  * other copy can take leaves the group as it is; otherwise the copies around it are grouped again
  * (the drawn copy left: the next one in the order is drawn, copies too far from it split off). */
+/** @param {LmCell} cell
+ * @returns {void} */
 function _lmFoodDetach(cell) {
     var F = _lmFood, ent = cell._lmFoodEnt;
     if (!ent) return;
@@ -2579,6 +2966,8 @@ function _lmFoodDetach(cell) {
     comp.length = 0;
 }
 /* the list off: every pellet back to LM.food alone (keepFeed: lmFoodRebuild) */
+/** @param {boolean} [keepFeed]
+ * @returns {void} */
 function _lmFoodOff(keepFeed) {
     var F = _lmFood;
     for (var i = 0; i < F.ents.length; i++) {
@@ -2602,6 +2991,8 @@ function _lmFoodOff(keepFeed) {
     F.on = false;
 }
 /* A pellet arrived (main socket: from indexedPush into LM.food; spect.js: its packets). */
+/** @param {LmCell | null | undefined} cell
+ * @returns {void} */
 function lmFoodAdd(cell) {
     var F = _lmFood;
     /* a copy of a pellet another connection saw eaten joins no list again (lmFoodRemove) */
@@ -2624,6 +3015,9 @@ function lmFoodAdd(cell) {
  * off with its last spectator copy but keeps each connection's feed and stale state: cleared, the
  * next frame put every pellet of every feeding connection back, a stale tile's swept ones too
  * (_lmFoodStaleSweep), drawn again from the frozen copy once the fresh view moved on. */
+/** @param {LmCell} cell
+ * @param {boolean} [eaten]
+ * @returns {void} */
 function lmFoodRemove(cell, eaten) {
     var ent = cell && cell._lmFoodEnt;
     if (!ent) return;
@@ -2643,6 +3037,8 @@ function lmFoodRemove(cell, eaten) {
     if (_lmFood.on && _lmFood.spectObs <= 0) _lmFoodOff(true);
 }
 /* A known pellet got a packet: grouped again if its place, size or hidden state changed. */
+/** @param {LmCell} cell
+ * @returns {void} */
 function lmFoodTouch(cell) {
     var ent = cell && cell._lmFoodEnt;
     if (!ent) return;
@@ -2659,9 +3055,12 @@ function lmFoodTouch(cell) {
  * socket's pellets were kept from before (only a spectator's own transform change places its
  * pellets again, lmFoodFrame), so after a flip a spectator copy matched the place a main pellet
  * had left: that pellet was drawn twice and the one now there not at all. */
+/** @returns {void} */
 function lmFoodReplaceAll() {
     if (_lmFood.on) _lmFood.replaceAll = true;
 }
+/** lmFoodReplaceAll at the frame (lmFoodFrame)
+ * @returns {void} */
 function _lmFoodReplaceAllNow() {
     var F = _lmFood;
     F.replaceAll = false;
@@ -2689,9 +3088,10 @@ function _lmFoodReplaceAllNow() {
 /* Main socket's LM.food replaced (spawn, ClearAll) or the world reset: build again from the
  * pellets that are still there, of the connections that feed the list (an unverified one's
  * pellets joined it and stayed drawn: lmFoodFrame takes them out only when its state changes). */
+/** @returns {void} */
 function lmFoodRebuild() {
     if (!_lmFood.on) return;
-    var keep = [];
+    var keep = /** @type {LmCell[]} */ ([]);
     _lmSrcObs.forEach(function (set, src) {
         /* its pellets are left out: the next frame looks at them again (it may feed again by then) */
         if (!_lmFoodFeeds(_lmFoodSpect(src))) {
@@ -2721,6 +3121,7 @@ function lmFoodRebuild() {
  * and the connection's own flush that follows (spect.js flushCellsData) finds no index left to
  * remove it from, so a pellet's calibration anchor stayed live evidence (lmAnchorLive) for a
  * pellet no longer in the world until that connection's next socket. */
+/** @returns {void} */
 function lmObsResetAll() {
     _lmSrcObs.forEach(function (set) {
         set.forEach(function (c) { c._lmObsSet = null; c.removed = true; });
@@ -2735,6 +3136,9 @@ function lmObsResetAll() {
  * placed: place that connection's pellets again (its own cells only, see lmObsOfSource). */
 /* where raw 0 and 1000 land on both axes (4 numbers into out): compared every frame for each
  * connection without a string (it was 4 numbers joined into a string per connection per frame) */
+/** @param {LmMbUnit | null} sp
+ * @param {number[]} out
+ * @returns {number[]} out */
 function _lmFoodSigOf(sp, out) {
     out[0] = out[1] = out[2] = out[3] = 0;
     if (!sp || typeof sp.getX !== 'function' || typeof sp.getY !== 'function') return out;
@@ -2749,6 +3153,9 @@ function _lmFoodSigOf(sp, out) {
     return out;
 }
 var _lmFoodSigNow = [0, 0, 0, 0];
+/** the spect.js connection of this number (null: none)
+ * @param {ConnectionId} number
+ * @returns {LmMbUnit | null} */
 function _lmFoodSpect(number) {
     var spects = window.spects;
     for (var i = 0; spects && i < spects.length; i++) if (spects[i] && spects[i].number === number) return spects[i];
@@ -2789,10 +3196,16 @@ var LM_FOOD_COV_EDGE = 50;
 /* the main view's edge, as the hide step's (LM_MB_MAINVIEW_EDGE) */
 var LM_FOOD_MAIN_EDGE = 100;
 var LM_FOOD_STALE_SWEEP_MS = 100;
-var _lmFoodCov = [], _lmFoodCovR = [0, 0, 0, 0], _lmFoodFreshAt = [], _lmFoodFreshQ = 0, _lmFoodSweepAt = -Infinity;
+/** the fresh views (minX minY maxX maxY each) and the sweep's stamp of each contributing connection (_lmFoodStaleSweep)
+ * @type {number[]} */
+var _lmFoodCov = [], _lmFoodCovR = [0, 0, 0, 0], _lmFoodFreshAt = /** @type {number[]} */ ([]), _lmFoodFreshQ = 0, _lmFoodSweepAt = -Infinity;
 /* the views newer than a stalled main socket (_lmFoodStaleSweep), and whether a main copy is out
  * of the drawn list for them (_lmFoodMainBack brings them back) */
+/** @type {number[]} */
 var _lmFoodCovM = [], _lmFoodMainOut = false;
+/** may a connection's pellets join the list (verified, not a dead unit)
+ * @param {LmMbUnit | null | undefined} sp
+ * @returns {boolean} */
 function _lmFoodFeeds(sp) {
     if (!sp || (typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk())) return false;
     /* MB-R22: a dead player's connection does not feed the food reconciliation
@@ -2809,15 +3222,19 @@ function _lmFoodFeeds(sp) {
  * own state: a source that feeds but does not contribute keeps its pellets as stale evidence. */
 /* had the main socket world updates, none for LM_SRC_STALE_MS? (0 before the first one of its
  * connection: nothing known, not stalled) */
+/** @param {number} now
+ * @returns {boolean} */
 function _lmFoodMainStalled(now) {
     var LM = window.legendmod;
-    return !!LM && LM._lmLastWorldUpdate > 0 && !lmSrcMainFresh(now);
+    return !!LM && /** @type {number} undefined > 0 is false, as 0 > 0 */ (LM._lmLastWorldUpdate) > 0 && !lmSrcMainFresh(now);
 }
 /* A stale copy in the list: out when its pellet has no fresh copy and a fresh view holds its place.
  * A main socket copy still keeps the pellet here, fresh or not: a stalled main socket's copy left
  * the drawn list before this (_lmFoodMainStaleCheck) where a view newer than it says the pellet is
  * gone, and nowhere else (a fresh view as old as the main socket's last update, or older, says
  * nothing against it). */
+/** @param {LmCell} c
+ * @returns {void} */
 function _lmFoodStaleCheck(c) {
     var ent = c._lmFoodEnt;
     if (!ent || c.removed) return;
@@ -2837,6 +3254,8 @@ function _lmFoodStaleCheck(c) {
 /* A stalled main socket's copy in the drawn list: out of it (only of it: c stays in LM.food, its
  * indexes and its world, _lmFoodMainOut) when its pellet has no copy of a contributing connection
  * and a view newer than the main socket (_lmFoodCovM) holds its place. */
+/** @param {LmCell} c
+ * @returns {void} */
 function _lmFoodMainStaleCheck(c) {
     var ent = c._lmFoodEnt;
     if (!ent || c.removed || c._lmFoodSrcN > 0) return;
@@ -2856,6 +3275,7 @@ function _lmFoodMainStaleCheck(c) {
 }
 /* The main socket fresh again (or its connection reset): every pellet LM.food holds that is not in
  * the drawn list is drawn again (its world updates since then removed the ones that are gone). */
+/** @returns {void} */
 function _lmFoodMainBack() {
     var LM = window.legendmod, food = LM && LM.food;
     _lmFoodMainOut = false;
@@ -2865,9 +3285,12 @@ function _lmFoodMainBack() {
 /* the fresh views (main socket, live tiles / spectators) and the contributing connections of now;
  * then every stale connection's listed copies checked against them, a stalled main socket's copies
  * first against the views newer than it */
+/** @param {ArrayLike<LmMbUnit | null | undefined>} spects
+ * @param {number} now
+ * @returns {void} */
 function _lmFoodStaleSweep(spects, now) {
     var F = _lmFood, LM = window.legendmod, n = 0, cov = _lmFoodCov, i, sp, e;
-    var nm = 0, covM = _lmFoodCovM, mw = _lmFoodMainStalled(now) ? LM._lmLastWorldUpdate : 0, w;
+    var nm = 0, covM = _lmFoodCovM, mw = _lmFoodMainStalled(now) ? /** @type {number} stalled: above 0 */ (LM._lmLastWorldUpdate) : 0, w;
     var q = ++_lmFoodFreshQ;
     _lmFoodSweepAt = now;
     /* the main view as the hide step takes it (agar.io layout, world updates fresh) */
@@ -2909,6 +3332,8 @@ function _lmFoodStaleSweep(spects, now) {
         if (set && set.size) set.forEach(_lmFoodStaleCheck);
     }
 }
+/** the frame's food step (lmFoodDrawList): feed and stale changes, moved transforms, the stale sweep
+ * @returns {void} */
 function lmFoodFrame() {
     var F = _lmFood, spects = window.spects;
     if (F.replaceAll) _lmFoodReplaceAllNow();
@@ -2952,13 +3377,14 @@ function lmFoodFrame() {
         old[1] = sig[1];
         old[2] = sig[2];
         old[3] = sig[3];
-        var moved = [];
+        var moved = /** @type {LmCell[]} */ ([]);
         set.forEach(function (c) { if (c._lmFoodEnt) { moved.push(c); _lmFoodDetach(c); } });
         for (var k = 0; k < moved.length; k++) _lmFoodAttach(moved[k]);
     }
     if ((stales || mainStalled) && F.on && !(now - _lmFoodSweepAt >= 0 && now - _lmFoodSweepAt < LM_FOOD_STALE_SWEEP_MS)) _lmFoodStaleSweep(spects, now);
 }
 /* The pellets to draw this frame: one per pellet while other connections have food. */
+/** @returns {LmCell[] | null} */
 function lmFoodDrawList() {
     var LM = window.legendmod;
     if (_lmFood.replaceAll || _lmFoodMainOut || (window.spects && window.spects.length)) lmFoodFrame();
@@ -2978,7 +3404,11 @@ function lmFoodDrawList() {
  * join the list (lmFoodFrame looks at them again when its feed state changes). null, and no
  * work, without such a unit.
  */
+/** @type {LmFoodDrawOnly} */
 var _lmFoodDo = { list: [], main: false, x0: 0, y0: 0, x1: 0, y1: 0, built: false, idx: new Map(), pool: [] };
+/** a draw-only unit's pellet into the list unless a verified connection draws it
+ * @param {LmCell} c
+ * @returns {void} */
 function _lmFoodDoAdd(c) {
     var D = _lmFoodDo;
     if (!c.isFood || c.removed || c.invisible || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
@@ -2989,6 +3419,8 @@ function _lmFoodDoAdd(c) {
  * grid (3 x 3 buckets); without the list (no other connection's pellets are listed: the main
  * socket's are drawn from LM.food) in buckets of the main socket's pellets, made once per frame
  * and only when a pellet needs them. */
+/** @param {LmCell} c
+ * @returns {boolean} */
 function _lmFoodDoSeen(c) {
     var F = _lmFood, x = _lmFoodPosX(c), y = _lmFoodPosY(c), s = Number.isFinite(c.targetSize) ? c.targetSize : c.size;
     var r = 1.5 * LM_FOOD_TOL, r2 = r * r, bx = Math.floor(x / LM_FOOD_BUCKET), by = Math.floor(y / LM_FOOD_BUCKET), ox, oy, b, k, dx, dy;
@@ -2999,16 +3431,16 @@ function _lmFoodDoSeen(c) {
             if (!b) continue;
             if (F.on) {
                 for (k = 0; k < b.length; k++) {
-                    var e = b[k];
+                    var e = /** @type {LmFoodEntry} F.on: the list's grid */ (b[k]);
                     dx = e.x - x;
                     dy = e.y - y;
                     if (dx * dx + dy * dy <= r2 && Math.abs(e.size - s) <= 1) return true;
                 }
             } else {
                 for (k = 0; k < b.length; k += 3) {
-                    dx = b[k] - x;
-                    dy = b[k + 1] - y;
-                    if (dx * dx + dy * dy <= r2 && Math.abs(b[k + 2] - s) <= 1) return true;
+                    dx = /** @type {number} the main pellets' grid: x, y, size */ (b[k]) - x;
+                    dy = /** @type {number} */ (b[k + 1]) - y;
+                    if (dx * dx + dy * dy <= r2 && Math.abs(/** @type {number} */ (b[k + 2]) - s) <= 1) return true;
                 }
             }
         }
@@ -3016,6 +3448,7 @@ function _lmFoodDoSeen(c) {
     return false;
 }
 /* the main socket's pellets in 16-unit buckets (x, y, size per pellet), kept between frames */
+/** @returns {Map<number, number[]>} */
 function _lmFoodDoMain() {
     var D = _lmFoodDo, idx = D.idx, LM = window.legendmod, food = LM && LM.food;
     if (D.built) return idx;
@@ -3029,13 +3462,15 @@ function _lmFoodDoMain() {
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
         var key = _lmFoodKey(Math.floor(x / LM_FOOD_BUCKET), Math.floor(y / LM_FOOD_BUCKET)), b = idx.get(key);
         if (!b) {
-            b = D.pool.length ? D.pool.pop() : [];
+            b = D.pool.length ? /** @type {number[]} the pool is not empty */ (D.pool.pop()) : [];
             idx.set(key, b);
         }
         b.push(x, y, Number.isFinite(p.targetSize) ? p.targetSize : p.size);
     }
     return idx;
 }
+/** the pellets only a not yet verified unit draws (see above), null: none
+ * @returns {LmCell[] | null} */
 function lmFoodDrawOnlyList() {
     var D = _lmFoodDo, sps = window.spects, LM = window.legendmod;
     if (D.list.length) D.list.length = 0;
@@ -3055,6 +3490,7 @@ function lmFoodDrawOnlyList() {
     return D.list.length ? D.list : null;
 }
 /* counts for the tests */
+/** @returns {{ on: boolean, pellets: number, observations: number, spectObservations: number }} */
 function lmFoodStats() {
     var F = _lmFood, obs = 0;
     for (var i = 0; i < F.ents.length; i++) obs += F.ents[i].obs.length;

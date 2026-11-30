@@ -193,15 +193,8 @@ interface LmFoodSlot {
     x0?: number; y0?: number; x1?: number; y1?: number;
     cnt?: Int32Array; at?: Int32Array; ord?: Int32Array;
 }
-/* multibox/mb-food-dedup.js: the pellets of every connection drawn once */
-interface LmFoodEntry { x: number; y: number; color?: string; [key: string]: unknown; }
-declare var LM_FOOD_TOL: number;
-declare var _lmFood: {
-    on: boolean; list: LmCell[]; ents: LmFoodEntry[];
-    [key: string]: unknown;
-};
-/* LM.food's pellet box (rev: counts its changes) */
-declare var _lmFoodBox: { arr: LmCell[] | null; len: number; ok: boolean; rev: number; x0: number; y0: number; x1: number; y1: number };
+/* multibox/mb-food-dedup.js (checked): the pellets of every connection drawn once (_lmFood, its
+ * entries LmFoodEntry: food.d.ts), LM_FOOD_TOL and LM.food's pellet box _lmFoodBox are typed by its JSDoc */
 /* rooms/private-rooms.js: the map border colour (#rrggbb, rainbow borders cycle) */
 /* an LmFoodFlat that _lmFoodFlat made (ok) */
 interface LmFoodFlatOk extends LmFoodFlat {
@@ -310,8 +303,7 @@ declare var application: Window['application'];
 /* multibox/mb-players.js (checked): spects, the spect.js connections, is typed by its JSDoc */
 /* multibox/mb-camera-hud.js (checked): LM_MB_CAMERA_NEAR / FAR, lmSmoothstep, lmMbEachPlayer and
  * lmMbCameraCollect are typed by its JSDoc */
-/* multibox/mb-food-dedup.js */
-declare function lmMbFrameHide(): void;
+/* multibox/mb-food-dedup.js (checked): lmMbFrameHide is typed by its JSDoc */
 /* world/cell-model.js: indexed cell lists (lmIdxOf, indexedPush ...): typed where they are defined */
 /* (settings/theme-presets.js is checked: its screen shake, death particles, team pie and death
  * cinematic are typed where they are defined) */

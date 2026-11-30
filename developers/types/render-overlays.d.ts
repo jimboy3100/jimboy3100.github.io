@@ -13,15 +13,8 @@ declare function pickPlayerCellBySize(players: ArrayLike<LmCell | null | undefin
 /* multibox/mb-players.js (checked): lmMbMainHeld is typed by its JSDoc */
 /* spect.js (not checked): a Full Map tile counts as arrived within this many units of its target */
 declare var LM_TILE_SETTLED: number;
-/* multibox/mb-food-dedup.js (not checked): the pellets to draw this frame (one per pellet of every
- * connection, or LM.food), the pellets only a not yet verified unit sees (null: none), whether a
- * source's world goes into the frame, the per-connection feed list and the typed-array grower
- * (the same array while it is long enough, else a longer one of its kind with its values) */
-declare function lmFoodDrawList(): LmCell[] | null;
-declare function lmFoodDrawOnlyList(): LmCell[] | null;
-declare function lmSrcContributes(sp: LmMbUnit, now?: number): boolean;
-declare var _lmMbFeed: unknown[];
-declare function _lmMbGrow<T extends Float64Array | Int32Array | Uint8Array>(a: T, n: number): T;
+/* multibox/mb-food-dedup.js (checked): lmFoodDrawList, lmFoodDrawOnlyList, lmSrcContributes, _lmMbFeed
+ * and _lmMbGrow are typed by its JSDoc */
 /* multibox/mb-ghosts.js (checked): the ghost matcher's per-ghost arrays (_lmGhostX ...), its limits
  * (LM_GHOST_COV_SLACK ...) and helpers (lmSrcMainFresh, lmGhostRowLevel, lmGhostName, lmGhostMassMax,
  * _lmGhostMatch) are typed by its JSDoc */

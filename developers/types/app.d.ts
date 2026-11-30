@@ -387,8 +387,7 @@ interface LmApplication {
  * _lmMbTrails): a unit's minimap trail of one slot (pts: drawn coordinates; p / epoch: the unit and
  * its slotEpoch, map: the map size, t: the time of the last point) */
 interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number; map: number; t: number }
-/* engine/core/multibox/mb-food-dedup.js: every pellet placed again, and the pellet box (rev: its changes) */
-declare function lmFoodReplaceAll(): void;
+/* lmFoodReplaceAll (engine/core/multibox/mb-food-dedup.js): checked, typed by its JSDoc */
 
 /* engine/core/app/app-skins.js */
 /* a picture of customSkinsCache: the downloaded image (_failed: this candidate was rejected, _lmBlob:
@@ -692,7 +691,7 @@ type LmEventData = { [key: string]: unknown } | string | number | boolean | null
 type LmEventListener = ((data: LmEventData) => unknown) & { _lmOrig?: LmEventListener };
 
 /* globals of other areas' files these files call by their bare name */
-declare function lmObsResetAll(): void;                                         /* engine/core/multibox/mb-food-dedup.js */
+/* lmObsResetAll: engine/core/multibox/mb-food-dedup.js (checked), typed by its JSDoc */
 
 /* app-helpers.js: skin layers, skin jobs, the WebGL text atlas */
 /* LmSkinLayers, LmSkinLayerOwner, LmSkinJob (the GPU upload job) and the label atlas shapes

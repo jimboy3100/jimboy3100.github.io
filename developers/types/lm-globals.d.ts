@@ -3,7 +3,7 @@
  * boundary); the ones with a domain contract below are typed. Globals a checked file uses by their
  * bare name are declared here with the file that defines them. One file per domain:
  *   ids.d.ts (CellId, ConnectionId, ProfileId, ConnectionGeneration, PlayerSlotId), coords.d.ts,
- *   connection.d.ts (window.legendmod's socket lifecycle), multibox.d.ts, settings.d.ts
+ *   connection.d.ts (window.legendmod's socket lifecycle), multibox.d.ts, food.d.ts, settings.d.ts
  *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), loader.d.ts (_lmLoader), mergetimer.d.ts, config.d.ts
  *   (settings, agar config and master files: jQuery, profiles, master headers), core.d.ts (LmCell
  *   from world/cell-model.js, the jelly point index and the globals of the core world files),
@@ -15,6 +15,7 @@
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />
 /// <reference path="multibox.d.ts" />
+/// <reference path="food.d.ts" />
 /// <reference path="settings.generated.d.ts" />
 /// <reference path="settings.d.ts" />
 /// <reference path="counters.d.ts" />
