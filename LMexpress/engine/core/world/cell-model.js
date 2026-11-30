@@ -1412,6 +1412,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                 if (this._lmCanonId) _mbPosHidden._lmCanonId = this._lmCanonId;
                 this._lmMbHandTo = _mbPosHidden;
                 this._lmMbHandF = _lmMbFrame;
+                /* drawn on from where this copy was drawn, not where its own packets put it */
+                if (typeof lmMbHandoff === 'function') lmMbHandoff(this, _mbPosHidden);
             }
             this._lmMbHides = null;
             /* a copy the hide step hid is not drawn (unless it is the last copy, above): a packet

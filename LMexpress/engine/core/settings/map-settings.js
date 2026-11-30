@@ -456,7 +456,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showQuickMenu: { owner: 'menu', consumers: ['app-menu'] },
     showQuickBots: { owner: 'menu', consumers: ['app-menu', 'gui-context-chat'] },
     showSkinsPanel: { owner: 'menu', consumers: ['app-menu'] },
-    animation: { owner: 'graphics', range: [5, 200, 1], consumers: ['app-menu', 'cell-model'] },
+    animation: { owner: 'graphics', range: [5, 200, 1], consumers: ['app-menu', 'cell-model', 'mb-food-dedup'] },
     macroFeeding: { owner: 'macros', range: [1, 160, 1], consumers: ['app-core'] },
     macroSplitDelay: { owner: 'macros', range: [20, 120, 1], consumers: ['history-badges'] },
     macroPopSplitDelay: { owner: 'macros', range: [100, 400, 10], consumers: ['history-badges'] },

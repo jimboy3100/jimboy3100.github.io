@@ -302,8 +302,9 @@ function scene(o) {
     /* What the frame shows against what is there.
      * dup: entities drawn more than once; missing: entities with a listed copy on a feeding source
      * but drawn by none; hiddenOwn: own cells not drawn; wrongRep: drawn by another copy than the
-     * rule (own cell: its owner's copy; else the main socket's; else the lowest source number; the
-     * copy drawn last frame stays drawn, so this holds for a scene built before its first frame);
+     * rule (own cell: its owner's copy; else the copy of the unit in focus while it lives (GP-02:
+     * the view you play from); else the main socket's; else the lowest source number; the copy
+     * drawn last frame stays drawn, so this holds for a scene built before its first frame);
      * mass: per player own mass (main: LM.playerCells, units: spect.js playerMass from
      * calculatePlayerMassAndPosition and getOwnPlayerCells) against sum r^2 / 100 of its cells;
      * doubleOwned: a cell in two players' own lists or in the wrong one's; stats: a unit's playerMass /
@@ -351,7 +352,9 @@ function scene(o) {
             }
             if (vis.length === 1 && copies.length > 1) {
                 let want;
+                const fo = s.focus();
                 if (e.owner != null && copies.some((c) => c._lmSrc === e.owner)) want = e.owner;
+                else if (fo && !deadSources.has(fo) && copies.some((c) => c._lmSrc === fo)) want = fo;
                 else if (copies.some((c) => c._lmSrc === 0)) want = 0;
                 else want = Math.min(...copies.map((c) => c._lmSrc));
                 /* When the preferred source is dead, the drawn copy from another source is correct.

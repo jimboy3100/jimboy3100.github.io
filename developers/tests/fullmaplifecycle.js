@@ -253,6 +253,53 @@ check('eaten on one connection only: shown again after the animation', backF >= 
     }
 }
 
+/* GP-03 (handoff 2026-11-30): a cell moving at 0.5 units/ms across a tile seam, seen by tile 1 (its
+ * packets 20 ms old on arrival, drawn) and tile 2 (80 ms old: its copy some 25 units behind, hidden),
+ * a packet every 40 ms, each copy interpolated as moveCell does (from where it is drawn to the
+ * packet's place over 120 ms), a frame every 16 ms. At 400 ms tile 1's copy leaves its view
+ * (removeCell, not eaten) and tile 2's is shown in its place: drawn on from where the cell was, no
+ * jump, easing onto tile 2's own trajectory; eaten instead: nothing kept (the eat hold) */
+{
+    const seam = (leave, eat) => {
+        LM.cells.length = 0; LM.removedCells.length = 0;
+        const mk = (sp) => {
+            const c = { id: sp * 4294967296 + 7, spectator: sp, x: 0, y: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, size: 100, targetSize: 100, color: '#3366ff',
+                _lmRawColor: '#3366ff', isFood: false, removed: false, invisible: false, redrawed: 0, isVirus: false, isEjected: false, isPlayerCell: false,
+                isPlayerCellMulti: false, updateTime: now, _lmVX: 0.5, _lmVY: 0, _cellsIdx: LM.cells.length, _lmSrvName: 'S' };
+            c.removeCell = g._removeCell; LM.cells.push(c); return c;
+        };
+        const A = mk(1), B = mk(2), nat = { x: 0, y: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, updateTime: now };
+        const pk = (c, t, age) => { c.startX = c.x; c.startY = c.y; c.targetX = 0.5 * (t - now - age); c.targetY = 0; c.updateTime = t; };
+        const mv = (c, t) => { const d = Math.max(0, Math.min(1, (t - c.updateTime) / 120)); c.x = c.startX + (c.targetX - c.startX) * d; c.y = c.startY + (c.targetY - c.startY) * d; };
+        const out = { shown: [], nat: [], A, B };
+        for (let t = now + 16; t <= now + 1200; t += 16) {
+            if ((t - now) % 40 < 16) { if (!A.removed) pk(A, t, 20); pk(B, t, 80); pk(nat, t, 80); }
+            if (leave && !A.removed && t - now >= 400) A.removeCell(eat);
+            /* the eat animation over (moveCell takes it out of removedCells) */
+            if (eat && t - now >= 480) LM.removedCells.length = 0;
+            for (const c of [A, B, nat]) if (!c.removed) mv(c, t);
+            frame(t);
+            const d = [A, B].filter((c) => !c.removed && c.invisible !== true);
+            out.shown.push(d.length === 1 ? d[0].x : d.length ? NaN : null);
+            out.nat.push(nat.x);
+        }
+        return out;
+    };
+    const ref = seam(false), sw = seam(true), at = 400 / 16 - 1;
+    const jumpOf = (s, from) => { let j = 0; for (let i = Math.max(10, from); i < s.length; i++) j = Math.max(j, Math.abs(s[i] - s[i - 1] - 8)); return j; };
+    const base = jumpOf(ref.shown, 1), jump = jumpOf(sw.shown, at), g0 = Math.abs(ref.shown[at - 1] - ref.nat[at - 1]);
+    let t1 = -1, grows = false;
+    for (let i = at; i < sw.shown.length; i++) if (Math.abs(sw.shown[i] - sw.nat[i]) > g0 + 1e-9) grows = true;
+    for (let i = sw.shown.length - 1; i >= at && t1 < 0; i--) if (Math.abs(sw.shown[i] - sw.nat[i]) >= 1) t1 = (i + 1 - at) * 16;
+    check('GP-03 the drawn copy leaves its view at a seam (' + g0.toFixed(1) + ' units ahead of the copy shown in its place): drawn once every frame, no jump (largest step off the motion ' +
+        jump.toFixed(1) + ', ' + base.toFixed(1) + ' without it), within 1 unit of that copy\'s own trajectory ' + t1 + ' ms after, never farther',
+    sw.shown.every(Number.isFinite) && jump <= base + 2 && !grows && t1 >= 0 && t1 <= 800, [jump.toFixed(1), base.toFixed(1), grows, t1]);
+    const ea = seam(true, true);
+    const back = ea.shown.findIndex((x, i) => i > at && x !== null);
+    check('GP-03  eaten instead: the other copy held hidden for the eat, then drawn on its own trajectory (nothing carried over)',
+        ea.shown[at] === null && back > at && ea.shown.slice(back).every((x, i) => Math.abs(x - ea.nat[back + i]) < 1e-9), [ea.shown[at], back]);
+}
+
 /* the opponent colours, rings and split ranges (compareCells) and the virus ranges come after the
  * frame's hide step: a copy hidden behind its twin and an unverified spectator's cell get none
  * (every packet sets invisible = false again, so before the hide step every copy was counted) */

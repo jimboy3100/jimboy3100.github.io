@@ -756,8 +756,11 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
         const s = MB.scene({ players: 2, v4: process.argv[2] });
         MB.populate(s);
         const copies = s.LM.cells.map((c) => Object.assign({}, c, { _ent: null }));
-        run(copies, 3, env(1));
         s.step(3);
+        /* the unit in focus there is the one in control here too (its view comes first, GP-02) */
+        const e2 = env(1);
+        e2.window.multiboxPlayerEnabled = s.focus() || null;
+        run(copies, 3, e2);
         const diff = s.LM.cells.filter((c, i) => c.invisible !== copies[i].invisible || c.id !== copies[i].id).length;
         check('K=2: the scene gives the two-player harness\'s result on the same ' + copies.length + ' cells', diff === 0 && copies.length === s.LM.cells.length, diff);
     }
@@ -1120,6 +1123,121 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
      * thousands of buckets wide; the frames after it, that cell held at its 200 ms limit, kept */
     check('kept search index: built again while its drift would pass LM_MB_GRID_MAX_DRIFT, and after a clock jump',
         at(355) === 'b' && at(371) === 'k' && at(5387) === 'b', A.log.join(''));
+}
+
+/* 19. Which copy is drawn (handoff 2026-11-30 GP-01 / 02 / 07 / 10 / 03): the identity matching stays
+ * as it is, the drawn copy of a matched cell is chosen by source quality. A source whose world
+ * updates are decisively behind the freshest source's (more than LM_SRC_STALE_MS) draws a cell only
+ * where no fresh copy does (a stale main copy hid the fresh tile copy behind it, or stayed drawn
+ * frozen next to it); every socket late at once (a busy page) changes nothing. The controlled unit's
+ * fresh view comes before the main connection's and the copies drawn last frame (a lower-numbered
+ * tile's copy drawn first stayed). A switch of the drawn copy keeps the drawn trajectory. */
+{
+    const now = () => Date.now();
+    const envOf = (list) => {
+        const ctx = env(1);
+        ctx.window.spects = list.map(([number, player, o]) => Object.assign({ number, player }, o));
+        return ctx;
+    };
+    /* a tile or unit with a world update `lag` ms ago and a fresh server view -5000..5000 */
+    const live = (lag, o) => Object.assign({ _lmWorldStamp: () => now() - (lag || 0), _lmCoverageOk: () => true,
+        _lmServerViewDisplay: (out) => { out[0] = out[1] = -5000; out[2] = out[3] = 5000; return out; } }, o);
+    const go = (ctx, cells, frames) => { ctx.window.spects.forEach((sp) => { sp.time = now(); }); return run(cells, frames, ctx); };
+    {
+        /* GP-01: the main socket 2 s behind tile 3 */
+        const ctx = envOf([[3, false, live(0)]]), LM = ctx.window.legendmod;
+        LM._lmLastWorldUpdate = now() - 2000;
+        const m = cell({ spectator: 0, _lmSrvName: 'E' }), t = cell({ spectator: 3, x: 1004, _lmSrvName: 'E' });
+        /* a moving cell: the main copy frozen where it was, the tile's copy where it is now */
+        const mf = cell({ spectator: 0, x: 2000, y: 0, _lmSrvName: 'F' }), tf = cell({ spectator: 3, x: 2600, y: 0, _lmSrvName: 'F' });
+        /* a main copy near the tile view's edge: no fresh view says it is gone */
+        const me = cell({ spectator: 0, x: 4950, y: 0, size: 40, targetSize: 40 });
+        const own = cell({ spectator: 0, isPlayerCell: true, x: -2000, y: 0 }), ownT = cell({ spectator: 3, x: -1996, y: 0 });
+        const all = [m, t, mf, tf, me, own, ownT];
+        go(ctx, all, 3);
+        check('GP-01 main socket 2 s behind a fresh tile: the tile\'s copy drawn, the stale main copy hidden behind it', !t.invisible && m.invisible && m._lmMbTwin === t,
+            [m.invisible, t.invisible]);
+        check('GP-01  a stale main copy matching nothing well inside the fresh tile view: not drawn; near its edge, P1\'s own cell: drawn',
+            mf.invisible && !tf.invisible && !me.invisible && !own.invisible && ownT.invisible, [mf.invisible, tf.invisible, me.invisible, own.invisible, ownT.invisible]);
+        LM._lmLastWorldUpdate = now();
+        go(ctx, all, 2);
+        check('GP-01  the main socket fresh again: the main copy drawn first', !m.invisible && t.invisible && !mf.invisible);
+        LM._lmLastWorldUpdate = now() - 450;
+        ctx.window.spects[0]._lmWorldStamp = () => now() - 450;
+        go(ctx, all, 2);
+        check('GP-07 every socket 450 ms late at once: nothing behind, the main copy drawn, nothing hidden for it', !m.invisible && t.invisible && !mf.invisible && !tf.invisible);
+    }
+    {
+        /* GP-02: tile 1 and unit 2 (alive) see a cell; tile 1 drew it first */
+        const mk = (ctl, lag) => {
+            const ctx = envOf([[1, false, live(0)], [2, true, live(lag, { active: true })]]), LM = ctx.window.legendmod;
+            LM._lmLastWorldUpdate = now();
+            ctx.window.multiboxPlayerEnabled = ctl;
+            const t = cell({ spectator: 1, x: 3000, _lmSrvName: 'G' });
+            go(ctx, [t], 2);
+            const u = cell({ spectator: 2, x: 3004, _lmSrvName: 'G' });
+            const m = cell({ spectator: 0, x: -3000, _lmSrvName: 'H' }), um = cell({ spectator: 2, x: -2996, _lmSrvName: 'H' });
+            const p1 = cell({ spectator: 0, isPlayerCell: true, x: 0, y: 2000 }), up = cell({ spectator: 2, x: 4, y: 2000 });
+            go(ctx, [t, u, m, um, p1, up], 3);
+            return { t, u, m, um, p1, up };
+        };
+        let r = mk(2, 0);
+        check('GP-02 unit 2 controlled: its copies drawn (not tile 1\'s drawn first, not the main copy)', !r.u.invisible && r.t.invisible && !r.um.invisible && r.m.invisible,
+            [r.t.invisible, r.u.invisible, r.m.invisible, r.um.invisible]);
+        check('GP-02  P1\'s own cell stays drawn (the controlled unit\'s copy of it hidden)', !r.p1.invisible && r.up.invisible);
+        r = mk(null, 0);
+        check('GP-02  P1 controlled: the copy drawn first stays, the main copy first, as before', !r.t.invisible && r.u.invisible && !r.m.invisible && r.um.invisible);
+        r = mk(2, 600);
+        check('GP-07  unit 2 controlled, its updates 600 ms behind the main socket\'s: no priority, as before', !r.t.invisible && r.u.invisible && !r.m.invisible && r.um.invisible);
+    }
+    {
+        /* GP-03: a cell moving at 0.5 units/ms seen by tile 1 (its packets 20 ms old on arrival) and
+         * unit 2 (80 ms old: its copy 30 units behind), a packet every 40 ms, each copy interpolated as
+         * moveCell does (from where it is drawn to the packet's place over 120 ms), a frame every
+         * 16 ms; unit 2 takes the control at 400 ms. nat: unit 2's copy as it moves by itself;
+         * plain: the same without the trajectory kept (the control: the jump the check must see). */
+        const trace = (switchAt, plain) => {
+            const ctx = envOf([[1, false, live(0)], [2, true, live(0, { active: true })]]), LM = ctx.window.legendmod;
+            LM._lmLastWorldUpdate = now();
+            if (plain) vm.runInContext('lmMbHandoff = function () {};', ctx);
+            const a = cell({ spectator: 1, y: 0, _lmSrvName: 'V', _lmVX: 0.5 }), b = cell({ spectator: 2, y: 0, _lmSrvName: 'V', _lmVX: 0.5 }), nat = {};
+            const pk = (c, t, age) => { c.startX = c.x; c.startY = c.y; c.targetX = 0.5 * (t - age); c.targetY = 0; c.updateTime = t; };
+            const mv = (c, t) => { const d = Math.max(0, Math.min(1, (t - c.updateTime) / 120)); c.x = c.startX + (c.targetX - c.startX) * d; c.y = c.startY + (c.targetY - c.startY) * d; };
+            for (const c of [a, b, nat]) { c.x = c.startX = c.targetX = c.y = c.startY = c.targetY = 0; c.updateTime = 0; }
+            LM.cells = [a, b];
+            const out = { shown: [], by: [], nat: [] };
+            for (let t = 16; t <= 1200; t += 16) {
+                if (t % 40 < 16) { pk(a, t, 20); pk(b, t, 80); pk(nat, t, 80); }
+                mv(a, t); mv(b, t); mv(nat, t);
+                ctx.window.multiboxPlayerEnabled = switchAt && t >= switchAt ? 2 : null;
+                ctx.window.spects.forEach((sp) => { sp.time = now(); });
+                LM.time = t;
+                ctx._frame();
+                const d = [a, b].filter((c) => !c.invisible);
+                out.shown.push(d.length === 1 ? d[0].x : NaN);
+                out.by.push(d.length === 1 ? d[0] : null);
+                out.nat.push(nat.x);
+            }
+            out.b = b;
+            return out;
+        };
+        const ref = trace(0), sw = trace(400), plain = trace(400, true);
+        /* the step of the drawn position in a frame off the steady motion (8 units a frame; a frame
+         * with a packet does not move: moveCell starts there), after the first 10 frames */
+        const jumpOf = (s, from) => { let j = 0; for (let i = Math.max(10, from); i < s.length; i++) j = Math.max(j, Math.abs(s[i] - s[i - 1] - 8)); return j; };
+        const at = 400 / 16 - 1, base = jumpOf(ref.shown, 1), jump = jumpOf(sw.shown, at), jump0 = jumpOf(plain.shown, at);
+        /* the gap to unit 2's own trajectory: at the switch, never more after it, and when it stays
+         * under 5 and under 1 unit */
+        const gap = (i) => Math.abs(sw.shown[i] - sw.nat[i]), g0 = Math.abs(sw.shown[at - 1] - sw.nat[at - 1]);
+        let grows = false, t5 = -1, t1 = -1;
+        for (let i = at; i < sw.shown.length; i++) if (gap(i) > g0 + 1e-9) grows = true;
+        for (let i = sw.shown.length - 1; i >= at; i--) { if (t1 < 0 && gap(i) >= 1) t1 = (i + 1 - at) * 16; if (t5 < 0 && gap(i) >= 5) t5 = (i + 1 - at) * 16; }
+        check('GP-03 the drawn copy switches (tile 1 to the controlled unit 2, ' + g0.toFixed(1) + ' units apart): drawn once every frame, no jump (largest step off the motion ' +
+            jump.toFixed(1) + ', ' + base.toFixed(1) + ' without a switch, ' + jump0.toFixed(1) + ' with the switch drawn as it was), on the unit\'s own trajectory within 5 units ' +
+            t5 + ' ms and 1 unit ' + t1 + ' ms after, never farther from it',
+        sw.shown.every(Number.isFinite) && sw.by[sw.by.length - 1] === sw.b && plain.by[plain.by.length - 1] === plain.b && jump <= base + 2 && jump0 > base + 15 &&
+            !grows && t5 >= 0 && t5 <= 400 && t1 >= 0 && t1 <= 800, [jump.toFixed(1), base.toFixed(1), jump0.toFixed(1), grows, t5, t1]);
+    }
 }
 
 if (failed) {

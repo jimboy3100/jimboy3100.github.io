@@ -32,6 +32,9 @@ function check(name, ok, info) {
 
 const fix = JSON.parse(fs.readFileSync(path.join(__dirname, 'lib/fullmap-twin-live.json'), 'utf8'));
 const NF = fix.fields, S = fix.strs, T0 = 100000;
+/* the capture through the hide step; lagOf(n): how many ms connection n's (0: the main socket's)
+ * world updates are behind (GP-10: sockets held up) */
+function replayLive(lagOf) {
 const spects = [];
 for (let k = 1; k <= 15; k++) spects.push({ number: k, staticX: 0 });
 const ctx = vm.createContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0 }, spects },
@@ -84,12 +87,13 @@ for (const [ft, rows] of fix.frames) {
         box.set(c.spectator, b);
     }
     const b0 = box.get(0);
-    if (b0) Object.assign(LM, { srvViewMinX: b0[0], srvViewMinY: b0[1], srvViewMaxX: b0[2], srvViewMaxY: b0[3], _lmLastWorldUpdate: wall });
+    if (b0) Object.assign(LM, { srvViewMinX: b0[0], srvViewMinY: b0[1], srvViewMaxX: b0[2], srvViewMaxY: b0[3], _lmLastWorldUpdate: wall - (lagOf ? lagOf(0) : 0) });
     for (const sp of spects) {
         const b = box.get(sp.number);
         sp.time = wall;
         sp._lmCoverageOk = () => true;
         sp._lmServerViewDisplay = (out) => { if (!b) return null; out[0] = b[0]; out[1] = b[1]; out[2] = b[2]; out[3] = b[3]; return out; };
+        if (lagOf) sp._lmWorldStamp = () => wall - lagOf(sp.number);
     }
     LM.time = now;
     ctx._frame();
@@ -98,6 +102,9 @@ for (const [ft, rows] of fix.frames) {
         _lmRawColor: c._lmRawColor, targetX: c.targetX, targetY: c.targetY, updateTime: c.updateTime, _lmVX: c._lmVX, _lmVY: c._lmVY, drawn: !c.invisible, colour: c.color }));
     gtFrames.push({ now, cells: snap });
 }
+return { ctx, LM, conns, gtFrames };
+}
+const R0 = replayLive(null), ctx = R0.ctx, conns = R0.conns, gtFrames = R0.gtFrames;
 
 /* Ground truth, independent of the rule: copies of one cell are the mutual nearest cells of two
  * connections with the same size (2 %, it grows between packets) and name, within max(20, 0.2 r) + 60 ms of their speeds of each
@@ -194,6 +201,46 @@ check('the drawn colour of a cell never turns back and changes at most once', co
     turnedBack + ' back, ' + twiceChanged + ' twice, of ' + colourLinked);
 check('the drawn colour changes only when the player\'s looks meet: 2 on this capture (1 with the same copies)', colourChanges <= 2 && sameCopiesChanges <= 1,
     colourChanges + ' (' + (colourChanges - namelessChanges) + ' named, ' + namelessChanges + ' nameless, ' + sameCopiesChanges + ' with the same copies) of ' + colourLinked);
+
+/* GP-10 (handoff 2026-11-30): Full Map spectate with sockets held up: the main socket's world updates
+ * 2 s behind (its view is not the primary one then) and the tile that draws the most shared cells
+ * 600 ms behind the other tiles (a seam where two tiles' packets come apart). A cell a tile in step
+ * sees is drawn by that tile's copy, each cell once, the drawn copy kept while the same connections
+ * see it. */
+{
+    const tally = (frames, slow) => {
+        const r = { multi: 0, twice: 0, never: 0, alone: 0, aloneHidden: 0, withSlow: 0, bySlow: 0, linked: 0, switches: 0, by: new Map() };
+        let prevRep = null;
+        for (const f of frames) {
+            const now = new Map();
+            for (const g of truth(f)) {
+                const d = g.filter((c) => c.drawn), sig = g.map((c) => c.id).sort((a, b) => a - b).join(',');
+                if (g.length > 1) {
+                    r.multi++;
+                    if (d.length > 1) r.twice++;
+                    if (!d.length) r.never++;
+                    if (d.length) r.by.set(d[0].spectator, (r.by.get(d[0].spectator) || 0) + 1);
+                    if (g.some((c) => c.spectator === slow) && g.some((c) => c.spectator !== slow && c.spectator !== 0)) { r.withSlow++; if (d.length && d[0].spectator === slow) r.bySlow++; }
+                } else { r.alone++; if (!d.length) r.aloneHidden++; }
+                for (const c of g) now.set(c.id, { sig, rep: d.length ? d[0].id : null });
+                const p = prevRep && g.map((c) => prevRep.get(c.id)).find(Boolean);
+                if (p && p.sig === sig && p.rep && d.length) { r.linked++; if (p.rep !== d[0].id) r.switches++; }
+            }
+            prevRep = now;
+        }
+        return r;
+    };
+    const a0 = tally(gtFrames, -1), slow = [...a0.by.entries()].filter(([n]) => n > 0).sort((x, y) => y[1] - x[1])[0][0];
+    const a = tally(gtFrames, slow), b = tally(replayLive((n) => (n === 0 ? 2000 : n === slow ? 600 : 0)).gtFrames, slow);
+    check('GP-10 tile ' + slow + ' 600 ms behind the other tiles, the main socket 2 s: a cell another tile sees is drawn by that one (' + b.bySlow + ' of ' + b.withSlow +
+        ' by tile ' + slow + ', in step ' + a.bySlow + '), each cell once (' + b.twice + ' twice, ' + b.never + ' never, of ' + b.multi + '), the drawn copy kept (' + b.switches + ' switches of ' + b.linked + ')',
+    a.bySlow > 50 && b.bySlow === 0 && b.twice <= b.multi * 0.005 && b.never === 0 && b.switches === 0 && b.linked > 200);
+    /* a cell only the slow tile has, well inside another tile's fresh view, is not drawn (that tile
+     * would have it: the frozen copy of a cell that moved on or went); the capture's views are the
+     * boxes of each connection's cells (no server view was recorded) and its copies are not frozen, so
+     * this only counts them */
+    console.log('info GP-10 cells seen by one connection: ' + a.aloneHidden + ' of ' + a.alone + ' hidden in step, ' + b.aloneHidden + ' of ' + b.alone + ' with tile ' + slow + ' behind');
+}
 
 /* The shared colour cache (_lmMbLooks, real _lmMbLookSet / lmMbLookOf): at its cap of 4096 keys
  * it was cleared whole, and a live player's look, stamped on the cell as stored, was never stored
