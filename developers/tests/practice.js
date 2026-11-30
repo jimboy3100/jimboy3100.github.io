@@ -429,6 +429,12 @@ S.SPLIT_MODES.forEach(mode => {
     const at = S.ghostAt(gh, 5);
     check('ghost: position and mass between samples', near(at.x, 50) && near(at.y, 25) && near(at.m, 150) && S.ghostAt(gh, 11) === null && S.ghostAt(gh, -1) === null);
     check('ghost: a dead sample shows nothing', S.ghostAt([0, 0, 0, 0, 10, 0, 0, 0], 5) === null);
+    /* the recording lasts the whole run (it stopped at 1000 samples = 160 s: the mass graph froze and the ghost ended there) */
+    const lw = S.createWorld({ exercise: 'free', bots: 0, viruses: 0, duration: 180, seed: 5 });
+    for (let i = 0; i < 20000 && !lw.over; i++) S.step(lw);
+    const lastT = lw.samples[lw.samples.length - 4];
+    const lg = S.recordRun(null, S.bestKey(lw.cfg), lw.result, lw.samples, 1000).store.best[S.bestKey(lw.cfg)].g;
+    check('ghost: a 180 s run is sampled to its end (last sample tick ' + lastT + ')', lastT >= 4400 && lg.length <= 2400 && S.ghostAt(lg, 170000 / S.TICK_MS) !== null);
 }
 
 /* ---------- leaving a live game asks first, also when only a multibox unit plays (audit A16) ---------- */

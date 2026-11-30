@@ -733,7 +733,8 @@
         if (c && c.m > w.peak) w.peak = c.m;
         if (w.tick - w.lastSample < 4) return;
         w.lastSample = w.tick;
-        if (w.samples.length >= 4000) return;
+        /* at most 4000 samples of 4 numbers (one per 4 ticks: 640 s, longer than the longest run, 600 s) */
+        if (w.samples.length >= 4 * 4000) return;
         w.samples.push(w.tick, c ? Math.round(c.x) : 0, c ? Math.round(c.y) : 0, c ? Math.round(c.m) : 0);
     }
     /** @param {SimWorld} w */
