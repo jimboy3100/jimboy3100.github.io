@@ -236,7 +236,8 @@
                     } //else u += e.charAt(s);
                 r.push(u)
             }
-        for (i = 0; i < r.length; i++) a.innerHTML += "<p>" + r[i] + "</p>";
+        /* the nick can hold words from api.urbandictionary.com: text, never HTML */
+        for (i = 0; i < r.length; i++) { var pEl = document.createElement("p"); pEl.textContent = r[i]; a.appendChild(pEl); }
         return !0
     }
     "http://agar.io/" === document.referrer && (document.querySelector("a#link_install_script").innerHTML = "Реинсталировать скрипт");
