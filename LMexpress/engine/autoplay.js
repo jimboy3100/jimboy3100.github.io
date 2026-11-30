@@ -8,7 +8,6 @@ function _apEsc(value) {
 
 window.autoteammatenicks = [];
 window.targetFood = null;
-window.targetFood = null;
 /* calcTarget forces some display settings while autoplay runs. Remember the user's
  * values on the first packet and put them back when autoplay is turned off, so they
  * are not lost (and saved) after a J/R toggle. */

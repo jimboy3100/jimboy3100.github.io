@@ -3307,59 +3307,15 @@
                 console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Client version:', version, string); //
             } //
         },
-        /*
-                    generateClientKey(t, e) {
-                        if (!t.length || !e.byteLength) return null;
-                        for (var i = null, s = 1540483477, o = t.match(/(ws+:\/\/)([^:]*)(:\d+)/)[2], a = o.length + e.byteLength, n = new Uint8Array(a), r = 0; r < o.length; r++) n[r] = o.charCodeAt(r);
-                        n.set(e, o.length);
-                        for (var l = new DataView(n['buffer']), h = a - 1, c = 4 + (h - 4 & -4) | 0, u = 255 ^ h, d = 0; h > 3;) i = 0 | Math.imul(l.getInt32(d, true), s), u = (0 | Math.imul(i >>> 24 ^ i, s)) ^ (0 | Math.imul(u, s)), h -= 4, d += 4;
-                        switch (h) {
-                            case 3:
-                                u = n[c + 2] << 16 ^ u, u = n[c + 1] << 8 ^ u;
-                                break;
-                            case 2:
-                                u = n[c + 1] << 8 ^ u;
-                                break;
-                            case 1:
-                                break;
-                            default:
-                                i = u;
-                        }
-                        return i != u && (i = 0 | Math.imul(n[c] ^ u, s)), i ^= u = i >>> 13, i = 0 | Math.imul(i, s), i ^= u = i >>> 15, console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Generated client key:', i),window.generatedClientKey=i, i;
-                    },
-                    shiftKey(t) {
-                        //if (window.disableIntegrity!=false){ //
-                        return t = 0 | Math.imul(t, 1540483477), t = 114296087 ^ (0 | Math.imul(t >>> 24 ^ t, 1540483477)), (t = 0 | Math.imul(t >>> 13 ^ t, 1540483477)) >>> 15 ^ t;
-                        //} //
-                        //else{ //
-                        //return 0; //
-                        //} //
-                    },
-                    */
         generateClientKey(ip, options) {
             if (!ip.length || !options.byteLength) {
                 return null;
             }
             var x = null;
             var suggestedValue = 1540483477;
-            //var ipCheck = ip.match(/(ws+:\/\/)([^:]*)(:\d+)/)[2];
+            /* key input: host + path (no trailing slash) of the server URL */
             var parsedUrl = new URL(ip);
             var ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
-            // Fix here: manually extract the hostname
-            /*var ipCheck;
-            try {
-                // Remove protocol prefix
-                ipCheck = ip.replace(/^(ws+:\/\/|wss+:\/\/)/, ''); // Handles both ws:// and wss://
-
-                // Remove path suffix if present
-                ipCheck = ipCheck.split('/')[0];
-                console.log("ipCheck:", ipCheck);
-                console.log("server version2:", options);
-                } catch (e) {
-                console.error("Invalid IP format", e);
-                return null;
-            }*/
-            // End of new code
 
             var newLength = ipCheck.length + options.byteLength;
             var uint8Arr = new Uint8Array(newLength);
@@ -3434,19 +3390,6 @@
                 return view;
             }
         },
-        /*
-        shiftMessage(t, e, i) {
-            //if (window.disableIntegrity!=false){ //
-            if (i)
-                for (s = 0; s < t.length; s++) t.writeUInt8(t.readUInt8(s) ^ e >>> s % 4 * 8 & 255, s);
-            else
-                for (var s = 0; s < t.byteLength; s++) t.setUint8(s, t.getUint8(s) ^ e >>> s % 4 * 8 & 255);
-            return t;
-            //} //
-            //else{ //
-            //return t; //
-            //} //
-        },		*/
         //https://github.com/pierrec/node-lz4/blob/master/lib/binding.js
         pingTimer() {
             if (!this.pingUsed) {

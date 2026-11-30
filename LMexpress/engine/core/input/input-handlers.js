@@ -589,6 +589,7 @@
         };
     }
 
+    /* Compatibility hook: agar.io's own code calls window.addKeyListeners(); this no-op keeps its key handler out. */
     window.addKeyListeners = function () { };
 
     function Node(view, offset) {
