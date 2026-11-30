@@ -280,6 +280,26 @@ function boot(opts) {
   check('pagehide: the pending list save is written', JSON.parse(st2.getItem('lmNotifications') || '{}').items.length === 1);
 }
 
+/* 8c. The import applies without a reload (app-menu.js _lmImportLive calls reloadPrefs): the
+ * imported muted categories survive the next save (the import's own toast, 1 s later); the read
+ * mark stays this device's */
+{
+  const st = makeStorage();
+  st.setItem('lmNotificationPrefs', JSON.stringify({ muted: { party: true } }));
+  const b = boot({ storage: st });
+  b.toastr.info('hello'); b.flush();
+  b.api.markAllRead();
+  const cur = JSON.parse(st.getItem('lmNotificationPrefs'));
+  st.setItem('lmNotificationPrefs', JSON.stringify(Object.assign(cur, { muted: { chat: true, other: true } })));
+  b.api.reloadPrefs();
+  b.toastr.success('Settings imported');
+  b.flush();
+  const after = JSON.parse(st.getItem('lmNotificationPrefs'));
+  check('live import: the imported muted categories survive the next save', JSON.stringify(after.muted) === JSON.stringify({ chat: true, other: true }) &&
+    b.api.isMuted('chat') && !b.api.isMuted('party'));
+  check('live import: the read mark stays this device\'s', after.readId === 1);
+}
+
 /* 9. volume math */
 {
   const { core } = boot();

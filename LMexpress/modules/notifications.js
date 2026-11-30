@@ -275,6 +275,16 @@
         writeKey(PREFS_KEY, JSON.stringify(prefs));
     }
 
+    /* The muted categories stored now into the running prefs: an import or a cloud download wrote
+     * them (lmImportExtras, the muted field only) and the next save (the import's own toast, 1 s
+     * later) would write the old ones back. The read mark and the list filter stay this device's. */
+    function reloadPrefs() {
+        load();
+        var ls = storage(), raw = null;
+        try { raw = ls && ls.getItem(PREFS_KEY); } catch (e) { }
+        /** @type {NfPrefs} */ (prefs).muted = parsePrefs(raw).muted;
+    }
+
     /* toasts come in bursts: write once they settle */
     function saveSoon() {
         if (saveTimer) return;
@@ -898,6 +908,8 @@
             saveNow();
             ui.syncMutes();
         },
+        /* the import (app-menu.js _lmImportLive) after it wrote lmNotificationPrefs */
+        reloadPrefs: function () { reloadPrefs(); try { ui.syncMutes(); } catch (e) { } },
         soundVolume: soundVolume,
         duckPlayback: duckPlayback,
         channelVolume: channelVolume,
@@ -925,11 +937,7 @@
             if (!saveTimer) return;
             /* Export / Import Settings reloads the page after writing the muted categories: the
              * stored ones are kept (a mute change is written at once, so nothing of ours is lost) */
-            if (root._lmSettingsReload) {
-                var ls = storage(), raw = null;
-                try { raw = ls && ls.getItem(PREFS_KEY); } catch (e) { }
-                /** @type {NfPrefs} */ (prefs).muted = parsePrefs(raw).muted;
-            }
+            if (root._lmSettingsReload) reloadPrefs();
             saveNow();
         });
         root.addEventListener('resize', function () { if (ui.bell) { ui.placedAt = null; refresh(); } });

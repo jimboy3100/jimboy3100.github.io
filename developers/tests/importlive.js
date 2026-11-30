@@ -286,5 +286,26 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         els.messageSound.value === 'https://x/chat.mp3' && els.commandSound.value === 'https://x/cmd.mp3' && els.virusSoundurl.value === 'https://x/virus.mp3', c.loaded.join());
 }
 
+/* Modules that keep their stored data in memory read what the import wrote again (the real
+ * _lmImportLive): their next save wrote the old values back (S1 notification prefs) */
+{
+    const liveCut = cut(og, '        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {');
+    const liveSrc = liveCut.slice(0, liveCut.lastIndexOf('return need;')) + 'return need; }';
+    const calls = [];
+    const store = { lmNotificationPrefs: '{"muted":{"chat":true}}' };
+    const c = { clearTimeout: () => { }, defaultmapsettings: {}, JSON, Object, Array };
+    c.window = {
+        localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+        LMNotifications: { reloadPrefs: () => calls.push('nf') }
+    };
+    vm.createContext(c);
+    vm.runInContext('this.app = { ' + liveSrc + ', saveSettings() { } };', c);
+    const run = (touched, backup) => { calls.length = 0; return c.app._lmImportLive({ ogarioSettings: {} }, k => k === 'ogarioSettings', backup, touched, []); };
+    let need = run(['lmNotificationPrefs'], { lmNotificationPrefs: '{"muted":{"party":true}}' });
+    check('live import: changed muted notification categories are read again by the centre, no Reload', calls.join() === 'nf' && need.indexOf('lmNotificationPrefs') === -1, { calls, need });
+    need = run(['lmNotificationPrefs'], { lmNotificationPrefs: store.lmNotificationPrefs });
+    check('live import: unchanged notification prefs are left alone', calls.length === 0 && need.length === 0, { calls, need });
+}
+
 console.log(fail ? fail + ' failed' : 'all import checks passed');
 process.exit(fail ? 1 : 0);

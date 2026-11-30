@@ -233,6 +233,13 @@
                     if (ME && typeof ME.reload === 'function') { try { ME.reload(); } catch (e) { need.push('lm-mobile-layouts'); } }
                     else need.push('lm-mobile-layouts');
                 }
+                /* the muted notification categories: the centre keeps its prefs in memory and its
+                 * next save (the import's own toast) wrote the old ones back */
+                var NF = window.LMNotifications;
+                if (changed('lmNotificationPrefs') && NF) {
+                    if (typeof NF.reloadPrefs === 'function') { try { NF.reloadPrefs(); } catch (e) { need.push('lmNotificationPrefs'); } }
+                    else need.push('lmNotificationPrefs');
+                }
                 ['lmGamepad', 'prefix', 'lang', 'lmHudLayouts'].forEach(function (k) { if (changed(k)) need.push(k); });
                 /* the Multibox players' profiles: P1 / P2 of the import become the selected pair,
                  * the open players keep playing (nothing opens or closes) */
