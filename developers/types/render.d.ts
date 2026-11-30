@@ -291,7 +291,7 @@ interface LmJellySkinResult {
 /* one player's box (lmMultiboxPlayerBox); w: its weight in the shared frame; stall: not moving */
 interface LmMbCameraBox {
     x: number; y: number; size: number; minX: number; maxX: number; minY: number; maxY: number;
-    w?: number; stall?: boolean;
+    w: number; stall?: boolean;
 }
 interface LmMbCameraOut { x: number; y: number; zoom: number; both: number; size: number; }
 interface LmMbCamera {
@@ -308,6 +308,36 @@ declare function lmMbShadowOn(): boolean;
 declare function lmMbShadowColor(cell: LmCell | null | undefined): string | null;
 /* boot/lib-guard.js: the top-level alias of window.application */
 declare var application: Window['application'];
+/* ---- page globals of render-frame.js (the camera and renderFrame) ---- */
+/* multibox/mb-players.js: the spect.js connections (units, Full Map tiles, the spectator) */
+declare var spects: LmMbUnit[];
+declare function getActiveSpect(unitNumber: number | null | undefined): LmMbUnit | null;
+/* multibox/mb-camera-hud.js */
+declare var LM_MB_CAMERA_NEAR: number;
+declare var LM_MB_CAMERA_FAR: number;
+declare function lmSmoothstep(edge0: number, edge1: number, x: number): number;
+/* fn(player, slot, arg) for each of our players in slot order; true stops */
+declare function lmMbEachPlayer<A>(fn: (p: LmConnection | LmMbUnit, slot: number, arg: A) => boolean | void, arg: A): void;
+declare function lmMbCameraCollect(p: LmConnection | LmMbUnit, slot: number, f: LmMbCamera): boolean | void;
+/* multibox/mb-food-dedup.js */
+declare function lmMbFrameHide(): void;
+/* boot/runtime-globals.js: Dying Light */
+declare var _lmDl: boolean;
+declare function lmDlSync(): void;
+declare function lmDlBackground(): { url?: string; img?: HTMLImageElement | null; alpha?: number } | null;
+/* world/cell-model.js: indexed cell lists (the slot kept on the cell under idxProp) */
+declare function lmIdxOf(arr: LmCell[] | null | undefined, cell: LmCell, idxProp: string): number;
+declare function indexedPush(arr: LmCell[], cell: LmCell, idxProp: string): void;
+/* settings/theme-presets.js: screen shake, death particles, the team pie and the death cinematic */
+declare var _screenShakeStart: number;
+declare var _SCREEN_SHAKE_DURATION: number;
+declare var _SCREEN_SHAKE_AMPLITUDE: number;
+interface LmDeathParticle { x: number; y: number; vx: number; vy: number; r: number; color: string; born: number; duration: number; }
+declare var _deathParticles: LmDeathParticle[];
+declare function _getParticleBlob(color: string): HTMLCanvasElement;
+declare function _lmPieX(defaultX: number, pieWidth: number): number;
+/* snapshot: a piece of _elDeathVisual (any, as LmElDeathVisual keeps its other fields) */
+declare function _drawExpandingLandDeathSnapshotCell(ctx: CanvasRenderingContext2D | null, snapshot: any, x: number, y: number, radius: number, alpha: number): void;
 interface DrawRender {
     /* ---- render-el-map.js: the shared canvas / frame fields, Expanding Land map deformation,
      * debris and the spawn burst ---- */
@@ -336,7 +366,8 @@ interface DrawRender {
     pi2: number;
     battleAreaMap: HTMLCanvasElement | null;
     battleAreaMapCtx: CanvasRenderingContext2D | null;
-    pieChart: HTMLCanvasElement | null;
+    /* _failed: drawing it threw (not drawn again); naturalWidth: read defensively (a canvas has none) */
+    pieChart: (HTMLCanvasElement & { _failed?: boolean; naturalWidth?: number }) | null;
     pellet: HTMLImageElement | null;
     indicator: HTMLImageElement | null;
     counterTime: number;
@@ -370,8 +401,9 @@ interface DrawRender {
     getLegendWorldAttachedRenderPoint(worldX: number, worldY: number, out?: LmElMapPoint): LmElMapPoint;
     /* runs callback with the cell moved to its deformed position; its result (undefined without a cell) */
     withLegendWorldDeformedCellRenderState(cell: LmCell, callback: () => unknown): unknown;
-    drawLegendWorldDeformedCanvasCell(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved: boolean): unknown;
-    _elDeformedCellDraw(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved: boolean): unknown;
+    /* cellMoved: cell.draw's second argument (none: false) */
+    drawLegendWorldDeformedCanvasCell(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
+    _elDeformedCellDraw(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
     /* direction +1 / -1 (see _elMapDeform.direction) */
     spawnLegendWorldMapDebris(direction: number, count: number, strength: number): void;
     updateLegendWorldMapDebris(dt: number): void;
@@ -930,7 +962,8 @@ interface DrawRender {
     /* assigned only */
     _cachedNick: string | null;
     /* nick -> its chat line (showChat) */
-    _chatLookup: Map<string, unknown>;
+    /* nick -> its newest chat or command line of the last 15 s (application.chatHistory / commandHistory) */
+    _chatLookup: Map<string, { time: number; [key: string]: unknown }>;
     _drawSettings: Record<string, unknown>;
     _elEntranceAlpha: number;
     _elEntranceRotation: number;

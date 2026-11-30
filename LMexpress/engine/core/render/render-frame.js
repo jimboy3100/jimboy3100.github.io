@@ -384,6 +384,8 @@
             /* Build chat/command lookup map once per frame — with message filters */
             var _chatMap = this._chatLookup || (this._chatLookup = new Map());
             _chatMap.clear();
+            /* LM.time: the number _now above */
+            /** @type {number} */
             var _now = LM.time;
             /* Cache nick from DOM — avoid jQuery DOM query every frame.
              * Updated on input change via event listener (set up once below). */
@@ -391,7 +393,7 @@
                 this._nickCacheInit = true;
                 try {
                     this._cachedNick = $('#nick').val() || null;
-                    $('#nick').on('input change', function() {
+                    $('#nick').on('input change', /** @this {HTMLInputElement} the nick field */ function() {
                         drawRender._cachedNick = $(this).val() || null;
                     });
                 } catch (_e) { this._cachedNick = null; }
@@ -443,6 +445,9 @@
             _ds.virMassShots = defaultmapsettings.virMassShots;
             _ds.namesStroke = defaultmapsettings.namesStroke;
             _ds.massStroke = defaultmapsettings.massStroke;
+            /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
+             * before (render() caught and logged it) */
+            if (!this.ctx) return;
             this.ctx.clearRect(0, 0, this.canvasWidth * (this.dpr || 1), this.canvasHeight * (this.dpr || 1));
             this.ctx.save();
             this.ctx.scale(this.dpr || 1, this.dpr || 1);
@@ -968,6 +973,7 @@
              * ============================================================
              */
             var _applyEntranceToWorldLayer =
+                /** @param {HTMLElement | null | undefined} layer */
                 function (
                     layer
                 ) {
@@ -1976,8 +1982,9 @@
                 ) {
                     /* cacheSkin() uploads new skins eagerly only while this is recent */
                     this._lmGlSceneAt = Date.now();
+                    /* unifiedWebGLAllowed: this.gl is set */
                     var worldGl =
-                        this.gl;
+                        /** @type {WebGL2RenderingContext} */ (this.gl);
 
 
                     /*
@@ -2200,14 +2207,15 @@
                         (window.LMHudHelpers && window.LMHudHelpers.worldActive && window.LMHudHelpers.worldActive(LM))));
                 if (_lmFgOn) {
                     this._lmFitOverlay();
-                    _lmFxCtx = this.overlayCtx;
+                    /* _lmFgOn: overlayCanvas and overlayCtx are set */
+                    _lmFxCtx = /** @type {CanvasRenderingContext2D} */ (this.overlayCtx);
                     _lmFxCtx.setTransform(1, 0, 0, 1, 0, 0);
                     /* only when something is on it (a resize leaves it empty) */
-                    if (this._lmOverlayDirty !== false) _lmFxCtx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
+                    if (this._lmOverlayDirty !== false) _lmFxCtx.clearRect(0, 0, /** @type {HTMLCanvasElement} */ (this.overlayCanvas).width, /** @type {HTMLCanvasElement} */ (this.overlayCanvas).height);
                     this._lmOverlayDirty = true;
                     _lmFxCtx.setTransform(this.ctx.getTransform());
                     this._lmOverlayFxFrame = true;
-                    if (this.overlayCanvas.style.display !== 'block') this.overlayCanvas.style.display = 'block';
+                    if (/** @type {HTMLCanvasElement} */ (this.overlayCanvas).style.display !== 'block') /** @type {HTMLCanvasElement} */ (this.overlayCanvas).style.display = 'block';
                     this._lmOverlayFxShown = true;
                 } else if (this._lmOverlayFxShown && this.overlayCanvas &&
                     /* (the death cinematic is drawn on it at the end of the frame) */
@@ -2437,7 +2445,8 @@
                         );
                 }
 
-                if (defaultmapsettings.debug) {
+                /* debug: no setting of the schema, the top bar debug button (app-chat-upload.js) sets it */
+                if (/** @type {LmSettingsValues & { debug?: boolean }} */ (defaultmapsettings).debug) {
                     this.drawViewPorts(this.ctx);
                 }
             } catch (eRenderScene) {
@@ -2457,7 +2466,8 @@
                     } catch (ePieChart) { }
                 }
                 _lmPieOnOverlay = !!(this._lmFrameGL && this.overlayCanvas);
-                if (!_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || this.pieChart.naturalWidth > 0)) {
+                /* naturalWidth: none on a canvas (undefined > 0 is false) */
+                if (!_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || /** @type {number} */ (this.pieChart.naturalWidth) > 0)) {
                     /* The DPR scale is already restored here: re-apply it so
                      * the CSS-pixel position/size is right on HiDPI. */
                     this.ctx.save();
@@ -2523,7 +2533,8 @@
                     }
                     /* screen space (CSS pixels) for the pie and the death cinematic */
                     oCtx.setTransform(this.overlayCanvas.width / oW, 0, 0, this.overlayCanvas.height / oH, 0, 0);
-                    if (_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || this.pieChart.naturalWidth > 0)) {
+                    /* naturalWidth: none on a canvas (undefined > 0 is false) */
+                    if (_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || /** @type {number} */ (this.pieChart.naturalWidth) > 0)) {
                         this._lmOverlayDirty = true;
                         try {
                             oCtx.drawImage(this.pieChart, _lmPieX(oW - this.pieChart.width - 10, this.pieChart.width), 10);
