@@ -761,9 +761,11 @@ window.sendAutomationUpdate = function (eventFinished) { if (window.application)
 window.sendActionCountersUpdate = function (counters) { if (window.application) return window.application.sendActionCountersUpdate(counters); };
 window.sendAbTestGroupsUpdate = function (groups) { if (window.application) return window.application.sendAbTestGroupsUpdate(groups); };
 
-var root = protobuf.parse(proto, { keepCase: true }).root;
-window.mesega = root.lookupType("Data");
-var compressed = root.lookupType("uncompressedData");
+/* protobuf.min.js did not load: proto.decoder.js already logged it. The agar.io messages cannot be
+ * read or sent then (mesega stays undefined), but everything after this line must still be defined. */
+var root = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
+window.mesega = root ? root.lookupType("Data") : undefined;
+var compressed = root ? root.lookupType("uncompressedData") : undefined;
 function decodeMobileData(data) {
     /*
      * Decode exactly what was received.

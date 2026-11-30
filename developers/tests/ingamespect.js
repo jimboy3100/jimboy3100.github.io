@@ -2312,7 +2312,7 @@ async function sec26() {
         Blob, Response, DecompressionStream, setTimeout, clearTimeout };
     pc.window = pc;
     vm.createContext(pc);
-    const decA = src.indexOf('var root = protobuf.parse(proto'), decB = block('function decodeMobileData(data) {', decA);
+    const decP = src.indexOf('protobuf.parse(proto, { keepCase: true })'), decA = decP < 0 ? -1 : src.lastIndexOf('\n', decP) + 1, decB = block('function decodeMobileData(data) {', decA);
     const inflate = block('window.decodeCompressedMobileData = function (bytes) {');
     if (decA < 0 || !decB || !inflate) { check('26. ogario.v4.js decodeMobileData / decodeCompressedMobileData found', false); return; }
     vm.runInContext(fs.readFileSync(path.join(R, 'LMexpress', 'vendor', 'protobuf.min.js'), 'utf8'), pc);
