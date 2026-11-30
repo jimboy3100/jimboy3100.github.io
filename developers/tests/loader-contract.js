@@ -58,7 +58,25 @@ function verifyLoaders() {
         });
     });
 }
+/* play.html loads LMmobile.js on phones with the page's own ?v= (it stayed at 3.697 while the page was
+ * at 3.702: a phone could keep an old LMmobile.js from its cache next to new files). Was mobileprefs.js. */
+function verifyPhoneLoader() {
+    const vm = require('node:vm');
+    const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    const loader = /<script>\s*(\/\* A touch-only device[\s\S]*?)<\/script>/.exec(page);
+    const core = /src="([^"]*\/LMexpress\/engine\/ogario\.v4\.js\?v=[^"]+)"/.exec(page);
+    assert(loader && core, 'play.html: the phone loader and the ogario.v4.js tag found');
+    const added = [];
+    const doc = { querySelector: (sel) => (sel === 'script[src*="/LMexpress/engine/ogario.v4.js"]' ? { src: core[1] } : null),
+        createElement: () => ({}), body: { appendChild: (el) => added.push(el) } };
+    const mm = (q) => ({ matches: q === '(pointer: coarse)' });
+    vm.runInNewContext(loader[1], { document: doc, window: { matchMedia: mm }, matchMedia: mm });
+    const v = /\?v=[^&#"]+/.exec(core[1])[0];
+    assert(added.length === 1 && added[0].src === 'https://www.legendmod.ml/LMmobile/LMmobile.js' + v, 'play.html: a phone loads LMmobile.js with the page\'s version ' + v);
+    console.log('ok play.html: a phone loads LMmobile.js with the page\'s version (' + v + ')');
+}
 if (require.main === module) {
+    verifyPhoneLoader();
     verifyLoaders().catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }

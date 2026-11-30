@@ -132,6 +132,10 @@ check('first tick after reset arms no timer', !win.playerCellsId[80] || win.play
     check('merge rings: the duration and mass of the merge timer (they had 30 s + 0.02 s per mass)', i > 0 && body.indexOf('MT.duration(MT.cellMass(cell))') > 0 && body.indexOf('mass * 0.02') < 0);
     const MT = win.MergeTimerController;
     check('merge timer: 29 s + 8/300 s per mass of the size the server sent', Math.abs(MT.duration(MT.cellMass({ size: 10, targetSize: 300 })) - (29 + 8 / 300 * 900)) < 1e-9);
+    /* (moved from hudhelpers.js, DUP-16) */
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    check('merge duration: 37 s at mass 300, 29 s at mass 0', near(MT.duration(300), 37) && near(MT.duration(0), 29));
+    check('merge mass: targetSize, else the drawn size, else cell.mass', near(MT.cellMass({ size: 100, targetSize: 200, mass: 100 }), 400) && near(MT.cellMass({ size: 100 }), 100) && MT.cellMass({ mass: 70 }) === 70);
 }
 
 /* lifecycle: with LMEvents the 100 ms tick runs only while Merge timer is on (it ran and returned

@@ -86,8 +86,8 @@ check('mass bad values', P.formatMass(-5, 1) === '0' && P.formatMass(NaN, 3) ===
 
 // merge timing (the merge sound); the merge countdown in seconds is removed
 const MT = ctx.MergeTimerController;
-check('merge duration: one rule, that of the merge timer (LegendWorld server.c: 29 + 8/300 per mass)', near(MT.duration(300), 37) && near(MT.duration(0), 29) && !('mergeDuration' in P));
-check('merge mass: the size the server sent (targetSize), not the drawn one', near(MT.cellMass({ size: 100, targetSize: 200, mass: 100 }), 400) && near(MT.cellMass({ size: 100 }), 100) && MT.cellMass({ mass: 70 }) === 70);
+/* the rule itself (duration, cellMass) is checked in mergetimer.js */
+check('merge duration and mass: the merge timer\'s (no copy of the rule here)', typeof MT.duration === 'function' && typeof MT.cellMass === 'function' && !('mergeDuration' in P));
 check('the merge countdown in seconds is gone', !('countdownText' in P) && !('mergeLeft' in H));
 {
     const owner = { prevCount: 0, beep: false };
