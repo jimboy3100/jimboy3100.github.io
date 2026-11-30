@@ -798,6 +798,20 @@ for (const withUnit of [false, true]) {
         e.LM.serverType = 'agario'; e.LM.addSpect();
         check('    ... back on agar.io: the in-game spectator opens, buttons shown' + tag, e.ingame().length === 1 && e.ctx.vis['#set-ingameSpectator'] === true);
     }
+    /* (20c) an Expanding Land private room: its URL holds a spent single-use ticket, so the in-game
+     * spectator closes and nothing opens (it was refused and retried every 3 min); the mode stays */
+    {
+        const e = mk();
+        e.ctx._lmIsRoomUrl = (u) => typeof u === 'string' && u.indexOf('/el-room/') !== -1;
+        e.app.setShowIngameSpectator();
+        const ig = e.ingame()[0], n0 = e.sockets.length;
+        Object.assign(e.LM, { ws: 'wss://eu.expanding.land/el-room/ABCDEF?t=spent', integrity: false, serverType: 'expandingland' });
+        e.LM.addSpect();
+        check('(20c) private room border, in-game on: spectator closed, no socket opened, mode kept' + tag, !!ig && e.ingame().length === 0 &&
+            e.sockets.length === n0 && e.ctx.lmSpecMode === 'ingame' && e.unitOk());
+        Object.assign(e.LM, { ws: 'wss://test', integrity: true, serverType: 'agario' }); e.LM.addSpect();
+        check('    ... back on agar.io: the in-game spectator opens' + tag, e.ingame().length === 1);
+    }
     /* (21) Teams and Battle Royale: no Full Map grid (owner, until a recording shows it works there) */
     for (const gm of [':teams', ':battleroyale']) {
         const e = mk();

@@ -4383,8 +4383,11 @@
              * A spectator of the live server still open here is closed: the connection flush of
              * Practice and of the replay join closes them all, this keeps it so if a way in skips it
              * (its cells would be drawn over the replay or the arena); multibox units stay */
-            /* Sigmally / Senpa the same: spect.js has no protocol for them (addSpect hides the buttons) */
-            if (this._lmSpecLocal() || this.serverType === 'sigmally' || this.serverType === 'senpa') {
+            /* Sigmally / Senpa the same: spect.js has no protocol for them (addSpect hides the buttons).
+             * An Expanding Land private room too: its URL holds a spent single-use ticket (a spectator
+             * opening it was refused and retried every 3 min for ever) */
+            if (this._lmSpecLocal() || this.serverType === 'sigmally' || this.serverType === 'senpa' ||
+                (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws))) {
                 var lk = [];
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
