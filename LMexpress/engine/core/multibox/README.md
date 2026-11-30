@@ -203,7 +203,8 @@ F 6p, G 6p-fm, H spect (the main connection spectating + the in-game spectator),
   rules), and `Spect.LM_TILE_Q_MAX` queued are handled at once. `netbench.js --loop` reports input,
   cursor, frame and apply lag per budget (0: off).
 - GP-12, passive decode in a worker: not done. A tile message costs ~0.16 ms on the main thread, its
-  decode ~8 % of it (shift 0.006, LZ4 0.002, parse 0.005 ms); the rest is applying the world update,
+  decode ~8 % of it (shift 0.006, LZ4 0.002, parse 0.005 ms; the stage split of `netbench.js`, means
+  per role: shift 0.002-0.005, lz4 0.002-0.007, check 0.001 ms); the rest is applying the world update,
   which stays on the main thread in socket order. The socket comes from an external factory
   (`window.createLegendWebSocket`, spect.js `connect`), so a worker cannot own it: every packet would
   go to the worker and back, a round trip per packet that costs more than the ~0.013 ms it saves.
