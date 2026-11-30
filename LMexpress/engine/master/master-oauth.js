@@ -1,3 +1,4 @@
+// @ts-check
 /* master-oauth.js — Facebook SDK + Google Identity Services (GIS) / GAPI authentication & login restoration.
  * Extracted from LMexpress/engine/ogario.v4.master.js (L239-L725, L2197-L2420).
  */
@@ -5,13 +6,14 @@
     var headers = window.LMagarioheaders;
     var l = false;
     var f = 0;
+    /** @type {any} gapi.auth2 GoogleAuth (Google's library, untyped: compatibility boundary); null before setup */
     var api = null;
     function login() {
         if (l) {
             self.getStorage();
             if ("1" === options.loginIntent && "facebook" === options.context) {
                 var statusAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-                self.FB.getLoginStatus(function(res) {
+                self.FB.getLoginStatus(/** @param {LmFbLoginStatus | null | undefined} res */ function(res) {
                     var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                     if (liveAuthGen !== statusAuthGen || "1" !== options.loginIntent || "facebook" !== options.context) {
                         return;
@@ -38,6 +40,7 @@
         }
     }
 
+    /** @param {unknown} [nbToClear] not used @returns {boolean} */
     function clear(nbToClear) {
         if (
             self.FB &&
@@ -59,6 +62,7 @@
             }
 
             self.FB.login(
+                /** @param {LmFbLoginStatus | null | undefined} requestTokenResult */
                 function(requestTokenResult) {
                     var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                     if (liveAuthGen !== fbAuthGen) {
@@ -89,6 +93,8 @@
         return false;
     }
 
+    /* a 4th argument: the auth generation the answer is for (arguments[3]) */
+    /** @param {LmFbLoginStatus | null | undefined} response @param {boolean} forMulti @param {unknown} req spect.js lmMbLoginReq's request, passed back as it is */
     function init(response, forMulti, req) {
         var expectedAuthGen = arguments.length > 3 ? arguments[3] : undefined;
         var currentAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -135,7 +141,7 @@
 					self.updateStorage();
 					master.doLoginWithFB(accessToken);
 					window.loggedIn=true;
-					self.FB.api("/me/picture?width=180&height=180", function(images) {
+					self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function(images) {
 						var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
 						if (nowAuthGen !== fbLiveGen || options.loginIntent !== "1" || options.context !== "facebook") return;
 						if (images && images.data && images.data.url) {
@@ -183,6 +189,7 @@
     function _lmUseGis() {
         return /(^|\.)(legendmod\.ml|expanding\.land|jimboy3100\.github\.io)$/i.test(location.hostname || "");
     }
+    /** @param {unknown} token @returns {any} the payload JSON (JSON boundary: the callers read it as LmGoogleIdProfile), null when it cannot be read */
     function _lmDecodeJwtPayload(token) {
         try {
             var p = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -199,14 +206,18 @@
             return;
         }
         var gisReady = false;
+        /** @type {((token: string | null) => void) | null} */
         var pendingRefresh = null;
+        /** @type {number | null} */
         var refreshTimer = null;
         var userAsked = false;
         /* the last Google click was for a multibox unit's login (window.MultiPending) */
         var multiAsked = false;
         /* the unit, request and provider of that click (spect.js lmMbLoginReq) */
+        /** @type {unknown} */
         var multiReq = null;
         var gisFailed = false;
+        /** @type {HTMLDivElement | null} */
         var fallbackBox = null;
         var gisAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
         var gisMultiGen = gisAttemptGen;
@@ -214,6 +225,7 @@
         var fallbackShown = false;
         var fallbackGen = gisAttemptGen;
         var fallbackMulti = false;
+        /** @type {unknown} */
         var fallbackMultiReq = null;
 
         self._lmGisReset = function () {
@@ -224,18 +236,20 @@
             fallbackMulti = false;
             fallbackMultiReq = null;
             pendingRefresh = null;
-            clearTimeout(refreshTimer);
+            clearTimeout(/** @type {number} */ (refreshTimer)); /* clearTimeout(null) does nothing */
             refreshTimer = null;
             if (fallbackBox) fallbackBox.style.display = "none";
         };
 
+        /** @param {number} reqGen @param {boolean} wasMulti @param {unknown} reqObj */
         function showFallbackButton(reqGen, wasMulti, reqObj) {
             if (!gisReady || !self.google || !self.google.accounts) return;
             if (!fallbackBox) {
                 fallbackBox = document.createElement("div");
                 fallbackBox.id = "lm-gis-btn";
                 fallbackBox.style.cssText = "margin-top:6px;display:flex;justify-content:center;";
-                btn.parentNode.insertBefore(fallbackBox, btn.nextSibling);
+                /* btn: checked at the top of _lmSetupGis; found by getElementById, so in the page */
+                /** @type {ParentNode} */ (/** @type {HTMLElement} */ (btn).parentNode).insertBefore(fallbackBox, /** @type {HTMLElement} */ (btn).nextSibling);
                 fallbackBox.addEventListener("click", function () {
                     var isMulti = !!window.MultiPending;
                     fallbackMulti = isMulti;
@@ -264,6 +278,7 @@
             fallbackBox.style.display = "flex";
         }
 
+        /** @param {LmGisCredential | null | undefined} resp */
         function onCredential(resp) {
             var idToken = resp && resp.credential;
             /* a credential after the player clicked Google is a login, even while a silent
@@ -288,7 +303,7 @@
             if (pendingRefresh) {
                 var cb = pendingRefresh;
                 pendingRefresh = null;
-                clearTimeout(refreshTimer);
+                clearTimeout(/** @type {number} */ (refreshTimer)); /* clearTimeout(null) does nothing */
                 cb(idToken || null);
                 if (!asked) return;
             }
@@ -328,11 +343,12 @@
         }
 
         /* refreshSocialToken() uses this: a silent prompt for a returning user */
+        /** @param {(token: string | null) => void} cb */
         window._lmGisRefresh = function (cb) {
             if (!gisReady || !self.google || !self.google.accounts) return cb(null);
             pendingRefresh = cb;
             /* One Tap left open without an answer: give up after 15 s */
-            clearTimeout(refreshTimer);
+            clearTimeout(/** @type {number} */ (refreshTimer)); /* clearTimeout(null) does nothing */
             refreshTimer = setTimeout(function () {
                 if (pendingRefresh === cb) {
                     pendingRefresh = null;
@@ -340,7 +356,7 @@
                 }
             }, 15000);
             try {
-                self.google.accounts.id.prompt(function (n) {
+                self.google.accounts.id.prompt(/** @param {LmGisPromptNote | null | undefined} n */ function (n) {
                     if (pendingRefresh === cb && n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()))) {
                         pendingRefresh = null;
                         cb(null);
@@ -365,6 +381,7 @@
             userAsked = true;
             multiAsked = clickMulti;
             multiReq = clickMultiReq;
+            /** @type {number} */
             var clickGen;
             if (clickMulti) {
                 clickGen = gisMultiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -374,7 +391,7 @@
                     : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
             }
             try {
-                self.google.accounts.id.prompt(function (n) {
+                self.google.accounts.id.prompt(/** @param {LmGisPromptNote | null | undefined} n */ function (n) {
                     /* One Tap was not shown (cookies, iframe, cool-down): offer Google's own button */
                     if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()))) {
                         var nowGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -422,7 +439,7 @@
                 if ("1" === options.loginIntent && options.context === "google") {
                     startupPromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                     try {
-                        self.google.accounts.id.prompt(function (n) {
+                        self.google.accounts.id.prompt(/** @param {LmGisPromptNote | null | undefined} n */ function (n) {
                             var livePromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                             if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google") return;
                             /* silent sign-in not possible (cool-down, blocked cookies): the saved
@@ -523,6 +540,7 @@
                 contextMenu,
                 {},
                 function () { },
+                /** @param {LmGapiError | null | undefined} err */
                 function (err) {
                     var liveGapiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                     var code = err && err.error;
@@ -574,10 +592,13 @@
     }
 
     /* the multibox unit of the last Google click (gapi.auth2; spect.js lmMbLoginReq), until answered */
+    /** @type {unknown} */
     var gapiMultiReq = null;
     var gapiAttemptGen = 0;
     var gapiMultiGen = 0;
+    /** @type {{ loginIntent: string, context: string | null } | null} */
     var gapiPrevLogin = null;
+    /** @param {LmGapiUser | null | undefined} event */
     function transform(event) {
         if (event && api && api.isSignedIn.get() && (gapiMultiReq || ("1" === options.loginIntent && options.context === "google"))) {
 			var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -617,6 +638,7 @@
 			}
         }
     }
+    /** @type {LmOAuthOptions} */
     var options = {
         context: null,
         defaultProvider: "facebook",
@@ -781,7 +803,7 @@ function doFB() {
 
     FB.api('/me', {
         fields: 'first_name, last_name, gender, id'
-    }, function(fbresponse) {
+    }, /** @param {LmFbMe | null | undefined} fbresponse */ function(fbresponse) {
         var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
         if (nowAuthGen !== fbGen || options.loginIntent !== "1" || options.context !== "facebook") return;
         var firstName = fbresponse && fbresponse.first_name || "";
@@ -816,11 +838,11 @@ function doFB() {
         if (usergender != null) {
             localStorage.setItem("usergender", usergender);
         }
-        return userfirstname, userlastname, usergender, userid;
+        return userid;
 
     });
 
-	FB.api('/me/friends', function(response){
+	FB.api('/me/friends', /** @param {{ data?: LmFbFriend[] } | null | undefined} response */ function(response){
 		var nowFriendsGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
 		if (nowFriendsGen !== fbGen || options.context !== "facebook") return;
 		if (response && response.data && window.master) window.master.fbUsers = response.data;
@@ -828,6 +850,7 @@ function doFB() {
 }
 /* Same as doGl(), for a Google Identity Services login: the profile comes from the
  * ID token payload (sub = the Google user id that getId() returned). */
+/** @param {LmGoogleIdProfile | null | undefined} p */
 function _lmApplyGoogleProfile(p) {
     p = p || {};
     var GgImg = p.picture || "";
@@ -878,7 +901,7 @@ function doGl() {
     if (userid != null) {
         localStorage.setItem("userid", userid);
     }
-    return userfirstname, userlastname, usergender, userid;
+    return userid;
 
 }
     window.continuelogout = continuelogout;

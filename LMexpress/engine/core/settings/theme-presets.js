@@ -1,3 +1,4 @@
+// @ts-check
 /* theme-presets.js — Theme presets, defaultSettings, LM_THEME_SCHEMA, particle & EL death visuals.
  * Extracted from LMexpress/engine/ogario.v4.js (L21966-L24324).
  */
@@ -139,7 +140,6 @@ var themePresets = {
         textAlpha: 1,
         backgroundAlpha: 0.6,
         virusStrokeSize: 20,
-        virusGlowSize: "#fff",
         virusGlowSize: 14,
         borderGlowSize: 14,
         menuPreset: 'legendv2',
@@ -304,7 +304,6 @@ var themePresets = {
         virusAlpha: 0.4,
         textAlpha: 1,
         backgroundAlpha: 0.6,
-        virusStrokeSize: 10,
         virusStrokeSize: 20,
         virusGlowSize: 14,
         borderGlowSize: 14,
@@ -1037,6 +1036,7 @@ cimg6 = new Image;
 cimg6.src = defaultSettings.commanderImage6;
 //cimg7 = new Image;
 //cimg7.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconLcForCanvas.png';
+/** @param {string} val the icon name: window[val] and assets/icons/<val>.png */
 function loadIconSpecialSkins(val) {
     window[val] = new Image();
     window[val].crossOrigin = 'anonymous';
@@ -1180,6 +1180,7 @@ var _screenShakeStart = 0;
 /* ── Death Slow-Mo (Expanding Land) ── */
 var _DEATH_SLOWMO_ANIM = 600;         /* ms — stretched eat animation for dying cell (vs normal 120) */
 
+/** @type {LmDeathParticle[]} */
 var _deathParticles = [];
 
 /*
@@ -1200,6 +1201,7 @@ var _deathParticles = [];
  * We remember the last live player in SCREEN COORDINATES and render the
  * death cinematic on overlayCanvas, which is above Canvas + WebGL.
  */
+/** @type {LmElDeathVisual | null} */
 var _elDeathVisual =
     null;
 
@@ -1216,6 +1218,7 @@ var _elDeathVisual =
  * team shares, so the pie goes left of that box instead of over it; other servers keep the
  * top-right corner. The box position is read at most twice a second (no layout every frame). */
 var _lmPieBox = { at: 0, left: 0 };
+/** @param {number} defaultX @param {number} pieWidth @returns {number} */
 function _lmPieX(defaultX, pieWidth) {
     try {
         if (!window.legendmod || !_lmElTeamsActive(window.legendmod)) return defaultX;
@@ -1230,6 +1233,7 @@ function _lmPieX(defaultX, pieWidth) {
         return Math.max(10, Math.min(defaultX, _lmPieBox.left - pieWidth - 10));
     } catch (e) { return defaultX; }
 }
+/** @param {LmElClient} client @returns {void} */
 function _lmElTeamsBoard(client) {
     try {
         var pie = client && client.pieChart;
@@ -1255,6 +1259,7 @@ function _lmElTeamsBoard(client) {
         application.displayLeaderboard(html);
     } catch (e) { }
 }
+/** @param {LmElClient | null | undefined} client @returns {boolean} */
 function _lmElTeamsActive(client) {
     return !!(client && client.socket && client._lmElTeamsSocket === client.socket &&
         (client.serverType === 'expandingland' || client.isLegendWorld === true));
@@ -1266,22 +1271,26 @@ function _lmElTeamsActive(client) {
  * the chat box and popups and are never drawn over a cell (else a player really named "An unnamed
  * cell" would show every guest's lines). Returns the label, or null for any other sender. */
 var LM_EL_UNNAMED_SENDER = 'An unnamed cell';
+/** @param {string} name @param {unknown} official @param {unknown} isLegendWorld @returns {string | null} */
 function _lmElChatSender(name, official, isLegendWorld) {
     if (!isLegendWorld || official || name !== LM_EL_UNNAMED_SENDER) return null;
     var label = typeof lmT === 'function' ? lmT('pkg.z2.unnamedSender') : '';
     return label && label !== 'pkg.z2.unnamedSender' ? label : name;
 }
 /* "An unnamed cell: text" with the label in front instead (other lines unchanged) */
+/** @param {string} line @param {string | null} label @returns {string} */
 function _lmElChatRelabel(line, label) {
     var pre = LM_EL_UNNAMED_SENDER + ': ';
     return label && line.indexOf(pre) === 0 ? label + ': ' + line.slice(pre.length) : line;
 }
 /* Expanding Land team chat (opcode 202, no public chat 99): with a clan tag (same-tag players),
  * or in Teams mode without one (the server sends it to your own team) */
+/** @param {LmElClient | null | undefined} client @returns {boolean} */
 function _lmElTeamChat(client) {
     return !!(client && client.isLegendWorld && ((ogarcopythelb.clanTag && ogarcopythelb.clanTag.length > 0) || _lmElTeamsActive(client)));
 }
 
+/** @param {LmElClient | null | undefined} client @returns {boolean} */
 function _isExpandingLandClient(
     client
 ) {
@@ -1303,6 +1312,7 @@ function _isExpandingLandClient(
 
 
 
+/** @param {LmElImageNodeLike | null | undefined} node @returns {boolean} */
 function _elCanDrawImageNode(
     node
 ) {
@@ -1346,6 +1356,7 @@ function _elCanDrawImageNode(
 }
 
 
+/** @param {LmElCell | null} cell @returns {LmElSkinNode | null} */
 function _elResolveDeathSkinNode(
     cell
 ) {
@@ -1385,6 +1396,7 @@ function _elResolveDeathSkinNode(
 }
 
 
+/** @param {LmElCell | null} cell @param {LmElRenderView | null} renderer @returns {LmElDeathPiece | null} */
 function _elScreenSnapshotForCell(
     cell,
     renderer
@@ -1519,6 +1531,7 @@ function _elScreenSnapshotForCell(
  * Remember the player every live frame BEFORE a death packet is capable
  * of deleting the player's cells.
  */
+/** @param {LmElClient | null | undefined} client @returns {void} */
 function _rememberExpandingLandPlayerVisual(
     client
 ) {
@@ -1742,6 +1755,7 @@ function _rememberExpandingLandPlayerVisual(
  *
  * Duplicate calls are ignored.
  */
+/** @param {LmElClient | null | undefined} client @param {string} [reason] @returns {boolean} */
 function _startExpandingLandDeathVisual(
     client,
     reason
@@ -1982,17 +1996,19 @@ function _startExpandingLandDeathVisual(
             : null;
 
 
+    /* remembered.pieces is never empty here (checked above, or the one fallback piece), so the
+     * loop has set largestPiece (the casts below) */
     var targetX =
         eater
             ? eater.screenX
-            : largestPiece
+            : /** @type {LmElDeathPiece} */ (largestPiece)
                 .screenX;
 
 
     var targetY =
         eater
             ? eater.screenY
-            : largestPiece
+            : /** @type {LmElDeathPiece} */ (largestPiece)
                 .screenY;
 
 
@@ -2012,7 +2028,7 @@ function _startExpandingLandDeathVisual(
                 3,
                 Math.min(
                     28,
-                    largestPiece
+                    /** @type {LmElDeathPiece} */ (largestPiece)
                         .screenR *
                         _DEATH_PARTICLE_SIZE_RATIO
                 )
@@ -2043,11 +2059,11 @@ function _startExpandingLandDeathVisual(
             particles.push(
                 {
                     x:
-                        largestPiece
+                        /** @type {LmElDeathPiece} */ (largestPiece)
                             .screenX,
 
                     y:
-                        largestPiece
+                        /** @type {LmElDeathPiece} */ (largestPiece)
                             .screenY,
 
                     vx:
@@ -2071,7 +2087,7 @@ function _startExpandingLandDeathVisual(
                         ),
 
                     color:
-                        largestPiece
+                        /** @type {LmElDeathPiece} */ (largestPiece)
                             .color ||
                         '#808080',
 
@@ -2200,6 +2216,7 @@ function _startExpandingLandDeathVisual(
 }
 
 
+/** @param {CanvasRenderingContext2D} ctx @param {LmElDeathPiece} snapshot @param {number} x @param {number} y @param {number} radius @param {number} alpha @returns {void} */
 function _drawExpandingLandDeathSnapshotCell(
     ctx,
     snapshot,
@@ -2305,13 +2322,16 @@ function _drawExpandingLandDeathSnapshotCell(
 }
 
 /* Pre-rendered blob cache — one tiny canvas per colour. */
+/** @type {Record<string, HTMLCanvasElement>} */
 var _particleBlobCache = {};
+/** @param {string} color @returns {HTMLCanvasElement} */
 function _getParticleBlob(color) {
     if (_particleBlobCache[color]) return _particleBlobCache[color];
     var sz = 32;
     var c = document.createElement('canvas');
     c.width = c.height = sz;
-    var cx = c.getContext('2d');
+    /* a new canvas: its first getContext('2d') is never null */
+    var cx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
     var g = cx.createRadialGradient(sz / 2, sz / 2, 0, sz / 2, sz / 2, sz / 2);
     g.addColorStop(0, color);
     g.addColorStop(0.6, color);
@@ -2327,6 +2347,7 @@ function _getParticleBlob(color) {
     return c;
 }
 
+/** @param {number} wx @param {number} wy @param {number} victimSize @param {string} victimColor @param {boolean} [keepColour] @returns {void} */
 function _spawnDeathBurst(wx, wy, victimSize, victimColor, keepColour) {
     if (defaultmapsettings.reducedMotion) return;
     /*

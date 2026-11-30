@@ -51,10 +51,6 @@ type LmExportKey = (LmExportKeyBase & { type: 'o' | 'a' }) | (LmExportKeyBase & 
 /* the FB friends list (LM.fbOnline, opcode 5): server entries, any other field is the server's */
 interface LmFbFriend { id: unknown; [key: string]: unknown; }
 
-/* engine/core/settings/theme-presets.js: the Settings labels per language code (en built first,
- * map-settings.js adds the chosen language) */
-declare var displayText: Record<string, Record<string, string>>;
-
 /* engine/core/ui/gui-context-chat.js: 12345 -> "12.3k" (a number up to 999 comes back as it is) */
 declare function kFormatter(num: number): string | number;
 
@@ -100,31 +96,57 @@ declare var MC: any;
  * id, token and the nonce before it is used) */
 interface LmDiscordUser { id: string; token: string; username: string; globalName?: string | null; avatar?: string | null; nonce?: unknown; }
 
-/* engine/core/settings/theme-presets.js, used by settings-theme.js. theme-presets.js is not checked
- * yet: two duplicate keys in its presets (TS1117, legendv2 virusGlowSize, crazystyle2
- * virusStrokeSize) and its Expanding Land death visuals / skin images are untyped. Its API below
- * already has the same JSDoc there; once it is checked, these declarations (and displayText above)
- * go (a declaration here and a checked definition there would be two definitions).
- * The theme values themselves are defaultSettings (any, lm-globals.d.ts). */
-declare function _lmCssVal(v: unknown, d: string): string;
-declare function _lmCssNum(v: unknown, lo: number, hi: number, d: number): number;
-declare function _lmCssUrl(u: unknown): string;
-/* defaultSettings with an expansion's temporary colours (lmThemeOverride) on top */
-declare function lmThemeEffective(): typeof defaultSettings;
-declare var _lmThemeOv: { owner: string; map: Record<string, string>; eff?: Record<string, unknown>; base?: object } | null;
-/* [min, max, step] (step 0: any value), { choices } or { color: true }; every kind can be asked for
+/* engine/core/settings/theme-presets.js is checked: its API (displayText, _lmCssVal/Num/Url,
+ * lmThemeEffective, _lmThemeOv, LM_THEME_DEFAULTS/SCHEMA, lmThemeValue, graphicMenus,
+ * indicatorMenus, the Expanding Land death cinematic) is typed by its own JSDoc. The types it uses:
+ * [min, max, step] (step 0: any value), { choices } or { color: true }; every kind can be asked for
  * choices and color (lmThemeValue: rule.choices, rule.color) */
 type LmThemeRule =
     | (readonly [number, number, number] & { readonly choices?: undefined; readonly color?: undefined })
     | { readonly choices: readonly string[]; readonly color?: undefined }
     | { readonly color: true; readonly choices?: undefined };
-declare var LM_THEME_DEFAULTS: Readonly<typeof defaultSettings>;
-declare var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>>;
-/* a stored/imported theme value made to fit the setting, undefined when it cannot be used */
-declare function lmThemeValue(key: string, value: unknown): boolean | number | string | undefined;
-/* the Theme > Graphics / Indicators presets: key -> { name } (the name in the chosen language) */
-declare var graphicMenus: Record<string, { readonly name: string }>;
-declare var indicatorMenus: Record<string, { readonly name: string }>;
+/* theme-presets.js implicit globals (assigned without var, kept for scripts): the commander
+ * effect pictures cell-model.js draws */
+declare var cimg2: HTMLImageElement, cimg5: HTMLImageElement, cimg6: HTMLImageElement;
+/* engine/core/boot/runtime-globals.js (not checked; lmDlSync once per frame): Dying Light on, and
+ * window.LMDyingLight while it is on, else null (the expansion's own object: only the call
+ * theme-presets.js makes is typed) */
+declare var _lmDl: boolean;
+declare var _lmDlApi: { particlePalette?: () => string[] | null; [key: string]: any } | null;
+/* The connection the Expanding Land helpers of theme-presets.js read: window.legendmod, LM, ogario
+ * or the world-update `this` (untyped page objects, compatibility boundary until the world files
+ * are checked) */
+type LmElClient = Record<string, any>;
+/* a cell they read (engine/core/world/cell-model.js, not checked: ~150 fields, compatibility boundary) */
+type LmElCell = Record<string, any>;
+/* the renderer fields the death cinematic reads (window.drawRender; Number() checks each) */
+interface LmElRenderView { scale?: unknown; camX?: unknown; camY?: unknown; canvasWidth?: unknown; canvasHeight?: unknown; }
+/* a skin picture (application.getCustomSkin: an image, a video skin or a canvas) */
+type LmElSkinNode = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
+/* what _elCanDrawImageNode asks of one */
+interface LmElImageNodeLike { readyState?: unknown; videoWidth?: unknown; naturalWidth?: unknown; width?: unknown; }
+/* one cell of the death cinematic in screen pixels (world* only on a live snapshot) */
+interface LmElDeathPiece {
+    id: number;
+    screenX: number; screenY: number; screenR: number;
+    worldX?: number; worldY?: number; worldR?: number;
+    color: string;
+    skinNode: LmElSkinNode | null;
+}
+/* a death particle: world units in _deathParticles (born set), screen pixels in the cinematic */
+interface LmDeathParticle { x: number; y: number; vx: number; vy: number; r: number; color: string; duration: number; born?: number; }
+/* _elDeathVisual: the Expanding Land death cinematic (render-frame.js draws it) */
+interface LmElDeathVisual {
+    active: boolean;
+    startTime: number;
+    duration: number;
+    pieces: LmElDeathPiece[];
+    eater: LmElDeathPiece | null;
+    targetX: number;
+    targetY: number;
+    particles: LmDeathParticle[];
+    reason: string;
+}
 
 /* engine/core/input/input-handlers.js (window._lmHudScaleLimit ...): the HUD scale slider's top for
  * this screen, the HUD scale shown on it, a menu fit on the next frame */
@@ -153,3 +175,36 @@ declare var Premadeletter134: string, Premadeletter135: string, Premadeletter136
 interface LmJqXhr { setRequestHeader(name: string, value: string | number): void; }
 /* master-client.js joinParty options */
 interface LmPartyJoinOptions { rejoin?: boolean; _lmRealmRecovery?: boolean; [key: string]: unknown; }
+
+/* master-oauth.js: the profile globals. modules/boot/boot-state.js sets window.userfirstname,
+ * userlastname, usergender and userid from localStorage at boot (null when not stored); doFB / doGl /
+ * _lmApplyGoogleProfile assign them by bare name, without a declaration (window globals that other
+ * scripts read). */
+declare var userid: string | null;
+declare var userfirstname: string | null;
+declare var userlastname: string | null;
+declare var usergender: string | null;
+/* engine/core/agar-config/agar-actions.js (not checked): the level bar of the logged-in account */
+declare function setLevelProgressBar(): void;
+/* master-oauth.js `options`: the login kept in localStorage storeObjectInfo (a stored copy replaces
+ * it as parsed: JSON boundary, only these fields are read) */
+interface LmOAuthOptions {
+    [key: string]: unknown;
+    /* "facebook" / "google", null when logged out */
+    context: string | null;
+    /* "1": log in again at load */
+    loginIntent: string;
+    userInfo: { picture?: string; [key: string]: unknown };
+}
+/* the Facebook JS SDK answers master-oauth.js reads (FB.getLoginStatus / FB.login, /me, /me/picture) */
+interface LmFbLoginStatus { status?: string; authResponse?: { accessToken?: string } | null; }
+interface LmFbMe { first_name?: string; last_name?: string; gender?: string; id?: string; }
+interface LmFbPicture { data?: { url?: string } | null; }
+/* a Google ID token's payload (sub: the Google user id) */
+interface LmGoogleIdProfile { picture?: string; given_name?: string; name?: string; family_name?: string; sub?: string; }
+/* google.accounts.id: the credential callback's answer and a prompt notification */
+interface LmGisCredential { credential?: string; }
+interface LmGisPromptNote { isNotDisplayed?: () => boolean; isSkippedMoment?: () => boolean; }
+/* gapi.auth2: a sign-in error and the GoogleUser currentUser.listen passes (Google's library) */
+interface LmGapiError { error?: string; }
+interface LmGapiUser { getAuthResponse(): { id_token: string }; getBasicProfile(): { getImageUrl(): string }; }

@@ -22,7 +22,7 @@ function _lmMTag(which) {
  * following a language change; a real name must not be replaced by it) */
 /* Fresh authenticated social profile for optional Player Monitor name reporting.
  * Never restore this record from localStorage; the token is only checked in memory. */
-/** @param {string} provider @param {unknown} id @param {unknown} first @param {unknown} last @param {string} token */
+/** @param {string} provider @param {unknown} id @param {unknown} first @param {unknown} last @param {string | null | undefined} token */
 function _lmRememberMonitorProfile(provider, id, first, last, token) {
     var m = window.master;
     if (!m || !id || !token || m.context !== provider || m.accessToken !== token) return;
