@@ -630,6 +630,39 @@ const sizeOf = m => Math.sqrt(m * 100);
       check('director lb: a watched row has no +, rebuilt', adds() === '+-' && !same(prev));
       D.removeWatch('Beta'); tick();
       check('director lb: unwatched again: its + is back', adds() === '++');
+      /* LB-R02 in every director read of a ghost (rowObs, rowPlaced, ghostOf): a list 4 s old (older
+       * than LM_GHOST_LIST_MAX_AGE) is not known to the auto camera, followed(), the broadcast mass
+       * or a watched player's ghost; a list 1 s old is */
+      {
+        const step = (n, ms) => { for (let i = 0; i < n; i++) { clock += ms; rafs.splice(0).forEach(f => f()); D.camPoint(lm); } };
+        const near = (p, x) => !!p && Math.abs(p.x - x) < 2;
+        const bcText = () => { const e = body.children.find(c => c.id === 'lm-dir-bc'); return e && e.style.display !== 'none' ? e.textContent : ''; };
+        lm.leaderboard = lm._lmGhostRows = [A, B]; lm._lmGhostRowsNext = null; lm.cells = [];
+        lm.ghostCells = [{ x: 7000, y: 0, rawX: 7000, mass: 5000 }, { x: -7000, y: 0, rawX: -7000, mass: 3000 }];
+        lm.ghostCellsTime = Date.now() - 1000;
+        D.setAuto(true); D.setBroadcast(true);
+        step(200, 16);
+        check('director: a list 1 s old: the auto camera goes to the #1\'s ghost, followed() names him, the broadcast shows his mass',
+          near(D.camPoint(lm), 7000) && D.followed() === 'Alpha' && bcText().indexOf('5000') >= 0, bcText());
+        lm.ghostCellsTime = Date.now() - 4000; step(20, 16);
+        check('director: a list 4 s old (expired): the auto camera leaves the #1\'s ghost', D.camPoint(lm) === null);
+        check('director: expired list: followed() does not name the #1 from his stale ghost', D.followed() !== 'Alpha');
+        check('director: expired list: the broadcast shows no stale mass', bcText().indexOf('5000') < 0, bcText());
+        D.setAuto(false);
+        lm.ghostCellsTime = Date.now() - 1000;
+        D.addWatch('Alpha'); D.watchNext();
+        step(150, 16);
+        check('watch: a list 1 s old: the watched player out of view goes to his ghost (ghostOf), his mass on the broadcast',
+          near(D.camPoint(lm), 7000) && D.followed() === 'Alpha' && bcText().indexOf('5000') >= 0, bcText());
+        lm.ghostCellsTime = Date.now() - 4000; lm.ghostCells[0].x = lm.ghostCells[0].rawX = 3000; step(60, 16);
+        check('watch: expired list: his ghost is not taken (the camera keeps its last spot)', near(D.camPoint(lm), 7000));
+        check('watch: expired list: the broadcast names him without the stale mass', bcText().indexOf('Alpha') >= 0 && bcText().indexOf('5000') < 0, bcText());
+        step(1, 4500);
+        check('watch: expired list: after the hold the camera is left alone', D.camPoint(lm) === null);
+        lm.ghostCellsTime = Date.now() - 1000; step(150, 16);
+        check('watch: the list 1 s old again: his ghost is followed again', near(D.camPoint(lm), 3000));
+        D.removeWatch('Alpha'); D.setBroadcast(false); lm.ghostCellsTime = 0;
+      }
     }
     D.disable();
   }

@@ -476,8 +476,12 @@
      * approximate LM_OBS_NEAR value in the director). Fills the one module-level _obs (no
      * allocation per call); read it before the next call. */
     var _obs = { at: -1, gi: -1, mass: null, x: null, y: null, status: 0 };
+    /* LB-R02: an expired ghost list (lmGhostListExpired: older than LM_GHOST_LIST_MAX_AGE; a list
+     * without a time never expires) is not known, as on the leaderboard and the teamboard: every
+     * director read of a ghost (rowObs, rowPlaced, ghostOf) sees none */
+    function ghostsOld(LM) { return !!LM && typeof W.lmGhostListExpired === 'function' && W.lmGhostListExpired(LM, Date.now()); }
     function rowObs(LM, i) {
-        if (typeof W.lmGhostObsAtRow === 'function') return W.lmGhostObsAtRow(LM, i, _obs, false);
+        if (typeof W.lmGhostObsAtRow === 'function' && !ghostsOld(LM)) return W.lmGhostObsAtRow(LM, i, _obs, false);
         _obs.at = _obs.gi = -1; _obs.mass = _obs.x = _obs.y = null; _obs.status = 0;
         return _obs;
     }
@@ -487,7 +491,7 @@
     /* the placed ghost of the player with this nick: only while exactly one ghost is known as him
      * (lmGhostOfName; two players of one nick are not told apart by it) */
     function ghostOf(LM, nick) {
-        var k = nick && LM ? W.lmGhostOfName(LM, nick) : -1;
+        var k = nick && LM && !ghostsOld(LM) ? W.lmGhostOfName(LM, nick) : -1;
         return k >= 0 ? placed(LM.ghostCells[k]) : null;
     }
     /* centre and mass of one group (nick + colour) or, with color === undefined, of the biggest group
@@ -1390,15 +1394,14 @@
                 this.list('watch', rows, sig);
                 var lb = [], lbSig = '';
                 var L = (LM && LM.leaderboard) || [];
-                /* LB-R02: an expired ghost list shows no masses, as on the leaderboard */
-                var lbOld = !!LM && typeof W.lmGhostListExpired === 'function' && W.lmGhostListExpired(LM, Date.now());
                 for (i = 0; i < L.length && i < LB_DEPTH; i++) {
                     var ln = lbNick(LM, i), lw = watch.indexOf(ln) >= 0, la = !lw && !!validNick(ln);
                     /* LB-R17: the mass of this row's player's own ghost only (rowObs, as the leaderboard:
                      * a mass and a place), never of the list's ghost of its rank; 0 shows 0, maybe one
-                     * (ambiguous) or not known shows nothing. Everything the row shows or binds is in the
-                     * signature (nick, watched, mass text, status, the + button), so any change rebuilds it */
-                    var ls = lbOld ? 0 : rowObs(LM, i).status, mt = !lbOld && ls === W.LM_OBS_RESOLVED && _obs.mass !== null ? shortMass(_obs.mass) : '';
+                     * (ambiguous), not known or an expired list (LB-R02, rowObs) shows nothing. Everything
+                     * the row shows or binds is in the signature (nick, watched, mass text, status, the +
+                     * button), so any change rebuilds it */
+                    var ls = rowObs(LM, i).status, mt = ls === W.LM_OBS_RESOLVED && _obs.mass !== null ? shortMass(_obs.mass) : '';
                     lbSig += ln + '\u0002' + (lw ? 1 : 0) + '\u0002' + mt + '\u0002' + ls + '\u0002' + (la ? 1 : 0) + '\u0003';
                     lb.push(this.row((i + 1) + '. ' + nickText(ln), mt, la ? [this.ibtn('+', 'lbadd', i, ln)] : [], false));
                 }
