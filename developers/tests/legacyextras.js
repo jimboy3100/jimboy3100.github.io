@@ -53,6 +53,15 @@ function makeDom() {
         check(f + ': a settings file is imported (Import clicked)', !!o && d.log.clicks.indexOf('#import-settings-btn') !== -1);
         check(f + ': the profiles, hotkeys and chat commands of the player are kept', !!o && !('ogarioPlayerProfiles' in o) && !('ogarioHotkeys' in o) && !('ogarioCommands' in o));
     }
+    {
+        /* no import box (settings page not built): nothing happens (it threw on null.value) */
+        const box = d.els['import-settings'];
+        delete d.els['import-settings']; d.log.clicks.length = 0;
+        let threw = false;
+        for (const f of looks) { try { vm.runInContext(f + '()', ctx); } catch (e) { threw = true; } }
+        d.els['import-settings'] = box;
+        check('templates without the import box: no error, nothing imported', !threw && d.log.clicks.length === 0);
+    }
     /* removed: Information, Manual templates, Languages (its list, its sync and its once-only toast) */
     check('Mod Info footer: Close, Templates and Discover features (developers/tests/discovery.js) only',helper.indexOf('<button id="TemplatesBtn"') !== -1 &&
         !/Infobtn11|ManualyTemplatesBtn|LanguagesTempBtn|LanguagesTempIframe|manualytemplatesIframe|changeModLanguage2|legendlanguages2|Languagetimesused/.test(helper));

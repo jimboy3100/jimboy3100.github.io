@@ -184,6 +184,7 @@
     "../LMexpress/utils/ProLicenceUsersTableJS.js",
     "../LMexpress/utils/key-event.js",
     "../LMexpress/utils/legendformIframe.js",
+    "../LMexpress/utils/legendhelper.js",
     "../LMexpress/utils/rotating500images.js",
     "../LMmobile/LMmobile-editor.js",
     "../LMmobile/LMmobile.js",

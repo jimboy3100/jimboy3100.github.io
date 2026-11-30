@@ -94,3 +94,7 @@ interface LmQtBox { x: number; y: number; w: number; h: number; }
 /* utils/DiscordSIP.user.js: the userscript manager function it registers its menu command with
  * (@grant; absent when the page loads the file itself) */
 declare var GM_registerMenuCommand: ((caption: string, fn: () => void, accessKey?: string) => unknown) | undefined;
+
+/* utils/legendhelper.js: the theme-aware URL helper (modules/theme/theme-data.js puts it on window;
+ * absent before that loads, so its readers check typeof first) */
+declare var lmThemeUrl: (url: string) => string;
