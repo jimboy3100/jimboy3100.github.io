@@ -467,7 +467,9 @@ tplIds.forEach(id => {
         '        _lmSkinCacheKey(skinUrl) {', '        cacheCustomSkin(nick, color, skinUrl, vanilla) {', '        _lmSkinSet(key, url, vanilla) {', '        clearOwnCustomSkin(nick, color) {'].map(blk).join(',\n');
       const clan = /\nvar _RE_CLAN_TAG = [^\n]*/.exec(src);
       const sps = _lmReadSource('ogario/spect.js').replace(/\r\n/g, '\n'), c103 = sps.indexOf('            case 103:'), c104 = sps.indexOf('            case 104:', c103);
-      if (!clan || c103 < 0 || c104 < 0) check('MB-R02: skin lookup and spect.js case 103 found', false);
+      /* onPlayerSpawn's re-register of the skins, 200 ms after the spawn (its setTimeout) */
+      const rgA = src.indexOf('            // Force re-register skins for main player'), rgB = src.indexOf('}, 200);', rgA);
+      if (!clan || c103 < 0 || c104 < 0 || rgA < 0 || rgB < 0) check('MB-R02: skin lookup, spect.js case 103 and the spawn re-register found', false);
       else for (const X of ['https://skins.test/p2.png', 'https://skins.test/p2.mp4']) {
         const kind = /mp4$/.test(X) ? 'video' : 'custom';
         const scene = (p1Skin, p2Skin) => {
@@ -476,7 +478,10 @@ tplIds.forEach(id => {
             'var ogario = { play: true, playerColor: "#ff0000" }, ogarcopythelb = {}; function lmSpectTrace() { }\n' +
             'Object.assign(application, {' + skinM + ',\n customSkinsMap: Object.create(null), customSkinsCache: {}, teamSkinUrl() { return null; }, checkSkinURL(u) { return u; },\n' +
             ' loadSkin(cache, u) { cache[u] = { url: u }; } });\n' +
-            'function lmUnitSocket103() { switch (103) {\n' + sps.slice(c103, c104) + '} }', c);
+            'function lmUnitSocket103() { switch (103) {\n' + sps.slice(c103, c104) + '} }\n' +
+            'var lmTimers = []; function setTimeout(f) { lmTimers.push(f); return lmTimers.length; }\n' +
+            'var core = { regs: [], registerSkin(n, a, u) { this.regs.push(n + "=" + u); } };\n' +
+            'function lmSpawnReRegister() { (function () {\n' + src.slice(rgA, rgB + 8) + '\n}).call(application); }', c);
           c.profiles[0] = { nick: 'Same', color: '#ff0000', skinURL: p1Skin };
           c.profiles[1] = { nick: 'Same', color: '#00ff00', skinURL: p2Skin };
           a.ensureMbSlots();
@@ -507,6 +512,22 @@ tplIds.forEach(id => {
           check('MB-R02 (' + kind + '): playing P1 gives its skin profile to P2 and takes the skinless one: P1 no longer shows the ' + kind + ' skin P2 now plays, also after a unit socket\'s login (' +
             J([t.a.mbSlots.slice(0, 2), afterSwap, t.key(t.p1), t.key(p2)]) + ')',
             J(t.a.mbSlots.slice(0, 2)) === '[1,0]' && afterSwap === null && t.key(t.p1) === null && t.key(p2) === X);
+        }
+        {
+          /* the swap within 200 ms of P1's spawn: the spawn's re-register runs after it */
+          const t = scene(X, '');
+          t.c.lmSpawnReRegister();
+          t.a.assignMbSlot(2, 0);
+          const p2 = { targetNick: 'Same', color: '#00ff00', skin: X, _lmProfileSkin: true };
+          t.c.lmTimers.splice(0).forEach((f) => f());
+          check('MB-R02 (' + kind + '): P1 swaps its skin profile to P2 within 200 ms of its spawn: the spawn\'s re-register does not put the ' + kind + ' skin back under P1\'s nick (' +
+            J([t.key(t.p1), t.key(p2), t.c.core.regs]) + ')', t.key(t.p1) === null && t.key(p2) === X && t.c.core.regs.length === 0);
+          const k = scene(X, '');
+          k.c.lmSpawnReRegister();
+          k.a.customSkinsMap = Object.create(null);
+          k.c.lmTimers.splice(0).forEach((f) => f());
+          check('    ... no swap: the re-register caches and registers P1\'s skin under its nick as before (' + J([k.key(k.p1), k.c.core.regs.length]) + ')',
+            k.key(k.p1) === X && k.c.core.regs.length >= 1 && k.c.core.regs.every((r) => r === 'Same=' + X));
         }
       }
     }

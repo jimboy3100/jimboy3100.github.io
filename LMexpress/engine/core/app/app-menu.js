@@ -3541,7 +3541,11 @@
             var self = this;
             setTimeout(function () {
                 // Main player skin
-                if (ogarcopythelb.nick && ogarcopythelb.skinURL) {
+                /* MB-R02: only a skin P1's profile still has (as spect.js case 103): a swap in these
+                 * 200 ms gave it to another player, often with the same nick, and P1's cells showed
+                 * it by their nick until P1 died (_lmRefreshP1ProfileSkin had cleared it) */
+                var _p1Prof = profiles[self.selectedProfile];
+                if (ogarcopythelb.nick && ogarcopythelb.skinURL && (!_p1Prof || _p1Prof.skinURL === ogarcopythelb.skinURL)) {
                     self.cacheCustomSkin(ogarcopythelb.nick, ogario.playerColor || '#000000', ogarcopythelb.skinURL);
                     if (typeof core !== 'undefined' && core && typeof core.registerSkin === 'function') {
                         core.registerSkin(ogarcopythelb.nick, null, ogarcopythelb.skinURL, null);
