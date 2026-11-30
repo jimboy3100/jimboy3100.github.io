@@ -245,6 +245,9 @@
             var P = this._lmPixi;
             if (!P || !P.cells || !this._lmPixiActive() || !cellsArray || !cellsArray.length) return false;
             var t0 = performance.now();
+            /* what the stand-in contexts drew under the cells is complete (its labels are queued in
+             * the same label batch the cell pass uses) */
+            if (P.fx) this._lmPixiFxClose();
             /* jelly bodies (P4): the jelly half of the WebGL batch, its meshes here */
             if (defaultmapsettings.jellyPhisycs) {
                 if (!P.jelly) return false;
@@ -257,6 +260,7 @@
                 }
                 this._lmPixiJellySubmit(P);
                 this._lmPixiBands(cellsArray, true);
+                if (P.fx) this._lmPixiMbRings();
                 if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
                 return true;
             }
@@ -302,6 +306,8 @@
             P.cells.visible = true;
             P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0);
             this._lmPixiBands(cellsArray, false);
+            /* the multibox rings over the GPU bodies, under the labels (drawWebGLMultiboxRings) */
+            if (P.fx) this._lmPixiMbRings();
             if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
             return true;
         }

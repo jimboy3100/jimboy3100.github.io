@@ -1425,6 +1425,9 @@
                  *
                  * All other cases retain existing drawSectors().
                  */
+                /* branch pixi-renderer: what is drawn on #canvas under the cells goes to the PixiJS
+                 * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
+                var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
                 if (
                     _elMapMaterialHandled
                 ) {
@@ -1432,7 +1435,7 @@
                         defaultmapsettings.showBgSectors
                     ) {
                         this.drawLegendWorldSectorLabelsOnly(
-                            this.ctx
+                            _pxU || this.ctx
                         );
                     }
                 }
@@ -1440,7 +1443,7 @@
                     defaultmapsettings.showBgSectors
                 ) {
                     this.drawSectors(
-                        this.ctx,
+                        _pxU || this.ctx,
                         LM.mapOffsetFixed,
                         defaultSettings.sectorsX,
                         defaultSettings.sectorsY,
@@ -1508,7 +1511,8 @@
                         tempborderwidthradius;
 
                     this.drawMapBorders(
-                        this.ctx,
+                        /* (the border glow is a Canvas2D shadow: on #canvas) */
+                        (!defaultmapsettings.borderGlow && this._lmPixi && this._lmPixiCtxFor(1)) || this.ctx,
                         LM.mapOffsetFixed,
                         _bMinX,
                         _bMinY,
@@ -1555,7 +1559,7 @@
                         }
                     }
                     this._virusesRangeWasOn = true;
-                    this.drawVirusesRange(this.ctx, LM.viruses);
+                    this.drawVirusesRange(_pxU || this.ctx, LM.viruses);
                 } else {
                     this._virusesRangeWasOn = false;
                 }
@@ -1564,7 +1568,8 @@
                 }
 
                 this.calMinMax();
-                this.drawHelpers();
+                /* (its Canvas2D parts: the opponent bubbles and the fallbacks) */
+                if (!(_pxU && this._lmPixiWith(2, 'drawHelpers'))) this.drawHelpers();
                 this.drawFood();
 
 
@@ -1629,7 +1634,7 @@
                 }
 
 
-                this.drawGhostCells();
+                if (!(_pxU && this._lmPixiGhosts())) this.drawGhostCells();
                 for (var i = LM.removedCells.length - 1; i >= 0; i--) {
                     var rCell = LM.removedCells[i];
                     if (rCell) {
@@ -2314,20 +2319,24 @@
                  * on this.ctx as before; the death cinematic is drawn over them later.
                  */
                 var _lmFxCtx = this.ctx;
+                /* branch pixi-renderer: what goes over the cells is drawn in the PixiJS layer over them
+                 * (a stand-in 2D context, render-pixi-fx.js): the overlay only for the rest (the
+                 * marks Cell.draw puts there, the spawn burst) */
+                var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
                 var _lmFgOn = !!(unifiedWebGLWorldOK && this.overlayCanvas && this.overlayCtx &&
                     typeof this.ctx.getTransform === 'function' && !this._lmFgHeld() &&
-                    (this._lmFgFxN > 0 || this._lmRingFg || this._glFbArrowActive ||
-                        ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && !defaultmapsettings.bubbleCursorTracker) ||
+                    (this._lmFgFxN > 0 || this._lmRingFg || (this._glFbArrowActive && !_pxO) ||
+                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && !defaultmapsettings.bubbleCursorTracker) ||
                         /* the merge rings of split own cells (drawPostCellOverlays: the same setting rule;
                          * a multibox unit counts its own cells, _lmUnitSplit) */
-                        ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.mergeRings !== false &&
+                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.mergeRings !== false &&
                             !(window.ExternalScripts && defaultmapsettings.mergeTimer === true) &&
                             ((LM.playerCells && LM.playerCells.length > 1) || (LM.playerCellsMulti && LM.playerCellsMulti.length > 1 && this._lmUnitSplit()))) ||
                         /* the Canvas2D fallbacks of the cursor bubbles and the line split guide (no GL program) */
-                        ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker && !this.glBubbleProgram) ||
-                        (LM.lineSplitActive && !this.glLineProgram) ||
-                        (this._spawnEffect && this._spawnEffect.active) || _deathParticles.length > 0 || (LM._lmPings && LM._lmPings.length) ||
-                        (window.LMHudHelpers && window.LMHudHelpers.worldActive && window.LMHudHelpers.worldActive(LM))));
+                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker && !this.glBubbleProgram) ||
+                        (!_pxO && LM.lineSplitActive && !this.glLineProgram) ||
+                        (this._spawnEffect && this._spawnEffect.active) || (!_pxO && (_deathParticles.length > 0 || (LM._lmPings && LM._lmPings.length))) ||
+                        (!_pxO && window.LMHudHelpers && window.LMHudHelpers.worldActive && window.LMHudHelpers.worldActive(LM))));
                 if (_lmFgOn) {
                     this._lmFitOverlay();
                     /* _lmFgOn: overlayCanvas and overlayCtx are set */
@@ -2433,6 +2442,10 @@
                     }
                 }
 
+                /* branch pixi-renderer: from here on what goes over the cells is drawn in the PixiJS
+                 * layer over them (_pxO); the spawn burst stays on the overlay (a radial gradient) */
+                var _lmFxReal = _lmFxCtx;
+                if (_pxO) _lmFxCtx = _pxO;
                 /*
                  * Cursor and merge overlays remain above cells.
                  *
@@ -2447,7 +2460,7 @@
                 if (window.LMHudHelpers) window.LMHudHelpers.frame(this, _lmFxCtx, LM);
                 /* Expanding Land: spawn burst effect (drawn above cells) */
                 if (this._spawnEffect && this._spawnEffect.active) {
-                    this.drawSpawnEffect(_lmFxCtx);
+                    this.drawSpawnEffect(_lmFxReal);
                 }
                 /* ── Death particle burst rendering ──
                  * Tick physics and draw all active particles. Dead ones are pruned. */
@@ -2494,7 +2507,13 @@
                     performance.now();
                 var _lmScRings = window._lmScope ? window._lmScope.b('rings/HUD pass') : -1;
 
-                this.drawMiscRings();
+                /* (PixiJS: its FB arrow and bubble fallbacks in the layer over the cells) */
+                if (_pxO) {
+                    var _pxFg = this._foregroundCtx;
+                    this._foregroundCtx = _pxO;
+                    try { this.drawMiscRings(); } finally { this._foregroundCtx = _pxFg; }
+                }
+                else this.drawMiscRings();
 
 
                 /*
@@ -2546,7 +2565,7 @@
 
                 /* debug: no setting of the schema, the top bar debug button (app-chat-upload.js) sets it */
                 if (/** @type {LmSettingsValues & { debug?: boolean }} */ (defaultmapsettings).debug) {
-                    this.drawViewPorts(this.ctx);
+                    if (!(this._lmPixi && unifiedWebGLWorldOK && this._lmPixiWith(3, 'drawViewPorts', null))) this.drawViewPorts(this.ctx);
                 }
             } catch (eRenderScene) {
                 console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);

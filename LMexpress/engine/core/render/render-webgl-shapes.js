@@ -530,19 +530,12 @@
             }
         },
 
-        /*
-         * Multibox rings over cells drawn by WebGL: an instanced ring quad per
-         * own cell at that cell's depth, so the ring covers its own body and
-         * skin (LEQUAL, like the body's border) but not bigger cells in front.
-         * Built by initWebGL(), so it is rebuilt after a context loss.
-         *
-         * Instance: x, y, radius, inner radius / radius, r, g, b, a, depth z.
-         */
-        initWebGLMultiboxRings(gl, createAndLinkProgram, quadVBO) {
-            this.glMbRingProgram = null;
-            this.glMbRingVAO = null;
-            this.glMbRingInstanceVBO = null;
-            var vs = `#version 300 es
+        /* GLSL of the multibox ring program (glMbRingProgram: multibox rings and the selected ring):
+         * shared by initWebGLMultiboxRings and the PixiJS ring meshes of branch pixi-renderer
+         * (render-pixi-fx.js) */
+        _lmGlslMbRing() {
+            return {
+                vs: `#version 300 es
                 in vec2 a_unitPos;
                 in vec2 a_center;
                 in float a_radius;
@@ -561,8 +554,8 @@
                     vec2 worldPos = a_center + a_unitPos * a_radius;
                     vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
                     gl_Position = vec4(clipPos.x, -clipPos.y, a_z, 1.0);
-                }`;
-            var fs = `#version 300 es
+                }`,
+                fs: `#version 300 es
                 precision highp float;
                 in vec2 v_local;
                 in float v_inner;
@@ -576,7 +569,22 @@
                     float a = outerA * innerA;
                     if (a < 0.001) discard;
                     fragColor = vec4(v_color.rgb, v_color.a * a);
-                }`;
+                }`
+            };
+        },
+        /*
+         * Multibox rings over cells drawn by WebGL: an instanced ring quad per
+         * own cell at that cell's depth, so the ring covers its own body and
+         * skin (LEQUAL, like the body's border) but not bigger cells in front.
+         * Built by initWebGL(), so it is rebuilt after a context loss.
+         *
+         * Instance: x, y, radius, inner radius / radius, r, g, b, a, depth z.
+         */
+        initWebGLMultiboxRings(gl, createAndLinkProgram, quadVBO) {
+            this.glMbRingProgram = null;
+            this.glMbRingVAO = null;
+            this.glMbRingInstanceVBO = null;
+            var glsl = this._lmGlslMbRing(), vs = glsl.vs, fs = glsl.fs;
             var program = createAndLinkProgram(gl, vs, fs);
             if (!program) return;
             this.glMbRingMax = 256;
@@ -1057,14 +1065,11 @@
             }
             return count;
         },
-        /* WebGL2 gradient bubble batch for cursor tracking — direction is toward cursor, not stored targetX/Y */
-        drawWebGLBubbleBatchCursor(players, cursorX, cursorY, colorHex, alphaVal) {
-            if (!this.gl || !this.glBubbleProgram || !players || !players.length) return false;
-            var gl = this.gl;
-            var data = this.glBubbleData;
+        /* The bubble instances of drawWebGLBubbleBatchCursor (9 floats: centre, radius, gradient
+         * direction, colour) into data, at most max: the count. Shared by the WebGL batch and the
+         * PixiJS bubble mesh of branch pixi-renderer. */
+        _lmBubblePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
-            var max = 2000;
-
             var viewScale = this.scale || 1;
             var halfW = (this.canvasWidth / viewScale / 2) + 500;
             var halfH = (this.canvasHeight / viewScale / 2) + 500;
@@ -1111,6 +1116,17 @@
                 count++;
             }
 
+            return count;
+        },
+        /* WebGL2 gradient bubble batch for cursor tracking — direction is toward cursor, not stored targetX/Y */
+        drawWebGLBubbleBatchCursor(players, cursorX, cursorY, colorHex, alphaVal) {
+            /* branch pixi-renderer: the PixiJS bubble mesh (render-pixi-fx.js) */
+            if (this._lmPixi) return !!(players && players.length) && this.drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal);
+            if (!this.gl || !this.glBubbleProgram || !players || !players.length) return false;
+            var gl = this.gl;
+            var data = this.glBubbleData;
+            var count = this._lmBubblePack(players, cursorX, cursorY, colorHex, alphaVal, data, 2000);
+            var viewScale = this.scale || 1;
             if (count === 0) return true;
             /* over the GL scene: the frame blend, no depth test */
             this._lmGlPass(gl, this.glBubbleProgram, this.glBubbleVAO, 1, 0);
@@ -1122,31 +1138,11 @@
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
             return true;
         },
-        drawWebGLLineBatch(
-            players,
-            cursorX,
-            cursorY,
-            colorHex,
-            alphaVal,
-            lineWidth
-        ) {
-            if (
-                !this.gl ||
-                !this.glLineProgram ||
-                !players ||
-                !players.length
-            ) {
-                return false;
-            }
-
-            var gl =
-                this.gl;
-
-            var data =
-                this.glLineData;
-
+        /* The line instances of drawWebGLLineBatch (8 floats: start, end, colour) into data, at most
+         * max: the count, -1 when there are more lines than that (the batch is not drawn). Shared by
+         * the WebGL batch and the PixiJS line mesh of branch pixi-renderer. */
+        _lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
-            var max = 200;
 
             var color =
                 this.parseWebGLOverlayColor(
@@ -1159,20 +1155,8 @@
                     ? 0.75
                     : Number(alphaVal);
 
-            var width =
-                lineWidth == null
-                    ? 4
-                    : Number(lineWidth);
-
             if (!isFinite(alpha)) {
                 alpha = 0.75;
-            }
-
-            if (
-                !isFinite(width) ||
-                width <= 0
-            ) {
-                width = 4;
             }
 
             alpha =
@@ -1197,7 +1181,7 @@
                 }
 
                 if (count >= max) {
-                    return false;
+                    return -1;
                 }
 
                 /* EXPANDING LAND — deform both endpoints (jelly ON = no-op) */
@@ -1239,6 +1223,50 @@
                     alpha;
 
                 count++;
+            }
+
+            return count;
+        },
+        drawWebGLLineBatch(
+            players,
+            cursorX,
+            cursorY,
+            colorHex,
+            alphaVal,
+            lineWidth
+        ) {
+            /* branch pixi-renderer: the PixiJS line mesh (render-pixi-fx.js) */
+            if (this._lmPixi) return !!(players && players.length) && this.drawPixiLines(players, cursorX, cursorY, colorHex, alphaVal, lineWidth);
+            if (
+                !this.gl ||
+                !this.glLineProgram ||
+                !players ||
+                !players.length
+            ) {
+                return false;
+            }
+
+            var gl =
+                this.gl;
+
+            var data =
+                this.glLineData;
+
+            var width =
+                lineWidth == null
+                    ? 4
+                    : Number(lineWidth);
+
+            if (
+                !isFinite(width) ||
+                width <= 0
+            ) {
+                width = 4;
+            }
+
+            var count = this._lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, 200);
+            if (count < 0) {
+                return false;
             }
 
             if (count === 0) {

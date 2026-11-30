@@ -1749,6 +1749,8 @@
              * the ring is on the controlled unit only, not on every multibox frame. */
             var _glNoMbRing =
                 !this.glMbRingProgram &&
+                /* (PixiJS: its ring meshes, render-pixi-fx.js) */
+                !(_pixi && this._lmPixi && this._lmPixi.fxOk) &&
                 !!LM.multiBoxPlayerExists;
 
 
@@ -1979,6 +1981,9 @@
              * GL scene strokes it last, over every GL cell and label (drawWebGLSelectedRing):
              * no overlay mark can be above it then (CINEMATIC / NOT_READY below). */
             var _glHeld = this._lmFgHeld();
+            /* branch pixi-renderer: drawRings strokes it in the PixiJS layer over the cells
+             * (render-pixi-fx.js): neither the overlay nor a GL pass is needed */
+            if (_glRing && _pixi && this._lmPixi && this._lmPixi.fxOk) _glRing = false;
             if (_glRing && (_glHeld ||
                 !this.overlayCanvas || !this.ctx || typeof this.ctx.getTransform !== 'function')) {
                 if (!this.glMbRingProgram || !this.glMbRingVAO) return this._lmNoGL(this.GLW.SEL_RING);

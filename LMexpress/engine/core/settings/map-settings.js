@@ -477,7 +477,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     suckAnimation: { owner: 'graphics', consumers: ['app-menu', 'map-settings', 'cell-model'] },
     virusSpikes: { owner: 'mass', consumers: ['render-webgl-cells', 'cell-model'] },
     virusGlow: { owner: 'cells', consumers: ['map-settings', 'render-webgl-cells', 'render-webgl-init', 'cell-model', 'auto-join'] },
-    borderGlow: { owner: 'map', consumers: ['render-2d-overlays', 'render-webgl-land', 'map-settings', 'auto-join'] },
+    borderGlow: { owner: 'map', consumers: ['render-2d-overlays', 'render-webgl-land', 'render-frame', 'map-settings', 'auto-join'] },
     zoomSpeedValue2: { owner: 'camera', range: [-0.9, 0.9, 0.01], consumers: ['world-cell-updates'] },
     videoSkinSoundLevel: { owner: 'skins', range: [0, 1, 0.01], from: ['volVideo'], consumers: ['agar-actions', 'app-menu', 'map-settings'] },
     leaderboardlimit: { owner: 'leaderboard', range: [10, 30, 5], consumers: ['economy-handlers'] },

@@ -1,0 +1,1162 @@
+/* render-pixi-fx.js — branch pixi-renderer: what the Canvas2D code draws under and over the cells
+ * (#canvas and overlayCanvas in a GPU frame) and the background, drawn by PixiJS (_lmPixiFxBuild).
+ */
+(function () {
+    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
+
+    window._lmMergeDescriptors(drawRender, {
+        /* What the Canvas2D code draws under and over the cells
+         * (#canvas and overlayCanvas in a GPU frame) and the background, drawn by PixiJS.
+         *
+         * The drawing code itself is not copied. Each routed caller (renderFrame: drawSectors,
+         * drawMapBorders, drawVirusesRange, drawGhostCells, drawViewPorts, drawCustomBackgrounds,
+         * drawPostCellOverlays, LMHudHelpers.frame, the death particles, drawRings, drawLmPings, ...) draws
+         * as before, on a stand-in 2D context (_lmPixiCtxFor) that turns its paths, texts and images into
+         * GPU instances of the shared GLSL:
+         *   strokes of full circles      the multibox ring program (_lmGlslMbRing), edges as buildWebGLSelectedRingData
+         *   other strokes                the line program (_lmGlslLine), dashes walked on the CPU (Canvas2D dash
+         *                                semantics along the whole path), miter joins as segment extensions
+         *   fills of circles             the food disc program (_lmGlslFood: the canvas edge), or with a shadow
+         *                                or a linear gradient the soft disc program below (ghost glow, bubbles)
+         *   other fills                  triangles of the Expanding Land material program (_lmGlslElMap)
+         *   fillText / strokeText        the label atlas (_lmRasterText, getOrCreateTextTexture, _lmTextQuadAt):
+         *                                placed by the text metrics of the font (align / baseline as Canvas2D)
+         *   drawImage                    the mark quads of the label atlas (_lmGlMarkQuad); a big picture a sprite
+         *   createPattern + fillRect     a tiling sprite (Dying Light fog)
+         * A fill of several shapes at an alpha below 1 is drawn once at full alpha into a group with that
+         * alpha (AlphaFilter): Canvas2D fills the union. In the order of the calls, one PixiJS Mesh per run of
+         * one kind. What the stand-in cannot draw (rotated text or images, radial gradients, clips, filters)
+         * is counted (P.fxMiss) and not drawn: such callers are not routed (they stay on the bridges).
+         * Also here: the cursor bubbles (drawWebGLBubbleBatchCursor), the line batch (drawWebGLLineBatch) and
+         * the multibox rings of the GPU cells (drawWebGLMultiboxRings, _lmGlRingOne) as PixiJS meshes.
+         */
+        /* instance (or vertex) floats per kind of the batches below */
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9 },
+        /* [r, g, b, a] 0..1 of a CSS colour (its own alpha too), null: no colour; cached */
+        _lmPixiRgba(c) {
+            if (typeof c !== 'string') return null;
+            var cache = this._lmPxRgbaC || (this._lmPxRgbaC = new Map());
+            var v = cache.get(c);
+            if (v !== undefined) return v;
+            v = null;
+            var s = c.trim(), h = s.charAt(0) === '#' ? s.slice(1) : '';
+            if (h && /^[0-9a-f]+$/i.test(h) && (h.length === 3 || h.length === 4 || h.length === 6 || h.length === 8)) {
+                if (h.length < 6) h = h.replace(/./g, '$&$&');
+                v = [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255, h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1];
+            } else if (s) {
+                try {
+                    var x = this._lmPxRgbaX || (this._lmPxRgbaX = document.createElement('canvas').getContext('2d'));
+                    x.fillStyle = '#000000';
+                    x.fillStyle = s;
+                    var a = String(x.fillStyle);
+                    x.fillStyle = '#ffffff';
+                    x.fillStyle = s;
+                    if (a === String(x.fillStyle)) {
+                        var m = /^#([0-9a-f]{6})$/i.exec(a);
+                        if (m) v = [parseInt(m[1].slice(0, 2), 16) / 255, parseInt(m[1].slice(2, 4), 16) / 255, parseInt(m[1].slice(4, 6), 16) / 255, 1];
+                        else if ((m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(a))) v = [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
+                    }
+                } catch (e) { }
+            }
+            if (cache.size > 500) cache.clear();
+            cache.set(c, v);
+            return v;
+        },
+        /* The stand-in 2D context (made once): Canvas2D state, the current path in world units (points
+         * are transformed when added, as Canvas2D does), and the batch being filled. */
+        _lmPixiCtxClass() {
+            if (this._lmPxCtxC) return this._lmPxCtxC;
+            var R0 = this;
+            var LMPX_STRIDE = R0._lmPxStride;
+            var LMPX_TAU = Math.PI * 2;
+
+            /* The stand-in 2D context: Canvas2D state, the current path in world units (points are
+             * transformed when added, as Canvas2D does), and the batch being filled. */
+            function LmPxCtx(R, k) {
+                this.R = R;
+                this.k = k;
+                this.canvas = null;
+                this.globalAlpha = 1;
+                this.strokeStyle = '#000000';
+                this.fillStyle = '#000000';
+                this.lineWidth = 1;
+                this.font = '10px sans-serif';
+                this.textAlign = 'start';
+                this.textBaseline = 'alphabetic';
+                this.direction = 'ltr';
+                this.lineCap = 'butt';
+                this.lineJoin = 'miter';
+                this.miterLimit = 10;
+                this.lineDashOffset = 0;
+                this.shadowBlur = 0;
+                this.shadowColor = 'rgba(0, 0, 0, 0)';
+                this.shadowOffsetX = 0;
+                this.shadowOffsetY = 0;
+                this.globalCompositeOperation = 'source-over';
+                this.filter = 'none';
+                this.imageSmoothingEnabled = true;
+                this.imageSmoothingQuality = 'low';
+                this.m = [1, 0, 0, 1, 0, 0];
+                this._dash = [];
+                this._st = [];
+                this._sn = 0;
+                /* path: points (x, y) and subpaths { s: first point, e: end, closed, circ: [x, y, r] | null, only } */
+                this._p = [];
+                this._pn = 0;
+                this._sub = [];
+                this._subN = 0;
+                this._cur = null;
+                /* the batch of this layer being filled, the group it goes into (null: the layer) */
+                this.b = null;
+                this.into = null;
+                this.tAlpha = 1;
+                this.L = null;
+            }
+            var LP = LmPxCtx.prototype;
+            var LMPX_KEYS = ['globalAlpha', 'strokeStyle', 'fillStyle', 'lineWidth', 'font', 'textAlign', 'textBaseline', 'direction', 'lineCap', 'lineJoin',
+                'miterLimit', 'lineDashOffset', 'shadowBlur', 'shadowColor', 'shadowOffsetX', 'shadowOffsetY', 'globalCompositeOperation', 'filter',
+                'imageSmoothingEnabled', 'imageSmoothingQuality'];
+            LP.save = function () {
+                var s = this._st[this._sn] || (this._st[this._sn] = { m: [0, 0, 0, 0, 0, 0], dash: null });
+                for (var i = 0; i < LMPX_KEYS.length; i++) s[LMPX_KEYS[i]] = this[LMPX_KEYS[i]];
+                for (i = 0; i < 6; i++) s.m[i] = this.m[i];
+                s.dash = this._dash;
+                this._sn++;
+            };
+            LP.restore = function () {
+                if (this._sn <= 0) return;
+                var s = this._st[--this._sn];
+                for (var i = 0; i < LMPX_KEYS.length; i++) this[LMPX_KEYS[i]] = s[LMPX_KEYS[i]];
+                for (i = 0; i < 6; i++) this.m[i] = s.m[i];
+                this._dash = s.dash;
+            };
+            /* a new frame: the default state (as a fresh 2D context) */
+            LP._reset = function () {
+                this._sn = 0;
+                this.globalAlpha = 1;
+                this.strokeStyle = this.fillStyle = '#000000';
+                this.lineWidth = 1;
+                this.lineCap = 'butt';
+                this.lineJoin = 'miter';
+                this.shadowBlur = 0;
+                this.shadowOffsetX = this.shadowOffsetY = 0;
+                this.globalCompositeOperation = 'source-over';
+                this.filter = 'none';
+                this.m[0] = 1; this.m[1] = 0; this.m[2] = 0; this.m[3] = 1; this.m[4] = 0; this.m[5] = 0;
+                this._dash = [];
+                this.beginPath();
+            };
+            LP.translate = function (x, y) {
+                var m = this.m;
+                m[4] += m[0] * x + m[2] * y;
+                m[5] += m[1] * x + m[3] * y;
+            };
+            LP.scale = function (x, y) {
+                var m = this.m;
+                m[0] *= x; m[1] *= x; m[2] *= y; m[3] *= y;
+            };
+            LP.rotate = function (a) {
+                var m = this.m, c = Math.cos(a), s = Math.sin(a), a0 = m[0], b0 = m[1], c0 = m[2], d0 = m[3];
+                m[0] = a0 * c + c0 * s; m[1] = b0 * c + d0 * s;
+                m[2] = c0 * c - a0 * s; m[3] = d0 * c - b0 * s;
+            };
+            LP.transform = function (a, b, c, d, e, f) {
+                var m = this.m, a0 = m[0], b0 = m[1], c0 = m[2], d0 = m[3];
+                m[0] = a0 * a + c0 * b; m[1] = b0 * a + d0 * b;
+                m[2] = a0 * c + c0 * d; m[3] = b0 * c + d0 * d;
+                m[4] += a0 * e + c0 * f; m[5] += b0 * e + d0 * f;
+            };
+            LP.setTransform = function (a, b, c, d, e, f) {
+                if (a && typeof a === 'object') { f = a.f; e = a.e; d = a.d; c = a.c; b = a.b; a = a.a; }
+                var m = this.m;
+                m[0] = +a; m[1] = +b; m[2] = +c; m[3] = +d; m[4] = +e; m[5] = +f;
+            };
+            LP.resetTransform = function () { this.setTransform(1, 0, 0, 1, 0, 0); };
+            LP.getTransform = function () { var m = this.m; return { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] }; };
+            LP.setLineDash = function (d) { this._dash = d && d.length ? (d.length % 2 ? d.concat(d) : d.slice()) : []; };
+            LP.getLineDash = function () { return this._dash.slice(); };
+            LP.measureText = function (t) {
+                var c = this.R._textCtx;
+                if (!c) return { width: 0 };
+                c.font = this.font;
+                c.textAlign = this.textAlign;
+                c.textBaseline = this.textBaseline;
+                return c.measureText(t);
+            };
+            /* styles the stand-in can draw only in part: a marker object */
+            LP.createLinearGradient = function (x0, y0, x1, y1) { return { _lmPx: 'lin', x0: x0, y0: y0, x1: x1, y1: y1, stops: [], addColorStop: function (o, c) { this.stops.push(+o, c); } }; };
+            LP.createRadialGradient = function () { return { _lmPx: 'rad', stops: [], addColorStop: function (o, c) { this.stops.push(+o, c); } }; };
+            LP.createPattern = function (img, rep) { return img ? { _lmPx: 'pat', img: img, rep: rep } : null; };
+            LP.clip = function () { this._miss('clip'); };
+            LP.clearRect = function () { };
+            LP.isPointInPath = function () { return false; };
+            /* the transformed point */
+            LP._tx = function (x, y) { return this.m[0] * x + this.m[2] * y + this.m[4]; };
+            LP._ty = function (x, y) { return this.m[1] * x + this.m[3] * y + this.m[5]; };
+            /* world units per user unit (uniform scale / rotation) */
+            LP._k = function () { var m = this.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); };
+            LP._axis = function () { var m = this.m; return Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9; };
+            LP._miss = function (why) {
+                var P = this.R._lmPixi;
+                if (!P) return;
+                P.fxMiss = (P.fxMiss || 0) + 1;
+                P.fxMissWhy = why;
+            };
+            LP.beginPath = function () {
+                this._pn = 0;
+                this._subN = 0;
+                this._cur = null;
+            };
+            LP._newSub = function () {
+                var s = this._sub[this._subN] || (this._sub[this._subN] = { s: 0, e: 0, closed: false, circ: null, only: true, pre: 0 });
+                this._subN++;
+                s.s = s.e = this._pn;
+                s.closed = false;
+                s.circ = null;
+                s.only = true;
+                s.pre = 0;
+                this._cur = s;
+                return s;
+            };
+            LP._pt = function (x, y) {
+                var p = this._p, n = this._pn;
+                p[n] = x;
+                p[n + 1] = y;
+                this._pn = n + 2;
+                this._cur.e = this._pn;
+            };
+            LP.moveTo = function (x, y) {
+                this._newSub();
+                this._pt(this._tx(x, y), this._ty(x, y));
+                this._cur.pre = 1;
+            };
+            LP.lineTo = function (x, y) {
+                if (!this._cur || this._cur.closed) {
+                    var c = this._cur;
+                    this._newSub();
+                    /* after closePath a new subpath starts at the closed one's first point */
+                    if (c && c.closed) this._pt(this._p[c.s], this._p[c.s + 1]);
+                }
+                this._pt(this._tx(x, y), this._ty(x, y));
+                if (this._cur.circ) this._cur.only = false;
+                else this._cur.pre++;
+            };
+            LP.closePath = function () {
+                if (this._cur && this._cur.e > this._cur.s) this._cur.closed = true;
+            };
+            LP.rect = function (x, y, w, h) {
+                this.moveTo(x, y);
+                this.lineTo(x + w, y);
+                this.lineTo(x + w, y + h);
+                this.lineTo(x, y + h);
+                this.closePath();
+            };
+            LP.quadraticCurveTo = function (cx, cy, x, y) {
+                if (!this._cur) this.moveTo(cx, cy);
+                var p = this._p, n = this._pn, m = this.m;
+                var x0 = p[n - 2], y0 = p[n - 1], qx = this._tx(cx, cy), qy = this._ty(cx, cy), ex = this._tx(x, y), ey = this._ty(x, y);
+                for (var i = 1; i <= 12; i++) {
+                    var t = i / 12, u = 1 - t;
+                    this._pt(u * u * x0 + 2 * u * t * qx + t * t * ex, u * u * y0 + 2 * u * t * qy + t * t * ey);
+                }
+                void m;
+                this._cur.only = false;
+            };
+            LP.bezierCurveTo = function (c1x, c1y, c2x, c2y, x, y) {
+                if (!this._cur) this.moveTo(c1x, c1y);
+                var p = this._p, n = this._pn;
+                var x0 = p[n - 2], y0 = p[n - 1], ax = this._tx(c1x, c1y), ay = this._ty(c1x, c1y), bx = this._tx(c2x, c2y), by = this._ty(c2x, c2y), ex = this._tx(x, y), ey = this._ty(x, y);
+                for (var i = 1; i <= 16; i++) {
+                    var t = i / 16, u = 1 - t;
+                    this._pt(u * u * u * x0 + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * ex, u * u * u * y0 + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * ey);
+                }
+                this._cur.only = false;
+            };
+            LP.ellipse = function (x, y, rx, ry, rot, a0, a1, ccw) {
+                if (Math.abs(rx - ry) < 1e-6 && !rot) return this.arc(x, y, rx, a0, a1, ccw);
+                this._miss('ellipse');
+            };
+            /* Canvas2D arc: a line from the current point to its start, then the arc; a full turn is
+             * remembered (circ) so a fill draws one disc and a stroke one ring */
+            LP.arc = function (x, y, r, a0, a1, ccw) {
+                if (!(r >= 0)) return;
+                var cx = this._tx(x, y), cy = this._ty(x, y), k = this._k(), rw = r * k;
+                var rot = Math.atan2(this.m[1], this.m[0]);
+                var sw = a1 - a0, full = false;
+                if (!ccw) {
+                    if (sw >= LMPX_TAU) { sw = LMPX_TAU; full = true; } else { sw = sw % LMPX_TAU; if (sw < 0) sw += LMPX_TAU; }
+                } else {
+                    sw = a0 - a1;
+                    if (sw >= LMPX_TAU) { sw = LMPX_TAU; full = true; } else { sw = sw % LMPX_TAU; if (sw < 0) sw += LMPX_TAU; }
+                    sw = -sw;
+                }
+                /* segments: the chord stays within a fifth of a device pixel of the circle */
+                var R = this.R, px = rw * (R.scale || 1) * (R.dpr || 1), step = px > 0.2 ? 2 * Math.acos(Math.max(-1, 1 - 0.2 / px)) : 1;
+                var n = Math.max(2, Math.min(720, Math.ceil(Math.abs(sw) / Math.max(step, 0.005))));
+                var start = a0 + rot;
+                var sx = cx + Math.cos(start) * rw, sy = cy + Math.sin(start) * rw;
+                var c = this._cur;
+                var fresh = !c || c.closed || c.e === c.s;
+                if (!c || c.closed) c = this._newSub();
+                /* a point before the arc: inside the circle (a fill) or its start (a stroke) */
+                var pre = c.e - c.s;
+                var onStart = pre === 2 && Math.abs(this._p[c.s] - sx) < 1e-3 * Math.max(1, rw) && Math.abs(this._p[c.s + 1] - sy) < 1e-3 * Math.max(1, rw);
+                var inside = pre === 2 && Math.hypot(this._p[c.s] - cx, this._p[c.s + 1] - cy) <= rw * 1.0001;
+                if (full && (fresh || onStart || inside) && !c.circ) {
+                    c.circ = [cx, cy, rw, onStart || fresh ? 1 : 0];
+                } else c.only = false;
+                for (var i = 0; i <= n; i++) {
+                    var a = start + sw * i / n;
+                    this._pt(cx + Math.cos(a) * rw, cy + Math.sin(a) * rw);
+                }
+            };
+
+            function lmPxRgba(c) { return R0._lmPixiRgba(c); }
+
+            /* ---- batches ---- */
+            /* the current batch of kind (key: what its uniforms hold), the one before closed */
+            LP._b = function (kind, key) {
+                var b = this.b;
+                if (b && b.kind === kind && b.key === key && b.into === this.into) return b;
+                this._close();
+                if (kind === 'text') {
+                    var R = this.R, P = R._lmPixi;
+                    if (R._lmTextBatchN) R._lmTextFlush();
+                    R._lmTextBatchOn = true;
+                    R._lmTextBatchN = 0;
+                    P.textTo = this.L.tgt;
+                    this.L.tgt.into = this.into || this.L.c;
+                    b = this.b = this.L.textB || (this.L.textB = { kind: 'text', key: 0, into: null });
+                    b.key = key;
+                    b.into = this.into;
+                    return b;
+                }
+                b = this.R._lmPixiFxBatch(this.L, kind);
+                b.key = key;
+                b.into = this.into;
+                b.n = 0;
+                this.b = b;
+                return b;
+            };
+            /* room for n more instances (or vertices) in b */
+            LP._room = function (b, n) {
+                var st = LMPX_STRIDE[b.kind], need = (b.n + n) * st;
+                if (need > b.data.length) {
+                    var g = new Float32Array(Math.max(need, b.data.length * 2));
+                    g.set(b.data.subarray(0, b.n * st));
+                    b.data = g;
+                }
+                return b.data;
+            };
+            /* the batch is done: uploaded, counted, put in its place in the layer */
+            LP._close = function () {
+                var b = this.b;
+                if (!b) return;
+                this.b = null;
+                var R = this.R, P = R._lmPixi;
+                if (b.kind === 'text') {
+                    if (R._lmTextBatchN) R._lmTextFlush(this.tAlpha);
+                    R._lmTextBatchOn = false;
+                    R._lmTextBatchN = 0;
+                    P.textTo = null;
+                    return;
+                }
+                if (!b.n) return;
+                R._lmPixiFxSubmit(b);
+                (b.into || this.L.c).addChild(b.mesh);
+                b.mesh.visible = true;
+            };
+
+            /* ---- drawing ---- */
+            LP._color = function (style, what) {
+                var c = lmPxRgba(style);
+                if (!c) {
+                    if (style && style._lmPx) this._miss(what + ' ' + style._lmPx);
+                    return null;
+                }
+                return c;
+            };
+            LP.stroke = function () {
+                if (!this._subN) return;
+                if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none')) return this._miss('composite');
+                var c = this._color(this.strokeStyle, 'stroke');
+                if (!c) return;
+                var a = c[3] * this.globalAlpha;
+                if (!(a > 0)) return;
+                var lw = +this.lineWidth;
+                if (!(lw > 0)) return;
+                var hw = lw * this._k() * 0.5, dash = this._dash.length ? this._dash : null;
+                for (var i = 0; i < this._subN; i++) {
+                    var s = this._sub[i];
+                    if (s.circ && s.only && s.circ[3] && !dash) {
+                        this._ring(s.circ[0], s.circ[1], s.circ[2], hw, c, a);
+                        continue;
+                    }
+                    this._poly(s, hw, c, a, dash);
+                }
+            };
+            /* a full circle stroke: one ring instance (edges where Canvas2D has them, as
+             * buildWebGLSelectedRingData: both radii half a device pixel out) */
+            LP._ring = function (x, y, r, hw, c, a) {
+                var R = this.R, h = 0.5 / ((R.scale || 1) * (R.dpr || 1));
+                var b = this._b('ring', 0), d = this._room(b, 1), o = b.n * 9, out = r + hw + h;
+                d[o] = x; d[o + 1] = y; d[o + 2] = out; d[o + 3] = Math.max(0, r - hw + h) / out;
+                d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = a; d[o + 8] = 0;
+                b.n++;
+            };
+            LP._seg = function (b, x0, y0, x1, y1, c, a) {
+                var d = this._room(b, 1), o = b.n * 8;
+                d[o] = x0; d[o + 1] = y0; d[o + 2] = x1; d[o + 3] = y1;
+                d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = a;
+                b.n++;
+            };
+            /* a polyline stroke: butt segments; a joint is closed by lengthening both segments by
+             * hw * tan(turn / 2) (miter, up to miterLimit), dashes walked along the whole path */
+            LP._poly = function (s, hw, c, a, dash) {
+                var p = this._p, n = (s.e - s.s) >> 1;
+                if (n < 2) return;
+                var closed = s.closed, b = this._b('line', hw);
+                var segs = closed ? n : n - 1;
+                var dpos = 0, di = 0, don = true, drem = 0, dsum = 0;
+                if (dash) {
+                    for (var q = 0; q < dash.length; q++) dsum += Math.max(0, +dash[q] || 0);
+                    if (!(dsum > 0)) dash = null;
+                    else {
+                        var k = this._k(), off = ((+this.lineDashOffset || 0) % dsum + dsum) % dsum;
+                        drem = dash[0] * k;
+                        while (off > 0) {
+                            var take = Math.min(off * k, drem);
+                            drem -= take;
+                            off -= take / k;
+                            if (drem <= 1e-9) { di = (di + 1) % dash.length; don = !don; drem = dash[di] * k; }
+                        }
+                        void dpos;
+                    }
+                }
+                var miter = this.lineJoin !== 'bevel', ml = Math.max(1, +this.miterLimit || 10);
+                for (var i = 0; i < segs; i++) {
+                    var i0 = s.s + i * 2, i1 = i + 1 < n ? i0 + 2 : s.s;
+                    var x0 = p[i0], y0 = p[i0 + 1], x1 = p[i1], y1 = p[i1 + 1];
+                    var dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx * dx + dy * dy);
+                    if (!(len > 1e-9)) continue;
+                    var ux = dx / len, uy = dy / len;
+                    /* joints with the segment before and after */
+                    var e0 = 0, e1 = 0;
+                    if (miter && !dash) {
+                        if (i > 0 || closed) e0 = this._ext(s, i - 1 < 0 ? segs - 1 : i - 1, ux, uy, hw, ml, true);
+                        if (i < segs - 1 || closed) e1 = this._ext(s, i + 1 >= segs ? 0 : i + 1, ux, uy, hw, ml, false);
+                    }
+                    if (!dash) {
+                        this._seg(b, x0 - ux * e0, y0 - uy * e0, x1 + ux * e1, y1 + uy * e1, c, a);
+                        continue;
+                    }
+                    var t = 0;
+                    while (t < len) {
+                        var st = Math.min(drem, len - t);
+                        if (don && st > 0) this._seg(b, x0 + ux * t, y0 + uy * t, x0 + ux * (t + st), y0 + uy * (t + st), c, a);
+                        t += st;
+                        drem -= st;
+                        if (drem <= 1e-9) { di = (di + 1) % dash.length; don = !don; drem = dash[di] * this._k(); }
+                    }
+                }
+            };
+            /* how far a segment going (ux, uy) is lengthened at its joint with segment j (before: its start) */
+            LP._ext = function (s, j, ux, uy, hw, ml, before) {
+                var p = this._p, n = (s.e - s.s) >> 1;
+                var j0 = s.s + j * 2, j1 = j + 1 < n ? j0 + 2 : s.s;
+                var vx = p[j1] - p[j0], vy = p[j1 + 1] - p[j0 + 1], l = Math.sqrt(vx * vx + vy * vy);
+                if (!(l > 1e-9)) return 0;
+                vx /= l; vy /= l;
+                var cos = before ? vx * ux + vy * uy : ux * vx + uy * vy;
+                cos = Math.max(-1, Math.min(1, cos));
+                var turn = Math.acos(cos);
+                /* past the miter limit Canvas2D bevels: nothing added */
+                if (1 / Math.max(1e-6, Math.cos(turn / 2)) > ml) return 0;
+                return hw * Math.tan(turn / 2);
+            };
+            LP.fill = function () {
+                if (!this._subN) return;
+                if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none')) return this._miss('composite');
+                var fs = this.fillStyle, lin = fs && fs._lmPx === 'lin' ? fs : null, c, i, s;
+                if (lin) {
+                    c = this._gradColor(lin);
+                    if (!c) return this._miss('gradient');
+                } else {
+                    c = this._color(fs, 'fill');
+                    if (!c) return;
+                }
+                var ga = this.globalAlpha, a = c[3] * ga;
+                if (!(a > 0)) return;
+                /* a shadow: the soft disc program draws it under the disc (same colour, no offset) */
+                var sh = 0;
+                if (this.shadowBlur > 0) {
+                    var sc = lmPxRgba(this.shadowColor);
+                    if (sc && sc[3] > 0) {
+                        if (sc[0] !== c[0] || sc[1] !== c[1] || sc[2] !== c[2] || this.shadowOffsetX || this.shadowOffsetY) this._miss('shadow');
+                        else sh = this.shadowBlur;
+                    }
+                }
+                var discs = 0, other = 0;
+                for (i = 0; i < this._subN; i++) {
+                    s = this._sub[i];
+                    if (s.circ && s.only) discs++;
+                    else if (((s.e - s.s) >> 1) >= 3) other++;
+                }
+                /* several shapes at an alpha below 1: their union once, at that alpha (as Canvas2D) */
+                var group = a < 0.999 && !sh && !lin && discs + other > 1;
+                if (group) {
+                    this._close();
+                    this.into = this.R._lmPixiFxGroup(this.L, a);
+                    a = 1;
+                }
+                try {
+                    for (i = 0; i < this._subN; i++) {
+                        s = this._sub[i];
+                        if (s.circ && s.only) {
+                            if (sh || lin) this._sdisc(s.circ[0], s.circ[1], s.circ[2], c, a, sh, lin);
+                            else this._disc(s.circ[0], s.circ[1], s.circ[2], c, a);
+                        } else if (!lin && ((s.e - s.s) >> 1) >= 3) this._fan(s, c, a);
+                        else if (lin) this._miss('gradient shape');
+                    }
+                } finally {
+                    if (group) {
+                        this._close();
+                        this.into = null;
+                    }
+                }
+            };
+            /* a linear gradient of two stops of one colour: that colour, the alphas in _gradA */
+            LP._gradColor = function (g) {
+                var st = g.stops;
+                if (st.length !== 4 || st[0] !== 0 || st[2] !== 1) return null;
+                var c0 = lmPxRgba(st[1]), c1 = lmPxRgba(st[3]);
+                if (!c0 || !c1) return null;
+                if (c0[3] > 0 && c1[3] > 0 && (c0[0] !== c1[0] || c0[1] !== c1[1] || c0[2] !== c1[2])) return null;
+                var base = c0[3] > 0 ? c0 : c1;
+                this._gradA0 = c0[3];
+                this._gradA1 = c1[3];
+                return [base[0], base[1], base[2], 1];
+            };
+            LP._disc = function (x, y, r, c, a) {
+                var b = this._b('disc', 0), d = this._room(b, 1), o = b.n * 7;
+                d[o] = x; d[o + 1] = y; d[o + 2] = r;
+                d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
+                b.n++;
+            };
+            /* a disc with a shadow (blur in canvas pixels) and / or a linear gradient */
+            LP._sdisc = function (x, y, r, c, a, blur, lin) {
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                d[o] = x; d[o + 1] = y; d[o + 2] = r;
+                d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
+                d[o + 7] = blur;
+                if (lin) {
+                    var g0x = this._tx(lin.x0, lin.y0), g0y = this._ty(lin.x0, lin.y0), gx = this._tx(lin.x1, lin.y1) - g0x, gy = this._ty(lin.x1, lin.y1) - g0y, l2 = gx * gx + gy * gy;
+                    if (!(l2 > 0)) { gx = gy = 0; l2 = 1; }
+                    d[o + 8] = gx / l2; d[o + 9] = gy / l2; d[o + 10] = ((x - g0x) * gx + (y - g0y) * gy) / l2;
+                    d[o + 11] = this._gradA0; d[o + 12] = this._gradA1;
+                } else {
+                    d[o + 8] = 0; d[o + 9] = 0; d[o + 10] = 0; d[o + 11] = 1; d[o + 12] = 1;
+                }
+                b.n++;
+            };
+            /* a polygon fill: a fan (the shapes these callers fill are convex) */
+            LP._fan = function (s, c, a) {
+                var p = this._p, n = (s.e - s.s) >> 1;
+                var b = this._b('tri', 0), d = this._room(b, (n - 2) * 3), o = b.n * 6;
+                var x0 = p[s.s], y0 = p[s.s + 1];
+                for (var i = 1; i < n - 1; i++) {
+                    var i1 = s.s + i * 2, i2 = i1 + 2;
+                    d[o] = x0; d[o + 1] = y0; d[o + 2] = c[0]; d[o + 3] = c[1]; d[o + 4] = c[2]; d[o + 5] = a;
+                    d[o + 6] = p[i1]; d[o + 7] = p[i1 + 1]; d[o + 8] = c[0]; d[o + 9] = c[1]; d[o + 10] = c[2]; d[o + 11] = a;
+                    d[o + 12] = p[i2]; d[o + 13] = p[i2 + 1]; d[o + 14] = c[0]; d[o + 15] = c[1]; d[o + 16] = c[2]; d[o + 17] = a;
+                    o += 18;
+                }
+                b.n += (n - 2) * 3;
+            };
+            LP.fillRect = function (x, y, w, h) {
+                var fs = this.fillStyle;
+                if (fs && fs._lmPx === 'pat') return this._pattern(fs, x, y, w, h);
+                var keepP = this._pn, keepS = this._subN;
+                /* a rectangle of its own (the current path stays) */
+                var sv = this._sub.slice(0, keepS), pv = this._p.slice(0, keepP);
+                this.beginPath();
+                this.rect(x, y, w, h);
+                this.fill();
+                this._p = pv.concat(this._p.slice(pv.length));
+                for (var i = 0; i < keepS; i++) this._sub[i] = sv[i];
+                this._pn = keepP;
+                this._subN = keepS;
+                this._cur = keepS ? this._sub[keepS - 1] : null;
+            };
+            LP.strokeRect = function (x, y, w, h) {
+                var keepP = this._pn, keepS = this._subN, sv = this._sub.slice(0, keepS), pv = this._p.slice(0, keepP);
+                this.beginPath();
+                this.rect(x, y, w, h);
+                this.stroke();
+                this._p = pv.concat(this._p.slice(pv.length));
+                for (var i = 0; i < keepS; i++) this._sub[i] = sv[i];
+                this._pn = keepP;
+                this._subN = keepS;
+                this._cur = keepS ? this._sub[keepS - 1] : null;
+            };
+            LP.fillText = function (t, x, y) { this._text(t, x, y, false); };
+            LP.strokeText = function (t, x, y) { this._text(t, x, y, true); };
+            /* text: a label atlas entry rastered at the size it has on screen (steps of 1/6 octave),
+             * placed where Canvas2D puts it for this align and baseline */
+            LP._text = function (t, x, y, stroke) {
+                if (t == null) return;
+                t = String(t);
+                if (!t) return;
+                if (!this._axis()) return this._miss('rotated text');
+                var R = this.R, style = stroke ? this.strokeStyle : this.fillStyle;
+                if (typeof style !== 'string') return this._miss('text style');
+                var col = lmPxRgba(style);
+                if (!col || !(col[3] * this.globalAlpha > 0)) return;
+                var fm = /(\d+(?:\.\d+)?)px/.exec(this.font);
+                if (!fm) return this._miss('font');
+                var k = Math.abs(this.m[0]), wpx = +fm[1] * k, spx = wpx * (R.scale || 1) * (R.dpr || 1);
+                if (!(spx > 0.5)) return;
+                var rp = Math.max(4, Math.min(256, Math.round(Math.pow(2, Math.round(Math.log2(spx) * 6) / 6))));
+                /* the font at its raster size; world units per raster pixel */
+                var rfont = this.font.replace(fm[0], rp + 'px'), ratio = wpx / rp;
+                var e = stroke ? R.getOrCreateTextTexture(t, rfont, 'rgba(0,0,0,0)', style, (+this.lineWidth || 1) * k / ratio) :
+                    R.getOrCreateTextTexture(t, rfont, style, null, 0);
+                if (!e) return this._miss('text raster');
+                if (!e.slot) return this._miss('text atlas full');
+                var off = R._lmPixiTextOff(t, rfont, this.textAlign, this.textBaseline);
+                var wx = this._tx(x, y) + off[0] * ratio, wy = this._ty(x, y) + off[1] * ratio;
+                var ga = this.globalAlpha;
+                if (this.b && this.b.kind === 'text' && this.tAlpha !== ga) this._close();
+                this._b('text', 0);
+                this.tAlpha = ga;
+                R._lmTextQuadAt(e, wx, wy, e.w * 0.5 * ratio, e.h * 0.5 * ratio, 0, 0, -1);
+            };
+            /* drawImage(img, x, y[, w, h]): a mark quad of the label atlas; a big picture a sprite */
+            LP.drawImage = function (img, x, y, w, h) {
+                if (!img) return;
+                if (arguments.length > 5) return this._miss('drawImage 9');
+                if (!this._axis()) return this._miss('rotated image');
+                var sw = img.naturalWidth || img.videoWidth || img.width, sh = img.naturalHeight || img.videoHeight || img.height;
+                if (!(sw > 0 && sh > 0)) return;
+                if (arguments.length < 5) { w = sw; h = sh; }
+                var ga = this.globalAlpha;
+                if (!(ga > 0) || !(w !== 0 && h !== 0)) return;
+                var R = this.R, x0 = this._tx(x, y), y0 = this._ty(x, y), ww = w * this.m[0], hh = h * this.m[3];
+                if (ww < 0) { x0 += ww; ww = -ww; }
+                if (hh < 0) { y0 += hh; hh = -hh; }
+                if (!R._lmMkClean(img)) {
+                    /* (a picture WebGL may not read: the caller draws it in Canvas2D, _lmPixiBackground) */
+                    R._lmPixi.fxTaint = true;
+                    return this._miss('tainted image');
+                }
+                if (sw > 1024 || sh > 1024) return this._big(img, x0, y0, ww, hh, ga);
+                this._b('text', 0);
+                /* the labels queued before at their alpha; this one alone at its alpha, or queued with
+                 * the label alpha (_lmGlMarkQuad) */
+                if (R._lmTextBatchN) R._lmTextFlush(this.tAlpha);
+                this.tAlpha = ga;
+                R._lmGlMarkQuad(img, x0, y0, ww, hh, 0, ga);
+            };
+            /* a picture too big for the atlas (a background): a sprite of its own texture */
+            LP._big = function (img, x, y, w, h, a) {
+                this._close();
+                var sp = this.R._lmPixiFxSprite(this.L, img, false);
+                if (!sp) return this._miss('picture');
+                var R = this.R, s = R.scale || 1;
+                sp.x = R.canvasWidth / 2 + (x - R.camX) * s;
+                sp.y = R.canvasHeight / 2 + (y - R.camY) * s;
+                sp.width = w * s;
+                sp.height = h * s;
+                sp.alpha = a;
+                (this.into || this.L.c).addChild(sp);
+            };
+            /* fillRect with a repeating pattern (Dying Light fog): a tiling sprite, the pattern laid
+             * from the user space origin as Canvas2D lays it */
+            LP._pattern = function (pat, x, y, w, h) {
+                if (!this._axis() || this.m[0] <= 0 || this.m[3] <= 0) return this._miss('pattern transform');
+                this._close();
+                var ts = this.R._lmPixiFxSprite(this.L, pat.img, true);
+                if (!ts) return this._miss('pattern');
+                var R = this.R, s = R.scale || 1, m = this.m;
+                var x0 = this._tx(x, y), y0 = this._ty(x, y);
+                ts.x = R.canvasWidth / 2 + (x0 - R.camX) * s;
+                ts.y = R.canvasHeight / 2 + (y0 - R.camY) * s;
+                ts.width = w * m[0] * s;
+                ts.height = h * m[3] * s;
+                /* the tile origin (user 0, 0) relative to the sprite, in screen units */
+                ts.tileScale.set(m[0] * s, m[3] * s);
+                ts.tilePosition.set((m[4] - x0) * s, (m[5] - y0) * s);
+                ts.alpha = this.globalAlpha;
+                (this.into || this.L.c).addChild(ts);
+            };
+            return (this._lmPxCtxC = LmPxCtx);
+        },
+        /* GLSL of the soft disc (branch pixi-renderer only: no WebGL program draws these, Canvas2D
+         * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same
+         * colour under it (shadowBlur in device pixels: a Gaussian of sigma blur / 2) and a linear
+         * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))) */
+        _lmGlslSoftDisc() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec2 a_center;
+                in float a_radius;
+                in vec4 a_color;
+                in float a_blur;
+                in vec3 a_grad;
+                in vec2 a_gradA;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_px;
+                out vec2 v_off;
+                flat out float v_r;
+                flat out float v_blur;
+                flat out vec4 v_color;
+                flat out vec3 v_grad;
+                flat out vec2 v_gradA;
+                void main() {
+                    float sig = a_blur * 0.5 / u_px;
+                    float R = a_radius + 3.0 * sig + 2.0 / u_px;
+                    v_off = a_unitPos * R;
+                    v_r = a_radius;
+                    v_blur = a_blur;
+                    v_color = a_color;
+                    v_grad = a_grad;
+                    v_gradA = a_gradA;
+                    vec2 clipPos = (a_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                flat in float v_r;
+                flat in float v_blur;
+                flat in vec4 v_color;
+                flat in vec3 v_grad;
+                flat in vec2 v_gradA;
+                uniform float u_px;
+                out vec4 fragColor;
+                float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t)));
+                }
+                void main() {
+                    float e = (v_r - length(v_off)) * u_px;
+                    float cov = clamp(e + 0.4, 0.0, 1.0);
+                    float ga = v_color.a * mix(v_gradA.x, v_gradA.y, clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0));
+                    float a = ga * cov;
+                    if (v_blur > 0.0) {
+                        float sh = 0.5 * (1.0 + lmErf(e / (v_blur * 0.5 * 1.41421356)));
+                        a = a + ga * sh * (1.0 - a);
+                    }
+                    if (a < 0.002) discard;
+                    fragColor = vec4(v_color.rgb, a);
+                }`
+            };
+        },
+        /* The line GLSL (_lmGlslLine) with the Canvas2D edge for the strokes of the stand-in context:
+         * the coverage of each pixel by the stroke (a one pixel box against the band of half width
+         * u_lmHw, in the quad's across units), so a stroke thinner than a pixel keeps its weight and
+         * its edges lie where Canvas2D has them; the quad is a pixel wider on each side for that
+         * (_lmPixiFxSubmit). The fragment shader as it is when its alpha line is not found. */
+        _lmPixiCanvasLine(fs) {
+            var m = /float alpha =[\s\S]*?edge\s*\);/.exec(fs);
+            if (!m || fs.indexOf('out vec4 fragColor;') < 0) return fs;
+            return fs.replace('out vec4 fragColor;', 'out vec4 fragColor;\n                uniform float u_lmHw;')
+                .replace(m[0], 'float lmG = max(length(vec2(dFdx(v_across), dFdy(v_across))), 1e-6);\n' +
+                    '                    float lmD = edge / lmG, lmH = u_lmHw / lmG;\n' +
+                    '                    float alpha = clamp(min(lmD + 0.5, lmH) - max(lmD - 0.5, -lmH), 0.0, 1.0);');
+        },
+        /* the programs, the view uniforms and the stand-in contexts of the layers, made once
+         * (_lmPixiBuild): 0 bg the background, 1 map (sectors, borders, virus ranges: under the helper
+         * rings and the food), 2 help (the Canvas2D parts of drawHelpers: over the helper rings, under
+         * the food), 3 under (ghosts, viewports: over the food, under the cells), 4 over (over the cells) */
+        _lmPixiFxBuild(P) {
+            var X = window.PIXI;
+            P.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
+            var L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(), T = this._lmGlslElMap(), Bb = this._lmGlslBubble();
+            P.fxProg = {
+                line: new X.GlProgram({ vertex: L.vs, fragment: this._lmPixiCanvasLine(L.fs), name: 'lm-fx-line' }),
+                gline: new X.GlProgram({ vertex: L.vs, fragment: L.fs, name: 'lm-fx-gline' }),
+                ring: new X.GlProgram({ vertex: Rg.vs, fragment: Rg.fs, name: 'lm-fx-ring' }),
+                disc: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-fx-disc' }),
+                sdisc: new X.GlProgram({ vertex: Sd.vs, fragment: Sd.fs, name: 'lm-fx-sdisc' }),
+                tri: new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-fx-tri' }),
+                bub: new X.GlProgram({ vertex: Bb.vs, fragment: Bb.fs, name: 'lm-fx-bubble' })
+            };
+            P.fxView = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            P.fxDisc = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_pad: { value: 0, type: 'f32' },
+                u_px: { value: 1, type: 'f32' }
+            });
+            /* the same, y flipped: in a group PixiJS draws into a texture that is y up, and the LM
+             * programs do not use its projection (_lmPixiFxGroup) */
+            P.fxViewF = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            P.fxDiscF = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_pad: { value: 0, type: 'f32' },
+                u_px: { value: 1, type: 'f32' }
+            });
+            P.fxViewAt = -1;
+            P.fxMiss = 0;
+            var self = this;
+            P.fx = ['bg', 'map', 'help', 'under', 'over'].map(function (name, k) {
+                var c = new X.Container();
+                c.label = 'lm-fx-' + name;
+                P.layers[name].addChild(c);
+                var Ly = { name: name, c: c, pools: {}, used: {}, groups: [], groupN: 0, sprites: [], spriteN: 0, tiles: [], tileN: 0,
+                    tgt: { into: c, depth: false, segs: [], n: 0 }, textB: null, ctx: null, frame: -1, open: false };
+                Ly.ctx = new (self._lmPixiCtxClass())(self, k);
+                Ly.ctx.L = Ly;
+                Ly.ctx.canvas = self.canvas;
+                return Ly;
+            });
+            /* the multibox rings of the GPU cells, after the bodies with LEQUAL (as drawWebGLMultiboxRings) */
+            P.mbRing = this._lmPixiFxMesh(P, 'ring', true);
+            var cl = P.layers.cells;
+            /* (before the RenderContainer that sets LESS again) */
+            cl.addChildAt(P.mbRing.mesh, cl.children.length - 1);
+            P.parts.push(P.mbRing.mesh);
+            P.fxOk = true;
+        },
+        /* one mesh of a kind (depth: tested LEQUAL without writes, as the WebGL ring pass) */
+        _lmPixiFxMesh(P, kind, depth) {
+            var X = window.PIXI, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
+            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var at = function (offset, format) { return { buffer: buf, format: format, stride: st * 4, offset: offset, instance: kind !== 'tri' }; };
+            var q = { buffer: P.fxQuad, format: 'float32x2' }, attrs, res = { lmView: P.fxView }, u = null, ib = null;
+            if (kind === 'line' || kind === 'gline') {
+                attrs = { a_unitPos: q, a_startPos: at(0, 'float32x2'), a_endPos: at(8, 'float32x2'), a_color: at(16, 'float32x4') };
+                u = new X.UniformGroup({ u_halfLineWidth: { value: 1, type: 'f32' }, u_dashed: { value: 0, type: 'i32' }, u_dashLength: { value: 1, type: 'f32' }, u_gapLength: { value: 0, type: 'f32' },
+                    u_lmHw: { value: 1, type: 'f32' } });
+                res.lmLine = u;
+            } else if (kind === 'ring') {
+                attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_inner: at(12, 'float32'), a_color: at(16, 'float32x4'), a_z: at(32, 'float32') };
+            } else if (kind === 'disc') {
+                attrs = { a_unitPosition: q, i_center: at(0, 'float32x2'), i_radius: at(8, 'float32'), i_color: at(12, 'float32x4') };
+                res = { lmDisc: P.fxDisc };
+            } else if (kind === 'sdisc') {
+                attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'), a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2') };
+                res = { lmDisc: P.fxDisc };
+            } else if (kind === 'bub') {
+                attrs = { a_unitPos: q, a_bubbleCenter: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_gradDir: at(12, 'float32x2'), a_color: at(20, 'float32x4') };
+            } else {
+                attrs = { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') };
+                ib = new X.Buffer({ data: new Uint32Array(64), usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
+            }
+            var geom = new X.Geometry(ib ? { attributes: attrs, indexBuffer: ib, topology: 'triangle-list' } : { attributes: attrs, topology: 'triangle-strip' });
+            if (!ib) geom.instanceCount = 0;
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.fxProg[kind], resources: res }) });
+            /* every program writes straight (non-premultiplied) colour: the Canvas2D blend */
+            m.blendMode = 'normal-npm';
+            var s = X.State.for2d();
+            if (depth) {
+                s.depthTest = true;
+                s.depthMask = false;
+            }
+            m.state = s;
+            m.label = 'lm-fx-' + kind;
+            m.visible = false;
+            return { kind: kind, key: 0, into: null, n: 0, data: data, buf: buf, geom: geom, mesh: m, u: u, ib: ib, idx: ib ? ib.data : null };
+        },
+        /* the next batch of a kind in this layer's pool for this frame */
+        _lmPixiFxBatch(Ly, kind) {
+            var P = this._lmPixi, pool = Ly.pools[kind] || (Ly.pools[kind] = []), k = Ly.used[kind] || 0;
+            Ly.used[kind] = k + 1;
+            this._lmPixiFxView(P);
+            return pool[k] || (pool[k] = this._lmPixiFxMesh(P, kind, false));
+        },
+        /* this frame's camera in the shared view uniforms (once per frame) */
+        _lmPixiFxView(P) {
+            var f = this._glSkinFrame || 0;
+            if (P.fxViewAt === f && P.fxViewCam === this.camX + ',' + this.camY + ',' + this.scale) return;
+            P.fxViewAt = f;
+            P.fxViewCam = this.camX + ',' + this.camY + ',' + this.scale;
+            var s = this.scale || 1, sx = 2 * s / this.canvasWidth, sy = 2 * s / this.canvasHeight, px = s * (P.canvas.width / this.canvasWidth);
+            var u = P.fxView.uniforms, v = P.fxDisc.uniforms;
+            u.u_viewCenter[0] = v.u_viewCenter[0] = this.camX;
+            u.u_viewCenter[1] = v.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = v.u_viewScale[0] = sx;
+            u.u_viewScale[1] = v.u_viewScale[1] = sy;
+            v.u_pad = 1 / px;
+            v.u_px = px;
+            P.fxView.update();
+            P.fxDisc.update();
+            var uf = P.fxViewF.uniforms, vf = P.fxDiscF.uniforms;
+            uf.u_viewCenter[0] = vf.u_viewCenter[0] = this.camX;
+            uf.u_viewCenter[1] = vf.u_viewCenter[1] = this.camY;
+            uf.u_viewScale[0] = vf.u_viewScale[0] = sx;
+            uf.u_viewScale[1] = vf.u_viewScale[1] = -sy;
+            vf.u_pad = 1 / px;
+            vf.u_px = px;
+            P.fxViewF.update();
+            P.fxDiscF.update();
+        },
+        /* drawGhostCells on the layer under the cells; the names along the arc (drawTextAlongArc
+         * turns every letter) are drawn by drawTextAlongArc itself into a picture of their own,
+         * shown as one quad (_lmPixiArcText) */
+        _lmPixiGhosts() {
+            var self = this, orig = this.drawTextAlongArc;
+            this.drawTextAlongArc = function (ctx, str, x, y, radius, angle, stroke) { return self._lmPixiArcText(orig, ctx, str, x, y, radius, angle, stroke); };
+            try {
+                return this._lmPixiWith(3, 'drawGhostCells');
+            } finally {
+                this.drawTextAlongArc = orig;
+            }
+        },
+        _lmPixiArcText(orig, ctx, str, x, y, radius, angle, stroke) {
+            if (!ctx || !(ctx instanceof this._lmPixiCtxClass())) return orig.call(this, ctx, str, x, y, radius, angle, stroke);
+            if (!str || !str.length) return;
+            var fm = /(\d+(?:\.\d+)?)px/.exec(ctx.font), fpx = fm ? +fm[1] : 10;
+            var hw = radius + fpx * 1.5, q = Math.pow(2, Math.round(Math.log2(Math.max(0.01, (this.scale || 1) * (this.dpr || 1))) * 4) / 4);
+            if (2 * hw * q > 1024) q = 1024 / (2 * hw);
+            var key = str + '\u0001' + ctx.font + '|' + radius.toFixed(1) + '|' + angle + '|' + (stroke ? 1 : 0) + '|' + ctx.fillStyle + '|' + ctx.strokeStyle + '|' + ctx.lineWidth + '|' + q.toFixed(3);
+            var cache = this._lmPxArcs || (this._lmPxArcs = new Map()), cv = cache.get(key);
+            if (!cv) {
+                cv = document.createElement('canvas');
+                cv.width = cv.height = Math.max(1, Math.ceil(2 * hw * q));
+                var o = cv.getContext('2d');
+                if (!o) return;
+                o.setTransform(q, 0, 0, q, cv.width / 2, cv.height / 2);
+                o.font = ctx.font;
+                o.fillStyle = ctx.fillStyle;
+                o.strokeStyle = ctx.strokeStyle;
+                o.lineWidth = ctx.lineWidth;
+                o.textAlign = ctx.textAlign;
+                o.textBaseline = ctx.textBaseline;
+                orig.call(this, o, str, 0, 0, radius, angle, stroke);
+                if (cache.size >= 48) cache.delete(cache.keys().next().value);
+                cache.set(key, cv);
+            } else {
+                cache.delete(key);
+                cache.set(key, cv);
+            }
+            var h = cv.width / q / 2;
+            ctx.drawImage(cv, x - h, y - h, 2 * h, 2 * h);
+        },
+        /* a closed batch to the GPU: its instances (or triangles: an index list 0..n) and counts */
+        _lmPixiFxSubmit(b) {
+            /* in a group (a texture): the y flipped view */
+            var P = this._lmPixi, res = b.mesh.shader.resources, fl = !!b.into, key = res.lmDisc ? 'lmDisc' : 'lmView';
+            var want = key === 'lmDisc' ? (fl ? P.fxDiscF : P.fxDisc) : (fl ? P.fxViewF : P.fxView);
+            if (res[key] !== want) res[key] = want;
+            var st = this._lmPxStride[b.kind], n = b.n;
+            if (b.buf.data !== b.data) b.buf.data = b.data;
+            else b.buf.update(n * st * 4);
+            if (b.ib) {
+                if (b.idx.length < n) {
+                    var g = new Uint32Array(Math.max(n, b.idx.length * 2));
+                    for (var i = 0; i < g.length; i++) g[i] = i;
+                    b.idx = g;
+                    b.ib.data = g;
+                } else if (b.idx[b.idx.length - 1] !== b.idx.length - 1) {
+                    for (var j = 0; j < b.idx.length; j++) b.idx[j] = j;
+                    b.ib.update();
+                }
+                b.geom.indexCount = n;
+            } else b.geom.instanceCount = n;
+            if (b.u) {
+                /* line: the quad a device pixel wider than the stroke on each side, the stroke's half
+                 * width in quad units (_lmPixiCanvasLine); gline: as the WebGL line batch */
+                var u = b.u.uniforms, pad = b.kind === 'line' ? 1 / ((this.scale || 1) * (this._lmPixi.canvas.width / this.canvasWidth || 1)) : 0;
+                u.u_halfLineWidth = b.key + pad;
+                u.u_lmHw = b.key / (b.key + pad);
+                b.u.update();
+            }
+        },
+        /* a group of this frame drawn at alpha a (AlphaFilter over the screen) */
+        _lmPixiFxGroup(Ly, a) {
+            var X = window.PIXI, g = Ly.groups[Ly.groupN];
+            if (!g) {
+                g = Ly.groups[Ly.groupN] = new X.Container();
+                g.label = 'lm-fx-group';
+                g._lmAf = new X.AlphaFilter({ alpha: a });
+                g.filters = [g._lmAf];
+                g.filterArea = new X.Rectangle(0, 0, 1, 1);
+            }
+            Ly.groupN++;
+            g.removeChildren();
+            g._lmAf.alpha = a;
+            g.filterArea.width = this.canvasWidth || 1;
+            g.filterArea.height = this.canvasHeight || 1;
+            Ly.c.addChild(g);
+            return g;
+        },
+        /* a sprite (or tiling sprite) of a picture for this frame; its texture made once per picture */
+        _lmPixiFxSprite(Ly, img, tile) {
+            var X = window.PIXI, tex = img._lmPxTex;
+            if (!tex || tex.destroyed || img._lmPxTexW !== (img.naturalWidth || img.width)) {
+                try {
+                    var src = new X.ImageSource({ resource: img, autoGarbageCollect: false });
+                    if (tile) src.style.addressMode = 'repeat';
+                    tex = img._lmPxTex = new X.Texture({ source: src });
+                    img._lmPxTexW = img.naturalWidth || img.width;
+                } catch (e) {
+                    return null;
+                }
+            }
+            var list = tile ? Ly.tiles : Ly.sprites, k = tile ? Ly.tileN++ : Ly.spriteN++;
+            var sp = list[k];
+            if (!sp) sp = list[k] = tile ? new X.TilingSprite({ texture: tex, width: 1, height: 1 }) : new X.Sprite(tex);
+            if (sp.texture !== tex) sp.texture = tex;
+            return sp;
+        },
+        /* where Canvas2D puts text of this align and baseline, from the centred and middle box the
+         * label rasterizer draws: the offset in raster pixels (text metrics of the font, cached) */
+        _lmPixiTextOff(t, font, align, base) {
+            var m = this._lmPxOff || (this._lmPxOff = new Map()), key = t + '\u0001' + font + '\u0001' + align + '\u0001' + base;
+            var v = m.get(key);
+            if (v) return v;
+            v = [0, 0];
+            var c = this._textCtx;
+            if (c && !(align === 'center' && base === 'middle')) {
+                c.font = font;
+                c.textAlign = 'center';
+                c.textBaseline = 'middle';
+                var a = c.measureText(t);
+                c.textAlign = align;
+                c.textBaseline = base;
+                var b = c.measureText(t);
+                v[0] = a.actualBoundingBoxLeft - b.actualBoundingBoxLeft;
+                v[1] = a.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
+                c.textAlign = 'center';
+                c.textBaseline = 'middle';
+            }
+            if (m.size > 1024) m.clear();
+            m.set(key, v);
+            return v;
+        },
+        /* the stand-in context of layer k (_lmPixiFxBuild) for this frame, or null when
+         * PixiJS does not draw this frame (the caller then draws on its 2D context) */
+        _lmPixiCtxFor(k) {
+            var P = this._lmPixi;
+            if (!P || !P.fxOk || !this._lmPixiActive() || !P.text) return null;
+            var Ly = P.fx[k], f = this._glSkinFrame || 0;
+            if (Ly.frame !== P.frameN) {
+                Ly.frame = P.frameN;
+                Ly.ctx._reset();
+            } else if (Ly.ctx._sn) Ly.ctx._sn = 0;
+            Ly.open = true;
+            void f;
+            return Ly.ctx;
+        },
+        /* this.ctx is the stand-in of layer k for the call (callers that draw on this.ctx) */
+        _lmPixiWith(k, name, a, b) {
+            var c = this._lmPixiCtxFor(k);
+            if (!c) return false;
+            var real = this.ctx;
+            this.ctx = /** @type {any} */ (c);
+            try {
+                this[name](a, b);
+            } finally {
+                this.ctx = real;
+            }
+            return true;
+        },
+        /* the batches being filled are closed (before the cell pass, before presenting) */
+        _lmPixiFxClose() {
+            var P = this._lmPixi;
+            if (!P || !P.fx) return;
+            for (var i = 0; i < P.fx.length; i++) {
+                if (P.fx[i].open) {
+                    P.fx[i].ctx._close();
+                    P.fx[i].open = false;
+                }
+            }
+        },
+        /* frame start: every layer empty */
+        _lmPixiFxFrame(P) {
+            P.frameN = (P.frameN || 0) + 1;
+            for (var i = 0; i < P.fx.length; i++) {
+                var Ly = P.fx[i];
+                Ly.c.removeChildren();
+                for (var k in Ly.used) Ly.used[k] = 0;
+                Ly.groupN = 0;
+                Ly.spriteN = 0;
+                Ly.tileN = 0;
+                Ly.tgt.n = 0;
+                Ly.open = false;
+                Ly.ctx.b = null;
+                Ly.ctx.into = null;
+            }
+            P.textTo = null;
+            P.mbRing.mesh.visible = false;
+        },
+        /* drawWebGLMultiboxRings with PixiJS: the rings of the GPU cells after the bodies */
+        _lmPixiMbRings() {
+            var P = this._lmPixi, LM = window.legendmod;
+            if (!P || !P.mbRing || !LM || !LM.multiBoxPlayerExists) return;
+            var lists = this._lmMbRingLists || (this._lmMbRingLists = [null, null, null]);
+            lists[0] = LM.playerCells;
+            lists[1] = LM.playerCellsMulti;
+            lists[2] = LM._lmMbProxyCells;
+            var B = P.mbRing, max = 256;
+            if (B.data.length < max * 9) B.data = new Float32Array(max * 9);
+            var n = this.buildWebGLMultiboxRingData(lists, B.data, max);
+            if (!n) return;
+            B.n = n;
+            this._lmPixiFxView(P);
+            this._lmPixiFxSubmit(B);
+            B.mesh.visible = true;
+        },
+        /* _lmGlRingOne with PixiJS: this cell's ring as one mesh in the label pass order */
+        _lmPixiRingOne(cell) {
+            var P = this._lmPixi, LM = window.legendmod;
+            if (!P || !P.fxOk || !LM || !LM.multiBoxPlayerExists) return;
+            var pool = P.ringOne || (P.ringOne = []), k = P.ringOneN || 0;
+            var B = pool[k] || (pool[k] = this._lmPixiFxMesh(P, 'ring', true));
+            if (!this._lmMbRingPut(cell, B.data, 0)) return;
+            P.ringOneN = k + 1;
+            /* the labels queued so far are below it */
+            if (this._lmTextBatchN) this._lmTextFlush();
+            B.n = 1;
+            this._lmPixiFxView(P);
+            this._lmPixiFxSubmit(B);
+            P.textPool.addChild(B.mesh);
+            B.mesh.visible = true;
+        },
+        /* drawWebGLBubbleBatchCursor with PixiJS: the same instances (_lmBubblePack) in a bubble
+         * mesh over the cells */
+        drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal) {
+            var c = this._lmPixiCtxFor(4);
+            if (!c) return false;
+            var Ly = c.L;
+            c._close();
+            var b = c._b('bub', 0);
+            c._room(b, Math.min(players.length, 2000));
+            b.n = this._lmBubblePack(players, cursorX, cursorY, colorHex, alphaVal, b.data, 2000);
+            c._close();
+            void Ly;
+            return true;
+        },
+        /* drawWebGLLineBatch with PixiJS: the same instances (_lmLinePack) in a line mesh over the cells */
+        drawPixiLines(players, cursorX, cursorY, colorHex, alphaVal, lineWidth) {
+            var c = this._lmPixiCtxFor(4);
+            if (!c) return false;
+            c._close();
+            var width = lineWidth == null ? 4 : Number(lineWidth);
+            if (!isFinite(width) || width <= 0) width = 4;
+            var b = c._b('gline', width * 0.5);
+            c._room(b, 200);
+            var n = this._lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, b.data, 200);
+            if (n < 0) {
+                b.n = 0;
+                c._close();
+                return false;
+            }
+            b.n = n;
+            c._close();
+            return true;
+        }
+    });
+    window._lmCore_render_pixi_fx = true;
+})();

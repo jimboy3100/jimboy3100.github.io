@@ -58,6 +58,7 @@
   "_lmCore_render_pixi_init": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-init.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "_lmCore_render_pixi_cells": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-cells.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "_lmCore_render_pixi_world": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-world.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
+  "_lmCore_render_pixi_fx": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-fx.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "_lmCore_render_pixi_text": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-text.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline"
  },
  "baseline": [

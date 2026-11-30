@@ -1252,6 +1252,11 @@
          * one instance with the ring pass's program and state, in the text pass order */
         _lmGlRingOne(cell) {
             var gl = this.gl;
+            /* branch pixi-renderer: a ring mesh of its label pass (render-pixi-fx.js) */
+            if (!gl && this._lmPixi) {
+                this._lmPixiRingOne(cell);
+                return;
+            }
             if (!gl || !this.glMbRingProgram || !this.glMbRingVAO || !this.glMbRingData || !LM.multiBoxPlayerExists) return;
             if (!this._lmMbRingPut(cell, this.glMbRingData, 0)) return;
             /* the labels queued so far are below it */

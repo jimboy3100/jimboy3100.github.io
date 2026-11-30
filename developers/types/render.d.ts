@@ -486,6 +486,14 @@ interface DrawRender {
     /* branch pixi-renderer (render-pixi-world.js) */
     drawPixiRings(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     drawWebGLBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
+    /* the instance writers of the bubble and line batches (shared with the PixiJS meshes): the
+     * count (lines: -1 past max) */
+    _lmBubblePack(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number, data: Float32Array, max: number): number;
+    _lmLinePack(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, data: Float32Array, max: number): number;
+    /* the GLSL of the bubble, line and multibox ring programs (shared with the PixiJS meshes) */
+    _lmGlslBubble(): LmGlslPair;
+    _lmGlslLine(): LmGlslPair;
+    _lmGlslMbRing(): LmGlslPair;
     drawWebGLLineBatch(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     /* memo: an object the caller keeps (per cell) with the last key */
     getOrCreateTextTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo?: LmTextMemo | null): LmTextEntry | null;
@@ -528,6 +536,8 @@ interface DrawRender {
     /* ---- render-webgl-land.js: Expanding Land map material (border, grid, sectors) and food on
      * gridGl, the GPU food of every server, map debris ---- */
     _lmGlslFood(): LmGlslPair;
+    /* the GLSL of the Expanding Land map material program (shared with the PixiJS land meshes) */
+    _lmGlslElMap(): LmGlslPair;
     ensureLegendWorldMapMaterialWebGL(): boolean;
     /* _elMapTriangleData with room for additionalFloats more after _elMapTriangleWrite */
     _ensureLegendWorldMapTriangleCapacity(additionalFloats: number): Float32Array;
@@ -758,6 +768,16 @@ interface DrawRender {
     _lmPixiTextMiss: boolean;
     drawPixiGrid(): boolean;
     drawPixiFood(list: ArrayLike<LmCell | null | undefined>): boolean;
+    /* render-pixi-fx.js: the stand-in 2D context of layer k (0 background, 1 map, 2 helpers, 3 under
+     * the cells, 4 over them) for this frame, null when PixiJS does not draw (the caller draws in
+     * Canvas2D); it takes the Canvas2D calls the routed callers make */
+    _lmPixiCtxFor(k: number): CanvasRenderingContext2D | null;
+    /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
+    _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
+    _lmPixiGhosts(): boolean;
+    drawPixiBubbles(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
+    drawPixiLines(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
+    _lmPixiRingOne(cell: LmCell): void;
     GLW_IDS: string[];
     _lmNoGL(why: number): boolean;
     /* virus: the virus glow shadow (none: a cell body) */

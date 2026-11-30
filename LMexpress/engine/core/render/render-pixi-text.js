@@ -64,8 +64,9 @@
             P.rawGl = true;
             return { src: src, tex: glt.texture };
         },
-        /* one label mesh (instances: the 11 floats of glTextAtlasData) */
-        _lmPixiTextMesh(P) {
+        /* one label mesh (instances: the 11 floats of glTextAtlasData); depth: tested LEQUAL without
+         * writes (the cell pass), else not tested (the layers of render-pixi-fx.js) */
+        _lmPixiTextMesh(P, depth) {
             var X = window.PIXI, cap = 256, data = new Float32Array(cap * 11);
             var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var inst = function (offset, format) { return { buffer: buf, format: format, stride: 44, offset: offset, instance: true }; };
@@ -93,22 +94,30 @@
             /* the frame blend of the WebGL pass (_lmGlBlend 1), depth tested, no depth writes */
             m.blendMode = 'normal-npm';
             var st = X.State.for2d();
-            st.depthTest = true;
+            st.depthTest = depth !== false;
             st.depthMask = false;
             m.state = st;
             m.label = 'lm-text';
             m.visible = false;
-            P.textPool.addChild(m);
             P.parts.push(m);
             return { mesh: m, geom: geom, buf: buf, data: data, cap: cap, u: u };
         },
         /* _lmTextFlush with PixiJS: the n queued instances (alpha: that alpha, else the label
-         * alpha) as the next label mesh of this frame, in the order of the batches */
+         * alpha) as the next label mesh of this frame, in the order of the batches: in the cell
+         * pass, or in the layer of a stand-in context (P.textTo, render-pixi-fx.js) */
         _lmPixiTextSeg(n, alpha) {
             var P = this._lmPixi, a = this._lmTextAtlas;
             if (!P || !P.text || !a || !a.layers) return;
-            var k = P.textN++;
-            var S = P.textSegs[k] || (P.textSegs[k] = this._lmPixiTextMesh(P));
+            var T = P.textTo, S;
+            if (T) {
+                S = T.segs[T.n] || (T.segs[T.n] = this._lmPixiTextMesh(P, false));
+                T.n++;
+                T.into.addChild(S.mesh);
+            } else {
+                var k = P.textN++;
+                S = P.textSegs[k] || (P.textSegs[k] = this._lmPixiTextMesh(P, true));
+                P.textPool.addChild(S.mesh);
+            }
             var src = this.glTextAtlasData.subarray(0, n * 11);
             if (S.cap < n) {
                 S.cap = Math.max(n, S.cap * 2);
@@ -146,6 +155,10 @@
             var P = this._lmPixi;
             if (!this._lmPixiTextReady()) return false;
             P.textN = 0;
+            P.ringOneN = 0;
+            P.textTo = null;
+            /* the label meshes (and multibox rings, _lmPixiRingOne) of this pass in their order */
+            P.textPool.removeChildren();
             this._lmPixiTextMiss = false;
             this._lmTextFrameBegin();
             this._lmTextBatchN = 0;

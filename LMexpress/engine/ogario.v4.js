@@ -52,6 +52,7 @@
         ['_lmCore_render_pixi_cells', 'render/render-pixi-cells.js'],
         ['_lmCore_render_pixi_text', 'render/render-pixi-text.js'],
         ['_lmCore_render_pixi_world', 'render/render-pixi-world.js'],
+        ['_lmCore_render_pixi_fx', 'render/render-pixi-fx.js'],
         ['_lmCore_render_frame', 'render/render-frame.js'],
         ['_lmCore_render_2d_overlays', 'render/render-2d-overlays.js'],
         ['_lmCore_hotkeys_setup', 'input/hotkeys-setup.js'],

@@ -142,6 +142,67 @@
                     }`
             };
         },
+        /* GLSL of the Expanding Land map material program (gridGlMapMaterialProgram: triangles of
+         * deformed positions and colours, _flushLegendWorldMapTriangleBatch): shared by
+         * ensureLegendWorldMapMaterialWebGL and the PixiJS land meshes of branch pixi-renderer
+         * (render-pixi-world.js) */
+        _lmGlslElMap() {
+            return {
+                vs: `#version 300 es
+
+                    precision highp float;
+
+                    layout(location = 0)
+                    in vec2 a_position;
+
+                    layout(location = 1)
+                    in vec4 a_color;
+
+                    uniform vec2 u_viewCenter;
+                    uniform vec2 u_viewScale;
+
+                    out vec4 v_color;
+
+                    void main() {
+                        vec2 clip =
+                            (
+                                a_position -
+                                u_viewCenter
+                            ) *
+                            u_viewScale;
+
+                        gl_Position =
+                            vec4(
+                                clip.x,
+                                -clip.y,
+                                0.0,
+                                1.0
+                            );
+
+                        v_color =
+                            a_color;
+                    }`,
+                fs: `#version 300 es
+
+                    precision highp float;
+
+                    in vec4 v_color;
+
+                    out vec4 fragColor;
+
+                    void main() {
+                        if (
+                            v_color.a <=
+                            0.001
+                        ) {
+                            discard;
+                        }
+
+                        fragColor =
+                            v_color;
+                    }`
+            };
+        },
         ensureLegendWorldMapMaterialWebGL() {
             var gl =
                 this.gridGl;
@@ -198,62 +259,9 @@
                  * Positions are already deformed in JavaScript by the
                  * existing Expanding Land deformation field.
                  */
-                var materialVertexSource =
-                    `#version 300 es
+                var materialGlsl = self._lmGlslElMap(), materialVertexSource = materialGlsl.vs;
 
-                    precision highp float;
-
-                    layout(location = 0)
-                    in vec2 a_position;
-
-                    layout(location = 1)
-                    in vec4 a_color;
-
-                    uniform vec2 u_viewCenter;
-                    uniform vec2 u_viewScale;
-
-                    out vec4 v_color;
-
-                    void main() {
-                        vec2 clip =
-                            (
-                                a_position -
-                                u_viewCenter
-                            ) *
-                            u_viewScale;
-
-                        gl_Position =
-                            vec4(
-                                clip.x,
-                                -clip.y,
-                                0.0,
-                                1.0
-                            );
-
-                        v_color =
-                            a_color;
-                    }`;
-
-                var materialFragmentSource =
-                    `#version 300 es
-
-                    precision highp float;
-
-                    in vec4 v_color;
-
-                    out vec4 fragColor;
-
-                    void main() {
-                        if (
-                            v_color.a <=
-                            0.001
-                        ) {
-                            discard;
-                        }
-
-                        fragColor =
-                            v_color;
-                    }`;
+                var materialFragmentSource = materialGlsl.fs;
 
                 /* throws = true: it throws instead of returning null */
                 var materialProgram =
@@ -3539,6 +3547,12 @@
             /* branch pixi-renderer: the PixiJS food layer lies under the bridge of #canvas */
             if (this._lmPixi) {
                 if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0)) return false;
+                /* its layers keep the Canvas2D order (sectors, borders and virus ranges under the
+                 * food: render-pixi-fx.js); only what stays on #canvas is checked */
+                if (this._lmPixi.fxOk && this._lmPixiTextReady()) {
+                    if (defaultmapsettings.webgl2Acceleration === false || LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
+                    if (!defaultmapsettings.borderGlow) return true;
+                }
             } else if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
             if (defaultmapsettings.webgl2Acceleration === false || defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
                 LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;

@@ -14,12 +14,14 @@
          * done every frame is Canvas2D (GLW.PIXI_LOADING). If it fails (no WebGL2, load error) the default
          * WebGL renderer is set up instead.
          *
-         * One stage, in today's layer order: grid, helper rings, food (render-pixi-world.js), the bridge (a sprite of
-         * #canvas: what the not yet ported Canvas2D code drew, uploaded every presented frame; #canvas
-         * itself then has filter opacity(0), which keeps its pointer events), the cells
-         * (render-pixi-cells.js), the labels and marks (render-pixi-text.js). overlayCanvas stays its own DOM layer above (everything on it is above
-         * every PixiJS layer until the effects are ported). The stage is drawn once per frame, after
-         * renderFrame (render(), _lmPixiPresent).
+         * One stage, in the Canvas2D order: the background (render-pixi-fx.js), grid and Expanding Land
+         * land (render-pixi-world.js), sectors, borders and virus ranges (map, render-pixi-fx.js), helper
+         * rings, the opponent bubbles (help), food, land debris, ghosts and viewports (under), the bridge (a sprite of
+         * #canvas: what is still drawn on it, uploaded only in a frame that drew on it; #canvas itself
+         * then has filter opacity(0), which keeps its pointer events), the opponent bands and cells
+         * (render-pixi-cells.js), the labels and marks (render-pixi-text.js), what Canvas2D drew over
+         * the cells (render-pixi-fx.js). overlayCanvas stays its own DOM layer above for what is still
+         * drawn on it. The stage is drawn once per frame, after renderFrame (render(), _lmPixiPresent).
          *
          * PIXI is only read inside methods, never at load time.
          */
@@ -114,7 +116,7 @@
             var X = window.PIXI, self = this;
             P.stage = new X.Container();
             P.layers = {};
-            ['grid', 'rings', 'food', 'bridge', 'bands', 'cells', 'text'].forEach(function (k) {
+            ['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'].forEach(function (k) {
                 var c = new X.Container();
                 c.label = 'lm-' + k;
                 P.stage.addChild(c);
@@ -124,9 +126,11 @@
             P.gl = P.renderer.gl;
             P.bridge = this._lmPixiBridge(this.canvas);
             P.layers.bridge.addChild(P.bridge.sprite);
+            this._lmPixiInk(P);
             if (typeof this._lmPixiWorldBuild === 'function') this._lmPixiWorldBuild(P);
             if (typeof this._lmPixiCellsBuild === 'function') this._lmPixiCellsBuild(P);
             if (typeof this._lmPixiTextBuild === 'function') this._lmPixiTextBuild(P);
+            if (typeof this._lmPixiFxBuild === 'function') this._lmPixiFxBuild(P);
             /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile */
             /* skin jobs of the lost context are dropped (_lmGlGen, as on gl) */
             P.canvas.addEventListener('webglcontextlost', function () { P.lost = true; self._lmGlLost = true; self._lmGlGen = (self._lmGlGen || 0) + 1; }, false);
@@ -145,6 +149,22 @@
             var src = new X.CanvasSource({ resource: canvas, width: canvas.width, height: canvas.height, resolution: 1, autoGarbageCollect: false });
             var tex = new X.Texture({ source: src });
             return { canvas: canvas, src: src, tex: tex, sprite: new X.Sprite(tex), w: canvas.width, h: canvas.height };
+        },
+        /* The 2D draw calls on #canvas are counted (P.ink: this frame, P.inkN: all): renderFrame
+         * clears it at the start of every frame, so in a frame without one it is empty and the
+         * bridge is neither uploaded nor drawn. */
+        _lmPixiInk(P) {
+            var ctx = this.canvas && this.canvas.getContext('2d');
+            if (!ctx || ctx._lmPxInk) return;
+            ctx._lmPxInk = true;
+            ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData'].forEach(function (k) {
+                var f = ctx[k];
+                if (typeof f !== 'function') return;
+                ctx[k] = function () {
+                    P.ink = (P.ink || 0) + 1;
+                    return f.apply(ctx, arguments);
+                };
+            });
         },
         /* before presenting: the bridge takes this frame's pixels (a new source after a resize) */
         _lmPixiBridgeSync(B) {
@@ -194,6 +214,9 @@
             if (!P) return;
             if (P.state === 'idle' && defaultmapsettings.webgl2Acceleration !== false) this._lmPixiStart();
             for (var i = 0; i < P.parts.length; i++) P.parts[i].visible = false;
+            if (P.fx) this._lmPixiFxFrame(P);
+            P.inkN = (P.inkN || 0) + (P.ink || 0);
+            P.ink = 0;
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
             if (P.skins && !this.glSkinArray && this._lmPixiActive()) this._lmPixiSkinsMake();
             P.ringN = 0;
@@ -210,7 +233,12 @@
                         P.renderer.resetState();
                         P.rawGl = false;
                     }
-                    this._lmPixiBridgeSync(P.bridge);
+                    /* the stand-in contexts' last batches (render-pixi-fx.js) */
+                    if (P.fx) this._lmPixiFxClose();
+                    /* #canvas: only a frame that drew on it */
+                    P.bridge.sprite.visible = !!P.ink;
+                    if (P.ink) this._lmPixiBridgeSync(P.bridge);
+                    else P.bridgeSkip = (P.bridgeSkip || 0) + 1;
                     P.renderer.render({ container: P.stage, clear: true });
                     P.frames = (P.frames || 0) + 1;
                 } catch (e) {

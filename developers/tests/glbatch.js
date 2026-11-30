@@ -1551,7 +1551,9 @@ function pageLib() {
                 gl.depthMask(true);
                 gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
                 var ok = a.R.drawWebGLCellBatch(a.env.LM.cells);
-                /* labels on: the nick / mass pass (no rings: the PixiJS scene has none yet) */
+                /* the multibox rings over the GPU bodies (renderFrame's order), then with labels on the
+                 * nick / mass pass */
+                if (ok) a.R.drawWebGLMultiboxRings();
                 if (ok && cfg.labels) a.R.drawWebGLTextPass(gl, a.env.LM.cells);
                 return ok;
             };
@@ -1692,6 +1694,94 @@ function pageLib() {
             try { P.renderer.destroy(); } catch (e) { }
             g.getExtension('WEBGL_lose_context').loseContext();
             A.host.remove(); B.host.remove();
+            return res;
+        },
+        /* --pixi (P5 / P8): what Canvas2D draws around the cells, drawn by the real drawing code once on a
+         * Canvas2D canvas (the reference, as #canvas / the overlay show it) and once on the PixiJS
+         * stand-in context of render-pixi-fx.js (scene: the source of a function (ctx, R, LM, kind)) */
+        pixiFxCompare: async function (newSrc, defaults, cfg, sceneSrc) {
+            var scene = (0, eval)('(' + sceneSrc + ')');
+            var mk = function () {
+                var env = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: false }, cfg.map || {}) }));
+                env.window.PIXI = window.PIXI;
+                env.LM.mapMinX = -7071; env.LM.mapMinY = -7071; env.LM.mapMaxX = 7071; env.LM.mapMaxY = 7071; env.LM.mapOffsetFixed = true;
+                var R = (0, eval)('(' + newSrc + ')')(env);
+                var host = document.createElement('div');
+                document.body.appendChild(host);
+                var main = document.createElement('canvas');
+                main.width = W; main.height = H;
+                host.appendChild(main);
+                R.canvas = main;
+                R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+                R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+                R._elMapPointA = { x: 0, y: 0 }; R._elMapPointB = { x: 0, y: 0 }; R._elMapScratch = { x: 0, y: 0 };
+                return { R: R, env: env, host: host };
+            };
+            /* the Canvas2D reference, premultiplied, in GL row order */
+            var C = mk(), c2 = document.createElement('canvas');
+            c2.width = W; c2.height = H;
+            var x2 = c2.getContext('2d'), s2 = cfg.scale;
+            C.R._textCanvas = document.createElement('canvas');
+            C.R._textCtx = C.R._textCanvas.getContext('2d');
+            x2.setTransform(s2, 0, 0, s2, W / 2 - C.R.camX * s2, H / 2 - C.R.camY * s2);
+            scene(x2, C.R, C.env.LM, '2d');
+            var id2 = x2.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
+            for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+                var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a2 = id2[si + 3];
+                pc[di] = Math.round(id2[si] * a2 / 255); pc[di + 1] = Math.round(id2[si + 1] * a2 / 255); pc[di + 2] = Math.round(id2[si + 2] * a2 / 255); pc[di + 3] = a2;
+            }
+            C.host.remove();
+            var B = mk(), Rb = B.R;
+            if (!Rb._lmPixiSetCanvas()) return { why: 'no PixiJS canvas' };
+            await Rb._lmPixiStart();
+            var P = Rb._lmPixi;
+            if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+            var draw = function () {
+                Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
+                Rb._lmPixiFrameStart();
+                var c = Rb._lmPixiCtxFor(cfg.layer || 1);
+                if (!c) return false;
+                scene(c, Rb, B.env.LM, 'pixi');
+                Rb._lmPixiFxClose();
+                if (P.rawGl) { P.renderer.resetState(); P.rawGl = false; }
+                Rb._lmPixiPresent();
+                return true;
+            };
+            /* twice: the label atlas uploads of the first frame are in place for the second */
+            draw();
+            var ok = draw(), g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
+            g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
+            var n = 0, bad8 = 0, bad32 = 0, max = 0, sum = 0;
+            var lit = cfg.litMin || 32;
+            for (var q = 0; q < pb.length; q += 4) {
+                if (pb[q + 3] <= lit && pc[q + 3] <= lit) continue;
+                n++;
+                var d = Math.max(Math.abs(pb[q] - pc[q]), Math.abs(pb[q + 1] - pc[q + 1]), Math.abs(pb[q + 2] - pc[q + 2]), Math.abs(pb[q + 3] - pc[q + 3]));
+                if (d > max) max = d;
+                sum += d;
+                if (d > 8) bad8++;
+                if (d > 32) bad32++;
+            }
+            /* labels (atlas rasters, resampled as in the WebGL label pass, against glyphs Canvas2D
+             * draws at the transformed size): their ink, and the two pictures in 4 x 4 pixel blocks
+             * (block means): glyph edges average out, a label out of place does not */
+            var ink = [0, 0], blk = 0, blkBad = 0;
+            for (var q2 = 0; q2 < pb.length; q2 += 4) { ink[0] += pc[q2 + 3]; ink[1] += pb[q2 + 3]; }
+            for (var by = 0; by + 4 <= H; by += 4) for (var bx = 0; bx + 4 <= W; bx += 4) {
+                var sa = [0, 0, 0, 0], sb = [0, 0, 0, 0];
+                for (var iy = 0; iy < 4; iy++) for (var ix = 0; ix < 4; ix++) {
+                    var o4 = ((by + iy) * W + bx + ix) * 4;
+                    for (var ch = 0; ch < 4; ch++) { sa[ch] += pc[o4 + ch]; sb[ch] += pb[o4 + ch]; }
+                }
+                if (sa[3] <= 16 * 8 && sb[3] <= 16 * 8) continue;
+                blk++;
+                if (Math.max(Math.abs(sa[0] - sb[0]), Math.abs(sa[1] - sb[1]), Math.abs(sa[2] - sb[2]), Math.abs(sa[3] - sb[3])) > 16 * 24) blkBad++;
+            }
+            var res = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
+                blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: P.fxMissWhy || '', ink: P.ink || 0, pixiGlError: g2.getError() };
+            if (cfg.dump) { res.pngGl = png(pc); res.pngPixi = png(pb); }
+            try { P.renderer.destroy(); } catch (e) { }
+            B.host.remove();
             return res;
         },
         /* for other page tests (developers/tests/skinbanks.js) */
@@ -1865,6 +1955,77 @@ async function main() {
                 const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && r.n > 0 && r.bad < r.n * 0.01;
                 console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
                 if (!okW) pf2++;
+            }
+            /* P5 / P8: the Canvas2D drawing code on the PixiJS stand-in context against Canvas2D itself
+             * (no GPU path draws these on WebGL: Canvas2D is the reference) */
+            const FXS = [
+                { name: 'map border and sector lines', scale: 0.12, camX: 1500, camY: 1000, layer: 1, scene: function (ctx, R) {
+                    R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, '#6a6a6a', 'rgba(0,0,0,0)', 6, true);
+                    R.drawMapBorders(ctx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);
+                } },
+                { name: 'sector labels', text: true, scale: 0.12, layer: 1, scene: function (ctx, R) {
+                    R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, 'rgba(0,0,0,0)', '#e6e6e6', 6, true);
+                } },
+                { name: 'map border corner, zoomed in', scale: 0.6, camX: 6600, camY: 6700, layer: 1, scene: function (ctx, R) {
+                    R.drawMapBorders(ctx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);
+                } },
+                { name: 'virus ranges (one fill of every circle at alpha 0.1)', scale: 0.2, layer: 1, litMin: 8, scene: function (ctx, R) {
+                    R.drawVirusesRange(ctx, [{ x: -1500, y: -500, size: 100 }, { x: -700, y: -300, size: 110 }, { x: 900, y: 600, size: 130 }, { x: 2600, y: -1600, size: 100 }]);
+                } },
+                { name: 'ghosts (fill with its glow, names along the arc)', scale: 0.35, layer: 3, scene: function (ctx, R, LM, kind) {
+                    var G = [[-1100, -300, 320], [800, 350, 230], [100, -800, 160]];
+                    ctx.beginPath();
+                    G.forEach(function (g) { ctx.moveTo(g[0], g[1]); ctx.arc(g[0], g[1], g[2], 0, 2 * Math.PI, false); });
+                    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.3; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 40; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+                    ctx.fill();
+                    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+                    ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 4;
+                    var arc = kind === 'pixi' ? function (c, s, x, y, r, a, st) { return R._lmPixiArcText(R.drawTextAlongArc, c, s, x, y, r, a, st); } : R.drawTextAlongArc.bind(R);
+                    G.forEach(function (g) { ctx.font = '700 ' + ~~Math.max(g[2] * 0.3, 26) + 'px Ubuntu'; arc(ctx, 'Ghost', g[0], g[1], g[2] * Math.PI * 2 / 6, Math.PI * 0.8, true); });
+                } },
+                { name: 'over the cells, labels: ping, viewport', text: true, scale: 0.35, layer: 4, scene: function (ctx, R, LM) {
+                    LM._lmPings = [{ x: 900, y: 500, time: Date.now(), color: '#ff00ff', label: 'Help!' }];
+                    R.drawLmPings(ctx);
+                    R.drawViewport(ctx, 'Viewport# 3', -2400, -1300, 2000, 1200, '#ffffff', 15);
+                } },
+                { name: 'over the cells: selected ring, split guide, gradient bubbles, particles, HUD arrow', scale: 0.35, layer: 4, scene: function (ctx, R, LM) {
+                    R.drawRing(ctx, 0, 0, 400, 0.75, '#ffffff');
+                    LM.cursorX = 1500; LM.cursorY = -600; R._lmSplitPred = false;
+                    R.drawSplitVectorGuide(ctx, [{ x: -600, y: 300, size: 200, isInView: function () { return true; } }]);
+                    R._lmDrawGradBubble(ctx, { x: -1500, y: -400, size: 240 }, 0.7, '#00e6ff', 0.75);
+                    R._lmDrawGradBubble(ctx, { x: 1500, y: 700, size: 180 }, 2.5, '#ff4040', 0.35);
+                    var b = window.__glbBlob;
+                    if (!b) {
+                        b = window.__glbBlob = document.createElement('canvas');
+                        b.width = b.height = 64;
+                        var bx = b.getContext('2d'), gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32);
+                        gr.addColorStop(0, 'rgba(255,200,0,1)'); gr.addColorStop(1, 'rgba(255,200,0,0)');
+                        bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+                    }
+                    for (var i = 0; i < 12; i++) { ctx.save(); ctx.globalAlpha *= 0.3 + i * 0.05; ctx.drawImage(b, -2000 + i * 300 - 40, 1000 - 40, 80, 80); ctx.restore(); }
+                    ctx.save(); ctx.lineCap = 'round'; ctx.globalAlpha = 0.6; ctx.strokeStyle = ctx.fillStyle = 'rgba(255, 214, 64, 1)'; ctx.lineWidth = 8;
+                    ctx.beginPath(); ctx.moveTo(-300, -900); ctx.lineTo(300, -900); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(400, -900); ctx.lineTo(280, -970); ctx.lineTo(280, -830); ctx.closePath(); ctx.fill(); ctx.restore();
+                } }
+            ];
+            for (const fc of FXS) {
+                const cfg = Object.assign({ dump: !!opt('--dump', null) }, fc);
+                delete cfg.scene;
+                const r = await evaluate('__glb.pixiFxCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(fc.scene.toString()) + ')');
+                if (r.pngGl) {
+                    for (const k of ['pngGl', 'pngPixi']) fs.writeFileSync(path.join(opt('--dump'), 'pixifx' + FXS.indexOf(fc) + '-' + (k === 'pngGl' ? '2d' : 'pixi') + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
+                    delete r.pngGl; delete r.pngPixi;
+                }
+                if (r.why) { console.log('FAIL ' + fc.name + ': ' + r.why); pf2++; continue; }
+                console.log('     ' + fc.name + ': ' + r.n + ' px with alpha > ' + (fc.litMin || 32) + ', ' + r.bad8 + ' differ by more than 8 (' + (100 * r.bad8 / Math.max(1, r.n)).toFixed(2) + '%), ' + r.bad32 + ' by more than 32 (' +
+                    (100 * r.bad32 / Math.max(1, r.n)).toFixed(2) + '%), mean ' + r.mean.toFixed(2) + ', max ' + r.max + ', ink ' + r.inkRatio.toFixed(3) + 'x, 4x4 blocks differing by more than 24: ' + r.blocksBad + ' / ' + r.blocks + '; not drawn by the stand-in: ' + r.miss + (r.missWhy ? ' (' + r.missWhy + ')' : '') + '; 2D calls on #canvas: ' + r.ink);
+                /* shapes: Canvas2D's own antialiasing is the reference (edges may differ by a fraction of a
+                 * pixel's coverage); labels: atlas rasters resampled as in the WebGL label pass */
+                const okF = r.ok && r.pixiGlError === 0 && r.n > 0 && r.miss === 0 && r.ink === 0 &&
+                    (fc.text ? Math.abs(r.inkRatio - 1) < 0.08 && r.blocksBad < r.blocks * 0.02 : r.bad32 < r.n * 0.05 && Math.abs(r.inkRatio - 1) < 0.05);
+                console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
+                    'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, no 2D call');
+                if (!okF) pf2++;
             }
             if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
             console.log(pf2 ? pf2 + ' check(s) failed (--pixi)' : 'glbatch ok (--pixi)');

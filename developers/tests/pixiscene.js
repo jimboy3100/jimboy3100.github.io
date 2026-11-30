@@ -57,11 +57,11 @@ check('its MIT notice is shipped', /The MIT License/.test(lic) && /Copyright \(c
 check('lib/README lists it', /pixi-8\.23\.0\.min\.js/.test(R('lib/README.md')));
 
 /* ---- load lists ---- */
-const FILES = ['render-webgl-cells.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-frame.js'];
+const FILES = ['render-webgl-cells.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js', 'render-frame.js'];
 for (const page of ['play.html', 'LMexpress/LMexpress.html', 'LMexpress/engine/ogario.v4.js']) {
     const s = R(page);
     const at = FILES.map((f) => s.indexOf('render/' + f));
-    check(page + ': render-pixi-init, -cells, -world between render-webgl-cells.js and render-frame.js', at.every((v, i) => v > 0 && (i === 0 || v > at[i - 1])));
+    check(page + ': render-pixi-init, -cells, -text, -world, -fx between render-webgl-cells.js and render-frame.js', at.every((v, i) => v > 0 && (i === 0 || v > at[i - 1])));
     check(page + ': no <script> tag for the PixiJS bundle (lazy only)', s.indexOf('pixi-8.23.0') < 0);
 }
 
@@ -107,7 +107,7 @@ function page(query, storage) {
     win._lmMergeDescriptors = (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s));
     const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id) => (id === 'canvas' ? main : null) }, localStorage: ls,
         defaultmapsettings: { webgl2Acceleration: true, glAntialias: true }, console: { warn() { }, error() { }, log() { } }, Promise, performance: { now: () => 0 }, LM: {} });
-    for (const f of ['render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    for (const f of ['render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     return { win, ctx, dr: win.drawRender, main, parent, ls };
 }
 
@@ -180,13 +180,15 @@ check('frame start with WebGL acceleration on: started once, every layer hidden 
 /* present: #canvas through the bridge only while PixiJS draws */
 const renders = [];
 P.renderer = { render: (o) => renders.push(o), resize() { } };
-P.bridge = {};
+P.bridge = { sprite: { visible: true } };
 D._lmPixiBridgeSync = () => renders.push('sync');
 D.canvas = r.pg.main;
 P.state = 'loading';
 D._lmPixiPresent();
 check('present while loading: nothing drawn, #canvas shown as it is', renders.length === 0 && D.canvas.style.filter === '');
 P.state = 'ready';
+/* (a frame that drew on #canvas) */
+P.ink = 3;
 D._lmPixiPresent();
 check('present when ready: bridge then one stage render; #canvas seen through the bridge (filter opacity(0), taps kept)',
     renders.length === 2 && renders[0] === 'sync' && renders[1].container === P.stage && renders[1].clear === true && D.canvas.style.filter === 'opacity(0)');
@@ -194,6 +196,10 @@ r.pg.ctx.defaultmapsettings.webgl2Acceleration = false;
 D._lmPixiPresent();
 check('present with WebGL acceleration off: #canvas shown again', renders.length === 2 && D.canvas.style.filter === '');
 r.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
+P.ink = 0;
+D._lmPixiPresent();
+check('present of a frame that drew nothing on #canvas (it is cleared at the frame start): no upload, the bridge hidden, one stage render',
+    renders.length === 3 && renders[2].container === P.stage && P.bridge.sprite.visible === false && D.canvas.style.filter === 'opacity(0)');
 
 /* PixiJS cannot run: the default renderer is set up */
 r = runSetCanvas('?renderer=pixi');
@@ -250,7 +256,7 @@ check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmR
     /var count = this\._lmRingsPack\(data, 5000,/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before',
     /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
-    /\['grid', 'rings', 'food', 'bridge', 'bands', 'cells', 'text'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
+    /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
 check('grid and rings: the straight-alpha look of gridGl from one wrapper (_lmPixiStraight)', (pworld.match(/this\._lmPixiStraight\(/g) || []).length === 3);
 /* ---- P2: the skins ---- */
 const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
@@ -285,5 +291,91 @@ const cm = R('LMexpress/engine/core/world/cell-model.js');
 check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band mesh; Cell.draw leaves them out in a frame PixiJS drew them',
     /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
     /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
+/* ---- P5 / P6 / P8: what Canvas2D drew around the cells, the background and the land ---- */
+const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), frameSrc = R('LMexpress/engine/core/render/render-frame.js');
+check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs',
+    /var lineGlsl = this\._lmGlslLine\(\)/.test(shaders) && /var bubbleGlsl = this\._lmGlslBubble\(\)/.test(shaders) && /var glsl = this\._lmGlslMbRing\(\)/.test(shapes) &&
+    /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => pfx.indexOf('this.' + g + '()') > 0) &&
+    (pfx.match(/#version 300 es/g) || []).length === 2 && /_lmGlslSoftDisc\(\)/.test(pfx));
+check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
+    /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
+    /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
+    /this\.buildWebGLMultiboxRingData\(lists, B\.data, max\)/.test(pfx) && /this\._lmMbRingPut\(cell, B\.data, 0\)/.test(pfx));
+check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines, the label pass ring)',
+    /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
+    /if \(!gl && this\._lmPixi\) \{\n\s+this\._lmPixiRingOne\(cell\);/.test(text));
+check('renderFrame: the callers of #canvas under the cells and of the overlay draw on the stand-in contexts when PixiJS draws (else as before)',
+    /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /\(!defaultmapsettings\.borderGlow && this\._lmPixi && this\._lmPixiCtxFor\(1\)\) \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
+    /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\) this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\) this\.drawGhostCells\(\);/.test(frameSrc) &&
+    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_lmFxReal\);/.test(frameSrc));
+/* the stand-in 2D context on stand-ins of its batches (no PixiJS) */
+const fxPage = page('?renderer=pixi', makeStorage());
+const FD = fxPage.dr, batches = [], groups = [], quads = [];
+Object.assign(FD, { scale: 1, dpr: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, _lmPixi: { fxMiss: 0 } });
+FD._lmPixiFxBatch = (L, kind) => { const b = { kind, data: new Float32Array(64), n: 0, mesh: { kind } }; batches.push(b); return b; };
+FD._lmPixiFxSubmit = () => { };
+FD._lmPixiFxGroup = (L, a) => { const g = { a, children: [], addChild(m) { this.children.push(m); } }; groups.push(g); return g; };
+FD._textCtx = { font: '', textAlign: 'center', textBaseline: 'middle', measureText(t) {
+    /* 10 px per letter, ascent 8 / descent 2 around the alphabetic baseline */
+    const w = t.length * 10, al = this.textAlign, bl = this.textBaseline;
+    return { width: w, actualBoundingBoxLeft: al === 'center' ? w / 2 : al === 'end' || al === 'right' ? w : 0, actualBoundingBoxAscent: bl === 'middle' ? 5 : bl === 'top' ? 0 : 8 };
+} };
+FD.getOrCreateTextTexture = (t, font, fill, stroke, sw) => ({ w: t.length * 10 + 2, h: 14, slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw });
+FD._lmTextQuadAt = (e, x, y, hw, hh) => quads.push([x, y, hw, hh, e.fill]);
+FD._lmTextFlush = () => { FD._lmTextBatchN = 0; };
+const Ctx = FD._lmPixiCtxClass(), fxL = { c: { kids: [], addChild(m) { this.kids.push(m); } }, tgt: { segs: [], n: 0 } };
+const cx = new Ctx(FD, 1);
+cx.L = fxL;
+const near = (a, b, e) => Math.abs(a - b) <= (e || 1e-3);
+/* a full circle stroke: one ring instance, edges half a device pixel out as buildWebGLSelectedRingData */
+cx.lineWidth = 20; cx.strokeStyle = '#ffffff'; cx.globalAlpha = 0.75;
+cx.beginPath(); cx.arc(100, 50, 90, 0, Math.PI * 2, false); cx.closePath(); cx.stroke(); cx._close();
+let rb = batches[batches.length - 1];
+check('stand-in: a full circle stroke (drawRing) is one ring instance: centre, outer r + w/2 + 0.5 px, inner ratio, colour x alpha',
+    rb.kind === 'ring' && rb.n === 1 && rb.data[0] === 100 && rb.data[1] === 50 && near(rb.data[2], 100.5) && near(rb.data[3], 80.5 / 100.5) && near(rb.data[7], 0.75));
+/* a closed rectangle: four segments, each lengthened by w/2 at both miter joints */
+cx.globalAlpha = 1; cx.lineWidth = 10; cx.strokeStyle = '#ff0000';
+cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(100, 0); cx.lineTo(100, 50); cx.lineTo(0, 50); cx.closePath(); cx.stroke(); cx._close();
+rb = batches[batches.length - 1];
+check('stand-in: a closed rectangle stroke is 4 line instances, miter joints closed (each end lengthened by w/2)',
+    rb.kind === 'line' && rb.n === 4 && near(rb.data[0], -5) && near(rb.data[2], 105) && near(rb.data[4], 1) && near(rb.data[5], 0));
+/* dashes along the whole path, as Canvas2D: [8, 6] over 30 units */
+cx.setLineDash([8, 6]); cx.lineWidth = 2;
+cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(30, 0); cx.stroke(); cx._close();
+rb = batches[batches.length - 1];
+check('stand-in: a dashed line [8, 6] of 30 units: dashes 0-8, 14-22, 28-30', rb.n === 3 && near(rb.data[0], 0) && near(rb.data[2], 8) && near(rb.data[8], 14) && near(rb.data[10], 22) && near(rb.data[16], 28) && near(rb.data[18], 30));
+cx.setLineDash([]);
+/* virus ranges: several circles in one path at alpha 0.1, filled once (their union) */
+cx.fillStyle = '#33ff33'; cx.globalAlpha = 0.1;
+cx.beginPath(); cx.moveTo(110, 0); cx.arc(0, 0, 110, 0, Math.PI * 2); cx.moveTo(150, 0); cx.arc(50, 0, 100, 0, Math.PI * 2); cx.fill(); cx._close();
+rb = batches[batches.length - 1];
+check('stand-in: a fill of several circles at alpha 0.1 is drawn once into a group at that alpha (Canvas2D fills the union), the discs at full alpha',
+    groups.length === 1 && near(groups[0].a, 0.1) && rb.kind === 'disc' && rb.n === 2 && rb.data[2] === 110 && near(rb.data[6], 1) && groups[0].children[0] === rb.mesh);
+/* ghosts: moveTo(centre) + arc, with a shadow of the same colour */
+cx.globalAlpha = 0.3; cx.fillStyle = '#ffffff'; cx.shadowColor = '#ffffff'; cx.shadowBlur = 40;
+cx.beginPath(); cx.moveTo(0, 0); cx.arc(0, 0, 200, 0, Math.PI * 2); cx.fill(); cx._close(); cx.shadowBlur = 0;
+rb = batches[batches.length - 1];
+check('stand-in: a ghost (moveTo its centre, arc, shadow) is one soft disc with that blur, alpha 0.3, no gradient',
+    rb.kind === 'sdisc' && rb.n === 1 && rb.data[2] === 200 && near(rb.data[6], 0.3) && rb.data[7] === 40 && rb.data[11] === 1 && rb.data[12] === 1);
+/* a gradient bubble as _lmDrawGradBubble draws it: alpha 1 at the top of the disc, 0 at the bottom */
+cx.globalAlpha = 0.75;
+cx.save(); cx.translate(500, 300); cx.rotate(0);
+const grad = cx.createLinearGradient(0, -90, 0, 60 - 90); grad.addColorStop(0, '#00e6ff'); grad.addColorStop(1, '#00e6ff00');
+cx.fillStyle = grad; cx.beginPath(); cx.arc(0, -60, 30, 0, Math.PI * 2, false); cx.fill(); cx.restore(); cx._close();
+rb = batches[batches.length - 1];
+const gAt = (dy) => rb.data[11] + (rb.data[12] - rb.data[11]) * Math.min(1, Math.max(0, dy * rb.data[9] + rb.data[10]));
+check('stand-in: a two-stop linear gradient fill of a disc (opponent / cursor bubble, FB arrow): soft disc, alpha 1 at its top, 0.5 at its centre, 0 at its bottom',
+    rb.kind === 'sdisc' && rb.data[0] === 500 && rb.data[1] === 240 && near(gAt(-30), 1) && near(gAt(0), 0.5) && near(gAt(30), 0) && cx.m[4] === 0);
+/* text: the label raster centred, moved to where Canvas2D puts this align and baseline */
+cx.globalAlpha = 1; cx.fillStyle = '#ffffff'; cx.font = '64px sans-serif'; cx.textAlign = 'end'; cx.textBaseline = 'top';
+cx.fillText('Viewport', 1000, 500); cx._close();
+const q = quads[quads.length - 1];
+check('stand-in: fillText (align end, baseline top) is one atlas quad left of x and below y (text metrics of its font)', q && near(q[0], 1000 - 40) && near(q[1], 500 + 5) && q[4] === '#ffffff');
+const miss0 = FD._lmPixi.fxMiss;
+cx.save(); cx.rotate(0.5); cx.fillText('x', 0, 0); cx.restore();
+check('stand-in: what it cannot draw (rotated text) is counted, not drawn', FD._lmPixi.fxMiss === miss0 + 1 && quads[quads.length - 1] === q);
+check('stand-in: save / restore keep the transform and the styles', (cx.save(), cx.translate(5, 6), cx.fillStyle = '#123456', cx.restore(), cx.m[4] === 0 && cx.fillStyle === '#ffffff'));
+check('stand-in: colours with their alpha (#rrggbbaa, rgba())', JSON.stringify(FD._lmPixiRgba('#ff000080').map((v) => Math.round(v * 100))) === '[100,0,0,50]' &&
+    JSON.stringify(FD._lmPixiRgba('rgba(0, 230, 255, 0.4)').map((v) => Math.round(v * 100))) === '[0,90,100,40]');
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

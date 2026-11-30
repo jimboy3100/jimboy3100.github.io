@@ -63,6 +63,183 @@
             console.warn('[LegendMod WebGL] ' + error);
             return null;
         },
+        /* GLSL of the cursor bubble program (glBubbleProgram, drawWebGLBubbleBatchCursor): shared by
+         * initWebGL and the PixiJS bubble mesh of branch pixi-renderer (render-pixi-fx.js) */
+        _lmGlslBubble() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec2 a_bubbleCenter;
+                in float a_radius;
+                in vec2 a_gradDir;
+                in vec4 a_color;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                out vec4 v_color;
+                out vec2 v_unitPos;
+                out vec2 v_gradDir;
+                void main() {
+                    v_color = a_color;
+                    v_unitPos = a_unitPos;
+                    v_gradDir = a_gradDir;
+                    vec2 worldPos = a_bubbleCenter + a_unitPos * a_radius;
+                    vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec4 v_color;
+                in vec2 v_unitPos;
+                in vec2 v_gradDir;
+                out vec4 fragColor;
+                void main() {
+                    float distSq = dot(v_unitPos, v_unitPos);
+                    if (distSq > 1.0) discard;
+                    float edgeAlpha = 1.0 - smoothstep(0.85, 1.0, distSq);
+                    // Linear gradient: dot product with gradient direction
+                    float gradT = dot(v_unitPos, v_gradDir) * 0.5 + 0.5;
+                    float gradAlpha = gradT;
+                    fragColor = vec4(v_color.rgb, v_color.a * edgeAlpha * gradAlpha);
+                }`
+            };
+        },
+        /* GLSL of the line program (glLineProgram, drawWebGLLineBatch): shared by initWebGL and the
+         * PixiJS line meshes of branch pixi-renderer (render-pixi-fx.js) */
+        _lmGlslLine() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec2 a_startPos;
+                in vec2 a_endPos;
+                in vec4 a_color;
+
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_halfLineWidth;
+
+                out vec4 v_color;
+                out float v_lineDistance;
+                out float v_across;
+
+                void main() {
+                    v_color = a_color;
+
+                    vec2 dir =
+                        a_endPos -
+                        a_startPos;
+
+                    float len =
+                        length(dir);
+
+                    vec2 fwd =
+                        len > 0.001
+                            ? dir / len
+                            : vec2(1.0, 0.0);
+
+                    vec2 right =
+                        vec2(
+                            -fwd.y,
+                            fwd.x
+                        );
+
+                    float t =
+                        a_unitPos.x *
+                            0.5 +
+                        0.5;
+
+                    v_lineDistance =
+                        t * len;
+
+                    v_across =
+                        a_unitPos.y;
+
+                    vec2 worldPos =
+                        mix(
+                            a_startPos,
+                            a_endPos,
+                            t
+                        ) +
+                        right *
+                            a_unitPos.y *
+                            u_halfLineWidth;
+
+                    vec2 clipPos =
+                        (
+                            worldPos -
+                            u_viewCenter
+                        ) *
+                        u_viewScale;
+
+                    gl_Position =
+                        vec4(
+                            clipPos.x,
+                            -clipPos.y,
+                            0.0,
+                            1.0
+                        );
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+
+                in vec4 v_color;
+                in float v_lineDistance;
+                in float v_across;
+
+                uniform bool u_dashed;
+                uniform float u_dashLength;
+                uniform float u_gapLength;
+
+                out vec4 fragColor;
+
+                void main() {
+                    if (u_dashed) {
+                        float period =
+                            max(
+                                0.0001,
+                                u_dashLength +
+                                    u_gapLength
+                            );
+
+                        if (
+                            mod(
+                                v_lineDistance,
+                                period
+                            ) >
+                            u_dashLength
+                        ) {
+                            discard;
+                        }
+                    }
+
+                    float edge =
+                        abs(v_across);
+
+                    float aa =
+                        max(
+                            fwidth(edge),
+                            0.0005
+                        );
+
+                    float alpha =
+                        1.0 -
+                        smoothstep(
+                            1.0 - aa,
+                            1.0 + aa,
+                            edge
+                        );
+
+                    if (alpha < 0.001) {
+                        discard;
+                    }
+
+                    fragColor =
+                        vec4(
+                            v_color.rgb,
+                            v_color.a * alpha
+                        );
+                }`
+            };
+        },
         /* GLSL of the cell / virus program (glCellProgram): shared by initWebGL and the PixiJS body
          * mesh of branch pixi-renderer (render-pixi-cells.js), so both draw with one shader */
         _lmGlslCell() {
@@ -1503,40 +1680,8 @@
                 this.initWebGLMultiboxRings(gl, createAndLinkProgram, quadVBO);
 
                 // ===== WebGL2 Gradient Bubble Shader (for drawBCursorTracking; opponent bubbles are Canvas2D) =====
-                var bubbleVs = `#version 300 es
-                in vec2 a_unitPos;
-                in vec2 a_bubbleCenter;
-                in float a_radius;
-                in vec2 a_gradDir;
-                in vec4 a_color;
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-                out vec4 v_color;
-                out vec2 v_unitPos;
-                out vec2 v_gradDir;
-                void main() {
-                    v_color = a_color;
-                    v_unitPos = a_unitPos;
-                    v_gradDir = a_gradDir;
-                    vec2 worldPos = a_bubbleCenter + a_unitPos * a_radius;
-                    vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
-                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
-                }`;
-                var bubbleFs = `#version 300 es
-                precision highp float;
-                in vec4 v_color;
-                in vec2 v_unitPos;
-                in vec2 v_gradDir;
-                out vec4 fragColor;
-                void main() {
-                    float distSq = dot(v_unitPos, v_unitPos);
-                    if (distSq > 1.0) discard;
-                    float edgeAlpha = 1.0 - smoothstep(0.85, 1.0, distSq);
-                    // Linear gradient: dot product with gradient direction
-                    float gradT = dot(v_unitPos, v_gradDir) * 0.5 + 0.5;
-                    float gradAlpha = gradT;
-                    fragColor = vec4(v_color.rgb, v_color.a * edgeAlpha * gradAlpha);
-                }`;
+                var bubbleGlsl = this._lmGlslBubble(), bubbleVs = bubbleGlsl.vs;
+                var bubbleFs = bubbleGlsl.fs;
                 var bubbleProg = createAndLinkProgram(gl, bubbleVs, bubbleFs);
                 if (bubbleProg) {
                     this.glBubbleProgram = bubbleProg;
@@ -1576,138 +1721,9 @@
                 }
 
                 // ===== WebGL2 Line Shader (solid and Canvas2D-compatible dashed lines) =====
-                var lineVs = `#version 300 es
-                in vec2 a_unitPos;
-                in vec2 a_startPos;
-                in vec2 a_endPos;
-                in vec4 a_color;
+                var lineGlsl = this._lmGlslLine(), lineVs = lineGlsl.vs;
 
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-                uniform float u_halfLineWidth;
-
-                out vec4 v_color;
-                out float v_lineDistance;
-                out float v_across;
-
-                void main() {
-                    v_color = a_color;
-
-                    vec2 dir =
-                        a_endPos -
-                        a_startPos;
-
-                    float len =
-                        length(dir);
-
-                    vec2 fwd =
-                        len > 0.001
-                            ? dir / len
-                            : vec2(1.0, 0.0);
-
-                    vec2 right =
-                        vec2(
-                            -fwd.y,
-                            fwd.x
-                        );
-
-                    float t =
-                        a_unitPos.x *
-                            0.5 +
-                        0.5;
-
-                    v_lineDistance =
-                        t * len;
-
-                    v_across =
-                        a_unitPos.y;
-
-                    vec2 worldPos =
-                        mix(
-                            a_startPos,
-                            a_endPos,
-                            t
-                        ) +
-                        right *
-                            a_unitPos.y *
-                            u_halfLineWidth;
-
-                    vec2 clipPos =
-                        (
-                            worldPos -
-                            u_viewCenter
-                        ) *
-                        u_viewScale;
-
-                    gl_Position =
-                        vec4(
-                            clipPos.x,
-                            -clipPos.y,
-                            0.0,
-                            1.0
-                        );
-                }`;
-
-                var lineFs = `#version 300 es
-                precision highp float;
-
-                in vec4 v_color;
-                in float v_lineDistance;
-                in float v_across;
-
-                uniform bool u_dashed;
-                uniform float u_dashLength;
-                uniform float u_gapLength;
-
-                out vec4 fragColor;
-
-                void main() {
-                    if (u_dashed) {
-                        float period =
-                            max(
-                                0.0001,
-                                u_dashLength +
-                                    u_gapLength
-                            );
-
-                        if (
-                            mod(
-                                v_lineDistance,
-                                period
-                            ) >
-                            u_dashLength
-                        ) {
-                            discard;
-                        }
-                    }
-
-                    float edge =
-                        abs(v_across);
-
-                    float aa =
-                        max(
-                            fwidth(edge),
-                            0.0005
-                        );
-
-                    float alpha =
-                        1.0 -
-                        smoothstep(
-                            1.0 - aa,
-                            1.0 + aa,
-                            edge
-                        );
-
-                    if (alpha < 0.001) {
-                        discard;
-                    }
-
-                    fragColor =
-                        vec4(
-                            v_color.rgb,
-                            v_color.a * alpha
-                        );
-                }`;
+                var lineFs = lineGlsl.fs;
 
                 var lineProg =
                     createAndLinkProgram(
