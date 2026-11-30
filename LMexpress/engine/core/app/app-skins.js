@@ -2398,7 +2398,8 @@
             /* A box the player is typing in keeps the typing: a reconnect (or any other connect)
              * meanwhile wrote the current server there, and the rest of the typed address went
              * after it (wss://ffa.legendmod.ml:8080gendmod.ml/el-teams). */
-            _lmSetTokenBox('#server-ws', this.ws);
+            /* private room: the box shows the room without its spent single-use ticket (?t=), as the token */
+            _lmSetTokenBox('#server-ws', window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws) ? String(this.ws).split('?')[0] : this.ws);
             _lmSetTokenBox('#server-token', this.serverToken);
             _lmSetTokenBox('#party-token, .party-token', this.partyToken);
             /* Notify LMexpress callers that server-token is now populated */
@@ -2406,6 +2407,13 @@
         },
         gameServerConnect(ws) {
             if (!ws) {
+                return;
+            }
+            /* a private room address (#server-connect): its ticket is single use, the room window
+             * asks the broker for a new one (as gameServerJoin) */
+            if (window._lmIsRoomUrl && window._lmIsRoomUrl(ws) && typeof window._lmRoomOpen === 'function') {
+                var _lmRoomWs = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(ws);
+                window._lmRoomOpen('join', _lmRoomWs ? _lmRoomWs[1] : undefined);
                 return;
             }
             if (ws.indexOf('ws://') !== 0 && ws.indexOf('wss://') !== 0) {

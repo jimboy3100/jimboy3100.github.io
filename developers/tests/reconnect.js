@@ -1250,5 +1250,23 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     }
 })();
 
+/* private room address in the server box: #server-connect (gameServerConnect) opens the room window's
+ * Join with the room code instead of the spent single-use ticket; the box shows the room without ?t= */
+(function () {
+    const ms = cut(src, '        updateServerInfo() {', '        gameServerReconnect() {');
+    const rooms = [], connects = [], boxes = {};
+    const window = { _lmIsRoomUrl: (u) => typeof u === 'string' && u.indexOf('/el-room/') !== -1, _lmRoomOpen: (t, c) => rooms.push(t + ':' + c),
+        core: { connect: (u) => connects.push(u) }, master: null };
+    const $ = () => ({ trigger() { } });
+    const app = new Function('window', '$', 'document', '_lmSetTokenBox', '_lmTokenBoxDone', 'return ({' + ms + '});')(window, $, {}, (sel, v) => { boxes[sel] = v; }, () => { });
+    app.gameServerConnect('wss://api.legendmod.ml/el-room/ABCDEF?t=spent');
+    app.gameServerConnect('wss://ffa.legendmod.ml:8080');
+    check('#server-connect with a private room address: the room Join with its code, no connect to the ticket; another server connects',
+        rooms.join() === 'join:ABCDEF' && connects.join() === 'wss://ffa.legendmod.ml:8080', JSON.stringify({ rooms, connects }));
+    Object.assign(app, { ws: 'wss://api.legendmod.ml/el-room/ABCDEF?t=spent', serverToken: 'api.legendmod.ml/el-room/ABCDEF', partyToken: '' });
+    app.updateServerInfo();
+    check('the server box shows a private room without its ticket', boxes['#server-ws'] === 'wss://api.legendmod.ml/el-room/ABCDEF', boxes['#server-ws']);
+})();
+
 console.log(fail ? 'FAILED ' + fail : 'all ok');
 process.exit(fail ? 1 : 0);
