@@ -80,8 +80,22 @@ interface LmMonitorProfile { provider: string; id: string; token?: string; first
 interface LmMaster {
     [key: string]: any;
     master_url_http: string;
-    context: string;
+    context: string | null;
     accessToken: string | null;
     _lmMonitorProfile?: LmMonitorProfile | null;
 }
 declare var master: LmMaster;
+
+/* config-economy.js evaluateAgarChallenges / getAgarChallengeMetric: what the game-over screen knows
+ * besides the server's stats */
+interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
+/* agar-actions.js window.getAgarConfigSection: a GameConfiguration section by name (server JSON) */
+declare function getAgarConfigSection(name: string): any;
+/* engine/core/boot/runtime-globals.js: window.VanillaSkinUrlMap from EquippableSkins */
+declare function _lmBuildVanillaSkinUrlMap(): void;
+
+/* agario.core.js MiniclipAPI (the official client's own object, agar.io only): compatibility boundary */
+declare var MC: any;
+/* agar-auth.js: a Discord login result (the Expanding Land callback relays it; acceptDiscordUser checks
+ * id, token and the nonce before it is used) */
+interface LmDiscordUser { id: string; token: string; username: string; globalName?: string | null; avatar?: string | null; nonce?: unknown; }

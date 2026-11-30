@@ -1,3 +1,4 @@
+// @ts-check
 /* config-economy.js — GameConfiguration party, challenge, potion, event, league evaluators & section init.
  * Extracted from LMexpress/engine/ogario.v4.js (L18762-L21965).
  */
@@ -66,6 +67,7 @@ window.getAgarPartySettings =
 /* Side-effect free: returns '' for invalid and for mobile ("M" + code) tokens and sets
  * window._lmLastPartyTokenMobile; only joinAgarPartyToken opens the mobile dialog. */
 window.normalizeAgarPartyToken =
+    /** @param {unknown} partyToken */
     function (
         partyToken
     ) {
@@ -154,6 +156,7 @@ window.normalizeAgarPartyToken =
  * Result: https://r.agar.io/?party=ABCDEF
  */
 window.buildAgarPartyInviteUrl =
+    /** @param {unknown} partyToken */
     function (
         partyToken
     ) {
@@ -194,6 +197,7 @@ window.buildAgarPartyInviteUrl =
  * Standard web-client representation.
  */
 window.buildAgarPartyDirectUrl =
+    /** @param {unknown} partyToken */
     function (
         partyToken
     ) {
@@ -216,6 +220,7 @@ window.buildAgarPartyDirectUrl =
  * Uses agarApp.API.joinParty(token, success, failure).
  */
 window.joinAgarPartyToken =
+    /** @param {unknown} partyToken @param {(token: string) => void} [onSuccess] @param {(reason: unknown) => void} [onError] */
     function (
         partyToken,
         onSuccess,
@@ -283,6 +288,7 @@ window.joinAgarPartyToken =
                         if (typeof onSuccess === 'function') onSuccess(token);
                     },
 
+                    /** @param {unknown} reason */
                     function (reason) {
                         console.warn('[LM PARTY] Join rejected:', reason);
                         if (window.toastr) {
@@ -334,6 +340,7 @@ window.joinAgarPartyToken =
  * Returns an array sorted by goal (ascending).
  */
 window.getAgarAchievements =
+    /** @param {unknown} type */
     function (
         type
     ) {
@@ -417,6 +424,7 @@ window._lmLastChallengeEvaluation =
 
 
 window.getAgarChallengeDirection =
+    /** @param {unknown} type */
     function (type) {
         type = String(type || '').trim().toLowerCase();
         if (type === 'top_position' || type === 'final_position') {
@@ -430,6 +438,7 @@ window.getAgarChallengeDirection =
  * Read a numeric field without converting missing into zero.
  */
 window._lmReadChallengeNumber =
+    /** @param {any} object the game-over stats (server data, checked below) @param {string | string[]} fieldNames @param {boolean} [positiveOnly] */
     function (object, fieldNames, positiveOnly) {
         if (!object || typeof object !== 'object') {
             return { known: false, value: null, field: '' };
@@ -461,6 +470,7 @@ window._lmReadChallengeNumber =
  * Resolve the ONE authoritative raw value for one challenge type.
  */
 window.getAgarChallengeMetric =
+    /** @param {string} type @param {any} gameSessionStats the game-over stats (server data, checked below) @param {LmChallengeContext | null} [context] */
     function (type, gameSessionStats, context) {
         type = String(type || '').trim().toLowerCase();
         gameSessionStats = (gameSessionStats && typeof gameSessionStats === 'object') ? gameSessionStats : {};
@@ -519,6 +529,7 @@ window.getAgarChallengeMetric =
  * Evaluate every configured Challenge against one game-over snapshot.
  */
 window.evaluateAgarChallenges =
+    /** @param {any} gameSessionStats the game-over stats (server data, checked below) @param {LmChallengeContext | null} [context] */
     function (gameSessionStats, context) {
         gameSessionStats = (gameSessionStats && typeof gameSessionStats === 'object') ? gameSessionStats : {};
         context = (context && typeof context === 'object') ? context : {};
@@ -536,9 +547,9 @@ window.evaluateAgarChallenges =
                 finalLevel: Number.isFinite(Number(context.finalLevel))
                     ? Number(context.finalLevel) : null
             },
-            types: [],
+            types: /** @type {object[]} */ ([]),
             byType: Object.create(null),
-            metThresholds: [],
+            metThresholds: /** @type {object[]} */ ([]),
             knownThresholdCount: 0,
             metThresholdCount: 0
         };
@@ -570,23 +581,24 @@ window.evaluateAgarChallenges =
 
                 var displayValue = metric.known ? (metric.rawValue / divisor) : null;
                 var met = false;
+                /* metric.known: displayValue is a number below */
 
                 if (metric.known) {
                     if (direction === 'lower') {
-                        met = displayValue > 0 && displayValue <= goal;
+                        met = /** @type {number} */ (displayValue) > 0 && /** @type {number} */ (displayValue) <= goal;
                     } else {
-                        met = displayValue >= goal;
+                        met = /** @type {number} */ (displayValue) >= goal;
                     }
                 }
 
                 var progressRatio = 0;
                 if (metric.known) {
                     if (direction === 'lower') {
-                        if (displayValue > 0) {
-                            progressRatio = met ? 1 : Math.max(0, Math.min(1, goal / displayValue));
+                        if (/** @type {number} */ (displayValue) > 0) {
+                            progressRatio = met ? 1 : Math.max(0, Math.min(1, goal / /** @type {number} */ (displayValue)));
                         }
                     } else if (goal > 0) {
-                        progressRatio = Math.max(0, Math.min(1, displayValue / goal));
+                        progressRatio = Math.max(0, Math.min(1, /** @type {number} */ (displayValue) / goal));
                     }
                 }
 
@@ -670,6 +682,7 @@ window.getAgarLastChallengeEvaluation =
  * Return all configured message-tag entries for one kill reason.
  */
 window.getAgarBRKillReasonMessages =
+    /** @param {unknown} reason */
     function (
         reason
     ) {
@@ -733,6 +746,7 @@ window.getAgarBRKillReasonTypes =
  * Exact soft-purchase row.
  */
 window.getAgarSoftPurchaseInfo =
+    /** @param {string | number} purchaseId */
     function (
         purchaseId
     ) {
@@ -770,6 +784,7 @@ window.getAgarSoftPurchaseInfo =
  *     → "1_create_skin_token_variable"     (when skinsCreated >= 1)
  */
 window.resolveAmountVariablePrice =
+    /** @param {string | number} referencePurchaseId */
     function (
         referencePurchaseId
     ) {
@@ -1016,6 +1031,7 @@ window.getAgarCustomSkinPurchaseId =
  * All products contained in one configured bundle.
  */
 window.getAgarBundleProducts =
+    /** @param {string | number} bundleId */
     function (
         bundleId
     ) {
@@ -1044,6 +1060,7 @@ window.getAgarBundleProducts =
  * Resolve bonusId → reward bundle → products.
  */
 window.getAgarRewardInfo =
+    /** @param {string | number} bonusId */
     function (
         bonusId
     ) {
@@ -1094,6 +1111,7 @@ window.getAgarRewardInfo =
 
 
 window.formatAgarDurationSeconds =
+    /** @param {unknown} seconds @param {unknown} compact */
     function (
         seconds,
         compact
@@ -1174,6 +1192,7 @@ window.formatAgarDurationSeconds =
 
 
 window.formatAgarCurrency =
+    /** @param {unknown} amount @param {unknown} currency */
     function (
         amount,
         currency
@@ -1226,6 +1245,7 @@ window.formatAgarCurrency =
  * Resolve ONE boost from all three relevant config sections.
  */
 window.getAgarBoostInfo =
+    /** @param {string | number} productId */
     function (
         productId
     ) {
@@ -1555,6 +1575,7 @@ window.getAgarBoostCatalog =
  * or an empty array if the section is unavailable.
  */
 window.getAgarBoostCategories =
+    /** @param {unknown} boostType */
     function (
         boostType
     ) {
@@ -1605,6 +1626,7 @@ window.getAgarBoostCategories =
  *     → 'boost_1_hour'
  */
 window.resolveLocalizationKey =
+    /** @param {string} key */
     function (
         key
     ) {
@@ -1641,6 +1663,7 @@ window.resolveLocalizationKey =
 
 
 window.normalizeAgarPotionSlot =
+    /** @param {string | number} slot */
     function (
         slot
     ) {
@@ -1654,9 +1677,10 @@ window.normalizeAgarPotionSlot =
             return slot;
         }
 
+        /* parseInt reads a number as its text */
         var number =
             parseInt(
-                slot,
+                /** @type {string} */ (slot),
                 10
             );
 
@@ -1694,6 +1718,7 @@ window.normalizeAgarPotionSlot =
  * Do NOT linearly interpolate the price.
  */
 window.getAgarPotionInfo =
+    /** @param {string | number} potionId @param {unknown} slot @param {unknown} secondsRemaining */
     function (
         potionId,
         slot,
@@ -1962,6 +1987,7 @@ window.getAgarPotionInfo =
 
 
 window.getAgarPremiumPotionInfo =
+    /** @param {unknown} potionId */
     function (potionId) {
         var id = String(potionId || '').trim();
         if (!id) return null;
@@ -2031,6 +2057,7 @@ window.getAgarPremiumPotionCatalog =
         var index = window.getAgarConfigIndex();
         if (!index || !index.shopPotionByProductId) return [];
 
+        /** @type {any[]} the potion infos (built from the server config) */
         var result = [];
 
         Object.keys(index.shopPotionByProductId).forEach(function (productId) {
@@ -2052,6 +2079,7 @@ window.getAgarPremiumPotionCatalog =
 
 
 window.buyAgarPremiumPotion =
+    /** @param {unknown} productId */
     function (productId) {
         if (typeof window.validateShopIntegrity === 'function' &&
             !window.validateShopIntegrity('buy premium potion')) {
@@ -2077,6 +2105,7 @@ window.buyAgarPremiumPotion =
             return false;
         }
 
+        /** @param {unknown} state @param {unknown} extra */
         function dispatchState(state, extra) {
             try {
                 document.dispatchEvent(new CustomEvent('lm-premium-potion-purchase-finished', {
@@ -2091,7 +2120,7 @@ window.buyAgarPremiumPotion =
             purchaseId: info.purchaseId,
             config: info,
 
-            onSuccess: function (response, pendingPurchase) {
+            onSuccess: /** @param {unknown} response @param {unknown} pendingPurchase */ function (response, pendingPurchase) {
                 var openSent = false;
 
                 try {
@@ -2121,7 +2150,7 @@ window.buyAgarPremiumPotion =
                 });
             },
 
-            onFailure: function (result, response, pendingPurchase) {
+            onFailure: /** @param {unknown} result @param {unknown} response @param {unknown} pendingPurchase */ function (result, response, pendingPurchase) {
                 console.warn('[LM POTION] Purchase failed:', {
                     productId: info.productId,
                     purchaseId: info.purchaseId,
@@ -2144,7 +2173,7 @@ window.buyAgarPremiumPotion =
                 });
             },
 
-            onTimeout: function (pendingPurchase) {
+            onTimeout: /** @param {unknown} pendingPurchase */ function (pendingPurchase) {
                 console.warn('[LM POTION] Purchase timeout:', info.productId);
                 if (window.toastr) toastr.warning(_lmG1tag('game1.tag.potion', 'game1.shop.noResponse'));
                 dispatchState('timeout', { pendingPurchase: pendingPurchase });
@@ -2159,6 +2188,7 @@ window.buyAgarPremiumPotion =
  * Uses the same official elapsed-time pricing algorithm.
  */
 window.getAgarTimedEventInfo =
+    /** @param {string | number} eventId @param {unknown} secondsRemaining */
     function (
         eventId,
         secondsRemaining
@@ -2416,6 +2446,7 @@ window.getAgarTimedEventInfo =
 
 
 window.getAgarVisualQuest =
+    /** @param {string} type */
     function (
         type
     ) {
@@ -2460,6 +2491,7 @@ window.getAgarVisualQuest =
  */
 
 window.getAgarLeagueTierFromLevel =
+    /** @param {unknown} level */
     function (
         level
     ) {
@@ -2627,6 +2659,7 @@ window.getAgarLeagueTierFromLevel =
 
 
 window.formatAgarProduct =
+    /** @param {unknown} productId @param {unknown} quantity */
     function (
         productId,
         quantity
@@ -2764,6 +2797,7 @@ window.formatAgarProduct =
 
 
 window.formatAgarReward =
+    /** @param {unknown} bonusId */
     function (
         bonusId
     ) {
@@ -2834,6 +2868,7 @@ var _gameConfigInitDone = false;
  * and a failed init (e.g. a missing section) can be retried. */
 window._lmGameConfigInitSource = window._lmGameConfigInitSource || null;
 
+/** @param {LmGameConfiguration | null | undefined} gc */
 function _initGameConfigSections(gc) {
     if (!gc || !gc.gameConfig) return;
     if (window._lmGameConfigInitSource === gc) return;
@@ -2849,6 +2884,7 @@ function _initGameConfigSections(gc) {
     }
 }
 
+/** @param {LmGameConfiguration} gc */
 function _initGameConfigSectionsBody(gc) {
 
     /* Set canonical references */
@@ -3132,9 +3168,10 @@ if (
 /* Hook 2: CustomEvent fallback */
 window.addEventListener(
     'lm-game-configuration-ready',
+    /* master-config.js dispatches it as a CustomEvent */
     function (e) {
         _initGameConfigSections(
-            e.detail
+            /** @type {CustomEvent} */ (e).detail
         );
     }
 );

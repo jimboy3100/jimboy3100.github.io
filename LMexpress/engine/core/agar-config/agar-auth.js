@@ -1,3 +1,4 @@
+// @ts-check
 /* agar-auth.js — Website authentication, GIS login, and session state.
  * Extracted from LMexpress/engine/ogario.v4.js (L6444-L7922).
  */
@@ -30,6 +31,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      *   5. tabId matches (cross-tab isolation)
      *   6. timestamp within window (stale rejection) */
     var _lwTabId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    /** @type {{ loginTimeout: number | null, discordPoll: number | null, discordFinalCheck: number | null, retryTimers: Record<string, number> }} */
     var _lwAuthAsync = {
         loginTimeout: null,
         discordPoll: null,
@@ -37,13 +39,14 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         retryTimers: {}
     };
 
-    window._lwCancelAuthAsync = function (keepRetryKeys) {
+    window._lwCancelAuthAsync = /** @param {string[]} [keepRetryKeys] */ function (keepRetryKeys) {
         if (_lwAuthAsync.loginTimeout) clearTimeout(_lwAuthAsync.loginTimeout);
         if (_lwAuthAsync.discordPoll) clearInterval(_lwAuthAsync.discordPoll);
         if (_lwAuthAsync.discordFinalCheck) clearTimeout(_lwAuthAsync.discordFinalCheck);
         _lwAuthAsync.loginTimeout = null;
         _lwAuthAsync.discordPoll = null;
         _lwAuthAsync.discordFinalCheck = null;
+        /** @type {Record<string, number>} */
         var kept = {};
         Object.keys(_lwAuthAsync.retryTimers).forEach(function (key) {
             if (keepRetryKeys && keepRetryKeys.indexOf(key) !== -1) {
@@ -78,7 +81,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     };
     /* relogin: a re-send of the session already logged in (gplusRelogin after a reconnect), not a
      * new login: it must not invalidate a Google/Facebook popup the player has open */
-    window._lwBeginLogin = function (provider, relogin) {
+    window._lwBeginLogin = /** @param {string} provider @param {boolean} [relogin] @returns {number} */ function (provider, relogin) {
         if (!window._lwAuth) window._lwResetAuthState();
         window._lwCancelAuthAsync();
         if (!relogin && !window.MultiPending && window.master && typeof window.master.authGeneration === 'number') {
@@ -97,7 +100,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         return window._lwAuth.attemptId;
     };
     /* Accept one OAuth result without declaring the server login complete. */
-    window._lwTryConsume = function (attemptId, provider) {
+    window._lwTryConsume = /** @param {number} attemptId @param {string} provider @returns {boolean} */ function (attemptId, provider) {
         var a = window._lwAuth;
         if (!a) return false;
         if (a.attemptId !== attemptId) return false;
@@ -120,7 +123,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * Not when the server already confirmed a login or another provider (Facebook/Google)
      * still has a token.
      */
-    window._lwShowLoginFailure = function (devMsg) {
+    window._lwShowLoginFailure = /** @param {unknown} [devMsg] */ function (devMsg) {
         if (window.legendmod && window.legendmod.loginConfirmed === true) return;
         var otherLogin = window.master && window.master.accessToken && (window.master.context === 'facebook' || window.master.context === 'google');
         if (!otherLogin) {
@@ -135,19 +138,19 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             : 'game1.login.failed');
         if (window.toastr) toastr.error(text);
     };
-    window._lwFailAuthAttempt = function (attemptId, provider, message) {
+    window._lwFailAuthAttempt = /** @param {number} attemptId @param {string} provider @param {string} [message] */ function (attemptId, provider, message) {
         var a = window._lwAuth;
         if (!a || a.attemptId !== attemptId || a.provider !== provider || a.state === 'logged_in') return;
         if (message) console.error(message);
         window._lwResetAuthState();
         window._lwShowLoginFailure(message);
     };
-    window._lwIsCurrentAuthAttempt = function (attemptId, provider) {
+    window._lwIsCurrentAuthAttempt = /** @param {number} attemptId @param {string} provider @returns {boolean} */ function (attemptId, provider) {
         var a = window._lwAuth;
         return !!(a && a.attemptId === attemptId && a.provider === provider &&
             a.tabId === _lwTabId && !a.done && Date.now() - a.startedAt <= 300000);
     };
-    window._lwArmLoginTimeout = function (attemptId, ms) {
+    window._lwArmLoginTimeout = /** @param {number} attemptId @param {number} [ms] */ function (attemptId, ms) {
         if (_lwAuthAsync.loginTimeout) clearTimeout(_lwAuthAsync.loginTimeout);
         _lwAuthAsync.loginTimeout = setTimeout(function () {
             _lwAuthAsync.loginTimeout = null;
@@ -173,6 +176,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * The server's fallback parser scans for the longest printable ASCII run
      * in the opcode 102 payload, so we just embed the token as raw bytes.
      * Format: [102][token ASCII bytes] — server hashes this into a UID. */
+    /** @param {string} key @param {number | undefined} attemptId @param {string | undefined} provider @param {number} initialDelay @param {() => boolean} sendWhenOpen true: sent or nothing to send */
     function _lwScheduleAuthSocketSend(key, attemptId, provider, initialDelay, sendWhenOpen) {
         var auth = window._lwAuth;
         if (!auth || auth.attemptId !== attemptId || auth.provider !== provider) return;
@@ -221,6 +225,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         return 'skip';
     }
 
+    /** @param {string} token @param {string} [socialId] @param {string} [displayName] @param {number} [attemptId] @param {string} [provider] */
     function _lw_sendLogin102(token, socialId, displayName, attemptId, provider) {
         attemptId = attemptId || (window._lwAuth && window._lwAuth.attemptId);
         provider = provider || (window._lwAuth && window._lwAuth.provider);
@@ -236,7 +241,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                  * Format: "SID:<socialId>\nNAME:<displayName>\n<token>"
                  * Server parses these prefixes before hashing the token. */
                 var tokenBytes = [];
-                var pushBytes = function (arr) { for (var k = 0; k < arr.length; k++) tokenBytes.push(arr[k]); };
+                var pushBytes = /** @param {ArrayLike<number>} arr */ function (arr) { for (var k = 0; k < arr.length; k++) tokenBytes.push(arr[k]); };
                 if (socialId) { pushBytes(new TextEncoder().encode('SID:')); pushBytes(_lw_utf8Field(socialId, 30)); tokenBytes.push(10); }
                 if (displayName) { pushBytes(new TextEncoder().encode('NAME:')); pushBytes(_lw_utf8Field(displayName, 62)); tokenBytes.push(10); }
                 for (var i = 0; i < token.length; i++) {
@@ -258,6 +263,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     /* UTF-8 bytes of a login/profile string (the server stores the bytes as UTF-8;
      * `charCodeAt & 0xFF` corrupted every non-ASCII name). Newlines and NULs end the
      * server's fields, so drop them; cut at maxBytes on a character boundary. */
+    /** @param {unknown} text @param {number} maxBytes @returns {Uint8Array} */
     function _lw_utf8Field(text, maxBytes) {
         var bytes = new TextEncoder().encode(String(text || '').replace(/[\r\n\0]/g, ' '));
         var len = Math.min(bytes.length, maxBytes);
@@ -268,6 +274,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     /* LW: Send opcode 204 (Discord profile data) via legendmod's socket.
      * Format: [204][auth_provider=3][socialId\0][displayName\0]
      * Avatar is NOT sent — profile picture is rendered client-side only. */
+    /** @param {LmDiscordUser} discordUser @param {number} [attemptId] */
     function _lw_sendDiscordProfile(discordUser, attemptId) {
         attemptId = attemptId || (window._lwAuth && window._lwAuth.attemptId);
         _lwScheduleAuthSocketSend('discord:204', attemptId, 'discord', 500, function () {
@@ -306,7 +313,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     /* LW: Core Discord login function — used by both initial auth and reconnects.
      * On agar.io: uses MC.doLoginWithGPlus() (agario.core.js available).
      * On expanding.land: sends opcode 102 directly via legendmod socket. */
-    window._lw_applyDiscordLogin = function (discordUser) {
+    window._lw_applyDiscordLogin = /** @param {LmDiscordUser | null | undefined} discordUser */ function (discordUser) {
         if (!discordUser || !discordUser.token) return;
         var attemptId = window._lwAuth && window._lwAuth.discordAttemptId;
         if (!window._lwIsCurrentAuthAttempt(attemptId, 'discord')) return;
@@ -340,7 +347,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         /* UI updates — work on both domains */
         if (discordUser.avatar) {
             var pics = document.querySelectorAll('.agario-profile-picture');
-            for (var i = 0; i < pics.length; i++) pics[i].src = discordUser.avatar;
+            for (var i = 0; i < pics.length; i++) /** @type {HTMLImageElement} */ (pics[i]).src = discordUser.avatar;
             window.googlePic = discordUser.avatar;
         }
         var hello = document.getElementById('helloContainer');
@@ -379,7 +386,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
 
         /* Register gplusRelogin and facebookRelogin for reconnects.
          * On agar.io the engine calls this; on server switch our hook calls it. */
-        window.gplusRelogin = function (callback) {
+        window.gplusRelogin = /** @param {(attempted: boolean) => void} [callback] @returns {boolean} */ function (callback) {
             var user = window.legendmod_discordUser;
             if (!user) {
                 try {
@@ -416,7 +423,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * Triggered ONLY after confirmed protobuf type-11 login response.
      * Uses server-confirmed provider/name, NOT raw OAuth callback data.
      * Visually matches agar.io's native blue login notification. */
-    window._lw_showLoginSuccess = function (provider, displayName) {
+    window._lw_showLoginSuccess = /** @param {string} provider @param {string} [displayName] */ function (provider, displayName) {
         /* De-duplicate: don't show if we already showed for this session */
         if (window._lw_loginNotifShown) return;
         window._lw_loginNotifShown = true;
@@ -442,6 +449,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         }
 
         /* Provider icon */
+        /** @type {Record<string, string>} */
         var iconMap = { Google: '🔵', Discord: '🟣', Facebook: '🔷' };
         var icon = iconMap[provider] || '✓';
 
@@ -492,8 +500,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     /* Capture phase: the button's inline onclick="logout()" runs at the target,
      * before a handler delegated to document would see the click. */
     document.addEventListener('click', function (event) {
-        var target = event.target && event.target.closest ?
-            event.target.closest('#logoutbtn, .btn-logout, [data-itr="page_logout"]') : null;
+        /* the clicked element (closest checked: an element) */
+        var target = event.target && /** @type {Element} */ (event.target).closest ?
+            /** @type {Element} */ (event.target).closest('#logoutbtn, .btn-logout, [data-itr="page_logout"]') : null;
         if (!target) return;
         console.log('[LW AUTH] User manually clicked Logout button');
         window._isUserManualLogout = true;
@@ -504,7 +513,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * object. This runs only when crossing between official Agar.io and
      * Expanding Land. Same-domain reconnects keep their current account state.
      */
-    window._clearAccountDomainRuntime = function (previousDomain) {
+    window._clearAccountDomainRuntime = /** @param {unknown} [previousDomain] */ function (previousDomain) {
+        /** @param {Record<string, any> | null | undefined} object any object of the account record */
         function clearObject(object) {
             if (!object || typeof object !== 'object') {
                 return;
@@ -515,6 +525,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             });
         }
 
+        /** @param {Record<string, unknown>} owner @param {string} key @param {boolean} arrayFallback */
         function clearCollection(owner, key, arrayFallback) {
             if (!owner || typeof owner !== 'object') {
                 return;
@@ -535,6 +546,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             owner[key] = arrayFallback ? [] : {};
         }
 
+        /** @param {Record<string, unknown> | null | undefined} user the account record (the page's user object) */
         function resetUser(user) {
             if (!user || typeof user !== 'object') {
                 return;
@@ -608,10 +620,11 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 ['stats', false],
                 ['friends', true]
             ].forEach(function (entry) {
-                var key = entry[0];
+                /* entry: [key, arrayFallback] */
+                var key = /** @type {string} */ (entry[0]);
 
                 if (key in user) {
-                    clearCollection(user, key, entry[1]);
+                    clearCollection(user, key, /** @type {boolean} */ (entry[1]));
                 }
             });
         }
@@ -758,7 +771,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         });
 
         var uuidField =
-            document.getElementById('UserProfileUUID1');
+            /** @type {HTMLInputElement | null} */ (document.getElementById('UserProfileUUID1'));
 
         if (uuidField) {
             uuidField.value = '';
@@ -864,7 +877,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
          * when logout() runs more than 2 times within 10 s */
         try {
             var _lmLoNow = Date.now();
-            var _lmLoTimes = window._lmLogoutTimes = (window._lmLogoutTimes || []).filter(function (t) { return _lmLoNow - t < 10000; });
+            var _lmLoTimes = window._lmLogoutTimes = (window._lmLogoutTimes || []).filter(/** @param {number} t */ function (t) { return _lmLoNow - t < 10000; });
             _lmLoTimes.push(_lmLoNow);
             if (_lmLoTimes.length === 1) window._lmLogoutBurstLogged = false;
             var _lmLoDebug = false;
@@ -950,7 +963,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             }
 
             var uuidField =
-                document.getElementById('UserProfileUUID1');
+                /** @type {HTMLInputElement | null} */ (document.getElementById('UserProfileUUID1'));
             if (uuidField) {
                 uuidField.value = '';
             }
@@ -1133,13 +1146,13 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                             window.master.login();
                         };
                         if (gUser && typeof gUser.reloadAuthResponse === 'function') {
-                            gUser.reloadAuthResponse().then(function (auth) {
+                            gUser.reloadAuthResponse().then(/** @param {{ id_token?: string } | null | undefined} auth */ function (auth) {
                                 if (auth && auth.id_token && window.master && window.master.context === 'google') {
                                     window.master.accessToken = auth.id_token;
                                     window.master._tokenTime = Date.now();
                                 }
                                 doGoogleLogin();
-                            }, function (refreshErr) {
+                            }, /** @param {unknown} refreshErr */ function (refreshErr) {
                                 console.warn('[LW AUTH] Google token reload failed, resending current token:', refreshErr);
                                 doGoogleLogin();
                             });
@@ -1270,6 +1283,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         var _discordOAuthNonce = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (b) { return b.toString(16).padStart(2, '0') }).join('');
         var _discordOAuthState = window.location.origin + '|' + _discordOAuthNonce;
         /* Storage can be blocked (iframe) or full: keep the nonce in this closure too. */
+        /** @type {string | null} */
         var _discordNonceLive = _discordOAuthNonce;
         try { sessionStorage.setItem('discord_oauth_nonce', _discordOAuthNonce); } catch (e) { }
         var DISCORD_AUTH_URL = 'https://discord.com/oauth2/authorize?client_id=1483502380661346396&response_type=code&redirect_uri=https%3A%2F%2Fexpanding.land%2Fauth%2Fdiscord%2Fcallback%2F&scope=identify+email&state=' + encodeURIComponent(_discordOAuthState);
@@ -1282,6 +1296,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             try { sessionStorage.setItem('discord_oauth_nonce', _discordOAuthNonce); } catch (e) { }
             DISCORD_AUTH_URL = DISCORD_AUTH_URL.replace(/&state=[^&]*/, '&state=' + encodeURIComponent(_discordOAuthState));
         }
+        /** @type {Window | null} */
         var discordPopupRef = null;
         var discordSetupAttempts = 0;
 
@@ -1292,6 +1307,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             _lwAuthAsync.discordFinalCheck = null;
         }
 
+        /** @param {LmDiscordUser} discordUser */
         function rememberDiscordProfile(discordUser) {
             var safeProfile = {
                 id: discordUser.id || '',
@@ -1308,6 +1324,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             } catch (e) { }
         }
 
+        /** @param {LmDiscordUser | null | undefined} discordUser @param {string} channel @param {boolean} [fromLoginWindow] @returns {boolean} */
         function acceptDiscordUser(discordUser, channel, fromLoginWindow) {
             if (!discordUser || !discordUser.id || !discordUser.token) return false;
             /* CSRF nonce validation: reject if nonce is present but doesn't match */
@@ -1376,7 +1393,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                     console.log('[LW Discord] BroadcastChannel listener registered');
                 }
             } catch (e) {
-                console.log('[LW Discord] BroadcastChannel not supported:', e.message);
+                console.log('[LW Discord] BroadcastChannel not supported:', /** @type {Error} */ (e).message);
             }
 
             /* Find the Facebook button by its onclick handler or data-itr attribute */
@@ -1391,6 +1408,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             }
 
             /* Walk up to the actual button element */
+            /** @type {Element | null} */
             var btnEl = fbBtn;
             while (btnEl && btnEl.tagName !== 'BUTTON') btnEl = btnEl.parentElement;
             if (!btnEl) btnEl = fbBtn.closest('button') || fbBtn;
@@ -1464,7 +1482,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                         return;
                     }
 
-                    if (popup.closed || pollCount >= 300) {
+                    /* popup: not null (a blocked popup returned above) */
+                    if (/** @type {Window} */ (popup).closed || pollCount >= 300) {
                         stopDiscordPolling();
                         _lwAuthAsync.discordFinalCheck = setTimeout(function () {
                             _lwAuthAsync.discordFinalCheck = null;
@@ -1478,7 +1497,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             });
 
             /* Replace the Facebook button with Discord */
-            btnEl.parentNode.replaceChild(discordBtn, btnEl);
+            /* the button is in the page (found by querySelector) */
+            /** @type {Node} */ (btnEl.parentNode).replaceChild(discordBtn, btnEl);
 
         }
 

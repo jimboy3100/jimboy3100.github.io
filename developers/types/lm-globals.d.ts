@@ -46,4 +46,3 @@ declare var toastr: any;                          /* vendor/toastr.min.js */
 declare function lmT(key: string, vars?: any): string;                   /* languages/lm-i18n.js */
 declare function _lmG1e(s: any): string;                                 /* engine/core/stats/history-badges.js */
 declare function _lmG1tag(tagKey: string, key: string, vars?: any): string; /* engine/core/stats/history-badges.js */
-declare function _initGameConfigSections(gc: any): any;                  /* engine/core/agar-config/config-economy.js */

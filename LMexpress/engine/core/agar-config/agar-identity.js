@@ -1,3 +1,4 @@
+// @ts-check
 /* agar-identity.js — Official Agar.io identity capture and Facebook/protocol bridge.
  * Extracted from LMexpress/engine/ogario.v4.js (L5570-L6443).
  */
@@ -8,6 +9,7 @@
 
     window._lmOfficialIdentityCaptureInstallerStarted = true;
 
+    /** @param {unknown} value @returns {string} */
     function cleanIdentityValue(value) {
         if (value === undefined || value === null) {
             return "";
@@ -16,6 +18,7 @@
         return String(value).trim();
     }
 
+    /** @param {string} key @param {string} value */
     function saveIdentityValue(key, value) {
         /*
          * Never save user account identifiers (agarioUID, agarioEncodedUID) to localStorage.
@@ -42,6 +45,7 @@
         }
     }
 
+    /** @param {string} key */
     function removeIdentityValue(key) {
         try {
             window.localStorage.removeItem(key);
@@ -55,9 +59,9 @@
 
     function refreshIdentityUI() {
         var uidInput =
-            document.getElementById(
+            /** @type {HTMLInputElement | null} */ (document.getElementById(
                 "UserProfileUUID1"
-            );
+            ));
 
         if (
             uidInput &&
@@ -101,7 +105,7 @@
         /* The logout listener disables #adRewardBtn, but updateShopLoginState
            does not manage it: re-enable it on login unless a request is pending. */
         try {
-            var arBtn = document.getElementById('adRewardBtn');
+            var arBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('adRewardBtn'));
             if (arBtn && arBtn.disabled && !window._adRewardTimeout &&
                 typeof window.checkUserLoggedIn === 'function' && window.checkUserLoggedIn()) {
                 arBtn.disabled = false;
@@ -165,6 +169,11 @@
         return false;
     };
 
+    /**
+     * @param {any} officialUser Core.user of the official client (the agar.io page's object, checked below)
+     * @param {string} source
+     * @returns {boolean}
+     */
     function captureOfficialUser(
         officialUser,
         source
@@ -294,9 +303,10 @@
     document.addEventListener(
         "update_user_info",
         function (event) {
+            /* the official client dispatches it as a CustomEvent */
             var detail =
-                event && event.detail
-                    ? event.detail
+                event && /** @type {CustomEvent} */ (event).detail
+                    ? /** @type {CustomEvent} */ (event).detail
                     : null;
 
             if (!detail) {
@@ -420,6 +430,7 @@
     /* Bounded: on the website there is no agarApp, so the bind condition never becomes true. */
     var officialIdentityPollAttempts = 0;
 
+    /** @param {string} [source] @returns {boolean} */
     function inspectExistingOfficialUser(source) {
         try {
             if (
@@ -458,6 +469,7 @@
         try {
             agarApp.core.bind(
                 "user_login",
+                /** @param {unknown} event @param {any} officialUser Core.user (the agar.io page's object) */
                 function (
                     event,
                     officialUser
@@ -597,6 +609,7 @@
     pollOfficialIdentitySources();
 })();
 
+/** @param {string} key @param {unknown} fallbackValue @returns {any} the parsed JSON (JSON boundary: the caller checks it) or fallbackValue */
 function readLocalStorageJSON(key, fallbackValue) {
     var rawValue;
 
@@ -641,7 +654,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 // Version 3: Object format changes to { data: Blob, timestamp: number }
                 var req = indexedDB.open("LegendModSkinCache", 3);
                 req.onupgradeneeded = function (e) {
-                    var db = e.target.result;
+                    var db = /** @type {IDBOpenDBRequest} */ (e.target).result;
                     if (e.oldVersion < 3) {
                         if (db.objectStoreNames.contains("skins")) db.deleteObjectStore("skins");
                         if (db.objectStoreNames.contains("audio")) db.deleteObjectStore("audio");
@@ -656,7 +669,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                     }
                 };
                 req.onsuccess = function (e) {
-                    self.db = e.target.result;
+                    self.db = /** @type {IDBOpenDBRequest} */ (e.target).result;
                     self.ready = true;
                     if (navigator.storage && navigator.storage.persist) {
                         navigator.storage.persisted().then(function (already) {
@@ -695,6 +708,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 self.ready = true;
             }
         },
+        /** @param {string} storeName @param {string} url */
         _touch: function (storeName, url) {
             if (!this.db) return;
             try {
@@ -712,6 +726,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 };
             } catch (e) { }
         },
+        /** @param {string} storeName @param {number} limit */
         evictIfNeeded: function (storeName, limit) {
             if (!this.db) return;
             var self = this;
@@ -739,8 +754,9 @@ function readLocalStorageJSON(key, fallbackValue) {
                         var deleteStore = deleteTx.objectStore(storeName);
                         var index = deleteStore.index("timestamp");
                         var cursorReq = index.openCursor();
+                        /** @param {Event} e */
                         cursorReq.onsuccess = function (e) {
-                            var cursor = e.target.result;
+                            var cursor = /** @type {IDBRequest<IDBCursorWithValue | null>} */ (e.target).result;
                             if (cursor && toDelete > 0) {
                                 cursor.delete();
                                 toDelete--;
@@ -765,6 +781,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 this[flagName] = false;
             }
         },
+        /** @param {string} url @param {(data: unknown) => void} cb */
         get: function (url, cb) {
             if (!this.ready) {
                 this.queue.push({ type: "skin", url: url, cb: cb });
@@ -787,6 +804,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 req.onerror = function () { cb(null); };
             } catch (e) { cb(null); }
         },
+        /** @param {string} url @param {unknown} data */
         put: function (url, data) {
             if (!this.db || !this.db.objectStoreNames.contains("skins")) return;
             try {
@@ -806,6 +824,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 };
             } catch (e) { }
         },
+        /** @param {string} url @param {(data: unknown) => void} cb */
         getAudio: function (url, cb) {
             if (!this.ready) {
                 this.queue.push({ type: "audio", url: url, cb: cb });
@@ -828,6 +847,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 req.onerror = function () { cb(null); };
             } catch (e) { cb(null); }
         },
+        /** @param {string} url @param {unknown} data */
         putAudio: function (url, data) {
             if (!this.db || !this.db.objectStoreNames.contains("audio")) return;
             try {
@@ -845,6 +865,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 };
             } catch (e) { }
         },
+        /** @param {(ok: boolean) => void} [cb] */
         clear: function (cb) {
             if (!this.db) return cb && cb(false);
             try {
@@ -855,6 +876,7 @@ function readLocalStorageJSON(key, fallbackValue) {
                 if (cb) cb(true);
             } catch (e) { if (cb) cb(false); }
         },
+        /** @param {(n: { skins: number, audio: number }) => void} [cb] */
         count: function (cb) {
             if (!this.db) return cb && cb({ skins: 0, audio: 0 });
             var result = { skins: 0, audio: 0 };
