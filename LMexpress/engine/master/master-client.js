@@ -1246,8 +1246,14 @@
                         window.loggedIn = true;
                         if (window.legendmod) window.legendmod.accessTokenSent = false;
                         refreshMaster.login();
-                    } else if (typeof toastr !== "undefined") {
-                        toastr.warning(_lmMTag('server') + _lmMT("loginExpired", "Your login expired. Please log in again."));
+                    } else {
+                        /* no token came back: the session is over, so the provider no longer counts as
+                         * logged in (_lmHasLoginSession, realm hasAuth) and the menu shows the login buttons */
+                        refreshMaster.context = "";
+                        if (typeof $ === "function") $("#helloContainer").attr("data-logged-in", "0");
+                        if (typeof toastr !== "undefined") {
+                            toastr.warning(_lmMTag('server') + _lmMT("loginExpired", "Your login expired. Please log in again."));
+                        }
                     }
                 });
             }

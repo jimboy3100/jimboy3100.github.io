@@ -544,6 +544,14 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         cbAfterLogout({ status: 'connected', authResponse: { accessToken: 'post-logout-tok' } });
         check('Reason 15 refresh: still blocked if logout increments authGeneration before FB resolves',
             h.m.accessToken === null && h.s.loggedIn === false);
+
+        h.m.context = 'facebook';
+        h.m.accessToken = 'expired-again';
+        h.s._lmLastDisconnect = { reason: 14, time: h.now() };
+        h.m.onDisconnect();
+        h.fbGetLoginCalls[h.fbGetLoginCalls.length - 1].cb({ status: 'unknown' });
+        check('Reason 14 refresh failed: the provider no longer counts as logged in (context cleared), one warning',
+            h.m.accessToken === null && h.m.context === '' && h.toasts.some(t => t.kind === 'warning'), JSON.stringify(h.toasts));
     }
 
     /* 12. Reason 11 + 3x findServer failure deduplicates error toast and cleans watchdog */
