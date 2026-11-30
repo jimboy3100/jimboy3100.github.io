@@ -1157,21 +1157,6 @@
             }
 
 
-            if (
-                window
-                    .autobrewTimer
-            ) {
-                clearTimeout(
-                    window
-                        .autobrewTimer
-                );
-
-                window
-                    .autobrewTimer =
-                    null;
-            }
-
-
             var productId =
                 s.productId ||
                 '';
@@ -1412,28 +1397,6 @@
                                 '$1'
                             )
                     );
-
-
-                window
-                    .autobrewTimer =
-                    setTimeout(
-                        function () {
-                            if (
-                                LM && /* local LM; window.LM is only a UI stub */
-                                typeof LM
-                                    .autobrew ===
-                                    'function'
-                            ) {
-                                LM
-                                    .autobrew();
-                            }
-                        },
-                        Math.max(
-                            0,
-                            secondsRemaining *
-                                1000
-                        )
-                    );
             }
 
 
@@ -1497,28 +1460,7 @@
                 );
 
 
-            if (
-                status !== 2 &&
-                !window
-                    .autobrewTimer
-            ) {
-                window
-                    .autobrewTimer =
-                    setTimeout(
-                        function () {
-                            if (
-                                LM && /* local LM; window.LM is only a UI stub */
-                                typeof LM
-                                    .autobrew ===
-                                    'function'
-                            ) {
-                                LM
-                                    .autobrew();
-                            }
-                        },
-                        3000
-                    );
-            }
+            this._lmArmPotionTimer();
 
 
             try {
@@ -1535,6 +1477,210 @@
             } catch (
                 potionEventError
             ) {
+            }
+        },
+
+
+        /*
+         * The one autobrew timer of both potion packets. The server sends nothing when a brew
+         * ends, so only this timer promotes the expired brewing slot to status 3 and calls
+         * autobrew(). It is re-armed from every slot after each potion packet: a packet about
+         * another slot (a new potion after a game) must not leave a brewing slot without it.
+         */
+        _lmArmPotionTimer() {
+            if (
+                window
+                    .autobrewTimer
+            ) {
+                clearTimeout(
+                    window
+                        .autobrewTimer
+                );
+
+                window
+                    .autobrewTimer =
+                    null;
+            }
+
+
+            var earliestBrewingReadyAt = 0;
+            var armStatuses = (this.user && this.user.potionsStatus) || {};
+            var armKeys = Object.keys(armStatuses);
+            for (var ai = 0; ai < armKeys.length; ai++) {
+                var armPotion = armStatuses[armKeys[ai]];
+                var armReadyAt = armPotion && armPotion.status === 2 ? Number(armPotion.readyAt) || 0 : 0;
+                if (armReadyAt > 0 && (!earliestBrewingReadyAt || armReadyAt < earliestBrewingReadyAt)) {
+                    earliestBrewingReadyAt = armReadyAt;
+                }
+            }
+
+
+            if (
+                earliestBrewingReadyAt
+            ) {
+                window
+                    .autobrewTimer =
+                    setTimeout(
+                        function () {
+                            /*
+                             * Locally promote any expired brewing slots
+                             * from status=2 to status=3 ("open").
+                             *
+                             * The server does not push a status-change
+                             * packet when brewing finishes.
+                             */
+                            var promoted =
+                                false;
+
+
+                            var promoteNow =
+                                Date.now();
+
+
+                            var statuses =
+                                (
+                                    LM && /* local LM; window.LM is only a UI stub */
+                                    LM.user &&
+                                    LM.user
+                                        .potionsStatus
+                                ) ||
+                                {};
+
+
+                            var keys =
+                                Object.keys(
+                                    statuses
+                                );
+
+
+                            for (
+                                var pi = 0;
+                                pi <
+                                    keys.length;
+                                pi++
+                            ) {
+                                var pk =
+                                    keys[pi];
+
+
+                                var pv =
+                                    statuses[pk];
+
+
+                                if (
+                                    !pv ||
+                                    pv.status !==
+                                        2
+                                ) {
+                                    continue;
+                                }
+
+
+                                var pReadyAt =
+                                    Number(
+                                        pv.readyAt
+                                    ) || 0;
+
+
+                                if (
+                                    pReadyAt > 0 &&
+                                    pReadyAt <=
+                                        promoteNow
+                                ) {
+                                    pv.status = 3;
+
+                                    promoted =
+                                        true;
+
+
+                                    /*
+                                     * Update legacy DOM.
+                                     */
+                                    $(
+                                        '#' +
+                                        pk +
+                                        ' img'
+                                    )
+                                        .css(
+                                            'border-color',
+                                            'green'
+                                        );
+
+
+                                    $(
+                                        '#' +
+                                        pk +
+                                        ' div'
+                                    )
+                                        .css(
+                                            'border-color',
+                                            'green'
+                                        )
+                                        .text(
+                                            'open'
+                                        );
+                                }
+                            }
+
+
+                            if (
+                                promoted
+                            ) {
+                                try {
+                                    document
+                                        .dispatchEvent(
+                                            new CustomEvent(
+                                                'lm-potions-updated',
+                                                {
+                                                    detail:
+                                                        statuses
+                                                }
+                                            )
+                                        );
+                                } catch (
+                                    promoteEventErr
+                                ) {
+                                }
+                            }
+
+
+                            if (
+                                LM && /* local LM; window.LM is only a UI stub */
+                                typeof LM
+                                    .autobrew ===
+                                    'function'
+                            ) {
+                                LM
+                                    .autobrew();
+                            }
+                        },
+                        Math.max(
+                            0,
+                            earliestBrewingReadyAt -
+                            Date.now()
+                        )
+                    );
+            } else {
+                /*
+                 * No brew currently active.
+                 * Check whether an obtained potion should now be started.
+                 */
+                window
+                    .autobrewTimer =
+                    setTimeout(
+                        function () {
+                            if (
+                                LM && /* local LM; window.LM is only a UI stub */
+                                typeof LM
+                                    .autobrew ===
+                                    'function'
+                            ) {
+                                LM
+                                    .autobrew();
+                            }
+                        },
+                        3000
+                    );
             }
         },
 
@@ -1570,21 +1716,6 @@
             this.user
                 .brewedSlots =
                 0;
-
-
-            if (
-                window
-                    .autobrewTimer
-            ) {
-                clearTimeout(
-                    window
-                        .autobrewTimer
-                );
-
-                window
-                    .autobrewTimer =
-                    null;
-            }
 
 
             var now =
@@ -1921,173 +2052,7 @@
                     );
 
 
-            if (
-                earliestBrewingReadyAt
-            ) {
-                window
-                    .autobrewTimer =
-                    setTimeout(
-                        function () {
-                            /*
-                             * Locally promote any expired brewing slots
-                             * from status=2 to status=3 ("open").
-                             *
-                             * The server does not push a status-change
-                             * packet when brewing finishes.
-                             */
-                            var promoted =
-                                false;
-
-
-                            var promoteNow =
-                                Date.now();
-
-
-                            var statuses =
-                                (
-                                    LM && /* local LM; window.LM is only a UI stub */
-                                    LM.user &&
-                                    LM.user
-                                        .potionsStatus
-                                ) ||
-                                {};
-
-
-                            var keys =
-                                Object.keys(
-                                    statuses
-                                );
-
-
-                            for (
-                                var pi = 0;
-                                pi <
-                                    keys.length;
-                                pi++
-                            ) {
-                                var pk =
-                                    keys[pi];
-
-
-                                var pv =
-                                    statuses[pk];
-
-
-                                if (
-                                    !pv ||
-                                    pv.status !==
-                                        2
-                                ) {
-                                    continue;
-                                }
-
-
-                                var pReadyAt =
-                                    Number(
-                                        pv.readyAt
-                                    ) || 0;
-
-
-                                if (
-                                    pReadyAt > 0 &&
-                                    pReadyAt <=
-                                        promoteNow
-                                ) {
-                                    pv.status = 3;
-
-                                    promoted =
-                                        true;
-
-
-                                    /*
-                                     * Update legacy DOM.
-                                     */
-                                    $(
-                                        '#' +
-                                        pk +
-                                        ' img'
-                                    )
-                                        .css(
-                                            'border-color',
-                                            'green'
-                                        );
-
-
-                                    $(
-                                        '#' +
-                                        pk +
-                                        ' div'
-                                    )
-                                        .css(
-                                            'border-color',
-                                            'green'
-                                        )
-                                        .text(
-                                            'open'
-                                        );
-                                }
-                            }
-
-
-                            if (
-                                promoted
-                            ) {
-                                try {
-                                    document
-                                        .dispatchEvent(
-                                            new CustomEvent(
-                                                'lm-potions-updated',
-                                                {
-                                                    detail:
-                                                        statuses
-                                                }
-                                            )
-                                        );
-                                } catch (
-                                    promoteEventErr
-                                ) {
-                                }
-                            }
-
-
-                            if (
-                                LM && /* local LM; window.LM is only a UI stub */
-                                typeof LM
-                                    .autobrew ===
-                                    'function'
-                            ) {
-                                LM
-                                    .autobrew();
-                            }
-                        },
-                        Math.max(
-                            0,
-                            earliestBrewingReadyAt -
-                            Date.now()
-                        )
-                    );
-            } else {
-                /*
-                 * No brew currently active.
-                 * Check whether an obtained potion should now be started.
-                 */
-                window
-                    .autobrewTimer =
-                    setTimeout(
-                        function () {
-                            if (
-                                LM && /* local LM; window.LM is only a UI stub */
-                                typeof LM
-                                    .autobrew ===
-                                    'function'
-                            ) {
-                                LM
-                                    .autobrew();
-                            }
-                        },
-                        3000
-                    );
-            }
+            this._lmArmPotionTimer();
 
 
             try {
@@ -2873,6 +2838,14 @@
                 [];
 
 
+            /* Stop the previous repaint ticker before the empty-list return: once every
+             * quest has run out it must not keep firing empty updates every 30 s. */
+            if (window._lmQuestTicker) {
+                clearInterval(window._lmQuestTicker);
+                window._lmQuestTicker = null;
+            }
+
+
             if (
                 items.length ===
                 0
@@ -3020,10 +2993,14 @@
                     );
 
 
+                /* The ticker below carries the exact expiry (_lmExpiresAt): rebuilding it from
+                 * whole seconds lost up to 1 s on every 30 s repaint. */
                 var expiresAt =
-                    receivedAt +
-                    secondsRemaining *
-                    1000;
+                    Number(item._lmExpiresAt) > 0
+                        ? Number(item._lmExpiresAt)
+                        : receivedAt +
+                            secondsRemaining *
+                            1000;
 
 
                 var remainingText =
@@ -3166,11 +3143,8 @@
 
 
             /* The "... remaining" text was built once and never counted down (boosts redraw every
-             * 30 s). Redraw the quests the same way from expiresAt; expired ones drop out. */
-            if (window._lmQuestTicker) {
-                clearInterval(window._lmQuestTicker);
-                window._lmQuestTicker = null;
-            }
+             * 30 s). Redraw the quests the same way from expiresAt; expired ones drop out.
+             * (The previous ticker was stopped at the top.) */
             if (window._lmActiveQuests.length) {
                 var _lmQuestApp = this;
                 window._lmQuestTicker = setInterval(function () {
@@ -3180,9 +3154,10 @@
                     for (var qi = 0; qi < list.length; qi++) {
                         var q = list[qi];
                         if (!q || !q.raw) continue;
-                        var left = Math.floor(((Number(q.expiresAt) || 0) - now) / 1000);
+                        var qExpiresAt = Number(q.expiresAt) || 0;
+                        var left = Math.ceil((qExpiresAt - now) / 1000);
                         if (left <= 0) continue;
-                        raws.push(Object.assign({}, q.raw, { expiresInSeconds: left }));
+                        raws.push(Object.assign({}, q.raw, { expiresInSeconds: left, _lmExpiresAt: qExpiresAt }));
                     }
                     _lmQuestApp.displayActiveQuests(raws);
                 }, 30000);
