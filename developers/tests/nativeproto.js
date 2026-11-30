@@ -326,5 +326,114 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     ok(h0 > 0 && h.split(hook).length === 2 && /innerOpcode = message\.readUInt8\((e|offset)\+\+\);/.test(h) && h.indexOf('switch (message.readUInt8') < 0, 'AP-23 ' + f + ': inner opcode hook');
   });
 }
+// Idea 10: breakdown type x role x mode, 69 / 54 research, reset epoch (profiler.js lmProtocolAudit)
+{
+  const pf = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler.js'), 'utf8').replace(/\r\n/g, '\n');
+  const a0 = pf.indexOf('    window.lmProtocolAudit = (function () {'), a1 = pf.indexOf('\n    })();', a0);
+  const c = {}; c.window = c; vm.createContext(c);
+  vm.runInContext(pf.slice(a0, a1 + 10), c);
+  const P = c.lmProtocolAudit, WS = 'wss://live-arena-z.agar.io:443';
+  const main = { serverType: 'agario', gameMode: ':ffa', ws: WS, _connectSeq: 1, playerCells: [{ x: 0, y: 0, size: 100 }] };
+  c.legendmod = main;
+  const unit = { player: true, integrity: true, ws: WS, connectionGeneration: 1, _lmOwn: [{}] };
+  const spe = { player: false, integrity: true, ws: WS, connectionGeneration: 1 };
+  const J = JSON.stringify;
+  // off: the flag check only, nothing read, nothing kept
+  const trap = new Proxy({}, { get() { throw new Error('touched'); }, has() { throw new Error('touched'); } });
+  let touched = false;
+  try { P.ghostByte(trap, 1, 0, trap); P.lb54(trap, 1); P.lb54Board(trap, 1, 1, 1, 1); P.protoFields(trap, 61, trap, 0); P.add(trap, 'proto', 61, 0, 0); } catch (e) { touched = true; }
+  let rp = P.report();
+  ok(!touched && rp.breakdown.length === 0 && rp.research.ghost69 === null && rp.research.lb54 === null && rp.research.staleAsync === 0 &&
+    Object.keys(rp.ghostLastByte).length === 0, 'Idea 10 off: nothing read, no breakdown, no research state');
+  ok(['rows', 'overflow', 'roles', 'ghostLastByte', 'lb54Header', 'proto', 'protoOverflow', 'protoShape'].every((k) => k in rp), 'Idea 10: the report keeps its fields');
+  c._lmProtocolAuditEnabled = true;
+  // 69: the own player (inside a main own cell), per rank, transitions between consecutive lists only
+  P.ghostByte(main, 0x05, 0, { x: 10, y: 10 }); P.ghostByte(main, 0x01, 1, { x: 500, y: 0 });
+  P.ghostByte(main, 0x04, 0, { x: 10, y: 10 });
+  P.ghostByte(main, 0x80, 0, { x: 900, y: 0 }); P.ghostByte(main, 0x01, 1, { x: 500, y: 0 });
+  P.ghostByte(main, 0x03, 20, { x: 0, y: 0 });
+  P.ghostByte(main, 7);
+  rp = P.report();
+  let g = rp.research.ghost69;
+  const r0 = g.ranks.find((r) => r.rank === 0), r1 = g.ranks.find((r) => r.rank === 1);
+  ok(g.owner.self.count === 3 && g.owner.other.count === 3 && g.owner.self.bits.join('') === '21200000', 'Idea 10 69: own player by the main player\'s cells (self / other), bit counts ' + J(g.owner));
+  ok(r0.count === 3 && r0.pairs === 2 && r0.changed === 2 && r0.flips.join('') === '10100001' && r1.count === 2 && r1.pairs === 0 && g.rankOverflow === 1,
+    'Idea 10 69: per rank slot, a transition only from the previous list (rank 1 skipped a list), rank 20 out of range ' + J(g.ranks));
+  ok(g.contexts.length === 1 && g.contexts[0].role === 'main' && g.contexts[0].playing === true && g.contexts[0].mode === ':ffa' && g.contexts[0].count === 6,
+    'Idea 10 69: role x playing x mode ' + J(g.contexts));
+  ok(rp.ghostLastByte[7] === 1 && rp.ghostLastByte[5] === 1 && g.contexts[0].count === 6, 'Idea 10 69: the two-argument call counts the value only');
+  main.playerCells = []; main.gameMode = ':weird';
+  P.ghostByte(main, 1, 0, { x: 10, y: 10 }); P.ghostByte(unit, 2, 0, { x: 0, y: 0 }); P.ghostByte(spe, 4, 0, { x: 0, y: 0 });
+  P.ghostByte(Object.assign({}, unit, { ws: 'wss://other.agar.io:443' }), 8, 0, null);
+  P.ghostByte(Object.assign({}, spe, { closedByUser: true }), 8, 0, null);
+  P.ghostByte(Object.assign({}, spe, { integrity: false }), 8, 0, null);
+  rp = P.report(); g = rp.research.ghost69;
+  const ctxOf = (role, playing) => g.contexts.find((x) => x.role === role && x.playing === playing && x.mode === 'other');
+  ok(g.owner.notPlaying.count === 2 && g.owner.unknown.count === 1 && ctxOf('main', false) && ctxOf('unit', true) && ctxOf('spect', false) && !rp.ghostLastByte[8],
+    'Idea 10 69: not playing / unit (own frame: unknown) / spectator, unknown mode as other; another arena, a closed or unverified socket not counted');
+  main.playerCells = [{ x: 0, y: 0, size: 100 }]; main.gameMode = ':ffa';
+  // 54: header vs rows, own row, friends; delta of the source's previous header, per socket
+  P.lb54Board(main, 5, 10, 3, 2); P.lb54Board(main, 6, 6, 0, 6); P.lb54Board(main, 6, 1, 6, 0);
+  P.lb54Board(main, 0xffff, 1, 0, 0); P.lb54Board(main, 2, 1, 0, 0);
+  main._connectSeq = 2; P.lb54Board(main, 9, 1, 0, 0);
+  P.lb54Board(unit, 1, 1, 1, 0); P.lb54Board(Object.assign({}, unit, { ws: 'x' }), 1, 1, 1, 0);
+  let L = P.report().research.lb54;
+  ok(L.main.boards === 6 && J(L.main.vsEntries) === J({ eq: 1, lt: 1, gt: 4 }) && J(L.main.vsOwn) === J({ none: 4, eq: 1, lt: 0, gt: 1 }) && L.main.vsFriends.gt === 5 && L.main.vsFriends.eq === 1,
+    'Idea 10 54: header against rows, own row and friends ' + J(L.main));
+  ok(J(L.main.delta) === J({ '0': 1, '+1': 1, '+256..': 1, 'wrap': 1 }) && L.unit.boards === 1 && !L.spect,
+    'Idea 10 54: consecutive header deltas per socket (a reconnect starts again), per role ' + J(L));
+  // breakdown: hasOwnProperty presence per type x role x mode, nested record shapes, bounded
+  const body = (own) => { const b = Object.create({ changed: [{ z: 1 }] }); b.orderId = 1; if (own) b.appeared = [{ a: 1, b: 2 }, { a: 1 }]; return b; };
+  P.protoFields(main, 61, { type: 61, gameArenaStateField: body(true) }); P.protoFields(main, 61, { type: 61, gameArenaStateField: body(false) });
+  P.protoFields(unit, 61, { type: 61, gameArenaStateField: body(true) });
+  P.protoFields(Object.assign({}, unit, { ws: 'x' }), 61, { type: 61, gameArenaStateField: body(true) });
+  rp = P.report();
+  const bm = rp.breakdown.find((r) => r.type === 61 && r.role === 'main'), bu = rp.breakdown.find((r) => r.type === 61 && r.role === 'unit');
+  ok(bm && bm.mode === ':ffa' && bm.count === 2 && bm.fields.orderId === 2 && bm.fields.appeared === 1 && !('changed' in bm.fields) && !bm.lists.changed &&
+    bm.lists.appeared.records === 2 && J(bm.lists.appeared.masks) === J([{ fields: ['a', 'b'], count: 1 }, { fields: ['a'], count: 1 }]),
+    'Idea 10 breakdown: present / omitted per field (own fields only, no prototype default), record shapes ' + J(bm));
+  ok(bu && bu.count === 1 && rp.proto[61].count === 4 && rp.breakdown.filter((r) => r.type === 61).length === 2,
+    'Idea 10 breakdown: per role; a unit of another arena in the old table only (as before), not in the breakdown');
+  const big = { type: 70, f: { l1: [], l2: [1], l3: [{}], l4: [{}], l5: [{}], l6: [{}] } };
+  big.f.l1 = Array.from({ length: 40 }, (_, i) => ({ ['k' + (i % 20)]: 1 }));
+  P.protoFields(main, 70, big);
+  rp = P.report();
+  const b70 = rp.breakdown.find((r) => r.type === 70);
+  ok(b70.lists.l1.records === 32 && b70.lists.l1.unread === 8 && b70.lists.l1.lostNames === 4 && b70.lists.l1.masks.length === 16 && b70.lists.l1.lostMasks === 4 &&
+    b70.lists.l2.records === 0 && b70.lostLists === 2, 'Idea 10 breakdown: record lists bounded (32 read, 16 names, 16 shapes, 4 lists) ' + J(b70));
+  const modes = [':ffa', ':teams', ':experimental', ':party', ':battleroyale', ':x'];
+  for (let t = 100; t < 170; t++) for (const m of modes) { main.gameMode = m; P.protoFields(main, t, { type: t, f: { x: 1 } }); P.protoFields(unit, t, { type: t, f: { x: 1 } }); }
+  main.gameMode = ':ffa';
+  rp = P.report();
+  ok(rp.breakdown.length === 192 && rp.breakdownOverflow > 0 && Object.keys(rp.proto).length === 64 && new Set(rp.breakdown.map((r) => r.mode)).size <= 6,
+    'Idea 10 breakdown bounded: 192 rows in all, overflow counted, finite modes');
+  // reset: a new session; results begun before it are dropped (counted), every research table cleared
+  const e0 = P.epoch;
+  P.reset();
+  rp = P.report();
+  ok(P.epoch === e0 + 1 && rp.breakdown.length === 0 && rp.breakdownOverflow === 0 && rp.research.ghost69 === null && rp.research.lb54 === null && rp.research.staleAsync === 0,
+    'Idea 10 reset: research and breakdown cleared, new epoch');
+  P.add(main, 'proto', 61, 0, e0); P.protoFields(main, 61, { type: 61, gameArenaStateField: body(true) }, e0);
+  rp = P.report();
+  ok(rp.rows.length === 0 && !rp.proto[61] && rp.breakdown.length === 0 && rp.research.staleAsync === 1, 'Idea 10: an inflation begun before the reset records nothing (staleAsync)');
+  P.add(main, 'proto', 61, 0, P.epoch); P.protoFields(main, 61, { type: 61, gameArenaStateField: body(true) }, P.epoch);
+  rp = P.report();
+  ok(rp.rows.length === 1 && rp.proto[61].count === 1 && rp.breakdown.length === 1, 'Idea 10: one begun in this session is recorded');
+  P.ghostByte(main, 1, 0, { x: 0, y: 0 });
+  P.ghostByte(main, 3, 0, { x: 0, y: 0 });
+  P.reset(); P.ghostByte(main, 1, 0, { x: 0, y: 0 });
+  ok(P.report().research.ghost69.ranks[0].pairs === 0, 'Idea 10 reset: no transition from a list of the previous session');
+  c._lmProtocolAuditEnabled = false;
+  P.ghostByte(main, 1, 0, { x: 0, y: 0 }); P.lb54Board(main, 1, 1, 1, 1);
+  ok(P.report().research.ghost69.ranks[0].count === 1 && P.report().research.lb54 === null, 'Idea 10: turned off, nothing more recorded');
+  // the call sites: guarded by the flag, the 54 header kept before 53, the 69 byte after its ghost
+  const pd = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8');
+  const sp = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+  ok(pd.indexOf('if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s <= data.byteLength) window.lmProtocolAudit.ghostByte(this, data.getUint8(s - 1), n, this.ghostCells[n]);') > 0 &&
+    pd.indexOf('if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(') > 0 &&
+    pd.indexOf('_lmAuditEpoch: inflateAudit') > 0 && pd.indexOf("protoFields(this, type, r.uncompressedData, r._lmAuditEpoch)") > 0, 'Idea 10 packet-dispatcher hooks');
+  ok(sp.indexOf('window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);') > 0 && sp.indexOf('window.lmProtocolAudit.lb54Board(this, _lm54H,') > 0 &&
+    sp.split('protoFields(this, u.type, u, _lm102').length === 3, 'Idea 10 spect.js hooks');
+}
 console.log(failed ? failed + ' check(s) failed' : 'all native protobuf checks passed');
 process.exit(failed ? 1 : 0);

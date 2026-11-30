@@ -1946,6 +1946,33 @@ async function sec26() {
             offOk && onOk && offSeen === 0 && seen.length === 1 && seen[0][0] && seen[0][1] === 18 && seen[0][2] === (ciph ? k0 : 0) && (!ciph || p3.clientKey !== k0), JSON.stringify(seen));
     }
     {
+        /* Idea 01 2.1 / Idea 10: a unit's board rows keep the id as sent (wireId, hasWireId) beside id
+         * ('isPlayer' on its own row); a raw 54's rows start after its u16 header, which the inventory
+         * gets with the whole board; each 69 record's last byte with its rank and ghost; off: untouched */
+        const keep = { leaderboard: p3.leaderboard, friends: p3.friends, playerPosition: p3.playerPosition, ghostCells: p3.ghostCells, _lmGhostTime: p3._lmGhostTime };
+        const dv = (b) => new DataView(Uint8Array.from(b).buffer);
+        const seen = [];
+        c.lmProtocolAudit = { add() { }, lb54(u, v) { seen.push('h' + v); }, lb54Board(u, v, n, own, fr) { seen.push([u === p3, v, n, own, fr].join()); },
+            ghostByte(u, v, k, g) { seen.push([u === p3, v, k, g === p3.ghostCells[k]].join()); } };
+        p3.GhostFix = () => { };
+        p3.handleMessage(dv([53, 6, 97, 0, 0, 0, 0, 0, 12, 9, 0, 0, 0, 2, 98, 0]));
+        const r53 = p3.leaderboard.map((r) => [r.id, r.wireId, r.hasWireId].join('/')).join(' ');
+        p3.handleMessage(dv([54, 7, 0, 22, 97, 0, 5, 0, 0, 0, 28, 1, 0, 0, 0]));
+        const r54 = p3.leaderboard.map((r) => [r.nick, r.id, r.wireId, r.hasWireId, r.isFriend].join('/')).join(' ');
+        const off = seen.length;
+        c._lmProtocolAuditEnabled = true;
+        p3.handleMessage(dv([54, 7, 0, 22, 97, 0, 5, 0, 0, 0, 28, 1, 0, 0, 0]));
+        p3.handleMessage(dv([53, 6, 97, 0, 5, 0, 0, 0]));
+        p3.handleMessage(dv([69, 2, 0, 1, 0, 0, 0, 2, 0, 0, 0, 100, 0, 0, 0, 0xa5, 3, 0, 0, 0, 4, 0, 0, 0, 50, 0, 0, 0, 0x3c]));
+        c._lmProtocolAuditEnabled = false; delete c.lmProtocolAudit; delete p3.GhostFix;
+        Object.assign(p3, keep);
+        check('    ... a unit\'s board: wire id beside id (0 sent is an id, none without flag 4), the own row keeps \'isPlayer\' with its wire id',
+            r53 === '0/0/true isPlayer/9/true 0/0/false', r53);
+        check('    ... a unit\'s raw 54: its rows after the u16 header', r54 === 'a/5/5/true/true ' + (p3.playerNick == null ? '' : p3.playerNick) + '/isPlayer/1/true/true', r54);
+        check('    ... with the inventory on: the 54 header, then its whole board (rows, own row, friends), each 69 record\'s byte, rank and ghost; off: nothing',
+            off === 0 && seen.join(' ') === 'h7 true,7,2,2,2 true,165,0,true true,60,1,true', seen.join(' '));
+    }
+    {
         /* AP-23: incoming raw opcodes and decoded 102 types of a unit and a spectator, counted by the
          * real inventory (profiler.js) under their roles; off: the audit object is never touched */
         const pf = _lmReadSource(path.join(R, 'LMexpress', 'engine', 'core', 'world', 'profiler.js')).replace(/\r\n/g, '\n');

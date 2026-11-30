@@ -50,7 +50,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
 - `economy-handlers.js`: `flushCellsData`, `setMapOffset`, `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
 - Diagnostics: `window.lmCounters.report()`; `window._lmProtocolAuditEnabled = true`, then
-  `lmProtocolAudit.report()` (counts only, no payloads).
+  `lmProtocolAudit.report()` (counts only, no payloads): also `breakdown` (102 type x role x mode: field
+  presence, list record shapes) and `research` (opcode-69 last byte, raw-54 header correlations);
+  `reset()` starts a new session. Leaderboard rows (53/54) carry `wireId` / `hasWireId` beside `id`.
 
 ## Verification
 

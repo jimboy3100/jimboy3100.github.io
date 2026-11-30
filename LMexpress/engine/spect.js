@@ -2548,12 +2548,23 @@ class Spect {
                 break;
             //this.handleLeaderboard();
             case 53:
+                /* a raw 54 (aliased to 53 above) starts with a u16 header, as the main connection
+                 * reads it (its rows were read from the header on); one without it keeps the board */
+                var _lm54H = -1, _lm54Own = 0;
+                if (view.getUint8(0) === 54) {
+                    if (offset + 2 > view.byteLength) break;
+                    _lm54H = view.getUint16(offset, true);
+                    offset += 2;
+                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.lb54(this, _lm54H);
+                }
                 this.leaderboard = [];
                 this.friends = 0;
                 for (let position = 0; offset < view.byteLength;) {
                     const flags = view.getUint8(offset++);
                     let nick = '';
                     let id = 0;
+                    /* the id as sent (flag 4) beside id ('isPlayer' on the own row), as the main connection */
+                    let wireId = 0, hasWireId = false;
                     let isFriend = false;
                     let isFBFriend = false;
                     position++;
@@ -2565,13 +2576,14 @@ class Spect {
                         }
                     }
                     if (flags & 4) {
-                        id = view.getUint32(offset, true);
+                        id = wireId = view.getUint32(offset, true);
+                        hasWireId = true;
                         offset += 4;
                     }
                     if (flags & 8) {
                         nick = this.playerNick;
                         id = 'isPlayer';
-                        this.playerPosition = position;
+                        this.playerPosition = _lm54Own = position;
 
                     }
                     if (flags & 16) {
@@ -2581,10 +2593,13 @@ class Spect {
                     this.leaderboard.push({
                         nick: nick,
                         id: id,
+                        wireId: wireId,
+                        hasWireId: hasWireId,
                         isFriend: isFriend,
                         isFBFriend: isFBFriend
                     });
                 }
+                if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(this, _lm54H, this.leaderboard.length, _lm54Own, this.friends);
                 break;
             case 54:
 
@@ -2616,6 +2631,8 @@ class Spect {
                         'size': size,
                         'mass': mass
                     });
+                    /* the record's last byte (not known), with its rank and ghost, as the main connection */
+                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);
                 }
                 this._lmGhostTime = Date.now();
                 this.GhostFix()
@@ -2699,12 +2716,13 @@ class Spect {
                      * as it was when it came (_lm102: not one read while it lived, nor before a life
                      * that began since; the login answer whatever the life) */
                     var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
+                    var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                     var _lm102At = { life: this._lmLife || 0, active: this.active === true };
                     window.decodeCompressedMobileData(_lm102.compressedData).then((u) => {
                         /* AP-01: counted as the main connection's stale inflate (no replay here: these
                          * sockets never open for a replay, so no protocol epoch to compare) */
                         if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
-                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0); window.lmProtocolAudit.protoFields(this, u.type, u); }
+                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102Audit); window.lmProtocolAudit.protoFields(this, u.type, u, _lm102Audit); }
                         /* still the unit it was (a spectator's 102 never plays) */
                         if (this.player === true) this._lm102(u ? u.type : -1, _lm102At);
                     }, () => { });
@@ -2716,14 +2734,14 @@ class Spect {
                     if (_lm102Z && !this.player && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
                         if ((this._lm102Audits | 0) >= 4) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); }
                         else {
-                            var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null;
+                            var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null, _lm102AAudit = window.lmProtocolAudit.epoch;
                             try { _lm102AP = window.decodeCompressedMobileData(_lm102.compressedData); } catch (eZ) { _lm102AP = null; }
                             if (_lm102AP && typeof _lm102AP.then === 'function') {
                                 this._lm102Audits = (this._lm102Audits | 0) + 1;
                                 _lm102AP.then((u) => {
                                     this._lm102Audits--;
                                     if (this.socket !== _lm102ASock || this.connectionGeneration !== _lm102AGen || this.slotEpoch !== _lm102AEpoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
-                                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0); window.lmProtocolAudit.protoFields(this, u.type, u); }
+                                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102AAudit); window.lmProtocolAudit.protoFields(this, u.type, u, _lm102AAudit); }
                                 }, () => { this._lm102Audits--; });
                             }
                         }

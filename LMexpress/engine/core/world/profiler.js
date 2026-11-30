@@ -32,7 +32,18 @@
      * null); each row per connection role (main, multibox unit, spectator: a Spect has a
      * boolean .player, the main LM none). protoFields() adds a per-type presence mask of the
      * decoded message's own fields and list lengths of arena state 61 and party 63/64. Every
-     * table is bounded; nothing is copied, kept or decoded again. */
+     * table is bounded; nothing is copied, kept or decoded again.
+     * Idea 10 (research, the same opt-in): breakdown, per 102 type x connection role x game mode
+     * (a fixed list, the rest 'other'), of how often each field of the type was present
+     * (hasOwnProperty: a protobuf default is no observed field) and of the own-field shapes of
+     * the records in its lists; and research: the opcode-69 record's last byte per role x playing
+     * x mode, against the own player (a ghost inside one of the main player's own cells, known
+     * without the byte or the rank) and per rank slot (bit counts, the change of each bit from the
+     * same source's previous list); the raw opcode-54 header against the board's length, own row
+     * and flag-16 friends and against the same source's previous header (a sequence?). A unit or
+     * spectator counts only on a socket of the main connection's official arena (integrity, same
+     * ws, not closed). reset() starts a new session (epoch): an inflation begun before it is
+     * dropped (counted, staleAsync). Counts only, no meaning assumed. */
     window.lmProtocolAudit = (function () {
         var ROLES = ['main', 'unit', 'spect'], LAYERS = ['raw', 'proto', 'sub', 'out'];
         var modes = new Map(), nRows = 0, overflow = 0, ghostByte = null, lb54 = new Map();
@@ -41,6 +52,103 @@
         var SHAPES = ['61.appeared', '61.changed', '61.disappeared', '61.died', '63.partyCells', '63.totalPartyMembersInArena', '64.partyLeaderboardEntries'];
         var shape = null;
         var hasOwn = Object.prototype.hasOwnProperty;
+        /* Idea 10: the session (reset() steps it) and what it dropped of an earlier one */
+        var epoch = 0, stale = 0;
+        var MODES = [':ffa', ':teams', ':experimental', ':party', ':battleroyale'], NM = MODES.length + 1;
+        /* breakdown rows (type x role x mode), at most BD_MAX in all; per row at most LS_MAX list
+         * fields of at most LS_NAMES record field names and LS_MASKS shapes, REC_MAX records read */
+        var BD_MAX = 192, LS_MAX = 4, LS_NAMES = 16, LS_MASKS = 16, REC_MAX = 32;
+        var bd = new Map(), bdOverflow = 0;
+        /* 69: per context (role, playing, mode), owner class and rank slot: samples + 8 bit counts */
+        var RANKS = 16, OWNER = ['self', 'other', 'notPlaying', 'unknown'];
+        var gx = null, states = null;
+        /* 54: per role LB_W counters (see lb54Board) */
+        var DELTA = ['0', '+1', '+2..8', '+9..255', '+256..', '-1', '-2..255', '-256..', 'wrap'], LB_W = 11 + DELTA.length, lbr = null;
+        function modeIdx(m) { var i = MODES.indexOf(m); return i < 0 ? NM - 1 : i; }
+        /* the source's own official context: the main connection itself, or a unit / spectator
+         * socket opened on the main connection's current official arena */
+        function sourceOk(lm, role) {
+            if (!role) return official(lm);
+            var main = window.legendmod;
+            return !!main && official(main) && lm.integrity === true && !lm.closedByUser &&
+                typeof lm.ws === 'string' && lm.ws === main.ws;
+        }
+        /* per source (connection object), its current socket only */
+        function stateOf(lm, role) {
+            var conn = role ? lm.connectionGeneration : lm._connectSeq, m = states || (states = new WeakMap()), st = m.get(lm);
+            if (!st || st.conn !== conn) {
+                m.set(lm, st = { conn: conn, list: 0, prev: new Int16Array(RANKS).fill(-1), prevList: new Int32Array(RANKS), lb: -1 });
+            }
+            return st;
+        }
+        function bitsAdd(a, o, v) {
+            a[o]++;
+            for (var b = 0; b < 8; b++) if (v & (1 << b)) a[o + 1 + b]++;
+        }
+        function bitsOut(a, o) { return { count: a[o], bits: Array.prototype.slice.call(a, o + 1, o + 9) }; }
+        /* the own player's class of a decoded ghost: 0 inside one of the main player's own cells
+         * (one frame: both translated alike), 1 not, 3 no place */
+        function ownGhost(cells, g) {
+            if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y)) return 3;
+            for (var i = 0; i < cells.length; i++) {
+                var c = cells[i];
+                if (!c || c.removed || !(c.size > 0)) continue;
+                var dx = g.x - c.x, dy = g.y - c.y;
+                if (dx * dx + dy * dy <= c.size * c.size) return 0;
+            }
+            return 1;
+        }
+        function cmp3(a, o, x, y) { a[o + (x === y ? 0 : x < y ? 1 : 2)]++; }
+        /* DELTA index of header v after prev (wrap: from the top 256 values to the lowest 256) */
+        function deltaIdx(prev, v) {
+            var d = v - prev;
+            if (prev >= 0xff00 && v <= 0xff) return 8;
+            return d === 0 ? 0 : d === 1 ? 1 : d > 1 && d <= 8 ? 2 : d > 8 && d <= 255 ? 3 : d > 255 ? 4 : d === -1 ? 5 : d >= -255 ? 6 : 7;
+        }
+        /* one decoded message of type (its table t, presence mask, own fields in src) in its row */
+        function bdAdd(lm, role, type, mask, src) {
+            var main = role ? window.legendmod : lm, mi = modeIdx(main.gameMode), key = type * 32 + role * 8 + mi, r = bd.get(key), k;
+            if (!r) {
+                if (bd.size >= BD_MAX) { bdOverflow++; return; }
+                bd.set(key, r = { type: type, role: role, mode: mi, count: 0, present: new Uint32Array(31), lists: null, lostLists: 0 });
+            }
+            r.count++;
+            for (var b = 0; b < 31; b++) if (mask & (1 << b)) r.present[b]++;
+            for (k in src) {
+                if (!hasOwn.call(src, k)) continue;
+                var a = src[k];
+                if (!Array.isArray(a) || !a.length) continue;
+                var ls = r.lists && r.lists.get(k);
+                if (!ls) {
+                    if ((r.lists || (r.lists = new Map())).size >= LS_MAX) { r.lostLists++; continue; }
+                    r.lists.set(k, ls = { records: 0, unread: 0, names: new Map(), masks: new Map(), lostNames: 0, lostMasks: 0 });
+                }
+                var n = a.length < REC_MAX ? a.length : REC_MAX;
+                ls.unread += a.length - n;
+                for (var i = 0; i < n; i++) {
+                    var rec = a[i], rm = 0, q;
+                    if (!rec || typeof rec !== 'object') continue;
+                    ls.records++;
+                    for (q in rec) {
+                        if (!hasOwn.call(rec, q)) continue;
+                        var qb = ls.names.get(q);
+                        if (qb === undefined) {
+                            if (ls.names.size >= LS_NAMES) { ls.lostNames++; continue; }
+                            ls.names.set(q, qb = ls.names.size);
+                        }
+                        rm |= 1 << qb;
+                    }
+                    if (ls.masks.has(rm) || ls.masks.size < LS_MASKS) ls.masks.set(rm, (ls.masks.get(rm) || 0) + 1);
+                    else ls.lostMasks++;
+                }
+            }
+        }
+        function namesOf(map) { var names = []; map.forEach(function (b, name) { names[b] = name; }); return names; }
+        function masksOut(map, names) {
+            var out = [];
+            map.forEach(function (c, mask) { out.push({ fields: names.filter(function (n, b) { return mask & (1 << b); }), count: c }); });
+            return out.sort(function (a, b) { return b.count - a.count; });
+        }
         function official(lm) {
             return !!lm && lm.serverType === 'agario' && !lm.isLegendWorld &&
                 String(lm.ws || '').indexOf('replay') === -1;
@@ -56,8 +164,10 @@
         }
         function len(a) { return a && typeof a.length === 'number' ? a.length : -1; }
         var api = {
-            add: function (lm, layer, op, size) {
+            /* ep: the session an asynchronous result began in (undefined: now), as protoFields */
+            add: function (lm, layer, op, size, ep) {
                 if (!window._lmProtocolAuditEnabled || !lm) return;
+                if (ep !== undefined && ep !== epoch) return;
                 var role = roleOf(lm), main = role ? window.legendmod : lm;
                 if (!official(main)) return;
                 var li = LAYERS.indexOf(layer);
@@ -87,9 +197,12 @@
                 var b = typeof message.getUint8 === 'function' ? message.getUint8(0) : new Uint8Array(message.buffer, message.byteOffset || 0, 1)[0];
                 api.add(lm, 'out', (b ^ key) & 255, n);
             },
-            protoFields: function (lm, type, msg) {
+            protoFields: function (lm, type, msg, ep) {
                 if (!window._lmProtocolAuditEnabled || !lm || !msg || !Number.isInteger(type)) return;
-                if (!official(roleOf(lm) ? window.legendmod : lm)) return;
+                /* begun in an earlier session (before a reset): not this one's */
+                if (ep !== undefined && ep !== epoch) { stale++; return; }
+                var role = roleOf(lm);
+                if (!official(role ? window.legendmod : lm)) return;
                 var t = ptypes.get(type), k, body = null;
                 if (!t) {
                     if (ptypes.size >= 64) { pOverflow++; return; }
@@ -112,6 +225,7 @@
                 }
                 if (t.masks.has(mask) || t.masks.size < 64) t.masks.set(mask, (t.masks.get(mask) || 0) + 1);
                 else t.lostMasks++;
+                if (sourceOk(lm, role)) bdAdd(lm, role, type, mask, src);
                 var f;
                 if (type === 61 && (f = msg.gameArenaStateField)) {
                     shapeAdd(0, len(f.appeared)); shapeAdd(1, len(f.changed)); shapeAdd(2, len(f.disappeared)); shapeAdd(3, len(f.died));
@@ -121,14 +235,55 @@
                     shapeAdd(6, len(f.gameArenaPartyLeaderboardEntries));
                 }
             },
-            ghostByte: function (lm, v) {
-                if (!window._lmProtocolAuditEnabled || !official(lm)) return;
-                (ghostByte || (ghostByte = new Uint32Array(256)))[v & 255]++;
+            /* the last byte v of an opcode-69 record; rank (its index in the list) and ghost (its
+             * decoded object) for the research, after the whole list was checked */
+            ghostByte: function (lm, v, rank, ghost) {
+                if (!window._lmProtocolAuditEnabled || !lm) return;
+                var role = roleOf(lm);
+                if (!sourceOk(lm, role)) return;
+                v &= 255;
+                (ghostByte || (ghostByte = new Uint32Array(256)))[v]++;
+                if (rank === undefined) return;
+                var R = gx || (gx = { ctx: new Uint32Array(3 * 2 * NM * 9), own: new Uint32Array(OWNER.length * 9), rank: new Uint32Array(RANKS * 9),
+                    pairs: new Uint32Array(RANKS), changed: new Uint32Array(RANKS), flips: new Uint32Array(RANKS * 8), rankOverflow: 0 });
+                var cells = role === 0 ? lm.playerCells : role === 1 ? lm._lmOwn : null, playing = cells && cells.length > 0 ? 1 : 0;
+                bitsAdd(R.ctx, ((role * 2 + playing) * NM + modeIdx((role ? window.legendmod : lm).gameMode)) * 9, v);
+                /* the own player is known only by the main player's cells (a unit's ghosts are in its own frame) */
+                bitsAdd(R.own, (!playing ? 2 : role === 0 ? ownGhost(cells, ghost) : 3) * 9, v);
+                if (!(rank >= 0 && rank < RANKS && rank === (rank | 0))) { R.rankOverflow++; return; }
+                bitsAdd(R.rank, rank * 9, v);
+                var st = stateOf(lm, role);
+                if (rank === 0) st.list++;
+                var p = st.prev[rank];
+                if (p >= 0 && st.prevList[rank] === st.list - 1) {
+                    R.pairs[rank]++;
+                    if (p !== v) R.changed[rank]++;
+                    for (var b = 0; b < 8; b++) if ((p ^ v) & (1 << b)) R.flips[rank * 8 + b]++;
+                }
+                st.prev[rank] = v;
+                st.prevList[rank] = st.list;
             },
             lb54: function (lm, v) {
-                if (!window._lmProtocolAuditEnabled || !official(lm)) return;
+                if (!window._lmProtocolAuditEnabled || !lm || !sourceOk(lm, roleOf(lm))) return;
                 if (lb54.size < 64 || lb54.has(v)) lb54.set(v, (lb54.get(v) || 0) + 1);
             },
+            /* a whole raw-54 board: its header v, rows n, own row (1-based, 0 none) and flag-16
+             * friends. Per role: [0] boards, [1..3] v = < > n, [4] no own row, [5..7] v = < > own,
+             * [8..10] v = < > friends, [11..] v - previous header of the source (DELTA) */
+            lb54Board: function (lm, v, n, own, friends) {
+                if (!window._lmProtocolAuditEnabled || !lm) return;
+                var role = roleOf(lm);
+                if (!sourceOk(lm, role)) return;
+                var L = lbr || (lbr = new Uint32Array(3 * LB_W)), o = role * LB_W, st = stateOf(lm, role);
+                L[o]++;
+                cmp3(L, o + 1, v, n);
+                if (own > 0) cmp3(L, o + 5, v, own); else L[o + 4]++;
+                cmp3(L, o + 8, v, friends);
+                if (st.lb >= 0) L[o + 11 + deltaIdx(st.lb, v)]++;
+                st.lb = v;
+            },
+            /* the current session: an asynchronous result passes the one it began in (add, protoFields) */
+            get epoch() { return epoch; },
             report: function () {
                 var g = {}, i, all = [], roles = {}, proto = {}, shapes = {};
                 if (ghostByte) for (i = 0; i < 256; i++) if (ghostByte[i]) g[i] = ghostByte[i];
@@ -151,15 +306,55 @@
                     proto[type] = { field: t.field, count: t.count, fields: names, masks: masks, lostNames: t.lostNames, lostMasks: t.lostMasks };
                 });
                 if (shape) for (i = 0; i < SHAPES.length; i++) if (shape[i * 3]) shapes[SHAPES[i]] = { count: shape[i * 3], min: shape[i * 3 + 1], max: shape[i * 3 + 2] };
+                var breakdown = [];
+                bd.forEach(function (r) {
+                    var t = ptypes.get(r.type), names = t ? namesOf(t.bits) : [], fields = {}, lists = {};
+                    for (var b = 0; b < names.length; b++) if (names[b] !== undefined) fields[names[b]] = r.present[b];
+                    if (r.lists) r.lists.forEach(function (ls, k) {
+                        lists[k] = { records: ls.records, unread: ls.unread, masks: masksOut(ls.masks, namesOf(ls.names)), lostNames: ls.lostNames, lostMasks: ls.lostMasks };
+                    });
+                    breakdown.push({ type: r.type, role: ROLES[r.role], mode: r.mode < MODES.length ? MODES[r.mode] : 'other', count: r.count, fields: fields, lists: lists, lostLists: r.lostLists });
+                });
+                breakdown.sort(function (a, b) { return a.type - b.type || (a.role < b.role ? -1 : a.role > b.role ? 1 : a.mode < b.mode ? -1 : a.mode > b.mode ? 1 : 0); });
+                var ghost69 = null, lb = null, j;
+                if (gx) {
+                    var ctx = [], owner = {}, ranks = [];
+                    for (i = 0; i < 3 * 2 * NM; i++) if (gx.ctx[i * 9]) {
+                        j = Math.floor(i / NM);
+                        ctx.push(Object.assign({ role: ROLES[j >> 1], playing: !!(j & 1), mode: i % NM < MODES.length ? MODES[i % NM] : 'other' }, bitsOut(gx.ctx, i * 9)));
+                    }
+                    for (i = 0; i < OWNER.length; i++) if (gx.own[i * 9]) owner[OWNER[i]] = bitsOut(gx.own, i * 9);
+                    for (i = 0; i < RANKS; i++) if (gx.rank[i * 9]) {
+                        ranks.push(Object.assign({ rank: i }, bitsOut(gx.rank, i * 9), { pairs: gx.pairs[i], changed: gx.changed[i], flips: Array.prototype.slice.call(gx.flips, i * 8, i * 8 + 8) }));
+                    }
+                    ghost69 = { contexts: ctx, owner: owner, ranks: ranks, rankOverflow: gx.rankOverflow };
+                }
+                if (lbr) {
+                    lb = {};
+                    for (i = 0; i < 3; i++) {
+                        var o = i * LB_W;
+                        if (!lbr[o]) continue;
+                        var delta = {};
+                        for (j = 0; j < DELTA.length; j++) if (lbr[o + 11 + j]) delta[DELTA[j]] = lbr[o + 11 + j];
+                        lb[ROLES[i]] = {
+                            boards: lbr[o], vsEntries: { eq: lbr[o + 1], lt: lbr[o + 2], gt: lbr[o + 3] },
+                            vsOwn: { none: lbr[o + 4], eq: lbr[o + 5], lt: lbr[o + 6], gt: lbr[o + 7] },
+                            vsFriends: { eq: lbr[o + 8], lt: lbr[o + 9], gt: lbr[o + 10] }, delta: delta
+                        };
+                    }
+                }
                 return {
                     rows: all, overflow: overflow, roles: roles, ghostLastByte: g, lb54Header: Object.fromEntries(lb54),
-                    proto: proto, protoOverflow: pOverflow, protoShape: shapes
+                    proto: proto, protoOverflow: pOverflow, protoShape: shapes,
+                    breakdown: breakdown, breakdownOverflow: bdOverflow,
+                    research: { epoch: epoch, staleAsync: stale, ghost69: ghost69, lb54: lb }
                 };
             },
             reset: function () {
                 modes.clear(); nRows = 0; overflow = 0; ghostByte = null; lb54.clear();
                 roleCount.fill(0); ptypes.clear(); pOverflow = 0; shape = null;
                 LAYERS.length = 4;
+                epoch++; stale = 0; bd.clear(); bdOverflow = 0; gx = null; states = null; lbr = null;
             }
         };
         return api;

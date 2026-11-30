@@ -372,6 +372,44 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     check('ghost of a row: the swapped board\'s rows are not found in the list (-2: maybe, held), the bracketed one\'s are',
         () => (run(51, lb('a', 'b'), g69(2), lb('b', 'a')), ctx.lmGhostOfRow(h, h.leaderboard[0], 0) === -2) && (run(52, lb('a', 'b'), g69(2), lb('a', 'b')), ctx.lmGhostOfRow(h, { nick: 'b', id: 0 }, 0) === 1 && ctx.lmGhostOfRow(h, { nick: 'z', id: 0 }, 0) === -1));
 }
+/* Idea 01 2.1: each board row keeps the id as sent (wireId, hasWireId: flag 4, 0 included) beside id,
+ * which the own row still replaces with 'isPlayer'; no flag 4, no wire id; a cut board keeps the old rows */
+{
+    const row0 = () => h.leaderboard[0];
+    const wire = (r) => r && r.wireId + '/' + r.hasWireId;
+    check('wire id: flag 4 kept as wireId beside id', () => (h.handleMessage(pkt([53, 6, 97, 0, 7, 1, 0, 0])), row0().id === 263 && wire(row0()) === '263/true'));
+    check('wire id: a sent 0 is an id (hasWireId)', () => (h.handleMessage(pkt([53, 6, 97, 0, 0, 0, 0, 0])), row0().id === 0 && wire(row0()) === '0/true'));
+    check('wire id: no flag 4, none (0, hasWireId false)', () => (h.handleMessage(pkt([53, 2, 97, 0])), row0().id === 0 && wire(row0()) === '0/false'));
+    check('wire id: the own row keeps id \'isPlayer\' and its wire id', () => (h.handleMessage(pkt([53, 12, 9, 0, 0, 0, 6, 98, 0, 4, 0, 0, 0])),
+        row0().id === 'isPlayer' && row0().nick === 'me' && wire(row0()) === '9/true' && h.playerPosition === 1 && h.leaderboard[1].id === 4 && wire(h.leaderboard[1]) === '4/true'));
+    check('wire id: an own row without flag 4 has none', () => (h.handleMessage(pkt([53, 8])), row0().id === 'isPlayer' && wire(row0()) === '0/false'));
+    check('wire id: raw 54 after its header', () => (h.handleMessage(pkt([54, 5, 0, 6, 97, 0, 3, 0, 0, 0])), h.leaderboard.length === 1 && row0().nick === 'a' && wire(row0()) === '3/true'));
+    h.handleMessage(pkt([53, 6, 97, 0, 7, 0, 0, 0]));
+    const kept = h.leaderboard;
+    check('wire id: a cut board keeps the previous rows with their wire ids', () => (h.handleMessage(pkt([53, 6, 97, 0, 5, 0, 0, 0, 6, 98, 0, 1, 0])),
+        h.leaderboard === kept && wire(row0()) === '7/true' && row0().id === 7));
+    const dl = { serverType: h.serverType, playerCellIDs: h.playerCellIDs, indexedCells: h.indexedCells };
+    Object.assign(h, { serverType: 'deltio', playerCellIDs: [1], indexedCells: { 1: { accID: 5 } } });
+    check('wire id: delt.io own row (its account id): id \'isPlayer\', wireId the account id', () => (h.handleMessage(pkt([53, 6, 98, 0, 5, 0, 0, 0, 6, 99, 0, 6, 0, 0, 0])),
+        row0().id === 'isPlayer' && wire(row0()) === '5/true' && h.leaderboard[1].id === 6 && wire(h.leaderboard[1]) === '6/true'));
+    Object.assign(h, dl);
+    /* with the inventory on: a whole raw 54 reports its header beside the board; a 53 or a cut 54 not */
+    const seen = []; ctx._lmProtocolAuditEnabled = true;
+    ctx.lmProtocolAudit = { add() { }, lb54(lm, v) { seen.push('h' + v); }, lb54Board(lm, v, n, own, fr) { seen.push([lm === h, v, n, own, fr].join()); } };
+    /* the friends of opcode 5 (fbOnline) are not the board's flag-16 rows */
+    const fb0 = h.fbOnline; h.fbOnline = [{ id: 99 }];
+    h.handleMessage(pkt([54, 2, 0, 22, 97, 0, 7, 0, 0, 0, 30, 98, 0, 9, 0, 0, 0]));
+    h.fbOnline = fb0;
+    h.handleMessage(pkt([53, 6, 97, 0, 7, 0, 0, 0]));
+    h.handleMessage(pkt([54, 3, 0, 6, 97, 0, 7, 0]));
+    check('54 with the inventory on: header, then rows / own row / flag-16 friends of the whole board only', () => seen.join(' ') === 'h2 true,2,2,2,2 h3', seen.join(' '));
+    /* 69: each record's last byte with its rank and its decoded ghost, after the whole list was checked */
+    const gb = []; ctx.lmProtocolAudit.ghostByte = (lm, v, k, g) => gb.push([lm === h, v, k, g === h.ghostCells[k]].join());
+    h.handleMessage(pkt([69, 2, 0, 1, 0, 0, 0, 2, 0, 0, 0, 100, 0, 0, 0, 0xa5, 3, 0, 0, 0, 4, 0, 0, 0, 50, 0, 0, 0, 0x3c]));
+    h.handleMessage(pkt([69, 2, 0, 1, 0, 0, 0, 2, 0, 0, 0, 100, 0, 0, 0, 0xa5]));
+    check('69 with the inventory on: last byte, rank and ghost per record of a whole list only', () => gb.join(' ') === 'true,165,0,true true,60,1,true');
+    delete ctx._lmProtocolAuditEnabled; delete ctx.lmProtocolAudit;
+}
 console.log(failed ? failed + ' check(s) failed' : 'all packet checks passed');
 process.exit(failed ? 1 : 0);
 }

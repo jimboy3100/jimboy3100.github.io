@@ -291,11 +291,14 @@
 
                     this.playerPosition = 0;
                     var _lbCut = false;
+                    /* the raw 54 header (-1: a 53) and the friends before the flag-16 rows, for the inventory's research */
+                    var _lb54H = -1, _lbFb0 = this.friends;
                     if (data.getUint8(0) === 54) {
                         if (s + 2 > data.byteLength) _lbCut = true;
                         else {
                             const pos = data.getUint16(s, true);
                             s += 2;
+                            _lb54H = pos;
                             /* meaning not known (friends? position?): counted by the protocol inventory */
                             if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.lb54(this, pos);
                         }
@@ -304,6 +307,9 @@
                         var flags = data.getUint8(s++);
                         let nick = '';
                         let id = 0;
+                        /* the id as sent (flag 4), kept beside id, which the own row replaces with
+                         * 'isPlayer': 0 is an id when sent; no flag 4, no wire id (hasWireId false) */
+                        let wireId = 0, hasWireId = false;
                         let isFriend = false;
                         let isFBFriend = false;
                         position++;
@@ -316,7 +322,8 @@
                         }
                         if (flags & 4) {
                             if (s + 4 > data.byteLength) { _lbCut = true; break; }
-                            id = data.getUint32(s, true);
+                            id = wireId = data.getUint32(s, true);
+                            hasWireId = true;
                             s += 4;
                         }
                         /* delt.io (Delta ProtocolLegacy.writeLeaderboard) never sets flag 8:
@@ -339,6 +346,8 @@
                         this.leaderboard.push({
                             nick: nick,
                             id: id,
+                            wireId: wireId,
+                            hasWireId: hasWireId,
                             isFriend: isFriend,
                             isFBFriend: isFBFriend
                         });
@@ -351,6 +360,8 @@
                         lmGhostRowsBoardCut(this);
                         break;
                     }
+                    /* a whole 54: its header beside the board's length, own row and friends (counts only) */
+                    if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(this, _lb54H, this.leaderboard.length, this.playerPosition, this.friends - _lbFb0);
                     /* when the whole list last arrived: the server list counts players from it */
                     this._lmLbAt = Date.now();
                     /* and on which connection: a whole board with nobody in it is a count of 0 for
@@ -530,8 +541,6 @@
                         s += 4;
 
                         var m = data.getUint32(s, true);
-                        /* the 13th byte of a record is not known (counted by the protocol inventory) */
-                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s + 4 < data.byteLength) window.lmProtocolAudit.ghostByte(this, data.getUint8(s + 4));
                         s += 5;
 
                         var g = ~~Math.sqrt(100 * m);
@@ -555,6 +564,9 @@
                             /* isInView compares with the (translated) view, so use translated coords */
                             'inView': this.isInView(_ghostX, _ghostY, g)
                         });
+                        /* the 13th byte of a record is not known: counted by the protocol inventory with
+                         * the record's rank and its decoded ghost (the list's length was checked above) */
+                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s <= data.byteLength) window.lmProtocolAudit.ghostByte(this, data.getUint8(s - 1), n, this.ghostCells[n]);
 
                         if (m > mmax) { //Sonia3
                             mmax = m; //Sonia3
@@ -2366,10 +2378,12 @@
                 var inflateSeq = this._connectSeq || 0;
                 var inflateSock = this.socket;
                 var inflateEpoch = this._lmProtoEpoch || 0;
+                /* the protocol inventory's session when the inflation began (undefined: off) */
+                var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                 window.decodeCompressedMobileData(response.compressedData).then(function (req) {
                     if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                     if (!req) return;
-                    selfLM.unpackageMessage({ contentType: 1, uncompressedData: req });
+                    selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit });
                 }).catch(function (inflateErr) {
                     if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                     console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
@@ -2385,7 +2399,7 @@
             if (!r || !r.uncompressedData || !Number.isInteger(r.uncompressedData.type)) return;
             var type = r.uncompressedData.type;
             /* AP-23: counts and the per-type field presence mask, one check when the inventory is off */
-            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { window.lmProtocolAudit.add(this, 'proto', type, 0); window.lmProtocolAudit.protoFields(this, type, r.uncompressedData); }
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { window.lmProtocolAudit.add(this, 'proto', type, 0, r._lmAuditEpoch); window.lmProtocolAudit.protoFields(this, type, r.uncompressedData, r._lmAuditEpoch); }
             if (LM.isLegendWorld) console.log('[LW 102 TRACE] unpackageMessage type=' + type);
             if (defaultmapsettings.showDevConsole) console.log(r);
             switch (type) {
