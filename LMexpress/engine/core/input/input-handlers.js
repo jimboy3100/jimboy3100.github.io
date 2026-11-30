@@ -13,9 +13,10 @@
 
     function spectateBlind() {
         window.onkeydown = function (event) {
-            /* Q toggles free spectate only while spectating, never while typing (Q is also double split). */
+            /* Q toggles free spectate only while spectating, never while typing (Q is also double split).
+             * A focused <select> picks options with letters. */
             var _lmT = /** @type {HTMLElement | null} */ (event.target); /* or document / window: their fields read undefined */
-            if (_lmT && (_lmT.tagName === 'INPUT' || _lmT.tagName === 'TEXTAREA' || _lmT.isContentEditable)) return;
+            if (_lmT && (_lmT.tagName === 'INPUT' || _lmT.tagName === 'TEXTAREA' || _lmT.tagName === 'SELECT' || _lmT.isContentEditable)) return;
             if (window.legendmod && window.legendmod.play) return;
             /* the main player dead while a multibox unit plays on: Q double splits that unit, and
              * toggled free spectate on the main connection at the same time */
@@ -23,7 +24,13 @@
             /* a held Q toggled it on every auto-repeat (random end state); ALT+Q / CTRL+Q
              * are other hotkeys */
             if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-            if (81 === event.keyCode && window.core.specialOn) {
+            /* the key is Double split's in the Hotkeys window (Q by default): it was always Q, so
+             * Q rebound did both and Double split moved left free spectate on Q. Without the
+             * Hotkeys window (hotkeysSetup or hotkeys not there) Q, as before. */
+            var _lmHs = window.hotkeysSetup, _lmHk = window.hotkeys;
+            var _lmFree = _lmHs && typeof _lmHs.getPressedKey === 'function' && _lmHk ?
+                _lmHk[_lmHs.getPressedKey(event)] === 'hk-doubleSplit' : 81 === event.keyCode;
+            if (_lmFree && window.core.specialOn) {
                 window.core.specialOn();
             }
         }

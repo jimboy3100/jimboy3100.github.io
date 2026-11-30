@@ -373,6 +373,21 @@ for (const how of ['terminate', 'beforecalculation']) {
         ctx.multiboxPlayerEnabled = null;
         ctx.onkeydown(q);
         check('main spectating, no unit: Q still toggles free spectate', sent.length === 1, sent.join());
+        /* IN-5: the free spectate key is Double split's in the Hotkeys window (default Q), never
+         * while a <select> has the focus */
+        ctx.hotkeysSetup = { getPressedKey: (ev) => ({ 81: 'Q', 69: 'E' })[ev.keyCode] || '' };
+        ctx.hotkeys = { Q: 'hk-doubleSplit' };
+        sent.length = 0;
+        ctx.onkeydown(q);
+        check('Double split on Q (default): Q toggles free spectate', sent.length === 1, sent.join());
+        ctx.hotkeys = { E: 'hk-doubleSplit', Q: 'hk-feed' };
+        ctx.onkeydown(q);
+        const afterQ = sent.length;
+        ctx.onkeydown({ keyCode: 69, target: { tagName: 'CANVAS' } });
+        check('Double split moved to E, Q bound to feed: E toggles free spectate, Q does not', afterQ === 1 && sent.length === 2, afterQ + ' / ' + sent.length);
+        ctx.hotkeys = { Q: 'hk-doubleSplit' };
+        ctx.onkeydown({ keyCode: 81, target: { tagName: 'SELECT' } });
+        check('a focused <select>: its key picks an option, no free spectate', sent.length === 2, sent.join());
     }
 }
 
