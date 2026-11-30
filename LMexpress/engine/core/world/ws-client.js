@@ -2365,10 +2365,14 @@
             if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, 0); /* AP-23 */
             return sentOk;
         },
+        /* true when the action went out, false when nothing was sent. A split that went out (17,
+         * and 28 / 26 / 27, the double / triple / quad split of private servers) is told to the
+         * merge timing state (MergeTimerController.onSplitRequest: the cause of the split the next
+         * world updates confirm; no send proves the server split). */
         sendAction(action) {
 
             if (!this.isSocketOpen()) {
-                return;
+                return false;
             }
             /* Replay Studio: split moments (17 split; 28/26/27 double/triple/quad on private servers)
              * and feeding (21, at most 4/s: mass lost by feeding is not a "big mass loss" bookmark) */
@@ -2381,19 +2385,27 @@
                 var sv = new ArrayBuffer(1);
                 new Uint8Array(sv)[0] = this.sigOpcodeMap[action];
                 this.socket.send(sv);
-                return;
+                if (action === 17 || (action >= 26 && action <= 28)) this._lmSplitSent();
+                return true;
             }
             // Garix: split (17) and eject (21) require tabID
             if (this.serverType === 'garix' && (action === 17 || action === 21)) {
                 var gv = this.createView(3);
                 gv.setUint8(0, action);
                 gv.setUint16(1, this.garixTabID1 || 0, true);
-                this.sendBuffer(gv);
-                return;
+                var gok = this.sendBuffer(gv);
+                if (gok && action === 17) this._lmSplitSent();
+                return !!gok;
             }
             const view = this.createView(1);
             view.setUint8(0, action);
-            this.sendMessage(view);
+            var sent = this.sendMessage(view);
+            if (sent && (action === 17 || (action >= 26 && action <= 28))) this._lmSplitSent();
+            return sent;
+        },
+        /* a split request went out (sendAction; Senpa's split opcode 22 in sendSplit and the macros) */
+        _lmSplitSent() {
+            if (window.MergeTimerController && typeof window.MergeTimerController.onSplitRequest === 'function') window.MergeTimerController.onSplitRequest(this);
         },
         sendSpectate() {
             this._lmSpecLb = null;
@@ -2500,7 +2512,7 @@
                 spDV.setUint8(0, 22);
                 spDV.setUint8(1, 0); // unitId
                 spDV.setUint8(2, 1); // split count = 1
-                if (this._senpaCanSend()) this.socket.send(spBuf);
+                if (this._senpaCanSend()) { this.socket.send(spBuf); this._lmSplitSent(); }
                 return;
             }
             this.sendAction(17);
@@ -2514,7 +2526,7 @@
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 2);
-                if (this._senpaCanSend()) this.socket.send(spBuf);
+                if (this._senpaCanSend()) { this.socket.send(spBuf); this._lmSplitSent(); }
                 return;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
@@ -2532,7 +2544,7 @@
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 3);
-                if (this._senpaCanSend()) this.socket.send(spBuf);
+                if (this._senpaCanSend()) { this.socket.send(spBuf); this._lmSplitSent(); }
                 return;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
@@ -2550,7 +2562,7 @@
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 4);
-                if (this._senpaCanSend()) this.socket.send(spBuf);
+                if (this._senpaCanSend()) { this.socket.send(spBuf); this._lmSplitSent(); }
                 return;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {

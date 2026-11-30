@@ -391,6 +391,7 @@
             /* bytes after the remove list (padding, extensions) are left as they are.
              * A world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
+            this._lmMergeCommit(false);
 
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
@@ -646,6 +647,7 @@
             }
             /* a world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
+            this._lmMergeCommit(false);
 
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
@@ -1018,6 +1020,7 @@
              * removes it (also from dropped updates: _lmCellIdentityScan). Elsewhere only once the
              * multibox death switch (onPlayerDeath) has wiped the cells of an open socket. */
             var _lmIdMem = _isExpandingLandEatFx ? (this._lmCellIdentity || (this._lmCellIdentity = new Map())) : (this._lmCellIdentity || null);
+            var _lmMtPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
 
 
             for (
@@ -1068,6 +1071,7 @@
                  * absorption animation. Starting from stale startX/startY
                  * would make the dying cell visibly jump backwards first.
                  */
+                if (victimID.isVirus && eaterID && this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) _lmMtPop = true;
                 var _victimStartX =
                     victimID.x;
 
@@ -2159,6 +2163,7 @@
 
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
+            this._lmMergeCommit(_lmMtPop);
 
             this._lmOwnDeathCheck();
 
@@ -2176,6 +2181,13 @@
 
 
 
+        },
+        /* An accepted world update (applied whole: the walk passed) of the main player: the merge
+         * timing state of its own cells (ogario/mergetimer.js), before the death check. pop: an
+         * own cell ate a virus in it. A refused update never gets here. */
+        _lmMergeCommit(pop) {
+            var MT = window.MergeTimerController;
+            if (MT && typeof MT.onWorldCommit === 'function') MT.onWorldCommit(this, this.playerCells, pop);
         },
         /* the own cells are all gone in this update: the life ends (updateCells) */
         _lmOwnDeathCheck() {

@@ -1092,6 +1092,9 @@ R.drawRings = stubRings; strokes.on = false;
  * cell.drawMerge draws it after the cell's nick and mass (placed from the nick layout): in a
  * WebGL frame the GL text pass draws it there at the cell's depth (_lmGlMerge), so later cells
  * and labels cover it as in Canvas2D; it was a Canvas2D frame (reason merge) while it was on. */
+/* the seconds come from the merge timing state (ogario/mergetimer.js MergeTimerController.seconds,
+ * checked in mergetimer.js); here the number each test puts in window.playerCellsId[id].mergeTime */
+window.MergeTimerController = { seconds: (c) => { const e = window.playerCellsId && c && window.playerCellsId[c.id]; return e && e.mergeTime > 0 ? e.mergeTime : null; } };
 if (R._lmGlMerge) {
     const mergeOn = (map) => { reset(); setSettings({ map: Object.assign({ mergeTimer: true }, map) }); window.ExternalScripts = true; window.legendmod5 = ms; };
     const own = (o) => makeCell(Object.assign({ targetNick: 'me', isPlayerCell: true }, o));

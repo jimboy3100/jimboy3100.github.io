@@ -269,32 +269,24 @@
                 ctx.restore();
             }
         },
+        /* Merge rings of one owner's cells, read only: the deadline of each cell is the merge
+         * timing state's (ogario/mergetimer.js MergeTimerController, armed from accepted world
+         * updates), the one the seconds timer and the merge sound read; a cell without a seen
+         * split (null) gets no ring. Writes nothing. */
         drawMergeProgressRings(ctx, playerCells) {
-            if (!playerCells) return;
-            if (playerCells.length <= 1) {
-                /* Merged back into one cell: clear its split time so the
-                 * next split re-arms the ring for both halves. */
-                if (playerCells[0]) playerCells[0].splitTime = 0;
-                return;
-            }
-            /* the merge time of ogario/mergetimer.js (MergeTimerController.duration), the one rule
-             * of the seconds timer and the merge sound (was 30 s + 0.02 s per mass here) */
+            if (!playerCells || playerCells.length <= 1) return;
             var MT = window.MergeTimerController;
-            if (!MT || typeof MT.duration !== 'function') return;
-            var now = Date.now();
+            if (!MT || typeof MT.remaining !== 'function' || typeof MT.progress !== 'function') return;
             ctx.save();
             try {
                 ctx.lineWidth = 4;
                 for (var i = 0; i < playerCells.length; i++) {
                     var cell = playerCells[i];
                     if (!cell || !cell.isInView()) continue;
-                    if (!cell.splitTime) {
-                        cell.splitTime = now;
-                    }
-                    var duration = MT.duration(MT.cellMass(cell));
-                    var elapsed = (now - cell.splitTime) / 1000;
-                    var remaining = Math.max(0, duration - elapsed);
-                    var progress = Math.min(1, elapsed / duration);
+                    var remaining = MT.remaining(cell);
+                    if (remaining === null) continue;
+                    var progress = MT.progress(cell);
+                    if (progress === null) continue;
 
                     if (remaining > 0 && progress < 1) {
                         var radius = cell.size + 6;

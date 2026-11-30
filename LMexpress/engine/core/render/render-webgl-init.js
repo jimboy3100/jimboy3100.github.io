@@ -2167,8 +2167,9 @@
             /* (a GL timer with no overlay mark before it needs no box) */
             if (!onFg && !n) return n;
             /* the rule of drawMerge */
-            var ids = window.playerCellsId, e = ids && ids[cell.id], pc = window.legendmod && window.legendmod.playerCells;
-            if (!(cell.size > 40) || !e || !(e.mergeTime > 1) || !pc || pc.length < 2) return n;
+            /* (the seconds of the merge timing state, ogario/mergetimer.js, as drawMerge reads them) */
+            var MT = window.MergeTimerController, sec = window.playerCellsId && MT && typeof MT.seconds === 'function' ? MT.seconds(cell) : null;
+            if (!(cell.size > 40) || sec === null || !(sec > 1)) return n;
             /* no mass label, no timer (own cells: the skin only changes the nick bit); its place
              * would never become known and every such frame would stay on Canvas2D */
             if (!(cell.lmLabels(cell.size, null) & 1)) return n;
@@ -2176,7 +2177,7 @@
             if (!(cell._lmMgF >= this._glSkinFrame - 2) || !(Math.abs(cell.size - cell._lmMgS) <= 0.05 * cell.size) ||
                 !(Math.abs(s - cell._lmMgZ) <= 0.05 * s)) return this._lmFxFail(this.GLW.MERGE);
             var len = 1;
-            for (var v = Math.round(e.mergeTime); v >= 10 && len < 12; v = ~~(v / 10)) len++;
+            for (var v = sec; v >= 10 && len < 12; v = ~~(v / 10)) len++;
             var hw = 0.5 * cell._lmMgW * Math.max(len, cell._lmMgLen) / cell._lmMgLen + 2;
             var y0 = cell.y + cell._lmMgDy - 2, y1 = cell.y + cell._lmMgDy + cell._lmMgH + 2;
             if (onFg) return this._lmFxPush(n, cell.x - hw, y0, cell.x + hw, y1, this.GLW.COVER_LABELS);

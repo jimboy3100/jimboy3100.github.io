@@ -51,12 +51,14 @@
     for (var f = 0; f < 40; f++) {
       own[0].x += 8;
       if (f === 10) { own[0].size = own[0].targetSize = 85; own.push(mk(2, own[0].x + 100, 0, 85, true)); }
+      /* the accepted world update of the fake player: the merge timing state (mergetimer.js) */
+      if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(fake, own);
       if (f === 25) { big.x = 1e5; fake.cells.length = 1; } /* the big cell leaves */
       H.frame(rnd, ctx, fake);
       await sleep(20);
     }
     info.frameMs = Math.round(performance.now() - t0);
-    if (!(own[0]._lmHHEnd > 0)) fail.push('merge timing not armed after a split');
+    if (!(window.MergeTimerController && window.MergeTimerController.remaining(own[0]) > 0)) fail.push('merge timing not armed after a split');
     if (H.massText(700, { isPlayerCell: false }) === '700') fail.push('relative mass not applied');
     if (!document.getElementById('lm-hh-edge')) fail.push('edge arrows canvas not made');
     if (document.getElementById('lm-hh-cells')) fail.push('cell panel still made');

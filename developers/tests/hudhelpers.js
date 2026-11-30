@@ -84,38 +84,81 @@ check('mass auto: 123k', P.formatMass(123456, 3) === '123k');
 check('mass auto: 1.2M', P.formatMass(1234567, 3) === '1.2M');
 check('mass bad values', P.formatMass(-5, 1) === '0' && P.formatMass(NaN, 3) === '0' && P.formatMass(12.9, 1) === '12');
 
-// merge timing (the merge sound); the merge countdown in seconds is removed
+// merge readiness (the merge sound): read from the merge timing state (ogario/mergetimer.js, its
+// one writer, fed by accepted world updates); the merge countdown in seconds is removed here
 const MT = ctx.MergeTimerController;
-/* the rule itself (duration, cellMass) is checked in mergetimer.js */
-check('merge duration and mass: the merge timer\'s (no copy of the rule here)', typeof MT.duration === 'function' && typeof MT.cellMass === 'function' && !('mergeDuration' in P));
+/* the rule itself (duration, cellMass) and the state are checked in mergetimer.js */
+check("merge duration and mass: the merge timer's (no copy of the rule here)", typeof MT.duration === 'function' && typeof MT.cellMass === 'function' && !('mergeDuration' in P));
 check('the merge countdown in seconds is gone', !('countdownText' in P) && !('mergeLeft' in H));
 {
-    const owner = { prevCount: 0, beep: false };
-    const big = { size: 200, targetSize: 200 }; /* mass 400 */
-    let r = P.trackMerge(owner, [big], 1, 0);
-    check('merge: one cell has nothing to merge', big._lmHHEnd === 0 && r === 0);
+    ctx.legendmod5.hudMergeSound = true; /* a merge feature on: the state is observed */
+    const lmo = { ws: 'wss://test', _connectSeq: 1, _lmLife: 1 };
+    const newOwner = () => ({ prevCount: 0, beep: false, seq: -1, beepSeq: 0, beepReady: false });
+    const owner = newOwner();
+    const big = { id: 1, size: 200, targetSize: 200 }; /* mass 400 */
+    nowT = 0;
+    MT.onWorldCommit(lmo, [big]);
+    let r = P.trackMerge(owner, [big], 1);
+    check('merge: one cell has nothing to merge', MT.remaining(big) === null && r === 0 && !owner.beep);
+    nowT = 1000;
     big.targetSize = big.size = Math.sqrt(20000); /* split: 200 mass each */
-    const piece = { size: big.size, targetSize: big.size };
-    r = P.trackMerge(owner, [big, piece], 2, 1000);
+    const piece = { id: 2, size: big.size, targetSize: big.size };
+    MT.onWorldCommit(lmo, [big, piece]);
+    r = P.trackMerge(owner, [big, piece], 2);
     const d = MT.duration(200);
-    check('merge: split arms both pieces', near(big._lmHHEnd, 1000 + d * 1000) && near(piece._lmHHEnd, 1000 + d * 1000) && owner.beep);
-    r = P.trackMerge(owner, [big, piece], 2, 1000 + d * 500);
-    check('merge: half way, not ready', r === 0 && near((big._lmHHEnd - (1000 + d * 500)) / 1000, d / 2));
-    r = P.trackMerge(owner, [big, piece], 2, 1000 + d * 1000 + 1);
-    check('merge: after the time both are ready', r === 2);
+    check('merge: a split of an accepted update arms both pieces, the sound once', near(MT.remaining(big), d) && near(MT.remaining(piece), d) && owner.beep && r === 0);
+    nowT = 1000 + d * 500;
+    r = P.trackMerge(owner, [big, piece], 2);
+    check('merge: half way, not ready', r === 0 && near(MT.remaining(big), d / 2) && !owner.beepReady);
+    nowT = 1000 + d * 1000 + 1;
+    r = P.trackMerge(owner, [big, piece], 2);
+    check("merge: after the time both are ready, the new split's pieces among them", r === 2 && owner.beepReady);
+    /* the trackMerge of the sound writes nothing on the cells (no _lmHHEnd / _lmHHDur / _lmHHPm) */
+    check('merge: no timing state of its own on the cells', ['_lmHHEnd', '_lmHHDur', '_lmHHPm'].every((k) => !(k in big) && !(k in piece)));
+    /* another look (the module turned on later) takes the splits so far as seen: no beep for them */
+    const late = newOwner();
+    P.trackMerge(late, [big, piece], 2);
+    check('merge: a first look beeps for no old split', !late.beep && late.seq > 0);
     /* option turned on mid-game: pieces without a seen split are unknown */
-    const o2 = { prevCount: 0, beep: false };
-    const a = { size: 100 }, b = { size: 100 };
-    P.trackMerge(o2, [a, b], 2, 0);
-    check('merge: pieces from before are unknown', a._lmHHEnd === -1 && b._lmHHEnd === -1 && !o2.beep);
-    /* re-split of a counting piece re-arms it */
-    const c3 = { size: 100 };
-    P.trackMerge(o2, [a, b], 2, 10);
-    a.size = Math.sqrt(5000);
-    const a2 = { size: a.size };
-    P.trackMerge(o2, [a, b, a2], 3, 20000);
-    check('merge: re-split re-arms the split piece and the new one, not the others', a._lmHHEnd > 20000 && a2._lmHHEnd > 20000 && b._lmHHEnd === -1);
-    void c3;
+    const lmo2 = { ws: 'wss://test', _connectSeq: 1, _lmLife: 1 };
+    const o2 = newOwner();
+    const a = { id: 11, size: 100, targetSize: 100 }, b = { id: 12, size: 100, targetSize: 100 };
+    MT.onWorldCommit(lmo2, [a, b]);
+    const r2 = P.trackMerge(o2, [a, b], 2);
+    check('merge: pieces from before are unknown, never ready', MT.remaining(a) === null && MT.remaining(b) === null && !o2.beep && r2 === 0);
+    /* re-split of one piece arms it and its new piece, not the others */
+    nowT += 20000;
+    a.size = a.targetSize = Math.sqrt(5000);
+    const a2 = { id: 13, size: a.size, targetSize: a.size };
+    MT.onWorldCommit(lmo2, [a, b, a2]);
+    P.trackMerge(o2, [a, b, a2], 3);
+    check('merge: re-split re-arms the split piece and the new one, not the others', MT.remaining(a) > 0 && MT.remaining(a2) > 0 && MT.remaining(b) === null && o2.beep);
+    /* an older split's pieces ready, a new split not yet: no beep until a piece of the new one can merge */
+    const lmo3 = { ws: 'wss://test', _connectSeq: 1, _lmLife: 1 };
+    const o3 = newOwner();
+    const e1 = { id: 21, size: 200, targetSize: 200 };
+    MT.onWorldCommit(lmo3, [e1]); P.trackMerge(o3, [e1], 1);
+    nowT += 40; e1.size = e1.targetSize = Math.sqrt(20000);
+    const e2 = { id: 22, size: e1.size, targetSize: e1.size };
+    MT.onWorldCommit(lmo3, [e1, e2]); P.trackMerge(o3, [e1, e2], 2);
+    nowT += 40; e1.size = e1.targetSize = 100; e2.size = e2.targetSize = 100;
+    const e3 = { id: 23, size: 100, targetSize: 100 }, e4 = { id: 24, size: 100, targetSize: 100 };
+    MT.onWorldCommit(lmo3, [e1, e2, e3, e4]); P.trackMerge(o3, [e1, e2, e3, e4], 4);
+    o3.beep = false; o3.beepSeq = 0; /* (the beep of that split played) */
+    nowT += MT.duration(100) * 1000 + 1;
+    MT.onWorldCommit(lmo3, [e1, e2, e3, e4]);
+    let r3 = P.trackMerge(o3, [e1, e2, e3, e4], 4);
+    const oldReady = r3 === 4;
+    nowT += 40; e1.size = e1.targetSize = Math.sqrt(5000);
+    const e5 = { id: 25, size: e1.size, targetSize: e1.size };
+    MT.onWorldCommit(lmo3, [e1, e2, e3, e4, e5]);
+    r3 = P.trackMerge(o3, [e1, e2, e3, e4, e5], 5);
+    check('merge: old pieces ready, a new split counting: the beep waits for the new split', oldReady && r3 === 3 && o3.beep && !o3.beepReady);
+    nowT += MT.duration(50) * 1000;
+    r3 = P.trackMerge(o3, [e1, e2, e3, e4, e5], 5);
+    check('merge: then the new split can merge: beep ready', r3 === 5 && o3.beepReady);
+    ctx.legendmod5.hudMergeSound = false;
+    nowT = 0;
 }
 
 // mass text as the game asks for it
@@ -227,28 +270,32 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     ctx.application = { _lmOptSound: k => k, playSound: k => sounds.push(k) };
     let drawn = 0;
     const g = new Proxy({}, { get(t, k) { drawn++; return () => {}; }, set() { drawn++; return true; } });
-    const cell = { x: 0, y: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
+    const cell = { id: 1, x: 0, y: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
     const LM = { play: true, integrity: true, isLegendWorld: false, playerCells: [cell], playerCellsMulti: [] };
     const R = { scale: 1, getLegendWorldAttachedRenderPoint: (x, y, o) => { o.x = x; o.y = y; return o; } };
     nowT = 100000;
+    /* the accepted world updates are the merge timing state's input (the parser calls onWorldCommit) */
+    MT.onWorldCommit(LM, LM.playerCells);
     H.frame(R, g, LM);
     cell.size = cell.targetSize = Math.sqrt(20000);
-    LM.playerCells = [cell, { x: 50, y: 0, size: cell.size, targetSize: cell.size, isPlayerCell: true, isInView: () => true }];
-    nowT += 16; H.frame(R, g, LM);
+    LM.playerCells = [cell, { id: 2, x: 50, y: 0, size: cell.size, targetSize: cell.size, isPlayerCell: true, isInView: () => true }];
+    nowT += 16; MT.onWorldCommit(LM, LM.playerCells); H.frame(R, g, LM);
     nowT += 5000; H.frame(R, g, LM);
     check('merge sound: not before the merge time', sounds.length === 0);
     nowT += MT.duration(200) * 1000; H.frame(R, g, LM);
     check('merge sound: plays once the cells can merge', sounds.length === 1 && sounds[0] === 'mergeReady');
+    nowT += 5000; H.frame(R, g, LM);
+    check('merge sound: once per split (not again while they stay ready)', sounds.length === 1);
     check('merge sound: no seconds drawn on the cells (old hudMergeCountdown value ignored)', drawn === 0);
     /* Expanding Land / LegendWorld: the server merges by the same rule, so the sound plays there too;
      * other servers (no agar.io host, not Expanding Land) stay silent */
     const playOn = (lm) => {
-        const c1 = { x: 0, y: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
+        const c1 = { id: 1, x: 0, y: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
         Object.assign(LM, lm, { playerCells: [c1] });
-        sounds.length = 0; nowT += 100000; H.frame(R, g, LM);
+        sounds.length = 0; nowT += 100000; MT.onWorldCommit(LM, LM.playerCells); H.frame(R, g, LM);
         c1.size = c1.targetSize = Math.sqrt(20000);
-        LM.playerCells = [c1, { x: 50, y: 0, size: c1.size, targetSize: c1.size, isPlayerCell: true, isInView: () => true }];
-        nowT += 16; H.frame(R, g, LM);
+        LM.playerCells = [c1, { id: 2, x: 50, y: 0, size: c1.size, targetSize: c1.size, isPlayerCell: true, isInView: () => true }];
+        nowT += 16; MT.onWorldCommit(LM, LM.playerCells); H.frame(R, g, LM);
         nowT += MT.duration(200) * 1000 + 5000; H.frame(R, g, LM);
         return sounds.length;
     };

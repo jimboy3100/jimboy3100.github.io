@@ -1219,14 +1219,18 @@ class Spect {
     }
 
     /* MB-R31: true when the action went out (sendMessage), false when nothing was sent, so a
-     * caller commits its state (spectate flags, the cursor loop) only after a real send */
+     * caller commits its state (spectate flags, the cursor loop) only after a real send. A split
+     * that went out (17; 28 / 26 / 27 on private servers) is told to the merge timing state
+     * (MergeTimerController.onSplitRequest), as the main client's */
     sendAction(action) {
         if (!this.isSocketOpen()) {
             return false;
         }
         const view = this.createView(1);
         view.setUint8(0, action);
-        return this.sendMessage(view);
+        const sent = this.sendMessage(view);
+        if (sent && (action === 17 || (action >= 26 && action <= 28)) && window.MergeTimerController && typeof window.MergeTimerController.onSplitRequest === 'function') window.MergeTimerController.onSplitRequest(this);
+        return sent;
     }
 
     /*
@@ -3883,12 +3887,14 @@ class Spect {
         const ids = this._lmIdsFor();
         let eatEventsLength = view.readUInt16LE(offset);
         offset += 2;
+        let mtPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
         for (length = 0; length < eatEventsLength; length++) {
             const eaterRaw = view.readUInt32LE(offset), victimRaw = view.readUInt32LE(offset + 4);
             const eaterKey = this.newID(eaterRaw);
             const victimKey = this.newID(victimRaw);
             const eaterCell = this._lmCellOf(ids, eaterRaw, eaterKey);
             const victimCell = this._lmCellOf(ids, victimRaw, victimKey);
+            if (victimCell && victimCell.isVirus && eaterCell && eaterCell._lmOwner === this) mtPop = true;
             /* an own cell eaten leaves this unit's index, playerCellsMulti and playerCellIDs
              * (once: removeCell() below finds it gone); an id still waiting for its record goes too */
             if (victimCell) {
@@ -4269,6 +4275,9 @@ class Spect {
         /* a whole world update arrived (Full Map coverage reads it) */
         this._lmWorldAt = Date.now();
         this._lmBadRun = 0;
+        /* the merge timing state of this unit's own cells: only an update applied whole (a
+         * refused one returned false above); its own state apart from every other owner's */
+        if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(this, this.getOwnPlayerCells(), mtPop);
         return true;
     }
 

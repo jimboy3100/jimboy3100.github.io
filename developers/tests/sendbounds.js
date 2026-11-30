@@ -35,7 +35,7 @@ const get = (text, start, from) => { const b = block(text, start, from); if (!b)
 const between = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b, i + 1); if (i < 0 || j < 0) { need.push(a.trim()); return ''; } return text.slice(i + a.length, j); };
 
 /* ---- the code under test ---- */
-const lmParts = ['        isSocketOpen() {', '        createView(t) {', '        sendBuffer(data) {', '        sendMessage(message) {', '        sendAction(action) {',
+const lmParts = ['        isSocketOpen() {', '        createView(t) {', '        sendBuffer(data) {', '        sendMessage(message) {', '        sendAction(action) {', '        _lmSplitSent() {',
     '        sendPosition(cell, target2, specialcommand, periodic) {', '        _startGarixPing() {']
     .map((m) => get(src, m, m === '        isSocketOpen() {' ? src.indexOf('        _startGarixPing() {') - 400 : 0));
 lmParts.push(get(src, '        "shiftMessage": function (view, key, write) {'), get(src, '        "shiftKey": function (key) {'));

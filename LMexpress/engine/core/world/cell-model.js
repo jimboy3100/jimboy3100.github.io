@@ -2067,9 +2067,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                         hMass.unshift(this.mass);
                         if (hMass.length > 10) hMass.pop();
                     }
-                    //if (this.mergeTime && this.mergeTime > 0) {
-                    if (window.legendmod.playerCells.length > 1 && window.playerCellsId[this.id].mergeTime && window.playerCellsId[this.id].mergeTime > 1) {
-                        var customTxt = Math.round(window.playerCellsId[this.id].mergeTime);
+                    /* the whole seconds left of the merge timing state (ogario/mergetimer.js, armed from
+                     * accepted world updates; the merge rings and sound read the same deadline): null
+                     * while unknown or not counting, also for a multibox unit's cells */
+                    var _mtSec = window.MergeTimerController && typeof window.MergeTimerController.seconds === 'function' ? window.MergeTimerController.seconds(this) : null;
+                    if (_mtSec !== null && _mtSec > 1) {
+                        var customTxt = _mtSec;
 
                         /* the seconds as a number: the canvas text calls take its decimal string */
                         if (this.redrawMerge) {

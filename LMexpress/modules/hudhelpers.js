@@ -27,8 +27,8 @@
     window._lmHudHelpersLoaded = true;
 
     /** @typedef {{ has: boolean, x: number, y: number, t: number, n: number, vx: number, vy: number }} HhDir  smoothed movement */
-    /** @typedef {any} HhCell  a cell-model.js cell (not typed yet, as LmActiveUnit.cells); this file adds _lmHHEnd / _lmHHDur / _lmHHPm */
-    /** @typedef {{ num: number, cells: HhCell[], dir: HhDir, prevCount: number, beep: boolean, beepAfter: number,
+    /** @typedef {any} HhCell  a cell-model.js cell (not typed yet, as LmActiveUnit.cells) */
+    /** @typedef {{ num: number, cells: HhCell[], dir: HhDir, prevCount: number, beep: boolean, seq: number, beepSeq: number, beepReady: boolean,
      *   maxSize: number, sx: number, sy: number, sw: number, n: number }} HhOwner  one owner's cells (main player or a unit) */
     /** @typedef {{ [key: string]: any }} HhRender  the ogario.v4.js renderer (untyped engine object: scale, camX / camY, canvas, dpr...) */
 
@@ -63,40 +63,39 @@
     }
 
     /*
-     * Merge time bookkeeping (for the merge sound) for one owner's cells (main player or one multibox unit).
-     * A piece that appears while the count grows, and a piece that lost a large part of its mass
-     * then (the one that split or popped), start a new countdown. Pieces first seen without such
-     * a split (option turned on mid-game) are unknown (-1) and never count as ready.
-     * Writes cell._lmHHEnd (ms, same clock as now; 0 = nothing to merge, -1 = unknown) and
-     * cell._lmHHDur (s). Returns the number of pieces whose countdown has run out.
-     * The mass and merge time are the merge timer's (ogario/mergetimer.js: MergeTimerController
-     * cellMass / duration), so the sound and the shown countdowns agree.
+     * Merge readiness (for the merge sound) of one owner's cells (main player or one multibox unit),
+     * read from the merge timing state (ogario/mergetimer.js: MergeTimerController, its one
+     * writer; the seconds timer and the merge rings read the same deadlines). Returns the number of
+     * pieces that can merge (remaining 0); pieces without a seen split (unknown, null) never count.
+     * A newly armed split (a higher armSeq than the owner saw) sets owner.beep once; beepReady
+     * tells when a piece of that split can merge, so an older split's ready pieces do not beep.
+     * The first look at an owner (seq < 0) only takes its splits as seen.
      */
-    /** @param {HhOwner} owner @param {HhCell[]} cells @param {number} count @param {number} now */
-    function trackMerge(owner, cells, count, now) {
+    /** @param {HhOwner} owner @param {HhCell[]} cells @param {number} count */
+    function trackMerge(owner, cells, count) {
         var MT = window.MergeTimerController;
-        if (!MT || typeof MT.duration !== 'function') return 0;
-        var grew = owner.prevCount > 0 && count > owner.prevCount;
-        var ready = 0, i, c, m;
+        if (!MT || typeof MT.remaining !== 'function' || typeof MT.armSeq !== 'function') return 0;
+        var ready = 0, newest = owner.seq < 0 ? 0 : owner.seq, i, c, r, q;
+        owner.beepReady = false;
         for (i = 0; i < count; i++) {
             c = cells[i];
             if (!c) continue;
-            m = MT.cellMass(c);
-            if (count <= 1) {
-                c._lmHHEnd = 0;
-            } else if (grew && (c._lmHHPm === undefined || c._lmHHPm > m * 1.4)) {
-                c._lmHHDur = MT.duration(m);
-                c._lmHHEnd = now + c._lmHHDur * 1000;
-                owner.beep = true;
-                /* P1 fix #62: record the earliest time the new cells' merge countdowns
-                 * will expire, so we only beep for the NEW split, not for cells from an
-                 * older split that are already ready. */
-                owner.beepAfter = now + (c._lmHHDur || 0) * 1000;
-            } else if (c._lmHHPm === undefined || c._lmHHEnd === undefined) {
-                c._lmHHEnd = -1;
+            q = MT.armSeq(c);
+            if (q > newest) newest = q;
+        }
+        if (owner.seq >= 0 && newest > owner.seq) {
+            owner.beep = true;
+            owner.beepSeq = newest;
+        }
+        owner.seq = newest;
+        for (i = 0; i < count; i++) {
+            c = cells[i];
+            if (!c) continue;
+            r = MT.remaining(c);
+            if (r === 0 && count > 1) {
+                ready++;
+                if (owner.beepSeq && MT.armSeq(c) === owner.beepSeq) owner.beepReady = true;
             }
-            c._lmHHPm = m;
-            if (count > 1 && c._lmHHEnd > 0 && c._lmHHEnd <= now) ready++;
         }
         if (count <= 1) owner.beep = false;
         owner.prevCount = count;
@@ -171,7 +170,7 @@
         owners.push({
             /* num: whose cells (0 the main player, else the unit number), -1 a free entry */
             num: _oi ? -1 : 0, cells: [], dir: { has: false, x: 0, y: 0, t: 0, n: 0, vx: 0, vy: 0 },
-            prevCount: 0, beep: false, beepAfter: 0, maxSize: 0, sx: 0, sy: 0, sw: 0, n: 0
+            prevCount: 0, beep: false, seq: -1, beepSeq: 0, beepReady: false, maxSize: 0, sx: 0, sy: 0, sw: 0, n: 0
         });
     }
     var refMass = 0;            /* mass of the reference unit's biggest cell (0 when not playing) */
@@ -197,7 +196,7 @@
         }
         if (free) {
             o = owners[free];
-            o.num = num; o.dir.has = false; o.prevCount = 0; o.beep = false; o.beepAfter = 0;
+            o.num = num; o.dir.has = false; o.prevCount = 0; o.beep = false; o.seq = -1; o.beepSeq = 0;
         }
         return free;
     }
@@ -297,9 +296,9 @@
         var beepNow = false;
         for (var i = 0; i < MAX_OWNERS; i++) {
             var o = owners[i];
-            var ready = trackMerge(o, o.cells, o.n, now);
+            var ready = trackMerge(o, o.cells, o.n);
             if (!known) continue;
-            if (o.beep && ready >= 2 && (!o.beepAfter || now >= o.beepAfter)) { o.beep = false; o.beepAfter = 0; beepNow = true; }
+            if (o.beep && ready >= 2 && o.beepReady) { o.beep = false; o.beepSeq = 0; beepNow = true; }
         }
         if (beepNow && now - _lastBeep > 1500) {
             _lastBeep = now;
@@ -660,7 +659,7 @@
                 _wasOn = false;
                 refMass = 0; refOwner = 0;
                 hideEdges();
-                for (var i = 0; i < MAX_OWNERS; i++) { owners[i].dir.has = false; owners[i].prevCount = 0; owners[i].cells.length = 0; }
+                for (var i = 0; i < MAX_OWNERS; i++) { owners[i].dir.has = false; owners[i].prevCount = 0; owners[i].seq = -1; owners[i].beep = false; owners[i].cells.length = 0; }
             }
             return;
         }
@@ -670,6 +669,8 @@
         gatherOwners(LM);
         if (ctx && s.hudMoveDir) drawMoveDir(ctx, render, now);
         if (s.hudMergeSound) mergeFrame(LM, now);
+        /* sound off: the splits armed meanwhile are not new when it is turned on again */
+        else for (var _so = 0; _so < MAX_OWNERS; _so++) { owners[_so].seq = -1; owners[_so].beep = false; }
         if (s.hudEdgeTeammates || s.hudEdgeThreats) drawEdges(render, LM, now, s);
         else hideEdges();
     }
