@@ -34,6 +34,23 @@ const check = (name, fn) => {
     if (!ok) failed++;
 };
 check('empty packet', () => (h.handleMessage(pkt([])), true));
+/* opcode 87 (captcha v3): the token goes as 88 to the connection that asked; one that returns after a
+ * server change or reconnect is dropped and counted (obsoleteAsyncProto) */
+check('captcha 87: a token after a reconnect is dropped, on the same connection it is sent as 88', () => {
+    const cbs = [], sent = [], n = {};
+    ctx.agarCaptcha = { requestCaptchaV3(k, cb) { cbs.push(cb); } };
+    ctx.lmCounters = { inc(k) { n[k] = (n[k] || 0) + 1; } };
+    const sock1 = {}, sock2 = {};
+    Object.assign(h, { createView: (len) => new DataView(new ArrayBuffer(len)), sendMessage: (v) => sent.push(Array.from(new Uint8Array(v.buffer))), _connectSeq: 4, socket: sock1 });
+    h.handleMessage(pkt([87])); h.handleMessage(pkt([87]));
+    h._connectSeq = 5; h.socket = sock2;
+    cbs[0]('ab');
+    const dropped = sent.length === 0 && n.obsoleteAsyncProto === 1;
+    h._connectSeq = 4; h.socket = sock1;
+    cbs[1]('ab');
+    delete ctx.agarCaptcha; delete ctx.lmCounters; delete h.createView; delete h.sendMessage; delete h.socket; h._connectSeq = undefined;
+    return dropped && JSON.stringify(sent) === JSON.stringify([[88, 97, 98, 0]]);
+});
 check('truncated friend information', () => (h.handleMessage(pkt([5, 1, 2])), h.fbOnline.length === 0));
 /* a whole board: flags 2|4, "a\0", id 7 */
 check('complete leaderboard', () => (h.handleMessage(pkt([53, 6, 97, 0, 7, 0, 0, 0])), h.leaderboard.length === 1 && h.leaderboard[0].nick === 'a' && h.handled === 1));

@@ -290,7 +290,7 @@ const src = f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 
 const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
 const n = (s, name) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
 ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
-ok(n(pd, 'obsoleteAsyncProto') === 2 && n(pd, 'invalidPackets') === 4 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17), opcode 53/54');
+ok(n(pd, 'obsoleteAsyncProto') === 3 && n(pd, 'invalidPackets') === 4 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17), opcode 53/54');
 // multibox / Full Map work: one guarded line each (lmMbHandoff, _lmGhostMatch, Spect#_lmCalibrate)
 {
     const g = (s, name) => s.split("if (window.lmCounters) window.lmCounters.inc('" + name + "')").length - 1 + s.split("if (window.lmCounters) { window.lmCounters.inc('" + name + "'").length - 1;

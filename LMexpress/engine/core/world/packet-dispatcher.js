@@ -645,7 +645,12 @@
                     console.log('case 87');
                     window.testobjectsOpcode87 = data;
                     var _lmCaptchaSelf = this;
+                    /* the token answers this connection's request: one that comes back after a server
+                     * change or reconnect is dropped (the new socket has its own client key), as the
+                     * 102 inflation drops its stale reply */
+                    var _lmCaptchaSeq = this._connectSeq || 0, _lmCaptchaSock = this.socket;
                     window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the token */ function (a) {
+                        if ((_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                         if (!a) return;
                         var b = _lmCaptchaSelf.createView(2 + a.length);
                         b.setUint8(0, 88);
