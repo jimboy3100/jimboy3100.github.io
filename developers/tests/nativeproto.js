@@ -214,7 +214,7 @@ let cthrew = false; try { C.inc('noSuchCounter'); } catch (e) { cthrew = true; }
 ok(cthrew, 'unknown name throws in strict (test) mode');
 const snap = C.snapshotAndReset();
 ok(snap.invalidPackets === 2 && C.snapshot().invalidPackets === 0 && C.snapshot().textureUploads === 0, 'snapshotAndReset returns the values and clears them');
-ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 9, 'the set of names is fixed');
+ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 13, 'the set of names is fixed');
 cctx.legendmod = { lastPacketReceived: Date.now() - 50, lastValidPacket: 0, _lmLastWorldUpdate: Date.now() - 100 };
 const crep = C.report();
 ok(crep.connection.lastPacketReceivedMsAgo >= 50 && crep.connection.lastValidPacketMsAgo === null && crep.connection.lastSuccessfulWorldUpdateMsAgo >= 100, 'report has the connection timing');
@@ -267,6 +267,11 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
         ok(P.netOn === false && ivs[ivs.length - 1][0] === 'clear', 'stop: off, the probe cleared');
         N.start(true);
         ok(P.netOn === true && N.report().roles.tile === undefined && N.report().cursorSends === 0, 'a new capture starts empty');
+        // the stage split of a spect.js message: shift, lz4, check per role (exact count, mean and max)
+        now = 9000; N.packet(tile, now - 1, null); N.stage(tile, 0, now - 0.02); N.stage(tile, 1, now - 0.05); N.stage(tile, 1, now - 0.03); N.stage(tile, 2, now - 0.4); N.packet(ctl, now - 1, null); N.stage(ctl, 2, now - 0.1);
+        r = N.report();
+        ok(N.stages.join() === 'shift,lz4,check' && r.roles.tile.shift.n === 1 && Math.abs(r.roles.tile.shift.max - 0.02) < 1e-9 && r.roles.tile.lz4.n === 2 && Math.abs(r.roles.tile.lz4.mean - 0.04) < 1e-9 &&
+            Math.abs(r.roles.tile.check.max - 0.4) < 1e-9 && r.roles.unitCtl.check.n === 1 && r.roles.unitCtl.shift === null && r.roles.tile.cb.n === 1, 'stages: shift / lz4 / check per role, apart from cb: ' + JSON.stringify(r.roles.tile));
     } catch (e) { ok(false, 'role timing: ' + e.message); }
 }
 // the hooks: one guarded check each where the role timing is off
@@ -274,7 +279,9 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
     const rd = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
     const sp = rd('spect.js'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
     const on = 'window.clientProfiler && window.clientProfiler.netOn';
-    ok(sp.split(on).length - 1 === 4 && sp.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && sp.indexOf('if (net && me) net.sent(went === true);') > 0, 'spect.js: message, decode error, world update and cursor timer hooks');
+    ok(sp.split(on).length - 1 === 5 && sp.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && sp.indexOf('if (net && me) net.sent(went === true);') > 0, 'spect.js: message, decode error, decompression, world update and cursor timer hooks');
+    ok(sp.indexOf('if (t0 >= 0) window.clientProfiler.net.stage(this, 0, t0);') > 0 && sp.indexOf('if (tz >= 0) window.clientProfiler.net.stage(this, 1, tz);') > 0 && sp.indexOf('if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);') > 0,
+        'spect.js: the stage split (shift, lz4, check) behind the same checks');
     ok(eh.split(on).length - 1 === 1 && wc.split(on).length - 1 === 2, 'main: its world update, mouse move and cursor timer hooks');
 }
 // the increments are one guarded line at each point
@@ -283,6 +290,12 @@ const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/pa
 const n = (s, name) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
 ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
 ok(n(pd, 'obsoleteAsyncProto') === 2 && n(pd, 'invalidPackets') === 4 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17), opcode 53/54');
+// multibox / Full Map work: one guarded line each (lmMbHandoff, _lmGhostMatch, Spect#_lmCalibrate)
+{
+    const g = (s, name) => s.split("if (window.lmCounters) window.lmCounters.inc('" + name + "')").length - 1 + s.split("if (window.lmCounters) { window.lmCounters.inc('" + name + "'").length - 1;
+    const mbf = src('multibox/mb-food-dedup.js'), mbg = src('multibox/mb-ghosts.js'), spc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8');
+    ok(g(mbf, 'mbHandoffs') === 1 && g(mbg, 'ghostRejudged') === 1 && mbg.indexOf("window.lmCounters.inc('ghostHeld', n - nd)") > 0 && g(spc, 'calibChecks') === 1, 'handoffs, ghost verdict cache hits / re-judged, calibration checks count');
+}
 ok(n(src('render/render-webgl-shaders.js'), 'textureUploads') === 1 && n(src('loader/feature-loaders.js'), 'duplicateLoadRequests') === 1, 'skin upload and loader dedupe count');
 // connection timing: the real handleMessage of ws-client.js
 const ha = wsc.indexOf('        handleMessage(data) {'), hb = wsc.indexOf('\n    });', ha);

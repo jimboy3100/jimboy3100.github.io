@@ -11,11 +11,22 @@
  *
  * Scenes (main view 4400 x 2475; units round it; Full Map: 15 tiles over the 14142 map):
  *   single  2P  6P  single+FM  2P+FM  6P+FM
+ *   single+sp  spect  'FM spect' (the in-game spectator: player false, its view 1500 right of the
+ *   main one, as it follows the cursor; spect and 'FM spect': the main connection spectates, no own
+ *   cell, LM.play false)
  *
  *   node developers/bench/mbframe.js [--frames N (600)] [--warm N (240)] [--runs N (3)]
  *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
  *   --skip-hidden  moveCell only for the cells drawn last frame: the most a frame could save by not
  *                  interpolating hidden copies (NOT the same result: a measurement only)
+ *   --food         GP-09 food transitions: 6000 pellets, each connection's copies in its view (main:
+ *                  LM.food; others: lmObsTrack + lmFoodAdd), the main socket eats 2 per update (its
+ *                  eat record: lmFoodRemove(c, true)), and the tiles stall and recover by turns (every
+ *                  3 s: one tile for 1.5 s; then 3 together for 1.2 s, every 4th round all of them; a
+ *                  stalled one's world stamp stands still, its packets stop; on recovery its copies of
+ *                  the pellets eaten meanwhile are removed). lmFoodDrawList (lmFoodFrame, with
+ *                  _lmFoodStaleSweep timed apart) each frame; the transition frames (a stall starts or
+ *                  ends) apart from the others. Default scenes: single+FM, 6P+FM, FM spect
  * Each scene and run in its own process. Timings are of this machine; compare runs of one
  * machine only. */
 'use strict';
@@ -31,19 +42,26 @@ const SCENES = {
     '6P': { units: 5, fm: 0 },
     'single+FM': { units: 0, fm: 15 },
     '2P+FM': { units: 1, fm: 15 },
-    '6P+FM': { units: 5, fm: 15 }
+    '6P+FM': { units: 5, fm: 15 },
+    /* the spectate cases of the handoff's matrix (section 15): B P1 playing + the in-game spectator,
+     * H the main connection spectating (no own cell) + the in-game spectator, I spectating + the
+     * 15 tiles (Full Map spectate, no playing unit) */
+    'single+sp': { units: 0, fm: 0, spect: 1 },
+    'spect': { units: 0, fm: 0, spect: 1, spectating: true },
+    'FM spect': { units: 0, fm: 15, spectating: true }
 };
 function parseArgs(argv) {
-    const o = { frames: 600, warm: 240, runs: 3, scenes: Object.keys(SCENES).join(','), src: '', spect: '', json: '', child: '', skipHidden: false };
+    const o = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--frames') { o.frames = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; }
         else if (a === '--runs') { o.runs = +v; i++; } else if (a === '--scenes') { o.scenes = v; i++; }
         else if (a === '--src') { o.src = v; i++; } else if (a === '--spect') { o.spect = v; i++; }
-        else if (a === '--json') { o.json = v; i++; } else if (a === '--skip-hidden') o.skipHidden = true;
+        else if (a === '--json') { o.json = v; i++; } else if (a === '--skip-hidden') o.skipHidden = true; else if (a === '--food') o.food = true;
         else if (a === '--child') { o.child = v; i++; }
         else throw new Error('unknown argument ' + a);
     }
+    if (!o.scenes) o.scenes = o.food ? 'single+FM,6P+FM,FM spect' : Object.keys(SCENES).join(',');
     return o;
 }
 function between(src, a, b, inclB) {
@@ -72,13 +90,97 @@ function load(file, spectFile) {
     if (!mb || !cls || !sort || mb.indexOf('function lmMbFrameHide(') < 0) throw new Error('code not found in ' + file);
     const body = PRELUDE + '\n' + mb + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
         'var _lmSortOwner = {\n' + sort + '};\nLM.sortCells = _lmSortOwner.sortCells; LM._lmCellOrder = _lmSortOwner._lmCellOrder; LM._lmRebuildCellsIdx = _lmSortOwner._lmRebuildCellsIdx;\n' +
-        spect + '\nreturn { hide: lmMbFrameHide, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed };';
+        spect + '\nreturn { hide: lmMbFrameHide, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed,' +
+        /* --food: the food list's entry points; the stale sweep wrapped from inside (timed apart) */
+        ' food: typeof lmFoodDrawList === "function" ? { draw: lmFoodDrawList, add: lmFoodAdd, remove: lmFoodRemove, track: lmObsTrack, untrack: lmObsUntrack, state: _lmFood,' +
+        ' wrapSweep: function (w) { _lmFoodStaleSweep = w(_lmFoodStaleSweep); } } : null };';
     return new Function('__W', '__Date', '__perf', '__console', body);
 }
 const T0 = 1764300000000, HALF = 7071, VIEW_W = 4400, VIEW_H = 2475;
 function rng(seed) {
     let s = (seed >>> 0) || 1;
     return () => { s = (Math.imul(s, 48271) % 2147483647 + 2147483647) % 2147483647; return (s - 1) / 2147483646; };
+}
+/* --food: the pellets, the eats and the tiles' stall / recover turns (see the header) */
+function foodWorld(api, W, LM, views, clock, units) {
+    const F = api.food, rnd = rng(777), nConn = views.length, inV = (v, x, y) => x > v[0] && x < v[2] && y > v[1] && y < v[3];
+    if (!F) throw new Error('no food list in this source');
+    const S = { steady: [], turn: [], sweep: [], stalls: 0, measure: false };
+    F.wrapSweep((orig) => function (spects, now) { const a = realPerf.now(); orig(spects, now); if (S.measure) S.sweep.push(realPerf.now() - a); });
+    const pel = [];
+    let id = 5e6;
+    const copy = (p, k) => {
+        const c = new W.legendmod1(id++, p.x, p.y, 12, '#5000ff', true, false, false, false, false);
+        c.targetX = c.startX = p.x; c.targetY = c.startY = p.y; c.targetSize = c.startSize = c.size = 12; c.updateTime = clock.t;
+        c.spectator = k; c._lmRawId = p.i;
+        p.copies[k] = c;
+        if (k === 0) LM.food.push(c); else F.track(c, k);
+        F.add(c);
+    };
+    const drop = (c, k, eaten) => { F.remove(c, eaten); c.removed = true; if (k === 0) LM.food.splice(LM.food.indexOf(c), 1); else F.untrack(c); };
+    const H = 7071;
+    for (let i = 0; i < 6000; i++) pel.push({ i, x: Math.round((rnd() - 0.5) * 2 * H), y: Math.round((rnd() - 0.5) * 2 * H), alive: true, copies: new Array(nConn).fill(null) });
+    for (const p of pel) for (let k = 0; k < nConn; k++) if (inV(views[k], p.x, p.y)) copy(p, k);
+    const sps = W.spects, tiles = sps.filter((sp) => sp.number > units && sp.player === false).map((sp) => sp.number);
+    const stalled = new Set();
+    /* which connections are stalled at time t (ms since the start; the tiles only) */
+    function want(t) {
+        const out = new Set(), n = tiles.length, cyc = Math.floor(t / 3000), ph = t % 3000;
+        if (!n || t < 1000) return out;
+        if (ph < 1500) out.add(tiles[cyc % n]);
+        else if (ph < 2700) { if (cyc % 4 === 3) tiles.forEach((k) => out.add(k)); else for (let j = 0; j < 3; j++) out.add(tiles[(cyc * 3 + j) % n]); }
+        return out;
+    }
+    return {
+        S,
+        stalled: (k) => stalled.has(k),
+        /* the stall turns at time t1: a new stall freezes the world stamp; a recovery removes the
+         * copies of pellets eaten meanwhile (the connection's own eat records, as its next packet) */
+        churn(t1) {
+            const w = want(t1 - 1764300000000), sp = (k) => sps.find((x) => x.number === k);
+            let turn = false;
+            for (const k of w) if (!stalled.has(k)) { stalled.add(k); sp(k)._lmStallAt = clock.t - 8; turn = true; if (S.measure) S.stalls++; }
+            for (const k of [...stalled]) if (!w.has(k)) {
+                stalled.delete(k); sp(k)._lmStallAt = 0; turn = true;
+                for (const p of pel) {
+                    const c = p.copies[k];
+                    if (c && !p.alive) { drop(c, k, false); p.copies[k] = null; } else if (!c && p.alive && inV(views[k], p.x, p.y)) copy(p, k);
+                }
+            }
+            return turn;
+        },
+        /* a main socket update eats 2 pellets in its view; the copies of the connections not
+         * stalled go with their own eat records (stalled ones keep theirs until they recover) */
+        packet(k) {
+            if (k !== 0) return;
+            for (let e = 0; e < 2 && LM.food.length; e++) {
+                const c = LM.food[(rnd() * LM.food.length) | 0], p = pel[c._lmRawId];
+                drop(c, 0, true); p.copies[0] = null; p.alive = false;
+                for (let j = 1; j < nConn; j++) if (p.copies[j] && !stalled.has(j)) { drop(p.copies[j], j, true); p.copies[j] = null; }
+            }
+            /* and 2 new ones in its view (the density stays), sent to the connections not stalled */
+            const v = views[0];
+            for (let e = 0; e < 2; e++) {
+                const p = { i: pel.length, x: Math.round(v[0] + rnd() * (v[2] - v[0])), y: Math.round(v[1] + rnd() * (v[3] - v[1])), alive: true, copies: new Array(nConn).fill(null) };
+                pel.push(p);
+                for (let j = 0; j < nConn; j++) if (!stalled.has(j) && inV(views[j], p.x, p.y)) copy(p, j);
+            }
+        },
+        frame(ms, turn) { (turn ? S.turn : S.steady).push(ms); },
+        /* the end of the warm-up: every pellet read once. The pellets are made before the cell
+         * class's fields settle (size, alpha: integers until moveCell interpolates them, then
+         * doubles), so V8 moves each to the new shape at its first read after that (~5-10 us each):
+         * without this, the first sweep of a tile's pellets (its first stall) paid that once,
+         * 10-30 ms for ~1400 pellets, the identical sweep right after it 0.3-1 ms. A live session
+         * settles its shapes in its first frames; not the sweep's own cost. */
+        settle() { S.measure = true; let n = 0; for (const p of pel) for (const c of p.copies) if (c) n += c._lmFoodX > 0 || c.size > 0 ? 1 : 0; return n; },
+        result(q) {
+            const all = S.steady.concat(S.turn);
+            return { food: true, pellets: F.state ? F.state.list.length : 0, stalls: S.stalls, sweeps: S.sweep.length,
+                steady: [q(S.steady, 0.5), q(S.steady, 0.95), q(S.steady, 1)], turn: S.turn.length ? [q(S.turn, 0.5), q(S.turn, 0.95), q(S.turn, 1)] : [0, 0, 0],
+                sweep: S.sweep.length ? [q(S.sweep, 0.5), q(S.sweep, 0.95), q(S.sweep, 1)] : [0, 0, 0], all: [q(all, 0.5), q(all, 0.99), q(all, 1)], turns: S.turn.length };
+        }
+    };
 }
 function run(o, name) {
     const sc = SCENES[name];
@@ -87,7 +189,7 @@ function run(o, name) {
     class SimDate extends Date { constructor(...a) { super(...(a.length ? a : [clock.t])); } static now() { return clock.t; } }
     const quiet = { log() { }, warn() { }, info() { }, debug() { }, error() { } };
     const LM = { cells: [], removedCells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], indexedCells: {}, time: 0, gameMode: ':ffa', integrity: true,
-        serverType: 'agario', ghostCells: [], leaderboard: [], play: true, _lmLastWorldUpdate: 0, camMinX: NaN, camMinY: NaN, camMaxX: NaN, camMaxY: NaN };
+        serverType: 'agario', ghostCells: [], leaderboard: [], play: !sc.spectating, _lmLastWorldUpdate: 0, camMinX: NaN, camMinY: NaN, camMaxX: NaN, camMaxY: NaN };
     const W = { legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: null, LMEvents: { _has: () => false, emit() { } },
         application: { mbSlots: [0, 1, 2, 3, 4, 5, 6], teamPlayers: [], customSkinsCache: {} },
         defaultmapsettings: { animation: 120, suckAnimation: true, showGhostCells: true, middleMultiViewWhenClose: true },
@@ -101,6 +203,8 @@ function run(o, name) {
         const a = 2 * Math.PI * (u - 1) / sc.units, x = c0.x + 900 * Math.cos(a), y = c0.y + 600 * Math.sin(a);
         views.push([x - VIEW_W / 2, y - VIEW_H / 2, x + VIEW_W / 2, y + VIEW_H / 2]);
     }
+    /* the in-game spectator (it follows the cursor: overlapping the main view) */
+    for (let s = 0; s < (sc.spect || 0); s++) views.push([c0.x + 1500 - VIEW_W / 2, c0.y - VIEW_H / 2, c0.x + 1500 + VIEW_W / 2, c0.y + VIEW_H / 2]);
     const tw = 2 * HALF / 5, th = 2 * HALF / 3;
     for (let t = 0; t < sc.fm; t++) {
         const cx = -HALF + tw * (t % 5 + 0.5), cy = -HALF + th * (Math.floor(t / 5) + 0.5);
@@ -110,7 +214,7 @@ function run(o, name) {
     for (let k = 1; k < nConn; k++) {
         const v = views[k], player = k <= sc.units;
         W.spects.push({ number: k, player, active: player ? true : undefined, time: clock.t, isSocketOpen: () => true, _lmFeedOk: () => true, _lmCoverageOk: () => true,
-            transformReady: () => true, _lmWorldStamp: () => clock.t - 8,
+            transformReady: () => true, _lmStallAt: 0, _lmWorldStamp() { return this._lmStallAt || clock.t - 8; },
             _lmServerViewDisplay(out) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; return out; } });
     }
     Object.assign(LM, { srvViewMinX: views[0][0], srvViewMinY: views[0][1], srvViewMaxX: views[0][2], srvViewMaxY: views[0][3] });
@@ -119,7 +223,7 @@ function run(o, name) {
     const ent = (x, y, r, virus, own) => ents.push({ x0: x, y0: y, r, virus, own, A: virus ? 0 : 40 + rnd() * 200, w: (0.3 + rnd()) * 2 * Math.PI / 4000, ph: rnd() * 6.3, copies: [] });
     for (let i = 0; i < 1500; i++) ent((rnd() - 0.5) * 2 * (HALF - 400), (rnd() - 0.5) * 2 * (HALF - 400), Math.round(rnd() < 0.8 ? 32 + rnd() * 60 : 92 + rnd() * 300), rnd() < 0.06, -1);
     for (let i = 0; i < 400; i++) ent(c0.x + (rnd() - 0.5) * 5000, c0.y + (rnd() - 0.5) * 3000, Math.round(32 + rnd() * 120), rnd() < 0.05, -1);
-    for (let k = 0; k <= sc.units; k++) for (let p = 0; p < 3; p++) ent(views[k][0] + VIEW_W / 2 + 150 * p, views[k][1] + VIEW_H / 2, 120 - 15 * p, false, k);
+    for (let k = sc.spectating ? 1 : 0; k <= sc.units; k++) for (let p = 0; p < 3; p++) ent(views[k][0] + VIEW_W / 2 + 150 * p, views[k][1] + VIEW_H / 2, 120 - 15 * p, false, k);
     const pos = (e, t, out) => { const a = e.ph + e.w * (t - T0); out.x = e.x0 + e.A * Math.cos(a); out.y = e.y0 + e.A * Math.sin(a); return out; };
     const inV = (v, x, y) => x > v[0] && x < v[2] && y > v[1] && y < v[3];
     let id = 1;
@@ -138,6 +242,7 @@ function run(o, name) {
         }
     }
     for (let k = 0; k < nConn; k++) api.feed[k] = true;
+    const food = o.food ? foodWorld(api, W, LM, views, clock, sc.units) : null;
     /* one world update of connection k: each copy starts where it is drawn, goes to the server place */
     const Q = { x: 0, y: 0 };
     function packet(k, t) {
@@ -151,6 +256,7 @@ function run(o, name) {
             }
         }
         if (k === 0) LM._lmLastWorldUpdate = t;
+        if (food) food.packet(k);
         api.packet();
     }
     const frameMs = 1000 / 60, total = o.warm + o.frames;
@@ -158,8 +264,10 @@ function run(o, name) {
     let nextPkt = new Array(nConn).fill(0).map((_, k) => clock.t + (k * 7) % 40);
     for (let f = 0; f < total; f++) {
         const t1 = T0 + Math.round((f + 1) * frameMs);
-        for (let k = 0; k < nConn; k++) while (nextPkt[k] <= t1) { clock.t = nextPkt[k]; packet(k, nextPkt[k]); nextPkt[k] += 40; }
+        const turn = food ? food.churn(t1) : false;
+        for (let k = 0; k < nConn; k++) while (nextPkt[k] <= t1) { clock.t = nextPkt[k]; if (!(food && food.stalled(k))) packet(k, nextPkt[k]); nextPkt[k] += 40; }
         clock.t = t1;
+        if (food) { if (f === o.warm) food.settle(); const z = realPerf.now(); api.food.draw(); if (f >= o.warm) food.frame(realPerf.now() - z, turn); }
         const cells = LM.cells;
         let a = realPerf.now();
         LM.time = clock.t;
@@ -184,6 +292,7 @@ function run(o, name) {
     }
     const q = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
     const F = o.frames;
+    if (food) return Object.assign({ scene: name, conn: nConn }, food.result(q));
     return { scene: name, conn: nConn, n: st.n / F, vis: st.vis / F, hid: st.hid / F, cam: st.cam / F, camVis: st.camVis / F,
         move: [q(tMove, 0.5), q(tMove, 0.95)], sort: [q(tSort, 0.5), q(tSort, 0.95)], hide: [q(tHide, 0.5), q(tHide, 0.95)] };
 }
@@ -199,11 +308,21 @@ function main() {
             if (o.src) args.push('--src', o.src);
             if (o.spect) args.push('--spect', o.spect);
             if (o.skipHidden) args.push('--skip-hidden');
+            if (o.food) args.push('--food');
             rs.push(JSON.parse(cp.execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 })));
         }
         /* the median run of each part */
         const med = (k, i) => rs.map((x) => x[k][i]).sort((x, y) => x - y)[rs.length >> 1];
         const x = rs[0];
+        if (o.food) {
+            const row = { scene: name, conn: x.conn, pellets: x.pellets, stalls: x.stalls, turns: x.turns, sweeps: x.sweeps, steady: [0, 1, 2].map((i) => med('steady', i)),
+                turn: [0, 1, 2].map((i) => med('turn', i)), sweep: [0, 1, 2].map((i) => med('sweep', i)), all: [0, 1, 2].map((i) => med('all', i)) };
+            results.push(row);
+            const g = (a) => a.map((v) => v.toFixed(3)).join('/');
+            console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  drawn pellets ' + String(row.pellets).padStart(5) + '  stalls ' + row.stalls + '  | lmFoodDrawList ms p50/p95/max: steady ' + g(row.steady) +
+                '  transition (' + row.turns + ' frames) ' + g(row.turn) + '  all p50/p99/max ' + g(row.all) + '  | _lmFoodStaleSweep ' + row.sweeps + ' calls, ms ' + g(row.sweep));
+            continue;
+        }
         const row = { scene: name, conn: x.conn, n: Math.round(x.n), vis: Math.round(x.vis), hid: Math.round(x.hid), cam: Math.round(x.cam), camVis: Math.round(x.camVis),
             move: [med('move', 0), med('move', 1)], sort: [med('sort', 0), med('sort', 1)], hide: [med('hide', 0), med('hide', 1)] };
         results.push(row);

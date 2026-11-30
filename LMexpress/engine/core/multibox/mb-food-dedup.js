@@ -1125,6 +1125,8 @@ function lmMbHandoff(from, to) {
     to.startY = (from.y - to.targetY * d) / (1 - d);
     to.x = from.x;
     to.y = from.y;
+    /* counted (lmCounters mbHandoffs, the profiler's source handoffs) */
+    if (window.lmCounters) window.lmCounters.inc('mbHandoffs');
 }
 /* kept between frames: count per drawing rank, the rank of each cell, the cells in rank order */
 var _lmMbOrdCnt = new Int32Array(64), _lmMbOrdKey = new Int32Array(1024), _lmMbOrdIdx = new Int32Array(1024);

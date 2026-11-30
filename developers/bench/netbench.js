@@ -16,6 +16,9 @@
  * Connections per scenario (the main socket's handler lives in ws-client.js, outside this
  * harness: its stand-in is a playing Spect on the same workload, number 1, the player in control):
  *   single 1   2p 2   6p 6   single-fm 16   2p-fm 17   6p-fm 21 (Full Map: 15 tiles)
+ *   single-sp 2 (P1 + the in-game spectator)   spect 2 (the main connection spectating: no own
+ *   cell, its stand-in a Spect with player false; + the in-game spectator)   fm-spect 16 (spectating
+ *   + the 15 tiles). clientProfiler.net counts a spectating stand-in as role spect.
  * Reported per scenario, from the rounds with the role timing off: per role (main stand-in,
  * unit, tile) the message callback ms (mean, p50 / p95 / p99 / max, exact from the harness), the
  * round (all connections' callbacks of one 40 ms update round: what a cursor timer or input event
@@ -30,6 +33,7 @@
  *
  *   node developers/bench/netbench.js [--runs N (3)] [--warm N (150)] [--ticks N (500)]
  *        [--scenarios a,b] [--root DIR] [--json FILE]
+ *   node developers/bench/netbench.js --check   every scenario plain and --loop, a few rounds (seconds)
  *     --root DIR   another checkout (e.g. a worktree of the revision before) for BEFORE numbers;
  *                  without clientProfiler.net every round runs off
  *   node developers/bench/netbench.js --loop [--budgets 0,2 (0,2,3,4)] [--cpu K (1)] [--render MS (4)]
@@ -45,15 +49,32 @@ const path = require('path');
 const cp = require('child_process');
 const { performance: realPerf } = require('perf_hooks');
 
-const SCENARIOS = { single: [0, 0], '2p': [1, 0], '6p': [5, 0], 'single-fm': [0, 15], '2p-fm': [1, 15], '6p-fm': [5, 15] };
+/* [units, Full Map tiles, in-game spectators, main plays (default true)]. The spectate cases of the
+ * handoff's matrix (section 15): B single-sp (P1 playing + the in-game spectator), H spect (the main
+ * connection spectating, no own cell, + the in-game spectator), I fm-spect (the main connection
+ * spectating + the 15 tiles, no playing unit). */
+const SCENARIOS = { single: [0, 0], '2p': [1, 0], '6p': [5, 0], 'single-fm': [0, 15], '2p-fm': [1, 15], '6p-fm': [5, 15],
+    'single-sp': [0, 0, 1], spect: [0, 0, 1, false], 'fm-spect': [0, 15, 0, false] };
+/* the connections of a scenario in socket order: main, units, in-game spectators, tiles (the
+ * scenarios without spectators get the centres and seeds they always had) */
+function plan(name) {
+    const [units, tiles, specs = 0, mainPlays = true] = SCENARIOS[name], out = [];
+    for (let k = 0; k < 1 + units + specs + tiles; k++) {
+        const player = k === 0 ? mainPlays : k <= units, spec = k > units && k <= units + specs, tile = k > units + specs ? k - 1 - units - specs : null;
+        /* the in-game spectator follows the cursor: its view overlaps the main one */
+        const cx = tile === null ? 600 + 900 * (spec ? 0.5 : k) : -5656 + 2828 * (tile % 5), cy = tile === null ? -400 : -4714 + 4714 * ((tile / 5) | 0);
+        out.push({ player, tile, role: k === 0 ? 'main' : player ? 'unit' : spec ? 'spect' : 'tile', cx, cy, own: player ? 6 : 0 });
+    }
+    return out;
+}
 
 function parseArgs(argv) {
-    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1 };
+    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1 };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--runs') { o.runs = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; } else if (a === '--ticks') { o.ticks = +v; i++; }
         else if (a === '--scenarios') { o.scenarios = v; i++; } else if (a === '--json') { o.json = v; i++; }
-        else if (a === '--loop') o.loop = true; else if (a === '--budget') { o.budget = +v; i++; } else if (a === '--budgets') { o.budgets = v; i++; }
+        else if (a === '--check') o.check = true; else if (a === '--loop') o.loop = true; else if (a === '--budget') { o.budget = +v; i++; } else if (a === '--budgets') { o.budgets = v; i++; }
         else if (a === '--render') { o.render = +v; i++; } else if (a === '--cpu') { o.cpu = +v; i++; }
         else if (a === '--child') { o.child = v; i++; } else if (a === '--root') { o.root = path.resolve(v); i++; }
         else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
@@ -202,15 +223,14 @@ function quantiles(a) {
     return { n: s.length, mean: s.length ? sum / s.length : 0, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: s.length ? s[s.length - 1] : 0, sum };
 }
 function runChild(o) {
-    const [units, tiles] = SCENARIOS[o.child];
+    const cs = plan(o.child);
     const env = makeEnv(loadSource(o.root || ROOT));
     const { W, LM, api, clock } = env;
     const conns = [];
     const total = o.warm + o.ticks;
-    for (let k = 0; k < 1 + units + tiles; k++) {
-        const player = k <= units, tile = player ? null : k - 1 - units;
-        const cx = player ? 600 + 900 * k : -5656 + 2828 * (tile % 5), cy = player ? -400 : -4714 + 4714 * ((tile / 5) | 0);
-        const st = stream(17 + k, cx, cy, player ? 6 : 0, total);
+    for (let k = 0; k < cs.length; k++) {
+        const { player, tile, role, cx, cy, own } = cs[k];
+        const st = stream(17 + k, cx, cy, own, total);
         const sp = Object.create(api.Spect.prototype);
         sp.resetConnectionState();
         Object.assign(sp, {
@@ -220,13 +240,13 @@ function runChild(o) {
             playerCellIDs: player && api.unitId ? st.own.map((id) => api.unitId(id, k + 1)) : []
         });
         W.spects.push(sp);
-        conns.push({ sp, role: k === 0 ? 'main' : player ? 'unit' : 'tile', packets: st.packets.map((p) => wire(p, KEY)) });
+        conns.push({ sp, role, packets: st.packets.map((p) => wire(p, KEY)) });
     }
     /* the role timing on every even update round, off on every odd one (one process, one JIT
      * state): its overhead is the even rounds' cost against the odd ones'. A checkout without it
      * (--root of an older revision) runs every round off; the role numbers are the odd rounds'. */
     const P = W.clientProfiler, hasNet = !!(P && P.net);
-    const roles = { main: [], unit: [], tile: [] }, burstOff = [], burstOn = [];
+    const roles = { main: [], unit: [], spect: [], tile: [] }, burstOff = [], burstOn = [];
     let errs = 0;
     for (let t = 0; t < total; t++) {
         const measure = t >= o.warm, on = measure && (t & 1) === 0;
@@ -273,7 +293,7 @@ function runChild(o) {
  * Not modelled: Chrome's boost of a frame waiting > 100 ms, the main socket's own handler (its
  * stand-in is the playing Spect, number 1, not queued). */
 function runLoop(o) {
-    const [units, tiles] = SCENARIOS[o.child];
+    const cs = plan(o.child);
     const S = { t: 0, base: 0, real: 0, inTask: false }, cpu = o.cpu;
     const perf = { now: () => S.inTask ? S.base + (realPerf.now() - S.real) * cpu : S.t };
     const env = makeEnv(loadSource(o.root || ROOT), perf);
@@ -296,12 +316,11 @@ function runLoop(o) {
         this.port2 = { postMessage() { enqueue(perf.now(), { kind: 'post', cost: 0, fn: () => p1.onmessage({ data: 0 }) }); } };
     };
     const total = o.warm + o.ticks, warmT = o.warm * 40, endT = total * 40;
-    const lag = { main: [], unit: [], tile: [] }, conns = [];
+    const lag = { main: [], unit: [], spect: [], tile: [] }, conns = [];
     const protoMsg = Spect.prototype.onmessage;
-    for (let k = 0; k < 1 + units + tiles; k++) {
-        const player = k <= units, tile = player ? null : k - 1 - units, role = k === 0 ? 'main' : player ? 'unit' : 'tile';
-        const cx = player ? 600 + 900 * k : -5656 + 2828 * (tile % 5), cy = player ? -400 : -4714 + 4714 * ((tile / 5) | 0);
-        const st = stream(17 + k, cx, cy, player ? 6 : 0, total);
+    for (let k = 0; k < cs.length; k++) {
+        const { player, tile, role, cx, cy, own } = cs[k];
+        const st = stream(17 + k, cx, cy, own, total);
         const sp = Object.create(Spect.prototype);
         sp.resetConnectionState();
         Object.assign(sp, { number: k + 1, player, tile, slotId: player && k ? k + 1 : 0, nick: player ? 'Unit' + (k + 1) : '', _lmOwn: [], _lmLife: 1 });
@@ -369,7 +388,8 @@ function loopMain(o, list) {
             .concat(o.root ? ['--root', o.root] : []);
         (raw[s + ' ' + b] || (raw[s + ' ' + b] = [])).push(JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 }))));
     }
-    const f = (v) => v.toFixed(2).padStart(6), rows = [];
+    /* a role the scenario has not (no tile without Full Map, no unit in single): '-' */
+    const f = (v) => (v === v ? v.toFixed(2) : '-').padStart(6), rows = [];
     console.log('netbench --loop' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, cpu x' + o.cpu +
         ', medians of p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets');
     console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late');
@@ -377,7 +397,8 @@ function loopMain(o, list) {
         const runs = raw[s + ' ' + b], med = (get) => median(runs.map(get));
         const row = { scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, q: runs[0].q };
         for (const k of ['inputDelay', 'cursorLate', 'frameDelay', 'loopLag']) row[k] = { p95: med((x) => x.m[k].p95), p99: med((x) => x.m[k].p99), max: med((x) => x.m[k].max) };
-        for (const k of ['main', 'tile']) row[k] = { p50: med((x) => x.lag[k].p50), p95: med((x) => x.lag[k].p95), p99: med((x) => x.lag[k].p99), max: med((x) => x.lag[k].max) };
+        const lq = (k, q) => med((x) => x.lag[k] ? x.lag[k][q] : NaN);
+        for (const k of ['main', 'unit', 'spect', 'tile']) row[k] = { p50: lq(k, 'p50'), p95: lq(k, 'p95'), p99: lq(k, 'p99'), max: lq(k, 'max') };
         row.dropped = med((x) => x.dropped); row.busy = med((x) => x.busyMsPerSec);
         rows.push(row);
         console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
@@ -386,6 +407,7 @@ function loopMain(o, list) {
         if (row.consoleErrors.length) console.log('   console errors: ' + row.consoleErrors.join(' | '));
     }
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ args: o, node: process.version, rows }, null, 1));
+    return rows;
 }
 
 /* ---------------------------------------------------------------- driver */
@@ -395,7 +417,30 @@ function main() {
     if (o.child) { process.stdout.write(JSON.stringify(o.loop ? runLoop(o) : runChild(o))); return; }
     const list = o.scenarios.split(',').filter(Boolean);
     for (const s of list) if (!SCENARIOS[s]) throw new Error('unknown scenario ' + s);
+    if (o.check) { selfCheck(o, list); return; }
     if (o.loop) { loopMain(o, list); return; }
+    plainMain(o, list);
+}
+/* --check: every scenario once, plain and --loop (budgets 0 and 2), a few rounds each (seconds):
+ * each runs without an error, every connection's messages are handled and each role it has is
+ * reported (plain --loop read the tile lag of scenarios without Full Map and threw) */
+function selfCheck(o, list) {
+    const q = Object.assign({}, o, { runs: 1, warm: 10, ticks: 25, json: '' });
+    let bad = 0;
+    const ok = (name, c) => { console.log((c ? 'ok   ' : 'FAIL ') + name); if (!c) bad++; };
+    const plain = plainMain(q, list), loop = loopMain(Object.assign({}, q, { budgets: '0,2' }), list);
+    for (const s of list) {
+        const want = new Set(plan(s).map((c) => c.role)), p = plain.find((r) => r.scenario === s);
+        ok('plain ' + s + ': roles ' + [...want].join(',') + ', no error', !!p && !p.errors && !p.consoleErrors.length && [...want].every((k) => p.roles[k] && p.roles[k].n > 0 && p.roles[k].n % plan(s).filter((c) => c.role === k).length === 0));
+        for (const r of loop.filter((x) => x.scenario === s)) {
+            ok('--loop ' + s + ' budget ' + r.budget + ': input, frame and every role\'s lag measured, no error', !r.errors && !r.consoleErrors.length && r.inputDelay.p95 >= 0 && r.frameDelay.p95 >= 0 &&
+                ['main', 'unit', 'spect', 'tile'].every((k) => want.has(k) === (r[k].p95 >= 0)));
+        }
+    }
+    console.log(bad ? bad + ' FAILED' : 'all passed');
+    process.exitCode = bad ? 1 : 0;
+}
+function plainMain(o, list) {
     const raw = {};
     for (let r = 0; r < o.runs; r++) for (const s of list) {
         const args = [__filename, '--child', s, '--warm', String(o.warm), '--ticks', String(o.ticks)].concat(o.root ? ['--root', o.root] : []);
@@ -424,8 +469,10 @@ function main() {
         }
         if (row.consoleErrors.length) console.log('   console errors: ' + row.consoleErrors.join(' | '));
         const nr = row.net && row.net.roles;
-        if (nr) console.log('   clientProfiler.net (run 1, on rounds): ' + Object.keys(nr).map((k) => k + ' ' + (nr[k].cb ? nr[k].cb.n : 0) + ' msgs / ' + (nr[k].apply ? nr[k].apply.n : 0) + ' applied, cb p95 ' + (nr[k].cb ? nr[k].cb.p95 : 0)).join('; '));
+        if (nr) console.log('   clientProfiler.net (run 1, on rounds): ' + Object.keys(nr).map((k) => k + ' ' + (nr[k].cb ? nr[k].cb.n : 0) + ' msgs / ' + (nr[k].apply ? nr[k].apply.n : 0) + ' applied, cb p95 ' + (nr[k].cb ? nr[k].cb.p95 : 0) +
+            (nr[k].shift ? ', mean shift ' + nr[k].shift.mean + ' lz4 ' + (nr[k].lz4 ? nr[k].lz4.mean : 0) + ' check ' + (nr[k].check ? nr[k].check.mean : 0) + ' apply ' + (nr[k].apply ? nr[k].apply.mean : 0) : '')).join('; '));
     }
     if (o.json) fs.writeFileSync(o.json, JSON.stringify({ args: o, node: process.version, rows }, null, 1));
+    return rows;
 }
 main();

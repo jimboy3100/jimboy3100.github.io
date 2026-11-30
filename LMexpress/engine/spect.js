@@ -986,6 +986,8 @@ class Spect {
 
             if (this.protocolKey) {
                 message = this.shiftMessage(message, this.protocolKey ^ this.clientVersion);
+                /* its stage split: the view + shift (clientProfiler.net.stage) */
+                if (t0 >= 0) window.clientProfiler.net.stage(this, 0, t0);
             }
             this.handleMessage(message);
         } catch (e) {
@@ -3535,6 +3537,8 @@ class Spect {
             if (Math.floor((now - off) / every) === Math.floor(((this._lmCalibAt || 0) - off) / every)) return;
         } else if (now - (this._lmCalibAt || 0) < every) return;
         this._lmCalibAt = now;
+        /* a check that runs (lmCounters calibChecks, GP-09's measure) */
+        if (window.lmCounters) window.lmCounters.inc('calibChecks');
         /* every live anchor (at most LM_ANCHOR_MAX), newest first (the ring is in arrival
          * order: no sort); the newest 128 no orientation vote used yet are the evidence for the
          * next vote. A d check on a slice of them split the thin overlap with a neighbour
@@ -3911,6 +3915,8 @@ class Spect {
     }
 
     handleSubmessage(message) {
+        /* role timing of the decompression (clientProfiler.net stage lz4; off: this one check) */
+        const tz = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
         try {
             message =
                 this.decompressMessage(message);
@@ -3921,6 +3927,7 @@ class Spect {
             this._lmBadWorldUpdate();
             return false;
         }
+        if (tz >= 0) window.clientProfiler.net.stage(this, 1, tz);
 
         if (!message || message.length < 1) {
             this._lmDecodeError('empty decompressed packet');
@@ -3993,6 +4000,8 @@ class Spect {
             this._lmBadWorldUpdate();
             return false;
         }
+        /* its stage split: the check pass (clientProfiler.net.stage) */
+        if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);
         /* a world packet applied: the multibox search index kept is checked again before it is
          * searched (mb-food-dedup.js _lmMbGridFor) */
         if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();

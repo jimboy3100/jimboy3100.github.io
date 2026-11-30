@@ -902,6 +902,8 @@ function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
     var hit = _lmGhostHit = _lmMbGrow(_lmGhostHit, n);
     /* the ghosts judged this frame (_lmGhostHold.pick); the others keep their verdict and counts */
     var H = _lmGhostHold, nd = H.pick(cells, n, conn, hiR, mainOk), due = H.due;
+    /* the verdict cache's hits and misses this frame (lmCounters ghostHeld / ghostRejudged) */
+    if (window.lmCounters) { window.lmCounters.inc('ghostRejudged', nd); window.lmCounters.inc('ghostHeld', n - nd); }
     if (nd === 0) return;
     acc.fill(0, 0, n * ns);
     head.fill(-1, 0, n);

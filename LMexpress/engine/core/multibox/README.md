@@ -174,6 +174,53 @@ Full Map tiles, removal; written equals derived, no illegal step).
 - `lmMbProfileIdx(p)`, `application.ensureMbSlots()`, `application.mbSlots`.
 - Events for scripts: `multiboxSwap`, `death` ([developers/LMEvents.md](../../../../developers/LMEvents.md)).
 
+## Measurement and performance decisions
+
+Handoff 2026-11-30 (gameplay quality), sections 5, 9, 12, 15. Synthetic numbers are of one machine;
+compare runs of one machine only.
+
+Live capture (the game's browser console): `clientProfiler.net.start()`, play the case 30-60 s,
+`clientProfiler.net.report()` (`printClientProfile()` prints it with the rest), `clientProfiler.net.stop()`.
+The developer mode starts and stops it with the profiler HUD; off, each hook is one `netOn` check.
+Per role (`main` P1, `unitCtl` the unit in control, `unit`, `spect` the in-game spectator, `tile`):
+`cb` (a socket message), `apply` (check + apply of a world update), `gap` (between two applied updates);
+for spect.js connections also the stages `shift` (view + protocol shift), `lz4` (opcode 255) and
+`check` (`lmWorldUpdateEnd`'s pass); the rest of `cb` is parse + apply. P1's decoder is ws-client.js
+and is not split. Input of the player in control: `cursorLate`, `inputToSend`, `inputDelay`; and
+`loopLag`, `renderCpu`, `frameGap`. `lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`),
+`ghostRejudged` / `ghostHeld` (the ghost verdict cache per frame), `calibChecks` (`_lmCalibrate`).
+
+Synthetic (plain Node, the real code, `new Function` scope; `--help` of each):
+`developers/bench/netbench.js` (packet cost per role; `--loop` the event loop with the tile queue;
+`--check` every scenario in seconds), `mbframe.js` (frame start: moveCell, sort, hide step; `--food`
+the food list under tile stall / recover turns), `calibbench.js` (calibration checks per frame). The
+matrix of section 15: A single, B single-sp / single+sp, C single-fm / single+FM, D 2p, E 2p-fm,
+F 6p, G 6p-fm, H spect (the main connection spectating + the in-game spectator), I fm-spect /
+'FM spect' (spectating + the 15 tiles).
+
+- Tile queue (see Invariants): the passive tiles' messages run in `Spect.LM_TILE_Q_MS` (2 ms) slices;
+  a message waits at most `Spect.LM_TILE_Q_LAG_MS` (80 ms, below `LM_SRC_STALE_MS` and the stall
+  rules), and `Spect.LM_TILE_Q_MAX` queued are handled at once. `netbench.js --loop` reports input,
+  cursor, frame and apply lag per budget (0: off).
+- GP-12, passive decode in a worker: not done. A tile message costs ~0.16 ms on the main thread, its
+  decode ~8 % of it (shift 0.006, LZ4 0.002, parse 0.005 ms); the rest is applying the world update,
+  which stays on the main thread in socket order. The socket comes from an external factory
+  (`window.createLegendWebSocket`, spect.js `connect`), so a worker cannot own it: every packet would
+  go to the worker and back, a round trip per packet that costs more than the ~0.013 ms it saves.
+  Revisit only if live captures show `shift` + `lz4` + `check` dominating `cb`.
+- GP-06, interpolating and sorting the hidden copies: kept. Skipping them saves at most ~0.2 ms a
+  frame (`mbframe.js --skip-hidden`, 6P+FM), and an exact separation would change results: a copy
+  drawn again would start its interpolation from another point (`lmMbHandoff` reads the interpolated
+  places) and the draw order would change. The frame's cost is the identity search of the hide step
+  (`lmMbFrameHide`, ~3 ms p50 at 6P+FM), not the hidden copies' interpolation.
+- GP-09, food transitions (`mbframe.js --food`: tiles stalling and recovering by turns, a 15-tile
+  outage every 12 s): `lmFoodDrawList` p50 ~0.01 ms, a frame where a stall starts or ends p95
+  ~0.8 ms, `_lmFoodStaleSweep` (every 100 ms while a source is stale) p50 ~0.3 ms, p95 1.2-1.9 ms,
+  max 3-4 ms (the first sweep of a stall). No change: no frame-sized spike. A pellet made before the
+  cell class's fields settled is moved to the new shape by V8 at its first read (~5-10 us each): the
+  bench reads every pellet once after its warm-up; a live session settles its shapes in its first
+  frames.
+
 ## Verification
 
 `node developers/tests/<name>.js`: `mbswap.js`, `mbring.js`, `mbdeath.js`, `mbtwin.js`, `linesplit.js`,

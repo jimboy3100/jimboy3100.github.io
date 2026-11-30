@@ -435,9 +435,14 @@
          * snapshot() copies them, snapshotAndReset() copies and clears them, report() adds the
          * main connection's timing (lastPacketReceived / lastValidPacket /
          * lastSuccessfulWorldUpdate, as ms ago). Read on demand: "Copy debug info" and
-         * printClientProfile() show report(). */
+         * printClientProfile() show report(). Multibox / Full Map work (handoff GP-04 profiler
+         * breakdown): mbHandoffs (a drawn copy handed to another, lmMbHandoff), ghostRejudged /
+         * ghostHeld (per frame the ghosts judged again / kept from the verdict cache,
+         * _lmGhostMatch), calibChecks (a Full Map / unit food calibration check that ran,
+         * Spect#_lmCalibrate). */
         counters: (function () {
-            var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep'];
+            var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
+                'mbHandoffs', 'ghostRejudged', 'ghostHeld', 'calibChecks'];
             var v = Object.create(null), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {
@@ -488,11 +493,15 @@
          * compressed updates), gap (between two applied updates of one connection). Input of the
          * player in control: cursorLate (its 40 ms cursor timer past 40 ms), inputToSend (first
          * unsent mouse move to the cursor send), inputDelay (event timeStamp to handler); loopLag (a
-         * 50 ms probe's delay), renderCpu / frameGap (renderFrame CPU, time between frames). */
+         * 50 ms probe's delay), renderCpu / frameGap (renderFrame CPU, time between frames).
+         * Stages of a spect.js message per role (no main: its decoder is ws-client.js'): shift
+         * (DataView + protocol shift), lz4 (opcode 255's decompression), check (lmWorldUpdateEnd's
+         * pass over a world update, before it is applied); the rest of cb is the parse + apply. */
         net: (function () {
             var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
             var EXTRA = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap'];
-            var NB = 64, NM = X + EXTRA.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
+            var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
+            var NB = 64, NM = Y + ROLES.length * STAGES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
             var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
             var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
             function put(m, ms) {
@@ -518,7 +527,7 @@
             }
             function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
             var api = {
-                roles: ROLES.slice(), extra: EXTRA.slice(),
+                roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(),
                 /* a new capture; auto: the developer mode's switch (sync), which leaves one started
                  * by hand on */
                 start: function (auto) {
@@ -539,6 +548,8 @@
                 /* a socket message of connection c done (t0: its start; v: its view, for the bytes) */
                 packet: function (c, t0, v) { var r = role(c); put(r * 3, performance.now() - t0); bytes[r] += v && v.byteLength > 0 ? v.byteLength : 0; },
                 error: function (c) { errs[role(c)]++; },
+                /* stage s (STAGES) of connection c's message done (t0: its start) */
+                stage: function (c, s, t0) { put(Y + role(c) * 3 + s, performance.now() - t0); },
                 /* a whole world update of connection c applied (t0: its start) */
                 apply: function (c, t0) {
                     var r = role(c);
@@ -572,7 +583,8 @@
                 report: function () {
                     var o = { on: !!(window.clientProfiler && window.clientProfiler.netOn), sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1] };
                     for (var r = 0; r < ROLES.length; r++) {
-                        if (agg[r * 9] || agg[r * 9 + 3] || errs[r]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2) };
+                        if (agg[r * 9] || agg[r * 9 + 3] || errs[r]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
+                            shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2) };
                     }
                     for (var k = 0; k < EXTRA.length; k++) o[EXTRA[k]] = row(X + k);
                     return o;
