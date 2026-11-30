@@ -1397,5 +1397,25 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('BOT-09: a server without integrity still sends window.customProtol, and the bots get it', v3 === 6 && b3 === 6, JSON.stringify({ v3, b3 }));
 })();
 
+/* AM-2: picking a region runs changeregion once (Private ran it twice: two deleteGamemode, two
+ * synchronous connects). The pages' #region has no inline onchange; the delegated handler of setUI
+ * sets app.region and leaves Expanding Land, then runs it. */
+(() => {
+    const root = path.join(__dirname, '..', '..');
+    const pages = ['play.html', 'LMexpress/LMexpress.html'];
+    const inline = pages.map(p => { const m = /<select[^>]*\sid="region"[^>]*>/.exec(fs.readFileSync(path.join(root, p), 'utf8')); return m ? /\sonchange\s*=/i.test(m[0]) : null; });
+    const i = src.indexOf('$(document).on("change", "#region"'), j = src.indexOf('/* If Private was already selected', i);
+    const handlers = [];
+    let runs = 0;
+    const LM = { isLegendWorld: true }, ogario = { isLegendWorld: true }, app = {};
+    if (i >= 0 && j > i) new Function('$', 'document', 'app', 'LM', 'ogario', 'changeregion', src.slice(i, j))(
+        (t) => ({ on(ev, sel, fn) { if (t === 'DOC' && ev === 'change' && sel === '#region') handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; });
+    const regionSel = { value: 'Private' };
+    handlers.forEach(fn => fn.call(regionSel));
+    check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html / LMexpress.html, one delegated handler)',
+        inline.every(x => x === false) && handlers.length === 1 && runs === 1 && app.region === 'Private' && LM.isLegendWorld === false && ogario.isLegendWorld === false,
+        JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region }));
+})();
+
 console.log(fail ? 'FAILED ' + fail : 'all ok');
 process.exit(fail ? 1 : 0);

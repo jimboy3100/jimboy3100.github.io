@@ -2531,6 +2531,8 @@
                 input.remove();
 
             });	*/
+            /* the one handler of a region pick (the pages' #region has no inline onchange):
+             * changeregion runs once, after the region and the Expanding Land flag are set */
             $(document).on("change", "#region", /** @this {HTMLSelectElement} */ function () {
                 app.region = this.value;
                 if (typeof LM !== 'undefined' && LM) LM.isLegendWorld = false;
