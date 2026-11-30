@@ -594,12 +594,26 @@ function appendLMhiFbPs() {
             if (text.includes(OLD) || text.includes('Welcome! You are connected to the OGARio by szymy server. Have a nice mass!')) c.textContent = Premadeletter0;
         });
     };
-    self._obs = new MutationObserver(function (list) {
+    var obs = self._obs = new MutationObserver(function (list) {
         for (var i = 0; i < list.length; i++) {
             for (var n = list[i].addedNodes, k = 0; k < n.length; k++) if (n[k].nodeType === 1) seen(/** @type {Element} */ (n[k]));
         }
     });
-    self._obs.observe(document.body, { childList: true, subtree: true });
+    /* only the chat box and the toast container (it watched the whole page): both are children of
+     * the body, made later (app-menu) or again (toastr removes an empty container and makes a new
+     * one with its toast already in it); the body's own children say when */
+    /** @type {Element | null} */
+    var box = null;
+    /** @type {Element | null} */
+    var tc = null;
+    /** @param {boolean} added made after the start: what it holds is new as well */
+    var attach = function (added) {
+        var b = document.getElementById('chat-box'), t = document.getElementById('toast-container');
+        if (b && b !== box) { box = b; obs.observe(b, { childList: true, subtree: true }); if (added) seen(b); }
+        if (t && t !== tc) { tc = t; obs.observe(t, { childList: true, subtree: true }); if (added) seen(t); }
+    };
+    attach(false);
+    new MutationObserver(function () { attach(true); }).observe(document.body, { childList: true });
 }
 window.appendLMhiFbPs = appendLMhiFbPs;
 appendLMhiFbPs();
