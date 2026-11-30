@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Official Agar.io Daily Deals / Promotions Opener.
  *
  * Recovers and invokes official active promotions via:
@@ -14,7 +15,9 @@
     if (window._lmDailyDealsLoaded) return;
     window._lmDailyDealsLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.store = LM.store || {};
 
     var _ue = window._lmUE || String;
@@ -30,6 +33,7 @@
         setTimeout(function () { window._lmDailyDealOpening = false; }, 750);
     }
 
+    /** @returns {Element | null} agar.io's promotion badge button */
     function findPromoButtonInDom() {
         var promoContainer = document.querySelector(
             '#lm-preserved-official-promo .promo-badge-container, ' +
@@ -60,11 +64,13 @@
         return null;
     }
 
+    /** @returns {any} the offers' Vue component (untyped vendor object), null none */
     function findOffersVueVm() {
         var offersEl = document.getElementById('mainui-offers');
         var vm = offersEl && offersEl.__vue__ ? offersEl.__vue__ : null;
 
         if (!vm && offersEl) {
+            /** @type {HTMLElement | null} */
             var walker = offersEl;
             while (walker && !walker.__vue__) walker = walker.parentElement;
             if (walker && walker.__vue__) vm = walker.__vue__;
@@ -80,6 +86,7 @@
         return vm;
     }
 
+    /** @returns {boolean} true: an offer was opened */
     function openDailyDealsModal() {
         if (!LM.auth.isLoggedIn()) {
             if (window.toastr) {
@@ -185,7 +192,8 @@
 
         /* Second runtime path: active promotion client */
         var promoService = officialCore && officialCore.services ? officialCore.services.promo : null;
-        var activePromoSystem = null, activePromoClient = null, activePromoDelegate = null, activeOfferId = null;
+        /* agar.io's promotion objects (untyped game code: any) and the offer id */
+        var activePromoSystem = /** @type {any} */ (null), activePromoClient = /** @type {any} */ (null), activePromoDelegate = /** @type {any} */ (null), activeOfferId = /** @type {string | null} */ (null);
 
         try {
             if (promoService && typeof promoService.getActivePromotionSystem === 'function') {

@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Config-Driven Boost & Rush Boost Storefronts.
  *
  * Actions: buyConfiguredBoost(productId), useConfiguredBoost(productId), buyAgarRushBoost(productId)
@@ -12,12 +13,15 @@
     if (window._lmBoostStoreLoaded) return;
     window._lmBoostStoreLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.store = LM.store || {};
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
 
+    /** @returns {Record<string, unknown>} application.user.boosts: product id -> count */
     function getBoostInventory() {
         if (window.application && window.application.user && window.application.user.boosts) {
             return window.application.user.boosts;
@@ -28,10 +32,12 @@
         return {};
     }
 
+    /** @param {string} productId @returns {number} */
     function getBoostOwnedCount(productId) {
         return Math.max(0, Number(getBoostInventory()[productId]) || 0);
     }
 
+    /** @param {string} productId @returns {number} */
     function getRushBoostOwnedCount(productId) {
         var inventory =
             (window.application && window.application.user && window.application.user.rushBoosts) ||
@@ -40,7 +46,9 @@
         return Math.max(0, Number(inventory[productId]) || 0);
     }
 
-    /** Shared click handler for soft-purchased boost/rush buttons. */
+    /** Shared click handler for soft-purchased boost/rush buttons.
+     * @param {HTMLButtonElement} btn @param {string} purchaseId @param {string} idleLabel
+     * @param {() => boolean} onBuy true: the purchase was sent */
     function bindSoftPurchaseClick(btn, purchaseId, idleLabel, onBuy) {
         btn.onclick = function () {
             if (!purchaseId || typeof onBuy !== 'function') return false;
@@ -68,6 +76,7 @@
         };
     }
 
+    /** @param {unknown} boostType 'xp' or 'mass' @returns {boolean} false: the shop is off or the type unknown */
     function showConfiguredBoostModal(boostType) {
         if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
         boostType = String(boostType || '').toLowerCase();
@@ -83,10 +92,10 @@
         modal.dataset.boostType = boostType;
 
         var catalog = typeof window.getAgarBoostCatalog === 'function'
-            ? window.getAgarBoostCatalog().filter(function (item) { return item && item.type === boostType; })
+            ? window.getAgarBoostCatalog().filter(/** @param {LmBoostInfo | null} item */ function (item) { return item && item.type === boostType; })
             : [];
 
-        catalog.sort(function (a, b) {
+        catalog.sort(/** @param {LmBoostInfo} a @param {LmBoostInfo} b */ function (a, b) {
             var pa = (a.categoryPosition != null) ? a.categoryPosition : 99;
             var pb = (b.categoryPosition != null) ? b.categoryPosition : 99;
             if (pa !== pb) return pa - pb;
@@ -122,7 +131,7 @@
             var grid = document.createElement('div');
             grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;';
 
-            catalog.forEach(function (info) {
+            catalog.forEach(/** @param {LmBoostInfo} info */ function (info) {
                 var owned = getBoostOwnedCount(info.productId);
                 var duration = typeof window.formatAgarDurationSeconds === 'function'
                     ? window.formatAgarDurationSeconds((Number(info.durationMins) || 0) * 60, true)
@@ -138,7 +147,7 @@
                 if (info.categoryTitle) card.dataset.categoryTitle = info.categoryTitle;
                 if (info.categoryDescription) card.dataset.categoryDescription = info.categoryDescription;
                 if (info.categoryImage) card.dataset.categoryImage = info.categoryImage;
-                if (info.categoryPosition != null) card.dataset.categoryPosition = info.categoryPosition;
+                if (info.categoryPosition != null) card.dataset.categoryPosition = /** @type {any} */ (info.categoryPosition); /* dataset turns the number into text (any: it types the value as a string) */
 
                 if (info.bestDeal) {
                     var bestTag = document.createElement('div');
@@ -239,13 +248,14 @@
     function showXPBoostModal()   { return showConfiguredBoostModal('xp'); }
     function showMassBoostModal() { return showConfiguredBoostModal('mass'); }
 
+    /** @returns {boolean} */
     function showRushBoostModal() {
         var t = LM.theme.getModalTheme();
         var modal = LM.ui.createModalOverlay('lm-rush-boost-modal', 1000000);
 
         var catalog = typeof window.getAgarRushBoostCatalog === 'function'
             ? window.getAgarRushBoostCatalog() : [];
-        catalog = catalog.filter(function (info) {
+        catalog = catalog.filter(/** @param {LmRushBoostInfo | null} info */ function (info) {
             if (!info) return false;
             var vis = String(info.visibility || '').toLowerCase();
             return (!vis || vis === 'default' || vis === 'visible');
@@ -281,7 +291,7 @@
             var gridEl = document.createElement('div');
             gridEl.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;';
 
-            catalog.forEach(function (info) {
+            catalog.forEach(/** @param {LmRushBoostInfo} info */ function (info) {
                 var owned = getRushBoostOwnedCount(info.productId);
                 var priceText = LM.theme.formatPrice(info.price, info.currency, _ur('lmx.ui.unavailable'));
 

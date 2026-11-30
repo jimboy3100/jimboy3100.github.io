@@ -313,6 +313,18 @@ interface LmPremiumPotionInfo {
     orderInShop: number; visibility: string; coinText: string; skinPieces: number; minSpecialPieces: number;
     rawType: unknown; rawShop: unknown; rawPurchase: unknown; rawVisualHelp: unknown;
 }
+/* window.getAgarBoostCatalog (config-economy.js): an XP / mass boost; category*: the 'Shop - Boost Category' row (server JSON) */
+interface LmBoostInfo {
+    productId: string; purchaseId: string; type: string; multiplier: number; durationMins: number;
+    price: number | null; currency: LmGcField; bestDeal: boolean;
+    categoryTitle: LmGcField; categoryDescription: LmGcField; categoryImage: LmGcField; categoryPosition: number | null;
+    [field: string]: unknown;
+}
+/* window.getAgarRushBoostCatalog (config-evaluators.js): a Rush boost */
+interface LmRushBoostInfo {
+    productId: string; purchaseId: string; price: number | null; currency: LmGcField;
+    visibility?: LmGcField; addition?: LmGcField; position?: LmGcField; [field: string]: unknown;
+}
 /* shop-hub.js: a tile of the shop hub */
 interface LmStoreCategory { id: string; name: string; gradient: string; icon: string; bgGraphic: string; action: () => void; }
 interface LmStore {
@@ -323,6 +335,19 @@ interface LmStore {
     /* potions-store.js */
     showPotionDetailModal?: (potionType: string) => boolean;
     showPremiumPotionsModal?: () => false | void;
+    /* boost-store.js */
+    getBoostInventory?: () => Record<string, unknown>;
+    getBoostOwnedCount?: (productId: string) => number;
+    getRushBoostOwnedCount?: (productId: string) => number;
+    showConfiguredBoostModal?: (boostType: unknown) => boolean;
+    showXPBoostModal?: () => boolean;
+    showMassBoostModal?: () => boolean;
+    showRushBoostModal?: () => boolean;
+    refreshOpenBoostShop?: () => void;
+    refreshOpenRushShop?: () => void;
+    /* daily-deals.js: opens agar.io's own offer */
+    openDailyDealsModal?: () => boolean;
+    showDailyDealsCarouselModal?: () => boolean;
 }
 
 /* ---- page globals the area uses by bare name ---- */
@@ -339,14 +364,16 @@ declare var _lmsdE: LmShopTranslate;
 declare var getShopTheme: () => LmShopTheme;
 declare var _sdEscHtml: (value: unknown) => string;
 
+/* agar.io's Vue UI: the component of an element (untyped vendor object) */
+interface Element {
+    __vue__?: any;
+}
 /* expando properties the area sets on its own DOM elements */
 interface HTMLElement {
     /* shop-modal-factory.js createModal: closes the modal */
     _lmClose?: (e?: Event) => void;
     /* shop-deals-grid.js: the delegated listeners are bound once */
     _lmDealBuyBound?: boolean; _lmDealPriceBound?: boolean; _lmOfferBundleBound?: boolean;
-    /* agar.io's Vue UI: the component of an element (untyped vendor object) */
-    __vue__?: any;
 }
 /* shop-config-loader.js (window.LoadGameConfiguration) */
 declare function LoadGameConfiguration(): void;
