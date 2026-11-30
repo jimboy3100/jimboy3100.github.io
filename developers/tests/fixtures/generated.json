@@ -57,7 +57,9 @@
     "developers/skins/**",
     "LMexpress/skins/vanilla/**",
     "LMexpress/skins/lowres/**",
-    "agario/live/flags/**"
+    "agario/live/flags/**",
+    "agario/live/GameConfiguration.json",
+    "developers/audit/manifest.json"
    ],
    "check": [
     "developers/skins/build-registry.js",
