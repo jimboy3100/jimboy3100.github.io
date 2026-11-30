@@ -12,7 +12,6 @@
   },
   "files": [
     "types/lm-globals.d.ts",
-    "../LMexpress/engine/mergetimer.js",
     "../LMexpress/engine/skinresolver.js",
     "../LMexpress/engine/core/agar-config/config-evaluators.js"
   ]

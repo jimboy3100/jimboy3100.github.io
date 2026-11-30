@@ -1,22 +1,25 @@
 #!/usr/bin/env node
-/* Type check without a build step (owner audit "new 6", ARCH-03): the TypeScript checker reads a
- * few plain engine files as JavaScript (allowJs + checkJs, noEmit: nothing is compiled, GitHub Pages
- * keeps serving the files as they are). The files and options are developers/tsconfig.check.json,
- * the page's globals developers/types/lm-globals.d.ts; each checked file starts with // @ts-check.
+/* Type check (owner audit "new 6", ARCH-03; "new 7" build pilot). Two projects, nothing emitted:
+ *   developers/tsconfig.check.json  plain engine files read as JavaScript (allowJs + checkJs, loose),
+ *     the page's globals in developers/types/lm-globals.d.ts; each checked file starts with
+ *     // @ts-check. GitHub Pages serves those files as they are.
+ *   developers/tsconfig.json  the TypeScript sources in src/ (strict), the page globals they use in
+ *     src/types/page.d.ts. developers/build/build.js builds them into their public classic scripts
+ *     and runs this check through check() below (developers/build/README.md).
  *
- * The checker is not part of the repository. This script uses, in this order:
- *   developers/node_modules/typescript (cd developers && npm install --no-save typescript),
- *   a typescript package Node finds from here, or the tsc command on the PATH (npm i -g typescript).
- * Without one it says so and exits 0 (nothing to check against).
+ * The checker: developers/node_modules/typescript (cd developers && npm install, pinned in
+ * developers/package.json), a typescript package Node finds from here, or the tsc command on the
+ * PATH. Without one it says so and exits 0 (nothing to check against).
  *
- * To check one more file: add it to "files" in developers/tsconfig.check.json, start it with
+ * To check one more plain JS file: add it to "files" in developers/tsconfig.check.json, start it with
  * // @ts-check, declare in lm-globals.d.ts the globals it uses by bare name, run this script and
  * fix what is a real error (a JSDoc cast is enough where the checker cannot know the type).
  *   node developers/tools/typecheck.js */
 'use strict';
-const path = require('path'), cp = require('child_process');
+const path = require('path'), fs = require('fs'), cp = require('child_process');
 const DEV = path.join(__dirname, '..');
 const CONFIG = path.join(DEV, 'tsconfig.check.json');
+const SRC_CONFIG = path.join(DEV, 'tsconfig.json');
 
 function findTsc() {
     for (const from of [DEV, __dirname]) {
@@ -29,20 +32,45 @@ function findTsc() {
     return null;
 }
 
-const tsc = findTsc();
-if (!tsc) {
-    console.log('typecheck skipped: no TypeScript checker found (cd developers && npm install --no-save typescript, or npm i -g typescript)');
-    process.exit(0);
+/* the files a project checks: "files" of tsconfig.check.json, the .ts files of src/ for tsconfig.json */
+function countFiles(config) {
+    if (config === SRC_CONFIG) {
+        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) =>
+            n + (e.isDirectory() ? walk(path.join(d, e.name)) : /\.ts$/.test(e.name) ? 1 : 0), 0);
+        const src = path.join(DEV, '..', 'src');
+        return fs.existsSync(src) ? walk(src) : 0;
+    }
+    return require(config).files.filter((f) => /\.js$/.test(f)).length;
 }
-const t0 = Date.now();
-const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', CONFIG, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
-const out = ((r.stdout || '') + (r.stderr || '')).trim();
-const version = cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
-const files = require(CONFIG).files.filter((f) => /\.js$/.test(f)).length;
-if (r.status === 0) {
-    console.log('typecheck ok: ' + files + ' files, ' + version + ' (' + (Date.now() - t0) + ' ms)');
-    process.exit(0);
+
+/* one project: { ok, out, ms, files, errors } */
+function check(tsc, config) {
+    const t0 = Date.now();
+    const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
+    const out = ((r.stdout || '') + (r.stderr || '')).trim();
+    return { ok: r.status === 0, out, ms: Date.now() - t0, files: countFiles(config), errors: (out.match(/error TS\d+/g) || []).length };
 }
-console.log(out);
-console.log('typecheck FAILED (' + version + ', ' + (out.match(/error TS\d+/g) || []).length + ' errors)');
-process.exit(1);
+
+function version(tsc) {
+    return cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
+}
+
+module.exports = { findTsc, check, version, CONFIG, SRC_CONFIG };
+
+if (require.main === module) {
+    const tsc = findTsc();
+    if (!tsc) {
+        console.log('typecheck skipped: no TypeScript checker found (cd developers && npm install)');
+        process.exit(0);
+    }
+    const v = version(tsc);
+    let failed = 0;
+    for (const [name, config] of [['js', CONFIG], ['src', SRC_CONFIG]]) {
+        const r = check(tsc, config);
+        if (r.ok) { console.log('typecheck ok (' + name + '): ' + r.files + ' files, ' + v + ' (' + r.ms + ' ms)'); continue; }
+        console.log(r.out);
+        console.log('typecheck FAILED (' + name + ', ' + v + ', ' + r.errors + ' errors)');
+        failed++;
+    }
+    process.exit(failed ? 1 : 0);
+}

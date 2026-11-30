@@ -10,6 +10,7 @@ assets and generated download paths in their existing locations.
 | Shared userscript/extension bootstrap | [../loader/build.js](../loader/build.js) | `node developers/loader-build.js` (or `--check`) |
 | Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cjs](knowledge/knowledge-mcp.cjs) | `node developers/knowledge-mcp.cjs` |
 | Manual IndexNow | [site/indexnow.py](site/indexnow.py) | `python developers/indexnow.py` (use `--dry-run` to preview) |
+| TypeScript modules (`src/`) and type check | [../build/build.js](../build/build.js), [typecheck.js](typecheck.js) | `node developers/build/build.js` (or `--check`), `node developers/tools/typecheck.js` |
 | Release notes | [changelog-releases.js](changelog-releases.js) | `node developers/tools/changelog-releases.js` |
 | Source export | [concat_mod.js](concat_mod.js) | Existing source-export tool |
 
