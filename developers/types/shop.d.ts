@@ -144,23 +144,23 @@ interface LmShopModalButton {
     action?: 'close' | (() => void);
 }
 interface LmShopModalOpts {
-    theme?: Partial<LmShopTheme>; overlayBg?: string; backdropFilter?: string; zIndex?: number;
-    aria?: boolean; ariaLabelledBy?: string; borderColor?: string | null; width?: string;
-    headerBg?: string | null; headerColor?: string; headerHtml?: string; bodyPadding?: string; bodyHtml?: string;
+    theme?: Partial<LmShopTheme>; overlayBg?: string; backdropFilter?: string; zIndex?: number | undefined;
+    aria?: boolean; ariaLabelledBy?: string; borderColor?: string | null | undefined; width?: string;
+    headerBg?: string | null | undefined; headerColor?: string | undefined; headerHtml?: string; bodyPadding?: string; bodyHtml?: string;
     footerButtons?: LmShopModalButton[]; footerHtml?: string; rawInnerHtml?: string;
 }
 interface LmShopConfirmModalOpts {
     theme?: Partial<LmShopTheme>; escapeHtml?: (s: unknown) => string; i18n?: LmShopTranslate;
-    title?: string; priceLabel?: string; subtitle?: string; width?: string; zIndex?: number; headerHtml?: string;
+    title?: string; priceLabel?: string | undefined; subtitle?: string; width?: string; zIndex?: number; headerHtml?: string;
     borderColor?: string | null; headerBg?: string | null; headerColor?: string; onConfirm?: () => void;
 }
 /* dealCard / dealBuyButton options (shop-deal-card.js); the ...Html fields are HTML already */
 interface LmShopDealCardOpts {
-    theme?: Partial<LmShopTheme>; borderColor?: string; titleColor?: string; transition?: boolean;
+    theme?: Partial<LmShopTheme>; borderColor?: string | undefined; titleColor?: string | undefined; transition?: boolean;
     iconHtml?: string; titleHtml?: string; subtitleHtml?: string; extraHtml?: string;
     priceHtml?: string; buttonHtml?: string;
 }
-interface LmShopDealButtonOpts { label?: string; bg?: string; color?: string; classes?: string; attrs?: string; padding?: string; }
+interface LmShopDealButtonOpts { label?: string; bg?: string | undefined; color?: string | undefined; classes?: string; attrs?: string; padding?: string; }
 interface LmShopButtonOpts { onDone?: () => void; selector?: string; }
 interface LmShop {
     /* shop-i18n.js: the translate / escape owners (t, te, esc are the short names) */

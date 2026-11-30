@@ -54,7 +54,7 @@ interface LmMobileRect { x: number; y: number; w: number; h: number }
 /* a thing of the overlap check: a control's handle or a fixed part of the screen (fixed: the
  * editor does not move it; round: tested as a circle; lk / lv: its name, as in LmMobileControlDef) */
 interface LmMobileOverlapItem extends LmMobileRect {
-    id: string; lk?: string; lv?: number[]; round?: boolean; fixed?: boolean;
+    id: string; lk?: string; lv?: number[] | undefined; round?: boolean; fixed?: boolean;
 }
 
 /* the inline style properties apply() writes on a slot */

@@ -35,7 +35,7 @@
     /* the human's commands (decodeClient, tests); input() checks them */
     /** @typedef {{ t: 'move', x: number, y: number } | { t: 'split', n?: number } | { t: 'eject' } | { t: 'spawn' } | { t: 'spectate' }} SimCmd */
     /* an exercise's result(); finish() adds ticks, reason and peak (SimResult) */
-    /** @typedef {{ ok: boolean, score: number, lines: Array<Array<string | number>>, rounds?: Array<{ ok: boolean, ms: number, splits: number, delay: number, score?: number }> }} SimScore */
+    /** @typedef {{ ok: boolean, score: number, lines: Array<Array<string | number>>, rounds?: Array<{ ok: boolean, ms: number, splits: number, delay: number, score?: number | undefined }> }} SimScore */
     /** @typedef {SimScore & { ticks: number, reason: string, peak: number }} SimResult */
     /* the exercise's state (w.ex): the hooks the engine calls, plus each exercise's own fields */
     /** @typedef {{ clear?: SimCircle[], allowDeath?: boolean, onSplit?(w: SimWorld, p: SimPlayer, n: number): void, onEject?(w: SimWorld, p: SimPlayer, n: number): void, onFood?(w: SimWorld, A: SimCell, B: SimCell): void, onEjectEaten?(w: SimWorld, A: SimCell, B: SimCell): void, onPop?(w: SimWorld, A: SimCell, V: SimCell): void, onKill?(w: SimWorld, A: SimCell, B: SimCell): void, onShot?(w: SimWorld, V: SimCell, nv: SimCell): void, [key: string]: unknown }} SimExBase */

@@ -677,7 +677,7 @@
     var FLOOR_MASS = [1000, 2500, 5000, 8000, 12000], FLOOR_BIG = [500, 1200, 2500, 4000, 6000], FLOOR_BIG_N = [2, 2, 3, 3, 3];
     var FLOOR_SURVIVE = [2, 3, 5, 6, 8], FLOOR_PLAYTIME = [10, 20, 30, 45, 60];
     /* opts: { mode } the mode played now */
-    /** @param {AnGame[]} games @param {string} key @param {{ m?: unknown, t?: unknown } | null} [pb] @param {{ mode?: string }} [opts] @returns {AnGoal[]} */
+    /** @param {AnGame[]} games @param {string} key @param {{ m?: unknown, t?: unknown } | null} [pb] @param {{ mode?: string | undefined }} [opts] @returns {AnGoal[]} */
     function generateDaily(games, key, pb, opts) {
         var prof = playerProfile(games, opts && opts.mode), mode = prof.mode;
         var recent = prof.list.slice(-DAILY_RECENT);

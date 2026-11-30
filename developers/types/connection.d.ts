@@ -13,7 +13,7 @@ interface LmConnection {
     /* one more at each connect(); a delayed step of an older connect() compares it (undefined before the first) */
     _connectSeq?: ConnectionGeneration;
     /* from the host name in connect() (_earlyType); Replays set the recording's (lmReplayApplyType) */
-    serverType?: LmServerType;
+    serverType?: LmServerType | undefined;
     /* Expanding Land / LegendWorld identified (beacon); reset to false at each connect() */
     isLegendWorld: boolean;
     /* an official agar.io / miniclippt.com host name */

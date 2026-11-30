@@ -31,7 +31,7 @@
     /** @typedef {Error & { lmBig?: boolean, lmStale?: boolean }} RsErr */
     /* a Dying Light point (cleanDl); RsDlLook: the look at a time (dlAt; t and ps added for a clip) */
     /** @typedef {{ t: number, on: number, i?: string, cy?: number, ck?: number, ps?: number }} RsDl */
-    /** @typedef {{ t?: number, on: number, i?: string, cy?: number, ck?: number, ps?: number }} RsDlLook */
+    /** @typedef {{ t?: number, on: number, i?: string | undefined, cy?: number | undefined, ck?: number, ps?: number }} RsDlLook */
     /* a recording's ._lm while it records (window._lmRecM in ogario.v4.js) */
     /** @typedef {{ t: number[], s: number[], e: RsFlat, c: number[], dl?: RsDl[] | null, p?: string }} RsLive */
     /* the Studio data in memory (readSidecar, or a live recording's: live set) */
@@ -195,7 +195,7 @@
         if (!side.t) delete side.t;
         if (extra && extra.start > 0) side.start = extra.start;
         /* protoOk() found meta.p */
-        if (protoOk(meta && meta.p)) side.p = /** @type {RsLive} */ (meta).p;
+        if (protoOk(meta && meta.p)) side.p = /** @type {string} */ (/** @type {RsLive} */ (meta).p);
         var dl = cleanDl(meta && meta.dl);
         if (dl.length) side.dl = dl;
         return side;

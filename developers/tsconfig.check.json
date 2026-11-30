@@ -15,7 +15,9 @@
     "strict": true,
     "noImplicitAny": true,
     "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true
   },
   "files": [
     "../LMexpress/bannedUID.js",

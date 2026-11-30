@@ -273,7 +273,7 @@
     /** @param {string} key @param {unknown} [vars] lmT's {0} values @returns {string} */
     function T(key, vars) { return W.lmT ? W.lmT(key, vars) : key; }
     /* the shown name of a control or of a fixed part of the screen */
-    /** @param {{ id: string, lk?: string, lv?: number[] } | null | undefined} o */
+    /** @param {{ id: string, lk?: string, lv?: number[] | undefined } | null | undefined} o */
     function lab(o) { return o ? (o.lk ? T(o.lk, o.lv) : o.id) : ''; }
     /* (the cast: the pattern only matches these five characters) */
     /** @param {unknown} s */

@@ -29,7 +29,7 @@ interface LmTokenBox extends HTMLInputElement {
     _lmValWatch?: boolean;
 }
 /* the value accessors of an input's prototype (Object.getOwnPropertyDescriptor(..., 'value')) */
-interface LmValueAccessors { get(this: unknown): unknown; set(this: unknown, v: unknown): void; enumerable?: boolean; }
+interface LmValueAccessors { get(this: unknown): unknown; set(this: unknown, v: unknown): void; enumerable: boolean; }
 
 /* window.LMDyingLight while it is on (modules/dyinglight/dyinglight.js): the calls the world
  * renderers make, each checked with typeof before it is called */
