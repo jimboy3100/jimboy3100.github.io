@@ -128,8 +128,8 @@
                 if (trusted !== false && window._lmHelloNick == null && $('#message-box').css('display') == 'none' && $('#clantag').val() != '') {
                     window._lmHelloNick = $('#nick').val();
                     clearTimeout(window._lmHelloT);
-                    toastr.info(window.Premadeletter22 + ' ' + esc(window.playerMsg) + ': Hello Team');
-                    $('#nick').val('Hello Team');
+                    $('#nick').val('Hello Team'); /* the command's nick (protocol value, not a text) */
+                    toastr.info(window.Premadeletter22 + ' ' + esc(window.playerMsg) + ': ' + esc($('#nick').val()));
                     $('#helloContainer').show();
                     if (typeof window.newsubmit === 'function') window.newsubmit();
                     window._lmHelloT = setTimeout(function () {

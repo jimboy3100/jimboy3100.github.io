@@ -2308,7 +2308,7 @@
                     /* minimap switched off: it was still drawn 30x/s; only keep the sector
                      * (team chat %currentSector%, quadrant replies) up to date */
                     if (!defaultmapsettings.showMiniMap) {
-                        if (ogario.mapOffsetFixed) app.currentSector = app.calculateMapSector(ogario.playerX, ogario.playerY, true);
+                        if (ogario.mapOffsetFixed) { var _lmSecP = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, false, app._lmSecPt || (app._lmSecPt = {})) : null; /* the controlled player, not the camera (a centred multibox frame) */ app.currentSector = app.calculateMapSector(_lmSecP ? _lmSecP.x : ogario.playerX, _lmSecP ? _lmSecP.y : ogario.playerY, true); }
                         return;
                     }
                     app.drawMiniMap();
