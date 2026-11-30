@@ -152,6 +152,26 @@
             var own = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
+            /* What the import wrote for the player profiles and the Multibox players' profiles. A
+             * setting applied below saves this device's over them before they are read: the
+             * profile count (setProfileCount saves this device's list, resized, and the profiles
+             * it cuts as the hidden ones), "Maximum Multibox players" (ensureMbSlots saves this
+             * device's slots). They are put back once the settings are applied (putBack), so the
+             * slots below and the profiles at the end load the imported ones. */
+            var kept = [];
+            ['ogarioPlayerProfiles', 'ogarioPlayerProfilesExtra', 'lmMbProfileSlots'].forEach(function (k) {
+                if (touched.indexOf(k) === -1) return;
+                try { kept.push([k, window.localStorage.getItem(k)]); } catch (e) { }
+            });
+            var putBack = function () {
+                kept.forEach(function (p) {
+                    try {
+                        if (window.localStorage.getItem(p[0]) === p[1]) return;
+                        if (p[1] === null) window.localStorage.removeItem(p[0]);
+                        else window.localStorage.setItem(p[0], p[1]);
+                    } catch (e) { fail(p[0]); }
+                });
+            };
             if (sel('ogarioSettings') && v.ogarioSettings && typeof v.ogarioSettings === 'object') {
                 var sv = v.ogarioSettings;
                 var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
@@ -177,6 +197,7 @@
                     if (AFTER[k] && typeof app[AFTER[k]] === 'function') { try { app[AFTER[k]](); } catch (e) { fail(k); } }
                 });
                 app._lmBatchSave = wasB;
+                putBack();
                 try { this.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }
                 /* the Undo preset copy the import wrote or removed (lmImportExtras) */
                 if (typeof app._lmPresetUndoSync === 'function') { try { app._lmPresetUndoSync(); } catch (e) { } }

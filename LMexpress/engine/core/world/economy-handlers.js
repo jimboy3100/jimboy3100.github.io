@@ -862,10 +862,19 @@
              * Interaction with share/download buttons clears this timer. */
             if (this._gameOverDismissTimer) clearTimeout(this._gameOverDismissTimer);
             var goSelf = this;
+            /* The main player died while Multibox units still play: the card (screen centre, top
+             * z-index) sat over the unit being controlled and took its aim and clicks for 12 s.
+             * As after a respawn (app-menu.js spawn): the mouse goes through to the game, its close
+             * button stays clickable, and it closes after 3 s. */
+            var goUnits = typeof lmMbLiving === 'function' && lmMbLiving() - (lmMbAlive(window.legendmod) ? 1 : 0) > 0;
+            if (goUnits) {
+                modal.style.pointerEvents = 'none';
+                if (closeBtn) closeBtn.style.pointerEvents = 'auto';
+            }
             this._gameOverDismissTimer = setTimeout(function () {
                 goSelf._gameOverDismissTimer = null;
                 dismissGameOver();
-            }, 12000);
+            }, goUnits ? 3000 : 12000);
         },
         updateEvents(event) {
             /*

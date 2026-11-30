@@ -2271,5 +2271,48 @@ function death(o) {
     }
 }
 
+/* The Game Over card (opcode 62 -> showSessionStats) when the main player dies while a unit still
+ * plays: the mouse goes through it to the unit (its close button stays clickable) and it closes
+ * after 3 s; with no unit alive it takes the mouse and stays 12 s as before. The real
+ * showSessionStats, lmMbAlive, lmMbUnits and lmMbLiving run on a small fake page. */
+{
+    const show = block(v4, '        showSessionStats(u) {');
+    const mbFns = ['function lmMbAlive(p) {', 'function lmMbUnits(out) {', 'function lmMbLiving() {'].map((s) => block(v4, s));
+    const card = (unitAlive) => {
+        const els = {}, timers = [];
+        const mk = (id) => {
+            const e = {
+                id, style: {}, parentNode: null, isConnected: true, addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], remove: noop, setAttribute: noop,
+                appendChild(ch) { ch.parentNode = e; return ch; }, removeChild(ch) { ch.parentNode = null; },
+                getContext: () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ({ addColorStop: noop })), set: (o, k, v) => { o[k] = v; return true; } })
+            };
+            /* the card's HTML: an element for each id in it, the first is the card */
+            Object.defineProperty(e, 'innerHTML', { set(h) { (h.match(/id="[^"]+"/g) || []).forEach((m) => { const k = m.slice(4, -1); els[k] = mk(k); }); e.firstChild = els['lm-gameover-modal']; } });
+            return e;
+        };
+        const c = {
+            document: { getElementById: (k) => els[k] || null, createElement: () => mk(''), head: mk('head'), body: mk('body') }, navigator: {},
+            Date, Math, JSON, Object, Array, Number, String, parseInt, Proxy, console,
+            setTimeout: (f, ms) => { timers.push(ms); return timers.length; }, clearTimeout: noop,
+            defaultmapsettings: { massFormat: 2 }, lmThemeEffective: () => ({}), _lmTH: (k) => k, lmT: (k) => k, lmKillerShown: () => null, _lmPersonalBests: () => ({}),
+            $: () => ({ val: () => '', text: () => '', stop() { return this; }, show() { return this; } }), lmMbPlayers: { ordered: [], isCurrent: () => false },
+            application: { escapeHTML: (s) => s }, LMEvents: { _has: () => false }
+        };
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(mbFns.join('\n') + '\nvar _lmMbList = [];\nwindow.legendmod = { play: false, ' + show + ' };', c);
+        c.spects = [{ player: true, active: unitAlive }];
+        c.legendmod.showSessionStats({ finalMass: 500 });
+        const m = els['lm-gameover-modal'], x = els['lm-go-close'];
+        return [m && m.style.pointerEvents, x && x.style.pointerEvents, timers[timers.length - 1]].join();
+    };
+    check('Game Over card found (showSessionStats, lmMbLiving)', !!show && mbFns.every(Boolean));
+    if (show && mbFns.every(Boolean)) {
+        const live = card(true), dead = card(false);
+        check('main player dead, a unit still plays: the Game Over card lets the mouse through (close button clickable) and closes after 3 s', live === 'none,auto,3000', live);
+        check('    ... no unit alive: it takes the mouse and stays 12 s as before', dead === ',,12000', dead);
+    }
+}
+
 console.log(failed ? failed + ' failed' : 'all multibox death checks passed');
 process.exit(failed ? 1 : 0);

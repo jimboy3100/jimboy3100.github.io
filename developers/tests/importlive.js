@@ -201,5 +201,64 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         doneSrc.length > 0 && JSON.stringify(shown.map(x => x[0])) === '["warning","info","warning","success"]' && shown[0][1] === 'pkg.hor9w.importNotApplied:jellyPhisycs' && shown[2][1] === 'pkg.hor9w.importNotApplied:glAntialias', shown);
 }
 
+/* A5: an import that changes the profile count or "Maximum Multibox players" keeps the imported
+ * player profiles and Multibox players' profiles: setProfileCount / the multiboxAmount case of
+ * setSettings saved this device's over them before _lmImportProfilesLive and the slots block read
+ * them. The real setSettings, _lmImportLive, setProfile, _lmMbSlotsLoad, ensureMbSlots,
+ * _lmFitProfiles and setProfileCount run here; _lmImportProfilesLive records what it would load. */
+{
+    const J = JSON.stringify;
+    const blk = (start) => { const i = og.indexOf(start); if (i < 0) return ''; for (let k = og.indexOf('{', i), d = 0; k < og.length; k++) { if (og[k] === '{') d++; else if (og[k] === '}' && !--d) return og.slice(i, k + 1); } return ''; };
+    const mcut = (a, b) => { const t = cut(og, a, b); return t.slice(0, t.lastIndexOf('},') + 1); };
+    const evA = og.indexOf('/* LMEvents: hooks'), ev = og.slice(evA, og.indexOf('window.OgVer', evA));
+    const rls = cut(og, 'function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage');
+    const meth = [mcut('        setSettings(id, checked) {', "        /* A setting's switch (and its Switchery"), mcut('        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {')]
+        .concat(['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
+            '        setProfileboxShadow() {', '        _lmFitProfiles(n) {', '        setProfileCount() {'].map(blk)).join(',\n');
+    const mem = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+    /* this device: 15 profiles "device<i>" (one hidden), 2 players max, P1 0 / P2 1; the import
+     * writes its keys (as importSettings does), then _lmImportLive applies them */
+    const runImp = (settings, impProfiles, impSlots) => {
+        const ls = mem();
+        const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } };
+        c.window = c; vm.createContext(c);
+        vm.runInContext(cut(og, 'var themePresets = {', 'var defaultSettings = {'), c);
+        vm.runInContext(cut(og, 'var defaultSettings = {', 'cimg2 = new Image;'), c);
+        vm.runInContext(cut(og, 'var defaultmapsettings = {', '/* ─── §3.3 profiles'), c);
+        vm.runInContext(ev, c);
+        vm.runInContext(rls + '\nvar ogario = {}; var LM = {}; window.legendmod = LM; defaultmapsettings.profileNumber = 15; defaultmapsettings.multiboxAmount = 2;\n' +
+            'var profiles = []; for (var i = 0; i < 15; i++) profiles.push({ nick: "device" + i, clanTag: "", skinURL: "", color: "#111" });\n' +
+            'function $(sel) { var o = { length: 0, val: function () { return o; }, text: function () { return o; }, colorpicker: function () { return o; }, removeClass: function () { return o; }, addClass: function () { return o; }, css: function () { return o; }, closest: function () { return o; }, remove: function () { return o; }, append: function () { return o; } }; return o; }\n' +
+            'var application = window.application = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [], _lmSliderCb: { profileNumber: "setProfileCount", multiboxAmount: null }, _lmOptionUi() { }, setSkinPreview() { }, profiling() { },\n' +
+            ' _lmImportProfilesLive() { window._seen = localStorage.getItem("ogarioPlayerProfiles"); window._seenExtra = localStorage.getItem("ogarioPlayerProfilesExtra"); },\n' +
+            ' saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); },\n' + meth + ' };', c);
+        const a = c.application;
+        ls.setItem('ogarioPlayerProfiles', J(c.profiles));
+        ls.setItem('ogarioPlayerProfilesExtra', J([{ nick: 'deviceHidden' }]));
+        ls.setItem('ogarioSelectedProfile', '0'); ls.setItem('ogarioSelectedOldProfile', '1');
+        a.setProfile();
+        const imp = { ogarioSettings: settings }, touched = [], backup = {};
+        const put = (k, t) => { if (!(k in backup)) { backup[k] = ls.getItem(k); touched.push(k); } if (t === null) ls.removeItem(k); else ls.setItem(k, t); };
+        put('ogarioSettings', J(settings));
+        if (impProfiles) { imp.ogarioPlayerProfiles = impProfiles; put('ogarioPlayerProfiles', J(impProfiles)); put('ogarioPlayerProfilesExtra', null); }
+        if (impSlots) { imp.lmMbProfileSlots = impSlots; put('lmMbProfileSlots', J(impSlots)); }
+        const failed = [];
+        a._lmImportLive(imp, k => k === 'ogarioSettings' || (k === 'ogarioPlayerProfiles' && !!impProfiles), backup, touched, failed);
+        return { seen: c._seen ? JSON.parse(c._seen) : null, extra: c._seenExtra, slots: ls.getItem('lmMbProfileSlots'), sel: [a.selectedProfile, a.selectedOldProfile], failed };
+    };
+    const impP = (n) => { const o = []; for (let i = 0; i < n; i++) o.push({ nick: 'imported' + i, clanTag: '', skinURL: 'https://x/' + i + '.png', color: '#222' }); return o; };
+    const r1 = runImp({ profileNumber: 30 }, impP(30));
+    check('live import, profile count 15 -> 30 with the profiles: the imported 30 are loaded, not this device\'s', meth.indexOf('setProfileCount() {') > 0 && !!r1.seen && r1.seen.length === 30 &&
+        r1.seen[0].nick === 'imported0' && r1.seen[29].nick === 'imported29' && r1.extra === null && !r1.failed.length, r1.seen && r1.seen.slice(0, 2).map(p => p.nick).concat([r1.extra]));
+    const r2 = runImp({ profileNumber: 10 }, impP(10));
+    check('    ... profile count 15 -> 10: the imported 10 loaded, this device\'s cut ones not kept as hidden profiles', !!r2.seen && r2.seen.length === 10 && r2.seen[0].nick === 'imported0' && r2.extra === null,
+        r2.seen && [r2.seen.length, r2.seen[0].nick, r2.extra]);
+    const r3 = runImp({ multiboxAmount: 4 }, null, { v: 1, slots: [5, 6, 7, 8] });
+    check('live import, "Maximum Multibox players" 2 -> 4 with the players\' profiles: P1..P4 as imported, the pair follows', r3.slots === '{"v":1,"slots":[5,6,7,8]}' && J(r3.sel) === '[5,6]', r3);
+    const r4 = runImp({ multiboxAmount: 4, profileNumber: 30 }, impP(30), { v: 1, slots: [20, 21, 22, 23] });
+    check('    ... with the profile count 15 -> 30 too: slots on the new profiles (20..23) kept, the imported profiles loaded', r4.slots === '{"v":1,"slots":[20,21,22,23]}' && J(r4.sel) === '[20,21]' &&
+        !!r4.seen && r4.seen[0].nick === 'imported0', r4);
+}
+
 console.log(fail ? fail + ' failed' : 'all import checks passed');
 process.exit(fail ? 1 : 0);
