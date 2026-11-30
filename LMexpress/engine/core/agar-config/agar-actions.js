@@ -1355,8 +1355,8 @@ var UIDfunction = new Function(UIDInstructions);
  * Install the official Agar.io promotion capture listener as early as possible.
  * ogario.v4.js runs synchronously before Agar.io's own bundles, so this
  * guarantees the listener is present when promo_badge_create fires.
- * The duplicate guard in lm_extended_ui.js is harmless — both check
- * _lmOfficialPromotionListenerInstalled.
+ * This is the only copy of the listener; modules/store/promo-capture.js
+ * adds just the Core.ui.mainUI.showPromoBadge recovery hook.
  */
 (function installOfficialPromotionCaptureEarly() {
     if (window._lmOfficialPromotionListenerInstalled) {
@@ -2685,6 +2685,7 @@ function pauseVideos() {
 
 //functions for mods
 
+/* Compatibility hook: called on every spawn (app-menu.js); mods/userscripts may replace it. */
 function LegendModSpawn() { };
 
 function LegendModDeath() {
@@ -2697,6 +2698,7 @@ function LegendModDeath() {
 //window.disableIntegrity=false;
 window.lastejected = false;
 
+/* Compatibility hook: fallback when engine/autoplay.js (which defines the real calcTarget) is not loaded. */
 function calcTarget() { }
 
 /* CellTimerTrigger is defined in anti.js — removed empty stub */

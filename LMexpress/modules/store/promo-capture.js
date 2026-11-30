@@ -1,7 +1,8 @@
 /* Legend Mod — Early Official Promotion Capture Hooks.
  *
  * Captures Agar.io daily/promo badge offers at two levels:
- *   1. Document capture-phase listener on "promo_badge_create"
+ *   1. Document capture-phase listener on "promo_badge_create" (installed
+ *      early by engine/core/agar-config/agar-actions.js, not here)
  *   2. Direct wrapper on Core.ui.mainUI.showPromoBadge (recovers offers when
  *      CDN badge image resources fail to load before the event fires)
  */
@@ -10,33 +11,12 @@
     if (window._lmPromoCaptureLoaded) return;
     window._lmPromoCaptureLoaded = true;
 
-    if (window._lmOfficialPromotionListenerInstalled) return;
-    window._lmOfficialPromotionListenerInstalled = true;
-
+    /* Hook 1 (the capture-phase "promo_badge_create" listener) is installed
+     * once, early, by engine/core/agar-config/agar-actions.js
+     * (installOfficialPromotionCaptureEarly); this module only adds hook 2. */
     if (window._lmOfficialPromotion === undefined) {
         window._lmOfficialPromotion = null;
     }
-
-    /* Hook 1: Standard document event (when full badge chain succeeds) */
-    document.addEventListener(
-        'promo_badge_create',
-        function (event) {
-            var detail = event && event.detail ? event.detail : null;
-            if (!detail) return;
-
-            window._lmOfficialPromotion = {
-                offerId:    detail.offerId,
-                config:     detail.config || null,
-                delegate:   detail.delegate || null,
-                system:     detail.system || null,
-                callback:   typeof detail.callback === 'function' ? detail.callback : null,
-                receivedAt: Date.now()
-            };
-
-            console.log('[OFFICIAL OFFER] Captured via promo_badge_create event:', window._lmOfficialPromotion);
-        },
-        true
-    );
 
     /* Hook 2: Wrap Core.ui.mainUI.showPromoBadge before loadResources runs */
     var hookAttempts = 0;
