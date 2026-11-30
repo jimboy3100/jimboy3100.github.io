@@ -281,12 +281,6 @@
         return window.catholicCalculator | 0;
     }
 
-    /* a player of ours alive: the main client while it plays, a multibox unit (player) with a life */
-    /** @param {LmConnection | LmMbUnit | null | undefined} p */
-    function alive(p) {
-        var lm = window.legendmod;
-        return !!p && (p === lm ? !!lm.play : p.player === true && p.active === true);
-    }
     /** @param {LmConnection | LmMbUnit} p */
     function keyOf(p) {
         var lm = window.legendmod;
@@ -294,12 +288,13 @@
         return (p.slotId >= 2 ? p.slotId : 2) + ':' + (+p.slotEpoch || 0) + ':' + (+p._lmLife || 0);
     }
     /* the player the recap follows now: the one you control while it lives, else the one followed
-     * so far while it still lives (the same life), else none */
+     * so far while it still lives (the same life), else none. Alive: lmMbAlive of mb-players.js (the
+     * main client while it plays, a multibox unit (player) with a life), loaded before this module */
     function followed() {
         var lm = window.legendmod, n = +/** @type {number} */ (window.multiboxPlayerEnabled) || 0; /* null: +null is 0 */
         var c = n ? (typeof window.getActiveSpect === 'function' ? window.getActiveSpect(n) : null) : lm;
-        if (alive(c)) return c;
-        return trackP && alive(trackP) && keyOf(trackP) === trackKey ? trackP : null;
+        if (lmMbAlive(c)) return c;
+        return trackP && lmMbAlive(trackP) && keyOf(trackP) === trackKey ? trackP : null;
     }
     /* the ring starts over for another life (another player, or the next life of the same one) */
     /** @param {LmConnection | LmMbUnit} p */
@@ -599,7 +594,7 @@
     function onSpawn(e) {
         recapEl = null;
         if (!liveEvent(e)) { stopTimer(); return; }
-        if (!(trackSlot > 1 && alive(trackP) && trackP === followed())) {
+        if (!(trackSlot > 1 && lmMbAlive(trackP) && trackP === followed())) {
             ringClear(R); evClear();
             prevCells = 0; recSlot = null; lastAlive = 0;
             trackP = window.legendmod || null; trackKey = trackP ? keyOf(trackP) : ''; trackSlot = trackP ? 1 : 0;

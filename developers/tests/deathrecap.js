@@ -40,6 +40,8 @@ ctx.legendmod5 = { gameOverStats: false };
 ctx.legendmod = { play: false, playerCells: [], cells: [], playerMass: 0, ws: 'wss://x' };
 vm.createContext(ctx);
 i18n(ctx);
+/* who of ours is alive: the real rule of mb-players.js (lmMbAlive), loaded before the module as on the page */
+require('./lib/mbplayers').living(ctx);
 vm.runInContext(src, ctx);
 
 let fail = 0;
@@ -384,9 +386,14 @@ check('no alert line code left (no feed hook for tests)', typeof D._test.feed ==
   lm.cells = [lm.playerCells[0], unit._cells[0], near];
   listeners.spawn[0]({ time: now });
   for (let i = 0; i < 4; i++) { now += 250; D._test.tick(); }
-  /* steer the unit: its life from here */
+  /* steer the unit: its life from here (alive: the shared rule, lmMbAlive of mb-players.js) */
   ctx.multiboxPlayerEnabled = 7;
+  const realAlive = ctx.lmMbAlive, asked = [];
+  ctx.lmMbAlive = p => { asked.push(p); return realAlive(p); };
   for (let i = 0; i < 8; i++) { now += 250; D._test.tick(); }
+  ctx.lmMbAlive = realAlive;
+  check('multibox: who is alive is the shared rule (lmMbAlive of mb-players.js), no local copy',
+    asked.indexOf(unit) !== -1 && !/function alive\(/.test(src), asked.length);
   /* an eat of the main connection while the unit's life is followed is not its eat */
   D.eat({ x: 0, y: 0, size: 2000, targetNick: 'MainEater' }, lm.playerCells[0], false, true, 600);
   unit.active = false; unit._cells = [];
