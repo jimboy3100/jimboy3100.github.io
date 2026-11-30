@@ -491,5 +491,48 @@ const J = o => JSON.parse(JSON.stringify(o));
   check('a broken queue is dropped, nothing is made', b.api.active() === '' && b.api.list().length === 0 && st.getItem('lmHudAdopt') === null);
 }
 
+/* ── MB3: the Multibox players roster (#lm-mb-roster) is a HUD box; its own handle places it through
+ *    api.place (app-core.js _lmMbRosterDrop), the same store and stylesheet as the editor ── */
+{
+  const JS = JSON.stringify;
+  const TR = { h: 'r', x: 20, v: 't', y: 30, s: 1 };
+  const boxes = { '#lm-mb-roster': { w: 200, h: 24 }, '#stats-hud': { w: 300, h: 20 } };
+  const comp = (b) => b.core.COMPONENTS.filter(c => c.id === 'mbRoster')[0];
+  let st = makeStorage();
+  let b = boot({ storage: st, boxes });
+  check('MB3 roster: a HUD box (#lm-mb-roster) with its name from the packs', !!comp(b) && comp(b).sel === '#lm-mb-roster' &&
+    b.api.compLabel(comp(b)) === i18n.t('modules.hudeditor.comp.mbRoster') && b.api.compLabel(comp(b)) !== 'modules.hudeditor.comp.mbRoster');
+  const placed = typeof b.api.place === 'function' && b.api.place('mbRoster', TR);
+  let l = b.api.get(b.api.active());
+  check('    ... placed by its handle with no layout active: a new active layout "Custom" holds it, drawn at once, saved',
+    placed === true && b.api.active() === 'Custom' && !!l && JS(l.c.mbRoster) === JS(TR) && b.api.owns('mbRoster') && (b.css() || '').includes('#lm-mb-roster{') &&
+    JSON.parse(st.getItem('lmHudLayouts')).list[0].c.mbRoster.x === 20);
+  check('    ... the place is read back (api.entry) and kept on the next start', typeof b.api.entry === 'function' && JS(b.api.entry('mbRoster')) === JS(TR) &&
+    boot({ storage: st, boxes }).api.owns('mbRoster'));
+  if (typeof b.api.place === 'function') {
+    const TL = { h: 'l', x: 5, v: 't', y: 80, s: 1 };
+    b.api.place('mbRoster', TL);
+    check('    ... moved again: the same layout, the new place (no second layout)', b.api.list().length === 1 && JS(b.api.get('Custom').c.mbRoster) === JS(TL));
+    const reset = b.api.place('mbRoster', null);
+    check('    ... reset (double click on the handle): its normal place again, the stylesheet goes', reset === true && !b.api.owns('mbRoster') &&
+      !('mbRoster' in b.api.get('Custom').c) && !(b.css() || '').includes('#lm-mb-roster'));
+
+    st = makeStorage();
+    st.setItem('lmHudLayouts', JSON.stringify({ active: 'Mine', list: [{ name: 'Mine', c: { team: { h: 'l', x: 1, v: 't', y: 1, s: 1 }, mbRoster: { hide: true } } }] }));
+    b = boot({ storage: st, boxes });
+    b.api.place('mbRoster', TR);
+    l = b.api.get('Mine');
+    check('    ... into the active layout: the other boxes untouched, its hidden flag kept; reset keeps only the flag',
+      b.api.list().length === 1 && JS(l.c.mbRoster) === JS(Object.assign({}, TR, { hide: true })) && l.c.team.x === 1 &&
+      b.api.place('mbRoster', null) === true && JS(b.api.get('Mine').c.mbRoster) === JS({ hide: true }));
+
+    st = makeStorage();
+    st.setItem('lmHudLayouts', JSON.stringify({ active: 'Mine', list: [{ name: 'Mine', c: { mbRoster: { h: 'l', x: 9, v: 't', y: 9, s: 1, lock: true } } }] }));
+    b = boot({ storage: st, boxes });
+    check('    ... locked in the editor: the handle moves nothing; a bad place or another box name is refused',
+      b.api.place('mbRoster', TR) === false && b.api.get('Mine').c.mbRoster.x === 9 && b.api.place('mbRoster', { h: 'x' }) === false && b.api.place('nope', TR) === false);
+  }
+}
+
 console.log(fail ? fail + ' FAILED' : 'all ok');
 process.exit(fail ? 1 : 0);

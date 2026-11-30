@@ -43,7 +43,10 @@
         { id: 'chatBox', sel: '#chat-box' },
         { id: 'chatInput', sel: '#message-box' },
         { id: 'popups', sel: '#toast-container' },
-        { id: 'bell', sel: '#lm-notif-bell' }
+        { id: 'bell', sel: '#lm-notif-bell' },
+        /* the Multibox players roster (app-core.js _lmMbRosterBox): under the stats line unless a
+         * layout or its own handle (api.place) puts it elsewhere */
+        { id: 'mbRoster', sel: '#lm-mb-roster' }
     ];
     var BY_ID = {};
     COMPONENTS.forEach(function (c) { BY_ID[c.id] = c; });
@@ -587,7 +590,12 @@
             n++;
         }
         if (!n) return false;
-        var name = cur ? cur.name : '';
+        return saveInto(cur, c);
+    }
+    /* c as the active layout cur, or as a new active layout ("Custom", "Custom 2" ...) when none is
+     * active; true when it was saved and drawn */
+    function saveInto(cur, c) {
+        var st = load(), name = cur ? cur.name : '';
         if (!name) {
             var base = typeof W.lmT === 'function' ? W.lmT('modules.hudeditorui.custom') : 'Custom';
             base = cleanName(base) || 'Custom';
@@ -600,6 +608,28 @@
         return api.applyLayout(saved, true);
     }
     api.adoptPending = adoptPending;
+    /* MB3: one box placed by its own handle, outside the editor (the Multibox players roster,
+     * app-core.js _lmMbRosterDrop): its entry goes into the active layout, or into a new one when
+     * none is active (as adoptPending), so the editor shows, moves and resets it like the others.
+     * null: its normal place again (a hidden flag stays). A box locked in the editor, a bad entry or
+     * an open editor change nothing (false). true when saved and drawn. */
+    api.place = function (id, e) {
+        if (!own.call(BY_ID, id) || preview) return false;
+        var cur = layoutByName(load().active), c = cur ? clone(cur.c) : {}, old = c[id];
+        if (old && old.lock) return false;
+        if (e) {
+            var ne = cleanEntry(e);
+            if (!ne || !ne.h) return false;
+            if (old && old.hide) ne.hide = true;
+            c[id] = ne;
+        } else {
+            if (!old || !old.h) return true;
+            if (old.hide) c[id] = { hide: true }; else delete c[id];
+        }
+        return saveInto(cur, c);
+    };
+    /* the entry the drawn layout has for a box (a copy), or null */
+    api.entry = function (id) { var c = comps(); return c && c[id] ? clone(c[id]) : null; };
     api._internal = { load: load, save: save, comps: comps, eff: function () { return eff; }, measureBox: measureBox, view: view, tx: tx, reset: function () { store = null; } };
 
     function esc(s) {

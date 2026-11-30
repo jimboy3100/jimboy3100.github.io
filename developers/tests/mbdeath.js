@@ -1312,6 +1312,105 @@ function death(o) {
         check('    ... its click turns multibox off (nothing selected or removed)', calls.join() === 'off', calls.join());
     }
 }
+/* 5c-MB3. the roster in its own box (#lm-mb-roster, application._lmMbRosterBox / _lmMbRosterPaint) under
+ * the stats line, moved by its handle (_lmMbRosterDrag): kept on the screen, nothing of the drag reaches
+ * the game, the place saved in the HUD layout through the real HUD editor (ogario/modules/hudeditor.js
+ * LMHudEditor.place), a double click on the handle puts it back (_lmMbRosterReset), a locked box stays */
+{
+    const names = ['        _lmMbRosterHtml() {', '        _lmMbRosterBind() {', '        _lmMbRosterBox() {', '        _lmMbRosterPaint(h) {', '        _lmMbRosterDrag(e) {',
+        '        _lmMbRosterReset() {', '        _lmMbRosterFree() {'];
+    const ms = names.map((n) => block(v4, n)), g1e = block(v4, 'function _lmG1e(s) {');
+    const heSrc = read(_lmResolvePath('ogario/modules/' + ('hudeditor.js')));
+    if (ms.some((m) => !m) || !g1e) check('MB3 roster box code found (' + names.filter((n, i) => !ms[i]).join(' ').trim() + ')', false);
+    else {
+        const winL = [], docL = [], timers = [], store = {};
+        const mkEl = (tag) => {
+            const style = {}, prio = {};
+            style.setProperty = (k, v, p) => { style[k] = v; prio[k] = p || ''; };
+            style.removeProperty = (k) => { delete style[k]; delete prio[k]; };
+            style.getPropertyValue = (k) => style[k] || '';
+            style.getPropertyPriority = (k) => prio[k] || '';
+            const el = { tag, style, prio, dataset: {}, children: [], parentNode: null, id: '', className: '', title: '', innerHTML: '', textContent: '', offsetWidth: 200, offsetHeight: 24,
+                appendChild(c) { c.parentNode = el; el.children.push(c); return c; }, removeChild(c) { el.children = el.children.filter((x) => x !== c); c.parentNode = null; },
+                getBoundingClientRect() { const l = parseFloat(style.left) || 0, t = parseFloat(style.top) || 0; return { left: l, top: t, width: 200, height: 24, right: l + 200, bottom: t + 24 }; } };
+            if (tag === 'div') { el.firstChild = mkEl('span'); el.lastChild = mkEl('i'); }
+            return el;
+        };
+        const head = mkEl('head'), host = mkEl('overlays');
+        let statsShown = true;
+        const statsHUD = { getClientRects: () => (statsShown ? [1] : []), getBoundingClientRect: () => ({ left: 10, top: 10, right: 310, bottom: 34, width: 300, height: 24 }) };
+        const doc = { head, documentElement: { clientWidth: 1280, clientHeight: 720 }, hidden: false, createElement: mkEl, addEventListener: (type, fn) => docL.push({ type, fn }),
+            getElementById: (id) => (id === 'overlays-hud' ? host : id === 'lm-hud-layout' ? head.children.find((e) => e.id === id) || null : null),
+            querySelector: (sel) => (sel === '#lm-mb-roster' ? host.children.find((e) => e.id === 'lm-mb-roster') || null : null), querySelectorAll: () => [] };
+        const ctx = { console: { log: noop, warn: noop }, Date, Math, JSON, Object, Array, Number, String, isFinite, toastr: {}, document: doc, innerWidth: 1280, innerHeight: 720,
+            localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+            setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: noop, setInterval: () => 1, clearInterval: noop, requestAnimationFrame: (f) => { f(); return 1; },
+            addEventListener: (t, fn, cap) => winL.push({ t, fn, cap }), removeEventListener: (t, fn) => { const i = winL.findIndex((l) => l.t === t && l.fn === fn); if (i >= 0) winL.splice(i, 1); } };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(heSrc, ctx);
+        vm.runInContext(v4.slice(a, b) + '\n' + g1e + '\nfunction lmT(k) { return k; }\n' + v4.slice(v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'), v4.indexOf('\n', v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'))) + '\n' +
+            block(v4, 'function lmMultiboxControlledPlayer(') + '\n' +
+            'var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: 4 };\n' +
+            'var legendmod = window.legendmod = { play: true, playerMass: 1234.4, multiBoxPlayerExists: true };\n' +
+            'var application = window.application = {' + ms.join(',\n') + ',\n mbSelectPlayer() { }, mbAddPlayer() { }, mbRemovePlayer() { } };', ctx);
+        const app = ctx.application, reg = ctx.lmMbPlayers;
+        app.statsHUD = statsHUD;
+        const r0 = reg.reserve(); const u = { number: 3, player: true, slotId: r0.slotId, slotEpoch: r0.slotEpoch, active: true, playerMass: 500, socket: {}, connectionOpened: true, _lmSpawnedOnce: true };
+        reg.attach(u); ctx.spects.push(u);
+        const paint = () => app._lmMbRosterPaint(app._lmMbRosterHtml());
+        paint();
+        const box = host.children.find((e) => e.id === 'lm-mb-roster');
+        check('MB3 roster box: its own box in #overlays-hud (the stats line\'s classes), the chips and a handle, under the stats line (10 px, 34 + 2 px)',
+            !!box && box === app._lmMbRosterEl && /\bhud\b/.test(box.className) && /stats-hud-color/.test(box.className) && /data-lm-mb-slot="2"/.test(box.lastChild.innerHTML) &&
+            /lm-mb-grip/.test(box.innerHTML) && box.firstChild.title === 'game1.hud.mbMove' && box.style.display === 'block' && box.style.left === '10px' && box.style.top === '36px',
+            box && [box.style.left, box.style.top, box.style.display].join());
+        statsShown = false; paint();
+        const hid = box.style.display;
+        statsShown = true; paint();
+        check('    ... hidden while the stats line is (a phone until its stats are tapped), back with it; one box', hid === 'none' && box.style.display === 'block' && host.children.length === 1);
+        const grip = box.firstChild;
+        const ev = (type, x, y, target) => ({ type, clientX: x, clientY: y, button: 0, cancelable: true, target: target || {}, stopped: false, stopPropagation() { this.stopped = true; }, preventDefault() { } });
+        const onDoc = (e) => { docL.filter((l) => l.type === e.type).forEach((l) => l.fn(e)); return e; };
+        const onWin = (e) => { winL.filter((l) => l.t === e.type).slice().forEach((l) => l.fn(e)); return e; };
+        const gripT = { closest: (sel) => (sel === '.lm-mb-grip' ? grip : null) };
+        const down = onDoc(ev('pointerdown', 50, 20, gripT)), md = onDoc(ev('mousedown', 50, 20, gripT));
+        const moves = [onWin(ev('pointermove', 51, 21)), onWin(ev('mousemove', 51, 21))];
+        const still = box.style.left === '10px';
+        onWin(ev('pointermove', 5000, 5000));
+        const clamped = [box.style.left, box.style.top].join();
+        /* the press was 40 px right of the box's left edge and 16 px above its top */
+        const mv = onWin(ev('pointermove', 1100, 100)), mm = onWin(ev('mousemove', 1100, 100)), tm = onWin(ev('touchmove', 1100, 100));
+        check('    ... the handle: the press, every move kept from the game; under 4 px it stays, then it follows the pointer, kept on the screen (' + clamped + ')',
+            down.stopped && md.stopped && moves.every((e) => e.stopped) && still && clamped === '1080px,696px' && mv.stopped && mm.stopped && tm.stopped &&
+            box.style.left === '1060px' && box.style.top === '116px' && box.prio.left === 'important', [box.style.left, box.style.top].join());
+        const upE = onWin(ev('pointerup', 1100, 100)), lateUp = onWin(ev('mouseup', 1100, 100));
+        const L = JSON.parse(store.lmHudLayouts || 'null'), act = L && L.list.find((l) => l.name === L.active);
+        const css = (head.children.find((e) => e.id === 'lm-hud-layout') || {}).textContent || '';
+        check('    ... released: the place saved in the active HUD layout (a new "Custom"), drawn by its stylesheet, the inline place dropped; the release kept from the game',
+            upE.stopped && lateUp.stopped && !!act && JSON.stringify(act.c.mbRoster) === JSON.stringify({ h: 'r', x: 20, v: 't', y: 116, s: 1 }) && ctx.LMHudEditor.owns('mbRoster') &&
+            css.includes('#lm-mb-roster{') && box.style.left === undefined && box.style.transform === undefined && !app._lmMbRosterHeld,
+            JSON.stringify(act && act.c) + ' ' + box.style.left);
+        paint();
+        const keep = box.style.left === undefined && box.style.top === undefined;
+        timers.splice(0).forEach((f) => f());
+        const after = onWin(ev('pointermove', 10, 10));
+        check('    ... the layout keeps it there (the stats line no longer places it); after the release the game gets its moves again', keep && !after.stopped &&
+            winL.every((l) => !/^(pointer|mouse|touch)/.test(l.t)), winL.map((l) => l.t).join());
+        const tap = () => { onDoc(ev('pointerdown', 1100, 320, gripT)); onWin(ev('pointerup', 1100, 320)); };
+        tap(); tap();
+        const L2 = JSON.parse(store.lmHudLayouts);
+        check('    ... a double click on the handle: out of the layout, under the stats line again', !ctx.LMHudEditor.owns('mbRoster') && !('mbRoster' in L2.list.find((l) => l.name === L2.active).c) &&
+            box.style.left === '10px' && box.style.top === '36px', [box.style.left, box.style.top].join());
+        timers.splice(0).forEach((f) => f());
+        store.lmHudLayouts = JSON.stringify({ active: 'Mine', list: [{ name: 'Mine', c: { mbRoster: { h: 'l', x: 9, v: 't', y: 9, s: 1, lock: true } } }] });
+        ctx.LMHudEditor._internal.reset();
+        const n0 = winL.length;
+        onDoc(ev('pointerdown', 20, 20, gripT));
+        onWin(ev('pointermove', 600, 300));
+        check('    ... a box locked in the HUD editor does not move', winL.length === n0 && !app._lmMbRosterHeld && JSON.parse(store.lmHudLayouts).list[0].c.mbRoster.x === 9);
+    }
+}
 /* 5d. multibox off from the hotkey command (hk-multiboxOff, no default key) on the real scene: the
  * units close, the Full Map tiles stay as they are, the focus is back on P1, no menu while P1
  * plays (the menu when P1 is not in a game, as after the last death) */

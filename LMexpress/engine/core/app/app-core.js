@@ -988,7 +988,7 @@
             if (dead && t && !lmMbAlive(t)) window._lmMbDeathMenuAt = Date.now();
             else this.hideMenu();
         },
-        /* The multibox roster in the stats HUD, only while multibox is on: one chip per open player
+        /* The multibox roster (its own box under the stats HUD, _lmMbRosterBox), only while multibox is on: one chip per open player
          * in slot order (its colour, a dot for alive / dead / connecting / offline, its mass; the
          * player you control outlined), '+' (Add Player) until Settings "Maximum Multibox players" is reached
          * and 'x' on P3 on (Remove Player); P2 gets its 'x' once it is the only other player left,
@@ -1029,24 +1029,152 @@
                 '.lm-mb-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:middle;background:#4f4}' +
                 '.lm-mb-dead .lm-mb-dot{background:#f44}.lm-mb-connecting .lm-mb-dot{background:#ff0}.lm-mb-offline .lm-mb-dot{background:#888}' +
                 '.lm-mb-dead,.lm-mb-offline{opacity:.6}.lm-mb-connecting{border-style:dashed}' +
-                '.lm-mb-x{margin-left:6px;opacity:.8}.lm-mb-x:hover{opacity:1}.lm-mb-add{border-style:dashed;font-weight:bold}';
+                '.lm-mb-x{margin-left:6px;opacity:.8}.lm-mb-x:hover{opacity:1}.lm-mb-add{border-style:dashed;font-weight:bold}' +
+                /* MB3: its own box (_lmMbRosterBox) with a handle to move it (_lmMbRosterDrag) */
+                '#lm-mb-roster{white-space:nowrap}#lm-mb-roster .lm-mb-roster{margin-top:0}.lm-mb-chips{display:inline-block;vertical-align:middle}' +
+                '.lm-mb-grip{display:inline-block;vertical-align:middle;pointer-events:auto;cursor:move;touch-action:none;user-select:none;padding:0 6px 0 0;line-height:1.6;opacity:.7}.lm-mb-grip:hover{opacity:1}';
             (document.head || document.documentElement).appendChild(css);
             var app = this, chip = function (e) { var t = e.target; return t && t.closest ? t.closest('.lm-mb-chip') : null; };
-            /* the game below never sees the press (no split, no feed, no aim) */
+            var grip = function (e) { var t = e.target; return t && t.closest ? t.closest('.lm-mb-grip') : null; };
+            /* the game below never sees the press (no split, no feed, no aim); a press on the handle
+             * starts moving the box */
             ['mousedown', 'pointerdown', 'touchstart'].forEach(function (type) {
-                document.addEventListener(type, function (e) { if (chip(e)) e.stopPropagation(); }, { capture: true, passive: true });
+                document.addEventListener(type, function (e) {
+                    if (chip(e)) e.stopPropagation();
+                    else if (grip(e)) {
+                        e.stopPropagation();
+                        if (type === 'pointerdown') app._lmMbRosterDrag(e);
+                    }
+                }, { capture: true, passive: true });
             });
             document.addEventListener('click', function (e) {
                 var c = chip(e);
-                if (!c) return;
+                if (!c) {
+                    if (grip(e)) e.stopPropagation();
+                    return;
+                }
                 e.stopPropagation();
                 var rm = e.target.closest('[data-lm-mb-rm]');
                 if (e.target.closest('[data-lm-mb-off]')) app.mbDisable();
                 else if (rm) app.mbRemovePlayer(+rm.getAttribute('data-lm-mb-rm'));
                 else if (c.hasAttribute('data-lm-mb-add')) app.mbAddPlayer();
                 else app.mbSelectPlayer(+c.getAttribute('data-lm-mb-slot'));
-                app._statsHUDLastHTML = null;
+                app._statsHUDLastHTML = app._lmMbRosterLast = null;
             }, true);
+        },
+        /* MB3: the roster is a box of its own (#lm-mb-roster), no longer the end of the stats line,
+         * so it can be moved (owner: "the thing showing multibox players should be draggable"): in
+         * #overlays-hud with the stats line's classes (the HUD font and scale, the theme's colours),
+         * a handle (_lmMbRosterDrag) and the chips. The HUD editor knows it as "Multibox players"
+         * (hudeditor.js mbRoster). Made on first use; null without a page. */
+        _lmMbRosterBox() {
+            if (this._lmMbRosterEl) return this._lmMbRosterEl;
+            if (typeof document === 'undefined' || !document.getElementById || !document.createElement) return null;
+            var host = document.getElementById('overlays-hud') || document.body;
+            if (!host) return null;
+            var el = document.createElement('div');
+            el.id = 'lm-mb-roster';
+            el.className = 'hud stats-hud-color';
+            el.innerHTML = '<span class="lm-mb-grip" role="button">⠿</span><div class="lm-mb-chips"></div>';
+            host.appendChild(el);
+            return (this._lmMbRosterEl = el);
+        },
+        /* The roster box with displayStats (every 250 ms): h its chips (_lmMbRosterHtml), '' hides
+         * it. Shown only while the stats line is (hidden on a phone until its stats are tapped, as
+         * when it was part of the line); the chips are written only when they changed. It sits
+         * under the stats line (above it when there is no room below), on the screen, unless a HUD
+         * layout or its handle placed it. */
+        _lmMbRosterPaint(h) {
+            var el = h ? this._lmMbRosterBox() : this._lmMbRosterEl, st = this.statsHUD;
+            if (!el) return;
+            if (!h || !st || !st.getClientRects || !st.getClientRects().length) {
+                if (el.style.display !== 'none') el.style.display = 'none';
+                return;
+            }
+            if (this._lmMbRosterLast !== h) {
+                el.lastChild.innerHTML = h;
+                el.firstChild.title = lmT('game1.hud.mbMove');
+                this._lmMbRosterLast = h;
+            }
+            if (el.style.display !== 'block') el.style.display = 'block';
+            var ed = window.LMHudEditor;
+            if (this._lmMbRosterHeld || this._lmMbRosterAt || (ed && typeof ed.owns === 'function' && ed.owns('mbRoster'))) return;
+            var r = st.getBoundingClientRect(), vw = window.innerWidth || 0, vh = window.innerHeight || 0, w = el.offsetWidth || 0, eh = el.offsetHeight || 0;
+            var top = r.bottom + 2;
+            if (top + eh > vh && r.top - eh - 2 >= 0) top = r.top - eh - 2;
+            var left = Math.round(Math.max(0, Math.min(r.left, vw - w))) + 'px';
+            top = Math.round(Math.max(0, Math.min(top, vh - eh))) + 'px';
+            if (el.style.left !== left) el.style.left = left;
+            if (el.style.top !== top) el.style.top = top;
+        },
+        /* The handle moves the roster box: it follows the pointer, kept on the screen, and on release
+         * its place goes into the active HUD layout (LMHudEditor.place: the editor's store and
+         * stylesheet, a new layout "Custom" when none is active), so the HUD editor shows, moves and
+         * resets it like the other boxes and it is there again on the next visit; without the HUD
+         * editor it keeps the place for this visit. While the handle is held no move, release or
+         * press reaches the game (no aim, split or feed). A box locked in the editor, or the editor
+         * open, does not move. Two clicks or taps on the handle without a move (a double click) put
+         * it back under the stats line (_lmMbRosterReset). */
+        _lmMbRosterDrag(e) {
+            var el = this._lmMbRosterEl, ed = window.LMHudEditor, app = this;
+            if (!el || this._lmMbRosterHeld || e.button > 0 || typeof window.addEventListener !== 'function') return;
+            var en = ed && typeof ed.entry === 'function' ? ed.entry('mbRoster') : null;
+            if ((en && en.lock) || (ed && typeof ed.isEditing === 'function' && ed.isEditing())) return;
+            var r = el.getBoundingClientRect();
+            var d = this._lmMbRosterHeld = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height, s: en && en.s > 0 ? en.s : 1, left: r.left, top: r.top, moved: false };
+            var put = function (k, v) { el.style.setProperty(k, v, 'important'); };
+            var MOVE = ['pointermove', 'mousemove', 'touchmove'], UP = ['pointerup', 'pointercancel', 'mouseup', 'touchend', 'touchcancel'];
+            var move = function (ev) {
+                ev.stopPropagation();
+                if (ev.type !== 'pointermove') return;
+                if (!d.moved && Math.abs(ev.clientX - d.x) + Math.abs(ev.clientY - d.y) < 4) return;
+                if (!d.moved) {
+                    /* over the layout's !important place while it moves (the stylesheet takes over on release) */
+                    d.moved = true;
+                    put('right', 'auto'); put('bottom', 'auto'); put('margin', '0');
+                    put('transform-origin', 'left top'); put('transform', 'scale(' + d.s + ')');
+                }
+                var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+                d.left = Math.round(Math.max(0, Math.min(ev.clientX - d.dx, vw - d.w)));
+                d.top = Math.round(Math.max(0, Math.min(ev.clientY - d.dy, vh - d.h)));
+                put('left', d.left + 'px'); put('top', d.top + 'px');
+            };
+            var up = function (ev) {
+                ev.stopPropagation();
+                /* the mouse / touch copies of the release that follow it still go to nobody */
+                if (app._lmMbRosterHeld !== d || (ev.type !== 'pointerup' && ev.type !== 'pointercancel')) return;
+                app._lmMbRosterHeld = null;
+                MOVE.forEach(function (t) { window.removeEventListener(t, move, true); });
+                setTimeout(function () { UP.forEach(function (t) { window.removeEventListener(t, up, true); }); }, 400);
+                if (!d.moved) {
+                    var now = Date.now();
+                    if (now - (app._lmMbRosterTapAt || 0) < 400) { app._lmMbRosterTapAt = 0; app._lmMbRosterReset(); }
+                    else app._lmMbRosterTapAt = now;
+                    return;
+                }
+                app._lmMbRosterTapAt = 0;
+                var ok = false;
+                if (ed && typeof ed.place === 'function' && ed.core && typeof ed.core.entryFromRect === 'function') {
+                    try { ok = ed.place('mbRoster', ed.core.entryFromRect({ left: d.left, top: d.top, width: d.w, height: d.h }, { w: window.innerWidth || 0, h: window.innerHeight || 0 }, d.s)) === true; } catch (eP) { ok = false; }
+                }
+                if (ok) { app._lmMbRosterAt = null; app._lmMbRosterFree(); }
+                else app._lmMbRosterAt = { left: d.left, top: d.top };
+            };
+            MOVE.forEach(function (t) { window.addEventListener(t, move, true); });
+            UP.forEach(function (t) { window.addEventListener(t, up, true); });
+        },
+        /* the roster box back under the stats line: out of the HUD layout (a hidden flag stays) */
+        _lmMbRosterReset() {
+            var ed = window.LMHudEditor;
+            if (ed && typeof ed.place === 'function') { try { ed.place('mbRoster', null); } catch (e) { } }
+            this._lmMbRosterAt = null;
+            this._lmMbRosterFree();
+            if (legendmod.multiBoxPlayerExists) this._lmMbRosterPaint(this._lmMbRosterHtml());
+        },
+        /* the inline place the handle gave (the layout or the stats line places it again) */
+        _lmMbRosterFree() {
+            var el = this._lmMbRosterEl;
+            if (el) ['left', 'top', 'right', 'bottom', 'margin', 'transform', 'transform-origin'].forEach(function (k) { el.style.removeProperty(k); });
         },
         multiboxFollowMouse() {
             if (!window.multiboxFollowMouse) {
@@ -1319,13 +1447,14 @@
                     if (LM.pps < 20 || LM.pps > 32) color = 'color:red';
                     t += 'PPS: <span style="' + color + '">' + LM.pps + '</span>'; /* i18n-ok: PPS (packets per second), a technical abbreviation */
                 }
-                if (legendmod.multiBoxPlayerExists) t += this._lmMbRosterHtml();
                 /* Runs every 250 ms: skip the HTML re-parse when the text has not changed. */
                 if (this._statsHUDLastHTML !== t || this._statsHUDLastEl !== this.statsHUD) {
                     this.statsHUD.innerHTML = t;
                     this._statsHUDLastHTML = t;
                     this._statsHUDLastEl = this.statsHUD;
                 }
+                /* the multibox roster: its own box under this line (MB3, _lmMbRosterPaint) */
+                if (legendmod.multiBoxPlayerExists || this._lmMbRosterEl) this._lmMbRosterPaint(legendmod.multiBoxPlayerExists ? this._lmMbRosterHtml() : '');
                 //this.statsHUD.textContent = t;
                 if (!this._displayStatsInterval) {
                     var app = this;
@@ -1336,6 +1465,7 @@
 
             } else {
                 $('#stats-hud').hide();
+                if (this._lmMbRosterEl) this._lmMbRosterPaint('');
                 if (this._displayStatsInterval) {
                     clearInterval(this._displayStatsInterval);
                     this._displayStatsInterval = null;

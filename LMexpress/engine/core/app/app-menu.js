@@ -1073,6 +1073,7 @@
                 var css = document.createElement('style');
                 css.id = 'lm-mb-slot-tag-css';
                 css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;padding:1px 4px;border-radius:4px;background:rgba(12,16,24,.84);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:.2px;user-select:none}' +
+                    '.lm-mb-slot-tag.lm-mb-slot-off{opacity:.6;border-style:dashed}' +
                     '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;gap:4px;padding:4px 5px;border-radius:6px;background:rgba(16,20,28,.96);border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
                     '.lm-mb-slot-btn{appearance:none;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:2px 6px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer}' +
                     '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}';
@@ -1080,13 +1081,21 @@
             }
             list.find('.lm-mb-slot-tag').remove();
             var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
+            var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             var s = Array.isArray(this.mbSlots) ? this.mbSlots : [];
             var open = function (sl) { return typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !!lmMbPlayers.get(sl); };
+            /* a slot above Settings "Maximum Multibox players" that no player has open: Add Player
+             * does not open it until the maximum is raised */
+            var over = function (sl) { return sl > 2 && sl > cap && !open(sl); };
             var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
             var byProf = {}, slot, idx;
-            for (slot = 1; slot <= Math.max(cap, s.length); slot++) {
+            /* MB3: every slot that has a profile is tagged, P1..P6. A profile given to P4..P6 with
+             * the right-click menu (it offers P1..P6 whatever the maximum, MB-R07) above the maximum
+             * had no tag (only P1..P3 showed with the maximum 3); it is tagged dimmed
+             * (lm-mb-slot-off), in full once the maximum reaches it or its player is open */
+            for (slot = 1; slot <= Math.min(max, Math.max(cap, s.length)); slot++) {
                 idx = slot === 1 ? this.selectedProfile : slot === 2 ? (s[1] != null ? s[1] : this.selectedOldProfile) : s[slot - 1];
-                if (idx == null || !profiles[idx] || (slot > 2 && slot > cap && !open(slot))) continue;
+                if (idx == null || !profiles[idx]) continue;
                 if (!byProf[idx]) byProf[idx] = [];
                 byProf[idx].push(slot);
             }
@@ -1097,7 +1106,10 @@
                 var $a = $('#profile-' + k);
                 if (!$a.length) return;
                 var $box = $a.closest('.skin-box');
-                if ($box.length) $('<span class="lm-mb-slot-tag"></span>').css('color', col).text(label).appendTo($box);
+                if (!$box.length) return;
+                var $t = $('<span class="lm-mb-slot-tag"></span>').css('color', col).text(label);
+                if (slots.every(over)) $t.addClass('lm-mb-slot-off');
+                $t.appendTo($box);
             });
         },
         /* Assigns a profile directly to Multibox slot (P1..P6) without cascading other slots;

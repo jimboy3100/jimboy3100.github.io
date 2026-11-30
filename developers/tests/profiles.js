@@ -265,6 +265,43 @@ tplIds.forEach(id => {
       c2.application.ensureMbSlots();
       check('multibox slots: the shipped 2 gives P1 and P2 a profile, no other slot one', J(c2.application.mbSlots) === '[0,1]');
     }
+    {
+      /* MB3 (owner: "I still see only P1, P2 and P3"): the corner tags of the profile circles
+       * (updateProfileSlotTags) name every slot that has a profile, P1..P6: a profile given to P4..P6
+       * with the right-click menu (it always offers P1..P6) above Settings "Maximum Multibox players"
+       * is tagged too, dimmed (Add Player does not open it), and in full once the maximum is raised */
+      const tagged = (cap) => {
+        const c = mk(cap, 12);
+        c.application.updateProfileSlotTags = vm.runInContext('({' + blk('        updateProfileSlotTags() {') + '})', c).updateProfileSlotTags;
+        vm.runInContext('var tags = window.tags = {};\n' +
+          'var document = window.document = { getElementById: function () { return null; }, createElement: function () { return {}; }, head: { appendChild: function () { } } };\n' +
+          '$ = function (sel) {\n' +
+          '  if (sel === "#skins") return { length: 1, find: function () { return { remove: function () { for (var k in tags) delete tags[k]; } }; } };\n' +
+          '  var m = /^#profile-(\\d+)$/.exec(sel);\n' +
+          '  if (m) return { length: 1, closest: function () { return { length: 1, k: m[1] }; } };\n' +
+          '  if (sel.indexOf("<span") === 0) { var t = { off: false, css: function () { return t; }, attr: function () { return t; }, addClass: function (n) { if (/lm-mb-slot-off/.test(n)) t.off = true; return t; },\n' +
+          '    text: function (s) { t.label = s; return t; }, appendTo: function (b) { tags[b.k] = t; return t; } }; return t; }\n' +
+          '  return { length: 0 };\n' +
+          '};', c);
+        c.shown = () => Object.keys(c.tags).sort((x, y) => x - y).map((k) => k + ':' + c.tags[k].label + (c.tags[k].off ? '~' : '')).join(' ');
+        return c;
+      };
+      const c = tagged(3), a = c.application, shown = c.shown;
+      a.ensureMbSlots();
+      const t3 = shown();
+      a.assignMbSlot(4, 5); a.assignMbSlot(5, 6); a.assignMbSlot(6, 7);
+      const t6 = shown();
+      check('MB3 slot tags: maximum 3, P4..P6 given profiles 5, 6, 7 (right-click): every circle of a slot is tagged, P4..P6 dimmed (' + t3 + ' | ' + t6 + ')',
+        t3 === '0:P1 1:P2 2:P3' && J(a.mbSlots) === '[0,1,2,5,6,7]' && t6 === '0:P1 1:P2 2:P3 5:P4~ 6:P5~ 7:P6~');
+      c.defaultmapsettings.multiboxAmount = 6; a.ensureMbSlots();
+      const tUp = shown();
+      c.defaultmapsettings.multiboxAmount = 3; a.ensureMbSlots();
+      check('    ... the maximum raised to 6: P4..P6 in full; lowered to 3 again: dimmed, still tagged (' + tUp + ' | ' + shown() + ')',
+        tUp === '0:P1 1:P2 2:P3 5:P4 6:P5 7:P6' && shown() === t6);
+      const c6 = tagged(6);
+      c6.application.ensureMbSlots();
+      check('    ... maximum 6 on a fresh load: P1..P6 on the first six circles (' + c6.shown() + ')', c6.shown() === '0:P1 1:P2 2:P3 3:P4 4:P5 5:P6');
+    }
     /* only P1 plays (P1 controlled): a click gives P1 that profile; a slot that had it takes P1's
      * (assignMbSlot, the one rule of clicks and keys, MB-R08) */
     a.selectProfile(1);
