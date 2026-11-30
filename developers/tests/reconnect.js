@@ -18,6 +18,9 @@ const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const msrc = _lmReadSource('ogario/ogario.v4.master.js').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' (' + info + ')')); if (!c) fail++; };
+/* checks that wait for promises (the Garix fingerprint, a Senpa module load): the result waits for them */
+const pending = [];
+const tick = () => new Promise((r) => setImmediate(r));
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b).replace(/,\s*$/, ''); };
 
 /* ---- LM connection methods in a stubbed scope ---- */
@@ -166,6 +169,28 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     g.LM.ws = GX; g.LM.serverType = 'garix'; g.LM.integrity = false;
     g.now = 5000; gs.readyState = 3; gs.onclose({ code: 1006 });
     check('Garix: a drop arms the auto-reconnect to the same server (reconnect-wait)', !!g.LM._reconnTimer && g.LM._lmReconnWs === GX && g.LM._lmConnState === 'reconnect-wait', g.LM._lmConnState);
+    /* the real Garix connect path: connect(garix.io) waits for the fingerprint, then opens the socket
+     * whose callbacks reach app; a drop of that socket is retried, and the retry goes through it again */
+    const x = world({ loggedIn: false }), XL = x.LM;
+    let prints = 0;
+    XL._generateGarixFingerprint = async function () { prints++; XL.garixFingerprint = 'fp'; };
+    pending.push((async () => {
+        XL.connect(GX);
+        const before = x.sockets.length, typed = XL.serverType;
+        await tick();
+        const xs = XL.socket, opened = x.sockets.length === before + 1 && xs === x.sockets[before] && xs.url === GX;
+        xs.readyState = 1; xs.onopen();
+        x.now = 5000; xs.readyState = 3; xs.onclose({ code: 1006 });
+        check('Garix through its own connect path (fingerprint, then the socket): a drop arms the auto-reconnect (reconnect-wait)',
+            typed === 'garix' && prints === 1 && opened && !!XL._reconnTimer && XL._lmReconnWs === GX && XL._lmConnState === 'reconnect-wait',
+            [typed, prints, opened, !!XL._reconnTimer, XL._lmReconnWs, XL._lmConnState].join(' / '));
+        const n = x.sockets.length, t = x.timers.find((y) => y.id === XL._reconnTimer);
+        if (t) x.run(t.at);
+        await tick();
+        check('    ... the retry reopens Garix through the same path (fingerprint again, one new socket to the same server)',
+            prints === 2 && x.sockets.length === n + 1 && x.sockets[n].url === GX && XL.socket === x.sockets[n] && XL.serverType === 'garix',
+            [prints, x.sockets.length - n, XL.serverType].join(' / '));
+    })());
 })();
 
 /* 4b2. A script's LMEvents 'disconnect' handler connects to another private server inside onClose:
@@ -1559,5 +1584,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         res.every((x) => x === 'ok'), res.join(' | '));
 })();
 
-console.log(fail ? 'FAILED ' + fail : 'all ok');
-process.exit(fail ? 1 : 0);
+Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && e.stack)).then(() => {
+    console.log(fail ? 'FAILED ' + fail : 'all ok');
+    process.exit(fail ? 1 : 0);
+});
