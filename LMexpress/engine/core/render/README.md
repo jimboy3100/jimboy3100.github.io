@@ -116,7 +116,8 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   The replay colour filter is a colour matrix on the cell layers (its texture antialiased as the
   canvas). Jelly too: its runs are ranges of the jelly index lists (`cell._lmJellyI`,
   `_lmPixiOrdJSeg`), its bands start a new run where a later body reaches them, its shadow is a soft
-  disc of the perimeter's mean radius. Not cell shadows with contours. Cell.draw is split into `tick`
+  disc of the perimeter's mean radius. With cell contours a shadow is that of the stroked ring (the outer
+  soft disc less the inner one, `_lmGlslSoftDisc`). Cell.draw is split into `tick`
   (redrawed, moveCell) and `paint`.
 - Instance arenas (`_lmPxArena`, `render-pixi-init.js`): the draws whose number grows with the scene
   (the ordered runs' bodies, every label batch, the runs' shadows, the ring of one cell) take their

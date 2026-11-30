@@ -1765,10 +1765,11 @@ function pageLib() {
                     }
                 }
                 else {
-                    /* Canvas2D: each disc in the cell order with Cell.draw's shadow, premultiplied, rows as readPixels */
+                    /* Canvas2D: each disc in the cell order with Cell.draw's shadow, premultiplied, rows as readPixels
+                     * (cell contours: Cell.draw's stroke of lineWidth 20 instead of the fill, and its shadow) */
                     var c2 = document.createElement('canvas');
                     c2.width = W; c2.height = H;
-                    var x = c2.getContext('2d'), ds = env.defaultSettings, s = cfg.scale;
+                    var x = c2.getContext('2d'), ds = env.defaultSettings, s = cfg.scale, cont = !!env.defaultmapsettings.cellContours;
                     var jellyPath = function (g, c) {
                         var k = c._lmJellyI, jv = R.glJellyVertexData, st = R.glJellyStride;
                         if (!cfg.jelly || !(k >= 0) || !c._webglRendered) return false;
@@ -1789,7 +1790,11 @@ function pageLib() {
                         /* jelly: the perimeter the jelly batch drew (_lmJellyPack; its outline itself is compared
                          * with WebGL's by the body cases), the shadow of that polygon */
                         if (!jellyPath(x, c)) x.arc(c.x, c.y, c.size, 0, Math.PI * 2);
-                        x.fill();
+                        if (cont) {
+                            x.lineWidth = 20;
+                            x.strokeStyle = c.color;
+                            x.stroke();
+                        } else x.fill();
                         x.restore();
                     });
                     var id = x.getImageData(0, 0, W, H).data, ref = new Uint8Array(W * H * 4);
@@ -1809,8 +1814,16 @@ function pageLib() {
                     mx.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
                     env.LM.cells.forEach(function (c) {
                         mx.beginPath();
+                        /* contours: the ring widened by 3 px (its hollow inside compared); an own cell
+                         * whole (its own colour and ring inside are the body cases' to compare) */
+                        if (cont && (c.isPlayerCell || c.isPlayerCellMulti)) { mx.arc(c.x, c.y, c.size + 10 + 3 / s, 0, Math.PI * 2); mx.fill(); }
+                        else if (cont) {
+                            if (!jellyPath(mx, c)) mx.arc(c.x, c.y, c.size, 0, Math.PI * 2);
+                            mx.lineWidth = 20 + 6 / s;
+                            mx.stroke();
+                        }
                         /* the jelly perimeter widened by 3 px */
-                        if (jellyPath(mx, c)) { mx.fill(); mx.lineWidth = 6 / s; mx.stroke(); }
+                        else if (jellyPath(mx, c)) { mx.fill(); mx.lineWidth = 6 / s; mx.stroke(); }
                         else { mx.arc(c.x, c.y, c.size + 3 / s, 0, Math.PI * 2); mx.fill(); }
                     });
                     var md = mx.getImageData(0, 0, W, H).data;
@@ -2421,7 +2434,12 @@ async function main() {
                 { name: 'ordered runs = one run per cell (jelly, transparent cells, labels)', kind: 'strict', jelly: true, labels: true, map: { transparentCells: true }, settings: { cellsAlpha: 0.6 } },
                 { name: 'ordered runs = one run per cell (jelly, cell shadows, labels, zoomed in)', kind: 'strict', jelly: true, labels: true, scale: 1.1, camX: 300, camY: -200, map: { showCellShadows: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered: the replay grayscale filter over the cells = the cells in grey (jelly)', kind: 'replay', jelly: true, labels: true },
-                { name: 'ordered cell shadows = Canvas2D shadows (jelly)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } }
+                { name: 'ordered cell shadows = Canvas2D shadows (jelly)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                /* cell contours: the shadows of the stroked rings, also inside them */
+                { name: 'ordered cell shadows = Canvas2D shadows (cell contours)', kind: 'shadow', map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: 'ordered cell shadows = Canvas2D shadows (cell contours, zoomed in, hard shadow)', kind: 'shadow', scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: 'ordered cell shadows = Canvas2D shadows (jelly, cell contours)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: 'ordered runs = one run per cell (cell shadows, cell contours, labels)', kind: 'strict', labels: true, map: { showCellShadows: true, cellContours: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } }
             ];
             for (const c of ocases) {
                 if (ONLY && c.name.indexOf(ONLY) < 0) continue;

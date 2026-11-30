@@ -820,32 +820,42 @@
                     float t = x * x;
                     return sign(x) * sqrt(1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t)));
                 }
+                /* a disc of radius r blurred by Canvas2D's Gaussian (sigma sg, k = 1 / (sg sqrt 2)) at
+                 * the distance d from its centre (pixels). A disc of 6 sigmas or more: the erf across
+                 * its edge; a smaller one, where that is not exact: along x the chord at y in closed
+                 * form (erf), along y six samples of the Gaussian over the chords it reaches. Deep
+                 * inside (3 sigmas): 1. */
+                float lmBlurDisc(float r, float d, float sg, float k) {
+                    float e = r - d;
+                    if (r > 6.0 * sg) return e > 3.0 * sg ? 1.0 : 0.5 * (1.0 + lmErf(e * k));
+                    float lo = max(-r, -3.0 * sg), hi = min(r, 3.0 * sg), st = (hi - lo) / 6.0, sh = 0.0;
+                    for (int i = 0; i < 6; i++) {
+                        float y = lo + (float(i) + 0.5) * st, w = sqrt(max(0.0, r * r - y * y));
+                        sh += exp(-0.5 * y * y / (sg * sg)) * 0.5 * (lmErf((d + w) * k) - lmErf((d - w) * k));
+                    }
+                    return sh * st * 0.39894228 / sg;
+                }
                 void main() {
-                    float e = (v_r - length(v_off)) * u_px;
-                    float cov = clamp(e + 0.4, 0.0, 1.0);
-                    bool rad = v_grad.z < -1.5;
-                    float gt = rad ? clamp(length(v_off) * v_grad.y, 0.0, 1.0) : clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0);
-                    float ga = v_color.a * mix(v_gradA.x, v_gradA.y, gt);
-                    vec3 rgb = rad ? v_color.rgb * mix(1.0, v_grad.x, gt) : v_color.rgb;
                     bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
+                    /* shadow only: x of a_grad the inner radius of a ring (the stroke of a cell
+                     * contour), 0 a disc; the shadow of the ring is the outer disc's less the inner one's */
+                    float ri = so ? v_grad.x : 0.0;
+                    /* the edge: half a pixel each side (a hard shadow, as Canvas2D's), the body
+                     * discs of the stand-in 0.4 inside (as the WebGL bodies) */
+                    float e = (v_r - length(v_off)) * u_px, eb = so ? 0.5 : 0.4;
+                    float cov = clamp(e + eb, 0.0, 1.0);
+                    if (ri > 0.0) cov -= clamp((ri - length(v_off)) * u_px + eb, 0.0, 1.0);
+                    bool rad = !so && v_grad.z < -1.5;
+                    float gt = so ? 0.0 : rad ? clamp(length(v_off) * v_grad.y, 0.0, 1.0) : clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0);
+                    float ga = v_color.a * mix(v_gradA.x, v_gradA.y, gt);
+                    vec3 rgb = rad ? v_color.rgb * mix(1.0, v_grad.x, gt) : v_color.rgb;
                     float a = so && bl > 0.0 ? 0.0 : ga * cov;
                     if (bl > 0.0) {
-                        /* the disc blurred by Canvas2D's Gaussian (sigma: half the blur). A disc of 6
-                         * sigmas or more: the erf across its edge; a smaller one, where that is not
-                         * exact: along x the chord at y in closed form (erf), along y six samples of
-                         * the Gaussian over the chords it reaches. Deep inside (3 sigmas): 1. */
-                        float sg = bl * 0.5, k = 1.0 / (sg * 1.41421356), r = v_r * u_px, d = length(v_off) * u_px, sh;
-                        if (r > 6.0 * sg) sh = e > 3.0 * sg ? 1.0 : 0.5 * (1.0 + lmErf(e * k));
-                        else {
-                            float lo = max(-r, -3.0 * sg), hi = min(r, 3.0 * sg), st = (hi - lo) / 6.0;
-                            sh = 0.0;
-                            for (int i = 0; i < 6; i++) {
-                                float y = lo + (float(i) + 0.5) * st, w = sqrt(max(0.0, r * r - y * y));
-                                sh += exp(-0.5 * y * y / (sg * sg)) * 0.5 * (lmErf((d + w) * k) - lmErf((d - w) * k));
-                            }
-                            sh *= st * 0.39894228 / sg;
-                        }
+                        /* the disc (or ring) blurred by Canvas2D's Gaussian (sigma: half the blur) */
+                        float sg = bl * 0.5, k = 1.0 / (sg * 1.41421356), d = length(v_off) * u_px;
+                        float sh = lmBlurDisc(v_r * u_px, d, sg, k);
+                        if (ri > 0.0) sh -= lmBlurDisc(ri * u_px, d, sg, k);
                         a = a + ga * sh * (1.0 - a);
                     }
                     if (a < 0.002) discard;

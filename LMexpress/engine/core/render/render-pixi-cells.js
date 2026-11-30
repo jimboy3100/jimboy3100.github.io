@@ -251,7 +251,7 @@
          * with its labels on the overlay: an effect the label pass cannot draw, a cell outside the GPU
          * view whose marks reach the screen, a glowing "Player 1 & 2" cell) goes on a canvas of its
          * own in its place in that order (_lmPixiSlotAdd), not on the overlay above all cells.
-         * Fixed-circle cells only (jelly keeps its reasons), not cell shadows with contours. */
+         * Cell shadows with cell contours: the shadows of the contour rings. */
         /* canUseWebGLScene with PixiJS: the normal frame, else the ordered one where it helps */
         _lmPixiCanScene(cells) {
             this._lmPxOrd = false;
@@ -266,13 +266,13 @@
         },
         _lmPixiOrdOk() {
             var P = this._lmPixi, ms = defaultmapsettings;
-            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !(ms.jellyPhisycs && !P.jelly) && !(ms.cellContours && ms.showCellShadows));
+            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !(ms.jellyPhisycs && !P.jelly));
         },
         /* the frame's run state; the shadow of Cell.draw (the values it sets, in canvas pixels) */
         _lmPixiOrdBegin(P) {
             var O = this._lmPxO || (this._lmPxO = {
                 from: 0, to: 0, fl: 0, tb: new Float64Array(256), tn: 0, bb: new Float64Array(256), bn: 0,
-                tu: [0, 0, 0, 0], bu: [0, 0, 0, 0], sh: false, shD: new Float32Array(13 * 64), shN: 0, shC: null,
+                tu: [0, 0, 0, 0], bu: [0, 0, 0, 0], sh: false, ring: false, shD: new Float32Array(13 * 64), shN: 0, shC: null,
                 shBlur: 0, shOx: 0, shOy: 0, px: 1, segN: 0, sdN: 0, slotN: 0, t: null
             });
             O.from = O.to = O.tn = O.bn = O.shN = O.segN = O.sdN = O.slotN = 0;
@@ -281,6 +281,8 @@
             O.jelly = !!ms.jellyPhisycs;
             O.px = (this.scale || 1) * (P.canvas.width / (this.canvasWidth || P.canvas.width));
             O.sh = !!ms.showCellShadows && this._lmShadowSeen();
+            /* cell contours: the shadows of rings (_lmPixiOrdAdd) */
+            O.ring = !!ms.cellContours;
             if (O.sh) {
                 O.shC = this._lmPixiRgba(ds.cellShadowColor || 'rgba(0,0,0,0.35)') || [0, 0, 0, 0.35];
                 var b = ds.cellShadowBlur;
@@ -388,7 +390,7 @@
                 R = r + (vir ? U.virusExtraRadius : Math.max(0, U.contour[1]));
             }
             var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x - R, y - R, x + R, y + R);
-            var sh = O.sh && !c.isEjected && !c.isFood, sx = 0, sy = 0, sr = 0, se = 0;
+            var sh = O.sh && !c.isEjected && !c.isFood, sx = 0, sy = 0, sr = 0, se = 0, si = 0;
             if (sh) {
                 /* Canvas2D: the shadow of the body fill (a virus: of its fill and stroke) */
                 sr = vir ? r + Math.max(0, +defaultSettings.virusStrokeSize || 0) * 0.5 : r;
@@ -397,6 +399,12 @@
                     var jn = this.glJellyDrawCounts[ci], jp = this.glJellyVertexData, js = this.glJellyStride, j0 = jo + js, sum = 0;
                     for (var q = 0; q < jn; q++, j0 += js) sum += Math.sqrt((jp[j0] - x) * (jp[j0] - x) + (jp[j0 + 1] - y) * (jp[j0 + 1] - y));
                     if (jn > 2) sr = sum / jn;
+                }
+                /* cell contours: Cell.draw strokes the body (lineWidth 20) instead of filling it, the
+                 * shadow is that ring's (a virus keeps its fill) */
+                if (O.ring && !vir) {
+                    si = Math.max(0, sr - 10);
+                    sr += 10;
                 }
                 sx = x + O.shOx / O.px;
                 sy = y + O.shOy / O.px;
@@ -433,7 +441,8 @@
                 D[p + 3] = O.shC[0]; D[p + 4] = O.shC[1]; D[p + 5] = O.shC[2]; D[p + 6] = a;
                 /* shadow only (_lmGlslSoftDisc: -1 - blur) */
                 D[p + 7] = -1 - O.shBlur;
-                D[p + 8] = 0; D[p + 9] = 0; D[p + 10] = 0; D[p + 11] = 1; D[p + 12] = 1;
+                /* (_lmGlslSoftDisc: shadow only, x of the gradient the inner radius of a ring) */
+                D[p + 8] = si; D[p + 9] = 0; D[p + 10] = 0; D[p + 11] = 1; D[p + 12] = 1;
                 O.shN++;
             }
         },
