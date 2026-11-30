@@ -203,6 +203,14 @@ check('restore confirmed: defaults in effect and stored at once', q.asked === 1 
 gp = q.stored('lmGamepad');
 check('restore confirmed: default pad buttons stored', gp && JSON.stringify(gp.map) === JSON.stringify(q.w.LMGamepad.defaultMap()));
 
+/* IN-1: Cmd (Meta) + a key is the browser's or the system's shortcut (Cmd+C, Cmd+1), never a
+ * hotkey; the Meta keys keep their names, keys without Cmd are as before */
+{
+    const r = page(), k = (code, o) => r.hs.getPressedKey(Object.assign({ keyCode: code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, o || {}));
+    check('Cmd+C, Cmd+1, Cmd+Ctrl+E: no key', k(67, { metaKey: true }) === '' && k(49, { metaKey: true }) === '' && k(69, { metaKey: true, ctrlKey: true }) === '');
+    check('the Meta keys themselves keep their names', k(91, { metaKey: true }) === 'META' && k(92, { metaKey: true }) === 'META' && k(93, { metaKey: true }) === 'MENU');
+    check('without Cmd: C, 1, CTRL+E as before', k(67) === 'C' && k(49) === '1' && k(69, { ctrlKey: true }) === 'CTRL+E');
+}
 /* Sticky cells take the left and right button on the game: binding one of them says so at once;
  * the wheel / buttons 4-5, or Sticky cells off, bind without that warning */
 {

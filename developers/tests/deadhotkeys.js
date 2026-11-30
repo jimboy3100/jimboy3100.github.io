@@ -161,5 +161,38 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
   }
 }
 
+/* The real document.onkeydown / onkeyup of input-handlers.js on stub commands (the key name is
+ * the event's k, as getPressedKey would give it). */
+{
+  const kA = v4.indexOf('    var _lmHeldByCode = {};'), kB = v4.indexOf('    /* A window that keeps keyup events', kA);
+  if (kA < 0 || kB < 0) check('key handler code found', false);
+  else {
+    const log = [];
+    const cmd = (n, hold) => ({ keyDown() { log.push(n + ' down'); }, keyUp: hold ? () => log.push(n + ' up') : null });
+    const c = { console, Object, keyBlind: {}, hotkeys: {}, log, boxHidden: 0,
+      hotkeysCommand: { 'hk-macroFeed': cmd('feed', true), 'hk-split': cmd('split'), 'hk-chatMessage': cmd('chat'), 'hk-clearChat': cmd('clear', true) },
+      hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: (e) => e.k, setHotkey(k, id) { c.hotkeys[k] = id; log.push('bind ' + k); } },
+      application: { showMenu() { } }, document: {} };
+    c.window = c;
+    c.$ = (sel) => ({ hide() { if (sel === '#message-box') c.boxHidden++; } });
+    vm.createContext(c);
+    vm.runInContext(v4.slice(kA, kB), c);
+    const canvas = { tagName: 'CANVAS', className: '' };
+    const ev = (k, code, o) => Object.assign({ k, keyCode: code, key: k, target: canvas, preventDefault() { this.dp = true; } }, o || {});
+    const down = (e) => { c.document.onkeydown(e); return e; }, up = (e) => { c.document.onkeyup(e); return e; };
+    const reset = (hk) => { c.keyBlind = {}; c.hotkeys = hk; log.length = 0; };
+
+    /* IN-1: macOS sends no keyup for a key let go while Cmd is down: letting Cmd go releases the
+     * keys the game took (macro feed stops), a held bare modifier stays held */
+    reset({ E: 'hk-macroFeed' });
+    down(ev('CTRL', 17)); down(ev('E', 69)); down(ev('META', 91, { metaKey: true }));
+    up(ev('META', 91, { key: 'Meta' }));
+    check('Cmd let go: the held macro feed key is released (its keyUp runs once), a held Ctrl stays held',
+      log.join() === 'feed down,feed up' && !c.keyBlind.E && c.keyBlind.CTRL === true, log);
+    up(ev('E', 69)); down(ev('E', 69)); up(ev('E', 69));
+    check('    ... the late keyup of E runs nothing, the next press of E feeds again', log.join() === 'feed down,feed up,feed down,feed up', log);
+  }
+}
+
 if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }
 console.log('all removed hotkey checks passed');

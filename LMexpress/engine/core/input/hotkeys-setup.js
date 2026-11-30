@@ -367,6 +367,12 @@
             if (menu) ro.observe(menu);
         },
         getPressedKey(key) {
+            /* Cmd (Meta) + a key is a shortcut of the browser or the system (Cmd+C copy, Cmd+1 the
+             * first tab), never a hotkey: it cleared the chat, sent a team command..., and macOS
+             * sends no keyup for a key let go while Cmd is down, so a hold (macro feed) stayed on.
+             * The Meta keys themselves (91/92, 93 right Cmd, 224 Firefox) keep their names; the
+             * Windows key is the same Meta key. */
+            if (key.metaKey && key.keyCode !== 91 && key.keyCode !== 92 && key.keyCode !== 93 && key.keyCode !== 224) return '';
             var specialKey = '';
             var normalKey = '';
             if (key.ctrlKey || key.keyCode === 17) {

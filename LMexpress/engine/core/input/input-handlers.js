@@ -290,6 +290,25 @@
         delete _lmHeldCmd[key];
         return c;
     }
+    /* Releases the keys the game took (keyBlind): the keyUp of the command each one's keydown ran.
+     * Used when focus is lost (_lmReleaseHeldInputs, every key) and when Cmd (Meta) is let go
+     * (keep: the bare modifiers stay held). */
+    /** @param {(name: string) => boolean} [keep] true: that key stays held */
+    function _lmReleaseHeldKeys(keep) {
+        for (var heldKey in keyBlind) {
+            if (!keyBlind[heldKey] || (keep && keep(heldKey))) continue;
+            var heldCommand = _lmHeldCmdOf(heldKey);
+            keyBlind[heldKey] = false;
+            if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
+                try { /** @type {() => void} */ (hotkeysCommand[heldCommand].keyUp)(); } catch (e) { }
+            }
+        }
+        /* the keyUps already ran above: a later keyup of that key (e.g. typing in chat)
+         * must not run them again */
+        for (var code in _lmHeldByCode) {
+            if (!keep || !keep(_lmHeldByCode[code])) delete _lmHeldByCode[code];
+        }
+    }
     document.onkeydown = function (event) {
         var pressedKey = hotkeysSetup.getPressedKey(event);
         if (pressedKey === 'TAB' || event.keyCode === 9) {
@@ -386,6 +405,12 @@
                 }
             }
         }
+        /* Cmd (Meta) let go: macOS sends no keyup for a key let go while Cmd was down, so a key
+         * the game took before (macro feed on E) stayed held until pressed again. Release every
+         * held key except the bare modifiers (getPressedKey takes no key while Cmd is down). */
+        if (event.key === 'Meta' || event.keyCode === 91 || event.keyCode === 92 || event.keyCode === 224) {
+            _lmReleaseHeldKeys(function (name) { return /^(SHIFT|CTRL|ALT|META|MENU)$/.test(name); });
+        }
     }
     /* A window that keeps keyup events from reaching the document (dialogs with text boxes,
      * editor windows) left a key the game had taken held: Ctrl stayed
@@ -408,14 +433,7 @@
         if (window.LMSmallTools && typeof window.LMSmallTools.radialClose === 'function') {
             try { window.LMSmallTools.radialClose(); } catch (e) { }
         }
-        for (var heldKey in keyBlind) {
-            if (!keyBlind[heldKey]) continue;
-            var heldCommand = _lmHeldCmdOf(heldKey);
-            keyBlind[heldKey] = false;
-            if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
-                try { /** @type {() => void} */ (hotkeysCommand[heldCommand].keyUp)(); } catch (e) { }
-            }
-        }
+        _lmReleaseHeldKeys();
         /* Mouse buttons held while focus leaves never get mouseup either: replay it. */
         Object.keys(_lmMouseHeld).forEach(function (which) {
             /* casts: _lmInitInputHandlers set onmouseup before it added this listener; the stand-in
@@ -423,9 +441,6 @@
             try { /** @type {(ev: MouseEvent) => void} */ (window.onmouseup)(/** @type {MouseEvent} */ ({ which: Number(which) })); } catch (e) { }
         });
         _lmMouseHeld = {};
-        /* the keyUps already ran above: a later keyup of that key (e.g. typing in chat)
-         * must not run them again */
-        _lmHeldByCode = {};
     }
     window.spectateBlind = spectateBlind;
     window._lmMenuFitPlan = _lmMenuFitPlan;
