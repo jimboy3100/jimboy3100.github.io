@@ -193,296 +193,6 @@
                 };
         },
 
-        /* GLSL of the grid program (gridGlProgram): shared by initGridWebGL and the PixiJS grid
-         * quad of branch pixi-renderer (render-pixi-world.js) */
-        _lmGlslGrid() {
-            return {
-                vs: `#version 300 es
-
-                    precision highp float;
-
-                    in vec2 a_unitPos;
-
-                    uniform vec2 u_viewScale;
-                    uniform vec2 u_gridPhase;
-
-                    out vec2 v_gridPos;
-                    out vec2 v_viewOffset;
-
-                    void main() {
-                        gl_Position =
-                            vec4(
-                                a_unitPos,
-                                0.0,
-                                1.0
-                            );
-
-                        vec2 worldOffset =
-                            (
-                                a_unitPos /
-                                u_viewScale
-                            ) *
-                            vec2(
-                                1.0,
-                                -1.0
-                            );
-
-                        v_viewOffset =
-                            worldOffset;
-
-                        v_gridPos =
-                            u_gridPhase +
-                            worldOffset;
-                    }`,
-                fs: `#version 300 es
-
-                    precision highp float;
-
-                    in vec2 v_gridPos;
-                    in vec2 v_viewOffset;
-
-                    uniform float u_gridSpacing;
-                    uniform float u_gridScreenSpacing;
-
-                    uniform vec4 u_gridColor;
-
-                    /*
-                     * Map rectangle RELATIVE TO CAMERA:
-                     *
-                     * x = mapMinX - camX
-                     * y = mapMinY - camY
-                     * z = mapMaxX - camX
-                     * w = mapMaxY - camY
-                     */
-                    uniform vec4 u_mapBoundsRelative;
-
-                    /* 1.0 on Expanding Land: clip to the circle inscribed in the bounds */
-                    uniform float u_mapCircle;
-
-                    out vec4 fragColor;
-
-                    void main() {
-                        /*
-                         * ====================================================
-                         * MAP CLIPPING
-                         * ====================================================
-                         *
-                         * The previous fullscreen WebGL shader painted grid
-                         * outside the arena too.
-                         *
-                         * Canvas drawGrid() never did that: it filled only the
-                         * actual LM map rectangle.
-                         */
-
-                        if (
-                            v_viewOffset.x <
-                                u_mapBoundsRelative.x ||
-                            v_viewOffset.x >
-                                u_mapBoundsRelative.z ||
-                            v_viewOffset.y <
-                                u_mapBoundsRelative.y ||
-                            v_viewOffset.y >
-                                u_mapBoundsRelative.w
-                        ) {
-                            discard;
-                        }
-
-                        if (
-                            u_mapCircle >
-                            0.5
-                        ) {
-                            vec2 mapCenterRel =
-                                (
-                                    u_mapBoundsRelative.xy +
-                                    u_mapBoundsRelative.zw
-                                ) *
-                                0.5;
-
-                            float mapRadius =
-                                max(
-                                    u_mapBoundsRelative.z -
-                                        u_mapBoundsRelative.x,
-                                    u_mapBoundsRelative.w -
-                                        u_mapBoundsRelative.y
-                                ) *
-                                0.5;
-
-                            if (
-                                length(
-                                    v_viewOffset -
-                                    mapCenterRel
-                                ) >
-                                mapRadius
-                            ) {
-                                discard;
-                            }
-                        }
-
-                        /*
-                         * ====================================================
-                         * FAR-ZOOM GRID LOD
-                         * ====================================================
-                         *
-                         * Do NOT keep rendering a dense procedural grid until
-                         * each grid square is only 1-3 screen pixels wide.
-                         *
-                         * At that density individual grid lines become
-                         * sub-pixel and start producing moire / muddy patterns
-                         * while zooming.
-                         *
-                         * Keep the grid completely unchanged at normal zoom,
-                         * then smoothly fade it before it becomes too dense.
-                         *
-                         * >= 14 px per grid square : fully visible
-                         *  6-14 px                  : smooth fade
-                         * <= 6 px                   : invisible
-                         *
-                         * This affects ONLY far-zoom visibility.
-                         * It does NOT change:
-                         *
-                         * - grid position
-                         * - grid spacing
-                         * - camera coordinates
-                         * - line thickness
-                         * - user grid color
-                         * - user rgba alpha
-                         * - fwidth anti-aliasing
-                         */
-                        float fadeAlpha =
-                            smoothstep(
-                                6.0,
-                                14.0,
-                                u_gridScreenSpacing
-                            );
-
-                        if (
-                            fadeAlpha <=
-                            0.001
-                        ) {
-                            discard;
-                        }
-
-                        /*
-                         * Continuous grid coordinates.
-                         *
-                         * IMPORTANT:
-                         * calculate derivatives BEFORE fract().
-                         * fract() jumps from ~1 back to 0 at every grid line,
-                         * which can make fwidth(fract(...)) unstable exactly
-                         * where the antialiasing is needed.
-                         */
-                        vec2 gridUV =
-                            v_gridPos /
-                            max(
-                                u_gridSpacing,
-                                0.0001
-                            );
-
-                        /*
-                         * Stable pixel footprint from the continuous UV.
-                         */
-                        vec2 aa =
-                            max(
-                                fwidth(
-                                    gridUV
-                                ),
-                                vec2(
-                                    0.000001
-                                )
-                            );
-
-                        /*
-                         * Wrapped position inside one grid square.
-                         */
-                        vec2 coord =
-                            fract(
-                                gridUV
-                            );
-
-                        vec2 distanceToLine =
-                            min(
-                                coord,
-                                1.0 - coord
-                            );
-
-                        /*
-                         * Bolder WebGL grid.
-                         *
-                         * Total line width = 3 world units.
-                         * Keep user-selected gridColor and alpha untouched.
-                         */
-                        float halfLineWidth =
-                            1.5 /
-                            max(
-                                u_gridSpacing,
-                                0.0001
-                            );
-
-                        /*
-                         * Lines thinner than a screen pixel shimmered ("shaking" grid)
-                         * as the camera moved by fractions of a pixel. Keep at least
-                         * ~1.5 px of footprint and dim the line by the same ratio, so
-                         * the grid looks the same but no longer flickers (Delta fades
-                         * its grid with zoom for the same reason).
-                         */
-                        vec2 lineHalf =
-                            max(
-                                vec2(halfLineWidth),
-                                aa * 0.75
-                            );
-                        vec2 lineGain =
-                            clamp(
-                                vec2(halfLineWidth) / lineHalf,
-                                0.0,
-                                1.0
-                            );
-                        float verticalLine =
-                            (
-                                1.0 -
-                                smoothstep(
-                                    lineHalf.x -
-                                        aa.x,
-                                    lineHalf.x +
-                                        aa.x,
-                                    distanceToLine.x
-                                )
-                            ) *
-                            lineGain.x;
-                        float horizontalLine =
-                            (
-                                1.0 -
-                                smoothstep(
-                                    lineHalf.y -
-                                        aa.y,
-                                    lineHalf.y +
-                                        aa.y,
-                                    distanceToLine.y
-                                )
-                            ) *
-                            lineGain.y;
-                        float line =
-                            max(
-                                verticalLine,
-                                horizontalLine
-                            );
-
-                        if (
-                            line <=
-                            0.001
-                        ) {
-                            discard;
-                        }
-
-                        fragColor =
-                            vec4(
-                                u_gridColor.rgb,
-                                u_gridColor.a *
-                                line *
-                                fadeAlpha
-                            );
-                    }`
-            };
-        },
         initGridWebGL() {
             /*
              * ============================================================
@@ -1215,6 +925,296 @@
             }
         },
 
+        /* GLSL of the grid program (gridGlProgram): shared by initGridWebGL and the PixiJS grid
+         * quad of branch pixi-renderer (render-pixi-world.js) */
+        _lmGlslGrid() {
+            return {
+                vs: `#version 300 es
+
+                    precision highp float;
+
+                    in vec2 a_unitPos;
+
+                    uniform vec2 u_viewScale;
+                    uniform vec2 u_gridPhase;
+
+                    out vec2 v_gridPos;
+                    out vec2 v_viewOffset;
+
+                    void main() {
+                        gl_Position =
+                            vec4(
+                                a_unitPos,
+                                0.0,
+                                1.0
+                            );
+
+                        vec2 worldOffset =
+                            (
+                                a_unitPos /
+                                u_viewScale
+                            ) *
+                            vec2(
+                                1.0,
+                                -1.0
+                            );
+
+                        v_viewOffset =
+                            worldOffset;
+
+                        v_gridPos =
+                            u_gridPhase +
+                            worldOffset;
+                    }`,
+                fs: `#version 300 es
+
+                    precision highp float;
+
+                    in vec2 v_gridPos;
+                    in vec2 v_viewOffset;
+
+                    uniform float u_gridSpacing;
+                    uniform float u_gridScreenSpacing;
+
+                    uniform vec4 u_gridColor;
+
+                    /*
+                     * Map rectangle RELATIVE TO CAMERA:
+                     *
+                     * x = mapMinX - camX
+                     * y = mapMinY - camY
+                     * z = mapMaxX - camX
+                     * w = mapMaxY - camY
+                     */
+                    uniform vec4 u_mapBoundsRelative;
+
+                    /* 1.0 on Expanding Land: clip to the circle inscribed in the bounds */
+                    uniform float u_mapCircle;
+
+                    out vec4 fragColor;
+
+                    void main() {
+                        /*
+                         * ====================================================
+                         * MAP CLIPPING
+                         * ====================================================
+                         *
+                         * The previous fullscreen WebGL shader painted grid
+                         * outside the arena too.
+                         *
+                         * Canvas drawGrid() never did that: it filled only the
+                         * actual LM map rectangle.
+                         */
+
+                        if (
+                            v_viewOffset.x <
+                                u_mapBoundsRelative.x ||
+                            v_viewOffset.x >
+                                u_mapBoundsRelative.z ||
+                            v_viewOffset.y <
+                                u_mapBoundsRelative.y ||
+                            v_viewOffset.y >
+                                u_mapBoundsRelative.w
+                        ) {
+                            discard;
+                        }
+
+                        if (
+                            u_mapCircle >
+                            0.5
+                        ) {
+                            vec2 mapCenterRel =
+                                (
+                                    u_mapBoundsRelative.xy +
+                                    u_mapBoundsRelative.zw
+                                ) *
+                                0.5;
+
+                            float mapRadius =
+                                max(
+                                    u_mapBoundsRelative.z -
+                                        u_mapBoundsRelative.x,
+                                    u_mapBoundsRelative.w -
+                                        u_mapBoundsRelative.y
+                                ) *
+                                0.5;
+
+                            if (
+                                length(
+                                    v_viewOffset -
+                                    mapCenterRel
+                                ) >
+                                mapRadius
+                            ) {
+                                discard;
+                            }
+                        }
+
+                        /*
+                         * ====================================================
+                         * FAR-ZOOM GRID LOD
+                         * ====================================================
+                         *
+                         * Do NOT keep rendering a dense procedural grid until
+                         * each grid square is only 1-3 screen pixels wide.
+                         *
+                         * At that density individual grid lines become
+                         * sub-pixel and start producing moire / muddy patterns
+                         * while zooming.
+                         *
+                         * Keep the grid completely unchanged at normal zoom,
+                         * then smoothly fade it before it becomes too dense.
+                         *
+                         * >= 14 px per grid square : fully visible
+                         *  6-14 px                  : smooth fade
+                         * <= 6 px                   : invisible
+                         *
+                         * This affects ONLY far-zoom visibility.
+                         * It does NOT change:
+                         *
+                         * - grid position
+                         * - grid spacing
+                         * - camera coordinates
+                         * - line thickness
+                         * - user grid color
+                         * - user rgba alpha
+                         * - fwidth anti-aliasing
+                         */
+                        float fadeAlpha =
+                            smoothstep(
+                                6.0,
+                                14.0,
+                                u_gridScreenSpacing
+                            );
+
+                        if (
+                            fadeAlpha <=
+                            0.001
+                        ) {
+                            discard;
+                        }
+
+                        /*
+                         * Continuous grid coordinates.
+                         *
+                         * IMPORTANT:
+                         * calculate derivatives BEFORE fract().
+                         * fract() jumps from ~1 back to 0 at every grid line,
+                         * which can make fwidth(fract(...)) unstable exactly
+                         * where the antialiasing is needed.
+                         */
+                        vec2 gridUV =
+                            v_gridPos /
+                            max(
+                                u_gridSpacing,
+                                0.0001
+                            );
+
+                        /*
+                         * Stable pixel footprint from the continuous UV.
+                         */
+                        vec2 aa =
+                            max(
+                                fwidth(
+                                    gridUV
+                                ),
+                                vec2(
+                                    0.000001
+                                )
+                            );
+
+                        /*
+                         * Wrapped position inside one grid square.
+                         */
+                        vec2 coord =
+                            fract(
+                                gridUV
+                            );
+
+                        vec2 distanceToLine =
+                            min(
+                                coord,
+                                1.0 - coord
+                            );
+
+                        /*
+                         * Bolder WebGL grid.
+                         *
+                         * Total line width = 3 world units.
+                         * Keep user-selected gridColor and alpha untouched.
+                         */
+                        float halfLineWidth =
+                            1.5 /
+                            max(
+                                u_gridSpacing,
+                                0.0001
+                            );
+
+                        /*
+                         * Lines thinner than a screen pixel shimmered ("shaking" grid)
+                         * as the camera moved by fractions of a pixel. Keep at least
+                         * ~1.5 px of footprint and dim the line by the same ratio, so
+                         * the grid looks the same but no longer flickers (Delta fades
+                         * its grid with zoom for the same reason).
+                         */
+                        vec2 lineHalf =
+                            max(
+                                vec2(halfLineWidth),
+                                aa * 0.75
+                            );
+                        vec2 lineGain =
+                            clamp(
+                                vec2(halfLineWidth) / lineHalf,
+                                0.0,
+                                1.0
+                            );
+                        float verticalLine =
+                            (
+                                1.0 -
+                                smoothstep(
+                                    lineHalf.x -
+                                        aa.x,
+                                    lineHalf.x +
+                                        aa.x,
+                                    distanceToLine.x
+                                )
+                            ) *
+                            lineGain.x;
+                        float horizontalLine =
+                            (
+                                1.0 -
+                                smoothstep(
+                                    lineHalf.y -
+                                        aa.y,
+                                    lineHalf.y +
+                                        aa.y,
+                                    distanceToLine.y
+                                )
+                            ) *
+                            lineGain.y;
+                        float line =
+                            max(
+                                verticalLine,
+                                horizontalLine
+                            );
+
+                        if (
+                            line <=
+                            0.001
+                        ) {
+                            discard;
+                        }
+
+                        fragColor =
+                            vec4(
+                                u_gridColor.rgb,
+                                u_gridColor.a *
+                                line *
+                                fadeAlpha
+                            );
+                    }`
+            };
+        },
         initOverlayCanvas() {
             if (
                 !this.canvas ||
