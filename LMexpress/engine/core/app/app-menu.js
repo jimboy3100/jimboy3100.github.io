@@ -2083,6 +2083,11 @@
                     keys.forEach(function (k) { if (!snap.hasOwnProperty(k)) snap[k] = /** @type {LmSettingsByName} */ (defaultmapsettings)[k]; });
                     undoSnap = snap;
                     try { window.localStorage.setItem(undoKey, JSON.stringify(snap)); } catch (e) { }
+                    /* every setting as it was: a preset key can change another one (the merge rings
+                     * turn the seconds merge timer off), which Undo puts back too */
+                    /** @type {Record<string, unknown>} */
+                    var pBefore = {};
+                    Object.keys(LM_SETTINGS_DEFAULTS).forEach(function (k) { pBefore[k] = /** @type {LmSettingsByName} */ (defaultmapsettings)[k]; });
                     /* one save for the whole preset (not one per key) */
                     var wasB = application._lmBatchSave;
                     application._lmBatchSave = true;
@@ -2091,6 +2096,14 @@
                     var pFailed = [];
                     try { keys.forEach(function (k) { try { setOpt(k, p.set[k]); } catch (e) { pFailed.push(k); } }); }
                     finally {
+                        var pMore = false;
+                        Object.keys(pBefore).forEach(function (k) {
+                            var now = /** @type {LmSettingsByName} */ (defaultmapsettings)[k];
+                            if (snap.hasOwnProperty(k) || now === pBefore[k] || JSON.stringify(now) === JSON.stringify(pBefore[k])) return;
+                            snap[k] = pBefore[k];
+                            pMore = true;
+                        });
+                        if (pMore) { try { window.localStorage.setItem(undoKey, JSON.stringify(snap)); } catch (e) { } }
                         application._lmBatchSave = wasB;
                         undoBtn.show();
                         try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }

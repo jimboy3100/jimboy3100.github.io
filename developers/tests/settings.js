@@ -539,6 +539,22 @@ check('setSettings on and off: two events, the new value each time', J(events) =
   const gNow = S.showGrid;
   undo.handlers[0].call({});
   check('an import without a copy: the Undo button hides and Undo changes nothing', undo.shown === false && S.showGrid === gNow);
+  /* a setting a preset key changes on the side (the merge rings turn the seconds merge timer off):
+   * Undo puts it back too (it kept only the preset's own keys, so both countdowns stayed off) */
+  {
+    const mt0 = S.mergeTimer, mr0 = S.mergeRings;
+    const side = ['ffa', 'competitive'].map(p => {
+      S.mergeTimer = true; S.mergeRings = false;
+      ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+      row.handlers[0].call({ _preset: p });
+      const mid = [S.mergeTimer, S.mergeRings], copy = JSON.parse(ctx.localStorage.getItem('lmPresetUndo') || '{}');
+      undo.handlers[0].call({});
+      return J([mid, copy.mergeTimer, [S.mergeTimer, S.mergeRings]]);
+    });
+    check('Undo preset: a setting the preset changed on the side is in the copy and comes back (FFA, Competitive: the merge timer)',
+      side.every(s => s === J([[false, true], true, [true, false]])), side);
+    S.mergeTimer = mt0; S.mergeRings = mr0;
+  }
   /* a key whose setSettings throws: the rest still applied, Undo offered, the key named (it was dropped in silence with the rest) */
   {
     const pt = [], oldT = ctx.toastr, realSet = app2.setSettings, oldLmT = ctx.lmT;
