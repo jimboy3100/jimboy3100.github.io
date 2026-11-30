@@ -86,8 +86,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`)
   picks the features whose `paths` (or `tsconfig` files) match the changed files and always adds
   `architecture` (the architecture checks of the bullet above plus `helperowners.js`, `settings.js` and
-  `tools/typecheck`); changed
-  files of no feature are listed. Features: one per area and per feature module, plus `types`, `app`,
+  `tools/typecheck`); it also runs every quick test (a feature's `tests`) whose source names a changed
+  file by its basename, and a changed quick test itself (a file more than 15 tests name, like
+  `lib/source-paths.js`, keeps to its feature's set). Being checked by a `tsconfig` alone does not cover a
+  file: changed files no feature path and no test name covers are listed. Features: one per area and per feature module, plus `types`, `app`,
   `hud`, `director`, and `sourcepaths`, `differential`, `i18nenv` for the shared helpers of `lib/`.
 - `node developers/tools/typecheck.js` (JSDoc type check, see `developers/tools/README.md`) fails when the
   TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP.

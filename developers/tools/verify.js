@@ -6,8 +6,11 @@
  *   node developers/tools/verify.js --changed [--base <ref>]     the features whose files changed since
  *                                                                the branch left origin/master (committed,
  *                                                                in the working tree or new), always with the
- *                                                                architecture checks; changed files of no
- *                                                                feature are listed ("no feature tests selected")
+ *                                                                architecture checks, plus every quick test
+ *                                                                whose source names a changed file (its
+ *                                                                basename) and a changed quick test itself;
+ *                                                                changed files no test covers are listed
+ *                                                                ("no feature tests selected")
  *   node developers/tools/verify.js --list                       the features and their tests
  *   --chrome   also the feature's headless Chrome tests (never without it)
  *   --dry      only print what would run
@@ -15,7 +18,9 @@
  * Each test runs once (one after another, each at most 120 s) and prints its time. No test runner,
  * smoke run or benchmark is started here (developers/tests/run.js is for full runs).
  * A test name is a file of developers/tests (`loadorder`) or, with a slash, of developers/
- * (`tools/typecheck`). A feature's "tsconfig" also selects it for the files that tsconfig checks. */
+ * (`tools/typecheck`). A feature's "tsconfig" also selects it for the files that tsconfig checks,
+ * but that does not count as covering them (the type check says nothing about what the file does).
+ * The quick tests are the "tests" of every feature (the "chrome" ones never run without --chrome). */
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const { globMatcher, changedFiles } = require('../audit/inventory');
@@ -23,6 +28,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
 const { features } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8'));
 const ALWAYS = 'architecture'; /* --changed runs its checks whatever changed */
+const HUB = 15; /* a file of a feature that more quick tests name is a hub: --changed runs its feature's tests, not every one naming it */
 const testFile = (t) => t.indexOf('/') !== -1 ? path.join(ROOT, 'developers', t + '.js') : path.join(TESTS, t + '.js');
 /* the repository paths a tsconfig checks (its "files", relative to the tsconfig) */
 function tsconfigFiles(rel) {
@@ -45,26 +51,54 @@ let pick = names;
 const unknown = pick.filter((n) => !features[n]);
 if (unknown.length) { console.log('unknown feature: ' + unknown.join(', ') + ' (node developers/tools/verify.js --list)'); process.exit(1); }
 const loose = [];
+/* quick tests picked by --changed outside the features: the ones naming a changed file, a changed test */
+const extra = [];
 if (flag('--changed')) {
     const changed = changedFiles(ROOT, base);
     const hit = new Set(pick);
     const match = Object.entries(features).map(([n, f]) => {
         const glob = globMatcher(f.paths), checked = f.tsconfig ? tsconfigFiles(f.tsconfig) : null;
-        return { n, test: (p) => !!glob(p) || !!(checked && checked.has(p)) };
+        return { n, owns: (p) => !!glob(p), checks: (p) => !!(checked && checked.has(p)) };
     });
+    /* the quick tests of developers/tests and their sources (read once, only for --changed) */
+    const chrome = new Set();
+    for (const f of Object.values(features)) for (const t of f.chrome || []) chrome.add(t);
+    const quick = [];
+    for (const f of Object.values(features)) for (const t of f.tests) if (t.indexOf('/') === -1 && !chrome.has(t) && quick.indexOf(t) === -1 && fs.existsSync(testFile(t))) quick.push(t);
+    const sources = new Map(quick.map((t) => [t, fs.readFileSync(testFile(t), 'utf8')]));
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    /* a test names a file by its basename (a path, a cut, a list entry) or, for a script, by a require path without .js */
+    const naming = (p) => {
+        const b = p.slice(p.lastIndexOf('/') + 1);
+        const forms = ['(?:^|[^\\w.$-])' + esc(b) + '(?![\\w$-])'];
+        if (/\.js$/.test(b)) forms.push('/' + esc(b.slice(0, -3)) + '[\'"]');
+        const re = new RegExp(forms.join('|'));
+        return quick.filter((t) => re.test(sources.get(t)));
+    };
+    const addExtra = (t) => { if (extra.indexOf(t) === -1) extra.push(t); };
     for (const p of changed) {
         let any = false;
-        for (const m of match) if (m.test(p)) { hit.add(m.n); any = true; }
+        for (const m of match) {
+            if (m.owns(p)) { hit.add(m.n); any = true; }
+            else if (m.checks(p)) hit.add(m.n); /* selected, but a type check alone is no coverage */
+        }
+        const self = /^developers\/tests\/([^/]+)\.js$/.exec(p);
+        if (self && quick.indexOf(self[1]) !== -1) { addExtra(self[1]); any = true; }
+        const named = naming(p);
+        /* a hub most tests name (source-paths, ogario.v4.js: a name, not a read of that file) keeps to its feature's set */
+        if (any && named.length > HUB) console.log(named.length + ' quick tests name ' + p + ': its feature tests stand for them (node developers/tools/verify.js <feature>)');
+        else for (const t of named) { addExtra(t); any = true; }
         if (!any) loose.push(p);
     }
     const found = [...hit];
     hit.add(ALWAYS);
     const since = changed.fallback ? 'HEAD (no merge base with ' + base + ': commits of this branch not counted)' : base + ' (merge base ' + String(changed.from).slice(0, 9) + ')';
     console.log(changed.length + ' changed file(s) since ' + since + ' -> ' + (found.length ? found.join(', ') : 'no feature') +
-        (found.indexOf(ALWAYS) === -1 ? ' (+ ' + ALWAYS + ' checks, always)' : ''));
+        (found.indexOf(ALWAYS) === -1 ? ' (+ ' + ALWAYS + ' checks, always)' : '') +
+        (extra.length ? '; tests naming a changed file, changed tests: ' + extra.join(', ') : ''));
     if (loose.length) {
         console.log('no feature tests selected for ' + loose.length + ' changed file(s), only the ' + ALWAYS + ' checks cover them' +
-            ' (add their paths to developers/tests/fixtures/features.json if they have tests):');
+            ' (no quick test names them; add their paths to developers/tests/fixtures/features.json if they have tests):');
         for (const p of loose.slice(0, 20)) console.log('  ' + p);
         if (loose.length > 20) console.log('  ... and ' + (loose.length - 20) + ' more');
     }
@@ -73,6 +107,7 @@ if (flag('--changed')) {
 const looseNote = loose.length ? '; no feature tests selected for ' + loose.length + ' changed file(s) (listed above)' : '';
 const list = [];
 for (const n of pick) for (const t of features[n].tests.concat(flag('--chrome') ? features[n].chrome || [] : [])) if (list.indexOf(t) === -1) list.push(t);
+for (const t of extra) if (list.indexOf(t) === -1) list.push(t);
 const missing = list.filter((t) => !fs.existsSync(testFile(t)));
 if (missing.length) { console.log('missing test file(s) in developers/tests: ' + missing.join(', ') + ' (fix developers/tests/fixtures/features.json)'); process.exit(1); }
 if (!list.length) { console.log('nothing to run'); process.exit(0); }

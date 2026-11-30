@@ -13,7 +13,7 @@ assets and generated download paths in their existing locations.
 | Type check (JSDoc types in the plain .js files, no build) | [typecheck.js](typecheck.js) | `node developers/tools/typecheck.js` (needs the TypeScript pinned in `developers/package.json`, 5.4.5: `developers/node_modules`, the main checkout's from a worktree, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP) |
 | Release notes | [changelog-releases.js](changelog-releases.js) | `node developers/tools/changelog-releases.js` |
 | Source export | [concat_mod.js](concat_mod.js) | Existing source-export tool |
-| Feature verification | [verify.js](verify.js) | `node developers/tools/verify.js <feature>` / `--changed` (always with the architecture checks; lists changed files of no feature) / `--list` |
+| Feature verification | [verify.js](verify.js) | `node developers/tools/verify.js <feature>` / `--changed` (always with the architecture checks, plus the quick tests naming a changed file and changed tests; lists changed files no test covers) / `--list` |
 
 The original five entry points remain thin compatibility adapters. Edit the canonical
 implementation only. Existing imports retain their public exports; generated loader marker
