@@ -10,6 +10,7 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {
+        /* the team relay socket (application.socket); the game connection's connect, sendBuffer, handleMessage... are LM's (ws-client.js) */
         connect() {
             /* A socket to the same relay is still connecting: keep it (closing it lost the
              * join state); its onopen sends the current party data. */

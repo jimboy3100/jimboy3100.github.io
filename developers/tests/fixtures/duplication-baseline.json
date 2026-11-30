@@ -15,102 +15,6 @@
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js"
   ],
-  "LM.Botseject": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/boot/core-init.js"
-  ],
-  "LM.Botsplit": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/boot/core-init.js"
-  ],
-  "LM.addInputBox": [
-   "LMexpress/engine/core/app/app-menu.js",
-   "LMexpress/engine/core/settings/settings-theme.js"
-  ],
-  "LM.addSliderBox": [
-   "LMexpress/engine/core/app/app-menu.js",
-   "LMexpress/engine/core/settings/settings-theme.js"
-  ],
-  "LM.closeConnection": [
-   "LMexpress/engine/core/app/app-ppv7.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.connect": [
-   "LMexpress/engine/core/app/app-ppv7.js",
-   "LMexpress/engine/core/boot/core-init.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.createView": [
-   "LMexpress/engine/core/app/app-ppv7.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.displayStats": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/world/economy-handlers.js"
-  ],
-  "LM.doubleSplit": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/boot/core-init.js"
-  ],
-  "LM.handleMessage": [
-   "LMexpress/engine/core/app/app-ppv7.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.init": [
-   "LMexpress/engine/core/app/app-chat-upload.js",
-   "LMexpress/engine/core/input/hotkeys-setup.js",
-   "LMexpress/engine/core/render/render-2d-overlays.js",
-   "LMexpress/engine/core/settings/settings-theme.js",
-   "LMexpress/engine/core/world/world-cell-updates.js"
-  ],
-  "LM.isSocketOpen": [
-   "LMexpress/engine/core/app/app-ppv7.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.sendBuffer": [
-   "LMexpress/engine/core/app/app-ppv7.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.sendFbToken": [
-   "LMexpress/engine/core/boot/core-init.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.sendGplusToken": [
-   "LMexpress/engine/core/boot/core-init.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.sendNick": [
-   "LMexpress/engine/core/boot/core-init.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.sendSpectate": [
-   "LMexpress/engine/core/boot/core-init.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.setClientVersion": [
-   "LMexpress/engine/core/boot/core-init.js",
-   "LMexpress/engine/core/world/ws-client.js"
-  ],
-  "LM.setMenu": [
-   "LMexpress/engine/core/app/app-menu.js",
-   "LMexpress/engine/core/settings/settings-theme.js"
-  ],
-  "LM.setMiniMap": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/settings/settings-theme.js"
-  ],
-  "LM.setZoom": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/world/world-cell-updates.js"
-  ],
-  "LM.split": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/boot/core-init.js"
-  ],
-  "LM.tripleSplit": [
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/boot/core-init.js"
-  ],
   "Node": [
    "LMexpress/engine/core/input/input-handlers.js",
    "LMexpress/engine/quadtree.js"
@@ -393,15 +297,8 @@
   "esc": [
    "LMexpress/engine/gamepad.js",
    "LMexpress/modules/analytics.js",
-   "LMexpress/modules/boot/dom-setup.js",
-   "LMexpress/modules/boot/event-bindings.js",
-   "LMexpress/modules/boot/premium.js",
-   "LMexpress/modules/chat/chat-embeds.js",
    "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/server/auto-join.js",
-   "LMexpress/modules/server/server-search.js",
-   "LMexpress/modules/themeworkshop.js",
-   "LMexpress/modules/ui/hud-logs.js"
+   "LMexpress/modules/themeworkshop.js"
   ],
   "escapeHtml": [
    "LMexpress/modules/plugins.js",

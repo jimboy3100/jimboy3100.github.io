@@ -385,6 +385,7 @@
             var app = this;
             this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { app.Botsplit(id); }, true);
         },
+        /* application.split forwards to core.split (core-init.js, sends to the player you control); doubleSplit here is the timed macro */
         split(bound) {
             if (window.core && window.core.split) window.core.split(bound);
         },

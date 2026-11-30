@@ -3,7 +3,8 @@
  * matches every brace that opens a function body to its closing brace and returns
  *   fns   [{ name, kind, top, line, start, end, iife }]  start/end: the body's braces.
  *         kind: decl (function x), global (window.x / LM.x = function), expr, arrow, method,
- *         lm (a method of an object given to window._lmMergeDescriptors). top: a declaration,
+ *         lm (a method of an object given to window._lmMergeDescriptors; obj: that object's name
+ *         as written, LM / application / core / drawRender...). top: a declaration,
  *         global or lm method outside any named function. iife: run where it is written
  *         ((function () { ... })(), !function () { ... }(), (() => { ... })()).
  *   code  the source with comments and the contents of strings and regex literals blanked
@@ -13,7 +14,7 @@ const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'retu
 const RE_FUNC = /(?:([A-Za-z_$][\w$.]*)\s*[:=]\s*)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)?\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/;
 const RE_METHOD = /(?:^|[\s,{;])(?:async\s+|get\s+|set\s+|static\s+)?([A-Za-z_$][\w$]*)\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/;
 const RE_ARROW = /(?:([A-Za-z_$][\w$.]*)\s*[:=]\s*)?(?:async\s+)?(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[A-Za-z_$][\w$]*)\s*=>\s*$/;
-const RE_MERGE = /_lmMergeDescriptors\s*\(\s*[\w$.]+\s*,\s*$/;
+const RE_MERGE = /_lmMergeDescriptors\s*\(\s*([\w$.]+)\s*,\s*$/;
 /* the head of a function run where it is written: "(function (" or "!function (" or "(() =>"
  * not called as an argument (the "(" does not follow a name or a closing bracket) */
 const RE_IIFE_HEAD = /(?:^|[^\w$\])\s]\s*|^\s*)(?:\(\s*|!\s*)(?:async\s+)?(?:function\b[^(]*\([^()]*\)|\([^()]*\)\s*=>)\s*$/;
@@ -55,8 +56,8 @@ function scan(source) {
             let f = null, m;
             if ((m = RE_FUNC.exec(head))) f = { name: m[2] || m[1] || '', kind: m[1] && /^(window|LM)\./.test(m[1]) ? 'global' : m[2] ? 'decl' : 'expr' };
             else if ((m = RE_ARROW.exec(head))) f = { name: m[1] || '', kind: 'arrow' };
-            else if ((m = RE_METHOD.exec(head)) && !KEYWORDS.has(m[1])) f = { name: m[1], kind: parent && parent.merge ? 'lm' : 'method' };
-            const entry = { fn: !!f, merge: !f && RE_MERGE.test(head), start: i, line: line };
+            else if ((m = RE_METHOD.exec(head)) && !KEYWORDS.has(m[1])) f = { name: m[1], kind: parent && parent.merge ? 'lm' : 'method', obj: parent && parent.merge || undefined };
+            const entry = { fn: !!f, merge: !f && (RE_MERGE.exec(head) || [])[1], start: i, line: line };
             if (f) {
                 Object.assign(entry, f);
                 entry.top = !named && (f.kind === 'decl' || f.kind === 'global' || f.kind === 'lm');
@@ -70,7 +71,7 @@ function scan(source) {
             const e = stack.pop();
             if (e && e.fn) {
                 const iife = !!e.cand && /^\s*(?:\)\s*)?(?:\(|\.call\s*\(|\.apply\s*\()/.test(src.slice(i + 1, i + 40));
-                fns.push({ name: e.name, kind: e.kind, top: e.top, line: e.line, start: e.start, end: i, iife: iife });
+                fns.push({ name: e.name, kind: e.kind, obj: e.obj, top: e.top, line: e.line, start: e.start, end: i, iife: iife });
             }
             boundary = i + 1; prev = '}';
             continue;

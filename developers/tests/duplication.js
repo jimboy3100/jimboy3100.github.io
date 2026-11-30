@@ -1,8 +1,9 @@
 /* Duplication detector (owner audit "new 6", QA-02, rule 18): in the Legend Mod JavaScript of
  * LMexpress/ it finds
  *   - names: the same top-level function name defined in several files (function declarations
- *     outside any named function, window.X / LM.X = function, and LM methods given to
- *     window._lmMergeDescriptors: a second file with the same method silently replaces the first);
+ *     outside any named function, window.X / LM.X = function, and methods given to
+ *     window._lmMergeDescriptors(obj, ...): a second file with the same method on the same obj
+ *     silently replaces the first);
  *   - bodies: functions whose body is the same 15+ lines after removing comments, blank lines and
  *     indentation (a copied function; copies nested in a reported copy are not reported again).
  * Both are compared with developers/tests/fixtures/duplication-baseline.json: a NEW duplicate
@@ -50,7 +51,9 @@ for (const f of list) all.push(...scan(f));
 const byName = new Map();
 for (const f of all) {
     if (!f.top || !f.name) continue;
-    const n = f.kind === 'lm' ? 'LM.' + f.name : f.name;
+    /* a merged method is keyed by the object it is merged into: application.connect (team relay,
+     * app-ppv7.js) and LM.connect (game socket, ws-client.js) are different methods */
+    const n = f.kind === 'lm' ? (f.obj || 'LM') + '.' + f.name : f.name;
     if (!byName.has(n)) byName.set(n, new Set());
     byName.get(n).add(f.file);
 }
