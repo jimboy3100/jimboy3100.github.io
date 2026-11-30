@@ -362,15 +362,29 @@ function lmMbProfileIdx(p) {
     if (!app) return 0;
     if (slot === 1) return app.selectedProfile;
     if (slot === 2) return app.selectedOldProfile;
-    /* MB-R10: assign P3–P6 a unique profile that differs from P1 and P2.
-     * Cycle through available profiles starting from slot offset. */
+    /* MB-R10: assign P3–P6 a unique profile that differs from every
+     * already-resolved slot, not just P1 and P2. Collect all assigned
+     * profiles first, then find the first free one for this slot. */
     var total = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
     if (total <= 0) return 0;
-    var p1 = app.selectedProfile, p2 = app.selectedOldProfile;
-    var candidate = (slot - 1) % total;
-    if (candidate === p1 || candidate === p2) candidate = (candidate + 1) % total;
-    if (candidate === p1 || candidate === p2) candidate = (candidate + 1) % total;
-    return candidate;
+    var used = new Set();
+    used.add(app.selectedProfile);
+    used.add(app.selectedOldProfile);
+    /* Also account for explicitly assigned slots (mbSlots) and
+     * previously resolved fallbacks for earlier P3+ slots. */
+    if (s) {
+        for (var si = 0; si < s.length; si++) {
+            if (s[si] != null) used.add(s[si]);
+        }
+    }
+    /* Walk profiles starting from an offset unique to this slot
+     * to give each slot a stable, different default. */
+    for (var ci = 0; ci < total; ci++) {
+        var candidate = ((slot - 1) + ci) % total;
+        if (!used.has(candidate)) return candidate;
+    }
+    /* All profiles taken — return the slot-offset one (unavoidable collision). */
+    return (slot - 1) % total;
 }
 window.lmMbProfileIdx = lmMbProfileIdx;
 /* legendmod.multiBoxPlayerExists: one writer, true while a unit (player) exists */

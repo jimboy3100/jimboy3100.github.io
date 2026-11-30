@@ -1095,16 +1095,29 @@
              * the target slot and any swapped slot (the holder). */
             if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers) {
                 var _refreshSlot = function (sl) {
-                    var _unit;
                     if (sl === 1) {
-                        /* P1: window.legendmod is not a Spect — use spects[0]
-                         * (the main connection, which is a Spect instance). */
-                        _unit = typeof spects !== 'undefined' && spects && spects[0] ? spects[0] : null;
+                        /* P1: its cells live in LM.playerCells (window.legendmod
+                         * is not a Spect). Iterate them directly and apply the
+                         * profile skin, mirroring Spect._lmRefreshProfileSkin. */
+                        var _lm = window.legendmod;
+                        var _p1cells = _lm && _lm.playerCells;
+                        if (!_p1cells || !_p1cells.length) return;
+                        var _prof = typeof profiles !== 'undefined' && profiles
+                            ? profiles[typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(_lm) : (application.selectedProfile || 0)]
+                            : null;
+                        var _url = _prof && _prof.skinURL ? _prof.skinURL : '';
+                        for (var ci = 0; ci < _p1cells.length; ci++) {
+                            var _c = _p1cells[ci];
+                            if (!_c || _c.removed) continue;
+                            _c.skin = _url;
+                            _c._lmProfileSkin = true;
+                            if (_url && typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(_url);
+                        }
                     } else {
-                        _unit = (sl >= 2 && lmMbPlayers.slots[sl]) || null;
-                    }
-                    if (_unit && typeof _unit._lmRefreshProfileSkin === 'function') {
-                        _unit._lmRefreshProfileSkin();
+                        var _unit = (sl >= 2 && lmMbPlayers.slots[sl]) || null;
+                        if (_unit && typeof _unit._lmRefreshProfileSkin === 'function') {
+                            _unit._lmRefreshProfileSkin();
+                        }
                     }
                 };
                 _refreshSlot(slot);
