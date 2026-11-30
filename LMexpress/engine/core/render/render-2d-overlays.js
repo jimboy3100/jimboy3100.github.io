@@ -3184,11 +3184,11 @@
                                  * world update (_lmWorldStamp), not of its last packet: a socket that
                                  * still gets packets but no world update has no current view. */
                                 if (typeof _gSp._lmCoverageOk === 'function' ? !_gSp._lmCoverageOk(_ghostNow) : (!_gSp._lmFeedOk() || !_gSp.isSocketOpen())) continue;
-                                /* a source the reconciliation leaves out (lmSrcFeeds: stalled against
-                                 * the main socket; _lmMbStalled: no world update for LM_MB_STALL_MS;
-                                 * the frame's hide step test) draws none of its cells, so its view
-                                 * cannot say a player is not there */
-                                if (!lmSrcFeeds(_gSp) || _lmMbStalled(_gSp, _ghostNow)) continue;
+                                /* a source the reconciliation leaves out (lmSrcContributes, the frame's
+                                 * hide step test: stalled against the main socket, no world update for
+                                 * LM_MB_STALL_MS, a dead player's view, no world update on this socket
+                                 * yet) draws none of its cells, so its view cannot say a player is not there */
+                                if (!lmSrcContributes(_gSp, _ghostNow)) continue;
                                 var _gW = typeof _gSp._lmWorldStamp === 'function' ? _gSp._lmWorldStamp() : _gSp.time;
                                 if (!(_gW >= LM.ghostCellsTime - LM_GHOST_COV_SLACK && _ghostNow - _gW < LM_GHOST_COV_MAX_AGE)) continue;
                                 var _gR = _gSp._lmServerViewDisplay(_gRect);
