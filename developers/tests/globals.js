@@ -1,5 +1,5 @@
 /* Global names guard (owner plan "new 7", 12C: no unjustified new global). Every global a Legend Mod
- * file of LMexpress/ creates is listed in developers/tests/fixtures/globals-allowlist.json:
+ * file of LMexpress/ or LMmobile/ (the phone script) creates is listed in developers/tests/fixtures/globals-allowlist.json:
  *   - window.X assigned anywhere (window.X =, window['X'] =, Object.defineProperty(window, 'X'),
  *     W.X = with var W = window, the copy loop window[k] = obj[k] of an object literal; also inside
  *     functions; developers/tests/lib/jsscan.js windowAssignments). Names built at run time are not seen;
@@ -25,7 +25,7 @@ const SKIP = /^LMexpress\/(vendor|bots\/agario-bots2|extension)\/|\.min\.js$|^LM
 function collect() {
     const found = new Map(), scans = new Map();
     const add = (name, where) => { if (!found.has(name)) found.set(name, []); found.get(name).push(where); };
-    const files = jsscan.listJs(ROOT, 'LMexpress', SKIP);
+    const files = jsscan.listJs(ROOT, 'LMexpress', SKIP).concat(jsscan.listJs(ROOT, 'LMmobile', SKIP));
     for (const rel of files) {
         const r = jsscan.scan(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
         scans.set(rel, r);

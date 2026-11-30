@@ -11,6 +11,7 @@
  * more than its debt fails; a file using less is an improvement (lower the debt:
  * node developers/tests/boundaries.js --update, which never raises it). A use that is right for a
  * reason the scan cannot see goes into the rule's "allow" as "file|what": "reason".
+ * Scanned: LMexpress/ and LMmobile/ (the phone script; "from" / "definedIn" may name LMmobile/ too).
  * node developers/tests/boundaries.js [--list] [--update]   (--list: every use with its line) */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -23,7 +24,7 @@ const t0 = Date.now();
 const cfg = JSON.parse(fs.readFileSync(RULES, 'utf8'));
 const under = (rel, prefixes) => prefixes.some((p) => rel === p || rel.indexOf(p) === 0);
 
-const files = jsscan.listJs(ROOT, 'LMexpress', SKIP);
+const files = jsscan.listJs(ROOT, 'LMexpress', SKIP).concat(jsscan.listJs(ROOT, 'LMmobile', SKIP));
 const scanned = new Map();
 const needed = new Set();
 for (const r of cfg.rules) for (const f of files) if (under(f, r.from) || (r.names && under(f, r.names.definedIn))) needed.add(f);

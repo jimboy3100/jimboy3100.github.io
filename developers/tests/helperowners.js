@@ -408,16 +408,19 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
         'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-chat-upload.js': 1,
         'engine/core/boot/lib-guard.js': 1, 'engine/core/settings/map-settings.js': 1,
         'engine/core/settings/theme-presets.js': 1, 'engine/core/stats/history-badges.js': 1,
-        'engine/core/ui/server-browser.js': 1, 'engine/gamepad.js': 1
+        'engine/core/ui/server-browser.js': 1, 'engine/gamepad.js': 1,
+        'LMmobile/LMmobile.js': 1, 'LMmobile/LMmobile-editor.js': 1
     };
     const OWNER = 'modules/utils/html-escape.js';
     const walk = (d, out) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, out); else if (/\.js$/.test(e.name)) out.push(p); } return out; };
     const LMX = path.join(root, 'LMexpress');
-    const files = walk(M, walk(path.join(LMX, 'engine'), [])).map((f) => path.relative(LMX, f).replace(/\\/g, '/')).filter((f) => !/\.min\.js$|^engine\/skinregistry\.js$/.test(f));
+    /* named from LMexpress/ (modules/..., engine/...); the phone script from the repository (LMmobile/...) */
+    const name = (f) => path.relative(f.indexOf(LMX + path.sep) === 0 ? LMX : root, f).replace(/\\/g, '/');
+    const files = walk(path.join(root, 'LMmobile'), walk(M, walk(path.join(LMX, 'engine'), []))).map(name).filter((f) => !/\.min\.js$|^engine\/skinregistry\.js$/.test(f));
     let extra = [];
     for (const f of files) {
         if (f === OWNER) continue;
-        const n = fs.readFileSync(path.join(LMX, f), 'utf8').split('\n').filter((l) => /['"]&amp;['"]/.test(l) && !/owner: [\w/.-]+\.js/.test(l)).length;
+        const n = fs.readFileSync(path.join(/^LMmobile\//.test(f) ? root : LMX, f), 'utf8').split('\n').filter((l) => /['"]&amp;['"]/.test(l) && !/owner: [\w/.-]+\.js/.test(l)).length;
         if (n > (KNOWN[f] || 0)) extra.push(f + ' (' + n + ')');
         else if (n < (KNOWN[f] || 0)) console.log('     fewer local escapers in ' + f + ' (' + n + '): lower KNOWN');
     }

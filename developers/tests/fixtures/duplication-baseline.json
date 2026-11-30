@@ -34,7 +34,8 @@
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js",
    "LMexpress/modules/themeworkshop.js",
-   "LMexpress/utils/buffer.js"
+   "LMexpress/utils/buffer.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "TF": [
    "LMexpress/modules/analytics.js",
@@ -133,11 +134,13 @@
   "apply": [
    "LMexpress/engine/core/stats/history-badges.js",
    "LMexpress/modules/lab.js",
-   "LMexpress/utils/dyinglight.js"
+   "LMexpress/utils/dyinglight.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "boot": [
    "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile.js"
   ],
   "btn": [
    "LMexpress/modules/analytics.js",
@@ -148,7 +151,8 @@
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "build": [
    "LMexpress/modules/discovery.js",
@@ -185,15 +189,22 @@
   ],
   "cleanEntry": [
    "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
+  ],
+  "cleanLayout": [
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "cleanName": [
    "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "cleanStore": [
    "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "cleanText": [
    "LMexpress/modules/director.js",
@@ -219,7 +230,8 @@
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "colors": [
    "LMexpress/modules/gamepad-ui.js",
@@ -275,11 +287,16 @@
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js",
-   "LMexpress/modules/smalltools.js"
+   "LMexpress/modules/smalltools.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "emit": [
    "LMexpress/engine/core/boot/lib-guard.js",
    "LMexpress/utils/dyinglight.js"
+  ],
+  "emptyStore": [
+   "LMexpress/modules/practice-sim.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "enabled": [
    "LMexpress/engine/mergetimer.js",
@@ -297,7 +314,8 @@
   ],
   "esc": [
    "LMexpress/engine/gamepad.js",
-   "LMexpress/modules/hudeditor.js"
+   "LMexpress/modules/hudeditor.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "fetchText": [
    "LMexpress/LMexpress.user.js",
@@ -415,7 +433,8 @@
   ],
   "isObj": [
    "LMexpress/modules/smalltools.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "isOpen": [
    "LMexpress/modules/discovery.js",
@@ -450,7 +469,8 @@
    "LMexpress/modules/hudeditor.js",
    "LMexpress/modules/lab.js",
    "LMexpress/modules/notifications.js",
-   "LMexpress/utils/dyinglight.js"
+   "LMexpress/utils/dyinglight.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "loadSkinShopImage": [
    "LMexpress/modules/shop/shop-image-loader.js",
@@ -483,7 +503,8 @@
   ],
   "measure": [
    "LMexpress/modules/accessibility.js",
-   "LMexpress/modules/hudeditor-ui.js"
+   "LMexpress/modules/hudeditor-ui.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "menuOpen": [
    "LMexpress/engine/gamepad.js",
@@ -521,7 +542,8 @@
   ],
   "num": [
    "LMexpress/modules/analytics.js",
-   "LMexpress/modules/hudeditor.js"
+   "LMexpress/modules/hudeditor.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "observeSkinShopImages": [
    "LMexpress/modules/shop/shop-image-loader.js",
@@ -553,7 +575,8 @@
   ],
   "onResize": [
    "LMexpress/modules/hudeditor-ui.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "onServerChange": [
    "LMexpress/modules/analytics.js",
@@ -574,7 +597,8 @@
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "opt": [
    "LMexpress/engine/gamepad.js",
@@ -596,7 +620,8 @@
    "LMexpress/modules/analytics.js",
    "LMexpress/modules/director.js",
    "LMexpress/modules/smalltools.js",
-   "LMexpress/utils/dyinglight.js"
+   "LMexpress/utils/dyinglight.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "pad2": [
    "LMexpress/modules/analytics.js",
@@ -613,7 +638,8 @@
   ],
   "place": [
    "LMexpress/modules/themeworkshop.js",
-   "LMexpress/utils/dyinglight.js"
+   "LMexpress/utils/dyinglight.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "plain": [
    "LMexpress/modules/discovery.js",
@@ -640,6 +666,10 @@
   "populateSkins": [
    "LMexpress/modules/shop/shop-config-loader.js",
    "LMexpress/modules/shop/skin-shop-core.js"
+  ],
+  "present": [
+   "LMexpress/modules/accessibility.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "pushHistory": [
    "LMexpress/modules/director.js",
@@ -671,7 +701,8 @@
   "render": [
    "LMexpress/modules/hudeditor.js",
    "LMexpress/modules/plugins.js",
-   "LMexpress/modules/themeworkshop.js"
+   "LMexpress/modules/themeworkshop.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "renderDealSkinMiniIcons": [
    "LMexpress/modules/shop/deal-skin-helpers.js",
@@ -715,7 +746,8 @@
    "LMexpress/modules/discovery.js",
    "LMexpress/modules/dyinglight/dyinglight.js",
    "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/lab.js"
+   "LMexpress/modules/lab.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "saveCfg": [
    "LMexpress/modules/director.js",
@@ -727,7 +759,8 @@
   ],
   "select": [
    "LMexpress/modules/hudeditor-ui.js",
-   "LMexpress/modules/replaystudio.js"
+   "LMexpress/modules/replaystudio.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "serializeStore": [
    "LMexpress/modules/discovery.js",
@@ -764,6 +797,10 @@
   "slug": [
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/themeworkshop.js"
+  ],
+  "snapRect": [
+   "LMexpress/modules/hudeditor.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "snapshot": [
    "LMexpress/engine/core/world/profiler.js",
@@ -807,6 +844,10 @@
    "LMexpress/modules/smalltools.js",
    "LMexpress/utils/buffer.js"
   ],
+  "target": [
+   "LMexpress/modules/director.js",
+   "LMmobile/LMmobile-editor.js"
+  ],
   "teardown": [
    "LMexpress/modules/practice.js",
    "LMexpress/utils/dyinglight.js"
@@ -829,7 +870,8 @@
    "LMexpress/modules/replaystudio.js",
    "LMexpress/modules/smalltools.js",
    "LMexpress/modules/themeworkshop.js",
-   "LMexpress/utils/dyinglight.js"
+   "LMexpress/utils/dyinglight.js",
+   "LMmobile/LMmobile-editor.js"
   ],
   "toggle": [
    "LMexpress/modules/director.js",

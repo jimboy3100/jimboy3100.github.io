@@ -1,5 +1,5 @@
 /* Duplication detector (owner audit "new 6", QA-02, rule 18): in the Legend Mod JavaScript of
- * LMexpress/ it finds
+ * LMexpress/ and LMmobile/ (the phone script play.html loads) it finds
  *   - names: the same top-level function name defined in several files (function declarations
  *     outside any named function, window.X / LM.X = function, and methods given to
  *     window._lmMergeDescriptors(obj, ...): a second file with the same method on the same obj
@@ -35,7 +35,7 @@ function normalise(body) {
     return body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"\\])\/\/.*$/, '$1').trim()).filter(Boolean);
 }
 
-const list = jsscan.listJs(ROOT, 'LMexpress', SKIP);
+const list = jsscan.listJs(ROOT, 'LMexpress', SKIP).concat(jsscan.listJs(ROOT, 'LMmobile', SKIP));
 const all = [];
 for (const f of list) all.push(...scan(f));
 
