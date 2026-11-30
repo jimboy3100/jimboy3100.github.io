@@ -13,6 +13,7 @@
   "_lmGhostHold": "mb-ghosts.js ghost matcher's verdict hold state (one object, like the baseline _lmGhost* matcher arrays of that classic script's top level); read by developers/tests/ghostbench.js",
   "_lmGhostTrk": "mb-ghosts.js bounded temporal ghost tracker (Idea 02): one object holding its constants, work arrays and functions, like _lmGhostHold at that classic script's top level; read by lmGhostRowsList / lmGhostObsAtRow and developers/tests/lbbots.js, ghostbench.js",
   "LM_THR_HORIZON": "motion-aware threat (mb-food-dedup.js, next to lmObsVelocity): the horizon compareCells (world-cell-updates.js) passes to lmDlThreatLevel (runtime-globals.js); read by developers/tests/dlthreat.js",
+  "LM_THR_AGE_MS": "motion-aware threat (mb-food-dedup.js, next to lmObsVelocity): the oldest packet and speed sample lmObsMotionConf trusts; compareCells (world-cell-updates.js) widens its cheap reach test by it; read by developers/tests/dlthreat.js",
   "_lmThrConf": "motion-aware threat: the motion trust lmDlThreatLevel (runtime-globals.js) leaves for compareCells (world-cell-updates.js) to store on its pooled ring records, no object per call",
   "lmClosestApproach": "motion-aware threat: the closest-approach helper of mb-food-dedup.js called by lmDlThreatLevel in runtime-globals.js",
   "lmThrOwnConf": "motion-aware threat: the own pieces' speed trust worked out once per frame (mb-food-dedup.js) for lmDlThreatLevel in runtime-globals.js",

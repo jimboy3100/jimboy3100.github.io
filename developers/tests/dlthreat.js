@@ -19,8 +19,11 @@ ctx.window = ctx;
 ctx.performance = { now: () => T };
 /* (from the declaration of _lmDl and _lmDlApi on: the JSDoc type of _lmDlApi sits between them) */
 vm.runInContext(cut('var _lmDl = false, ', '/* The cells that may get the Dying Light skin') +
-    /* the motion helpers next to lmObsVelocity (LM_THR_HORIZON, lmClosestApproach, lmObsMotionConf) */
-    cut('/* Motion-aware threat (lmDlThreatLevel', 'var LM_FOOD_BUCKET') +
+    /* the observed speed (lmObsVelocity) and the motion helpers next to it (LM_THR_HORIZON,
+     * LM_THR_AGE_MS, lmClosestApproach, lmObsMotionConf, lmThrOwnConf) */
+    cut('/* Speed of a cell from its last two packet positions', 'var LM_FOOD_BUCKET') +
+    /* a pooled cell's reset (cell-model.js getPooledCell) */
+    'var _lmCellReset = ' + (() => { const i = src.indexOf('this.reset = function (id, e, s, size'), j = src.indexOf('\n        };', i); if (i < 0 || j < 0) throw new Error('not found: reset'); return src.slice(i + 13, j + 10); })() + ';\n' +
     cut('function lmUnitCellsInto(', '\n}\n') + '\n}\n' +
     'var _cmp = ({\n' + cut('        compareCells() {', '        setCellOppColor(isPlayer, mass) {') + '});', ctx);
 let asked = false;
@@ -70,7 +73,8 @@ let calls = 0;
 const realLevel = ctx.lmDlThreatLevel;
 ctx.lmDlThreatLevel = function () { calls++; return realLevel.apply(this, arguments); };
 const crowd = [];
-for (let i = 0; i < 50; i++) crowd.push(cell(400, 3000 + i * 10));
+/* (within reach of the own cell: farther ones are not judged at all, the reach test of compareCells) */
+for (let i = 0; i < 50; i++) crowd.push(cell(400, 1500 + i * 10));
 frame(crowd);
 const one = calls;
 for (let i = 0; i < 14; i++) frame(crowd, 16);
@@ -157,11 +161,21 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     L.play = true;
     asked = true;
     const dom = 4 / 3;
+    /* the packet fields a cell has (lmObsVelocity, the parsers): its packet place where it is drawn,
+     * the speed measured with that packet (_lmVelocityAt) from a packet of the same size (_lmVelSize),
+     * unless a test gives them */
+    const obs = (c) => {
+        if (!('targetX' in c)) c.targetX = c.x;
+        if (!('targetY' in c)) c.targetY = c.y;
+        if (!('_lmVelocityAt' in c)) c._lmVelocityAt = c.updateTime;
+        if (!('_lmVelSize' in c)) c._lmVelSize = c.targetSize;
+        return c;
+    };
     /* own: mass 100 (size 100) at 0,0, standing, its speed known */
-    const me = (o) => Object.assign({ x: 0, y: 0, size: 100, _lmVX: 0, _lmVY: 0, updateTime: NOW - 10, targetSize: 100, startSize: 100 }, o || {});
+    const me = (o) => obs(Object.assign({ x: 0, y: 0, size: 100, _lmVX: 0, _lmVY: 0, updateTime: NOW - 10, targetSize: 100, startSize: 100 }, o || {}));
     L.playerCells = [me()];
     /* a 4x player (size 200): its split reach from the own centre 200 + 760 + 100 = 1060 */
-    const mv = (x, vx, o) => cell(400, x, Object.assign({ _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: 200, startSize: 200 }, o || {}));
+    const mv = (x, vx, o) => obs(cell(400, x, Object.assign({ _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: 200, startSize: 200 }, o || {})));
     const rec = () => L.biggerSTECellsCache[0];
     const ringFrame = (cells) => { ctx.defaultmapsettings.oppRings = true; return frame(cells); };
 
@@ -182,7 +196,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
         const cells = [];
         for (let i = 0; i < 6; i++) {
             const mass = 20 + rnd() * 6000, sz = Math.sqrt(mass * 100);
-            cells.push(cell(mass, rnd() * 6000 - 3000, { y: rnd() * 6000 - 3000, _lmVX: k % 3 ? 0 : undefined, _lmVY: 0, updateTime: NOW - 5, targetSize: sz, startSize: sz }));
+            cells.push(obs(cell(mass, rnd() * 6000 - 3000, { y: rnd() * 6000 - 3000, _lmVX: k % 3 ? 0 : undefined, _lmVY: 0, updateTime: NOW - 5, targetSize: sz, startSize: sz })));
         }
         L.playerCells = own;
         for (const c of cells) {
@@ -214,7 +228,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     s = ringFrame([mv(1000, -0.1)]);
     check('inside the reach closing in slowly (12 units, under 24: noise): 2, no motion trust', s.level === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
     /* the near level too: a 1.5x player (size 122.5, near reach 1742.5) closing in from 1770 */
-    const mv15 = (x, vx) => cell(150, x, { _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: Math.sqrt(15000), startSize: Math.sqrt(15000) });
+    const mv15 = (x, vx) => obs(cell(150, x, { _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: Math.sqrt(15000), startSize: Math.sqrt(15000) }));
     s = ringFrame([mv15(1770, 0)]);
     check('a bigger player standing just outside the near reach: 0', s.level === 0, s.level);
     s = ringFrame([mv15(1770, -0.5)]);
@@ -241,7 +255,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
         'no packet time': { updateTime: undefined }, 'stale (a tile that stopped, 400 ms)': { updateTime: NOW - 400 },
         'at the trust limit (250 ms)': { updateTime: NOW - 250 }, 'from another clock (400 ms ahead)': { updateTime: NOW + 400 },
         'faster than its size moves (a split launch, 2 u/ms)': { _lmVX: -2 },
-        'a size jump in its last packet (split or virus: 150 -> 200)': { startSize: 150 }, 'no target size': { targetSize: undefined }
+        'a size jump since the first packet of its speed (split or virus: 150 -> 200)': { _lmVelSize: 150 }, 'no target size': { targetSize: undefined }
     };
     for (const k of Object.keys(bads)) {
         s = ringFrame([mv(1100, -0.5, bads[k])]);
@@ -254,7 +268,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     }
     L.playerCells = [me()];
     /* a huge player (radius 2500: its limit 0.211 u/ms, double split reach 5860) at 0.22 u/ms: no speed of a cell that size */
-    const huge = (x, vx) => cell(62500, x, { _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: 2500, startSize: 2500 });
+    const huge = (x, vx) => obs(cell(62500, x, { _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: 2500, startSize: 2500 }));
     s = ringFrame([huge(5880, -0.22)]);
     check('untrusted, a huge player faster than its size moves (0.22 u/ms at radius 2500): static 0, no motion', s.level === 0 && L.biggerSTEDCellsCache[0].motionConfidence === 0, JSON.stringify(L.biggerSTEDCellsCache[0]));
     s = ringFrame([huge(5880, -0.205)]);
@@ -283,7 +297,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     /* Rotate Map turns positions and speeds together (app-ppv7.js, spect.js _lmReproject): the same verdict */
     const turn = (o, ax) => {
         const c = Object.assign({}, o);
-        if (ax === 'x') { c.x = -c.x; c._lmVX = -c._lmVX; } else { [c.x, c.y] = [c.y, c.x]; [c._lmVX, c._lmVY] = [c._lmVY, c._lmVX]; }
+        if (ax === 'x') { c.x = -c.x; c.targetX = -c.targetX; c._lmVX = -c._lmVX; } else { [c.x, c.y] = [c.y, c.x]; [c.targetX, c.targetY] = [c.targetY, c.targetX]; [c._lmVX, c._lmVY] = [c._lmVY, c._lmVX]; }
         return c;
     };
     ringFrame([mv(1100, -0.5)]);
@@ -376,7 +390,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     for (let i = 0; i < 300; i++) many.push(mv(3000 + i, 0, { _lmVX: undefined }));
     const big = Math.sqrt(150000);
     /* 15x (size 387, its double split reach 1634 from the own centre) closing in at 0.4 u/ms from 1670 */
-    many.push(cell(1500, 1670, { _lmVX: -0.4, _lmVY: 0, updateTime: NOW - 20, targetSize: big, startSize: big }));
+    many.push(obs(cell(1500, 1670, { _lmVX: -0.4, _lmVY: 0, updateTime: NOW - 20, targetSize: big, startSize: big })));
     ringFrame(many);
     const keys = (r) => Object.keys(r).join();
     const shape = 'x,y,targetX,targetY,size,threatLevel,motionConfidence';
@@ -390,6 +404,185 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     const tr = L.biggerTSTECellsCache[0];
     check('triple split record: the threat and motion of its cell', tr.threatLevel === 2 && tr.motionConfidence > 0, JSON.stringify(tr));
     ctx.defaultmapsettings.tripleSplitRange = false;
+
+    /* ---- OP-R08: one clock. The stamps (updateTime, _lmVelocityAt) are Date.now() when a packet is
+     * handled (also a Full Map tile's, out of the tile queue) and now is the frame's Date.now() after
+     * them: an age is never negative; a sample from the future (the wall clock went back) gets no
+     * trust, with no tolerance (it had full trust up to 249 ms ahead) ---- */
+    asked = true;
+    {
+        const mc = ctx.lmObsMotionConf;
+        const at = (age, o) => mc(obs(Object.assign({ x: 0, y: 0, size: 200, _lmVX: -0.5, _lmVY: 0, updateTime: NOW - age, targetSize: 200, startSize: 200 }, o || {})), NOW);
+        check('motion trust: age 0 is full trust', at(0) === 1, at(0));
+        check('...249 ms old: a little (1/250)', Math.abs(at(249) - 0.004) < 1e-12, at(249));
+        check('...250 ms old (LM_THR_AGE_MS): none', at(250) === 0 && ctx.LM_THR_AGE_MS === 250, at(250));
+        check('...100 ms in the future: none (it had full trust)', at(-100) === 0, at(-100));
+        check('...a tiny skew ahead (1 ms, 0.001 ms): none, no tolerance', at(-1) === 0 && at(-0.001) === 0, at(-1) + ' ' + at(-0.001));
+        check('...a speed sample from the future, its position not: none', at(10, { _lmVelocityAt: NOW + 5 }) === 0);
+        check('...a position from the future, its speed sample not: none', at(10, { updateTime: NOW + 5, _lmVelocityAt: NOW - 10 }) === 0);
+        check('...not finite now, no speed time (0): none', mc(obs({ _lmVX: -0.5, _lmVY: 0, updateTime: NOW, targetSize: 200, x: 0, y: 0 }), NaN) === 0 && at(10, { _lmVelocityAt: 0 }) === 0);
+        check('...no packet place (targetX not finite): none', at(10, { targetX: NaN }) === 0);
+        check('...a position older than its speed sample (stamps of two paths): the older one decides (0.6)', Math.abs(at(10, { updateTime: NOW - 100 }) - 0.6) < 1e-12 && Math.abs(at(10, { updateTime: NOW - 100, _lmVelocityAt: NOW - 10 }) - 0.6) < 1e-12);
+        s = ringFrame([mv(1000, -0.5, { updateTime: NOW + 100 })]);
+        check('a player inside its reach closing in with a sample 100 ms ahead of the frame: 2 (static), no motion trust', s.level === 2 && rec().threatLevel === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    }
+
+    /* ---- OP-R06: the speed's own time (_lmVelocityAt), set only when lmObsVelocity measures it ---- */
+    {
+        const V = ctx.lmObsVelocity, mc = ctx.lmObsMotionConf;
+        /* the parsers' order: the speed, then the new packet place and its time */
+        const pkt = (c, x, size, t) => { V(c, x, 0, t); c.startX = c.x; c.startSize = c.size; c.targetX = x; c.targetY = 0; c.targetSize = size; c.updateTime = t; };
+        const fresh = () => ({ x: 1300, y: 0, size: 200, startX: undefined, startSize: undefined, targetX: undefined, targetY: undefined, targetSize: undefined, updateTime: undefined, _lmVX: undefined, _lmVY: undefined, _lmVelocityAt: 0, _lmVelSize: 0 });
+        const c = fresh();
+        pkt(c, 1300, 200, NOW - 300);
+        check('speed time: none after the first packet', c._lmVX === undefined && c._lmVelocityAt === 0);
+        pkt(c, 1280, 200, NOW - 260);
+        check('...the second packet 40 ms later measures -0.5 u/ms at its time, from its size', c._lmVX === -0.5 && c._lmVelocityAt === NOW - 260 && c._lmVelSize === 200, JSON.stringify(c));
+        for (let t = NOW - 255; t <= NOW - 5; t += 5) pkt(c, 1280, 200, t);
+        check('...packets 5 ms apart for 250 ms (under 8 ms): the speed kept for the twin test (as before), its time not renewed',
+            c._lmVX === -0.5 && c._lmVelocityAt === NOW - 260 && c.updateTime === NOW - 5, JSON.stringify(c));
+        check('...so the threat does not trust it (260 ms old) though the position is 5 ms old (it had 0.98)', mc(c, NOW) === 0, mc(c, NOW));
+        c.x = 1000; c.targetX = 1000;
+        s = ringFrame([cell(400, 1000, c)]);
+        check('...in compareCells: a player inside the reach with that old speed: 2 (static), no motion trust', s.level === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+        /* a burst: two packets of one cell handled 10 ms apart (the network, or a tile queue slice) */
+        const b = fresh();
+        pkt(b, 1300, 200, NOW - 100); pkt(b, 1280, 200, NOW - 60); pkt(b, 1270, 200, NOW - 50);
+        check('a burst (two packets 10 ms apart): the speed recomputed for the twin test (-1 u/ms) but not one the threat uses',
+            b._lmVX === -1 && b._lmVelocityAt === 0 && mc(b, NOW) === 0, JSON.stringify(b));
+        pkt(b, 1250, 200, NOW - 10);
+        check('...the next packet at the tick (40 ms): measured and trusted again', b._lmVX === -0.5 && b._lmVelocityAt === NOW - 10 && mc(b, NOW) > 0.9, JSON.stringify(b));
+        /* the tile queue: two queued packets handled 1 ms apart in one slice */
+        pkt(b, 1210, 200, NOW + 30); pkt(b, 1190, 200, NOW + 31);
+        check('a tile queue slice handling two packets 1 ms apart: the second keeps the speed and its time', b._lmVelocityAt === NOW + 30 && b.updateTime === NOW + 31, JSON.stringify(b));
+        const g = fresh();
+        pkt(g, 1300, 200, NOW - 2000); pkt(g, 1280, 200, NOW - 1960); pkt(g, 1200, 200, NOW - 500);
+        check('a gap over 1 s: no speed, no speed time', g._lmVX === undefined && g._lmVelocityAt === 0 && mc(g, NOW) === 0, JSON.stringify(g));
+        pkt(g, 1280, 200, NOW - 460);
+        g.updateTime = 0; V(g, 1260, 0, NOW - 420);
+        check('no previous packet time: no speed, no speed time', g._lmVX === undefined && g._lmVelocityAt === 0);
+        pkt(g, 1280, 200, NOW - 300); pkt(g, 1260, 200, NOW - 260);
+        V(g, NaN, 0, NOW - 220);
+        check('a speed that is not finite: not one the threat uses', Number.isNaN(g._lmVX) && g._lmVelocityAt === 0 && mc(g, NOW) === 0);
+        /* split / virus: the size jump since the packet the speed starts from (authoritative sizes) */
+        const j = fresh();
+        pkt(j, 1300, 150, NOW - 120); pkt(j, 1280, 150, NOW - 80); pkt(j, 1260, 200, NOW - 40);
+        check('a size jump in the last packet (150 -> 200, a split or a virus): no trust', j._lmVelSize === 150 && mc(j, NOW) === 0, JSON.stringify(j));
+        pkt(j, 1240, 200, NOW);
+        check('...the next packet of the same size: trusted again', j._lmVelSize === 200 && mc(j, NOW) === 1);
+        j.startSize = 150;
+        check('...a drawn start size still behind (startSize 150, the animation): still trusted', mc(j, NOW) === 1);
+        /* a pooled cell reused (cell-model.js reset): no speed and no speed time of the old cell */
+        ctx._lmCellReset.call(j, 7, 0, 0, 50, '#fff', false, false, false, false, false);
+        check('a pooled cell reused: no speed, no speed time, no speed size', j._lmVX === undefined && j._lmVY === undefined && j._lmVelocityAt === 0 && j._lmVelSize === 0, JSON.stringify(j));
+        const cm = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'cell-model.js'), 'utf8');
+        check('...and a new cell starts with them (the constructor, one shape)', /this\._lmVX = this\._lmVY = this\.startX[^\n]*\n(?:\s*(?:\/\*|\*)[^\n]*\n)*\s*this\._lmVelocityAt = this\._lmVelSize = 0;/.test(cm));
+    }
+
+    /* ---- OP-R07: the motion from the packet places at one time, the static judgement on the drawn ones ---- */
+    {
+        /* two sources: an opponent's tile packet 100 ms old, the own main packet 10 ms old */
+        s = ringFrame([mv(1150, -0.5, { updateTime: NOW - 100 })]);
+        check('two sources, different packet times: the older one moved on to the frame time (1150 - 50) closes into the reach: 2, trust 0.6',
+            s.level === 2 && Math.abs(rec().motionConfidence - 0.6) < 1e-9, JSON.stringify(rec()));
+        L.playerCells = [me({ x: 0, targetX: -30, _lmVX: 0.5, updateTime: NOW - 60 })];
+        s = ringFrame([mv(1100, 0)]);
+        check('...the own piece\'s older packet (-30, 60 ms) moved on too (0 now): running into the reach, 2 with its trust (0.76)',
+            s.level === 2 && Math.abs(rec().motionConfidence - 0.76) < 1e-9, JSON.stringify(rec()));
+        L.playerCells = [me()];
+        /* drawn and packet places far apart */
+        s = ringFrame([mv(3000, 0, { targetX: 1000 })]);
+        check('drawn far (3000), its packet place in the reach (1000), standing: 2 from the packet place, no urgency', s.level === 2 && rec().motionConfidence === 0 && rec().x === 3000, JSON.stringify(rec()));
+        s = ringFrame([mv(1000, -0.5, { targetX: 3000 })]);
+        check('drawn in the reach (1000), its packet place far (3000), closing: still 2 (static never lowered), no urgency', s.level === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+        s = ringFrame([mv(1000, -0.5, { targetX: 1500 })]);
+        check('...its packet place 1500 closing to 1440 (not into the reach): 2 from the drawn place, no urgency', rec().threatLevel === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+        s = ringFrame([mv(1100, 0, { targetX: 1000 })]);
+        check('no urgency from the animation lag alone: drawn 1100 behind its packet place 1000, standing: 2, no motion trust', s.level === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+        s = ringFrame([mv(1100, -0.1, { targetX: 1000 })]);
+        check('...nor with a slow closing speed (12 units in 120 ms; the lag is 100): no motion trust', s.level === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+        s = ringFrame([mv(1150, -0.5, { targetX: 1100 })]);
+        check('...a real closing speed (60 units) from its packet place: motion trust', s.level === 2 && rec().motionConfidence > 0.9, JSON.stringify(rec()));
+
+        /* fuzz: never below the static level; unknown speed (any packet place) exactly static; urgency only at 2 */
+        let rs2 = 777;
+        const rnd2 = () => ((rs2 = (rs2 * 1103515245 + 12345) >>> 0) / 4294967296);
+        let lower = 0, parity = 0, urg = 0, n2 = 0, moved = 0;
+        for (let k = 0; k < 3000; k++) {
+            const own = [];
+            for (let i = 0, m = 1 + (k % 4); i < m; i++) {
+                const x = rnd2() * 3000 - 1500, y = rnd2() * 3000 - 1500;
+                own.push(me({ x, y, targetX: x + rnd2() * 200 - 100, targetY: y + rnd2() * 200 - 100, size: 30 + rnd2() * 300, _lmVX: rnd2() - 0.5, _lmVY: rnd2() - 0.5, updateTime: NOW - rnd2() * 300 }));
+            }
+            const mass = 20 + rnd2() * 6000, sz = Math.sqrt(mass * 100), x = rnd2() * 6000 - 3000, y = rnd2() * 6000 - 3000;
+            const unknown = k % 3 === 0;
+            const c = obs(cell(mass, x, { y, targetX: x + rnd2() * 600 - 300, targetY: y + rnd2() * 600 - 300, _lmVX: unknown ? undefined : rnd2() - 0.5, _lmVY: rnd2() - 0.5,
+                updateTime: NOW - rnd2() * 300, targetSize: sz, startSize: sz }));
+            const size = ~~(c.size * c.size * 0.01), st = staticLevel(c, size, own, dom);
+            const got = ctx.lmDlThreatLevel(c, size, own, dom, H, NOW), conf = ctx._lmThrConf;
+            n2++;
+            if (got < st) lower++;
+            if (got > st) moved++;
+            if (unknown && (got !== st || conf !== 0)) parity++;
+            if (conf > 0 && got !== 2) urg++;
+        }
+        check('fuzz (' + n2 + ' judgements, moving pieces and packet places off the drawn ones): never below the static level (retreat never safer)', lower === 0, lower);
+        check('...an unknown speed: exactly the static level whatever the packet places, no trust', parity === 0, parity);
+        check('...motion trust only with level 2; the motion raised some (' + moved + ')', urg === 0 && moved > 0, urg);
+    }
+
+    /* ---- P1/P6 switch in one millisecond: the selected unit's list (one array, refilled) is judged
+     * with its own pieces' trust, not the last unit's ---- */
+    {
+        units[2] = { playerMinMass: 100, playerMaxMass: 100 };
+        units[6] = { playerMinMass: 100, playerMaxMass: 100 };
+        L.playerCellsMulti = [me({ x: 10000, spectator: 2, _lmVX: undefined }), me({ x: 10000, spectator: 6 })];
+        const opp = () => [mv(10000 + 1100, -0.5)];
+        ctx.multiboxPlayerEnabled = 6;
+        s = ringFrame(opp());
+        check('unit 6 (its piece\'s speed trusted): a player closing in, 2 with motion', rec().threatLevel === 2 && rec().motionConfidence > 0, JSON.stringify(rec()));
+        ctx.multiboxPlayerEnabled = 2;
+        s = ringFrame(opp());
+        check('...switched to unit 2 in the same millisecond (its piece without a speed): 1, no motion (not unit 6\'s trust)', rec().threatLevel === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+        const arr = [me()], tc = ctx.lmThrOwnConf;
+        const c0 = tc(arr, NOW)[0];
+        arr[0] = me({ _lmVX: undefined });
+        check('lmThrOwnConf: the same list refilled at the same time is worked out again', c0 > 0 && tc(arr, NOW)[0] === 0);
+        ctx.multiboxPlayerEnabled = 0;
+        L.playerCellsMulti = [];
+        L.playerCells = [me()];
+    }
+
+    /* ---- the 192 budget: spent only after the cheap reach test, only for the rings ---- */
+    {
+        let calls2 = 0;
+        const real = ctx.lmDlThreatLevel;
+        ctx.lmDlThreatLevel = function () { calls2++; return real.apply(this, arguments); };
+        const list = [];
+        for (let i = 0; i < 300; i++) list.push(mv(20000 + i * 10, -0.5));
+        list.push(mv(1100, -0.5));
+        asked = false;
+        ringFrame(list);
+        const near = L.biggerSTECellsCache.filter((r) => r.x === 1100)[0];
+        check('300 moving players far away, then a near one closing in: the far ones not judged, the near one 2 with motion',
+            calls2 === 1 && near && near.threatLevel === 2 && near.motionConfidence > 0, calls2 + ' ' + JSON.stringify(near));
+        /* Dying Light asking: its judgements of players without a speed spend nothing of the rings' 192 */
+        asked = true;
+        const dl = [];
+        for (let i = 0; i < 200; i++) dl.push(cell(150, 1500 + i, { _lmVX: undefined }));
+        for (let i = 0; i < 200; i++) dl.push(mv(1000 + i * 0.1, -0.5));
+        calls2 = 0;
+        ringFrame(dl);
+        const urgent = L.biggerSTECellsCache.filter((r) => r.motionConfidence > 0).length;
+        check('Dying Light judging 200 players without a speed first: still 192 rings judged with motion', urgent === 192, urgent + ' (' + calls2 + ' calls)');
+        /* the reach test keeps a player only its speed can bring near: a 1.5x player (near reach
+         * 1742.5) drawn at 1900, its packet 200 ms old closing at 0.5 u/ms (1800 now, 1740 within 120 ms) */
+        asked = false;
+        ringFrame([obs(cell(150, 1900, { _lmVX: -0.5, _lmVY: 0, updateTime: NOW - 200, targetSize: Math.sqrt(15000), startSize: Math.sqrt(15000) }))]);
+        check('the reach test keeps a player its speed brings into the near reach (drawn 1900, static 0): 1', L.biggerCellsCache[0].threatLevel === 1, JSON.stringify(L.biggerCellsCache[0]));
+        asked = true;
+        ctx.lmDlThreatLevel = real;
+    }
     ctx.defaultmapsettings.oppRings = false;
 }
 

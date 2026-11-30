@@ -457,6 +457,9 @@
         this.spectator = this._lmSrc = this._lmGen = this._lmRawId = /** @type {any} */ (undefined);
         this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = /** @type {any} */ (undefined);
         this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = /** @type {any} */ (undefined);
+        /* the time of the last recomputed speed (0: none the threat may use) and the authoritative size it
+         * starts from (mb-food-dedup.js lmObsVelocity, lmObsMotionConf) */
+        this._lmVelocityAt = this._lmVelSize = 0;
         this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = /** @type {any} */ (undefined);
         this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = /** @type {any} */ (undefined);
         this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = /** @type {any} */ (undefined);
@@ -629,6 +632,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this.spectator = this._lmSrc = this._lmGen = this._lmRawId = undefined;
             this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = undefined;
             this._lmVX = this._lmVY = undefined;
+            this._lmVelocityAt = this._lmVelSize = 0;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
             this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;

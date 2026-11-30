@@ -10,6 +10,11 @@
  * boundary while those files are unchecked). */
 interface LmCell extends ogarbasicassembly {
     [key: string]: any;
+    /* multibox/mb-food-dedup.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
+     * Date.now() clock, as updateTime; 0: no speed the motion-aware threat may use) and the authoritative
+     * size (targetSize) that speed starts from (lmObsMotionConf's size-jump test) */
+    _lmVelocityAt: number;
+    _lmVelSize: number;
 }
 /* cell-model.js irenderfromagario: its label canvas (_lmDrawn: pictures drawn, for the WebGL copy) */
 type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number };

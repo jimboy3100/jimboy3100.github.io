@@ -2790,16 +2790,35 @@
                 var _dlOwn = null, _dlMin = Infinity, _dlLvl = 0;
                 /* (a cached older copy of the helpers' files: no motion, no ring threat) */
                 var _thrRings = !!defaultmapsettings.oppRings && typeof lmDlThreatLevel === 'function', _thrH = 0, _thrNow = 0, _thrLeft = 0;
+                /* the cheap reach test before a judgement (no sort, no other pass): the box of the own
+                 * pieces' drawn and packet places, their biggest radius and fastest speed (L1) */
+                var _rbX0 = Infinity, _rbY0 = Infinity, _rbX1 = -Infinity, _rbY1 = -Infinity, _rbR = 0, _rbV = 0, _rbT = 0;
                 if (_dlThr || _thrRings) {
                     _thrH = typeof LM_THR_HORIZON === 'number' ? LM_THR_HORIZON : 0;
-                    /* bounded: at most 192 players a frame judged for the rings (a crowd past it
-                     * keeps its rings as before) */
+                    /* bounded: at most 192 players a frame judged for the rings, counted only for the
+                     * ones the reach test lets through (a crowd past it keeps its rings as before) */
                     _thrLeft = 192;
                     _thrNow = this.time || Date.now();
+                    /* how far a speed may move a place: the horizon and the oldest sample followed */
+                    _rbT = _thrH > 0 ? _thrH + (typeof LM_THR_AGE_MS === 'number' ? LM_THR_AGE_MS : 250) : 0;
                     _dlOwn = _activeSpect2 ? this._lmActCells : this.playerCells;
                     for (var _di = 0; _di < _dlOwn.length; _di++) {
                         var _dc = _dlOwn[_di];
-                        if (_dc && _dc.size > 0) _dlMin = Math.min(_dlMin, ~~(_dc.size * _dc.size * 0.01));
+                        if (_dc && _dc.size > 0) {
+                            _dlMin = Math.min(_dlMin, ~~(_dc.size * _dc.size * 0.01));
+                            if (_dc.removed) continue;
+                            if (_dc.size > _rbR) _rbR = _dc.size;
+                            if (_dc.x < _rbX0) _rbX0 = _dc.x;
+                            if (_dc.x > _rbX1) _rbX1 = _dc.x;
+                            if (_dc.y < _rbY0) _rbY0 = _dc.y;
+                            if (_dc.y > _rbY1) _rbY1 = _dc.y;
+                            if (_dc.targetX < _rbX0) _rbX0 = _dc.targetX;
+                            if (_dc.targetX > _rbX1) _rbX1 = _dc.targetX;
+                            if (_dc.targetY < _rbY0) _rbY0 = _dc.targetY;
+                            if (_dc.targetY > _rbY1) _rbY1 = _dc.targetY;
+                            var _dv = Math.abs(_dc._lmVX) + Math.abs(_dc._lmVY);
+                            if (_dv > _rbV && _dv < Infinity) _rbV = _dv;
+                        }
                     }
                 }
 
@@ -2819,13 +2838,22 @@
                          * copy, food or ejected mass) bigger than the smallest own cell; for the rings
                          * only the ones that get a "bigger" ring and have a speed (lmObsVelocity; the
                          * rest keep 0: their rings as before) */
+                        var _thrRing = _thrRings && _thrH > 0 && _thrLeft > 0 && fixMass >= _thr1 && typeof cell._lmVX === 'number';
                         if (size >= _dlMin * _domRate && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
                             !cell._lmOwnProxy && !cell._lmMbPosDup && !cell.isFood && !cell.isEjected && !cell.removed &&
-                            ((_dlThr && _dlLvl < 2) || (_thrRings && _thrH > 0 && _thrLeft > 0 && fixMass >= _thr1 && typeof cell._lmVX === 'number'))) {
-                            _thrLeft--;
-                            _tl = lmDlThreatLevel(cell, size, _dlOwn, _domRate, _thrH, _thrNow);
-                            _tc = _lmThrConf;
-                            if (_tl > _dlLvl) _dlLvl = _tl;
+                            ((_dlThr && _dlLvl < 2) || _thrRing)) {
+                            /* reach test: farther from every own piece's drawn and packet places than
+                             * its widest reach (2 radii + the biggest own one + 1520, never less than
+                             * the split reach) plus what both speeds can add (lmDlThreatLevel: 0) */
+                            var _rq = _cs + _cs + _rbR + lmPhysicsRules.TWO_SPLIT_DISTANCE, _cv = Math.abs(cell._lmVX) + Math.abs(cell._lmVY);
+                            if (_rbT > 0 && _cv < Infinity) _rq += (_cv + _rbV) * _rbT;
+                            if ((_cx >= _rbX0 - _rq && _cx <= _rbX1 + _rq && _cy >= _rbY0 - _rq && _cy <= _rbY1 + _rq) ||
+                                (cell.targetX >= _rbX0 - _rq && cell.targetX <= _rbX1 + _rq && cell.targetY >= _rbY0 - _rq && cell.targetY <= _rbY1 + _rq)) {
+                                if (_thrRing) _thrLeft--;
+                                _tl = lmDlThreatLevel(cell, size, _dlOwn, _domRate, _thrH, _thrNow);
+                                _tc = _lmThrConf;
+                                if (_tl > _dlLvl) _dlLvl = _tl;
+                            }
                         }
                         /* Inline setCellOppColor — eliminates function call per cell */
                         if (_oppColors) {

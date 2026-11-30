@@ -1935,27 +1935,41 @@ function lmObsOfSource(src) {
 /* Speed of a cell from its last two packet positions (units per ms), before the new
  * position is stored. Copies on two connections are compared at one time with it. Not known
  * (undefined) before a second packet or after a gap of more than 1 s: the twin test then takes
- * the other copy's speed (_lmMbTwinTol; with 0 a moving cell's new copy was not matched). */
+ * the other copy's speed (_lmMbTwinTol; with 0 a moving cell's new copy was not matched).
+ * For the motion-aware threat (lmObsMotionConf) also when that speed was measured: _lmVelocityAt,
+ * the time (now: the connection's packet clock, Date.now() when the message is handled, the same
+ * value as updateTime) of a recomputed speed only, and _lmVelSize, the last packet's size (the
+ * authoritative targetSize the speed starts from). A packet that keeps the speed (under 8 ms) moves
+ * updateTime on but not _lmVelocityAt: the speed ages. 0: no speed the threat may use (none, not
+ * finite, after a gap, or from two packets handled within 16 ms, a burst of the network or of the
+ * Full Map tile queue's slices, not the server's 40 ms tick: the distance over a compressed time). */
 function lmObsVelocity(cell, x, y, now) {
     var t = cell.updateTime;
     if (!t || !Number.isFinite(cell.targetX) || !Number.isFinite(cell.targetY)) {
         cell._lmVX = cell._lmVY = undefined;
+        cell._lmVelocityAt = 0;
         return;
     }
     var dt = now - t;
-    if (dt < 8) return; /* two packets in one tick: keep the speed */
+    if (dt < 8) return; /* two packets in one tick: keep the speed (and its time) */
     if (dt > 1000) {
         cell._lmVX = cell._lmVY = undefined;
+        cell._lmVelocityAt = 0;
         return;
     }
-    cell._lmVX = (x - cell.targetX) / dt;
-    cell._lmVY = (y - cell.targetY) / dt;
+    var vx = cell._lmVX = (x - cell.targetX) / dt;
+    var vy = cell._lmVY = (y - cell.targetY) / dt;
+    cell._lmVelocityAt = dt >= 16 && isFinite(vx) && isFinite(vy) ? now : 0;
+    cell._lmVelSize = cell.targetSize;
 }
 /* Motion-aware threat (lmDlThreatLevel, judged in compareCells): how far ahead (ms) the observed
  * speed of an opponent is followed. The packets of one cell come up to about 120 ms late (live
  * capture: 99 % of packet ages within 119 ms, LM_MB_SIZE_LAG_MS) and the server sends every
  * 40 ms: 120 ms is three of its ticks, never a long extrapolation (research range 0-250 ms). */
 var LM_THR_HORIZON = 120;
+/* the oldest packet and speed sample (ms) the threat follows (lmObsMotionConf: trust 0 from it on),
+ * so a position is never moved on by more than this plus the horizon */
+var LM_THR_AGE_MS = 250;
 /* the motion trust of the last lmDlThreatLevel call (0: static), read right after it */
 var _lmThrConf = 0;
 /* The squared closest distance of a relative position (rx, ry) moving at the relative speed
@@ -1971,34 +1985,50 @@ function lmClosestApproach(rx, ry, vx, vy, horizon) {
     var dx = rx + vx * t, dy = ry + vy * t;
     return dx * dx + dy * dy;
 }
-/* How far a cell's observed speed (lmObsVelocity) can be trusted at time now (Date.now, the
- * packets' clock: updateTime): 1 just received, down to 0 at 250 ms old; 0 = not known, not finite,
- * stale (a tile that stopped, a paused replay), from a size jump in its last packet (a split, a
- * virus, an eat: startSize 10 % off targetSize) or faster than a cell of its size moves (3 x
- * 2.2 * radius^-0.44 units per ms: a split's launch, a teleport). A cell of another connection or
- * socket generation is another cell object, without a speed until its second packet; Rotate Map
- * and the reprojection turn the speed with the positions. 0 keeps the static classification. */
+/* How far a cell's observed speed (lmObsVelocity) can be trusted at time now: 1 just measured, down
+ * to 0 at LM_THR_AGE_MS (250 ms) old, by the older of the speed sample (_lmVelocityAt) and the last
+ * position (updateTime, which a packet under 8 ms moves on without a new speed); 0 = not known, not
+ * finite, no position, stale (a tile that stopped, a paused replay), from a size jump since the
+ * speed's first packet (a split, a virus, an eat: the last packet's targetSize 10 % off the one the
+ * speed starts from, _lmVelSize; not the drawn startSize, which lags behind) or faster than a cell
+ * of its size moves (3 x 2.2 * radius^-0.44 units per ms: a split's launch, a teleport).
+ * One clock: the stamps are Date.now() when the packet is handled (main and spectator connections;
+ * the Full Map tile queue handles a message at most 80 ms after it came and stamps it then) and now
+ * is the frame's Date.now() taken after them (LM.time), so an age is never negative: a sample from
+ * the future means the wall clock went back, and it gets no trust (no tolerance needed).
+ * A cell of another connection or socket generation is another cell object, without a speed until
+ * its second packet; Rotate Map and the reprojection turn the speed with the positions. 0 keeps the
+ * static classification. */
 function lmObsMotionConf(c, now) {
-    var vx = c._lmVX, vy = c._lmVY, age = now - c.updateTime, s = c.targetSize;
+    var vx = c._lmVX, vy = c._lmVY, s = c.targetSize, at = c._lmVelocityAt;
     if (typeof vx !== 'number' || typeof vy !== 'number' || !isFinite(vx) || !isFinite(vy)) return 0;
-    if (!(age > -250 && age < 250) || !(s > 0) || !(Math.abs(s - c.startSize) <= 0.1 * s)) return 0;
+    var age = now - at, pa = now - c.updateTime;
+    if (!(age >= 0 && pa >= 0 && age < LM_THR_AGE_MS && pa < LM_THR_AGE_MS) || !(s > 0) || !(Math.abs(s - c._lmVelSize) <= 0.1 * s) ||
+        !isFinite(c.targetX) || !isFinite(c.targetY)) return 0;
     /* (no power needed under 0.23 u/ms: the limit of a radius of 2000) */
     var v2 = vx * vx + vy * vy, vmax;
     if ((v2 > 0.054 || s > 2000) && v2 > (vmax = 6.6 * Math.pow(s, -0.44)) * vmax) return 0;
-    return age > 0 ? 1 - age / 250 : 1;
+    return 1 - (pa > age ? pa : age) / LM_THR_AGE_MS;
 }
 /* The trust of each own piece's speed (lmObsMotionConf, slot i for own[i]) for lmDlThreatLevel:
- * worked out once per list and time (one frame), not again for every opponent; one array kept
- * (grown only past its length). */
+ * worked out once per list, pieces and time (one frame), not again for every opponent; one array
+ * kept (grown only past its length). The pieces are compared too: a reused list (the selected
+ * unit's, LM._lmActCells) refilled with another unit's pieces in the same millisecond is not the
+ * same list. */
 var lmThrOwnConf = (function () {
-    var of = null, at = NaN, n = -1, conf = new Float64Array(16);
+    var of = null, at = NaN, n = -1, conf = new Float64Array(16), seen = [];
     return function (own, now) {
-        if (own === of && now === at && own.length === n) return conf;
+        var i = 0;
+        if (own === of && now === at && own.length === n) {
+            while (i < n && own[i] === seen[i]) i++;
+            if (i === n) return conf;
+        }
         if (own.length > conf.length) conf = new Float64Array(own.length * 2);
-        for (var i = 0; i < own.length; i++) {
-            var c = own[i];
+        for (i = 0; i < own.length; i++) {
+            var c = seen[i] = own[i];
             conf[i] = c && !c.removed && c.size > 0 ? lmObsMotionConf(c, now) : 0;
         }
+        seen.length = own.length;
         of = own; at = now; n = own.length;
         return conf;
     };
