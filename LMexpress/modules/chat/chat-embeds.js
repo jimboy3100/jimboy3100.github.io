@@ -158,7 +158,10 @@
                     '</br> <button class="btn btn-sm btn-primary btn-play btn-do-hideall" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                     '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts
                 ).css('width', '210px');
-                tHide.find('.btn.btn-sm.btn-primary.btn-play.btn-do-hideall').click(function () { $('#HideAllBthn').click(); });
+                tHide.find('.btn.btn-sm.btn-primary.btn-play.btn-do-hideall').click(function () {
+                    /* Hide all toggles: pressed already (HUD hidden), a click would show the HUD again */
+                    if ($('#HideAllBthn').attr('aria-pressed') !== 'true') $('#HideAllBthn').click();
+                });
             } else if (window.commandMsg == 'NamePerm') {
                 var permPlayer = window.playerMsg;
                 var tName = toastr.warning(

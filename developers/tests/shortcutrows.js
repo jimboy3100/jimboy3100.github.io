@@ -6,7 +6,8 @@
  * without the Dying Light script's playSound); the admin row's disconnect buttons type their line
  * and a teammate gets the reconnect toast. The menu buttons of boot/event-bindings.js: Tk&Pw / TkAll copy
  * the password also after a join by token; turning the shortcut bar off closes its rows, so one press reopens one;
- * a name search started twice keeps quiet about the first one's 8 s fallback.
+ * a name search started twice keeps quiet about the first one's 8 s fallback;
+ * the HideAll command accepted while the HUD is hidden keeps it hidden.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -202,6 +203,19 @@ ctx.LM.boot.bindEvents();
     check('...a search that never opens still warns and falls back to the server search',
         toasts.length === t5 + 1 && toasts[t5].kind === 'warning' && handled.join() === 'SomePlayer', toasts.length - t5 + ' / ' + handled.join());
     ctx.setTimeout = runNow;
+}
+/* 10. the HideAll Script command: its Yes hides the HUD, also when it is hidden already */
+{
+    const hab = node('#HideAllBthn');
+    const yes = () => {
+        const t = toasts.length;
+        ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=HideAll&?do=', 'Bob', node('m10-' + t));
+        if (toasts[t]) toasts[t].el.find('.btn.btn-sm.btn-primary.btn-play.btn-do-hideall').click();
+    };
+    yes();
+    check('HideAll command accepted: Hide all is pressed', hab.attrs['aria-pressed'] === 'true', hab.attrs['aria-pressed']);
+    yes();
+    check('...accepted again while the HUD is hidden: it stays hidden (Hide all is not toggled back)', hab.attrs['aria-pressed'] === 'true', hab.attrs['aria-pressed']);
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
