@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         lib Legend Mod
 // @namespace    Legend mod agar.io socket
-// @version      0.5
+// @version      0.6
 // @description  client side handler of communication socket
 // @author       You
 // @match        https://jimboy3100.github.io/play*
 // @match        https://www.legendmod.ml/play*
-// @grant        unsafeWindow
+// @grant        none
 // ==/UserScript==
 
 
@@ -60,7 +60,7 @@
 				"nick": $('#nick').val(),
 				"serverToken": $('#token').val(),
 			};
-			opt.ws = 'ws://live-arena-'+ opt.token +'.agar.io:80';
+			opt.ws = 'ws://live-arena-'+ opt.serverToken +'.agar.io:80';
 			window.ogario = lib_ogar.create(opt);
 			window.ogario.onchat = function(ev){
 				var chatElem = $('#chat').get(0);
