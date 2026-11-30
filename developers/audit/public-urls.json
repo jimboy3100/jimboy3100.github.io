@@ -120,7 +120,12 @@
         { "path": "cursors/cursor_07.cur", "why": "Delta (deltav4 DeltaClient/js/setup.ts) loads it by this address (Delta is read-only); same bytes as LMexpress/assets/cursors/cursor_07.cur, restored after 0d53d0c86 moved it" },
         { "path": "banners/expanding-land.png", "why": "Expanding Land app icon in expandingland's manifest.json; same bytes as LMexpress/assets/icons/expanding-land.png, restored after 0d53d0c86 moved it" },
         { "path": "banners/expanding_ico.ico", "why": "search box icon in the opensearch.xml of expandingland and legendworld-help; same bytes as LMexpress/assets/icons/expanding_ico.ico, restored after 0d53d0c86 moved it" },
-        { "path": "banners/expanding-land-50bots.png", "why": "picture of help.expanding.land's rss.xml (legendworld-help); same bytes as LMexpress/assets/icons/expanding-land-50bots.png, restored after 0d53d0c86 moved it" }
+        { "path": "banners/expanding-land-50bots.png", "why": "picture of help.expanding.land's rss.xml (legendworld-help); same bytes as LMexpress/assets/icons/expanding-land-50bots.png, restored after 0d53d0c86 moved it" },
+        { "path": "ExampleScripts/LMAgartool.js", "why": "loaded by installed copies of ExampleScripts/LMAgartool.user.js 0.12 (script.src); same content as LMexpress/addons/compatibility/LMAgartool.js, restored after bd316285e moved it" },
+        { "path": "ExampleScripts/LMtoAgartool.js", "why": "loaded by installed copies of ExampleScripts/LMtoAgartool.user.js 1.1 (script.src); same bytes as LMexpress/addons/compatibility/LMtoAgartool.js, restored after bd316285e moved it" },
+        { "path": "ExampleScripts/socket-io.min.js", "why": "socketIoURL of the AgarTool bridge (ExampleScripts/LMAgartool.js) before bd316285e; same bytes as LMexpress/addons/compatibility/socket-io.min.js, restored after bd316285e moved it" },
+        { "path": "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "why": "@require of installed ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js v2; same bytes as LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js, restored after bd316285e moved it" },
+        { "path": "ExampleScripts/Neoprivate.js", "why": "@updateURL, @downloadURL and @require of installed Neoprivate 4.1 userscripts; same content as LMexpress/addons/compatibility/Neoprivate.js (the /neo mode of LMexpress.user.js loads that one), restored after bd316285e moved it" }
     ],
     "dataDrivenCollections": [
         { "glob": "vanillaskins/**", "why": "agar.io skin images by the names in agar.io's configuration (vanilla skins, shop, rotator)" },
