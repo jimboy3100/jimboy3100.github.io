@@ -1675,10 +1675,27 @@ function lmObsMotionConf(c, now) {
     var vx = c._lmVX, vy = c._lmVY, age = now - c.updateTime, s = c.targetSize;
     if (typeof vx !== 'number' || typeof vy !== 'number' || !isFinite(vx) || !isFinite(vy)) return 0;
     if (!(age > -250 && age < 250) || !(s > 0) || !(Math.abs(s - c.startSize) <= 0.1 * s)) return 0;
-    var vmax = 6.6 * Math.pow(s, -0.44);
-    if (vx * vx + vy * vy > vmax * vmax) return 0;
+    /* (no power needed under 0.23 u/ms: the limit of a radius of 2000) */
+    var v2 = vx * vx + vy * vy, vmax;
+    if ((v2 > 0.054 || s > 2000) && v2 > (vmax = 6.6 * Math.pow(s, -0.44)) * vmax) return 0;
     return age > 0 ? 1 - age / 250 : 1;
 }
+/* The trust of each own piece's speed (lmObsMotionConf, slot i for own[i]) for lmDlThreatLevel:
+ * worked out once per list and time (one frame), not again for every opponent; one array kept
+ * (grown only past its length). */
+var lmThrOwnConf = (function () {
+    var of = null, at = NaN, n = -1, conf = new Float64Array(16);
+    return function (own, now) {
+        if (own === of && now === at && own.length === n) return conf;
+        if (own.length > conf.length) conf = new Float64Array(own.length * 2);
+        for (var i = 0; i < own.length; i++) {
+            var c = own[i];
+            conf[i] = c && !c.removed && c.size > 0 ? lmObsMotionConf(c, now) : 0;
+        }
+        of = own; at = now; n = own.length;
+        return conf;
+    };
+})();
 
 var LM_FOOD_BUCKET = 16;
 var LM_FOOD_TOL = 5;

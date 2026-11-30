@@ -210,6 +210,14 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     check('...its ring record stays where the cell is drawn (no predicted place)', rec().x === 1100 && rec().y === 0 && rec().size === 200);
     s = ringFrame([mv(1100, -0.1)]);
     check('approaching too slowly to reach it within 120 ms (12 units): 1, no motion', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    s = ringFrame([mv(1000, -0.1)]);
+    check('inside the reach closing in slowly (12 units, under 24: noise): 2, no motion trust', s.level === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    /* the near level too: a 1.5x player (size 122.5, near reach 1742.5) closing in from 1770 */
+    const mv15 = (x, vx) => cell(150, x, { _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: Math.sqrt(15000), startSize: Math.sqrt(15000) });
+    s = ringFrame([mv15(1770, 0)]);
+    check('a bigger player standing just outside the near reach: 0', s.level === 0, s.level);
+    s = ringFrame([mv15(1770, -0.5)]);
+    check('...closing in at 0.5 u/ms: 1 (near), no split-reach trust', s.level === 1 && L.biggerCellsCache[0].threatLevel === 1 && L.biggerCellsCache[0].motionConfidence === 0, JSON.stringify(L.biggerCellsCache[0]));
     s = ringFrame([mv(1000, 0.5)]);
     check('inside the reach and moving away: still 2 (never marked safe), no motion trust', s.level === 2 && rec().threatLevel === 2 && rec().motionConfidence === 0, JSON.stringify(rec()));
     s = ringFrame([mv(1100, 0.5)]);
@@ -243,6 +251,30 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
         s = ringFrame([mv(1100, -0.5)]);
         check('untrusted, ' + k + ': static 1, no motion', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
     }
+    L.playerCells = [me()];
+    /* a huge player (radius 2500: its limit 0.211 u/ms, double split reach 5860) at 0.22 u/ms: no speed of a cell that size */
+    const huge = (x, vx) => cell(62500, x, { _lmVX: vx, _lmVY: 0, updateTime: NOW - 20, targetSize: 2500, startSize: 2500 });
+    s = ringFrame([huge(5880, -0.22)]);
+    check('untrusted, a huge player faster than its size moves (0.22 u/ms at radius 2500): static 0, no motion', s.level === 0 && L.biggerSTEDCellsCache[0].motionConfidence === 0, JSON.stringify(L.biggerSTEDCellsCache[0]));
+    s = ringFrame([huge(5880, -0.205)]);
+    check('...at 0.205 u/ms it moves so: 2 with motion', s.level === 2 && L.biggerSTEDCellsCache[0].motionConfidence > 0, JSON.stringify(L.biggerSTEDCellsCache[0]));
+    /* the own pieces' trust is worked out once per list and frame time: the next frame sees a change */
+    const keep = [me()];
+    L.playerCells = keep;
+    s = ringFrame([mv(1100, -0.5)]);
+    keep[0].updateTime = NOW - 300;
+    L.time = NOW + 16;
+    s = ringFrame([mv(1100, -0.5, { updateTime: NOW - 4 })]);
+    check('the same own list a frame later with its piece\'s speed gone: static 1 (the trust not kept from the last frame)', s.level === 1 && rec().motionConfidence === 0, JSON.stringify(rec()));
+    /* (a longer list of untrusted pieces first: the kept slot 1 is 0) */
+    L.playerCells = [me({ _lmVX: undefined }), me({ _lmVX: undefined })];
+    ringFrame([mv(1100, -0.5, { updateTime: NOW - 4 })]);
+    L.playerCells = keep;
+    ringFrame([mv(1100, -0.5, { updateTime: NOW - 4 })]);
+    keep.push(me({ y: 1 }));
+    s = ringFrame([mv(1100, -0.5, { updateTime: NOW - 4 })]);
+    check('...a piece added to that list in the same frame time counts (2 pieces: one trusted)', s.level === 2 && rec().motionConfidence > 0, JSON.stringify(rec()));
+    L.time = NOW;
     L.playerCells = [me()];
     s = ringFrame([mv(1100, -0.5, { updateTime: NOW - 200 })]);
     check('an older but valid sample (200 ms): motion with low trust (0.2)', s.level === 2 && Math.abs(rec().motionConfidence - 0.2) < 1e-9, JSON.stringify(rec()));
@@ -287,6 +319,12 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     const snap0 = JSON.stringify(ctx.lmDlThreat());
     s = ringFrame([mv(1100, -0.5)]);
     check('opponent rings without Dying Light: the record has the motion, no snapshot', rec().threatLevel === 2 && rec().motionConfidence > 0 && JSON.stringify(s) === snap0, JSON.stringify(s));
+    let lv0 = 0;
+    const realLv0 = ctx.lmDlThreatLevel;
+    ctx.lmDlThreatLevel = function () { lv0++; return realLv0.apply(this, arguments); };
+    ringFrame([mv(1000, 0, { _lmVX: undefined, _lmVY: undefined })]);
+    check('...a player without a speed yet is not judged for the rings (its record 0, the ring as before)', lv0 === 0 && rec().threatLevel === 0 && rec().motionConfidence === 0, lv0 + ' ' + JSON.stringify(rec()));
+    ctx.lmDlThreatLevel = realLv0;
     ringFrame([mv(1100, 0)]);
     check('a pooled record reused by a standing player: no motion left from the last frame', rec().threatLevel === 1 && rec().motionConfidence === 0);
     /* nothing judged while neither asks (opponent colours only) */
@@ -296,6 +334,16 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     ctx.lmDlThreatLevel = function () { lv++; return realLv.apply(this, arguments); };
     frame([mv(1100, -0.5), mv(500, -0.5)]);
     check('opponent colours only: no threat judged (no extra work)', lv === 0, lv);
+    /* rings on, Dying Light not asking: only the players that get a "bigger" ring are judged (the
+     * biggest own cell the reference: a 4x of the small piece is "smaller" here) */
+    ctx.defaultmapsettings.oppColors = false; ctx.defaultmapsettings.oppRings = true;
+    L.selectBiggestCell = true; L.playerMaxMass = 1000;
+    L.playerCells = [me(), me({ x: 5000, size: Math.sqrt(100000) })];
+    lv = 0;
+    frame([mv(1100, -0.5)]);
+    check('rings only: a player in a smaller ring category is not judged', lv === 0 && L.smallerCellsCache.length + L.SSCellsCache.length === 1 && L.smallerCellsCache.concat(L.SSCellsCache)[0].motionConfidence === 0, lv);
+    L.selectBiggestCell = false; L.playerMaxMass = 100; L.playerCells = [me()];
+    ctx.defaultmapsettings.oppRings = false;
     ctx.lmDlThreatLevel = realLv;
     ctx.defaultmapsettings.oppColors = false;
 
@@ -327,6 +375,9 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     check('pooled records: one shape everywhere (256 made at once, grown past them, triple split)',
         L.biggerSTECellsCache.length === 300 && L.biggerTSTECellsCache.length === 1 && lists.every((a) => a.every((r) => keys(r) === shape)),
         lists.map((a) => a.length + ':' + (a[0] && keys(a[0]))).join(' | '));
+    const pools = ['biggerSTEDCellsCache', 'biggerSTECellsCache', 'biggerCellsCache', 'smallerCellsCache', 'STECellsCache', 'STEDCellsCache', 'SSCellsCache', 'biggerTSTECellsCache'];
+    check('pooled records: every pool object, also the ones not written yet, made in that shape',
+        pools.every((k) => (L[k]._pool || []).every((r) => keys(r) === shape)) && L.biggerCellsCache._pool.length >= 256, pools.map((k) => (L[k]._pool || []).length).join());
     const tr = L.biggerTSTECellsCache[0];
     check('triple split record: the threat and motion of its cell', tr.threatLevel === 2 && tr.motionConfidence > 0, JSON.stringify(tr));
     ctx.defaultmapsettings.tripleSplitRange = false;

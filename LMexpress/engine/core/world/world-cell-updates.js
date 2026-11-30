@@ -2815,12 +2815,14 @@
                         var fixMass = size * _invMass, _tl = 0, _tc = 0;
                         /* the threat: another real player's cell (no own cell of any unit, no hidden
                          * copy, food or ejected mass) bigger than the smallest own cell; for the rings
-                         * only the ones that get a "bigger" ring */
-                        if (((_dlThr && _dlLvl < 2) || (_thrRings && fixMass >= _thr1)) && size >= _dlMin * _domRate && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
-                            !cell._lmOwnProxy && !cell._lmMbPosDup && !cell.isFood && !cell.isEjected && !cell.removed) {
+                         * only the ones that get a "bigger" ring and have a speed (lmObsVelocity; the
+                         * rest keep 0: their rings as before) */
+                        if (size >= _dlMin * _domRate && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
+                            !cell._lmOwnProxy && !cell._lmMbPosDup && !cell.isFood && !cell.isEjected && !cell.removed &&
+                            ((_dlThr && _dlLvl < 2) || (_thrRings && _thrH > 0 && fixMass >= _thr1 && typeof cell._lmVX === 'number'))) {
                             _tl = lmDlThreatLevel(cell, size, _dlOwn, _domRate, _thrH, _thrNow);
                             _tc = _lmThrConf;
-                            if (_dlThr && _tl > _dlLvl) _dlLvl = _tl;
+                            if (_tl > _dlLvl) _dlLvl = _tl;
                         }
                         /* Inline setCellOppColor — eliminates function call per cell */
                         if (_oppColors) {

@@ -767,13 +767,13 @@ var lmPhysicsRules = {
  * them and that cell is within its size + 1520 (two split distances), else 0. The ratios are the
  * opponent colours' (Domination rate). */
 function lmDlThreatLevel(cell, size, own, domRate, horizon, now) {
-    var lvl = 0, cs = cell.size, split = lmPhysicsRules.SPLIT_DISTANCE, near = lmPhysicsRules.TWO_SPLIT_DISTANCE, mc = 0, vx = 0, vy = 0;
+    var lvl = 0, cs = cell.size, split = lmPhysicsRules.SPLIT_DISTANCE, near = lmPhysicsRules.TWO_SPLIT_DISTANCE, mc = 0, vx = 0, vy = 0, oconf = null;
     /* horizon > 0 (ms, LM_THR_HORIZON) and now (the packets' clock): the distance is also the
      * closest one within the horizon at both cells' observed speeds (lmClosestApproach, only when
-     * both are trusted: lmObsMotionConf), never more than where it is now. _lmThrConf: the trust
+     * both are trusted: lmObsMotionConf, lmThrOwnConf), never more than where it is now. _lmThrConf: the trust
      * (0..1) of a speed that brings it at least 24 units nearer into a split reach, else 0 (static) */
     _lmThrConf = 0;
-    if (horizon > 0 && (mc = lmObsMotionConf(cell, now)) > 0) { vx = cell._lmVX; vy = cell._lmVY; }
+    if (horizon > 0 && (mc = lmObsMotionConf(cell, now)) > 0) { vx = cell._lmVX; vy = cell._lmVY; oconf = lmThrOwnConf(own, now); }
     for (var i = 0; i < own.length; i++) {
         var c = own[i];
         if (!c || c.removed || !(c.size > 0)) continue;
@@ -782,7 +782,7 @@ function lmDlThreatLevel(cell, size, own, domRate, horizon, now) {
         /* the reach is from the own cell's edge: compared squared from its centre */
         var dx = cell.x - c.x, dy = cell.y - c.y, d2 = dx * dx + dy * dy, e, m2 = d2, oc = 0;
         /* only when the speeds (L1 bound) can bring it into the widest reach */
-        if (mc > 0 && (oc = lmObsMotionConf(c, now)) > 0) {
+        if (oconf && (oc = oconf[i]) > 0) {
             var rvx = vx - c._lmVX, rvy = vy - c._lmVY;
             e = cs + c.size + near + cs + (Math.abs(rvx) + Math.abs(rvy)) * horizon;
             if (d2 <= e * e) m2 = lmClosestApproach(dx, dy, rvx, rvy, horizon);
@@ -793,7 +793,9 @@ function lmDlThreatLevel(cell, size, own, domRate, horizon, now) {
             if (r >= domRate * 4) e += cs;
             if (m2 <= e * e) {
                 if (!mc) return 2;
-                if (m2 < d2 && Math.sqrt(d2) - Math.sqrt(m2) >= 24 && Math.min(mc, oc) > _lmThrConf) _lmThrConf = Math.min(mc, oc);
+                if (Math.sqrt(d2) - Math.sqrt(m2) >= 24 && Math.min(mc, oc) > _lmThrConf) _lmThrConf = Math.min(mc, oc);
+                /* no other piece can give more than the opponent's own trust */
+                if (_lmThrConf >= mc) return 2;
                 lvl = 2;
                 continue;
             }
