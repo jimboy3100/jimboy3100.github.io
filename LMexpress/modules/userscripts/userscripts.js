@@ -220,7 +220,10 @@
         });
 
         /* the stored values: null (not stored) makes the box empty */
-        /** @type {HTMLInputElement} */ (document.getElementById('Userscripttext' + letter)).value = /** @type {string} */ (localStorage.getItem(nameKey));
+        var storedName = localStorage.getItem(nameKey);
+        /** @type {HTMLInputElement} */ (document.getElementById('Userscripttext' + letter)).value = /** @type {string} */ (storedName);
+        /* the slot list shows the stored name too (its option took it only when the box lost focus) */
+        if (storedName) window[nameKey]();
         $('#Userscript' + letter).val(localStorage.getItem(urlKey));
         if (!_lmUserscriptEnabled(slot)) {
             window[urlKey] = $('#Userscript' + letter).val();
