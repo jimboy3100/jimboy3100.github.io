@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Expanding Land - IO Games Mod | Free Bots, Macros, Auto-Respawn
 // @namespace    https://expanding.land/
-// @version      2.1
+// @version      2.2
 // @description  The ultimate IO games toolkit. Auto-fill nicknames, rapid eject, quad split, freeze cell, auto-respawn, FPS counter — works on Agar.io, MooMoo.io, Diep.io, Surviv.io, and more. Includes FREE 50 bots for Expanding Land (1024 real players limit per area). Custom skin uploader & auto coin collector for Agar.io. Best agario mod alternative.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -65,7 +65,7 @@
     'use strict';
 
     // ═══════════════════════════════════════════════════════
-    //  IO GAMES TOOLKIT v2.1 — by Expanding Land
+    //  IO GAMES TOOLKIT v2.2 — by Expanding Land
     //  Works on: Agar.io, MooMoo.io, Diep.io, Surviv.io,
     //  Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io
     //
@@ -339,7 +339,7 @@
         panel.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <div style="color:#a855f7; font-weight:700; font-size:13px;">
-                    ⚡ IO Toolkit v2.1
+                    ⚡ IO Toolkit v2.2
                     <span style="color:#475569; font-weight:400; font-size:10px;"> by Expanding Land</span>
                 </div>
                 <button id="io-panel-close" style="
@@ -487,20 +487,40 @@
         let generalChannel = localStorage.getItem('discwebhook1') || '';
         let serverChannel = localStorage.getItem('discwebhook2') || '';
 
-        // Intercept WebSocket to capture server URL
+        /* The server token of an agar.io game socket, by the rule of Legend Mod's server token
+         * (serverToken in LMexpress/addons/Voicechat.user.js; createServerToken in
+         * LMexpress/engine/core/app/app-skins.js): official servers are
+         * wss://web-arenas-live-v25-0.agario.miniclippt.com/<region>/<a-b-c-d>, older ones *.agar.io. */
+        const SIP_REGIONS = ['us-east-1', 'sa-east-1', 'eu-west-2', 'eu-central-1', 'ap-northeast-1', 'ap-southeast-1',
+            'us-east-2', 'us-west-1', 'us-west-2', 'af-south-1', 'ap-east-1'];
+        const SIP_RANGES = [10, 255, 255, 255, 255];
+        function sipToken(ws) {
+            ws = String(ws || '');
+            let m = ws.match(/web-arenas-live-v25-0\.agario\.miniclippt\.com\/(.+)\/(\d+-\d+-\d+-\d+)/);
+            if (m) {
+                const r = SIP_REGIONS.indexOf(m[1]);
+                if (r < 0) return 'wss://web-arenas-live-v25-0.agario.miniclippt.com/' + m[1] + '/' + m[2];
+                const ip = [r].concat(m[2].split('-').map(function(n) { return parseInt(n, 10); }));
+                let result = 0;
+                for (let i = 0; i < ip.length; i++) {
+                    let temp = 1;
+                    for (let j = 0; j < i; j++) temp *= SIP_RANGES[j] + 2;
+                    result += Math.floor((ip[i] / SIP_RANGES[i]) * (SIP_RANGES[i] + 1) + 0.5) * temp;
+                }
+                return result.toString(36).padStart(7, '0');
+            }
+            if (ws.indexOf('agario.miniclippt.com') > -1) return ws.split('/')[3] || '';
+            m = /[^:\/]+\.agar\.io/.exec(ws);
+            return m ? m[0] : '';
+        }
+
+        // Intercept WebSocket to capture the server link (the clan tag is added when posting)
         let capturedServerLink = '';
         const origSend = WebSocket.prototype.send;
         WebSocket.prototype.send = function(data) {
             try {
-                const match = /[^:\/]+\.agar\.io/.exec(this.url);
-                if (match) {
-                    capturedServerLink = 'https://agar.io/?sip=' + match[0];
-                    // Also check for Legend Mod clan tag
-                    const tagEl = document.getElementById('clantag');
-                    if (tagEl && tagEl.value) {
-                        capturedServerLink = window.location.href + '&?pass=' + tagEl.value;
-                    }
-                }
+                const token = sipToken(this.url);
+                if (token) capturedServerLink = 'https://agar.io/?sip=' + encodeURIComponent(token);
             } catch(e) {}
             return origSend.apply(this, [data]);
         };
@@ -520,14 +540,17 @@
             setTimeout(() => div.remove(), 3000);
         }
 
+        /* true when the post was sent: without a webhook or a captured server it sends nothing */
         function postToDiscord(webhookUrl) {
-            if (!webhookUrl || !capturedServerLink) return;
+            if (!webhookUrl || !capturedServerLink) return false;
             const nickEl = document.getElementById('nick');
             const nick = nickEl ? nickEl.value : 'Unknown';
             const skinEl = document.getElementById('skin');
             const skin = skinEl ? skinEl.value : '';
             const tagEl = document.getElementById('clantag');
             const tag = tagEl ? tagEl.value : '';
+            // Legend Mod clan tag: the password of the link
+            const link = tag ? capturedServerLink + '&?pass=' + encodeURIComponent(tag) : capturedServerLink;
             const regionEl = document.getElementById('region');
             const modeEl = document.getElementById('gamemode');
             const regmod = (regionEl ? regionEl.value : '') + (modeEl ? modeEl.value : '');
@@ -540,9 +563,9 @@
 
             const payload = {
                 embeds: [{
-                    author: { name: nick, url: capturedServerLink, icon_url: avatar },
-                    title: tag ? capturedServerLink : 'Join my agario server',
-                    url: capturedServerLink,
+                    author: { name: nick, url: link, icon_url: avatar },
+                    title: tag ? link : 'Join my agario server',
+                    url: link,
                     color: 15258703,
                     fields: fields,
                     thumbnail: skin ? { url: skin } : undefined,
@@ -555,8 +578,10 @@
                 xhr.open('POST', webhookUrl, true);
                 xhr.setRequestHeader('Content-type', 'application/json');
                 xhr.send(JSON.stringify(payload));
+                return true;
             } catch(e) {
                 console.error('[IO Toolkit] Discord post failed:', e);
+                return false;
             }
         }
 
@@ -596,9 +621,11 @@
                         localStorage.setItem('discwebhook1', wh);
                     } else return;
                 }
-                if (serverChannel) postToDiscord(serverChannel);
-                if (generalChannel) postToDiscord(generalChannel);
-                showDiscordNotification();
+                let sent = false;
+                if (serverChannel) sent = postToDiscord(serverChannel) || sent;
+                if (generalChannel) sent = postToDiscord(generalChannel) || sent;
+                if (sent) showDiscordNotification();
+                else if (!capturedServerLink) console.warn('[IO Toolkit] no agar.io server yet: join a game, then post');
             });
 
             wrapper.appendChild(btn);
