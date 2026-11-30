@@ -450,57 +450,6 @@ copyBtn.on('click', copyToClipboard);
 }, 300);
 
 setTimeout(function() {
-var copyBtn   = $(".copybtn4"),
-    input     = $(".copytext4");
-
-function copyToClipboardFF(text) {
-  window.prompt (lmT('site.themes.copyToClipboardPrompt'), text);
-}
-
-function copyToClipboard() {
-  var success   = true,
-      range     = document.createRange(),
-      selection;
-
-
-  if (window.clipboardData) {
-    window.clipboardData.setData("Text", input.val());        
-  } else {
-
-    var tmpElem = $('<div>');
-    tmpElem.css({
-      position: "absolute",
-      left:     "-1000px",
-      top:      "-1000px",
-    });
- 
-    tmpElem.text(input.val());
-    $("body").append(tmpElem);
-
-    range.selectNodeContents(tmpElem.get(0));
-    selection = window.getSelection ();
-    selection.removeAllRanges ();
-    selection.addRange (range);
-
-    try { 
-      success = document.execCommand ("copy", false, null);
-    }
-    catch (e) {
-      copyToClipboardFF(input.val());
-    }
-    if (success) {
-      setTimeout(function() {
-  $("#myModal").modal('hide');
-      }, 1000);
-      tmpElem.remove();
-    }
-  }
-}
-
-copyBtn.on('click', copyToClipboard);
-}, 300);
-
-setTimeout(function() {
 var copyBtn   = $(".copybtn5"),
     input     = $(".copytext5");
 
