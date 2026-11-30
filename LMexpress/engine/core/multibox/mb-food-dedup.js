@@ -613,8 +613,10 @@ function _lmMbLookAt(k, colour, t, force, name) {
     if (e) _lmMbLooks.delete(k);
     else _lmMbLookRoom();
     /* k: its key (the share step gives one connection's look to the other's), n: the player's
-     * server name ('' none) */
-    if (!e) e = { c: colour, t: t, ep: 0, f: !!force, l: null, ln: 8, k: k, n: name || '' };
+     * server name ('' none); ks, kg, kr, kn: the parts lmMbLookPut made k of for a named record
+     * (ks -1: none), nk: the nick key of those parts (lmMbNickOwns). A known piece's next record
+     * reuses both strings: a key string made again is hashed again by every map call. */
+    if (!e) e = { c: colour, t: t, ep: 0, f: !!force, l: null, ln: 8, k: k, n: name || '', ks: -1, kg: 0, kr: '', kn: '', nk: '' };
     else if (e.c !== colour) {
         if (force || (!e.f && (t < e.t || (t === e.t && colour < e.c)))) {
             e.c = colour;
@@ -763,7 +765,10 @@ function lmMbLookPut(src, gen, raw, name, colour, auth, cell, px, py, pr) {
         _lmMbLooksN = _lmMbLooks.size;
     }
     var LMp = typeof window !== 'undefined' ? window.legendmod : null;
-    var k = _lmMbLookKey(src, gen, raw, name), b = null;
+    /* a named record of a known piece: the key string of its look when that look was stored
+     * under these same parts (the same string, no new one) */
+    var ce = name && cell ? cell._lmMbLookE : null;
+    var k = ce && ce.ks === src && ce.kg === gen && ce.kr === raw && ce.kn === name ? ce.k : _lmMbLookKey(src, gen, raw, name), b = null;
     if (!name && px !== undefined) {
         k = _lmMbGroupKey(k, cell, px, py, pr);
         b = _lmMbNewGroup;
@@ -771,6 +776,13 @@ function lmMbLookPut(src, gen, raw, name, colour, auth, cell, px, py, pr) {
     }
     var e = _lmMbLookAt(k, colour, (LMp && LMp.time) || 1, !!auth, name);
     if (b) _lmMbGroupAdd(b, e);
+    /* (named: k is the key of these parts, e the entry under it; its parts never change) */
+    else if (name && e.ks === -1 && e.k === k) {
+        e.ks = src;
+        e.kg = gen;
+        e.kr = raw;
+        e.kn = name;
+    }
     return e;
 }
 /* Where a split piece of a player can be when it is first sent: near one of its live pieces (its
@@ -906,9 +918,14 @@ function _lmMbMoveNameless(e0, e) {
  * seen, while one of its pieces lives (in the world: a flush drops cells without marking them);
  * then the next one. Different players share nicks: the nick colour was per nick, so a second
  * player of that nick at the same time, and its nameless pieces, took the first one's colour. */
-function lmMbNickOwns(src, gen, raw, name) {
+/* (cell: the record's known piece, optional: the nick key kept on its look when the look's parts
+ * are these, lmMbLookPut) */
+function lmMbNickOwns(src, gen, raw, name, cell) {
     if (!raw || !name) return true;
-    var k = src + '.' + (gen || 0) + '#' + name, a = _lmMbLookUse(k);
+    var ce = cell ? cell._lmMbLookE : null, same = !!ce && ce.ks === src && ce.kg === gen && ce.kn === name;
+    var k = same && ce.nk ? ce.nk : src + '.' + (gen || 0) + '#' + name, a;
+    if (same) ce.nk = k;
+    a = _lmMbLookUse(k);
     if (!a) {
         _lmMbLookRoom();
         _lmMbLooks.set(k, { r: raw, ep: 0 });

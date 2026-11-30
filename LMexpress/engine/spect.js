@@ -2343,7 +2343,16 @@ class Spect {
     shiftMessage(view, key, write) {
         let length;
         if (!write) {
-            for (length = 0; length < view.byteLength; length++) {
+            length = 0;
+            /* byte i ^ key byte i % 4 is the key XORed over each 4 bytes read as a little-endian
+             * word: 4 bytes a step (a DataView reads any offset, either platform byte order); the
+             * last 1-3 bytes and any other view one at a time, as before */
+            if (view instanceof DataView) {
+                for (const words = view.byteLength & ~3; length < words; length += 4) {
+                    view.setUint32(length, view.getUint32(length, true) ^ key, true);
+                }
+            }
+            for (; length < view.byteLength; length++) {
                 view.setUint8(length, view.getUint8(length) ^ key >>> length % 4 * 8 & 255);
             }
         } else {
@@ -3928,6 +3937,12 @@ class Spect {
         let eatEventsLength = view.readUInt16LE(offset);
         offset += 2;
         let mtPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
+        /* the game mode and server kind, the same for every record of the packet (read once):
+         * Teams keeps the server colours, Teams / Party take no nick colour (see FOR COLOR below);
+         * split pieces come nameless on private servers and Expanding Land */
+        const teamsMode = legendmod.gameMode === ':teams';
+        const nickMode = !teamsMode && legendmod.gameMode !== ':party';
+        const namelessSrv = !this.integrity || legendmod.serverType === 'expandingland';
         for (length = 0; length < eatEventsLength; length++) {
             const eaterRaw = view.readUInt32LE(offset), victimRaw = view.readUInt32LE(offset + 4);
             const eaterKey = this.newID(eaterRaw);
@@ -4052,11 +4067,12 @@ class Spect {
              * Teams / Party take no nick or teammate colour: a nick's colour from another team
              * painted an enemy, and lmMbShareLook spread it to the main copy. */
             let ownOrTeamColor = false, teamColour = false;
-            const teamsMode = legendmod.gameMode === ':teams';
-            let nickColours = !teamsMode && legendmod.gameMode !== ':party';
+            let nickColours = nickMode;
             const ownRec = !isVirus && !isFood && this._lmOwnsId(id);
-            /* the known cell of this record (a colour or name sent after its first record) */
-            const known = !rawColor !== !name && !isVirus && !isFood ? this._lmCellOf(ids, rawId, id) : null;
+            /* the known cell of this record (a colour or name sent after its first record; looked
+             * up once: the lookup of the cell below is the same and nothing between removes one) */
+            const knownRead = !rawColor !== !name && !isVirus && !isFood;
+            const known = knownRead ? this._lmCellOf(ids, rawId, id) : null;
             const knownHere = !!known && known._lmGen === this.connectionGeneration;
             /* a name that comes later for a live piece (a piece can come nameless and get its name
              * a few packets later): its look is decided again, once, as with a colour record */
@@ -4081,7 +4097,7 @@ class Spect {
             /* split pieces come without the name on private servers and Expanding Land (a piece
              * there takes its named player's look once it is known); a nameless piece is the one
              * named player of its server colour on this connection, as on the main connection */
-            const namelessPieces = !isVirus && !isFood && !isEjected && !!idColour && (!this.integrity || legendmod.serverType === 'expandingland');
+            const namelessPieces = !isVirus && !isFood && !isEjected && !!idColour && namelessSrv;
             if (!colName && idColour && !isVirus && !isFood && !isEjected && typeof lmMbRawName === 'function') {
                 /* (only near a live piece of that player: where its split piece can be) */
                 colName = lmMbRawName(this.number, this.connectionGeneration, idColour, x, y, size);
@@ -4089,7 +4105,7 @@ class Spect {
             /* ejected mass keeps its server colour; a nick's colour is one live player's on this
              * connection (lmMbNickOwns: two players of one nick are two colours) */
             if (nickColours && (isEjected || (colName && !ownRec && idColour && typeof lmMbNickOwns === 'function' &&
-                !lmMbNickOwns(this.number, this.connectionGeneration, idColour, colName)))) nickColours = false;
+                !lmMbNickOwns(this.number, this.connectionGeneration, idColour, colName, knownHere ? known : null)))) nickColours = false;
             let ownCustom = false;
             if (!isVirus && !isFood && colName !== "") {
                 if (ownRec) {
@@ -4143,8 +4159,9 @@ class Spect {
              * into a string. A known cell is found by its raw id (_lmCellOf); the string is made
              * only for a cell not known by it (looked up and stored in LM.indexedCells). */
             let idKey = null;
-            cell = ids !== null ? ids.get(rawId) : undefined;
-            if (cell === undefined || cell.removed) {
+            if (knownRead) cell = known;
+            else cell = ids !== null ? ids.get(rawId) : undefined;
+            if (cell === undefined || (cell !== null && cell.removed)) {
                 idKey = '' + id;
                 cell = legendmod.indexedCells[idKey] || null;
             }

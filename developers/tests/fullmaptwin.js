@@ -387,6 +387,16 @@ check('the drawn colour changes only when the player\'s looks meet: 2 on this ca
         'for (var i = 0; i < 5000; i++) { _lmMbLookSet({ spectator: 4, _lmGen: 1, _lmRawColor: "#c" + i, _lmSrvName: "o" + i, color: "#123456", _lmMbLookT: 1 });' +
         ' if (i % 500 === 0) { lmMbNickOwns(3, 1, "#aa0000", "Nick"); lmMbRawName(3, 1, "#bb0000"); } }', c);
     check('colour cache: raw-colour and nick keys in use survive 5000 new looks', vm.runInContext('_lmMbLooks.has("3.1#Nick") && _lmMbLooks.has("3.1|#bb0000")', c));
+    /* a known piece's next record reuses its look's key strings only for the same parts: another
+     * connection, socket, server colour or name gets the key of its own parts */
+    const run = (withCell) => vm.runInContext('lmMbLooksReset(); var _p = { color: "#111111" }, _c = ' + withCell + ' ? _p : null;' +
+        'lmMbApplyLook(_p, lmMbLookPut(5, 2, "#aa0000", "Kim", "#111111", false)); lmMbNickOwns(5, 2, "#aa0000", "Kim", _c); var _o = [];' +
+        '[[5, 2, "#aa0000", "Kim"], [6, 2, "#aa0000", "Kim"], [5, 3, "#aa0000", "Kim"], [5, 2, "#ab0000", "Kim"], [5, 2, "#aa0000", "Kip"], [5, 2, "#aa0000", "Kim"]].forEach(function (a) {' +
+        ' _o.push(lmMbLookPut(a[0], a[1], a[2], a[3], "#222222", false, _c).k + "/" + lmMbNickOwns(a[0], a[1], a[2], a[3], _c)); });' +
+        '_o.concat(Array.from(_lmMbLooks.keys())).join(" ")', c);
+    const keys = run(true), plain = run(false);
+    check('colour cache: a known piece reuses its look and nick key strings only for the same parts (the same keys, results and order as without it)',
+        keys === plain && keys.indexOf('6.2|#aa0000|Kim/true 5.3|#aa0000|Kim/true 5.2|#ab0000|Kim/true 5.2|#aa0000|Kip/true') > 0, keys === plain ? 'same' : keys + ' | ' + plain);
 }
 
 /* ---------- the result does not depend on the order of LM.cells ---------- */

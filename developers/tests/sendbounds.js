@@ -280,6 +280,17 @@ function lmEnv() {
     const back = new ArrayBuffer(4); new Uint8Array(back).set([0xaa, 1, 2, 0xbb]);
     sp.shiftMessage(new DataView(back, 1, 2), 0x0a0b0c0d);
     check('Spect.shiftMessage: sentinels untouched, bytes XOR from the view start', bytesOf(back).join() === [0xaa, 1 ^ 0x0d, 2 ^ 0x0c, 0xbb].join());
+    /* 4 bytes a step (little-endian words) plus the 1-3 last bytes: the same bytes as one at a
+     * time, at every view offset and length, negative and high-bit keys too */
+    let shiftBad = '';
+    for (const key of [0x0a0b0c0d, 0x9e3779b9 | 0, -1, 0x80000001]) for (let off = 0; off < 4; off++) for (let n = 0; n < 12; n++) {
+        const plain = Array.from({ length: off + n + 2 }, (_, i) => (i * 37 + 11) & 255), ab = new ArrayBuffer(plain.length);
+        new Uint8Array(ab).set(plain);
+        sp.shiftMessage(new DataView(ab, off, n), key);
+        const want = plain.slice(0, off).concat(refXor(plain.slice(off, off + n), key), plain.slice(off + n));
+        if (!shiftBad && bytesOf(ab).join() !== want.join()) shiftBad = key + '/' + off + '/' + n;
+    }
+    check('Spect.shiftMessage: word steps give the bytewise XOR (offsets 0-3, lengths 0-11)', !shiftBad, shiftBad);
     sp.socket = fakeSocket(3); sp.sendBuffer(v);
     check('Spect.sendBuffer: nothing while closed', sp.socket.sent.length === 0);
     /* a view on a part of a bigger buffer: only its own bytes (data.buffer put the bytes around it on the wire) */
