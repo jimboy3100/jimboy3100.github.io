@@ -99,7 +99,7 @@ function makeLM(opts) {
   const sent = [];
   Object.assign(lm, {
     socket: { readyState: 1, OPEN: 1, send(b) { sent.push(new Uint8Array(b)[0]); } }, connectionOpened: true, clientKey: 1, protocolKey: 7,
-    isSocketOpen() { return true; },
+    isSocketOpen() { return true; }, _lmConnIs() { return true; },
     sendMessage(v) { const b = new Uint8Array(v.buffer); sent.push(b.length === 13 ? { x: v.getInt32(1, true), y: v.getInt32(5, true) } : b[0]); },
     play: false, isSpectateEnabled: false, isFreeSpectate: false, _isWorldSpectating: false, isLegendWorld: false,
     vector: [[0, 0], [1, 0]], vnr: 0, mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000,
