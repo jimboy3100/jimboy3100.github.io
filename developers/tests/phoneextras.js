@@ -267,5 +267,12 @@ check('three players: the second unit (number 5) is P3, not P2', ind(5, [spec(1)
   }
 }
 
+// ── never hide player UI (AGENTS.md): the target HUD is moved on phones, not display:none
+{
+  const css = cutIn(mob, "css.textContent =", 'document.head.appendChild(css);', 'LMmobile.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/'\s*\+\s*'/g, '');
+  const rules = css.match(/[^'{}]*#target-(panel-)?hud[^'{}]*\{[^}]*\}/g) || [];
+  check('phone CSS: the target HUD is placed (top centre), not hidden', rules.length > 0 && rules.every(r => !/display\s*:\s*none/.test(r)) && rules.some(r => /top:24px/.test(r)), rules.join(' '));
+}
+
 console.log(fail ? fail + ' check(s) failed' : 'all phone extras checks passed');
 process.exit(fail ? 1 : 0);

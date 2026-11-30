@@ -187,8 +187,11 @@
         /* prevent iOS auto-zoom on chat input focus (needs >=16px) */
         '#message{font-size:16px!important}' +
 
-        /* hide target panel on mobile — overlaps with touch buttons */
-        '#target-panel-hud,#target-hud{display:none!important}' +
+        /* the target HUD (shown with Targeting on) at the top centre below the clock and at the
+         * phones' HUD scale, away from the touch buttons (it was hidden here for that overlap; a
+         * HUD layout that places it wins, its rule is more specific) */
+        '#target-panel-hud,#target-hud{position:fixed!important;top:24px!important;bottom:auto!important;left:50%!important;right:auto!important;' +
+        'transform:translate(-50%,0) scale(0.75)!important;transform-origin:top center!important}' +
 
         /* GPU acceleration for smooth rendering on mobile */
         'canvas,#minimap-hud,#leaderboard-hud,#top5-hud,#stats-hud{will-change:transform}' +
