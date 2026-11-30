@@ -175,6 +175,13 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('shop: an older version or custom config buys no deal or skin with coins/DNA (no confirmation, one reason each)',
         opened.length === 0 && errors.length === 2 && errors.every((m) => m.indexOf('lmx.sd.liveConfigOnly') !== -1));
     shop.MiniclipConfigDestination = undefined; shop.LM_CONFIG_URL = undefined; shop.loggedIn = undefined; shop.agarioEncodedUID = undefined; shop.core = undefined;
+    /* a deal that waits for the server's answer is not sent again (as buySkin, boost-store, potions) */
+    const infos = [];
+    shop.toastr.info = (m) => infos.push(String(m));
+    shop._lmHasPendingSoftPurchase = (id) => id === 'com.miniclip.agar.io.z';
+    shop.buyDealSoft('com.miniclip.agar.io.z', 5, 'coins');
+    check('shop: a pending deal opens no confirmation and says it is pending', opened.length === 0 && infos.length === 1 && infos[0].indexOf('lmx.ui.purchasePending') !== -1);
+    shop._lmHasPendingSoftPurchase = undefined;
 }
 /* a purchase reply (opcode 71) no request waits for shows the server's purchase id through the one escaper */
 {

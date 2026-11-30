@@ -1199,6 +1199,11 @@
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return;
         }
+        /* this deal waits for the server's answer (opcode 71): sending it again only failed with an error */
+        if (typeof window._lmHasPendingSoftPurchase === 'function' && window._lmHasPendingSoftPurchase(purchaseId)) {
+            toastr && toastr.info(lmShopMsg('shop', 'lmx.ui.purchasePending'));
+            return;
+        }
 
         var title = purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
         var priceText = (currencyType || '').indexOf('dna') !== -1
