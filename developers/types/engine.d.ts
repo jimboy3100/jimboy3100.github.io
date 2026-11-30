@@ -82,3 +82,8 @@ declare var Externalletter2: string, Externalletter6: string, Externalletter7: s
     Languageletter352: string, Languageletter354: string, Languageletter355: string, Languageletter356: string, Languageletter357: string, Languageletter358: string, Languageletter359: string, Languageletter360: string,
     Languageletter361: string, Languageletter362: string, Languageletter363: string, Languageletter364: string, Premadeletter141: string, Premadeletter142: string, Premadeletter143: string, Premadeletter144: string,
     Premadeletter145: string, translator: string;
+
+/* engine/autoplay.js (the autoplay bot): the escape / chase / feed point calcTarget sends with the
+ * food target (unset: no point) and the virus ids it keeps on window and reads by the bare name */
+interface LmApTarget { x?: number; y?: number; }
+declare var FlagVirusCells: CellId[];

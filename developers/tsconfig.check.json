@@ -18,6 +18,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "files": [
+    "../LMexpress/engine/autoplay.js",
     "../LMexpress/engine/core/agar-config/agar-auth.js",
     "../LMexpress/engine/core/agar-config/agar-identity.js",
     "../LMexpress/engine/core/agar-config/config-economy.js",

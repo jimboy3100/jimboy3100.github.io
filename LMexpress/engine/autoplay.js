@@ -1,8 +1,10 @@
+// @ts-check
 //v7.4
 /* Nicks and colours come from other players: escape before .html(). */
+/** @param {unknown} value */
 function _apEsc(value) {
     return String(value == null ? '' : value).replace(/[&<>"'`]/g, function (c) {
-        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c];
+        return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' })[c];
     });
 }
 
@@ -11,11 +13,13 @@ window.targetFood = null;
 /* calcTarget forces some display settings while autoplay runs. Remember the user's
  * values on the first packet and put them back when autoplay is turned off, so they
  * are not lost (and saved) after a J/R toggle. */
+/** @type {Record<string, boolean>} */
 var _apForcedDisplay = {
     virMassShots: true, noNames: false, autoHideNames: false, autoHideMass: false,
     hideMyName: false, hideTeammatesNames: false, showMass: true, hideEnemiesMass: false,
     autoHideFood: false, autoHideFoodOnZoom: false
 };
+/** @type {Record<string, unknown> | null} */
 var _apSavedDisplay = null;
 var _apOn = false;
 Object.defineProperty(window, 'autoPlay', {
@@ -24,7 +28,7 @@ Object.defineProperty(window, 'autoPlay', {
     set: function (v) {
         _apOn = !!v;
         if (!_apOn && _apSavedDisplay && window.legendmod5) {
-            Object.keys(_apSavedDisplay).forEach(function (k) { window.legendmod5[k] = _apSavedDisplay[k]; });
+            Object.keys(_apSavedDisplay).forEach(function (k) { window.legendmod5[k] = /** @type {Record<string, unknown>} */ (_apSavedDisplay)[k]; }); /* checked just above */
             _apSavedDisplay = null;
         }
     }
@@ -42,17 +46,18 @@ function calcTarget() {
     //legendmod.zoomValue=0.3;
     if (!_apSavedDisplay) {
         _apSavedDisplay = {};
-        Object.keys(_apForcedDisplay).forEach(function (k) { _apSavedDisplay[k] = window.legendmod5[k]; });
+        Object.keys(_apForcedDisplay).forEach(function (k) { /** @type {Record<string, unknown>} */ (_apSavedDisplay)[k] = window.legendmod5[k]; }); /* set just above */
     }
     Object.keys(_apForcedDisplay).forEach(function (k) { window.legendmod5[k] = _apForcedDisplay[k]; });
     let target;
+    /** @type {LmApTarget} */
     let target2 = {};
     let bestDist = 10000;
     let bestDist2 = 10000;
     let PlayerCell;
     let bestDistVirus;
-    let doSplit = false;
-    let doSplittoAvoidCorner = false;
+    let doSplit = /** @type {boolean} */ (false); /* set in the cells loop below */
+    let doSplittoAvoidCorner = /** @type {boolean} */ (false);
     let doFeed = false;
     window.DistanceX = [];
     window.DistanceY = [];
@@ -71,7 +76,7 @@ function calcTarget() {
     window.BadCellsDistanceX = [];
     window.BadCellsDistanceY = [];
     window.BadCellsDistanceName = []; //top 5 leaderboard names
-    let biggercell = {}; //your biggest cell
+    let biggercell = /** @type {LmCell} */ ({}); //your biggest cell (mass set below; x / y stay undefined until it is one of your cells)
     let smallercell = {}; //your smallest cell
     biggercell.mass = 0;
     smallercell.mass = 25000;
@@ -170,7 +175,7 @@ function calcTarget() {
 
                     //define if top 5 who are not teammates and on tag are behind the virus, announce, act
                     /* leaderboard can have fewer than 5 entries (party/private servers): [n].nick threw and stopped the AI */
-                    if (legendmod.leaderboard.slice(0, 5).some(function (entry) { return entry && window.DangerDistanceName.includes(entry.nick); }) &&
+                    if (legendmod.leaderboard.slice(0, 5).some(/** @param {{ nick: string } | undefined} entry */ function (entry) { return entry && window.DangerDistanceName.includes(entry.nick); }) &&
                         window.legendmod.playerSize > 140) {
                         for (var i = 0; i < 5; i++) {
                             //for (var j = 0; j < 5; j++) {
@@ -273,6 +278,10 @@ function calcTarget() {
 }
 
 
+/**
+ * @param {LmApTarget} target2
+ * @param {LmCell} PlayerCell
+ */
 function GeneralAvoiding(target2, PlayerCell) {
     if (window.DistanceX[PlayerCell.id] > 0) {
         target2.x = legendmod.mapMinX;
@@ -288,6 +297,12 @@ function GeneralAvoiding(target2, PlayerCell) {
 }
 //function DefineVirusshootCase(){}
 
+/**
+ * @param {LmApTarget} target2
+ * @param {boolean} [doFeed] unused
+ * @param {boolean} [VirusCellDontDoTheRest] unused
+ * @returns {true | void} true: a shot is set in target2
+ */
 function DefineVirusshootCaseAndShoot(target2, doFeed, VirusCellDontDoTheRest) {
     if (window.FlagVirusCells.length > 0 && window.BadCellsDistanceName.length > 0) {
         for (var i = 0; i < window.FlagVirusCells.length; i++) {
@@ -357,6 +372,7 @@ function DefineSandwichCellCase() {
     }
 }
 
+/** @param {LmApTarget} target2 */
 function handleSandwichCellCase(target2) {
     var closestX = 1000;
     var closestY = 1000;
@@ -402,6 +418,12 @@ function handleSandwichCellCase(target2) {
     return target2;
 }
 
+/**
+ * @param {LmCell} biggercell your biggest cell (with none yet { mass: 0 }: its x / y undefined, every comparison false)
+ * @param {LmApTarget} target2
+ * @param {LmCell} PlayerCell
+ * @param {boolean} doSplittoAvoidCorner
+ */
 function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
     if ((biggercell.x < legendmod.mapMinX + 760 || biggercell.y < legendmod.mapMinY + 760 || biggercell.x > legendmod.mapMaxX - 760 || biggercell.y > legendmod.mapMaxY - 760) && (PlayerCell.x < legendmod.mapMinX + 760 || PlayerCell.y < legendmod.mapMinY + 760 || PlayerCell.x > legendmod.mapMaxX - 760 || PlayerCell.y > legendmod.mapMaxY - 760)) {
         let defineCornercaseX, defineCornercaseY, distanceCornerX, distanceCornerY;
@@ -449,27 +471,28 @@ function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
             $('#pause-hud').html(lmT('game2.apCorner', ['Y+', PlayerCell.x]));
         }
         //min are up left, max are down right
+        /* distanceCornerX / Y: set with defineCornercaseX / Y, which each condition below checks */
 
         if (defineCornercaseX == "left" && defineCornercaseY == "up" && (PlayerCell.x < legendmod.mapMinX + 520 || PlayerCell.y < legendmod.mapMinY + 520 || PlayerCell.x > legendmod.mapMaxX - 520 || PlayerCell.y > legendmod.mapMaxY - 520)) {
-            if (Math.abs(distanceCornerX) < Math.abs(distanceCornerY)) { //is very left
+            if (Math.abs(/** @type {number} */ (distanceCornerX)) < Math.abs(/** @type {number} */ (distanceCornerY))) { //is very left
                 target2.x = legendmod.mapMaxX; //go right
             } else { //is very up
                 target2.y = legendmod.mapMaxY; //go down 
             }
         } else if (defineCornercaseX == "left" && defineCornercaseY == "down" && (PlayerCell.x < legendmod.mapMinX + 520 || PlayerCell.y < legendmod.mapMinY + 520 || PlayerCell.x > legendmod.mapMaxX - 520 || PlayerCell.y > legendmod.mapMaxY - 520)) {
-            if (Math.abs(distanceCornerX) < Math.abs(distanceCornerY)) { //is very left
+            if (Math.abs(/** @type {number} */ (distanceCornerX)) < Math.abs(/** @type {number} */ (distanceCornerY))) { //is very left
                 target2.x = legendmod.mapMaxX; //go right
             } else { //is very down
                 target2.y = legendmod.mapMinY; //go up
             }
         } else if (defineCornercaseX == "right" && defineCornercaseY == "up" && (PlayerCell.x < legendmod.mapMinX + 520 || PlayerCell.y < legendmod.mapMinY + 520 || PlayerCell.x > legendmod.mapMaxX - 520 || PlayerCell.y > legendmod.mapMaxY - 520)) {
-            if (Math.abs(distanceCornerX) < Math.abs(distanceCornerY)) { //is very right
+            if (Math.abs(/** @type {number} */ (distanceCornerX)) < Math.abs(/** @type {number} */ (distanceCornerY))) { //is very right
                 target2.x = legendmod.mapMinX; //go left (it used mapMaxX: straight into the right wall)
             } else { //is very up
                 target2.y = legendmod.mapMaxY; //go down
             }
         } else if (defineCornercaseX == "right" && defineCornercaseY == "down" && (PlayerCell.x < legendmod.mapMinX + 520 || PlayerCell.y < legendmod.mapMinY + 520 || PlayerCell.x > legendmod.mapMaxX - 520 || PlayerCell.y > legendmod.mapMaxY - 520)) {
-            if (Math.abs(distanceCornerX) < Math.abs(distanceCornerY)) { //is vey right
+            if (Math.abs(/** @type {number} */ (distanceCornerX)) < Math.abs(/** @type {number} */ (distanceCornerY))) { //is vey right
                 target2.x = legendmod.mapMinX; //go left
             } else { //is very down
                 target2.y = legendmod.mapMinY; //go up
@@ -480,18 +503,41 @@ function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
     return doSplittoAvoidCorner; // target2 is changed in place; the caller applies the split flag
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ */
 function calcDist(x, y) {
     return Math.round(Math.sqrt(Math.pow(window.legendmod.playerX - x, 2) + Math.pow(window.legendmod.playerY - y, 2)));
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} vx
+ * @param {number} vy
+ */
 function calcDistVirus(x, y, vx, vy) {
     return Math.round(Math.sqrt(Math.pow(vx - x, 2) + Math.pow(vy - y, 2)));
 }
 
+/**
+ * @param {string} x a nick
+ * @param {string} y a nick
+ */
 function AnnounceDangerCellOpposite(x, y) {
     $('#pause-hud').html(lmT('game2.apDanger', [_apEsc(x), _apEsc(y)]));
 }
 
+/* the distances come from the window.*Distance* arrays (untyped page state, any) and parseInt reads them
+ * as text */
+/**
+ * @param {any} vx
+ * @param {any} vy
+ * @param {string} name
+ * @param {any} x
+ * @param {any} y
+ */
 function AnnounceBadCellShooting(vx, vy, name, x, y) {
     $('#pause-hud').html(lmT('game2.apShooting', { name: _apEsc(name), x: parseInt(x), y: parseInt(y), vx: parseInt(vx), vy: parseInt(vy) }));
 }
