@@ -380,6 +380,24 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
         t.reg.tick();
         check('a stale laid-out nick of a cell that lost its name does not count as in view', near(t.videos[0].volume, 0.88));
     }
+    /* 13. CM-1: "Keep video skins' proportions" (videoDestorted) covers the cell at the video's aspect
+     *     ratio (it swapped the axes: a 16:9 video 2y wide, 3.56y high); off stretches it to the square */
+    {
+        const vs = src.indexOf('if (vidElement && (vidElement.videoWidth > 0 || vidElement.width > 0)) {');
+        const ve = src.indexOf('} catch (eVidDraw)', vs);
+        check('cell-model.js video skin draw found', vs > 0 && ve > vs);
+        const drawVid = (on, vw, vh) => {
+            const calls = [];
+            const dctx = vm.createContext({ defaultmapsettings: { videoDestorted: on }, vidElement: { videoWidth: vw, videoHeight: vh, width: 0 },
+                style: { drawImage: (...a) => calls.push(a.slice(1)) }, y: 50, cell: { x: 100, y: 200 } });
+            vm.runInContext('(function () {' + src.slice(vs, ve) + '}).call(cell)', dctx);
+            return calls.length === 1 ? calls[0].map((n) => Math.round(n * 100) / 100).join() : 'calls ' + calls.length;
+        };
+        check('on, 16:9: drawn 2y x 16/9 wide and 2y high, centred (cropped left and right)', drawVid(true, 1920, 1080) === '11.11,150,177.78,100');
+        check('on, 9:16: 2y wide and 2y x 16/9 high, centred (cropped top and bottom)', drawVid(true, 1080, 1920) === '50,111.11,100,177.78');
+        check('on, square video: the square', drawVid(true, 500, 500) === '50,150,100,100');
+        check('off: stretched to the square (unchanged)', drawVid(false, 1920, 1080) === '50,150,100,100');
+    }
     console.log(failed ? failed + ' FAILED' : 'all video skins checks passed');
     process.exit(failed ? 1 : 0);
 })();

@@ -3806,9 +3806,13 @@ window.ogarbasicassembly = ogarbasicassembly;
                                             var vidElement = window.videoSkinPlayer[node2];
                                             if (vidElement && (vidElement.videoWidth > 0 || vidElement.width > 0)) {
                                                 if (defaultmapsettings.videoDestorted) {
-                                                    /** @type {string | number} */
-                                                    var temp = vidElement.videoWidth / vidElement.videoHeight;
-                                                    style.drawImage(vidElement, this.x - y, this.y - y * temp, 2 * y, 2 * y * temp);
+                                                    /* "Keep video skins' proportions": the video covers the cell at its own aspect ratio, the
+                                                     * longer side cropped by the clip (it multiplied the height by width / height, so a 16:9
+                                                     * video was drawn 2y wide and 3.56y high); off: stretched to the square, like image skins */
+                                                    var _lmVw = vidElement.videoWidth || vidElement.width, _lmVh = vidElement.videoHeight || vidElement.height;
+                                                    var _lmVar = _lmVw > 0 && _lmVh > 0 ? _lmVw / _lmVh : 1;
+                                                    if (_lmVar >= 1) style.drawImage(vidElement, this.x - y * _lmVar, this.y - y, 2 * y * _lmVar, 2 * y);
+                                                    else style.drawImage(vidElement, this.x - y, this.y - y / _lmVar, 2 * y, 2 * y / _lmVar);
                                                 } else {
                                                     style.drawImage(vidElement, this.x - y, this.y - y, 2 * y, 2 * y);
                                                 }

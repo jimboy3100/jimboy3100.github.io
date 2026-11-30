@@ -2961,7 +2961,7 @@
 "settings.agarToolTeam": "AgarTool team (chat and minimap)",
 "settings.customSkins": "Custom skins",
 "settings.videoSkins": "Video skins (.mp4 .webm .ogv)",
-"settings.videoDestorted": "Stretch video skins to fit cells",
+"settings.videoDestorted": "Keep video skins' proportions (cropped to fit cells)",
 "settings.videoSkinsMusic2": "Sound from other players' video skins when visible",
 "settings.videoOthersSkinSoundLevelproportion": "Other players' video skin volume follows their mass",
 "settings.myTransparentSkin": "My transparent skin",
