@@ -209,40 +209,26 @@
         /* ===== Garix UpdateNodes — Protocol 6 format =====
          * Handshake sends protocol 1, server converts to 6 internally.
          * Layout: see the node records below (two sections, each ended by id 0).
-         * Malformed packets: every section and record is checked against the bytes left
-         * BEFORE it is read or applied. A record cut short (or a string without its 0 end)
-         * is not applied and nothing after it is read (it cannot be located); records
-         * before it stay applied (no rollback). Returns true when every count and
-         * terminator was there; otherwise the update is counted by _lmWuIncomplete. */
+         * All or nothing, as updateCells: the packet is walked whole first (_lmWorldWalk,
+         * _lmWuLay.garix) and only then applied, so a packet cut short or malformed in any
+         * section changes nothing; it is counted by _lmWuIncomplete and false is returned. */
         garixUpdateCells(data, offset) {
+            if (this._lmWorldWalk(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset, null, this._lmWuLay.garix) < 0) {
+                this._lmWuIncomplete('Garix');
+                return false;
+            }
             this.megaFFAscore();
-            var self = this;
-            var len = data.byteLength, complete = true, cut = false;
-            /* zOk: false once a string ran off the end of the packet without its 0 */
-            var zOk = true;
-            // UTF-8z string reader (null-terminated)
+            // UTF-8z string reader (null-terminated; the walk found the 0)
             var encode = function () {
-                var text = '';
-                while (offset < len) {
-                    var ch = data.getUint8(offset++);
-                    if (ch === 0) return text;
-                    text += String.fromCharCode(ch);
-                }
-                zOk = false;
+                for (var text = '', ch; (ch = data.getUint8(offset++)) !== 0;) text += String.fromCharCode(ch);
                 return text;
             };
             this.time = Date.now();
             this.removePlayerCell = false;
 
-            // 1. Eat list: [u16 count][u32 eater, u32 eaten] x count. A count the packet
-            // cannot hold leaves nothing locatable after it: the whole update is dropped
-            // before any record is applied.
-            if (offset + 2 > len || offset + 2 + 8 * data.getUint16(offset, true) > len) {
-                this._lmWuIncomplete('Garix');
-                return false;
-            }
+            // 1. Eat list: [u16 count][u32 eater, u32 eaten] x count
             var eatCount = data.getUint16(offset, true); offset += 2;
-            for (var ei = 0; ei < eatCount && offset + 7 < len; ei++) {
+            for (var ei = 0; ei < eatCount; ei++) {
                 var eaterID = data.getUint32(offset, true);
                 var eatenID = data.getUint32(offset + 4, true);
                 offset += 8;
@@ -292,12 +278,9 @@
             //   [rgb if flags & 0x02][skin\0 if 0x04][name\0 if 0x08]
             // flags: 0x01 virus, 0x10 agitated, 0x20 ejected, 0x40 other food.
             // accountID is the owner's tab id from opcode 161 (own cells).
-            // Each check below comes before the bytes it guards are read; nothing of a
-            // record is applied before all of it (strings included) was found.
-            for (var sections = 2; sections && offset + 4 <= len;) {
+            for (var sections = 2; sections;) {
                 var id = data.getUint32(offset, true); offset += 4;
                 if (id === 0) { sections--; continue; }
-                if (offset + 11 > len) { cut = true; break; } /* x, y, size, flags */
                 var x = data.getInt32(offset, true); offset += 4;
                 var y = data.getInt32(offset, true); offset += 4;
                 /* Map rotation, as updateCells (Delta receiveX/receiveY): sendPosition
@@ -306,7 +289,6 @@
                 if (window.legendmod.vector[window.legendmod.vnr][1]) y = this.translateY(y);
                 var size = data.getUint16(offset, true); offset += 2;
                 var flags = data.getUint8(offset++);
-                if ((flags & 0x80) && offset >= len) { cut = true; break; }
                 var extFlags = (flags & 0x80) ? data.getUint8(offset++) : 0;
 
                 var isVirus = !!(flags & 0x01);
@@ -314,8 +296,6 @@
                 var hasName = !!(flags & 0x08);
                 var hasAccountID = !!(extFlags & 0x04);
                 var hasNickColor = !!(extFlags & 0x08);
-                /* accountID, nick colour, rgb */
-                if (offset + (hasAccountID ? 4 : 0) + (hasNickColor ? 3 : 0) + ((flags & 0x02) ? 3 : 0) > len) { cut = true; break; }
                 /* Delta: food = (0x20 | 0x40) without name/nick colour/account.
                  * Ejected mass (0x20) stays a normal cell here, as LM draws it. */
                 var isFood = !isVirus && !isEjected && !!(flags & 0x40) && !hasName && !hasNickColor && !hasAccountID;
@@ -336,8 +316,6 @@
                 if (hasName) {
                     name = encode(); namePresent = true;
                 }
-                /* skin or name without its 0 end: the record is cut short */
-                if (!zOk) { cut = true; break; }
                 if (hasName) {
                     try { name = window.decodeURIComponent(escape(name)); } catch (e) { }
                 }
@@ -401,32 +379,20 @@
                 cellObj.updateTime = this.time || Date.now();
             }
 
-            // both sections ended by their id 0
-            if (cut || sections) complete = false;
+            // 3. Remove list (UInt16 count, an id 0 ends it early: the count may then be
+            // bigger than the packet, the walk found that 0 inside it)
+            var removeCount = data.getUint16(offset, true); offset += 2;
+            for (var ri = 0; ri < removeCount; ri++) {
+                var removeID = data.getUint32(offset, true); offset += 4;
+                if (removeID === 0) break;
+                var rcell = this.indexedCells[removeID];
+                if (rcell) rcell.removeCell();
+            }
+            /* bytes after the remove list (padding, extensions) are left as they are.
+             * A world update for the freeze detector (drawRender.render): only a whole one */
+            this._lmLastWorldUpdate = Date.now();
 
-            // 3. Remove list (UInt16 count, an id 0 ends it early). Not read after a cut
-            // record (its place is unknown). A count the packet cannot hold, without an id 0
-            // inside the bytes there, is a wrong count: none of its ids are applied.
-            if (!cut && offset + 2 <= len) {
-                var removeCount = data.getUint16(offset, true); offset += 2;
-                if (offset + 4 * removeCount > len) {
-                    for (var rk = offset; rk + 4 <= len && data.getUint32(rk, true) !== 0; rk += 4);
-                    if (rk + 4 > len) { removeCount = 0; complete = false; }
-                }
-                for (var ri = 0; ri < removeCount && offset + 4 <= len; ri++) {
-                    var removeID = data.getUint32(offset, true); offset += 4;
-                    if (removeID === 0) break;
-                    var rcell = this.indexedCells[removeID];
-                    if (rcell) rcell.removeCell();
-                }
-            } else complete = false;
-            /* bytes after the remove list (padding, extensions) are left as they are */
-            if (!complete) this._lmWuIncomplete('Garix');
-            /* a world update for the freeze detector (drawRender.render) only once every
-             * section was there; a rejected or incomplete update does not count */
-            else this._lmLastWorldUpdate = Date.now();
-
-            // Death check (eat / remove records already applied may have ended the life)
+            // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
                 /* application.switchToNextLivingUnit never existed, so this always forced unit 1
                  * and skipped the death handling. Like updateCells: end the game and let
@@ -440,7 +406,7 @@
                 if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) application.showMenu(300);
             }
             if (window.autoPlay && legendmod.play) calcTarget();
-            return complete;
+            return true;
         },
         /* A Garix / Sigmally / agar.io / Expanding Land / private server cell update (opcode 16) that was cut short or did not end where
          * its counts and terminators say: counted in _lmWuBadN (the console line gives it) and named in
@@ -452,7 +418,7 @@
             var now = Date.now();
             if (this._lmWuBadAt > now - 5000) return;
             this._lmWuBadAt = now;
-            console.warn('[Protocol] Incomplete ' + server + ' cell update: a count, record or end marker did not fit the packet and what follows it was not applied (' + this._lmWuBadN + ' so far)');
+            console.warn('[Protocol] Incomplete ' + server + ' cell update: a count, record or end marker did not fit the packet, so none of it was applied (' + this._lmWuBadN + ' so far)');
         },
         /* ═══════════════════════════════════════════════════════════════
          * Sigmally cell update parser (opcode 16 after decode)
@@ -463,30 +429,28 @@
          *               ext_flags if flags&128, color/skin/name per flags,
          *               u32 accountID if ext_flags&4
          *   Remove list: u16 count → u32 id
-         * Malformed packets: every record is checked against the bytes left BEFORE it is
-         * read or applied. A record cut short (or a string without its 0 end) is not
-         * applied and nothing after it is read; records before it stay applied (no
-         * rollback). An eat count the packet cannot hold (without an eater 0 end) drops
-         * the update before anything is applied; a remove count it cannot hold applies
-         * none of its ids. Bytes after the remove list are ignored. Returns true when
-         * every count and terminator was there; otherwise the update is counted by
-         * _lmWuIncomplete. Nothing here throws on a short packet (onMessage calls it
-         * with no RangeError catch around it).
+         * All or nothing, as updateCells: the packet is walked whole first (_lmWorldWalk,
+         * _lmWuLay.sigmally) and only then applied, so a packet cut short or malformed in
+         * any section changes nothing; it is counted by _lmWuIncomplete and false is
+         * returned. Bytes after the remove list are ignored. Nothing here throws on a short
+         * packet (onMessage calls it with no RangeError catch around it).
          * ═══════════════════════════════════════════════════════════════ */
         _handleSigmallyCellUpdate(data) {
-            this.megaFFAscore();
             var offset = 1; // skip opcode byte
-            var len = data.byteLength, complete = true, ended = false;
-            /* zOk: false once a string ran off the end of the packet without its 0 */
-            var zOk = true;
+            var u8 = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+            if (this._lmWorldWalk(u8, offset, null, this._lmWuLay.sigmally) < 0) {
+                this._lmWuIncomplete('Sigmally');
+                this.countPps();
+                return false;
+            }
+            this.megaFFAscore();
 
             var textDecoder = window._textDecoderSIMD || (window._textDecoderSIMD = new TextDecoder('utf-8'));
+            /* (the walk found every string's 0) */
             var encode = function () {
                 var start = offset;
-                while (offset < len && data.getUint8(offset) !== 0) offset++;
-                var slice = new Uint8Array(data.buffer, data.byteOffset + start, offset - start);
-                if (offset < len) offset++; // skip null terminator
-                else zOk = false;
+                while (u8[offset] !== 0) offset++;
+                var slice = u8.subarray(start, offset++);
                 try {
                     return decodeURIComponent(escape(textDecoder.decode(slice)));
                 } catch (e) {
@@ -509,19 +473,9 @@
                 }
             }
 
-            // 1. Eat events: u16 count, then [u32 eater, u32 victim]; eater 0 ends the list.
-            // A count the packet cannot hold, without an eater 0 inside the bytes there,
-            // leaves nothing locatable after it: the whole update is dropped before any
-            // record is applied (so every record the loop reads below is whole).
-            var eatCount = offset + 2 <= len ? data.getUint16(offset, true) : -1;
-            if (eatCount >= 0 && offset + 2 + 8 * eatCount > len) {
-                for (var ek = offset + 2; ek + 4 <= len && data.getUint32(ek, true) !== 0; ek += 8);
-                if (ek + 4 > len) eatCount = -1;
-            }
-            if (eatCount < 0) {
-                this._lmWuIncomplete('Sigmally');
-                return false;
-            }
+            // 1. Eat events: u16 count, then [u32 eater, u32 victim]; eater 0 ends the list
+            // (the count may then be bigger than the packet, the walk found that 0 inside it).
+            var eatCount = data.getUint16(offset, true);
             offset += 2;
             for (var ei = 0; ei < eatCount; ei++) {
                 var eaterID = data.getUint32(offset, true);
@@ -547,14 +501,10 @@
                 }
             }
 
-            // 2. Cell update/add loop: u32 id (0 = terminator). Each check comes before the
-            // bytes it guards are read; nothing of a record is applied before all of it
-            // (strings included) was found.
-            while (offset + 4 <= len) {
+            // 2. Cell update/add loop: u32 id (0 = terminator)
+            for (; ;) {
                 var id = data.getUint32(offset, true); offset += 4;
-                if (id === 0) { ended = true; break; }
-                /* x, y, size, flags and the 3 bytes after them */
-                if (offset + 10 > len) break;
+                if (id === 0) break;
 
                 // Sigmally uses Int16 for x,y (not Int32 like agar.io)
                 var x = data.getInt16(offset, true); offset += 2;
@@ -572,7 +522,6 @@
                 offset++; // u8 boolean p
                 encode(); // string v (unknown purpose, skip)
 
-                if ((flags & 128) && offset >= len) break;
                 var ext_flags = (flags & 128) ? data.getUint8(offset++) : 0;
 
                 var isVirus = !!(flags & 1) || !!(flags & 16);
@@ -586,7 +535,6 @@
 
                 if (flags & 2) {
                     // Has color
-                    if (offset + 3 > len) break;
                     var r = data.getUint8(offset++);
                     var g = data.getUint8(offset++);
                     var b = data.getUint8(offset++);
@@ -615,11 +563,8 @@
                 // ext_flags & 4 → accountID
                 var accountID = null;
                 if (ext_flags & 4) {
-                    if (offset + 4 > len) break;
                     accountID = data.getUint32(offset, true); offset += 4;
                 }
-                /* string v, skin or name without its 0 end: the record is cut short */
-                if (!zOk) break;
 
                 if (skin || namePresent) {
                     if (this.gameMode !== ':teams') {
@@ -692,24 +637,17 @@
                 }
             }
 
-            // 3. Remove events: u16 count, then u32 per cell. Read only after the cell
-            // terminator (otherwise its place is unknown). A count the packet cannot hold is
-            // a wrong count: none of its ids are applied.
-            if (ended && offset + 2 <= len) {
-                var removeCount = data.getUint16(offset, true); offset += 2;
-                if (offset + 4 * removeCount > len) { removeCount = 0; complete = false; }
-                for (var ri = 0; ri < removeCount; ri++) {
-                    var removeID = data.getUint32(offset, true); offset += 4;
-                    var rcell = this.indexedCells[removeID];
-                    if (rcell) rcell.removeCell();
-                }
-            } else complete = false;
-            if (!complete) this._lmWuIncomplete('Sigmally');
-            /* a world update for the freeze detector (drawRender.render) only once every
-             * section was there; a rejected or incomplete update does not count */
-            else this._lmLastWorldUpdate = Date.now();
+            // 3. Remove events: u16 count, then u32 per cell (no id 0 end, as Delta reads it)
+            var removeCount = data.getUint16(offset, true); offset += 2;
+            for (var ri = 0; ri < removeCount; ri++) {
+                var removeID = data.getUint32(offset, true); offset += 4;
+                var rcell = this.indexedCells[removeID];
+                if (rcell) rcell.removeCell();
+            }
+            /* a world update for the freeze detector (drawRender.render): only a whole one */
+            this._lmLastWorldUpdate = Date.now();
 
-            // Death check (eat / remove records already applied may have ended the life)
+            // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
                 this.play = false;
                 application.onPlayerDeath();
@@ -722,7 +660,7 @@
             }
             if (window.autoPlay && legendmod.play) calcTarget();
             this.countPps();
-            return complete;
+            return true;
         },
         /* ═══════════════════════════════════════════════════════════════
          * Sigmally leaderboard (opcode 49 after decode)
@@ -851,29 +789,58 @@
             return (!this.connectionIntegrity && this.serverType !== 'expandingland' && this.serverType !== 'garix') ||
                 (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'private');
         },
-        /* The one walk over the layout of an agar.io / Expanding Land / MultiOgar world update
-         * (opcode 16, from offset), changing nothing: u16 eat count + 8 bytes each; records until
-         * id 0 (u32 id, i32 x, i32 y, u16 size, u8 flags, [u8 ext if 0x80, not protocol 6-10],
-         * [rgb if 2], [skin\0 if 4], [name\0 if 8], protocol 6-10: [u16 owner if 0x40],
-         * [u16 type, party\0 if 0x80], else [u32 account if ext 4]); u16 remove count + 4 bytes
-         * each. Strings are not decoded, only their 0 is found. Returns the offset of the remove
-         * list, or -1 when any section, record, string or the id 0 does not fit the packet (bytes
-         * after the remove list are left alone). onRec(r), when given, gets each whole record:
-         * r.id, r.flags, r.ext and the offsets r.rgb, r.skin, r.name, r.acc (-1: absent). */
-        _lmWorldWalk(view, offset, onRec) {
-            var len = view.length, legacy = this._lmWuLegacy(), r = onRec ? {} : null, flags, ext, id;
+        /* Record layouts for _lmWorldWalk, one per protocol family. head: bytes after the id, up to
+         * and with the flags (fl: the flags byte in them); z: a string after them (Sigmally's v);
+         * leg: protocol 6-10 extras, no extended flags byte; pre: account id (ext 4) and nick colour
+         * (ext 8) before rgb (Garix), otherwise the account id after the name; sec: record sections,
+         * each ended by id 0; eat0 / rem0: an id 0 may end the eat (eater, 4 bytes) / remove list
+         * early, so a count bigger than the packet is fine when that 0 is inside it. */
+        _lmWuLay: {
+            agar: { head: 11, fl: 10, z: 0, leg: 0, pre: 0, sec: 1, eat0: 0, rem0: 0 },
+            legacy: { head: 11, fl: 10, z: 0, leg: 1, pre: 0, sec: 1, eat0: 0, rem0: 0 },
+            garix: { head: 11, fl: 10, z: 0, leg: 0, pre: 1, sec: 2, eat0: 0, rem0: 1 },
+            sigmally: { head: 10, fl: 6, z: 1, leg: 0, pre: 0, sec: 1, eat0: 1, rem0: 0 }
+        },
+        /* The one walk over the layout of a world update (opcode 16, from offset), changing
+         * nothing. lay (_lmWuLay; default agar.io / Expanding Land / MultiOgar, or protocol 6-10):
+         * u16 eat count + 8 bytes each; records until id 0 (u32 id, i32 x, i32 y, u16 size, u8
+         * flags, [u8 ext if 0x80, not protocol 6-10], [rgb if 2], [skin\0 if 4], [name\0 if 8],
+         * protocol 6-10: [u16 owner if 0x40], [u16 type, party\0 if 0x80], else [u32 account if
+         * ext 4]); u16 remove count + 4 bytes each. Garix and Sigmally differ as _lmWuLay says.
+         * Strings are not decoded, only their 0 is found. Returns the offset of the remove list,
+         * or -1 when any section, record, string or id 0 end does not fit the packet (bytes after
+         * the remove list are left alone). onRec(r), when given, gets each whole record: r.id,
+         * r.flags, r.ext and the offsets r.rgb, r.skin, r.name, r.acc (-1: absent). */
+        _lmWorldWalk(view, offset, onRec, lay) {
+            lay = lay || (this._lmWuLegacy() ? this._lmWuLay.legacy : this._lmWuLay.agar);
+            var len = view.length, legacy = lay.leg, head = lay.head, fl = lay.fl, pre = lay.pre, sec = lay.sec,
+                r = onRec ? {} : null, flags, ext, id, n;
             if (offset + 2 > len) return -1;
-            offset += 2 + 8 * (view[offset] | view[offset + 1] << 8);
+            n = view[offset] | view[offset + 1] << 8;
+            offset += 2;
+            if (!lay.eat0) offset += 8 * n;
+            else for (; n--; offset += 8) {
+                if (offset + 4 > len) return -1;
+                if (!(view[offset] | view[offset + 1] | view[offset + 2] | view[offset + 3])) { offset += 4; break; }
+            }
             for (; ;) {
                 if (offset + 4 > len) return -1;
                 id = (view[offset] | view[offset + 1] << 8 | view[offset + 2] << 16 | view[offset + 3] << 24) >>> 0;
                 offset += 4;
-                if (0 === id) break;
-                if (offset + 11 > len) return -1;
-                flags = view[offset + 10];
-                offset += 11;
+                if (0 === id) { if (--sec) continue; break; }
+                if (offset + head > len) return -1;
+                flags = view[offset + fl];
+                offset += head;
+                if (lay.z) {
+                    for (; offset < len && view[offset] !== 0; offset++);
+                    if (offset++ >= len) return -1;
+                }
                 ext = !legacy && 128 & flags ? view[offset++] : 0;
                 if (r) { r.id = id; r.flags = flags; r.ext = ext; r.rgb = r.skin = r.name = r.acc = -1; }
+                if (pre) {
+                    if (ext & 4) { if (r) r.acc = offset; offset += 4; }
+                    if (ext & 8) offset += 3;
+                }
                 if (2 & flags) { if (r) r.rgb = offset; offset += 3; }
                 if (4 & flags) {
                     if (r) r.skin = offset;
@@ -891,11 +858,17 @@
                         for (offset += 2; offset < len && view[offset] !== 0; offset++);
                         if (offset++ >= len) return -1;
                     }
-                } else if (ext & 4) { if (r) r.acc = offset; offset += 4; }
+                } else if (!pre && ext & 4) { if (r) r.acc = offset; offset += 4; }
                 if (offset > len) return -1;
                 if (r) onRec(r);
             }
-            if (offset + 2 > len || offset + 2 + 4 * (view[offset] | view[offset + 1] << 8) > len) return -1;
+            if (offset + 2 > len) return -1;
+            n = view[offset] | view[offset + 1] << 8;
+            if (offset + 2 + 4 * n > len) {
+                if (!lay.rem0) return -1;
+                for (id = offset + 2; id + 4 <= len && (view[id] | view[id + 1] | view[id + 2] | view[id + 3]); id += 4);
+                if (id + 4 > len) return -1;
+            }
             return offset;
         },
         /* All or nothing: the packet is walked whole first (_lmWorldWalk) and only then applied,

@@ -7,11 +7,9 @@
  *  - golden packets (eats, updates, new cells with every flag, own cells, names in UTF-8, skins,
  *    removes, the own last cell eaten): the same world, calls and return as before, also with
  *    the map mirrored and with bytes after the remove list;
- *  - every truncation boundary of every golden packet: no exception, and the world is exactly
- *    what the previous version makes of a valid packet that holds only the records wholly
- *    inside the cut (a cut record and everything after it is not applied, nothing half);
- *  - wrong counts, flags without their bytes, strings without their 0 end: nothing of the bad
- *    record applied;
+ *  - every truncation boundary of every golden packet: no exception, and nothing changes (all
+ *    or nothing: the parsers walk the whole packet first with _lmWorldWalk);
+ *  - wrong counts, flags without their bytes, strings without their 0 end: nothing applied;
  *  - a bounded seeded fuzz: no exception, the world stays consistent and bounded;
  *  - the parsers never close the socket; an incomplete update is counted and named in the
  *    console at most every 5 s (no packet bytes); a complete one is not;
@@ -101,7 +99,7 @@ function makeCtx() {
     return ctx;
 }
 function load(text) {
-    const parts = ['        garixUpdateCells(data, offset) {', '        _handleSigmallyCellUpdate(data) {', '        _lmWuIncomplete(server) {', '        _lmSpawnEndsSpectate() {'].map((m) => block(text, m));
+    const parts = ['        garixUpdateCells(data, offset) {', '        _handleSigmallyCellUpdate(data) {', '        _lmWuIncomplete(server) {', '        _lmSpawnEndsSpectate() {', '        _lmWuLay: {', '        _lmWorldWalk(view, offset, onRec, lay) {'].map((m) => block(text, m));
     if (!parts[0] || !parts[1]) throw new Error('parser not found');
     /* compiled in this realm with the fake globals as parameters (a vm context puts an
      * interceptor on every global read, which would hide the parsers' own cost) */
@@ -264,13 +262,13 @@ function truncations(proto, specs, build, cutSpec, seq, label) {
         for (let c = 1; c < built.bytes.length; c++) {
             cuts++;
             const prep = (impl) => { const w = world(impl, false); for (let j = 0; j < si; j++) run(w, proto, build(specs[seq[j]]).bytes); w.calls.length = 0; w.removed.length = 0; w.skins.length = 0; return w; };
-            const wn = prep(NEW), wr = prep(OLD), wo = prep(OLD);
+            const wn = prep(NEW), wr = prep(OLD), wo = prep(OLD), before = snap(wn, true);
             const rn = run(wn, proto, built.bytes.slice(0, c));
             run(wr, proto, build(cutSpec(spec, built.ends, c)).bytes);
             const ro = run(wo, proto, built.bytes.slice(0, c));
             if (rn.err) { threw++; info = info || seq[si] + ' cut ' + c + ': ' + rn.err.message; continue; }
             if (rn.ret !== false) notFalse++;
-            if (snap(wn, true) !== snap(wr, true)) { bad++; info = info || seq[si] + ' cut ' + c; }
+            if (snap(wn, true) !== before) { bad++; info = info || seq[si] + ' cut ' + c; }
             if (ro.err) oldThrew++;
             else if (snap(wo, true) !== snap(wr, true)) oldBad++;
             if (wn.closes) bad++;
@@ -278,7 +276,7 @@ function truncations(proto, specs, build, cutSpec, seq, label) {
     }
     console.log('     ' + label + ': ' + cuts + ' cuts; previous version: ' + oldThrew + ' threw, ' + oldBad + ' applied a part of a cut record or read past it');
     check(label + ' every truncation boundary: no exception', !threw, info);
-    check(label + ' every truncation boundary: exactly the whole records before the cut are applied (nothing of a cut record or after it)', !bad, info);
+    check(label + ' every truncation boundary: nothing changes (no eat, record or removal of the cut packet applied)', !bad, info);
     check(label + ' every truncation boundary: reported incomplete', !notFalse, notFalse);
 }
 
@@ -300,15 +298,15 @@ truncations('garix', G, garix, garixCut, garixSeq, 'Garix');
     const pk = garix(Object.assign({}, G.play, { eatCount: 500 })).bytes;
     const t = onPlay('garix', garix, G, pk, ['setup']), ref = onPlay('garix', garix, G, garix(G.empty).bytes, ['setup']);
     check('Garix eat count bigger than the packet: nothing applied, incomplete', !t.r.err && t.r.ret === false && t.after === ref.after && t.bad === 1);
-    /* a remove count bigger than the packet: no remove applied, the rest is */
+    /* a remove count bigger than the packet: nothing applied */
     const q = garix(Object.assign({}, G.play, { rmCount: 40 })).bytes;
-    const a = onPlay('garix', garix, G, q, ['setup']), b = onPlay('garix', garix, G, garix(Object.assign({}, G.play, { rm: [] })).bytes, ['setup']);
-    check('Garix remove count bigger than the packet: no remove applied, the rest is, incomplete', !a.r.err && a.r.ret === false && a.after === b.after && a.bad === 1);
+    const a = onPlay('garix', garix, G, q, ['setup']);
+    check('Garix remove count bigger than the packet: nothing applied, incomplete', !a.r.err && a.r.ret === false && a.after === a.before && a.bad === 1);
     /* ... unless an id 0 ends the list inside the packet (as Delta reads it): applied up to it */
     const z = garix(Object.assign({}, G.play, { rm: [13, 17, 0], rmCount: 40 })).bytes;
     const c = onPlay('garix', garix, G, z, ['setup']), d = onPlay('garix', garix, G, garix(Object.assign({}, G.play, { rm: [13, 17] })).bytes, ['setup']);
     check('Garix remove list ended early by id 0: applied up to it, complete', !c.r.err && c.r.ret === true && c.after === d.after && c.bad === 0);
-    /* a flag that promises bytes the packet does not have (last record): that record not applied */
+    /* a flag that promises bytes the packet does not have (last record): nothing applied */
     for (const [what, rec] of [['ext flags byte', { flags: 0x80 }], ['accountID', { flags: 0x80, ext: 4 }], ['nick colour', { flags: 0x80, ext: 8 }], ['rgb', { flags: 0x02 }], ['skin', { flags: 0x04 }], ['name', { flags: 0x08 }]]) {
         const base = { eats: [], upd: [{ id: 11, x: 1, y: 1, size: 20, flags: 0 }], add: [], rm: [] };
         const ok = garix(base).bytes;
@@ -319,8 +317,7 @@ truncations('garix', G, garix, garixCut, garixSeq, 'Garix');
         if (what !== 'ext flags byte' && (rec.flags & 0x80)) w.u8(rec.ext);
         if (what === 'skin' || what === 'name') w.u8(65).u8(66); /* the string, no 0 */
         const t2 = onPlay('garix', garix, G, Uint8Array.from(w.b), ['setup']);
-        const r2 = onPlay('garix', garix, G, garix({ eats: [], upd: [{ id: 11, x: 1, y: 1, size: 20, flags: 0 }], add: [], rm: [] }).bytes, ['setup']);
-        check('Garix record whose ' + what + ' is missing: not applied (no cell 31, no skin call), the record before it is', !t2.r.err && t2.r.ret === false && !t2.w.indexedCells[31] && t2.after === r2.after);
+        check('Garix record whose ' + what + ' is missing: nothing applied (no cell 31, no skin call, not the record before it)', !t2.r.err && t2.r.ret === false && !t2.w.indexedCells[31] && t2.after === t2.before);
     }
     /* a string without its 0 end in the middle cannot be found: it runs to the end, the record is cut */
     const s = garix({ eats: [], upd: [], add: [{ id: 41, x: 1, y: 1, size: 40, flags: 0x08, name: 'x' }], rm: [] }).bytes;
@@ -415,15 +412,14 @@ truncations('sigmally', S, sig, sigCut, sigSeq, 'Sigmally');
     const e0 = onPlay('sigmally', sig, S, sig(Object.assign({}, S.play, { eatEnd: true, eatCount: 500 })).bytes, ['setup']);
     const e1 = onPlay('sigmally', sig, S, sig(Object.assign({}, S.play, { eatEnd: true })).bytes, ['setup']);
     check('Sigmally eat list ended early by eater 0: applied up to it, complete', !e0.r.err && e0.r.ret === true && e0.after === e1.after && e0.bad === 0 && e1.w.removed.join() === '14,15,13,17', e1.w.removed.join());
-    /* a remove count bigger than the packet: no remove applied, the rest is */
+    /* a remove count bigger than the packet: nothing applied */
     const a = onPlay('sigmally', sig, S, sig(Object.assign({}, S.play, { rmCount: 40 })).bytes, ['setup']);
-    const b = onPlay('sigmally', sig, S, sig(Object.assign({}, S.play, { rm: [] })).bytes, ['setup']);
-    check('Sigmally remove count bigger than the packet: no remove applied, the rest is, incomplete', !a.r.err && a.r.ret === false && a.after === b.after && a.bad === 1);
-    /* the cell end but no remove count: the cells applied, incomplete */
+    check('Sigmally remove count bigger than the packet: nothing applied, incomplete', !a.r.err && a.r.ret === false && a.after === a.before && a.bad === 1);
+    /* the cell end but no remove count: nothing applied, incomplete */
     const full = sig(S.play);
     const c = onPlay('sigmally', sig, S, full.bytes.slice(0, full.ends.term), ['setup']);
-    check('Sigmally packet without its remove count: cells applied, no remove, incomplete', !c.r.err && c.r.ret === false && c.after === b.after && c.bad === 1);
-    /* a flag that promises bytes the packet does not have (last record): that record not applied */
+    check('Sigmally packet without its remove count: nothing applied, incomplete', !c.r.err && c.r.ret === false && c.after === c.before && c.bad === 1);
+    /* a flag that promises bytes the packet does not have (last record): nothing applied */
     for (const [what, fl, ext] of [['string v 0 end', 0, null], ['ext flags byte', 0x80, null], ['rgb', 0x02, null], ['skin', 0x04, null], ['name', 0x08, null], ['accountID', 0x80, 4]]) {
         const w = new Buf();
         w.u8(16).u16(0);
@@ -436,8 +432,7 @@ truncations('sigmally', S, sig, sigCut, sigSeq, 'Sigmally');
         if (what === 'skin' || what === 'name') w.u8(65).u8(66); /* the string, no 0 */
         if (what === 'accountID') w.u8(1).u8(2).u8(3);
         const t2 = onPlay('sigmally', sig, S, Uint8Array.from(w.b), ['setup']);
-        const r2 = onPlay('sigmally', sig, S, sig({ eats: [], upd: [{ id: 11, x: 1, y: 1, size: 20, flags: 0 }], rm: [] }).bytes, ['setup']);
-        check('Sigmally record whose ' + what + ' is missing: not applied (no cell 31, no skin call), the record before it is', !t2.r.err && t2.r.ret === false && !t2.w.indexedCells[31] && t2.after === r2.after && t2.bad === 1);
+        check('Sigmally record whose ' + what + ' is missing: nothing applied (no cell 31, no skin call, not the record before it)', !t2.r.err && t2.r.ret === false && !t2.w.indexedCells[31] && t2.after === t2.before && t2.bad === 1);
     }
     /* packets of 1 and 2 bytes (no eat count): nothing happens, no exception */
     const t4 = onPlay('sigmally', sig, S, Uint8Array.from([16]), ['setup']), t5 = onPlay('sigmally', sig, S, Uint8Array.from([16, 0]), ['setup']);
