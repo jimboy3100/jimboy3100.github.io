@@ -92,6 +92,13 @@ function endBeforeTrailingComments(s) {
     return i;
 }
 
+/* a marker of the rebuild that a file no longer has: stop (a passed-through file left the rebuilt
+ * monolith invalid JavaScript, read by 100+ tests) */
+function need(at, rel, what) {
+    if (at < 0) throw new Error('source-paths.js readEngineCore: ' + rel + ' no longer has ' + what + ' (update the rebuild for its new text)');
+    return at;
+}
+
 /** Reassemble all 47 modular core files into contiguous logical sections for test source-slicers. */
 function readEngineCore(root = ROOT) {
     const loader = path.join(root, 'LMexpress', 'engine', 'ogario.v4.js');
@@ -111,104 +118,94 @@ function readEngineCore(root = ROOT) {
 
         const mergeAt = txt.indexOf('window._lmMergeDescriptors(');
         /* the merge call opens the file (header comment, // @ts-check and the JSDoc casts of the head
-         * vars take up to ~650 chars); no engine file has it between 600 and 3000 chars */
-        if (mergeAt >= 0 && mergeAt < 1000) {
-            const braceNl = txt.indexOf('{\n', mergeAt);
+         * vars take up to ~720 chars): it must start within the first 1000 chars */
+        if (mergeAt >= 1000) throw new Error('source-paths.js readEngineCore: ' + rel + ' has its _lmMergeDescriptors call at char ' + mergeAt + ', not within the first 1000 (move it up or update the rebuild)');
+        if (mergeAt >= 0) {
+            const braceNl = need(txt.indexOf('{\n', mergeAt), rel, 'the { line of its merge call');
             const objMatch = /^window\._lmMergeDescriptors\(([A-Za-z0-9_$]+),\s*\{/.exec(txt.slice(mergeAt, braceNl + 2));
-            if (objMatch && braceNl >= 0) {
-                const obj = objMatch[1];
-                let body = txt.slice(braceNl + 2);
-                if (obj === 'core') {
-                    const closeAt = body.indexOf('\n    });\n\n    window.thelegendmodproject = function thelegendmodproject() {');
-                    if (closeAt >= 0) {
-                        const objBody = body.slice(0, closeAt);
-                        let tail = body.slice(closeAt + '\n    });'.length);
-                        tail = tail.replace('window.thelegendmodproject = function thelegendmodproject() {', 'function thelegendmodproject() {');
-                        const flagAt = tail.lastIndexOf('window._lmCore_');
-                        if (flagAt >= 0) tail = tail.slice(0, flagAt).replace(/\s+$/, '');
-                        flushObj();
-                        parts.push(OBJ_OPENS[obj] + '\n' + objBody + '\n' + OBJ_CLOSES[obj] + tail);
-                        continue;
-                    }
-                }
-                const flagAt = body.lastIndexOf('window._lmCore_');
-                let extraTail = '';
-                if (flagAt >= 0) {
-                    const headTail = body.slice(0, flagAt);
-                    const defPropAt = headTail.indexOf('\n    });\n    Object.defineProperty(');
-                    const closeBrace = defPropAt >= 0 ? defPropAt : headTail.lastIndexOf('\n    });');
-                    if (closeBrace >= 0) {
-                        const between = headTail.slice(closeBrace + '\n    });'.length);
-                        if (obj === 'Settings') {
-                            const mL5 = between.match(/window\.legendmod5\s*=[^\n]*;/);
-                            if (mL5) extraTail = '\n    ' + mL5[0];
-                        } else if (defPropAt >= 0) {
-                            extraTail = between;
-                        }
-                        body = headTail.slice(0, closeBrace);
-                    }
-                }
-                if (openObj !== obj) {
-                    flushObj();
-                    openObj = obj;
-                    parts.push(OBJ_OPENS[obj] + '\n' + body);
-                } else {
-                    const prev = parts[parts.length - 1];
-                    const idx = endBeforeTrailingComments(prev);
-                    const tailCh = idx > 0 ? prev[idx - 1] : '';
-                    if (tailCh !== ',' && tailCh !== '{') {
-                        parts[parts.length - 1] = prev.slice(0, idx) + ',' + prev.slice(idx);
-                    }
-                    parts.push(body);
-                }
-                if (extraTail) {
-                    flushObj();
-                    parts.push(extraTail);
-                }
+            if (!objMatch || !OBJ_OPENS[objMatch[1]]) throw new Error('source-paths.js readEngineCore: ' + rel + ': the merge head window._lmMergeDescriptors(<' + Object.keys(OBJ_OPENS).join('|') + '>, {\\n is not found');
+            const obj = objMatch[1];
+            let body = txt.slice(braceNl + 2);
+            if (obj === 'core') {
+                const closeAt = need(body.indexOf('\n    });\n\n    window.thelegendmodproject = function thelegendmodproject() {'), rel, 'the close of core before window.thelegendmodproject');
+                const objBody = body.slice(0, closeAt);
+                let tail = body.slice(closeAt + '\n    });'.length);
+                tail = tail.replace('window.thelegendmodproject = function thelegendmodproject() {', 'function thelegendmodproject() {');
+                tail = tail.slice(0, need(tail.lastIndexOf('window._lmCore_'), rel, 'its window._lmCore_ flag')).replace(/\s+$/, '');
+                flushObj();
+                parts.push(OBJ_OPENS[obj] + '\n' + objBody + '\n' + OBJ_CLOSES[obj] + tail);
                 continue;
             }
+            const headTail = body.slice(0, need(body.lastIndexOf('window._lmCore_'), rel, 'its window._lmCore_ flag'));
+            const defPropAt = headTail.indexOf('\n    });\n    Object.defineProperty(');
+            const closeBrace = need(defPropAt >= 0 ? defPropAt : headTail.lastIndexOf('\n    });'), rel, 'the close of its merge call (\\n    });)');
+            const between = headTail.slice(closeBrace + '\n    });'.length);
+            let extraTail = '';
+            if (obj === 'Settings') {
+                const mL5 = between.match(/window\.legendmod5\s*=[^\n]*;/);
+                if (mL5) extraTail = '\n    ' + mL5[0];
+            } else if (defPropAt >= 0) {
+                extraTail = between;
+            }
+            body = headTail.slice(0, closeBrace);
+            if (openObj !== obj) {
+                flushObj();
+                openObj = obj;
+                parts.push(OBJ_OPENS[obj] + '\n' + body);
+            } else {
+                const prev = parts[parts.length - 1];
+                const idx = endBeforeTrailingComments(prev);
+                const tailCh = idx > 0 ? prev[idx - 1] : '';
+                if (tailCh !== ',' && tailCh !== '{') {
+                    parts[parts.length - 1] = prev.slice(0, idx) + ',' + prev.slice(idx);
+                }
+                parts.push(body);
+            }
+            if (extraTail) {
+                flushObj();
+                parts.push(extraTail);
+            }
+            continue;
         }
 
         flushObj();
         if (rel.endsWith('/boot/lib-guard.js')) {
             /* Keep window.ogario unbound inside the LMEvents slice so harness contexts can mock ogario separately before core-init/input-handlers aliases it. */
-            const ogAliasAt = txt.indexOf('if (window.ogario && window.ogario !== legendmod)');
-            const ogSetAt = txt.indexOf('var application = window.application =', ogAliasAt >= 0 ? ogAliasAt : 0);
-            if (ogAliasAt >= 0 && ogSetAt >= 0) txt = txt.slice(0, ogAliasAt) + txt.slice(ogSetAt);
+            const ogAliasAt = need(txt.indexOf('if (window.ogario && window.ogario !== legendmod)'), rel, 'the window.ogario alias');
+            const ogSetAt = need(txt.indexOf('var application = window.application =', ogAliasAt), rel, 'var application = window.application = after the window.ogario alias');
+            txt = txt.slice(0, ogAliasAt) + txt.slice(ogSetAt);
         } else if (rel.endsWith('/world/profiler.js')) {
-            const firstOnline = txt.indexOf('    /* Network back while');
-            if (firstOnline >= 0) txt = txt.slice(firstOnline);
-            txt = txt.replace('\n})();\nfunction _lmG2Tag', '\nfunction _lmG2Tag');
-            const flagAt = txt.lastIndexOf('window._lmCore_profiler');
-            if (flagAt >= 0) txt = txt.slice(0, flagAt).replace(/\s+$/, '');
+            const firstOnline = need(txt.indexOf('    /* Network back while'), rel, 'the "Network back while" block');
+            txt = txt.slice(firstOnline);
+            /* the IIFE's close before _lmG2Tag goes (the file scope of the monolith goes on); a JSDoc line may sit between */
+            const g2Re = /\n\}\)\(\);\n((?:\/\*\*[^\n]*\*\/\n)?)function _lmG2Tag/;
+            need(txt.search(g2Re), rel, '})(); before function _lmG2Tag (an optional JSDoc line between)');
+            txt = txt.replace(g2Re, '\n$1function _lmG2Tag');
+            const flagAt = need(txt.lastIndexOf('window._lmCore_profiler'), rel, 'its window._lmCore_profiler flag');
+            txt = txt.slice(0, flagAt).replace(/\s+$/, '');
         } else if (rel.endsWith('/world/cell-model.js')) {
-            const expAt = txt.indexOf('window.irenderfromagario = irenderfromagario;');
+            const expAt = need(txt.indexOf('window.irenderfromagario = irenderfromagario;'), rel, 'window.irenderfromagario = irenderfromagario;');
             /* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
             const protoRe = /\n    \((?:\/\*\*[^\n]*?\*\/ )?function \(\) \{\n(?: *\/\*\*[^]*?\*\/\n)? *this\.reset =/g;
-            protoRe.lastIndex = expAt >= 0 ? expAt : 0;
-            const protoM = protoRe.exec(txt), protoAt = protoM ? protoM.index : -1;
-            if (expAt >= 0 && protoAt >= 0) {
-                txt = txt.slice(0, expAt).replace(/\s+$/, '') + '\n' + txt.slice(protoAt + 1);
-            }
-            const endAt = txt.lastIndexOf('\n})();\nwindow._lmCore_cell_model');
-            if (endAt >= 0) txt = txt.slice(0, endAt);
+            protoRe.lastIndex = expAt;
+            const protoM = protoRe.exec(txt);
+            const protoAt = need(protoM ? protoM.index : -1, rel, 'the prototype block (function () { ... this.reset =) after the exports');
+            txt = txt.slice(0, expAt).replace(/\s+$/, '') + '\n' + txt.slice(protoAt + 1);
+            const endAt = need(txt.lastIndexOf('\n})();\nwindow._lmCore_cell_model'), rel, '})(); before its window._lmCore_cell_model flag');
+            txt = txt.slice(0, endAt);
         } else if (rel.endsWith('/input/input-handlers.js')) {
-            const coreVarAt = txt.indexOf('    var core = window.core;\n');
-            if (coreVarAt >= 0) txt = txt.slice(coreVarAt + '    var core = window.core;\n'.length);
-            const expStart = txt.indexOf('    window.spectateBlind = spectateBlind;\n');
-            const expEnd = txt.indexOf('    window.resetonkeydown = resetonkeydown;\n');
-            if (expStart >= 0 && expEnd >= expStart) {
-                txt = txt.slice(0, expStart) + txt.slice(expEnd + '    window.resetonkeydown = resetonkeydown;\n'.length);
-            }
-            const initBlockStart = txt.indexOf('    window._lmInitInputHandlers = function () {\n');
-            const initBlockEnd = initBlockStart >= 0 ? txt.indexOf('\n    window.onmousedown = function (event) {', initBlockStart) : -1;
-            if (initBlockStart >= 0 && initBlockEnd >= initBlockStart) {
-                txt = txt.slice(0, initBlockStart) + txt.slice(initBlockEnd + 1);
-                const endFnAt = txt.indexOf('\n    };\n\n    window.changeHistory');
-                if (endFnAt >= 0) txt = txt.slice(0, endFnAt) + txt.slice(endFnAt + '\n    };'.length);
-            }
-            const flagAt = txt.lastIndexOf('\n    window._lmCore_input_handlers');
-            if (flagAt >= 0) txt = txt.slice(0, flagAt);
+            const coreVarAt = need(txt.indexOf('    var core = window.core;\n'), rel, 'var core = window.core;');
+            txt = txt.slice(coreVarAt + '    var core = window.core;\n'.length);
+            const expStart = need(txt.indexOf('    window.spectateBlind = spectateBlind;\n'), rel, 'window.spectateBlind = spectateBlind;');
+            const expEnd = need(txt.indexOf('    window.resetonkeydown = resetonkeydown;\n', expStart), rel, 'window.resetonkeydown = resetonkeydown; after window.spectateBlind');
+            txt = txt.slice(0, expStart) + txt.slice(expEnd + '    window.resetonkeydown = resetonkeydown;\n'.length);
+            const initBlockStart = need(txt.indexOf('    window._lmInitInputHandlers = function () {\n'), rel, 'window._lmInitInputHandlers = function () {');
+            const initBlockEnd = need(txt.indexOf('\n    window.onmousedown = function (event) {', initBlockStart), rel, 'window.onmousedown = function (event) { after _lmInitInputHandlers');
+            txt = txt.slice(0, initBlockStart) + txt.slice(initBlockEnd + 1);
+            const endFnAt = need(txt.indexOf('\n    };\n\n    window.changeHistory'), rel, 'the close of _lmInitInputHandlers before window.changeHistory');
+            txt = txt.slice(0, endFnAt) + txt.slice(endFnAt + '\n    };'.length);
+            const flagAt = need(txt.lastIndexOf('\n    window._lmCore_input_handlers'), rel, 'its window._lmCore_input_handlers flag');
+            txt = txt.slice(0, flagAt);
         }
         parts.push(txt);
     }
