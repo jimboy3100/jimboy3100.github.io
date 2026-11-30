@@ -106,9 +106,16 @@ var LM_MB_BUCKET = 64;
  * spectator number, 0 for the main one), px / py its matching position, so copies on the
  * searching cell's own connection and cells out of reach are passed over without the full
  * test. Arrays are reused (no per-frame garbage). rank: the place of each build slot (-1: not in
- * this index), so the hide step's check of a kept index writes each cell's position now there. */
+ * this index), so the hide step's check of a kept index writes each cell's position now there.
+ * start: where each bucket's keys begin in the list (built by _lmMbSortInto), so a search finds a
+ * column's first key at once instead of by a binary search per column (the hottest line of the
+ * hide step); sx / sy: its first column and row, sw / sh: columns and rows per column (sh 0: no
+ * table, binary search); srow: the rows (key - column * 65536) of the table and of a search's first
+ * row stay within it, so a key orders as (column, row) and the table's place is the one the binary
+ * search finds. */
 function _lmMbIndexNew() {
-    return { cells: [], conns: [], keys: new Float64Array(64), px: new Float64Array(64), py: new Float64Array(64), rank: new Int32Array(64), n: 0, minKey: 0, maxKey: 0 };
+    return { cells: [], conns: [], keys: new Float64Array(64), px: new Float64Array(64), py: new Float64Array(64), rank: new Int32Array(64), n: 0, minKey: 0, maxKey: 0,
+        start: new Int32Array(64), sx: 0, sy: 0, sw: 0, sh: 0, srow: 30000 };
 }
 var _lmMbAll = _lmMbIndexNew();
 /* A main-connection cell can only be hidden behind a unit's own cell (another connection, so a
@@ -176,6 +183,35 @@ function _lmMbSortInto(idx, count, ownOnly) {
     idx.n = n;
     idx.minKey = n ? keys[0] : 0;
     idx.maxKey = n ? keys[n - 1] : 0;
+    /* The bucket start table: start[(x - sx) * sh + y - sy] is the first place whose key is not below
+     * x * 65536 + y, for the columns sx .. sx + sw - 1 and rows sy .. sy + sh - 1 (the last one past
+     * the largest row indexed: a row above it starts there, one below sy at sy). O(n + sw * sh), at
+     * most 262144 entries (a 14142 map: about 222 x 223 buckets); otherwise none. */
+    idx.sh = 0;
+    if (!n) return;
+    var x0 = Math.round(keys[0] / 65536), x1 = Math.round(keys[n - 1] / 65536), y0 = Infinity, y1 = -Infinity, x, y;
+    for (i = 0; i < n; i++) {
+        k = keys[i];
+        y = k - Math.round(k / 65536) * 65536;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    if (!(y0 >= -idx.srow && y1 < idx.srow)) return;
+    var w = x1 - x0 + 1, h = y1 - y0 + 2;
+    if (!(w * h <= 262144)) return;
+    var t = idx.start = _lmMbGrow(idx.start, w * h), j = 0;
+    i = 0;
+    for (x = x0; x <= x1; x++) {
+        for (y = y0; y < y0 + h; y++) {
+            k = x * 65536 + y;
+            while (i < n && keys[i] < k) i++;
+            t[j++] = i;
+        }
+    }
+    idx.sx = x0;
+    idx.sy = y0;
+    idx.sw = w;
+    idx.sh = h;
 }
 /* Matching position of a copy: its last packet position (targetX/Y, not the drawn, interpolated
  * one) moved on by its own speed (lmObsVelocity) to time t, at most 200 ms either way. Copies
@@ -994,16 +1030,27 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther) {
     /* bestU: the copy found is an unverified unit's own cell; own0 / own1: the connection of the
      * first own cell matched (verified / not), amb0 / amb1: one of another connection too */
     var bestU = 0, own0 = -1, own1 = -1, amb0 = false, amb1 = false;
+    /* the start table's row of the first bucket of each column (sh 0: binary search) */
+    var st = idx.start, sh = idx.sh, sw = idx.sw, sx = idx.sx, ry = gy - rb;
+    if (!(ry >= -idx.srow && ry <= idx.srow)) sh = 0;
+    ry = ry < idx.sy ? 0 : ry - idx.sy >= sh ? sh - 1 : ry - idx.sy;
     for (var ox = -rb; ox <= rb; ox++) {
         /* buckets (gx + ox, gy - rb .. gy + rb): consecutive keys */
         var base = (gx + ox) * 65536 + gy, k0 = base - rb, k1 = base + rb;
         if (k1 < idx.minKey) continue;
         if (k0 > idx.maxKey) break;
         var a = lo, b = n;
-        while (a < b) {
-            var m = (a + b) >> 1;
-            if (keys[m] < k0) a = m + 1;
-            else b = m;
+        if (sh) {
+            /* the first key not below k0, as the binary search below finds it */
+            b = gx + ox - sx;
+            b = b < 0 ? 0 : b >= sw ? n : st[b * sh + ry];
+            if (b > a) a = b;
+        } else {
+            while (a < b) {
+                var m = (a + b) >> 1;
+                if (keys[m] < k0) a = m + 1;
+                else b = m;
+            }
         }
         for (; a < n && keys[a] <= k1; a++) {
             if (conn >= 0 ? conns[a] !== conn : conns[a] === notConn) continue;
