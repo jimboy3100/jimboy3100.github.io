@@ -414,5 +414,6 @@ var WasmQuadTree = (function () {
      * movePoints() looks up touches() on it once per point */
     Object.defineProperty(api, 'size', { get: function () { return count; }, enumerable: true, configurable: true });
     Object.defineProperty(api, 'ready', { get: function () { return true; }, enumerable: true, configurable: true });
-    return api;
+    /* the two getters added above, for the type checker */
+    return /** @type {typeof api & { readonly size: number, readonly ready: boolean }} */ (api);
 })();

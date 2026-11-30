@@ -29,8 +29,7 @@ declare var _lmMbFrame: number;
 declare var _lmMbGoneT: number;
 declare function lmFoodRemove(cell: LmCell, eaten?: boolean): void;
 declare function lmObsUntrack(cell: LmCell): void;
-/* engine/anti.js: the merge timer step; agar-config/agar-actions.js: plays a video skin */
-declare function CellTimerTrigger(): void;
+/* agar-config/agar-actions.js: plays a video skin (engine/anti.js CellTimerTrigger is checked) */
 declare function checkVideos(url: string, nick: string, slot?: number): void;
 /* Implicit globals: cell-model.js drawSpecialSkinDancer assigns node2 and c without declaring them
  * (sloppy mode makes them window properties; a bug, left as it is in this comments-only pass).
@@ -43,14 +42,7 @@ declare function lmDlVirusDraw(ctx: CanvasRenderingContext2D, cell: LmCell, r: n
 declare function _getFallbackGradient(nameOrId: string | number): HTMLCanvasElement;
 /* world-state.js updateQuadtree: the jelly point index of a frame (LM.quadtree) */
 interface LmJellyBox { x: number; y: number; w: number; h: number; }
-/* engine/wasm_quadtree.js (not checked): the packed point grid; ready once it can build */
-interface LmJellyGrid {
-    ready: boolean;
-    rebuild(x: number, y: number, w: number, h: number, cells: LmCell[]): boolean;
-    some(box: LmJellyBox, test: (item: LmJellyPoint | null | undefined) => unknown): boolean;
-    clear(): void;
-}
-declare var WasmQuadTree: LmJellyGrid | undefined;
+/* engine/wasm_quadtree.js (checked) declares WasmQuadTree, the packed point grid, itself */
 /* engine/quadtree.js (not checked): the JS point quadtree, when wasm_quadtree.js did not load */
 interface LmPointQuadTree {
     insert(point: LmJellyPoint): void;
