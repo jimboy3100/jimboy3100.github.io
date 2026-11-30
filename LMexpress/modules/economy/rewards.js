@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Claim All Rewards, Reminder Bell & Potion Reward Reveal.
  *
  * Handles hourlyBonus / dailyQuest / daily challenges / fake-user gift claiming,
@@ -12,18 +13,21 @@
     if (window._lmRewardsModuleLoaded) return;
     window._lmRewardsModuleLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.economy = LM.economy || {};
 
     /* ─── Component 4: "Claim All Rewards" Menu Button ─── */
     window.claimAllRewardsAndGifts = function () {
-        var btn = document.getElementById('lm-claim-all-btn');
+        var btn = /** @type {HTMLButtonElement | null} */ (document.getElementById('lm-claim-all-btn'));
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '⏳ ' + _lmUE('lmx.ui.claiming');
         }
 
         var _claimed = [], _waiting = [];
+        /** @param {number} s seconds */
         var _fmtLeft = function (s) {
             var mins = Math.ceil(Math.max(0, s) / 60);
             var h = Math.floor(mins / 60), m = mins % 60;
@@ -40,7 +44,7 @@
                 _waiting.push(_lmUE('itemIn').replace('{0}', _lmUE('itemHourly')).replace('{1}', _fmtLeft(_hourlySecs)));
             }
             var _dailySecs = _secs('dailyQuest');
-            var _noQuest = !(window._lmActiveQuests || []).some(function (q) { return q && q.expiresAt > Date.now(); });
+            var _noQuest = !(window._lmActiveQuests || []).some(/** @param {LmActiveQuest | null} q */ function (q) { return q && q.expiresAt > Date.now(); });
             if (_noQuest && (_dailySecs === 0 || _dailySecs === null) && typeof window.questActivationReq === 'function') {
                 if (window.questActivationReq() !== false) _claimed.push(_lmUE('itemDaily'));
             } else if (!_noQuest) {
@@ -54,24 +58,25 @@
         try {
             var _dch = window._lmDailyChallenges;
             if (_dch && Array.isArray(_dch.challenges) && typeof window.claimDailyChallenge === 'function') {
-                _dch.challenges.forEach(function (c) {
+                _dch.challenges.forEach(/** @param {LmDailyChallenge | null} c */ function (c) {
                     if (c && c.completed && !c.claimed && window.claimDailyChallenge(c.slot) !== false) _dchSent++;
                 });
             }
         } catch (dchErr) { console.warn('[LM] Claim daily challenge error:', dchErr); }
 
         try {
+            /** @type {Record<string, unknown>} the 'Gifting - Fake User' key/value rows */
             var _fake = {};
             var _fakeCfg = typeof window.getAgarConfigSection === 'function'
                 ? window.getAgarConfigSection('Gifting - Fake User') : null;
-            (Array.isArray(_fakeCfg) ? _fakeCfg : []).forEach(function (s) { if (s && s.key) _fake[s.key] = s.value; });
+            (Array.isArray(_fakeCfg) ? _fakeCfg : []).forEach(/** @param {{ key?: string, value?: unknown } | null} s */ function (s) { if (s && s.key) _fake[s.key] = s.value; });
             var _claimable = (window._lmUserGifts && window._lmUserGifts.claimable) || [];
             var _hasFakeGift = _fake.fictionalPlayerFbId && _fake.fictionalGiftRequestId &&
-                _claimable.some(function (g) { return g && g.facebookIdFrom === _fake.fictionalPlayerFbId; });
+                _claimable.some(/** @param {LmUserGift | null} g */ function (g) { return g && g.facebookIdFrom === _fake.fictionalPlayerFbId; });
             if (_hasFakeGift && typeof window.claimGifts === 'function') {
                 if (window.claimGifts([String(_fake.fictionalGiftRequestId)]) !== false) {
                     _claimed.push(_lmUE('itemGift'));
-                    window._lmUserGifts.claimable = _claimable.filter(function (g) { return !g || g.facebookIdFrom !== _fake.fictionalPlayerFbId; });
+                    window._lmUserGifts.claimable = _claimable.filter(/** @param {LmUserGift | null} g */ function (g) { return !g || g.facebookIdFrom !== _fake.fictionalPlayerFbId; });
                 }
             }
         } catch (giftErr) { console.warn('[LM] Claim gift error:', giftErr); }
@@ -97,18 +102,19 @@
 
     /* Claim All label shows whether something can be claimed now (●) or when the hourly
      * bonus is next (· 23m). Display only, same rules as claimAllRewardsAndGifts. */
+    /** @param {boolean} force also re-enable the button and rebuild its label */
     window._lmUpdateClaimLabel = function (force) {
-        var btn = document.getElementById('lm-claim-all-btn');
-        if (!btn || (btn.disabled && !force) || /\u23F3/.test(btn.textContent)) return;
+        var btn = /** @type {HTMLButtonElement | null} */ (document.getElementById('lm-claim-all-btn'));
+        if (!btn || (btn.disabled && !force) || /\u23F3/.test(/** @type {string} */ (btn.textContent))) return; /* an element's textContent is a string */
         var base = '\uD83C\uDF81 <span data-i18n="claimAll">' + _lmUE('claimAll') + '</span>'; // i18n-ok: emoji icon and CSS; the texts come from the packs
         var extra = '';
         try {
             var secs = typeof window.getLiveTimedEventSecondsRemaining === 'function' ? window.getLiveTimedEventSecondsRemaining : null;
             if (secs) {
                 var h = secs('hourlyBonus'), d = secs('dailyQuest');
-                var noQuest = !(window._lmActiveQuests || []).some(function (q) { return q && q.expiresAt > Date.now(); });
+                var noQuest = !(window._lmActiveQuests || []).some(/** @param {LmActiveQuest | null} q */ function (q) { return q && q.expiresAt > Date.now(); });
                 var dchReady = !!(window.legendmod && window.legendmod.isLegendWorld && window._lmDailyChallenges && Array.isArray(window._lmDailyChallenges.challenges) &&
-                    window._lmDailyChallenges.challenges.some(function (c) { return c && c.completed && !c.claimed; }));
+                    window._lmDailyChallenges.challenges.some(/** @param {LmDailyChallenge | null} c */ function (c) { return c && c.completed && !c.claimed; }));
                 if (h === 0 || (noQuest && d === 0) || dchReady) extra = ' \u25CF';
                 else if (h > 0) { var mins = Math.ceil(h / 60); extra = ' \u00B7 ' + (mins >= 60 ? _lmUR('lmx.ui.durHM', [Math.floor(mins / 60), mins % 60]) : _lmUR('lmx.ui.durM', [mins])); }
             }
@@ -128,7 +134,7 @@
         }
         window._lmClaimWasReady = nowReady;
     };
-    $(document).off('click.lmClaimRemind').on('click.lmClaimRemind', '#lm-claim-remind', function (e) {
+    $(document).off('click.lmClaimRemind').on('click.lmClaimRemind', '#lm-claim-remind', /** @this {HTMLElement} @param {Event} e */ function (e) {
         e.preventDefault();
         var on = false;
         try { on = localStorage.getItem('lmClaimRemind') !== '1'; localStorage.setItem('lmClaimRemind', on ? '1' : '0'); } catch (er) { }
@@ -153,6 +159,7 @@
         create_skin_token: { icon: '\uD83C\uDFA8', labelKey: 'lmx.ui.skinToken', color: '#ff4081' }
     };
 
+    /** @param {string} productId @returns {{ icon: string, label: string, color: string }} */
     window._lmGetRewardPresentation = function (productId) {
         var known = window._lmRewardPresentation[productId];
         if (known) return { icon: known.icon, label: known.labelKey ? _lmUR(known.labelKey) : known.label, color: known.color };
@@ -167,7 +174,9 @@
     };
 
     document.addEventListener('lm-potion-reward', function (e) {
-        var rewards = e && e.detail && e.detail.rewards;
+        /* a CustomEvent: detail.rewards (the opcode 125 handler) */
+        /** @type {LmPotionReward[] | undefined} */
+        var rewards = e && /** @type {CustomEvent} */ (e).detail && /** @type {CustomEvent} */ (e).detail.rewards;
         if (!rewards || !rewards.length) {
             if (window.toastr) toastr.success('<b>[' + _lmUE('lmx.ui.tagPotion') + ']:</b> ' + _lmUE('lmx.ui.openedNoRewards'));
             return;

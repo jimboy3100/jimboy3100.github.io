@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Live Economy Panel (extracted from lm_extended_ui.js L8750-10328).
  *
  * Renders the profile Live Economy Panel (#lm-economy-status-panel):
@@ -17,24 +18,30 @@
     if (window._lmEconomyPanelLoaded) return;
     window._lmEconomyPanelLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.economy = LM.economy || {};
 
+    /** @returns {Partial<LmModalTheme>} the modal theme ({} without one) */
     function getTheme() {
         return (LM.theme && typeof LM.theme.getModalTheme === 'function')
             ? LM.theme.getModalTheme() : (typeof window.getShopTheme === 'function' ? window.getShopTheme() : {});
     }
 
+    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
     function _lmUR(k, v) {
         if (typeof window._lmUR === 'function') return window._lmUR(k, v);
         return typeof window.lmT === 'function' ? window.lmT(k, v) : String(k);
     }
 
+    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
     function _lmUE(k, v) {
         if (typeof window._lmUE === 'function') return window._lmUE(k, v);
         return String(_lmUR(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    /** @param {unknown} [currentLevel] the player's level (else agarioLEVEL / application.user.level) @returns {boolean | void} false: no config index yet */
     function renderAgarEconomyPanel(
         currentLevel
     ) {
@@ -393,6 +400,7 @@
             dailyInfo.currentPrice !==
                 undefined
         ) {
+            /** @type {number | undefined} set with dailyPriceText (the button below needs both) */
             var dailyPrice =
                 Math.max(
                     0,
@@ -435,6 +443,7 @@
         /*
          * Small helper for a consistent row.
          */
+        /** @param {string} icon @param {string} label @param {string} mainText @param {string} rightHtml @returns {string} */
         function buildRow(
             icon,
             label,
@@ -535,7 +544,8 @@
         html +=
             buildRow(
                 '\u2B50',
-                _lmUR('levelNext').replace('{0}', level).replace('{1}', level + 1),
+                /* replace() turns the numbers into text (any: lib.d.ts types the replacement as a string) */
+                _lmUR('levelNext').replace('{0}', /** @type {any} */ (level)).replace('{1}', /** @type {any} */ (level + 1)),
                 levelRewardText ||
                     (
                         levelRewardId
@@ -677,6 +687,7 @@
             '<ellipse cx="20" cy="14" rx="5" ry="2" fill="#ce93d8" opacity=".5"/>' +
             '</svg>';
 
+        /** @type {Record<string, string>} */
         var _rarityAccents = {
             common: '#78909c', exotic: '#26c6da', rare: '#42a5f5',
             superior: '#66bb6a', epic: '#ab47bc', legendary: '#ef5350',
@@ -941,6 +952,7 @@
         .on(
             'click.lmPotionSkipBuy',
             '.lm-potion-skip-buy',
+            /** @this {HTMLElement} @param {Event} event */
             function (
                 event
             ) {
@@ -1103,6 +1115,7 @@
                                 },
 
                             onFailure:
+                                /** @param {unknown} reason */
                                 function (
                                     reason
                                 ) {
@@ -1166,6 +1179,7 @@
         .on(
             'click.lmTimedEventSkipBuy',
             '.lm-timed-event-skip-buy',
+            /** @this {HTMLElement} @param {Event} event */
             function (
                 event
             ) {
@@ -1300,6 +1314,7 @@
                                 },
 
                             onFailure:
+                                /** @param {unknown} reason */
                                 function (
                                     reason
                                 ) {
@@ -1359,6 +1374,7 @@
         .on(
             'click.lmPotionAction',
             '.lm-potion-action',
+            /** @this {HTMLElement} @param {Event} event */
             function (
                 event
             ) {

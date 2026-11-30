@@ -277,6 +277,14 @@ type LmShopMsg = (tag: string, key: string, vars?: LmShopI18nVars, html?: boolea
 /* ---- LM.economy, LM.leagues, LM.store ---- */
 /* a potion's timing as the page keeps it (server JSON + Date) */
 interface LmPotionTiming { readyAt?: unknown; secondsRemaining?: unknown; expires?: { getTime?: () => number } | null; [field: string]: unknown; }
+/* window._lmActiveQuests: the running quests (expiresAt: ms) */
+interface LmActiveQuest { expiresAt: number; [field: string]: unknown; }
+/* window._lmDailyChallenges (Expanding Land daily challenges, server JSON) */
+interface LmDailyChallenge { slot?: unknown; type?: unknown; completed?: boolean; claimed?: boolean; [field: string]: unknown; }
+/* window._lmUserGifts.claimable: a gift (server JSON) */
+interface LmUserGift { facebookIdFrom?: unknown; [field: string]: unknown; }
+/* the lm-potion-reward event's detail.rewards (packet-dispatcher.js, opcode 125) */
+interface LmPotionReward { productId: string; amount: number; [field: string]: unknown; }
 interface LmEconomy {
     /* economy-helpers.js */
     getHourlyBonusTimeLeftString?: () => string;
@@ -288,6 +296,14 @@ interface LmEconomy {
     getCurrencyBalance?: (currencyId: unknown) => number;
     /* potions-help.js */
     showPotionsHelpModal?: (activeTabName?: string) => void;
+    /* rewards.js (window.claimAllRewardsAndGifts, _lmUpdateClaimLabel, _lmGetRewardPresentation) */
+    claimAllRewardsAndGifts?: () => void;
+    updateClaimLabel?: (force: boolean) => void;
+    getRewardPresentation?: (productId: string) => { icon: string; label: string; color: string };
+    /* challenges.js */
+    showChallengesModal?: () => void;
+    /* economy-panel.js */
+    renderAgarEconomyPanel?: (currentLevel?: unknown) => boolean | void;
 }
 interface LmLeagues {
 }
@@ -337,3 +353,6 @@ declare function LoadGameConfiguration(): void;
 /* window.GameConfiguration by its bare name: only skin-grid-helpers.js populateSD / populateSDlines /
  * findSDescription read it so, without checks, after the config loaded (server JSON: any) */
 declare var GameConfiguration: any;
+/* theme/modal-chrome.js (window._lmUR / _lmUE): lmT, and lmT escaped for HTML */
+declare function _lmUR(key: string, vars?: LmShopI18nVars): string;
+declare function _lmUE(key: string, vars?: LmShopI18nVars): string;

@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Challenges, Achievements & Expanding Land Daily Challenges Modal.
  *
  * Exposes on LM.economy + window.* globals:
@@ -10,7 +11,9 @@
     if (window._lmChallengesLoaded) return;
     window._lmChallengesLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.economy = LM.economy || {};
 
     var _ur = window._lmUR || String;
@@ -26,14 +29,16 @@
         final_position:     { icon: '\uD83C\uDFC6', title: 'finalPosition',            subtitle: 'lmx.ui.chFinalPosSub' }
     };
 
+    /** @param {string | null | undefined} type a challenge type @returns {{ icon: string, title: string, subtitle: string }} HTML texts */
     window._lmGetChallengePresentation = function (type) {
         type = String(type || '').trim();
         var configured = window._lmChallengePresentation[type];
         if (configured) return { icon: configured.icon, title: _ue(configured.title), subtitle: _ue(configured.subtitle) };
-        var readable = type.replace(/_/g, ' ').replace(/\b\w/g, function (ch) { return ch.toUpperCase(); });
+        var readable = type.replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} ch */ function (ch) { return ch.toUpperCase(); });
         return { icon: '\uD83C\uDFAF', title: readable ? _esc(readable) : _ue('lmx.ui.challenge'), subtitle: _ue('lmx.ui.chConfigured') };
     };
 
+    /** @param {string} type @param {number | string | null | undefined} value @returns {string} */
     window._lmFormatChallengeValue = function (type, value) {
         if (value === undefined || value === null || !Number.isFinite(Number(value))) return '\u2014';
         value = Number(value);
@@ -47,6 +52,7 @@
         }
     };
 
+    /** @param {string} type @param {unknown} goal @returns {string} */
     window._lmFormatChallengeGoal = function (type, goal) {
         goal = Number(goal);
         if (!Number.isFinite(goal)) return '\u2014';
@@ -61,6 +67,7 @@
         }
     };
 
+    /** @param {LmModalTheme} t @returns {HTMLDivElement | null} null: no Expanding Land daily challenges */
     window._lmBuildDailyChallengesSection = function (t) {
         var st = window._lmDailyChallenges;
         if (!st || !Array.isArray(st.challenges) || !st.challenges.length) return null;
@@ -80,7 +87,7 @@
             '<div style="font-size:11px;color:' + t.tc2 + ';margin-top:1px;">' + _ue('chNewIn').replace('{0}', _esc(leftText)) + '</div></div>';
         section.appendChild(head);
 
-        st.challenges.forEach(function (c) {
+        st.challenges.forEach(/** @param {LmDailyChallenge} c */ function (c) {
             var pr = typeof window._lmDailyChallengeProgress === 'function' ? window._lmDailyChallengeProgress(c) : { ratio: 0, text: '' };
             var done = !!c.completed, claimed = !!c.claimed;
             var row = document.createElement('div');
@@ -165,6 +172,7 @@
             try {
                 var gof = (window.LM && window.LM.lastGameOver) || window._lmLastGameOverField || null;
                 if (gof && gof.gameSessionStats) {
+                    /** @type {{ gameEnded: boolean, finalLevel?: number }} */
                     var ctx = { gameEnded: true };
                     if (gof.xpLevelUpdates && gof.xpLevelUpdates.length) {
                         for (var xli = 0; xli < gof.xpLevelUpdates.length; xli++) {
@@ -356,7 +364,7 @@
     });
 
     document.addEventListener('lm-challenges-evaluated', function (e) {
-        var ev = e && e.detail;
+        var ev = e && /** @type {CustomEvent} */ (e).detail; /* a CustomEvent: detail is the evaluation */
         if (!ev || ev.metThresholdCount <= 0 || !window._lmShowChallenges) return;
         if (window.toastr) {
             var msg = '<b>\uD83C\uDFC5 ' + _ue('lmx.ui.challenges') + ':</b> ' + _ue(ev.metThresholdCount > 1 ? 'lmx.ui.thresholdsMet' : 'lmx.ui.thresholdMet', [ev.metThresholdCount]); // i18n-ok: emoji icon and CSS; the texts come from the packs
