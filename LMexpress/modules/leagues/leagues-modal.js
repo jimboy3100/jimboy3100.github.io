@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Weekly Leagues modal controller, renderer, request queue,
  * and opcode-131 / opcode-102 listeners (extracted from LMexpress/lm_extended_ui.js L1825-2836).
  *
@@ -17,22 +18,28 @@
     if (window._lmLeaguesModalLoaded) return;
     window._lmLeaguesModalLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.leagues = LM.leagues || {};
 
     /* ---- tiny 1-line bridges ------------------------------------------- */
     function getTheme() { return (LM.theme && typeof LM.theme.getModalTheme === 'function') ? LM.theme.getModalTheme() : (typeof window.getShopTheme === 'function' ? window.getShopTheme() : (function (ds) { return { mc: ds.menuMainColor || '#01d9cc', pc: ds.menuPanelColor || '#00243e', pc2: ds.menuPanelColor2 || '#002f52', tc: ds.menuTextColor || '#ffffff', tc2: ds.menuTextColor2 || '#8096a7', b1: ds.btn1Color || '#018cf6', b2: ds.btn2Color || '#00b9e8', btc: ds.menuBtnTextColor || '#ffffff' }; })(window.defaultSettings || {})); }
     function injectStyles() { return (LM.ui && typeof LM.ui.ensureModalCSS === 'function') ? LM.ui.ensureModalCSS() : (typeof window._lmEnsureModalCSS === 'function' ? window._lmEnsureModalCSS() : undefined); }
+    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
     function _lmUR(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : (typeof window.lmT === 'function' ? window.lmT(k, v) : String(k)); }
+    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
     function _lmUE(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(_lmUR(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
+    /** @param {number | undefined} tabType 1 my league, 2 country, 3 world, 4 friends (default: the open tab)
+     *  @param {LmLeagueResponse | null | undefined} data */
     function renderLeaguesContent(tabType, data) {
         data = data || {};
         var contentArea = document.getElementById('lm-leagues-content-area');
         if (!contentArea) return;
 
         var t = getTheme();
-        tabType = tabType || window.currentLeagueTab || 1;
+        tabType = /** @type {number} */ (tabType || window.currentLeagueTab || 1); /* || 1: never empty */
         var userCountry =
             window._normalizeLeagueCountryCode(
                 window.application &&
@@ -64,6 +71,7 @@
                     .prizes
                     .slice(0, 3)
                     .map(
+                        /** @param {LmLeaguePrize} prize @param {number} index */
                         function(
                             prize,
                             index
@@ -143,6 +151,7 @@
         var officialPrizeSummary =
             _getOfficialPrizeSummary();
 
+        /** @type {Record<string, { title: unknown, gradient: unknown, icon: string, prizes: unknown }>} */
         var headerConfig = {
             1: {
                 title:
@@ -301,6 +310,7 @@
             entries =
                 officialEntries
                     .map(
+                        /** @param {LmLeagueEntry | null} entry @param {number} index */
                         function(
                             entry,
                             index
@@ -452,7 +462,7 @@
 
 
         if (entries && entries.length) {
-            entries.forEach(function(entry, idx) {
+            entries.forEach(/** @param {LmLeagueEntry | null} entry @param {number} idx */ function(entry, idx) {
                 if (!entry || (!entry.displayName && !entry.id && !entry.uid)) return;
                 validCount++;
                 var rankNum = entry.rank || validCount;
@@ -551,6 +561,7 @@
         contentArea.innerHTML = html;
     }
 
+    /** @param {ArrayLike<LmLeagueEntry | null> | null | undefined} rows @returns {boolean} */
     function _hasRenderableCurrentLeagueRows(rows) {
         if (!rows || !rows.length) return false;
         for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
@@ -590,6 +601,7 @@
         );
     }
 
+    /** @param {string} icon @param {string} message HTML @param {boolean} [withRetry] */
     function _renderCurrentLeaguesRequestState(icon, message, withRetry) {
         var listContainer = document.getElementById(
             'lm-leagues-list-container'
@@ -612,6 +624,7 @@
      * The official client opens Leagues only when the login response carried
      * userLeaguesInfo (field 19); name that when a request gets no data.
      */
+    /** @param {string} message HTML @returns {string} */
     function _leaguesNoDataMessage(message) {
         if (window._lmLoginHasLeaguesInfo === false) {
             return message + '<br><span style="font-size: 12px; font-weight: 500;">' + _lmUE('lmx.ui.leaguesNotEnabled') + '</span>';
@@ -646,6 +659,7 @@
     if (window._lmLastLeaguesRequestAt === undefined) {
         window._lmLastLeaguesRequestAt = 0;
     }
+    /** @param {number} requestType 1 current week, 2 last week @returns {number} */
     function _lmSendLeaguesRequest(requestType) {
         var cooldownMs = 5100;
         function send() {
@@ -762,6 +776,7 @@
         }
     }
 
+    /** @param {unknown} tabType 1..4 */
     function switchLeagueTab(tabType) {
         var normalizedTab = Number(tabType);
         if (
@@ -921,7 +936,7 @@
 
     // Listen to leagues update event and render real player data matching Agar.io UI
     document.addEventListener('leaguesInfoUpdate', function(e) {
-        var detail = e.detail || {};
+        var detail = /** @type {CustomEvent} */ (e).detail || {}; /* a CustomEvent from the packet handler */
         if (detail.isLastWeek) {
             var acceptedLastWeekResponse =
                 Number(detail.leagueRequestType) === 2 ||
@@ -1004,7 +1019,7 @@
      * Fail the pending request now instead of waiting for the timeout.
      */
     document.addEventListener('noProperResponse', function(e) {
-        var detail = e.detail || {};
+        var detail = /** @type {CustomEvent} */ (e).detail || {}; /* a CustomEvent from the packet handler */
         /* only a 22 that answered a pending leagues request (ogario fills leagueRequestType) */
         if (!detail.leagueRequestType) return;
 
@@ -1056,6 +1071,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, Function>} */
     var globals = {
         renderLeaguesContent:             renderLeaguesContent,
         _hasRenderableCurrentLeagueRows:  _hasRenderableCurrentLeagueRows,

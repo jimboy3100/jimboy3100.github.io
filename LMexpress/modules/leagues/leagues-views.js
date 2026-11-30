@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Weekly Leagues secondary views: More Prizes, Last Week Results,
  * and World Information modals (extracted from LMexpress/lm_extended_ui.js L2837-3809).
  *
@@ -15,15 +16,20 @@
     if (window._lmLeaguesViewsLoaded) return;
     window._lmLeaguesViewsLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.leagues = LM.leagues || {};
 
     /* ---- tiny 1-line bridges ------------------------------------------- */
     function getTheme() { return (LM.theme && typeof LM.theme.getModalTheme === 'function') ? LM.theme.getModalTheme() : (typeof window.getShopTheme === 'function' ? window.getShopTheme() : (function (ds) { return { mc: ds.menuMainColor || '#01d9cc', pc: ds.menuPanelColor || '#00243e', pc2: ds.menuPanelColor2 || '#002f52', tc: ds.menuTextColor || '#ffffff', tc2: ds.menuTextColor2 || '#8096a7', b1: ds.btn1Color || '#018cf6', b2: ds.btn2Color || '#00b9e8', btc: ds.menuBtnTextColor || '#ffffff' }; })(window.defaultSettings || {})); }
     function injectStyles() { return (LM.ui && typeof LM.ui.ensureModalCSS === 'function') ? LM.ui.ensureModalCSS() : (typeof window._lmEnsureModalCSS === 'function' ? window._lmEnsureModalCSS() : undefined); }
+    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
     function _lmUR(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : (typeof window.lmT === 'function' ? window.lmT(k, v) : String(k)); }
+    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
     function _lmUE(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(_lmUR(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
+    /** @param {unknown} [tabType] 1..4 (default: the open tab) @returns {boolean} */
     function showMorePrizesModal(tabType) {
         injectStyles();
 
@@ -141,7 +147,7 @@
          */
         var prizes =
             officialPrizes
-                .map(function(prize) {
+                .map(/** @param {LmLeaguePrize | null} prize */ function(prize) {
                     if (!prize) {
                         return null;
                     }
@@ -327,7 +333,7 @@
 
         var rowsHtml = '';
 
-        prizes.forEach(function(prize) {
+        prizes.forEach(/** @param {LmLeaguePrize} prize */ function(prize) {
             var safePlace =
                 window._escapeLeagueHtmlText(
                     prize.place
@@ -493,10 +499,11 @@
                 '</div>' +
             '</div>';
 
-        modal
+        /* the markup above has it */
+        /** @type {Element} */ (modal
             .querySelector(
                 '.lm-modal-close'
-            )
+            ))
             .addEventListener(
                 'click',
                 function() {
@@ -504,10 +511,11 @@
                 }
             );
 
-        modal
+        /* the markup above has it */
+        /** @type {Element} */ (modal
             .querySelector(
                 '.lm-prizes-close-button'
-            )
+            ))
             .addEventListener(
                 'click',
                 function() {
@@ -536,6 +544,7 @@
         return true;
     }
 
+    /** @param {unknown} [tabType] 1..4 (default: the open tab) */
     function showLastWeekResultsModal(tabType) {
         injectStyles();
         var requestedLastWeekTab = Number(
@@ -691,6 +700,7 @@
     }
 
     // Helper: render real last week data into the modal
+    /** @param {LmLeagueResponse | null | undefined} data the last week response */
     function _renderLastWeekContent(data) {
         var t = getTheme();
         var contentArea = document.getElementById('lm-lastweek-content');
@@ -772,7 +782,7 @@
                         )
                 );
 
-        entries = selectedOfficialEntries.map(function(entry, index) {
+        entries = selectedOfficialEntries.map(/** @param {LmLeagueEntry | null} entry @param {number} index */ function(entry, index) {
             if (!entry) {
                 return null;
             }
@@ -860,7 +870,7 @@
         var html = '';
         var validCount = 0;
 
-        entries.forEach(function(entry, idx) {
+        entries.forEach(/** @param {LmLeagueEntry | null} entry @param {number} idx */ function(entry, idx) {
             if (!entry || (!entry.displayName && !entry.id && !entry.uid)) return;
             validCount++;
             var rankNum = entry.rank || validCount;
@@ -960,6 +970,7 @@
         window._switchLeaguesInfoTab('rules');
     }
 
+    /** @param {string} tab 'rules' or 'trophies' */
     function _switchLeaguesInfoTab(tab) {
         var t = getTheme();
         var content = document.getElementById('lm-info-content');
@@ -1008,6 +1019,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, Function>} */
     var globals = {
         showMorePrizesModal:      showMorePrizesModal,
         showLastWeekResultsModal: showLastWeekResultsModal,

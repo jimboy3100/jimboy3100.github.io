@@ -305,7 +305,64 @@ interface LmEconomy {
     /* economy-panel.js */
     renderAgarEconomyPanel?: (currentLevel?: unknown) => boolean | void;
 }
+/* a league response (window.currentLeaguesResponse; agar.io's leagues reply, server JSON): the rows
+ * of each tab (my league, country, world, friends) */
+interface LmLeagueResponse {
+    leagueRequestType?: unknown; league?: unknown; country?: unknown; world?: unknown; friends?: unknown;
+    leagueName?: LmLeagueField; leagueEntries?: LmLeagueEntry[];
+    [field: string]: unknown;
+}
+/* a field of a league row: server JSON the views print and compare as they come (any: that boundary) */
+type LmLeagueField = any;
+/* a row of a league table (server JSON) */
+interface LmLeagueEntry {
+    userId?: LmLeagueField; uid?: LmLeagueField; id?: LmLeagueField; displayName?: LmLeagueField; name?: LmLeagueField;
+    level?: LmLeagueField; countryCode?: LmLeagueField; country?: LmLeagueField; avatarUrl?: LmLeagueField;
+    icon?: LmLeagueField; avatar?: LmLeagueField; rank?: LmLeagueField; score?: LmLeagueField; trophies?: LmLeagueField;
+    winnings?: LmLeagueField; leagueName?: LmLeagueField; isUser?: LmLeagueField; isCurrentUser?: LmLeagueField;
+    [field: string]: unknown;
+}
+/* a prize of agar.io's getLeaguesPrizes (untyped game code) */
+interface LmLeaguePrize {
+    price?: LmLeagueField; currency?: LmLeagueField; place?: LmLeagueField; positionFrom?: LmLeagueField; positionTo?: LmLeagueField;
+    [field: string]: unknown;
+}
+/* _resolveOfficialLeaguePrizeData (leagues-core.js); api / user: agar.io's API and getUserInfo() (untyped game code) */
+interface LmLeaguePrizeData {
+    ok: boolean; reason: string; api: any; user: any; userTier: string; league: string; total: number;
+    entries: LmLeagueEntry[]; prizes: LmLeaguePrize[]; error?: unknown;
+}
 interface LmLeagues {
+    /* leagues-core.js */
+    getLeagueTierFromLevel?: (level: unknown) => unknown;
+    _escapeLeagueHtmlText?: (value: unknown) => string;
+    _normalizeLeagueCountryCode?: (value: unknown) => string;
+    _normalizeLeagueIdentityId?: (value: unknown) => string;
+    _normalizeLeagueIdentityName?: (value: unknown) => string;
+    _getLeagueEntryIdentityId?: (entry: LmLeagueEntry | null | undefined) => string;
+    _getLeagueEntryIdentityName?: (entry: LmLeagueEntry | null | undefined) => string;
+    _captureLeagueCurrentUserIdentity?: (data: LmLeagueResponse | null | undefined) => unknown;
+    _isLeagueCurrentUser?: (entry: LmLeagueEntry | null | undefined, currentUserName: unknown, isOfficialEntry: unknown) => boolean;
+    _normalizeLeagueAvatarUrl?: (value: unknown) => string;
+    _resolveOfficialLeaguePrizeData?: (tabType: unknown, response: LmLeagueResponse | null | undefined) => LmLeaguePrizeData;
+    /* leagues-modal.js */
+    renderLeaguesContent?: (tabType: number | undefined, data: LmLeagueResponse | null | undefined) => void;
+    _hasRenderableCurrentLeagueRows?: (rows: ArrayLike<LmLeagueEntry | null> | null | undefined) => boolean;
+    _hasUsableCurrentLeaguesCache?: () => boolean;
+    _renderCurrentLeaguesRequestState?: (icon: string, message: string, withRetry?: boolean) => void;
+    _leaguesNoDataMessage?: (message: string) => string;
+    retryCurrentLeaguesRequest?: () => void;
+    _lmSendLeaguesRequest?: (requestType: number) => number;
+    _startCurrentLeaguesRequest?: () => void;
+    switchLeagueTab?: (tabType: unknown) => void;
+    showLeaguesModal?: () => void;
+    /* leagues-views.js */
+    showMorePrizesModal?: (tabType?: unknown) => boolean;
+    showLastWeekResultsModal?: (tabType?: unknown) => void;
+    _renderLastWeekNoResults?: () => void;
+    _renderLastWeekContent?: (data: LmLeagueResponse | null | undefined) => void;
+    showLeaguesInfoModal?: () => void;
+    _switchLeaguesInfoTab?: (tab: string) => void;
 }
 /* window.getAgarPremiumPotionInfo / getAgarPremiumPotionCatalog (engine/core/agar-config/config-economy.js) */
 interface LmPremiumPotionInfo {

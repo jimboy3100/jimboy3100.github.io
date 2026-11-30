@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — Weekly Leagues core helpers, identity resolution, and prize resolver
  * (extracted from LMexpress/lm_extended_ui.js L417-1824).
  *
@@ -17,11 +18,14 @@
     if (window._lmLeaguesCoreLoaded) return;
     window._lmLeaguesCoreLoaded = true;
 
-    var LM = window.LM = window.LM || {};
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.leagues = LM.leagues || {};
 
     /* ---- tiny 1-line bridges ------------------------------------------- */
     function getTheme() { return (LM.theme && typeof LM.theme.getModalTheme === 'function') ? LM.theme.getModalTheme() : (typeof window.getShopTheme === 'function' ? window.getShopTheme() : (function (ds) { return { mc: ds.menuMainColor || '#01d9cc', pc: ds.menuPanelColor || '#00243e', pc2: ds.menuPanelColor2 || '#002f52', tc: ds.menuTextColor || '#ffffff', tc2: ds.menuTextColor2 || '#8096a7', b1: ds.btn1Color || '#018cf6', b2: ds.btn2Color || '#00b9e8', btc: ds.menuBtnTextColor || '#ffffff' }; })(window.defaultSettings || {})); }
+    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
     function _lmUR(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : (typeof window.lmT === 'function' ? window.lmT(k, v) : String(k)); }
 
     // ─── Component 1: 🏆 Leaderboards & Weekly Leagues Modal ───
@@ -65,6 +69,7 @@
      *
      * _resolveOfficialLeaguePrizeData() remains completely untouched.
      */
+    /** @param {unknown} level the account level */
     function getLeagueTierFromLevel(level) {
         var configuredTier =
             typeof window
@@ -263,6 +268,7 @@
         };
     }
 
+    /** @param {unknown} value @returns {string} '' unless a string or number */
     function _escapeLeagueHtmlText(value) {
         if (
             typeof value !== 'string' &&
@@ -283,6 +289,7 @@
             .replace(/'/g, '&#39;');
     }
 
+    /** @param {unknown} value @returns {string} */
     function _normalizeLeagueCountryCode(value) {
         if (typeof value !== 'string') {
             return 'us';
@@ -305,6 +312,7 @@
         window._leagueCurrentUserIdentity ||
         null;
 
+    /** @param {unknown} value @returns {string} */
     function _normalizeLeagueIdentityId(value) {
         if (
             value === undefined ||
@@ -348,6 +356,7 @@
             .toLowerCase();
     }
 
+    /** @param {unknown} value @returns {string} */
     function _normalizeLeagueIdentityName(value) {
         if (
             value === undefined ||
@@ -361,6 +370,7 @@
             .toLowerCase();
     }
 
+    /** @param {LmLeagueEntry | null | undefined} entry @returns {string} */
     function _getLeagueEntryIdentityId(entry) {
         if (!entry) {
             return '';
@@ -375,6 +385,7 @@
             );
     }
 
+    /** @param {LmLeagueEntry | null | undefined} entry @returns {string} */
     function _getLeagueEntryIdentityName(entry) {
         if (!entry) {
             return '';
@@ -394,6 +405,7 @@
      * Other categories must never redefine the identity. In particular, an
      * isUser flag found in Country or World is not trusted independently.
      */
+    /** @param {LmLeagueResponse | null | undefined} data a league response (only My League, type 1, sets the identity) */
     function _captureLeagueCurrentUserIdentity(data) {
         data =
             data || {};
@@ -417,15 +429,18 @@
                 ._leagueCurrentUserIdentity;
         }
 
-        var selectedRow =
-            null;
+        /* a cast, so the flow does not keep it null: selectRow below sets it */
+        var selectedRow = /** @type {LmLeagueEntry | null} */ (
+            null);
 
         var selectedSource =
             '';
 
+        /** @type {string[]} */
         var knownIds =
             [];
 
+        /** @param {unknown} value */
         function addKnownId(value) {
             var normalized =
                 window
@@ -445,6 +460,7 @@
             }
         }
 
+        /** @param {LmLeagueEntry | null | undefined} row @param {string} source */
         function selectRow(
             row,
             source
@@ -732,9 +748,11 @@
          * exactly one My League row.
          */
         if (!selectedRow) {
+            /** @type {string[]} */
             var knownNames =
                 [];
 
+            /** @param {unknown} value */
             function addKnownName(
                 value
             ) {
@@ -992,6 +1010,7 @@
             ._leagueCurrentUserIdentity;
     }
 
+    /** @param {LmLeagueEntry | null | undefined} entry @param {unknown} currentUserName @param {unknown} isOfficialEntry @returns {boolean} */
     function _isLeagueCurrentUser(
         entry,
         currentUserName,
@@ -1061,6 +1080,7 @@
         );
     }
 
+    /** @param {unknown} value @returns {string} */
     function _normalizeLeagueAvatarUrl(value) {
         var fallback =
             'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
@@ -1126,10 +1146,12 @@
      * No manual GameConfiguration parsing and no hardcoded quantities
      * are permitted in this resolver.
      */
+    /** @param {unknown} tabType 1 my league, 2 country, 3 world, 4 friends @param {LmLeagueResponse | null | undefined} response @returns {LmLeaguePrizeData} */
     function _resolveOfficialLeaguePrizeData(
         tabType,
         response
     ) {
+        /** @type {LmLeaguePrizeData} */
         var result = {
             ok: false,
             reason: '',
@@ -1191,10 +1213,11 @@
             );
         }
 
-        response =
+        /* never null after this (|| {}); the cast keeps the any window value from widening it */
+        response = /** @type {LmLeagueResponse} */ (
             response ||
             window.currentLeaguesResponse ||
-            {};
+            {});
 
         var officialUserId = '';
 
@@ -1447,6 +1470,7 @@
 
     /* ---- backward-compat window globals -------------------------------- */
 
+    /** @type {Record<string, Function>} */
     var globals = {
         getLeagueTierFromLevel:           getLeagueTierFromLevel,
         _escapeLeagueHtmlText:            _escapeLeagueHtmlText,
