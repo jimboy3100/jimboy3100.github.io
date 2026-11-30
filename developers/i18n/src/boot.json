@@ -17,5 +17,41 @@
     "id": "Memuat... harap tunggu",
     "ja": "読み込み中...お待ちください",
     "it": "Caricamento... attendere"
+  },
+  "boot.failed": {
+    "en": "{0} files did not load. Check your connection, then reload the page.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "boot.reload": {
+    "en": "Reload",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

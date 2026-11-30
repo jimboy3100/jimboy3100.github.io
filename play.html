@@ -114,7 +114,23 @@
             var wait = setInterval(function () {
                 if (document.getElementById('main-menu')) { clearInterval(wait); hide(); }
             }, 100);
-            var giveUp = function () { clearInterval(wait); hide(); };
+            /* no menu and files that did not load: the page behind is broken, so the screen stays and says so,
+             * with a Reload button (it went away and left the player on that page); the menu coming later
+             * still takes it away. The texts come from lm-en.js and the chosen language when they loaded. */
+            var stuck = false;
+            var giveUp = function () {
+                if (gone) return;
+                if (!failed || document.getElementById('main-menu')) { clearInterval(wait); hide(); return; }
+                if (stuck) return;
+                stuck = true;
+                var tr = typeof window.lmT === 'function';
+                text.textContent = tr ? window.lmT('boot.failed', failed) : failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
+                var btn = document.createElement('button');
+                btn.textContent = tr ? window.lmT('boot.reload') : 'Reload'; // i18n-ok: as above
+                btn.style.cssText = 'pointer-events:auto;cursor:pointer;margin-top:14px;padding:6px 22px;border:0;border-radius:4px;color:#fff;font:inherit;background:' + (bar.style.background || '#01d9cc') + ';';
+                btn.onclick = function () { location.reload(); };
+                file.parentNode.appendChild(btn);
+            };
             /* every script of the page has run: the menu has at most 15 s more */
             document.addEventListener('DOMContentLoaded', function () {
                 try { if (done > 5 && !failed) localStorage.setItem('lmBootScripts', String(done)); } catch (e) { }
