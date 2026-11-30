@@ -745,6 +745,9 @@
             if (!Array.isArray(profiles) || !profiles.length || profiles.length === n) return;
             if (!(n >= 10 && n <= 54) || n !== Math.floor(n)) return;
             if ($('#nick').length) this.saveProfileFields();
+            /* MB-01: the profiles the open units play before the cut (the slots are emptied below,
+             * before ensureMbSlots sees them): a unit whose profile changes shows the new one now */
+            var mbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
             var old = profiles.length;
             this._lmFitProfiles(n);
             this.saveSettings(profiles, 'ogarioPlayerProfiles');
@@ -774,7 +777,9 @@
                     this.setSkinPreview(profiles[j].skinURL, 'profile-' + j);
                 }
             }
-            this.setProfile();
+            /* ensureMbSlots (setProfile) compares with these, not with the slots emptied above */
+            this._lmMbWas = mbWas;
+            try { this.setProfile(); } finally { this._lmMbWas = null; }
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
             this.profiling();
         },
@@ -989,6 +994,9 @@
             var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
             /* open: a unit in the slot, or one being made for it (addBox holds the slot first) */
             var open = function (sl) { return !!reg && !!((reg.get && reg.get(sl)) || (reg.reserved && reg.reserved[sl])); };
+            /* MB-01: the profile each open unit plays before this allocation (its look follows a
+             * change); setProfileCount's, taken before it emptied the cut slots (_lmMbWas) */
+            var was = this._lmMbWas || (reg && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null);
             for (i = max; i > maxMb && !open(i); i--);
             var top = Math.max(maxMb, i);
             // slot 0 has selectedProfile; a new P1: P2 is the second selected profile again
@@ -1013,6 +1021,10 @@
                     try { this.saveSettings(this.selectedOldProfile, 'ogarioSelectedOldProfile'); } catch (e) { }
                 }
             }
+            /* MB-01: a unit in play given another profile here (a free one for a slot that lost its
+             * own: a load, an import, the profile count) shows it now, through its own refresh
+             * (Spect._lmRefreshProfileSkin, as assignMbSlot): it kept the old skin until it died */
+            if (was && typeof lmMbProfileLooksAgain === 'function') lmMbProfileLooksAgain(was);
             if (typeof document !== 'undefined' && typeof this.updateProfileSlotTags === 'function') {
                 this.updateProfileSlotTags();
             }

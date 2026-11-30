@@ -1253,6 +1253,22 @@ reset();
         before === 2 && stalled === 1 && kept === '2' && back === 2 && backObs === 2, before + ' / ' + stalled + ' (' + kept + ') / ' + back + ' / ' + backObs);
     check('every socket late (busy page): the tile\'s pellets still drawn', busy === 2, busy);
 }
+/* 14c2. FM-01: the food evidence takes "contributing" from lmSrcContributes itself (the hide step's
+ *      and the Full Map health's predicate), no second test of its own: a verified tile with no
+ *      world update on its socket yet feeds (its pellets are listed) but is not fresh evidence */
+reset();
+{
+    const fe = slice('function _lmFoodFeeds(sp) {', 'function lmFoodDrawOnlyList() {');
+    check('FM-01: the food evidence has no contributing test of its own (no lmSrcFeeds fallback), it calls lmSrcContributes',
+        fe.indexOf('lmSrcFeeds(') < 0 && fe.indexOf('_lmFoodContributes') < 0 && (fe.match(/lmSrcContributes\(sp, now\)/g) || []).length === 2);
+    const t = spect(2);
+    t.updateCells(packet([], [{ id: 1, x: 3000, y: 3000 }], []), 0);
+    t._lmWorldAt = 0;
+    const n = drawList().length, now = Date.now();
+    const st = vm.runInContext('_lmFood.stale.get(2) === true && _lmFood.feed.get(2) === true', g);
+    check('    ... verified, no world update yet: its pellet listed (feeds), stale evidence (lmSrcContributes false), as the health says',
+        n === 1 && st && g.lmSrcContributes(t, now) === false, n + ' ' + st);
+}
 /* 14d. a played unit stalled (no world update for LM_MB_STALL_MS; lmSrcStale never holds a played
  *     unit): a pellet eaten in the main view since (no main copy) is not drawn from its frozen copy,
  *     a pellet the main socket still has is drawn once, one outside every fresh view stays; a fresh

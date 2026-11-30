@@ -333,6 +333,75 @@ tplIds.forEach(id => {
       a.ensureMbSlots();
       check('    ... a slot above the maximum that is not open gets none', J(a.mbSlots) === '[0,1,2,3,4]');
     }
+    {
+      /* MB-01/02, the owner's example (profiles A..F = 0..5): P2 = A and P4 = B chosen, the others
+       * automatic. ensureMbSlots in three passes: the chosen ones first (P1 / P2 the selected pair,
+       * P3 on what they were given), then what a slot had, then the first free profile for the rest;
+       * an automatic slot never takes a profile a later slot was given */
+      const c = mk(6, 6), a = c.application;
+      c.legendmod = {};
+      open(c, 5);
+      a.selectedProfile = 2; a.selectedOldProfile = 0; a.mbSlots = [2, 0, null, 1, null, null];
+      a.ensureMbSlots();
+      check('MB-01: P2 = A, P4 = B chosen, the rest automatic: P1 C, P2 A, P3 D, P4 B, P5 E, P6 F, no two alike (' + J(a.mbSlots) + ')',
+        J(a.mbSlots) === '[2,0,3,1,4,5]' && J(idxs(c)) === '[2,0,3,1,4,5]' && unique(idxs(c)));
+      const kept = J(a.mbSlots);
+      a.ensureMbSlots();
+      check('    ... run again with nothing changed: no slot moves', J(a.mbSlots) === kept);
+      /* the same choices made with the keys / clicks (assignMbSlot) from the start */
+      const c2 = mk(6, 6), a2 = c2.application;
+      c2.legendmod = {};
+      a2.ensureMbSlots();
+      open(c2, 5);
+      a2.assignMbSlot(2, 0);
+      a2.assignMbSlot(4, 1);
+      const v2 = idxs(c2);
+      check('    ... chosen with assignMbSlot: P2 A, P4 B, every player its own profile (' + J(a2.mbSlots) + ')',
+        a2.mbSlots[1] === 0 && a2.mbSlots[3] === 1 && J(v2) === J(a2.mbSlots) && unique(v2) && v2.every((p) => p >= 0));
+      /* fewer profiles (4) than players: the chosen ones kept, the rest the free ones, then none (never a copy) */
+      const c3 = mk(6, 4), a3 = c3.application;
+      c3.legendmod = {};
+      open(c3, 5);
+      a3.selectedProfile = 2; a3.selectedOldProfile = 0; a3.mbSlots = [2, 0, null, 1, null, null];
+      a3.ensureMbSlots();
+      check('    ... 4 profiles for 6 players: P1 C, P2 A, P3 D, P4 B, P5 / P6 unassigned, not a shared profile (' + J(idxs(c3)) + ')',
+        J(idxs(c3)) === '[2,0,3,1,-1,-1]' && unique(idxs(c3)));
+      /* MB-02: the allocator runs on a choice, a slot or the profile list changing, never per frame:
+       * no frame-time code (renderers, the frame's hide step, the camera / HUD, the profile reader) calls it */
+      const eng = path.join(root, 'LMexpress', 'engine', 'core');
+      const frameFiles = fs.readdirSync(path.join(eng, 'render')).map((f) => path.join(eng, 'render', f))
+        .concat(['mb-food-dedup.js', 'mb-camera-hud.js', 'mb-ghosts.js'].map((f) => path.join(eng, 'multibox', f)));
+      const callers = frameFiles.filter((f) => /\.js$/.test(f) && fs.readFileSync(f, 'utf8').indexOf('ensureMbSlots(') >= 0);
+      const reader = src.slice(src.indexOf('function lmMbProfileIdx('), src.indexOf('window.lmMbProfileIdx = lmMbProfileIdx;'));
+      check('MB-02: no frame-time code calls ensureMbSlots, lmMbProfileIdx only reads (' + callers.map((f) => path.basename(f)).join() + ')',
+        callers.length === 0 && reader.length > 0 && reader.indexOf('ensureMbSlots') < 0 && !/mbSlots\s*=[^=]/.test(reader));
+    }
+    {
+      /* MB-01: a unit in play whose profile the allocator changes (ensureMbSlots, setProfileCount)
+       * gets its look again through its own refresh (Spect._lmRefreshProfileSkin); one whose
+       * profile stays is not touched */
+      const units = (c, k) => { const out = []; for (let i = 0; i < k; i++) { const r = c.lmMbPlayers.reserve(); const u = { number: r.slotId - 1, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {}, n: 0, at: null,
+        _lmRefreshProfileSkin() { this.n++; this.at = c.lmMbProfileIdx(this); } }; c.lmMbPlayers.attach(u); c.spects.push(u); out.push(u); } return out; };
+      const c = mk(6, 12), a = c.application;
+      c.legendmod = {};
+      const [p2, p3, p4] = units(c, 3);
+      a.mbSlots = [0, 1, null, 3];
+      a.ensureMbSlots();
+      check('MB-01: ensureMbSlots gives a playing P3 a profile: P3 shows it at once (refreshed with ' + p3.at + '), P2 / P4 (unchanged) not refreshed (' + J([p2.n, p3.n, p4.n]) + ')',
+        a.mbSlots[2] === 2 && p3.n >= 1 && p3.at === 2 && p2.n === 0 && p4.n === 0);
+      p2.n = p3.n = p4.n = 0;
+      a.ensureMbSlots();
+      check('    ... run again, nothing changed: nobody refreshed', p2.n === 0 && p3.n === 0 && p4.n === 0);
+      const c2 = mk(6, 14), a2 = c2.application;
+      c2.legendmod = {};
+      a2.ensureMbSlots();
+      const [q2, q3, q4] = units(c2, 3);
+      a2.mbSlots = [0, 1, 12, 3];
+      c2.defaultmapsettings.profileNumber = 10;
+      a2.setProfileCount();
+      check('    ... the profile count cut P3\'s profile (12) away: P3 refreshed with its new one (' + q3.at + '), P2 / P4 kept theirs, not refreshed (' + J([q2.n, q3.n, q4.n]) + ')',
+        a2.mbSlots[2] < 10 && q3.n >= 1 && q3.at === a2.mbSlots[2] && q2.n === 0 && q4.n === 0);
+    }
     /* MB-R08: clicks and the prev / next keys change the player you control, with two players as with three */
     for (const k of [1, 2]) {
       const c = mk(6, 12), a = c.application;

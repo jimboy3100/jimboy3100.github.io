@@ -380,6 +380,23 @@ function lmMbProfileIdx(p) {
     return v;
 }
 window.lmMbProfileIdx = lmMbProfileIdx;
+/* MB-01: the profile each open unit (P2..P6) plays now, into was[slot] (undefined: no unit). After
+ * the allocator (application.ensureMbSlots, setProfileCount) moved a profile, lmMbProfileLooksAgain
+ * gives each unit whose profile changed its look again through its own refresh
+ * (Spect._lmRefreshProfileSkin, as assignMbSlot does): it kept the old skin until it died. Not per
+ * frame: only around an allocation. */
+function lmMbProfilesNow(was) {
+    for (var sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) was[sl] = lmMbPlayers.slots[sl] ? lmMbProfileIdx(lmMbPlayers.slots[sl]) : undefined;
+    return was;
+}
+function lmMbProfileLooksAgain(was) {
+    for (var sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) {
+        var u = lmMbPlayers.slots[sl];
+        if (u && was[sl] !== undefined && lmMbProfileIdx(u) !== was[sl] && typeof u._lmRefreshProfileSkin === 'function') u._lmRefreshProfileSkin();
+    }
+}
+window.lmMbProfilesNow = lmMbProfilesNow;
+window.lmMbProfileLooksAgain = lmMbProfileLooksAgain;
 /* legendmod.multiBoxPlayerExists: one writer, true while a unit (player) exists */
 function lmMbSyncExists() {
     var lm = window.legendmod, has = lmMbUnits(_lmMbList).length > 0;

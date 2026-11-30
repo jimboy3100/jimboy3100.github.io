@@ -1948,9 +1948,11 @@ function _lmFoodFeeds(sp) {
     if (sp.player === true && sp.active === false) return false;
     return true;
 }
-function _lmFoodContributes(sp, now) {
-    return typeof lmSrcContributes === 'function' ? lmSrcContributes(sp, now) : lmSrcFeeds(sp, now);
-}
+/* FM-01: whether a connection's pellets are fresh evidence is lmSrcContributes itself (this file),
+ * the predicate of the frame's hide step and the Full Map health: no second test here (a fallback to
+ * lmSrcFeeds took a verified source before its first world update, or one without a world update
+ * for LM_MB_STALL_MS, as fresh). Feeding (_lmFoodFeeds: verified and not a dead unit) stays its
+ * own state: a source that feeds but does not contribute keeps its pellets as stale evidence. */
 /* had the main socket world updates, none for LM_SRC_STALE_MS? (0 before the first one of its
  * connection: nothing known, not stalled) */
 function _lmFoodMainStalled(now) {
@@ -2025,7 +2027,7 @@ function _lmFoodStaleSweep(spects, now) {
     e = LM_FOOD_COV_EDGE;
     for (i = 0; i < spects.length; i++) {
         sp = spects[i];
-        if (!sp || !(sp.number > 0) || !_lmFoodContributes(sp, now)) continue;
+        if (!sp || !(sp.number > 0) || !lmSrcContributes(sp, now)) continue;
         _lmFoodFreshAt[sp.number] = q;
         if (sp.player === true || typeof sp._lmCoverageOk !== 'function' || !sp._lmCoverageOk(now) || typeof sp._lmServerViewDisplay !== 'function') continue;
         if (sp.tile != null && !(typeof sp._lmTileArrived === 'function' && sp._lmTileArrived(null, now))) continue;
@@ -2077,7 +2079,7 @@ function lmFoodFrame() {
             });
         }
         /* stale evidence (see above): its pellets stay; contributing again, all of them are back */
-        var stale = feeds && !_lmFoodContributes(sp, now);
+        var stale = feeds && !lmSrcContributes(sp, now);
         if (stale) stales++;
         if ((F.stale.get(sp.number) === true) !== stale) {
             if (stale) {
