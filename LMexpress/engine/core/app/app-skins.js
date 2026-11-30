@@ -1798,7 +1798,10 @@
                 this.drawSelectedCell(this.miniMapCtx);
                 this.w = ogario.playerX;
                 this.u = ogario.playerY;
-                this.currentSector = this.calculateMapSector(this.w, this.u, true);
+                /* the sector (team chat %currentSector%, quadrant replies) is the player you control,
+                 * not the camera: with "View on middle of the players" it is between the players */
+                var _lmSecP = (typeof lmPlayerPoint === 'function' && lmPlayerPoint(false, false, this._lmSecPt || (this._lmSecPt = {}))) || { x: this.w, y: this.u };
+                this.currentSector = this.calculateMapSector(_lmSecP.x, _lmSecP.y, true);
                 this.miniMapCtx.font = defaultSettings.miniMapFontWeight + ' ' + (e - 6) + 'px ' + defaultSettings.miniMapFontFamily;
                 this.miniMapCtx.fillStyle = defaultSettings.miniMapMyCellColor;
                 this.miniMapCtx.globalAlpha = 1;
