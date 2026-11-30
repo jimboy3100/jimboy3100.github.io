@@ -278,7 +278,46 @@
     "nicks/nicknamechars.html",
     "LMmobile/index.html",
     "LMexpress/olddeals.html",
-    "nicks/emoji/index.html"
+    "nicks/emoji/index.html",
+    "LMexpress/modules/admin/ban-system.js",
+    "LMexpress/modules/agartool.js",
+    "LMexpress/modules/chat/chat-commands.js",
+    "LMexpress/modules/chat/chat-panel-toggles.js",
+    "LMexpress/modules/server/agar-versions.js",
+    "LMexpress/modules/settings/cloud-settings.js",
+    "LMexpress/modules/settings/settings-io.js",
+    "LMexpress/modules/shop/deal-skin-helpers.js",
+    "LMexpress/modules/shop/deal-utils.js",
+    "LMexpress/modules/shop/shop-balance.js",
+    "LMexpress/modules/shop/shop-button-helpers.js",
+    "LMexpress/modules/shop/shop-buy-skin.js",
+    "LMexpress/modules/shop/shop-config-loader.js",
+    "LMexpress/modules/shop/shop-config-validation.js",
+    "LMexpress/modules/shop/shop-deal-card.js",
+    "LMexpress/modules/shop/shop-deals-grid.js",
+    "LMexpress/modules/shop/shop-image-loader.js",
+    "LMexpress/modules/shop/shop-modal-factory.js",
+    "LMexpress/modules/shop/shop-payment.js",
+    "LMexpress/modules/shop/shop-theme.js",
+    "LMexpress/modules/shop/skin-config-resolver.js",
+    "LMexpress/modules/shop/skin-discovery.js",
+    "LMexpress/modules/shop/skin-equip.js",
+    "LMexpress/modules/shop/skin-grid-helpers.js",
+    "LMexpress/modules/shop/skin-ownership.js",
+    "LMexpress/modules/shop/skin-shop-core.js",
+    "LMexpress/modules/skins/animated-skins.js",
+    "LMexpress/modules/skins/skin-utils.js",
+    "LMexpress/modules/theme/hud-bg.js",
+    "LMexpress/modules/theme/theme-data.js",
+    "LMexpress/modules/theme/theme-sync.js",
+    "LMexpress/modules/theme/ui-kit.js",
+    "LMexpress/modules/ui/button-hover.js",
+    "LMexpress/modules/ui/menu.js",
+    "LMexpress/modules/ui/panel-toggles.js",
+    "LMexpress/modules/ui/promo.js",
+    "LMexpress/modules/utils/_namespace.js",
+    "LMexpress/modules/utils/inject.js",
+    "LMexpress/modules/winstack.js"
   ],
   "groups": {
     "a: LMexpress/modules": [
@@ -661,6 +700,12 @@
     ],
     "quarantine/extras-old/gamble.html": [
       "/^'℄🌀Jimboy3100', /"
+    ],
+    "LMexpress/modules/shop/shop-deals-grid.js": [
+      "4px 14px"
+    ],
+    "LMexpress/modules/theme/ui-kit.js": [
+      "/^(?::root\\{--lm-w-|--lm-w-[a-z-]+:$|\\),var\\(--lm-menu-bg, none\\) center\\/cover no-repeat;$)/"
     ]
   }
 }

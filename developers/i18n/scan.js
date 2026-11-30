@@ -5,6 +5,7 @@
  *
  *   node developers/i18n/scan.js <file>...            findings of these files (path:line  kind  text)
  *   node developers/i18n/scan.js --strict <file>...   the same, exit 1 when there is any finding
+ *   node developers/i18n/scan.js --strict             the gate: every file of scan-config.json "strict"
  *   node developers/i18n/scan.js --report             counts for every file of the stage-2 groups
  *   node developers/i18n/scan.js --json <file>...     findings as JSON
  *
@@ -351,6 +352,12 @@ module.exports = { scanFile, groups, jsLiterals, textLike, config };
 
 if (require.main === module) {
     const args = process.argv.slice(2);
+    const usage = (why) => {
+        console.log(why + '\nusage: node developers/i18n/scan.js [--strict] [--json] <file>... | --strict (the files of scan-config.json "strict") | --report');
+        process.exit(2);
+    };
+    const unknownFlags = args.filter((a) => a[0] === '-' && ['--strict', '--json', '--report'].indexOf(a) === -1);
+    if (unknownFlags.length) usage('unknown option: ' + unknownFlags.join(' '));
     const strict = args.indexOf('--strict') >= 0;
     const json = args.indexOf('--json') >= 0;
     if (args.indexOf('--report') >= 0) {
@@ -376,7 +383,15 @@ if (require.main === module) {
         console.log('\ntotal: ' + total + '  (strict, must stay 0: ' + (config.strict || []).join(', ') + ')');
         process.exit(0);
     }
-    const files = args.filter((a) => a.indexOf('--') !== 0);
+    let files = args.filter((a) => a[0] !== '-');
+    /* --strict without files is the gate of AGENTS.md: the strict list (it scanned nothing and passed) */
+    if (!files.length) {
+        if (!strict) usage('no file given');
+        files = (config.strict || []).slice();
+        if (!files.length) usage('scan-config.json has no "strict" files');
+    }
+    const missing = files.filter((f) => !fs.existsSync(path.isAbsolute(f) ? f : path.join(I.ROOT, f)) && !fs.existsSync(f));
+    if (missing.length) usage('no such file: ' + missing.join(', '));
     let all = [];
     files.forEach((f) => { all = all.concat(scanFile(f)); });
     if (json) console.log(JSON.stringify(all, null, 2));
