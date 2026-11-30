@@ -4084,5 +4084,41 @@
     "id": "Permainan BR dimulai!",
     "ja": "BR ゲームが始まりました！",
     "it": "Partita BR iniziata!"
+  },
+  "game2.discoveryFailed": {
+    "en": "Discover features could not be loaded.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "game2.themeWorkshopFailed": {
+    "en": "Theme workshop could not be loaded.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

@@ -132,43 +132,44 @@
         L.load('analytics', 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + v()).catch(function () { window._lmAnalyticsLoadFailed = true; });
     };
     window._lmAnalyticsLoad();
+    /* Features loaded the first time they are used (Replay Studio, Practice, Discover features, the
+     * Theme workshop): lazy(load, ready, run, failKey) gives the function that runs a call at once
+     * when the feature is there (ready()), else keeps it with the other calls made while load() (its
+     * L.load downloads) runs and runs them in order once the feature is there. A failed download
+     * drops them and says so (failKey); the next call loads it again (L.load retries a failed one). */
+    function lazy(load, ready, run, failKey) {
+        var queue = null;
+        return function (action, arg) {
+            if (ready()) return run(action, arg);
+            if (queue) { queue.push([action, arg]); return; }
+            queue = [[action, arg]];
+            load().then(function () {
+                var q = queue || [];
+                queue = null;
+                if (ready()) q.forEach(function (a) { run(a[0], a[1]); });
+            }, function () {
+                queue = null;
+                if (window.toastr) toastr.error(lmT(failKey));
+            });
+        };
+    }
     /* Replay Studio (timeline, bookmarks, replay library): loaded the first time it is opened.
      * lmReplayStudio('open') opens the window. */
-    var _lmRsQueue = null;
-    window.lmReplayStudio = function (action, arg) {
-        if (window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function') return window.LMReplayStudio.run(action, arg);
-        if (_lmRsQueue) { _lmRsQueue.push([action, arg]); return; }
-        _lmRsQueue = [[action, arg]];
-        L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v()).then(function () {
-            var q = _lmRsQueue || [];
-            _lmRsQueue = null;
-            if (window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function') q.forEach(function (a) { window.LMReplayStudio.run(a[0], a[1]); });
-        }, function () {
-            _lmRsQueue = null;
-            if (window.toastr) toastr.error(lmT('game2.replayStudioFailed'));
-        });
-    };
+    window.lmReplayStudio = lazy(function () {
+        return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v());
+    }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function'; },
+    function (action, arg) { return window.LMReplayStudio.run(action, arg); }, 'game2.replayStudioFailed');
     /* HUD editor: saved HUD layouts (applied only when one is active); the editor itself loads
      * when it is first opened (Theme > HUD, a hotkey with no default key) */
     L.load('hudEditor', 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js?v=' + v());
     /* Practice arena (offline drills against bots, personal bests and ghosts): loaded the first
      * time it is opened. lmPractice('open' | 'close' | 'toggle'); the simulation loads first. */
-    var _lmPrQueue = null;
-    window.lmPractice = function (action, arg) {
-        if (window.LMPractice && typeof window.LMPractice.run === 'function') return window.LMPractice.run(action, arg);
-        if (_lmPrQueue) { _lmPrQueue.push([action, arg]); return; }
-        _lmPrQueue = [[action, arg]];
-        L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js?v=' + v()).then(function () {
+    window.lmPractice = lazy(function () {
+        return L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js?v=' + v()).then(function () {
             return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js?v=' + v());
-        }).then(function () {
-            var q = _lmPrQueue || [];
-            _lmPrQueue = null;
-            if (window.LMPractice && typeof window.LMPractice.run === 'function') q.forEach(function (a) { window.LMPractice.run(a[0], a[1]); });
-        }, function () {
-            _lmPrQueue = null;
-            if (window.toastr) toastr.error(lmT('game2.practiceFailed'));
         });
-    };
+    }, function () { return !!window.LMPractice && typeof window.LMPractice.run === 'function'; },
+    function (action, arg) { return window.LMPractice.run(action, arg); }, 'game2.practiceFailed');
     /* Small tools: radial command menu, the screenshot window, the Hotkeys window's key check
      * and the HUD hide of Show/hide HUD (Alt+H) with its capture (windows and hotkeys
      * without default keys; nothing runs until one is used) */
@@ -181,11 +182,22 @@
     L.load('lab', 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + v());
     /* The custom macros are removed: the macros kept in this browser are deleted */
     try { localStorage.removeItem('lmCustomMacros'); } catch (e) { }
-    /* Discover features guide and "What works on this server" (the link of the "What's new" toast) */
-    L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
-    /* Theme workshop window (its button at the top of the Theme tab);
-     * nothing runs until it is opened */
-    L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
+    /* Discover features guide (its entry: the button in the footer of the Mod Info window; scripts
+     * open it the same way): loaded the first time it is opened. The file puts its own
+     * LMDiscovery in place of this one. */
+    var _lmDcRun = lazy(function () {
+        return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
+    }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; },
+    function (action) { return window.LMDiscovery[action](); }, 'game2.discoveryFailed');
+    if (!window._lmDiscoveryLoaded) window.LMDiscovery = { open: function () { _lmDcRun('open'); } };
+    /* Theme workshop window (its button at the top of the Theme tab, app-menu.js): loaded the
+     * first time it is opened. The file puts its own LMThemeWorkshop in place of this one (no theme
+     * preview can run before, so callers of LMThemeWorkshop.settle have nothing to end). */
+    var _lmTwRun = lazy(function () {
+        return L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
+    }, function () { return !!window._lmThemeWorkshopLoaded && !!window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function'; },
+    function (action) { return window.LMThemeWorkshop[action](); }, 'game2.themeWorkshopFailed');
+    if (!window._lmThemeWorkshopLoaded) window.LMThemeWorkshop = { open: function () { _lmTwRun('open'); }, toggle: function () { _lmTwRun('toggle'); } };
     /* Window stacking: the window opened or touched last comes in front of the other open ones */
     L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
 })();

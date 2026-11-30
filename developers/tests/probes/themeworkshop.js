@@ -29,6 +29,9 @@
   };
   try {
     $('#theme .lm-tw-open').first().trigger('click');
+    /* the file is loaded the first time the window opens (feature-loaders.js) */
+    for (i = 0; i < 40 && !document.getElementById('lm-tw'); i++) await wait(250);
+    TW = window.LMThemeWorkshop;
     var f = document.getElementById('lm-tw');
     if (!f) return { fail: fail.concat(['window did not open from the Theme tab button']) };
     var win = f.querySelector('.lm-tw-win');

@@ -15,7 +15,10 @@
   var before = dms.hudMoveDir;
   try {
     L.open();
+    /* the file is loaded the first time the guide opens (feature-loaders.js) */
+    for (w = 0; w < 30 && !document.getElementById('lm-dc'); w++) await sleep(200);
     await sleep(150);
+    L = window.LMDiscovery;
     var root = document.getElementById('lm-dc');
     var panel = root && root.querySelector('.lm-dc-panel');
     if (!panel) { fail.push('window did not open'); return { fail: fail, info: info }; }

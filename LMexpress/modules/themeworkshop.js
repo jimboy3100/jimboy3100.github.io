@@ -4,8 +4,9 @@
  * live preview (Keep / Revert, back by itself after 15 s), comparison of any two themes and a gallery
  * of themes shipped in the repo (ogario/themes/catalogue.json). No import / export tab of its own
  * (it confused players next to Settings > Export / Import, which also carries the theme);
- * importText stays for the tests. Opened from its button in the Theme tab (no hotkey).
- * Nothing runs until the window is opened.
+ * importText stays for the tests. Opened from its button at the top of the Theme tab (no hotkey;
+ * the button is made with the tab, app-menu.js). This file is loaded the first time the window
+ * is opened (feature-loaders.js), so nothing of it runs before.
  *
  * A theme package is data only:
  *   { format: "lm-theme", version: 1, name, author, description, created,
@@ -1318,24 +1319,10 @@
 
     /* ═══ Start ═══ */
     var started = false;
-    /* the window's button: at the top of the Theme tab, where the Theme preset list was (the
-     * shipped presets are in this window now) */
-    function addButton() {
-        var $ = jq();
-        if (!$ || $('#theme .lm-tw-open').length) return !!$;
-        var anchor = $('#theme-main');
-        if (!anchor.length) return false;
-        $('<button type="button" class="btn btn-block btn-info lm-tw-open"></button>').attr('data-i18n', P + 'title').text(tx('title')).prependTo(anchor.first()).on('click', /** @param {any} e a jQuery event (untyped library) */ function (e) {
-            e.preventDefault();
-            open();
-        });
-        return true;
-    }
     function init() {
         if (started) return;
         started = true;
         guardSave();
-        addButton();
     }
     var tries = 0;
     function boot() {

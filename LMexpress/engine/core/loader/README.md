@@ -19,12 +19,17 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 - `L.load(id, url)`: one optional feature script. The same id while it loads or after it loaded returns
   the same promise (counted as `duplicateLoadRequests`); a failed one loads again; `L.isLoaded(id)`,
   `L.retry(id)`.
-- Lazy features load on first use through a queueing stub: `window.lmReplayStudio(action, arg)` loads
-  `modules/replaystudio.js`, `window.lmPractice(action, arg)` loads `modules/practice-sim.js` then
-  `modules/practice.js`; calls made while loading run afterwards in order.
+- Lazy features load on first use through one queueing stub, `lazy(load, ready, run, failKey)`:
+  `window.lmReplayStudio(action, arg)` loads `modules/replaystudio.js`, `window.lmPractice(action, arg)`
+  loads `modules/practice-sim.js` then `modules/practice.js`; the stand-ins `window.LMDiscovery.open()`
+  (`modules/discovery.js`) and `window.LMThemeWorkshop.open()` / `toggle()` (`modules/themeworkshop.js`;
+  its Theme tab button is made by `app-menu.js`) load their file, which then puts its own object in
+  their place. Calls made while loading run afterwards in order; a failed download says so and the
+  next call loads it again.
 - Features started at boot: extended UI, HUD helpers, gamepad, notifications, director, AgarTool,
-  death recap, analytics, HUD editor, small tools, accessibility, plugins, lab, discovery,
-  theme workshop, window stacking.
+  death recap, analytics, HUD editor (it applies the saved HUD layout at start; its editor window,
+  `hudeditor-ui.js`, loads on first open), small tools, accessibility, plugins, lab (`LMLab.register` is
+  called by plugins as they start), window stacking.
 
 ## Invariants
 
@@ -41,7 +46,8 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 ## Entry points
 
 `window._lmLoader.load(id, url)`, `isLoaded(id)`, `retry(id)`, `add(base, list, ver)`, `self(re, dflt)`;
-`window.lmReplayStudio`, `window.lmPractice`, `window._lmAnalyticsLoad`.
+`window.lmReplayStudio`, `window.lmPractice`, `window.LMDiscovery` and `window.LMThemeWorkshop` (stand-ins until
+loaded), `window._lmAnalyticsLoad`.
 
 ## Verification
 

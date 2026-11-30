@@ -2287,6 +2287,15 @@
             $("#exp-imp-settings").append('<textarea id="import-settings" class="form-control" rows="14" cols="100" spellcheck="false"></textarea><button id="import-settings-btn" class="btn btn-block btn-success">' +
                 textLanguage.importSettings + "</button>");
             if (Settings) Settings.setThemeMenu();
+            /* the Theme workshop's button, at the top of the Theme tab where the Theme preset list was:
+             * the window (ogario/modules/themeworkshop.js) is loaded the first time it is opened
+             * (feature-loaders.js LMThemeWorkshop) */
+            $('<button type="button" class="btn btn-block btn-info lm-tw-open" data-i18n="modules.themeworkshop.title"></button>')
+                .text(lmT('modules.themeworkshop.title')).prependTo('#theme-main')
+                .on('click', /** @param {any} ev a jQuery event (untyped library) */ function (ev) {
+                    ev.preventDefault();
+                    if (window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function') window.LMThemeWorkshop.open();
+                });
             /** @type {number} */
             var e = 0;
             for (; e < profiles.length; e++) {

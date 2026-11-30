@@ -155,16 +155,23 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
   check("the menu's 'i' opens the Mod Info window", /id="ModInfoQuick"[^>]*onclick="openhelper\(\);return false;"/.test(v4) && /utils\/legendhelper\.js/.test(v4));
   check('Mod Info footer has the entry, with the guide\'s own title text and the footer\'s button style',
     /id="DiscoverFeaturesBtn" onclick="return openDiscoverFromHelper\(event\);" class="btn btn-primary" style="margin-left:10px;">' \+ _lmHTx\('modules\.discovery\.title'\)/.test(helper));
-  /* every place that opens it: only that entry (scripts call LMDiscovery.open themselves) */
-  const openers = [];
+  /* every place that opens it: only that entry (scripts call LMDiscovery.open themselves); the
+   * feature loader names it too: its stand-in LMDiscovery downloads the file on the first open */
+  const openers = ['LMexpress/engine/core/loader/feature-loaders.js'];
   const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).forEach(e => {
     const p = d + '/' + e.name;
     if (e.isDirectory()) { if (!/^(node_modules|\.git)$/.test(e.name)) walk(p); }
-    else if (/\.(js|html)$/.test(e.name) && /LMDiscovery\.open\b/.test(fs.readFileSync(path.join(root, p), 'utf8'))) openers.push(p);
+    else if (/\.(js|html)$/.test(e.name) && openers.indexOf(p) < 0 && /LMDiscovery\.open\b/.test(fs.readFileSync(path.join(root, p), 'utf8'))) openers.push(p);
   });
   ['LMexpress/engine', 'LMexpress/modules', 'LMexpress/utils', 'LMmobile', 'languages'].forEach(walk);
-  check('one entry only (no HUD button, no other menu entry)' + (openers.length !== 2 ? ' (' + openers.join(', ') + ')' : ''),
-    openers.sort().join() === 'LMexpress/modules/discovery.js,LMexpress/utils/legendhelper.js');
+  check('one entry only (no HUD button, no other menu entry)' + (openers.length !== 3 ? ' (' + openers.join(', ') + ')' : ''),
+    openers.sort().join() === 'LMexpress/engine/core/loader/feature-loaders.js,LMexpress/modules/discovery.js,LMexpress/utils/legendhelper.js');
+  /* loaded the first time it is opened: the loader's stand-in until then */
+  {
+    const fl = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.js'), 'utf8');
+    check('not downloaded at boot: the feature loader\'s LMDiscovery stand-in loads it on the first open',
+      !/\n {4}L\.load\('discovery'/.test(fl) && /window\.LMDiscovery = \{ open: function \(\) \{ _lmDcRun\('open'\); \} \}/.test(fl));
+  }
 
   /* the real file in a vm with a small jQuery stand-in */
   const run = withDiscovery => {

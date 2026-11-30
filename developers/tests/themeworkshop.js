@@ -243,6 +243,12 @@ check('My themes store: every theme, its sound and its version show in the works
   const map = { F7: 'hk-lmThemeWorkshop', Q: 'hk-feed' };
   check('a saved key on the Theme workshop is dropped quietly, the others stay', rctx.lmRenameOldHotkeys(map) === true && J(map) === J({ Q: 'hk-feed' }));
   check('the workshop is loaded, My themes is not', main.indexOf('modules/themeworkshop.js') > 0 && main.indexOf('mythemes') < 0 && !fs.existsSync(_lmResolvePath('ogario/modules/' + 'mythemes.js')));
+  /* loaded the first time it is opened: the button is made with the Theme tab (app-menu.js), the
+   * feature loader's LMThemeWorkshop stand-in loads the file; the file makes no second button */
+  check('not downloaded at boot: the button opens the loader\'s stand-in',
+    !/\n {4}L\.load\('themeWorkshop'/.test(main) && /window\.LMThemeWorkshop = \{ open: function \(\) \{ _lmTwRun\('open'\); \}/.test(main) &&
+    /class="btn btn-block btn-info lm-tw-open" data-i18n="modules\.themeworkshop\.title"><\/button>'\)[\s\S]{0,120}\.prependTo\('#theme-main'\)[\s\S]{0,400}window\.LMThemeWorkshop\.open\(\)/.test(main) &&
+    mod.indexOf('lm-tw-open') < 0);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');

@@ -75,9 +75,45 @@ function verifyPhoneLoader() {
     assert(added.length === 1 && added[0].src === 'https://www.legendmod.ml/LMmobile/LMmobile.js' + v, 'play.html: a phone loads LMmobile.js with the page\'s version ' + v);
     console.log('ok play.html: a phone loads LMmobile.js with the page\'s version (' + v + ')');
 }
+/* Features loaded on first use (feature-loaders.js lazy): none of them is downloaded at boot; the
+ * calls made while the file loads run once, in order, after it; a failed download drops them, says
+ * so, and the next call loads it again. */
+function verifyLazy() {
+    const vm = require('node:vm');
+    const src = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.js'), 'utf8').replace(/\r\n/g, '\n');
+    for (const id of ['replayStudio', 'practiceSim', 'practice', 'discovery', 'themeWorkshop']) {
+        assert(src.indexOf("\n    L.load('" + id + "'") < 0, id + ': not loaded at boot');
+        assert(src.indexOf("L.load('" + id + "'") > 0, id + ': still loaded by the feature loader');
+    }
+    const fn = /\n {4}function lazy\([\s\S]*?\n {4}\}\n/.exec(src);
+    assert(fn, 'lazy() found');
+    const errors = [], ran = [], loads = [];
+    const ctx = { toastr: { error: (m) => errors.push(m) }, lmT: (k) => k };
+    ctx.window = ctx;
+    const lazy = vm.runInNewContext(fn[0] + 'lazy', ctx);
+    let ready = false;
+    const stub = lazy(() => new Promise((res, rej) => loads.push({ res, rej })), () => ready, (a, b) => ran.push(a + ':' + b), 'x.failed');
+    const tick = () => new Promise((r) => setTimeout(r));
+    stub('open'); stub('view', 'dash');
+    assert.equal(loads.length, 1, 'one download for the calls made while it loads');
+    loads[0].rej();
+    return tick().then(() => {
+        assert.deepEqual(errors, ['x.failed'], 'a failed download says so'); assert.equal(ran.length, 0, 'and drops the calls');
+        stub('open');
+        assert.equal(loads.length, 2, 'the next call loads it again');
+        stub('view', 'dash');
+        ready = true; loads[1].res();
+        return tick();
+    }).then(() => {
+        assert.deepEqual(ran, ['open:undefined', 'view:dash'], 'queued calls run once, in order, after the load');
+        stub('close');
+        assert.equal(loads.length, 2, 'loaded: no new download'); assert.equal(ran[2], 'close:undefined', 'loaded: runs at once');
+        console.log('ok lazy features: not loaded at boot, calls queued until loaded, failure and retry');
+    });
+}
 if (require.main === module) {
     verifyPhoneLoader();
-    verifyLoaders().catch((e) => { console.error(e); process.exitCode = 1; });
+    verifyLoaders().then(verifyLazy).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }
 module.exports = verify;
