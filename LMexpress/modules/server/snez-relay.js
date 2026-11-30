@@ -293,6 +293,18 @@
         var server = normalizeSnezText(serverValue, 500);
         var result = { token: '', region: '', mode: '' };
         if (!server) return null;
+        /* the presence string updateDetails sends: 'live-arena-' + token + '.agar.io' [+ '&r=' + region + '&m=' + mode];
+           the token can be packed, host:port, host/path or a whole wss:// arena address */
+        var presence = server.match(/^live-arena-(.+?)\.agar\.io(?=&r=|&m=|$)/);
+        if (presence && /^(wss?:\/\/)?[A-Za-z0-9._:\/-]{1,200}$/.test(presence[1])) {
+            result.token = presence[1];
+            var rest = server.slice(presence[0].length);
+            if (rest && typeof window.getParameterByName === 'function') {
+                result.region = normalizeSnezText(window.getParameterByName('r', rest), 50);
+                result.mode   = normalizeSnezText(window.getParameterByName('m', rest), 50);
+            }
+            return result;
+        }
         try {
             var parsedUrl = new URL(server.indexOf('://') === -1 ? 'wss://' + server : server);
             var host = parsedUrl.hostname;

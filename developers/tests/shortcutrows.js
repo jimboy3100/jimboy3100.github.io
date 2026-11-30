@@ -238,5 +238,17 @@ ctx.LM.boot.bindEvents();
     check('search relay missing: a name search falls back to the server search, no error', !err && handled.join() === 'SomePlayer', err || handled.join());
     ctx.getSNEZServers = relay;
 }
+/* 13. snez-relay.js parseSnezServer reads the presence string updateDetails sends:
+ * 'live-arena-' + #server-token + '.agar.io' [+ '&r=' + region + '&m=' + mode], whatever the token is */
+{
+    const tail = '&r=EU-London&m=:ffa';
+    const tokens = { 'packed token': 'abc1234', 'host:port': 'ffa.legendmod.ml:8080', 'host/path': 'ffa.legendmod.ml/el-teams',
+        'whole wss arena address': 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-central-2/1-2-3-4' };
+    for (const k of Object.keys(tokens)) {
+        const t = tokens[k], a = ctx.parseSnezServer('live-arena-' + t + '.agar.io' + tail), b = ctx.parseSnezServer('live-arena-' + t + '.agar.io');
+        check('presence ' + k + ': token, region and mode read back', a && a.token === t && a.region === 'EU-London' && a.mode === ':ffa' && b && b.token === t && b.region === '' && b.mode === '', JSON.stringify([a, b]));
+    }
+    check('presence with markup in the token: rejected', ctx.parseSnezServer('live-arena-<img src=x>.agar.io' + tail) === null);
+}
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
