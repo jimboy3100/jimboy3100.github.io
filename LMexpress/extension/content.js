@@ -56,6 +56,38 @@ function lmxStage(diag, startedAt, next, info) {
     try { sessionStorage.setItem('lmx-boot', JSON.stringify(diag)); } catch (e) { }
 }
 
+/* ---- start timing, read before the takeover. early: none of agar.io's scripts ran yet; partial: its page is
+ * still being read, but its first scripts ran (agar.io's game code is in its <head>, so it is running); late:
+ * its whole page and game ran (a slow manager; an extension enabled or updated on an open agar.io tab). ---- */
+function lmxStartTiming() {
+    return document.readyState !== 'loading' ? 'late' : lmxAgarScriptRan() ? 'partial' : 'early';
+}
+function lmxAgarScriptRan() {
+    /* a script of agar.io's page (in it from the start) that the page goes on after has run: the parser
+     * waits for it. Its inline head scripts count too: they start its ad SDK and pixel, which are async
+     * and still run after document.open(). Not counted: scripts added by a manager or another extension
+     * (made with createElement, so async; or with an extension, blob: or data: address; or put in
+     * <html> itself at document start, before agar.io's <head> existed) and non-JS ones (JSON data, modules). */
+    var list = document.getElementsByTagName('script');
+    for (var i = 0; i < list.length; i++) {
+        var s = list[i];
+        if (s === document.currentScript || s.async || s.defer) continue;
+        if ((s.type && !/javascript/i.test(s.type)) || (s.src ? !/^https?:/i.test(s.src) : s.parentNode === document.documentElement)) continue;
+        for (var n = s; n && n !== document; n = n.parentNode) if (n.nextSibling) return true;
+    }
+    return false;
+}
+
+/* ---- agar.io's ads on a partial or late start: agar.io's head (window.aiptag, then the async AdinPlay tag)
+ * may already have started its ad SDK, which still runs after document.open(). Its automatic interstitial has
+ * no ad unit in AdinPlay's agar.io config ("agar-io_interstitial", no adserver id), so GPT logged
+ * "Invalid arguments: googletag.defineOutOfPageSlot(undefined, 5)" on the Legend page. Legend Mod shows no
+ * agar.io ads: this script, written into the head of the page a loader writes over agar.io's, sets
+ * aiptag.disableInterstitialAd, AdinPlay's own switch, in agar.io's world, so a tag still downloading starts
+ * without it. It never creates or replaces aiptag (agar.io's head made it, with its own cmd queue); an early
+ * start never has the tag, so then it is not written. ---- */
+var LMX_AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInterstitialAd = true; } catch (e) { }</script>'; /* i18n-ok: code */
+
 /* ---- lifecycle: the mod's init(<version>[, <loader>]) call at the end of the Legend page's body, after its
  * own scripts, with its readiness signal: the DOM events lmx-init-ok / lmx-init-missing (the loaders do not
  * run in the page's world) and html[data-lmx-init] for a page whose call ran while it was being written ---- */
@@ -164,12 +196,20 @@ let stopped = false;
  * Stages and diagnostics, the same as the userscript's (LMexpress.user.js): ROUTING -> TAKEOVER -> LOADING ->
  * INITIALIZING -> READY, or FAILED / RECOVERY, with their times in sessionStorage "lmx-boot" (written only
  * while this extension handles the page, so the userscript's record of its own pages stays). A static
- * document_start content script always starts before agar.io's scripts: the only late start is a switch
- * turned on since the last visit, which gets one guarded reload (below).
+ * document_start content script starts before agar.io's scripts on a page load; it starts after them
+ * (partial or late, the shared lmxStartTiming, read before the takeover) when Firefox runs it in an agar.io
+ * tab that was already open as the extension is installed, enabled or updated, and on a switch turned on
+ * since the last visit, which first gets one guarded reload (below).
  */
 const now = () => { try { return performance.now(); } catch (e) { return 0; } };
 const startedAt = now();
-const diag = { loader: 'extension', version: modVersion, mode: path, timing: 'early', states: [], source: '', release: '', conflict: '' };
+const startTiming = lmxStartTiming();
+const diag = { loader: 'extension', version: modVersion, mode: path, timing: startTiming, states: [], source: '', release: '', conflict: '' };
+/* After agar.io's head ran, its AdinPlay tag may start its ad SDK even after the takeover: its interstitial
+ * (no ad unit for agar.io: GPT's "defineOutOfPageSlot(undefined, 5)") is switched off with the shared
+ * LMX_AD_GUARD in the takeover page and again in the Legend page (scripts written into a page run in
+ * agar.io's world, through writer.js or here). An early start writes no such script. */
+let adGuard = startTiming !== 'early';
 function go(next, info) { lmxStage(diag, startedAt, next, info); }
 /* agar.io without the mod, asked for at agar.io/normal by the Legend Express userscript: it writes agar.io's
  * page here (the same note and rule as LMexpress.user.js vanillaWanted), so this page is left to it */
@@ -220,6 +260,7 @@ chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : {
         }
         diag.timing = 'late';
         diag.conflict = 'late-start';
+        adGuard = true;
         claimOwner();
     }
     if (isLegendPath) {
@@ -265,7 +306,7 @@ function stopAgario() {
     /* document.open() drops the rest of agar.io's page and its scripts. Not window.stop(): it marks the
      * page's parser as aborted, and the browser then ignores the later document.open()/write() of the
      * Legend page (the player got a white page) */
-    try { writePage('<!DOCTYPE html><html><head></head><body></body></html>'); } catch (e) { }
+    try { writePage('<!DOCTYPE html><html><head>' + (adGuard ? LMX_AD_GUARD : '') + '</head><body></body></html>'); } catch (e) { }
     try { document.documentElement.innerHTML = ''; } catch (e) { }
     markPage();
 }
@@ -386,7 +427,10 @@ function loadPage(pageUrl, isLegendPage, saved) {
 /* the Legend page with the init call, then its readiness signal (as the userscript's) */
 function writeLegendPage(html, source) {
     go('INITIALIZING', source);
-    writePage(lmxAddInitCall(html, modVersion, 'extension'));
+    let page = lmxAddInitCall(html, modVersion, 'extension');
+    /* first in its <head>, before the Legend page's own scripts */
+    if (adGuard) page = page.replace(/<head(\s[^>]*)?>/i, (tag) => tag + LMX_AD_GUARD);
+    writePage(page);
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
     let settled = false;

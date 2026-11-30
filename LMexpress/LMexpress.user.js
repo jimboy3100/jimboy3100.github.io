@@ -109,6 +109,38 @@ function lmxStage(diag, startedAt, next, info) {
     try { sessionStorage.setItem('lmx-boot', JSON.stringify(diag)); } catch (e) { }
 }
 
+/* ---- start timing, read before the takeover. early: none of agar.io's scripts ran yet; partial: its page is
+ * still being read, but its first scripts ran (agar.io's game code is in its <head>, so it is running); late:
+ * its whole page and game ran (a slow manager; an extension enabled or updated on an open agar.io tab). ---- */
+function lmxStartTiming() {
+    return document.readyState !== 'loading' ? 'late' : lmxAgarScriptRan() ? 'partial' : 'early';
+}
+function lmxAgarScriptRan() {
+    /* a script of agar.io's page (in it from the start) that the page goes on after has run: the parser
+     * waits for it. Its inline head scripts count too: they start its ad SDK and pixel, which are async
+     * and still run after document.open(). Not counted: scripts added by a manager or another extension
+     * (made with createElement, so async; or with an extension, blob: or data: address; or put in
+     * <html> itself at document start, before agar.io's <head> existed) and non-JS ones (JSON data, modules). */
+    var list = document.getElementsByTagName('script');
+    for (var i = 0; i < list.length; i++) {
+        var s = list[i];
+        if (s === document.currentScript || s.async || s.defer) continue;
+        if ((s.type && !/javascript/i.test(s.type)) || (s.src ? !/^https?:/i.test(s.src) : s.parentNode === document.documentElement)) continue;
+        for (var n = s; n && n !== document; n = n.parentNode) if (n.nextSibling) return true;
+    }
+    return false;
+}
+
+/* ---- agar.io's ads on a partial or late start: agar.io's head (window.aiptag, then the async AdinPlay tag)
+ * may already have started its ad SDK, which still runs after document.open(). Its automatic interstitial has
+ * no ad unit in AdinPlay's agar.io config ("agar-io_interstitial", no adserver id), so GPT logged
+ * "Invalid arguments: googletag.defineOutOfPageSlot(undefined, 5)" on the Legend page. Legend Mod shows no
+ * agar.io ads: this script, written into the head of the page a loader writes over agar.io's, sets
+ * aiptag.disableInterstitialAd, AdinPlay's own switch, in agar.io's world, so a tag still downloading starts
+ * without it. It never creates or replaces aiptag (agar.io's head made it, with its own cmd queue); an early
+ * start never has the tag, so then it is not written. ---- */
+var LMX_AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInterstitialAd = true; } catch (e) { }</script>'; /* i18n-ok: code */
+
 /* ---- lifecycle: the mod's init(<version>[, <loader>]) call at the end of the Legend page's body, after its
  * own scripts, with its readiness signal: the DOM events lmx-init-ok / lmx-init-missing (the loaders do not
  * run in the page's world) and html[data-lmx-init] for a page whose call ran while it was being written ---- */
@@ -235,39 +267,18 @@ if (modeName === 'normal' && !vanillaWanted()) {
         try { sessionStorage.removeItem(VANILLA_KEY); } catch (e) { }
     }
 }
-/* early: none of agar.io's scripts ran yet; partial: its page is still being read, but its first scripts
- * ran (agar.io's game code is in its <head>, so it is running); late: its whole page and game ran (the
- * manager was slow). A partial or late start gets the same recovery. */
-function agarScriptRan() {
-    /* a script of agar.io's page (in it from the start) that the page goes on after has run: the parser
-     * waits for it. Its inline head scripts count too: they start its ad SDK and pixel, which are async
-     * and still run after document.open(). Not counted: scripts added by a manager or another extension
-     * (made with createElement, so async; or with an extension, blob: or data: address; or put in
-     * <html> itself at document start, before agar.io's <head> existed) and non-JS ones (JSON data, modules). */
-    var list = document.getElementsByTagName('script');
-    for (var i = 0; i < list.length; i++) {
-        var s = list[i];
-        if (s === document.currentScript || s.async || s.defer) continue;
-        if ((s.type && !/javascript/i.test(s.type)) || (s.src ? !/^https?:/i.test(s.src) : s.parentNode === document.documentElement)) continue;
-        for (var n = s; n && n !== document; n = n.parentNode) if (n.nextSibling) return true;
-    }
-    return false;
-}
-var timing = document.readyState !== 'loading' ? 'late' : agarScriptRan() ? 'partial' : 'early';
+/* early, partial or late (the shared lmxStartTiming): a partial or late start gets the same recovery */
+var timing = lmxStartTiming();
 var startedLate = timing !== 'early';
 
 /* ---- takeover: agar.io's page is replaced by a loading screen in the player's menu colours.
  * document.open() stops its parser and drops the rest of it with its scripts. Not window.stop(): it
  * marks the parser as aborted, and the browser then ignored the later write of the mode's page
  * (a white page). Nothing of agar.io is disabled: WebSocket, timers, fetch... stay as they are.
- * One exception on a partial or late start: agar.io's head (window.aiptag, then the async AdinPlay tag) may
- * already have started its ad SDK, which still runs after document.open(). Its automatic interstitial has
- * no ad unit in AdinPlay's agar.io config ("agar-io_interstitial", no adserver id), so GPT logged
- * "Invalid arguments: googletag.defineOutOfPageSlot(undefined, 5)" on the Legend page. Legend Mod shows no
- * agar.io ads: aiptag.disableInterstitialAd, AdinPlay's own switch, is set in agar.io's world at the
- * takeover, so a tag still downloading starts without it (an early start never has the tag). ---- */
+ * One exception on a partial or late start: AdinPlay's interstitial is switched off in agar.io's world at the
+ * takeover (LMX_AD_GUARD of the shared part: agar.io's ad SDK may already have started). ---- */
 var themeBg = '#00243e', themeBar = '#01d9cc';
-var adGuard = startedLate ? '<script>try { if (window.aiptag) window.aiptag.disableInterstitialAd = true; } catch (e) { }</script>' : ''; /* i18n-ok: code */
+var adGuard = startedLate ? LMX_AD_GUARD : '';
 try {
     var savedTheme = JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}');
     if (/^#[0-9a-f]{3,8}$/i.test(savedTheme.menuPanelColor || '')) themeBg = savedTheme.menuPanelColor;

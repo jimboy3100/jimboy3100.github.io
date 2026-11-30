@@ -14,11 +14,13 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
 
 /* opts: session (sessionStorage), attr (html[data-lm-loader] at the start), search, hash, writer (writer.js
  * is loaded: it takes the pages), fails (how many downloads fail), release (the saved release in
- * chrome.storage.local), data (the downloaded page), slow (the download answers after the timers ran) */
+ * chrome.storage.local), data (the downloaded page), slow (the download answers after the timers ran),
+ * ready (document.readyState, else 'loading'), scripts (agar.io's script elements already in the page) */
 function run(pathname, stored, enabled, opts) {
     opts = opts || {};
     const log = [], ls = Object.assign({}, stored || {}), ss = Object.assign({}, opts.session || {});
     let storageCb = null, msgCb = null, written = '', attr = opts.attr || null, fails = opts.fails || 0, docListeners = {};
+    const pages = [];
     let asked = [], saved = null;
     const timers = [];
     const runTimers = () => { while (timers.length) { const t = timers.shift(); if (t.f) t.f(); } };
@@ -39,9 +41,10 @@ function run(pathname, stored, enabled, opts) {
         sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); } },
         CustomEvent: function (type, init) { this.type = type; this.detail = init.detail; this.cancelable = init.cancelable; },
         document: {
-            documentElement: docEl,
+            documentElement: docEl, readyState: opts.ready || 'loading', currentScript: null,
+            getElementsByTagName: (t) => (t === 'script' ? (opts.scripts || []) : []),
             createElement: () => ({ style: {}, set innerHTML(v) { }, firstChild: { lastChild: {} } }),
-            open() { log.push('open'); docListeners = {}; }, write(h) { written += h; log.push('write'); }, close() { },
+            open() { log.push('open'); docListeners = {}; pages.push(''); }, write(h) { written += h; pages[pages.length - 1] += h; log.push('write'); }, close() { },
             addEventListener: (t, fn) => { docListeners[t] = fn; }
         },
         chrome: {
@@ -57,7 +60,7 @@ function run(pathname, stored, enabled, opts) {
     /* writer.js in agar.io's own world: it cancels the event and writes the page itself */
     ctx.window.dispatchEvent = (e) => {
         if (!opts.writer || e.type !== 'lmx-write-page') return true;
-        written += e.detail; log.push('writer');
+        written += e.detail; pages.push('writer:' + e.detail); log.push('writer');
         return false;
     };
     vm.createContext(ctx);
@@ -72,7 +75,7 @@ function run(pathname, stored, enabled, opts) {
         cb(fails-- > 0 ? { error: 'status 503' } : { data: opts.data || '<html><body>LEGEND</body></html>' });
         runTimers();
     }
-    return { log, sync, ls, ss, written, ctx, asked, saved: () => saved, attr: () => attr, fire: (t) => docListeners[t] && docListeners[t](), boot: () => JSON.parse(ss['lmx-boot'] || '{}') };
+    return { log, sync, ls, ss, written, pages, ctx, asked, saved: () => saved, attr: () => attr, fire: (t) => docListeners[t] && docListeners[t](), boot: () => JSON.parse(ss['lmx-boot'] || '{}') };
 }
 const ORIGIN = 1700000000123.5;
 
@@ -141,6 +144,41 @@ r = run('/', { lmExpressEnabled: '0' }, true, { session: { lmExpressReload: Stri
 check('...taken over late after it: a late start recorded', r.boot().timing === 'late' && r.boot().conflict === 'late-start' && /TAKEOVER LOADING INITIALIZING$/.test(stages(r)));
 r = run('/captcha', {}, true);
 check('captcha page: READY once written', / READY$/.test(stages(r)));
+
+/* agar.io's head already ran (Firefox runs the content scripts in an agar.io tab already open when the extension is
+ * installed, enabled or updated; a switch turned on late): its AdinPlay tag may start its ad SDK after the takeover,
+ * and its interstitial (no ad unit: GPT's "defineOutOfPageSlot(undefined, 5)") is switched off in agar.io's world,
+ * in the takeover page and first in the Legend page's <head>; an early start writes no such script */
+const AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInterstitialAd = true; } catch (e) { }</script>';
+const agarHead = () => { const html = {}, head = { parentNode: html, nextSibling: null }; return { src: '', type: '', async: false, defer: false, parentNode: head, nextSibling: {} }; };
+const HEADED = '<!doctype html><html><head><title>x</title></head><body>LEGEND</body></html>';
+const guardIn = (page) => page.indexOf(AD_GUARD) >= 0;
+r = run('/', {}, true, { data: HEADED, scripts: [agarHead()] });
+check('agar.io\'s inline head script ran (partial): the takeover page switches AdinPlay\'s interstitial off', r.pages[0] === '<!DOCTYPE html><html><head>' + AD_GUARD + '</head><body></body></html>' && r.boot().timing === 'partial');
+check('...and the Legend page again, first in its <head> (before its own scripts), once', r.pages[1].indexOf('<head>' + AD_GUARD + '<title>') > 0 && r.pages[1].split(AD_GUARD).length === 2 && /LEGEND/.test(r.pages[1]));
+r = run('/', {}, true, { data: HEADED, scripts: [agarHead()], writer: true });
+check('...with writer.js both go through it (agar.io\'s own world, Firefox)', r.log.indexOf('open') < 0 && r.pages.length === 2 && r.pages.every((p) => /^writer:/.test(p) && guardIn(p)));
+r = run('/', {}, true, { data: HEADED, ready: 'complete' });
+check('agar.io\'s whole page ran (content scripts run in an open tab): late, guarded', r.boot().timing === 'late' && guardIn(r.pages[0]) && guardIn(r.pages[1]));
+r = run('/legendmod/', {}, true, { data: HEADED, ready: 'interactive' });
+check('...at agar.io/legendmod/ too (the rule\'s target)', guardIn(r.pages[0]) && guardIn(r.pages[1]));
+r = run('/captcha', {}, true, { ready: 'complete' });
+check('...and the captcha page\'s takeover', guardIn(r.pages[0]));
+r = run('/', { lmExpressEnabled: '0' }, true, { data: HEADED, session: { lmExpressReload: String(Date.now()) } });
+check('switched on since the last visit, taken over late (no reload): guarded too', r.boot().timing === 'late' && guardIn(r.pages[0]) && guardIn(r.pages[1]));
+r = run('/', {}, true, { data: HEADED });
+check('an early start (nothing of agar.io ran): no script in the takeover page, none added to the Legend page', r.boot().timing === 'early' && !/<script/i.test(r.pages[0]) && !guardIn(r.pages[1]));
+r = run('/', {}, true, { data: HEADED, scripts: [Object.assign(agarHead(), { async: true })] });
+check('...an extension\'s own (async) script is not agar.io\'s: early', r.boot().timing === 'early' && !guardIn(r.pages.join('')));
+r = run('/shop', {}, true, { ready: 'complete' });
+check('other agar.io pages: left alone, even late', r.log.length === 0);
+/* the switch is set only on agar.io's own aiptag: never made, never replaced (agar.io's head expects its cmd queue) */
+const guardCode = AD_GUARD.replace(/<\/?script>/g, '');
+const noTag = {}; noTag.window = noTag; vm.runInNewContext(guardCode, noTag);
+const cmd = [], tag = { cmd: cmd }, withTag = { aiptag: tag }; withTag.window = withTag; vm.runInNewContext(guardCode, withTag);
+check('the guard: no aiptag made where agar.io had none; agar.io\'s own aiptag kept, with its cmd queue, switch set', !('aiptag' in noTag) &&
+    withTag.aiptag === tag && tag.cmd === cmd && tag.disableInterstitialAd === true && Object.keys(tag).join() === 'cmd,disableInterstitialAd');
+check('the guard is the shared LMX_AD_GUARD (developers/loader/shared.js), the same as the userscript\'s', r.ctx.LMX_AD_GUARD === AD_GUARD);
 r = run('/', {}, true, { session: { 'lm-loader-owner': 'userscript:' + ORIGIN, 'lmx-boot': '{"loader":"userscript"}' } });
 check('a page of the userscript: its own lmx-boot record is left as it is', r.ss['lmx-boot'] === '{"loader":"userscript"}');
 r = run('/shop', {}, true);
