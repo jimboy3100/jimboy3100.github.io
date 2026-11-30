@@ -46,7 +46,7 @@ function calcTarget() {
     }
     Object.keys(_apForcedDisplay).forEach(function (k) { window.legendmod5[k] = _apForcedDisplay[k]; });
     let target;
-    target2 = {};
+    let target2 = {};
     let bestDist = 10000;
     let bestDist2 = 10000;
     let PlayerCell;
@@ -484,7 +484,7 @@ function calcDist(x, y) {
     return Math.round(Math.sqrt(Math.pow(window.legendmod.playerX - x, 2) + Math.pow(window.legendmod.playerY - y, 2)));
 }
 
-function calcDistVirus(x, y, vx, vx) {
+function calcDistVirus(x, y, vx, vy) {
     return Math.round(Math.sqrt(Math.pow(vx - x, 2) + Math.pow(vy - y, 2)));
 }
 
