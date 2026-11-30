@@ -428,9 +428,11 @@ function lmFoodReference(now) {
  * made and freed again when making it fails. */
 function addBox() {
     /* no unit where its socket cannot play (Spect._lmNoUnitServer: a private room's single-use
-     * ticket, a replay, Practice): refused before a slot is held, the player is told why */
-    if (typeof Spect._lmNoUnitServer === 'function' && Spect._lmNoUnitServer()) {
-        if (typeof toastr !== 'undefined') toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT('game2.spMbNoRoom'));
+     * ticket, a replay, Practice, Sigmally / Senpa): refused before a slot is held, the player is
+     * told why (the server's own text for Sigmally / Senpa) */
+    const noUnit = typeof Spect._lmNoUnitServer === 'function' ? Spect._lmNoUnitServer() : '';
+    if (noUnit) {
+        if (typeof toastr !== 'undefined') toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT(noUnit === 'server' ? 'game2.spMbNoServer' : 'game2.spMbNoRoom'));
         return null;
     }
     const reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
@@ -885,16 +887,20 @@ class Spect {
         this.playerSplitCells = 0
     }
 
-    /** @returns {boolean} */
+    /** @returns {'' | 'room' | 'server'} */
     /* A player unit opens legendmod.ws as it is. In an Expanding Land private room that URL holds the
      * main connection's single-use ticket (private-rooms.js: spent once, refused again, every retry
-     * only ran the backoff); a replay or Practice has no game server (LM._lmSpecLocal). No unit is
-     * opened (addBox) or reconnected (connect) there. */
+     * only ran the backoff); a replay or Practice has no game server (LM._lmSpecLocal): 'room'.
+     * Sigmally / Senpa (LM.serverType): a unit speaks only the agar.io handshake (254/255), it never
+     * spawned there and ran its 9 reconnects to FAILED on every Tab; their spectators are refused
+     * the same way (LM._lmSpecReconcile): 'server'. No unit is opened (addBox) or reconnected
+     * (connect) there; '' (falsy) where a unit can play. */
     static _lmNoUnitServer() {
         var lm = typeof legendmod !== 'undefined' ? legendmod : null;
-        if (!lm) return false;
-        return !!((typeof window._lmIsRoomUrl === 'function' && window._lmIsRoomUrl(lm.ws)) ||
-            (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal()));
+        if (!lm) return '';
+        if ((typeof window._lmIsRoomUrl === 'function' && window._lmIsRoomUrl(lm.ws)) ||
+            (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal())) return 'room';
+        return lm.serverType === 'sigmally' || lm.serverType === 'senpa' ? 'server' : '';
     }
 
     /** @returns {ConnectionId} */
@@ -918,10 +924,11 @@ class Spect {
     }
 
     connect() {
-        /* a unit's reconnect (or respawn) after the main connection went to a private room, a replay
-         * or Practice: no socket on that URL; the unit stays offline, its login wait is released */
+        /* a unit's reconnect (or respawn) after the main connection went to a private room, a replay,
+         * Practice, Sigmally or Senpa: no socket on that URL; the unit stays offline, its login wait
+         * is released */
         if (this.player && Spect._lmNoUnitServer()) {
-            console.warn('[SPECT] Unit ' + this.number + ': not connected (private room, replay or Practice)');
+            console.warn('[SPECT] Unit ' + this.number + ': not connected (private room, replay, Practice, Sigmally or Senpa)');
             if (window.MultiPending === this) this._lmLoginEnd(false);
             this._lmUnitSync('connect');
             return;

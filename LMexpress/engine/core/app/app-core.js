@@ -916,8 +916,10 @@
          * profile list) and it opens then: true, nothing opened now. A higher maximum, a free
          * profile or another player's never chooses for the user. Opened as before (false): a slot
          * with a profile, the default look chosen for it (_lmMbPlain), no slot free, no profile
-         * list to choose from (or no page to ask on). */
+         * list to choose from (or no page to ask on), or no unit allowed on this server
+         * (Spect._lmNoUnitServer: addBox refuses it with its toast, no profile question first). */
         _lmMbAskFirst() {
+            if (typeof Spect !== 'undefined' && typeof Spect._lmNoUnitServer === 'function' && Spect._lmNoUnitServer()) return false;
             var reg = lmMbPlayers, sl;
             for (sl = 2; sl <= LM_MB_MAX_PLAYERS && (reg.slots[sl] || reg.reserved[sl]); sl++);
             if (sl > LM_MB_MAX_PLAYERS || typeof this._lmMbAsk !== 'function' || typeof profiles === 'undefined' || !profiles || !profiles.length) return false;

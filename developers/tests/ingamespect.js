@@ -1895,6 +1895,35 @@ for (const withUnit of [false, true]) {
         check('23. the unit cannot be opened: no throw, no unit, focus and main session unchanged (no spawn), the tiles kept', !threw && e.units().length === 0 && e.focus() === 0 &&
             e.ctx.played === 0 && e.LM.multiBoxPlayerExists !== true && e.same(grid, socks), threw);
     }
+    /* MBH-1: a refused unit on Sigmally / Senpa (a unit speaks only the agar.io handshake there):
+     * Tab, the roster's + and mbEnable open nothing (no socket, no slot held, no spawn of P1, no
+     * profile question first), a toast with the server's own text; a unit opened before is not
+     * reconnected there */
+    for (const st of ['sigmally', 'senpa']) {
+        const e = mk({ mainAlive: false }), c = e.ctx;
+        let asked = 0;
+        /* P2 has no profile of its own: a unit allowed would ask for one first (_lmMbAskFirst) */
+        c.profiles.push({ nick: 'P1', skinURL: '' }, { nick: 'P2', skinURL: '' });
+        e.app.mbSlots = [0];
+        e.app._lmMbAsk = () => { asked++; };
+        e.LM.serverType = st;
+        const n0 = e.sockets.length;
+        e.app.multiboxchange();
+        const u = e.app.mbEnable(), u2 = e.app.mbAddPlayer();
+        const warned = (c.warnings || []).filter((t) => t.indexOf('game2.spMbNoServer') >= 0).length;
+        check('23. MBH-1 ' + st + ': Tab / mbEnable / Add Player open no unit: no socket, no slot held, no spawn, no profile question, a toast says why',
+            !u && !u2 && e.units().length === 0 && e.sockets.length === n0 && c.lmMbPlayers.count() === 1 && c.lmMbPlayers.reserved.every((r) => !r) &&
+            c.played === 0 && asked === 0 && warned === 3 && e.focus() === 0, [e.units().length, e.sockets.length - n0, c.lmMbPlayers.count(), c.played, asked, warned].join());
+        const f = mk(), fc = f.ctx;
+        f.LM.serverType = '';
+        const p2 = f.app.mbEnable();
+        f.LM.serverType = st;
+        const n1 = f.sockets.length, cw = fc.console.warn;
+        fc.console.warn = () => { };
+        if (p2) p2.connect();
+        fc.console.warn = cw;
+        check('    ... a unit opened before: its connect() there opens no socket', !!p2 && f.sockets.length === n1, f.sockets.length - n1);
+    }
     /* the server closes the unit, or asks it for a captcha: the main player keeps playing, the tiles stay */
     for (const how of ['close', 'captcha']) {
         const e = mk();
