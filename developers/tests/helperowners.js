@@ -179,6 +179,31 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     const i = pd.indexOf("lmT('game2.purchaseOk')");
     check('packet-dispatcher: the purchase-OK toast escapes the server purchase id (_lmG1e)', i !== -1 && pd.slice(i, i + 160).indexOf('_lmG1e(spId') !== -1);
 }
+/* New Skins: the default All view marks the skins as seen, so the New list is taken before it (New
+ * always said up to date) */
+{
+    const store = {}, labels = {};
+    shop.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+    const $ = (sel) => { const p = new Proxy(function () {}, { get(t, k) {
+        if (k === 'length') return 0; if (k === 'attr') return () => 'all'; if (k === 'val') return () => '';
+        return (...a) => { if ((k === 'html' || k === 'text') && /data-filter/.test(sel)) labels[/data-filter="(\w+)"/.exec(sel)[1]] = String(a[0]); return p; };
+    } }); return p; };
+    const saved = [shop.$, shop.jQuery];
+    shop.$ = shop.jQuery = $;
+    const node = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {} }, appendChild() {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; } });
+    shop.document.createElement = node;
+    shop.application = { user: { skins: { skin_5: { amount: 1 } } } };
+    const grid = { style: {}, innerHTML: '', appendChild() {}, querySelectorAll() { return []; }, querySelector() { return null; }, classList: { add() {}, remove() {} },
+        addEventListener() {}, removeEventListener() {}, setAttribute() {}, getAttribute() { return null; }, dataset: {} };
+    shop.document.getElementById = (id) => (id === 'skinGrid' ? grid : null);
+    const skins = []; for (let n = 1; n <= 1000; n++) skins.push({ productId: 'skin_' + n, gameplayId: n });
+    store.lm_lastSeenMaxGameplayId = '990';
+    shop.GameConfiguration = { gameConfig: { 'Gameplay - Equippable Skins': skins } };
+    shop.populateSkins();
+    check('shop: New Skins counts the skins added since the last visit although the All view marks them seen',
+        /newSkinsN:\[10\]/.test(labels.new || '') && store.lm_lastSeenMaxGameplayId === '1000');
+    [shop.$, shop.jQuery] = saved; shop.application = undefined; shop.GameConfiguration = undefined;
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');

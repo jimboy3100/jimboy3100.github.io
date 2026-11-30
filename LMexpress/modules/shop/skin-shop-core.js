@@ -128,6 +128,10 @@
 
         var currentFilter = 'all';
 
+        /* the New Skins list of this build, taken before the All view marks the skins as seen (the
+         * default All render did that first, so New always said up to date) */
+        var newestSkins = getNewestSkins(skins, NEW_SKINS_CAP);
+
         /*
          * Rebuild the real filtered skin array independently from rendering.
          * Load More calls this too, so it cannot operate on an empty/stale
@@ -169,7 +173,7 @@
             var newMode = currentFilter === 'new';
             window._skinShopNewMode = newMode;
             var sourceSkins = newMode
-                ? getNewestSkins(skins, NEW_SKINS_CAP)
+                ? newestSkins
                 : skins.concat(getOwnedCustomSkinEntries(ownedSkinsObj));
 
             skinShopFiltered =
@@ -283,7 +287,7 @@
             }
 
             /* When viewing All Skins, record the current max gameplayId so the
-             * next config update's skins correctly appear as "new". */
+             * next config update's skins correctly appear as "new" (this build keeps newestSkins). */
             if (currentFilter === 'all') {
                 markSkinsAsSeen(skins);
             }
@@ -399,7 +403,7 @@
         /* Filter buttons with the skin counts; again after a language change (_lmsdLangChanged) */
         window._lmsdFilterLabels = function () {
             $('.skin-filter-btn[data-filter="all"]').text(_lmsdT('lmx.sd.allSkinsN', [skins.length]));
-            var newCount = getNewestSkins(skins, NEW_SKINS_CAP).length;
+            var newCount = newestSkins.length;
             $('.skin-filter-btn[data-filter="new"]').html('&#x1F195; ' + (newCount > 0 ? _lmsdE('lmx.sd.newSkinsN', [newCount]) : _lmsdE('lmx.sd.newSkins')));
             var ownedSkinsObj = getOwnedSkinsMap();
             var ownedCount = 0;
