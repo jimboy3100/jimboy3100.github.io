@@ -3137,12 +3137,14 @@
             /* _lmKeep: this send is a movement of the controlled main player, its offset is what
              * "Keep moving" runs on by once it is inactive (distX/Y) */
             var cursorX, cursorY, _lmKeep = false;
-            /* Replay Studio cursor overlay: the mouse target in world space (at most 10/s) */
-            if (window._lmRecLive && this.play && this === window.legendmod) window._lmRecCur(this.cursorX, this.cursorY);
+            /* inactive while the focus is on a unit (lmMbFocused: a focus left on a unit gone is
+             * moved on first, so it is never a number this player and the roster disagree on) */
+            var _lmIdle = !!window.multiboxPlayerEnabled && (typeof lmMbFocused !== 'function' || lmMbFocused() !== this) && !window.multiboxFollowMouse && !window.autoPlay;
+            /* Replay Studio cursor overlay: the mouse target in world space (at most 10/s), only while
+             * the mouse steers this player (inactive, it holds or runs on: the mouse aims at a unit) */
+            if (window._lmRecLive && this.play && this === window.legendmod && !_lmIdle) window._lmRecCur(this.cursorX, this.cursorY);
             if (this.isSocketOpen() && this._lmConnIs('live') && (this.clientKey || !legendmod.integrity)) {
-                /* inactive while the focus is on a unit (lmMbFocused: a focus left on a unit gone is
-                 * moved on first, so it is never a number this player and the roster disagree on) */
-                if (window.multiboxPlayerEnabled && (typeof lmMbFocused !== 'function' || lmMbFocused() !== this) && !window.multiboxFollowMouse && !window.autoPlay) {
+                if (_lmIdle) {
                     /* switched away during its own crazy double split (window._lmLockBy.to): its aim
                      * stays held, as a unit's (spect.js _lmAimHeld), until that split ends */
                     if (window.lockPosition && window._lmLockBy && window._lmLockBy.to === this) return false;

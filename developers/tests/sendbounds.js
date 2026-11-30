@@ -447,6 +447,25 @@ function lmEnv() {
     check('dance released: the cursor is sent', sent().join() === '1000,-2000', sent().join());
 }
 
+/* ---- the recorded cursor (Replay Studio overlay): only while the mouse steers the main player; with
+ * the focus on a unit it holds at its view centre and the mouse aims at the unit ---- */
+{
+    const { lm, win, ctx } = lmEnv();
+    lm.connectionIntegrity = false; lm.connectionOpened = true; lm.integrity = false;
+    const rec = [];
+    win._lmRecLive = true; win._lmRecCur = (x, y) => rec.push(x + ',' + y);
+    ctx.lmMbInactiveMoves = () => false;
+    ctx.lmMbFocused = () => ({});
+    lm.viewXTrue = 300; lm.viewYTrue = 400; lm.cursorX = 1000; lm.cursorY = -2000;
+    win.multiboxPlayerEnabled = 2;
+    lm.sendPosition();
+    const b = Buffer.from(lm.socket.sent[lm.socket.sent.length - 1]);
+    check('focus on a unit: the main player holds, no cursor recorded', rec.length === 0 && b.readInt32LE(1) === 300 && b.readInt32LE(5) === 400, rec.join(' '));
+    win.multiboxPlayerEnabled = false;
+    lm.sendPosition();
+    check('main player steered: its cursor recorded', rec.join(' ') === '1000,-2000', rec.join(' '));
+}
+
 /* ---- NET-01: sendMessage enciphers in place and does not restore a message that did not go out
  * (no second pass over every packet). That is right only while no caller sends the same view
  * again: every sendMessage call in LMexpress/engine (LM and Spect) passes a view built fresh for
