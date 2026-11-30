@@ -138,6 +138,9 @@
   "LM_DPR": [
    "tests"
   ],
+  "LM_IS_MOBILE": [
+   "tests"
+  ],
   "LM_SETTINGS_SCHEMA": [
    "tests"
   ],
@@ -180,6 +183,9 @@
    "tests"
   ],
   "_lmMatchHistoryRefreshOpen": [
+   "tests"
+  ],
+  "_lmMobileHost": [
    "tests"
   ],
   "_lmRecLive": [
