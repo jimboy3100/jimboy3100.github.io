@@ -3586,9 +3586,12 @@
              *
              * Only for a dead player on Expanding Land (or in World Spectate):
              * on other servers, or when Play is pressed while alive, no
-             * opcode 32 may follow, and the gate would blank the world for 3s. */
+             * opcode 32 may follow, and the gate would blank the world for 3s.
+             * Never in a replay: Play spawns nobody there, and the gate emptied
+             * the replayed world and dropped its cell updates (opcode 16) for 3s. */
             var _lmIsLegend = legendmod.serverType === "expandingland" || !!legendmod.isLegendWorld || (this.ws && (this.ws.includes("legendmod.ml") || this.ws.includes("expanding.land")));
-            if (!legendmod.play && (_lmIsLegend || legendmod._isWorldSpectating)) {
+            var _lmInReplay = String(legendmod.ws || '').indexOf('replay') !== -1;
+            if (!_lmInReplay && !legendmod.play && (_lmIsLegend || legendmod._isWorldSpectating)) {
                 legendmod._spawnTransitGate = true;
                 /* Keep the multibox/spectator units' cells (spectator > 0): their sockets are not
                  * respawning, and wiping them made a living unit look dead (playerCellsMulti stale). */

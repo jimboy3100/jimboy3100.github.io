@@ -742,6 +742,23 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     e.start(k2, c ? c.packets.length : 1, false);
     check('RP-2: a clip cut after a clear all carries the map event before it (its zone is on)', !!c && c.packets.indexOf(rec[3]) !== -1 && l.mapEvent.active === true && l.mapEvent.phase === 2);
   }
+  /* RP-3: Play pressed in the menu while an Expanding Land replay shows the recorded player dead: the
+   * spawn gate of onPlay (app-menu.js) leaves the replayed world and its cell updates (opcode 16) alone */
+  {
+    const gateSrc = cut4('            var _lmIsLegend = legendmod.serverType === "expandingland"', '            this.play();');
+    const e = driverEnv(null, { el: true });
+    const list = [pk(64, 50)];
+    for (let i = 1; i <= 30; i++) list.push(pk(1, i, i, 3));
+    for (let i = 0; i < 200; i++) list.push(pk(4, 1 + (i % 30), i % 200));
+    const k = e.add('wss://ffa.legendmod.ml:8080', list);
+    e.start(k, 0, true);
+    e.advance(2000);
+    const before = Object.keys(e.l.indexedCells).length;
+    e.g.lmIdxFilter = (a, key, f) => (a || []).filter(f); e.g.lmIdxClear = () => [];
+    if (gateSrc) vm.runInContext('(function () {' + gateSrc + '})', e.g).call({ ws: e.l.ws }); /* what onPlay does before this.play() */
+    check('RP-3: Play in an Expanding Land replay leaves the replayed world alone and opens no spawn gate',
+      !!gateSrc && e.st().driving && !e.l.play && before === 30 && Object.keys(e.l.indexedCells).length === before && !e.l._spawnTransitGate);
+  }
   /* the game's death handler: no session stats, personal bests or match history for a replay; a live
    * death always has its match history (no switch: an old saved recordReplays false is ignored) */
   {
