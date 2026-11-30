@@ -916,6 +916,76 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
   c.legendmod.ws = 'wss://imsolo.pro.replay';
   check('back to game: from a replay joins the last real server, nothing is stored', c._lmJoinPrevServer() === true && joined[0] === 'wss://live-arena-x.agar.io' && Object.keys(store).length === 0);
 }
+/* the Studio with its page (fakedom) and a small IndexedDB: what Save, Export and a clip keep, and
+ * the library copies ?replay= links make */
+{
+  const { makeEnv } = require('./lib/fakedom');
+  /* two object stores keyed by id, answered a moment later as the browser does */
+  const fakeIDB = () => {
+    const stores = { meta: new Map(), data: new Map() }, later = f => setTimeout(f, 0);
+    const db = {
+      objectStoreNames: { contains: n => n in stores }, createObjectStore() { }, close() { },
+      transaction() {
+        const tx = {}; let n = 0;
+        const done = () => later(() => { if (!--n && tx.oncomplete) tx.oncomplete(); });
+        const ask = f => { n++; const r = {}; later(() => { r.result = f(); if (r.onsuccess) r.onsuccess({ target: r }); done(); }); return r; };
+        tx.objectStore = name => ({
+          put: v => ask(() => { stores[name].set(v.id, v); }),
+          get: id => ask(() => stores[name].get(id)),
+          getAll: () => ask(() => [...stores[name].values()]),
+          delete: id => ask(() => { stores[name].delete(id); })
+        });
+        return tx;
+      }
+    };
+    return { stores, open() { const rq = {}; later(() => { rq.result = db; if (rq.onupgradeneeded) rq.onupgradeneeded(); if (rq.onsuccess) rq.onsuccess(); }); return rq; } };
+  };
+  const studio = extra => {
+    const files = [];
+    const e = makeEnv({}, Object.assign({
+      toastr: { info() { }, success() { }, warning() { }, error() { } }, navigator: {}, performance: { now: () => Date.now() }, indexedDB: fakeIDB(),
+      location: { href: 'https://www.legendmod.ml/play.html' }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() { }, AbortController, TextDecoder,
+      RecordedProtocol: {}, RecordedArenasSpecifications: {}, RecordedProtocolArenas: [], confirm: () => true,
+      URL: Object.assign(function () { }, { createObjectURL: () => 'blob:x', revokeObjectURL() { } }),
+      Blob: class { constructor(parts) { files.push(parts.join('')); } }
+    }, extra));
+    i18n(e.ctx);
+    const ce = e.doc.createElement;
+    e.doc.createElement = t => { const n = ce(t); n.click = n.click || (() => { }); n.remove = n.remove || (() => { }); return n; };
+    e.run(_lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))));
+    const RS = e.ctx.LMReplayStudio;
+    const press = label => {
+      const all = []; (function walk(n) { (n.children || []).forEach(c => { all.push(c); walk(c); }); })(e.doc.body);
+      const b = all.find(n => n.tagName === 'BUTTON' && n.textContent === e.ctx.lmT('modules.replaystudio.' + label));
+      (b && b._ls.click || []).forEach(f => f({ preventDefault() { }, stopPropagation() { } }));
+      return !!b;
+    };
+    return { e, RS, files, press };
+  };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  /* RP-1: the game being recorded has no skins slot yet (flushSkinsMap adds it at the next server
+   * change): Save, Export and a clip of it take its custom skins along, its game info stays as it is */
+  {
+    const key = 'wss://live.example:8080', rec = [];
+    for (let i = 0; i < 40; i++) rec.push(new DataView(new Uint8Array([16, i]).buffer));
+    rec._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: rec.map((_, i) => i * 40), s: [], e: [], c: [] };
+    const skins = { friend: 'https://i.imgur.com/friend.png' };
+    const s = studio({ RecordedProtocol: { [key]: rec }, RecordedArenasSpecifications: { [key]: [1700000000000, ':ffa', 'EU', 'me'] }, RecordedProtocolArenas: [key],
+      temporaryRecordedProtocol: key, _lmRecLive: true, application: { customSkinsMap: skins } });
+    s.RS.run('open', key);
+    const has = sp => Array.isArray(sp) && sp[4] === JSON.stringify(skins);
+    pending.push((async () => {
+      const saved = s.press('save');
+      await wait(30);
+      const list = await s.RS.store.list(), got = list.length ? await s.RS.store.get(list[0].id) : null;
+      s.press('export');
+      const file = s.files.length ? JSON.parse(s.files[s.files.length - 1]) : null;
+      const clip = s.RS.drive.clip(400, 1200);
+      check('the recorded game: Save, Export and a clip keep its custom skins, its game info is not changed',
+        saved && has(got && got.data && got.data.spec) && has(file && file[file.length - 1]) && has(clip && clip.spec) && s.e.ctx.RecordedArenasSpecifications[key].length === 4);
+    })());
+  }
+}
 Promise.all(pending).catch(e => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
   console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
   process.exit(fail ? 1 : 0);

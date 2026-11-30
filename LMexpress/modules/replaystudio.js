@@ -1696,6 +1696,15 @@
         var nick = typeof spec[3] === 'string' && spec[3] ? ' ' + spec[3] : '';
         return (d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + serverLabel(key) + nick).slice(0, 80);
     }
+    /* the game info as saved (library copy, .lm file, clip): the game being recorded has no skins
+     * slot yet (flushSkinsMap adds it at the next server change), so its custom skins now are added
+     * to a copy; the live game info itself is not changed */
+    /** @param {string} key @param {RsSpec | null | undefined} spec @returns {RsSpec} */
+    function savedSpec(key, spec) {
+        var s = Array.isArray(spec) ? spec : [], app = window.application;
+        if (key !== window.temporaryRecordedProtocol || typeof s[4] === 'string' || s.length < 4 || !app || !app.customSkinsMap) return s;
+        return s.slice(0, 4).concat([JSON.stringify(app.customSkinsMap)]);
+    }
     /** @param {string} key @returns {Promise<void> | undefined} */
     function saveMemory(key) {
         var arr = recArr(key);
@@ -1703,7 +1712,7 @@
         /* P2 fix #90: prevent duplicate saves by flagging while in progress */
         if (arr._lmSaving) return;
         arr._lmSaving = true;
-        var spec = (window.RecordedArenasSpecifications || {})[key] || [];
+        var spec = savedSpec(key, (window.RecordedArenasSpecifications || {})[key]);
         var side;
         if (arr._lm) side = makeSidecar(arr._lm, arr.length);
         else if (arr._lmSide) side = sideOut(arr._lmSide, arr.length);
@@ -1775,7 +1784,7 @@
     function exportMemory(key) {
         var arr = recArr(key);
         if (!arr) return;
-        var spec = (window.RecordedArenasSpecifications || {})[key] || [];
+        var spec = savedSpec(key, (window.RecordedArenasSpecifications || {})[key]);
         var side = arr._lm ? makeSidecar(arr._lm, arr.length)
             : arr._lmSide && (!arr._lmSide.est || arr._lmSide.p || (arr._lmSide.dl && arr._lmSide.dl.length)) ? sideOut(arr._lmSide, arr.length) : null;
         download(lmFileParts(arr.slice(0, arr.length), spec, side), String(key).replace(/\.lm$/i, ''));
@@ -1953,7 +1962,7 @@
         /* a clip comes from the same server */
         if (recProto(REC)) side.p = recProto(REC);
         var packets = cut.idx.map(function (i) { return /** @type {RsRec} */ (REC).arr[i]; });
-        var spec = REC.spec.filter(function (v) { return !(v && typeof v === 'object'); }).slice();
+        var spec = savedSpec(REC.key, REC.spec).filter(function (v) { return !(v && typeof v === 'object'); }).slice();
         if (+spec[0] > 0) spec[0] = +spec[0] + Math.round(P.inMs);
         return { packets: packets, spec: spec, side: side, name: defaultName(REC.key, REC.spec) + ' ' + T('clip') + ' ' + fmtTime(P.inMs) + '-' + fmtTime(P.outMs) };
     }
