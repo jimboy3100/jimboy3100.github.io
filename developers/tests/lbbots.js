@@ -4,8 +4,9 @@
  * Multibox own rows: marked from each unit's own leaderboard (several units), never from a
  * profile nick; own rows past the shown limit listed in rank order.
  * node developers/tests/lbbots.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (info ? '  (' + info + ')' : '')); if (!c) fail++; };
 

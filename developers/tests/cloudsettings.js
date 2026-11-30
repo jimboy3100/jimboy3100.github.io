@@ -2,11 +2,12 @@
 // account is the key (header lm-auth, checked by the settings server). Never asks for a sync code;
 // old records (this browser's sync code record, then the plain one) are still read when the
 // account has none, and an upload blanks them.
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const code = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'settings', 'cloud-settings.js'), 'utf8');
+const code = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'settings', 'cloud-settings.js'));
 if (!code.includes('function SNEZOgarUpload') || !code.includes('function SNEZOgarDownload')) { console.log('FAIL: cloud settings code not found'); process.exit(1); }
 
 let failed = 0;

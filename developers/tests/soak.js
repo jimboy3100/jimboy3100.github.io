@@ -22,10 +22,11 @@
  * 3. the heap after a garbage collection grows by less than a few MB over the later rounds.
  * node developers/tests/soak.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm'), v8 = require('v8');
 const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
-const src = read('ogario/ogario.v4.js'), spectSrc = read('ogario/spect.js'), drSrc = read('ogario/modules/deathrecap.js');
+const src = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js'), drSrc = _lmReadSource('ogario/modules/deathrecap.js');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };

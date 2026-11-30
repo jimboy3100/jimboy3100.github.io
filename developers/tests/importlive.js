@@ -9,13 +9,14 @@
  *   scripts offer a Reload
  * node developers/tests/importlive.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const repo = path.resolve(__dirname, '..', '..');
-const og = fs.readFileSync(path.join(repo, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-const lmx = fs.readFileSync(path.join(repo, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+const og = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const lmx = _lmReadSource('LMexpress/LMexpress.js').replace(/\r\n/g, '\n');
 let fail = 0;
 function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : ' -> ' + JSON.stringify(info)));
@@ -36,7 +37,7 @@ check('import: settings through setSettings, theme, hotkeys with new defaults, c
 check('import: anti-aliasing, gamepad, voice and HUD layouts offer Reload when they changed', imp.includes("need.push('glAntialias')") &&
     imp.includes("['lmGamepad', 'prefix', 'lang', 'lmHudLayouts'].forEach(function (k) { if (changed(k)) need.push(k); });"));
 check('import: a part read at the next load offers Reload (button), else a done notice', imp.includes('        _lmImportDone(need, failed) {') && imp.includes("'game1.import.needsReload'") && imp.includes("'game1.import.done'"));
-check('no settings profiles module to depend on', !og.includes('LMProfiles') && !fs.existsSync(path.join(repo, 'ogario', 'modules', 'profiles.js')));
+check('no settings profiles module to depend on', !og.includes('LMProfiles') && !fs.existsSync(_lmResolvePath('ogario/modules/' + 'profiles.js')));
 
 /* lmImportExtras */
 const extrasSrc = cut(og, 'var LM_EXPORT_KEYS = [', '/* the registered keys found in storage ls') + cut(og, 'function lmImportExtras(', '\n}\n') + '\n}\n';
@@ -105,7 +106,8 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 }
 
 /* Legend Mod settings */
-const setSrc = cut(lmx, 'var _LM_IMPORT_LIVE_KEYS = ', '/* Imported user scripts (Userscript1-5 URLs');
+const setSrc = cut(lmx, '    var IMPORT_LIVE_KEYS = ', '    /* ---- import (saveLegendJSONAPI)');
+const impUsSrc = cut(lmx, '    function importUserscripts(ls) {', '    /* ---- import (saveLegendJSONAPI)');
 check('LMexpress: _lmImportSet found', setSrc.length > 0);
 const store = { gamemode: ':ffa', note1: 'old', languagemod: '1' }, langs = [];
 const w = { _lmImportReload: [] };
@@ -117,7 +119,7 @@ const lc = {
 };
 w.LMi18n = { setLang: n => langs.push(n) };
 vm.createContext(lc);
-vm.runInContext(setSrc + '\nthis._lmImportSet = _lmImportSet;', lc);
+vm.runInContext(setSrc + '\nthis._lmImportSet = importSet;', lc);
 lc._lmImportSet('gamemode', ':experimental');
 lc._lmImportSet('previousnickname', 'Me');
 check('Legend: memory keys need no reload', w._lmImportReload.length === 0 && store.gamemode === ':experimental');
@@ -128,8 +130,8 @@ lc._lmImportSet('minimapbckimg', '');
 check('Legend: a changed key read at load offers Reload; empty over nothing is no change', JSON.stringify(w._lmImportReload) === '["note1"]', w._lmImportReload);
 lc._lmImportSet('languagemod', '5');
 check('Legend: the language switches at once, no Reload for it', JSON.stringify(langs) === '["5"]' && w._lmImportReload.indexOf('languagemod') === -1);
-check('Legend: new user scripts offer Reload', /localStorage\.setItem\("UserscriptEnabled" \+ slot, "1"\);\n    \}\);\n    \/\* a user script runs when the page loads: the import offers a Reload \*\/\n    if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(lmx));
-check('Legend: the list starts with each Legend Mod import, none without it', lmx.includes('        window._lmImportReload = [];\n        saveLegendJSONAPI();') && lmx.includes('        window._lmImportReload = null;\n        $("#import-settings-btn").click();'));
+check('Legend: new user scripts offer Reload', /localStorage\.setItem\('UserscriptEnabled' \+ slot, '1'\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
+check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];\s*if \(typeof window\.saveLegendJSONAPI === 'function'\) window\.saveLegendJSONAPI\(\);/.test(lmx) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(lmx));
 
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it
  * (need), setSettings's own "reload for anti-aliasing" toast is not shown during the import.

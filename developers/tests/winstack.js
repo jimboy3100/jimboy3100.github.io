@@ -1,7 +1,8 @@
 /* Window stacking order (ogario/modules/winstack.js), run in a vm with a tiny document stub.
  * node developers/tests/winstack.js [winstack.js] [ogario.v4.js] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'winstack.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('winstack.js')));
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -73,7 +74,7 @@ check('empty list', order([]).length === 0);
  * closes. The room window had no _lmEsc and closed on every Esc: under a newer window it closed
  * unseen (and that window too), over an older one the older one closed instead ── */
 {
-  const main = fs.readFileSync(process.argv[3] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+  const main = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
   const chk = (n, c, info) => check(n + (c || info === undefined ? '' : '  [' + info + ']'), c);
 
   const a = main.indexOf('\nvar _lmRoomApi = '), b = main.indexOf('\nwindow._lmRoomOpen = _lmRoomOpen;');

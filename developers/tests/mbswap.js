@@ -10,11 +10,12 @@
  * first spawn is held (spect.js _lmSpawnHold) is not undone when that spawn goes through.
  * node developers/tests/mbswap.js [ogario.v4.js] [spect.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..', '..');
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const v4 = read(process.argv[2] || path.join(root, 'ogario', 'ogario.v4.js'));
-const sp = read(process.argv[3] || path.join(root, 'ogario', 'spect.js'));
+const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const sp = read(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js')));
 let failed = 0;
 /* the unit chosen that waits to take the focus (lmMbPendingUnit); 'none' in a file without it */
 const pendOf = (c) => (typeof c.lmMbPendingUnit === 'function' ? c.lmMbPendingUnit() : 'none');

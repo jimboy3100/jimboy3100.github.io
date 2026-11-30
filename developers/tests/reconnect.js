@@ -11,10 +11,11 @@
  * _lmHandlePacket run with stubs and a fake clock.
  * node developers/tests/reconnect.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-const msrc = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.master.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const msrc = _lmReadSource('ogario/ogario.v4.master.js').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' (' + info + ')')); if (!c) fail++; };
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b).replace(/,\s*$/, ''); };

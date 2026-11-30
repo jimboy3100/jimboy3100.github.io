@@ -8,10 +8,11 @@
  *   - the replay rewind / forward buttons seek Replay Studio 250 packets back / on (real
  *     lmReplaySeek), only while a replay plays
  * node developers/tests/phoneextras.js   (LM_ROOT=<other checkout> runs it on another version) */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
 const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 const cutIn = (src, a, b, name) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found in ' + name + ': ' + a); return src.slice(i, j); };

@@ -5,8 +5,9 @@
  * recorded: there is no switch. The code is taken from ogario/ogario.v4.js: the helpers, _lmRecM,
  * _lmRecEv, _lmRecBudgetCheck, _lmRecKeepLatest and the packet recording branch of _lmHandlePacket.
  * node developers/tests/replaymemory.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 function block(start) {
     const i = src.indexOf(start);
     if (i < 0) throw Error(start + ' not found');

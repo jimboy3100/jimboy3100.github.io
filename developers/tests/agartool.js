@@ -9,12 +9,13 @@
  *   echo is dropped when the relay already showed the line, muted players stay hidden
  * node developers/tests/agartool.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const repo = path.resolve(__dirname, '..', '..');
-const src = fs.readFileSync(process.argv[2] || path.join(repo, 'ogario', 'modules', 'agartool.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'agartool.js'));
 let fail = 0;
 function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : ' -> ' + JSON.stringify(info)));
@@ -102,7 +103,7 @@ check('state: only the mass when only the mass changed', JSON.stringify(ws.sent[
 /* the position is where you are (the core's lmMyPosition, the player you control), not the camera
  * (getPlayerX: 100, -200 here) */
 {
-    const v4 = fs.readFileSync(path.join(repo, 'ogario', 'ogario.v4.js'), 'utf8');
+    const v4 = _lmReadSource('ogario/ogario.v4.js');
     const fnSrc = (head) => { const i = v4.indexOf(head); if (i < 0) return ''; let d = 0, k = v4.indexOf('{', i); for (; k < v4.length; k++) { if (v4[k] === '{') d++; else if (v4[k] === '}' && --d === 0) break; } return v4.slice(i, k + 1); };
     vm.runInContext(fnSrc('function getActiveSpect(') + '\n' + fnSrc('function lmMyPosition() {') + '\nif (typeof lmMyPosition === "function") window.lmMyPosition = lmMyPosition;', p.w);
     /* x, y (and the mass when it changed) of the last state: only those fields may be in it */

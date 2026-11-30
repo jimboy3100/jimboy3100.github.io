@@ -10,8 +10,8 @@ const ROOT = path.join(__dirname, '..', '..', '..');
 module.exports = function (ctx, src, opts) {
     opts = opts || {};
     if (opts.resolver !== false) {
-        vm.runInContext(fs.readFileSync(path.join(ROOT, 'ogario', 'skinregistry.js'), 'utf8'), ctx);
-        vm.runInContext(fs.readFileSync(path.join(ROOT, 'ogario', 'skinresolver.js'), 'utf8'), ctx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'skinregistry.js'), 'utf8'), ctx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'skinresolver.js'), 'utf8'), ctx);
     }
     let accessor = '';
     if (src) {

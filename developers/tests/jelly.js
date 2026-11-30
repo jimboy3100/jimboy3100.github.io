@@ -10,6 +10,7 @@
  * - cells that are not drawn (invisible multibox copies, hideSmallBots) get no physics.
  * Uses developers/tests/bench-dense.js as the loader. Usage: node developers/tests/jelly.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -602,7 +603,7 @@ function maxDiff(a, b) {
     {
         /* movePoints() looks up touches() on the grid once per point: it must be a fast-mode
          * object (a literal with getters is a dictionary) */
-        const qtFile = path.join(root, 'ogario', 'wasm_quadtree.js');
+        const qtFile = _lmResolvePath('ogario/' + 'wasm_quadtree.js');
         const r = cp.spawnSync(process.execPath, ['--allow-natives-syntax', '-e',
             'var W = new Function(require("fs").readFileSync(process.argv[1], "utf8") + "; return WasmQuadTree;")();' +
             'console.log(%HasFastProperties(W) && W.size === 0 && W.ready === true ? "fast" : "slow")', qtFile], { encoding: 'utf8' });

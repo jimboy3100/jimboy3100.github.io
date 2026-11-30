@@ -1,8 +1,9 @@
 /* The 10 s special-effect skin heartbeat (repeatSendingSpecialSkins in ogario/ogario.v4.js), taken
  * from the source: what it sends, for which nick, and how often it reads the nick box.
  * node developers/tests/specialskins.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 const a = src.indexOf('\nfunction repeatSendingSpecialSkins() {'), b = src.indexOf('\n}\n', a);
 if (a < 0 || b < 0) { console.log('FAIL repeatSendingSpecialSkins not found'); process.exit(1); }
 let failed = 0;

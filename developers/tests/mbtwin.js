@@ -10,11 +10,12 @@
 // unverified unit's own cell), and late, new or stalled copies (a size change one packet apart, a
 // copy with no speed yet, a tile copy inside the main view, a stalled tile).
 // Usage: node developers/tests/mbtwin.js [ogario.v4.js]
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '../../ogario/ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
 const start = src.indexOf('var LM_UNIT_ID_STEP');
 const endMark = src.indexOf('function lmMultiboxPositionTwin(');
 const end = src.indexOf('\n}\n', endMark);

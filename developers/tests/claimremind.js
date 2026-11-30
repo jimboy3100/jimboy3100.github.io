@@ -3,9 +3,10 @@
  * at load, none while playing (it waits for the menu), none with the bell off; a click on the bell
  * switches it. The real _lmUpdateClaimLabel and bell click handler run in a vm with a small fake page.
  * node developers/tests/claimremind.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'economy', 'rewards.js'), 'utf8').replace(/\r\n/g, '\n');
-const syncSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'profile', 'profile-sync.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'economy', 'rewards.js')).replace(/\r\n/g, '\n');
+const syncSrc = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'profile', 'profile-sync.js')).replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 

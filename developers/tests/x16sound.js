@@ -4,8 +4,9 @@
  * crosses 16 (a unit's own cells, not the main player's or all units' together), and a new life
  * does not count as a merge.
  * node developers/tests/x16sound.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const main = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (info ? '  (' + info + ')' : '')); if (!c) fail++; };
@@ -38,7 +39,7 @@ check('the core frame with no own cells resets the count', /LM\._lmPrevCells = 0
 
 /* a multibox unit: its own cells (getOwnPlayerCells), its own count, once per crossing */
 {
-    const sp = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+    const sp = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
     const i = sp.indexOf('    calculatePlayerMassAndPosition(ownCells) {'), j = sp.indexOf('    recalculatePlayerMass(ownCells) {', i);
     if (i < 0 || j < 0) check('unit mass code found', false);
     else {

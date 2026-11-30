@@ -3,10 +3,11 @@
  * ogario/ogario.v4.js. The settings profiles (named sets, Compare, automatic switching, backups)
  * are removed: their stored keys are neither exported nor imported, the loader deletes them.
  * node developers/tests/profiles.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 
 /* a localStorage that throws like a full one once it holds more than `limit` characters */
@@ -36,8 +37,8 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail
 const D = ctx.LM_SETTINGS_DEFAULTS;
 const J = v => JSON.stringify(v);
 // ── the settings profiles are gone from the code, the hotkeys, the menu and the language packs
-check('settings profiles removed: no module, no loader, no button, no hotkey', !fs.existsSync(path.join(root, 'ogario', 'modules', 'profiles.js')) &&
-  !/modules\/profiles\.js|LMProfiles|lm-profiles-open/.test(main) && !/'hk-lmProfilesWindow':/.test(fs.readFileSync(path.join(root, 'ogario', 'hotkeysCommand.js'), 'utf8')));
+check('settings profiles removed: no module, no loader, no button, no hotkey', !fs.existsSync(_lmResolvePath('ogario/modules/' + 'profiles.js')) &&
+  !/modules\/profiles\.js|LMProfiles|lm-profiles-open/.test(main) && !/'hk-lmProfilesWindow':/.test(_lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'))));
 check('settings profiles removed: texts gone from the packs', ['modules.profiles.title', 'lmSettingsProfiles', 'settings.hk-lmProfilesWindow', 'pkg.pt.gpMoved', 'game1.set.profilesLoading'].every(k => i18n.t(k) === k));
 /* the player profile badges (P1..P4 on the profile boxes) were removed right after their CSS was injected:
  * no badge CSS in the core or skins/skins.css, and choosing a profile still updates the multibox slots */
@@ -63,7 +64,7 @@ const OLD_TPL = {
   ffa: { oppColors: true, oppRings: true, splitRange: true, virusesRange: true, virMassShots: true, showMass: true, mergeRings: true, showTop5: false, showTargeting: false },
   teams: { showTop5: true, teammatesInd: true, showTargeting: true, showMiniMap: true, showMiniMapGhostCells: true, hideTeammatesNames: false, oneColoredTeammates: false, showChat: true },
   /* its two ring switches are gone: the ring on the player you control has no settings */
-  multibox: { mbSwitchAfterDeath: true, mbAutoRespawn: true, mbInactive: 'move', middleMultiViewWhenClose: true, cameraSmoothLerp: true },
+  multibox: { mbSwitchAfterDeath: true, mbAutoRespawn: false, mbInactive: 'move', middleMultiViewWhenClose: true, cameraSmoothLerp: true },
   streaming: { streamMode: true, hideSkinUrl: true, hidecountry: true, showChatImages: false, showChatVideos: false, showDevConsole: false },
   mobile: { fpsLimit: 60, jellyPhisycs: false, videoSkins: false, highDPI: false, showGhostCells: false, borderGlow: false, virusGlow: false, suckAnimation: false, showBgSectors: false, hudBlur: 0 },
   competitive: { oppColors: true, oppRings: true, virColors: true, splitRange: true, virusesRange: true, virMassShots: true, showMass: true, mergeRings: true, showStatsFPS: true, showStatsPPS: true } /* its splitPrediction: always part of the cursor line now */
@@ -230,7 +231,7 @@ tplIds.forEach(id => {
   const src = main.replace(/\r\n/g, '\n');
   const blk = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error('not found: ' + start); for (let k = src.indexOf('{', i), d = 0; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
   const evA = src.indexOf('/* LMEvents: hooks'), ev = src.slice(evA, src.indexOf('window.OgVer', evA));
-  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        selectProfile(value) {', '        setProfileCount() {'].map(blk).join(',\n');
+  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        selectProfile(value) {', '        setProfileCount() {'].map(blk).join(',\n');
   const mk = (cap, n) => {
     const c = { console, Math, Date, JSON, Object, Array, Number, Map, Set };
     c.window = c;
@@ -309,7 +310,7 @@ tplIds.forEach(id => {
     const helpers = blk('function lmMbSlotsPack(slots) {') + '\n' + blk('function lmMbSlotsRead(raw, n) {') + '\n' +
       src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('\n', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
     const all = ['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
-      '        setProfileboxShadow() {', '        selectProfile(value) {', '        setProfileCount() {'].map(blk).join(',\n');
+      '        setProfileboxShadow() {', '        assignMbSlot(slot, value) {', '        selectProfile(value) {', '        setProfileCount() {'].map(blk).join(',\n');
     const page = (ls, cap, n, shadow) => {
       const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, css: {} };
       c.window = c;
@@ -470,7 +471,7 @@ tplIds.forEach(id => {
 // ── a multibox unit's own cell takes its profile's colour; a profile without one keeps the server's
 //    colour (spect.js _lmAdoptOwn stored an explicit black, black-cells [10])
 {
-  const sp = fs.readFileSync(path.join(root, 'ogario', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+  const sp = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
   const a = sp.indexOf('    _lmAdoptOwn(cell) {');
   let i = sp.indexOf('{', a), depth = 0, body = null;
   for (; a >= 0 && i < sp.length; i++) {

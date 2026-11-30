@@ -1,8 +1,9 @@
 /* Built-in split macros (_lmSplitRun in ogario/ogario.v4.js): the old timing when nothing stalls,
  * no burst after a stall, and they stop on another socket, unit or life.
  * node developers/tests/splitmacros.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 function block(start) {
     const i = src.indexOf(start);
     if (i < 0) throw Error(start + ' not found');

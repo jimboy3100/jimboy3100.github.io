@@ -2,10 +2,11 @@
  * packets it encodes, read back both by its own reader and by the game's real packet handler
  * (handleMessage + updateCells taken from ogario/ogario.v4.js, run in a vm with stubs).
  * node developers/tests/practice.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
-const simSrc = fs.readFileSync(path.join(root, 'ogario', 'modules', 'practice-sim.js'), 'utf8');
+const simSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 const near = (a, b, e) => Math.abs(a - b) <= (e || 1e-6);
@@ -21,7 +22,7 @@ vm.runInContext(simSrc, ctx);
 const S = ctx.LMPracticeSim;
 const added = Object.keys(ctx).filter(k => !before.has(k));
 check('module defines only window.LMPracticeSim', !!S && added.length === 1 && added[0] === 'LMPracticeSim');
-check('module loads in Node too (module.exports)', typeof require(path.join(root, 'ogario', 'modules', 'practice-sim.js')).createWorld === 'function');
+check('module loads in Node too (module.exports)', typeof require(_lmResolvePath('ogario/modules/' + 'practice-sim.js')).createWorld === 'function');
 
 /* ---------- settings ---------- */
 const c0 = S.sanitizeConfig({ exercise: 'nope', startMass: 1e9, bots: -5, seed: 'x', latency: 120.4, name: 'a}b{c\u0001', color: [1, 2, 300] });
@@ -216,7 +217,7 @@ check('determinism: every exercise runs and repeats exactly', allEx);
 
 /* ---------- server packets: the game's own handler ---------- */
 {
-    const src = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+    const src = _lmReadSource('ogario/ogario.v4.js');
     const NL = src.includes('\r\n') ? '\r\n' : '\n';
     const cut = (from, to) => { const a = src.indexOf(from.replace(/\n/g, NL)), b = src.indexOf(to, a); return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, ''); };
     const hm = cut('        handleMessage(data) {\n', '        countPps() {');
@@ -432,7 +433,7 @@ S.SPLIT_MODES.forEach(mode => {
 
 /* ---------- leaving a live game asks first, also when only a multibox unit plays (audit A16) ---------- */
 {
-    const uiSrc = fs.readFileSync(path.join(root, 'ogario', 'modules', 'practice.js'), 'utf8');
+    const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const toasts = [];
     const w = {
         Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, escape, unescape, encodeURIComponent, decodeURIComponent, console,

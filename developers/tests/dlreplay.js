@@ -6,9 +6,10 @@
  * plays; a turn-off by the player during the replay holds; a press on the banner makes it the
  * player's own (LMexpress.js lmDyingLightOwnState). The Studio side is in replaystudio.js.
  * node developers/tests/dlreplay.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const rd = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const rd = f => _lmReadSource(f).replace(/\r\n/g, '\n');
 const main = rd('ogario/ogario.v4.js'), dl = rd('extras/dyinglight.js'), lmx = rd('LMexpress/LMexpress.js');
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
@@ -66,7 +67,8 @@ vm.runInContext('var defaultSettings = { menuMainColor: "#01d9cc", menuPanelColo
 ctx.Settings = { setMenuMainColor() { painted.push(ctx.lmThemeEffective()); }, setMenuPanelColor() { }, setMenuTextColor() { }, setHudColors() { } };
 vm.runInContext(dl, ctx);
 /* the banner's view of the switch */
-vm.runInContext('var _lmDlFetching = false;\n' + cutIn(lmx, 'function lmDyingLightOwnState(api) {', '\nfunction lmDyingLightToggle() {'), ctx);
+const dlCtrl = rd('LMexpress/modules/dyinglight/dyinglight.js');
+vm.runInContext('var dlFetching = false;\n' + cutIn(dlCtrl, '    function ownState(api) {', '\n    function toggle() {') + '\nwindow.lmDyingLightOwnState = ownState;', ctx);
 const D = ctx.defaultmapsettings, L = ctx.LMDyingLight, info = () => ctx.LMDyingLightDirector.info();
 const cell = { size: 100, targetNick: 'enemy', x: 0, y: 0 };
 const flush = () => new Promise(r => setImmediate(r));

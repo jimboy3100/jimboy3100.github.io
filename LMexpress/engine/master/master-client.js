@@ -1058,6 +1058,39 @@
                 return;
             }
 
+            /* AUTH-01 fix: reason 11 (not authorized by realm) means the token is
+             * rejected for this arena/realm. Retrying the same server loops forever.
+             * Try ONE fresh findServer (new arena); if that also fails, give up. */
+            if (serverReason === 11) {
+                console.warn("[Master] Realm auth rejected (reason 11), trying a fresh server");
+                this._unexpectedFails = 0;
+                window._lwReconnecting = false;
+                var realmMaster = this;
+                var realmGeneration = ++this.connectionGeneration;
+                /* Clear auth: the token is not valid for this realm. The player
+                 * can still play as guest or re-login. */
+                this.accessToken = null;
+                window.loggedIn = false;
+                if (window.legendmod) window.legendmod.accessTokenSent = false;
+                /* One attempt to find a different server. */
+                this._lmFindGen = null;
+                clearTimeout(this.findServerTimer);
+                this.findServerTimer = null;
+                this.findServer(this.region, this.gameMode, realmGeneration);
+                /* After findServer's own give-up (3 attempts), if no connection
+                 * was established, enable Play so the user can retry manually. */
+                setTimeout(function () {
+                    if (realmMaster.connectionGeneration !== realmGeneration) return;
+                    if (!realmMaster.connectionActive) {
+                        realmMaster._lmFindGaveUp = true;
+                        if (typeof toastr !== "undefined") {
+                            toastr.error(_lmMTag('server') + _lmMT("loginExpired", "Your login expired. Please log in again."));
+                        }
+                    }
+                }, 20000);
+                return;
+            }
+
             var dropToken = serverReason === 14 || serverReason === 15;
 
             console.log("[Master] Unexpected disconnect; reconnecting");
@@ -1123,7 +1156,13 @@
                     (!!master.serverIP || master._lmDirectGen === master.connectionGeneration);
                 master.reconnect(sameServer, sameServer ? "unexpected-disconnect-same-server" : "unexpected-disconnect");
 
-                if (savedToken && savedContext) {
+                /* AUTH-02 fix: only restore the saved token if the user has NOT
+                 * logged out (or otherwise cleared the token) between the moment
+                 * we captured savedToken and now. If master.accessToken was cleared
+                 * (e.g. by master.logout()), restoring it would undo the logout. */
+                if (savedToken && savedContext && !master.accessToken) {
+                    /* connectionGeneration was checked above (reconnectGeneration);
+                     * if it still matches, no logout happened. */
                     master.accessToken = savedToken;
                     master.context = savedContext;
                     window.loggedIn = savedLoggedIn;
@@ -1358,6 +1397,21 @@
 				this._tokenRefreshTimer = null;
 			}
 			this._tokenTime = 0;
+
+			/* AUTH-02/AUTH-04 fix: invalidate every pending reconnect callback
+			 * (doReconnect, findServer timers, _lwReconnectingTimer) so a delayed
+			 * callback can never restore the token we just cleared. */
+			++this.connectionGeneration;
+			clearTimeout(this.findServerTimer);
+			this.findServerTimer = null;
+			if (this._lwReconnectingTimer) {
+				clearTimeout(this._lwReconnectingTimer);
+				this._lwReconnectingTimer = null;
+			}
+			window._lwReconnecting = false;
+			this._unexpectedFails = 0;
+			this._lmFindGaveUp = false;
+
             console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " logout called, not reconnecting");
 			window.loggedIn=false;
             //            this.reconnect();

@@ -3,10 +3,11 @@
  * between its splits is the split macros' one (macroSplitDelay), 2-4 splits per press, the status
  * line names the technique without a piece count, and the aim line is drawn while the lock runs.
  * node developers/tests/linesplit.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
-const sp = fs.readFileSync(path.join(root, 'ogario', 'spect.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
+const sp = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js'));
 const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };

@@ -8,9 +8,13 @@ var LM_MB_RING_DEFAULT_COLORS = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7', 4: '
 var LM_MB_RING_SIZE = 6; /* the ring's width in % of the cell's radius */
 /* The slot of the player that owns the cell: 1 = the main player's own cell, 2..6 = the own
  * cell of the unit in that slot (its owner, cell._lmOwner; 2 for a unit without a slot), 0 =
- * neither. Two players: 1 / 2 as before. */
+ * neither. Two players: 1 / 2 as before.
+ * MB-R01 fix: resolve _lmOwnProxy first — a main-connection copy drawn for a unit's own cell
+ * carries _lmOwnProxy = that unit's cell. Without this, a reconciled proxy had no ring. */
 function lmMultiboxRingPlayer(cell) {
     if (!cell || cell.removed || cell.isFood || cell.isVirus || cell.isEjected) return 0;
+    /* resolve the canonical cell: the glow already does this (runtime-globals.js) */
+    cell = cell._lmOwnProxy || cell;
     if (cell.spectator > 0) {
         if (!cell.isPlayerCellMulti) return 0;
         var o = cell._lmOwner;

@@ -691,7 +691,7 @@ function lmMbFrameHide() {
          * the player could be eaten by a cell he does not see) but take no part in the matching;
          * not while it is stalled. A PROVISIONAL unit has no place yet (the camera is not on it):
          * the cells round it are not drawn */
-        if (!_lmMbFeed[sp.number] && !stalled && sp.player === true && typeof sp.transformReady === 'function' && sp.transformReady()) _lmMbDrawOnly[sp.number] = drawOnly = true;
+        if (!_lmMbFeed[sp.number] && !stalled && sp.player === true && sp.active === true && typeof sp.transformReady === 'function' && sp.transformReady()) _lmMbDrawOnly[sp.number] = drawOnly = true;
         else if (!_lmMbFeed[sp.number] && sp.player === true && typeof sp.transformReady === 'function' && !sp.transformReady()) _lmMbUnplaced[sp.number] = true;
     }
     if (drawOnly) _lmMbDrawOnlyCover(sps, now);

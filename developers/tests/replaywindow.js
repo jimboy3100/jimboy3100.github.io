@@ -2,10 +2,11 @@
  * moved by its title bar (mouse or touch), kept on screen and opened again where it was left.
  * The real window is built in a vm with the small fake document (developers/tests/lib/fakedom.js).
  * node developers/tests/replaywindow.js [replaystudio.js] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const { makeEnv } = require('./lib/fakedom');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'replaystudio.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'replaystudio.js'));
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };

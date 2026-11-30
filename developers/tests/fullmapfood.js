@@ -30,11 +30,12 @@
  * pellets drawn and the cost of the list and of a dense place.
  * node developers/tests/fullmapfood.js [ogario.v4.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const src = read(process.argv[2] || path.join(root, 'ogario', 'ogario.v4.js'));
-const spectSrc = read(path.join(root, 'ogario', 'spect.js'));
+const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+const src = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const spectSrc = read(_lmResolvePath('ogario/' + ('spect.js')));
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 function slice(from, to) {
@@ -729,7 +730,7 @@ reset();
 {
     /* the page's own Buffer (handleMessage 16 / 64 wrap the message in it) and the main decoder */
     Object.assign(g, { DataView, RangeError, TypeError, Error, Uint8Array, ArrayBuffer, Object, Number, String });
-    vm.runInContext(read(path.join(root, 'extras', 'buffer.js')), g);
+    vm.runInContext(read(_lmResolvePath('extras/' + ('buffer.js'))), g);
     g._lz4wasmLoading = true; /* the JS decoder (no WASM in the vm) */
     const dmA = src.indexOf('        decompressMessage(message) {\n'), dmB = src.indexOf('        /* ── Expanding Land: Handle map resize', dmA);
     LM.decompressMessage = vm.runInContext('({' + src.slice(dmA, dmB).trim().replace(/,$/, '') + '})', g).decompressMessage;

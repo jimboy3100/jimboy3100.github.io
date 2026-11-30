@@ -7,12 +7,13 @@
  * - split range with multibox units: each unit's own cell index, no list per unit per frame.
  * - ghost cells: _lmGhostMatch stays one pass over the cells with a binary search over the ghosts.
  * Usage: node developers/tests/hotpaths.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 let failed = 0;
 function check(name, ok) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name);
@@ -161,7 +162,7 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
  * global (the Performance diagnostics recorder it checked is gone) and handles the message
  * as before ---- */
 {
-    const spect = fs.readFileSync(path.join(root, 'ogario', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+    const spect = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
     const om = spect.slice(spect.indexOf('\n    onmessage(message) {'), spect.indexOf('\n    onerror(socket, generation) {'));
     const reads = [];
     const win = new Proxy({}, { get(t, k) { reads.push(String(k)); return undefined; } });

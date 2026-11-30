@@ -48,7 +48,8 @@ const SKIP = /^(vanillaskins|lowresskins)\//;
 const RECORDS = new Set(['developers/audit/manifest.json', 'developers/i18n/scan-config.json',
     'developers/tests/auditmedia.js']);
 /* the skin resolver's register, its generator input and its test */
-const RESOLVER = /^(ogario\/skinregistry\.js$|developers\/skins\/|developers\/tests\/skinresolver\.js$)/;
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
+const RESOLVER = /^(LMexpress\/engine\/skinregistry\.js$|developers\/skins\/|developers\/tests\/skinresolver\.js$)/;
 const texts = [...tracked].filter((f) => TEXT.test(path.basename(f)) && !SKIP.test(f) && !RECORDS.has(f));
 /* media files (pictures, videos, sounds); pages and scripts are checked by repo-integrity.js */
 const MEDIA = /\.(png|jpe?g|gif|webp|bmp|ico|svg|mp4|webm|mp3|ogg|wav)$/i;
@@ -180,7 +181,7 @@ Object.keys(PNG).forEach((f) => {
  * dynamic path the reference scan cannot check: every name the engine draws must be a file (SantaHat
  * asked for iconSpecialSkinEffectsSantaHa.png, which never existed) */
 {
-    const eng = fs.readFileSync(path.join(repo, 'ogario', 'ogario.v4.js'), 'utf8');
+    const eng = _lmReadSource(_lmResolvePath('ogario/ogario.v4.js'));
     const names = [...new Set((eng.match(/drawImageSpecialSkin\("[A-Za-z0-9_]+"/g) || []).map((s) => s.slice(22, -1)))];
     const lost = names.filter((n) => !tracked.has('banners/' + n + '.png'));
     check('every special skin effect picture the engine draws exists (' + names.length + ' names' + (lost.length ? ', missing ' + lost.join(', ') : '') + ')', names.length > 20 && !lost.length);

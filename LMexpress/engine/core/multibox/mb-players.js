@@ -350,11 +350,18 @@ function lmMbCapacity() {
 }
 window.lmMbCapacity = lmMbCapacity;
 /* The profile a player plays: application.mbSlots[slot - 1] (P1 index 0, P2 index 1 ...), else
- * the selected profile (P1) or the second one (a unit). */
+ * the selected profile (P1) or the second one (a unit).
+ * MB-R10 fix: for P3–P6 without an explicit mbSlots assignment, use the main profile (slot 0)
+ * instead of silently borrowing P2's selectedOldProfile. This prevents skin/nick crossover. */
 function lmMbProfileIdx(p) {
     var app = window.application, slot = lmMbSlotOf(p), s = app && app.mbSlots;
     if (s && s[slot - 1] != null) return s[slot - 1];
-    return app ? (slot === 1 ? app.selectedProfile : app.selectedOldProfile) : 0;
+    /* Only P1 and P2 have dedicated legacy fallbacks; P3–P6 get P1's profile
+     * rather than incorrectly inheriting P2's. */
+    if (!app) return 0;
+    if (slot === 1) return app.selectedProfile;
+    if (slot === 2) return app.selectedOldProfile;
+    return app.selectedProfile;
 }
 window.lmMbProfileIdx = lmMbProfileIdx;
 /* legendmod.multiBoxPlayerExists: one writer, true while a unit (player) exists */

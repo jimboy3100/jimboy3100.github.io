@@ -2,9 +2,10 @@
  * fake document (a few boxes with fixed sizes), so layout validation, clamping, snapping, the
  * stylesheet and the layouts API can be tested without a browser.
  * node developers/tests/hudeditor.js [hudeditor.js] [ogario.v4.js] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'hudeditor.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('hudeditor.js')));
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -345,7 +346,7 @@ const J = o => JSON.parse(JSON.stringify(o));
  * connected, reached past the right screen edge from a smaller minimap, and the editor counted that
  * as part of the box (a moved minimap was clamped 69 px away from the edge, the frame went off screen) ── */
 {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+  const main = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
   const a = '        setMiniMapWidth() {', b = '        setMiniMapSectorsColor() {';
   const i = main.indexOf(a), j = main.indexOf(b, i);
   check('setMiniMapWidth found in ogario.v4.js', i >= 0 && j > i);
@@ -378,7 +379,7 @@ const J = o => JSON.parse(JSON.stringify(o));
  * the round Expanding Land minimap clipped the whole box (overflow hidden) and so cut the rows away;
  * a row added later and shown or hidden never refitted the leaderboard ── */
 {
-  const main = fs.readFileSync(process.argv[3] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+  const main = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
   const chk = (n, c, info) => check(n + (c || info === undefined ? '' : '  [' + info + ']'), c);
   function method(name) {
       const i = main.indexOf('\n        ' + name + '(');

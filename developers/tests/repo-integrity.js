@@ -86,11 +86,12 @@ records.forEach((r, i) => {
  * loader, its button under User Scripts in the Tools tab and its hotkey must not exist again. */
 {
     const fs = require('fs');
-    const rd = (p) => { try { return fs.readFileSync(path.join(repo, p), 'utf8'); } catch (e) { return ''; } };
-    if (fs.existsSync(path.join(repo, 'ogario', 'modules', 'commandcentre.js'))) fail('ogario/modules/commandcentre.js is back (the Command Centre is deleted for good)');
-    if (/commandcentre\.js/.test(rd('ogario/ogario.v4.js'))) fail('ogario/ogario.v4.js loads the deleted Command Centre');
+    const { readSource } = require('./lib/source-paths');
+    const rd = (p) => { try { return readSource(p, repo); } catch (e) { return ''; } };
+    if (fs.existsSync(path.join(repo, 'LMexpress', 'modules', 'commandcentre.js'))) fail('LMexpress/modules/commandcentre.js is back (the Command Centre is deleted for good)');
+    if (/commandcentre\.js/.test(rd('LMexpress/engine/ogario.v4.js'))) fail('LMexpress/engine/ogario.v4.js loads the deleted Command Centre');
     if (/LMCommandCentre|lm-cc-open/.test(rd('LMexpress/LMexpress.js'))) fail('LMexpress/LMexpress.js has the deleted Command Centre button');
-    if (/'hk-commandCentre'\s*:/.test(rd('ogario/hotkeysCommand.js'))) fail('ogario/hotkeysCommand.js has the deleted Command Centre hotkey');
+    if (/'hk-commandCentre'\s*:/.test(rd('LMexpress/engine/hotkeysCommand.js'))) fail('LMexpress/engine/hotkeysCommand.js has the deleted Command Centre hotkey');
 }
 
 const crossInfo = ctx.cross.map((c) => c.name + (c.present ? '' : ' (not found)')).join(', ');

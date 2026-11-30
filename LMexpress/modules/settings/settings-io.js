@@ -135,6 +135,37 @@
         } catch (e) { }
     }
 
+    function importUserscripts(ls) {
+        var changed = [];
+        for (var n = 1; n <= SCRIPT_COUNT; n++) {
+            ['Userscript' + n, 'Userscripttexture' + n].forEach(function (k) {
+                var v = ls[k];
+                if (v === undefined || v === null) return;
+                var cur = localStorage.getItem(k);
+                if (String(v) === (cur === null ? '' : String(cur))) return;
+                changed.push(k);
+            });
+        }
+        if (!changed.length) return;
+        var confirmed = window._lmCloudConfirmedScripts || {};
+        var ask = changed.some(function (k) {
+            var v = String(ls[k]);
+            return v !== '' && v !== 'null' && confirmed[k] !== v;
+        });
+        var askMsg = typeof window._lmxT === 'function'
+            ? window._lmxT('lmx.ex.importScriptsAsk', [changed.join(', ')])
+            : 'Import user scripts: ' + changed.join(', ') + '?';
+        if (ask && !confirm(askMsg)) return;
+        changed.forEach(function (k) {
+            localStorage.setItem(k, ls[k]);
+            var slot = k.charAt(k.length - 1);
+            var v = String(ls[k]);
+            if (v !== '' && v !== 'null') localStorage.setItem('UserscriptEnabled' + slot, '1');
+        });
+        /* a user script runs when the page loads: the import offers a Reload */
+        if (Array.isArray(window._lmImportReload)) window._lmImportReload.push('userscripts');
+    }
+
     /* ---- import (saveLegendJSONAPI) ------------------------------------ */
 
     function saveLegendJSON() {
@@ -171,28 +202,28 @@
         });
 
         /* User scripts: ask first (they're code that runs in this page) */
-        if (typeof window._lmImportUserscripts === 'function') {
-            window._lmImportUserscripts(ls);
-        }
+        importUserscripts(ls);
     }
 
     /* ---- namespace registration ---------------------------------------- */
 
-    LM.settings.KEYS            = { SIMPLE_KEYS: SIMPLE_KEYS, MAPPED_KEYS: MAPPED_KEYS, SLOT_TYPES: SLOT_TYPES, SLOT_SUFFIXES: SLOT_SUFFIXES };
-    LM.settings.getSafe          = getSafe;
-    LM.settings.parseLegendJSON  = parseLegendJSON;
-    LM.settings.saveLegendJSON   = saveLegendJSON;
-    LM.settings.importSet        = importSet;
-    LM.settings.importLanguage   = importLanguage;
-    LM.settings.IMPORT_LIVE_KEYS = IMPORT_LIVE_KEYS;
+    LM.settings.KEYS              = { SIMPLE_KEYS: SIMPLE_KEYS, MAPPED_KEYS: MAPPED_KEYS, SLOT_TYPES: SLOT_TYPES, SLOT_SUFFIXES: SLOT_SUFFIXES };
+    LM.settings.getSafe           = getSafe;
+    LM.settings.parseLegendJSON   = parseLegendJSON;
+    LM.settings.saveLegendJSON    = saveLegendJSON;
+    LM.settings.importSet         = importSet;
+    LM.settings.importLanguage    = importLanguage;
+    LM.settings.importUserscripts = importUserscripts;
+    LM.settings.IMPORT_LIVE_KEYS  = IMPORT_LIVE_KEYS;
 
     /* ---- backward-compat window globals -------------------------------- */
 
     var globals = {
-        parseLegendJSONAPI:  parseLegendJSON,
-        saveLegendJSONAPI:   saveLegendJSON,
-        _lmImportSet:        importSet,
-        _lmImportLanguage:   importLanguage,
+        parseLegendJSONAPI:   parseLegendJSON,
+        saveLegendJSONAPI:    saveLegendJSON,
+        _lmImportSet:         importSet,
+        _lmImportLanguage:    importLanguage,
+        _lmImportUserscripts: importUserscripts,
         _LM_IMPORT_LIVE_KEYS: IMPORT_LIVE_KEYS
     };
     Object.keys(globals).forEach(function (name) {

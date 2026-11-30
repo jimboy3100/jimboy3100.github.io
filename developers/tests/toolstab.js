@@ -4,10 +4,11 @@
  * "Show Timer Calc." (later the stats option showStopwatch) is removed with its stopwatch: old saved
  * values are ignored and the old TIMEcalBtn key is deleted on load.
  * node developers/tests/toolstab.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-const lmx = fs.readFileSync(path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const lmx = _lmReadSource('LMexpress/LMexpress.js').replace(/\r\n/g, '\n');
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 const cut = (a, b) => cutIn(main, a, b);
 let fail = 0;

@@ -2,8 +2,9 @@
  * server, no death screen or game state), triggerSpawnEffect keeps Expanding Land / Legend World's
  * guard and death screen reset around it. Real methods extracted from the source.
  * node developers/tests/spawnburst.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const v4 = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const v4 = _lmReadSource('ogario/ogario.v4.js');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' ' + info)); if (!c) fail++; };
 function block(head) {

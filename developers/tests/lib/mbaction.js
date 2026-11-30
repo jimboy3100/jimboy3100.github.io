@@ -8,6 +8,7 @@
  * const W = require('./lib/mbaction.js').world(); W.state({ main: 'dead', unit: 'alive', focus: 2 }); */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readEngineCore } = require('./source-paths');
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 /* a function or method from `head` to its closing brace (braces in comments and strings skipped) */
@@ -31,7 +32,7 @@ const SENDS = { sendSplit: 'split', sendEject: 'eject', sendDoubleSplit: 'double
 
 function world(opt) {
     opt = opt || {};
-    const v4 = opt.v4 || read('ogario/ogario.v4.js');
+    const v4 = opt.v4 || readEngineCore(root);
     const missing = [];
     const pick = (h) => { const b = body(v4, h); if (!b) missing.push(h.trim()); return b || ''; };
     const fns = ['function getActiveSpect(', 'function lmActiveUnit(', 'function lmMbAlive(', 'function lmMultiboxControlledPlayer('].map(pick);

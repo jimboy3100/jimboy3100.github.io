@@ -1,8 +1,9 @@
 /* Server list (agar.io scan) counting checks: the helpers are taken from ogario/ogario.v4.js.
  * The player count comes from the whole leaderboard (53/54), not the 20-player minimap list.
  * node developers/tests/serverlist.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 function grab(name) {
     const i = src.indexOf('    function ' + name + '(');
     if (i < 0) throw Error(name + ' not found');

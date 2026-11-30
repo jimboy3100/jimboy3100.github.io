@@ -7,8 +7,9 @@
  * The old layout (scale fitted, then multiplied by hudScale; top 250 px minus 30% of the height)
  * is checked too, to show the sizes where it cut the top bar or the footer.
  * node developers/tests/menufit.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 

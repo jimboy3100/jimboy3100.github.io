@@ -12,9 +12,10 @@
  * a unit's death ends them when it was the one you control.
  * node developers/tests/timealive.js [ogario.v4.js] [spect.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const v4 = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-const spx = fs.readFileSync(process.argv[3] || path.join(__dirname, '..', '..', 'ogario', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+const v4 = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const spx = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 function block(start, from, src) {

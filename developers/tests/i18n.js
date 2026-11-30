@@ -421,7 +421,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
         await new Promise(resolve => w.LMi18n.setLang(2, resolve));
         const realTimer = w.setTimeout;
         w.setTimeout = fn => { delayed = fn; };
-        try { w.run('agarscripts/DiscordSIP.user.js'); delayed(); }
+        try { w.run('LMexpress/utils/DiscordSIP.user.js'); delayed(); }
         finally { w.setTimeout = realTimer; }
         ok(menu.children.length === 1 && button.attrs.id === 'lm-discord-post-server', 'real Discord button inserted once');
         w.displayDiscordNotification();

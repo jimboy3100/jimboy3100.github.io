@@ -4,9 +4,10 @@
  * through Settings.addSliderBox and the Theme Workshop, which has the shipped presets). Valid
  * values and the defaults never change.
  * node developers/tests/themesettings.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -104,7 +105,7 @@ const presetOff = [];
   Object.keys(m).forEach(p => Object.keys(m[p]).forEach(k => { if (own(TD, k) && V(k, m[p][k]) !== m[p][k]) presetOff.push(n + '.' + p + '.' + k + '=' + m[p][k]); }));
 });
 check('every theme preset / menu theme value is kept exactly', presetOff.length === 0 || (console.log('   ' + presetOff.join(', ')), false));
-const cat = JSON.parse(fs.readFileSync(path.join(root, 'ogario', 'themes', 'catalogue.json'), 'utf8'));
+const cat = JSON.parse(_lmReadSource(_lmResolvePath('ogario/themes/' + 'catalogue.json')));
 const catOff = [];
 cat.themes.forEach(t => Object.keys(t.theme || {}).forEach(k => { if (!own(TD, k) || V(k, t.theme[k]) !== t.theme[k]) catOff.push(t.name + '.' + k); }));
 check('every gallery theme value (catalogue.json) is a theme setting and kept exactly', catOff.length === 0 || (console.log('   ' + catOff.join(', ')), false));
@@ -175,7 +176,7 @@ vm.createContext(pc);
 vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), pc);
 vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), pc);
 vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), pc);
-vm.runInContext(fs.readFileSync(path.join(root, 'ogario', 'modules', 'themeworkshop.js'), 'utf8'), pc);
+vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + 'themeworkshop.js')), pc);
 const W = pc.LMThemeWorkshop.core;
 check('workshop: the same schema (fitted, choices, colours)', W.themeValue('bordersWidth', 13) === 14 && W.themeValue('namesScale', 99) === 2 && W.themeValue('namesFont', 'bad') === undefined && W.themeValue('preset', 'legendv1') === undefined && W.themeValue('bgColor', 'url(x)') === undefined && W.themeValue('bgColor', '#010203') === '#010203');
 check('workshop: every default it takes is kept exactly', Object.keys(TD).every(k => { const v = W.themeValue(k, TD[k]); return v === undefined || v === TD[k]; }));

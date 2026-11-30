@@ -1,9 +1,10 @@
 /* Notification centre + sound mixer checks: runs ogario/modules/notifications.js in a vm
  * with a stub toastr and localStorage (no DOM: the bell and panel are not built).
  * node developers/tests/notifications.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'notifications.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'notifications.js'));
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };

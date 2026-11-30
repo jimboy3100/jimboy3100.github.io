@@ -9,6 +9,7 @@
  * the Dashboard figures and the Heatmaps layers, Last games, Map size and legend.
  * node developers/tests/replayviews.js [replaystudio.js] [--old <analytics.js with its own window>]
  * (--old: the Dashboard and Heatmaps of that file's window must read the same as the tabs) */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const { makeEnv, makeEl } = require('./lib/fakedom');
@@ -16,7 +17,7 @@ const argv = process.argv.slice(2);
 const oldAt = argv.indexOf('--old');
 const oldAnalytics = oldAt >= 0 ? fs.readFileSync(argv.splice(oldAt, 2)[1], 'utf8') : null;
 const ROOT = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(argv[0] || path.join(ROOT, 'ogario', 'modules', 'replaystudio.js'), 'utf8');
+const src = _lmReadSource(argv[0] || _lmResolvePath('ogario/modules/' + 'replaystudio.js'));
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -79,7 +80,7 @@ RS.run('close');
  * there is no switch and no "recording is off" line, also with an old saved recordReplays false
  * (the old "Turn on" button and the "Match history is off" notice are gone too) */
 {
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+  const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
   const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found: ' + a); return main.slice(i, j); };
   const m = makeEnv({ recordReplays: false }, { toastr: { info() {} } });
   i18n(m.ctx);
@@ -139,14 +140,14 @@ function realEnv(an) {
   };
   Object.keys(sample).forEach(k => r.ctx.localStorage.setItem(k, JSON.stringify(sample[k])));
   /* the real match history list of ogario.v4.js (with its store and helpers); no account list here */
-  const core = fs.readFileSync(path.join(ROOT, 'ogario', 'ogario.v4.js'), 'utf8');
+  const core = _lmReadSource('ogario/ogario.v4.js');
   const a = core.indexOf('function _lmMatchHistory(add)'), b = core.indexOf('window._lmMatchHistoryPaint = _lmMatchHistoryPaint;');
   r.run('function _lmMhServerAvailable() { return false; }\nfunction _lmMatchHistoryServerRequest() {}\n' + core.slice(a, b) + 'window._lmMatchHistoryPaint = _lmMatchHistoryPaint;');
   r.mhFound = a > 0 && b > a;
   r.run(an);
   return r;
 }
-const anSrc = fs.readFileSync(path.join(ROOT, 'ogario', 'modules', 'analytics.js'), 'utf8');
+const anSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'analytics.js'));
 const r = realEnv(anSrc);
 r.run(src);
 r.ctx.LMReplayStudio.run('open');

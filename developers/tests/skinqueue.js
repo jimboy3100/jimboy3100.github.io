@@ -22,12 +22,13 @@
  * --ref REV, or --old FILE.
  * Usage: node developers/tests/skinqueue.js [--ref REV] [--old FILE] [--new FILE] [--runs N] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : def; };
-const NEW_SRC = fs.readFileSync(opt('--new', path.join(root, 'ogario', 'ogario.v4.js')), 'utf8').replace(/\r\n/g, '\n');
+const NEW_SRC = _lmReadSource(opt('--new', _lmResolvePath('ogario/' + ('ogario.v4.js')))).replace(/\r\n/g, '\n');
 /* the parent of the shared-budget commit: 2c592ae7 on origin/master, 39df85f4 in a checkout that
  * made it before it was rebased; without either every comparison with the previous version was
  * skipped and the test still passed */

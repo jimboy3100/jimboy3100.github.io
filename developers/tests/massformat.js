@@ -2,10 +2,11 @@
  * HUD texts of ogario.v4.js (shortMassFormat: team list and its total, leaderboard mass, target,
  * followed cell, ghost cells) and the Game Over card (and its image). Short (the default) keeps the texts as before; Exact and Auto were shown as 12.3k there.
  * node developers/tests/massformat.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-const hh = fs.readFileSync(path.join(root, 'ogario', 'modules', 'hudhelpers.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const hh = _lmReadSource(_lmResolvePath('ogario/modules/' + 'hudhelpers.js'));
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return main.slice(i, j + b.length); };
 let fail = 0;
 const check = (n, c, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || extra === undefined ? '' : '  -> ' + JSON.stringify(extra))); if (!c) fail++; };

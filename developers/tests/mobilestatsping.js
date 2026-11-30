@@ -5,6 +5,7 @@
 // cells of the player you control (a multibox unit's while you steer it).
 // LM_ROOT=<other checkout> runs it on another version.
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -31,7 +32,7 @@ ok(dot({ drawRender: { ping: 42 }, legendmod: { ws: 'wss://imsolo.pro.replay:200
 ok(dot({ drawRender: { ping: 42 }, legendmod: { ws: 'wss://live-arena-1.agar.io:443' } }) === '🟢 42ms', 'live server: the ping dot is shown');
 /* the mass line of the same timer: the player you control (a multibox unit: its mass and cells
  * from lmActiveUnit, the real one of ogario.v4.js), not the main player's (0 after it died) */
-const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const v4 = _lmReadSource('ogario/ogario.v4.js');
 const fnSrc = (text, head) => { const i = text.indexOf(head); if (i < 0) return ''; let d = 0, k = text.indexOf('{', i); for (; k < text.length; k++) { if (text[k] === '{') d++; else if (text[k] === '}' && --d === 0) break; } return text.slice(i, k + 1); };
 const ma = src.indexOf('// Mass + cells'), mb = src.indexOf('/* write only on change', ma);
 if (ma < 0 || mb < 0) { console.log('FAIL mass lines not found'); process.exit(1); }

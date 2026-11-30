@@ -11,7 +11,7 @@ function verify(html, name) {
         assert.equal(hits.length, 1, name + ': exactly one ' + suffix);
         return hits[0];
     }
-    const order = ['/ogario/skinregistry.js','/ogario/skinresolver.js','/ogario/ogario.v4.js','/ogario/captcha.js','/LMexpress/LMexpress.js'].map(index);
+    const order = ['/LMexpress/engine/skinregistry.js','/LMexpress/engine/skinresolver.js','/LMexpress/engine/ogario.v4.js','/LMexpress/engine/captcha.js','/LMexpress/LMexpress.js'].map(index);
     assert(order.every((x,i) => i === 0 || x > order[i-1]), name + ': mandatory script order');
     for (const i of order) assert(!/\s(?:async|defer)(?:\s|=|>)/i.test(tags[i].attrs), name + ': ordered script became async');
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));

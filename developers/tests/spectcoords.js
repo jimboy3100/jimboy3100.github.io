@@ -28,10 +28,11 @@
  * (Canvas2D and WebGL frames of every orientation) is checked in the page by probes/zzz-rotate.js.
  * node developers/tests/spectcoords.js [spect.js] [ogario.v4.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('spect.js'))).replace(/\r\n/g, '\n');
 /* the "Inactive players" rule of ogario.v4.js that sendCursor uses (lmMbInactiveMoves) */
-const v4src = fs.readFileSync(process.argv[3] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const v4src = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 const inactiveRule = (() => { const i = v4src.indexOf('function lmMbInactiveMoves() {'); return i < 0 ? '' : v4src.slice(i, v4src.indexOf('\n}\n', i) + 2); })();
 if (!inactiveRule) { console.log('FAIL lmMbInactiveMoves not found in ogario.v4.js'); process.exit(1); }
 let failed = 0;
@@ -744,7 +745,7 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
  *     fixed from the main fallback frame and its cells stayed thousands of units off), and a Full
  *     Map tile target waits for the orientation (a mirrored PROVISIONAL tile flew to the mirror tile) */
 {
-    const core = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+    const core = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
     const cut = (text, start) => { const i = text.indexOf(start); if (i < 0) return null; let d = 0; for (let k = text.indexOf('{', i); k < text.length; k++) { if (text[k] === '{') d++; else if (text[k] === '}' && !--d) return text.slice(i, k + 1); } return null; };
     const bare = (ctx, n, extra) => { const sp = Object.create(ctx.window.Spect.prototype); Object.assign(sp, { number: n, player: false, integrity: true, connectionGeneration: 1, staticX: null, staticY: null }, extra || {}); sp.resetConnectionState(); ctx.window.spects.push(sp); return sp; };
     const op17 = (x, y, sc) => { const v = new DataView(new ArrayBuffer(13)); v.setUint8(0, 17); v.setFloat32(1, x, true); v.setFloat32(5, y, true); v.setFloat32(9, sc, true); return v; };
@@ -878,7 +879,7 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
  *     under the new flip; the earlier socket's fade keeps its drawn place when the new border comes;
  *     the World Spectate pan is flipped with the view (the camera stays on the same place) */
 {
-    const core = fs.readFileSync(process.argv[3] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+    const core = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
     const cut = (start) => { const i = core.indexOf(start); if (i < 0) throw new Error('not found in ogario.v4.js: ' + start); let d = 0; for (let k = core.indexOf('{', i); k < core.length; k++) { if (core[k] === '{') d++; else if (core[k] === '}' && !--d) return core.slice(i, k + 1); } return null; };
     const flipperOf = (ctx) => vm.runInContext('({ deathLocations: [],\n' + ['        _getRotationMatrix(vnr) {', '        _resetRotationVectorTable() {', '        _applyAbsoluteVnr(newVnr) {',
         '        _retranslateAllOnFlip('].map(cut).join(',\n') + '\n})', ctx);

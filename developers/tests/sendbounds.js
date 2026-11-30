@@ -20,13 +20,14 @@
  * buffer: only its own bytes go (a slice, never taken by today's callers), whole views as before.
  * node developers/tests/sendbounds.js [ogario.v4.js] [spect.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..', '..');
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const src = read(process.argv[2] || path.join(root, 'ogario', 'ogario.v4.js'));
-const spectSrc = read(process.argv[3] || path.join(root, 'ogario', 'spect.js'));
+const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+const src = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const spectSrc = read(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js')));
 const standbySrc = read(path.join(root, 'LMexpress', 'standby-server.js'));
-const studioSrc = read(path.join(root, 'ogario', 'modules', 'replaystudio.js'));
+const studioSrc = read(_lmResolvePath('ogario/modules/' + ('replaystudio.js')));
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 
@@ -345,7 +346,7 @@ function lmEnv() {
 
 /* ---- 10b. Practice arena stand-in socket: reads the ArrayBuffer LM sends (movement, split, feed) ---- */
 {
-    const sim = require(path.join(root, 'ogario', 'modules', 'practice-sim.js'));
+    const sim = require(_lmResolvePath('ogario/modules/' + ('practice-sim.js')));
     const { lm } = lmEnv();
     lm.connectionIntegrity = false; lm.connectionOpened = true; lm.integrity = false;
     lm.sendPosition(); lm.sendAction(17); lm.sendAction(21);
@@ -372,7 +373,7 @@ function lmEnv() {
         check('replay unpack: each packet a whole buffer of its own', un && un.every((d) => d.byteOffset === 0 && d.byteLength === d.buffer.byteLength) && un[0].buffer !== un[1].buffer);
         const sv = L.strView('\x10\x01\x02');
         check('replay .lm text: whole-buffer packet', sv.byteOffset === 0 && sv.byteLength === sv.buffer.byteLength && hex(sv) === '100102');
-        const jim = path.join(root, 'extras', 'jim.lm');
+        const jim = _lmResolvePath('extras/' + ('jim.lm'));
         if (fs.existsSync(jim) && L.parseLmText) {
             const p = L.parseLmText(fs.readFileSync(jim, 'utf8'));
             check('extras/jim.lm: all ' + p.packets.length + ' packets are whole-buffer views', p.packets.length > 0 && p.packets.every((d) => d.byteOffset === 0 && d.byteLength === d.buffer.byteLength));

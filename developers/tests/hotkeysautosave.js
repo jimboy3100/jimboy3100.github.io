@@ -3,10 +3,11 @@
  * after the change (one save for a burst, none for a repeated press), the key works at once,
  * Close saves a waiting change and keeps it, Restore asks first, and the window has no Save button.
  * node developers/tests/hotkeysautosave.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..', '..');
-const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
-const gpSrc = fs.readFileSync(path.join(root, 'ogario', 'gamepad.js'), 'utf8');
+const v4 = _lmReadSource('ogario/ogario.v4.js');
+const gpSrc = _lmReadSource(_lmResolvePath('ogario/' + 'gamepad.js'));
 const a = v4.indexOf('    var hotkeysSetup = {'), b = v4.indexOf('\n    window.legendmod2 = drawRender;', a);
 if (a < 0 || b < 0) { console.log('FAIL hotkeysSetup not found'); process.exit(1); }
 const setupSrc = v4.slice(a, b);

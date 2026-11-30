@@ -1,8 +1,9 @@
 /* Truncated packet checks: the game packet handler (handleMessage in ogario/ogario.v4.js)
  * is taken from the source and fed short packets. None may throw, and a cut-short
  * leaderboard keeps the previous one. node developers/tests/packets.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 const start = src.indexOf('        handleMessage(data) {\n'.replace(/\n/g, src.includes('\r\n') ? '\r\n' : '\n'));
 const end = src.indexOf('        countPps() {', start);
 if (start < 0 || end < 0) { console.log('handler not found'); process.exit(1); }

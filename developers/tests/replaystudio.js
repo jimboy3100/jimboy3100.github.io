@@ -1,9 +1,10 @@
 /* Replay Studio logic: packet times, bookmarks, clip cutting, .lm files and library entries.
  * Loads ogario/modules/replaystudio.js without a page (only its pure helpers run).
  * node developers/tests/replaystudio.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'replaystudio.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js')));
 const ctx = { console, Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object };
 ctx.window = ctx;
 vm.createContext(ctx);
@@ -163,7 +164,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
  * cells, the border, the camera and the leaderboard, and clear all (18) or own cells (20). The world
  * after every step must equal the packets played forwards from the take-over up to that position. */
 {
-const v4 = fs.readFileSync(process.argv[3] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const v4 = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 const NL4 = v4.includes('\r\n') ? '\r\n' : '\n';
 const cut4 = (from, to) => { const a = v4.indexOf(from.replace(/\n/g, NL4)), b = v4.indexOf(to.replace(/\n/g, NL4), a + 1); return a < 0 || b < 0 ? null : v4.slice(a, b); };
 const coreSrc = {
@@ -190,7 +191,7 @@ const sideSrc = {
   render: cut4('        render() {\n', '        init() {\n')
 };
 const cutSrc = cut4('function lmReplayChatCut(sess, from) {', 'window.lmReplayChatCut = lmReplayChatCut;');
-const drSrc = fs.readFileSync(process.argv[4] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'deathrecap.js'), 'utf8');
+const drSrc = _lmReadSource(process.argv[4] || _lmResolvePath('ogario/modules/' + ('deathrecap.js')));
 check('game chat, sound, spawn, death, respawn, menu and render handlers found in ogario.v4.js', Object.keys(sideSrc).every(k => sideSrc[k]));
 const pk = (...b) => new DataView(new Uint8Array(b).buffer);
 /* the stand-in protocol: 1 add id x size, 2 remove id, 3 eat eater eaten, 4 move id x, 32 own id,
@@ -353,7 +354,7 @@ function driverEnv(packets, opts) {
     g.RecordedProtocolArenas.push(key);
     return key;
   };
-  vm.runInContext(fs.readFileSync(opts.module || process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'replaystudio.js'), 'utf8'), g);
+  vm.runInContext(_lmReadSource(opts.module || process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))), g);
   env.RS = g.LMReplayStudio;
   env.advance = (ms, each) => {
     const end = clock + ms;
@@ -808,7 +809,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
 /* the instant replay and the replay hotkeys are removed: a key a player had on one is free again
  * (lmRenameOldHotkeys, run by loadHotkeys); other hotkeys keep their keys */
 {
-  const v4 = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+  const v4 = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.js')));
   const a = v4.indexOf('function lmRenameOldHotkeys(map) {'), b = v4.indexOf('\n}', a);
   const hk = { '81': 'hk-instantReplay', '': 'hk-instantReplay', '87': 'hk-replayStudio', '88': 'hk-replayPause', '89': 'hk-replayFwd', '70': 'hk-feed' };
   let changed = false;
@@ -819,7 +820,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
  * 10-server list of the removed previous-server hotkey is dropped at start, replays and private
  * room tickets are never the server to go back to */
 {
-  const v4 = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+  const v4 = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.js')));
   const a = v4.indexOf('var _lmLastServer = null;'), b = v4.indexOf('/* on a private room connection', a);
   const store = { lmServerHistory: '[{"ws":"wss://old"}]' }, joined = [], toasts = [];
   const c = { String, JSON, window: {}, localStorage: { removeItem(k) { delete store[k]; }, setItem(k, v) { store[k] = v; }, getItem(k) { return store[k] || null; } },

@@ -48,7 +48,7 @@ var defaultmapsettings = {
      * saved value (an old 3 as well) is the player's own and is kept as it is */
     multiboxAmount: 2,
     mbSwitchAfterDeath: true,
-    mbAutoRespawn: true,
+    mbAutoRespawn: false,
     cameraSmoothLerp: true,
     centerWeightCamera: false,    /* camera target = mass-weighted centre of the own cells (like Delta) */
     mergeTimer: false,            /* seconds until each own cell can merge, under the cell (ogario/mergetimer.js) */

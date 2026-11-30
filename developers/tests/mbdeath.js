@@ -32,11 +32,12 @@
  *   Feed, nothing reaches the next player; a background player's end leaves them.
  * node developers/tests/mbdeath.js [ogario.v4.js] [spect.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..', '..');
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const v4 = read(process.argv[2] || path.join(root, 'ogario', 'ogario.v4.js'));
-const sp = read(process.argv[3] || path.join(root, 'ogario', 'spect.js'));
+const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const sp = read(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js')));
 let failed = 0;
 /* the unit chosen that waits to take the focus (lmMbPendingUnit); 'none' in a file without it */
 const pendOf = (c) => (typeof c.lmMbPendingUnit === 'function' ? c.lmMbPendingUnit() : 'none');
@@ -1309,7 +1310,7 @@ function death(o) {
  * plays (the menu when P1 is not in a game, as after the last death) */
 {
     const MB = require('./lib/mbplayers');
-    const hkSrc = read(path.join(root, 'ogario', 'hotkeysCommand.js'));
+    const hkSrc = read(_lmResolvePath('ogario/' + ('hotkeysCommand.js')));
     const hk = block(hkSrc, "'hk-multiboxOff': {");
     if (!hk) check('hk-multiboxOff found', false);
     else {
@@ -1722,7 +1723,7 @@ function death(o) {
  * the unit you play (updateCells and Sigmally did not), and so did a failed captcha check. With P1
  * selected, a selected dead unit or no unit the menu shows as before. */
 {
-    const capt = read(path.join(root, 'ogario', 'captcha.js'));
+    const capt = read(_lmResolvePath('ogario/' + ('captcha.js')));
     const gi = v4.indexOf('application.switchToNextLivingUnit never existed');
     const garix = gi < 0 ? null : block(v4, 'if (this.removePlayerCell && !this.playerCells.length) {', v4.lastIndexOf('// Death check', gi));
     const si = v4.indexOf('// Death check (as the Sigmally parser)');

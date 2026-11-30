@@ -3,9 +3,10 @@
  * particle colours inside the existing count and cap, the spawn burst through
  * drawRender.startSpawnBurst, the Game Over card class, each effect suppressible on its own and
  * nothing left after the theme is turned off. node developers/tests/dlfx.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const rd = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const rd = f => _lmReadSource(f).replace(/\r\n/g, '\n');
 const main = rd('ogario/ogario.v4.js'), dl = rd('extras/dyinglight.js');
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;

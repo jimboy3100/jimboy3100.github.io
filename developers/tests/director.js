@@ -2,10 +2,11 @@
  * functions (no DOM: the module stops after defining them); part 2 boots it with a small stub page
  * (no panel is built) and drives the camera with a fake clock.
  * node developers/tests/director.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const T = (k, v, code) => i18n.t('modules.director.' + k, v, code);
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'director.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'director.js'));
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -286,7 +287,7 @@ const sizeOf = m => Math.sqrt(m * 100);
   i18n(ctx);
   /* who a ghost is (window.lmGhostName / lmGhostIsRow): the real code of ogario.v4.js */
   {
-    const main = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const main = _lmReadSource('ogario/ogario.v4.js');
     const a = main.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = main.indexOf('/* A ghost is hidden by live cells only', a);
     check('ghost row helpers found in ogario.v4.js', a > 0 && b > a);
     vm.runInContext(main.slice(a, b), ctx);
@@ -531,7 +532,7 @@ const sizeOf = m => Math.sqrt(m * 100);
    * shown text is in the list's signature (a new or lost mass rebuilds it, a jitter that leaves the
    * text alone does not), and Senpa's records (cid) are found by their client at any index */
   {
-    const main = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const main = _lmReadSource('ogario/ogario.v4.js');
     const a = main.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = main.indexOf('/* A ghost is hidden by live cells only', a);
     vm.runInContext(main.slice(a, b), ctx);
     const rows0 = [{ nick: 'Alpha', id: 0 }, { nick: 'Beta', id: 0 }];
@@ -576,8 +577,8 @@ const sizeOf = m => Math.sqrt(m * 100);
  * Mass format: the real shortMass with the core's shortMassFormat and the real hudhelpers formatMass */
 {
   const root = path.join(__dirname, '..', '..');
-  const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-  const hh = fs.readFileSync(path.join(root, 'ogario', 'modules', 'hudhelpers.js'), 'utf8').replace(/\r\n/g, '\n');
+  const v4 = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+  const hh = _lmReadSource(_lmResolvePath('ogario/modules/' + 'hudhelpers.js')).replace(/\r\n/g, '\n');
   const cut = (s, h) => { const i = s.indexOf(h); if (i < 0) return null; let d = 0; for (let k = s.indexOf('{', i); k < s.length; k++) { if (s[k] === '{') d++; else if (s[k] === '}' && !--d) return s.slice(i, k + 1); } return null; };
   const sm = cut(src.replace(/\r\n/g, '\n'), '    function shortMass(m) {'), smf = cut(v4, '        shortMassFormat(value) {'), fm = cut(hh, '    function formatMass(mass, mode, shortMass) {');
   if (!sm || !smf || !fm) check('mass format code found', false);

@@ -2,10 +2,11 @@
  * (window.playerCellsId) keeps only cells that are still in the world, and the core's death
  * and connection close lines reset it.
  * node developers/tests/mergetimer.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(path.join(root, 'ogario', 'mergetimer.js'), 'utf8');
-const core = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const src = _lmReadSource(_lmResolvePath('ogario/' + 'mergetimer.js'));
+const core = _lmReadSource('ogario/ogario.v4.js');
 let tick = null, now = 0, fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 const win = { playerCellsId: [], legendmod: { playerCells: [], indexedCells: {} }, legendmod5: { mergeTimer: true } };

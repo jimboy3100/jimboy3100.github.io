@@ -4,10 +4,11 @@
  * server it came from; older files guess it from the name).
  * Loads ogario/modules/replaystudio.js without a page and the replay type helpers of
  * ogario/ogario.v4.js. node developers/tests/replayload.js [replaystudio.js] [ogario.v4.js] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const studioSrc = fs.readFileSync(process.argv[2] || path.join(root, 'ogario', 'modules', 'replaystudio.js'), 'utf8');
-const core = fs.readFileSync(process.argv[3] || path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const studioSrc = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js')));
+const core = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -41,7 +42,7 @@ const LIM = L.LIMITS || {};
 /* ---- 1. budgets: documented, above what a recording can reach ---- */
 check('limits: exposed', has('LIMITS') && LIM.packets >= 90000 && LIM.bytes >= 100 * 1048576 && LIM.packetBytes > 0 && LIM.fileBytes >= LIM.bytes);
 /* the real sample replay (a legacy file, no Studio data) still opens */
-const jim = fs.readFileSync(path.join(root, 'extras', 'jim.lm'), 'utf8');
+const jim = _lmReadSource(_lmResolvePath('extras/' + ('jim.lm')));
 const jp = attempt(() => L.parseLmText(jim));
 check('legacy: extras/jim.lm opens (1026 packets, estimated times)', jp.v && jp.v.packets.length === 1026 && jp.v.side.est === true);
 /* a clip of it cut from after its last "clear all" (packet 554; a leaderboard every 27 packets, the

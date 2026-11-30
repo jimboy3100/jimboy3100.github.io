@@ -783,9 +783,17 @@
          * the unit has had no cells for 1.5 s. */
         _lmKeepMainSuppressed() {
             var now = Date.now();
+            /* MB-R23 fix: filter removed cells — a stale array with only removed entries
+             * kept the main client suppressed indefinitely (frozen world). */
             if (this.playerCellsMulti && this.playerCellsMulti.length) {
-                this._lmMultiCellsSeenAt = now;
-                return true;
+                var hasLiving = false;
+                for (var ci = 0; ci < this.playerCellsMulti.length; ci++) {
+                    if (this.playerCellsMulti[ci] && !this.playerCellsMulti[ci].removed) { hasLiving = true; break; }
+                }
+                if (hasLiving) {
+                    this._lmMultiCellsSeenAt = now;
+                    return true;
+                }
             }
             if (!this._lmMultiCellsSeenAt) this._lmMultiCellsSeenAt = now;
             if (now - this._lmMultiCellsSeenAt < 1500) return true;

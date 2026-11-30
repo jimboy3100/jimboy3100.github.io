@@ -16,6 +16,7 @@
  * WebGL, world size) always count; timings only against a baseline from the same GPU and Chrome
  * major version (otherwise they are printed as information). Without Chrome it is skipped. */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const B = require('./lib/bench-scene.js');
@@ -186,7 +187,7 @@ function selfCheck() {
     ok(sc.acc[0] === 3 && sc.acc[1] === 3, 'scope self time ' + sc.acc[0] + '/' + sc.acc[1]);
     /* every timed method still exists in the client */
     const root = path.join(__dirname, '..', '..');
-    const core = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+    const core = _lmReadSource('ogario/ogario.v4.js');
     B.WRAPS.forEach((w) => ok(new RegExp('\\n\\s+' + w[1].replace(/\$/g, '\\$') + '(\\s*:\\s*function\\s*)?\\s*\\(').test(core), 'ogario.v4.js has no method ' + w[1] + ' (stage ' + w[2] + ')'));
     ['grid', 'jelly physics', 'jelly move', 'text pass', 'rings/HUD pass'].forEach((m) => ok(core.indexOf("_lmScope.b('" + m + "')") >= 0, 'inline timing marker missing: ' + m));
     /* the gate */

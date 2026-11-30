@@ -3,9 +3,10 @@
  * control and follows a switch to the unit and back; the WebGL ring pass
  * (buildWebGLMultiboxRingData) takes the same rule; one reused result (no object per cell per
  * frame). node developers/tests/mbring.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 /* a {...} block from its first brace (these functions have no braces in strings) */

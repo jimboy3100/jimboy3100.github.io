@@ -1,11 +1,12 @@
 /* Death recap checks: step summarising, loss detection and attribution in ogario/modules/deathrecap.js.
  * node developers/tests/deathrecap.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 /* texts of the language packs (English unless code is given) */
 const T = (k, v, code) => i18n.t('modules.deathrecap.' + k, v, code);
 const cells = (n, code) => (n === 1 ? T('cell', null, code) : T('cells', [n], code));
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'deathrecap.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'deathrecap.js'));
 
 let now = 1000000, listeners = {}, intervals = 0;
 const store = {};
@@ -280,7 +281,7 @@ check('no alert line code left (no feed hook for tests)', typeof D._test.feed ==
 /* who ate me: the match history records every life (no switch), so the server's report, the
  * remove-packet killer and the multibox guard always run; no switch decides it any more */
 {
-  const core = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+  const core = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
   check('killer: always kept, no switch rule left (lmKillerWanted gone)', core.indexOf('lmKillerWanted') < 0 && !/\(defaultmapsettings\.showKiller \|\| defaultmapsettings\.matchHistory\)/.test(core) &&
     core.indexOf('if (u.lmKiller && !(Date.now() - (this._lmKillerMultiAt || 0) < 3000))') >= 0);
 }
@@ -289,7 +290,7 @@ check('no alert line code left (no feed hook for tests)', typeof D._test.feed ==
  * history name the player the recap's death step names (the most mass taken in the
  * last 2 s), not the last eater of the remove packets; the server's report wins in both */
 {
-  const core = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+  const core = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
   const a = core.indexOf('\nfunction lmKillerShown(');
   check('lmKillerShown in the core', a >= 0);
   if (a >= 0) {

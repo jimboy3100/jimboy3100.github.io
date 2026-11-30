@@ -3,9 +3,10 @@
  * profiles, hotkeys and chat commands), the Dying Light expansion (window.LMDyingLight: turned on
  * and off without a reload, its switch the setting dyingLight), the nick easter eggs EasterEgg1/2/3
  * and the Facebook bubble tracker option. node developers/tests/legacyextras.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const rd = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const rd = f => _lmReadSource(f).replace(/\r\n/g, '\n');
 const main = rd('ogario/ogario.v4.js'), lmx = rd('LMexpress/LMexpress.js'), helper = rd('extras/legendhelper.js');
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
@@ -66,18 +67,20 @@ function makeDom() {
 /* ═══ Dying Light expansion and nick easter eggs (LMexpress) ═══ */
 {
     const d = makeDom();
-    const ctx = { $: d.$, document: d.document, window: {}, toastr: d.toastr, Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
+    const ctx = { $: d.$, jQuery: d.$, document: d.document, toastr: d.toastr, Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
+    ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(cutIn(lmx, 'function openbleedmod()', '\nfunction languagemodfun()'), ctx);
-    const eggs = 'function nickPlay(nick) { $("#nick").val(nick); ' + cutIn(lmx, '        if ($("#nick").val() == "EasterEgg1") {', '\n    });\n    $("#nick").on("input"') + ' }';
+    const eb = rd('LMexpress/modules/boot/event-bindings.js');
+    vm.runInContext(rd('LMexpress/modules/ui/effects.js'), ctx);
+    const eggs = 'function nickPlay(nick) { $("#nick").val(nick); ' + cutIn(eb, "            if ($('#nick').val() === 'EasterEgg1') {", "\n        });\n\n        $('#nick').on('input'") + ' }';
     vm.runInContext(eggs, ctx);
     d.log.scripts.length = 0;
     vm.runInContext('nickPlay("EasterEgg1"); nickPlay("EasterEgg1")', ctx);
     check('EasterEgg1: renamed, Play pressed, BleedingMod loaded once', d.log.vals['#nick'] === 'Easter Egg' && d.log.clicks.length === 2 &&
-        d.log.scripts.length === 1 && /extras\/BleedingMod\.js$/.test(d.log.scripts[0]));
+        d.log.scripts.length === 1 && /utils\/BleedingMod\.js$/.test(d.log.scripts[0]));
     d.log.scripts.length = 0;
     vm.runInContext('nickPlay("EasterEgg2")', ctx);
-    check('EasterEgg2: rotating pictures loaded', d.log.vals['#nick'] === 'Easter Egg' && /extras\/rotating500images\.js$/.test(d.log.scripts[0]));
+    check('EasterEgg2: rotating pictures loaded', d.log.vals['#nick'] === 'Easter Egg' && /utils\/rotating500images\.js$/.test(d.log.scripts[0]));
     vm.runInContext('nickPlay("EasterEgg3")', ctx);
     check('EasterEgg3: renamed Video with its toast', d.log.vals['#nick'] === 'Video' && /^egg3/.test(d.log.toasts[d.log.toasts.length - 1]));
     d.log.scripts.length = 0; d.log.toasts.length = 0;
@@ -86,16 +89,17 @@ function makeDom() {
     /* the Mod Info window (extras/legendhelper.js) is loaded later: its functions must not replace
      * the egg loaders (a copy there loaded the missing extras/bleedmod.js, with no load-once guard) */
     const d2 = makeDom();
-    const ctx2 = { $: d2.$, document: d2.document, window: {}, toastr: d2.toastr, Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
+    const ctx2 = { $: d2.$, jQuery: d2.$, document: d2.document, toastr: d2.toastr, Premadeletter3: 'egg1', Premadeletter4: 'egg2', Premadeletter5: 'egg3', Premadeletter6: '' };
+    ctx2.window = ctx2;
     vm.createContext(ctx2);
-    vm.runInContext(cutIn(lmx, 'function openbleedmod()', '\nfunction languagemodfun()'), ctx2);
+    vm.runInContext(rd('LMexpress/modules/ui/effects.js'), ctx2);
     vm.runInContext(eggs, ctx2);
     vm.runInContext(cutIn(helper, 'function templatesIframe()', '\n/* openbleedmod'), ctx2);
     vm.runInContext('nickPlay("EasterEgg1"); nickPlay("EasterEgg1")', ctx2);
     check('after Mod Info was opened: EasterEgg1 still loads extras/BleedingMod.js once',
-        d2.log.scripts.length === 1 && d2.log.scripts[0] === 'https://www.legendmod.ml/extras/BleedingMod.js');
+        d2.log.scripts.length === 1 && d2.log.scripts[0] === 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js');
     check('Dying Light: the old flag is no longer exported (dyingLight goes with the settings), an old file\'s flag is still read',
-        !/legendSettings\.dyinglight1load = /.test(lmx) && /_lmImportSet\("dyinglight1load", LegendJSON\.legendSettings\.dyinglight1load\)/.test(lmx));
+        !/legendSettings\.dyinglight1load = /.test(lmx) && /importSet\('dyinglight1load', ls\.dyinglight1load\)/.test(lmx));
     check('Restore defaults also removes the old Dying Light flag', /restoreSettings\(\) \{[\s\S]{0,900}removeItem\('dyinglight1load'\)/.test(main));
     {
         /* the core's read of the old flag at its start: storage the browser blocks reads nothing
@@ -124,7 +128,7 @@ function makeDom() {
  * real LMEvents, settings defaults and change announcements of ogario.v4.js ═══ */
 async function dyingLightLifecycle() {
     const dl = rd('extras/dyinglight.js');
-    const lmxText = cutIn(lmx, 'function _lmxT(', '\n/* Choose Language') + '\n';
+    const lmxText = rd('LMexpress/modules/utils/_namespace.js') + '\n' + rd('LMexpress/modules/i18n/i18n-bridge.js') + '\n';
     /* the old payloads are gone: settings imports, history rewrite, fullscreen, Play / disconnect
      * hooks, timer chains, quote toasts, page audio, the old defaults reset, any Discord address */
     check('extras/dyinglight.js has none of the old payloads',
@@ -169,7 +173,7 @@ async function dyingLightLifecycle() {
         cutIn(main, 'var LM_SETTINGS_SCHEMA', '\n/* "Video skins volume"') + cutIn(main, 'var _lmSettingsSeen = null', '\n/* The settings export carries'), ctx);
     vm.runInContext('var application = { saveSettings: function (o, n) { var v = lmSettingsUserView(); localStorage.setItem(n, JSON.stringify(v)); lmSettingsCommit(v); } };' +
         'lmSettingsCommit(lmSettingsUserView()); var dyinglight1load = localStorage.getItem("dyinglight1load");', ctx);
-    vm.runInContext(lmxText + cutIn(lmx, '/* Dying Light expansion (extras/dyinglight.js, window.LMDyingLight)', '\nfunction bluebtns()'), ctx);
+    vm.runInContext(lmxText + rd('LMexpress/modules/dyinglight/dyinglight.js'), ctx);
     const states = [];
     /* the state changes (an intensity change is sent with the same state) */
     ctx.LMEvents.on('dyingLightChange', d => { if (states[states.length - 1] !== d.state) states.push(d.state); });
@@ -189,7 +193,7 @@ async function dyingLightLifecycle() {
     /* a new activation asks first; No leaves everything as it was */
     ctx.answer = false;
     let p = vm.runInContext('opendyinglight()', ctx);
-    check('the script is loaded once, with the release version', scripts.length === 1 && /extras\/dyinglight\.js\?v=3\.7$/.test(scripts[0].src) && /aria-busy/.test(box.innerHTML));
+    check('the script is loaded once, with the release version', scripts.length === 1 && /utils\/dyinglight\.js\?v=3\.7$/.test(scripts[0].src) && /aria-busy/.test(box.innerHTML));
     await runScript();
     check('refused at the question: off, nothing saved', (await p) === false && ctx.LMDyingLight.state === 'off' && snap() === before && pics.length === 0);
     check('refused at the question: the banner offers it again (not left loading)', !/aria-busy/.test(box.innerHTML) && /interface\/banner2-950\.webp/.test(box.innerHTML));
@@ -422,7 +426,7 @@ async function dyingLightLifecycle() {
         c2.window = c2; vm.createContext(c2);
         vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1) return;', '\nwindow.spects'), c2);
         vm.runInContext(cutIn(main, 'var defaultmapsettings = {', '\n};') + '\n};\nvar application = { saveSettings: function (o, n) { localStorage.setItem(n, JSON.stringify(o)); } };', c2);
-        vm.runInContext(lmxText + cutIn(lmx, '/* Dying Light expansion (extras/dyinglight.js, window.LMDyingLight)', '\nfunction bluebtns()'), c2);
+        vm.runInContext(lmxText + rd('LMexpress/modules/dyinglight/dyinglight.js'), c2);
         const q = vm.runInContext('opendyinglight()', c2);
         vm.runInContext('stopdyinglight()', c2);
         vm.runInContext(dl, c2); scripts.shift().onload(); await tick(); flushPics(true);
@@ -452,7 +456,7 @@ async function dyingLightLifecycle() {
             cutIn(main, 'var _lmSettingsSeen = null', '\n/* The settings export carries'), c3);
         vm.runInContext('var application = { saveSettings: function (o, n) { var v = lmSettingsUserView(); localStorage.setItem(n, JSON.stringify(v)); lmSettingsCommit(v); } };' +
             'lmSettingsCommit(lmSettingsUserView());', c3);
-        vm.runInContext(lmxText + cutIn(lmx, '/* Dying Light expansion (extras/dyinglight.js, window.LMDyingLight)', '\nfunction bluebtns()'), c3);
+        vm.runInContext(lmxText + rd('LMexpress/modules/dyinglight/dyinglight.js'), c3);
         const D3 = c3.defaultmapsettings;
         scripts.length = 0; pics.length = 0;
         store.dyinglight1load = 'yes'; c3.dyinglight1load = 'yes';
@@ -599,7 +603,7 @@ async function dyingLightLifecycle() {
  * to English until a translation pass) and is in the English pack the game loads ═══ */
 {
     const dlSrc = rd('extras/dyinglight.js');
-    const dlLmx = cutIn(lmx, '/* Dying Light expansion (extras/dyinglight.js, window.LMDyingLight)', '\nfunction bluebtns()');
+    const dlLmx = rd('LMexpress/modules/dyinglight/dyinglight.js');
     const used = new Set();
     for (const s of [dlSrc, dlLmx]) {
         for (const m of s.matchAll(/(?:\btx|_lmxE|_lmxT|lmT)\(\s*(['"])([A-Za-z0-9_.]+)\1\s*[,)]/g)) used.add(m[2]);

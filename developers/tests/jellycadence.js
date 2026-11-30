@@ -12,6 +12,7 @@
  * - a cell born, hidden or teleported on a frame between steps is drawn correctly.
  * Uses developers/tests/bench-dense.js as the loader. Usage: node developers/tests/jellycadence.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -27,7 +28,7 @@ function check(name, ok, extra) {
     if (!ok) failed++;
 }
 
-const src = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 /* The jelly passes of renderFrame, from the step decision to the profiler call. */
 const frameBlock = B.sliceBetween(src, '                    var _jellyStep =\n', '                    if (\n                        window\n                            .clientProfiler');
 function makeFrameRunner(J) {

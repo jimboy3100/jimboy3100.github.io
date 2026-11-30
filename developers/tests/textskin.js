@@ -6,8 +6,9 @@
  * hundreds of fresh / overdue cells and 500 finished skin downloads, and a tab visibility change.
  * The code is taken from ogario/ogario.v4.js.
  * node developers/tests/textskin.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 function block(i) {
     let d = 0, j = src.indexOf('{', i);
     for (let k = j; k < src.length; k++) {

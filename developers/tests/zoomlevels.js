@@ -4,10 +4,11 @@
  *   - "Go to zoom bookmark 1-3" are not listed any more, but a stored reference still runs the level
  *   - a keyboard key bound to them moves to the zoom level when that level has no key
  * node developers/tests/zoomlevels.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const hkSrc = fs.readFileSync(path.join(root, 'ogario', 'hotkeysCommand.js'), 'utf8');
-const ogSrc = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'));
+const ogSrc = _lmReadSource('ogario/ogario.v4.js');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 

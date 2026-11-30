@@ -3,9 +3,10 @@
  * (application.saveSettings + lmSettingsCommit: one 'settingsChange' per changed setting) and
  * the live player profile count (_lmFitProfiles + setProfileCount + loadProfiles).
  * node developers/tests/settings.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -220,7 +221,7 @@ app.loadSettings();
 S.lbPassToast = D.lbPassToast;
 /* the pass toast itself: the real lines of the leaderboard update, a climb of 1-3 places while playing */
 {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+  const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
   const a = src.indexOf('            /* optional: toast when you move up 1-3 places while playing'), b = src.indexOf('            application.displayLeaderboard(teamText, text);', a);
   const toasts = [];
   const pctx = { defaultmapsettings: { lbPassToast: true }, window: { toastr: true }, toastr: { info: m => toasts.push(m) }, application: { escapeHTML: s => s } };

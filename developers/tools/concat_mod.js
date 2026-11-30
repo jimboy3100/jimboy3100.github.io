@@ -19,9 +19,31 @@ const path = require('path');
 
 /* one export per component; the names are the ones the earlier exports used */
 const COMPONENTS = {
-    client: { file: 'LegendMod.txt', from: 'repo', list: ['ogario/ogario.v4.js', 'LMexpress/LMexpress.js', 'LMexpress/lm_extended_ui.js', 'LMexpress/skinsAndDeals.js', 'LMexpress/LMexpress.user.js', 'extras/legendhelper.js', 'play.html'] },
+    client: {
+        file: 'LegendMod.txt',
+        from: 'repo',
+        list: [
+            'LMexpress/engine/ogario.v4.master.js',
+            'LMexpress/engine/ogario.v4.js',
+            'LMexpress/engine/spect.js',
+            'LMexpress/engine/hotkeysCommand.js',
+            'LMexpress/LMexpress.js',
+            'LMexpress/lm_extended_ui.js',
+            'LMexpress/skinsAndDeals.js',
+            'LMexpress/utils/legendhelper.js',
+            'LMexpress/utils/dyinglight.js',
+            'LMexpress/LMexpress.user.js',
+            'play.html'
+        ],
+        dirs: ['LMexpress/engine/master', 'LMexpress/engine/core', 'LMexpress/modules']
+    },
     userscript: { file: 'client.js', from: 'repo', list: ['LMexpress/LMexpress.user.js'], raw: true },
-    render: { file: 'render.js', from: 'repo', list: ['ogario/ogario.v4.js'], raw: true },
+    render: {
+        file: 'render.js',
+        from: 'repo',
+        list: ['LMexpress/engine/ogario.v4.js'],
+        dirs: ['LMexpress/engine/core/render']
+    },
     server: { file: 'LegendWorld.txt', from: 'legendworld', dir: 'src', match: /\.(c|h)$/ },
     discord: { file: 'DiscordBot.txt', from: 'discord', list: ['README.md'], dir: 'src', match: /\.js$/ }
 };
@@ -36,13 +58,22 @@ function parseArgs(argv) {
     return o;
 }
 
-/* the files of one component, in a fixed order: the listed ones, then the folder's sorted matches */
+/* the files of one component, in a fixed order: the listed ones, then sorted matches across any dir(s) */
 function sourcesOf(c, root) {
-    const files = (c.list || []).map((f) => path.join(root, f));
-    if (c.dir) {
-        const d = path.join(root, c.dir);
-        if (fs.existsSync(d)) fs.readdirSync(d).filter((f) => c.match.test(f)).sort().forEach((f) => files.push(path.join(d, f)));
-    }
+    const files = [];
+    const seen = new Set();
+    const push = (f) => { const rp = path.resolve(f); if (!seen.has(rp)) { seen.add(rp); files.push(rp); } };
+    (c.list || []).forEach((f) => push(path.join(root, f)));
+    const walkDir = (d) => {
+        if (!fs.existsSync(d)) return;
+        fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).forEach((e) => {
+            const p = path.join(d, e.name);
+            if (e.isDirectory()) walkDir(p);
+            else if ((!c.match || c.match.test(e.name)) && e.name.endsWith('.js') || (c.match && c.match.test(e.name))) push(p);
+        });
+    };
+    const dirs = c.dirs || (c.dir ? [c.dir] : []);
+    dirs.forEach((rel) => walkDir(path.join(root, rel)));
     return files.filter((f) => fs.existsSync(f) && fs.statSync(f).isFile());
 }
 

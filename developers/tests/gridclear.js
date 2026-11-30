@@ -9,6 +9,7 @@
  * Release is checked with WeakRefs and a forced GC; a control shows the check sees retention.
  * Usage: node developers/tests/gridclear.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const v8 = require('v8');
@@ -19,7 +20,7 @@ v8.setFlagsFromString('--expose-gc');
 const gc = vm.runInNewContext('gc');
 
 const root = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 let failed = 0;
 function check(name, ok, extra) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  (' + extra + ')' : ''));

@@ -3,21 +3,31 @@
  * kept in the browser is removed once at start. The functions are taken from ogario/ogario.v4.js
  * and run in a vm.
  * node developers/tests/ccremoved.js */
+const { readSource: _lmReadSource } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const read = p => fs.readFileSync(path.join(root, p), 'utf8');
+const read = p => _lmReadSource(p);
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
 check('module file deleted', !fs.existsSync(path.join(root, 'ogario', 'modules', 'commandcentre.js')));
 
 /* no game script loads it or calls into it (another package must not bring it back) */
-const dirs = ['ogario', 'ogario/modules', 'LMexpress', 'LMmobile', 'lib'];
+const dirs = ['LMexpress/engine', 'LMexpress/engine/core', 'LMexpress/engine/master', 'LMexpress/modules', 'LMexpress/utils', 'LMexpress', 'LMmobile', 'lib'];
 const left = [];
-dirs.forEach(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith('.js')).forEach(f => {
-  const s = read(d + '/' + f);
-  if (/LMCommandCentre|commandcentre\.js|commandCentreBar|lm-cc-(open|bar)/.test(s)) left.push(d + '/' + f);
-}));
+const walk = (d) => {
+  const full = path.join(root, d);
+  if (!fs.existsSync(full)) return;
+  fs.readdirSync(full, { withFileTypes: true }).forEach((e) => {
+    const rel = d + '/' + e.name;
+    if (e.isDirectory()) { if (e.name !== 'core' && e.name !== 'master' && !/^(assets|skins|vendor|bots|themes)$/.test(e.name)) walk(rel); }
+    else if (e.name.endsWith('.js')) {
+      const s = read(rel);
+      if (/LMCommandCentre|commandcentre\.js|commandCentreBar|lm-cc-(open|bar)/.test(s)) left.push(rel);
+    }
+  });
+};
+dirs.forEach(walk);
 check('no script loads or calls the Command Centre' + (left.length ? ' (' + left.join(', ') + ')' : ''), left.length === 0);
 check('no Command Centre hotkey command', !/'hk-commandCentre'\s*:\s*\{/.test(read('ogario/hotkeysCommand.js')));
 

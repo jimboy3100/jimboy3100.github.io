@@ -7,10 +7,11 @@
  * and a teammate gets the reconnect toast.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(process.argv[2] || path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
-const og = fs.readFileSync(process.argv[3] || path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('LMexpress/' + ('LMexpress.js'))).replace(/\r\n/g, '\n');
+const og = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 /* a top-level function up to the next top-level function */
@@ -25,7 +26,10 @@ const names = ['seticonfunction', 'setmessagecomfunction', 'setytfunction', 'set
     'NosetScriptingComReturn', 'YessetScriptingComReturn', 'sendyt1', 'sendyt6', 'msgcommand1f', 'msgcommand2f',
     'msgcommand3f', 'msgcommand4f', 'msgcommand6f', 'dosendmsgcommand', 'settrolling', 'disconnect2min', 'disconnectnow',
     'dosendadmincommand', 'MsgCommands1', '_lmEscHtml'];
-const code = names.map((n) => fn(src, n)).join('\n') + fn(og, 'getParameterByName');
+const code = 'window.jQuery = window.$;\n' +
+    ['utils/_namespace.js', 'utils/html-escape.js', 'ui/panel-toggles.js', 'chat/chat-media.js', 'chat/chat-commands.js', 'ui/effects.js', 'admin/admin.js', 'chat/chat-embeds.js']
+        .map((f) => _lmReadSource(path.join(root, 'LMexpress', 'modules', f))).join('\n') +
+    '\n' + fn(og, 'getParameterByName');
 
 /* fake jQuery: one state object per selector */
 const els = {};

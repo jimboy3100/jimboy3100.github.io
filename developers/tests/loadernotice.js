@@ -2,8 +2,9 @@
  * is told about 1.9; the extension is not told to update while the Chrome Web Store still has 1.8.5 (a store
  * install cannot unzip a package over its folder); website visitors get nothing.
  * node developers/tests/loadernotice.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'boot', 'version.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'boot', 'version.js')).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 const a = src.indexOf('var LMX_LATEST = '), b = src.indexOf('LM.boot.LMX_LATEST');

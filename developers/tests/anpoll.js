@@ -6,13 +6,14 @@
  * ends while one is shown. A life cut by a lost connection or a new connection to the same server
  * is dropped when its next event comes, without a timer.
  * node developers/tests/anpoll.js [analytics.js] [--old <older analytics.js>] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const { makeEnv, makeEl } = require('./lib/fakedom');
 const args = process.argv.slice(2);
 const oi = args.indexOf('--old');
 const oldPath = oi >= 0 ? args.splice(oi, 2)[1] : null;
-const srcPath = args[0] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'analytics.js');
+const srcPath = args[0] || _lmResolvePath('ogario/modules/' + 'analytics.js');
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };

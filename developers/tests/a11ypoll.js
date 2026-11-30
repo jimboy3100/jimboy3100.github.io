@@ -3,13 +3,14 @@
  * import (settingsChange) applies the new text sizes at once; only a HUD text
  * size other than 1 keeps a 2 s timer (it measures HUD parts made later), and it stops at 1 again.
  * node developers/tests/a11ypoll.js [accessibility.js] [--old <older accessibility.js>] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const { makeEnv } = require('./lib/fakedom');
 const args = process.argv.slice(2);
 const oi = args.indexOf('--old');
 const oldPath = oi >= 0 ? args.splice(oi, 2)[1] : null;
-const srcPath = args[0] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'accessibility.js');
+const srcPath = args[0] || _lmResolvePath('ogario/modules/' + 'accessibility.js');
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };

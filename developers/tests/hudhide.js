@@ -6,10 +6,11 @@
  *   - Show/hide HUD toggles the full hide of ogario/modules/smalltools.js; without it the HUD box
  *   - a keyboard key on Screenshot mode moves to Show/hide HUD when that has no key
  * node developers/tests/hudhide.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const hkSrc = fs.readFileSync(path.join(root, 'ogario', 'hotkeysCommand.js'), 'utf8');
-const ogSrc = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'));
+const ogSrc = _lmReadSource('ogario/ogario.v4.js');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 const J = v => JSON.stringify(v);

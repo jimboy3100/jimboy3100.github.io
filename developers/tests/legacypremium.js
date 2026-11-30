@@ -5,15 +5,16 @@
  * that clear a giveaway or Mega FFA licence leave "permanent" alone.
  * node developers/tests/legacypremium.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const repo = path.resolve(__dirname, '..', '..');
-const prem = fs.readFileSync(path.join(repo, 'LMexpress', 'modules', 'boot', 'premium.js'), 'utf8').replace(/\r\n/g, '\n');
-const bstate = fs.readFileSync(path.join(repo, 'LMexpress', 'modules', 'boot', 'boot-state.js'), 'utf8').replace(/\r\n/g, '\n');
-const binit = fs.readFileSync(path.join(repo, 'LMexpress', 'modules', 'boot', 'init.js'), 'utf8').replace(/\r\n/g, '\n');
-const lmxBoot = fs.readFileSync(path.join(repo, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+const prem = _lmReadSource(path.join(repo, 'LMexpress', 'modules', 'boot', 'premium.js')).replace(/\r\n/g, '\n');
+const bstate = _lmReadSource(path.join(repo, 'LMexpress', 'modules', 'boot', 'boot-state.js')).replace(/\r\n/g, '\n');
+const binit = _lmReadSource(path.join(repo, 'LMexpress', 'modules', 'boot', 'init.js')).replace(/\r\n/g, '\n');
+const lmxBoot = _lmReadSource('LMexpress/LMexpress.js').replace(/\r\n/g, '\n');
 let fail = 0;
 function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : ' -> ' + JSON.stringify(info)));

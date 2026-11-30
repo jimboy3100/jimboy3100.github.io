@@ -26,6 +26,7 @@
  * Options: players 1..6, fullMap, ids (unit numbers), tileIds, v4 / sp (file paths), app. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readEngineCore, readSource: _lmReadSource } = require('./source-paths');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const PLAYER_IDS = [1, 2, 18, 5, 9];
@@ -53,11 +54,11 @@ const cache = new Map();
 /* the real code for one pair of files, cut once */
 function load(o) {
     o = o || {};
-    const v4p = o.v4 || path.join(ROOT, 'ogario', 'ogario.v4.js'), spp = o.sp || path.join(ROOT, 'ogario', 'spect.js');
-    const key = v4p + '|' + spp;
+    const v4Key = o.v4 || 'ENGINE_CORE_BUNDLE', spp = o.sp || path.join(ROOT, 'LMexpress', 'engine', 'spect.js');
+    const key = v4Key + '|' + spp;
     if (cache.has(key)) return cache.get(key);
-    const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-    const v4 = read(v4p), sp = read(spp);
+    const read = (p) => _lmReadSource(p, ROOT);
+    const v4 = o.v4 ? read(o.v4) : readEngineCore(ROOT), sp = read(spp);
     const need = (v, what) => { if (!v) throw new Error('mbplayers: ' + what + ' not found'); return v; };
     const ea = v4.indexOf('/* LMEvents: hooks'), eb = v4.indexOf('window.OgVer', ea);
     const ta = v4.indexOf('var LM_UNIT_ID_STEP'), tm = v4.indexOf('function lmMultiboxPositionTwin('), tb = v4.indexOf('\n}\n', tm);
@@ -73,7 +74,7 @@ function load(o) {
     const idx = ['    function lmIdxFilter(', '    function lmIdxClear('].map((m) => need(block(v4, m), m.trim()));
     const app = ['        multiboxchange() {', '        multiboxback() {', '        _lmMbStart() {', '        mbEnable() {', '        mbDisable() {', '        mbAddPlayer() {',
         '        mbRemovePlayer(slot) {', '        mbSelectPlayer(slot) {', '        mbSelectAdjacent(dir) {', '        _lmMbFocus(sp) {',
-        '        ensureMbSlots() {', '        syncFromMbSlots() {', '        selectProfile(value) {'].map((m) => need(block(v4, m), m.trim()));
+        '        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        selectProfile(value) {'].map((m) => need(block(v4, m), m.trim()));
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
     const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop');
     const r = {

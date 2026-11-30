@@ -22,6 +22,7 @@
  *     --json          also print the results as JSON
  * Also used as a library by developers/tests/jelly.js (require: nothing runs). */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 
@@ -48,9 +49,9 @@ function makeRng(seed) {
  * constructor, LM, a helper to run one frame by phases and initWasm() (async). */
 function loadJelly(opts) {
     opts = opts || {};
-    const src = fs.readFileSync(opts.src || path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-    const qtSrc = fs.readFileSync(opts.qt || path.join(root, 'ogario', 'wasm_quadtree.js'), 'utf8').replace(/\r\n/g, '\n');
-    const pqtSrc = fs.readFileSync(path.join(root, 'ogario', 'quadtree.js'), 'utf8');
+    const src = _lmReadSource(opts.src || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+    const qtSrc = _lmReadSource(opts.qt || _lmResolvePath('ogario/' + ('wasm_quadtree.js'))).replace(/\r\n/g, '\n');
+    const pqtSrc = _lmReadSource(_lmResolvePath('ogario/' + ('quadtree.js')));
     const wasmBytes = fs.readFileSync(path.join(root, 'wasm', 'quadtree.wasm'));
 
     const cellBody = sliceBetween(src, '        this.updateNumPoints = function () {', '        this.update = function (x, y, mass, isVirus, isPlayer, nick) {') +

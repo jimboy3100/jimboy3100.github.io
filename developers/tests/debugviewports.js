@@ -29,9 +29,10 @@
  * (section 14): its box still holds its cells, its target stays, box P1 is mirrored.
  * node developers/tests/debugviewports.js [ogario.v4.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
-const spectSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 /* the clock of the vm (null: real time): drawViewPorts reads Date.now() for the freshness of each view */
 let NOW = null;

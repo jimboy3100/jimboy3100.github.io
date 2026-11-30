@@ -2,9 +2,10 @@
  * offline (moved out of dyinglightdirector.js so the quick node tests stay quick; run it when the
  * Dying Light figures, threat look or turn-on question change on phones). Skipped without Chrome.
  * node developers/tests/dlphones.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const rd = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const rd = f => _lmReadSource(f).replace(/\r\n/g, '\n');
 const dl = rd('extras/dyinglight.js');
 let fail = 0;
 const check = (n, c, why) => { console.log((c ? "ok   " : "FAIL ") + n + (c || why === undefined ? "" : " (" + why + ")")); if (!c) fail++; };

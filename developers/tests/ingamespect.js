@@ -20,8 +20,9 @@
  * reconnect, manual respawn) with real 102 packets, and the login popup's lifecycle.
  * node developers/tests/ingamespect.js [ogario.v4.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 /* the unit chosen that waits to take the focus (lmMbPendingUnit); 'none' in a file without it */
 const pendOf = (c) => (typeof c.lmMbPendingUnit === 'function' ? c.lmMbPendingUnit() : 'none');
@@ -286,7 +287,7 @@ const addSpectatorOf = (e, extra) => { e.ctx.addSpectator(); const s = spectator
 /* 8c. the hotkey (ogario/hotkeysCommand.js): an entry with no default key whose keyDown calls
  * application.changeSpectatorMode() */
 {
-    const hk = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'hotkeysCommand.js'), 'utf8').replace(/\r\n/g, '\n');
+    const hk = _lmReadSource(_lmResolvePath('ogario/' + ('hotkeysCommand.js'))).replace(/\r\n/g, '\n');
     const re = /\n {12}'(hk-[\w-]+)': \{/g;
     const found = [];
     let m;
@@ -351,7 +352,7 @@ const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].m
     .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes('].map((m) => block(m) || '')).join('\n');
 /* the real ogario/spect.js under the core toggles: sockets and timers are counted */
 function realEnv() {
-    const spectSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'spect.js'), 'utf8');
+    const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js')));
     const sockets = [], timers = new Map();
     let timerId = 0;
     const ctx = {
@@ -1532,8 +1533,8 @@ async function sec26() {
     const decA = src.indexOf('var root = protobuf.parse(proto'), decB = block('function decodeMobileData(data) {', decA);
     const inflate = block('window.decodeCompressedMobileData = function (bytes) {');
     if (decA < 0 || !decB || !inflate) { check('26. ogario.v4.js decodeMobileData / decodeCompressedMobileData found', false); return; }
-    vm.runInContext(fs.readFileSync(path.join(R, 'lib', 'protobuf.min.js'), 'utf8'), pc);
-    vm.runInContext(fs.readFileSync(path.join(R, 'LMexpress', 'proto.decoder.js'), 'utf8'), pc);
+    vm.runInContext(fs.readFileSync(path.join(R, 'LMexpress', 'vendor', 'protobuf.min.js'), 'utf8'), pc);
+    vm.runInContext(_lmReadSource(path.join(R, 'LMexpress', 'proto.decoder.js')), pc);
     vm.runInContext(src.slice(decA, src.indexOf(decB, decA) + decB.length) + '\n' + inflate + ';\nwindow.decodeMobileData = decodeMobileData; window.__inner = compressed;', pc);
     const p102 = (type) => { const enc = pc.mesega.encode({ contentType: 1, uncompressedData: { type } }).finish(); const b = new Uint8Array(enc.length + 1); b[0] = 102; b.set(enc, 1); return new DataView(b.buffer); };
     const z102 = (type) => {
@@ -2252,7 +2253,7 @@ async function sec26() {
     }
     /* 25d. the Google sign-in on our domains (ogario.v4.master.js _lmSetupGis): an answer to a multibox
      * unit's popup that comes after its wait ended (60 s, cancelled, removed) stays for multibox */
-    const msrc = fs.readFileSync(path.join(R, 'ogario', 'ogario.v4.master.js'), 'utf8').replace(/\r\n/g, '\n');
+    const msrc = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.master.js'))).replace(/\r\n/g, '\n');
     const gisSrc = (() => { const i = msrc.indexOf('    function _lmSetupGis() {'); if (i < 0) return null; let d = 0;
         for (let k = msrc.indexOf('{', i); k < msrc.length; k++) { if (msrc[k] === '{') d++; else if (msrc[k] === '}' && !--d) return msrc.slice(i, k + 1); } return null; })();
     if (!gisSrc) { check('26d. ogario.v4.master.js _lmSetupGis found', false); return; }

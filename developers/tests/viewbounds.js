@@ -3,9 +3,10 @@
  * which culls the cells by it. The real code runs in a vm: the piece of renderFrame from
  * setView() to the chat lookup, and LM.compareCells from ogario/ogario.v4.js.
  * node developers/tests/viewbounds.js   (LM_SRC=<ogario.v4.js> runs it on another copy) */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(process.env.LM_SRC || path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.env.LM_SRC || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (info ? '  (' + info + ')' : '')); if (!c) fail++; };
 

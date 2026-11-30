@@ -6,9 +6,10 @@
  * six players with Full Map through the core's own multibox lifecycle; on / off 50 times with
  * nothing growing. On phones (headless Chrome): dlphones.js.
  * node developers/tests/dyinglightdirector.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const rd = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const rd = f => _lmReadSource(f).replace(/\r\n/g, '\n');
 const main = rd('ogario/ogario.v4.js'), dl = rd('extras/dyinglight.js');
 const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
@@ -980,7 +981,7 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
             'gamepad: (function () {' + fn('ogario/modules/gamepad-ui.js', 'function colors(raw) {', '\n    }\n') + 'return colors; })(),' +
             'practice: (function () {' + fn('ogario/modules/practice.js', 'function accent() {', '\n') + 'return accent; })(),' +
             'studio: (function () {' + fn('ogario/modules/replaystudio.js', 'function accent() {', '\n') + 'return accent; })(),' +
-            'shop: (function () {' + fn('LMexpress/skinsAndDeals.js', 'function getShopTheme() {', '\n}\n') + 'return getShopTheme; })()' +
+            'shop: (function () {' + fn('LMexpress/modules/shop/shop-theme.js', '    function getShopTheme() {', '\n    }\n') + 'return getShopTheme; })()' +
             '};', ctx);
         const t = ctx.__t, mc = () => [t.analytics(true).mc, t.gamepad(true).mc, t.practice(), t.studio(), t.shop().mc];
         check('theme: Analytics, gamepad stick, practice and Replay Studio canvas, shop colours follow the override', mc().every(c => c === '#123'), mc().join());
@@ -993,7 +994,7 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         /* a Legend page opened from the mod (link token / message) gets the colours as shown, for
          * that page only: the saved theme stays the player's, the player's colours once cleared */
         const lmx = rd('LMexpress/LMexpress.js');
-        vm.runInContext(cutIn(lmx, '/* a colour as the page accepts it', '\n/* the theme as one bounded base64url value'), ctx);
+        vm.runInContext(rd('LMexpress/modules/utils/css-color.js') + '\n' + rd('LMexpress/modules/theme/theme-data.js'), ctx);
         ctx.$ = () => ({ val: () => '' });
         const saved = JSON.stringify(ctx.defaultSettings);
         const on = ctx.lmThemeData();

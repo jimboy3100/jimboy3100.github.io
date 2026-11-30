@@ -5,9 +5,10 @@
  * LMEvents emit point is guarded so it costs nothing while nobody listens.
  * node developers/tests/plugins.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readEngineCore } = require('./lib/source-paths');
 const root = path.join(__dirname, '..', '..');
-const P = require(path.join(root, 'ogario', 'modules', 'plugins.js'));
-const L = require(path.join(root, 'ogario', 'modules', 'lab.js'));
+const P = require(path.join(root, 'LMexpress', 'modules', 'plugins.js'));
+const L = require(path.join(root, 'LMexpress', 'modules', 'lab.js'));
 const i18n = require('./lib/i18n-env');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -108,7 +109,7 @@ check('number out of range clamped', P.cleanValues(schema, { n: 100 }).n === 5 &
 
 /* ---- the catalogue and its example plugins are removed: no view, no file, no API ---- */
 (function () {
-    const src = fs.readFileSync(path.join(root, 'ogario', 'modules', 'plugins.js'), 'utf8');
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'plugins.js'), 'utf8');
     check('catalogue: no example plugin files', !fs.existsSync(path.join(root, 'extras', 'plugins')));
     check('catalogue: no view, loader or install in the module', src.toLowerCase().indexOf('catalogue') < 0 && src.indexOf('function install(') < 0 && !('validateCatalogue' in P) && !('firstEmptySlot' in P));
 })();
@@ -126,7 +127,7 @@ check('number out of range clamped', P.cleanValues(schema, { n: 100 }).n === 5 &
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx);
-    vm.runInContext(fs.readFileSync(path.join(root, 'ogario', 'modules', 'plugins.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'plugins.js'), 'utf8'), ctx);
     const ok = ctx._lmUsGate(1, HEAD, true);
     check('plugins: a refused confirm does not run the plugin', ok === false);
     check('plugins: confirm text from the language pack', asked.indexOf(i18n.t('modules.plugins.confirmRun', ['Kill counter'])) === 0 && asked.indexOf('- ' + i18n.t('modules.plugins.permChatRead')) !== -1 && asked.indexOf(i18n.t('modules.plugins.confirmFull')) !== -1);
@@ -153,7 +154,7 @@ check('lab experiment needs an id and a name', !L.validateExperiment({ id: '1a',
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx);
-    vm.runInContext(fs.readFileSync(path.join(root, 'ogario', 'modules', 'lab.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'lab.js'), 'utf8'), ctx);
     const Lab = ctx.LMLab;
     /* the old frame time experiment is gone: the stats line shows the frame time (developers/tests/frametime.js) */
     check('lab: no built-in experiment left', Lab.list().length === 0 && !Lab.isEnabled('frameTime'));
@@ -200,7 +201,7 @@ check('lab experiment needs an id and a name', !L.validateExperiment({ id: '1a',
 /* ---- the old "Open the Lab" hotkey and the removed User Scripts hotkey: their keys are free again
  * (ogario.v4.js lmRenameOldHotkeys, which loadHotkeys uses) ---- */
 (function () {
-    const v4src = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+    const v4src = readEngineCore(root);
     const a = v4src.indexOf('function lmRenameOldHotkeys(map) {'), b = v4src.indexOf('\n}', a);
     check('loadHotkeys drops the Lab hotkey', a > 0 && b > a && v4src.indexOf('lmRenameOldHotkeys(hotkeys);') > 0);
     if (!(a > 0 && b > a)) return;
@@ -214,7 +215,7 @@ check('lab experiment needs an id and a name', !L.validateExperiment({ id: '1a',
 })();
 
 /* ---- LMEvents: nothing is built or frozen while nobody listens ---- */
-const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+const v4 = readEngineCore(root);
 (function () {
     const a = v4.indexOf('/* LMEvents: hooks for user scripts');
     const b = v4.indexOf('window.spects = window.spects');

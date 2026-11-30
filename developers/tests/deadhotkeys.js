@@ -5,14 +5,15 @@
  * from ogario/ogario.v4.js and run in a vm. The texts of these and of two commands that no longer
  * exist (Multibox toggle back, Show developer console) are not shipped.
  * node developers/tests/deadhotkeys.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const read = p => fs.readFileSync(path.join(root, p), 'utf8');
+const read = p => _lmReadSource(p);
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
-const hkSrc = read('ogario/hotkeysCommand.js').replace(/\r\n/g, '\n');
-const v4 = read('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+const hkSrc = _lmReadSource('ogario/hotkeysCommand.js').replace(/\r\n/g, '\n');
+const v4 = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const gone = ['hk-switchServerMode', 'hk-showQuest', 'hk-multiboxback'];
 gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") < 0));
 /* texts of commands that do not exist are not shipped */

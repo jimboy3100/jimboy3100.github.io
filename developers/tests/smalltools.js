@@ -2,9 +2,10 @@
  * and the accessibility helpers (pure parts of ogario/modules/smalltools.js
  * and ogario/modules/accessibility.js, loaded in a vm without a document).
  * node developers/tests/smalltools.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
-const dir = path.join(__dirname, '..', '..', 'ogario', 'modules');
+const dir = _lmResolvePath('ogario/' + 'modules');
 const ctx = { console };
 ctx.window = ctx;
 vm.createContext(ctx);
@@ -78,18 +79,18 @@ check('radial store: garbage gives an empty ring', J(C.cleanRadial('x')) === '[]
     check('removed: the conflict list (no conflicts, renderConflicts, refreshConflicts, findConflicts)', !('conflicts' in T) && !('renderConflicts' in T) && !('refreshConflicts' in T) && !('findConflicts' in T._core));
 }
 {
-    const v4 = fs.readFileSync(path.join(dir, '..', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+    const v4 = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
     const a = v4.indexOf('function lmRenameOldHotkeys(map) {'), b = v4.indexOf('\n}', a);
     const hk = { R: 'hk-radialMenu', T: 'hk-radialEditor', P: 'hk-screenshotCapture', O: 'hk-screenshotTool', M: 'hk-customMacro1', N: 'hk-customMacro3', B: 'hk-notifCentre', 'ALT+H': 'hk-showHUD', W: 'hk-feed' };
     vm.runInNewContext(v4.slice(a, b + 2) + '\nlmRenameOldHotkeys(hk);', { hk });
     check('a key on the custom macros and the notification centre is free again; the radial menu, its editor, Capture, the screenshot window and Alt+H keys stay', J(hk) === J({ R: 'hk-radialMenu', T: 'hk-radialEditor', P: 'hk-screenshotCapture', O: 'hk-screenshotTool', 'ALT+H': 'hk-showHUD', W: 'hk-feed' }));
-    const hc = fs.readFileSync(path.join(dir, '..', 'hotkeysCommand.js'), 'utf8');
+    const hc = _lmReadSource('ogario/hotkeysCommand.js');
     /* the radial editor and the screenshot window open by their own hotkeys (the Command Centre is deleted) */
     check('the radial menu, its editor, Capture screenshot and the screenshot window are hotkeys (no default keys); the notification centre and custom macro ones are gone',
         ['hk-radialMenu', 'hk-radialEditor', 'hk-screenshotCapture', 'hk-screenshotTool'].every(id => { const i = hc.indexOf("'" + id + "': {"); return i >= 0 && hc.slice(i, i + 200).indexOf("defaultKey: ''") >= 0; }) && !/'hk-(customMacro[1-3]|notifCentre)'/.test(hc) && /'hk-showHUD'/.test(hc) &&
         /LMSmallTools\.toggle\('radial'\)/.test(hc) && /LMSmallTools\.toggle\('screenshot'\)/.test(hc));
     /* the phone M1-M3 option's label (named by the settings profiles' phone list) is not shipped */
-    const en = fs.readFileSync(path.join(dir, '..', '..', 'languages', 'lm-en.js'), 'utf8');
+    const en = _lmReadSource('languages/lm-en.js');
     check('removed: the phone custom macro buttons text is not shipped', en.indexOf('pkg.agm.') >= 0 && en.indexOf('pkg.agm.m_macroBtns') < 0);
 }
 

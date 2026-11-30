@@ -3961,6 +3961,11 @@ class Spect {
                 cell.skin = _mbProf.skinURL;
                 cell._lmProfileSkin = true;
                 lmPreloadUnitSkin(_mbProf.skinURL);
+            } else {
+                /* MB-R02 fix: an empty profile skin is an explicit choice.
+                 * Without _lmProfileSkin = true, the skin resolver could assign
+                 * another player's skin registered under the same nickname. */
+                cell._lmProfileSkin = true;
             }
         }
 

@@ -20,6 +20,7 @@
  * shadows, rings, contours and labels, so the next cell looks as when drawn alone.
  * node developers/tests/cellcolors.js [ogario.v4.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const { spawn } = require('child_process');
 const fs = require('fs'), vm = require('vm'), path = require('path'), os = require('os');
 const { rendererFactory, findChrome } = require('./glbatch.js');
@@ -27,7 +28,7 @@ const { rendererFactory, findChrome } = require('./glbatch.js');
 const root = path.join(__dirname, '..', '..');
 /* [ogario.v4.js] [--no-chrome] */
 const ARGS = process.argv.slice(2), NO_CHROME = ARGS.indexOf('--no-chrome') >= 0, FILE = ARGS.filter((a) => a.slice(0, 2) !== '--')[0];
-const src = fs.readFileSync(FILE || path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(FILE || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!ok) failed++; };
 const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, ''); };

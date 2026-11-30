@@ -3,7 +3,8 @@
 // botcore.js (shared with server.js and Legend Mod's browser bots).
 const WebSocket = require('ws')
 const {murmur2} = require('murmurhash-js')
-const core = require('./botcore')
+let core;
+try { core = require('./botcore'); } catch (e) { if (e && e.code === 'MODULE_NOT_FOUND') core = require('../botcore'); else throw e; }
 
 const config = require('./config.json')
 

@@ -20,14 +20,15 @@
  * only raw packets apply here.
  * node developers/tests/cellparsers.js [ogario.v4.js] [--old <file>] [--ref <git ref>] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const { execFileSync } = require('child_process');
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const newSrc = read(pos[0] || path.join(root, 'ogario', 'ogario.v4.js'));
+const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+const newSrc = read(pos[0] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 

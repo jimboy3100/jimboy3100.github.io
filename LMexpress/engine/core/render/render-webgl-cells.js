@@ -3839,11 +3839,16 @@
 
 
                 /* Video skins require Canvas2D. Abort the complete cell batch instead
-                 * of allowing one video-skinned cell to fall behind the WebGL canvas. */
+                 * of allowing one video-skinned cell to fall behind the WebGL canvas.
+                 * MB-R04 fix: resolve proxy ownership first so each player's own video
+                 * skin is checked, not a shared-nickname lookup that leaks between players. */
                 if (defaultmapsettings.videoSkins && cell.targetNick) {
-                    var _vsUrl = _isParty
-                        ? application.customSkinsMap[cell.targetNick + cell.color]
-                        : application.customSkinsMap[cell.targetNick];
+                    var _vsCell = cell._lmOwnProxy || cell;
+                    var _vsUrl = _vsCell._lmProfileSkin
+                        ? (_vsCell.skinURL || '')
+                        : _isParty
+                            ? application.customSkinsMap[cell.targetNick + cell.color]
+                            : application.customSkinsMap[cell.targetNick];
 
                     if (typeof _vsUrl === 'string' &&
                         /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(_vsUrl)) {

@@ -913,10 +913,15 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (intendedLogout) {
             /* Both read before the flags below and master.logout() clear them. */
             var _lmPlainLogout = !window._isChangingToPrivateServer;
+            /* AUTH-03 fix: allow guest reconnect when the socket already closed
+             * or the token was sent but not yet confirmed. The old condition
+             * required loginConfirmed === true, which blocked guest reconnect
+             * if the server rejected the token before confirming the login. */
             var _lmReconnectAsGuest = _lmPlainLogout &&
                 typeof legendmod !== 'undefined' && legendmod &&
                 legendmod.serverType === 'agario' && !legendmod.isLegendWorld &&
-                legendmod.loginConfirmed === true;
+                (legendmod.loginConfirmed === true || legendmod.accessTokenSent === true ||
+                 (window.master && window.master.accessToken));
             window._lwLoginRetryGeneration =
                 (window._lwLoginRetryGeneration || 0) + 1;
 
@@ -1027,8 +1032,12 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             /* The agar.io socket stays logged in to the old account after a logout, so its
              * games kept counting for it and a new login on it was a second login on one
              * socket. The official client disconnects on logout; reconnect as guest here. */
-            if (_lmReconnectAsGuest && window.master && typeof window.master.reconnect === 'function' &&
-                legendmod.isSocketOpen && legendmod.isSocketOpen()) {
+            /* AUTH-03 fix: reconnect as guest even when the socket is already
+             * closed. master.reconnect(true, 'logout') handles the closed
+             * socket by reconnecting to the same server or finding a new one.
+             * The old condition blocked reconnect when isSocketOpen() was false,
+             * leaving the player stuck with no connection after logout. */
+            if (_lmReconnectAsGuest && window.master && typeof window.master.reconnect === 'function') {
                 try { window.master.reconnect(true, 'logout'); } catch (e) {
                     console.warn('[LW AUTH] Reconnect after logout failed:', e);
                 }

@@ -7,6 +7,7 @@
  * stays bounded and sends live updates only to the pages that said ready.
  * node developers/tests/themebridge.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readEngineCore } = require('./lib/source-paths');
 const root = path.join(__dirname, '..', '..');
 const src = fs.readFileSync(path.join(root, 'lib', 'lm-theme-bridge.js'), 'utf8');
 let failed = 0;
@@ -204,11 +205,11 @@ const a = { href: '', getAttribute: () => '/features.html' };
 sp.docListeners.click({ target: { closest: () => a } });
 check('clicking a link adds the theme', /features.html#lm=/.test(a.href));
 
-/* ---- sender: the Theme Bridge block of LMexpress.js ---- */
-const lm = fs.readFileSync(path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8');
-const from = lm.indexOf('/* -- Legend Mod Theme Bridge (mod-side helpers)'), to = lm.indexOf('/* After any lm-promo modal is built');
-check('sender: the bridge block is found', from > 0 && to > from);
-const block = lm.slice(from, to);
+/* ---- sender: the Theme Bridge modules (theme-data.js + theme-sync.js) ---- */
+const themeDataSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'theme', 'theme-data.js'), 'utf8');
+const themeSyncSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'theme', 'theme-sync.js'), 'utf8');
+const block = themeDataSrc + '\n' + themeSyncSrc;
+check('sender: the bridge modules are loaded', themeDataSrc.includes('lmThemeUrl') && themeSyncSrc.includes('lmThemeChanged'));
 function sender(ds, opt) {
     opt = opt || {};
     const wl = {}, timers = [];
@@ -287,13 +288,14 @@ check('live: the answers to one window are bounded', rep.got.length === 50);
 const pg = page();
 pg.send(f1.got[1].m, 'https://agar.io', pg.parent);
 check('live: the page applies what the sender sends', pg.props['--lm-mc'] === '#0000ff' && pg.props['--lm-hud-mc'] === '#00ff00');
+const v4Src = readEngineCore(root);
 check('live: the theme setters notify (ogario addCustomCSS) and Theme > HUD Rounded corners too (setHudCorners, developers/tests/toolstab.js)',
-    /window\.lmThemeChanged === 'function' && \/\^\(menu\\w\*CSS\|lmWinCSS\|hudCSS\|hudFontVarCSS\|hudScaleVarCSS\)\$\/\.test\(name\)\) window\.lmThemeChanged\(\)/.test(fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8')) &&
-    /setProperty\('--lm-radius-s'[\s\S]{0,600}?if \(typeof window\.lmThemeChanged === 'function'\) window\.lmThemeChanged\(\);/.test(fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8')));
+    /window\.lmThemeChanged === 'function' && \/\^\(menu\\w\*CSS\|lmWinCSS\|hudCSS\|hudFontVarCSS\|hudScaleVarCSS\)\$\/\.test\(name\)\) window\.lmThemeChanged\(\)/.test(v4Src) &&
+    /setProperty\('--lm-radius-s'[\s\S]{0,600}?if \(typeof window\.lmThemeChanged === 'function'\) window\.lmThemeChanged\(\);/.test(v4Src));
 
-/* a saved Rounded HUD is applied while LMexpress.js loads, before the peer list is set (the function
- * is hoisted, the list not yet): the notice must not throw (it stopped the rest of the load) */
-const early = sender(DS, { prefix: 'lmThemeChanged();' + String.fromCharCode(10) });
+/* a saved Rounded HUD is applied while the theme bridge loads, before the peer list is set:
+ * calling lmThemeChanged early must not throw */
+const early = sender(DS, { prefix: 'if (typeof lmThemeChanged === "function") lmThemeChanged();' + String.fromCharCode(10) });
 check('live: a theme notice before the peer list exists does not throw', early.ok === true);
 early.lmThemeChanged(); early._flush();
 check('live: and later notices still work', typeof early.lmThemeChanged === 'function');

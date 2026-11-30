@@ -9,8 +9,9 @@
  * The skins hotkeys (the real keyDown of hk-toggleSkins from ogario/hotkeysCommand.js) name the mode
  * each press entered in one toast (skinsModeMsg, texts from the built language packs).
  * node developers/tests/skintoggles.js [ogario.v4.js] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 function body(i) {
     let d = 0;
     for (let k = src.indexOf('{', i); k < src.length; k++) {
@@ -191,7 +192,7 @@ A.setShowSkins();
 verify('hotkey Show/hide skins again: custom skins back, agar.io skins still off', { customSkins: true, vanillaSkins: false, ownVanillaSkin: false, noSkins: false });
 
 /* ---- the message each press of a skins hotkey shows ---- */
-const hkSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'hotkeysCommand.js'), 'utf8').replace(/\r\n/g, '\n');
+const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + ('hotkeysCommand.js'))).replace(/\r\n/g, '\n');
 const hkAt = hkSrc.indexOf("'hk-toggleSkins'"), kdAt = hkSrc.indexOf('keyDown()', hkAt);
 let kd = 0, kdEnd = -1;
 for (let k = hkSrc.indexOf('{', kdAt); k < hkSrc.length; k++) { if (hkSrc[k] === '{') kd++; else if (hkSrc[k] === '}' && !--kd) { kdEnd = k + 1; break; } }

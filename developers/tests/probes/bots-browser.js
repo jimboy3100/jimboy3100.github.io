@@ -20,7 +20,7 @@
   info.trophy = !!trophy && trophy.style.display !== 'none';
   need('trophy button hidden on every server', !!trophy && !info.trophy && getComputedStyle(trophy).display === 'none');
   var got = [], t0 = Date.now();
-  var s = new window.LMBotsWorkerSocket('https://www.legendmod.ml/ExampleScripts/agario-bots2/botcore.js?v=probe');
+  var s = new window.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js?v=probe');
   s.onmessage = function (e) { got.push(Array.prototype.join.call(new Uint8Array(e.data), ',')); };
   while (s.readyState === 0 && Date.now() - t0 < 15000) await new Promise(function (r) { setTimeout(r, 50); });
   info.openMs = Date.now() - t0;

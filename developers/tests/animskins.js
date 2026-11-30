@@ -4,8 +4,9 @@
  * switching off stops everything, a late timer shows only the frame that is due, anualTop
  * follows the current leaderboard, duplicate nicks, replaced definitions, ordinary skins.
  * node developers/tests/animskins.js [ogario.v4.js] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 function block(start) {
     const i = src.indexOf(start);
     if (i < 0) return null;

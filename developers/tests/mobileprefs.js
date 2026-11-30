@@ -13,11 +13,11 @@ const ok = (cond, name) => { console.log((cond ? 'ok   ' : 'FAIL ') + name); if 
 {
   const page = fs.readFileSync(path.join(repo, 'play.html'), 'utf8');
   const loader = /<script>\s*(\/\* A touch-only device[\s\S]*?)<\/script>/.exec(page);
-  const core = /src="([^"]*\/ogario\/ogario\.v4\.js\?v=[^"]+)"/.exec(page);
+  const core = /src="([^"]*\/LMexpress\/engine\/ogario\.v4\.js\?v=[^"]+)"/.exec(page);
   ok(!!loader && !!core, 'play.html: the phone loader and the ogario.v4.js tag found');
   if (loader && core) {
     const added = [];
-    const doc = { querySelector: (sel) => (sel === 'script[src*="/ogario/ogario.v4.js"]' ? { src: core[1] } : null),
+    const doc = { querySelector: (sel) => (sel === 'script[src*="/LMexpress/engine/ogario.v4.js"]' ? { src: core[1] } : null),
       createElement: () => ({}), body: { appendChild: (el) => added.push(el) } };
     const mm = (q) => ({ matches: q === '(pointer: coarse)' });
     vm.runInNewContext(loader[1], { document: doc, window: { matchMedia: mm }, matchMedia: mm });

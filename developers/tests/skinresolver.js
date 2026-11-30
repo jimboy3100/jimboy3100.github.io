@@ -18,9 +18,10 @@
  */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), cp = require('child_process');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const ROOT = path.join(__dirname, '..', '..');
-const ENGINE = process.argv[2] || path.join(ROOT, 'ogario', 'ogario.v4.js');
-const src = fs.readFileSync(ENGINE, 'utf8').replace(/\r\n/g, '\n');
+const ENGINE = process.argv[2] || _lmResolvePath('ogario/ogario.v4.js');
+const src = _lmReadSource(ENGINE).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 
@@ -58,7 +59,7 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 {
     const gen = require(path.join(ROOT, 'developers', 'skins', 'build-registry.js'));
     const res = gen.build();
-    const cur = fs.readFileSync(path.join(ROOT, 'ogario', 'skinregistry.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cur = fs.readFileSync(_lmResolvePath('ogario/skinregistry.js'), 'utf8').replace(/\r\n/g, '\n');
     check('ogario/skinregistry.js is up to date with the skin files (node developers/skins/build-registry.js)', cur === gen.render(res.data));
     check('registry loaded by the resolver', R && R.registryLoaded());
     /* every alias: identical bytes (git blob of both files), checked on the files themselves */

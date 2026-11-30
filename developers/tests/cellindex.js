@@ -11,11 +11,12 @@
  * socket generations that never repeat for a new Spect with a reused number.
  * node developers/tests/cellindex.js
  * (LM_SRC=<ogario.v4.js> LM_SPECT=<spect.js> runs it on other copies and prints their counts) */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const src = read(process.env.LM_SRC || path.join(root, 'ogario', 'ogario.v4.js'));
-const spectSrc = read(process.env.LM_SPECT || path.join(root, 'ogario', 'spect.js'));
+const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+const src = read(process.env.LM_SRC || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const spectSrc = read(process.env.LM_SPECT || _lmResolvePath('ogario/' + ('spect.js')));
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 

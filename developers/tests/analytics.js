@@ -1,9 +1,10 @@
 /* Analytics checks: aggregation, coach scoring, heatmap binning, objective generation and a
  * recorded life, against ogario/modules/analytics.js loaded in a vm with stubs.
  * node developers/tests/analytics.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'analytics.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'analytics.js'));
 
 const RealDate = Date;
 let clock = new RealDate(2026, 10, 25, 12, 0, 0).getTime(); // Wednesday 25 Nov 2026, 12:00 local
@@ -415,7 +416,7 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
 
 /* ---------- the heatmap records where you are (the core's lmMyPosition), not the camera centre */
 {
-    const v4 = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const v4 = _lmReadSource('ogario/ogario.v4.js');
     check('coachToast: off by default, in Settings > Stats after the Game Over card', /\n\s+coachToast: false,/.test(v4) && v4.indexOf('"gameOverStats", "coachToast", ') !== -1);
     const fnSrc = head => { const i = v4.indexOf(head); if (i < 0) return ''; let d = 0, k = v4.indexOf('{', i); for (; k < v4.length; k++) { if (v4[k] === '{') d++; else if (v4[k] === '}' && --d === 0) break; } return v4.slice(i, k + 1); };
     vm.runInContext(fnSrc('function getActiveSpect(') + '\n' + fnSrc('function lmMyPosition() {') + '\nif (typeof lmMyPosition === "function") window.lmMyPosition = lmMyPosition;', ctx);

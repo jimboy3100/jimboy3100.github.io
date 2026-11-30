@@ -513,8 +513,11 @@
     self.logout = function() {
         /* Don't nuke login state during game server reconnect —
          * reconnect() can trigger FB.getLoginStatus which calls logout
-         * when FB cookies expire, killing the Google session too. */
-        if (window._lwReconnecting || window._lwAuthRetrying) {
+         * when FB cookies expire, killing the Google session too.
+         * AUTH-04 fix: a manual logout (window._isUserManualLogout) must
+         * always go through, even while reconnecting. Only block the
+         * spurious logouts triggered by FB/Google SDK callbacks. */
+        if (!window._isUserManualLogout && (window._lwReconnecting || window._lwAuthRetrying)) {
             console.log("[Master] logout() blocked — reconnecting");
             return;
         }

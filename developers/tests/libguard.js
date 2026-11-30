@@ -2,8 +2,9 @@
  * perfect-scrollbar, Switchery and toastr (as when Chrome refuses document.write scripts on a slow
  * connection). Calls must not throw, the real files must be requested with a normal script tag, and
  * the remembered calls must be replayed once they arrive. node developers/tests/libguard.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const src = _lmReadSource('ogario/ogario.v4.js');
 const start = src.indexOf('/* Library guard.');
 const end = src.indexOf('/* Suppress noisy ad-SDK console spam');
 if (start < 0 || end < 0) { console.log('guard not found'); process.exit(1); }

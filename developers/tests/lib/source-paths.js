@@ -1,0 +1,299 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+
+const LEGACY_MAP = {
+    'ogario/ogario.v4.js': 'LMexpress/engine/ogario.v4.js',
+    'ogario/ogario.v4.master.js': 'LMexpress/engine/ogario.v4.master.js',
+    'ogario/spect.js': 'LMexpress/engine/spect.js',
+    'ogario/hotkeysCommand.js': 'LMexpress/engine/hotkeysCommand.js',
+    'ogario/gamepad.js': 'LMexpress/engine/gamepad.js',
+    'ogario/mergetimer.js': 'LMexpress/engine/mergetimer.js',
+    'ogario/autoplay.js': 'LMexpress/engine/autoplay.js',
+    'ogario/anti.js': 'LMexpress/engine/anti.js',
+    'ogario/captcha.js': 'LMexpress/engine/captcha.js',
+    'ogario/wasm_quadtree.js': 'LMexpress/engine/wasm_quadtree.js',
+    'ogario/quadtree.js': 'LMexpress/engine/quadtree.js',
+    'ogario/skinregistry.js': 'LMexpress/engine/skinregistry.js',
+    'ogario/skinresolver.js': 'LMexpress/engine/skinresolver.js',
+    'ogario/ogario.v4.static.js': 'LMexpress/engine/ogario.v4.static.js',
+    'ogario/senpa_module.js': 'LMexpress/engine/senpa_module.js',
+    'ogario/themes/catalogue.json': 'LMexpress/themes/catalogue.json',
+    'extras/dyinglight.js': 'LMexpress/utils/dyinglight.js',
+    'extras/buffer.js': 'LMexpress/utils/buffer.js',
+    'extras/legendhelper.js': 'LMexpress/utils/legendhelper.js',
+    'extras/BleedingMod.js': 'LMexpress/utils/BleedingMod.js',
+    'extras/rotating500images.js': 'LMexpress/utils/rotating500images.js',
+    'extras/jim.lm': 'quarantine/extras-old/jim.lm',
+    'agarscripts/DiscordSIP.user.js': 'LMexpress/utils/DiscordSIP.user.js',
+    'css/legend.css': 'LMexpress/css/legend.css',
+    'css/ogario.v3.css': 'LMexpress/css/ogario.v3.css',
+    'languages/LanguagePackHandler.js': 'LMexpress/utils/LanguagePackHandler.js',
+    'lib/protobuf.min.js': 'LMexpress/vendor/protobuf.min.js'
+};
+
+const OBJ_OPENS = {
+    Settings: '    Settings = {',
+    application: '    var application = window.application = {',
+    LM: '    var LM = {',
+    drawRender: '    window.drawRender = {',
+    hotkeysSetup: '    var hotkeysSetup = {',
+    core: '    window.core = {'
+};
+
+const OBJ_CLOSES = {
+    Settings: '    };',
+    application: '    };',
+    LM: '    };\n    window.legendmod = LM;',
+    drawRender: '    };',
+    hotkeysSetup: '    };\n    window.legendmod2 = drawRender;\n    window.legendmod6 = hotkeysSetup;',
+    core: '    };'
+};
+
+function parseBootModules(loaderPath, subDir) {
+    const src = fs.readFileSync(loaderPath, 'utf8');
+    const mods = [];
+    const joinSub = (rel) => {
+        const clean = rel.replace(/^\/+/, '');
+        if (subDir && clean.startsWith(subDir + '/')) {
+            return path.join(path.dirname(loaderPath), clean);
+        }
+        return path.join(path.dirname(loaderPath), subDir, clean);
+    };
+    for (const m of src.matchAll(/\[\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*\]/g)) {
+        const a = m[1], b = m[2];
+        const rel = a.endsWith('.js') ? a : b;
+        if (rel.endsWith('.js')) mods.push(joinSub(rel));
+    }
+    if (!mods.length) {
+        for (const m of src.matchAll(/['"]([a-zA-Z0-9_/-]+\.js)['"]/g)) {
+            const p = joinSub(m[1]);
+            if (fs.existsSync(p)) mods.push(p);
+        }
+    }
+    return mods;
+}
+
+function endBeforeTrailingComments(s) {
+    let i = s.length;
+    while (i > 0) {
+        while (i > 0 && s.charCodeAt(i - 1) <= 32) i--;
+        if (i >= 2 && s[i - 2] === '*' && s[i - 1] === '/') {
+            const open = s.lastIndexOf('/*', i - 2);
+            if (open >= 0) { i = open; continue; }
+        }
+        const nl = s.lastIndexOf('\n', i - 1);
+        const line = s.slice(nl + 1, i);
+        if (/^\s*\/\//.test(line)) { i = nl >= 0 ? nl : 0; continue; }
+        break;
+    }
+    return i;
+}
+
+/** Reassemble all 47 modular core files into contiguous logical sections for test source-slicers. */
+function readEngineCore(root = ROOT) {
+    const loader = path.join(root, 'LMexpress', 'engine', 'ogario.v4.js');
+    const paths = parseBootModules(loader, 'core');
+    const parts = [];
+    let openObj = null;
+
+    const flushObj = () => {
+        if (!openObj) return;
+        parts.push(OBJ_CLOSES[openObj]);
+        openObj = null;
+    };
+
+    for (let i = 0; i < paths.length; i++) {
+        const rel = paths[i].replace(/\\/g, '/');
+        let txt = fs.readFileSync(paths[i], 'utf8').replace(/\r\n/g, '\n');
+
+        const mergeAt = txt.indexOf('window._lmMergeDescriptors(');
+        if (mergeAt >= 0 && mergeAt < 600) {
+            const braceNl = txt.indexOf('{\n', mergeAt);
+            const objMatch = /^window\._lmMergeDescriptors\(([A-Za-z0-9_$]+),\s*\{/.exec(txt.slice(mergeAt, braceNl + 2));
+            if (objMatch && braceNl >= 0) {
+                const obj = objMatch[1];
+                let body = txt.slice(braceNl + 2);
+                if (obj === 'core') {
+                    const closeAt = body.indexOf('\n    });\n\n    window.thelegendmodproject = function thelegendmodproject() {');
+                    if (closeAt >= 0) {
+                        const objBody = body.slice(0, closeAt);
+                        let tail = body.slice(closeAt + '\n    });'.length);
+                        tail = tail.replace('window.thelegendmodproject = function thelegendmodproject() {', 'function thelegendmodproject() {');
+                        const flagAt = tail.lastIndexOf('window._lmCore_');
+                        if (flagAt >= 0) tail = tail.slice(0, flagAt).replace(/\s+$/, '');
+                        flushObj();
+                        parts.push(OBJ_OPENS[obj] + '\n' + objBody + '\n' + OBJ_CLOSES[obj] + tail);
+                        continue;
+                    }
+                }
+                const flagAt = body.lastIndexOf('window._lmCore_');
+                let extraTail = '';
+                if (flagAt >= 0) {
+                    const headTail = body.slice(0, flagAt);
+                    const defPropAt = headTail.indexOf('\n    });\n    Object.defineProperty(');
+                    const closeBrace = defPropAt >= 0 ? defPropAt : headTail.lastIndexOf('\n    });');
+                    if (closeBrace >= 0) {
+                        const between = headTail.slice(closeBrace + '\n    });'.length);
+                        if (obj === 'Settings') {
+                            const mL5 = between.match(/window\.legendmod5\s*=[^\n]*;/);
+                            if (mL5) extraTail = '\n    ' + mL5[0];
+                        } else if (defPropAt >= 0) {
+                            extraTail = between;
+                        }
+                        body = headTail.slice(0, closeBrace);
+                    }
+                }
+                if (openObj !== obj) {
+                    flushObj();
+                    openObj = obj;
+                    parts.push(OBJ_OPENS[obj] + '\n' + body);
+                } else {
+                    const prev = parts[parts.length - 1];
+                    const idx = endBeforeTrailingComments(prev);
+                    const tailCh = idx > 0 ? prev[idx - 1] : '';
+                    if (tailCh !== ',' && tailCh !== '{') {
+                        parts[parts.length - 1] = prev.slice(0, idx) + ',' + prev.slice(idx);
+                    }
+                    parts.push(body);
+                }
+                if (extraTail) {
+                    flushObj();
+                    parts.push(extraTail);
+                }
+                continue;
+            }
+        }
+
+        flushObj();
+        if (rel.endsWith('/boot/lib-guard.js')) {
+            /* Keep window.ogario unbound inside the LMEvents slice so harness contexts can mock ogario separately before core-init/input-handlers aliases it. */
+            const ogAliasAt = txt.indexOf('if (window.ogario && window.ogario !== legendmod)');
+            const ogSetAt = txt.indexOf('var application = window.application =', ogAliasAt >= 0 ? ogAliasAt : 0);
+            if (ogAliasAt >= 0 && ogSetAt >= 0) txt = txt.slice(0, ogAliasAt) + txt.slice(ogSetAt);
+        } else if (rel.endsWith('/world/profiler.js')) {
+            const firstOnline = txt.indexOf('    /* Network back while');
+            if (firstOnline >= 0) txt = txt.slice(firstOnline);
+            txt = txt.replace('\n})();\nfunction _lmG2Tag', '\nfunction _lmG2Tag');
+            const flagAt = txt.lastIndexOf('window._lmCore_profiler');
+            if (flagAt >= 0) txt = txt.slice(0, flagAt).replace(/\s+$/, '');
+        } else if (rel.endsWith('/world/cell-model.js')) {
+            const expAt = txt.indexOf('window.irenderfromagario = irenderfromagario;');
+            const protoAt = txt.indexOf('\n    (function () {\n        this.reset =', expAt >= 0 ? expAt : 0);
+            if (expAt >= 0 && protoAt >= 0) {
+                txt = txt.slice(0, expAt).replace(/\s+$/, '') + '\n' + txt.slice(protoAt + 1);
+            }
+            const endAt = txt.lastIndexOf('\n})();\nwindow._lmCore_cell_model');
+            if (endAt >= 0) txt = txt.slice(0, endAt);
+        } else if (rel.endsWith('/input/input-handlers.js')) {
+            const coreVarAt = txt.indexOf('    var core = window.core;\n');
+            if (coreVarAt >= 0) txt = txt.slice(coreVarAt + '    var core = window.core;\n'.length);
+            const expStart = txt.indexOf('    window.spectateBlind = spectateBlind;\n');
+            const expEnd = txt.indexOf('    window.resetonkeydown = resetonkeydown;\n');
+            if (expStart >= 0 && expEnd >= expStart) {
+                txt = txt.slice(0, expStart) + txt.slice(expEnd + '    window.resetonkeydown = resetonkeydown;\n'.length);
+            }
+            const initBlockStart = txt.indexOf('    window._lmInitInputHandlers = function () {\n');
+            const initBlockEnd = initBlockStart >= 0 ? txt.indexOf('\n    window.onmousedown = function (event) {', initBlockStart) : -1;
+            if (initBlockStart >= 0 && initBlockEnd >= initBlockStart) {
+                txt = txt.slice(0, initBlockStart) + txt.slice(initBlockEnd + 1);
+                const endFnAt = txt.indexOf('\n    };\n\n    window.changeHistory');
+                if (endFnAt >= 0) txt = txt.slice(0, endFnAt) + txt.slice(endFnAt + '\n    };'.length);
+            }
+            const flagAt = txt.lastIndexOf('\n    window._lmCore_input_handlers');
+            if (flagAt >= 0) txt = txt.slice(0, flagAt);
+        }
+        parts.push(txt);
+    }
+    flushObj();
+    return parts.join('\n');
+}
+
+function readMasterBundle(root = ROOT) {
+    const loader = path.join(root, 'LMexpress', 'engine', 'ogario.v4.master.js');
+    return parseBootModules(loader, 'master')
+        .map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n'))
+        .join('\n');
+}
+
+function readModulesBundle(root = ROOT) {
+    const lmDir = path.join(root, 'LMexpress');
+    const seen = new Set();
+    const list = [];
+    for (const ldr of ['LMexpress.js', 'lm_extended_ui.js', 'skinsAndDeals.js', 'LMexpress.sniff.js', 'LMexpress.sniff2.js', 'LMexpress.sniff3.js', 'legend.sniff2.js']) {
+        const p = path.join(lmDir, ldr);
+        if (!fs.existsSync(p)) continue;
+        for (const m of parseBootModules(p, 'modules')) {
+            if (!seen.has(m) && fs.existsSync(m)) { seen.add(m); list.push(m); }
+        }
+        list.push(p);
+    }
+    return list.map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')).join('\n');
+}
+
+function resolvePath(relPath, root = ROOT) {
+    const raw = String(relPath);
+    const rel = path.isAbsolute(raw) ? path.relative(root, raw) : raw;
+    const norm = rel.replace(/\\/g, '/').replace(/^\//, '');
+    if (LEGACY_MAP[norm]) {
+        return path.join(root, LEGACY_MAP[norm]);
+    }
+    if (norm === 'ogario') return path.join(root, 'LMexpress', 'engine');
+    if (norm === 'ogario/modules') return path.join(root, 'LMexpress', 'modules');
+    if (norm.startsWith('ogario/modules/')) {
+        return path.join(root, 'LMexpress', 'modules', norm.slice('ogario/modules/'.length));
+    }
+    if (norm === 'extras') return path.join(root, 'LMexpress', 'utils');
+    if (norm.startsWith('extras/')) return path.join(root, 'LMexpress', 'utils', norm.slice('extras/'.length));
+    if (norm === 'vanillaskins') return path.join(root, 'LMexpress', 'skins', 'vanilla');
+    if (norm.startsWith('vanillaskins/')) {
+        return path.join(root, 'LMexpress', 'skins', 'vanilla', norm.slice('vanillaskins/'.length));
+    }
+    if (norm === 'lowresskins') return path.join(root, 'LMexpress', 'skins', 'lowres');
+    if (norm.startsWith('lowresskins/')) {
+        return path.join(root, 'LMexpress', 'skins', 'lowres', norm.slice('lowresskins/'.length));
+    }
+    if (norm === 'banners/dyinglight') return path.join(root, 'LMexpress', 'assets', 'dyinglight');
+    if (norm.startsWith('banners/dyinglight/')) {
+        return path.join(root, 'LMexpress', 'assets', 'dyinglight', norm.slice('banners/dyinglight/'.length));
+    }
+    if (norm === 'banners') return path.join(root, 'LMexpress', 'assets', 'icons');
+    if (norm.startsWith('banners/')) {
+        return path.join(root, 'LMexpress', 'assets', 'icons', norm.slice('banners/'.length));
+    }
+    return path.join(root, norm);
+}
+
+function readSource(target, root = ROOT) {
+    const str = String(target);
+    const rel = path.isAbsolute(str) ? path.relative(root, str) : str;
+    const norm = rel.replace(/\\/g, '/').replace(/^\//, '');
+    if (norm === 'ogario/ogario.v4.js' || norm === 'LMexpress/engine/ogario.v4.js') return readEngineCore(root);
+    if (norm === 'ogario/ogario.v4.master.js' || norm === 'LMexpress/engine/ogario.v4.master.js') return readMasterBundle(root);
+    if (norm === 'LMexpress/LMexpress.js' || norm === 'LMexpress/lm_extended_ui.js' || norm === 'LMexpress/skinsAndDeals.js') {
+        return readModulesBundle(root);
+    }
+    const abs = resolvePath(norm, root);
+    if (abs === path.resolve(root, 'LMexpress', 'engine', 'ogario.v4.js') || abs === path.resolve(root, 'ogario', 'ogario.v4.js')) {
+        return readEngineCore(root);
+    }
+    if (abs === path.resolve(root, 'LMexpress', 'engine', 'ogario.v4.master.js') || abs === path.resolve(root, 'ogario', 'ogario.v4.master.js')) {
+        return readMasterBundle(root);
+    }
+    if (abs === path.resolve(root, 'LMexpress', 'LMexpress.js')) {
+        return readModulesBundle(root);
+    }
+    return fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
+}
+
+module.exports = {
+    ROOT,
+    readEngineCore,
+    readMasterBundle,
+    readModulesBundle,
+    resolvePath,
+    readSource,
+    parseBootModules
+};

@@ -23,11 +23,12 @@
 // next frames draw every entity once by the rule.
 // Usage: node developers/tests/fullmaplifecycle.js [ogario.v4.js]
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '../../ogario/ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
 let failed = 0;
 function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (info === undefined ? '' : '  [' + info + ']'));
@@ -1226,7 +1227,7 @@ now = load(); G = groups();
  * its cells as they came (spect.js getX is the identity until then). */
 {
     const MB = require('./lib/mbplayers');
-    const v4 = process.argv[2] || path.join(__dirname, '../../ogario/ogario.v4.js');
+    const v4 = process.argv[2] || _lmResolvePath('ogario/ogario.v4.js');
     const blk = (start) => { const i = src.indexOf(start); if (i < 0) return null; let d = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } return null; };
     const flipSrc = ['        _getRotationMatrix(vnr) {', '        _resetRotationVectorTable() {', '        _applyAbsoluteVnr(newVnr) {', '        _retranslateAllOnFlip('].map(blk);
     for (const K of [3, 4, 5, 6]) {

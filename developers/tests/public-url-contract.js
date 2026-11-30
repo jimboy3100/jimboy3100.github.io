@@ -5,7 +5,7 @@ const R = require('../audit/references');
 const cfg = { own: new Set(['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io']), mirror: new Set(['jimboy3000.github.io']), ownRepo: 'jimboy3100/jimboy3100.github.io' };
 const path = 'LMexpress/mobileApp/ExpandingLand-v2.apk';
 const root = '/jimboy3100/jimboy3100.github.io/';
-const inv = { exist: new Set([path, 'banners/a.png', 'banners/index.html']), dirs: new Set(['LMexpress', 'LMexpress/mobileApp', 'banners']), lower: new Map() };
+const inv = { exist: new Set([path, 'LMexpress/assets/icons/a.png', 'LMexpress/assets/icons/index.html']), dirs: new Set(['LMexpress', 'LMexpress/mobileApp', 'LMexpress/assets', 'LMexpress/assets/icons']), lower: new Map() };
 let n = 0;
 function check(name, fn) { fn(); n++; console.log('ok ' + name); }
 for (const [host, p] of [
@@ -35,11 +35,11 @@ check('API and unrelated domains are not static aliases', () => {
 });
 check('external dynamically constructed path is retained', () => {
     const found = R.extract('outside.js', "var x = 'https://www.legendmod.ml/LMexpress/assets/icons/' + name + '.png';", {cfg, inv, external:true});
-    assert(found.patterns.some(p => p.prefix === 'banners/' && p.suffix === '.png'));
+    assert(found.patterns.some(p => p.prefix === 'LMexpress/assets/icons/' && p.suffix === '.png'));
 });
 check('external directory variable is retained even if it has index.html', () => {
     const found = R.extract('outside.js', "var base = 'https://www.legendmod.ml/LMexpress/assets/icons/';", {cfg, inv, external:true});
-    assert(found.patterns.some(p => p.prefix === 'banners/'));
+    assert(found.patterns.some(p => p.prefix === 'LMexpress/assets/icons/'));
 });
 check('bare origin in postMessage does not protect all files by itself', () => {
     const found = R.extract('outside.js', "var origin = 'https://www.legendmod.ml';", {cfg, inv, external:true});

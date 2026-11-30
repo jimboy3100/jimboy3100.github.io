@@ -71,6 +71,7 @@
  *     --runs N (3)  --warm N (300)  --frames N (600)  --check N (60)  --scenes a,b  --json FILE
  * Bench mode runs one process per scene, run and source (interleaved). */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -163,7 +164,7 @@ const EPILOGUE = '\nreturn { drawRender: drawRender,' +
 /* the code of one ogario.v4.js (+ spect.js) compiled once: { factory, missing, file }; each call of
  * the factory runs it again in a fresh scope */
 function loadSource(file, spectFile) {
-    const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+    const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
     const core = read(file), spect = read(spectFile);
     const missing = [], parts = [];
     let b = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
@@ -900,10 +901,10 @@ function quickCheck(OPT) {
     const t0 = Date.now();
     let fail = 0;
     const check = (n, c, why) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || !why ? '' : ' (' + why + ')')); if (!c) fail++; };
-    const A = loadSource(path.join(root, 'ogario', 'ogario.v4.js'), path.join(root, 'ogario', 'spect.js'));
+    const A = loadSource(_lmResolvePath('ogario/' + ('ogario.v4.js')), _lmResolvePath('ogario/' + ('spect.js')));
     check('the harness finds drawGhostCells, _lmGhostMatch, _lmGhostHit and the cell class in ogario.v4.js', !A.missing.length && !!A.factory, A.missing.join(', ') || A.compileError);
     if (!A.factory) { console.log(fail + ' check(s) failed'); process.exit(1); }
-    const B = OPT.src ? loadSource(path.resolve(OPT.src), path.resolve(OPT.spect || path.join(root, 'ogario', 'spect.js'))) : null;
+    const B = OPT.src ? loadSource(path.resolve(OPT.src), path.resolve(OPT.spect || _lmResolvePath('ogario/' + ('spect.js')))) : null;
     if (B && !B.factory) { console.log('--src ' + OPT.src + ': ' + (B.missing.join(', ') || B.compileError)); process.exit(1); }
     const q = { warm: 1, frames: 0, check: 3, timed: false };
     const names = SCENE_LIST.split(',').concat(PROBE_LIST.split(','));
@@ -945,8 +946,8 @@ function gitLabel(file) {
     try { return 'HEAD ' + cp.execSync('git log -1 --format=%h', { cwd: root, encoding: 'utf8' }).trim() + (cp.execSync('git status --porcelain -- "' + rel + '"', { cwd: root, encoding: 'utf8' }).trim() ? ' (modified)' : ''); } catch (e) { return rel; }
 }
 function bench(OPT) {
-    const srcs = [{ key: 'A', file: path.join(root, 'ogario', 'ogario.v4.js'), spect: path.join(root, 'ogario', 'spect.js') }];
-    if (OPT.src) srcs.push({ key: 'B', file: path.resolve(OPT.src), spect: path.resolve(OPT.spect || path.join(root, 'ogario', 'spect.js')) });
+    const srcs = [{ key: 'A', file: _lmResolvePath('ogario/' + ('ogario.v4.js')), spect: _lmResolvePath('ogario/' + ('spect.js')) }];
+    if (OPT.src) srcs.push({ key: 'B', file: path.resolve(OPT.src), spect: path.resolve(OPT.spect || _lmResolvePath('ogario/' + ('spect.js'))) });
     for (const s of srcs) { const L = loadSource(s.file, s.spect); if (!L.factory) { console.log(s.key + ' ' + s.file + ': ' + (L.missing.join(', ') || L.compileError)); process.exit(1); } s.label = gitLabel(s.file); }
     const names = OPT.scenes.split(',').filter(Boolean);
     for (const n of names) if (!SCENES[n] || SCENES[n].kind === 'probe') throw new Error('unknown scene ' + n + ' (known: ' + SCENE_LIST + ')');

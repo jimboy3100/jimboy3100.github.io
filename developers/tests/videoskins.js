@@ -2,11 +2,12 @@
 // in flight per URL with backoff, URL keys that cannot collide, eviction that leaves nothing
 // behind and stops the tick, and one volume owner per shared video element.
 // Usage: node developers/tests/videoskins.js
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const src = fs.readFileSync(path.join(__dirname, '../../ogario/ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const start = src.indexOf('function lmVideoSkinRegistry(');
 const end = src.indexOf('\n}\n', start);
 if (start < 0 || end < 0) throw new Error('lmVideoSkinRegistry not found in ogario.v4.js');

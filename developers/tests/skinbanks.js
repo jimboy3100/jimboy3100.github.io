@@ -15,12 +15,13 @@
  * (node developers/tests/glbatch.js --ref HEAD).
  * Usage: node developers/tests/skinbanks.js [--ref REV] [--old FILE] [--new FILE] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : def; };
-const NEW_SRC = fs.readFileSync(opt('--new', path.join(root, 'ogario', 'ogario.v4.js')), 'utf8').replace(/\r\n/g, '\n');
+const NEW_SRC = _lmReadSource(opt('--new', _lmResolvePath('ogario/' + ('ogario.v4.js')))).replace(/\r\n/g, '\n');
 /* the parent of the second-array commit: 49b0ccf1 on origin/master, 5d1381a5 in a checkout that
  * made it before it was rebased. HEAD has held the second array since that commit, so the
  * "previous version" was the new one and gave 160 layers too */

@@ -5,11 +5,12 @@
  * its 15 s timer can never roll the newer change back, and the rollback never writes an older
  * stored theme over a newer one. The preview's own auto-save is still blocked.
  * node developers/tests/themepreview.js [themeworkshop.js] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
-const mod = fs.readFileSync(process.argv[2] || path.join(root, 'ogario', 'modules', 'themeworkshop.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
+const mod = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'themeworkshop.js'));
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 
 let fail = 0;

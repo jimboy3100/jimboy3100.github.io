@@ -54,12 +54,24 @@ const SLOW = {
 };
 const weight = name => SLOW[name] || 2;
 
-const FILES = [...new Set(['ogario/skinresolver.js', 'ogario/skinregistry.js', 'ogario/ogario.v4.js', 'ogario/hotkeysCommand.js', 'ogario/spect.js', 'ogario/gamepad.js', 'ogario/modules/deathrecap.js',
+const FILES = [...new Set(['LMexpress/engine/skinresolver.js', 'LMexpress/engine/skinregistry.js', 'LMexpress/engine/ogario.v4.js',
+  'LMexpress/engine/ogario.v4.master.js', 'LMexpress/engine/ogario.v4.static.js', 'LMexpress/engine/hotkeysCommand.js',
+  'LMexpress/engine/spect.js', 'LMexpress/engine/gamepad.js', 'LMexpress/modules/deathrecap.js',
   'LMexpress/LMexpress.js', 'LMexpress/lm_extended_ui.js', 'LMexpress/skinsAndDeals.js',
+  'LMexpress/LMexpress.sniff.js', 'LMexpress/LMexpress.sniff2.js', 'LMexpress/LMexpress.sniff3.js',
   'LMmobile/LMmobile.js', 'LMmobile/LMmobile-editor.js'])];
-const OPTIONAL = new Set(['ogario/gamepad.js']);
-/* feature modules (ogario/modules/*.js), whichever exist */
-try { fs.readdirSync(path.join(repo, 'ogario', 'modules')).filter(f => f.endsWith('.js')).sort().forEach(f => { const rel = 'ogario/modules/' + f; if (!FILES.includes(rel)) FILES.push(rel); }); } catch (e) { }
+const OPTIONAL = new Set(['LMexpress/engine/gamepad.js']);
+/* modular engine, master and feature scripts, whichever exist */
+const walkJs = (relDir) => {
+  try {
+    fs.readdirSync(path.join(repo, relDir), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).forEach(e => {
+      const rel = relDir + '/' + e.name;
+      if (e.isDirectory()) walkJs(rel);
+      else if (e.name.endsWith('.js') && !FILES.includes(rel)) FILES.push(rel);
+    });
+  } catch (e) { }
+};
+['LMexpress/engine/core', 'LMexpress/engine/master', 'LMexpress/modules'].forEach(walkJs);
 
 let failed = false;
 const warnings = [];
@@ -149,7 +161,7 @@ async function runNodeTests(n) {
     /* then until the module scripts the game added at its start have loaded (smoke.js records each
      * script's load or error): a probe run first in its part found its module not there yet
      * (hudeditor, winstack-dom, discover-esc). Bounded, at most 60 s from the start */
-    '  var lmModsLeft = function () { var d = window.__lmScriptsDone; return d ? Array.prototype.filter.call(document.querySelectorAll("script[src*=\\"/ogario/modules/\\"]"), function (s) { return !d[s.src]; }).length : 0; };\n' +
+    '  var lmModsLeft = function () { var d = window.__lmScriptsDone; return d ? Array.prototype.filter.call(document.querySelectorAll("script[src*=\\"/LMexpress/modules/\\"]"), function (s) { return !d[s.src]; }).length : 0; };\n' +
     '  while (lmModsLeft() && Date.now() - t0 < 60000) await new Promise(function (r) { setTimeout(r, 100); });\n' +
     list.map(f => '  console.debug("[lm-probe]", ' + JSON.stringify(f.replace(/\.js$/, '')) + ');\n' +
       '  try { res[' + JSON.stringify(f.replace(/\.js$/, '')) + '] = await (\n' + strip(fs.readFileSync(path.join(probeDir, f), 'utf8')) +

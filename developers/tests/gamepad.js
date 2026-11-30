@@ -2,14 +2,15 @@
  * held hotkeys, inverted axes, trigger threshold, profile and storage validation, the buttons
  * bound in the Hotkeys window and the old own actions read as their hotkey commands).
  * node developers/tests/gamepad.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs=require('fs'),vm=require('vm');
-const src=fs.readFileSync(process.argv[2] || require('path').join(__dirname, '..', '..', 'ogario', 'gamepad.js'),'utf8');
+const src=_lmReadSource(process.argv[2] || require('path').join(__dirname, '..', '..', 'ogario', 'gamepad.js'));
 /* the core's rule for removed / merged commands (keys and pad buttons) */
-const v4=fs.readFileSync(require('path').join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'),'utf8');
+const v4=_lmReadSource(require('path').join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'));
 const rnA=v4.indexOf('function lmRenameOldHotkeys(map) {'),rnB=v4.indexOf('\n}',rnA);
 const renameSrc=v4.slice(rnA,rnB+2);
 /* the real hotkey commands: a pad button runs the same command as its key (no own fallbacks) */
-const hkSrc=fs.readFileSync(require('path').join(__dirname, '..', '..', 'ogario', 'hotkeysCommand.js'),'utf8');
+const hkSrc=_lmReadSource(require('path').join(__dirname, '..', '..', 'ogario', 'hotkeysCommand.js'));
 let raf=[],listeners={},dlisteners={},pads=[],moves=[],calls=[],focus=true;
 const canvas={dispatchEvent(e){if(e.type==='mousemove')moves.push([e.clientX,e.clientY]);}};
 const ctx={

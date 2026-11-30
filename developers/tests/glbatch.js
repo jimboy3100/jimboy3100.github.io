@@ -29,6 +29,7 @@
  * Needs Node 22+ and Chrome (CHROME_PATH or the usual install places); without Chrome it only
  * prints that it was skipped. */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -1393,7 +1394,7 @@ async function main() {
     if (!chrome) { console.log('glbatch: skipped (Chrome not found; set CHROME_PATH)'); return; }
     let oldText;
     try { oldText = readOld(); } catch (e) { console.log('glbatch: skipped (reference version not available: ' + e.message.split('\n')[0] + ')'); return; }
-    const NEW = rendererFactory(fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8'));
+    const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
     const OLD = rendererFactory(oldText);
 
     const J = bench.loadJelly();

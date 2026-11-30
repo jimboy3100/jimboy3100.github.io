@@ -5,10 +5,11 @@
  * still built.
  * node developers/tests/copytools.js [LMexpress.js] */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..', '..');
-const injectSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'utils', 'inject.js'), 'utf8').replace(/\r\n/g, '\n');
-const copySrc = fs.readFileSync(process.argv[2] || path.join(root, 'LMexpress', 'modules', 'ui', 'copy-tools.js'), 'utf8').replace(/\r\n/g, '\n');
+const injectSrc = _lmReadSource(path.join(root, 'LMexpress', 'modules', 'utils', 'inject.js')).replace(/\r\n/g, '\n');
+const copySrc = _lmReadSource(process.argv[2] || path.join(root, 'LMexpress', 'modules', 'ui', 'copy-tools.js')).replace(/\r\n/g, '\n');
 const src = injectSrc + '\n' + copySrc;
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };

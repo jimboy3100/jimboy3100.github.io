@@ -4,7 +4,9 @@
  * of ogario.v4.js in a vm sandbox.
  * node developers/tests/bots.js */
 const fs = require('fs'), path = require('path');
-const botsDir = path.join(__dirname, '..', '..', 'LMexpress', 'bots', 'agario-bots2');
+const { readEngineCore, resolvePath } = require('./lib/source-paths');
+const rootDir = path.join(__dirname, '..', '..');
+const botsDir = path.join(rootDir, 'LMexpress', 'bots', 'agario-bots2');
 let fail = 0;
 const _log = console.log;
 const check = (n, c) => { _log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -608,7 +610,7 @@ for (const [file, M] of Object.entries(servers)) {
 
 // ---- bot core reliability (fake clock): hung sockets, refused connections, captcha status, eat list ----
 {
-    const core = require(path.join(botsDir, 'botcore'));
+    const core = require(path.join(rootDir, 'LMexpress', 'bots', 'botcore'));
     const real = { setTimeout: global.setTimeout, clearTimeout: global.clearTimeout, setInterval: global.setInterval, clearInterval: global.clearInterval, now: Date.now };
     let now = 1e12, seq = 0;
     const timers = new Map();
@@ -783,6 +785,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         const missing = [], external = new Set();
         for (const n of names.filter((x) => /\.js$/.test(x))) {
             for (const m of entries[n].toString('utf8').matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+                if (m[1] === '../botcore' && entries['botcore.js']) continue;
                 if (!m[1].startsWith('./')) { external.add(m[1]); continue; }
                 const want = m[1].slice(2);
                 if (![want, want + '.js', want + '.json'].some((c) => entries[c])) missing.push(n + ' -> ' + want);
@@ -802,7 +805,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 // ---- ogario.v4.js bot client: real code run in a vm sandbox ----
 {
     const vm = require('vm');
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     // Text from `start` (first occurrence of marker) to its matching closing brace;
     // skips strings, template literals and comments.
     const extract = (marker, from) => {
@@ -893,7 +896,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     }
     check('ogario: Start refuses when players + 1 (the player) leave no room under 180, before connecting', /var _lmBotsRoom = window\._lmBotsServerMax - _lmBotsTotal - 1\s+if \(_lmBotsRoom < 1\) return refuse\(_lmTH\('pkg\.bots\.serverFull'[\s\S]{0,600}cb\.ensure\('start'\)/.test(ogSrc));
     check('ogario: the amount field is 0..20 and saved values are clamped', ogSrc.includes('id="botsAmount" ${_lmG1a(\'placeholder\', \'game1.bots.amountPh\')} min="0" max="20"') && ogSrc.includes('window.bots.amount = window._lmBotsClampAmount(storedbotsamount)') && ogSrc.includes('window.bots.amount = window._lmBotsClampAmount(this.value)'));
-    check('ogario: the Bots AI line is a button (click, Enter / Space) and the hotkey uses the same toggle', ogSrc.includes('<span id="aiTextBots" role="button" tabindex="0"') && /aiLine\.addEventListener\('click', \(\) => \{ window\._lmBotsAiToggle\(\) \}\)/.test(ogSrc) && /'hk-bots-ai': \{[\s\S]{0,300}window\._lmBotsAiToggle\(\)/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'hotkeysCommand.js'), 'utf8')));
+    check('ogario: the Bots AI line is a button (click, Enter / Space) and the hotkey uses the same toggle', ogSrc.includes('<span id="aiTextBots" role="button" tabindex="0"') && /aiLine\.addEventListener\('click', \(\) => \{ window\._lmBotsAiToggle\(\) \}\)/.test(ogSrc) && /'hk-bots-ai': \{[\s\S]{0,300}window\._lmBotsAiToggle\(\)/.test(fs.readFileSync(resolvePath('ogario/hotkeysCommand.js', rootDir), 'utf8')));
     /* window with the real _lmBotsStop / follow helpers, fake timers and toasts */
     const followWin = (o) => {
         const sent = [], toasts = [], timers = [];
@@ -1119,7 +1122,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         f.start();
         const s = f.socks[0];
         check('Start (' + path + '): one click connects: the browser worker with the bot core', f.socks.length === 1 && s.kind === 'worker' &&
-            s.url === 'https://www.legendmod.ml/LMexpress/bots/agario-bots2/botcore.js?v=9.9');
+            s.url === 'https://www.legendmod.ml/LMexpress/bots/botcore.js?v=9.9');
         check('Start (' + path + '): while connecting: status Connecting, Stop shown, Start hidden, nothing sent yet', f.els.userStatus.i18n === 'game1.bots.connecting' && f.cb.pending === 'start' &&
             f.els.startBots.style.display === 'none' && f.els.startBots.disabled && f.els.stopBots.style.display === 'inline' && !f.els.stopBots.disabled && s.sent.length === 0 && !f.w.userBots.startSent);
         f.start(); f.start();
@@ -1322,7 +1325,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('players: refresh writes the count while the panel is open, nothing while it is closed', refresh(true, lm3) === 'game2.sbPlayers:3' && refresh(false, lm3) === 'old');
         const hl = ogSrc.indexOf('        handleLeaderboard() {');
         check('players: every leaderboard of the main connection refreshes the row', hl > 0 && ogSrc.slice(hl, hl + 400).includes('if (this === window.legendmod && window._lmBotsServerPlayersRefresh) window._lmBotsServerPlayersRefresh();'));
-        const core = fs.readFileSync(path.join(botsDir, 'botcore.js'), 'utf8');
+        const core = fs.readFileSync(path.join(botsDir, '..', 'botcore.js'), 'utf8');
         check('botcore: no fake server player total (message 5) any more', !core.includes('new Uint8Array([5, 0])'));
     }
 
@@ -1413,7 +1416,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         const b = ogSrc.indexOf('<div id="quick-bots"');
         const bots = b < 0 ? '' : ogSrc.slice(b, ogSrc.indexOf('</div>`);', b));
         check('BR HUD: no Battle Royale section left in the bots panel', !bots.includes('brBotsSection') && !bots.includes('brFillLobby'));
-        const css = fs.readFileSync(path.join(__dirname, '..', '..', 'css', 'ogario.v3.css'), 'utf8');
+        const css = fs.readFileSync(resolvePath('css/ogario.v3.css'), 'utf8');
         check('BR HUD: same size as the bots panel, its button in the row of round buttons', /#quick-bots,#quick-br\{\s*width:300px;/.test(css) && /\.quick-br\{\s*left:60px\s*\}/.test(css));
     }
 
@@ -1552,7 +1555,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- ogario.v4.js: built-in bot client integration ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
 
     // playerPosition buffer removed (orbit/position-reporting not needed)
     check('ogario: no playerPosition buffer', !ogSrc.includes('playerPosition(x, y)'));
@@ -1766,13 +1769,13 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- ogario.v4.js: opcode 9 handled gracefully ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     check('ogario: handles opcode 9 from server', ogSrc.includes('case 9:'));
 }
 
 // ---- ogario.v4.js: Battle Royale bots button ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     check('ogario: BR bots section exists', ogSrc.includes('brBotsSection'));
     check('ogario: BR fill lobby button', ogSrc.includes('brFillLobby'));
     check('ogario: BR stop fill button', ogSrc.includes('brStopFill'));
@@ -1791,7 +1794,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- Behavioral: sendMode uses opcode 7 for mode identification ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     const smMatch = ogSrc.match(/sendMode\(nick\)\s*\{([^}]+)\}/);
     check('ogario: sendMode function extractable', !!smMatch);
     if (smMatch) {
@@ -1803,7 +1806,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- Behavioral: connectionBots.send() has proper WebSocket guard ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     // The send method must check this.ws.readyState === WebSocket.OPEN
     const sendMatch = ogSrc.match(/send\(buffer\)\s*\{([^}]+)\}/);
     check('ogario: connectionBots.send has ws guard', !!sendMatch && sendMatch[1].includes('this.ws') && sendMatch[1].includes('WebSocket.OPEN'));
@@ -1829,7 +1832,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- ogario.v4.js: BR i18n (translated strings) ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     // HTML template uses i18n data attributes
     check('ogario: BR section uses data-i18n for lobby title', ogSrc.includes('data-i18n="game2.brLobbyTitle"'));
     check('ogario: BR section uses data-i18n for waiting data', ogSrc.includes('data-i18n="game2.brWaitingData"'));
@@ -1854,7 +1857,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- ogario.v4.js: BR theme consistency ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     // BR section uses CSS custom properties instead of hardcoded colors
     check('ogario: BR section background uses CSS var', ogSrc.includes('var(--lm-pc2,rgba(0,0,0,0.3))'));
     check('ogario: BR title color is the theme\'s main colour', ogSrc.includes('<b style="color:var(--lm-mc,#01d9cc)"><span data-i18n="game2.brLobbyTitle">') && !ogSrc.includes('--lm-tc-h'));
@@ -1864,7 +1867,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- ogario.v4.js: BR waiting-lobby validation ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     // 177 means the battle began (not 'joined'): the fill is refused only during the countdown or the battle
     check('ogario: BR fill refused during countdown or battle', ogSrc.includes('if (br.started || br.countdown)') && !ogSrc.includes('!br.joined || br.state !== 0'));
     check('ogario: BR 178 without flags (lobby) is read safely', ogSrc.includes('data.byteLength >= s + 2 ? data.getUint16(s, true) : 0'));
@@ -1887,7 +1890,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- ogario.v4.js: no captcha tokens in the bots panel flow ----
 {
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
     // agar.io asks for no captcha now and the browser bots take no tokens: no popups, no token loops
     for (const gone of ['createCaptchaWindow', 'startCaptcha', 'closeCaptcha', 'captchaActive', 'sendTokenForBots', 'sendTimeOutTokenForBots', 'sendSpawn2', 'lm-bots-captcha-open',
         'capthaWindow', 'captchaOpenedWindow', 'RequestedTokens', 'botsSpawncode', 'captchaSpeed', 'game1.bots.captchaOpen', 'game1.bots.captchaTip']) {
@@ -1922,9 +1925,9 @@ for (const file of ['server.js', 'server-fast.js']) {
 // game server WebSocket and a manual clock for both sides.
 async function browserBots() {
     const vm = require('vm');
-    const coreSrc = fs.readFileSync(path.join(botsDir, 'botcore.js'), 'utf8');
-    const ogSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
-    const core = require(path.join(botsDir, 'botcore'));
+    const coreSrc = fs.readFileSync(path.join(botsDir, '..', 'botcore.js'), 'utf8');
+    const ogSrc = readEngineCore(rootDir);
+    const core = require(path.join(rootDir, 'LMexpress', 'bots', 'botcore'));
     const algorithm = core.algorithm;
     const extractFrom = (marker) => {
         const start = ogSrc.indexOf(marker);
@@ -2038,7 +2041,7 @@ async function browserBots() {
     const CB = cbw.connectionBots;
     const pick = host => { cbw.SERVER_HOST = host; CB.ws = null; made.length = 0; CB.connect(); return made[0] && made[0][0]; };
     check('browser: connect always uses the worker (also with an address left by an older version)', ['', 'browser', null, 'ws://localhost:1337', 'wss://party-bots--x.repl.co'].every(h => pick(h) === 'worker'));
-    check('browser: worker code from the bots folder on legendmod.ml', (pick('browser'), made[0][1] === 'https://www.legendmod.ml/LMexpress/bots/agario-bots2/botcore.js?v=9.9'));
+    check('browser: worker code from the bots folder on legendmod.ml', (pick('browser'), made[0][1] === 'https://www.legendmod.ml/LMexpress/bots/botcore.js?v=9.9'));
     check('browser: no bot server address: no field, no WebSocket path, an address saved before is removed at start', !ogSrc.includes('botsRemoteIP') && !ogSrc.includes('window.SERVER_HOST') &&
         ogSrc.includes("try { localStorage.removeItem('localstoredBotsRemoteIP') } catch (e) { }"));
     // browser mode: message 12 is the wait notice (no captcha button)
@@ -2057,7 +2060,7 @@ async function browserBots() {
 
     // the worker socket end to end
     const got = [];
-    const sock = new win.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/agario-bots2/botcore.js?v=t');
+    const sock = new win.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js?v=t');
     sock.onmessage = e => got.push(Buffer.from(e.data));
     let opened = 0, closed = 0;
     sock.onopen = () => opened++;

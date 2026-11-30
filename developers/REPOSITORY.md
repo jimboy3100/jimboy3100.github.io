@@ -13,15 +13,14 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | Path | What it is |
 | --- | --- |
 | `play.html`, `index.html` and the other root pages | The game page, the home page and the site pages in `sitemap.xml`. Root files such as `CNAME`, `.nojekyll`, `google*.html`, `7e0ef7e8...txt` and `a1b2c3...indexnow.txt` (site verification and IndexNow keys), `robots.txt`, `opensearch.xml`, `rss.xml`, `manifest.json`, `llms.txt`, `llms-full.txt`, `LICENSE`, `MITlicence.txt` and `VERSION.txt` (asked for by old installed userscripts) stay. |
-| `ogario/` | The game core (`ogario.v4.js`), its modules (`modules/`), `spect.js` (the extra connections: multibox players P2 to P6, Full Map tiles and the in-game spectator) and small entry points loaded by `play.html` (keep even tiny ones such as `ogario.v4.static.js`). |
-| `LMexpress/` | The loader layer: userscript (`LMexpress.user.js`), `LMexpress.js`, shop, extension sources (`extension/`), modular engine (`engine/core/` loaded in strict order via `play.html`, `LMexpress/LMexpress.html`, and compatibility bootloader `engine/ogario.v4.js`; master/OAuth split under `engine/master/` with compatibility bootloader `engine/ogario.v4.master.js`), modular domain helpers (`modules/`), and the Android app (`mobileApp/`). |
+| `LMexpress/` | The core mod directory: userscript (`LMexpress.user.js`), browser extension (`extension/`), Android app (`mobileApp/`), modular engine (`engine/core/` loaded in strict order via `play.html`, `LMexpress/LMexpress.html`, and compatibility bootloader `engine/ogario.v4.js`; master/OAuth split under `engine/master/` with compatibility bootloader `engine/ogario.v4.master.js`; small compatibility shims like `engine/ogario.v4.static.js`; `engine/spect.js`, `engine/hotkeysCommand.js`, `engine/skinresolver.js`, `engine/skinregistry.js`), domain modules (`modules/` with bootloaders `LMexpress.js`, `lm_extended_ui.js`, `skinsAndDeals.js`, `LMexpress.sniff*.js`, `legend.sniff2.js`), standalone utils (`utils/`), assets/skins/css (`assets/`, `skins/`, `css/`, `themes/`), and bots (`bots/`). |
 | `LMmobile/` | Mobile controls and layout. |
 | `lib/` | One shared copy of each library (see `lib/README.md`); `lib/lm-i18n.js` and `lib/lm-theme-bridge.js` are shared with the other sites. |
 | `languages/` | Language packs. `lm-*.js` are generated from `developers/i18n/src/*.json` by `node developers/i18n/build.js` and `node developers/i18n/extension.js` (committed on purpose, never edit them by hand); `LanguagePack*.js` are kept for old URLs. |
 | `vanillaskins/`, `lowresskins/`, `skins/`, `banners/`, `cursors/`, `sounds/`, `img/`, `fonts/`, `css/`, `themes/` | Skins, pictures, sounds, fonts, styles and the themes page. Saved settings, profiles, cloud configs and replays hold many of these addresses. |
 | `agario/` | Copies of agar.io's client; `agario/live/` is in use (see `agario/README.md`). |
 | `Lc/` | The Legend Clan site: `Lc.html`, `index.html`, rules, members, articles, the Discord sign-in relay (`auth/`). |
-| `extras/` | Smaller pages and tools opened by the game or the site (gift day, skin rotators, plugins, Legend Clan history); `extras/website/index.html` redirects old links. |
+| `quarantine/extras-old/`, `LMexpress/utils/` | Smaller tools and helpers opened by the game or the site (`LMexpress/utils/dyinglight.js`, `LMexpress/utils/legendhelper.js`, `LMexpress/utils/LanguagePackHandler.js`) and quarantined legacy pages (`quarantine/extras-old/`); old redirects/archives stay at compatibility URLs where noted in `developers/audit/public-urls.json`. |
 | `ExampleScripts/` | Userscripts that pages or modes still link: `Neoprivate.js` and `gamepad.user.js` (userscript modes), `LMTiny.user.js` and `BleedingMod.user.js` (home page), `expanding-land-description.html` (in the sitemap) and a few small add-ons. No page links `LMAgartool.user.js`, `LMtoAgartool.user.js` (2018), `LmAddonForDelta.user.js`, `libLM.user.js` or `AgarPacketSniffer/` any more: they stay, with what they load, only for copies people installed by their address (compatibility entries in `developers/audit/public-urls.json`). `agario-bots2/` is the bot servers' code. |
 | `agarscripts/` | Old Legend userscripts that pages still link (`DiscordSIP.user.js`, `VidMod.user.js`, `Voicechat.user.js`, `legendmod.user.js`, `goodoldlegendmod.user.js`) and `icon16.png`. |
 | `server-side/` | Source of the small servers behind the site (socket and monitor server, settings store, clan server and extension), kept as reference for redeploying them; the site never loads them. |
@@ -32,7 +31,7 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 ## Deletion rules
 
 1. Deleting or moving a file is a dependency migration. Fix every consumer in the same change: the game
-   (`ogario/`), `LMexpress/`, `LMmobile/`, the extension, the userscript, `skins/`, shop and rotator, the
+   (`LMexpress/engine/`), `LMexpress/`, `LMmobile/`, the extension, the userscript, `skins/`, shop and rotator, the
    site pages, `knowledge/`, the language sources and generated packs, the tests and `scripts/`.
 2. Search before deleting: every tracked text file here, also built paths (string concatenation, templates,
    maps, JSON), and the other repositories that load this site by URL (expandingland, legendworld-help,

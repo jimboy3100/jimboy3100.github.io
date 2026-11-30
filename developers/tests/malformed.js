@@ -21,13 +21,14 @@
  *
  * node developers/tests/malformed.js [ogario.v4.js] [--old old-ogario.v4.js] (--old: also time
  * the valid packets with that version) */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
 const oldAt = args.indexOf('--old');
 const oldFile = oldAt >= 0 ? args.splice(oldAt, 2)[1] : null;
-const srcFile = args[0] || path.join(root, 'ogario', 'ogario.v4.js');
-const bufferSrc = fs.readFileSync(path.join(root, 'extras', 'buffer.js'), 'utf8');
+const srcFile = args[0] || _lmResolvePath('ogario/' + ('ogario.v4.js'));
+const bufferSrc = _lmReadSource(_lmResolvePath('extras/' + ('buffer.js')));
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
@@ -226,8 +227,8 @@ function jimPackets() {
         Number, String, Array, Object, Promise, URL, TextDecoder, AbortController, setTimeout, parseInt };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(fs.readFileSync(path.join(root, 'ogario', 'modules', 'replaystudio.js'), 'utf8'), ctx);
-    return ctx.LMReplayStudio.lib.parseLmText(fs.readFileSync(path.join(root, 'extras', 'jim.lm'), 'utf8')).packets
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + ('replaystudio.js'))), ctx);
+    return ctx.LMReplayStudio.lib.parseLmText(_lmReadSource(_lmResolvePath('extras/' + ('jim.lm')))).packets
         .map(d => Array.from(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)));
 }
 
@@ -266,7 +267,7 @@ const LEG = [
 ];
 const SETS = [['agario', AG], ['expandingland', EL], ['private', LEG]];
 
-const L = client(fs.readFileSync(srcFile, 'utf8'));
+const L = client(_lmReadSource(srcFile));
 const feed = (bytes) => L.handleMessage(view(bytes));
 const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pkts) { feed(p); out.push(state(L)); } return out; };
 
@@ -553,7 +554,7 @@ function timeIt(LL) {
     const us = timeIt(L) * 1000;
     console.log('info valid packets: ' + us.toFixed(2) + ' us per world update (median of 15 runs of 4 x ' + JIM.filter(p => p[0] === 16).length + ')');
     if (oldFile) {
-        const O = client(fs.readFileSync(oldFile, 'utf8'));
+        const O = client(_lmReadSource(oldFile));
         const usOld = timeIt(O) * 1000, usNew = timeIt(L) * 1000;
         console.log('info --old ' + path.basename(oldFile) + ': ' + usOld.toFixed(2) + ' us, this version ' + usNew.toFixed(2) + ' us (' + ((usNew / usOld - 1) * 100).toFixed(1) + '%)');
     }

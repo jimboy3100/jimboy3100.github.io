@@ -3,8 +3,9 @@
  * when the nick entry of customSkinsMap is gone or holds a name skin. vanillaskins,
  * getCustomSkin and the team skin helpers are taken from ogario/ogario.v4.js.
  * node developers/tests/teamskins.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 function body(i) {
     let d = 0;
     for (let k = src.indexOf('{', i); k < src.length; k++) {

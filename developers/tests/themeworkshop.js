@@ -2,12 +2,13 @@
  * round trip, comparison, version history rotation, storage caps and the shipped gallery of
  * ogario/modules/themeworkshop.js, against the real theme schema of ogario/ogario.v4.js.
  * node developers/tests/themeworkshop.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
-const mod = fs.readFileSync(path.join(root, 'ogario', 'modules', 'themeworkshop.js'), 'utf8');
-const catalogue = fs.readFileSync(path.join(root, 'ogario', 'themes', 'catalogue.json'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
+const mod = _lmReadSource(_lmResolvePath('ogario/modules/' + 'themeworkshop.js'));
+const catalogue = _lmReadSource(_lmResolvePath('ogario/themes/' + 'catalogue.json'));
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 
 function makeStorage(limit) {
@@ -229,7 +230,7 @@ check('My themes store: every theme, its sound and its version show in the works
 
 // ── no hotkey (window-opening hotkeys were pruned): a key a player bound to it stays dropped; My themes is gone
 {
-  const hkSrc = fs.readFileSync(path.join(root, 'ogario', 'hotkeysCommand.js'), 'utf8');
+  const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'));
   const hctx = { console, Object, String, Array, JSON, Math, lmT: k => k, textLanguage: {}, chatCommand: {}, application: {}, toastr: { info() { } }, $: () => ({ trigger() { }, val() { return ''; } }) };
   hctx.window = hctx;
   vm.createContext(hctx);
@@ -241,7 +242,7 @@ check('My themes store: every theme, its sound and its version show in the works
   vm.runInContext(main.slice(rs, re + 2), rctx);
   const map = { F7: 'hk-lmThemeWorkshop', Q: 'hk-feed' };
   check('a saved key on the Theme workshop is dropped quietly, the others stay', rctx.lmRenameOldHotkeys(map) === true && J(map) === J({ Q: 'hk-feed' }));
-  check('the workshop is loaded, My themes is not', main.indexOf('modules/themeworkshop.js') > 0 && main.indexOf('mythemes') < 0 && !fs.existsSync(path.join(root, 'ogario', 'modules', 'mythemes.js')));
+  check('the workshop is loaded, My themes is not', main.indexOf('modules/themeworkshop.js') > 0 && main.indexOf('mythemes') < 0 && !fs.existsSync(_lmResolvePath('ogario/modules/' + 'mythemes.js')));
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');

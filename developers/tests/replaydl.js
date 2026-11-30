@@ -3,9 +3,10 @@
  * the Replay Studio sidecar, the library form and .lm files and back (ogario/modules/replaystudio.js),
  * while old recordings and files without it keep the normal look.
  * node developers/tests/replaydl.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..', '..');
-const core = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const core = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 function block(src, start) {
     const i = src.indexOf(start);
     if (i < 0) throw Error(start + ' not found');
@@ -117,7 +118,7 @@ dlOn = false; m = newRec(); queued = 0; visChange(true); visChange(false);
 check('theme never on in this recording: a visibility change does nothing', m.dl === undefined && queued === 0);
 
 /* ---- Replay Studio sidecar, library and .lm files ---- */
-const rsSrc = fs.readFileSync(path.join(root, 'ogario', 'modules', 'replaystudio.js'), 'utf8');
+const rsSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'replaystudio.js'));
 const rctx = { console, Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object };
 rctx.window = rctx;
 vm.createContext(rctx);

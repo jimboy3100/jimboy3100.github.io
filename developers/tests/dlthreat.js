@@ -4,8 +4,9 @@
  * onto one of the own cells within its split reach, 1 for a bigger one near, 0 far or smaller; no
  * own cell of any unit, hidden copy, food or ejected mass counts; the selected multibox unit's
  * cells are the reference; not playing = not valid. node developers/tests/dlthreat.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c, d) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || d === undefined ? '' : ' (' + d + ')')); if (!c) fail++; };
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };

@@ -14,10 +14,11 @@
  *     presses, buttons, the fixed joystick, the menu, the chat box and playing never do
  *   - camera lock stays gone; the spectator director (its hotkeys, saved data and module) is back
  * node developers/tests/clickfollow.js   (LM_ROOT=<other checkout> runs it on another version) */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
-const main = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
-const hkSrc = fs.readFileSync(path.join(root, 'ogario', 'hotkeysCommand.js'), 'utf8');
+const main = _lmReadSource('ogario/ogario.v4.js');
+const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'));
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 /* a method of an object literal (8-space indent), the first one after `after` */
 const method = (name, after) => {
@@ -388,7 +389,7 @@ const cursorOut = lm => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendPos
     JSON.stringify(map) === JSON.stringify({ D: 'hk-director', A: 'hk-dirAuto', B: 'hk-dirBroadcast', N: 'hk-dirWatchNext', P: 'hk-dirWatchPrev', W: 'hk-dirWatchAdd', S: 'hk-dirMarkSave', '1': 'hk-dirMark1', '5': 'hk-dirMark5', Q: 'hk-feed', T: 'hk-specNextTop' }));
   const exp = vm.runInContext('LM_EXPORT_KEYS', (() => { const c = { console }; vm.createContext(c); vm.runInContext(cut('var LM_EXPORT_KEYS = [', '];') + '];', c); return c; })());
   check('settings export: the director configuration and bookmarks again (not its watchlist)', exp.some(e => e.key === 'lm-director') && exp.some(e => e.key === 'lm-director-bookmarks') && !exp.some(e => e.key === 'lm-director-watch'));
-  check('the director module is loaded again', main.indexOf("'https://www.legendmod.ml/ogario/modules/director.js?v='") >= 0 && fs.existsSync(path.join(root, 'ogario', 'modules', 'director.js')));
+  check('the director module is loaded again', main.indexOf("'https://www.legendmod.ml/LMexpress/modules/director.js?v='") >= 0 && fs.existsSync(_lmResolvePath('ogario/modules/' + 'director.js')));
   check('startup: the director\'s saved data is no longer deleted', !main.split(/\r?\n/).some(l => l.indexOf("'lm-director-watch'") >= 0 && l.indexOf('removeItem') >= 0));
 }
 { // Expanding Land minimap click, with the real defaults (no option to turn on)

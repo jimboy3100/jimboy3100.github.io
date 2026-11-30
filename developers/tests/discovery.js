@@ -1,10 +1,11 @@
 /* Discover features checks: runs ogario/modules/discovery.js in a vm without a document (only the
  * pure parts are defined) and checks the cards and the stored state.
  * node developers/tests/discovery.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
-const src = fs.readFileSync(path.join(root, 'ogario', 'modules', 'discovery.js'), 'utf8');
+const src = _lmReadSource(_lmResolvePath('ogario/modules/' + 'discovery.js'));
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -56,7 +57,7 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
 
 /* 6. cards */
 {
-  const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+  const v4 = _lmReadSource('ogario/ogario.v4.js');
   const i = v4.indexOf('var defaultmapsettings = {');
   const dms = v4.slice(i, i + 200000);
   check('card ids unique and valid', new Set(C.CARDS.map(c => c.id)).size === C.CARDS.length && C.CARDS.every(c => /^[A-Za-z0-9_-]{1,40}$/.test(c.id)));
@@ -89,11 +90,11 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
 
 /* 7. wiring: loader; no card or entry of the deleted Command Centre */
 {
-  const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
-  check('loaded from ogario.v4.js', /ogario\/modules\/discovery\.js\?v=' \+ \(window\.OgVer/.test(v4));
+  const v4 = _lmReadSource('ogario/ogario.v4.js');
+  check('loaded from ogario.v4.js', /modules\/discovery\.js\?v=' \+ \(window\.OgVer/.test(v4));
   check('no Command Centre card', !C.CARDS.some(c => c.id === 'commandCentre'));
-  check('the Command Centre module is gone', !fs.existsSync(path.join(root, 'ogario', 'modules', 'commandcentre.js')));
-  const lx = fs.readFileSync(path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8');
+  check('the Command Centre module is gone', !fs.existsSync(_lmResolvePath('ogario/modules/' + 'commandcentre.js')));
+  const lx = _lmReadSource('LMexpress/LMexpress.js');
   check("What's new toast: no Discover link", !/lm-dc-toast-link|lmx\.ex\.discoverFeatures/.test(lx) && !/lm-dc-toast-link/.test(src));
 }
 
@@ -149,9 +150,9 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
 /* its one entry: the "Discover features" button in the footer of the Mod Info window (the real
  * extras/legendhelper.js, the 'i' of the menu's quick bar); no HUD button, no panel of its own */
 {
-  const helper = fs.readFileSync(path.join(root, 'extras', 'legendhelper.js'), 'utf8');
-  const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
-  check("the menu's 'i' opens the Mod Info window", /id="ModInfoQuick"[^>]*onclick="openhelper\(\);return false;"/.test(v4) && /extras\/legendhelper\.js/.test(v4));
+  const helper = _lmReadSource(_lmResolvePath('extras/' + 'legendhelper.js'));
+  const v4 = _lmReadSource('ogario/ogario.v4.js');
+  check("the menu's 'i' opens the Mod Info window", /id="ModInfoQuick"[^>]*onclick="openhelper\(\);return false;"/.test(v4) && /utils\/legendhelper\.js/.test(v4));
   check('Mod Info footer has the entry, with the guide\'s own title text and the footer\'s button style',
     /id="DiscoverFeaturesBtn" onclick="return openDiscoverFromHelper\(event\);" class="btn btn-primary" style="margin-left:10px;">' \+ _lmHTx\('modules\.discovery\.title'\)/.test(helper));
   /* every place that opens it: only that entry (scripts call LMDiscovery.open themselves) */
@@ -161,9 +162,9 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
     if (e.isDirectory()) { if (!/^(node_modules|\.git)$/.test(e.name)) walk(p); }
     else if (/\.(js|html)$/.test(e.name) && /LMDiscovery\.open\b/.test(fs.readFileSync(path.join(root, p), 'utf8'))) openers.push(p);
   });
-  ['ogario', 'LMexpress', 'LMmobile', 'extras', 'languages'].forEach(walk);
+  ['LMexpress/engine', 'LMexpress/modules', 'LMexpress/utils', 'LMmobile', 'languages'].forEach(walk);
   check('one entry only (no HUD button, no other menu entry)' + (openers.length !== 2 ? ' (' + openers.join(', ') + ')' : ''),
-    openers.sort().join() === 'extras/legendhelper.js,ogario/modules/discovery.js');
+    openers.sort().join() === 'LMexpress/modules/discovery.js,LMexpress/utils/legendhelper.js');
 
   /* the real file in a vm with a small jQuery stand-in */
   const run = withDiscovery => {
@@ -203,9 +204,9 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
   const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).forEach(e => {
     const p = d + '/' + e.name;
     if (e.isDirectory()) walk(p);
-    else if (/\.js$/.test(e.name) && p !== 'ogario/modules/discovery.js') files.push(fs.readFileSync(path.join(root, p), 'utf8'));
+    else if (/\.js$/.test(e.name) && p !== 'LMexpress/modules/discovery.js') files.push(fs.readFileSync(path.join(root, p), 'utf8'));
   });
-  ['ogario', 'LMexpress', 'LMmobile'].forEach(walk);
+  ['LMexpress/engine', 'LMexpress/modules', 'LMexpress/utils', 'LMmobile'].forEach(walk);
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const defined = p => {
     const parts = p.split('.'), top = parts[0], name = parts[parts.length - 1];
@@ -215,7 +216,7 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
   const wins = C.CARDS.filter(c => c.win);
   const bad = wins.filter(c => typeof c.win.path !== 'string' || !defined(c.win.path)).map(c => c.id);
   check('every card window is defined in the code' + (bad.length ? ' (missing ' + bad.join(', ') + ')' : ''), wins.length >= 10 && bad.length === 0);
-  const v4 = fs.readFileSync(path.join(root, 'ogario', 'ogario.v4.js'), 'utf8');
+  const v4 = _lmReadSource('ogario/ogario.v4.js');
   const menuOpts = new Set();
   (v4.match(/this\.addOptions\(\[[^\]]*\]/g) || []).forEach(m => (m.match(/"([A-Za-z0-9_]+)"/g) || []).forEach(k => menuOpts.add(k.slice(1, -1))));
   const noBox = [];

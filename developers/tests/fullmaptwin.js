@@ -7,11 +7,12 @@
 // colour), a cell next to a copy is never hidden, the drawn copy does not switch while the same
 // connections see the cell, and the drawn colour does not change.
 // Usage: node developers/tests/fullmaptwin.js [ogario.v4.js]
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '../../ogario/ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
 const start = src.indexOf('var LM_UNIT_ID_STEP');
 const endMark = src.indexOf('function lmMultiboxPositionTwin(');
 const end = src.indexOf('\n}\n', endMark);

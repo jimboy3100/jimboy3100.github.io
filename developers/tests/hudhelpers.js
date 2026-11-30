@@ -2,9 +2,10 @@
  * mass formatting, merge timing for the merge sound, edge arrows), the movement and edge arrows
  * drawn, and the mass text it gives the game.
  * node developers/tests/hudhelpers.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
-const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'hudhelpers.js'), 'utf8');
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'hudhelpers.js'));
 let nowT = 0;
 const store = {};
 const toasts = [];

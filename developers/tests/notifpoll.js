@@ -4,13 +4,14 @@
  * 2 s timer (a toastr made again is wrapped, the bell finds a free spot again); off: bell and timer
  * gone. A toastr made again while the option is off is wrapped once it is turned on.
  * node developers/tests/notifpoll.js [notifications.js] [--old <older notifications.js>] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const { makeEnv } = require('./lib/fakedom');
 const args = process.argv.slice(2);
 const oi = args.indexOf('--old');
 const oldPath = oi >= 0 ? args.splice(oi, 2)[1] : null;
-const srcPath = args[0] || path.join(__dirname, '..', '..', 'ogario', 'modules', 'notifications.js');
+const srcPath = args[0] || _lmResolvePath('ogario/modules/' + 'notifications.js');
 
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };

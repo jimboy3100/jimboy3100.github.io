@@ -5,14 +5,15 @@
  * real Settings.lmToggleBigMinimap / saveThemeSettings / setMiniMapWidth of ogario/ogario.v4.js
  * run in a vm.
  * node developers/tests/hotkeysrestore.js */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
-const hkSrc = read('ogario/hotkeysCommand.js');
-const v4 = read('ogario/ogario.v4.js');
+const hkSrc = _lmReadSource('ogario/hotkeysCommand.js');
+const v4 = _lmReadSource('ogario/ogario.v4.js');
 
 /* the commands, run in a vm */
 {

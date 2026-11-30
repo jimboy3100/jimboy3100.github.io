@@ -15,12 +15,13 @@
  * (no half-added cell, no move section in part, no anti-cheat array cut short given to the
  * WASM module), must not count in packets/s, and must keep the previous ghost list.
  * node developers/tests/privatepackets.js [--src FILE] [--old FILE] [--bench] */
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const SRC = read(opt('--src') || path.join(root, 'ogario', 'ogario.v4.js'));
+const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
+const SRC = read(opt('--src') || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 const OLD = opt('--old') ? read(opt('--old')) : null;
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };

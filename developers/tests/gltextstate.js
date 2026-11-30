@@ -9,12 +9,13 @@
  *   - the frame's local hour matches Date.getHours() without a Date every frame.
  * node developers/tests/gltextstate.js */
 'use strict';
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
 const path = require('path');
 const inspector = require('inspector');
 const { rendererFactory } = require('./glbatch.js');
 
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'ogario', 'ogario.v4.js'), 'utf8');
+const src = _lmReadSource('ogario/ogario.v4.js');
 const F = rendererFactory(src);
 let failed = 0;
 function check(ok, what) { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed++; }

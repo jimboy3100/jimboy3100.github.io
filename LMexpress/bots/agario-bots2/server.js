@@ -15,7 +15,7 @@
 // server for the client, the allowed origins and the update check.
 const WebSocket = require('ws'),
     { murmur2 } = require('murmurhash-js'),
-    core = require('./botcore'),
+    core = (() => { try { return require('./botcore'); } catch (e) { if (e && e.code === 'MODULE_NOT_FOUND') return require('../botcore'); throw e; } })(),
     requester = require("request-promise").defaults({
     strictSSL: false,
     rejectUnauthorized: false
