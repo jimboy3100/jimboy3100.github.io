@@ -1431,5 +1431,28 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region }));
 })();
 
+/* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
+ * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
+ * L1's 10 s check then told a returning Google player that Google sign-in is blocked. */
+(() => {
+    const root = path.join(__dirname, '..', '..');
+    const res = ['play.html', 'LMexpress/LMexpress.html'].map((p) => {
+        const html = fs.readFileSync(path.join(root, p), 'utf8');
+        const m = /<script>\s*(\(function \(\) \{\s*if \(\/\(\^\|\\\.\)\(legendmod[\s\S]*?\}\)\(\);)\s*<\/script>/.exec(html);
+        if (!m) return p + ': block not found';
+        const run = (readyState) => {
+            const r = { inits: 0, doc: [], win: [] };
+            const win = { gapiAsyncInit: () => { r.inits++; }, addEventListener: (ev) => r.win.push(ev) };
+            const doc = { readyState, addEventListener: (ev, fn) => { r.doc.push(ev); if (ev === 'DOMContentLoaded') fn(); }, createElement: () => ({}), head: { appendChild() { } } };
+            new Function('window', 'document', 'location', m[1])(win, doc, { hostname: 'www.legendmod.ml' });
+            return r;
+        };
+        const a = run('loading'), b = run('interactive');
+        return a.inits === 1 && a.doc.join() === 'DOMContentLoaded' && !a.win.length && b.inits === 1 && !b.doc.length && !b.win.length ? 'ok' : p + ': ' + JSON.stringify([a, b]);
+    });
+    check('L7: play.html and LMexpress.html set up Google sign-in on DOMContentLoaded (at once past loading), never on window load',
+        res.every((x) => x === 'ok'), res.join(' | '));
+})();
+
 console.log(fail ? 'FAILED ' + fail : 'all ok');
 process.exit(fail ? 1 : 0);
