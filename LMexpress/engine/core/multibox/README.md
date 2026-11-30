@@ -66,6 +66,17 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   `LM_TILE_GROUP_HOLD_MS` (10 s), then one per `LM_TILE_RENEW_GAP_MS` (1 s); an isolated stall is renewed
   as before. The tile states, coverage and contribution are not changed by it (stalled stays stalled), and
   failed / refused / captcha tiles and players are never counted or reconnected by it.
+- The socket messages of the Full Map tiles (not the players, the main connection or the in-game
+  spectator) wait in one queue in arrival order (`Spect#_lmTQPut`, from the socket's onmessage of
+  `connect()`) and are handled in MessageChannel slices of `Spect.LM_TILE_Q_MS` (2 ms; 0: off, each
+  handled in its own socket event), so the input, the cursor timers, the frame and the players' packets
+  run between two slices. Every message is handled in order (world updates are deltas: nothing is
+  dropped or merged); one of a socket closed or replaced since (onclose, connect, closeConnection: Full
+  Map off, a server change) is not. Its stamps (`_lmWorldAt`, `_lmCamAt`, `_lmGhostTime`) are the time
+  it is handled, as before the time the page ran its socket event; the wait is bounded: a message that
+  waited `Spect.LM_TILE_Q_LAG_MS` (80 ms, under `LM_SRC_STALE_MS` and the stall rules) is handled in the
+  current slice, `Spect.LM_TILE_Q_MAX` messages queued are handled at once. Timing:
+  `developers/bench/netbench.js --loop`.
 - Each unit's lifecycle state (`_lmUnitState`) has one writer, `lmMbPlayers.unitTo` (see
   "Lifecycle" below); do not write it anywhere else.
 

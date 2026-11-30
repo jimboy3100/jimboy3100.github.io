@@ -1262,6 +1262,100 @@ for (const withUnit of [false, true]) {
                 held && quiet && g2.length === 15 && g.eligible === 0 && g.since === 0 && g.holdAt === 0 && s.e.unitOk(), [held, quiet, g2.length, g.since, g.holdAt].join());
         }
     }
+    /* (34) the Full Map tile queue (Spect#_lmTQPut / Spect._lmTQRun): a tile's socket messages wait in
+     * one queue in arrival order and are handled in MessageChannel slices of Spect.LM_TILE_Q_MS (here a
+     * fake channel pumped by hand and a fake performance clock, each handled message 2 ms); a unit's
+     * message is never queued; each socket's order holds (also the opcodes between world updates);
+     * a message that waited LM_TILE_Q_LAG_MS is handled in the current slice; a socket closed (its
+     * close, a reconnect, Full Map off) has none of its queued messages handled; LM_TILE_Q_MS 0 is
+     * the old path (handled in the socket event) once the queue is empty; LM_TILE_Q_MAX bounds it; a
+     * real camera (17) is stamped when it is handled (_lmCamAt). */
+    {
+        const e = mk(), posted = [], log = [];
+        let clock = 0;
+        e.ctx.performance = { now: () => clock };
+        e.ctx.MessageChannel = function () { const p1 = { onmessage: null }; this.port1 = p1; this.port2 = { postMessage() { posted.push(p1); } }; };
+        const pump = (n) => { let k = 0; while (posted.length && k < (n || 100)) { k++; posted.shift().onmessage({ data: 0 }); } return k; };
+        const K = vm.runInContext('Spect', e.ctx), Q = K._lmTQ || { q: [] };
+        check('(34) the tile queue is on by default (a slice of 2 ms)' + tag, K.LM_TILE_Q_MS === 2, K.LM_TILE_Q_MS);
+        K.LM_TILE_Q_MS = 3;
+        e.app.setShowFullSpectator();
+        const T = e.tiles();
+        T.forEach(e.handshake);
+        const rec = function (m) { log.push(this.number + ':' + m.tag); clock += 2; };
+        T.forEach((t) => { t.onmessage = rec; });
+        const send = (s, tag) => s.socket.onmessage({ data: new ArrayBuffer(1), tag });
+        const a = T[0], b = T[1], c = T[2];
+        send(a, 'w1'); send(b, 'w1'); send(a, 'cam'); send(b, 'w2'); send(a, 'w2');
+        let unitNow = true;
+        if (e.unit) { e.unit.onmessage = function (m) { log.push('unit:' + m.tag); }; send(e.unit, 'u'); unitNow = log.join() === 'unit:u'; log.length = 0; }
+        const queued = log.length === 0 && posted.length === 1;
+        pump(1);
+        const slice1 = log.join();
+        pump();
+        const want = [a.number + ':w1', b.number + ':w1', a.number + ':cam', b.number + ':w2', a.number + ':w2'].join();
+        check('(34) tile messages queued, a unit\'s handled at once; a 3 ms slice handles 2 of 2 ms, the rest in the next slices, each socket in order' + tag,
+            queued && unitNow && slice1 === want.split(',').slice(0, 2).join() && log.join() === want && posted.length === 0 && Q.q.length === 0, [queued, unitNow, slice1, log.join()].join(' / '));
+        log.length = 0;
+        const late0 = Q.late;
+        for (let k = 0; k < 6; k++) send(T[3 + k], 'w');
+        clock += 100;
+        pump(1);
+        check('    ... messages that waited LM_TILE_Q_LAG_MS (80 ms) are handled in one slice' + tag, log.length === 6 && Q.late - late0 === 4 && posted.length === 0, log.length + ' / ' + (Q.late - late0));
+        log.length = 0;
+        const d0 = Q.dropped, oldA = a.socket;
+        send(c, 'x'); send(a, 'y'); send(c, 'x2');
+        e.drop(c);
+        a.connect();
+        a.onmessage = rec;
+        a.socket.readyState = 1;
+        send(a, 'new');
+        pump();
+        check('    ... a socket closed (its close) or replaced (connect) after its messages were queued: none of them handled, the new socket\'s are' + tag,
+            log.join() === a.number + ':new' && Q.dropped - d0 === 3 && oldA !== a.socket, log.join() + ' / ' + (Q.dropped - d0));
+        log.length = 0;
+        send(b, 'z'); send(T[4], 'z');
+        e.app.setShowFullSpectator();
+        pump();
+        check('    ... Full Map off with messages queued: none handled, queue empty' + tag, log.length === 0 && Q.q.length === 0 && e.tiles().length === 0, log.join());
+        e.app.setShowFullSpectator();
+        const U = e.tiles();
+        U.forEach(e.handshake);
+        U.forEach((t) => { t.onmessage = rec; });
+        log.length = 0;
+        K.LM_TILE_Q_MS = 0;
+        send(U[0], 'off');
+        const offNow = log.join() === U[0].number + ':off' && posted.length === 0;
+        K.LM_TILE_Q_MS = 3;
+        send(U[0], 'q1');
+        K.LM_TILE_Q_MS = 0;
+        send(U[1], 'q2');
+        const keptOrder = log.length === 1;
+        pump();
+        K.LM_TILE_Q_MS = 3;
+        check('    ... LM_TILE_Q_MS 0: handled in the socket event; switched off with messages queued, later ones still wait behind them' + tag,
+            offNow && keptOrder && log.join() === [U[0].number + ':off', U[0].number + ':q1', U[1].number + ':q2'].join(), log.join());
+        log.length = 0;
+        const f0 = Q.flushes;
+        K.LM_TILE_Q_MAX = 2;
+        send(U[2], 'm1');
+        const one = log.length === 0;
+        send(U[3], 'm2');
+        K.LM_TILE_Q_MAX = 1500;
+        pump();
+        check('    ... LM_TILE_Q_MAX messages queued: all handled at once' + tag, one && Q.flushes - f0 === 1 && log.join() === [U[2].number + ':m1', U[3].number + ':m2'].join(), log.join());
+        const r = U[5];
+        delete r.onmessage;
+        r.protocolKey = null;
+        r._lmCamAt = 0;
+        const cam = new DataView(new ArrayBuffer(13));
+        cam.setUint8(0, 17); cam.setFloat32(1, 1200, true); cam.setFloat32(5, -800, true); cam.setFloat32(9, 0.3, true);
+        r.socket.onmessage({ data: cam.buffer });
+        const before = r._lmCamAt;
+        pump();
+        check('    ... a real camera (17): not applied while queued, stamped when handled' + tag, before === 0 && r._lmCamAt > 0 && r.viewX === 1200 && r.viewY === -800, [before, r._lmCamAt, r.viewX].join());
+        e.app.setShowFullSpectator();
+    }
 }
 
 /* 12. playing with Full Map, the real ogario/spect.js, without and with a live multibox unit: on

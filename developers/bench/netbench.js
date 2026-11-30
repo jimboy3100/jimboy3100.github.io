@@ -32,6 +32,9 @@
  *        [--scenarios a,b] [--root DIR] [--json FILE]
  *     --root DIR   another checkout (e.g. a worktree of the revision before) for BEFORE numbers;
  *                  without clientProfiler.net every round runs off
+ *   node developers/bench/netbench.js --loop [--budgets 0,2 (0,2,3,4)] [--cpu K (1)] [--render MS (4)]
+ *     the simulated event loop around the real handlers (runLoop below): input delay, cursor
+ *     lateness, frame delay and apply lag with the Full Map tile queue off (0) and per slice time
  * One child process per scenario and run, interleaved; medians over the runs.
  * Live capture (the browser console of the game): clientProfiler.net.start(), play the case
  * 30-60 s, clientProfiler.net.report() (printClientProfile() shows it too), clientProfiler.net.stop(). */
@@ -45,11 +48,13 @@ const { performance: realPerf } = require('perf_hooks');
 const SCENARIOS = { single: [0, 0], '2p': [1, 0], '6p': [5, 0], 'single-fm': [0, 15], '2p-fm': [1, 15], '6p-fm': [5, 15] };
 
 function parseArgs(argv) {
-    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '' };
+    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1 };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--runs') { o.runs = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; } else if (a === '--ticks') { o.ticks = +v; i++; }
         else if (a === '--scenarios') { o.scenarios = v; i++; } else if (a === '--json') { o.json = v; i++; }
+        else if (a === '--loop') o.loop = true; else if (a === '--budget') { o.budget = +v; i++; } else if (a === '--budgets') { o.budgets = v; i++; }
+        else if (a === '--render') { o.render = +v; i++; } else if (a === '--cpu') { o.cpu = +v; i++; }
         else if (a === '--child') { o.child = v; i++; } else if (a === '--root') { o.root = path.resolve(v); i++; }
         else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
         else throw new Error('unknown argument ' + a);
@@ -91,7 +96,7 @@ function loadSource(root) {
 
 /* ---------------------------------------------------------------- environment */
 const T0 = 1764300000000;
-function makeEnv(factory) {
+function makeEnv(factory, perf) {
     const clock = { t: T0 };
     class SimDate extends Date { constructor(...a) { super(...(a.length ? a : [clock.t])); } static now() { return clock.t; } }
     const errors = [];
@@ -115,7 +120,7 @@ function makeEnv(factory) {
     };
     W.window = W;
     for (let k = 0; k <= 6; k++) W.profiles.push({ nick: k ? 'Unit' + k : 'Main', color: '#ffffff', skinURL: '' });
-    const api = factory(W, SimDate, realPerf, quiet);
+    const api = factory(W, SimDate, perf || realPerf, quiet);
     return { clock, W, LM, api, errors };
 }
 
@@ -249,13 +254,148 @@ function runChild(o) {
     return res;
 }
 
+/* ---------------------------------------------------------------- event loop (--loop) */
+/* The page's event loop simulated around the real handlers, for the Full Map tile queue (spect.js
+ * Spect#_lmTQPut / Spect._lmTQRun; --budgets: Spect.LM_TILE_Q_MS per run, 0 off). Every task runs
+ * the real code; the simulated clock (performance.now(), Date) advances by the task's real duration
+ * and jumps over idle time. Tasks in Chrome's order: input first (its high-priority queue), then the
+ * oldest: a socket message from its arrival (through the socket's real onmessage wrapper of
+ * connect()), a frame from its vsync, a posted message (MessageChannel) from its post, a timer from
+ * the first task boundary after it is due. Each 40 ms round every connection's world update arrives
+ * within 4 ms (one server tick); a mouse move every 4-12 ms (handler 0.02 ms), the controlled
+ * player's cursor timer (0.05 ms; 40.1 ms apart, so its phase against the server tick goes once
+ * round the 40 ms in 400 rounds: every phase a session may have), a frame per 16.7 ms vsync
+ * (--render ms, default 4; one pending at most, a vsync with a frame still waiting is a dropped
+ * frame), clientProfiler.net's 50 ms loop probe. --cpu k: the real code's time counts k times (a
+ * slower machine; the fixed costs stay). Reported: inputDelay (event to handler), cursorLate (due to
+ * run), frameDelay (vsync to frame), loopLag, applyLag per role (arrival to the start of its
+ * handling: main is the controlled player's packets), dropped frames, busy ms per simulated second.
+ * Not modelled: Chrome's boost of a frame waiting > 100 ms, the main socket's own handler (its
+ * stand-in is the playing Spect, number 1, not queued). */
+function runLoop(o) {
+    const [units, tiles] = SCENARIOS[o.child];
+    const S = { t: 0, base: 0, real: 0, inTask: false }, cpu = o.cpu;
+    const perf = { now: () => S.inTask ? S.base + (realPerf.now() - S.real) * cpu : S.t };
+    const env = makeEnv(loadSource(o.root || ROOT), perf);
+    const { W, LM, api, clock } = env;
+    const Spect = api.Spect, hasQ = 'LM_TILE_Q_MS' in Spect;
+    if (hasQ) Spect.LM_TILE_Q_MS = o.budget;
+    const ready = [];
+    let seq = 0;
+    /* the ready tasks, oldest key first (equal keys: posted first) */
+    const enqueue = (key, task) => {
+        task.key = key; task.seq = seq++;
+        let i = ready.length;
+        ready.push(task);
+        while (i > 0 && (ready[i - 1].key > key)) { ready[i] = ready[i - 1]; i--; }
+        ready[i] = task;
+    };
+    W.MessageChannel = function () {
+        const p1 = { onmessage: null };
+        this.port1 = p1;
+        this.port2 = { postMessage() { enqueue(perf.now(), { kind: 'post', cost: 0, fn: () => p1.onmessage({ data: 0 }) }); } };
+    };
+    const total = o.warm + o.ticks, warmT = o.warm * 40, endT = total * 40;
+    const lag = { main: [], unit: [], tile: [] }, conns = [];
+    const protoMsg = Spect.prototype.onmessage;
+    for (let k = 0; k < 1 + units + tiles; k++) {
+        const player = k <= units, tile = player ? null : k - 1 - units, role = k === 0 ? 'main' : player ? 'unit' : 'tile';
+        const cx = player ? 600 + 900 * k : -5656 + 2828 * (tile % 5), cy = player ? -400 : -4714 + 4714 * ((tile / 5) | 0);
+        const st = stream(17 + k, cx, cy, player ? 6 : 0, total);
+        const sp = Object.create(Spect.prototype);
+        sp.resetConnectionState();
+        Object.assign(sp, { number: k + 1, player, tile, slotId: player && k ? k + 1 : 0, nick: player ? 'Unit' + (k + 1) : '', _lmOwn: [], _lmLife: 1 });
+        const sock = { readyState: 1, send() { }, close() { } };
+        W.createLegendWebSocket = () => sock;
+        sp.connect();
+        Object.assign(sp, {
+            integrity: true, active: player ? true : null, connectionOpened: true, clientKey: 7, protocolKey: KEY ^ 31116, clientVersion: 31116,
+            mapOffsetFixed: true, _lmOri: 'VERIFIED', foodCalibrated: true, closedByUser: false, ws: LM.ws,
+            playerCellIDs: player && api.unitId ? st.own.map((id) => api.unitId(id, k + 1)) : []
+        });
+        /* the arrival-to-handling lag, at the start of the real onmessage */
+        sp.onmessage = function (m) { if (m.at >= warmT) lag[role].push(perf.now() - m.at); return protoMsg.call(this, m); };
+        W.spects.push(sp);
+        conns.push({ sp, sock, role, packets: st.packets.map((p) => wire(p, KEY)) });
+    }
+    /* the events, by time */
+    const rnd = rng(991), ev = [];
+    for (let r = 0; r < total; r++) for (const c of conns) ev.push({ t: r * 40 + rnd() * 4, kind: 'msg', c, r });
+    for (let t = 2; t < endT; t += 4 + rnd() * 8) ev.push({ t, kind: 'input' });
+    for (let t = 17; t < endT; t += 40.1) ev.push({ t, kind: 'cursor' });
+    for (let t = 16.67; t < endT; t += 16.67) ev.push({ t, kind: 'vsync' });
+    for (let t = 50; t < endT; t += 50) ev.push({ t, kind: 'probe' });
+    ev.sort((a, b) => a.t - b.t);
+    const m = { inputDelay: [], cursorLate: [], frameDelay: [], loopLag: [] }, input = [];
+    let framePending = false, dropped = 0, busy = 0, ei = 0;
+    const rec = (name, t, v) => { if (t >= warmT) m[name].push(v); };
+    while (ei < ev.length || ready.length || input.length) {
+        /* the task boundary: what arrived or fell due is queued */
+        while (ei < ev.length && ev[ei].t <= S.t) {
+            const e = ev[ei++];
+            if (e.kind === 'input') input.push(e);
+            else if (e.kind === 'msg') enqueue(e.t, { kind: 'msg', cost: 0, fn: () => e.c.sock.onmessage({ data: e.c.packets[e.r], at: e.t }) });
+            else if (e.kind === 'vsync') {
+                if (framePending) { if (e.t >= warmT) dropped++; continue; }
+                framePending = true;
+                enqueue(e.t, { kind: 'frame', cost: o.render, fn: () => { framePending = false; rec('frameDelay', e.t, S.t - e.t); } });
+            } else if (e.kind === 'cursor') enqueue(S.t, { kind: 'timer', cost: 0.05, fn: () => rec('cursorLate', e.t, S.t - e.t) });
+            else enqueue(S.t, { kind: 'timer', cost: 0, fn: () => rec('loopLag', e.t, S.t - e.t) });
+        }
+        let task;
+        if (input.length) { const e = input.shift(); task = { cost: 0.02, fn: () => rec('inputDelay', e.t, S.t - e.t) }; }
+        else if (ready.length) task = ready.shift();
+        else { S.t = ev[ei].t; continue; }
+        S.base = S.t; S.real = realPerf.now(); S.inTask = true; clock.t = T0 + Math.floor(S.t);
+        task.fn();
+        const dt = (realPerf.now() - S.real) * cpu + task.cost;
+        S.inTask = false;
+        S.t += dt;
+        if (S.t >= warmT) busy += dt;
+    }
+    let errs = 0;
+    for (const c of conns) errs += c.sp._lmDecodeErrors || 0;
+    const res = { scenario: o.child, budget: hasQ ? o.budget : null, conns: conns.length, errors: errs, consoleErrors: env.errors, dropped, busyMsPerSec: busy / (o.ticks * 0.04), m: {}, lag: {},
+        q: hasQ ? { n: Spect._lmTQ.n, slices: Spect._lmTQ.slices, late: Spect._lmTQ.late, flushes: Spect._lmTQ.flushes, dropped: Spect._lmTQ.dropped, lagMax: Spect._lmTQ.lagMax } : null,
+        cells: LM.cells.length };
+    for (const k in m) res.m[k] = quantiles(m[k]);
+    for (const k in lag) if (lag[k].length) res.lag[k] = quantiles(lag[k]);
+    return res;
+}
+function loopMain(o, list) {
+    const budgets = o.budgets.split(',').map(Number), raw = {};
+    for (let r = 0; r < o.runs; r++) for (const s of list) for (const b of budgets) {
+        const args = [__filename, '--child', s, '--loop', '--budget', String(b), '--render', String(o.render), '--cpu', String(o.cpu), '--warm', String(o.warm), '--ticks', String(o.ticks)]
+            .concat(o.root ? ['--root', o.root] : []);
+        (raw[s + ' ' + b] || (raw[s + ' ' + b] = [])).push(JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 }))));
+    }
+    const f = (v) => v.toFixed(2).padStart(6), rows = [];
+    console.log('netbench --loop' + (o.root ? ' (' + o.root + ')' : '') + ': ' + o.runs + ' runs x ' + o.ticks + ' rounds, render ' + o.render + ' ms/frame, cpu x' + o.cpu +
+        ', medians of p95 / p99 / max, ms; budget = Spect.LM_TILE_Q_MS (0: off); main = the controlled player\'s packets');
+    console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late');
+    for (const s of list) for (const b of budgets) {
+        const runs = raw[s + ' ' + b], med = (get) => median(runs.map(get));
+        const row = { scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, q: runs[0].q };
+        for (const k of ['inputDelay', 'cursorLate', 'frameDelay', 'loopLag']) row[k] = { p95: med((x) => x.m[k].p95), p99: med((x) => x.m[k].p99), max: med((x) => x.m[k].max) };
+        for (const k of ['main', 'tile']) row[k] = { p50: med((x) => x.lag[k].p50), p95: med((x) => x.lag[k].p95), p99: med((x) => x.lag[k].p99), max: med((x) => x.lag[k].max) };
+        row.dropped = med((x) => x.dropped); row.busy = med((x) => x.busyMsPerSec);
+        rows.push(row);
+        console.log(s.padEnd(9) + ' ' + String(b).padStart(6) + ' |' + [row.inputDelay, row.cursorLate, row.frameDelay, row.main].map((q) => f(q.p95) + f(q.p99) + f(q.max)).join('  |') +
+            '  |' + f(row.tile.p50) + f(row.tile.p95) + f(row.tile.max) + '  | ' + String(row.dropped).padStart(4) + ' | ' + row.busy.toFixed(0).padStart(6) +
+            ' | ' + (row.q ? row.q.late : '-') + (row.errors ? ' errors ' + row.errors : ''));
+        if (row.consoleErrors.length) console.log('   console errors: ' + row.consoleErrors.join(' | '));
+    }
+    if (o.json) fs.writeFileSync(o.json, JSON.stringify({ args: o, node: process.version, rows }, null, 1));
+}
+
 /* ---------------------------------------------------------------- driver */
 function median(a) { const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]; }
 function main() {
     const o = parseArgs(process.argv.slice(2));
-    if (o.child) { process.stdout.write(JSON.stringify(runChild(o))); return; }
+    if (o.child) { process.stdout.write(JSON.stringify(o.loop ? runLoop(o) : runChild(o))); return; }
     const list = o.scenarios.split(',').filter(Boolean);
     for (const s of list) if (!SCENARIOS[s]) throw new Error('unknown scenario ' + s);
+    if (o.loop) { loopMain(o, list); return; }
     const raw = {};
     for (let r = 0; r < o.runs; r++) for (const s of list) {
         const args = [__filename, '--child', s, '--warm', String(o.warm), '--ticks', String(o.ticks)].concat(o.root ? ['--root', o.root] : []);

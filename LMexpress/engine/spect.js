@@ -927,8 +927,11 @@ class Spect {
         socket.onopen = () => {
             if (this.socket === socket && this.connectionGeneration === generation) this.onopen();
         };
+        /* a passive Full Map tile's message waits in the tile queue (_lmTQPut), so that a round of
+         * 15 tiles does not hold the input, the controlled player's packets and the frame */
         socket.onmessage = (message) => {
-            if (this.socket === socket && this.connectionGeneration === generation) this.onmessage(message);
+            if (this.socket === socket && this.connectionGeneration === generation &&
+                !(this.tile != null && this.player !== true && this._lmTQPut(message))) this.onmessage(message);
         };
         socket.onerror = () => {
             if (this.socket === socket && this.connectionGeneration === generation) this.onerror(socket, generation);
@@ -989,6 +992,72 @@ class Spect {
             this._lmDecodeError(e);
         }
         if (t0 >= 0) window.clientProfiler.net.packet(this, t0, message);
+    }
+
+    /* The Full Map tile queue (Spect._lmTQ; handoff 2026-11-30 GP-12's "smaller first step"): the
+     * socket messages of the passive tiles wait in one queue in arrival order (so each socket's
+     * order, its key and every opcode between its world updates stay as they came) and are handled
+     * in slices (Spect._lmTQRun). Each socket event only queues; the input, the cursor timers, the
+     * frame and the other sockets' messages that came meanwhile run between two slices. Nothing is
+     * dropped or merged (world updates are deltas): a message of a socket closed or replaced since
+     * (onclose, connect, closeConnection: Full Map off, a server change) is not handled. Every stamp
+     * (_lmWorldAt, _lmCamAt, _lmGhostTime, so _lmRxStamp, lmSrcContributes, the source ranks, the
+     * calibration) stays the time the message is handled, as it was the time the page ran the socket
+     * event: the queue only adds its wait, bounded by LM_TILE_Q_LAG_MS (below the 400 ms of
+     * LM_SRC_STALE_MS and the seconds of the stall rules). false: handle it now (the queue is off
+     * and empty: Spect.LM_TILE_Q_MS 0, or no MessageChannel). */
+    _lmTQPut(message) {
+        var Q = Spect._lmTQ, q = Q.q;
+        if (q.length === Q.head) {
+            if (!(Spect.LM_TILE_Q_MS > 0)) return false;
+            if (!Q.port) {
+                var MC = window.MessageChannel;
+                if (typeof MC !== 'function') return false;
+                var ch = new MC();
+                ch.port1.onmessage = Spect._lmTQRun;
+                Q.rx = ch.port1;
+                Q.port = ch.port2;
+            }
+        }
+        q.push(this, this.socket, this.connectionGeneration, message, performance.now());
+        Q.n++;
+        /* the bound: a queue this long (the page did not run its slices) is handled at once */
+        if (q.length - Q.head >= 5 * Spect.LM_TILE_Q_MAX) Spect._lmTQRun(true);
+        else if (!Q.posted) { Q.posted = true; Q.port.postMessage(0); }
+        return true;
+    }
+
+    /* One slice of the tile queue (a MessageChannel task, behind what the page queued meanwhile):
+     * messages in order until LM_TILE_Q_MS of the slice are spent (one at least), then the next
+     * slice is posted. A message that waited LM_TILE_Q_LAG_MS is handled in this slice whatever its
+     * cost (the tiles never fall further behind; normally the queue is empty well before). all:
+     * the whole queue now. */
+    static _lmTQRun(all) {
+        var Q = Spect._lmTQ, q = Q.q, B = Spect.LM_TILE_Q_MS, t0 = performance.now(), now = t0;
+        if (all !== true) { Q.posted = false; Q.slices++; } else Q.flushes++;
+        /* finally: a handler that throws past onmessage's own boundary leaves the rest to the next slice */
+        try {
+            while (Q.head < q.length) {
+                var i = Q.head, sp = q[i], at = q[i + 4];
+                if (all !== true && B > 0 && now - t0 >= B) {
+                    if (now - at < Spect.LM_TILE_Q_LAG_MS) break;
+                    Q.late++;
+                }
+                var sock = q[i + 1], gen = q[i + 2], m = q[i + 3];
+                q[i] = q[i + 1] = q[i + 3] = null;
+                Q.head = i + 5;
+                if (now - at > Q.lagMax) Q.lagMax = now - at;
+                if (sp.socket === sock && sp.connectionGeneration === gen) sp.onmessage(m);
+                else Q.dropped++;
+                now = performance.now();
+            }
+        } finally {
+            if (Q.head >= q.length) { q.length = 0; Q.head = 0; }
+            else {
+                if (Q.head >= 4096) { q.splice(0, Q.head); Q.head = 0; }
+                if (!Q.posted && Q.port) { Q.posted = true; Q.port.postMessage(0); }
+            }
+        }
     }
 
     /* A packet this connection could not read: counted (_lmDecodeErrors), and at most one
@@ -4793,6 +4862,17 @@ Spect.LM_TILE_RENEW_GAP_MS = 1000;
 /* a Full Map tile's 15 s calibration watch: the gap between two slots (_lmCalibrate) */
 Spect._lmCalibSlot = 60;
 Spect._lmTileGroup = { at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 };
+/* The Full Map tile queue (Spect#_lmTQPut, Spect._lmTQRun). LM_TILE_Q_MS: the time of one slice
+ * (0: off, each tile message handled in its own socket event as before); LM_TILE_Q_LAG_MS: a message
+ * that waited this long is handled in the current slice; LM_TILE_Q_MAX: messages queued that are
+ * handled at once (a safety bound: the lag rule keeps the queue far shorter). _lmTQ: the queue (5
+ * entries per message: unit, socket, generation, event, performance.now() when queued from), the
+ * MessageChannel and, for the debug console, n queued, slices, flushes (the bound), late (handled
+ * past the slice time), dropped (their socket gone), lagMax (ms). */
+Spect.LM_TILE_Q_MS = 2;
+Spect.LM_TILE_Q_LAG_MS = 80;
+Spect.LM_TILE_Q_MAX = 1500;
+Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, flushes: 0, late: 0, dropped: 0, lagMax: 0 };
 
 window.sendAction = action => {
     legendmod.sendAction(action);
