@@ -19,6 +19,8 @@ img {
     transform: translate(-50%, -50%);
     display: block;
     width: 400px;
+    max-width: 100%;
+    box-sizing: border-box;
     height: 50px;
     font-size: 18pt;
     margin-right:50%;
@@ -32,6 +34,8 @@ img {
     margin-left:50%; 
     background-color: #303841;
     width: 400px;
+    max-width: 100%;
+    box-sizing: border-box;
     border-radius: 5px;
     height: 262px;
     display: flex;

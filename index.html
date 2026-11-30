@@ -403,6 +403,8 @@
     #nav ul { display: flex !important; justify-content: center; gap: 4px;
         float: none !important; flex-wrap: nowrap; padding: 0 16px;
         white-space: nowrap; list-style: none; margin: 0; }
+    /* the tab row keeps its full width inside #nav, which scrolls it (no tab is cut off) */
+    #nav ul { overflow: visible !important; width: max-content; min-width: 100%; box-sizing: border-box; }
     #nav ul li { float: none !important; margin: 0 !important; flex-shrink: 0; }
     #nav a {
         font-family: var(--font) !important; font-size: 0.82rem !important;
@@ -637,7 +639,8 @@
         h3.project-tagline { font-size: 1rem !important; }
         .btn, a.btn { display: flex !important; width: 100% !important;
             justify-content: center; padding: 14px 18px !important; font-size: 0.86rem !important; }
-        #navbar { padding: 6px 0; }
+        #navbar { padding: 6px 0; align-self: stretch; }
+        .hero-banner-wrap .flex-center { flex-wrap: wrap; }
         #nav ul { justify-content: flex-start; gap: 2px; padding: 0 8px; }
         #nav a { padding: 8px 12px !important; font-size: 0.75rem !important; }
         iframe { width: 100% !important; height: auto !important; min-height: 180px; aspect-ratio: 16/9; }
