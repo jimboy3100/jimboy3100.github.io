@@ -470,11 +470,19 @@
      * lmGhostOfName), the same answer the leaderboard, the ghost labels and a click give. The
      * director only takes the cell and, for the camera, its position (placed: finite coordinates;
      * none: the camera keeps its last spot, held). Identity first, then the position. */
-    /* the ghost cell of the current board's row i's player (lmGhostAtRow), null not known */
-    function rowGhost(LM, i) {
-        var k = W.lmGhostAtRow(LM, i);
-        return k >= 0 ? LM.ghostCells[k] : null;
+    /* LB-R17: what is known beside the current board's row i: the core's one reading of a row
+     * (lmGhostObsAtRow: identity by lmGhostAtRow, mass null when not known, 0 a mass, x / y null
+     * unless finite), the same the leaderboard's mass and sector column shows. Exact only (no
+     * approximate LM_OBS_NEAR value in the director). Fills the one module-level _obs (no
+     * allocation per call); read it before the next call. */
+    var _obs = { at: -1, gi: -1, mass: null, x: null, y: null, status: 0 };
+    function rowObs(LM, i) {
+        if (typeof W.lmGhostObsAtRow === 'function') return W.lmGhostObsAtRow(LM, i, _obs, false);
+        _obs.at = _obs.gi = -1; _obs.mass = _obs.x = _obs.y = null; _obs.status = 0;
+        return _obs;
     }
+    /* row i's player's own ghost, with a place (LM_OBS_RESOLVED): its x / y / mass are in _obs */
+    function rowPlaced(LM, i) { return rowObs(LM, i).status === W.LM_OBS_RESOLVED; }
     function placed(g) { return g && fin(g.x) && fin(g.y) ? g : null; }
     /* the placed ghost of the player with this nick: only while exactly one ghost is known as him
      * (lmGhostOfName; two players of one nick are not told apart by it) */
@@ -559,10 +567,10 @@
         if (!st.auto) return null;
         if (!st.sel.key) {
             /* nothing worth watching in view: the leaderboard #1 (its ghost cell, when the server sends them) */
-            var top = lbNick(LM, 0), gt = top ? placed(rowGhost(LM, 0)) : null;
-            if (!gt) return null;
+            var top = lbNick(LM, 0);
+            if (!top || !rowPlaced(LM, 0)) return null;
             _tgt.id = 'g:' + top;
-            return hold(gt.x, gt.y, tm);
+            return hold(_obs.x, _obs.y, tm);
         }
         var sk = st.sel.key, cut = sk.indexOf('\u0001');
         var nick = sk.slice(0, cut), col = sk.slice(cut + 1), cur = null;
@@ -928,7 +936,7 @@
     function followed(LM) {
         if (st.manual && st.manual.type === 'player') return st.manual.nick;
         if (st.auto && st.sel.key && !st.manual && camMode(LM) === 'cam') return st.sel.key.slice(0, st.sel.key.indexOf('\u0001'));
-        if (st.auto && !st.sel.key && !st.manual && camMode(LM) === 'cam' && lbNick(LM, 0) && placed(rowGhost(LM, 0))) return lbNick(LM, 0);
+        if (st.auto && !st.sel.key && !st.manual && camMode(LM) === 'cam' && lbNick(LM, 0) && rowPlaced(LM, 0)) return lbNick(LM, 0);
         if (LM && LM._lmSpecCell) return LM._lmSpecCell.nick || '';
         /* a clicked row: that row's player; the hotkey's (a rank of the list): its ghost's player, if known */
         if (LM && LM._lmSpecLb != null) return LM._lmSpecLbRow ? String(LM._lmSpecLbRow.nick || '') : W.lmGhostName(LM, LM._lmSpecLb);
@@ -1382,14 +1390,17 @@
                 this.list('watch', rows, sig);
                 var lb = [], lbSig = '';
                 var L = (LM && LM.leaderboard) || [];
+                /* LB-R02: an expired ghost list shows no masses, as on the leaderboard */
+                var lbOld = !!LM && typeof W.lmGhostListExpired === 'function' && W.lmGhostListExpired(LM, Date.now());
                 for (i = 0; i < L.length && i < LB_DEPTH; i++) {
-                    var ln = lbNick(LM, i);
-                    /* the mass of this row's player's ghost only (rowGhost), not of the list's ghost of its
-                     * rank; the text shown is in the signature, so a new or lost mass rebuilds the list */
-                    var g = rowGhost(LM, i), mt = g && g.mass ? shortMass(g.mass) : '';
-                    lbSig += ln + '\u0002' + (watch.indexOf(ln) >= 0 ? 1 : 0) + '\u0002' + mt + '\u0003';
-                    lb.push(this.row((i + 1) + '. ' + nickText(ln), mt,
-                        watch.indexOf(ln) >= 0 || !validNick(ln) ? [] : [this.ibtn('+', 'lbadd', i, ln)], false));
+                    var ln = lbNick(LM, i), lw = watch.indexOf(ln) >= 0, la = !lw && !!validNick(ln);
+                    /* LB-R17: the mass of this row's player's own ghost only (rowObs, as the leaderboard:
+                     * a mass and a place), never of the list's ghost of its rank; 0 shows 0, maybe one
+                     * (ambiguous) or not known shows nothing. Everything the row shows or binds is in the
+                     * signature (nick, watched, mass text, status, the + button), so any change rebuilds it */
+                    var ls = lbOld ? 0 : rowObs(LM, i).status, mt = !lbOld && ls === W.LM_OBS_RESOLVED && _obs.mass !== null ? shortMass(_obs.mass) : '';
+                    lbSig += ln + '\u0002' + (lw ? 1 : 0) + '\u0002' + mt + '\u0002' + ls + '\u0002' + (la ? 1 : 0) + '\u0003';
+                    lb.push(this.row((i + 1) + '. ' + nickText(ln), mt, la ? [this.ibtn('+', 'lbadd', i, ln)] : [], false));
                 }
                 this.list('lb', lb, lbSig);
             } else if (this.tab === 'marks') {
@@ -1522,10 +1533,16 @@
         if (mc !== bc.mc) { bc.mc = mc; bc.el.style.setProperty('--lmd-mc', mc); }
         var LM = LMo(), f = followed(LM), parts = [], sig;
         if (f != null) {
-            var p = f ? playerPos(LM, f, undefined, st.manual && st.manual.color) : null, g = p ? null : (!st.manual && f === lbNick(LM, 0) ? placed(rowGhost(LM, 0)) : null) || ghostOf(LM, f);
-            var mass = p ? p.mass : (g && g.mass) || 0, rank = lbRank(LM, f);
+            /* the mass: of his cells in view, else of the #1's ghost the camera goes to (rowPlaced),
+             * else of the one ghost known by his nick (ghostOf); null not known (a mass of 0 is one) */
+            var p = f ? playerPos(LM, f, undefined, st.manual && st.manual.color) : null, mass = p ? p.mass : null, g;
+            if (!p) {
+                if (!st.manual && f === lbNick(LM, 0) && rowPlaced(LM, 0)) mass = _obs.mass;
+                else if ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0) mass = g.mass;
+            }
+            var rank = lbRank(LM, f);
             if (cfg.bcName) parts.push(nickText(f));
-            if (cfg.bcMass && mass) parts.push(shortMass(mass));
+            if (cfg.bcMass && mass !== null) parts.push(shortMass(mass));
             if (cfg.bcRank && rank) parts.push('#' + rank);
         }
         var tick = '', tm = Date.now();

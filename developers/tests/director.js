@@ -571,6 +571,66 @@ const sizeOf = m => Math.sqrt(m * 100);
     check('director lb: the list reordered: each row still its client mass', masses() === '5200|3400');
     lm.ghostCells[0].cid = 5; tick();
     check('director lb: two records of one client: that row shows no mass', masses() === '|');
+    /* LB-R17: the director's leaderboard reads each row as the leaderboard does (lmGhostObsAtRow,
+     * exact only): a mass of 0 is a mass, maybe one (Senpa -2) or an expired list shows nothing,
+     * and everything a row shows or binds is in the list's signature */
+    {
+      const a = main.indexOf('/* Ghost cells (drawGhostCells): an agar.io ghost list older'), b = main.indexOf('/* Which leaderboard row is an opcode-69 ghost', a);
+      check('ghost list expiry found in mb-ghosts.js', a > 0 && b > a);
+      vm.runInContext(main.slice(a, b), ctx);
+      const adds = () => lbLis().map(li => li.children.some(c => c.attrs && c.attrs['data-act'] === 'lbadd') ? '+' : '-').join('');
+      const same = (prev) => { const now = lbLis(); return now.length === prev.length && now.every((li, i) => li === prev[i]); };
+      const A = { nick: 'Alpha', id: 0 }, B = { nick: 'Beta', id: 0 };
+      lm.leaderboard = lm._lmGhostRows = [A, B]; lm._lmGhostRowsNext = null;
+      lm.ghostCells = [{ x: 0, y: 0, rawX: 0, mass: 0 }, { x: 9, y: 9, rawX: 9, mass: 3000 }];
+      tick();
+      check('director lb: a ghost of mass 0 shows 0 (it showed nothing)', masses() === '0|3000', masses());
+      let prev = lbLis(); tick();
+      check('director lb: nothing changed: the list is not rebuilt', same(prev));
+      lm.ghostCells[0].mass = 0.2; tick();
+      check('director lb: a mass change that leaves 0 shown does not rebuild', masses() === '0|3000' && same(prev));
+      lm.ghostCells[0].mass = 1200; tick();
+      check('director lb: the mass text changes: rebuilt', masses() === '1200|3000' && !same(prev));
+      /* the row's ghost loses its place: no longer resolved (LB-R07: a mass and a place), as on the
+       * leaderboard; the status is in the signature */
+      prev = lbLis(); lm.ghostCells[0].x = NaN; tick();
+      check('director lb: the row\'s ghost without a place: no mass, rebuilt', masses() === '|3000' && !same(prev));
+      lm.ghostCells[0].x = 0; tick();
+      /* expiry (LB-R02) as on the leaderboard: a list older than LM_GHOST_LIST_MAX_AGE */
+      lm.ghostCellsTime = Date.now() - 1000; tick();
+      check('director lb: a list 1 s old still shows its masses', masses() === '1200|3000');
+      prev = lbLis(); lm.ghostCellsTime = Date.now() - 5000; tick();
+      check('director lb: an expired list shows no masses (rebuilt)', masses() === '|' && !same(prev));
+      lm.ghostCellsTime = 0; tick();
+      check('director lb: a list without a time never expires', masses() === '1200|3000');
+      /* LB-R09: a bracketed list (A B, A B), a later board B A: each row its own ghost across ranks */
+      lm._lmGhostRowsNext = [{ nick: 'Alpha', id: 0 }, { nick: 'Beta', id: 0 }];
+      lm.leaderboard = [{ nick: 'Beta', id: 0 }, { nick: 'Alpha', id: 0 }];
+      tick();
+      check('director lb: LB-R09 the board moved after the list: each row its own ghost\'s mass (not its rank\'s)', masses() === '3000|1200', masses());
+      /* Senpa (-2): a record of no known client may be Beta's: Beta's row shows nothing, never the
+       * mass of the record of his rank */
+      lm.leaderboard = [{ nick: 'Alpha', id: 5 }, { nick: 'Beta', id: 9 }]; lm._lmGhostRows = lm._lmGhostRowsNext = null;
+      lm.ghostCells = [{ x: 1, y: 1, name: 'Alpha', cid: 5, mass: 5200 }, { x: 2, y: 2, name: 'Beta', cid: 9, mass: 3300 }];
+      tick();
+      check('director lb: Senpa each row its client', masses() === '5200|3300');
+      prev = lbLis(); lm.ghostCells[1].cid = null; tick();
+      check('director lb: Senpa maybe one (-2): that row shows no mass, rebuilt', masses() === '5200|' && !same(prev), masses());
+      /* the row's observation status is in the signature on its own: his ghost of no known mass
+       * (resolved, no text) becoming maybe one (ambiguous, no text) rebuilds the list */
+      lm.ghostCells[0].mass = NaN; tick();
+      prev = lbLis(); tick();
+      check('director lb: a resolved ghost of no known mass: no text, not rebuilt again', masses() === '|' && same(prev));
+      lm.ghostCells[0].cid = null; tick();
+      check('director lb: the same row now maybe one (status changed, same text): rebuilt', masses() === '|' && !same(prev));
+      lm.ghostCells[0].cid = 5; lm.ghostCells[0].mass = 5200; tick();
+      /* the + button is bound by the watch state: in the signature */
+      check('director lb: + on every unwatched row', adds() === '++');
+      prev = lbLis(); D.addWatch('Beta'); tick();
+      check('director lb: a watched row has no +, rebuilt', adds() === '+-' && !same(prev));
+      D.removeWatch('Beta'); tick();
+      check('director lb: unwatched again: its + is back', adds() === '++');
+    }
     D.disable();
   }
 }
