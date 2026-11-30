@@ -1552,9 +1552,12 @@
     /* ------------------------------------------------------------------ */
     /** @type {Promise<IDBDatabase> | null} */
     var dbP = null;
+    /* the open connection, kept while it lasts: the browser closing it (Safari drops it after a
+     * while in the background, onclose) or another tab's upgrade (onversionchange) forgets it, so
+     * the next operation opens a new one instead of failing until a reload */
     function db() {
         if (dbP) return dbP;
-        dbP = new Promise(function (res, rej) {
+        var p = dbP = new Promise(function (res, rej) {
             try {
                 if (!window.indexedDB) throw new Error('no IndexedDB');
                 var rq = indexedDB.open('lmReplayStudio', 1);
@@ -1563,13 +1566,29 @@
                     if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' });
                     if (!d.objectStoreNames.contains('data')) d.createObjectStore('data', { keyPath: 'id' });
                 };
-                rq.onsuccess = function () { res(rq.result); };
+                rq.onsuccess = function () {
+                    var d = rq.result;
+                    d.onclose = function () { if (dbP === p) dbP = null; };
+                    d.onversionchange = function () { try { d.close(); } catch (e) { } if (dbP === p) dbP = null; };
+                    res(d);
+                };
                 rq.onerror = function () { rej(rq.error || new Error('IndexedDB open failed')); };
                 rq.onblocked = function () { rej(new Error('IndexedDB blocked')); };
             } catch (e) { rej(e); }
         });
-        dbP.catch(function () { dbP = null; });
-        return dbP;
+        p.catch(function () { if (dbP === p) dbP = null; });
+        return p;
+    }
+    /* run(d) on the open connection; a connection closed without onclose (InvalidStateError from
+     * transaction()) is forgotten and run once more on a new one */
+    /** @template T @param {(d: IDBDatabase) => T | PromiseLike<T>} run @returns {Promise<T>} */
+    function withDb(run) {
+        var p = db();
+        return p.then(run).catch(function (e) {
+            if (!e || e.name !== 'InvalidStateError') throw e;
+            if (dbP === p) dbP = null;
+            return db().then(run);
+        });
     }
     /** @param {IDBTransaction} tx @returns {Promise<void>} */
     function txDone(tx) {
@@ -1581,7 +1600,7 @@
     }
     /** @returns {Promise<RsRecord[]>} */
     function libList() {
-        return db().then(function (d) {
+        return withDb(function (d) {
             return new Promise(function (res, rej) {
                 var rq = d.transaction('meta', 'readonly').objectStore('meta').getAll();
                 /* filter(Boolean) drops the entries validateRecord refused (null) */
@@ -1592,7 +1611,7 @@
     }
     /** @param {string} id @returns {Promise<{ meta?: RsRecord | null, data?: RsData }>} */
     function libGet(id) {
-        return db().then(function (d) {
+        return withDb(function (d) {
             return new Promise(function (res, rej) {
                 var tx = d.transaction(['meta', 'data'], 'readonly'), out = /** @type {{ meta?: RsRecord | null, data?: RsData }} */ ({});
                 /* e.target: the request the handler is on */
@@ -1617,18 +1636,20 @@
         meta = validateRecord(meta);
         if (!meta) return Promise.reject(new Error('invalid entry'));
         data.id = meta.id;
-        return quotaCheck(meta.bytes).then(db).then(function (d) {
-            var tx = d.transaction(['meta', 'data'], 'readwrite');
-            tx.objectStore('data').put(data);
-            tx.objectStore('meta').put(meta);
-            return txDone(tx);
+        return quotaCheck(meta.bytes).then(function () {
+            return withDb(function (d) {
+                var tx = d.transaction(['meta', 'data'], 'readwrite');
+                tx.objectStore('data').put(data);
+                tx.objectStore('meta').put(meta);
+                return txDone(tx);
+            });
         }).then(function () { return meta; });
     }
     /** @param {any} meta an edited entry (validateRecord checks it) @returns {Promise<void>} */
     function libUpdateMeta(meta) {
         meta = validateRecord(meta);
         if (!meta) return Promise.reject(new Error('invalid entry'));
-        return db().then(function (d) {
+        return withDb(function (d) {
             var tx = d.transaction('meta', 'readwrite');
             tx.objectStore('meta').put(meta);
             return txDone(tx);
@@ -1636,7 +1657,7 @@
     }
     /** @param {string} id @returns {Promise<void>} */
     function libDelete(id) {
-        return db().then(function (d) {
+        return withDb(function (d) {
             var tx = d.transaction(['meta', 'data'], 'readwrite');
             tx.objectStore('meta').delete(id);
             tx.objectStore('data').delete(id);

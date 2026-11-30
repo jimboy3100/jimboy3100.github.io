@@ -13,6 +13,8 @@ const L = ctx.LMReplayStudio && ctx.LMReplayStudio.lib;
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* checks that finish later (promises): the result is printed after them */
+const pending = [];
 check('module exposes its helpers without a page', !!L && typeof L.detectBookmarks === 'function');
 
 /* 1. times */
@@ -529,6 +531,33 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check("seek back: the recording's skins stay and the live recording's game info gets nothing", e.st().pos === 1 && e.g.application.customSkinsMap.bob === 'https://rec.example/bob.png' && e.g.RecordedArenasSpecifications['wss://live.example:443'].length === 4);
   }
   {
+    /* R5: the library's IndexedDB connection is opened again after the browser closed it (onclose,
+     * as Safari does in the background), after another tab's upgrade (onversionchange) and after a
+     * connection closed without an event (InvalidStateError: the operation runs once more) */
+    const e = driverEnv();
+    const dbs = [];
+    e.g.indexedDB = {
+      open() {
+        const rq = {}, d = { closed: false, objectStoreNames: { contains: () => true }, close() { d.closed = true; } };
+        d.transaction = () => {
+          if (d.closed) { const x = new Error('closed'); x.name = 'InvalidStateError'; throw x; }
+          return { objectStore: () => ({ getAll() { const r = {}; Promise.resolve().then(() => { r.result = []; r.onsuccess(); }); return r; } }) };
+        };
+        dbs.push(d);
+        Promise.resolve().then(() => { rq.result = d; rq.onsuccess(); });
+        return rq;
+      }
+    };
+    const L2 = () => e.RS.store.list().then(r => Array.isArray(r), () => false);
+    const steps = [];
+    pending.push(L2().then(ok => { steps.push(ok && dbs.length); return L2(); })
+      .then(ok => { steps.push(ok && dbs.length); dbs[0].closed = true; dbs[0].onclose(); return L2(); })
+      .then(ok => { steps.push(ok && dbs.length); dbs[1].closed = true; return L2(); })
+      .then(ok => { steps.push(ok && dbs.length); dbs[2].onversionchange(); return L2(); })
+      .then(ok => { steps.push(ok && dbs.length); })
+      .then(() => check('library: the IndexedDB connection is kept, opened again after onclose, a silent close and onversionchange (' + steps.join() + ')', steps.join() === '1,1,2,3,4')));
+  }
+  {
     /* R3: the replay bar seeks to the packet clicked (command seekTo), also while a seek still runs */
     const e = driverEnv(null, { costMs: 4 });
     const k = e.add('wss://r3.example/1', big);
@@ -873,5 +902,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
   c.legendmod.ws = 'wss://imsolo.pro.replay';
   check('back to game: from a replay joins the last real server, nothing is stored', c._lmJoinPrevServer() === true && joined[0] === 'wss://live-arena-x.agar.io' && Object.keys(store).length === 0);
 }
-console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
-process.exit(fail ? 1 : 0);
+Promise.all(pending).catch(e => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
+  console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
+  process.exit(fail ? 1 : 0);
+});
