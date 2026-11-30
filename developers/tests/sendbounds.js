@@ -55,7 +55,7 @@ const handler = (() => {
 const recVars = ['\nvar LM_REC_PKT_OVERHEAD = ', '\nvar _lmTokGen = 0, '].map((a) => { const i = src.indexOf(a); if (i < 0) { need.push(a.trim()); return ''; } return src.slice(i, src.indexOf('\n', i + 1)); });
 const recHelpers = [...recVars, get(src, '\nfunction _lmTokChanged('), get(src, '\nfunction _lmRecTokenOk('), get(src, '\nfunction lmRecRoom('), get(src, '\nfunction lmRecPacketBytes('), get(src, '\nfunction _lmTokenBoxValue(')];
 const spectParts = ['    isSocketOpen() {', '    createView(value) {', '    sendBuffer(data) {', '    sendMessage(message) {', '    sendAction(action) {',
-    '    sendPosition(x, y) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {'].map((m) => get(spectSrc, m));
+    '    sendPosition(x, y, hold) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {'].map((m) => get(spectSrc, m));
 const standbySend = (() => { const i = standbySrc.indexOf('        this.send = function (data) {'); return i < 0 ? (need.push('standby send'), '') : block(standbySrc, 'function (data) {', i); })();
 if (need.length) { console.log('FAIL code not found: ' + need.join(', ')); process.exit(1); }
 
@@ -305,6 +305,41 @@ function lmEnv() {
     check('Spect.sendMessage: an enciphered subview sends its one byte, the key steps once per packet as for whole views', sp.socket.sent.map(hex).join(' ') === want &&
         sp.clientKey === refKey(refKey(k0)), sp.socket.sent.map(hex).join(' ') + ' / ' + want);
     check('    ... the bytes around the subview are untouched by the cipher', bytesOf(back5).join() === [0xee, 17 ^ (k0 & 255), 0xee, 0xee, 0xee].join(), bytesOf(back5).join());
+}
+
+/* ---- 9b. PFC: the cursor loop (sendCursor, every 40 ms) of an inactive unit holding still sends its
+ * unchanged target again only as a 1 s keepalive (it sent it 25 times a second); the bytes of what
+ * goes out are unchanged; a changed target, a send outside the loop and a new socket go at once ---- */
+{
+    const cursorParts = ['    sendCursor() {', '    _lmAimHeld() {', '    resetConnectionState() {'].map((m) => get(spectSrc, m));
+    const clock = { t: 5000 };
+    const win = { master: { clientVersion: 31200, protocolVersion: 22 }, disableIntegrity: false, lockPosition: false, multiboxPlayerEnabled: 1, multiboxFollowMouse: false };
+    let tick = null;
+    const ctx = { window: win, console: { log() { }, warn() { }, error() { } }, DataView, ArrayBuffer, Uint8Array, Math, Number, Date: { now: () => clock.t },
+        legendmod: { pause: false }, lmMbInactiveMoves: () => false, setInterval: (f) => { tick = f; return 1; }, clearInterval() { } };
+    vm.createContext(ctx);
+    const sp = vm.runInContext('({' + spectParts.concat(cursorParts).join(',\n') + '})', ctx);
+    const open = () => Object.assign(sp, { socket: fakeSocket(), integrity: false, connectionOpened: true, clientKey: 0, protocolKey: 0x11223344, active: true });
+    Object.assign(open(), { number: 2, player: true, playerX: 1000.4, playerY: -2000.7, isFreeSpectate: false,
+        convertX: (x) => x, convertY: (y) => y, _lmCentreOk: () => true, clearAsyncState() { } });
+    sp.sendCursor();
+    const run = (ms) => { const n0 = sp.socket.sent.length; for (let t = 0; t < ms; t += 40) { tick(); clock.t += 40; } return sp.socket.sent.slice(n0).map(hex); };
+    const held = run(2000);
+    check('PFC: inactive unit holding still: 2 s of cursor ticks (50) send its target 2 times (once, then a 1 s keepalive), not 50',
+        held.length === 2, held.length + ' ' + held.join(' '));
+    check('    ... the same bytes as before (opcode 16, x, y, protocol key)', held.every((h) => h === '10e803000030f8ffff44332211'), held.join(' '));
+    sp.playerX = 1100;
+    const moved = run(40);
+    check('    ... a changed target goes out at the next tick', moved.length === 1 && moved[0] === '104c04000030f8ffff44332211', moved.join(' '));
+    const n1 = sp.socket.sent.length;
+    sp.sendPosition(1100, -2000);
+    check('    ... a send outside the loop (split / feed aim) goes out even unchanged', sp.socket.sent.length === n1 + 1);
+    sp.active = false;
+    const dead = run(400);
+    check('    ... a not living unit (sends its last target): unchanged, nothing again within 1 s', dead.length === 0, dead.join(' '));
+    sp.resetConnectionState(); open();
+    const fresh = run(40);
+    check('    ... a new socket (resetConnectionState) gets the target at once', fresh.length === 1 && fresh[0] === '104c04000030f8ffff44332211', fresh.join(' '));
 }
 
 /* ---- 10. incoming opcode 16: Buffer(data.buffer) shares the packet's bytes; recording keeps the same view ---- */

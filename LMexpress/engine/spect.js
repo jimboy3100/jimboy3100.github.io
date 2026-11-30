@@ -797,6 +797,8 @@ class Spect {
         this.active = null
         this.targetX = null
         this.targetY = null
+        /* the target this socket's server has (sendPosition): none yet, the first hold goes out */
+        this._lmPosAt = 0
         this._lmCamAt = 0
         /* a new socket starts with no run of bad world updates (the totals stay) */
         this._lmBadRun = 0
@@ -1625,7 +1627,8 @@ class Spect {
                 /* switched away during its own crazy double split: its aim stays held (nothing goes
                  * out, as the inactive main player's) until that split ends */
             } else if (legendmod.pause && !me) {
-                this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
+                /* true: an unchanged hold goes again only as a 1 s keepalive (sendPosition) */
+                this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY), true);
             } else if (me || this.isFreeSpectate || window.multiboxFollowMouse) {
                 /* Only the controlled unit follows the cursor (any truthy value moved every unit).
                  * Same rules as the main cell (_lmAimSend): line lock / dance aim, no update while
@@ -1642,10 +1645,10 @@ class Spect {
                 if (!Number.isFinite(this.playerX) || !Number.isFinite(this.playerY)) {
                     /* no centre of this life yet: no target to hold or run from */
                 } else if (!moves) {
-                    this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
+                    this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY), true);
                 } else {
                     this.sendPosition(Math.round(this.worldToRawX(this.rawToWorldX(this.convertX(this.playerX)) + this.distX)),
-                        Math.round(this.worldToRawY(this.rawToWorldY(this.convertY(this.playerY)) + this.distY)));
+                        Math.round(this.worldToRawY(this.rawToWorldY(this.convertY(this.playerY)) + this.distY)), true);
                 }
             }
         }, 40); /* 40 ms like the main cell's cursor (was 50) */
@@ -2064,7 +2067,7 @@ class Spect {
         return false;
     }
 
-    sendPosition(x, y) {
+    sendPosition(x, y, hold) {
         if (!this.isSocketOpen() || !this.connectionOpened || (!this.clientKey && this.integrity)) {
             return false;
         }
@@ -2075,6 +2078,13 @@ class Spect {
             sendY = this.targetY;
         }
         if (!Number.isFinite(sendX) || !Number.isFinite(sendY)) return false;
+        /* hold: the cursor loop's send for an inactive unit (sendCursor, every 40 ms). The server
+         * keeps the last target, so the very same packet (the same int32 target, x | 0 being what
+         * setInt32 writes, and protocol key) goes again only as a 1 s keepalive (5 inactive units
+         * sent 125 a second); a changed target, any other send and a new socket (_lmPosAt = 0 in
+         * resetConnectionState) go out at once. false: nothing went out. */
+        if (hold === true && (sendX | 0) === this._lmPosX && (sendY | 0) === this._lmPosY && this.protocolKey === this._lmPosK &&
+            Date.now() - this._lmPosAt < 1000) return false;
         const view = this.createView(13);
         view.setUint8(0, 16);
         view.setInt32(1, sendX, true);
@@ -2085,6 +2095,10 @@ class Spect {
         if (!this.sendMessage(view)) return false;
         this.targetX = sendX;
         this.targetY = sendY;
+        this._lmPosX = sendX | 0;
+        this._lmPosY = sendY | 0;
+        this._lmPosK = this.protocolKey;
+        this._lmPosAt = Date.now();
         return true;
     }
 
