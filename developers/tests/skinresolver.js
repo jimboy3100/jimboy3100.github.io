@@ -51,7 +51,11 @@ vm.createContext(ctx);
 const env = require('./lib/skinres-env')(ctx, src);
 const R = env.resolver;
 const reg = ctx.LMSkinRegistry;
-const tracked = new Set(cp.execFileSync('git', ['-C', ROOT, '-c', 'core.quotepath=off', 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean));
+/* resource paths keep the public names vanillaskins/ and lowresskins/; the files are in LMexpress/skins/
+ * (moved 2026-11-29) and www.legendmod.ml serves them there: site(p) is that file path */
+const site = (p) => p.replace(/^vanillaskins\//, 'LMexpress/skins/vanilla/').replace(/^lowresskins\//, 'LMexpress/skins/lowres/');
+const logical = (p) => p.replace(/^LMexpress\/skins\/vanilla\//, 'vanillaskins/').replace(/^LMexpress\/skins\/lowres\//, 'lowresskins/');
+const tracked = new Set(cp.execFileSync('git', ['-C', ROOT, '-c', 'core.quotepath=off', 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean).map(logical));
 const exists = (p) => tracked.has(p);
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 
@@ -63,7 +67,7 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     check('ogario/skinregistry.js is up to date with the skin files (node developers/skins/build-registry.js)', cur === gen.render(res.data));
     check('registry loaded by the resolver', R && R.registryLoaded());
     /* every alias: identical bytes (git blob of both files), checked on the files themselves */
-    const sha = (p) => gen.blobSha(fs.readFileSync(path.join(ROOT, p)));
+    const sha = (p) => gen.blobSha(fs.readFileSync(gen.repoFile(p)));
     let bad = [];
     for (const k of Object.keys(reg.a)) {
         const c = reg.a[k];
@@ -131,7 +135,7 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
         R.flag('Mistik') === R.vanilla('Mistik.png') && R.flag('maldivas') === R.flag('brazil') && R.key(L + 'lowresskins/belarus-custom-skin.png') === R.flag('belarus'));
     check('case-sensitive: vanillaskins/mistik.png is not vanillaskins/Mistik.png', R.canonicalPath('vanillaskins/mistik.png') === 'vanillaskins/mistik.png' && R.vanilla('mistik.png') !== R.vanilla('Mistik.png'));
     check('no space -> underscore guess: "8 ball" flag keeps its space (encoded)', R.flag('8 ball') === L + 'agario/live/flags/8%20ball.png' && exists('agario/live/flags/8 ball.png'));
-    check('a lowresskins picture of its own stays its own resource', R.key(L + 'lowresskins/1up-custom-skin.png') === L + 'lowresskins/1up-custom-skin.png' && exists('lowresskins/1up-custom-skin.png'));
+    check('a lowresskins picture of its own stays its own resource', R.key(L + 'lowresskins/1up-custom-skin.png') === L + site('lowresskins/1up-custom-skin.png') && exists('lowresskins/1up-custom-skin.png'));
 }
 
 /* ---- origins ---- */
@@ -140,11 +144,11 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     const k = same.map((o) => R.key(o + 'lowresskins/1up-custom-skin.png'));
     check('www.legendmod.ml, legendmod.ml and jimboy3100.github.io are one site (one key, never a fallback of each other)', new Set(k).size === 1 && R.resolve(same[3] + 'lowresskins/1up-custom-skin.png').cands.every((c) => !/jimboy3100|\/\/legendmod/.test(c)));
     const x = reg.x.split('|')[0], j = reg.j.split('|')[0];
-    check('a vanilla file the mirror lacks (' + x + '): only www.legendmod.ml', JSON.stringify(R.resolve(J + enc(x)).cands) === JSON.stringify([L + enc(x)]));
+    check('a vanilla file the mirror lacks (' + x + '): only www.legendmod.ml', JSON.stringify(R.resolve(J + enc(x)).cands) === JSON.stringify([L + enc(site(x))]));
     check('a picture only the mirror has (' + j + '): only the mirror, also when asked on www.legendmod.ml', JSON.stringify(R.resolve(L + enc(j)).cands) === JSON.stringify([J + enc(j)]));
     check('a vanilla file both hold: the mirror first (the URL VanillaSkinUrlMap always used), then www.legendmod.ml',
-        JSON.stringify(R.resolve(L + 'vanillaskins/doge.png').cands) === JSON.stringify([J + 'vanillaskins/doge.png', L + 'vanillaskins/doge.png']) || !exists('vanillaskins/doge.png'));
-    check('other files of the site (banners) only get the www spelling', R.key('https://jimboy3100.github.io/LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png') === L + 'banners/iconSpecialSkinEffectsGladiator.png' && R.resolve(L + 'banners/iconSpecialSkinEffectsGladiator.png').cands.length === 1);
+        JSON.stringify(R.resolve(L + 'vanillaskins/doge.png').cands) === JSON.stringify([J + 'vanillaskins/doge.png', L + site('vanillaskins/doge.png')]) || !exists('vanillaskins/doge.png'));
+    check('other files of the site (banners) only get the www spelling', R.key('https://jimboy3100.github.io/LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png') === L + 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' && R.resolve(L + 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png').cands.length === 1);
     check('third-party, agar.io, data, blob and video URLs are left as they are', ['https://i.imgur.com/AbC.png', 'https://example.com/a b.png', 'data:image/png;base64,AAAA', 'blob:https://x/1', L + 'banners/x.mp4', 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_ab.png']
         .every((u) => R.key(u) === u));
     const ag = R.resolve('https://configs-web.agario.miniclippt.com/live/v15/10935/fungi_warlord.png');
@@ -178,7 +182,7 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
         const r = R.resolve(L + enc(p));
         for (const c of r.cands) {
             const rel = decodeURIComponent(c.replace(/^https:\/\/[^/]+\//, ''));
-            if (c.indexOf(J) === 0 ? !mirror.has(rel) : !exists(rel)) bad.push(c);
+            if (c.indexOf(J) === 0 ? !mirror.has(rel) : !exists(logical(rel))) bad.push(c);
         }
     }
     check('every place listed for a known file holds it (case-sensitive)', bad.length === 0, bad.slice(0, 5).join(', '));
@@ -299,7 +303,7 @@ const report = {};
         await h.settle();
         report.fallbackRequests = h.requests.map((r) => r[0] + ' ' + r[1]);
         check('loadSkin: mirror 404 -> www.legendmod.ml once, under the same key (' + h.requests.length + ' requests)',
-            h.requests.length === 2 && h.requests[0][1] === first && h.requests[1][1] === L + 'vanillaskins/doge.png' && h.jobs.length === 1 && h.jobs[0] === first, JSON.stringify(h.requests));
+            h.requests.length === 2 && h.requests[0][1] === first && h.requests[1][1] === L + site('vanillaskins/doge.png') && h.jobs.length === 1 && h.jobs[0] === first, JSON.stringify(h.requests));
     }
     /* 3. every place fails: each asked once, then the negative cache holds */
     {
@@ -322,7 +326,7 @@ const report = {};
         await h.settle();
         const urls = h.requests.map((r) => r[1]);
         check('loadSkin: "8 ball" flag asked as 8%20ball.png (was 8_ball.png, a 404)', urls.indexOf(L + 'agario/live/flags/8%20ball.png') >= 0 && !urls.some((u) => /8_ball/.test(u)));
-        check('loadSkin: a file the mirror lacks is asked here only; a mirror-only picture on the mirror only', urls.indexOf(L + enc(x)) >= 0 && urls.indexOf(J + enc(j)) >= 0 && urls.length === 3, JSON.stringify(urls));
+        check('loadSkin: a file the mirror lacks is asked here only; a mirror-only picture on the mirror only', urls.indexOf(L + enc(site(x))) >= 0 && urls.indexOf(J + enc(j)) >= 0 && urls.length === 3, JSON.stringify(urls));
     }
     /* 5. uploaded skin on configs-web (403) -> the custom-skin host; third-party untouched */
     {
@@ -345,7 +349,7 @@ const report = {};
         h2.A.getImg(L + 'vanillaskins/doge.png', 'y', () => { });
         await h2.settle();
         const b = h2.requests.map((r) => r[1]);
-        check('getImg: a lowres picture is asked as itself (it was turned into vanillaskins/<name> by file name)', got && JSON.stringify(a) === JSON.stringify([L + 'lowresskins/1up-custom-skin.png']), JSON.stringify(a));
+        check('getImg: a lowres picture is asked as itself (it was turned into vanillaskins/<name> by file name)', got && JSON.stringify(a) === JSON.stringify([L + site('lowresskins/1up-custom-skin.png')]), JSON.stringify(a));
         check('getImg: the same places as loadSkin, each once, then brokenSkins (' + b.length + ' requests)', JSON.stringify(b) === JSON.stringify(R.resolve(L + 'vanillaskins/doge.png').cands) && h2.A.brokenSkins[L + 'vanillaskins/doge.png'] === 1, JSON.stringify(b));
     }
     /* 7. without the resolver (its download failed): the stand-in loads skins under their own URL,
@@ -384,7 +388,7 @@ const report = {};
      * 1 s later on configs-web (a second download, decode and cache entry, and its URL won); the
      * core missed free-skin ids with capitals (Pika, Sonic). One registration, on the mirror. */
     {
-        const lmxSrc = fs.readFileSync(process.argv[3] || path.join(ROOT, 'LMexpress', 'LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+        const lmxSrc = (process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : _lmReadSource('LMexpress/LMexpress.js')).replace(/\r\n/g, '\n');
         const ci = lmxSrc.indexOf('$(\'*[data-itr="page_play"]\').click(function () {');
         let ce = -1;
         for (let k = lmxSrc.indexOf('{', ci), d = 0; ci >= 0 && k < lmxSrc.length; k++) {
@@ -438,7 +442,7 @@ const report = {};
         for (const k of Object.keys(saved)) {
             const r = R.resolve(saved[k]);
             const rel = decodeURIComponent(r.key.replace(/^https:\/\/[^/]+\//, ''));
-            if (!(r.key.indexOf(J) === 0 ? mirror.has(rel) : exists(rel))) bad.push(k + ' -> ' + r.key);
+            if (!(r.key.indexOf(J) === 0 ? mirror.has(rel) : exists(logical(rel)))) bad.push(k + ' -> ' + r.key);
         }
         check('old profile / imported / cloud / replay skin URLs (alias names, raw spaces, old hosts, vanillaskins2) resolve to files that exist', bad.length === 0, bad.join(', '));
         check('  the saved values are not changed (resolved at the point of use)', JSON.stringify(saved) === copy);
@@ -461,7 +465,7 @@ const report = {};
                 if (!exists(rel) && !exists(c)) miss.add(rel);
                 /* the gallery, the rotator and the shop name skins by the registry's canonical path, so
                    an alias copy (same bytes, other name) is never what a player copies into a profile */
-                if (/^(vanillaskins2?|lowresskins|agario\/live\/flags)\//.test(rel) && c !== rel) alias.add(rel + ' (is ' + c + ')');
+                if (/^(vanillaskins2?|lowresskins|agario\/live\/flags)\//.test(logical(rel)) && c !== logical(rel)) alias.add(rel + ' (is ' + c + ')');
             }
             check(p + ': all ' + n + ' linked images of this site exist', miss.size === 0, [...miss].slice(0, 8).join(', '));
             check(p + ': its skin pictures use the canonical path of ogario/skinregistry.js', alias.size === 0, [...alias].slice(0, 8).join(', '));

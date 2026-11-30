@@ -33,10 +33,14 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const OUT = path.join(ROOT, 'ogario', 'skinregistry.js');
+const OUT = path.join(ROOT, 'LMexpress', 'engine', 'skinregistry.js');
 const MIRROR = path.join(__dirname, 'mirror-jimboy3000.txt');
 const MANIFEST = path.join(ROOT, 'developers', 'audit', 'manifest.json');
 const DIRS = ['vanillaskins', 'lowresskins', 'agario/live/flags'];
+/* resource paths keep the public names vanillaskins/<n> and lowresskins/<n> (the mirror, saved profiles,
+ * the manifest and the resolver use them); the files of this repository moved on 2026-11-29 */
+const SITE_DIR = { 'vanillaskins': 'LMexpress/skins/vanilla', 'lowresskins': 'LMexpress/skins/lowres' };
+function repoFile(p) { const d = p.slice(0, p.lastIndexOf('/')); return path.join(ROOT, SITE_DIR[d] ? SITE_DIR[d] + p.slice(d.length) : p); }
 const MIRROR_DIRS = ['vanillaskins', 'lowresskins', 'vanillaskins2'];
 const IMG = /\.(png|jpe?g|gif|webp)$/i;
 const MANAGED_DIR = /^(vanillaskins2?|lowresskins|agario\/live\/flags)\/[^\/]+$/;
@@ -84,7 +88,7 @@ function pickCanonical(paths) {
 function scanLocal() {
     const files = [];
     for (const d of DIRS) {
-        const abs = path.join(ROOT, d);
+        const abs = path.join(ROOT, SITE_DIR[d] || d);
         if (!fs.existsSync(abs)) continue;
         for (const n of fs.readdirSync(abs)) {
             if (!IMG.test(n)) continue;
@@ -351,7 +355,7 @@ function writeManifest(records, keepPaths, prune) {
 function addAlias(spec) {
     const m = /^(.+)=(.+)@([0-9a-f]{40})$/.exec(spec || '');
     if (!m || !MANAGED_DIR.test(m[1])) throw new Error('--alias wants <path>=<canonical path>@<40-hex git blob sha>');
-    const file = path.join(ROOT, m[2]);
+    const file = repoFile(m[2]);
     if (!fs.existsSync(file) || blobSha(fs.readFileSync(file)) !== m[3]) throw new Error('--alias: ' + m[2] + ' does not have the hash ' + m[3]);
     writeManifest([{
         oldPath: m[1], canonicalPath: m[2], reason: 'byte-identical copy (downloaded, not kept)', sha: m[3].slice(0, 16),
@@ -373,13 +377,13 @@ async function main() {
     }
     if (args.has('--check')) {
         const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') : '';
-        if (cur !== text) { console.error('ogario/skinregistry.js is out of date: run node developers/skins/build-registry.js'); process.exit(1); }
-        console.log('ogario/skinregistry.js is up to date');
+        if (cur !== text) { console.error('LMexpress/engine/skinregistry.js is out of date: run node developers/skins/build-registry.js'); process.exit(1); }
+        console.log('LMexpress/engine/skinregistry.js is up to date');
         return;
     }
     fs.writeFileSync(OUT, text);
-    console.log('wrote ogario/skinregistry.js (' + text.length + ' bytes)');
+    console.log('wrote LMexpress/engine/skinregistry.js (' + text.length + ' bytes)');
     if (args.has('--manifest')) writeManifest(manifestRecords(res), res.legacy, true);
 }
 if (require.main === module) main().catch((e) => { console.error(e.message || e); process.exit(1); });
-module.exports = { build, render, blobSha };
+module.exports = { build, render, blobSha, repoFile };

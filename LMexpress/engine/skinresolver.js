@@ -66,26 +66,38 @@
         try { return decodeURIComponent(p); } catch (e) { return p; }
     }
 
-    /* the canonical repository path of a managed file path (exact, case-sensitive) */
+    /* Resource paths are the public names vanillaskins/<n> and lowresskins/<n>: the mirror serves
+     * them under those names, saved profiles and the registry name them so. In this repository the
+     * files are LMexpress/skins/vanilla/ and LMexpress/skins/lowres/ (moved 2026-11-29). */
+    function logicalPath(p) {
+        if (p.indexOf('LMexpress/skins/vanilla/') === 0) return 'vanillaskins/' + p.slice(24);
+        if (p.indexOf('LMexpress/skins/lowres/') === 0) return 'lowresskins/' + p.slice(23);
+        return p;
+    }
+    function sitePath(c) {
+        if (c.indexOf('vanillaskins/') === 0) return 'LMexpress/skins/vanilla/' + c.slice(13);
+        if (c.indexOf('lowresskins/') === 0) return 'LMexpress/skins/lowres/' + c.slice(12);
+        return c;
+    }
+    /* the canonical resource path of a managed file path (exact, case-sensitive) */
     function canonicalPath(p) {
+        p = logicalPath(p);
         if (reg.a && reg.a[p]) return reg.a[p];
         var m = MANAGED.exec(p);
         if (!m) return p;
         var q = p;
-        if (reg.lr && (m[1] === 'lowresskins' && !reg.lr[m[2]] || m[1] === 'LMexpress/skins/lowres' && !reg.lr[m[2]] || m[1] === 'vanillaskins2' && !reg.j[p])) q = 'LMexpress/skins/vanilla/' + m[2];
-        if (m[1] === 'lowresskins') q = 'LMexpress/skins/lowres/' + m[2];
-        else if (m[1] === 'vanillaskins') q = 'LMexpress/skins/vanilla/' + m[2];
+        if (reg.lr && (m[1] === 'lowresskins' && !reg.lr[m[2]] || m[1] === 'vanillaskins2' && !reg.j[p])) q = 'vanillaskins/' + m[2];
         return (reg.a && reg.a[q]) || q;
     }
     /* where a canonical path can be downloaded, best first */
     function pathCandidates(c) {
-        var e = encodePath(c);
+        var e = encodePath(c), le = encodePath(sitePath(c));
         if (reg.j && reg.j[c]) return [J + e];
         var dir = c.slice(0, c.lastIndexOf('/'));
         var onMirror = !(reg.x && reg.x[c]);
-        if (dir === 'LMexpress/skins/vanilla' || dir === 'vanillaskins' || dir === 'vanillaskins2') return dir === 'vanillaskins2' ? [J + e] : (onMirror ? [J + e, L + e] : [L + e]);
-        if (dir === 'LMexpress/skins/lowres' || dir === 'lowresskins') return onMirror ? [L + e, J + e] : [L + e];
-        return [L + e];
+        if (dir === 'vanillaskins' || dir === 'vanillaskins2') return dir === 'vanillaskins2' ? [J + e] : (onMirror ? [J + e, L + le] : [L + le]);
+        if (dir === 'lowresskins') return onMirror ? [L + le, J + e] : [L + le];
+        return [L + le];
     }
     function entry(key, cands, path, kind) {
         return { key: key, cands: cands, path: path || '', kind: kind };
@@ -124,7 +136,7 @@
                 return entry(s, list, '', 'custom');
             }
             if (/\.(png|jpe?g|webp)$/i.test(file)) {
-                var vc = pathCandidates(canonicalPath('LMexpress/skins/vanilla/' + file));
+                var vc = pathCandidates(canonicalPath('vanillaskins/' + file));
                 for (var i = 0; i < vc.length && list.length < MAX_CANDIDATES; i++) list.push(vc[i]);
             }
             return entry(s, list, '', 'agario');
@@ -149,14 +161,14 @@
         var i = r.cands.indexOf(netUrl);
         return i !== -1 && i + 1 < r.cands.length ? r.cands[i + 1] : '';
     }
-    /* URL of a repository file path ("LMexpress/skins/vanilla/doge.png"), as the cache identity */
+    /* URL of a resource path ("vanillaskins/doge.png"), as the cache identity */
     function fileUrl(p) {
         if (!p || typeof p !== 'string') return '';
         var c = canonicalPath(p);
         return pathCandidates(c)[0];
     }
     /* an image name from the agar.io configuration ("Banana.png", "fungi_warlord .png") */
-    function vanilla(image) { return image ? fileUrl('LMexpress/skins/vanilla/' + image) : ''; }
+    function vanilla(image) { return image ? fileUrl('vanillaskins/' + image) : ''; }
     /* flag (name) skins: agario/live/flags/<lower-case name>.png, spaces kept */
     function flag(name) { return name ? fileUrl('agario/live/flags/' + String(name).toLowerCase() + '.png') : ''; }
     /* level skins (skin_alien_kid_level_2, %alien_kid_level_2): the picture of the base skin */
@@ -170,7 +182,7 @@
         if (!n) return '';
         n = n.charAt(0).toUpperCase() + n.slice(1);
         n = n.replace(/_\s*([a-z])/g, function (d, e) { return '_' + e.toUpperCase(); });
-        return canonicalPath('LMexpress/skins/vanilla/' + n + '.png');
+        return canonicalPath('vanillaskins/' + n + '.png');
     }
     /* uploaded custom skins keep their id as is (official addCustomSkin: '%x' -> 'skin_x') */
     function custom(id) {
@@ -255,7 +267,7 @@
                 var lsp = isSpine ? levelSpine(pId, spineMap) : '';
                 url = !isSpine && skin.image ? vanilla(skin.image) : lsp ? vanilla(lsp + '.png') : level(pId);
                 if (lsp) {
-                    var lc = canonicalPath('LMexpress/skins/vanilla/' + lsp + '.png');
+                    var lc = canonicalPath('vanillaskins/' + lsp + '.png');
                     var gc = levelGuessPath(pId);
                     if (gc && gc !== lc && levelAlt[lc] !== gc) { levelAlt[lc] = gc; altChanged = true; }
                 }
