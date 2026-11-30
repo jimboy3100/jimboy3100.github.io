@@ -22,7 +22,8 @@
      */
     function fakeSkinReport(nick) {
         if (!nick) return;
-        var oc = window.ogarcopythelb;
+        /* the profile object, with the *Before fields this function keeps on it */
+        var oc = /** @type {LmProfileBefore} */ (window.ogarcopythelb);
         var og = window.ogario;
         if (!oc || !og || !window.application) return;
 

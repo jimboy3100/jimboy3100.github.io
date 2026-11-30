@@ -77,14 +77,11 @@ interface Window {
     LMEvents: LmEvents;
 }
 
-/* ------------------------------------------------------------------ page globals used by bare name */
-declare var $: any;                               /* vendor jQuery: untyped library (compatibility boundary) */
-declare var application: Window['application'];   /* engine/core/boot/lib-guard.js (window.application) */
-declare function _lmxT(k: string, v?: any): string;  /* modules/i18n/i18n-bridge.js; v: lmT's vars (any, as lmT) */
+/* ------------------------------------------------------------------ page globals used by bare name
+ * ($, application, userid: config.d.ts; _lmxT: shop.d.ts; lmThemeEffective: theme-presets.js) */
 declare function _lmxE(k: string, v?: any): string;  /* modules/i18n/i18n-bridge.js (escaped _lmxT) */
 declare function _lmEscHtml(value: unknown): string; /* modules/utils/html-escape.js */
 declare function _lmOnLegendWebsite(): boolean;      /* modules/boot/boot-state.js */
-declare function lmThemeEffective(): any;            /* engine/core/settings/theme-presets.js: a theme object, untyped like defaultSettings */
 declare function populateLibConfig(): void;          /* modules/shop/deal-utils.js */
 declare function PremiumUsers(): void;               /* modules/boot/premium.js */
 declare function lmPromoChrome(sel: string): void;   /* modules/ui/promo.js (promoChrome) */
@@ -95,7 +92,6 @@ declare var AdminRights: number;                     /* modules/boot/boot-state.
 /* modules/boot/boot-state.js: localStorage 'languagemod', a language number as text ('1'..) or null; written by
  * untyped page scripts too (LanguagePackHandler.js) and compared loosely with numbers (i18n-bridge.js), so any */
 declare var languagemod: any;
-declare var userid: string | null;                   /* modules/boot/boot-state.js: localStorage 'userid' */
 declare var Premadeletter113: string;                /* a language pack text set on window (languages/lm-i18n.js) */
 /* LMexpress/utils/ProLicenceUsersTableJS.js: the premium licences by user id (server JSON) */
 declare var ProLicenceUsersTable: { ProLicenceUsers?: Record<string, { reason: string; [key: string]: unknown }> } | undefined;
@@ -211,3 +207,8 @@ type HeApi = {
         reset(): void;
     };
 };
+
+/* ------------------------------------------------------------------ player profile (map-settings.js ogarcopythelb) */
+/* ogarcopythelb with the fields modules/ui/leaderboard-skins.js keeps on it (the nick, skin, colour
+ * and play state before a change, null once restored; read back by server/snez-relay.js) */
+type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBefore?: string | null; playerColorBefore?: string | null; playBefore?: boolean | null };

@@ -27,7 +27,8 @@
     function _lmPresenceSkinURL() {
         var settings = window.defaultmapsettings;
         if (!settings || settings.hideSkinUrl || settings.streamMode) return '';
-        var profile = window.ogarcopythelb;
+        /* skinURLBefore: kept on it by ui/leaderboard-skins.js while a fake skin is shown */
+        var profile = /** @type {LmProfileBefore} */ (window.ogarcopythelb);
         var app = window.application;
         var list = window.profiles;
         if ((!profile || typeof profile.skinURL !== 'string') && app && list) profile = list[app.selectedProfile];

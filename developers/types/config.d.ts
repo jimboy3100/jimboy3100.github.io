@@ -25,7 +25,8 @@ type LmStoredSettings = Record<string, any>;
 
 /* ogario/modules/deathrecap.js: the recap's killer rule (killerNow); any other member is the
  * module's own (not used by the checked files) */
-interface LmRecapKiller { exact?: boolean; virus?: boolean; nick?: string; }
+/* nick: null when the recap knows no name (modules/deathrecap.js killerNow); lmKillerShown reads String(r.nick || '') */
+interface LmRecapKiller { exact?: boolean; virus?: boolean; nick?: string | null; }
 declare var LMDeathRecap: { killer(): LmRecapKiller | null; [key: string]: any };
 /* lmKillerShown: the killer shown by the Game Over card; mass null when not known */
 interface LmKillerShown { nick: string; virus: boolean; mass: number | null; }

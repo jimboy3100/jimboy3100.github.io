@@ -522,7 +522,8 @@
             } else if (!ownUnitAt(p, _mbAt)) continue;
             var sx = cx + (_mbAt.x - camX) * scale, sy = cy + (_mbAt.y - camY) * scale;
             if (!Number.isFinite(sx) || !Number.isFinite(sy) || (sx >= 0 && sx <= W && sy >= 0 && sy <= H)) continue;
-            var slot = i < 0 ? 1 : typeof slotOf === 'function' ? slotOf(p) : (p.slotId >= 2 ? p.slotId : 2);
+            /* a slot id: 1 (main), lmMbSlotOf's, or the unit's own slotId (2..6) */
+            var slot = /** @type {PlayerSlotId} */ (i < 0 ? 1 : typeof slotOf === 'function' ? slotOf(p) : (p.slotId >= 2 ? p.slotId : 2));
             var col = (cols && typeof cols[slot] === 'string') ? cols[slot] : '#4dd2ff';
             edgePoint(cx, cy, sx, sy, W, H, margin, _edge);
             drawArrow(ctx, _edge.x, _edge.y, _edge.a, size, col, 0.9);
