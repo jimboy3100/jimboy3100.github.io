@@ -4343,7 +4343,8 @@
              * A spectator of the live server still open here is closed: the connection flush of
              * Practice and of the replay join closes them all, this keeps it so if a way in skips it
              * (its cells would be drawn over the replay or the arena); multibox units stay */
-            if (this._lmSpecLocal()) {
+            /* Sigmally / Senpa the same: spect.js has no protocol for them (addSpect hides the buttons) */
+            if (this._lmSpecLocal() || this.serverType === 'sigmally' || this.serverType === 'senpa') {
                 var lk = [];
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
@@ -4790,10 +4791,10 @@
                 if (pb && typeof pend[pi].setMapOffset === 'function') pend[pi].setMapOffset(pb[0], pb[1], pb[2], pb[3]);
             }
             if (this._lmSpecEligible()) {
-                if (true) { // LW: always show spectator buttons
-                    $('#set-fullSpectator').show();
-                    $('#set-ingameSpectator').show();
-                }
+                /* no spectator on Sigmally / Senpa (_lmSpecReconcile opens nothing there) */
+                var noSp = this.serverType === 'sigmally' || this.serverType === 'senpa';
+                $('#set-fullSpectator')[noSp ? 'hide' : 'show']();
+                $('#set-ingameSpectator')[noSp ? 'hide' : 'show']();
                 this._lmSpecReconcile();
             } else {
                 $('#set-fullSpectator').hide();

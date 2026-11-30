@@ -187,8 +187,9 @@ for (const withUnit of [false, true]) {
     for (const [type, extra] of [['sigmally', ''], ['senpa', '_senpaCanSend() { return false; },\n']]) {
         for (const mode of ['ingame', 'full']) {
             const e = env({ nick: extra + full + ',', quiet: true });
-            e.LM.serverType = type;
+            /* the spectators opened before the switch (on Sigmally / Senpa none opens, _lmSpecReconcile) */
             if (mode === 'full') e.app.setShowFullSpectator(); else e.app.setShowIngameSpectator();
+            e.LM.serverType = type;
             const before = spectators(e.win);
             e.LM.sendNick('me');
             check(type + ' spawn ignored (' + mode + '): every spectator socket and the mode kept', e.win.lmSpecMode === mode && spectators(e.win).length === before.length &&
@@ -784,6 +785,18 @@ for (const withUnit of [false, true]) {
         check('    ... a replay: still nothing opened' + tag, e.sockets.length === n0 && !e.ctx.toasts);
         Object.assign(e.LM, { ws: 'wss://test', integrity: true }); e.LM.addSpect();
         check('    ... back on a game server: the in-game spectator opens' + tag, e.ingame().length === 1);
+    }
+    /* (20b) Sigmally / Senpa (their borders reach addSpect since the one border path): spect.js has no
+     * protocol for them, so the in-game spectator closes, nothing opens, the mode stays, the buttons hide */
+    for (const st of ['sigmally', 'senpa']) {
+        const e = mk();
+        e.app.setShowIngameSpectator();
+        const ig = e.ingame()[0], n0 = e.sockets.length;
+        e.LM.serverType = st; e.LM.addSpect();
+        check('(20b) ' + st + ' border, in-game on: spectator closed, no socket opened, mode kept, buttons hidden' + tag, !!ig && e.ingame().length === 0 &&
+            e.sockets.length === n0 && e.ctx.lmSpecMode === 'ingame' && e.ctx.vis['#set-ingameSpectator'] === false && e.ctx.vis['#set-fullSpectator'] === false && e.unitOk());
+        e.LM.serverType = 'agario'; e.LM.addSpect();
+        check('    ... back on agar.io: the in-game spectator opens, buttons shown' + tag, e.ingame().length === 1 && e.ctx.vis['#set-ingameSpectator'] === true);
     }
     /* (21) Teams and Battle Royale: no Full Map grid (owner, until a recording shows it works there) */
     for (const gm of [':teams', ':battleroyale']) {
