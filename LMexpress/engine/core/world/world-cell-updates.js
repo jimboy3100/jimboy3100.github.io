@@ -3744,6 +3744,10 @@
             window.addEventListener(
                 'mousemove',
                 function (e) {
+                    /* phones (LMmobile.js, touch-only): the browser's emulated mousemove after a
+                     * tap turned the cell toward the tapped minimap, leaderboard or button; the
+                     * joystick steers with its own (untrusted) mouseAt events */
+                    if (window.LM_IS_MOBILE && e.isTrusted) return;
                     app.clientX =
                         e.clientX;
 

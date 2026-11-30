@@ -98,6 +98,38 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
   LM.lineSplitActive = false;
 }
 
+/* phones (window.LM_IS_MOBILE): the browser's emulated (trusted) mousemove after a tap leaves the
+ * cursor alone; the joystick's own untrusted mouseAt events still move it. Both listeners: the
+ * window capture one (world-cell-updates.js) and canvas.onmousemove (render-webgl-init.js) */
+{
+  const src = main.replace(/\r/g, '');
+  const cutN = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return src.slice(i, j); };
+  const winSrc = cutN("window.addEventListener(\n                'mousemove',", "window.addEventListener(\n                'mousedown',");
+  const canSrc = cutN('this.canvas.onmousemove =', '        initGridWebGL() {').replace(/\}\s*,?\s*$/, '');
+  const mctx = { window: {}, app: LM, LM, self_: { canvas: {} } };
+  mctx.window.addEventListener = (t, fn) => { mctx.winMove = fn; };
+  vm.createContext(mctx);
+  vm.runInContext(winSrc, mctx);
+  vm.runInContext('(function () { ' + canSrc + ' }).call(self_)', mctx);
+  for (const [name, fn] of [['window capture listener', mctx.winMove], ['canvas.onmousemove', mctx.self_.canvas.onmousemove]]) {
+    check(name + ': found', typeof fn === 'function');
+    if (typeof fn !== 'function') continue;
+    mctx.window.LM_IS_MOBILE = true;
+    at(800, 300);
+    fn({ clientX: 10, clientY: 20, isTrusted: true });
+    check(name + ': phone, a trusted (emulated after a tap) mousemove leaves the cursor', LM.clientX === 800 && LM.clientY === 300);
+    fn({ clientX: 10, clientY: 20, isTrusted: false });
+    check(name + ': phone, an untrusted (joystick mouseAt) mousemove moves it', LM.clientX === 10 && LM.clientY === 20);
+    mctx.window.LM_IS_MOBILE = false;
+    fn({ clientX: 30, clientY: 40, isTrusted: true });
+    check(name + ': desktop, a real mousemove moves it', LM.clientX === 30 && LM.clientY === 40);
+  }
+  const md = cutN('    window.onmousedown = function (event) {', '    window.onmouseup = function (event) {');
+  check('window.onmousedown: a phone skips the MOUSE LEFT hotkey of an emulated (trusted) tap only',
+    /else if \(_lmCmd\) \{\s*(\/\*[\s\S]*?\*\/\s*)?if \(1 === event\.which && window\.LM_IS_MOBILE && event\.isTrusted\) return;/.test(md));
+  at(800, 300);
+}
+
 /* no settings: the movement code reads none, the defaults, schema and Settings tab have none */
 const engine = cut('        SCAN_TRICK_DIRECTIONS:', '        getScanTrickDirection() {') + cut('        getCursorPosition() {', '        getLineSplitSettings() {');
 check('the Scan Trick code reads no setting', !/defaultmapsettings\s*\.\s*scanTrick|defaultmapsettings\s*\[\s*['"]scanTrick/.test(engine));
