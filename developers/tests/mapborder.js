@@ -79,7 +79,7 @@ function boot(opts) {
     Object.assign(h, {
         _connectSeq: 0, mapEvent: {}, mapTier: -1, mapSize: 0, mapOffset: 0, isLegendWorld: false, serverType: 'private',
         connectionIntegrity: !!opts.integrity, socket: { id: 1 }, viewX: 0, viewY: 0, food: [], viewXTrue: 0, viewYTrue: 0,
-        scale: 1, addSpect() { }, countPps() { }, flushCellsData() { }, closeConnection() { },
+        scale: 1, addSpect() { }, countPps() { }, flushCellsData() { }, closeConnection() { }, _lmConnTo() { } /* the connection state (reconnect.js checks it) */,
         createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v),
         decompressMessage: (m) => m
     });
