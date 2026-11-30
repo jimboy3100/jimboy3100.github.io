@@ -48,7 +48,8 @@
         prepareJellyCells: function (
             cells,
             out,
-            hold
+            hold,
+            pad
         ) {
             out.length = 0;
             /* this pass, for the one taker per shape of jellyFromOk */
@@ -147,6 +148,15 @@
                         inView =
                             cell
                                 .isInView();
+                        /* pad: the Expanding Land deformation cull pad of the renderer (it draws
+                         * cells up to ~700 from their position): the same widened test as its GL cull */
+                        if (!inView && pad > 0) {
+                            inView = cell.id > 0 &&
+                                cell.x + cell.size + 40 + pad > this.camMinX &&
+                                cell.y + cell.size + 40 + pad > this.camMinY &&
+                                cell.x - cell.size - 40 - pad < this.camMaxX &&
+                                cell.y - cell.size - 40 - pad < this.camMaxY;
+                        }
                     }
                     catch (
                         jellyViewError

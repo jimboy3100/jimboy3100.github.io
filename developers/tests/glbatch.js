@@ -824,13 +824,13 @@ function pageLib() {
         cx.putImageData(id, 0, 0);
         /* the frame's state before the upload job */
         var vao = gl.createVertexArray();
-        gl.useProgram(R.glProgram);
+        gl.useProgram(R.glCellProgram);
         gl.bindVertexArray(vao);
         gl.enable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
         gl.viewport(0, 0, W, H);
         gl.activeTexture(gl.TEXTURE0);
         var snap = function () {
-            return [gl.getParameter(gl.CURRENT_PROGRAM) === R.glProgram, gl.getParameter(gl.VERTEX_ARRAY_BINDING) === vao, gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === null,
+            return [gl.getParameter(gl.CURRENT_PROGRAM) === R.glCellProgram, gl.getParameter(gl.VERTEX_ARRAY_BINDING) === vao, gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === null,
                 Array.from(gl.getParameter(gl.VIEWPORT)).join(), gl.isEnabled(gl.BLEND), gl.isEnabled(gl.DEPTH_TEST), gl.isEnabled(gl.DITHER), gl.getParameter(gl.ACTIVE_TEXTURE),
                 gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL)].join('|');
         };
@@ -860,7 +860,7 @@ function pageLib() {
         var realArr = R.glSkinArray, bad = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, bad);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-        gl.useProgram(R.glProgram);
+        gl.useProgram(R.glCellProgram);
         gl.bindVertexArray(vao);
         gl.enable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
         gl.viewport(0, 0, W, H);

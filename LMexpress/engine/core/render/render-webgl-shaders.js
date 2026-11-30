@@ -66,6 +66,8 @@
                         _self._lmMassTex = null;
                         _self._lmMassBytes = 0;
                         _self._lmTextAtlas = null;
+                        /* a bank out of memory in the lost context turned the atlas off; the new one gets it again */
+                        _self._lmTextAtlasOff = false;
                         if (_self.glCanvas) _self.glCanvas.style.display = '';
                         /* hidden again by _lmGlFrameStart while WebGL acceleration is off */
                         _self._lmGlHidden = false;
@@ -83,35 +85,6 @@
                  * change of Anti-aliasing needs a reload only while it differs (lmGlAAPending) */
                 if (this._lmGlAA === undefined) this._lmGlAA = defaultmapsettings.glAntialias !== false;
                 try { var _ca = gl.getContextAttributes(); if (_ca && typeof _ca.antialias === 'boolean') this._lmGlAAGot = _ca.antialias; } catch (e) { }
-
-                var vsSource = `#version 300 es
-                in vec2 a_unitPos;
-                in vec2 a_cellPos;
-                in float a_radius;
-                in vec4 a_color;
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-                out vec4 v_color;
-                out vec2 v_unitPos;
-                void main() {
-                    v_color = a_color;
-                    v_unitPos = a_unitPos;
-                    vec2 worldPos = a_cellPos + a_unitPos * a_radius;
-                    vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
-                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
-                }`;
-
-                var fsSource = `#version 300 es
-                precision highp float;
-                in vec4 v_color;
-                in vec2 v_unitPos;
-                out vec4 fragColor;
-                void main() {
-                    float distSq = dot(v_unitPos, v_unitPos);
-                    if (distSq > 1.0) discard;
-                    float alpha = 1.0 - smoothstep(0.9, 1.0, distSq);
-                    fragColor = vec4(v_color.rgb, v_color.a * alpha);
-                }`;
 
                 function compileShader(gl, type, source) {
                     var shader = gl.createShader(type);
@@ -152,221 +125,13 @@
                     return prog;
                 }
 
-                var program = createAndLinkProgram(gl, vsSource, fsSource);
-                if (!program) throw new Error('Main WebGL program creation failed');
-                this.glProgram = program;
-
                 var unitQuad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
                 var quadVBO = gl.createBuffer();
                 gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
                 gl.bufferData(gl.ARRAY_BUFFER, unitQuad, gl.STATIC_DRAW);
 
-                this.glVAO = gl.createVertexArray();
-                gl.bindVertexArray(this.glVAO);
-
-                var a_unitPos = gl.getAttribLocation(program, 'a_unitPos');
-                gl.enableVertexAttribArray(a_unitPos);
-                gl.vertexAttribPointer(a_unitPos, 2, gl.FLOAT, false, 0, 0);
-
-                this.glInstanceVBO = gl.createBuffer();
-                gl.bindBuffer(gl.ARRAY_BUFFER, this.glInstanceVBO);
-                gl.bufferData(gl.ARRAY_BUFFER, 50000 * 7 * 4, gl.DYNAMIC_DRAW);
-                var stride = 7 * 4;
-
-                var a_cellPos = gl.getAttribLocation(program, 'a_cellPos');
-                gl.enableVertexAttribArray(a_cellPos);
-                gl.vertexAttribPointer(a_cellPos, 2, gl.FLOAT, false, stride, 0);
-                gl.vertexAttribDivisor(a_cellPos, 1);
-
-                var a_radius = gl.getAttribLocation(program, 'a_radius');
-                gl.enableVertexAttribArray(a_radius);
-                gl.vertexAttribPointer(a_radius, 1, gl.FLOAT, false, stride, 2 * 4);
-                gl.vertexAttribDivisor(a_radius, 1);
-
-                var a_color = gl.getAttribLocation(program, 'a_color');
-                gl.enableVertexAttribArray(a_color);
-                gl.vertexAttribPointer(a_color, 4, gl.FLOAT, false, stride, 3 * 4);
-                gl.vertexAttribDivisor(a_color, 1);
-
-                gl.bindVertexArray(null);
-
-                // --- WebGL2 Procedural Border Shader ---
-                // Uses view-relative coordinates to avoid float precision loss on huge maps.
-                // The vertex shader outputs position relative to viewCenter so the fragment
-                // shader never works with large absolute world coordinates.
-                var borderVsSource = `#version 300 es
-                in vec2 a_unitPos;
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-                out vec2 v_relPos;  // position relative to viewCenter (small values)
-                void main() {
-                    gl_Position = vec4(a_unitPos, 0.0, 1.0);
-                    // Convert clip-space [-1,+1] → view-relative world offset
-                    v_relPos = (a_unitPos / u_viewScale) * vec2(1.0, -1.0);
-                }`;
-
-                var borderFsSource = `#version 300 es
-                precision highp float;
-                in vec2 v_relPos;
-                // Border rect stored as view-relative offsets (borderEdge - viewCenter)
-                uniform vec4 u_borderRect;   // relMinX, relMinY, relMaxX, relMaxY
-                uniform float u_lineWidth;
-                uniform vec4 u_borderColor;
-                uniform float u_glowSize;    // 0 = no glow
-                out vec4 fragColor;
-                void main() {
-                    float x = v_relPos.x;
-                    float y = v_relPos.y;
-                    float hw = u_lineWidth * 0.5;
-                    float relMinX = u_borderRect.x;
-                    float relMinY = u_borderRect.y;
-                    float relMaxX = u_borderRect.z;
-                    float relMaxY = u_borderRect.w;
-
-                    // Signed distances to each border edge (negative = inside the line)
-                    float dLeft  = abs(x - relMinX) - hw;
-                    float dRight = abs(x - relMaxX) - hw;
-                    float dTop   = abs(y - relMinY) - hw;
-                    float dBot   = abs(y - relMaxY) - hw;
-
-                    // Range checks — is this pixel within the horizontal/vertical span of the border?
-                    // Use smoothstep with a 1-pixel feather to avoid hard aliasing at corners
-                    float inRangeX = smoothstep(relMinX - hw - 1.0, relMinX - hw + 1.0, x)
-                                   * smoothstep(relMaxX + hw + 1.0, relMaxX + hw - 1.0, x);
-                    float inRangeY = smoothstep(relMinY - hw - 1.0, relMinY - hw + 1.0, y)
-                                   * smoothstep(relMaxY + hw + 1.0, relMaxY + hw - 1.0, y);
-
-                    // Core line: smoothstep for anti-aliased edges (no flickering)
-                    float lineLeft  = smoothstep(1.0, -1.0, dLeft)  * inRangeY;
-                    float lineRight = smoothstep(1.0, -1.0, dRight) * inRangeY;
-                    float lineTop   = smoothstep(1.0, -1.0, dTop)   * inRangeX;
-                    float lineBot   = smoothstep(1.0, -1.0, dBot)   * inRangeX;
-                    float coreLine  = max(max(lineLeft, lineRight), max(lineTop, lineBot));
-
-                    if (u_glowSize > 0.0) {
-                        // Glow: soft falloff beyond the line edge
-                        float glowLeft  = max(0.0, 1.0 - max(dLeft, 0.0) / u_glowSize) * inRangeY;
-                        float glowRight = max(0.0, 1.0 - max(dRight, 0.0) / u_glowSize) * inRangeY;
-                        float glowTop   = max(0.0, 1.0 - max(dTop, 0.0) / u_glowSize) * inRangeX;
-                        float glowBot   = max(0.0, 1.0 - max(dBot, 0.0) / u_glowSize) * inRangeX;
-                        float glow      = max(max(glowLeft, glowRight), max(glowTop, glowBot));
-                        float alpha     = max(coreLine, glow * 0.5);
-                        if (alpha <= 0.001) discard;
-                        fragColor = vec4(u_borderColor.rgb, u_borderColor.a * alpha);
-                    } else {
-                        if (coreLine <= 0.001) discard;
-                        fragColor = vec4(u_borderColor.rgb, u_borderColor.a * coreLine);
-                    }
-                }`;
-
-                var borderProgram =
-                    createAndLinkProgram(
-                        gl,
-                        borderVsSource,
-                        borderFsSource
-                    );
-
-                if (!borderProgram) {
-                    throw new Error(
-                        'Border WebGL program creation failed'
-                    );
-                }
-
-                this.glBorderProgram =
-                    borderProgram;
-
-                this.u_border_viewCenter =
-                    gl.getUniformLocation(
-                        borderProgram,
-                        'u_viewCenter'
-                    );
-
-                this.u_border_viewScale =
-                    gl.getUniformLocation(
-                        borderProgram,
-                        'u_viewScale'
-                    );
-
-                this.u_borderRect =
-                    gl.getUniformLocation(
-                        borderProgram,
-                        'u_borderRect'
-                    );
-
-                this.u_borderLineWidth =
-                    gl.getUniformLocation(
-                        borderProgram,
-                        'u_lineWidth'
-                    );
-
-                this.u_borderColor =
-                    gl.getUniformLocation(
-                        borderProgram,
-                        'u_borderColor'
-                    );
-
-                this.u_borderGlowSize =
-                    gl.getUniformLocation(
-                        borderProgram,
-                        'u_glowSize'
-                    );
-
-                /*
-                 * BORDER-SPECIFIC VAO.
-                 *
-                 * Same rule as grid:
-                 * never use the generic program's VAO with another program.
-                 */
-                this.glBorderVAO =
-                    gl.createVertexArray();
-
-                gl.bindVertexArray(
-                    this.glBorderVAO
-                );
-
-                gl.bindBuffer(
-                    gl.ARRAY_BUFFER,
-                    quadVBO
-                );
-
-                var a_border_unitPos =
-                    gl.getAttribLocation(
-                        borderProgram,
-                        'a_unitPos'
-                    );
-
-                if (
-                    a_border_unitPos <
-                    0
-                ) {
-                    throw new Error(
-                        'Border shader a_unitPos attribute unavailable'
-                    );
-                }
-
-                gl.enableVertexAttribArray(
-                    a_border_unitPos
-                );
-
-                gl.vertexAttribPointer(
-                    a_border_unitPos,
-                    2,
-                    gl.FLOAT,
-                    false,
-                    0,
-                    0
-                );
-
-                gl.bindVertexArray(
-                    null
-                );
-
-                this.glMaxInstances =
-                    50000;
-                this.glInstanceData = new Float32Array(this.glMaxInstances * 7);
-
-                this.u_viewCenter = gl.getUniformLocation(program, 'u_viewCenter');
-                this.u_viewScale = gl.getUniformLocation(program, 'u_viewScale');
+                /* (the legacy circle and border programs, their instance buffer and VAOs were
+                 * removed with their unused draw functions) */
                 /*
                  * ============================================================
                  * UNIFIED WEBGL2 CELL + VIRUS SHADER

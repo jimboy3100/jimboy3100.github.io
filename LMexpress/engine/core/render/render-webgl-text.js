@@ -552,12 +552,10 @@
         _lmRasterImage(src) {
             var sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
             if (!(sw > 0 && sh > 0)) return null;
-            var gl = this.gl;
-            if (this._lmMaxTexOf !== gl) {
-                this._lmMaxTexOf = gl;
-                this._lmMaxTex = Math.max(2048, Math.min(8192, (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 2048));
-            }
-            var k = Math.min(1, this._lmMaxTex / sw, this._lmMaxTex / sh);
+            /* at most 2048 a side, as text rasters (_lmRasterText): a large mark image grew the
+             * shared text canvas up to 8192 x 8192 (256 MB) and uploaded it as one texture;
+             * every WebGL2 context takes 2048 (MAX_TEXTURE_SIZE) */
+            var k = Math.min(1, 2048 / sw, 2048 / sh);
             var w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
             var tc = this._textCanvas, tctx = this._textCtx;
             tc.width = w;

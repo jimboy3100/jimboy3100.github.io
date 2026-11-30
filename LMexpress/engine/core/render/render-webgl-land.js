@@ -36,6 +36,11 @@
                 return true;
             }
 
+            /* the build failed in this context: not again every frame (cleared on context loss/restore) */
+            if (this._elMapMaterialFail === gl) {
+                return false;
+            }
+
             this._elMapMaterialContext =
                 null;
 
@@ -133,11 +138,18 @@
                         vertexSource
                     );
 
-                var fragmentShader =
-                    compileShader(
-                        gl.FRAGMENT_SHADER,
-                        fragmentSource
-                    );
+                var fragmentShader;
+                try {
+                    fragmentShader =
+                        compileShader(
+                            gl.FRAGMENT_SHADER,
+                            fragmentSource
+                        );
+                }
+                catch (fragmentError) {
+                    gl.deleteShader(vertexShader);
+                    throw fragmentError;
+                }
 
                 var program =
                     gl.createProgram();
@@ -737,6 +749,21 @@
                     '[Expanding Land WebGL Map Material] Initialization failed:',
                     error
                 );
+
+                /* delete what was built before the throw, and latch the failure for this context */
+                gl.bindVertexArray(null);
+                gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                if (this.gridGlMapMaterialProgram) gl.deleteProgram(this.gridGlMapMaterialProgram);
+                if (this.gridGlMapMaterialVAO) gl.deleteVertexArray(this.gridGlMapMaterialVAO);
+                if (this.gridGlMapMaterialVBO) gl.deleteBuffer(this.gridGlMapMaterialVBO);
+                if (this.gridGlMapFoodProgram) gl.deleteProgram(this.gridGlMapFoodProgram);
+                if (this.gridGlMapFoodVAO) gl.deleteVertexArray(this.gridGlMapFoodVAO);
+                if (this.gridGlMapFoodQuadVBO) gl.deleteBuffer(this.gridGlMapFoodQuadVBO);
+                if (this.gridGlMapFoodInstanceVBO) gl.deleteBuffer(this.gridGlMapFoodInstanceVBO);
+                if (!gl.isContextLost()) {
+                    this._elMapMaterialFail = gl;
+                }
+
 
                 this._elMapMaterialContext =
                     null;
@@ -3721,7 +3748,16 @@
         _lmFoodSlot(gl, i) {
             var L = this._lmFoodGl;
             if (!L || L.prog !== this.gridGlMapFoodProgram) {
-                L = this._lmFoodGl = { prog: this.gridGlMapFoodProgram, s: [] };
+                /* a rebuild in the same context: delete the old list objects (the context-loss
+                 * handler drops the table, so these always belong to gl) */
+                if (L && L.gl === gl) {
+                    for (var k = 0; k < L.s.length; k++) {
+                        if (!L.s[k]) continue;
+                        gl.deleteBuffer(L.s[k].vbo);
+                        gl.deleteVertexArray(L.s[k].vao);
+                    }
+                }
+                L = this._lmFoodGl = { prog: this.gridGlMapFoodProgram, gl: gl, s: [] };
             }
             var S = L.s[i];
             if (S) return S;
@@ -3978,9 +4014,6 @@
          * ================================================================
          * END OF NEW EXPANDING LAND WEBGL MATERIAL METHODS
          * ================================================================
-         *
-         * The EXISTING drawWebGLBorders() function resumes immediately
-         * after this point.
          */
     });
     window._lmCore_render_webgl_land = true;

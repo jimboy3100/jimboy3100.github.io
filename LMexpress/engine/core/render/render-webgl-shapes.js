@@ -9,246 +9,6 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
-        drawWebGLBorders(
-            minX,
-            minY,
-            maxX,
-            maxY,
-            colorHex,
-            lineWidth
-        ) {
-            if (
-                !this.gl ||
-                !this.glBorderProgram ||
-                !this.glBorderVAO
-            ) {
-                return false;
-            }
-
-            var gl =
-                this.gl;
-
-            var viewScale =
-                Number(this.scale);
-
-            if (
-                !Number.isFinite(viewScale) ||
-                viewScale <= 0
-            ) {
-                viewScale = 1;
-            }
-
-            var borderRGBA =
-                this.parseWebGLOverlayColor(
-                    colorHex ||
-                        '#FF0000',
-                    '#FF0000'
-                );
-
-            var baseLineWidth =
-                Number(
-                    lineWidth
-                );
-
-            if (
-                !Number.isFinite(
-                    baseLineWidth
-                ) ||
-                baseLineWidth <= 0
-            ) {
-                baseLineWidth =
-                    20;
-            }
-
-            /*
-             * Preserve minimum visual width when extremely zoomed out.
-             */
-            var effectiveLineWidth =
-                Math.max(
-                    baseLineWidth,
-                    3 /
-                        Math.max(
-                            viewScale,
-                            0.001
-                        )
-                );
-
-            var glowSize =
-                defaultmapsettings.borderGlow
-                    ? Number(
-                        defaultSettings
-                            .borderGlowSize
-                    ) || 0
-                    : 0;
-
-            gl.disable(
-                gl.DEPTH_TEST
-            );
-
-            gl.depthMask(
-                false
-            );
-
-            gl.enable(
-                gl.BLEND
-            );
-
-            gl.blendFuncSeparate(
-                gl.SRC_ALPHA,
-                gl.ONE_MINUS_SRC_ALPHA,
-                gl.ONE,
-                gl.ONE_MINUS_SRC_ALPHA
-            );
-
-            gl.useProgram(
-                this.glBorderProgram
-            );
-
-            gl.uniform2f(
-                this.u_border_viewCenter,
-                this.camX,
-                this.camY
-            );
-
-            gl.uniform2f(
-                this.u_border_viewScale,
-                2.0 *
-                    viewScale /
-                    this.canvasWidth,
-                2.0 *
-                    viewScale /
-                    this.canvasHeight
-            );
-
-            /*
-             * Keep border coordinates close to zero.
-             * Important on huge private-server maps.
-             */
-            gl.uniform4f(
-                this.u_borderRect,
-                minX -
-                    this.camX,
-                minY -
-                    this.camY,
-                maxX -
-                    this.camX,
-                maxY -
-                    this.camY
-            );
-
-            /*
-             * Shader already converts full width -> half width.
-             *
-             * DO NOT send:
-             *
-             *     effectiveLineWidth * 0.5
-             */
-            gl.uniform1f(
-                this.u_borderLineWidth,
-                effectiveLineWidth
-            );
-
-            gl.uniform4f(
-                this.u_borderColor,
-                borderRGBA[0],
-                borderRGBA[1],
-                borderRGBA[2],
-                borderRGBA[3]
-            );
-
-            gl.uniform1f(
-                this.u_borderGlowSize,
-                Math.max(
-                    0,
-                    glowSize
-                )
-            );
-
-            gl.bindVertexArray(
-                this.glBorderVAO
-            );
-
-            gl.drawArrays(
-                gl.TRIANGLE_STRIP,
-                0,
-                4
-            );
-
-            gl.bindVertexArray(
-                null
-            );
-
-            gl.depthMask(
-                true
-            );
-
-            return true;
-        },
-        /* Filled circle batch with uniform color — used by ghost cells and similar
-         * cases where Canvas2D uses ctx.fill() (not ctx.stroke()). */
-        drawWebGLFilledBatch(players, colorHex, alphaVal) {
-            if (!this.gl || !this.glProgram || !players || !players.length) return false;
-            var gl = this.gl;
-            var data = this.glInstanceData;
-            var count = 0;
-            var max = this.glMaxInstances;
-            var viewScale = this.scale || 1;
-
-            var minX, maxX, minY, maxY;
-            /* the screen, with Full Map too (it culled by the map border: every cell and pellet of
-             * the whole map went through the renderer every frame, all but the screen unseen) */
-            var halfW = (this.canvasWidth / viewScale / 2) + 500;
-            var halfH = (this.canvasHeight / viewScale / 2) + 500;
-            minX = this.camX - halfW; maxX = this.camX + halfW;
-            minY = this.camY - halfH; maxY = this.camY + halfH;
-
-            /* a black setting stays black (parseInt || white drew it white), also rgb() and names */
-            var cInt = this._lmGlColorInt(colorHex || '#ffffff');
-            if (cInt < 0) cInt = 0xffffff;
-            var rR = ((cInt >> 16) & 255) / 255;
-            var rG = ((cInt >> 8) & 255) / 255;
-            var rB = (cInt & 255) / 255;
-            var rA = alphaVal || 0.75;
-
-            for (var i = 0; i < players.length && count < max; i++) {
-                var p = players[i];
-                if (!p) continue;
-                var x = p.x, y = p.y, r = p.size || 50;
-                if (x + r < minX || x - r > maxX || y + r < minY || y - r > maxY) continue;
-
-                /* EXPANDING LAND: deform filled-batch position (jelly ON = no-op) */
-                var _fbPt = this.getLegendWorldAttachedRenderPoint(
-                    x, y, this._elMapPointA
-                );
-                x = _fbPt.x;
-                y = _fbPt.y;
-
-                var idx = count * 7;
-                data[idx] = x;
-                data[idx + 1] = y;
-                data[idx + 2] = r;
-                data[idx + 3] = rR;
-                data[idx + 4] = rG;
-                data[idx + 5] = rB;
-                data[idx + 6] = rA;
-                count++;
-            }
-
-            if (count === 0) return true;
-
-            gl.useProgram(this.glProgram);
-            gl.uniform2f(this.u_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_viewScale, 2.0 * viewScale / this.canvasWidth, 2.0 * viewScale / this.canvasHeight);
-
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, count * 7));
-
-            gl.bindVertexArray(this.glVAO);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            gl.bindVertexArray(null);
-
-            return true;
-        },
         ensureGridHelperRings() {
             /*
              * ============================================================
@@ -294,6 +54,11 @@
                 this.gridGlDashedRingInstanceVBO
             ) {
                 return true;
+            }
+
+            /* the build failed in this context: not again every frame (cleared on context loss/restore) */
+            if (this._gridHelperRingFail === gl) {
+                return false;
             }
 
             this._gridHelperRingContext =
@@ -551,12 +316,20 @@
                         vertexSource,
                         fragmentSource
                     );
-
                 if (!program) {
                     return null;
                 }
-
-                var vao =
+                var vao = null, instanceVBO = null;
+                /* a failed pipeline deletes what it made */
+                function fail() {
+                    gl.bindVertexArray(null);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                    if (instanceVBO) gl.deleteBuffer(instanceVBO);
+                    if (vao) gl.deleteVertexArray(vao);
+                    gl.deleteProgram(program);
+                    return null;
+                }
+                vao =
                     gl.createVertexArray();
 
                 gl.bindVertexArray(
@@ -578,7 +351,7 @@
                     );
 
                 if (unitPos < 0) {
-                    return null;
+                    return fail();
                 }
 
                 gl.enableVertexAttribArray(
@@ -594,9 +367,8 @@
                     0
                 );
 
-                var instanceVBO =
+                instanceVBO =
                     gl.createBuffer();
-
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
                     instanceVBO
@@ -644,7 +416,7 @@
                     color < 0 ||
                     thickness < 0
                 ) {
-                    return null;
+                    return fail();
                 }
 
                 gl.enableVertexAttribArray(
@@ -766,6 +538,16 @@
                 !solid ||
                 !dashed
             ) {
+                /* delete the half that was built, and latch the failure for this context */
+                [solid, dashed].forEach(function (pipe) {
+                    if (!pipe) return;
+                    gl.deleteBuffer(pipe.instanceVBO);
+                    gl.deleteVertexArray(pipe.vao);
+                    gl.deleteProgram(pipe.program);
+                });
+                if (!gl.isContextLost()) {
+                    this._gridHelperRingFail = gl;
+                }
                 return false;
             }
 
@@ -1338,7 +1120,7 @@
                 if (
                     count >= max
                 ) {
-                    return false;
+                    break; /* the cap: the first 5000 rings are drawn, not none */
                 }
 
                 var index =
@@ -1707,7 +1489,7 @@
                 if (
                     count >= max
                 ) {
-                    return false;
+                    break; /* the cap: the first 5000 rings are drawn, not none */
                 }
 
                 var index =
@@ -2088,102 +1870,6 @@
                 count
             );
 
-            gl.bindVertexArray(null);
-
-            return true;
-        },
-        drawWebGLBatch(cellsArray) {
-            if (!this.gl || !this.glProgram || !cellsArray || !cellsArray.length) return false;
-            var _tGL = performance.now();
-            var gl = this.gl;
-            var data = this.glInstanceData;
-            var count = 0;
-            var max = this.glMaxInstances;
-            var viewScale = this.scale || 1;
-
-            var minX, maxX, minY, maxY;
-            /* the screen, with Full Map too (it culled by the map border: every cell and pellet of
-             * the whole map went through the renderer every frame, all but the screen unseen) */
-            var halfW = (this.canvasWidth / viewScale / 2) + 200;
-            var halfH = (this.canvasHeight / viewScale / 2) + 200;
-            minX = this.camX - halfW; maxX = this.camX + halfW;
-            minY = this.camY - halfH; maxY = this.camY + halfH;
-
-            if (window.legendWasmInstance && cellsArray.length > 50) {
-                var wasmMem = window.legendWasmInstance.exports.memory.buffer;
-                var coords = new Float32Array(wasmMem, 0, cellsArray.length * 3);
-                for (var i = 0; i < cellsArray.length; i++) {
-                    var cell = cellsArray[i];
-                    if (!cell) continue;
-                    coords[i * 3] = cell.x || 0;
-                    coords[i * 3 + 1] = cell.y || 0;
-                    coords[i * 3 + 2] = (cell.size || 10) + (typeof defaultSettings !== "undefined" && defaultSettings.foodSize ? defaultSettings.foodSize : 0);
-                }
-                var outPtr = cellsArray.length * 12;
-                var visibleCount = window.legendWasmInstance.exports.wasm_cull_cells(0, cellsArray.length, minX, minY, maxX, maxY, outPtr);
-                var visibleIndices = new Int32Array(wasmMem, outPtr, visibleCount);
-                for (var v = 0; v < visibleCount && count < max; v++) {
-                    var i = visibleIndices[v];
-                    var cell = cellsArray[i];
-                    if (cell.invisible) continue;
-                    var colorHex = cell.color || (typeof defaultSettings !== "undefined" && defaultSettings.foodColor ? defaultSettings.foodColor : '#ff0000');
-                    var idx = count * 7;
-                    data[idx] = coords[i * 3];
-                    data[idx + 1] = coords[i * 3 + 1];
-                    data[idx + 2] = coords[i * 3 + 2];
-                    var cInt = cell._colorInt;
-                    if (cInt === undefined || cell._colorStr !== colorHex) {
-                        cInt = lmColorInt(colorHex);
-                        if (cInt < 0) cInt = 0xff0000;
-                        cell._colorInt = cInt;
-                        cell._colorStr = colorHex;
-                    }
-                    data[idx + 3] = ((cInt >> 16) & 255) / 255;
-                    data[idx + 4] = ((cInt >> 8) & 255) / 255;
-                    data[idx + 5] = (cInt & 255) / 255;
-                    data[idx + 6] = cell.alpha || 1.0;
-                    count++;
-                }
-            } else {
-                for (var i = 0; i < cellsArray.length && count < max; i++) {
-                    var cell = cellsArray[i];
-                    if (!cell || cell.invisible) continue;
-                    var x = cell.x, y = cell.y, r = (cell.size || 10) + (typeof defaultSettings !== "undefined" && defaultSettings.foodSize ? defaultSettings.foodSize : 0);
-                    if (x + r < minX || x - r > maxX || y + r < minY || y - r > maxY) continue;
-
-                    var colorHex = cell.color || (typeof defaultSettings !== "undefined" && defaultSettings.foodColor ? defaultSettings.foodColor : '#ff0000');
-                    var idx = count * 7;
-                    data[idx] = x;
-                    data[idx + 1] = y;
-                    data[idx + 2] = r;
-
-                    var cInt = cell._colorInt;
-                    if (cInt === undefined || cell._colorStr !== colorHex) {
-                        cInt = lmColorInt(colorHex);
-                        if (cInt < 0) cInt = 0xff0000;
-                        cell._colorInt = cInt;
-                        cell._colorStr = colorHex;
-                    }
-                    data[idx + 3] = ((cInt >> 16) & 255) / 255;
-                    data[idx + 4] = ((cInt >> 8) & 255) / 255;
-                    data[idx + 5] = (cInt & 255) / 255;
-                    data[idx + 6] = cell.alpha || 1.0;
-                    count++;
-                }
-            }
-
-            if (count === 0) return true;
-
-
-            gl.useProgram(this.glProgram);
-            gl.uniform2f(this.u_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_viewScale, 2.0 * viewScale / this.canvasWidth, 2.0 * viewScale / this.canvasHeight);
-
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, count * 7));
-
-            gl.bindVertexArray(this.glVAO);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
             gl.bindVertexArray(null);
 
             return true;

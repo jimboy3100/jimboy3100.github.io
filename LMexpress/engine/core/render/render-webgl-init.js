@@ -157,6 +157,17 @@
                             self._gridHelperRingContext =
                                 null;
 
+                            /* lazy builds that failed in the lost context are tried again */
+                            self._gridHelperRingFail =
+                                null;
+
+                            /* food list buffers of the lost context (_lmFoodSlot) */
+                            self._lmFoodGl =
+                                null;
+
+                            self._elMapMaterialFail =
+                                null;
+
                             self.gridGlSolidRingProgram =
                                 null;
 
@@ -235,6 +246,12 @@
                             console.log(
                                 '[LegendMod Grid WebGL] Context restored'
                             );
+
+                            self._gridHelperRingFail =
+                                null;
+
+                            self._elMapMaterialFail =
+                                null;
 
                             self.gridGl =
                                 null;
@@ -1509,144 +1526,6 @@
             );
         },
 
-        _getWebGLSkinAlphaMode(node) {
-            if (!node) return 'none';
-
-            if (!this.glSkinAlphaMode) {
-                this.glSkinAlphaMode = new WeakMap();
-            }
-
-            var cachedMode = this.glSkinAlphaMode.get(node);
-
-            if (cachedMode) {
-                return cachedMode;
-            }
-
-            var mode = 'unknown';
-
-            try {
-                var sampleCanvas = document.createElement('canvas');
-                sampleCanvas.width = 64;
-                sampleCanvas.height = 64;
-
-                var sampleCtx =
-                    sampleCanvas.getContext('2d', { willReadFrequently: true }) ||
-                    sampleCanvas.getContext('2d');
-
-                sampleCtx.clearRect(0, 0, 64, 64);
-                sampleCtx.drawImage(node, 0, 0, 64, 64);
-
-                var pixels = sampleCtx.getImageData(0, 0, 64, 64).data;
-                mode = 'opaque';
-
-                for (var y = 3; y < 61 && mode !== 'partial'; y++) {
-                    var dy = y - 31.5;
-
-                    for (var x = 3; x < 61; x++) {
-                        var dx = x - 31.5;
-
-                        if (dx * dx + dy * dy > 28.5 * 28.5) {
-                            continue;
-                        }
-
-                        var alpha = pixels[(y * 64 + x) * 4 + 3];
-
-                        if (alpha > 0 && alpha < 250) {
-                            mode = 'partial';
-                            break;
-                        }
-
-                        if (alpha === 0 && mode === 'opaque') {
-                            mode = 'binary';
-                        }
-                    }
-                }
-            } catch (error) {
-                mode = 'unknown';
-            }
-
-            this.glSkinAlphaMode.set(node, mode);
-            return mode;
-        },
-
-        _resolveWebGLSkin(cell, uploadReadyImage) {
-            if (
-                !cell ||
-                !lmSkinsShown() ||
-                cell.isEjected
-            ) {
-                return {
-                    requested: false,
-                    layer: -1,
-                    node: null,
-                    alphaMode: 'none'
-                };
-            }
-
-            var node = null;
-
-            try {
-                /* the same key as Cell.draw and the cell batch (lmWorldSkinKey) */
-                var _wLk = cell._lmOwnProxy || cell;
-                var _wKey = lmWorldSkinKey(cell,
-                    /* MB-R02: empty profile skin = no skin; skip nick-based fallback */
-                    (_wLk._lmProfileSkin && !_wLk.skin) ? null :
-                    application.customSkinKey(
-                    _wLk.targetNick,
-                    _wLk.color,
-                    _wLk.skin,
-                    false,
-                    !!(_wLk.isPlayerCell || _wLk.isPlayerCellMulti)
-                ));
-                node = _wKey ? application.getCachedSkin(application.customSkinsCache, _wKey) : null;
-            } catch (error) { }
-
-            if (
-                !node ||
-                node._failed ||
-                !(
-                    node.naturalWidth > 0 ||
-                    node.width > 0 ||
-                    node.videoWidth > 0
-                )
-            ) {
-                return {
-                    requested: false,
-                    layer: -1,
-                    node: null,
-                    alphaMode: 'none'
-                };
-            }
-
-            var alphaMode = this._getWebGLSkinAlphaMode(node);
-
-            if (alphaMode === 'partial' || alphaMode === 'unknown') {
-                return {
-                    requested: true,
-                    layer: -1,
-                    node: node,
-                    alphaMode: alphaMode
-                };
-            }
-
-            if (!this.glSkinNodeMap) {
-                this.glSkinNodeMap = new WeakMap();
-            }
-
-            var mappedLayer = this.glSkinNodeMap.get(node);
-
-            if (typeof mappedLayer !== 'number' && uploadReadyImage) {
-                mappedLayer = this.uploadSkinTexture(node, node, !!(cell && (cell.isPlayerCell || cell.isPlayerCellMulti)));
-            }
-
-            return {
-                requested: true,
-                layer: typeof mappedLayer === 'number' ? mappedLayer : -1,
-                node: node,
-                alphaMode: alphaMode
-            };
-        },
-
         canUseWebGLScene(
             cellsArray
         ) {
@@ -1654,6 +1533,8 @@
             this._glSkinFrame = (this._glSkinFrame || 0) + 1;
             /* no per-cell overlay marks until the cell loop below finds some */
             this._lmFgFxN = 0;
+            /* the GL batch culls pad this while the Expanding Land deformation shows */
+            var _glCullPad = this._lmDeformCullPad ? this._lmDeformCullPad() : 0;
             /* why this frame stays on Canvas2D, for the checks below that name one */
             this._lmGlFallback = '';
             /* set again by the first rule that keeps this frame on Canvas2D */
@@ -2074,7 +1955,7 @@
 
                 /* outside the view the GL batch draws (200 around the screen): cell.draw draws
                  * this cell in its Canvas2D branch, on this.ctx under the GL layer */
-                var _glOut = !this._isCellInsideFrame(cell, 200);
+                var _glOut = !this._isCellInsideFrame(cell, 200 + _glCullPad);
 
                 /* badges / effects of cells off screen too: an effect can reach in */
                 if (_glFgCheck) {
@@ -2100,7 +1981,7 @@
                         !this
                             ._isCellInsideFrame(
                                 cell,
-                                250
+                                250 + _glCullPad
                             )
                     ) {
                         continue;
@@ -2937,11 +2818,15 @@
              * ============================================================
              */
 
-            this.canvas.width =
-                physicalWidth;
+            /* a canvas is sized only when its size changes: setting width/height reallocates
+             * (and clears) the backing store and the GL drawing buffers, every tab return and
+             * window resize did it for all five layers */
+            function _lmSize(c) {
+                if (c.width !== physicalWidth) c.width = physicalWidth;
+                if (c.height !== physicalHeight) c.height = physicalHeight;
+            }
 
-            this.canvas.height =
-                physicalHeight;
+            _lmSize(this.canvas);
 
             this.canvas.style.width =
                 this.canvasWidth +
@@ -2964,11 +2849,7 @@
              */
 
             if (this.backgroundCanvas) {
-                this.backgroundCanvas.width =
-                    physicalWidth;
-
-                this.backgroundCanvas.height =
-                    physicalHeight;
+                _lmSize(this.backgroundCanvas);
 
                 this.backgroundCanvas.style.width =
                     this.canvasWidth +
@@ -2986,11 +2867,7 @@
              */
 
             if (this.gridCanvas) {
-                this.gridCanvas.width =
-                    physicalWidth;
-
-                this.gridCanvas.height =
-                    physicalHeight;
+                _lmSize(this.gridCanvas);
 
                 this.gridCanvas.style.width =
                     this.canvasWidth +
@@ -3017,11 +2894,7 @@
              */
 
             if (this.glCanvas) {
-                this.glCanvas.width =
-                    physicalWidth;
-
-                this.glCanvas.height =
-                    physicalHeight;
+                _lmSize(this.glCanvas);
 
                 this.glCanvas.style.width =
                     this.canvasWidth +
@@ -3048,11 +2921,7 @@
              */
 
             if (this.overlayCanvas) {
-                this.overlayCanvas.width =
-                    physicalWidth;
-
-                this.overlayCanvas.height =
-                    physicalHeight;
+                _lmSize(this.overlayCanvas);
 
                 this.overlayCanvas.style.width =
                     this.canvasWidth +

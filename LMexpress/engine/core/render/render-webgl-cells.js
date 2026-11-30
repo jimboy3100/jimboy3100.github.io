@@ -11,6 +11,23 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /* the cull pad of the Expanding Land map deformation (it moves cells up to ~700): the
+         * Canvas cell pass (renderFrame) and drawCachedFood pad 1000 while it shows; the GL
+         * culls pad the same, or a cell deformed onto the screen is left to Canvas2D under GL */
+        _lmDeformCullPad() {
+            return (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible()) ? 1000 : 0;
+        },
+
+        /* cell.isInView() widened by pad (the same test LM.prepareJellyCells prepares perimeters by) */
+        _lmJellyInView(cell, pad) {
+            if (cell.isInView()) return true;
+            return pad > 0 && cell.id > 0 &&
+                cell.x + cell.size + 40 + pad > LM.camMinX &&
+                cell.y + cell.size + 40 + pad > LM.camMinY &&
+                cell.x - cell.size - 40 - pad < LM.camMaxX &&
+                cell.y - cell.size - 40 - pad < LM.camMaxY;
+        },
+
         initWebGLJellyRenderer(
             gl,
             createAndLinkProgram
@@ -1761,19 +1778,17 @@
             isParty,
             skinArrayAtStart
         ) {
-            var result = {
-                requested:
-                    false,
-
-                layer:
-                    -1,
-
-                alpha:
-                    1.0,
-
-                arrayChanged:
-                    false
-            };
+            /* one scratch result, reused per cell (the batch reads it before resolving the
+             * next cell and keeps no reference): no allocation per visible cell per frame */
+            var result = this._lmJellySkinRes || (this._lmJellySkinRes = {
+                requested: false, layer: -1, alpha: 1.0, arrayChanged: false, video: false, canvasOnly: false
+            });
+            result.requested = false;
+            result.layer = -1;
+            result.alpha = 1.0;
+            result.arrayChanged = false;
+            result.video = false;
+            result.canvasOnly = false;
 
 
             if (
@@ -2210,6 +2225,10 @@
                 var jellyContour =
                     defaultmapsettings.cellContours ? 10 : 0;
 
+                /* Expanding Land deformation: the cull pad of the Canvas pass (see _lmDeformCullPad) */
+                var _jellyCullPad =
+                    this._lmDeformCullPad();
+
 
                 var needFill =
                     0;
@@ -2287,8 +2306,7 @@
                     ) {
                         try {
                             if (
-                                !jellyCountCell
-                                    .isInView()
+                                !this._lmJellyInView(jellyCountCell, _jellyCullPad)
                             ) {
                                 continue;
                             }
@@ -2587,7 +2605,7 @@
                     ) {
                         try {
                             if (
-                                !cell.isInView()
+                                !this._lmJellyInView(cell, _jellyCullPad)
                             ) {
                                 continue;
                             }
@@ -3603,8 +3621,9 @@
             var minX, maxX, minY, maxY;
             /* the screen, with Full Map too (it culled by the map border: every cell and pellet of
              * the whole map went through the renderer every frame, all but the screen unseen) */
-            var halfW = (this.canvasWidth / viewScale / 2) + 200;
-            var halfH = (this.canvasHeight / viewScale / 2) + 200;
+            var _cullPad = this._lmDeformCullPad();
+            var halfW = (this.canvasWidth / viewScale / 2) + 200 + _cullPad;
+            var halfH = (this.canvasHeight / viewScale / 2) + 200 + _cullPad;
             minX = this.camX - halfW; maxX = this.camX + halfW;
             minY = this.camY - halfH; maxY = this.camY + halfH;
 

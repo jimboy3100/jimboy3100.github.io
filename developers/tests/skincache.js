@@ -163,7 +163,8 @@ check('unpremultiply table: rounds half to even in 32-bit floats (p 5 at alpha 6
     check('WebGL batch asks customSkinKey with name, colour, skin and own flag', drawn === true && asked.join() === ['skinned|#3388ff|sk1|false|false', 'plain|#3388ff||false|false', 'me|#3388ff||false|true', 'unit|#3388ff||false|true'].join(), asked.join());
     check('  and draws the key it gives, nothing for the others (no lookup of its own)', touched.join() === 'key:own', touched.join());
     asked.length = 0; touched.length = 0;
-    const jr = R._resolveWebGLJellySkin(cells[0], false, R.glSkinArray), jn = R._resolveWebGLJellySkin(cells[1], false, R.glSkinArray);
+    /* the resolver reuses one scratch result: copy it before resolving the next cell */
+    const jr = Object.assign({}, R._resolveWebGLJellySkin(cells[0], false, R.glSkinArray)), jn = Object.assign({}, R._resolveWebGLJellySkin(cells[1], false, R.glSkinArray));
     check('jelly skin resolver: the same lookup and key', asked[0] === 'skinned|#3388ff|sk1|false|false' && jr.requested && jr.layer === 3 && !jn.requested && touched.join() === 'key:own', JSON.stringify([asked, jr, jn, touched]));
     win.LMDyingLight = { isEnabled() { return true; }, getFallbackSkinKey() { return 'key:dl'; } };
     R.__dlSync();

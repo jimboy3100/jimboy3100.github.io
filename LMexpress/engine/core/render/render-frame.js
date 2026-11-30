@@ -1702,7 +1702,8 @@
                     LM.prepareJellyCells(
                         LM.cells,
                         _jellyCells,
-                        !_jellyStep
+                        !_jellyStep,
+                        this._lmDeformCullPad()
                     );
 
 
@@ -2264,6 +2265,9 @@
                     typeof this.ctx.getTransform === 'function' && !this._lmFgHeld() &&
                     (this._lmFgFxN > 0 || this._lmRingFg || this._glFbArrowActive ||
                         ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && !defaultmapsettings.bubbleCursorTracker) ||
+                        /* the Canvas2D fallbacks of the cursor bubbles and the line split guide (no GL program) */
+                        ((LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker && !this.glBubbleProgram) ||
+                        (LM.lineSplitActive && !this.glLineProgram) ||
                         (this._spawnEffect && this._spawnEffect.active) || _deathParticles.length > 0 || (LM._lmPings && LM._lmPings.length) ||
                         (window.LMHudHelpers && window.LMHudHelpers.worldActive && window.LMHudHelpers.worldActive(LM))));
                 if (_lmFgOn) {

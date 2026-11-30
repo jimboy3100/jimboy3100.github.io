@@ -321,7 +321,8 @@
                 /* the bubble look of Cursor tracking (drawPostCellOverlays draws its line look) */
                 if (defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker) {
                     /* the selected player's cells (was always the main player's, also with a unit selected) */
-                    this.drawBCursorTracking(this.ctx, window.multiboxPlayerEnabled ? lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])) : LM.playerCells, LM.cursorX, LM.cursorY);
+                    /* its Canvas2D fallback (no GL bubble program) goes above the GL cells too */
+                    this.drawBCursorTracking((this._gpuSceneActive && this._foregroundCtx) || this.ctx, window.multiboxPlayerEnabled ? lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])) : LM.playerCells, LM.cursorX, LM.cursorY);
                 }
                 if (defaultmapsettings.FBTracking && LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible) {
                     /* When WebGL drew the cells, the main canvas is below the GL layer:
@@ -331,7 +332,8 @@
                 }
             }
             if (LM.lineSplitActive) {
-                this.drawLineSplitGuide(this.ctx);
+                /* its Canvas2D fallback (no GL line program) on the overlay in WebGL frames, above the cells */
+                this.drawLineSplitGuide((this._gpuSceneActive && this._foregroundCtx) || this.ctx);
             }
         },
         /* Line split aim guide: from the unit's biggest cell to the locked spot. */
@@ -430,7 +432,15 @@
                 Math.sin(ang) *
                 distance;
 
-            LM.sendPosition();
+            /* Sent from here because the mouse (getCursorPosition) overwrites this aim before
+             * the 40 ms position timer runs; it went out every frame (144/s at 144 Hz). Now at
+             * the timer's cadence: when nothing was sent for 35 ms, or when anything else sent
+             * since this last did (that send may carry the mouse aim): at most ~2 per 40 ms. */
+            var _rmbNow = Date.now(), _rmbLast = LM._lmLastCursorAt || 0;
+            if (_rmbLast !== this._lmRmbSentAt || _rmbNow - _rmbLast >= 35) {
+                LM.sendPosition();
+                this._lmRmbSentAt = LM._lmLastCursorAt || 0;
+            }
         },
         /* ctx: where renderFrame draws over the cells (the overlay in a WebGL frame) */
         drawRings(ctx) {
@@ -2278,10 +2288,7 @@
                 14 +
                 2 / scale;
 
-            const alpha =
-                12 +
-                1 / scale;
-
+            /* (ctx, players, scale, width, alpha, stroke): the bubbles are drawn at alpha 0.75 */
             /*
              * Canvas2D, as drawHelpers and drawBubbleCircles describe: on
              * the GL cell layer the bubbles
@@ -2291,8 +2298,8 @@
             this.drawBubbleCircles(
                 ctx,
                 ip,
+                scale,
                 width,
-                alpha,
                 0.75,
                 defaultSettings.enemyBSTEDColor
             );
@@ -2300,8 +2307,8 @@
             this.drawBubbleCircles(
                 ctx,
                 biggerSte,
+                scale,
                 width,
-                alpha,
                 0.75,
                 defaultSettings.enemyBSTEColor
             );
@@ -2309,8 +2316,8 @@
             this.drawBubbleCircles(
                 ctx,
                 biggetCell,
+                scale,
                 width,
-                alpha,
                 0.75,
                 defaultSettings.enemyBColor
             );
@@ -2318,8 +2325,8 @@
             this.drawBubbleCircles(
                 ctx,
                 ss,
+                scale,
                 width,
-                alpha,
                 0.75,
                 defaultSettings.splitRangeColor
             );
@@ -2327,8 +2334,8 @@
             this.drawBubbleCircles(
                 ctx,
                 smallerCell,
+                scale,
                 width,
-                alpha,
                 0.75,
                 defaultSettings.enemySColor
             );
@@ -2336,8 +2343,8 @@
             this.drawBubbleCircles(
                 ctx,
                 smallSte,
+                scale,
                 width,
-                alpha,
                 0.75,
                 defaultSettings.enemySSTEColor
             );
@@ -2345,8 +2352,8 @@
             this.drawBubbleCircles(
                 ctx,
                 ap,
+                scale,
                 width,
-                alpha,
                 0.75,
                 defaultSettings.enemySSTEDColor
             );
@@ -2537,6 +2544,8 @@
              * Canvas2D only: every cell and virus must cover the opponent
              * bubbles, and the GL layer is above this canvas.
              */
+            /* a list not built (null) draws nothing: it threw and aborted the scene frame */
+            if (!players) return;
             if (players.length) this._lmFoodUnder = true;
             for (let length = 0; length < players.length; length++) {
                 let t = players[length];
