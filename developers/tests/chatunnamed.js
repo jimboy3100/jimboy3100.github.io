@@ -323,5 +323,16 @@ const msgText = (html) => { const m = /<span class="message-text">(.*?)<\/span>/
   check('#id before chat nicks: shown only with the option on and for relay ids', off.indexOf('lm-chat-id') === -1 && on.indexOf('#4242</span>') !== -1 && on.indexOf('#4242') < on.indexOf('message-nick') && srv.indexOf('lm-chat-id') === -1, on);
 }
 
+{
+  /* muting a player by nick (_lmMutedNicks) who has your nick: his relay lines are dropped, your own
+   * (your relay id: shown only through the relay echo) are not */
+  const b = boot();
+  b.app._lmMutedNicks = new Set(['Me']);
+  b.relay('Me: from the namesake', 9);
+  check('nick mute: the muted namesake is dropped', b.box.length === 0, b.box.join(' | '));
+  b.relay('Me: my own line', b.app.playerID);
+  check('nick mute: your own relay line with the same nick is shown', b.box.length === 1 && msgText(b.box[0]) === 'my own line', b.box.join(' | '));
+}
+
 console.log(failed ? failed + ' FAILED' : 'all ok');
 process.exit(failed ? 1 : 0);

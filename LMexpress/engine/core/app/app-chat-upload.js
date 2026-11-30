@@ -115,7 +115,8 @@
                     //var pattern = /.*(s).*e.*n.*p.*a.*/i;
                     //var pattern2 = /.*(m).*i.*s.*t.*i.*/i;
                     //var pattern = /.*(s|5).*e.*n.*p.*a.*/i;
-                    var _lmNickMuted = !!(this._lmMutedNicks && _lmSep > 0 && this._lmMutedNicks.has(msg.slice(0, _lmSep)));
+                    /* your own line (your relay id) is never nick-muted: a muted player may share your nick */
+                    var _lmNickMuted = plId !== this.playerID && !!(this._lmMutedNicks && _lmSep > 0 && this._lmMutedNicks.has(msg.slice(0, _lmSep)));
                     if (!_lmNickMuted && !pattern.test(_lmTxt) && !pattern2.test(_lmTxt) && !msg.includes(pattern3)) {
 
                         if (legendmod.integrity || !LM.chatableServer) {
