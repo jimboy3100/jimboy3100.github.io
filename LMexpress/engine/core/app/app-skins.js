@@ -541,6 +541,11 @@
              * never asked twice in one load: the resolver lists each place once.
              */
             var candidateFailed = function () {
+                /* a picture found blank is dropped for good: no Image-tag retry, no next place */
+                if (window._lmBlankSkins[url]) {
+                    if (app._pendingSkinLoads) app._pendingSkinLoads.delete(url);
+                    return;
+                }
                 if (!isResolved && netIdx + 1 < netCands.length) {
                     netIdx++;
                     networkQueueReleased = false;
@@ -613,6 +618,7 @@
 
                 var fallbackToImageTag = function () {
                     if (isResolved || (img && img[url])) { onDone(); return; }
+                    if (window._lmBlankSkins[url]) { onDone(); candidateFailed(); return; }
                     if (isVideo) {
                         img[url] = new Video();
                     } else {

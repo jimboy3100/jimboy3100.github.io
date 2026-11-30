@@ -2580,19 +2580,6 @@
                 result.preventDefault();
                 app.changeTarget();
             });
-            $(document).on("click", ".team-top-limit", function (event) {
-                event.preventDefault();
-                var template = $(this);
-                /** @type {number} */
-                var param = parseInt(template.attr("data-limit"));
-                if (param) {
-                    app.setTop5limit(param);
-                    app.displayTop5();
-                    $(".team-top").text(param);
-                    $(".team-top-limit").removeClass("active");
-                    template.addClass("active");
-                }
-            });
             $(document).on("click", "#top5-pos .set-target", function (event) {
                 event.preventDefault();
                 /* the team list with skins makes every row a target link: with Show targeting off it targets nothing (the plain list has no link then) */
