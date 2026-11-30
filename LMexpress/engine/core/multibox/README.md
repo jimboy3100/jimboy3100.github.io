@@ -51,6 +51,14 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   no slot is renumbered. `lmMbPlayers.attach` refuses a unit that is not `player === true`.
 - Each connection has its own coordinate transform (`spect.js` "Coordinates" comment); a Full Map source
   contributes only from its first world update and not while stalled or dead (`lmSrcContributes`).
+- A Full Map tile stalled for `Spect.LM_TILE_RENEW_MS` (10 s) is renewed (its socket closed, onclose's
+  backoff reconnects it). The grid's health is computed once per tile tick round (`Spect._lmTileGroupNow`,
+  no timer of its own; `lmFullMapHealth().group`): when at least half of the tiles go silent together (3 or more, or 2 with the main socket
+  silent too or after a gap in the ticks; silent: no world update,
+  camera or ghost list for `LM_TILE_STALE_MS`: a frozen page, an outage) a silent tile's renewal waits
+  `LM_TILE_GROUP_HOLD_MS` (10 s), then one per `LM_TILE_RENEW_GAP_MS` (1 s); an isolated stall is renewed
+  as before. The tile states, coverage and contribution are not changed by it (stalled stays stalled), and
+  failed / refused / captcha tiles and players are never counted or reconnected by it.
 - Each unit's lifecycle state (`_lmUnitState`) has one writer, `lmMbPlayers.unitTo` (see
   "Lifecycle" below); do not write it anywhere else.
 

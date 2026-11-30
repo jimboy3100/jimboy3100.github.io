@@ -54,8 +54,11 @@ const methods = ['        drawViewPorts(ctx) {', '        _lmViewTrim(g, n) {', 
 const spectMethods = ['    getX(x) {', '    getY(y) {', '    convertX(x) {', '    convertY(y) {', '    _lmTileDisplay() {', '    _lmTileRaw(now) {', '    _lmTileTick(now) {',
     '    _lmXf() {', '    worldToRawX(x) {', '    worldToRawY(y) {', '    rawToWorldX(x) {', '    rawToWorldY(y) {', '    _lmTileArrived(raw, now) {',
     '    _lmWorldRectDisplay(r, out) {', '    _lmServerViewDisplay(out, anyAge) {', '    _lmServerViewWorld(out, anyAge) {', '    _lmFeedOk() {',
-    '    _lmCamFresh(now) {', '    _lmWorldStamp() {', '    _lmFresh(now) {', '    _lmCoverageOk(now) {', '    isSocketOpen() {']
+    '    _lmCamFresh(now) {', '    _lmWorldStamp() {', '    _lmFresh(now) {', '    _lmCoverageOk(now) {', '    isSocketOpen() {',
+    '    _lmRxStamp() {', '    _lmSilent(now) {', '    _lmRenewOk(now) {', '    static _lmTileGroupNow(now) {']
     .map((m) => [m, block(m, 0, spectSrc)]);
+/* the tile renewal's constants and group health (Spect.LM_TILE_RENEW_MS ... Spect._lmTileGroup), after the class */
+const grp0 = spectSrc.indexOf('/* Full Map tile renewal (Spect._lmTileTick'), grp1 = spectSrc.indexOf('window.sendAction', grp0);
 /* the coordinate contract (lmRawToWorld ... lmXfInv), top of spect.js, which those methods use */
 const xf0 = spectSrc.indexOf('var LM_WORLD_SIZE'), xf1 = spectSrc.indexOf('/* orientation candidates');
 /* the server view estimate and the planner: top of spect.js, up to addFullSpectator */
@@ -71,6 +74,7 @@ const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].m
 const missing = methods.concat(spectMethods).filter((m) => !m[1]).map((m) => m[0].trim()).concat(dv ? [] : ['drawViewport'])
     .concat(head0 >= 0 && head1 > head0 ? [] : ['spect.js lmServerViewSize / lmFullMapPlan'])
     .concat(xf0 >= 0 && xf1 > xf0 ? [] : ['spect.js coordinate contract'])
+    .concat(grp0 >= 0 && grp1 > grp0 ? [] : ['spect.js tile renewal constants'])
     .concat(obs0 >= 0 && obs1 > obs0 ? [] : ['lmObsTrack / lmObsOfSource'])
     .concat(slotOf ? [] : ['lmMbSlotOf']).concat(slotCol ? [] : ['LM_MB_RING_DEFAULT_COLORS']);
 if (missing.length) { console.log('FAIL code not found: ' + missing.join(', ')); process.exit(1); }
@@ -104,7 +108,9 @@ function env(o) {
          * the pellet (radius 10) view box, so a bigger cell is in view up to (size - 10) past it */
         'outsideServerView(rawX, rawY, size) { var v = this._lmServerViewWorld(); if (!v) return false;\n' +
         'var x = this.rawToWorldX(rawX), y = this.rawToWorldY(rawY), pad = size > 10 ? size - 10 : 0;\n' +
-        'return x < v[0] - pad || y < v[1] - pad || x > v[2] + pad || y > v[3] + pad; }\n};', c);
+        'return x < v[0] - pad || y < v[1] - pad || x > v[2] + pad || y > v[3] + pad; }\n};' +
+        /* the methods name their class (Spect._lmTileGroupNow, Spect.LM_TILE_RENEW_MS) */
+        '\nvar Spect = SpectXY;\n' + spectSrc.slice(grp0, grp1), c);
     const dr = c.drawRender;
     /* pellets put into foodMulti go into their connection's index too, as in spect.js */
     Object.defineProperty(LM.foodMulti, 'track', { value: (cell, n) => c.lmObsTrack(cell, n) });

@@ -1074,5 +1074,51 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
     }
 }
 
+/* 14. Idea 06 (Full Map group renewal, Spect._lmTileGroupNow / _lmSilent), packet evidence through the real
+ *     handlers: an empty whole world update (opcode 16 with no cell) is a valid packet, so is a camera (17):
+ *     a tile fed so is not silent; a world update that does not parse is no silence either (its own renewal,
+ *     _lmBadWorldUpdate); a delay of the grid needs at least half of the counted tiles silent and 3 of them
+ *     (or the main socket silent too); a player unit, a tile of another server and a tile with nothing yet
+ *     are not counted */
+{
+    const LM = mainClient(-7071.067811865476, -7071.067811865476), ctx = load(LM), S = ctx.window.Spect;
+    LM.ws = 'wss://t';
+    const op17 = (x, y, sc) => { const v = new DataView(new ArrayBuffer(13)); v.setUint8(0, 17); v.setFloat32(1, x, true); v.setFloat32(5, y, true); v.setFloat32(9, sc, true); return v; };
+    const tile = (n, extra) => {
+        const sp = Object.create(S.prototype);
+        Object.assign(sp, { number: n, player: false, integrity: true, connectionGeneration: 1, staticX: 0, staticY: 0, tile: n });
+        sp.resetConnectionState();
+        Object.assign(sp, { ws: 'wss://t', socket: { readyState: 1, OPEN: 1, send() { }, close() { this.readyState = 3; } }, _openedAt: 1 }, extra || {});
+        ctx.window.spects.push(sp);
+        return sp;
+    };
+    const now = Date.now();
+    const t = [1, 2, 3, 4, 5, 6].map((n) => tile(n));
+    t.forEach((s) => { s._lmWorldAt = s._lmCamAt = now - 5000; });
+    const unitP = tile(7, { player: true, tile: null }), other = tile(8, { ws: 'wss://other' }), none = tile(9);
+    unitP._lmWorldAt = other._lmWorldAt = now - 5000;
+    const ok16 = t[0].updateCells(packet([]), 0);
+    t[1].handleMessage(op17(10, 20, 0.4));
+    const bad16 = t[2].updateCells(Buffer.from([0]), 0);
+    const n1 = Date.now();
+    check('Idea 06: an empty opcode 16 is accepted and stamped, a camera (17) is stamped: neither tile is silent; a cut 16 is rejected and no silence (its own renewal)',
+        ok16 === true && t[0]._lmWorldAt >= now && !t[0]._lmSilent(n1) && t[1]._lmCamAt >= now && !t[1]._lmSilent(n1) && bad16 !== true && t[2]._lmBadRun === 1 && !t[2]._lmSilent(n1) &&
+        t[3]._lmSilent(n1), [ok16, bad16, t[2]._lmBadRun].join());
+    let g = S._lmTileGroupNow(n1);
+    check('  ... counted: the 6 tiles of this server with packets (not the player unit, the other server\'s tile, the tile with nothing yet); 3 silent of 6: a delay of the grid',
+        g.eligible === 6 && g.silent === 3 && g.correlated === true && g.since === n1 && !none._lmSilent(n1), JSON.stringify(g));
+    t[3]._lmCamAt = n1;
+    g = S._lmTileGroupNow(n1 + 100);
+    check('  ... 2 silent of 6 (main socket served): no longer a delay, the episode goes on while more than one is silent', g.silent === 2 && g.correlated === false && g.since === n1, JSON.stringify(g));
+    LM._lmLastWorldUpdate = n1 - 5000;
+    g = S._lmTileGroupNow(n1 + 200);
+    check('  ... the main socket silent too: 2 of 6 is not half, still no delay', g.silent === 2 && g.correlated === false, JSON.stringify(g));
+    t[4]._lmCamAt = n1;
+    g = S._lmTileGroupNow(n1 + 300);
+    check('  ... one silent left: the episode ends (an isolated stall, renewed as before)', g.silent === 1 && g.since === 0 && g.holdAt === 0, JSON.stringify(g));
+    g = S._lmTileGroupNow(n1 + 350);
+    check('  ... computed once per tick round (100 ms): the same result within it', g.at === n1 + 300);
+}
+
 console.log(failed ? 'FAILED ' + failed : 'all spectcoords checks passed');
 process.exit(failed ? 1 : 0);

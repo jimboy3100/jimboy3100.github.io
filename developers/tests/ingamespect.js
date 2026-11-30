@@ -1127,6 +1127,141 @@ for (const withUnit of [false, true]) {
         check('    ... the main client\'s check failing twice: the toast and the menu as before' + tag, e.ctx.toasts === 1 && (e.ctx.menuShown || 0) === (withUnit ? 0 : 1), [e.ctx.toasts, e.ctx.menuShown].join());
         e.app.setShowFullSpectator();
     }
+    /* (33) Idea 06: group-aware Full Map renewal. A tile stalled LM_TILE_RENEW_MS is renewed as before when the
+     * others are served (an isolated stall); when the grid goes silent together (page frozen or throttled, an
+     * outage, the main socket too) the renewals wait LM_TILE_GROUP_HOLD_MS and then go one per
+     * LM_TILE_RENEW_GAP_MS, all within that bound; the coverage stays truthful (stalled, not covering or
+     * contributing); a camera without world updates is no silence; refused / captcha tiles are never reconnected;
+     * a private server ends the episode; the players (playing, with a unit) are never touched; Rotate Map moves no
+     * tile target. A fake clock (Date.now) drives the tile ticks every 100 ms. */
+    {
+        const K = (e) => vm.runInContext('({ renew: Spect.LM_TILE_RENEW_MS, hold: Spect.LM_TILE_GROUP_HOLD_MS, gap: Spect.LM_TILE_RENEW_GAP_MS })', e.ctx);
+        const G = (e) => vm.runInContext('Spect._lmTileGroup', e.ctx);
+        const start = () => {
+            const e = mk();
+            let clock = Date.now();
+            const RealDate = Date;
+            e.ctx.Date = class extends RealDate { static now() { return clock; } };
+            e.LM.play = true;
+            e.app.setShowFullSpectator();
+            const tiles = e.tiles();
+            tiles.forEach(e.handshake);
+            const t0 = clock;
+            tiles.forEach((t) => { e.live(t, t0); t._openedAt = t0 - 600000; });
+            e.LM._lmLastWorldUpdate = t0;
+            const fresh = (t, n) => { t._lmCamAt = t.time = t._lmWorldAt = n - 20; };
+            const closed = new Map();
+            /* tile ticks every 100 ms from..to; feed(n) (packets) and at(n) (observations) before each round */
+            const run = (from, to, feed, at) => {
+                for (let n = from; n <= to; n += 100) {
+                    clock = n;
+                    if (feed) feed(n);
+                    if (at) at(n);
+                    for (const t of tiles) {
+                        const s = t.socket;
+                        if (!s || s.closed) continue;
+                        t._lmTileTick(n);
+                        if (s.closed && !closed.has(t)) closed.set(t, n);
+                    }
+                }
+            };
+            /* when a tile live at t0 and stalled since is due for renewal: its first tick past the camera / world
+             * freshness (t0 + 3100) plus LM_TILE_RENEW_MS */
+            const due = t0 + 3100 + K(e).renew + 100;
+            return { e, tiles, t0, fresh, closed, run, due, k: K(e), times: () => [...closed.values()].sort((a, b) => a - b) };
+        };
+        const spaced = (times, gap) => times.slice(1).every((v, i) => v - times[i] >= gap);
+        {
+            const s = start(), bad = s.tiles[6];
+            s.run(s.t0 + 100, s.t0 + 30000, (n) => { s.e.LM._lmLastWorldUpdate = n; s.tiles.forEach((t) => { if (t !== bad) s.fresh(t, n); }); });
+            check('(33) Idea 06 one tile stalls, the others served: renewed as before (10 s after it stalled), alone, no delay episode' + tag,
+                s.closed.get(bad) === s.due && s.due === s.t0 + 13200 && s.closed.size === 1 && !G(s.e).since && s.e.unitOk() && s.e.LM.play === true, [s.closed.get(bad) - s.t0, s.closed.size].join());
+        }
+        {
+            const s = start();
+            let mid = null, sent0 = null, sent1 = null;
+            const half = s.due + s.k.hold / 2;
+            s.run(s.t0 + 100, s.t0 + 60000, null, (n) => {
+                if (n === half - 100) sent0 = s.tiles.map((t) => t._lmTileSentX + ',' + t._lmTileSentY).join();
+                if (n === half) {
+                    mid = { h: s.e.ctx.lmFullMapHealth(), st: s.tiles.map((t) => t._lmTileStateNow(n)), covers: s.tiles.filter((t) => t._lmCoverageOk(n)).length,
+                        contrib: s.tiles.filter((t) => s.e.ctx.lmSrcContributes(t, n)).length };
+                    s.e.LM.vnr = 2; /* Rotate Map in the middle of the hold */
+                }
+                if (n === half + 2000) { sent1 = s.tiles.map((t) => t._lmTileSentX + ',' + t._lmTileSentY).join(); s.e.LM.vnr = 0; }
+            });
+            const times = s.times();
+            check('(33) every tile silent together (the main socket too): none renewed at its 10 s mark, the first one ' + s.k.hold + ' ms later' + tag,
+                times[0] === s.due + s.k.hold, times[0] - s.due);
+            check('    ... then one tile per ' + s.k.gap + ' ms, never two in one gap; all 15 renewed within the bound (hold + 14 gaps)' + tag,
+                times.length === 15 && spaced(times, s.k.gap) && times[14] <= s.due + s.k.hold + 14 * s.k.gap + 100, times.map((v) => v - s.due).join());
+            check('    ... during the hold the coverage stays truthful: every tile stalled, none covering or contributing, the delay reported' + tag,
+                !!mid && mid.st.every((x) => x === 'stalled') && mid.h.stalled === 15 && mid.h.covering === 0 && mid.covers === 0 && mid.contrib === 0 &&
+                mid.h.group.correlated === true && mid.h.group.silent === 15 && mid.h.group.eligible === 15 && mid.h.group.mainSilent === true && mid.h.group.holdMs > 0,
+                mid && JSON.stringify(mid.h.group));
+            check('    ... Rotate Map during the hold: the same tile targets, the same schedule; playing and the unit untouched' + tag,
+                !!sent0 && sent0 === sent1 && s.e.unitOk() && s.e.LM.play === true && s.e.ctx.spects.every((t) => !t.player || !t.closedByUser));
+        }
+        {
+            const s = start(), all = (n) => { s.e.LM._lmLastWorldUpdate = n; s.tiles.forEach((t) => s.fresh(t, n)); };
+            s.run(s.t0 + 100, s.t0 + 5000, all);
+            s.run(s.t0 + 65000, s.t0 + 65000);
+            const gap = G(s.e).gap, stalled = s.tiles.filter((t) => t._lmTileStateNow(s.t0 + 65000) === 'stalled').length;
+            s.run(s.t0 + 65100, s.t0 + 90000, all);
+            check('(33) a hidden / frozen page resumed after 60 s without a tick, its queued packets right after: stalled at the resume (truthful), no tile renewed' + tag,
+                gap === true && stalled === 15 && s.closed.size === 0 && s.tiles.every((t) => t._lmTileStateNow(s.t0 + 90000) === 'live'), [gap, stalled, s.closed.size].join());
+        }
+        {
+            const s = start(), all = (n) => { s.e.LM._lmLastWorldUpdate = n; s.tiles.forEach((t) => s.fresh(t, n)); };
+            s.run(s.t0 + 100, s.t0 + 5000, all);
+            s.run(s.t0 + 5100, s.t0 + 9000);
+            const resume = s.t0 + 69000;
+            s.run(resume, resume + 60000);
+            const times = s.times();
+            check('(33) a page resumed with the whole grid stalled past its 10 s (the sockets dead): no burst at the resume, the hold, then one per gap, all within the bound' + tag,
+                times.length === 15 && times[0] === resume + s.k.hold && spaced(times, s.k.gap) && times[14] <= resume + s.k.hold + 14 * s.k.gap + 100, times.map((v) => v - resume).join());
+        }
+        {
+            const s = start(), cam = s.tiles[3];
+            let camSt = null;
+            s.run(s.t0 + 100, s.t0 + 40000, (n) => { cam._lmCamAt = n - 20; }, (n) => { if (n === s.t0 + 5000) camSt = [cam._lmTileStateNow(n), cam._lmCoverageOk(n), cam._lmSilent(n)]; });
+            const others = [...s.closed.entries()].filter(([t]) => t !== cam).map(([, v]) => v);
+            check('(33) camera (17) without world updates in a silent grid: stalled and not covering, but no silence: renewed at its own 10 s mark; the silent ones held' + tag,
+                !!camSt && camSt.join() === 'stalled,false,false' && s.closed.get(cam) === s.due && others.length === 14 && Math.min(...others) === s.due + s.k.hold,
+                [camSt, s.closed.get(cam) - s.t0, Math.min(...others) - s.due].join());
+        }
+        {
+            const s = start(), a = s.tiles[2], b = s.tiles[9];
+            s.run(s.t0 + 100, s.t0 + 4000);
+            a.handleMessage(s.e.op(114));
+            const rid = a._lmRefuseTimer, rt = rid && s.e.timers.get(rid);
+            if (rt) { s.e.timers.delete(rid); rt.fn(); }
+            b.handleMessage(s.e.op(85));
+            const n0 = s.e.sockets.length;
+            s.run(s.t0 + 4100, s.t0 + 60000);
+            s.e.LM.addSpect();
+            check('(33) refused (114) and captcha (85) tiles in a silent grid: not counted, never reconnected; the other 13 renewed, held then spaced' + tag,
+                a._lmTileState === 'refused' && b._lmTileState === 'captcha' && !a.socket && !b.socket && !s.closed.has(a) && !s.closed.has(b) && s.e.sockets.length === n0 &&
+                s.e.ctx.lmFullMapRetry() === 0 && s.closed.size === 13 && s.times()[0] === s.due + s.k.hold && spaced(s.times(), s.k.gap) && s.e.unitOk(),
+                [a._lmTileState, b._lmTileState, s.e.sockets.length - n0, s.closed.size, s.times().map((v) => v - s.due)].join());
+        }
+        {
+            const s = start();
+            s.run(s.t0 + 100, s.t0 + 15000);
+            const held = s.closed.size === 0 && G(s.e).since > 0 && G(s.e).holdAt === s.due;
+            Object.assign(s.e.LM, { ws: 'wss://private:443', integrity: false });
+            s.e.LM.addSpect();
+            const quiet = s.tiles.every((t) => t.closedByUser && !t.socket) && s.e.tiles().length === 0 && s.e.ctx.lmSpecMode === 'full' && !s.e.ctx.toasts;
+            Object.assign(s.e.LM, { ws: 'wss://test', integrity: true });
+            s.e.LM.addSpect();
+            const g2 = s.e.tiles();
+            g2.forEach(s.e.handshake);
+            g2[0]._lmTileTick(s.t0 + 15100);
+            const g = G(s.e);
+            check('(33) a private server in the hold: the tiles closed quietly (mode kept); back on agar.io the new grid starts with no delay episode' + tag,
+                held && quiet && g2.length === 15 && g.eligible === 0 && g.since === 0 && g.holdAt === 0 && s.e.unitOk(), [held, quiet, g2.length, g.since, g.holdAt].join());
+        }
+    }
 }
 
 /* 12. playing with Full Map, the real ogario/spect.js, without and with a live multibox unit: on

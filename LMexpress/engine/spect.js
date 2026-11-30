@@ -663,6 +663,11 @@ window.lmFullMapHealth = function () {
     }
     for (var t = 0; t < h.planned; t++) if (!seen[t]) h.missing++;
     h.perTile.sort(function (a, b) { return a.tile - b.tile; });
+    /* the tiles' group health as the last tick round saw it (Spect._lmTileGroupNow): a correlated
+     * delay holds and spaces the renewals; the states and tests above stay what they are */
+    var g = Spect._lmTileGroup;
+    h.group = { age: g.at > 0 ? now - g.at : -1, eligible: g.eligible, silent: g.silent, stalled: g.stalled, mainSilent: g.mainSilent, gap: g.gap,
+        correlated: g.correlated, delayMs: g.since > 0 ? now - g.since : 0, holdMs: g.holdAt > 0 ? Math.max(0, Spect.LM_TILE_GROUP_HOLD_MS - (now - g.holdAt)) : 0 };
     return h;
 };
 /* Reconnects the spectators that gave up (8 failed reconnects) at once, without waiting for
@@ -1995,16 +2000,97 @@ class Spect {
         }, LM_TILE_STALE_MS);
     }
 
+    /* The last valid packet of this socket that shows the server still serves it: a whole world
+     * update (_lmWorldAt, an empty one too), a camera (17, _lmCamAt) or a ghost list (69,
+     * _lmGhostTime); 0 before the first one (all three are reset with the socket). */
+    _lmRxStamp() {
+        return Math.max(this._lmWorldAt || 0, this._lmCamAt || 0, this._lmGhostTime || 0);
+    }
+
+    /* Has this tile's server gone silent: open, had valid packets on this socket, none for
+     * LM_TILE_STALE_MS, and no run of rejected world updates (packets that arrive but do not parse
+     * are its own fault: _lmBadWorldUpdate renews it). A stall with packets arriving (a camera
+     * without world updates, a world without a camera) is not silent. */
+    _lmSilent(now) {
+        var rx = this._lmRxStamp();
+        return rx > 0 && now - rx > LM_TILE_STALE_MS && !(this._lmBadRun > 0);
+    }
+
+    /* Full Map group health: the tiles' delays compared with each other, computed once per tick
+     * round (the first _lmTileTick of each LM_TILE_GROUP_TICK_MS, no timer of its own) into
+     * Spect._lmTileGroup, read by every tile's renewal (_lmRenewOk). Counted: the tiles of this
+     * arena (the main connection's server) that are open past LM_TILE_STALE_MS and had valid
+     * packets on their socket; not the players (P2-P6), not one that failed, was refused (114),
+     * asked for a captcha (85), was closed on purpose or has had nothing yet. Silent: _lmSilent.
+     * Correlated: at least 2 silent, at least half of the counted, and at least 3 of them, or with
+     * the main connection's world updates (_lmLastWorldUpdate) silent too, or right after a gap in
+     * the ticks themselves (the page was not run: a frozen or throttled tab, a long task). Delays
+     * that come together are the page, the network or the server, not one tile: renewing every
+     * tile at once is a burst of new sockets that does not help. The episode starts at the first
+     * correlated round and ends when at most one tile is silent (an isolated stall). Nothing here
+     * changes a tile's state, coverage or contribution: a silent tile stays stalled. */
+    static _lmTileGroupNow(now) {
+        var g = Spect._lmTileGroup;
+        if (now >= g.at && now - g.at < Spect.LM_TILE_GROUP_TICK_MS) return g;
+        var gap = g.at > 0 && g.eligible > 0 && now - g.at > LM_TILE_STALE_MS;
+        var LM = typeof legendmod !== 'undefined' ? legendmod : null, list = window.spects || [];
+        var eligible = 0, silent = 0, stalled = 0;
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i];
+            if (!s || s.player || s.tile == null || s.closedByUser || !s.socket) continue;
+            var st = s._lmTileState;
+            if (st === 'failed' || st === 'refused' || st === 'captcha') continue;
+            if (!s.isSocketOpen() || !(s._openedAt > 0) || now - s._openedAt <= LM_TILE_STALE_MS) continue;
+            if (LM && s.ws !== LM.ws) continue;
+            if (!(s._lmRxStamp() > 0)) continue;
+            eligible++;
+            if (!s._lmFresh(now)) stalled++;
+            if (s._lmSilent(now)) silent++;
+        }
+        var mw = LM ? LM._lmLastWorldUpdate : 0, mainSilent = mw > 0 && now - mw > LM_TILE_STALE_MS;
+        var correlated = silent >= 2 && 2 * silent >= eligible && (silent >= 3 || mainSilent || gap);
+        if (correlated && !g.since) g.since = now;
+        else if (g.since && silent <= 1) { g.since = 0; g.holdAt = 0; }
+        g.at = now; g.eligible = eligible; g.silent = silent; g.stalled = stalled;
+        g.mainSilent = mainSilent; g.gap = gap; g.correlated = correlated;
+        return g;
+    }
+
+    /* May this stalled tile be renewed now (its LM_TILE_RENEW_MS are over)? Yes as before when
+     * no correlated delay is on (Spect._lmTileGroupNow) or this tile is not silent (its own stall;
+     * a silent one only waits out LM_TILE_RENEW_GAP_MS after a renewal of a delay). In a
+     * correlated delay a silent tile waits LM_TILE_GROUP_HOLD_MS from the first renewal held
+     * in this episode (the delay may end by itself: the queued packets of a resumed page, a short
+     * outage), then one renewal of the grid per LM_TILE_RENEW_GAP_MS, each through onclose's
+     * backoff and budget. Bounded: a tile waits at most the hold plus one gap per tile, never for
+     * good, also while the delay goes on. */
+    _lmRenewOk(now) {
+        var g = Spect._lmTileGroupNow(now);
+        if (!this._lmSilent(now)) return true;
+        if (g.since) {
+            if (!g.holdAt || now < g.holdAt) g.holdAt = now;
+            if (now - g.holdAt < Spect.LM_TILE_GROUP_HOLD_MS) return false;
+        }
+        /* spaced from the last renewal of a delay, also the last tile of it (its episode ended
+         * when it was the only silent one left) */
+        if (g.renewAt > 0 && now >= g.renewAt && now - g.renewAt < Spect.LM_TILE_RENEW_GAP_MS) return false;
+        if (g.since) g.renewAt = now;
+        return true;
+    }
+
     _lmTileTick(now) {
         now = now || Date.now();
+        /* the grid's health for this round (computed by the first tile of the round) */
+        Spect._lmTileGroupNow(now);
         /* A1: a tile whose socket stays open but is no longer served (stalled, as _lmTileStateNow
          * says: open, no fresh view, opened over LM_TILE_STALE_MS ago) kept that socket for good:
          * nothing reconnects an open socket and LM._lmSpecReconcile counts the tile present. After
-         * 10 s stalled the socket is closed, so its close event takes onclose's backoff (counted in
-         * the reconnect budget, as _lmBadWorldUpdate's renewal). */
+         * LM_TILE_RENEW_MS (10 s) stalled the socket is closed, so its close event takes onclose's
+         * backoff (counted in the reconnect budget, as _lmBadWorldUpdate's renewal); in a delay of
+         * the whole grid a bounded while later and one tile at a time (_lmRenewOk). */
         if (this.isSocketOpen() && this._openedAt && now - this._openedAt > LM_TILE_STALE_MS && !this._lmFresh(now)) {
             if (!this._lmStallAt) this._lmStallAt = now;
-            else if (now - this._lmStallAt > 10000) {
+            else if (now - this._lmStallAt > Spect.LM_TILE_RENEW_MS && this._lmRenewOk(now)) {
                 this._lmStallAt = 0;
                 try { this.socket.close(); } catch (e) { }
                 return;
@@ -4622,6 +4708,22 @@ class Spect {
         this.PTE = Math.floor(mass * 0.66);
     }
 }
+
+/* Full Map tile renewal (Spect._lmTileTick, _lmRenewOk, _lmTileGroupNow); members of Spect, no
+ * new globals. A tile stalled this long is renewed (10 s, as before). The group health is
+ * computed once per tick round: the tile senders tick every 100 ms (startStaticPositionController).
+ * Silence is LM_TILE_STALE_MS (3 s) without a valid packet, against world updates about every
+ * 40 ms and a camera at least once a second (LM_CAM_FRESH_MS). A correlated delay holds the
+ * renewals one renewal period more (a short outage or a resumed page gets 20 s instead of 10
+ * before its first renewal; the queued packets of a resumed page are handled right away), then
+ * one tile per second: onclose's first backoff step and the tile sender's settled refresh
+ * (LM_TILE_REFRESH_MS), so 15 tiles are renewed over about 15 s instead of in one burst. */
+Spect.LM_TILE_RENEW_MS = 10000;
+Spect.LM_TILE_GROUP_TICK_MS = 100;
+Spect.LM_TILE_GROUP_HOLD_MS = 10000;
+Spect.LM_TILE_RENEW_GAP_MS = 1000;
+/* the group health of the last round (Spect._lmTileGroupNow; lmFullMapHealth().group) */
+Spect._lmTileGroup = { at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 };
 
 window.sendAction = action => {
     legendmod.sendAction(action);
