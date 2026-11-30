@@ -817,7 +817,7 @@
             }
             /* the multibox slots follow: P1 / P2 from the selection again (ensureMbSlots), P3 on
              * keep their profile while it is still in the list */
-            this.mbSlots = (Array.isArray(this.mbSlots) ? this.mbSlots : []).map(function (v, i) { return i >= 2 && v >= 0 && v < n ? v : null; });
+            this.mbSlots = (Array.isArray(this.mbSlots) ? this.mbSlots : []).map(function (v, i) { return i >= 2 && /** @type {number} null compares as 0: an empty slot stays empty */ (v) >= 0 && /** @type {number} */ (v) < n ? v : null; });
             var list = $('#skins');
             if (list.length) {
                 for (var i = n; i < old; i++) $('#profile-' + i).closest('.skin-box').remove();
@@ -1063,7 +1063,7 @@
                 if (p < n) out[i] = p;
             }
             for (last = out.length; last > 1 && out[last - 1] == null; last--);
-            this.mbSlots = out.slice(0, last);
+            this.mbSlots = /** @type {(ProfileId | null)[]} profile indexes (ok(), p < n) */ (out.slice(0, last));
             /* Keep selectedOldProfile aligned with mbSlots[1] when ensureMbSlots fills it
              * so reload (_lmMbSlotsLoad) and setProfileboxShadow never diverge on fresh state. */
             if (this.mbSlots.length > 1 && this.mbSlots[1] != null && this.mbSlots[1] !== this.selectedOldProfile) {
@@ -1082,8 +1082,8 @@
         },
         syncFromMbSlots() {
             if (this.mbSlots && this.mbSlots.length > 0) {
-                this.selectedProfile = this.mbSlots[0];
-                this.selectedOldProfile = (this.mbSlots.length > 1 && this.mbSlots[1] != null) ? this.mbSlots[1] : this.mbSlots[0];
+                this.selectedProfile = /** @type {ProfileId} P1's slot always has a profile (ensureMbSlots) */ (this.mbSlots[0]);
+                this.selectedOldProfile = (this.mbSlots.length > 1 && this.mbSlots[1] != null) ? this.mbSlots[1] : /** @type {ProfileId} */ (this.mbSlots[0]);
             }
         },
         eraseProfileboxShadow() {
@@ -1154,7 +1154,7 @@
              * without a profile of its own (none was free) is no longer tagged on P1's through the
              * old selectedOldProfile */
             for (slot = 1; slot <= max; slot++) {
-                idx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(slot === 1 ? null : { slotId: slot }) :
+                idx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(slot === 1 ? null : /** @type {LmMbUnit} a stand-in: only its slotId is read (lmMbSlotOf) */ ({ slotId: slot })) :
                     slot === 1 ? this.selectedProfile : slot === 2 ? (s[1] != null ? s[1] : this.selectedOldProfile) : s[slot - 1];
                 if (idx == null || !profiles[idx]) idx = -1;
                 rows.push(idx);
@@ -1198,10 +1198,10 @@
                 box = document.createElement('div');
                 box.id = 'lm-mb-slot-cfg';
                 box.addEventListener('change', function (ev) {
-                    var t = ev.target, sl = t && t.getAttribute ? +t.getAttribute('data-lm-mb-slot') : 0;
-                    if (sl >= 1 && t.value !== '') app.assignMbSlot(sl, t.value);
+                    var t = /** @type {HTMLSelectElement | null} a slot's list (the change comes from one) */ (ev.target), sl = t && t.getAttribute ? +/** @type {string} +null is 0: no slot */ (t.getAttribute('data-lm-mb-slot')) : 0;
+                    if (sl >= 1 && /** @type {HTMLSelectElement} sl >= 1: there is one */ (t).value !== '') app.assignMbSlot(sl, /** @type {HTMLSelectElement} */ (t).value);
                     /* drawn again from the slots (also when the pick was refused) */
-                    box._lmSig = '';
+                    /** @type {LmMbSlotBox} made above */ (box)._lmSig = '';
                     app.updateProfileSlotTags();
                 });
             }
@@ -1232,7 +1232,7 @@
                 if (prof && prof.skinURL) pic.style.backgroundImage = 'url("' + String(prof.skinURL).replace(/["\\\r\n]/g, '') + '")';
                 nm.className = 'lm-mb-slot-n';
                 nm.textContent = prof ? name(idx) : lmT('game1.hud.mbSlotNone');
-                sel.setAttribute('data-lm-mb-slot', sl);
+                sel.setAttribute('data-lm-mb-slot', /** @type {string} setAttribute writes a number's text */ (/** @type {unknown} */ (sl)));
                 sel.setAttribute('aria-label', 'P' + sl);
                 if (!prof) sel.appendChild(opt('', lmT('game1.hud.mbSlotNone'), true, true));
                 for (k = 0; k < profiles.length; k++) {
@@ -1250,9 +1250,9 @@
         /* Assigns a profile directly to Multibox slot (P1..P6) without cascading other slots;
          * swaps cleanly if another slot already holds that profile. */
         assignMbSlot(slot, value) {
-            var idx = parseInt(value, 10);
+            var idx = parseInt(/** @type {string} parseInt reads a number's text too */ (value), 10);
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
-            slot = parseInt(slot, 10);
+            slot = parseInt(/** @type {string} parseInt reads a number's text too */ (slot), 10);
             if (!(slot >= 1 && slot <= max) || typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return false;
             this.ensureMbSlots();
             /** @type {(number | null)[]} */
@@ -1276,7 +1276,7 @@
                 s[holder] = (prev != null && prev >= 0 && prev < profiles.length) ? prev : null;
             }
             s[slot - 1] = idx;
-            this.mbSlots = s;
+            this.mbSlots = /** @type {(ProfileId | null)[]} profile indexes (checked above) */ (s);
             this.syncFromMbSlots();
             this.setProfile();
             /* MB-R06: re-apply the profile skin to the unit's existing cells
@@ -1343,7 +1343,7 @@
         _lmMbNavSlot() {
             var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
             var sl = reg ? +reg.activeSlot || 1 : 1;
-            return sl > 1 && reg.get && reg.get(sl) ? sl : 1;
+            return sl > 1 && /** @type {LmMbPlayers} sl > 1 only with reg */ (reg).get && /** @type {LmMbPlayers} */ (reg).get(sl) ? sl : 1;
         },
         prevProfile() {
             var slot = this._lmMbNavSlot(), n = profiles.length;
@@ -1359,7 +1359,7 @@
         /* A profile clicked in the list: the same rule as the keys (assignMbSlot): the controlled
          * player gets it, a slot that had it takes that player's profile; no other slot changes */
         selectProfile(value) {
-            var idx = parseInt(value, 10);
+            var idx = parseInt(/** @type {string} parseInt reads a number's text too */ (value), 10);
             if (typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return;
             this.assignMbSlot(this._lmMbNavSlot(), idx);
         },
@@ -3763,7 +3763,7 @@
                     var _msCap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
                     for (var _ms = 0; _ms < self.mbSlots.length; _ms++) {
                         if (_ms >= 2 && _ms + 1 > _msCap && !(typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers.get(_ms + 1))) continue;
-                        var _prof = profiles[self.mbSlots[_ms]];
+                        var _prof = profiles[/** @type {ProfileId} a slot without one (null) finds no profile */ (self.mbSlots[_ms])];
                         if (_ms > 0) {
                             if (_prof && _prof.skinURL && typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(_prof.skinURL);
                             continue;
@@ -3848,7 +3848,7 @@
             }
             if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerDied', window.legendmod, 'death', { mass: Math.round(+ogario.playerScore || 0), msAlive: _lmAliveMs, scope: lmDeathScope(0) });
             /* steering a living multibox unit: Pause, permanent feed and the keys go on with it */
-            var _lmSteer = +window.multiboxPlayerEnabled ? getActiveSpect(+window.multiboxPlayerEnabled) : null;
+            var _lmSteer = +/** @type {number} +null is 0: the main player */ (window.multiboxPlayerEnabled) ? getActiveSpect(+/** @type {number} */ (window.multiboxPlayerEnabled)) : null;
             var _lmSteerOn = !!(_lmSteer && lmMbAlive(_lmSteer));
             this._lmLifeStartAt = 0;
             ogario.play = false;
@@ -3875,8 +3875,8 @@
             if ((defaultmapsettings.mbSwitchAfterDeath || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) && typeof spects !== 'undefined' && spects && spects.length > 0) {
                 /* the living unit you control keeps the focus, else the first living unit in slot
                  * order (P2, P3 ...); never a spectator */
-                var _lmMbU = typeof lmMbUnits === 'function' ? lmMbUnits() : spects, _lmMbF = getActiveSpect(+window.multiboxPlayerEnabled || 0);
-                if (lmMbAlive(_lmMbF)) _lmMbU = [_lmMbF];
+                var _lmMbU = typeof lmMbUnits === 'function' ? lmMbUnits() : spects, _lmMbF = getActiveSpect(+/** @type {number} +null is 0: the main player */ (window.multiboxPlayerEnabled) || 0);
+                if (lmMbAlive(_lmMbF)) _lmMbU = [/** @type {LmMbUnit} lmMbAlive: not null */ (_lmMbF)];
                 /* one that can be steered first (lmMbCanSteer); a living one with its orientation not
                  * verified yet only when no other lives, and it takes the focus once its place is
                  * known (lmMbFocusLater): the focus never goes to a unit the camera and the cursor
