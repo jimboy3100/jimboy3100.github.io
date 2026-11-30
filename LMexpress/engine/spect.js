@@ -426,6 +426,12 @@ function lmFoodReference(now) {
  * unit.number from the object returned, never a guessed 1. The slot is held before the unit is
  * made and freed again when making it fails. */
 function addBox() {
+    /* no unit where its socket cannot play (Spect._lmNoUnitServer: a private room's single-use
+     * ticket, a replay, Practice): refused before a slot is held, the player is told why */
+    if (typeof Spect._lmNoUnitServer === 'function' && Spect._lmNoUnitServer()) {
+        if (typeof toastr !== 'undefined') toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT('game2.spMbNoRoom'));
+        return null;
+    }
     const reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
     if (reg && typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity()) return null;
     const r = reg ? reg.reserve() : null;
@@ -771,6 +777,9 @@ class Spect {
         this.ws = null
         this.nick = null
         this.accessTokenSent = false
+        /* the server answered this socket's login (102 type 11): a later disconnect (20) is no
+         * refused token (_lm102) */
+        this._lmLoginAnswered = false
         /* the server's hello (242) on this socket (_lmSpawnReady) */
         this._lmHello = false
         this.protocolKey = null
@@ -840,7 +849,25 @@ class Spect {
         this.playerSplitCells = 0
     }
 
+    /* A player unit opens legendmod.ws as it is. In an Expanding Land private room that URL holds the
+     * main connection's single-use ticket (private-rooms.js: spent once, refused again, every retry
+     * only ran the backoff); a replay or Practice has no game server (LM._lmSpecLocal). No unit is
+     * opened (addBox) or reconnected (connect) there. */
+    static _lmNoUnitServer() {
+        var lm = typeof legendmod !== 'undefined' ? legendmod : null;
+        if (!lm) return false;
+        return !!((typeof window._lmIsRoomUrl === 'function' && window._lmIsRoomUrl(lm.ws)) ||
+            (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal()));
+    }
+
     connect() {
+        /* a unit's reconnect (or respawn) after the main connection went to a private room, a replay
+         * or Practice: no socket on that URL; the unit stays offline, its login wait is released */
+        if (this.player && Spect._lmNoUnitServer()) {
+            console.warn('[SPECT] Unit ' + this.number + ': not connected (private room, replay or Practice)');
+            if (window.MultiPending === this) this._lmLoginEnd(false);
+            return;
+        }
         this.resetConnectionState()
         this.closedByUser = false
         if (!this.player) { this._lmTileState = 'connecting'; this._lmTileReason = ''; }
@@ -1004,6 +1031,10 @@ class Spect {
             this._reconnectAttempts = (this._reconnectAttempts || 0) + 1;
             if (this._reconnectAttempts > 8) {
                 console.warn('[SPECT] Unit ' + this.number + ' gave up reconnecting after 8 attempts');
+                /* its login popup still open: no socket of it will take the answer, and the wait kept
+                 * window.MultiPending, so the main player's own next login went to multibox
+                 * (ogario.v4.master.js) */
+                if (window.MultiPending === this) this._lmLoginEnd(false);
                 /* a spectator stays in spects and holds its slot (a Full Map tile is not opened
                  * again by LM.addSpect); window.lmFullMapRetry reconnects it */
                 if (!this.player) { this._lmTileState = 'failed'; this._lmTileReason = 'gave up after 8 reconnects'; }
@@ -1417,6 +1448,16 @@ class Spect {
         /* a game over while a world reset left the living unit without own cells: its death (the
          * world updates waited for its cells, _lmOwnLost), then this game over as for any death */
         if (type === 62 && this._lmResetGen && this._lmOwnLost(true)) at = null;
+        if (type === 11) this._lmLoginAnswered = true;
+        /* disconnect (20) after this socket's token and before its login answer: the server refused
+         * that token (invalid, expired). The cached one (the other provider's, never the main
+         * player's) was sent again on every reconnect for 45 min and the unit ended offline: it is
+         * dropped and this unit's next hello plays as guest (getTheOppositeSocialToken). */
+        if (type === 20 && this.player && this.accessTokenSent && !this._lmLoginAnswered && typeof master !== 'undefined' && master) {
+            if (master.context === 'facebook') master.accessTokenGPlus = null;
+            else if (master.context === 'google') master.accessTokenFB = null;
+            this._lmGuestNext = true;
+        }
         var kind = this._lm102Kind(type);
         if (!kind) return false;
         if (type === 62 && at && (at.active || at.life !== (this._lmLife || 0))) return false;
@@ -1436,10 +1477,26 @@ class Spect {
 
     //spects[0].sendGplusToken(master.accessToken)
     getTheOppositeSocialToken() {
+        /* the login popup of an earlier socket of this unit and slot is still open (its socket
+         * dropped, this is the reconnect): this socket takes over that request (the popup's answer
+         * is sent here, lmMbLoginDone) instead of a second popup, whose request made the answer of
+         * the one on screen go nowhere. The 60 s guest fallback runs for this socket now. */
+        if (window.MultiPending === this && this._lmPendEpoch === this.slotEpoch && this._lmPendGen !== -1 &&
+            this._lmPendGen !== this.connectionGeneration && !this.closedByUser) {
+            this._lmPendGen = this.connectionGeneration;
+            this._armMultiPendingTimeout();
+        }
         /* once per socket: not after its token went out (sendAccessToken), while its own login
          * popup is open, or after its first spawn (_lmSpawn): a repeated hello or a late 103
          * sends no token again, opens no second popup and no second guest spawn */
         if (this.accessTokenSent || this._lmSpawnGen === this.connectionGeneration || (window.MultiPending === this && this._lmPendBound())) return;
+        /* the server refused this unit's token on its last socket (_lm102, 102 type 20): this hello
+         * plays as guest once; the next one logs in again (the popup, the cache being empty) */
+        if (this._lmGuestNext) {
+            this._lmGuestNext = false;
+            this._lmSpawn('hello');
+            return;
+        }
         /* Google id_tokens live 1 h and FB tokens 1-2 h: drop cached multibox tokens
          * older than 45 min so the login flow runs again instead of resending a dead one. */
         var maxTokenAge = 45 * 60 * 1000;

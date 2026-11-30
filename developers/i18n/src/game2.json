@@ -3491,6 +3491,24 @@
     "ja": "Facebook ログインが使えないため、マルチボックスのユニットはゲストとしてプレイします。",
     "it": "Accesso con Facebook non disponibile: l'unità multibox gioca come ospite."
   },
+  "game2.spMbNoRoom": {
+    "en": "Multibox is not available in a private room, a replay or Practice.",
+    "el": "Το multibox δεν είναι διαθέσιμο σε ιδιωτικό δωμάτιο, σε replay ή στην Εξάσκηση.",
+    "es": "El multibox no está disponible en una sala privada, una repetición o en Práctica.",
+    "bg": "Мултибоксът не е наличен в частна стая, повторение или Тренировка.",
+    "fr": "Le multibox n’est pas disponible dans une salle privée, un replay ou l’Entraînement.",
+    "ar": "Multibox غير متاح في غرفة خاصة أو في إعادة تشغيل أو في وضع التدريب.",
+    "zh": "多開在私人房間、重播或練習模式中無法使用。",
+    "ru": "Мультибокс недоступен в приватной комнате, повторе или Тренировке.",
+    "de": "Multibox ist in einem privaten Raum, einer Wiederholung oder im Training nicht verfügbar.",
+    "tr": "Multibox özel odada, tekrar oynatmada veya Antrenmanda kullanılamaz.",
+    "pl": "Multibox nie jest dostępny w prywatnym pokoju, powtórce ani w Treningu.",
+    "nl": "Multibox is niet beschikbaar in een privékamer, een herhaling of Oefenen.",
+    "pt": "O multibox não está disponível em uma sala privada, um replay ou no Treino.",
+    "id": "Multibox tidak tersedia di ruang privat, replay, atau Latihan.",
+    "ja": "マルチボックスはプライベートルーム、リプレイ、練習モードでは使えません。",
+    "it": "Il multibox non è disponibile in una stanza privata, in un replay o in Allenamento."
+  },
   "game2.spCaptchaClosed": {
     "en": "Captcha requested from Multibox client. Multibox closed",
     "el": "Ο client multibox ζήτησε captcha. Το multibox έκλεισε",

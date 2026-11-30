@@ -2427,34 +2427,36 @@ async function sec26() {
         check('26f. MB-22: the holder (main on Google) waits for the Facebook popup, logged as "Main: Google, Multi: Facebook"; no spawn yet',
             c.MultiPending === h && c.popups === 1 && h.out === 0 && !!reqA && reqA.unit === h && logs.includes('[SPECT] Login Tokens - Main: Google, Multi: Facebook'), [c.popups, h.out].join());
         const url = h.ws;
+        /* FX-F5: the reconnect's hello takes over request A (popup A stays the one on screen); a
+         * second popup made the answer of A go nowhere */
         h.connect(); open(h); hello(h);
         const reqB = c.lmMbLoginReq('facebook');
-        check('    ... it reconnects (same server URL): request B on the new socket, one 60 s wait', h.ws === url && c.MultiPending === h && c.popups === 2 && reqB.id !== reqA.id && waits().length === 1);
+        check('    ... it reconnects (same server URL) with popup A open: no second popup, request A moves to the new socket, one 60 s wait', h.ws === url && c.MultiPending === h && c.popups === 1 && reqB.id === reqA.id && waits().length === 1);
         hello(h);
-        check('    ... MB-05: a repeated hello while B is open: no second popup, no guest spawn', c.popups === 2 && h.out === 0);
-        check('    ... MB-02: popup A cancelled late: B is not cancelled (still waiting, no guest spawn, its wait kept)',
-            c.lmMbLoginCancelled(reqA) === false && c.MultiPending === h && h.out === 0 && waits().length === 1);
+        check('    ... MB-05: a repeated hello while A is open: no second popup, no guest spawn', c.popups === 1 && h.out === 0);
         c.master.accessTokenFB = 'tokA'; c.master.accessTokenFBAt = clock;
-        check('    ... MB-01: popup A answers late: nothing sent, B still waits (the token stays cached)',
-            c.lmMbLoginDone(reqA) === false && h.tokens.length === 0 && c.MultiPending === h && c.master.accessTokenFB === 'tokA');
-        check('    ... a Google answer for B (the other provider): nothing sent, B still waits', c.lmMbLoginDone(c.lmMbLoginReq('google')) === false && h.tokens.length === 0 && c.MultiPending === h);
-        check('    ... popup B answers: its token on the new socket, the wait over, no spawn before the login answer',
-            c.lmMbLoginDone(reqB) === true && h.tokens.join() === 'tokA' && h.accessTokenSent === true && c.MultiPending === null && waits().length === 0 && h.out === 0);
+        check('    ... a Google answer for A (the other provider): nothing sent, A still waits', c.lmMbLoginDone(c.lmMbLoginReq('google')) === false && h.tokens.length === 0 && c.MultiPending === h);
+        check('    ... popup A answers: its token on the new socket, the wait over, no spawn before the login answer',
+            c.lmMbLoginDone(reqA) === true && h.tokens.join() === 'tokA' && h.accessTokenSent === true && c.MultiPending === null && waits().length === 0 && h.out === 0);
         c.application.cacheCustomSkin = () => { };
         h.handleMessage(raw(103)); hello(h);
-        check('    ... MB-19: a 103 and a repeated hello after the login: no token again, no popup, no spawn', h.tokens.length === 1 && c.popups === 2 && h.out === 0 && c.MultiPending === null);
+        check('    ... MB-19: a 103 and a repeated hello after the login: no token again, no popup, no spawn', h.tokens.length === 1 && c.popups === 1 && h.out === 0 && c.MultiPending === null);
         later(3000); h.handleMessage(p102(11));
         check('    ... the login answer (102 type 11) spawns it once', h.out === 1);
         later(3000);
         h.connect(); open(h); hello(h);
         check('    ... MB-05: a reconnect to the same URL with the token cached: the token, no popup, no spawn yet (it spawned at once, as a guest before the login)',
-            h.ws === url && h.tokens.join() === 'tokA,tokA' && c.popups === 2 && h.out === 1, [h.tokens.join(), h.out].join(' / '));
+            h.ws === url && h.tokens.join() === 'tokA,tokA' && c.popups === 1 && h.out === 1, [h.tokens.join(), h.out].join(' / '));
         h.handleMessage(p102(11));
         check('    ... its login answer spawns it once', h.out === 2);
         /* another unit waits in the slot now */
         c.master.accessTokenFB = null;
         h.connect(); open(h); hello(h);
         const reqC = c.lmMbLoginReq('facebook');
+        c.master.accessTokenFB = 'late'; c.master.accessTokenFBAt = clock;
+        check('    ... MB-01 / MB-02: popup A (an earlier request of this unit) cancelled or answered late while C waits: nothing sent, C still waits, its wait kept',
+            reqC.id !== reqA.id && c.lmMbLoginCancelled(reqA) === false && c.lmMbLoginDone(reqA) === false && c.MultiPending === h && h.tokens.length === 2 && h.out === 2 && waits().length === 1);
+        c.master.accessTokenFB = null;
         gone(h);
         const h2 = tok(mk()), reqD = c.lmMbLoginReq('facebook');
         c.master.accessTokenFB = 'tokC'; c.master.accessTokenFBAt = clock;
@@ -2547,7 +2549,85 @@ async function sec26() {
     check('    ... MB-02: U1\'s popup cancelled while U2 waits: both cancels carry U1\'s request', fq.cancels.length === 2 && fq.cancels.every((r) => r.unit === U1));
 }
 
+/* 26h. a unit's connection lifecycle (real spect.js): no unit in an Expanding Land private room (its
+ * URL is the main connection's single-use ticket) or a replay, also not by a reconnect; a unit that
+ * gave up reconnecting with its login popup open frees the login for the main player; a reconnect
+ * while that popup is open opens no second one and the popup's answer logs in the new socket; a
+ * cached token the server refused (102 type 20 before its login answer) is dropped, the next hello
+ * plays as guest and the token is not resent on every reconnect. */
+function sec26h() {
+    const roomFn = block('function _lmIsRoomUrl(u) {');
+    const mk = (o) => {
+        const e = realEnv(), c = e.ctx;
+        Object.assign(c, { ogarcopythelb: {}, core: null, played: 0, play: () => { c.played++; } });
+        vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
+        if (roomFn) vm.runInContext(roomFn + '\nwindow._lmIsRoomUrl = _lmIsRoomUrl;', c);
+        c.defaultmapsettings.multiboxAmount = 3; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+        Object.assign(c.master, { context: 'google', accessTokenFB: (o && o.token) || null, accessTokenFBAt: o && o.token ? Date.now() : 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
+        return e;
+    };
+    const spy = (u) => { u.tokens = []; u.nicks = 0; u.sendFbToken = (tk) => { u.tokens.push(tk); u.accessTokenSent = true; }; u.handleSendNick = () => { u.nicks++; return true; }; };
+    const open = (u) => { u.socket.readyState = 1; u.socket.onopen(); u.protocolKey = 5; u.clientKey = 7; };
+    const hello = (u) => { u.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer)); };
+    const drop = (e, u) => { if (u.socket) { u.socket.readyState = 3; u.socket.closed = true; u.socket.onclose(); } const rt = u.reconnectTimer && e.timers.get(u.reconnectTimer); if (rt) { e.timers.delete(u.reconnectTimer); rt.fn(); } };
+    const ROOM = 'wss://api.legendmod.ml/el-room/ABCDEF?t=single-use-ticket';
+    {
+        const e = mk(), c = e.ctx;
+        check('26h. fixture: _lmIsRoomUrl found (private-rooms.js)', !!roomFn);
+        c.legendmod.ws = ROOM; c.legendmod.integrity = false;
+        const u = e.app.mbEnable(), u2 = e.app.mbAddPlayer();
+        check('26h. Expanding Land private room: multibox opens no unit and no socket on the single-use ticket, a toast says why',
+            !u && !u2 && e.sockets.length === 0 && c.lmMbPlayers.count() === 1 && (c.warnings || []).some((t) => t.indexOf('game2.spMbNoRoom') >= 0), e.sockets.map((s) => s.url).join() + ' ' + (c.warnings || []).join());
+        c.legendmod.ws = 'wss://replay-x.agar.io'; c.legendmod.integrity = true;
+        check('    ... a replay (LM._lmSpecLocal): no unit either', !e.app.mbEnable() && e.sockets.length === 0);
+        c.legendmod.ws = 'wss://test';
+        const p2 = e.app.mbEnable();
+        c.legendmod.ws = ROOM;
+        for (let i = 0; i < 9; i++) drop(e, p2);
+        check('    ... a unit opened before: its reconnects never open the room ticket', !!p2 && !e.sockets.some((s) => s.url === ROOM), e.sockets.map((s) => s.url).join());
+    }
+    {
+        const e = mk(), c = e.ctx;
+        const p2 = e.app.mbEnable();
+        p2.handleSendNick = () => true;
+        open(p2); hello(p2);
+        const waited = c.MultiPending === p2 && c.popups === 1;
+        for (let i = 0; i < 9; i++) drop(e, p2);
+        check('26h. a unit that gave up reconnecting with its login popup open: the login is free again (the main player\'s next login is not a multibox one)',
+            waited && c.lmMbStatus(p2) === 'offline' && c.MultiPending === null, c.lmMbStatus(p2) + ' ' + (c.MultiPending === p2));
+    }
+    {
+        const e = mk(), c = e.ctx;
+        const p2 = e.app.mbEnable();
+        spy(p2);
+        open(p2); hello(p2);
+        const req1 = c.lmMbLoginReq('facebook');
+        drop(e, p2); open(p2); hello(p2);
+        check('26h. the socket drops and reconnects while the unit\'s login popup is open: no second popup', c.popups === 1 && c.MultiPending === p2, c.popups);
+        c.master.accessTokenFB = 'fb'; c.master.accessTokenFBAt = Date.now();
+        check('    ... the answer of the popup on screen logs the unit in on its new socket', c.lmMbLoginDone(req1) === true && p2.tokens.join() === 'fb', p2.tokens.join());
+    }
+    {
+        const e = mk({ token: 'revoked-fb' }), c = e.ctx;
+        const p2 = e.app.mbEnable();
+        spy(p2);
+        open(p2); hello(p2);
+        const sent1 = p2.tokens.join();
+        p2._lm102(20);
+        check('26h. the cached token refused (102 type 20 before its login answer): dropped from the cache', sent1 === 'revoked-fb' && c.master.accessTokenFB === null, sent1 + ' ' + c.master.accessTokenFB);
+        drop(e, p2); open(p2); hello(p2);
+        check('    ... the next hello plays as guest: one spawn, no token, no popup', p2.nicks === 1 && p2.tokens.length === 1 && !c.popups, [p2.nicks, p2.tokens.length, c.popups].join());
+        for (let i = 0; i < 7; i++) { p2._lm102(20); drop(e, p2); open(p2); hello(p2); }
+        check('    ... later reconnects never resend the refused token', p2.tokens.join() === 'revoked-fb', p2.tokens.join());
+        const e2 = mk({ token: 'good-fb' }), c2 = e2.ctx, q2 = e2.app.mbEnable();
+        spy(q2); open(q2); hello(q2);
+        q2._lm102(11); q2._lm102(20);
+        check('    ... a 102 type 20 after the login answer (11): the token stays cached', c2.master.accessTokenFB === 'good-fb');
+    }
+}
+
 sec26().then(() => {
+    sec26h();
     console.log(failed ? 'FAILED ' + failed : 'all ingamespect checks passed');
     process.exit(failed ? 1 : 0);
 }, (err) => { console.error(err && err.stack || err); process.exit(1); });
