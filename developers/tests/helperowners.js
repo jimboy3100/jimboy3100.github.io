@@ -341,6 +341,19 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     shop.LM.shop._skinShopFiltered = [];
     [shop.$, shop.jQuery, shop.document.getElementById] = saved;
 }
+/* phones: a skin card's buttons are seen where they can be tapped (no hover); a tap on an unseen Delete
+ * asked to delete the custom skin */
+{
+    const made = [], savedCreate = shop.document.createElement, savedGet = shop.document.getElementById;
+    shop.document.getElementById = () => null;
+    shop.document.createElement = () => { const e = { style: {}, setAttribute() {}, addEventListener() {}, appendChild() {}, remove() {} }; made.push(e); return e; };
+    shop.agarioEncodedUID = 'x'.repeat(12);
+    try { shop.SpecialDeals('skins'); } catch (e) { /* the rest of the modal needs a page; the styles come first */ }
+    shop.agarioEncodedUID = undefined;
+    const css = (made.find((e) => e.id === 'skinShopStyles') || {}).textContent || '';
+    check('shop: on a touch screen (hover: none) the skin card buttons are shown', /@media \(hover: none\) \{ \.skin-card-actions \{ opacity: 1; \} \}/.test(css));
+    shop.document.createElement = savedCreate; shop.document.getElementById = savedGet;
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');

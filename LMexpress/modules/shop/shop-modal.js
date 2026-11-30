@@ -115,6 +115,8 @@
             '.skin-card:hover .skin-name { color: ' + t.tc + '; }',
             '.skin-card-actions { position: absolute; bottom: 0; left: 0; right: 0; display: flex; opacity: 0; transition: opacity 0.2s; }',
             '.skin-card:hover .skin-card-actions, .skin-card.equipped .skin-card-actions { opacity: 1; }',
+            /* touch screens have no hover: the buttons stay tappable, so they are shown (a tap on an unseen Delete asked to delete the skin) */
+            '@media (hover: none) { .skin-card-actions { opacity: 1; } }',
             '.skin-btn-equip { flex: 1; background: ' + t.b1 + '; color: ' + t.btc + '; border: none; padding: 4px 0; font-size: 10px; font-weight: 700; font-family: "Roboto Condensed", sans-serif; cursor: pointer; text-transform: uppercase; }',
             '.skin-card.equipped .skin-btn-equip { background: ' + t.b2 + '; color: #000; }',
             '.skin-btn-buy { flex: 1; background: ' + t.b3 + '; color: ' + t.btc + '; border: none; padding: 4px 0; font-size: 10px; font-weight: 700; font-family: "Roboto Condensed", sans-serif; cursor: pointer; text-transform: uppercase; }',
