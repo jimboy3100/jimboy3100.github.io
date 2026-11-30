@@ -254,18 +254,19 @@
                  * Cinematic death effects are Expanding Land only and are
                  * implemented in updateCells().
                  */
-                if (
-                    eater &&
-                    eaten
-                ) {
-                    eaten.targetX =
-                        eater.x;
+                /* an eater out of view: the victim still goes (it stayed frozen in the world),
+                 * as in the other parsers */
+                if (eaten) {
+                    if (eater) {
+                        eaten.targetX =
+                            eater.x;
 
-                    eaten.targetY =
-                        eater.y;
+                        eaten.targetY =
+                            eater.y;
 
-                    eaten.targetSize =
-                        eaten.size;
+                        eaten.targetSize =
+                            eaten.size;
+                    }
 
                     eaten.time =
                         this.time;
