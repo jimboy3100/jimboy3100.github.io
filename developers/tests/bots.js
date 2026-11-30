@@ -1970,6 +1970,27 @@ async function browserBots() {
         }
         check('server browser: sbMurmur2 = botcore murmur2 (4000 random strings, every tail length)', same);
     }
+    // the tail as if-chain = the package's falling-through switch (old botcore copy), strings of length 0-9
+    const murmurSwitch = (str, seed) => {
+        const mul = (a) => (((a & 0xffff) * 0x5bd1e995) + ((((a >>> 16) * 0x5bd1e995) & 0xffff) << 16));
+        let l = str.length, h = seed ^ l, i = 0, k;
+        while (l >= 4) {
+            k = ((str.charCodeAt(i) & 0xff)) | ((str.charCodeAt(++i) & 0xff) << 8) | ((str.charCodeAt(++i) & 0xff) << 16) | ((str.charCodeAt(++i) & 0xff) << 24);
+            k = mul(k); k ^= k >>> 24; k = mul(k);
+            h = mul(h) ^ k;
+            l -= 4; ++i;
+        }
+        switch (l) {
+            case 3: h ^= (str.charCodeAt(i + 2) & 0xff) << 16; // falls through
+            case 2: h ^= (str.charCodeAt(i + 1) & 0xff) << 8; // falls through
+            case 1: h ^= (str.charCodeAt(i) & 0xff); h = mul(h);
+        }
+        h ^= h >>> 13; h = mul(h); h ^= h >>> 15;
+        return h >>> 0;
+    };
+    const tailStrs = [];
+    for (let n = 0; n <= 9; n++) { tailStrs.push('live-arena'.slice(0, n), 'éÿĀxQz9~€k'.slice(0, n)); }
+    check('botcore: murmur2 tail (if-chain) = old switch version, lengths 0-9', tailStrs.every(s => [0, 7, 255, 0x7fffffff].every(seed => core.murmur2(s, seed) === murmurSwitch(s, seed))));
     check('botcore: no Node modules or Buffer in the shared core', !/require\(|Buffer\./.test(coreSrc.replace(/\/\/.*$/gm, '')));
     check('botcore: no orbit logic / bot positions / process.exit', !coreSrc.includes('distToPlayer') && !/\[9\]/.test(coreSrc) && !coreSrc.includes('process.exit'));
 

@@ -2202,8 +2202,11 @@
                 /* unscaled size; the mass column is drawn to the left of the box */
                 var left = r.right - (lb.offsetWidth + (data ? data.offsetWidth : 0)) * base;
                 var top = Infinity, c = window._lmMobileHost ? window._lmMobileHost.controls() : {};
-                /* the HUD has #minimap-hud wherever it has #leaderboard-hud (a page without one would throw below) */
-                var els = /** @type {HTMLElement[]} */ ([document.getElementById('minimap-hud')]);
+                /* #minimap-hud and the controls below the box; a page without #minimap-hud skips it */
+                /** @type {HTMLElement[]} */
+                var els = [];
+                var mm = document.getElementById('minimap-hud');
+                if (mm) els.push(mm);
                 for (var k in c) if (c[k]) els.push(c[k]);
                 els.forEach(function (el) {
                     var q = el.getBoundingClientRect();

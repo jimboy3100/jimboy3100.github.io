@@ -522,8 +522,9 @@
         if (e) return e;
         var v = vwh(), r = defs[id];
         /* P1 fix #80: guard against missing default rectangle — a control not yet
-         * in the DOM (or measure() not called) would crash on r.w */
-        if (!r || !r.w) r = { x: v.w / 2 - 26, y: v.h / 2 - 26, w: 52, h: 52 };
+         * in the DOM (or measure() not called) would crash on r.w; a non-finite one
+         * would make cleanEntry return null and the .o / .hide / .s writes throw */
+        if (!r || !r.w || !isFinite(r.x + r.y + r.w + r.h)) r ={ x: v.w / 2 - 26, y: v.h / 2 - 26, w: 52, h: 52 };
         var nat = natCache[id] || { w: r.w, h: r.h };
         e = /** @type {LmMobileControlPos} */ (rectEntry(id, r, v.w, v.h, CTL[id].zone ? null : { s: r.w / nat.w }));
         layoutOf(orient).controls[id] = e;
@@ -532,7 +533,9 @@
     /** @param {string} id @param {LmMobileRect} r */
     function setRect(id, r) {
         var v = vwh(), base = ensureEntry(id);
-        layoutOf(orient).controls[id] = /** @type {LmMobileControlPos} */ (rectEntry(id, clampRect(r, v.w, v.h, 0), v.w, v.h, base));
+        /* a non-finite rectangle (cleanEntry gives null) keeps the entry it has */
+        var e = rectEntry(id, clampRect(r, v.w, v.h, 0), v.w, v.h, base);
+        if (e) layoutOf(orient).controls[id] = e;
     }
 
     /**

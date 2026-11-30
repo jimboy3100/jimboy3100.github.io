@@ -1040,13 +1040,15 @@ message userRewards{
 }
 `;
 
-var root = protobuf.parse(proto, { keepCase: true }).root;
-var AwesomeMessage = root.lookupType("Data");
+/* without protobuf only the error above is logged: root and AwesomeMessage stay undefined */
+var root = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
+var AwesomeMessage = root ? root.lookupType("Data") : undefined;
 
 
   //var buffer = AwesomeMessage.encode(message).finish();
   //console.log(`buffer `,buffer);
   /** @param {Uint8Array} data */
   function decodeMobileData(data){
+        if (!AwesomeMessage) throw new Error("[LM] protobuf library not loaded");
         return AwesomeMessage.decode(data)//ag))
   }

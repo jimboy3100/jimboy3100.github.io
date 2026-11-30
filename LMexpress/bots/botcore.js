@@ -51,12 +51,12 @@
             l -= 4
             ++i
         }
-        switch (l) {
-            case 3: h ^= (str.charCodeAt(i + 2) & 0xff) << 16 // falls through
-            case 2: h ^= (str.charCodeAt(i + 1) & 0xff) << 8  // falls through
-            case 1:
-                h ^= (str.charCodeAt(i) & 0xff)
-                h = (((h & 0xffff) * 0x5bd1e995) + ((((h >>> 16) * 0x5bd1e995) & 0xffff) << 16))
+        // the 0-3 tail bytes (the package's falling-through switch, without the fall-through)
+        if (l >= 3) h ^= (str.charCodeAt(i + 2) & 0xff) << 16
+        if (l >= 2) h ^= (str.charCodeAt(i + 1) & 0xff) << 8
+        if (l >= 1) {
+            h ^= (str.charCodeAt(i) & 0xff)
+            h = (((h & 0xffff) * 0x5bd1e995) + ((((h >>> 16) * 0x5bd1e995) & 0xffff) << 16))
         }
         h ^= h >>> 13
         h = (((h & 0xffff) * 0x5bd1e995) + ((((h >>> 16) * 0x5bd1e995) & 0xffff) << 16))
