@@ -66,6 +66,12 @@ window.ExternalScripts = true;
     var states = new WeakMap();
     /** @type {WeakMap<LmMergeOwnCell, LmMergeRec>} */
     var recs = new WeakMap();
+    /* Each own cell's incarnation: forgetCell raises it (0 when never forgotten). Every old
+     * observation of a cell (the prior snapshot, a pending parent) carries the incarnation it saw
+     * and is evidence only while it still is the cell's: a forgotten cell, under the same object
+     * and id, is new to every owner (no prior mass, no loss). O(1) per read; no owner to find. */
+    /** @type {WeakMap<LmMergeOwnCell, number>} */
+    var incs = new WeakMap();
     var armSeqNext = 0;
     /* raised when every merge feature went off (settingsChanged): the states of before are dropped */
     var fxEpoch = 0;
@@ -230,8 +236,8 @@ window.ExternalScripts = true;
         if (!st && create) {
             st = {
                 owner: owner, dom: dom, gen: gen, life: life, ep: ep, fx: fxEpoch, lastT: -Infinity,
-                pIds: [], pMass: [], pCell: [], pX: [], pY: [], pT: -Infinity,
-                cIds: [], cMass: [], cCell: [], cX: [], cY: [],
+                pIds: [], pMass: [], pCell: [], pX: [], pY: [], pInc: [], pT: -Infinity,
+                cIds: [], cMass: [], cCell: [], cX: [], cY: [], cInc: [],
                 upd: 0, fresh: [], pend: [], uf: [], reqs: [], armed: []
             };
             states.set(owner, st);
@@ -357,7 +363,7 @@ window.ExternalScripts = true;
      * record per cell, reused on a re-split). */
     /** @param {LmMergeOwnerState} st @param {ArrayLike<LmMergeOwnCell | null | undefined>} cells @param {number} n @param {number} t @param {boolean} pop */
     function observe(st, cells, n, t, pop) {
-        var cIds = st.cIds, cMass = st.cMass, cCell = st.cCell, cX = st.cX, cY = st.cY, k = 0, i, j, c, m, id;
+        var cIds = st.cIds, cMass = st.cMass, cCell = st.cCell, cX = st.cX, cY = st.cY, cInc = st.cInc, k = 0, i, j, c, m, id;
         for (i = 0; i < n; i++) {
             c = cells[i];
             if (!c || c.removed) continue;
@@ -369,9 +375,10 @@ window.ExternalScripts = true;
             /* the server's position (targetX / targetY), not the drawn one; none: NaN */
             cX[k] = typeof c.targetX === 'number' ? c.targetX : NaN;
             cY[k] = typeof c.targetY === 'number' ? c.targetY : NaN;
+            cInc[k] = incs.get(c) || 0;
             k++;
         }
-        cIds.length = k; cMass.length = k; cCell.length = k; cX.length = k; cY.length = k;
+        cIds.length = k; cMass.length = k; cCell.length = k; cX.length = k; cY.length = k; cInc.length = k;
 
         /* records of cells that are no longer this owner's (merged, eaten, a pooled cell reused) */
         var armed = st.armed, w = 0;
@@ -385,11 +392,11 @@ window.ExternalScripts = true;
 
         var fresh = st.fresh, pend = st.pend, upd = ++st.upd, w = 0, e;
         fresh.length = 0;
-        /* pending parents still own (same cell, same id), within PEND_COMMITS updates and
-         * PEND_MS of their loss; e.j: their index in this update */
+        /* pending parents still own (same cell, same id, not forgotten since), within PEND_COMMITS
+         * updates and PEND_MS of their loss; e.j: their index in this update */
         for (i = 0; i < pend.length; i++) {
             e = pend[i];
-            j = k > 0 && upd <= e.until && t - e.t <= PEND_MS && e.cell.id === e.id ? cCell.indexOf(e.cell) : -1;
+            j = k > 0 && upd <= e.until && t - e.t <= PEND_MS && e.cell.id === e.id && (incs.get(e.cell) || 0) === e.inc ? cCell.indexOf(e.cell) : -1;
             if (j !== -1) { e.j = j; pend[w++] = e; }
         }
         pend.length = w;
@@ -399,7 +406,7 @@ window.ExternalScripts = true;
         for (j = 0; j < k; j++) {
             var at = -1;
             for (i = 0; i < st.pIds.length; i++) if (st.pIds[i] === cIds[j]) { at = i; break; }
-            if (at < 0 || st.pCell[at] !== cCell[j]) { fresh.push(j); continue; }
+            if (at < 0 || st.pCell[at] !== cCell[j] || st.pInc[at] !== cInc[j]) { fresh.push(j); continue; }
             if (!(st.pMass[at] > cMass[j] * LOSS)) continue;
             /* a parent that lost mass: pending (again: it keeps its first mass and position before
              * the split, and its latest loss) */
@@ -407,7 +414,7 @@ window.ExternalScripts = true;
             if (i < pend.length) e = pend[i];
             else if (pend.length < PEND_MAX) {
                 var pm = st.pMass[at];
-                e = { cell: cCell[j], id: cIds[j], prior: pm, r: Math.sqrt(pm * 100), x: st.pX[at], y: st.pY[at], tp: st.pT, kept: 0, t: t, until: 0, j: j, pop: false };
+                e = { cell: cCell[j], id: cIds[j], inc: cInc[j], prior: pm, r: Math.sqrt(pm * 100), x: st.pX[at], y: st.pY[at], tp: st.pT, kept: 0, t: t, until: 0, j: j, pop: false };
                 pend.push(e);
             } else continue; /* (more than PEND_MAX: this loss stays unknown) */
             e.kept = cMass[j]; e.t = t; e.until = upd + PEND_COMMITS; e.j = j;
@@ -416,8 +423,8 @@ window.ExternalScripts = true;
         if (k > 1) match(st, t);
 
         /* this update's cells are the next one's prior snapshot (the arrays swap) */
-        st.cIds = st.pIds; st.cMass = st.pMass; st.cCell = st.pCell; st.cX = st.pX; st.cY = st.pY;
-        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell; st.pX = cX; st.pY = cY; st.pT = t;
+        st.cIds = st.pIds; st.cMass = st.pMass; st.cCell = st.pCell; st.cX = st.pX; st.cY = st.pY; st.cInc = st.pInc;
+        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell; st.pX = cX; st.pY = cY; st.pInc = cInc; st.pT = t;
     }
 
     /* The legacy projection, window.playerCellsId[id] of the main player's cells, while the
@@ -501,12 +508,16 @@ window.ExternalScripts = true;
     }
 
     /* One cell leaves its owner before the next accepted update (a multibox unit's _lmOwnDrop: eaten,
-     * removed, given up; a pooled own cell object reused for a new cell): its record goes, its
-     * owner's other pieces keep theirs. */
+     * removed, given up; a pooled own cell object reused for a new cell): all merge evidence of that
+     * incarnation goes, armed or not: its record, and (its incarnation raised) its pending loss and
+     * its place in every owner's prior snapshot, so its next observation is new. Its owner's other
+     * pieces keep theirs. */
     /** @param {LmMergeOwnCell | null | undefined} cell */
     function forgetCell(cell) {
-        var rec = cell ? recs.get(cell) : undefined;
-        if (!cell || !rec) return;
+        if (!cell) return;
+        incs.set(cell, (incs.get(cell) || 0) + 1);
+        var rec = recs.get(cell);
+        if (!rec) return;
         recs.delete(cell);
         var armed = rec.st.armed, i = armed.indexOf(cell);
         if (i !== -1) { armed[i] = armed[armed.length - 1]; armed.length--; }

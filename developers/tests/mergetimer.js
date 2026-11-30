@@ -968,6 +968,65 @@ const ringBody = (() => {
         check('  the owner goes on (the next split counts)', near(MT.remaining(c2), d100) && unknown(c));
     }
     {
+        /* OP-R12: forgetCell drops all merge evidence of the cell's incarnation, also of a cell with
+         * no record: its pending loss and its place in the prior snapshot (the same object and id
+         * seen again is new); its siblings and other owners keep theirs */
+        const o = { ws: 'wss://live.test', _connectSeq: seq++, _lmLife: 1 };
+        const p = mk(400); commit(o, [p]);
+        tick(40); setMass(p, 200); commit(o, [p]);
+        MT.forgetCell(p);
+        tick(40); const c = mk(200); commit(o, [p, c]);
+        check('OP-R12 a pending parent (no record) forgotten, then the same object and id with a new cell: both unknown', unknown(p) && unknown(c), MT.remaining(p) + ',' + MT.remaining(c));
+        tick(40); setMass(p, 100); const c2 = mk(100); commit(o, [p, c, c2]);
+        check('  a genuine split after it arms (timed at its own loss)', near(MT.remaining(p), d100) && near(MT.remaining(c2), d100) && unknown(c));
+    }
+    {
+        /* the pending loss alone: the forgotten parent back as a small new cell next to a piece
+         * that would add up with its old loss (400 = 200 kept + 20 + 200) */
+        const o = { ws: 'wss://live.test', _connectSeq: seq++, _lmLife: 1 };
+        const p = mk(400); commit(o, [p]);
+        tick(40); setMass(p, 200); commit(o, [p]);
+        MT.forgetCell(p);
+        tick(40); setMass(p, 20); const c = mk(200); commit(o, [p, c]);
+        check('OP-R12 a forgotten pending parent is no parent of a later piece', unknown(p) && unknown(c), MT.remaining(p) + ',' + MT.remaining(c));
+    }
+    {
+        /* the prior snapshot alone: a pooled cell reused under the same id between two updates */
+        const o = { ws: 'wss://live.test', _connectSeq: seq++, _lmLife: 1 };
+        const p = mk(400); commit(o, [p]);
+        MT.forgetCell(p);
+        tick(40); setMass(p, 200); const c = mk(200); commit(o, [p, c]);
+        check('OP-R12 pooled reuse (same object, same id) after forgetCell: no prior mass, nothing armed', unknown(p) && unknown(c), MT.remaining(p) + ',' + MT.remaining(c));
+        tick(40); setMass(p, 100); const c2 = mk(100); commit(o, [p, c, c2]);
+        check('  the next split of the reused cell counts', near(MT.remaining(p), d100) && near(MT.remaining(c2), d100) && unknown(c));
+    }
+    {
+        /* forgetCell of an armed cell still drops its record; the sibling keeps it */
+        const [, p, c] = armedSplit();
+        MT.forgetCell(c);
+        check('OP-R12 forgetCell of an armed cell: unknown, the sibling keeps its countdown', unknown(c) && known(p) && near(MT.remaining(p), d200));
+    }
+    {
+        /* a pending parent dropped (a unit's _lmOwnDrop: eaten) among pending and armed siblings,
+         * with another owner pending */
+        const [o, p, c] = armedSplit();
+        const o2 = { ws: 'wss://live.test', _connectSeq: seq++, _lmLife: 1 };
+        const q = mk(400); commit(o2, [q]);
+        const [, r1, r2] = armedSplit();
+        const T0 = now, others = () => [MT.remaining(r1, T0), MT.remaining(r2, T0), MT.armSeq(r1), MT.armSeq(r2)].join();
+        const before = others();
+        tick(40); setMass(p, 100); setMass(c, 100); commit(o, [p, c]);
+        setMass(q, 200); commit(o2, [q]);
+        const lossAt = now;
+        MT.forgetCell(p);
+        check('OP-R12 a pending parent forgotten: its armed sibling keeps its countdown', unknown(p) && known(c));
+        tick(40); const c3 = mk(100); commit(o, [c, c3]);
+        check('  the pending loss of the sibling is kept: it and its new piece arm at that loss; the forgotten one stays unknown',
+            near(MT.remaining(c), d100 - (now - lossAt) / 1000) && near(MT.remaining(c3), MT.remaining(c)) && unknown(p));
+        const q2 = mk(200); commit(o2, [q, q2]);
+        check('  the pending loss and armed cells of other owners unaffected', near(MT.remaining(q2), d200 - (now - lossAt) / 1000) && near(MT.remaining(q), MT.remaining(q2)) && before === others());
+    }
+    {
         /* settings: all off, then on, with no world update between */
         const [o, p, c] = armedSplit();
         S.mergeRings = false; S.mergeTimer = false; S.hudMergeSound = false;

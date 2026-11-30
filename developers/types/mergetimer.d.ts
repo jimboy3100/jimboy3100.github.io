@@ -62,18 +62,21 @@ interface LmMergeOwnerState {
     fx: number;
     lastT: number;
     /* the last accepted update's own cells (prior snapshot, its time pT) and this one's, swapped
-     * per update; x / y: the server's position (targetX / targetY), NaN when unknown */
+     * per update; x / y: the server's position (targetX / targetY), NaN when unknown; inc: the
+     * cell's incarnation when seen (forgetCell raises it: an older one is no evidence) */
     pIds: (number | string)[];
     pMass: number[];
     pCell: LmMergeOwnCell[];
     pX: number[];
     pY: number[];
+    pInc: number[];
     pT: number;
     cIds: (number | string)[];
     cMass: number[];
     cCell: LmMergeOwnCell[];
     cX: number[];
     cY: number[];
+    cInc: number[];
     /* accepted updates observed (the pending window counts them) */
     upd: number;
     /* indexes into this update's cells: new ones */
@@ -94,6 +97,8 @@ interface LmMergePending {
     cell: LmMergeOwnCell;
     /* the cell's id at its loss (the cell object reused under another id: no longer pending) */
     id: number | string;
+    /* the cell's incarnation at its loss (forgotten since: no longer pending) */
+    inc: number;
     /* mass, radius and server position before the split, and that observation's time */
     prior: number;
     r: number;
