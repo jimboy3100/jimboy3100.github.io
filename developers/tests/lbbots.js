@@ -34,6 +34,11 @@ const g = {
     defaultmapsettings: { leaderboardlimit: 10, lbHideBots: false, showLbData: false }
 };
 g.window = g;
+/* LB-R18: fake timers (the expiry timer of the ghost list); a test runs the due ones itself */
+const timers = new Map();
+let timerId = 0;
+g.setTimeout = (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; };
+g.clearTimeout = (id) => { timers.delete(id); };
 g.window.LMEvents = { _has: () => false };
 g.legendmod = { gameMode: ':ffa' };
 vm.createContext(g);
@@ -41,7 +46,7 @@ vm.createContext(g);
  * methods, because _lmBuildLbGhostData calls lmGhostListExpired / lmGhostAtRow
  * and _lmRefreshPredictedGhosts calls lmGhostRowOf / lmGhostName at runtime. */
 vm.runInContext(src.slice(src.indexOf('var LM_GHOST_LIST_MAX_AGE'), src.indexOf('/* A ghost is hidden by live cells only')), g);
-const lb = vm.runInContext('({' + block('        handleLeaderboard() {') + ',' + block('        _lmBuildLbGhostData(') + ',' + block('        _lmRefreshPredictedGhosts(') + ',' + block('        _lmRefreshLbGhostData(') + '})', g);
+const lb = vm.runInContext('({' + block('        handleLeaderboard() {') + ',' + block('        _lmBuildLbGhostData(') + ',' + block('        _lmRefreshPredictedGhosts(') + ',' + block('        _lmRefreshLbGhostData(') + ',' + block('        _lmLbGhostExpiryArm(') + ',' + block('        _lmLbGhostExpiryFire(') + '})', g);
 
 function run(on) {
     g.defaultmapsettings.lbHideBots = on;
@@ -742,6 +747,103 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     check('Senpa: a missing client is never client 0', r4 === '', r4);
     const r5 = sen([row('A', 17), row('B', 42), row('C', 99)], [rec(99, 99, 'C')]);
     check('Senpa: fewer records than rows: a line per row, the record beside its own row', r5 === ',,99', r5);
+}
+/* LB-R18: an expired ghost list blanks the data column and empties predictedGhostCells even when
+ * no packet comes again (one pending timer, armed by the opcode 69 refresh). Real
+ * _lmRefreshLbGhostData / _lmLbGhostExpiryArm / _lmLbGhostExpiryFire with a fake clock. */
+{
+    let T = 1000000, data = null;
+    const realDate = g.Date;
+    g.Date = { now: () => T };
+    timers.clear();
+    g.application.displayLeaderboard = (t, d) => { data = d; };
+    g.application.displayLeaderboardData = (d) => { data = d; };
+    g.application.shortMassFormat = (m) => String(m);
+    g.application.calculateMapSector = (x) => 'S' + x;
+    g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+    const R = (n) => ({ nick: n, id: 0 });
+    const gh = (m) => [{ x: 1, y: 0, rawX: 1, mass: m }, { x: 2, y: 0, rawX: 2, mass: m - 100 }, { x: 3, y: 0, rawX: 3, mass: m - 200 }];
+    const o = Object.assign(Object.create(lb), { leaderboard: [R('a'), R('b'), R('c')], ghostCells: gh(900),
+        playerPosition: 0, playerNick: 'me', _connectSeq: 7, _lmLbConn: 7, ghostCellsTime: T,
+        gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+    g.legendmod = g.window.legendmod = o;
+    /* an opcode 69 list: what the dispatcher does (time, rows, refresh) */
+    const list = (m) => { o.ghostCells = gh(m); o.ghostCellsTime = T; g.lmGhostRowsList(o); o._lmRefreshLbGhostData(); };
+    /* advance the clock and run the timers that are due by then (in id order) */
+    const advance = (ms) => {
+        const until = T + ms;
+        for (;;) {
+            let id = -1, e = null;
+            for (const [k, v] of timers) if (v.due === undefined) v.due = T + v.ms;
+            for (const [k, v] of timers) if (v.due <= until && (!e || v.due < e.due)) { id = k; e = v; }
+            if (!e) break;
+            timers.delete(id); T = e.due; e.fn();
+        }
+        T = until;
+    };
+    const masses = () => (data.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => { var m = s.match(/\[(~?\d+)\]/); return m ? m[1] : ''; }).join(',');
+    g.predictedGhostCells = [];
+    o.handleLeaderboard();
+    list(900);
+    check('LB-R18: a fresh list shows its masses and fills predictedGhostCells', masses() === '900,800,700' && g.predictedGhostCells.length === 3, masses());
+    check('LB-R18: one expiry timer pending', timers.size === 1, timers.size);
+    advance(2000);
+    const idFresh = timerId;
+    list(950); /* a fresh list before the deadline */
+    check('LB-R18: a fresh list before expiry starts no timer (no timer per packet)', timers.size === 1 && timerId === idFresh, timers.size + '/' + (timerId - idFresh));
+    const shownFresh = data;
+    data = 'untouched';
+    advance(1500); /* the first deadline (3050 ms after the first list) passes: the second list is 1.5 s old */
+    check('LB-R18: the first deadline passes with a fresh list: data kept, nothing rebuilt', data === 'untouched' && g.predictedGhostCells.length === 3, data);
+    data = shownFresh;
+    check("  ... the fresh list's masses were shown", masses() === '950,850,750', masses());
+    check('LB-R18: ... and the timer moved to the fresh list\'s deadline', timers.size === 1, timers.size);
+    advance(1600); /* no further packets: the second list is 3.1 s old */
+    check('LB-R18: no further packets: after 3 s the data column is one &nbsp; per row', data === '<span class="lb-data">&nbsp;</span>'.repeat(3), data);
+    check('LB-R18: ... and predictedGhostCells is empty', g.predictedGhostCells.length === 0, g.predictedGhostCells.length);
+    check('LB-R18: ... and no timer is left (it fires once)', timers.size === 0, timers.size);
+    data = 'untouched';
+    advance(10000);
+    check('LB-R18: nothing rebuilds the column again later', data === 'untouched', data);
+    /* a new connection: the old connection's timer does nothing, a list of the new one re-arms */
+    list(900);
+    check('LB-R18: a new list after expiry arms again', timers.size === 1, timers.size);
+    o._connectSeq = 8;
+    data = 'untouched'; g.predictedGhostCells.length = 0; g.predictedGhostCells.push({ keep: 1 });
+    advance(3100);
+    check('LB-R18: another connection: the old list\'s timer rebuilds nothing', data === 'untouched' && g.predictedGhostCells.length === 1 && timers.size === 0, data);
+    list(900); /* the first list of connection 8 */
+    o._connectSeq = 9; o._lmLbConn = 9;
+    const before = timerId;
+    list(800); /* a list of connection 9 while connection 8's timer is pending: replaced, not added */
+    check('LB-R18: a list of a new connection replaces the pending timer of the old one', timers.size === 1 && timers.has(before + 1) && !timers.has(before), [...timers.keys()].join(','));
+    advance(3100);
+    check('LB-R18: ... and the new connection\'s list expires on its own deadline', data === '<span class="lb-data">&nbsp;</span>'.repeat(3) && g.predictedGhostCells.length === 0, data);
+    /* the connection flush (flushCellsData; its LB-R18 lines, the rest of it needs the world):
+     * a new connection drops the pending timer, a closed socket keeps it and its emptied list
+     * blanks the column once */
+    {
+        const fa = src.indexOf('/* LB-R18: a new connection (connect() and Practice');
+        const flushLb = vm.runInContext('(function () {' + src.slice(fa, src.indexOf('this.ghostCells = [];', fa)) + 'this.ghostCells = []; })', g);
+        list(900);
+        flushLb.call(o); /* onClose: same connection */
+        check("LB-R18: a closed socket's flush keeps the timer", timers.size === 1, timers.size);
+        data = 'untouched'; g.predictedGhostCells.push({ stale: 1 });
+        advance(3100);
+        check("LB-R18: ... which blanks the emptied list's column once and empties predictedGhostCells", data === '<span class="lb-data">&nbsp;</span>'.repeat(3) && g.predictedGhostCells.length === 0 && timers.size === 0, data);
+        list(900);
+        o._connectSeq = 10; o._lmLbConn = 10;
+        flushLb.call(o); /* connect(): _connectSeq raised before the flush */
+        check("LB-R18: a new connection's flush cancels the old list's timer", timers.size === 0 && !o._lmLbExpT, timers.size);
+    }
+    /* a list that never expires (no rawX: other servers) arms nothing */
+    o.ghostCells = [{ x: 1, y: 0, mass: 900 }]; o._lmRefreshLbGhostData();
+    check('LB-R18: a list without rawX (never expires) arms no timer', timers.size === 0, timers.size);
+    /* another instance (a multibox unit) arms nothing */
+    const o2 = Object.assign(Object.create(lb), o, { ghostCells: gh(900), ghostCellsTime: T, _lmLbExpT: null });
+    o2._lmRefreshLbGhostData();
+    check('LB-R18: an instance that is not window.legendmod arms no timer', timers.size === 0, timers.size);
+    g.Date = realDate;
 }
 console.log(fail ? fail + ' check(s) failed' : 'all leaderboard bot checks passed');
 process.exit(fail ? 1 : 0);

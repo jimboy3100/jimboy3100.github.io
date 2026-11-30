@@ -3791,6 +3791,48 @@
             }
             /* LB-R08: refresh predictedGhostCells independently of showLbData */
             this._lmRefreshPredictedGhosts();
+            /* LB-R18: blank the column once this list expires, even when no packet comes again */
+            this._lmLbGhostExpiryArm();
+        },
+        /* LB-R18: the data column and predictedGhostCells are rebuilt only by opcode 49
+         * (handleLeaderboard) and opcode 69 (_lmRefreshLbGhostData); when both stop (a stalled
+         * connection), an expired list (lmGhostListExpired) stayed on screen. One pending timer
+         * per instance (_lmLbExpT, armed for connection _lmLbExpSeq), armed here only while none
+         * is pending: a fresh list starts no timer of its own, the pending one moves itself to the
+         * newest list's deadline when it fires (_lmLbGhostExpiryFire). Only a list that can expire
+         * (an agar.io list: time and rawX) and has not yet; an expired one is already blank. */
+        _lmLbGhostExpiryArm() {
+            if (this !== window.legendmod) return;
+            var seq = this._connectSeq || 0;
+            if (this._lmLbExpT) {
+                if (this._lmLbExpSeq === seq) return;
+                clearTimeout(this._lmLbExpT);
+                this._lmLbExpT = null;
+            }
+            var gc = this.ghostCells, now = Date.now();
+            if (!(this.ghostCellsTime > 0) || !gc || !gc[0] || gc[0].rawX === undefined || lmGhostListExpired(this, now)) return;
+            var ms = this.ghostCellsTime + LM_GHOST_LIST_MAX_AGE + 50 - now;
+            if (!this._lmLbExpFn) {
+                /* one callback per instance; resolves the method when it runs (a reloaded handler) */
+                var self = this;
+                this._lmLbExpFn = function () { self._lmLbGhostExpiryFire(); };
+            }
+            this._lmLbExpSeq = seq;
+            this._lmLbExpT = setTimeout(this._lmLbExpFn, ms < 16 ? 16 : ms);
+        },
+        /* LB-R18: the list's deadline passed. Another connection: nothing (connect() cleared the
+         * board, its own lists arm again). A fresh list came meanwhile: wait for its deadline.
+         * Otherwise (expired, or emptied by a closed socket's flushCellsData) rebuild once: one
+         * placeholder per row, predictedGhostCells cleared; that rebuild arms nothing. */
+        _lmLbGhostExpiryFire() {
+            this._lmLbExpT = null;
+            if ((this._connectSeq || 0) !== this._lmLbExpSeq) return;
+            var gc = this.ghostCells;
+            if (gc && gc.length && !lmGhostListExpired(this, Date.now())) {
+                this._lmLbGhostExpiryArm();
+                return;
+            }
+            this._lmRefreshLbGhostData();
         },
         /* LB-R08: build predictedGhostCells from the current ghost list.
          * Each copy names the ghost's player only as the list's rows do (lmGhostRowOf /
@@ -4089,6 +4131,13 @@
              * colors from a previous server leaking into a new one */
             if (this._colorByRawMap) this._colorByRawMap.clear();
             if (this._colorByRawNick) this._colorByRawNick.clear();
+            /* LB-R18: a new connection (connect() and Practice raise _connectSeq before this) drops
+             * the old list's expiry timer; a closed socket keeps it, so its emptied list blanks the
+             * data column once */
+            if (this._lmLbExpT && this._lmLbExpSeq !== (this._connectSeq || 0)) {
+                clearTimeout(this._lmLbExpT);
+                this._lmLbExpT = null;
+            }
             this.ghostCells = [];
             if (_lmKeepSp) {
                 this.food = lmIdxClear(this.food, '_foodIdx');
