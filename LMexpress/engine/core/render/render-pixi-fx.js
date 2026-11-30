@@ -886,12 +886,15 @@
                 return Ly;
             });
             /* the multibox rings of the GPU cells, after the bodies with LEQUAL (as drawWebGLMultiboxRings) */
-            /* the team pie: a sprite of its canvas, uploaded again only when drawPieChart drew it */
+            /* the team pie: a sprite of its canvas, uploaded again only when drawPieChart drew it (it
+             * returns at once while the shares, colours and size are the same: OVL-06) */
             var self2 = this, pie0 = this.drawPieChart;
             if (typeof pie0 === 'function' && !pie0._lmPx) {
                 this.drawPieChart = function () {
-                    P.pieDirty = true;
-                    return pie0.apply(self2, arguments);
+                    var d = self2._lmPieDrawn, c = self2._lmPieDrawnRgb, s = self2._lmPieDrawnScale;
+                    var r = pie0.apply(self2, arguments);
+                    if (self2._lmPieDrawn !== d || self2._lmPieDrawnRgb !== c || self2._lmPieDrawnScale !== s) P.pieDirty = true;
+                    return r;
                 };
                 this.drawPieChart._lmPx = true;
             }
