@@ -269,11 +269,53 @@
         };
     }
 
+    /* SHA-256 (hex) of a text's UTF-8 bytes, synchronous: the gate below decides at once whether
+     * the code a third-party URL sends now is the code the user approved (crypto.subtle is async) */
+    var SHA_K = null, SHA_H = null;
+    function sha256(str) {
+        var ror = function (v, k) { return (v >>> k) | (v << (32 - k)); };
+        var i, j, p, q;
+        if (!SHA_K) {
+            SHA_K = []; SHA_H = [];
+            for (p = 2; SHA_K.length < 64; p++) {
+                for (q = 2; q * q <= p && p % q; q++) { }
+                if (q * q <= p) continue;
+                if (SHA_H.length < 8) SHA_H.push((Math.pow(p, 1 / 2) % 1) * 4294967296 | 0);
+                SHA_K.push((Math.pow(p, 1 / 3) % 1) * 4294967296 | 0);
+            }
+        }
+        var s = unescape(encodeURIComponent(String(str))), l = s.length, nw = (((l + 8) >> 6) + 1) * 16;
+        var w = [], W = [], H = SHA_H.slice();
+        for (i = 0; i < nw; i++) w[i] = 0;
+        for (i = 0; i < l; i++) w[i >> 2] |= (s.charCodeAt(i) & 255) << (24 - (i & 3) * 8);
+        w[l >> 2] |= 0x80 << (24 - (l & 3) * 8);
+        w[nw - 2] = Math.floor(l / 0x20000000);
+        w[nw - 1] = (l * 8) | 0;
+        for (j = 0; j < nw; j += 16) {
+            var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+            for (i = 0; i < 64; i++) {
+                if (i < 16) W[i] = w[j + i];
+                else {
+                    var x = W[i - 15], y = W[i - 2];
+                    W[i] = (W[i - 16] + (ror(x, 7) ^ ror(x, 18) ^ (x >>> 3)) + W[i - 7] + (ror(y, 17) ^ ror(y, 19) ^ (y >>> 10))) | 0;
+                }
+                var t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0;
+                var t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+                h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+            }
+            H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+            H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+        }
+        var out = '';
+        for (i = 0; i < 8; i++) out += ('0000000' + (H[i] >>> 0).toString(16)).slice(-8);
+        return out;
+    }
+
     var pure = {
         cleanText: cleanText, escapeHtml: escapeHtml, slug: slug, lmVersion: lmVersion, safeUrl: safeUrl,
         isOfficialUrl: isOfficialUrl, parsePermissions: parsePermissions, cleanMeta: cleanMeta, parseMeta: parseMeta,
         compat: compat, validateSchema: validateSchema, cleanValues: cleanValues,
-        slotEntry: slotEntry, PERMS: PERMS, MAX_CODE: MAX_CODE
+        slotEntry: slotEntry, sha256: sha256, PERMS: PERMS, MAX_CODE: MAX_CODE
     };
 
     if (typeof window === 'undefined') {
@@ -351,6 +393,24 @@
     }
     function needText(c) { return c.reason === 'old' ? tx('needOld', c.need) : tx('needNew', c.need); }
 
+    /* slot -> { u: URL, h: SHA-256 } of the third-party code last approved (lmPluginApproved) */
+    var APPROVED_KEY = 'lmPluginApproved';
+    function approvedAll() {
+        var o = null;
+        try { o = JSON.parse(lsGet(APPROVED_KEY) || 'null'); } catch (e) { }
+        return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+    }
+    function approvedSum(n, url) {
+        var e = approvedAll()[n];
+        return e && typeof e === 'object' && e.u === url && typeof e.h === 'string' ? e.h : '';
+    }
+    function setApprovedSum(n, url, sum) {
+        var o = approvedAll(), out = {};
+        for (var i = 1; i <= SLOTS; i++) if (i !== n && o[i] && typeof o[i] === 'object') out[i] = { u: String(o[i].u || ''), h: String(o[i].h || '') };
+        out[n] = { u: url, h: sum };
+        lsSet(APPROVED_KEY, JSON.stringify(out));
+    }
+
     /* Asked by the slots before a script runs (sniff2 _lmUsGateRun). ask = the user loads it now
      * (Load button, a URL typed in, a switch here); otherwise it is the run at start. */
     function gate(n, code, ask) {
@@ -368,10 +428,15 @@
                 return false;
             }
         }
-        if (ask && confirmed[n] !== code && (pm.ok || (url && !isOfficialUrl(url)))) {
+        /* a third-party URL is fetched again at every start: the code runs by itself only while it
+         * is the code the user approved (its SHA-256 is kept); changed code is asked about again */
+        var third = !!url && !isOfficialUrl(url), sum = third ? sha256(code) : '';
+        var changed = third && approvedSum(n, url) !== sum;
+        if ((ask || changed) && confirmed[n] !== code && (pm.ok || third)) {
             if (!window.confirm(confirmText(pm.ok ? pm.meta : null, url))) { refresh(); return false; }
         }
         confirmed[n] = code;
+        if (changed) setApprovedSum(n, url, sum);
         /* the slot runs again in this page (Load once more, an edited version, or the plugin
          * installed again after Erase): the copy that runs now stops first, so one copy runs and
          * the switch here turns off the one that runs (each Load added a copy that nothing stopped) */

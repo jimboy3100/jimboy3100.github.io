@@ -136,6 +136,33 @@ check('number out of range clamped', P.cleanValues(schema, { n: 100 }).n === 5 &
     check('plugins: confirm text follows a language change', asked.indexOf(i18n.t('modules.plugins.confirmRun', ['Kill counter'], 'el')) === 0 && asked.indexOf(i18n.t('modules.plugins.permChatRead', null, 'el')) !== -1 && asked.indexOf(i18n.t('modules.plugins.confirmFull')) === -1);
 })();
 
+/* ---- a third-party URL slot runs at start only with the code that was approved ---- */
+check('sha256 matches the standard digest', P.sha256('abc') === require('crypto').createHash('sha256').update('abc').digest('hex') && P.sha256('é★') === require('crypto').createHash('sha256').update('é★', 'utf8').digest('hex'));
+(function () {
+    const store = { Userscript2: 'https://example.com/p.js' };
+    let asks = 0, answer = true;
+    const ctx = {
+        console, setTimeout: () => 0, clearTimeout: () => { }, JSON, URL,
+        localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], currentScript: null },
+        confirm: () => { asks++; return answer; }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    i18n(ctx);
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'plugins.js'), 'utf8');
+    vm.runInContext(src, ctx);
+    check('third-party slot: never approved, the start asks first', ctx._lmUsGate(2, 'one()', false) === true && asks === 1);
+    ctx._lmPluginsLoaded = false; vm.runInContext(src, ctx); /* a new page: nothing confirmed in memory */
+    asks = 0;
+    check('third-party slot: the approved code starts without asking', ctx._lmUsGate(2, 'one()', false) === true && asks === 0);
+    answer = false;
+    check('third-party slot: changed code is asked about and not run when refused', ctx._lmUsGate(2, 'two()', false) === false && asks === 1);
+    check('third-party slot: refused code stays unapproved', ctx._lmUsGate(2, 'two()', false) === false && asks === 2);
+    store.Userscript2 = 'https://www.legendmod.ml/p.js'; asks = 0;
+    check('official slot: starts without asking', ctx._lmUsGate(2, 'three()', false) === true && asks === 0);
+})();
+
 /* ---- Lab storage ---- */
 check('lab store: only valid ids that are on', JSON.stringify(L.validateStore('{"v":1,"on":{"a":true,"b":false,"c":"true","bad id":true,"__proto__":true,"x.y-z_1":true}}').on) === JSON.stringify({ a: true, 'x.y-z_1': true }));
 check('lab store: broken values give an empty store', Object.keys(L.validateStore('{').on).length === 0 && Object.keys(L.validateStore({ on: [] }).on).length === 0 && Object.keys(L.validateStore(null).on).length === 0);
