@@ -3216,7 +3216,7 @@
         },
         setMainButtons() {
             var app = this;
-            $(document).on("click", ".btn-play", function () {
+            $(document).on("click", ".btn-play", /** @this {HTMLElement} */ function () {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length) return;
                 var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || (app.ws && (app.ws.includes("legendmod.ml") || app.ws.includes("expanding.land")));

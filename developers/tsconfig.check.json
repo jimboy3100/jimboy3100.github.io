@@ -32,6 +32,7 @@
     "../LMexpress/engine/core/app/app-chat-upload.js",
     "../LMexpress/engine/core/app/app-core.js",
     "../LMexpress/engine/core/app/app-helpers.js",
+    "../LMexpress/engine/core/app/app-menu.js",
     "../LMexpress/engine/core/app/app-ppv7.js",
     "../LMexpress/engine/core/app/app-skins.js",
     "../LMexpress/engine/core/boot/core-init.js",
