@@ -35,6 +35,8 @@
     "../LMexpress/engine/core/app/app-skins.js",
     "../LMexpress/engine/core/boot/lib-guard.js",
     "../LMexpress/engine/core/boot/runtime-globals.js",
+    "../LMexpress/engine/core/input/hotkeys-setup.js",
+    "../LMexpress/engine/core/input/input-handlers.js",
     "../LMexpress/engine/core/render/render-2d-overlays.js",
     "../LMexpress/engine/core/render/render-el-map.js",
     "../LMexpress/engine/core/render/render-frame.js",

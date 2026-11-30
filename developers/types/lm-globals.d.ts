@@ -9,7 +9,8 @@
  *   from world/cell-model.js, the jelly point index and the globals of the core world files),
  *   extension.d.ts (the extension's own pages: the chrome.* calls they make), dyinglight.d.ts
  *   (utils/dyinglight.js, window.LMDyingLight), misc.d.ts (shop/shop.js,
- *   engine/captcha.js, utils/foggy.js). */
+ *   engine/captcha.js, utils/foggy.js), input.d.ts (engine/core/input: window.hotkeysSetup, the
+ *   hotkeys, the key and mouse handlers). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />
@@ -23,6 +24,7 @@
 /// <reference path="render.d.ts" />
 /// <reference path="render-overlays.d.ts" />
 /// <reference path="app.d.ts" />
+/// <reference path="input.d.ts" />
 /// <reference path="shop.d.ts" />
 /// <reference path="core.d.ts" />
 /// <reference path="modules.d.ts" />

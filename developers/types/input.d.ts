@@ -1,0 +1,171 @@
+/* The input area: engine/core/input/hotkeys-setup.js (window.hotkeysSetup, the Hotkeys window) and
+ * input-handlers.js (keyboard and mouse handlers, the main menu fit, the protobuf reader), both
+ * checked, and the hotkey globals of engine/hotkeysCommand.js (unchecked) they use by their bare
+ * name. changeUrl (input-handlers.js): app.d.ts. hotkeys, hotkeysCommand, keyBlind and LMi18n are
+ * declared let / const (they are window properties at run time): a declared var also types
+ * window.<name> (Window & typeof globalThis) for every checked file, which read them through window
+ * with their own checks. */
+
+/* engine/hotkeysCommand.js: one command of the Hotkeys window (hotkeysCommand['hk-feed'] ...).
+ * label: a getter reading the language packs (type 'command': the quick chat text chatCommand[id
+ * without 'hk-']); defaultKey: '' when the command has none; keyUp: null when the key only presses.
+ * type 'command' rows show the chat text field (setHotkeysMenu). */
+interface LmHotkeyCommand {
+    readonly label: string;
+    defaultKey: string;
+    keyDown(): void;
+    keyUp?: (() => void) | null;
+    type: 'normal' | 'command' | 'special';
+}
+declare let hotkeysCommand: Record<string, LmHotkeyCommand>;
+/* key name ('W', 'CTRL+E', 'MOUSE WHEEL', ...) -> command id ('hk-feed'). 'spec-messageKey': the key
+ * of hk-chatMessage ('' when unbound), the one key that may run while typing in #message
+ * (syncMessageKey). Stored as ogarioHotkeys; window.hotkeys is the same object. */
+declare let hotkeys: Record<string, string>;
+/* key name -> the game took its keydown and its keyup has not come yet (input-handlers.js) */
+declare let keyBlind: Record<string, boolean>;
+/* window.changeHistory (input-handlers.js): history.replaceState to this URL */
+declare function changeHistory(value: string): void;
+/* window.resetonkeydown (input-handlers.js): Q free spectate back on window.onkeydown */
+declare function resetonkeydown(): void;
+/* window.LMi18n (languages/lm-i18n.js): only the call hotkeys-setup.js makes by the bare name (after
+ * checking window.LMi18n); onChange returns the function that removes the listener (const: see above) */
+declare const LMi18n: { onChange(fn: (code: string, prev: string, from: string) => void): () => void };
+/* engine/core/multibox/mb-camera-hud.js (unchecked; remove this line when that file is checked): the
+ * slot of the player the mouse and keys move now (1: the main player) */
+declare function lmMultiboxControlledPlayer(): PlayerSlotId;
+
+/* window.LMGamepad (engine/gamepad.js) as the Hotkeys window uses it (hotkeysSetup.pad()): the pad
+ * buttons are key names 'PAD A' ...; bind / free change the map in memory, commit saves it (false:
+ * the storage refused it), resetMap(true) the defaults in memory only */
+interface LmHotkeyPad {
+    padIndex(key: string): number;
+    keysOf(command: string): string[];
+    /* what the button ran before (a command id), null for a bad index or command */
+    bind(index: number, command: string): unknown;
+    free(command: string): void;
+    commit(): boolean;
+    resetMap(temp?: boolean): void;
+}
+
+/* window.hotkeysSetup (alias window.legendmod6): the members hotkeys-setup.js merges into it and the
+ * fields input-handlers.js adds */
+interface LmHotkeysSetup {
+    /* the last key set on a field and that field (pressing it again on the same field does nothing) */
+    lastPressedKey: string;
+    lastKeyId: string;
+    /* queueSave's timer (null: no save waiting); the last save failed (flushSave tries again) */
+    _lmSaveT: ReturnType<typeof setTimeout> | null;
+    _lmSaveFailed: boolean;
+    /* a pad button changed in this window: saveHotkeys commits the pad map */
+    _lmPadDirty: boolean;
+    defaultMessageKey: string;
+    /* the exact className of the key fields (found by it, never by one class) */
+    inputClassName: string;
+    /* input-handlers.js: the field (its id) whose bare Shift / Ctrl / Alt is bound when released
+     * alone, and which of them ('' / undefined: none waiting) */
+    _lmShiftPending?: string;
+    _lmModPending?: string;
+    /* setHotkeysMenu's language listener (its remover) */
+    _lmHkI18n?: () => void;
+    loadDefaultHotkeys(): void;
+    loadHotkeys(): void;
+    migrateBrowserSpecificHotkeys(): void;
+    addMissingDefaultHotkeys(): void;
+    /* returns how many mouse buttons were bound */
+    migrateMouseControls(): number;
+    /* false when the storage refused it (said so) */
+    saveHotkeys(): boolean;
+    queueSave(): void;
+    flushSave(): void;
+    saveCommands(): void;
+    resetHotkeys(): void;
+    showAllKeys(): void;
+    pad(): LmHotkeyPad | null;
+    setHotkeysMenu(): void;
+    fitHotkeysList(): void;
+    /* the key name of a key event ('CTRL+E', 'NUM1', 'F13', '' for a bare modifier release ...) */
+    getPressedKey(key: Pick<KeyboardEvent, 'keyCode' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'key'>): string;
+    /* mouse button (event.which 1-5) -> its key name */
+    mouseKeys: Record<number, string>;
+    mouseKey(which: number): string;
+    isMouseKey(key: string): boolean;
+    keysOf(id: string): string[];
+    keysText(id: string): string;
+    showKeys(id: string): void;
+    deleteHotkey(name: string, id: string): void;
+    /* the default key it bound, false when it is taken or there is none */
+    setDefaultHotkey(id: string): string | false;
+    setHotkey(key: string, id: string): void;
+    syncMessageKey(): void;
+    refreshHotkeysMenu(): void;
+    init(): void;
+}
+
+/* hotkeys-setup.js migrateMouseControls: one old "Mouse control" switch: [its switch, its command
+ * setting, the mouse button (event.which), the command it ran when the setting names none] */
+type LmOldMouseControl = [
+    'mouseSplit' | 'mouseFeed' | 'mouseWheelClick' | 'mouseCommand4' | 'mouseCommand5',
+    'leftClick' | 'rightClick' | 'middleClick' | 'mouse4Click' | 'mouse5Click',
+    number,
+    string
+];
+
+/* The key and mouse events the input handlers mark as handled: the capture listener replays a
+ * keyup / mouseup another layer kept from document.onkeyup / window.onmouseup only when the handler
+ * did not see it (input-handlers.js) */
+interface KeyboardEvent { _lmKeyupDone?: boolean; }
+interface MouseEvent { _lmMouseupDone?: boolean; }
+
+/* input-handlers.js: the main menu fit (window.lmMenuFit.plan / .state for LMmobile and tests).
+ * LmMenuFitInput: the window (vw, vh), margin, the menu's width, the wanted scale (hudScale), the
+ * height of everything but the open tab's scroll list (fixedH) and of the other columns (othersH);
+ * designMax / regionContent (the list's stylesheet height and content) are read only when hasRegion. */
+interface LmMenuFitInput {
+    vw: number;
+    vh: number;
+    margin: number;
+    minRegion: number;
+    menuW: number;
+    desired: number;
+    hasRegion: boolean;
+    othersH: number;
+    fixedH: number;
+    designMax: number;
+    regionContent: number;
+}
+/* the fitted scale, the list's height (-1: no list), the menu's top / centre and height */
+interface LmMenuFitPlan { scale: number; region: number; top: number; height: number; left: number; }
+/* what ogarhusettings keeps between fits: the observers, the pending frame, the last window size,
+ * the watched list and the perfect-scrollbar state, the last input and plan */
+interface LmMenuFitState {
+    raf?: number;
+    ro?: ResizeObserver;
+    rowRo?: ResizeObserver;
+    rowMo?: MutationObserver;
+    watched?: HTMLElement | null;
+    vw?: number;
+    vh?: number;
+    input?: Partial<LmMenuFitInput>;
+    plan?: LmMenuFitPlan;
+    psRegion?: HTMLElement;
+    psSH?: number;
+}
+/* an element whose inline style is written by property name (ogarhusettings) */
+type LmStyleByName = HTMLElement & { style: CSSStyleDeclaration & Record<string, string> };
+
+/* input-handlers.js Node (window._lmPbNode, packet-dispatcher.js): a protobuf varint reader over a
+ * DataView from offset (moved on by each read) */
+interface LmPbNode {
+    view: DataView;
+    offset: number;
+    contentType: number;
+    uncompressedSize: number;
+    setContentType(): void;
+    setUncompressedSize(): void;
+    compareBytesGt(bytes1: number, bytes2: number): boolean;
+    skipByte(): void;
+    readByte(): number;
+    readUint32(): number;
+    readFlag(): number;
+}

@@ -1,9 +1,11 @@
+// @ts-check
 /* hotkeys-setup.js — Hotkeys configuration, key capture UI, and persistence.
  * Extracted from LMexpress/engine/ogario.v4.js (L89408-L90081).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
+    /** @type {LmHotkeysSetup} the members below and the fields input-handlers.js adds (input.d.ts) */
     var hotkeysSetup = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || {};
     window._lmMergeDescriptors(hotkeysSetup, {
         lastPressedKey: '',
@@ -77,9 +79,11 @@
          * ('\u00BD' / '\u00AD' for '-', '\u00BA' for ';'). Rename those keys.
          */
         migrateBrowserSpecificHotkeys() {
+            /** @type {Record<string, string>} */
             var map = { '\u00BD': '-', '\u00AD': '-', '\u00BA': ';' };
             /* raw String.fromCharCode names of numpad, F keys and punctuation; renamed
              * only as a whole key name (optionally CTRL+/ALT+), letters are upper case */
+            /** @type {Record<string, string>} */
             var named = {
                 '`': 'NUM0', 'a': 'NUM1', 'b': 'NUM2', 'c': 'NUM3', 'd': 'NUM4', 'e': 'NUM5',
                 'f': 'NUM6', 'g': 'NUM7', 'h': 'NUM8', 'i': 'NUM9', 'j': 'NUM*', 'n': 'NUM.', 'o': 'NUM/',
@@ -91,7 +95,7 @@
                 '|': 'F13', '}': 'F14', '~': 'F15', '\u007F': 'F16', '\u0080': 'F17', '\u0081': 'F18',
                 '\u0082': 'F19', '\u0083': 'F20', '\u0084': 'F21', '\u0085': 'F22', '\u0086': 'F23', '\u0087': 'F24'
             };
-            var rename = function (name) {
+            var rename = /** @param {string} name @returns {string | null} */ function (name) {
                 var last = name.charAt(name.length - 1);
                 var prefix = name.slice(0, -1);
                 if (map.hasOwnProperty(last)) return prefix + map[last];
@@ -102,6 +106,7 @@
              * they are now '+' and '-'. The user's numpad binding wins over an untouched
              * default on '+' / '-' (no command has one now); otherwise the old binding
              * was dropped and the default ran instead of it. */
+            /** @type {Record<string, string>} */
             var numpadOld = { 'k': '+', 'm': '-' };
             var keys = Object.keys(hotkeys);
             for (var i = 0; i < keys.length; i++) {
@@ -127,7 +132,7 @@
             }
             var msgKey = hotkeys['spec-messageKey'];
             if (typeof msgKey === 'string' && msgKey && rename(msgKey) !== null) {
-                hotkeys['spec-messageKey'] = rename(msgKey);
+                hotkeys['spec-messageKey'] = /** @type {string} */ (rename(msgKey)); /* cast: not null, checked above */
             }
         },
         /*
@@ -147,6 +152,7 @@
                 } catch (eKnown) { }
                 return;
             }
+            /** @type {Record<string, boolean>} command id -> it has a key */
             var bound = {};
             for (var key in hotkeys) {
                 if (hotkeys.hasOwnProperty(key)) bound[hotkeys[key]] = true;
@@ -174,13 +180,16 @@
         migrateMouseControls() {
             /* the notes of moved buttons were for the removed conflict list */
             try { window.localStorage.removeItem('lmHkMouseMoved'); } catch (eN) { }
-            var s = typeof defaultmapsettings === 'object' ? defaultmapsettings : null;
+            /* cast: null only before the settings load, and the !s return below comes before the
+             * callbacks that read s */
+            var s = /** @type {LmSettingsValues} */ (typeof defaultmapsettings === 'object' ? defaultmapsettings : null);
             if (!s || !hotkeys || typeof hotkeys !== 'object') return 0;
+            /** @type {LmOldMouseControl[]} */
             var old = [['mouseSplit', 'leftClick', 1, 'hk-split'], ['mouseFeed', 'rightClick', 3, 'hk-split'], ['mouseWheelClick', 'middleClick', 2, 'hk-multiboxswap'], ['mouseCommand4', 'mouse4Click', 4, ''], ['mouseCommand5', 'mouse5Click', 5, '']];
             var on = old.filter(function (m) { return s[m[0]] === true; });
             if (!on.length) return 0;
             var setup = this, bound = 0;
-            var exists = function (c) { return typeof c === 'string' && hotkeysCommand.hasOwnProperty(c) && !!hotkeysCommand[c] && typeof hotkeysCommand[c].keyDown === 'function'; };
+            var exists = /** @param {unknown} c @returns {boolean} */ function (c) { return typeof c === 'string' && hotkeysCommand.hasOwnProperty(c) && !!hotkeysCommand[c] && typeof hotkeysCommand[c].keyDown === 'function'; };
             on.forEach(function (m) {
                 var cmd = exists(s[m[1]]) ? s[m[1]] : m[3];
                 if (!exists(cmd)) return;
@@ -244,18 +253,19 @@
          * change still waiting (or one the full storage refused, which said so) */
         queueSave() {
             var setup = this;
-            clearTimeout(this._lmSaveT);
+            /* cast: clearTimeout(null) does nothing (the DOM types take undefined only) */
+            clearTimeout(/** @type {number | undefined} */ (this._lmSaveT));
             this._lmSaveT = setTimeout(function () { setup._lmSaveT = null; setup._lmSaveFailed = !setup.saveHotkeys(); }, 600);
         },
         flushSave() {
             if (!this._lmSaveT && !this._lmSaveFailed) return;
-            clearTimeout(this._lmSaveT);
+            clearTimeout(/** @type {number | undefined} */ (this._lmSaveT)); /* null: nothing to clear */
             this._lmSaveT = null;
             this._lmSaveFailed = !this.saveHotkeys();
         },
         saveCommands() {
             defineChatCommand();
-            $('#hotkeys .command-in').each(function () {
+            $('#hotkeys .command-in').each(/** @this {HTMLInputElement} */ function () {
                 var element = $(this);
                 var id = element.attr('id');
                 if (chatCommand.hasOwnProperty(id)) {
@@ -278,7 +288,7 @@
          * it when its buttons change from outside) */
         showAllKeys() {
             var setup = this;
-            $('#hotkeys-cfg .custom-key-in').each(function () { if (hotkeysCommand[this.id]) setup.showKeys(this.id); });
+            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () { if (hotkeysCommand[this.id]) setup.showKeys(this.id); });
         },
         /* ogario/gamepad.js, when it is loaded and has the Hotkeys window's binding functions */
         pad() {
@@ -294,26 +304,26 @@
                         text = '';
                     text = setup.keysText(command);
                     /* stored/imported key names go into a value attribute too */
-                    text = String(text).replace(/[&<>"']/g, function (c) { return escapeChar[c]; });
+                    text = String(text).replace(/[&<>"']/g, function (c) { return escapeChar[/** @type {keyof typeof escapeChar} */ (c)]; }); /* c: one of the matched characters */
                     if ('command' === currentCommand.type) {
                         var replaceHk = command.replace('hk-', '');
                         /* chat command texts are user/imported text: escape them for the value attribute (a quote cut the text off) */
-                        var commandText = String(chatCommand[replaceHk] == null ? '' : chatCommand[replaceHk]).replace(/[&<>"']/g, function (c) { return escapeChar[c]; });
+                        var commandText = String(chatCommand[replaceHk] == null ? '' : chatCommand[replaceHk]).replace(/[&<>"']/g, function (c) { return escapeChar[/** @type {keyof typeof escapeChar} */ (c)]; });
                         $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     } else $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\">' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                 }
             /* the command names follow a language change too (their labels are getters reading the packs) */
             if (window.LMi18n && !setup._lmHkI18n) setup._lmHkI18n = LMi18n.onChange(function () {
-                $('#hotkeys-cfg .custom-key-in').each(function () {
+                $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () {
                     var c = hotkeysCommand[this.id];
                     if (c && c.type !== 'command') $(this).closest('.row').find('.key-label').text(c.label);
                 });
             });
             /* a field with a key and mouse buttons may be wider than its text */
-            $('#hotkeys-cfg .custom-key-in').each(function () { if (this.id) setup.showKeys(this.id); });
+            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () { if (this.id) setup.showKeys(this.id); });
             /* the gamepad, above the keys */
             if (application && typeof application.buildHotkeysControls === 'function') application.buildHotkeysControls();
-            $(document).on('click', '#reset-hotkeys', function (event) {
+            $(document).on('click', '#reset-hotkeys', /** @param {{ preventDefault(): void }} event a jQuery event */ function (event) {
                 event.preventDefault();
                 /* it is saved at once, so ask first */
                 if (!window.confirm(lmT('pkg.hksave.resetAsk'))) return;
@@ -323,13 +333,13 @@
                 $(document).on('input', '#hotkeys .command-in', function () {
                     setup.queueSave();
                 }),
-                $(document).on('click', '#close-hotkeys', function (event) {
+                $(document).on('click', '#close-hotkeys', /** @param {{ preventDefault(): void }} event a jQuery event */ function (event) {
                     event.preventDefault();
                     setup.flushSave();
                     $('#hotkeys').fadeOut(500);
                 }),
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),
-                $(document).on('click', '.hotkeys-link', function (event) {
+                $(document).on('click', '.hotkeys-link', /** @param {{ preventDefault(): void }} event a jQuery event (unused) */ function (event) {
                     $('#hotkeys').fadeIn(500);
                     $('#hotkeys-cfg').perfectScrollbar('update');
                     resetonkeydown();
@@ -342,7 +352,8 @@
          * mouse buttons line the instructions grew past the fixed 75px and covered the last rows and
          * their x; follows language changes and window resizes */
         fitHotkeysList() {
-            var cfg = document.getElementById('hotkeys-cfg'), inst = document.getElementById('hotkeys-inst'), menu = document.getElementById('hotkeys-menu');
+            /* casts: both are checked on the next line, before fit is made */
+            var cfg = /** @type {HTMLElement} */ (document.getElementById('hotkeys-cfg')), inst = /** @type {HTMLElement} */ (document.getElementById('hotkeys-inst')), menu = document.getElementById('hotkeys-menu');
             if (!cfg || !inst || typeof ResizeObserver !== 'function') return;
             var fit = function () {
                 var b = Math.max(75, Math.ceil(inst.offsetHeight)), t = Math.max(75, Math.ceil(menu ? menu.offsetHeight : 0));
@@ -526,7 +537,7 @@
         /* every key of a command: a row holds one key and the mouse buttons of its command (the
          * old mouse settings gave a command a key and a button), the key first */
         keysOf(id) {
-            var keys = [], mouse = [];
+            var keys = /** @type {string[]} */ ([]), mouse = /** @type {string[]} */ ([]);
             for (var k in hotkeys) {
                 /* '' is no key (older saves have it): a mouse button showed as " / MOUSE RIGHT" */
                 if (hotkeys.hasOwnProperty(k) && k && k !== 'spec-messageKey' && hotkeys[k] === id) (this.isMouseKey(k) ? mouse : keys).push(k);
@@ -535,7 +546,7 @@
         },
         /* the text of a command's field: its key, mouse buttons and gamepad buttons ('PAD A') */
         keysText(id) {
-            var gp = this.pad(), pads = [];
+            var gp = this.pad(), pads = /** @type {string[]} */ ([]);
             try { if (gp) pads = gp.keysOf(id); } catch (e) { }
             return this.keysOf(id).concat(pads).join(' / ');
         },
@@ -553,6 +564,7 @@
             this.queueSave();
         },
         setDefaultHotkey(id) {
+            /** @type {string | false} */
             var key = false;
             if (hotkeysCommand[id] && hotkeysCommand[id].defaultKey && !hotkeys.hasOwnProperty(hotkeysCommand[id].defaultKey)) {
                 key = hotkeysCommand[id].defaultKey;
@@ -569,7 +581,7 @@
                     var _lmKc = null;
                     try { _lmKc = window.LMSmallTools && typeof window.LMSmallTools.keyCheck === 'function' ? window.LMSmallTools.keyCheck(key) : null; } catch (eKc) { }
                     if (!_lmKc && /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4|ESC)$/.test(key)) _lmKc = { level: 'block', what: lmT('game2.hkKeptByBrowser') };
-                    var _lmKe = function (t) { return $('<div>').text(t).html(); };
+                    var _lmKe = /** @param {string} t @returns {string} t as HTML text */ function (t) { return $('<div>').text(t).html(); };
                     if (_lmKc && _lmKc.level === 'block') {
                         this.showKeys(id);
                         if (window.toastr) toastr.warning(lmT('game2.hkBlocked', [_lmKe(key), _lmKe(_lmKc.what)]));
@@ -582,7 +594,7 @@
                  * like the mouse buttons); the command that had the button loses it */
                 var _lmGp = this.pad(), _lmPi = _lmGp ? _lmGp.padIndex(key) : -1;
                 if (_lmPi >= 0) {
-                    var _lmPadWas = _lmGp.bind(_lmPi, id);
+                    var _lmPadWas = /** @type {LmHotkeyPad} */ (_lmGp).bind(_lmPi, id); /* cast: _lmPi >= 0 only with a pad */
                     this._lmPadDirty = true;
                     this.showKeys(id);
                     this.lastPressedKey = key;
@@ -658,10 +670,10 @@
         },
         /* refill the dialog fields from hotkeys / chatCommand */
         refreshHotkeysMenu() {
-            $('#hotkeys-cfg .custom-key-in').each(function () {
+            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () {
                 hotkeysSetup.showKeys(this.id);
             });
-            $('#hotkeys-cfg .command-in').each(function () {
+            $('#hotkeys-cfg .command-in').each(/** @this {HTMLInputElement} */ function () {
                 var id = this.id;
                 if (chatCommand.hasOwnProperty(id)) {
                     $(this).val(chatCommand[id] == null ? '' : String(chatCommand[id]));
