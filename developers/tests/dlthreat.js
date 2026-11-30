@@ -324,6 +324,13 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     ctx.lmDlThreatLevel = function () { lv0++; return realLv0.apply(this, arguments); };
     ringFrame([mv(1000, 0, { _lmVX: undefined, _lmVY: undefined })]);
     check('...a player without a speed yet is not judged for the rings (its record 0, the ring as before)', lv0 === 0 && rec().threatLevel === 0 && rec().motionConfidence === 0, lv0 + ' ' + JSON.stringify(rec()));
+    /* bounded: a crowd of 250 moving players near, rings only: 192 judged in a frame, the rest keep their rings */
+    const crowd2 = [];
+    for (let i = 0; i < 250; i++) crowd2.push(mv(1100 + i * 0.1, -0.5));
+    lv0 = 0;
+    ringFrame(crowd2);
+    check('rings only, 250 moving players near: 192 judged a frame (bounded work), the others 0', lv0 === 192 &&
+        L.biggerSTECellsCache.filter((r) => r.motionConfidence > 0).length === 192 && L.biggerSTECellsCache.filter((r) => r.threatLevel === 0).length === 58, lv0);
     ctx.lmDlThreatLevel = realLv0;
     ringFrame([mv(1100, 0)]);
     check('a pooled record reused by a standing player: no motion left from the last frame', rec().threatLevel === 1 && rec().motionConfidence === 0);
@@ -364,7 +371,8 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     /* the pooled records: one shape in every growth path (256 per list, grown past it, triple split) */
     ctx.defaultmapsettings.tripleSplitRange = true;
     const many = [];
-    for (let i = 0; i < 300; i++) many.push(mv(3000 + i, 0));
+    /* (standing players without a speed yet: not judged for the rings, not counted in the bound) */
+    for (let i = 0; i < 300; i++) many.push(mv(3000 + i, 0, { _lmVX: undefined }));
     const big = Math.sqrt(150000);
     /* 15x (size 387, its double split reach 1634 from the own centre) closing in at 0.4 u/ms from 1670 */
     many.push(cell(1500, 1670, { _lmVX: -0.4, _lmVY: 0, updateTime: NOW - 20, targetSize: big, startSize: big }));

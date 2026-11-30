@@ -2790,9 +2790,12 @@
                  * LM_THR_HORIZON ms ahead (lmDlThreatLevel; time: the packets' clock, updateTime) */
                 var _dlOwn = null, _dlMin = Infinity, _dlLvl = 0;
                 /* (a cached older copy of the helpers' files: no motion, no ring threat) */
-                var _thrRings = !!defaultmapsettings.oppRings && typeof lmDlThreatLevel === 'function', _thrH = 0, _thrNow = 0;
+                var _thrRings = !!defaultmapsettings.oppRings && typeof lmDlThreatLevel === 'function', _thrH = 0, _thrNow = 0, _thrLeft = 0;
                 if (_dlThr || _thrRings) {
                     _thrH = typeof LM_THR_HORIZON === 'number' ? LM_THR_HORIZON : 0;
+                    /* bounded: at most 192 players a frame judged for the rings (a crowd past it
+                     * keeps its rings as before) */
+                    _thrLeft = 192;
                     _thrNow = this.time || Date.now();
                     _dlOwn = _activeSpect2 ? this._lmActCells : this.playerCells;
                     for (var _di = 0; _di < _dlOwn.length; _di++) {
@@ -2819,7 +2822,8 @@
                          * rest keep 0: their rings as before) */
                         if (size >= _dlMin * _domRate && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
                             !cell._lmOwnProxy && !cell._lmMbPosDup && !cell.isFood && !cell.isEjected && !cell.removed &&
-                            ((_dlThr && _dlLvl < 2) || (_thrRings && _thrH > 0 && fixMass >= _thr1 && typeof cell._lmVX === 'number'))) {
+                            ((_dlThr && _dlLvl < 2) || (_thrRings && _thrH > 0 && _thrLeft > 0 && fixMass >= _thr1 && typeof cell._lmVX === 'number'))) {
+                            _thrLeft--;
                             _tl = lmDlThreatLevel(cell, size, _dlOwn, _domRate, _thrH, _thrNow);
                             _tc = _lmThrConf;
                             if (_tl > _dlLvl) _dlLvl = _tl;
