@@ -182,7 +182,7 @@ function scene(o) {
             so.unit.getOwnPlayerCells().push(c); /* spect.js: the unit's own-cell index (_lmAdoptOwn) */
             LM.playerCellsMulti.push(c);
             /* spect.js: its first own cell, a life (and its lifecycle step) */
-            if (!so.unit.active) { so.unit.active = true; so.unit._lmUnitSync('own cell'); }
+            if (!so.unit.active) { so.unit.active = true; so.unit._lmLife = (so.unit._lmLife || 0) + 1; so.unit._lmDeadIdle = false; so.unit._lmUnitSync('own cell'); }
         }
         return c;
     }
@@ -233,7 +233,7 @@ function scene(o) {
         for (const e of ownOf(p)) s.gone(e);
         p.alive = false;
         /* spect.js _lmOwnLost: terminate, then the lifecycle step its flags give */
-        if (p.unit) { p.unit.playerCellIDs = []; if (p.unit._lmOwn) p.unit._lmOwn.length = 0; p.unit.terminate(); p.unit._lmUnitSync('world update'); return; }
+        if (p.unit) { p.unit.playerCellIDs = []; if (p.unit._lmOwn) p.unit._lmOwn.length = 0; p.unit._lmDeadIdle = true; p.unit.terminate(); p.unit._lmUnitSync('world update'); return; }
         LM.play = false;
         ctx.application.onPlayerDeath();
         /* the switch dropped the main socket's cells (it keeps adding none while a unit plays) */

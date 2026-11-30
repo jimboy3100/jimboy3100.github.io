@@ -789,5 +789,45 @@ for (const how of ['terminate', 'beforecalculation']) {
         allowed.every(Boolean) && !bad.length, bad.join(' | '));
 }
 
+/* AUTH-1 (owner plan "authoritative lifecycle", step 1: observe only): profile swaps and capacity
+ * changes on the multibox scene (lib/mbplayers.js, the real player calls, Full Map off and on): a
+ * slot given another profile, two slots swapping theirs, P1's profile changed, a lower maximum (no
+ * player closed, Add Player refused), a higher one (Add Player again), each with a living, a dead
+ * and a chosen player. A profile or a maximum is no lifecycle event: no unit's written state changes
+ * and after every step (lib/lifecycle-cover.js) the written state equals the derived one, no illegal
+ * step, no invariant broken. */
+{
+    const MB = require('./lib/mbplayers'), LC = require('./lib/lifecycle-cover');
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 4, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx, app = c.application, R = c.lmMbPlayers;
+        if (!R || typeof R.unitSync !== 'function') { check('AUTH-1: lmMbPlayers.unitSync found' + tag, false); continue; }
+        const rec = LC.attach(c), units = () => (c.spects || []).filter((u) => u && u.player === true);
+        const states = () => units().map((u) => u.number + ':' + u._lmUnitState).join();
+        let moved = '';
+        /* a profile or maximum step: the units' written states stay as they were */
+        const P = (why, fn) => rec.step(why, () => { const a = states(); fn(); s.step(1); if (states() !== a) moved += why + ' (' + a + ' > ' + states() + ') '; });
+        rec.step('P3 dies, P2 chosen', () => { s.kill(3); app.mbSelectPlayer(2); s.step(2); });
+        P('P2 given profile 5', () => app.assignMbSlot(2, 5));
+        P('P2 and P3 swap profiles', () => { const a = app.mbSlots[1], b = app.mbSlots[2]; app.assignMbSlot(2, b); app.assignMbSlot(3, a); });
+        P('P1 takes P4\'s profile', () => app.assignMbSlot(1, app.mbSlots[3]));
+        P('P1 selectProfile', () => app.selectProfile(0));
+        P('the maximum 2: none closed', () => { c.defaultmapsettings.multiboxAmount = 2; app.ensureMbSlots(); });
+        let added = null;
+        P('Add Player over the maximum: refused', () => { added = app.mbAddPlayer(); });
+        const kept = units().length;
+        rec.step('the maximum 6: Add Player', () => { c.defaultmapsettings.multiboxAmount = 6; app.ensureMbSlots(); app.mbAddPlayer(); s.step(2); });
+        P('the new slot given P2\'s profile', () => app.assignMbSlot(5, app.mbSlots[1]));
+        rec.step('P3 chosen: its respawn', () => { app.mbSelectPlayer(3); s.step(2); });
+        const r = rec.report('mbswap' + tag);
+        check('AUTH-1 profile swaps and capacity changes' + tag + ': no unit state changed by them' + (moved ? '' : ', none closed by a lower maximum (' + kept + '), Add Player refused over it'),
+            !moved && kept === 3 && !added, moved || kept + ' ' + !!added);
+        check('    ... written = derived, no illegal step, invariants 0 after each of ' + r.steps + ' steps' + tag + ' (' + LC.summary(r) + ')', !r.problems.length, r.problems.join(' | '));
+        rec.detach();
+    }
+}
+
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

@@ -178,6 +178,15 @@ reproductions; the written state equals the derived one after every step, no ill
 Player, Full Map off / on; every selection through `selectPlayer`; the operation itself),
 `ingamespect.js` 27 (real spect.js and multibox start: socket, login popup, give-up, guest unit,
 Full Map tiles, removal; written equals derived, no illegal step).
+The lifecycle matrix (before any decision reads the written state): `ingamespect.js` 36 (reconnect,
+spawn, death, respawn, auto-respawn, 18 / 20, server and mode change, private server, Practice,
+replay, multibox off, Full Map beside units, Add Player and the maximum, captcha 85 / 87),
+`mbdeath.js` 10d, `mbswap.js` "AUTH-1" (profile swaps, the maximum changed): after every step the
+written state equals the derived one, no illegal unit or tile step, no invariant broken
+(`developers/tests/lib/lifecycle-cover.js`, which also prints the rows of `unitTable` /
+`Spect._lmTileTable` used; `LM_LC_COVER=<file>` collects them across suites). A tile's live states
+(`~`) are written when read (`_lmTileStateNow`, called by `lmFullMapHealth` only), so they may lag
+its socket; only failed / refused / captcha are written at once.
 
 ## Entry points
 

@@ -22,6 +22,8 @@
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
+/* AUTH-1 lifecycle coverage (section 36; section 11 adds its scenes to lcReps) */
+const LC = require('./lib/lifecycle-cover'), lcReps = [];
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 /* the unit chosen that waits to take the focus (lmMbPendingUnit); 'none' in a file without it */
@@ -508,6 +510,8 @@ for (const withUnit of [false, true]) {
     const mk = () => {
         const e = realEnv();
         envs.push(e);
+        /* AUTH-1: the tile and unit steps of every scene, for the coverage of section 36 */
+        e.rec = LC.attach(e.ctx);
         let unit = null;
         if (withUnit) {
             e.ctx.addBox(); unit = e.ctx.spects[0]; unit.socket.readyState = 1; unit.active = true;
@@ -1444,6 +1448,7 @@ for (const withUnit of [false, true]) {
      * on) is a row; the states written are the table's and equal what lmFullMapHealth reads; a stopped
      * one has no socket. An illegal step is counted (lmCounters illegalTileSteps) and still applied. */
     {
+        envs.forEach((x) => lcReps.push(x.rec.report('ingamespect 11' + tag)));
         const names = ['connecting', 'stalled', 'calibrating', 'moving', 'live', 'failed', 'refused', 'captcha'];
         const cls = (e) => vm.runInContext('typeof Spect === "function" ? Spect : null', e.ctx);
         const illegal = envs.map((e) => { const C = cls(e); return C && typeof C.prototype._lmTileTo === 'function' && typeof C._lmTileIllegal === 'number' ? C._lmTileIllegal : -1; });
@@ -3420,9 +3425,259 @@ function sec27() {
         typeof R.unitTo === 'function' && !drift.length && (R.illegalSteps || 0) === ill0, drift.join('; ') + ' illegal ' + ((R.illegalSteps || 0) - ill0));
 }
 
+/* 36. AUTH-1 (owner plan "authoritative lifecycle", step 1: observe only): the lifecycle matrix with
+ * the real spect.js, mb-players.js and multibox start, scene by scene: reconnect (drop, error, backoff,
+ * give-up, a failed unit's retry), spawn (hello, login popup answered / cancelled, a refused token and
+ * the guest after it), death, manual respawn inside and after the 2 s limit, Background auto-respawn
+ * off / on (game over, its fallback), ClearAll 18 / ClearOwned 20, a server change, a mode change and
+ * a private server, Practice and a replay (a unit's reconnect refused there), multibox off, Full Map
+ * on / off / 114 / 85 / stall / renew / give-up / retry beside a living unit, Add Player to the
+ * maximum, a lower and a higher maximum, removals, captcha 85 / 87 of a unit. After every step
+ * (lib/lifecycle-cover.js): the written unit state equals the derived one, no illegal unit or tile
+ * step, no invariant broken. The rows of lmMbPlayers.unitTable / Spect._lmTileTable used are printed
+ * (info line; dead rows: never used, missing: steps no row allows). Nothing changes what the code does. */
+function sec36() {
+    const reps = [];
+    const mk = () => {
+        const e = realEnv(), c = e.ctx;
+        Object.assign(c, { ogarcopythelb: {}, core: null, played: 0, play: () => { c.played++; } });
+        vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
+        c.defaultmapsettings.multiboxAmount = 3; c.defaultmapsettings.mbAutoRespawn = false; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+        Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
+        c.buffer = { Buffer: function (b) { return Buffer.from(b); } };
+        c.agarCaptcha = { requestCaptchaV3() { c.captchas = (c.captchas || 0) + 1; } };
+        /* the unit cell id of mb-ghosts.js (spect.js newID) */
+        vm.runInContext((src.match(/var LM_UNIT_ID_STEP = \d+;/) || [''])[0] + '\n' + block('function lmUnitCellId('), c);
+        return Object.assign(e, { c, R: c.lmMbPlayers, rec: LC.attach(c) });
+    };
+    const add = (e, first) => {
+        const u = first ? e.app.mbEnable() : e.app.mbAddPlayer();
+        if (u) { u.nicks = 0; u.tokens = []; u.handleSendNick = () => { u.nicks++; return true; }; u.sendFbToken = (tk) => { u.tokens.push(tk); u.accessTokenSent = true; }; }
+        return u;
+    };
+    const open = (u) => { u.socket.readyState = 1; u.socket.onopen(); u.protocolKey = 5; u.clientKey = 7; };
+    const msg = (u, bytes) => u.handleMessage(new DataView(Uint8Array.from(bytes).buffer));
+    const hello = (u) => msg(u, [242, 0, 0, 0, 0]);
+    const guest = (e) => e.c.lmMbLoginCancelled(e.c.lmMbLoginReq('facebook'));
+    const drop = (u) => { if (u.socket) { u.socket.readyState = 3; u.socket.closed = true; u.socket.onclose(); } };
+    const fire = (e, id) => { const t = id && e.timers.get(id); if (t) { e.timers.delete(id); t.fn(); } return !!t; };
+    /* its own cell: the real opcode 32 and the cell's record (_lmOwnAdd / _lmAdoptOwn) */
+    const own = (e, u) => {
+        const raw = 100 + (u._lmLife || 0), id = u.newID(raw);
+        e.LM.indexedCells['' + id] = { id, spectator: u.number, _lmGen: u.connectionGeneration, isFood: false, removed: false };
+        msg(u, [32, raw, 0, 0, 0]);
+    };
+    /* a whole world update with no own cell left (updateCells accepted it, as mbdeath.js 10c) */
+    const lose = (u) => { u.updateCells = () => true; u.beforecalculation = () => { }; u.getOwnPlayerCells().length = 0; msg(u, [16]); };
+    const end = (e, title) => {
+        const r = e.rec.report('ingamespect ' + title);
+        reps.push(r);
+        check('36. AUTH-1 ' + title + ': written = derived, no illegal unit / tile step, invariants 0 after each of ' + r.steps + ' steps', !r.problems.length, r.problems.join(' | '));
+    };
+    /* reconnect: a drop of a living unit, the backoff, an error's close, the give-up after 8, the failed unit chosen again */
+    {
+        const e = mk(), S = e.rec.step, u = add(e, true);
+        S('add', () => { });
+        S('socket open', () => open(u));
+        S('hello (login popup)', () => hello(u));
+        S('popup cancelled: guest', () => guest(e));
+        S('own cell', () => own(e, u));
+        S('drop while alive', () => drop(u));
+        const ms = (e.timers.get(u.reconnectTimer) || {}).ms;
+        S('retry timer', () => fire(e, u.reconnectTimer));
+        S('socket open', () => open(u));
+        S('hello (a living one comes back)', () => hello(u));
+        S('socket error', () => { u.socket.onerror(); fire(e, u.socketErrorTimer); });
+        S('its close', () => { if (u.socket && u.socket.onclose) u.socket.onclose(); });
+        for (let i = 0; i < 9; i++) S('drop ' + i, () => { fire(e, u.reconnectTimer); drop(u); });
+        const failed = e.R.stateName(u);
+        S('chosen again: respawn of a failed unit', () => u.respawn());
+        S('socket open', () => open(u));
+        S('hello', () => hello(u));
+        check('    ... backoff 1 s first (' + ms + '), FAILED after the give-up (' + failed + '), connects again on the user\'s choice, its login popup again (no token cached)',
+            ms === 1000 && failed === 'FAILED' && e.R.stateName(u) === 'LOGIN_WAIT', e.R.stateName(u));
+        end(e, 'reconnect');
+    }
+    /* spawn, death, manual respawn (inside the 2 s limit: kept, then refused; after it), ClearAll /
+     * ClearOwned, Background auto-respawn on (the game over inside the limit, the death's fallback) */
+    {
+        const e = mk(), S = e.rec.step, u = add(e, true);
+        S('add', () => { });
+        S('socket open', () => open(u));
+        S('hello (login popup)', () => hello(u));
+        S('popup answered', () => { e.c.master.accessTokenFB = 'fb'; e.c.master.accessTokenFBAt = Date.now(); e.c.lmMbLoginDone(e.c.lmMbLoginReq('facebook')); });
+        S('login answer (102 type 11)', () => u._lm102(11));
+        S('own cell', () => own(e, u));
+        S('game over while alive (ignored)', () => u._lm102(62));
+        S('death (auto-respawn off)', () => lose(u));
+        const dead = e.R.stateName(u);
+        S('respawn inside the 2 s limit', () => u.respawn());
+        S('its timer: the limit moved, once more', () => { u._lmLastSpawnReq = Date.now(); fire(e, u._lmAutoRespTimer); });
+        S('its timer again: refused', () => { u._lmLastSpawnReq = Date.now(); fire(e, u._lmAutoRespTimer); });
+        const refused = e.R.stateName(u);
+        /* dead with Background auto-respawn off: a reconnect's hello leaves it dead; a respawn asked
+         * for while the next socket connects: that socket's login answer spawns it */
+        S('drop while dead', () => drop(u));
+        S('retry', () => fire(e, u.reconnectTimer));
+        S('socket open', () => open(u));
+        S('hello: still dead', () => hello(u));
+        S('login answer: still dead', () => u._lm102(11));
+        const still = e.R.stateName(u);
+        S('drop', () => drop(u));
+        S('retry', () => fire(e, u.reconnectTimer));
+        S('respawn while connecting', () => u.respawn());
+        S('socket open', () => open(u));
+        S('hello', () => hello(u));
+        const n0 = u.nicks;
+        S('login answer after the 2 s limit: its spawn', () => { u._lmLastSpawnReq = 0; u._lm102(11); });
+        const nicks = u.nicks - n0;
+        S('own cell', () => own(e, u));
+        check('    ... dead, a reconnect: DEAD_IDLE (' + still + '); a respawn asked for while connecting: spawned by the login answer, ALIVE again (' + e.R.stateName(u) + ')',
+            still === 'DEAD_IDLE' && e.R.stateName(u) === 'ALIVE' && nicks === 1, nicks);
+        S('death', () => lose(u));
+        S('respawn after the limit', () => { u._lmLastSpawnReq = 0; u.respawn(); });
+        S('own cell', () => own(e, u));
+        S('ClearAll (18)', () => msg(u, [18]));
+        S('cells back', () => { u.getOwnPlayerCells().push({ id: 1, spectator: u.number }); u.updateCells = () => true; msg(u, [16]); });
+        S('ClearOwned (20)', () => msg(u, [20]));
+        S('game over during the reset', () => u._lm102(62, { life: u._lmLife, active: true }));
+        e.c.defaultmapsettings.mbAutoRespawn = true;
+        S('respawn', () => { u._lmLastSpawnReq = 0; u.respawn(); });
+        S('own cell', () => own(e, u));
+        S('death (auto-respawn on)', () => { u._lmLastSpawnReq = Date.now(); lose(u); });
+        S('game over inside the limit', () => u._lm102(62));
+        S('its auto-respawn after the limit', () => { u._lmLastSpawnReq = 0; fire(e, u._lmAutoRespTimer); });
+        S('own cell', () => own(e, u));
+        S('death, the fallback runs', () => { lose(u); u._lmLastSpawnReq = 0; fire(e, u._lmAutoRespTimer); });
+        S('own cell', () => own(e, u));
+        e.c.defaultmapsettings.mbAutoRespawn = false;
+        check('    ... DEAD_IDLE after its death (' + dead + ') and after the refused respawn (' + refused + ')', dead === 'DEAD_IDLE' && refused === 'DEAD_IDLE');
+        const v = add(e);
+        S('P3 add', () => { });
+        S('P3 socket open', () => open(v));
+        S('P3 hello: a guest (P2 holds the login)', () => hello(v));
+        S('P3 102 type 20 (no token sent: nothing)', () => v._lm102(20));
+        end(e, 'spawn, death, respawn');
+        /* a cached token the server refuses, the guest after it */
+        const t = mk(), T = t.rec.step;
+        t.c.master.accessTokenFB = 'old'; t.c.master.accessTokenFBAt = Date.now();
+        const w = add(t, true);
+        T('add', () => { });
+        T('socket open', () => open(w));
+        T('hello: the cached token', () => hello(w));
+        T('token refused (102 type 20)', () => w._lm102(20));
+        T('server closes', () => drop(w));
+        T('retry', () => fire(t, w.reconnectTimer));
+        T('socket open', () => open(w));
+        T('hello: guest', () => hello(w));
+        end(t, 'token refused, guest');
+        /* AUTH-1 finding L1: a respawn that went out, its socket drops before the life, the reconnect
+         * logs in with the cached token and its login answer (102 type 11) comes within 2 s of that
+         * request: _lmSpawn('login') is refused by the 2 s limit (only a socket's first 'hello' is
+         * exempt) and nothing waits for the limit (_lm102 defers only a game over): the unit stays
+         * dead in LOBBY (not DEAD_IDLE, nothing pending) and the respawn asked for is lost. Written
+         * = derived (the tables do not see it). AUTH1_L1_OPEN: still open on this master (the check
+         * expects that state); once fixed set it false: the check then requires the spawn. */
+        const AUTH1_L1_OPEN = true;
+        const l = mk(), L = l.rec.step;
+        l.c.master.accessTokenFB = 'fb'; l.c.master.accessTokenFBAt = Date.now();
+        const x = add(l, true);
+        L('alive', () => { open(x); hello(x); x._lm102(11); own(l, x); });
+        L('death', () => lose(x));
+        L('respawn sent', () => { x._lmLastSpawnReq = 0; x.respawn(); });
+        L('drop before its life', () => drop(x));
+        L('reconnect: hello sends the token', () => { fire(l, x.reconnectTimer); open(x); hello(x); });
+        const n1 = x.nicks;
+        L('login answer within 2 s of the request', () => x._lm102(11));
+        const lost = x.nicks === n1 && l.R.stateName(x) === 'LOBBY' && !x._lmAutoRespTimer;
+        if (AUTH1_L1_OPEN) check('36. AUTH-1 L1 EXPECTED (open on this master): the login answer within 2 s of the last request spawns nothing and nothing waits: dead in LOBBY, the respawn lost', lost, l.R.stateName(x));
+        else check('36. AUTH-1 L1: the login answer within 2 s of the last request spawns the unit (now or once the limit allows)', !lost, l.R.stateName(x));
+        end(l, 'L1 login answer inside the 2 s limit');
+    }
+    /* sessions: a server change (every unit closed with the connection), a mode change and a private
+     * server, Practice and a replay (a unit's reconnect refused there: offline), multibox off */
+    for (const kind of ['server change', 'mode change', 'Practice', 'replay', 'multibox off']) {
+        const e = mk(), S = e.rec.step, u = add(e, true), v = add(e);
+        S('add P2, P3', () => { });
+        S('Full Map on', () => { e.app.setShowFullSpectator(); e.fullOf().forEach(e.handshake); });
+        S('open', () => { open(u); open(v); });
+        S('hello', () => { hello(u); guest(e); hello(v); });
+        S('P2 lives', () => own(e, u));
+        S('P3 drops (its reconnect pending)', () => drop(v));
+        if (kind === 'server change') S('LM.flushSpecsData', () => e.LM.flushSpecsData());
+        else if (kind === 'multibox off') S('LM._lmMbStop', () => e.LM._lmMbStop());
+        else if (kind === 'mode change') {
+            S('Teams: the grid suspended', () => { e.LM.gameMode = ':teams'; e.LM.addSpect(); });
+            S('FFA again', () => { e.LM.gameMode = ':ffa'; e.LM.addSpect(); e.fullOf().forEach(e.handshake); });
+            S('private server: the grid closes quietly', () => { e.LM.integrity = false; e.LM.addSpect(); });
+            S('back', () => { e.LM.integrity = true; e.LM.addSpect(); });
+            S('new server', () => e.LM.flushSpecsData());
+        } else {
+            S(kind + ' starts', () => { if (kind === 'Practice') e.c.LMPractice = { on: true }; else e.c._lmEvReplayOn = true; e.LM.addSpect(); });
+            S('P3\'s reconnect refused there', () => fire(e, v.reconnectTimer));
+            const off = e.R.stateName(v);
+            S('P2 drops there, its reconnect refused', () => { drop(u); fire(e, u.reconnectTimer); });
+            S(kind + ' ends', () => { if (kind === 'Practice') e.c.LMPractice.on = false; else e.c._lmEvReplayOn = false; e.LM.addSpect(); });
+            S('P3 chosen again', () => v.respawn());
+            check('    ... ' + kind + ': a unit\'s reconnect there leaves it offline (' + off + ')', off === 'FAILED', off);
+            S('the main connection leaves', () => e.LM.flushSpecsData());
+        }
+        S('old timers run', () => { for (const [id, t] of [...e.timers]) if (!t.repeat && t.ms > 100) fire(e, id); });
+        check('    ... ' + kind + ': P2 / P3 end ' + e.R.stateName(u) + ' / ' + e.R.stateName(v), e.R.stateName(u) === 'REMOVED' && e.R.stateName(v) === 'REMOVED');
+        end(e, kind);
+    }
+    /* Full Map beside a living unit: views, a stall and its renewal, 114, 85, a tile that gives up and
+     * lmFullMapRetry, a unit added with Full Map on, Full Map off */
+    {
+        const e = mk(), S = e.rec.step, u = add(e, true);
+        S('add', () => { open(u); hello(u); guest(e); own(e, u); });
+        S('Full Map on', () => { e.app.setShowFullSpectator(); e.fullOf().forEach(e.handshake); });
+        const t = e.fullOf(), now = Date.now();
+        /* a fresh, verified view at its target (section 11's live) */
+        const live = (s) => { s._lmOri = 'VERIFIED'; const raw = s._lmTileRaw(now); s.viewX = raw[0]; s.viewY = raw[1]; s.scale = 0.4; s._lmCamAt = now; s.time = s._lmWorldAt = now; };
+        S('views: moving, then live', () => { t.forEach((s) => { s._lmOri = 'VERIFIED'; s._lmCamAt = now; s.time = s._lmWorldAt = now; }); e.c.lmFullMapHealth(); t.forEach(live); e.c.lmFullMapHealth(); });
+        S('calibrating', () => { t[4]._lmOri = ''; e.c.lmFullMapHealth(); live(t[4]); e.c.lmFullMapHealth(); });
+        S('stalled', () => { t[0]._openedAt = now - 20000; t[0]._lmCamAt = t[0].time = t[0]._lmWorldAt = now - 20000; e.c.lmFullMapHealth(); });
+        /* the written state is refreshed when it is read (lmFullMapHealth): counted as lag here */
+        S('its socket closes (not read yet)', () => drop(t[0]));
+        S('read', () => e.c.lmFullMapHealth());
+        S('reconnect', () => { fire(e, t[0].reconnectTimer); e.c.lmFullMapHealth(); });
+        S('114, no fresh view: refused', () => { msg(t[1], [114]); t[1]._lmCamAt = 0; fire(e, t[1]._lmRefuseTimer); });
+        S('85', () => msg(t[2], [85]));
+        S('a tile gives up', () => { for (let k = 0; k < 9 && t[3].socket; k++) { drop(t[3]); if ((e.timers.get(t[3].reconnectTimer) || {}).ms > 30000) break; fire(e, t[3].reconnectTimer); } });
+        S('lmFullMapRetry', () => e.c.lmFullMapRetry());
+        S('health', () => e.c.lmFullMapHealth());
+        S('P3 added with Full Map on', () => { const v = add(e); open(v); hello(v); own(e, v); });
+        S('Full Map off', () => e.app.setShowFullSpectator());
+        end(e, 'Full Map');
+    }
+    /* Add Player to the maximum, a lower and a higher maximum, captcha 87 / 85 of a unit, removals */
+    {
+        const e = mk(), S = e.rec.step, u = add(e, true), v = add(e);
+        let w = 0;
+        S('P2, P3 live', () => { [u, v].forEach((x) => { open(x); hello(x); }); guest(e); own(e, u); own(e, v); });
+        S('P4 refused at the maximum 3', () => { w = add(e); });
+        const refused = w === null;
+        S('the maximum 2: nothing closed', () => { e.c.defaultmapsettings.multiboxAmount = 2; add(e); });
+        S('the maximum 6: P4, P5', () => { e.c.defaultmapsettings.multiboxAmount = 6; w = add(e); const b = add(e); [w, b].forEach((x) => { open(x); hello(x); }); });
+        S('P4 captcha 87', () => msg(w, [87]));
+        S('P4 captcha 85: removed', () => msg(w, [85]));
+        S('P3 removed (alive)', () => e.app.mbRemovePlayer(v.slotId));
+        S('P2 dies, removed (dead)', () => { lose(u); e.app.mbRemovePlayer(u.slotId); });
+        check('    ... P4 refused at the maximum (' + refused + '), removed after its captcha 85 (' + e.R.stateName(w) + '), ' + e.R.count() + ' players left',
+            refused && e.R.stateName(w) === 'REMOVED' && e.c.captchas === 1 && e.R.count() === 2);
+        S('Add Player again', () => { const x = add(e); open(x); hello(x); });
+        S('multibox off', () => e.LM._lmMbStop());
+        end(e, 'players');
+    }
+    const all = LC.merge(reps.concat(lcReps));
+    console.log('info 36. AUTH-1 coverage of ' + all.steps + ' steps (and the scenes of section 11): ' + LC.summary(all));
+}
+
 sec26().then(() => {
     sec26h();
     sec27();
+    sec36();
     console.log(failed ? 'FAILED ' + failed : 'all ingamespect checks passed');
     process.exit(failed ? 1 : 0);
 }, (err) => { console.error(err && err.stack || err); process.exit(1); });

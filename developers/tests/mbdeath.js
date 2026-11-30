@@ -2482,6 +2482,8 @@ function death(o) {
         'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { }, send() { } }; };\n' +
         'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' + sp + '\nwindow.Spect = Spect;', ctx);
     const R = ctx.lmMbPlayers;
+    /* AUTH-1 (10d): every step the real code writes, for the coverage of the transition table */
+    const LC = require('./lib/lifecycle-cover'), rec = LC.attach(ctx);
     check('LC: lmMbPlayers.unitState / checkInvariants / unitStepOk found (mb-players.js)',
         R && typeof R.unitState === 'function' && typeof R.checkInvariants === 'function' && typeof R.unitStepOk === 'function');
     if (R && typeof R.unitState === 'function') {
@@ -2634,6 +2636,62 @@ function death(o) {
             else check('LC P0-B: an older life\'s game over during a reset changes nothing (' + tag + '), invariants 0, written state ' + nm(u._lmUnitState),
                 legal && u.active === true && R.checkInvariants() === 0 && u._lmUnitState === s1, tag + ' ' + R.invNames[R.invFirst]);
         }
+        /* 10d. AUTH-1 (owner plan "authoritative lifecycle", step 1: observe only): more of the
+         * table's rows on the same units (a server without a cipher: open is ready, as above): a dead
+         * unit whose respawn went out drops and reconnects (its hello spawns it; a game over there
+         * is its death again), the login popup over a socket that spawned under it (login answer,
+         * own cell, login end), a dead unit's popup and its respawn asked for meanwhile. Each step as
+         * run() above; the rows of lmMbPlayers.unitTable used by 10c and 10d are printed
+         * (lib/lifecycle-cover.js; dead rows: never used, missing: steps no row allows). */
+        const own = (u) => {
+            const raw = 100 + (u._lmLife || 0), id = u.newID(raw);
+            ctx.legendmod.indexedCells['' + id] = { id, spectator: u.number, _lmGen: u.connectionGeneration, isFood: false, removed: false };
+            u._lmOwnAdd(id);
+        };
+        run('10d a dead unit\'s respawn went out, a drop, the reconnect', (step) => {
+            const u = mk();
+            step(u, 'connect', () => u.connect()); step(u, 'socket open', () => opened(u)); dead(u);
+            step(u, 'respawn', () => u.respawn());
+            step(u, 'socket close', () => close(u));
+            step(u, 'connect', () => u.connect());
+            const s = step(u, 'socket open', () => opened(u));
+            const h = step(u, 'hello', () => u._lmSpawn('hello'));
+            step(u, 'own cell', () => own(u));
+            check('    ... LOBBY on the new socket (' + nm(s) + '), its hello spawns it (' + nm(h) + ')', nm(s) === 'LOBBY' && nm(h) === 'RESPAWN_REQUESTED' && u.nicks === 2, u.nicks);
+            const v = mk();
+            step(v, 'connect', () => v.connect()); step(v, 'socket open', () => opened(v)); dead(v);
+            step(v, 'respawn', () => v.respawn()); step(v, 'socket close', () => close(v)); step(v, 'connect', () => v.connect()); step(v, 'socket open', () => opened(v));
+            const g = step(v, 'game over', () => v._lm102(62));
+            check('    ... a game over on the new socket before any spawn: DEAD_IDLE (' + nm(g) + ')', nm(g) === 'DEAD_IDLE');
+        });
+        run('10d the login popup over a socket that spawned under it', (step) => {
+            const u = mk();
+            step(u, 'connect', () => u.connect()); step(u, 'socket open', () => opened(u));
+            step(u, 'hello', () => u._lmPendLogin('facebook'));
+            u.accessTokenSent = true;
+            const a = step(u, 'login answer', () => u._lm102(11));
+            const o = step(u, 'own cell', () => own(u));
+            step(u, 'login end', () => u._lmLoginEnd(false));
+            const v = mk();
+            step(v, 'connect', () => v.connect()); step(v, 'socket open', () => opened(v));
+            step(v, 'hello', () => v._lmPendLogin('facebook'));
+            step(v, 'login answer', () => v._lm102(11));
+            const e = step(v, 'login end', () => v._lmLoginEnd(false));
+            check('    ... LOGIN_WAIT after its login answer (' + nm(a) + '), ALIVE at its own cell (' + nm(o) + '), SPAWN_REQUESTED at the popup\'s end (' + nm(e) + ')',
+                nm(a) === 'LOGIN_WAIT' && nm(o) === 'ALIVE' && nm(e) === 'SPAWN_REQUESTED');
+        });
+        run('10d a dead unit\'s login popup, its respawn asked for meanwhile', (step) => {
+            const u = mk();
+            step(u, 'connect', () => u.connect()); step(u, 'socket open', () => opened(u)); dead(u);
+            step(u, 'hello', () => u._lmPendLogin('facebook'));
+            step(u, 'respawn', () => u.respawn());
+            const e = step(u, 'login end', () => u._lmLoginEnd(true));
+            check('    ... the guest fallback spawns it: RESPAWN_REQUESTED (' + nm(e) + ')', nm(e) === 'RESPAWN_REQUESTED' && u.nicks === 1, u.nicks);
+        });
+        const cov = rec.report('mbdeath 10c+10d');
+        rec.detach();
+        console.log('info 10d. AUTH-1 coverage: ' + LC.summary(cov));
+        check('10d. AUTH-1: no step of 10c / 10d outside lmMbPlayers.unitTable (missing rows: none)', !Object.keys(cov.unit.missing).length, Object.keys(cov.unit.missing).join('; '));
     }
 }
 
