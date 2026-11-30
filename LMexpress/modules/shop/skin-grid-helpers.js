@@ -360,7 +360,7 @@
         var agarVersionSelect = document.getElementById("ss-select-agarVersionDestinations");
 
         var select = document.getElementById("ss-select-purchases");
-        if (!select) return; // Element no longer exists in new deals UI
+        if (!select || !agarVersionSelect) return; // Element no longer exists in new deals UI
         if (agarVersionSelect.options && agarVersionSelect.options[0] && agarVersionSelect.value !== agarVersionSelect.options[0].value) {
             // Check if an option with the same text already exists
 

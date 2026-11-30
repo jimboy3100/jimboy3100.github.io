@@ -116,6 +116,11 @@
         if (typeof window.joinROOMonstart === 'function')      window.joinROOMonstart();
     }
 
+    /* a value for the address bar query (an & or # in it broke the link); ":" and "/" stay readable */
+    function _lmQv(v) {
+        return encodeURIComponent(String(v)).replace(/%3A/gi, ':').replace(/%2F/gi, '/');
+    }
+
     function urlIpWhenOpened() {
         whenServerTokenReady(function (readyToken) {
             var _lmRoomM = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:\?|$)/.exec(String(readyToken || ''));
@@ -128,12 +133,12 @@
             var prefix = _lmOnLegendWebsite() ? '/play' : '';
             if (window.searchSip != null) {
                 if (window.region == null) {
-                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + window.searchSip);
+                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.searchSip));
                 } else {
-                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + window.searchSip + '&r=' + window.region + '&m=' + window.realmode);
+                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.searchSip) + '&r=' + _lmQv(window.region) + '&m=' + _lmQv(window.realmode));
                 }
             } else if (window.searchSip == null) {
-                history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + $('#gamemode').val());
+                history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv($('#gamemode').val()));
                 window.region = $('#region').val();
                 window.realmode = $('#gamemode').val();
                 return window.region, window.realmode;

@@ -1278,6 +1278,9 @@
             this.root.style.display = 'none';
             this.open = false;
             if (st.picking) setPicking(false);
+            /* nothing left for the director to do without its panel (no auto camera, broadcast or
+             * followed player/view): its frame loop and pointer listeners stop until it is used again */
+            if (st.enabled && !st.auto && !st.broadcast && !st.manual) disable();
         },
         /* away from the notification bell; full height on phones */
         place: function () {

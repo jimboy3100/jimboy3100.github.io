@@ -107,7 +107,7 @@
     function refreshFriendsList() {
         var content = document.getElementById('lm-friends-content');
         var t = LM.theme.getModalTheme();
-        if (content && (!window._friendListData || !window._friendListData.friends.length)) {
+        if (content && (!window._friendListData || !window._friendListData.friends || !window._friendListData.friends.length)) {
             content.innerHTML =
                 '<div style="text-align:center;padding:40px;color:' + t.tc2 + ';">' +
                     '<div class="spinner" style="width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t.mc + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;"></div>' +

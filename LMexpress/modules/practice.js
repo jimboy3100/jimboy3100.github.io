@@ -251,7 +251,7 @@
                 if (tok && tok.value === '') tok.value = s.prev.token || '';
             }
         }
-        if (!again) { hud(false); overlayClear(); }
+        if (!again) { hud(false); overlayRemove(); }
         ui();
     }
     /* stop the session; rejoin: go back to the server played before */
@@ -297,6 +297,13 @@
     var ov = null, ovRaf = 0;
     function overlayOn() { if (!ovRaf) ovRaf = requestAnimationFrame(drawOverlay); }
     function overlayClear() { if (ov) ov.getContext('2d').clearRect(0, 0, ov.width, ov.height); }
+    /* leaving practice: the overlay canvas goes away (made again by the next session) */
+    function overlayRemove() {
+        if (ovRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ovRaf);
+        ovRaf = 0;
+        if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+        ov = null;
+    }
     function drawOverlay() {
         ovRaf = 0;
         if (!ses) { overlayClear(); return; }
