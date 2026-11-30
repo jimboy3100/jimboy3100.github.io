@@ -1,8 +1,9 @@
+// @ts-check
 /* render-webgl-land.js — WebGL terrain materials, sector labels, food & debris batching.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var Settings = window.Settings;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -161,8 +162,9 @@
                             v_color;
                     }`;
 
+                /* throws = true: it throws instead of returning null */
                 var materialProgram =
-                    self._lmGlLinkProgram(gl, materialVertexSource, materialFragmentSource, 'Expanding Land map-material', true);
+                    /** @type {WebGLProgram} */ (self._lmGlLinkProgram(gl, materialVertexSource, materialFragmentSource, 'Expanding Land map-material', true));
 
                 this.gridGlMapMaterialProgram =
                     materialProgram;
@@ -392,8 +394,9 @@
                             );
                     }`;
 
+                /* throws = true: it throws instead of returning null */
                 var foodProgram =
-                    self._lmGlLinkProgram(gl, foodVertexSource, foodFragmentSource, 'Expanding Land map-material', true);
+                    /** @type {WebGLProgram} */ (self._lmGlLinkProgram(gl, foodVertexSource, foodFragmentSource, 'Expanding Land map-material', true));
 
                 this.gridGlMapFoodProgram =
                     foodProgram;
@@ -1054,6 +1057,7 @@
             /*
              * Hex.
              */
+            /** @param {unknown} stringValue @returns {number[] | null} */
             function parseHex(
                 stringValue
             ) {
@@ -1206,8 +1210,9 @@
                 return true;
             }
 
+            /* ensureLegendWorldMapMaterialWebGL() returned true above: gridGl is set */
             var gl =
-                this.gridGl;
+                /** @type {WebGL2RenderingContext} */ (this.gridGl);
 
             var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
             if (!this._lmGridGlView(viewScale, width, height)) {
@@ -1374,6 +1379,11 @@
              *      getLegendWorldLandMaterialAlpha()
              *
              * No second geometry system.
+             */
+            /**
+             * @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2
+             * @param {number[]} rgba @param {number} lineWidth @param {number} sampleCount
+             * @param {string} [materialKind]
              */
             function appendDeformedCurve(
                 x1,
@@ -2867,8 +2877,9 @@
                 return true;
             }
 
+            /* ensureLegendWorldMapMaterialWebGL() returned true above: gridGl is set */
             var gl =
-                this.gridGl;
+                /** @type {WebGL2RenderingContext} */ (this.gridGl);
 
             var viewScale =
                 Number(
@@ -3114,6 +3125,7 @@
                 foodIndex++
             ) {
                 if (_fEnts) {
+                    /** @type {LmFoodEntry | undefined} read below only while _fEnts is set */
                     var _fe = _fEnts[foodIndex];
                     if (_fe && (_fe.x < _feMinX || _fe.x > _feMaxX || _fe.y < _feMinY || _fe.y > _feMaxY)) continue;
                 }
@@ -3392,14 +3404,16 @@
             if (!S) return false;
             if (!(S.ver === T.ver && S.x0 === x0 && S.y0 === y0 && S.x1 === x1 && S.y1 === y1)) {
                 S.ver = -1;
-                S.n = this._lmFoodInst(T, S, x0, y0, x1, y1);
+                /* T.ok: _lmFoodFlat filled it (the return above) */
+                S.n = this._lmFoodInst(/** @type {LmFoodFlatOk} */ (T), S, x0, y0, x1, y1);
                 if (S.n > 0) {
                     gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
                     if (S.bytes < S.n * 28) {
-                        gl.bufferData(gl.ARRAY_BUFFER, S.data.byteLength, gl.DYNAMIC_DRAW);
-                        S.bytes = S.data.byteLength;
+                        /* S.data: made by _lmFoodInst just above */
+                        gl.bufferData(gl.ARRAY_BUFFER, /** @type {Float32Array} */ (S.data).byteLength, gl.DYNAMIC_DRAW);
+                        S.bytes = /** @type {Float32Array} */ (S.data).byteLength;
                     }
-                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, S.data, 0, S.n * 7);
+                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, /** @type {Float32Array} */ (S.data), 0, S.n * 7);
                     gl.bindBuffer(gl.ARRAY_BUFFER, null);
                 }
                 S.ver = T.ver;
@@ -3447,7 +3461,8 @@
             }
             for (i = 0; i < n; i++) {
                 var e = ents ? ents[i] : null;
-                if (e && (e.x < ex0 || e.x > ex1 || e.y < ey0 || e.y > ey1)) continue;
+                /* e only with a box: ex0..ey1 are set */
+                if (e && (e.x < /** @type {number} */ (ex0) || e.x > /** @type {number} */ (ex1) || e.y < /** @type {number} */ (ey0) || e.y > /** @type {number} */ (ey1))) continue;
                 f = list[i];
                 if (!f || f.invisible) continue;
                 x = f.x; y = f.y;
@@ -3465,7 +3480,8 @@
                     r = (f.size || 10) + fs;
                     if (!(r > 0) || !Number.isFinite(r)) return false;
                 } else g = 0;
-                T.px[k] = x; T.py[k] = y; T.pr[k] = r; T.pg[k] = g;
+                /* py, pr, pg are made with px; r is set before the loop or in the rb branch */
+                T.px[k] = x; /** @type {Float64Array} */ (T.py)[k] = y; /** @type {Float32Array} */ (T.pr)[k] = /** @type {number} */ (r); /** @type {Int32Array} */ (T.pg)[k] = g;
                 k++;
             }
             T.n = k;
@@ -3480,7 +3496,8 @@
                 S.at = new Int32Array(G + 64);
                 S.ord = new Int32Array(G + 64);
             }
-            var cnt = S.cnt, at = S.at, ord = S.ord;
+            /* at and ord are made with cnt */
+            var cnt = S.cnt, at = /** @type {Int32Array} */ (S.at), ord = /** @type {Int32Array} */ (S.ord);
             for (g = 0; g < G; g++) cnt[g] = 0;
             for (i = 0; i < n; i++) {
                 x = px[i]; y = py[i];

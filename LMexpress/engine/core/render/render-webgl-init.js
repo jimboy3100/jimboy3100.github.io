@@ -1,11 +1,12 @@
+// @ts-check
 /* render-webgl-init.js — Canvas sizing, WebGL grid & overlay canvas initialization.
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (setCanvas..resizeCanvas).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
     var application = window.application;
     var Settings = window.Settings;
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
     var ogario = window.ogario;
@@ -96,10 +97,11 @@
                 Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
         },
         setCanvas() {
+            /* #canvas: the game's canvas element of the page */
             this.canvas =
-                document.getElementById(
+                /** @type {HTMLCanvasElement | null} */ (document.getElementById(
                     'canvas'
-                );
+                ));
 
             if (!this.canvas) {
                 return;
@@ -700,8 +702,9 @@
                             );
                     }`;
 
+                /* throws = true: it throws instead of returning null */
                 var program =
-                    this._lmGlLinkProgram(gl, vertexSource, fragmentSource, 'Grid', true);
+                    /** @type {WebGLProgram} */ (this._lmGlLinkProgram(gl, vertexSource, fragmentSource, 'Grid', true));
 
                 this.gridGlProgram =
                     program;
@@ -2105,7 +2108,8 @@
             if (gl) cell._lmMkOk = this._glSkinFrame;
             /* teammate indicator (same rule and image as cell.draw / drawTeammatesInd) */
             if ((teamSet || teamList) && nick && !cell.isPlayerCell && cell.size <= 800 && this.indicator &&
-                (teamSet ? teamSet.has(nick) : teamList.includes(nick))) {
+                /* teamSet || teamList above: without teamSet, teamList is set */
+                (teamSet ? teamSet.has(nick) : /** @type {string[]} */ (teamList).includes(nick))) {
                 var ind = defaultSettings.indicators, img = null, dx = 0, dy = 0;
                 if (ind === "normal") { img = this.indicator; dx = -45; dy = -90; }
                 else if (ind === "heart") { img = this.heartIndicator; dx = -25; dy = -90; }
@@ -2769,6 +2773,7 @@
             /* a canvas is sized only when its size changes: setting width/height reallocates
              * (and clears) the backing store and the GL drawing buffers, every tab return and
              * window resize did it for all five layers */
+            /** @param {HTMLCanvasElement} c */
             function _lmSize(c) {
                 if (c.width !== physicalWidth) c.width = physicalWidth;
                 if (c.height !== physicalHeight) c.height = physicalHeight;

@@ -110,7 +110,9 @@ function readEngineCore(root = ROOT) {
         let txt = fs.readFileSync(paths[i], 'utf8').replace(/\r\n/g, '\n');
 
         const mergeAt = txt.indexOf('window._lmMergeDescriptors(');
-        if (mergeAt >= 0 && mergeAt < 600) {
+        /* the merge call opens the file (header comment, // @ts-check and the JSDoc casts of the head
+         * vars take up to ~650 chars); no engine file has it between 600 and 3000 chars */
+        if (mergeAt >= 0 && mergeAt < 1000) {
             const braceNl = txt.indexOf('{\n', mergeAt);
             const objMatch = /^window\._lmMergeDescriptors\(([A-Za-z0-9_$]+),\s*\{/.exec(txt.slice(mergeAt, braceNl + 2));
             if (objMatch && braceNl >= 0) {

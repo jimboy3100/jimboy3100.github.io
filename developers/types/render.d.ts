@@ -1,0 +1,1097 @@
+/* The renderer: window.drawRender (alias window.legendmod2). Nine files under engine/core/render/
+ * build it, each with one window._lmMergeDescriptors(drawRender, { ... }) call; DrawRender below is
+ * the whole object: the members those literals declare and the fields their methods add on `this`
+ * (grouped by the file that declares or first writes them). The merge call is typed here so that
+ * every method of a literal sees `this` as DrawRender and takes its parameter types from the
+ * interface (Partial<DrawRender> & ThisType<DrawRender>); any other target keeps the old untyped
+ * call (the source is `any`).
+ *
+ * WebGL: gl (cells, skins, labels, rings) and gridGl (grid, Expanding Land map, food, helper rings)
+ * are WebGL2 contexts, null before initWebGL / initGridWebGL and after a lost context; each has its
+ * GL state cache (_lmGlStMain / _lmGlStGrid, render-webgl-init.js _lmGlSt). Cells and the page
+ * objects the renderer reads (LM, Settings, application, defaultSettings ...) stay `any` where
+ * their own files are unchecked: see LmCell.
+ *
+ * Checked with these types: render-el-map, render-webgl-shapes, render-webgl-land,
+ * render-webgl-cells, render-webgl-init. render-webgl-text, render-webgl-shaders, render-frame and
+ * render-2d-overlays are not checked yet (they need code changes: unchecked nulls); their members
+ * are typed here from their code and their callers. */
+type LmMergeSource<T> = 0 extends (1 & T) ? any : [T] extends [DrawRender] ? Partial<DrawRender> & ThisType<DrawRender> : any;
+interface Window {
+    /* engine/core/boot/lib-guard.js: Object.defineProperties(target, getOwnPropertyDescriptors(source)) */
+    _lmMergeDescriptors<T>(target: T, source: NoInfer<LmMergeSource<T>>): T;
+}
+
+/* A cell (engine/core/world/cell-model.js, not checked): the world, multibox, skin and render code
+ * add ~150 fields to it and the renderer reads most of them defensively, so the other fields stay
+ * `any` (the compatibility boundary until cell-model.js has its own contract). */
+interface LmCell {
+    [key: string]: any;
+    x: number;
+    y: number;
+    size: number;
+}
+/* a point getLegendWorldMapRenderPoint / getLegendWorldAttachedRenderPoint fills (render-el-map.js) */
+interface LmElMapPoint {
+    x: number;
+    y: number;
+    localScale?: number;
+    weight?: number;
+}
+/* one Expanding Land map-edge debris particle (render-el-map.js spawnLegendWorldMapDebris) */
+interface LmElDebris {
+    x: number; y: number; vx: number; vy: number;
+    life: number; decay: number; size: number;
+    r: number; g: number; b: number;
+}
+/* the Expanding Land map deformation state (render-el-map.js _elMapDeform) */
+interface LmElMapDeform {
+    lastFrameTime: number; lastMapSize: number; filteredVelocity: number;
+    strain: number; strainVelocity: number; targetStrain: number;
+    wavePhase: number; waveEnergy: number;
+    /* 0 normal, 1 expansion, 2 contraction warning, 3 contraction danger, 4 shrinking */
+    phase: number;
+    /* +1 expanding, -1 contracting, 0 settled */
+    direction: number;
+    visible: boolean;
+    joinTriggered: boolean;
+    joinDebrisPending: number; joinDebrisDirection: number; joinDebrisStrength: number;
+    centerX: number; centerY: number; halfW: number; halfH: number;
+    debrisCarry: number;
+}
+/* the spawn burst (render-el-map.js _spawnEffect); el: Expanding Land's own burst, whose first
+ * frame also ends that server's death cinematic */
+interface LmSpawnEffect {
+    active: boolean; startTime: number; x: number; y: number;
+    color: string; duration: number; numRays: number;
+    el?: boolean;
+}
+
+/* settings/theme-presets.js: the Expanding Land death cinematic (null: none); its pieces, eater
+ * and particles are read by render-frame.js (not checked yet), so the other fields stay any */
+interface LmElDeathVisual {
+    [key: string]: any;
+    active: boolean;
+    startTime: number;
+    duration: number;
+}
+declare var _elDeathVisual: LmElDeathVisual | null;
+/* LM.mapEvent (world/world-state.js; opcode 200, packet-dispatcher.js) */
+interface LmElMapEvent {
+    active: boolean;
+    phase: number;
+    currentSize: number;
+    targetSize: number;
+    centerX: number;
+    centerY: number;
+}
+
+/* ---- WebGL helpers shared by the render files ---- */
+/* render-webgl-shaders.js _lmGlLinkProgram, handed to the init functions as createAndLinkProgram */
+type LmGlLinkProgram = (gl: WebGL2RenderingContext, vsSource: string, fsSource: string, label?: string, throws?: boolean) => WebGLProgram | null;
+/* the GL state cache of one context (render-webgl-init.js _lmGlSt); undefined: not known yet */
+interface LmGlState {
+    gl: WebGL2RenderingContext;
+    prog: WebGLProgram | null | undefined;
+    vao: WebGLVertexArrayObject | null | undefined;
+    cap: Record<number, boolean>;
+    blend: number;
+    vw: number;
+    vh: number;
+}
+/* multibox/mb-camera-hud.js lmMultiboxRing: the ring of the player you control (one reused object) */
+interface LmMbRing {
+    player: PlayerSlotId;
+    color: string;
+    width: number;
+}
+/* ---- the text texture cache (render-webgl-shapes.js / render-webgl-text.js) ---- */
+/* the last key of getOrCreateTextTexture, kept by the caller */
+interface LmTextMemo {
+    text: string; font: string; fill: string; stroke: string | null; sw: number; key: string;
+}
+/* an image or canvas drawn as a mark (_lmGlMarkQuad): the mod keeps its cache keys on it */
+type LmMarkSource = (HTMLImageElement | (HTMLCanvasElement & { naturalWidth?: undefined; naturalHeight?: undefined; src?: undefined; crossOrigin?: undefined })) & {
+    _lmDrawn?: number; _lmMkKey?: string; _lmMkId?: number; _lmMkV?: number; _lmMkU?: string; _lmMkW?: number; _lmMkH?: number;
+    _lmCl?: boolean; _lmClV?: number; _lmClU?: string; _failed?: boolean;
+};
+/* one label / mark texture: its own texture (tex) or a slot of the label atlas */
+interface LmTextEntry {
+    tex: WebGLTexture | null;
+    slot: LmAtlasSlot | null;
+    atlas?: LmTextAtlas;
+    w: number;
+    h: number;
+    bytes: number;
+    frame: number;
+    lastUsed?: number;
+    premul?: boolean;
+}
+/* a mass label texture (_lmMassTex, by cell) */
+interface LmMassEntry extends LmTextEntry {
+    txt: string; style: string; at: number; due: number;
+}
+/* app/app-helpers.js lmTextAtlasNew / lmTextAtlasAlloc: the shelf allocator of the atlas pages */
+interface LmAtlasShelf { y: number; h: number; used: number; free: number[]; }
+interface LmAtlasPage { top: number; shelves: LmAtlasShelf[]; }
+interface LmAtlasAlloc { w: number; h: number; maxPages: number; pages: LmAtlasPage[]; freed: number; }
+interface LmAtlasSlot { page: number; x: number; y: number; cw: number; h: number; shelf: LmAtlasShelf; freed?: boolean; }
+/* one texture array of the atlas (pages start .. start + n - 1) */
+interface LmTextAtlasBank {
+    tex: WebGLTexture | null; start: number; n: number; idle: number;
+    sync: WebGLSync | null; due: number;
+}
+/* the label atlas of one context (render-webgl-text.js _lmTextAtlasGet) */
+interface LmTextAtlas {
+    gl: WebGL2RenderingContext;
+    banks: LmTextAtlasBank[];
+    /* per page: bank * 4096 + page in the bank */
+    code: number[];
+    layers: number; w: number; h: number;
+    alloc: LmAtlasAlloc;
+    reclaimFrame: number; adoptFreed: number; adoptFrame: number; adoptN: number;
+    unsure?: boolean;
+    walkFrame?: number; walkLeftC?: number; walkLeftM?: number;
+    walkCache?: Iterator<[unknown, LmTextEntry]> | null; walkCacheMap?: Map<string, LmTextEntry> | Map<LmCell, LmMassEntry>;
+    walkMass?: Iterator<[unknown, LmTextEntry]> | null; walkMassMap?: Map<string, LmTextEntry> | Map<LmCell, LmMassEntry>;
+    upTex?: WebGLTexture | null; upFb?: WebGLFramebuffer | null;
+}
+
+/* ---- page globals the render files use by their bare name ---- */
+/* multibox/mb-camera-hud.js */
+declare var LM_MB_RING_DEFAULT_COLORS: Record<PlayerSlotId, string>;
+declare function lmMultiboxRing(cell: LmCell, radius: number, scale: number): LmMbRing | null;
+declare function lmMultiboxRingPlayer(cell: LmCell | null | undefined): PlayerSlotId | 0;
+/* app/app-helpers.js */
+declare function lmTextTexBudget(deviceMemory: number): number;
+declare function lmTextCacheEvict(cache: Map<string, { bytes?: number; frame: number }>, bytes: number, maxCount: number, maxBytes: number, keepFrame: number, limit?: number): string[];
+declare function lmTextAtlasNew(w: number, h: number, maxPages: number): LmAtlasAlloc;
+declare function lmTextAtlasStep(n: number, max: number): number;
+declare function lmTextAtlasBankCap(max: number, banks: number): number;
+declare function lmTextAtlasUnit(b: number): number;
+declare function lmTextAtlasMaxPages(budget: number, w: number, h: number, maxLayers: number): number;
+declare function lmTextAtlasAlloc(at: LmAtlasAlloc, w: number, h: number): LmAtlasSlot | null;
+declare function lmTextAtlasFree(at: LmAtlasAlloc, slot: LmAtlasSlot | null): void;
+declare function lmTextAtlasLayers(at: LmAtlasAlloc): number;
+declare function lmMassTexDue(entry: LmMassEntry | undefined, text: string, style: string, now: number, spentMs: number, budgetMs: number, forced: number, maxForced: number, busy: boolean | undefined): 0 | 1 | 2;
+declare function lmMassDue(now: number, lagMs: number, rnd: number): number;
+declare function lmMassLag(deferred: number, drawn: number, frameMs: number, minLagMs: number): number;
+declare function lmMassPoolTrim<K>(pool: Map<K, { bytes?: number; frame: number }>, bytes: number, maxBytes: number, frame: number, staleFrames: number, keepFrame: number, limit: number): K[];
+declare function lmClockMs(): number;
+/* Navigator.deviceMemory (GB), Chromium only */
+interface Navigator { readonly deviceMemory?: number; }
+/* ---- the GPU food (render-webgl-land.js) ---- */
+/* a pellet list as flat arrays (_lmFoodFlat): position, radius and colour group per pellet, made
+ * again when the list, its pellet box revision or the food settings change (ok: made) */
+interface LmFoodFlat {
+    ver: number;
+    ok?: boolean;
+    arr?: ArrayLike<LmCell | null | undefined> | null;
+    len?: number; rev?: number; rb?: boolean; fs?: number; fc?: string;
+    px?: Float64Array; py?: Float64Array; pr?: Float32Array; pg?: Int32Array;
+    /* colour -> group, and each group's [r, g, b] */
+    map?: Map<string, number>;
+    cols?: number[][];
+    n?: number;
+}
+/* the instance buffer of one food list in the cull box x0..x1, y0..y1 (_lmFoodSlot / _lmFoodInst) */
+interface LmFoodSlot {
+    vbo: WebGLBuffer | null; vao: WebGLVertexArrayObject | null;
+    bytes: number; ver: number; n: number;
+    data: Float32Array | null;
+    x0?: number; y0?: number; x1?: number; y1?: number;
+    cnt?: Int32Array; at?: Int32Array; ord?: Int32Array;
+}
+/* multibox/mb-food-dedup.js: the pellets of every connection drawn once */
+interface LmFoodEntry { x: number; y: number; color?: string; [key: string]: unknown; }
+declare var LM_FOOD_TOL: number;
+declare var _lmFood: {
+    on: boolean; list: LmCell[]; ents: LmFoodEntry[];
+    [key: string]: unknown;
+};
+/* LM.food's pellet box (rev: counts its changes) */
+declare var _lmFoodBox: { arr: LmCell[] | null; len: number; ok: boolean; rev: number; x0: number; y0: number; x1: number; y1: number };
+/* rooms/private-rooms.js: the map border colour (#rrggbb, rainbow borders cycle) */
+declare function _lmBorderColorNow(): string;
+/* an LmFoodFlat that _lmFoodFlat made (ok) */
+interface LmFoodFlatOk extends LmFoodFlat {
+    px: Float64Array; py: Float64Array; pr: Float32Array; pg: Int32Array;
+    map: Map<string, number>; cols: number[][]; n: number;
+}
+/* the stand-in 2D context the GL marks are drawn with (render-webgl-text.js _lmMarkCtxMake): only
+ * save / restore / drawImage, each drawImage a quad at depth z (dx, dy: the moved cell centre) */
+interface LmMarkCtx {
+    globalAlpha: number; dx: number; dy: number; z: number; filter: string;
+    /* check each image (filter, taint) and note a failure in _lmMkFail */
+    chk: boolean;
+    _sn: number; _sa: number[]; _sf: string[];
+    save(): void;
+    restore(): void;
+    drawImage(img: LmMarkSource, x: number, y: number, w?: number, h?: number): void;
+}
+/* what drawTeammatesInd draws on: a 2D context or the GL mark context */
+interface LmDrawImageCtx {
+    drawImage(img: HTMLImageElement, x: number, y: number, w?: number, h?: number): void;
+}
+/* settings/theme-presets.js */
+declare var _EAT_PULSE_DURATION: number;
+declare var _EAT_PULSE_MAGNITUDE: number;
+/* agar-config/agar-actions.js: special effect source by nick */
+declare var SpecialEffectPlayers: Record<string, string | null>;
+/* boot/runtime-globals.js */
+declare function lmSkinsShown(): boolean;
+/* render-webgl-init.js GLW: why WebGL did not draw a frame */
+type LmGlWhyCodes = {
+    WEBGL: number; OFF: number; RESET: number; NOT_READY: number; SEL_RING: number; NO_CELLS: number; CONTOURS: number;
+    TEAMS: number; ALPHA: number; REPLAY: number; BODY_FX: number; MB_SHADOW: number; MB_RING_PROG: number; MERGE: number;
+    COVERED: number; CHAT_NEW: number; OWN_LABEL: number; NO_BODIES: number; CINEMATIC: number; BATCH: number; NO_GL: number;
+    LOST: number; COVER_TEAM: number; COVER_CHAT: number; COVER_FB: number; COVER_FX: number; COVER_LABELS: number; SHADOWS: number;
+};
+/* the spatial hash of the mark boxes (render-webgl-init.js _lmFxGridSync) */
+interface LmFxGrid {
+    cs: number; mask: number; head: Int32Array; stamp: Uint32Array; gen: number;
+    next: Int32Array; val: Int32Array; used: number; big: Int32Array; bigN: number;
+}
+/* ---- skins on the GPU (render-webgl-shaders.js) ---- */
+/* a skin image or canvas as the skin cache holds it (application.customSkinsCache) */
+type LmSkinNode = LmMarkSource & {
+    _lmSrc?: LmSkinNode; _lmBmpFail?: boolean; _lmCircle?: boolean; _lmSrcRect?: number[]; _lmBlob?: Blob;
+};
+/* a scratch canvas with its 2D context kept on it */
+type LmSkinCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | null };
+/* a skin texture array; _lmPutOk: its layers can be drawn into (_lmSkinGpuPut) */
+type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean };
+/* one queued skin upload (_lmQueueSkinUpload) */
+interface LmSkinJob {
+    node: LmSkinNode; keys: string[]; clip: boolean; seen: number; bytes: number;
+    sync: boolean; bmp: ImageBitmap | null; own: boolean;
+}
+/* app/app-helpers.js lmSkinLayersNew: which skin each layer holds and when it was last drawn */
+interface LmSkinLayerOwner { node: LmSkinNode | WeakRef<LmSkinNode>; keys: string[]; }
+interface LmSkinLayers { max: number; next: number; used: number[]; owner: (LmSkinLayerOwner | null)[]; }
+declare function lmSkinLayersNew(max: number): LmSkinLayers;
+declare function lmSkinLayerPick(st: LmSkinLayers, frame: number): number;
+declare function lmSkinLayerTake(st: LmSkinLayers, layer: number, owner: LmSkinLayerOwner, frame: number): LmSkinLayerOwner | null;
+declare function lmSkinLayerTouch(st: LmSkinLayers | null, layer: number, frame: number): void;
+declare function lmSkinLayersGrow(st: LmSkinLayers, extra: number): LmSkinLayers;
+declare function lmSkinUnpremulLut(): Uint8Array;
+declare function lmSkinSlack(): { stamp: number | null; used: number };
+declare function lmSkinJobsRun<J>(jobs: J[], budgetMs: number, avg: number, clock: () => number, now: number, seenMs: number, run: (job: J) => void, slack: { stamp: number | null; used: number } | null, stamp: number | null, lane: { starved: boolean } | null): number;
+/* boot/runtime-globals.js */
+declare var _lmDlVirus: string | null;
+declare var LM_DL_VIRUS_A: number;
+/* 0xRRGGBB of a CSS colour, -1: no colour */
+declare function lmColorInt(c: unknown): number;
+/* WeakRef (ES2021; the check runs with the ES2020 lib): as lib.es2021.weakref.d.ts declares it */
+interface WeakRef<T extends WeakKey> {
+    readonly [Symbol.toStringTag]: "WeakRef";
+    deref(): T | undefined;
+}
+interface WeakRefConstructor {
+    readonly prototype: WeakRef<any>;
+    new <T extends WeakKey>(target: T): WeakRef<T>;
+}
+declare var WeakRef: WeakRefConstructor;
+/* ---- jelly bodies (render-webgl-cells.js) ---- */
+/* a point of cell.points (cell-model.js jelly physics) */
+interface LmJellyPoint { x: number; y: number; }
+interface LmJellyIndexRange {
+    fillFrom: number; strokeFrom: number; fillTo: number; strokeTo: number;
+    fillTotal: number; strokeTotal: number;
+}
+interface LmJellySkinResult {
+    requested: boolean; layer: number; alpha: number; arrayChanged: boolean; video: boolean; canvasOnly: boolean;
+}
+/* ---- the multibox camera (render-frame.js getMultiboxFrame, multibox/mb-camera-hud.js) ---- */
+/* one player's box (lmMultiboxPlayerBox); w: its weight in the shared frame; stall: not moving */
+interface LmMbCameraBox {
+    x: number; y: number; size: number; minX: number; maxX: number; minY: number; maxY: number;
+    w?: number; stall?: boolean;
+}
+interface LmMbCameraOut { x: number; y: number; zoom: number; both: number; size: number; }
+interface LmMbCamera {
+    boxes: LmMbCameraBox[]; who: unknown[]; n: number; units: number; mainSize: number; now: number;
+    out: LmMbCameraOut;
+}
+/* app/app-helpers.js: jelly index runs (they return the next write position) */
+declare function lmJellyFanIndices(out: Uint32Array | number[], at: number, center: number, n: number): number;
+declare function lmJellyBandIndices(out: Uint32Array | number[], at: number, base: number, n: number): number;
+/* boot/runtime-globals.js: cell colours and skins of both renderers */
+declare function lmOwnColorPlaying(): boolean;
+declare function lmOwnBodyColor(cell: LmCell | null | undefined): string | null;
+declare function lmBodyColorOverride(cell: LmCell): string | null;
+declare function lmWorldSkinKey(cell: LmCell, normalKey: string | null | undefined): string | null;
+declare function lmMbShadowOn(): boolean;
+declare function lmMbShadowColor(cell: LmCell | null | undefined): string | null;
+/* boot/lib-guard.js: the top-level alias of window.application */
+declare var application: Window['application'];
+interface DrawRender {
+    /* ---- render-el-map.js: the shared canvas / frame fields, Expanding Land map deformation,
+     * debris and the spawn burst ---- */
+    /* ends the Expanding Land death cinematic (_elDeathVisual = null) */
+    resetDeathScreen(): void;
+    /* #canvas (setCanvas) and its 2D context (null while WebGL draws the cells) */
+    canvas: HTMLCanvasElement | null;
+    ctx: CanvasRenderingContext2D | null;
+    overlayCanvas: HTMLCanvasElement | null;
+    overlayCtx: CanvasRenderingContext2D | null;
+    _gpuSceneActive: boolean;
+    _webglBackgroundActive: boolean;
+    _foregroundCtx: CanvasRenderingContext2D | null;
+    _webglDisabledUntil: number;
+    _overlayFramePrepared: boolean;
+    _retryCanvasFrame: boolean;
+    _renderLayerZ: number | null;
+    canvasWidth: number;
+    canvasHeight: number;
+    camX: number;
+    camY: number;
+    scale: number;
+    fpsLastRequest: number | null;
+    renderedFrames: number;
+    fps: number;
+    pi2: number;
+    battleAreaMap: HTMLCanvasElement | null;
+    battleAreaMapCtx: CanvasRenderingContext2D | null;
+    pieChart: HTMLCanvasElement | null;
+    pellet: HTMLImageElement | null;
+    indicator: HTMLImageElement | null;
+    counterTime: number;
+    renderTime: number;
+    averageRenderTime: number | string;
+    renderingDelay: number;
+    lastRenderingDelay: number;
+    /* the coloured pellet / cell sprites (render-2d-overlays.js preDrawPelletColors / preDrawCellsColors):
+     * arrays read and written by colour string */
+    pelletColored: (HTMLImageElement | null)[];
+    cellsColored: HTMLCanvasElement[];
+    _elMapDeform: LmElMapDeform;
+    _elMapDebris: LmElDebris[];
+    _elMapScratch: LmElMapPoint;
+    _elMapPointA: LmElMapPoint;
+    _elMapPointB: LmElMapPoint;
+    isLegendWorldMapDeformationServer(): boolean;
+    isLegendWorldMapDeformationVisible(): boolean;
+    resetLegendWorldMapDeformation(): void;
+    /* opcode 200 (packet-dispatcher.js handleMapEvent); eventType 1..5, see _elMapDeform.phase */
+    onLegendWorldMapEvent(eventType: number, currentSize: number, targetSize: number, centerX: number, centerY: number): void;
+    /* the LW beacon; mapEventSnapshot: LM.mapEvent as the dispatcher saw it (null: read LM.mapEvent) */
+    onLegendWorldConnected(mapEventSnapshot?: LmElMapEvent | null): boolean;
+    updateLegendWorldMapDeformation(nowMs: number): void;
+    deformWorldPoint(wx: number, wy: number, out?: LmElMapPoint): LmElMapPoint;
+    getLegendWorldMapRenderPoint(worldX: number, worldY: number, out?: LmElMapPoint): LmElMapPoint;
+    _elClamp01(value: number): number;
+    _elSmooth01(value: number): number;
+    /* materialKind: 'border' | 'grid' | 'food' ... ('border' is always 1) */
+    getLegendWorldLandMaterialAlpha(worldX: number, worldY: number, materialKind?: string): number;
+    getLegendWorldAttachedRenderPoint(worldX: number, worldY: number, out?: LmElMapPoint): LmElMapPoint;
+    /* runs callback with the cell moved to its deformed position; its result (undefined without a cell) */
+    withLegendWorldDeformedCellRenderState(cell: LmCell, callback: () => unknown): unknown;
+    drawLegendWorldDeformedCanvasCell(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved: boolean): unknown;
+    _elDeformedCellDraw(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved: boolean): unknown;
+    /* direction +1 / -1 (see _elMapDeform.direction) */
+    spawnLegendWorldMapDebris(direction: number, count: number, strength: number): void;
+    updateLegendWorldMapDebris(dt: number): void;
+    drawLegendWorldMapDebris(ctx: CanvasRenderingContext2D): void;
+    _spawnEffect: LmSpawnEffect;
+    triggerSpawnEffect(worldX: number, worldY: number, color?: string): void;
+    startSpawnBurst(worldX: number, worldY: number, color?: string): void;
+    drawSpawnEffect(ctx: CanvasRenderingContext2D): void;
+    /* ---- render-webgl-shapes.js: helper rings (gridGl), multibox / selected rings, bubbles and
+     * cursor lines (gl), the text texture cache ---- */
+    ensureGridHelperRings(): boolean;
+    /* players: cells or { x, y, size } (alphaVal, sizeMultiplier, canvasLineWidth: null = default) */
+    _drawCanvasRingsFallback(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean): boolean;
+    strokeMultiboxRing(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ring: LmMbRing | null): void;
+    initWebGLMultiboxRings(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
+    /* lists: the own cells of each player (null: none) */
+    buildWebGLMultiboxRingData(lists: (ArrayLike<LmCell> | null | undefined)[], data: Float32Array, max: number): number;
+    _lmMbRingPut(cell: LmCell, data: Float32Array, o: number, scale?: number): boolean;
+    drawWebGLMultiboxRings(): void;
+    _lmMbRingDraw(gl: WebGL2RenderingContext, count: number, depthFunc: number): void;
+    /* cell: LM.indexedCells[LM.selected] (a missing one gives no ring) */
+    buildWebGLSelectedRingData(cell: LmCell, data: Float32Array, px: number): number;
+    drawWebGLSelectedRing(): boolean;
+    drawWebGLRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
+    drawWebGLDashedRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
+    _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
+    drawWebGLBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
+    drawWebGLLineBatch(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
+    /* memo: an object the caller keeps (per cell) with the last key */
+    getOrCreateTextTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo?: LmTextMemo | null): LmTextEntry | null;
+    _lmNickFont(weight: number | string, px: number, family: string): string;
+    /* on a miss the entry is made from src (an image or canvas: a mark) or from the text */
+    _lmTextCached(cacheKey: string, src: LmMarkSource | null, text?: string, font?: string, fillStyle?: string, strokeStyle?: string | null, strokeWidth?: number): LmTextEntry | null;
+    /* assigned only */
+    _gridHelperRingContext: WebGL2RenderingContext | null;
+    /* the context the helper ring programs failed on (not tried again on it) */
+    _gridHelperRingFail: WebGL2RenderingContext | null;
+    _lmFoodUnder: boolean;
+    _lmMbRingLists: (ArrayLike<LmCell> | null | undefined)[];
+    _lmMbRingRgba: Record<string, number[]>;
+    _lmNickFontF: string;
+    _lmNickFontW: number | string;
+    _lmNickFonts: Map<number, string>;
+    _lmTextBudget: number;
+    _lmTextBytes: number;
+    _lmTextTouched: number;
+    _lmUpPremul: boolean;
+    glMbRingData: Float32Array;
+    glMbRingInstanceVBO: WebGLBuffer | null;
+    glMbRingMax: number;
+    glMbRingProgram: WebGLProgram | null;
+    glMbRingVAO: WebGLVertexArrayObject | null;
+    gridGlDashedRingData: Float32Array;
+    gridGlDashedRingInstanceVBO: WebGLBuffer | null;
+    gridGlDashedRingProgram: WebGLProgram | null;
+    gridGlDashedRingVAO: WebGLVertexArrayObject | null;
+    gridGlSolidRingData: Float32Array;
+    gridGlSolidRingInstanceVBO: WebGLBuffer | null;
+    gridGlSolidRingProgram: WebGLProgram | null;
+    gridGlSolidRingVAO: WebGLVertexArrayObject | null;
+    grid_u_dashedRing_viewCenter: WebGLUniformLocation | null;
+    grid_u_dashedRing_viewScale: WebGLUniformLocation | null;
+    grid_u_solidRing_viewCenter: WebGLUniformLocation | null;
+    grid_u_solidRing_viewScale: WebGLUniformLocation | null;
+    u_mbRing_viewCenter: WebGLUniformLocation | null;
+    u_mbRing_viewScale: WebGLUniformLocation | null;
+    /* ---- render-webgl-land.js: Expanding Land map material (border, grid, sectors) and food on
+     * gridGl, the GPU food of every server, map debris ---- */
+    ensureLegendWorldMapMaterialWebGL(): boolean;
+    /* _elMapTriangleData with room for additionalFloats more after _elMapTriangleWrite */
+    _ensureLegendWorldMapTriangleCapacity(additionalFloats: number): Float32Array;
+    _writeLegendWorldMapVertex(x: number, y: number, rgba: ArrayLike<number>): void;
+    _writeLegendWorldMapSegment(x1: number, y1: number, x2: number, y2: number, lineWidth: number, rgba: ArrayLike<number>): void;
+    /* [r, g, b, a] in 0..1 of an rgb()/rgba()/#hex colour (fallback, else white) */
+    _legendWorldMapParseRGBA(value: unknown, fallback: unknown, alphaMultiplier?: number): number[];
+    _flushLegendWorldMapTriangleBatch(): boolean;
+    drawLegendWorldMapMaterialWebGL(): boolean;
+    drawLegendWorldSectorLabelsOnly(ctx: CanvasRenderingContext2D | null): void;
+    _ensureLegendWorldMapFoodCapacity(instanceCount: number): Float32Array;
+    _drawLegendWorldMapFoodInstances(instanceCount: number): boolean;
+    drawLegendWorldMapFoodWebGL(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* the GPU food of a pellet list (LM.food or a draw list), false: draw it on the canvas */
+    drawFoodWebGL(list: ArrayLike<LmCell | null | undefined>): boolean;
+    /* box: [x0, y0, x1, y1] (only those pellets), null: all of them */
+    _lmFoodFlat(T: LmFoodFlat, list: ArrayLike<LmCell | null | undefined>, rb: boolean, fs: number, fc: string, box: number[] | null): boolean;
+    _lmFoodInst(T: LmFoodFlatOk, S: LmFoodSlot, x0: number, y0: number, x1: number, y1: number): number;
+    /* i: 0 LM.food, 1 a draw list */
+    _lmFoodSlot(gl: WebGL2RenderingContext, i: number): LmFoodSlot;
+    /* [r, g, b] in 0..1 of #rgb / #rrggbb, null: no such colour */
+    _lmFoodRGB(c: unknown): number[] | null;
+    _lmFoodGpuOk(): boolean;
+    drawLegendWorldMapDebrisWebGL(): boolean;
+    /* assigned only */
+    _elMapFoodColorCache: Map<string, number[]>;
+    _elMapFoodData: Float32Array;
+    _elMapFoodGpuBytes: number;
+    _elMapMaterialContext: WebGL2RenderingContext | null;
+    /* the context the map-material programs failed on (not tried again on it) */
+    _elMapMaterialFail: WebGL2RenderingContext | null;
+    _elMapScratchColor: number[];
+    _elMapTriangleData: Float32Array;
+    _elMapTriangleGpuBytes: number;
+    _elMapTriangleWrite: number;
+    /* null: made again (a lost context) */
+    _lmFoodGl: { prog: WebGLProgram | null; gl: WebGL2RenderingContext; s: LmFoodSlot[] } | null;
+    _lmFoodRgbMap: Map<unknown, number[] | null>;
+    /* the flat pellets of LM.food (Tm) and of the other lists (To) */
+    _lmFoodTm: LmFoodFlat;
+    _lmFoodTo: LmFoodFlat;
+    gridGlMapFoodInstanceVBO: WebGLBuffer | null;
+    gridGlMapFoodProgram: WebGLProgram | null;
+    gridGlMapFoodQuadVBO: WebGLBuffer | null;
+    gridGlMapFoodVAO: WebGLVertexArrayObject | null;
+    gridGlMapMaterialProgram: WebGLProgram | null;
+    gridGlMapMaterialVAO: WebGLVertexArrayObject | null;
+    gridGlMapMaterialVBO: WebGLBuffer | null;
+    grid_u_elFood_pad: WebGLUniformLocation | null;
+    grid_u_elFood_px: WebGLUniformLocation | null;
+    grid_u_elFood_viewCenter: WebGLUniformLocation | null;
+    grid_u_elFood_viewScale: WebGLUniformLocation | null;
+    grid_u_elMap_viewCenter: WebGLUniformLocation | null;
+    grid_u_elMap_viewScale: WebGLUniformLocation | null;
+    /* ---- render-webgl-text.js: the label atlas, nick / mass textures, marks (teammate indicator,
+     * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
+    initWebGLTextAtlas(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
+    /* the atlas of gl (made when first needed), null: labels keep their own textures */
+    _lmTextAtlasGet(): LmTextAtlas | null;
+    _lmTextAtlasBank(a: LmTextAtlas, layers: number): boolean;
+    _lmTextAtlasCheck(a: LmTextAtlas): void;
+    _lmTextAtlasDrop(a: LmTextAtlas): void;
+    _lmTextAtlasBankOf(a: LmTextAtlas, p: number): LmTextAtlasBank;
+    /* uploads _textCanvas (w x h) into the entry's atlas slot or its own texture */
+    _lmTextStore(entry: LmTextEntry, w: number, h: number): void;
+    _lmTextAtlasSlot(a: LmTextAtlas, w: number, h: number, reclaim: boolean): LmAtlasSlot | null;
+    _lmTextAtlasReclaim(a: LmTextAtlas, w: number, h: number): LmAtlasSlot | null;
+    _lmTextAdopt(e: LmTextEntry): void;
+    _lmTextAtlasPut(a: LmTextAtlas, slot: LmAtlasSlot, w: number, h: number): void;
+    _lmTextRelease(e: LmTextEntry): void;
+    /* alpha < 0 or none: the text alpha setting */
+    _lmTextFlush(alpha?: number): void;
+    drawWebGLTextPass(worldGl: WebGL2RenderingContext, cells: ArrayLike<LmCell | null | undefined>): void;
+    /* [w, h] of the text drawn on _textCanvas, null: nothing to draw */
+    _lmRasterText(text: string, font: string, fillStyle: string, strokeStyle: string | null | undefined, strokeWidth: number | undefined): number[] | null;
+    _lmRasterImage(src: LmMarkSource): number[] | null;
+    _lmMassTexture(cell: LmCell, text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number): LmMassEntry | null;
+    _lmTextFrameBegin(): void;
+    _lmTextIdle(): void;
+    /* targetWorldH <= 0: the texture's own height on screen */
+    drawWebGLTextQuad(texEntry: LmTextEntry | null, worldX: number, worldY: number, offsetY: number, targetWorldH: number, z: number): void;
+    _lmMarkCtx(): LmMarkCtx;
+    _lmMarkCtxMake(): LmMarkCtx;
+    /* the image or canvas may be drawn into the text canvas (not cross-origin tainted) */
+    _lmMkClean(src: LmMarkSource | null | undefined): boolean;
+    /* w, h: none = the source's own size */
+    _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number): void;
+    /* which: 0 FB badge / special effect (+ multibox ring), 1 teammate indicator, 2 chat bubble */
+    _lmGlMarks(cell: LmCell, which: 0 | 1 | 2): void;
+    _lmGlChatMoved(cell: LmCell, c: LmMarkCtx, ce: unknown): void;
+    /* true: the Expanding Land map deformation is on (c.dx / dy hold the moved centre) */
+    _lmMarkAt(cell: LmCell, c: LmMarkCtx): boolean;
+    _lmGlMerge(cell: LmCell): void;
+    _lmGlMergeMoved(cell: LmCell, c: LmMarkCtx): void;
+    _lmGlFg(cell: LmCell, c: LmMarkCtx, y: number): void;
+    _lmGlFgMoved(cell: LmCell, c: LmMarkCtx, y: number): void;
+    _lmFgMvMake(): () => void;
+    _lmGlFgDone(cell: LmCell): boolean;
+    _lmGlRingOne(cell: LmCell): void;
+    _lmGlMarked(cell: LmCell): boolean;
+    _lmGlMerged(cell: LmCell): boolean;
+    /* alpha < 0: the text alpha setting (batched in the atlas) */
+    _lmTextQuadAt(texEntry: LmTextEntry, worldX: number, worldY: number, halfW: number, halfH: number, offsetY: number, z: number, alpha: number): void;
+    drawWebGLCellText(cell: LmCell): void;
+    /* assigned only */
+    _lmClProbe: HTMLCanvasElement | null;
+    /* the arguments of _lmGlFgMoved for _lmFgMvFn (null between calls) */
+    _lmFgMvCell: LmCell | null;
+    _lmFgMvCtx: LmMarkCtx | null;
+    _lmFgMvFn: () => void;
+    _lmFgMvY: number;
+    _lmMassBusy: boolean;
+    _lmMassBytes: number;
+    _lmMassDeferred: number;
+    _lmMassDrawn: number;
+    _lmMassFont: string;
+    _lmMassFontF: string;
+    _lmMassFontW: string | number;
+    _lmMassForced: number;
+    _lmMassLag: number;
+    _lmMassSpent: number;
+    _lmMassStyleMemo: { font: string | null; fill: string | null; stroke: string | null; sw: number; style: string };
+    _lmMassTex: Map<LmCell, LmMassEntry> | null;
+    _lmMassTouched: number;
+    _lmMassTrimSize: number;
+    _lmMassTrimWait: number;
+    _lmMkCtx: LmMarkCtx;
+    _lmMkFail: boolean;
+    _lmMkIds: number;
+    _lmMkPt: LmElMapPoint;
+    /* special effect sources that cannot be drawn on the GL marks (their cells fall back to Canvas2D) */
+    _lmSpFxNoGl: Record<string, boolean>;
+    _lmTextAtlas: LmTextAtlas | null;
+    _lmTextAtlasOff: boolean;
+    _lmTextBatchN: number;
+    _lmTextBatchOn: boolean;
+    _lmTextFrame: number;
+    _lmTextIdleDraining: boolean;
+    _lmTextIdleTimer: number;
+    _lmTextPassAt: number;
+    _lmTextTrimSize: number;
+    _lmTextTrimWait: number;
+    glTextAtlasBanks: number;
+    glTextAtlasData: Float32Array;
+    glTextAtlasMax: number;
+    glTextAtlasProgram: WebGLProgram | null;
+    glTextAtlasVAO: WebGLVertexArrayObject | null;
+    glTextAtlasVBO: WebGLBuffer | null;
+    u_textAtlas_alpha: WebGLUniformLocation | null;
+    u_textAtlas_atlasInv: WebGLUniformLocation | null;
+    u_textAtlas_res: WebGLUniformLocation | null;
+    u_textAtlas_viewCenter: WebGLUniformLocation | null;
+    u_textAtlas_viewScale: WebGLUniformLocation | null;
+    /* ---- render-webgl-init.js: the GL state cache, canvases (setCanvas, initGridWebGL,
+     * initOverlayCanvas, resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
+    _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
+    _lmGlStReset(gl: WebGL2RenderingContext): void;
+    _lmGlProgram(gl: WebGL2RenderingContext, prog: WebGLProgram | null): void;
+    _lmGlVao(gl: WebGL2RenderingContext, vao: WebGLVertexArrayObject | null): void;
+    _lmGlCap(gl: WebGL2RenderingContext, cap: GLenum, on: boolean): void;
+    _lmGlViewport(gl: WebGL2RenderingContext, w: number, h: number): void;
+    /* mode: 0 off; 1 the premultiplied main canvas; 2 straight alpha (gridCanvas); 3 a gridGl food pellet */
+    _lmGlBlend(gl: WebGL2RenderingContext, mode: number): void;
+    /* depthFunc 0: no depth test */
+    _lmGlPass(gl: WebGL2RenderingContext, prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, blend: number, depthFunc: GLenum, depthWrite?: boolean): void;
+    _lmGridGlView(scale: number, width: number, height: number): boolean;
+    setCanvas(): void;
+    initGridWebGL(): boolean;
+    initOverlayCanvas(): void;
+    /* padding: world units around the view (none: 250) */
+    _isCellInsideFrame(cell: LmCell | null | undefined, padding?: number): boolean;
+    /* the cells of this frame can be drawn by WebGL (else why: _lmGlWhy, a GLW value) */
+    canUseWebGLScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* why WebGL did not draw a frame (diagnostics); GLW_IDS: their names */
+    GLW: LmGlWhyCodes;
+    GLW_IDS: string[];
+    _lmNoGL(why: number): boolean;
+    /* virus: the virus glow shadow (none: a cell body) */
+    _lmShadowSeen(virus?: boolean): boolean;
+    _lmGlCount(why: number): void;
+    /* The mark boxes of the overlay (_lmFxBoxes, 4 numbers each, n = numbers used): each of these
+     * returns the new n, or -1 (_lmFxFail: the frame falls back to Canvas2D, why in _lmGlWhy).
+     * teamSet / teamList: the teammate nicks, chatMap: nick -> chat line, spFx: special effects. */
+    _lmCellFx(cell: LmCell, n: number, teamSet: Set<string> | null, teamList: string[] | null, chatMap: Map<string, unknown> | null, spFx: Record<string, string | null> | null, glMk?: boolean): number;
+    _lmFxFail(why: number): number;
+    _lmCellMerge(cell: LmCell, n: number): number;
+    /* the GLW kind of the first box (of n) the rectangle meets, 0: none */
+    _lmFxHit(n: number, x0: number, y0: number, x1: number, y1: number): number;
+    _lmOutCellFx(cell: LmCell, n: number, teamSet: Set<string> | null, teamList: string[] | null, chatMap: Map<string, unknown> | null, spFx: Record<string, string | null> | null): number;
+    _lmLabelsOnFg(cell: LmCell): boolean;
+    _lmFgHeld(): boolean;
+    _lmCellGlow(cell: LmCell, n: number, teamSet: Set<string> | null, teamList: string[] | null, chatMap: Map<string, unknown> | null, spFx: Record<string, string | null> | null, merge: boolean): number;
+    _lmSpFxReach(raw: unknown): number;
+    _lmSpFxGl(raw: string): boolean;
+    /* out: the cell is outside the view */
+    _lmCellFg(cell: LmCell, n: number, spFx: Record<string, string | null> | null, out: boolean): number;
+    _lmFxPush(n: number, x0: number, y0: number, x1: number, y1: number, why: number): number;
+    /* the GLW kind of the first mark box over the cell's body or labels, 0: none */
+    _lmFxCovered(cell: LmCell, n: number): number;
+    _lmFxBoxHit(k: number, x: number, y: number, rb: number, lw: number, lh: number): boolean;
+    _lmFxGridMin: number;
+    _lmFxIdxN: number;
+    _lmFxGridSync(n: number): LmFxGrid;
+    /* half width / height of the cell's WebGL (_lmLabelExt) / Canvas2D (_lmLabelExt2D) labels in _lmExtW / _lmExtH */
+    _lmLabelExt(cell: LmCell): void;
+    _lmLabelExt2D(cell: LmCell): void;
+    /* nick width / font size in the WebGL nick font, -1: no text canvas */
+    _lmNickEm(cell: LmCell): number;
+    _lmMassEm(): number;
+    _lmEmCheck(): void;
+    /* the overlay context set to the transform of style (a cell's context), null: none / the same */
+    _lmFgFor(style: CanvasRenderingContext2D): CanvasRenderingContext2D | null;
+    _lmFitOverlay(): void;
+    canDrawWebGLPrimitive(): boolean;
+    resizeCanvas(): void;
+    /* assigned only */
+    _glFbArrowActive: boolean;
+    /* counts canUseWebGLScene calls: a cell's _lm*Ok / _lm*At marks of this frame equal it */
+    _glSkinFrame: number;
+    _lmEmFam: string;
+    _lmEmFont: string;
+    _lmEmFrame: number;
+    _lmEmFs: string;
+    _lmEmGen: number;
+    _lmEmMFam: string;
+    _lmEmMWt: string | number;
+    _lmEmWt: string | number;
+    _lmExtH: number;
+    _lmExtW: number;
+    _lmFgFxN: number;
+    _lmFxBoxes: Float64Array;
+    _lmFxGrid: LmFxGrid;
+    _lmFxKinds: Uint8Array;
+    _lmFxMaxX: number;
+    _lmFxMaxY: number;
+    _lmFxMinX: number;
+    _lmFxMinY: number;
+    _lmGlFallback: string;
+    _lmGlFgPass: boolean;
+    _lmGlStGrid: LmGlState | null;
+    _lmGlStMain: LmGlState | null;
+    _lmGlWhy: number;
+    _lmGlWhyN: Uint32Array;
+    _lmMassEmFont: string;
+    _lmMassEmFor: string;
+    _lmMassEmGen: number;
+    _lmMassEmW: number;
+    _lmOverlayDirty: boolean;
+    _lmRingFg: boolean;
+    _lmRingGl: boolean;
+    _lmShColA0: boolean;
+    _lmShColK: unknown;
+    backgroundCanvas: HTMLCanvasElement;
+    backgroundCtx: CanvasRenderingContext2D | null;
+    dpr: number;
+    gridCanvas: HTMLCanvasElement;
+    gridGl: WebGL2RenderingContext | null;
+    gridGlProgram: WebGLProgram | null;
+    gridGlVAO: WebGLVertexArrayObject | null;
+    gridGlVBO: WebGLBuffer | null;
+    gridGlZoneProgram: WebGLProgram | null;
+    gridGlZoneVAO: WebGLVertexArrayObject | null;
+    grid_u_gridColor: WebGLUniformLocation | null;
+    grid_u_gridPhase: WebGLUniformLocation | null;
+    grid_u_gridScreenSpacing: WebGLUniformLocation | null;
+    grid_u_gridSpacing: WebGLUniformLocation | null;
+    grid_u_mapBoundsRelative: WebGLUniformLocation | null;
+    grid_u_mapCircle: WebGLUniformLocation | null;
+    grid_u_viewScale: WebGLUniformLocation | null;
+    u_zone_invViewScale: WebGLUniformLocation | null;
+    u_zone_time: WebGLUniformLocation | null;
+    u_zone_viewCenter: WebGLUniformLocation | null;
+    u_zone_zoneCenter: WebGLUniformLocation | null;
+    u_zone_zoneCurrHalf: WebGLUniformLocation | null;
+    u_zone_zoneCurrentHalf: WebGLUniformLocation | null;
+    u_zone_zonePhase: WebGLUniformLocation | null;
+    u_zone_zonePrevHalf: WebGLUniformLocation | null;
+    u_zone_zoneProgress: WebGLUniformLocation | null;
+    /* ---- render-webgl-shaders.js: shader linking, initWebGL (gl and its programs), the skin
+     * texture arrays and their uploads, the grid shader ---- */
+    _lmGlLinkProgram: LmGlLinkProgram;
+    initWebGL(): void;
+    /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not
+     * (yet) uploaded; own: a skin of one of our players (uploaded first) */
+    uploadSkinTexture(sourceNode: LmSkinNode | string, keyNode?: LmSkinNode | null, own?: boolean): number;
+    /* node at size x size: itself, or drawn on the scratch canvas */
+    _lmSkinSized(node: LmSkinNode, size: number): LmSkinNode;
+    _lmSkinBmpMax: number;
+    _lmSkinQueueBytesMax: number;
+    /* true: queued (or waiting for room); false: upload it now */
+    _lmQueueSkinUpload(node: LmSkinNode, key: string | null, own?: boolean): boolean;
+    _lmDropSkinJob(job: LmSkinJob): void;
+    _lmSkinStale(job: LmSkinJob): boolean;
+    _lmSkinPurge(q: LmSkinJob[]): void;
+    _lmScheduleSkinUploads(): void;
+    _lmUploadSkinJob(job: LmSkinJob, bmp: ImageBitmap | null): void;
+    _lmGlSkinArrayMake(gl: WebGL2RenderingContext): void;
+    _lmGlSkinRelease(): void;
+    /* the local hour at now (Date.now()) */
+    _lmFrameHours(now: number): number;
+    _lmGlFrameStart(now: number): void;
+    initWebGLSkinPut(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram): void;
+    /* src into the layer on the GPU (copy: src is a CPU canvas), false: not done */
+    _lmSkinGpuPut(src: LmSkinNode, layer: number, copy: boolean): boolean;
+    _lmSkinLayers(): LmSkinLayers;
+    /* the layer the next upload may write, -1: none */
+    _lmSkinLayerFree(): number;
+    _lmSkinBankAdd(): boolean;
+    /* the texture array that holds layer l */
+    _lmSkinArrayOf(l: number): LmSkinArray | null;
+    _lmSkinBind(gl: WebGL2RenderingContext): void;
+    _lmSkinLayerUsed(layer: number): void;
+    /* the skin layer of the Dying Light virus picture, -1: none */
+    _lmDlVirusLayer(): number;
+    _lmSkinLayerStore(layer: number, node: LmSkinNode, keys: string[]): void;
+    _lmSkinLayerKey(layer: number, key: string): void;
+    /* [r, g, b, 1] in 0..1 (fallbackHex, else white, when colorHex is no colour) */
+    parseWebGLOverlayColor(colorHex: unknown, fallbackHex?: unknown): number[];
+    /* 0xRRGGBB, -1: no colour */
+    _lmGlColorInt(c: unknown): number;
+    drawWebGLGridShader(): boolean;
+    clearWebGLGrid(): void;
+    /* assigned only */
+    _frameHours: number;
+    _frameHoursAt: number;
+    _frameHoursNext: number;
+    _glCooldownListenerAdded: boolean;
+    _glSkinLayers: LmSkinLayers | null;
+    _lmBareHexInt: Map<string, number>;
+    _lmGlAA: boolean;
+    _lmGlAAGot: boolean;
+    _lmGlHidden: boolean;
+    _lmGlOffAt: number;
+    _lmGridGlClear: boolean;
+    _lmSkinBankNo: boolean;
+    _lmSkinBmpN: number;
+    _lmSkinCpuScratch: LmSkinCanvas | null;
+    _lmSkinGpuScratch: LmSkinCanvas | null;
+    /* queued skin jobs by node and by key */
+    _lmSkinPend: { nodes: WeakMap<object, LmSkinJob>; keys: Record<string, LmSkinJob> };
+    _lmSkinPut: { prog: WebGLProgram; vao: WebGLVertexArrayObject | null; fb: WebGLFramebuffer | null; src: WebGLTexture | null; lut: WebGLTexture | null } | null;
+    _lmSkinQBytes: number;
+    _lmSkinRaf: number;
+    _lmSkinReady: LmSkinJob[];
+    _lmSkinScratch: HTMLCanvasElement | null;
+    _lmSkinUpRun: (job: LmSkinJob) => void;
+    _lmSkinUpTick: (stamp: number) => void;
+    _lmSkinLane: { starved: boolean };
+    _lmSkinJobMs: number;
+    /* the canvas every WebGL label / mark is drawn on before its upload */
+    _textCanvas: HTMLCanvasElement;
+    _textCtx: CanvasRenderingContext2D;
+    gl: WebGL2RenderingContext | null;
+    glBubbleData: Float32Array;
+    glBubbleInstanceVBO: WebGLBuffer | null;
+    glBubbleProgram: WebGLProgram | null;
+    glBubbleVAO: WebGLVertexArrayObject | null;
+    glCanvas: HTMLCanvasElement | null;
+    glCellInstanceData: Float32Array;
+    glCellInstanceVBO: WebGLBuffer | null;
+    glCellMaxInstances: number;
+    glCellProgram: WebGLProgram | null;
+    glCellVAO: WebGLVertexArrayObject | null;
+    glLineData: Float32Array;
+    glLineInstanceVBO: WebGLBuffer | null;
+    glLineProgram: WebGLProgram | null;
+    glLineVAO: WebGLVertexArrayObject | null;
+    /* per skin node: its alpha mode, worked out once */
+    glSkinAlphaMode: WeakMap<object, number>;
+    glSkinArray: LmSkinArray | null;
+    glSkinArray2: LmSkinArray | null;
+    /* skin URL / key -> layer (-1: failed) */
+    glSkinMap: Record<string, number>;
+    glSkinMaxLayers: number;
+    glSkinNodeMap: WeakMap<object, number>;
+    glSkinTexSize: number;
+    glTextCache: Map<string, LmTextEntry>;
+    glTextCacheMaxSize: number;
+    glTextProgram: WebGLProgram | null;
+    glTextVAO: WebGLVertexArrayObject | null;
+    u_bubble_viewCenter: WebGLUniformLocation | null;
+    u_bubble_viewScale: WebGLUniformLocation | null;
+    u_cell_contour: WebGLUniformLocation | null;
+    u_cell_glowPass: WebGLUniformLocation | null;
+    u_cell_viewCenter: WebGLUniformLocation | null;
+    u_cell_viewScale: WebGLUniformLocation | null;
+    u_cell_virusExtraRadius: WebGLUniformLocation | null;
+    u_cell_virusGlowColor: WebGLUniformLocation | null;
+    u_cell_virusGlowEnabled: WebGLUniformLocation | null;
+    u_cell_virusGlowSize: WebGLUniformLocation | null;
+    u_cell_virusSpikesEnabled: WebGLUniformLocation | null;
+    u_cell_virusSpikesRatio: WebGLUniformLocation | null;
+    u_cell_virusSpikesSize: WebGLUniformLocation | null;
+    u_cell_virusStrokeWidth: WebGLUniformLocation | null;
+    u_line_dashLength: WebGLUniformLocation | null;
+    u_line_dashed: WebGLUniformLocation | null;
+    u_line_gapLength: WebGLUniformLocation | null;
+    u_line_halfLineWidth: WebGLUniformLocation | null;
+    u_line_viewCenter: WebGLUniformLocation | null;
+    u_line_viewScale: WebGLUniformLocation | null;
+    u_skinArray: WebGLUniformLocation | null;
+    u_skinArray2: WebGLUniformLocation | null;
+    u_text_alpha: WebGLUniformLocation | null;
+    u_text_offset: WebGLUniformLocation | null;
+    u_text_premul: WebGLUniformLocation | null;
+    u_text_quadSize: WebGLUniformLocation | null;
+    u_text_res: WebGLUniformLocation | null;
+    u_text_tex: WebGLUniformLocation | null;
+    u_text_viewCenter: WebGLUniformLocation | null;
+    u_text_viewScale: WebGLUniformLocation | null;
+    u_text_worldPos: WebGLUniformLocation | null;
+    u_text_z: WebGLUniformLocation | null;
+    /* ---- render-webgl-cells.js: the WebGL cell batch (fixed circles and jelly bodies) ---- */
+    /* world units to keep off-screen cells for while the Expanding Land deformation is visible */
+    _lmDeformCullPad(): number;
+    _lmJellyInView(cell: LmCell, pad: number): boolean;
+    initWebGLJellyRenderer(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram): void;
+    ensureWebGLJellyCapacity(needFill: number, needStroke: number, needDraws: number, needFillIdx: number, needStrokeIdx: number): boolean;
+    /* one jelly body's fill vertices (points: cell.points); the first vertex written */
+    _lmJellyWriteFill(cell: LmCell, points: ArrayLike<LmJellyPoint>, textureRadius: number, rgb: ArrayLike<number>, alpha: number, skinLayer: number, skinAlpha: number, z: number): number;
+    /* the index ranges of the jelly draws from .. to - 1 */
+    _lmJellyBuildIndices(from: number, to: number): LmJellyIndexRange;
+    /* a stroke band (toFill: into the fill buffer); the vertices written */
+    writeWebGLJellyStrokeBand(cell: LmCell, points: ArrayLike<LmJellyPoint>, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean): number;
+    _isDuplicateWebGLSpectatorCell(cell: LmCell | null | undefined): boolean;
+    /* the skin of a jelly cell (one reused result object) */
+    _resolveWebGLJellySkin(cell: LmCell, isParty: boolean, skinArrayAtStart: LmSkinArray | null): LmJellySkinResult;
+    _lmSkinFades(cell: LmCell): boolean;
+    /* [fill, stroke] colours of a virus (one reused array) */
+    _lmGlVirus(cell: LmCell): string[];
+    drawWebGLCellBatch(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* assigned only */
+    _glJellyIdxCells: number;
+    _glJellyOffX: number;
+    _glJellyOffY: number;
+    _glJellyStrokeVertexCount: number;
+    _glJellyVertexCount: number;
+    _lmJellySkinRes: LmJellySkinResult;
+    _lmVirusHex: string[];
+    glJellyDrawBands: Int32Array;
+    glJellyDrawCapacity: number;
+    glJellyDrawCounts: Int32Array;
+    glJellyDrawRings: Int32Array;
+    glJellyDrawStarts: Int32Array;
+    glJellyDrawStrokeStarts: Int32Array;
+    glJellyFillIdxStarts: Int32Array;
+    glJellyIBO: WebGLBuffer | null;
+    glJellyIndexCapacity: number;
+    glJellyIndexData: Uint32Array;
+    glJellyNormX: Float32Array;
+    glJellyNormY: Float32Array;
+    glJellyProgram: WebGLProgram | null;
+    glJellyStride: number;
+    glJellyStrokeIBO: WebGLBuffer | null;
+    glJellyStrokeIdxStarts: Int32Array;
+    glJellyStrokeIndexCapacity: number;
+    glJellyStrokeIndexData: Uint32Array;
+    glJellyStrokeProgram: WebGLProgram | null;
+    glJellyStrokeStride: number;
+    glJellyStrokeVAO: WebGLVertexArrayObject | null;
+    glJellyStrokeVBO: WebGLBuffer | null;
+    glJellyStrokeVertexCapacity: number;
+    glJellyStrokeVertexData: Float32Array;
+    glJellyVAO: WebGLVertexArrayObject | null;
+    glJellyVBO: WebGLBuffer | null;
+    glJellyVertexCapacity: number;
+    glJellyVertexData: Float32Array;
+    u_jellyStroke_viewCenter: WebGLUniformLocation | null;
+    u_jellyStroke_viewScale: WebGLUniformLocation | null;
+    u_jelly_skinArray: WebGLUniformLocation | null;
+    u_jelly_skinArray2: WebGLUniformLocation | null;
+    u_jelly_viewCenter: WebGLUniformLocation | null;
+    u_jelly_viewScale: WebGLUniformLocation | null;
+    /* ---- render-frame.js: the camera (setView, setScale, getMultiboxFrame) and renderFrame ---- */
+    setView(): void;
+    /* unitPlaying: a multibox unit plays (its own zoom rule) */
+    getTargetScale(size: number, unitPlaying?: boolean): number;
+    /* fit (0..1): zoom out to keep the multibox players on screen */
+    setScale(size: number, fit: number, unitPlaying?: boolean): void;
+    /* the multibox camera, null: only the player you control */
+    getMultiboxFrame(mainSize: number): LmMbCameraOut | null;
+    getZoom(): number;
+    renderFrame(): void;
+    /* assigned only */
+    _cachedNick: string | null;
+    /* nick -> its chat line (showChat) */
+    _chatLookup: Map<string, unknown>;
+    _drawSettings: Record<string, unknown>;
+    _elEntranceAlpha: number;
+    _elEntranceRotation: number;
+    _elEntranceScale: number;
+    _elLayersReset: boolean;
+    _frameSeconds: number;
+    _jellyCellsScratch: LmCell[];
+    _jellyFrameId: number;
+    _lmBgDirty: boolean;
+    _lmCamUnit: number;
+    /* frames of 60 fps this frame took (the glide speed) */
+    _lmFrameF: number;
+    _lmFrameGL: boolean;
+    _lmGlLost: boolean;
+    _lmGlSceneAt: number;
+    _lmMbCam: LmMbCamera;
+    _lmOverlayFxFrame: boolean;
+    _lmOverlayFxShown: boolean;
+    _lmPieOverlayShown: boolean;
+    _lmRingGlDone: boolean;
+    _lmViewT: number;
+    _mbRingsErrorLogged: boolean;
+    _nickCacheInit: boolean;
+    _skinHalf: boolean;
+    _virusesRangeWasOn: boolean;
+    renderStarted: number;
+    /* ---- render-2d-overlays.js: the Canvas2D helpers and guides (rings, split guides, cursor
+     * tracking, grid, backgrounds, viewports, sectors, borders, zone, food, pie, battle area,
+     * ghost cells), the sprites made once (pellet, indicators) and drawRender.init ---- */
+    drawHelpers(): void;
+    drawPostCellOverlays(fxCtx: CanvasRenderingContext2D): void;
+    /* owner: LM (or a multibox unit) whose split is predicted */
+    markSplitPrediction(owner: LmConnection | LmMbUnit): void;
+    drawSplitVectorGuide(ctx: CanvasRenderingContext2D, playerCells: LmCell[]): void;
+    drawMergeProgressRings(ctx: CanvasRenderingContext2D, playerCells: LmCell[]): void;
+    drawMiscRings(): void;
+    drawLineSplitGuide(ctx: CanvasRenderingContext2D | null): void;
+    drawRMB(): void;
+    drawRings(ctx: CanvasRenderingContext2D): void;
+    drawCustomNewGrid(grid: unknown): void;
+    drawGrid(ctx: CanvasRenderingContext2D, width?: number, height?: number, scale?: number, camX?: number, camY?: number): void;
+    drawCustomBackgrounds(ctx: CanvasRenderingContext2D, ...args: unknown[]): void;
+    _lmDrawDlFog(ctx: CanvasRenderingContext2D, a: number): void;
+    _lmDrawMidPic(ctx: CanvasRenderingContext2D, pic: HTMLImageElement, alpha: number): void;
+    /* per connection: the box of its food in the list */
+    _lmConnFoodBoxes(list: ArrayLike<LmCell | null | undefined>): Record<string, number[]>;
+    drawViewPorts(ctx: CanvasRenderingContext2D | null): void;
+    _lmViewTrim(g: number[][], n: number): void;
+    drawWaves(): void;
+    drawLmPings(fxCtx: CanvasRenderingContext2D): void;
+    drawFBTracking(ctx: CanvasRenderingContext2D, players: LmCell[], x: number, y: number): void;
+    drawViewport: (ctx: CanvasRenderingContext2D, text: string, minX: number, maxY: number, maxX: number, minY: number, stroke: string, width: number) => void;
+    pointInCircle: (x: number, y: number, cx: number, cy: number, radius: number) => boolean;
+    drawRing: (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, alpha: number, color: string) => void;
+    drawSectors(ctx: CanvasRenderingContext2D, mapOffset: boolean, x: number, y: number, minX: number, minY: number, maxX: number, maxY: number, stroke: string, color: string, width: number, type: boolean): void;
+    drawCommander(ctx: CanvasRenderingContext2D): void;
+    drawCommander2(ctx: CanvasRenderingContext2D): void;
+    updateCommander(): void;
+    resetCommander(): void;
+    /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
+    drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
+    drawWebGLZone(): void;
+    drawVirusesRange(t: CanvasRenderingContext2D | null, e: LmCell[], i?: boolean): void;
+    calMinMax(): void;
+    drawFood(): void;
+    drawCachedFood(ctx: CanvasRenderingContext2D | null, food: ArrayLike<LmCell | null | undefined>, scale: number, reset?: boolean): void;
+    drawCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void;
+    drawCircle2(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void;
+    /* [cell] (one reused array) */
+    _lmOneCell(cell: LmCell): LmCell[];
+    drawSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[], players: LmCell[], currentBiggestCell: LmCell | null, reset?: boolean): void;
+    drawDoubleSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[], players: LmCell[], currentBiggestCell: LmCell | null, reset?: boolean): void;
+    drawBOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], ss: LmCell[], reset?: boolean): void;
+    drawOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], reset?: boolean): void;
+    drawBCursorTracking(ctx: CanvasRenderingContext2D | null, players: LmCell[], cursorX: number, cursorY: number): void;
+    _lmDrawGradBubble(ctx: CanvasRenderingContext2D, t: LmCell, rad: number, color: string, alpha: number): void;
+    drawCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string, forceCanvas2D?: boolean): boolean | void;
+    drawBubbleCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string): void;
+    draw2Circles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, color: string): boolean;
+    drawDashedCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, times: number, width: number, color: string): void;
+    drawTeammatesInd(ctx: LmDrawImageCtx, x: number, y: number, size: number): void;
+    drawPieChart(): void;
+    drawBattleArea(ctx: CanvasRenderingContext2D): void;
+    drawBattleAreaOnMinimap(ctx: CanvasRenderingContext2D, width: number, heigth: number, newWidth: number, offsetX: number, offsetY: number): void;
+    drawDangerArea(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, minX: number, minY: number, maxX: number, maxY: number, color: string, aplha: number): void;
+    drawSafeArea(ctx: CanvasRenderingContext2D, targetX: number, targetY: number, radius: number, width: number, color: string): void;
+    drawTextAlongArc(ctx: CanvasRenderingContext2D, str: string, centerX: number, centerY: number, radius: number, angle: number, stroke: boolean): void;
+    drawGhostCells(): void;
+    preDrawPellet(): void;
+    preDrawPelletColors(color: string): void;
+    preDrawCellsColors(color: string): void;
+    preDrawIndicator(): void;
+    preDrawSmileIndicator(): void;
+    preDrawHeartIndicator(): void;
+    /* fake: count a frame that was not drawn */
+    countFps(fake?: boolean): void;
+    render(): void;
+    init(): void;
+    /* assigned only */
+    _cellsColoredKeys: string[];
+    _cmdrImg: HTMLImageElement;
+    _cmdrImg1: HTMLImageElement;
+    _cmdrImg2: HTMLImageElement;
+    _cmdrImg3: HTMLImageElement;
+    _cmdrImg4: HTMLImageElement;
+    _cmdrImg5: HTMLImageElement;
+    _lmConnBoxes: Record<string, number[]>;
+    _lmFoodGpuLast: boolean;
+    _lmGhostCov: number[];
+    _lmGhostCovR: number[];
+    _lmGhostInfo: unknown[];
+    _lmGhostMainCov: boolean;
+    _lmGhostS: Int32Array;
+    _lmGhostSlot: Int32Array;
+    _lmOneCellList: (LmCell | null)[];
+    _lmOwnCells: LmCell[];
+    _lmRmbSentAt: number;
+    _lmSplitDash: number[];
+    _lmSplitPred: boolean;
+    _lmUnitViewBox: number[];
+    _lmViewGrid: number[][];
+    _lmViewRect: number[];
+    _rainbowBatchCount: number;
+    _rainbowBatches: Record<string, number[]>;
+    _rainbowUsed: string[];
+    _staticGridPattern: CanvasPattern | null;
+    _staticGridPatternColor: string | null;
+    fontSize: number;
+    ghostcellstext: string;
+    heartIndicator: HTMLImageElement | null;
+    nickScale: number;
+    nickSize: number;
+    smileIndicator: HTMLImageElement;
+    /* written through drawRender.X: render() (render-2d-overlays.js) */
+    _lmRafTs: number;
+    _lmLastDrawAt: number;
+    _lastRenderErrorLog: number;
+    _lastRenderErrorMsg: string;
+    _lmStallCount: number;
+    /* ---- written by other files ---- */
+    /* input/input-handlers.js: the left / right mouse button is down */
+    LMB?: boolean;
+    RMB?: boolean;
+    /* world/ws-client.js: the stall / freeze reports were logged */
+    _lmStallLogged?: number;
+    _lmFreezeLogged?: number;
+    /* world/packet-dispatcher.js: the last pong round trip (ms), approximate, Date.now() of it */
+    ping?: number;
+    pingApprox?: boolean;
+    pingAt?: number;
+}

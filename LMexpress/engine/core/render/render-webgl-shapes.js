@@ -1,8 +1,9 @@
+// @ts-check
 /* render-webgl-shapes.js — WebGL borders, helper/multibox rings, dashed/line/rect batches.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var Settings = window.Settings;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -30,8 +31,10 @@
              * Therefore helper rings survive either rendering backend.
              */
 
+            /* checked just below; the cast keeps it for createPipeline (a hoisted function
+             * declaration, where the check does not narrow) */
             var gl =
-                this.gridGl;
+                /** @type {WebGL2RenderingContext} */ (this.gridGl);
 
             if (
                 !gl ||
@@ -181,6 +184,7 @@
                 '}'
             ].join('\n');
 
+            /** @param {string} fragmentSource */
             function createPipeline(
                 fragmentSource
             ) {
@@ -189,7 +193,7 @@
                 if (!program) {
                     return null;
                 }
-                var vao = null, instanceVBO = null;
+                var vao = /** @type {WebGLVertexArrayObject | null} */ (null), instanceVBO = /** @type {WebGLBuffer | null} */ (null);
                 /* a failed pipeline deletes what it made */
                 function fail() {
                     self._lmGlVao(gl, null);
@@ -592,6 +596,7 @@
             gl.bindBuffer(gl.ARRAY_BUFFER, instanceVBO);
             gl.bufferData(gl.ARRAY_BUFFER, this.glMbRingData.byteLength, gl.DYNAMIC_DRAW);
             var stride = 9 * 4;
+            /** @type {[string, number, number][]} name, floats, offset */
             var attribs = [['a_center', 2, 0], ['a_radius', 1, 2], ['a_inner', 1, 3], ['a_color', 4, 4], ['a_z', 1, 8]];
             for (var i = 0; i < attribs.length; i++) {
                 var loc = gl.getAttribLocation(program, attribs[i][0]);
@@ -778,8 +783,9 @@
                 return false;
             }
 
+            /* ensureGridHelperRings() returned true above: gridGl is set */
             var gl =
-                this.gridGl;
+                /** @type {WebGL2RenderingContext} */ (this.gridGl);
 
             var data =
                 (dashed ? this.gridGlDashedRingData : this.gridGlSolidRingData);
@@ -1379,7 +1385,8 @@
                 return cached;
             }
 
-            var size = src ? this._lmRasterImage(src) : this._lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth);
+            /* without src the caller passes the text form: text, font and fillStyle are given */
+            var size = src ? this._lmRasterImage(src) : this._lmRasterText(/** @type {string} */ (text), /** @type {string} */ (font), /** @type {string} */ (fillStyle), strokeStyle, strokeWidth);
             if (!size) return null;
             var w = size[0], h = size[1];
 

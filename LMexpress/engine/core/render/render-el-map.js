@@ -1,11 +1,12 @@
+// @ts-check
 /* render-el-map.js — Expanding Land map deformation, terrain materials, debris, spawn effects.
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (resetDeathScreen..drawSpawnEffect).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
     var application = window.application;
     var Settings = window.Settings;
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
     var ogario = window.ogario;
@@ -2186,7 +2187,8 @@
          * follow the Expanding Land deformation field.
          */
         getLegendWorldAttachedRenderPoint(worldX, worldY, out) {
-            out = out || {};
+            /* a new point gets x, y, localScale and weight on every path below */
+            out = out || /** @type {LmElMapPoint} */ ({});
             var x = Number(worldX);
             var y = Number(worldY);
 

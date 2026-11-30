@@ -1,11 +1,12 @@
+// @ts-check
 /* render-webgl-cells.js — WebGL jelly & cell batch renderer.
  * Extracted from LMexpress/engine/ogario.v4.js drawRender (initWebGLJellyRenderer..drawWebGLCellBatch).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    var LM = window.legendmod = /** @type {LmConnection} */ (window.legendmod || {});
     var application = window.application;
     var Settings = window.Settings;
-    var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
     var ogario = window.ogario;
