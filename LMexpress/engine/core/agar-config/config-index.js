@@ -1,6 +1,8 @@
+// @ts-check
 /* config-index.js — Official GameConfiguration index builder.
  * Extracted from LMexpress/engine/ogario.v4.js (L11765-L14879).
  */
+/** @typedef {Record<string, unknown>} ConfigRow a GameConfiguration row as the server sent it (fields read defensively) */
 window.rebuildAgarConfigIndex = function () {
     if (
         typeof window.getAgarConfigSection !==
@@ -90,7 +92,7 @@ window.rebuildAgarConfigIndex = function () {
          * may be represented by an inclusive _level_N range.
          */
         shopSkinGroups:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
         shopSkinGroupsByGroupingId:
             Object.create(null),
@@ -118,7 +120,7 @@ window.rebuildAgarConfigIndex = function () {
          * One skinType may appear in more than one tab.
          */
         skinTabs:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
         skinTabByDescription:
             Object.create(null),
@@ -179,7 +181,7 @@ window.rebuildAgarConfigIndex = function () {
          *      bBorder
          */
         skinEditorColors:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
         skinEditorColorByPositionId:
             Object.create(null),
@@ -204,7 +206,7 @@ window.rebuildAgarConfigIndex = function () {
          * league API. Nothing in this index modifies league prizes.
          */
         visualLeagueRows:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
         visualLeagueByName:
             Object.create(null),
@@ -248,7 +250,7 @@ window.rebuildAgarConfigIndex = function () {
          *      state -> rows
          */
         popupPriorityRows:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
         popupPriorityByCompositeKey:
             Object.create(null),
@@ -345,7 +347,7 @@ window.rebuildAgarConfigIndex = function () {
          * RGBA endian interpretation here.
          */
         cellColorRows:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
 
         /*
@@ -386,7 +388,7 @@ window.rebuildAgarConfigIndex = function () {
          * FreskinsMap remains the legacy projection.
          */
         freeSkinRows:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
         freeSkinById:
             Object.create(null),
@@ -405,7 +407,7 @@ window.rebuildAgarConfigIndex = function () {
          * A type contains many grouping product ids.
          */
         mysterySkinTypeRows:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
         mysterySkinTypeByGroupingProductId:
             Object.create(null),
@@ -600,7 +602,7 @@ window.rebuildAgarConfigIndex = function () {
          * than a product-id dictionary.
          */
         leagueTiers:
-            [],
+            /** @type {ConfigRow[]} */ ([]),
 
 
         /*
@@ -620,6 +622,7 @@ window.rebuildAgarConfigIndex = function () {
     };
 
 
+    /** @param {string} name */
     function rows(name) {
         var value =
             window.getAgarConfigSection(
@@ -863,7 +866,7 @@ window.rebuildAgarConfigIndex = function () {
                 shopKeys[i]
             ]
             .sort(
-                function (a, b) {
+                function (/** @type {ConfigRow} */ a, /** @type {ConfigRow} */ b) {
                     return (
                         (Number(a.position) || 0) -
                         (Number(b.position) || 0)
@@ -1506,8 +1509,8 @@ window.rebuildAgarConfigIndex = function () {
                     ]
                     .sort(
                         function (
-                            a,
-                            b
+                            /** @type {ConfigRow} */ a,
+                            /** @type {ConfigRow} */ b
                         ) {
                             var aGoal = Number(a && a.goal) || 0;
                             var bGoal = Number(b && b.goal) || 0;
@@ -1593,8 +1596,8 @@ window.rebuildAgarConfigIndex = function () {
      * another structural migration.
      */
     function indexKeyValueSection(
-        sectionName,
-        destination
+        /** @type {string} */ sectionName,
+        /** @type {Record<string, ConfigRow>} */ destination
     ) {
         var sectionRows =
             rows(

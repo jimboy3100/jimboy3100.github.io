@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod — canonical HTML escaping.
  *
  * Replaces the 3 independent implementations in LMexpress.js:
@@ -17,9 +18,12 @@
     if (window._lmEscapeHtmlLoaded) return;
     window._lmEscapeHtmlLoaded = true;
 
+    /* window.LM: the modules' namespace (utils/_namespace.js); only utils is used here */
+    /** @type {{ utils?: Record<string, unknown> }} */
     var LM = window.LM || (window.LM = {});
     LM.utils = LM.utils || {};
 
+    /** @type {Record<string, string>} */
     var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
     var FULL_RE  = /[&<>"'`]/g;
     var BASIC_RE = /[&<>]/g;

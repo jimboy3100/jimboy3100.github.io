@@ -6,13 +6,18 @@
     "target": "ES2020",
     "lib": ["ES2020", "DOM"],
     "types": [],
-    "skipLibCheck": true,
-    "strict": false,
-    "noImplicitAny": false
+    "skipLibCheck": false,
+    "strict": true,
+    "noImplicitAny": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true
   },
   "files": [
     "types/lm-globals.d.ts",
     "../LMexpress/engine/skinresolver.js",
-    "../LMexpress/engine/core/agar-config/config-evaluators.js"
+    "../LMexpress/engine/skinregistry.js",
+    "../LMexpress/engine/core/agar-config/config-evaluators.js",
+    "../LMexpress/engine/core/agar-config/config-index.js",
+    "../LMexpress/modules/utils/html-escape.js"
   ]
 }

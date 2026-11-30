@@ -71,7 +71,7 @@ window.getAgarConfigIndex =
  */
 window.isAgarUnavailableConfigValue =
     function (
-        value
+        /** @type {unknown} */ value
     ) {
         if (
             value ===
@@ -100,8 +100,8 @@ window.isAgarUnavailableConfigValue =
  */
 window.parseAgarConfigBoolean =
     function (
-        value,
-        fallback
+        /** @type {unknown} */ value,
+        /** @type {unknown} */ fallback
     ) {
         if (
             value === true ||
@@ -160,7 +160,7 @@ window.parseAgarConfigBoolean =
  */
 window.parseAgarLeagueColor =
     function (
-        value
+        /** @type {unknown} */ value
     ) {
         var raw =
             value ===
@@ -320,7 +320,7 @@ window.parseAgarLeagueColor =
  */
 window.parseAgarRgbaColor =
     function (
-        value
+        /** @type {unknown} */ value
     ) {
         var raw =
             value ===
@@ -502,7 +502,7 @@ window.parseAgarRgbaColor =
  */
 window.getAgarVisualLeague =
     function (
-        leagueName
+        /** @type {unknown} */ leagueName
     ) {
         var name =
             String(
@@ -584,8 +584,8 @@ window.getAgarVisualLeague =
  */
 window.getAgarMinimapSetting =
     function (
-        key,
-        fallback
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallback
     ) {
         var index =
             window
@@ -643,7 +643,7 @@ window.getAgarMinimapVisuals =
 
 
         function colorSetting(
-            key
+            /** @type {string} */ key
         ) {
             var raw =
                 window
@@ -941,8 +941,8 @@ window.getAgarBattleRoyaleMinimapStyle =
  */
 window.getAgarPopupPriority =
     function (
-        popupId,
-        stateId
+        /** @type {unknown} */ popupId,
+        /** @type {unknown} */ stateId
     ) {
         var index =
             window
@@ -993,8 +993,8 @@ window.getAgarPopupPriority =
  */
 window.getAgarHelpSetting =
     function (
-        key,
-        fallback
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallback
     ) {
         var index =
             window
@@ -1035,7 +1035,7 @@ window.getAgarHelpSetting =
  */
 window.getAgarSpineAnimations =
     function (
-        productId
+        /** @type {string} */ productId
     ) {
         var index =
             window
@@ -1057,8 +1057,8 @@ window.getAgarSpineAnimations =
 
 window.getAgarSpineAnimation =
     function (
-        productId,
-        action
+        /** @type {string} */ productId,
+        /** @type {string} */ action
     ) {
         var index =
             window
@@ -1089,7 +1089,7 @@ window.getAgarSpineAnimation =
 
 window.getAgarSpineFile =
     function (
-        productId
+        /** @type {string} */ productId
     ) {
         var index =
             window
@@ -1116,8 +1116,8 @@ window.getAgarSpineFile =
  */
 window.getAgarGameplaySetting =
     function (
-        key,
-        mode
+        /** @type {string} */ key,
+        /** @type {string | undefined} */ mode
     ) {
         var index =
             window
@@ -1163,7 +1163,7 @@ window.getAgarGameplaySetting =
  */
 window.normalizeAgarGameplayConfigMode =
     function (
-        mode
+        /** @type {unknown} */ mode
     ) {
         if (
             !mode
@@ -1227,7 +1227,7 @@ window.normalizeAgarGameplayConfigMode =
  */
 window.getAgarGameplayCapabilities =
     function (
-        mode
+        /** @type {unknown} */ mode
     ) {
         var effectiveMode =
             window
@@ -1245,7 +1245,7 @@ window.getAgarGameplayCapabilities =
                 );
 
         function configuredNumber(
-            key
+            /** @type {string} */ key
         ) {
             var value =
                 window
@@ -1380,8 +1380,8 @@ window.getAgarGameplayCapabilities =
  */
 window.canAgarConfigShootMass =
     function (
-        mass,
-        mode
+        /** @type {unknown} */ mass,
+        /** @type {unknown} */ mode
     ) {
         var threshold =
             window
@@ -1419,8 +1419,8 @@ window.canAgarConfigShootMass =
 
 window.canAgarConfigSplitMass =
     function (
-        mass,
-        mode
+        /** @type {unknown} */ mass,
+        /** @type {unknown} */ mode
     ) {
         var threshold =
             window
@@ -1463,8 +1463,8 @@ window.canAgarConfigSplitMass =
  */
 window.getAgarUserSetting =
     function (
-        key,
-        fallback
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallback
     ) {
         var index =
             window
@@ -1508,8 +1508,8 @@ window.getAgarUserSetting =
  */
 window.getAgarControlSetting =
     function (
-        key,
-        fallback
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallback
     ) {
         var index =
             window
@@ -1550,8 +1550,8 @@ window.getAgarControlSetting =
  */
 window.getAgarBattleRoyaleSetting =
     function (
-        key,
-        fallback
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallback
     ) {
         var index =
             window
@@ -1592,8 +1592,8 @@ window.getAgarBattleRoyaleSetting =
  */
 window.getAgarLeagueDefaultSetting =
     function (
-        key,
-        fallback
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallback
     ) {
         var index =
             window
@@ -1636,8 +1636,8 @@ window.getAgarLeagueDefaultSetting =
  */
 window.getAgarCommSetting =
     function (
-        key,
-        fallback
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallback
     ) {
         var index =
             window
@@ -1703,7 +1703,7 @@ window.getAgarCommSetting =
  */
 window.getAgarVisualSourceValue =
     function (
-        visualProduct
+        /** @type {{ visualSource?: string | { source?: unknown } | null } | null | undefined} */ visualProduct
     ) {
         if (!visualProduct) {
             return '';
@@ -1752,7 +1752,7 @@ window.getAgarVisualSourceValue =
  */
 window.getAgarWalletProductInfo =
     function (
-        productId
+        /** @type {unknown} */ productId
     ) {
         var id =
             String(
@@ -1794,7 +1794,7 @@ window.getAgarWalletProductInfo =
  */
 window.getAgarVisualProductInfo =
     function (
-        productId
+        /** @type {unknown} */ productId
     ) {
         var id =
             String(
@@ -1859,7 +1859,7 @@ window.getAgarVisualProductInfo =
  */
 window.getAgarProductInfo =
     function (
-        productId
+        /** @type {unknown} */ productId
     ) {
         var id =
             String(
@@ -2010,12 +2010,13 @@ window.getAgarProductCatalog =
                 null
             );
 
+        /** @type {string[]} */
         var ids =
             [];
 
 
         function collect(
-            object
+            /** @type {unknown} */ object
         ) {
             if (!object) {
                 return;
@@ -2107,8 +2108,8 @@ window.getAgarProductCatalog =
  */
 window._readAgarBalanceRecord =
     function (
-        record,
-        productId
+        /** @type {Record<string, unknown> | null | undefined} */ record,
+        /** @type {string} */ productId
     ) {
         if (
             !record ||
@@ -2185,8 +2186,8 @@ window._readAgarBalanceRecord =
  */
 window._readAgarBalanceContainer =
     function (
-        container,
-        productId
+        /** @type {unknown[] | Record<string, Record<string, unknown> | number | string | null> | null | undefined} */ container,
+        /** @type {string} */ productId
     ) {
         if (!container) {
             return null;
@@ -2345,7 +2346,7 @@ window._readAgarBalanceContainer =
  */
 window.getAgarLiveProductBalance =
     function (
-        productId
+        /** @type {unknown} */ productId
     ) {
         var id =
             String(
@@ -2468,7 +2469,7 @@ window.getAgarLiveProductBalance =
  */
 window.getAgarBundleConditions =
     function (
-        bundleId
+        /** @type {unknown} */ bundleId
     ) {
         var id =
             String(
@@ -2520,8 +2521,8 @@ window.getAgarBundleConditions =
  */
 window.evaluateAgarBundleConditions =
     function (
-        bundleId,
-        balanceResolver
+        /** @type {unknown} */ bundleId,
+        /** @type {unknown} */ balanceResolver
     ) {
         var id =
             String(
@@ -2617,14 +2618,15 @@ window.evaluateAgarBundleConditions =
                     (row && row.compareOp) || '>='
                 ).trim();
 
+            /* known: numericBalance is a number (the casts only tell the checker) */
             var met =
                 known
                     ? (
                         compareOp === '=<' || compareOp === '<='
-                            ? numericBalance <= required
+                            ? /** @type {number} */ (numericBalance) <= required
                             : compareOp === '=' || compareOp === '=='
                                 ? numericBalance === required
-                                : numericBalance >= required
+                                : /** @type {number} */ (numericBalance) >= required
                     )
                     : null;
 
@@ -2727,7 +2729,7 @@ window.evaluateAgarBundleConditions =
  */
 window.getAgarRushBoostInfo =
     function (
-        productId
+        /** @type {unknown} */ productId
     ) {
         var id =
             String(
@@ -2916,6 +2918,7 @@ window.getAgarRushBoostCatalog =
             return [];
         }
 
+        /** @type {{ position: string, addition: unknown }[]} */
         var result =
             [];
 
@@ -2947,6 +2950,7 @@ window.getAgarRushBoostCatalog =
                 a,
                 b
             ) {
+                /** @type {Record<string, number>} */
                 var order = {
                     left:
                         0,
@@ -3029,7 +3033,7 @@ window.getAgarRushBoostCatalog =
  */
 window.buyAgarRushBoost =
     function (
-        productId
+        /** @type {unknown} */ productId
     ) {
         if (
             typeof window
@@ -3127,8 +3131,8 @@ window.buyAgarRushBoost =
 
                     onSuccess:
                         function (
-                            response,
-                            pendingPurchase
+                            /** @type {unknown} */ response,
+                            /** @type {unknown} */ pendingPurchase
                         ) {
                             console.log(
                                 '[LM RUSH] Purchase successful:',
@@ -3171,9 +3175,9 @@ window.buyAgarRushBoost =
 
                     onFailure:
                         function (
-                            result,
-                            response,
-                            pendingPurchase
+                            /** @type {unknown} */ result,
+                            /** @type {unknown} */ response,
+                            /** @type {unknown} */ pendingPurchase
                         ) {
                             console.warn(
                                 '[LM RUSH] Purchase failed:',
@@ -3228,7 +3232,7 @@ window.buyAgarRushBoost =
 
                     onTimeout:
                         function (
-                            pendingPurchase
+                            /** @type {unknown} */ pendingPurchase
                         ) {
                             console.warn(
                                 '[LM RUSH] Purchase timeout:',
@@ -3261,7 +3265,7 @@ window.buyAgarRushBoost =
  */
 window.getAgarSubscription =
     function (
-        type
+        /** @type {unknown} */ type
     ) {
         var subscriptionType =
             String(
@@ -3340,8 +3344,8 @@ window.getAgarSubscriptions =
  */
 window.getAgarSubscriptionRule =
     function (
-        ruleId,
-        type
+        /** @type {unknown} */ ruleId,
+        /** @type {unknown} */ type
     ) {
         var id =
             String(
@@ -3609,7 +3613,7 @@ window.getAgarVipStatus =
 
 
 window.getAgarVipInfo =
-    function (type) {
+    function (/** @type {unknown} */ type) {
         var subscriptionType = String(type || 'vip_weekly').trim() || 'vip_weekly';
 
         var subscription =
@@ -3622,7 +3626,7 @@ window.getAgarVipInfo =
                 ? window.getAgarVipStatus()
                 : { known: false, active: false, source: '', subscription: subscription, raw: null };
 
-        function resolveTimedEvent(eventId) {
+        function resolveTimedEvent(/** @type {unknown} */ eventId) {
             if (typeof window.getAgarTimedEventInfo !== 'function') return null;
             try { return window.getAgarTimedEventInfo(eventId); }
             catch (e) { return null; }
@@ -3684,7 +3688,7 @@ window.getAgarVipInfo =
 window._lmVipStatusCache = window._lmVipStatusCache || null;
 
 window.refreshAgarVipStatus =
-    function (force) {
+    function (/** @type {unknown} */ force) {
         var next =
             typeof window.getAgarVipStatus === 'function'
                 ? window.getAgarVipStatus()
@@ -3696,7 +3700,7 @@ window.refreshAgarVipStatus =
 
         var previous = window._lmVipStatusCache;
 
-        function getPurchaseId(s) {
+        function getPurchaseId(/** @type {{ subscription?: { purchaseId?: unknown } } | null | undefined} */ s) {
             return (s && s.subscription && s.subscription.purchaseId)
                 ? String(s.subscription.purchaseId) : '';
         }
@@ -3733,7 +3737,7 @@ window.refreshAgarVipStatus =
  */
 
 window.buyAgarSubscription =
-    function (type) {
+    function (/** @type {unknown} */ type) {
         var subscriptionType = String(type || 'vip_weekly').trim() || 'vip_weekly';
 
         var info =
@@ -3840,8 +3844,8 @@ if (!window._lmVipRuntimeListenersInstalled) {
  */
 window.getAgarPartySetting =
     function (
-        key,
-        fallbackValue
+        /** @type {string} */ key,
+        /** @type {unknown} */ fallbackValue
     ) {
         var id =
             String(

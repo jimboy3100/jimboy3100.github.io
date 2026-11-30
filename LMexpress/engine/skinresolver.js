@@ -33,19 +33,29 @@
     var MAX_CANDIDATES = 3;
     var CACHE_MAX = 4000;
 
+    /** @typedef {Record<string, 1>} NameSet a set of file names (setOf) */
+    /** @typedef {{ key: string, cands: string[], path: string, kind: string }} SkinEntry what resolve gives */
+    /** @typedef {Record<string, string> & { _lmSpine?: Record<string, 1> }} VanillaMap id -> URL (buildVanillaMap) */
+    /* the registry (skinregistry.js): all sets null until setRegistry */
+    /** @type {{ lr: null, a: null, x: null, j: null, src: string } | { lr: NameSet, a: Record<string, string>, x: NameSet, j: NameSet, src: string }} */
     var reg = { lr: null, a: null, x: null, j: null, src: '' };
+    /** @type {Map<string, SkinEntry>} */
     var cache = new Map();
     /* level skin pictures: canonical spine path -> the base-name guess, tried after it (the
      * configuration's spine name is the right file for all but "SongBird", whose file is
      * Songbird.png; the guess is no file for 13 skins). Set by buildVanillaMap. */
+    /** @type {Record<string, string>} */
     var levelAlt = Object.create(null);
+    /** @type {Function[]} */
     var listeners = [];
 
+    /** @param {unknown} s "a|b|c" @returns {NameSet} */
     function setOf(s) {
         var o = Object.create(null);
         if (s) { var p = String(s).split('|'); for (var i = 0; i < p.length; i++) if (p[i]) o[p[i]] = 1; }
         return o;
     }
+    /** @param {{ lr?: string, a?: Record<string, string>, x?: string, j?: string, src?: string } | null | undefined} r the registry (skinregistry.js) */
     function setRegistry(r) {
         if (!r || typeof r !== 'object') return;
         var a = Object.create(null);
@@ -55,13 +65,16 @@
         cache.clear();
         for (var i = 0; i < listeners.length; i++) { try { listeners[i](); } catch (e) { } }
     }
+    /** @param {unknown} fn */
     function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
 
+    /** @param {string} p */
     function encodePath(p) {
         var parts = p.split('/');
         for (var i = 0; i < parts.length; i++) parts[i] = encodeURIComponent(parts[i]);
         return parts.join('/');
     }
+    /** @param {string} p */
     function decodePath(p) {
         /* "%20" in a URL is an encoded space; a literal "%20" in a file name arrives as "%2520" */
         try { return decodeURIComponent(p); } catch (e) { return p; }
@@ -70,17 +83,20 @@
     /* Resource paths are the public names vanillaskins/<n> and lowresskins/<n>: the mirror serves
      * them under those names, saved profiles and the registry name them so. In this repository the
      * files are LMexpress/skins/vanilla/ and LMexpress/skins/lowres/ (moved 2026-11-29). */
+    /** @param {string} p */
     function logicalPath(p) {
         if (p.indexOf('LMexpress/skins/vanilla/') === 0) return 'vanillaskins/' + p.slice(24);
         if (p.indexOf('LMexpress/skins/lowres/') === 0) return 'lowresskins/' + p.slice(23);
         return p;
     }
+    /** @param {string} c */
     function sitePath(c) {
         if (c.indexOf('vanillaskins/') === 0) return 'LMexpress/skins/vanilla/' + c.slice(13);
         if (c.indexOf('lowresskins/') === 0) return 'LMexpress/skins/lowres/' + c.slice(12);
         return c;
     }
     /* the canonical resource path of a managed file path (exact, case-sensitive) */
+    /** @param {string} p @returns {string} */
     function canonicalPath(p) {
         p = logicalPath(p);
         if (reg.a && reg.a[p]) return reg.a[p];
@@ -91,6 +107,7 @@
         return (reg.a && reg.a[q]) || q;
     }
     /* where a canonical path can be downloaded, best first */
+    /** @param {string} c @returns {string[]} */
     function pathCandidates(c) {
         var e = encodePath(c), le = encodePath(sitePath(c));
         if (reg.j && reg.j[c]) return [J + e];
@@ -100,9 +117,11 @@
         if (dir === 'lowresskins') return onMirror ? [L + le, J + e] : [L + le];
         return [L + le];
     }
+    /** @param {string} key @param {string[]} cands @param {string} path @param {string} kind @returns {SkinEntry} */
     function entry(key, cands, path, kind) {
         return { key: key, cands: cands, path: path || '', kind: kind };
     }
+    /** @param {string} url */
     function compute(url) {
         var s = url.trim();
         if (!/^https?:\/\//i.test(s)) return entry(s, [s], '', /^(data:|blob:)/i.test(s) ? 'data' : 'other');
@@ -145,6 +164,7 @@
         return entry(s, [s], '', 'other');
     }
     /* resolve(url) -> { key, cands, path, kind } (cached; the same object for the same input) */
+    /** @param {unknown} url @returns {SkinEntry | null} */
     function resolve(url) {
         if (!url || typeof url !== 'string') return null;
         var r = cache.get(url);
@@ -154,8 +174,10 @@
         cache.set(url, r);
         return r;
     }
+    /** @param {unknown} url */
     function key(url) { var r = resolve(url); return r ? r.key : url; }
     /* the candidate after netUrl in url's list ('' when none is left) */
+    /** @param {unknown} url @param {string} netUrl */
     function next(url, netUrl) {
         var r = resolve(url);
         if (!r) return '';
@@ -163,21 +185,26 @@
         return i !== -1 && i + 1 < r.cands.length ? r.cands[i + 1] : '';
     }
     /* URL of a resource path ("vanillaskins/doge.png"), as the cache identity */
+    /** @param {unknown} p @returns {string} */
     function fileUrl(p) {
         if (!p || typeof p !== 'string') return '';
         var c = canonicalPath(p);
         return pathCandidates(c)[0];
     }
     /* an image name from the agar.io configuration ("Banana.png", "fungi_warlord .png") */
+    /** @param {unknown} image */
     function vanilla(image) { return image ? fileUrl('vanillaskins/' + image) : ''; }
     /* flag (name) skins: agario/live/flags/<lower-case name>.png, spaces kept */
+    /** @param {unknown} name */
     function flag(name) { return name ? fileUrl('agario/live/flags/' + String(name).toLowerCase() + '.png') : ''; }
     /* level skins (skin_alien_kid_level_2, %alien_kid_level_2): the picture of the base skin */
+    /** @param {unknown} id */
     function level(id) {
         var p = levelGuessPath(id);
         return p ? pathCandidates(p)[0] : '';
     }
     /* the canonical path of that picture's name guess (Alien_Kid.png) */
+    /** @param {unknown} id */
     function levelGuessPath(id) {
         var n = String(id || '').replace(/^%/, '').replace(/^skin_/, '').replace(/_level_\d+$/, '');
         if (!n) return '';
@@ -186,6 +213,7 @@
         return canonicalPath('vanillaskins/' + n + '.png');
     }
     /* uploaded custom skins keep their id as is (official addCustomSkin: '%x' -> 'skin_x') */
+    /** @param {unknown} id */
     function custom(id) {
         var s = String(id || '').replace(/\.png(?:\?.*)?$/i, '');
         if (/^\d+$/.test(s)) s = 'skin_custom_' + s;
@@ -201,6 +229,7 @@
      *   | level (*_level_<n>) | premium / spine (a product of the configuration's VanillaSkinUrlMap)
      *   | unknown. Name skins (flag, free) are names, not identifiers: see classifyName.
      */
+    /** @param {unknown} id @param {VanillaMap | null} [map] */
     function classify(id, map) {
         if (id == null || id === '') return 'empty';
         if (typeof id !== 'string') return 'unknown';
@@ -219,6 +248,7 @@
         if (id.indexOf('custom') !== -1) return 'custom';
         return 'unknown';
     }
+    /** @param {unknown} name @param {Record<string, unknown> | null} [flags] @param {Record<string, unknown> | null} [free] */
     function classifyName(name, flags, free) {
         var n = String(name || '').toLowerCase();
         if (!n) return '';
@@ -227,6 +257,7 @@
         return '';
     }
     /* the URL for an identifier of the kinds above ('' when it has none) */
+    /** @param {string} id (every caller passes a string) @param {VanillaMap | null} [map] @returns {string} */
     function idUrl(id, map) {
         var t = classify(id, map);
         map = map || window.VanillaSkinUrlMap;
@@ -245,6 +276,7 @@
      * spine picture, as before ("choco_golem.png"; the base-name guess "Choco_Golem.png" is no file
      * for 13 skins); level 2, whose spine entry is "SkinEffects" (no skin picture), takes level 1's.
      */
+    /** @param {string} pId @param {Record<string, string> | null | undefined} spineMap */
     function levelSpine(pId, spineMap) {
         if (!spineMap) return '';
         var n = spineMap[pId];
@@ -253,6 +285,8 @@
         for (var l = 1; l <= 3; l++) { n = spineMap[base + l]; if (n && n !== 'SkinEffects') return n; }
         return '';
     }
+    /** @param {{ productId?: unknown, image?: string }[] | null | undefined} equippable the configuration's equippable products
+     *  @param {Record<string, string> | null | undefined} spineMap @returns {VanillaMap} */
     function buildVanillaMap(equippable, spineMap) {
         var map = Object.create(null);
         var spine = Object.create(null);
