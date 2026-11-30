@@ -642,6 +642,7 @@
                 if (_lmSlCb && Object.prototype.hasOwnProperty.call(_lmSlCb, id)) {
                     $('#' + id + '-slider').val(checked);
                     $('#' + id + '-value').text(checked);
+                    if (!this._lmSliderInput) this._lmSliderKnob(id);
                     if (_lmSlCb[id] && typeof this[/** @type {LmAppCallback} checked just before */ (_lmSlCb[id])] === 'function') this[/** @type {LmAppCallback} */ (_lmSlCb[id])]();
                 }
                 /* the save sends LMEvents 'settingsChange' when the value changed (lmSettingsCommit);
@@ -669,6 +670,18 @@
                 /* a text box of addInputBox (the sound URLs): its value, as a property (no HTML) */
                 el.value = v == null ? '' : String(v);
             }
+        },
+        /* rangeslider.js moves a slider's knob only on its own events: a value set from code (a
+         * preset, its Undo, an import, a profile, a script) moves it here, or touching the knob
+         * saved the old value back. The plugin's 'input' for a value it rounds is not a drag
+         * (_lmKnobSync); the slider keeps the setting's value. */
+        _lmSliderKnob(id) {
+            var sl = $('#' + id + '-slider');
+            if (!sl.length || typeof sl.data !== 'function' || !sl.data('plugin_rangeslider')) return;
+            var v = sl.val(), was = this._lmKnobSync;
+            this._lmKnobSync = true;
+            try { sl.rangeslider('update', true); } catch (e) { } finally { this._lmKnobSync = was; }
+            if (sl.val() !== v) sl.val(v);
         },
         profiling() {
             if (defaultmapsettings.profileNumber < 15) {
@@ -1391,6 +1404,7 @@
                     app.saveSettings(defaultmapsettings, 'ogarioSettings');
                     $('#profileNumber-slider').val(m + 1);
                     $('#profileNumber-value').text(m + 1);
+                    app._lmSliderKnob('profileNumber');
                     app.setProfileCount();
                     if (profiles.length > m) app._lmMbAskPick(m);
                 });
@@ -1603,6 +1617,7 @@
             /* setSettings shows a value set any other way on this slider and runs its callback */
             if (defaultmapsettings.hasOwnProperty(name)) (app._lmSliderCb || (app._lmSliderCb = {}))[name] = callback || null;
             $('#' + name + '-slider').on('input', /** @this {HTMLInputElement} */ function () {
+                if (app._lmKnobSync) return;
                 /* the schema again: a value set from a script (val() + input) may be off the steps */
                 var t = parseFloat($(this).val());
                 var fit = Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, name) ? lmSettingValue(name, t) : (Number.isFinite(t) ? t : undefined);

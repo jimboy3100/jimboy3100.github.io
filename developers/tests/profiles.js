@@ -415,11 +415,13 @@ tplIds.forEach(id => {
         !!plain && z.lmMbProfileIdx(plain) === -1 && J(za.mbSlots) === '[0,1]' && !za._lmMbAskSlot);
       za.setProfileCount = function () { vm.runInContext('profiles.push({ nick: "new", skinURL: "" });', z); };
       za.saveSettings = function () { };
+      const knobs = [];
+      za._lmSliderKnob = function (id) { knobs.push(id); };
       za.mbAddPlayer();
       z.clicks['click.lmMbAsk'].call({ className: 'btn lm-mb-ask-new' });
       const made = z.lmMbPlayers.get(4);
-      check('    ... "New profile" for P4: the profile count one higher, P4 gets the new profile and opens with it (' + J(za.mbSlots) + ')',
-        z.defaultmapsettings.profileNumber === 3 && !!made && z.lmMbProfileIdx(made) === 2 && J(za.mbSlots) === '[0,1,null,2]');
+      check('    ... "New profile" for P4: the profile count one higher (its slider knob moved too), P4 gets the new profile and opens with it (' + J(za.mbSlots) + ')',
+        z.defaultmapsettings.profileNumber === 3 && J(knobs) === '["profileNumber"]' && !!made && z.lmMbProfileIdx(made) === 2 && J(za.mbSlots) === '[0,1,null,2]');
     }
     /* the click tests below: P3 and P4 with profiles of their own */
     a.assignMbSlot(3, 2); a.assignMbSlot(4, 3); a.assignMbSlot(5, 4); a.assignMbSlot(6, 5);

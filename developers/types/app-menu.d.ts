@@ -40,6 +40,10 @@ interface LmApplication {
     _lmSliderInput?: boolean | undefined;
     /* the settings that have a slider, and the method each runs after a change (null: none) */
     _lmSliderCb?: Record<string, LmAppCallback | null>;
+    /* moves a slider's knob to the value its hidden input holds (rangeslider.js 'update') */
+    _lmSliderKnob(id: string): void;
+    /* _lmSliderKnob runs: the plugin's 'input' is not a drag */
+    _lmKnobSync?: boolean | undefined;
     /* the pending run of _lmDepRefresh (the "Needs: ..." dimming of the Settings tab) */
     _lmDepT?: number | null;
     /* the presets' Undo button follows the stored snapshot (setMenu) */

@@ -557,7 +557,17 @@ check('setSettings on and off: two events, the new value each time', J(events) =
       text(v) { if (el && v !== undefined) el.text = String(v); return w; },
       on(ev, fn) { if (el) el.h[ev] = fn; return w; },
       trigger(ev) { if (el && el.h[ev]) el.h[ev].call(el); return w; },
-      closest() { return { length: el ? 1 : 0 }; }
+      closest() { return { length: el ? 1 : 0 }; },
+      /* rangeslider.js: its instance (once set up) and 'update', which reads the input's value;
+       * a value off its steps is rounded and announced with 'input', as the plugin does */
+      data(k) { return el && k === 'plugin_rangeslider' ? el.rs : undefined; },
+      rangeslider(cmd, attrs) {
+        if (!el || !el.rs || cmd !== 'update') return w;
+        el.rs.updates.push(attrs);
+        el.rs.knob = el.rs.round ? Math.round(Number(el.value)) : Number(el.value);
+        if (String(el.rs.knob) !== el.value) { el.value = String(el.rs.knob); w.trigger('input'); }
+        return w;
+      }
     };
     return w;
   };
@@ -587,6 +597,23 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     A3.setSettings('profileNumber', 30);
     check('setSettings of a slider setting: the slider and its value show it, its callback runs once', els['macroFeeding-slider'].value === '6' && els['macroFeeding-value'].text === '6' && feeds === 1 &&
       els['profileNumber-slider'].value === '30' && els['profileNumber-value'].text === '30' && counts === 1);
+    A3.setSettings('profileNumber', 15);
+    /* the knob of rangeslider.js follows a value set from code (a preset, Undo, an import, a
+     * profile, a script); a drag moves it itself */
+    const rs = els['macroFeeding-slider'].rs = { updates: [], knob: 6, round: false };
+    A3.setSettings('macroFeeding', 9);
+    check('setSettings from code moves the slider knob (rangeslider update)', rs.knob === 9 && rs.updates.length === 1 && rs.updates[0] === true);
+    feeds = 0;
+    sl.val(7).trigger('input');
+    check('a drag does not ask the plugin to move its knob again', rs.updates.length === 1 && S.macroFeeding === 7 && feeds === 1);
+    rs.round = true; feeds = 0;
+    A3._lmKnobSync = false;
+    A3.setSettings('macroFeeding', 12);
+    A3._lmSliderKnob('macroFeeding');
+    check("the plugin's own 'input' while it moves the knob is no drag: the setting and the slider keep the value", S.macroFeeding === 12 && els['macroFeeding-slider'].value === '12' && feeds === 1 && !A3._lmKnobSync);
+    els['profileNumber-slider'].rs = null;
+    A3.setSettings('profileNumber', 20);
+    check('a slider the plugin has not set up yet is left to it', els['profileNumber-slider'].value === '20');
     A3.setSettings('profileNumber', 15);
   } finally {
     ctx.$ = q0; ctx.setTimeout = st0;
