@@ -592,7 +592,8 @@
         },
         /** @param {unknown} args @param {unknown} object @param {unknown} source @param {unknown} source2 */
         setRequestMsg(args, object, source, source2) {
-            var encodeVarint = /** @param {number[]} target @param {number} value */ function(target, value) {
+            /** @param {number[]} target @param {number} value */
+            var encodeVarint = function(target, value) {
                 value = Math.max(0, Number(value) || 0);
                 do {
                     var byte = value & 127;
@@ -600,16 +601,19 @@
                     target.push(value ? byte | 128 : byte);
                 } while (value);
             };
-            var encodeText = /** @param {unknown} value */ function(value) {
+            /** @param {unknown} value */
+            var encodeText = function(value) {
                 var text = unescape(encodeURIComponent(String(value == null ? '' : value)));
                 var bytes = [];
                 for (var i = 0; i < text.length; i++) bytes.push(text.charCodeAt(i));
                 return bytes;
             };
-            var appendBytes = /** @param {number[]} target @param {ArrayLike<number>} bytes */ function(target, bytes) {
+            /** @param {number[]} target @param {ArrayLike<number>} bytes */
+            var appendBytes = function(target, bytes) {
                 for (var i = 0; i < bytes.length; i++) target.push(bytes[i]);
             };
-            var appendField = /** @param {number[]} target @param {number} tag @param {ArrayLike<number>} bytes */ function(target, tag, bytes) {
+            /** @param {number[]} target @param {number} tag @param {ArrayLike<number>} bytes */
+            var appendField = function(target, tag, bytes) {
                 target.push(tag);
                 encodeVarint(target, bytes.length);
                 appendBytes(target, bytes);
@@ -1510,7 +1514,8 @@
         /** @param {boolean} [force] @param {(ok: boolean) => void} [onDone] */
         refreshSocialToken(force, onDone) {
             var doneCalled = false;
-            var done = /** @param {boolean} ok */ function (ok) {
+            /** @param {boolean} ok */
+            var done = function (ok) {
                 if (doneCalled) return;
                 doneCalled = true;
                 if (typeof onDone === "function") onDone(ok);

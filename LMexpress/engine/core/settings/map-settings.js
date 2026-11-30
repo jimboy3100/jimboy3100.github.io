@@ -838,7 +838,8 @@ function lmKillerShown(now) {
  * the player's values with the last saved ones and sends one 'settingsChange' per changed key. A slider is announced
  * when its debounced save runs (it rests or is released), not on every step; an unchanged
  * value is not announced. */
-var _lmSettingsSeen = /** @type {Record<string, unknown> | null} */ (null), _lmSettingsBy = /** @type {Record<string, number>} */ ({}), _lmSettingsRun = 0;
+/** @type {Record<string, unknown> | null} */
+var _lmSettingsSeen = null, _lmSettingsBy = /** @type {Record<string, number>} */ ({}), _lmSettingsRun = 0;
 /* true while a change is in effect but the browser storage refused to keep it (the next save
  * writes every setting again) */
 var _lmSettingsUnsaved = false;

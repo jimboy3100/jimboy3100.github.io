@@ -16,10 +16,12 @@ core.registerSkin = function(a, b, c, d, e){
 }
 */
 
+/** @param {string} str @returns {string} */
 function UpperCase(str) {
     return str.toUpperCase();
 }
 
+/** @param {string} str @returns {string} */
 function LowerCase(str) {
     return str.toLowerCase();
 }
@@ -90,6 +92,7 @@ var emoticonicons = {
 /* Settings, theme and hotkey labels: the "settings." texts of developers/i18n/src/settings.json
  * (languages/lm-<code>.js). displayText.en is the English set: the fallback of _lmMenuText.
  * textLanguage (below) is the chosen language. */
+/** @type {Record<string, Record<string, string>>} */
 var displayText = { en: window.LMi18n ? window.LMi18n.prefixed('settings.', 'en') : {} };
 var themePresets = {
     legendv2: {
@@ -631,6 +634,7 @@ var themeMenus = {
         menuBg: ''
     }
 }
+/** @type {Record<string, { readonly name: string }>} */
 var graphicMenus = {
     high: {
         get name() { return lmT('game1.preset.high'); }
@@ -645,6 +649,7 @@ var graphicMenus = {
         get name() { return lmT('game1.preset.veryLow'); }
     }
 }
+/** @type {Record<string, { readonly name: string }>} */
 var indicatorMenus = {
     normal: {
         get name() { return lmT('game1.preset.normal'); }
@@ -660,7 +665,7 @@ var indicatorMenus = {
  * newly chosen language at once (the names are getters on lmT) */
 if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () {
     if (typeof $ !== 'function') return;
-    [['graphics', graphicMenus], ['indicators', indicatorMenus]].forEach(function (p) {
+    /** @type {[string, Record<string, { readonly name: string }>][]} */ ([['graphics', graphicMenus], ['indicators', indicatorMenus]]).forEach(function (p) {
         for (var k in p[1]) if (Object.prototype.hasOwnProperty.call(p[1], k)) $('#' + p[0] + ' option[value="' + k + '"]').text(p[1][k].name);
     });
 });
@@ -686,14 +691,18 @@ var escapeChar = {
  *         "Rounded corners" (hudRoundedCorners; square, 0px, by default), setHudCorners
  * lib/lm-theme-bridge.js uses the same names on Legend web pages.
  * Values come from imported settings, so only colour characters pass. */
+/** @param {unknown} v @param {string} d @returns {string} */
 function _lmCssVal(v, d) {
     var s = String(v == null ? '' : v).replace(/[^#a-zA-Z0-9(),.%\s+-]/g, '').trim();
     return s || d;
 }
+/** @param {unknown} v @param {number} lo @param {number} hi @param {number} d @returns {number} */
 function _lmCssNum(v, lo, hi, d) {
-    var n = parseFloat(v);
+    /* parseFloat reads any value as its text */
+    var n = parseFloat(/** @type {string} */ (v));
     return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
 }
+/** @param {unknown} u @returns {string} */
 function _lmCssUrl(u) {
     var s = String(u == null ? '' : u).replace(/["'\\()\s<>]/g, '');
     return s ? 'url("' + s + '")' : 'none';
@@ -704,6 +713,7 @@ function _lmCssUrl(u) {
  * in the Theme pickers, so turning it off shows the CURRENT theme again.
  * lmThemeOverride(owner, { key: colour }) sets them (null clears that owner's) and repaints. */
 var LM_THEME_OV_KEYS = ['menuMainColor', 'menuPanelColor', 'menuPanelColor2', 'menuTextColor', 'menuTextColor2', 'hudMainColor', 'hudColor', 'hudTextColor'];
+/** @type {{ owner: string, map: Record<string, string>, eff?: Record<string, unknown>, base?: object } | null} */
 var _lmThemeOv = null;
 function lmThemeEffective() {
     if (!_lmThemeOv) return defaultSettings;
@@ -711,12 +721,13 @@ function lmThemeEffective() {
      * current defaultSettings, a new one only if that object was replaced */
     var o = _lmThemeOv.eff;
     if (o && _lmThemeOv.base === defaultSettings) return o;
-    o = Object.create(defaultSettings);
+    o = /** @type {Record<string, unknown>} */ (Object.create(defaultSettings));
     for (var k in _lmThemeOv.map) o[k] = _lmThemeOv.map[k];
     _lmThemeOv.eff = o;
     _lmThemeOv.base = defaultSettings;
     return o;
 }
+/** @param {string} owner @param {Record<string, unknown> | null} [map] @returns {boolean} */
 function lmThemeOverride(owner, map) {
     if (!owner || typeof owner !== 'string') return false;
     if (map == null) {
@@ -724,7 +735,7 @@ function lmThemeOverride(owner, map) {
         _lmThemeOv = null;
     } else {
         if (_lmThemeOv && _lmThemeOv.owner !== owner) return false;
-        var m = {}, n = 0;
+        var m = /** @type {Record<string, string>} */ ({}), n = 0;
         for (var i = 0; i < LM_THEME_OV_KEYS.length; i++) {
             var k = LM_THEME_OV_KEYS[i], v = map[k];
             /* colours only: #hex, rgb() / rgba() */
@@ -747,6 +758,7 @@ function lmThemeOverride(owner, map) {
 window.lmThemeOverride = lmThemeOverride;
 /* for the module windows that paint canvas / SVG with resolved theme colours */
 window.lmThemeEffective = lmThemeEffective;
+/** @type {any} the theme values, read and written by key everywhere (lm-globals.d.ts; LM_THEME_SCHEMA checks a stored value) */
 var defaultSettings = {
     checkonetimeLc2: false,
     darkTheme: true,
@@ -911,10 +923,13 @@ var LM_THEME_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i;
  * for loading, importing, the Theme Workshop, the theme presets and the Theme
  * tab sliders (Settings.addSliderBox builds its range from it). Ranges and steps are those of the
  * Theme tab sliders, the lists those of its selects. */
+/** @type {Readonly<Record<string, LmThemeRule>>} */
 var LM_THEME_SCHEMA = (function () {
     var fonts = Object.freeze(['ubuntu', 'ubuntu-bold', 'roboto', 'roboto-bold', 'oswald', 'oswald-bold', 'shojumaru', 'shojumaru-bold', 'allura', 'allura-bold']);
     var families = Object.freeze(['Ubuntu', 'Roboto', 'Oswald', 'Shojumaru', 'Allura']);
+    /** @param {object} m */
     var keys = function (m) { return Object.freeze(Object.keys(m)); };
+    /** @type {Record<string, LmThemeRule>} */
     var s = {
         sectorsX: [2, 10, 1],
         sectorsY: [2, 10, 1],
@@ -979,6 +994,13 @@ var LM_THEME_SCHEMA = (function () {
  * cannot be used (the default stays): numeric strings converted, NaN and Infinity refused, a
  * number outside its range or between steps brought onto it (lmSchemaFit, as for the gameplay
  * settings), a value outside a list of choices or a colour that is not a plain colour refused. */
+/**
+ * @overload
+ * @param {string} key
+ * @param {unknown} value
+ * @returns {boolean | number | string | undefined}
+ */
+/** @param {string} key @param {unknown} value @returns {unknown} */
 function lmThemeValue(key, value) {
     if (!Object.prototype.hasOwnProperty.call(LM_THEME_DEFAULTS, key)) return undefined;
     var def = LM_THEME_DEFAULTS[key];
@@ -986,7 +1008,8 @@ function lmThemeValue(key, value) {
     if (typeof def === 'number') {
         var n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
         if (!Number.isFinite(n)) return undefined;
-        return Array.isArray(rule) ? lmSchemaFit(rule, n) : n;
+        /* an array rule: [min, max, step] */
+        return Array.isArray(rule) ? lmSchemaFit(/** @type {readonly [number, number, number]} */ (rule), n) : n;
     }
     if (typeof def === 'string') {
         if (typeof value !== 'string') return undefined;

@@ -291,7 +291,7 @@ check('live: the page applies what the sender sends', pg.props['--lm-mc'] === '#
 const v4Src = readEngineCore(root);
 check('live: the theme setters notify (ogario addCustomCSS) and Theme > HUD Rounded corners too (setHudCorners, developers/tests/toolstab.js)',
     /window\.lmThemeChanged === 'function' && \/\^\(menu\\w\*CSS\|lmWinCSS\|hudCSS\|hudFontVarCSS\|hudScaleVarCSS\)\$\/\.test\(name\)\) window\.lmThemeChanged\(\)/.test(v4Src) &&
-    /setProperty\('--lm-radius-s'[\s\S]{0,600}?if \(typeof window\.lmThemeChanged === 'function'\) window\.lmThemeChanged\(\);/.test(v4Src));
+    /setProperty\('--lm-radius-s'[\s\S]{0,700}?if \(typeof window\.lmThemeChanged === 'function'\) window\.lmThemeChanged\(\);/.test(v4Src));
 
 /* a saved Rounded HUD is applied while the theme bridge loads, before the peer list is set:
  * calling lmThemeChanged early must not throw */

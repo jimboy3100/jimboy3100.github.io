@@ -101,17 +101,23 @@ declare var MC: any;
 interface LmDiscordUser { id: string; token: string; username: string; globalName?: string | null; avatar?: string | null; nonce?: unknown; }
 
 /* engine/core/settings/theme-presets.js, used by settings-theme.js. theme-presets.js is not checked
- * yet (two duplicate keys in its presets, TS1117): once it is, these declarations go and its own
- * JSDoc types them (a declaration here and a checked definition there would be two definitions).
+ * yet: two duplicate keys in its presets (TS1117, legendv2 virusGlowSize, crazystyle2
+ * virusStrokeSize) and its Expanding Land death visuals / skin images are untyped. Its API below
+ * already has the same JSDoc there; once it is checked, these declarations (and displayText above)
+ * go (a declaration here and a checked definition there would be two definitions).
  * The theme values themselves are defaultSettings (any, lm-globals.d.ts). */
 declare function _lmCssVal(v: unknown, d: string): string;
 declare function _lmCssNum(v: unknown, lo: number, hi: number, d: number): number;
 declare function _lmCssUrl(u: unknown): string;
 /* defaultSettings with an expansion's temporary colours (lmThemeOverride) on top */
 declare function lmThemeEffective(): typeof defaultSettings;
-declare var _lmThemeOv: { owner: string; map: Record<string, string>; eff?: object; base?: object } | null;
-/* [min, max, step] (step 0: any value), { choices } or { color: true } */
-type LmThemeRule = readonly [number, number, number] | { readonly choices: readonly string[] } | { readonly color: true };
+declare var _lmThemeOv: { owner: string; map: Record<string, string>; eff?: Record<string, unknown>; base?: object } | null;
+/* [min, max, step] (step 0: any value), { choices } or { color: true }; every kind can be asked for
+ * choices and color (lmThemeValue: rule.choices, rule.color) */
+type LmThemeRule =
+    | (readonly [number, number, number] & { readonly choices?: undefined; readonly color?: undefined })
+    | { readonly choices: readonly string[]; readonly color?: undefined }
+    | { readonly color: true; readonly choices?: undefined };
 declare var LM_THEME_DEFAULTS: Readonly<typeof defaultSettings>;
 declare var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>>;
 /* a stored/imported theme value made to fit the setting, undefined when it cannot be used */

@@ -39,7 +39,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         retryTimers: {}
     };
 
-    window._lwCancelAuthAsync = /** @param {string[]} [keepRetryKeys] */ function (keepRetryKeys) {
+    /** @param {string[]} [keepRetryKeys] */
+    window._lwCancelAuthAsync = function (keepRetryKeys) {
         if (_lwAuthAsync.loginTimeout) clearTimeout(_lwAuthAsync.loginTimeout);
         if (_lwAuthAsync.discordPoll) clearInterval(_lwAuthAsync.discordPoll);
         if (_lwAuthAsync.discordFinalCheck) clearTimeout(_lwAuthAsync.discordFinalCheck);
@@ -81,7 +82,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     };
     /* relogin: a re-send of the session already logged in (gplusRelogin after a reconnect), not a
      * new login: it must not invalidate a Google/Facebook popup the player has open */
-    window._lwBeginLogin = /** @param {string} provider @param {boolean} [relogin] @returns {number} */ function (provider, relogin) {
+    /** @param {string} provider @param {boolean} [relogin] @returns {number} */
+    window._lwBeginLogin = function (provider, relogin) {
         if (!window._lwAuth) window._lwResetAuthState();
         window._lwCancelAuthAsync();
         if (!relogin && !window.MultiPending && window.master && typeof window.master.authGeneration === 'number') {
@@ -100,7 +102,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         return window._lwAuth.attemptId;
     };
     /* Accept one OAuth result without declaring the server login complete. */
-    window._lwTryConsume = /** @param {number} attemptId @param {string} provider @returns {boolean} */ function (attemptId, provider) {
+    /** @param {number} attemptId @param {string} provider @returns {boolean} */
+    window._lwTryConsume = function (attemptId, provider) {
         var a = window._lwAuth;
         if (!a) return false;
         if (a.attemptId !== attemptId) return false;
@@ -123,7 +126,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * Not when the server already confirmed a login or another provider (Facebook/Google)
      * still has a token.
      */
-    window._lwShowLoginFailure = /** @param {unknown} [devMsg] */ function (devMsg) {
+    /** @param {unknown} [devMsg] */
+    window._lwShowLoginFailure = function (devMsg) {
         if (window.legendmod && window.legendmod.loginConfirmed === true) return;
         var otherLogin = window.master && window.master.accessToken && (window.master.context === 'facebook' || window.master.context === 'google');
         if (!otherLogin) {
@@ -138,19 +142,22 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             : 'game1.login.failed');
         if (window.toastr) toastr.error(text);
     };
-    window._lwFailAuthAttempt = /** @param {number} attemptId @param {string} provider @param {string} [message] */ function (attemptId, provider, message) {
+    /** @param {number} attemptId @param {string} provider @param {string} [message] */
+    window._lwFailAuthAttempt = function (attemptId, provider, message) {
         var a = window._lwAuth;
         if (!a || a.attemptId !== attemptId || a.provider !== provider || a.state === 'logged_in') return;
         if (message) console.error(message);
         window._lwResetAuthState();
         window._lwShowLoginFailure(message);
     };
-    window._lwIsCurrentAuthAttempt = /** @param {number} attemptId @param {string} provider @returns {boolean} */ function (attemptId, provider) {
+    /** @param {number} attemptId @param {string} provider @returns {boolean} */
+    window._lwIsCurrentAuthAttempt = function (attemptId, provider) {
         var a = window._lwAuth;
         return !!(a && a.attemptId === attemptId && a.provider === provider &&
             a.tabId === _lwTabId && !a.done && Date.now() - a.startedAt <= 300000);
     };
-    window._lwArmLoginTimeout = /** @param {number} attemptId @param {number} [ms] */ function (attemptId, ms) {
+    /** @param {number} attemptId @param {number} [ms] */
+    window._lwArmLoginTimeout = function (attemptId, ms) {
         if (_lwAuthAsync.loginTimeout) clearTimeout(_lwAuthAsync.loginTimeout);
         _lwAuthAsync.loginTimeout = setTimeout(function () {
             _lwAuthAsync.loginTimeout = null;
@@ -241,7 +248,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                  * Format: "SID:<socialId>\nNAME:<displayName>\n<token>"
                  * Server parses these prefixes before hashing the token. */
                 var tokenBytes = [];
-                var pushBytes = /** @param {ArrayLike<number>} arr */ function (arr) { for (var k = 0; k < arr.length; k++) tokenBytes.push(arr[k]); };
+                /** @param {ArrayLike<number>} arr */
+                var pushBytes = function (arr) { for (var k = 0; k < arr.length; k++) tokenBytes.push(arr[k]); };
                 if (socialId) { pushBytes(new TextEncoder().encode('SID:')); pushBytes(_lw_utf8Field(socialId, 30)); tokenBytes.push(10); }
                 if (displayName) { pushBytes(new TextEncoder().encode('NAME:')); pushBytes(_lw_utf8Field(displayName, 62)); tokenBytes.push(10); }
                 for (var i = 0; i < token.length; i++) {
@@ -313,7 +321,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     /* LW: Core Discord login function — used by both initial auth and reconnects.
      * On agar.io: uses MC.doLoginWithGPlus() (agario.core.js available).
      * On expanding.land: sends opcode 102 directly via legendmod socket. */
-    window._lw_applyDiscordLogin = /** @param {LmDiscordUser | null | undefined} discordUser */ function (discordUser) {
+    /** @param {LmDiscordUser | null | undefined} discordUser */
+    window._lw_applyDiscordLogin = function (discordUser) {
         if (!discordUser || !discordUser.token) return;
         var attemptId = window._lwAuth && window._lwAuth.discordAttemptId;
         if (!window._lwIsCurrentAuthAttempt(attemptId, 'discord')) return;
@@ -386,7 +395,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
 
         /* Register gplusRelogin and facebookRelogin for reconnects.
          * On agar.io the engine calls this; on server switch our hook calls it. */
-        window.gplusRelogin = /** @param {(attempted: boolean) => void} [callback] @returns {boolean} */ function (callback) {
+        /** @param {(attempted: boolean) => void} [callback] @returns {boolean} */
+        window.gplusRelogin = function (callback) {
             var user = window.legendmod_discordUser;
             if (!user) {
                 try {
@@ -423,7 +433,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * Triggered ONLY after confirmed protobuf type-11 login response.
      * Uses server-confirmed provider/name, NOT raw OAuth callback data.
      * Visually matches agar.io's native blue login notification. */
-    window._lw_showLoginSuccess = /** @param {string} provider @param {string} [displayName] */ function (provider, displayName) {
+    /** @param {string} provider @param {string} [displayName] */
+    window._lw_showLoginSuccess = function (provider, displayName) {
         /* De-duplicate: don't show if we already showed for this session */
         if (window._lw_loginNotifShown) return;
         window._lw_loginNotifShown = true;
@@ -513,7 +524,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * object. This runs only when crossing between official Agar.io and
      * Expanding Land. Same-domain reconnects keep their current account state.
      */
-    window._clearAccountDomainRuntime = /** @param {unknown} [previousDomain] */ function (previousDomain) {
+    /** @param {unknown} [previousDomain] */
+    window._clearAccountDomainRuntime = function (previousDomain) {
         /** @param {Record<string, any> | null | undefined} object any object of the account record */
         function clearObject(object) {
             if (!object || typeof object !== 'object') {
