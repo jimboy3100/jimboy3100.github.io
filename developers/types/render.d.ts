@@ -744,6 +744,10 @@ interface DrawRender {
     _lmPixiPresent(): void;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* render-pixi-text.js */
+    /* the opponent colour band of a GPU cell (Cell.draw, the PixiJS band mesh), null: none */
+    _lmOppBand(cell: LmCell): string | null;
+    /* the frame PixiJS drew the bands in (Cell.draw leaves them out then) */
+    _lmOppBandsAt: number | undefined;
     _lmPixiTextReady(): boolean;
     _lmPixiTexArray(w: number, h: number, n: number): { src: LmPixiSource, tex: WebGLTexture | null };
     /* the context of the skin texture arrays: gl, or the PixiJS renderer's (branch pixi-renderer) */

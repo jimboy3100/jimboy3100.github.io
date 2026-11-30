@@ -4257,6 +4257,8 @@
 
                 cell._webglCellIdx =
                     count;
+                /* the drawn radius (eat pulse included): the PixiJS opponent band (branch pixi-renderer) */
+                cell._lmGpuR = r;
 
                 count++;
 

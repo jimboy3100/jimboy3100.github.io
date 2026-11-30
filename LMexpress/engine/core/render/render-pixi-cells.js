@@ -71,6 +71,7 @@
             P.cells = mesh(false);
             P.cellsGlow = mesh(true);
             this._lmPixiJellyBuild(P);
+            this._lmPixiBandsBuild(P);
             /* the skins (P2): the GPU skin upload program and the first texture array on PixiJS's context */
             P.skins = true;
             this._lmPixiSkinsMake();
@@ -125,6 +126,65 @@
             layer.addChild(P.jellyBand.mesh);
             layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LESS); } }));
             P.jelly = true;
+        },
+        /* The opponent-colour bands of the GPU cells (_lmOppBand), which Cell.draw strokes on #canvas under
+         * every GPU body: one instanced draw of the helper ring GLSL (_lmGlslHelperRings, solid, a band
+         * of 10 just outside the drawn radius, alpha 0.45) in the layer above the #canvas bridge, so
+         * #canvas holds less to upload. Canvas2D blending (normal-npm), not gridGl's look. */
+        _lmPixiBandsBuild(P) {
+            var X = window.PIXI, G = this._lmGlslHelperRings();
+            P.bandData = new Float32Array(1024 * 8);
+            P.bandBuf = new X.Buffer({ data: P.bandData, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset, format) { return { buffer: P.bandBuf, format: format, stride: 32, offset: offset, instance: true }; };
+            P.bandGeom = new X.Geometry({
+                attributes: { a_unitPos: { buffer: P.ringQuad, format: 'float32x2' }, a_cellPos: inst(0, 'float32x2'), a_radius: inst(8, 'float32'), a_color: inst(12, 'float32x4'), a_thickness: inst(28, 'float32') },
+                topology: 'triangle-strip'
+            });
+            P.bandGeom.instanceCount = 0;
+            P.bandU = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            var m = P.bands = new X.Mesh({ geometry: P.bandGeom, shader: new X.Shader({ glProgram: new X.GlProgram({ vertex: G.vs, fragment: G.solid, name: 'lm-opp-band' }), resources: { lmBand: P.bandU } }) });
+            m.blendMode = 'normal-npm';
+            m.state = X.State.for2d();
+            m.label = 'lm-opp-band';
+            m.visible = false;
+            P.layers.bands.addChild(m);
+            P.parts.push(m);
+        },
+        /* the bands of this frame's GPU cells (jelly: their size, the fixed batch: its drawn radius) */
+        _lmPixiBands(cellsArray, jelly) {
+            var P = this._lmPixi, d = P.bandData, n = 0, frame = this._glSkinFrame;
+            for (var i = 0; i < cellsArray.length; i++) {
+                var c = cellsArray[i];
+                if (!c || !c._webglRendered) continue;
+                var col = this._lmOppBand(c);
+                if (!col) continue;
+                if ((n + 1) * 8 > d.length) {
+                    var g = new Float32Array(d.length * 2);
+                    g.set(d);
+                    d = P.bandData = g;
+                }
+                var rgb = this.parseWebGLOverlayColor(col, '#ffffff'), outer = (jelly ? c.size : (c._lmGpuR || c.size)) + 10, o = n * 8;
+                d[o] = c.x; d[o + 1] = c.y; d[o + 2] = outer;
+                d[o + 3] = rgb[0]; d[o + 4] = rgb[1]; d[o + 5] = rgb[2]; d[o + 6] = 0.45;
+                d[o + 7] = 10 / outer;
+                n++;
+            }
+            /* Cell.draw leaves them out in this frame */
+            this._lmOppBandsAt = frame;
+            if (!n) return;
+            if (P.bandBuf.data !== d) P.bandBuf.data = d;
+            else P.bandBuf.update(n * 32);
+            P.bandGeom.instanceCount = n;
+            var s = this.scale || 1, u = P.bandU.uniforms;
+            u.u_viewCenter[0] = this.camX;
+            u.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            P.bandU.update();
+            P.bands.visible = true;
         },
         /* the jelly frame _lmJellyPack wrote: vertices, the index lists that changed (all of them in a
          * new array), the draw sizes */
@@ -196,6 +256,7 @@
                     return false;
                 }
                 this._lmPixiJellySubmit(P);
+                this._lmPixiBands(cellsArray, true);
                 if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
                 return true;
             }
@@ -240,6 +301,7 @@
             P.cellGeom.instanceCount = n;
             P.cells.visible = true;
             P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0);
+            this._lmPixiBands(cellsArray, false);
             if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
             return true;
         }

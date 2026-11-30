@@ -114,7 +114,7 @@
             var X = window.PIXI, self = this;
             P.stage = new X.Container();
             P.layers = {};
-            ['grid', 'rings', 'food', 'bridge', 'cells', 'text'].forEach(function (k) {
+            ['grid', 'rings', 'food', 'bridge', 'bands', 'cells', 'text'].forEach(function (k) {
                 var c = new X.Container();
                 c.label = 'lm-' + k;
                 P.stage.addChild(c);

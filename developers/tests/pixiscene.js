@@ -250,7 +250,7 @@ check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmR
     /var count = this\._lmRingsPack\(data, 5000,/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before',
     /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
-    /\['grid', 'rings', 'food', 'bridge', 'cells', 'text'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
+    /\['grid', 'rings', 'food', 'bridge', 'bands', 'cells', 'text'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
 check('grid and rings: the straight-alpha look of gridGl from one wrapper (_lmPixiStraight)', (pworld.match(/this\._lmPixiStraight\(/g) || []).length === 3);
 /* ---- P2: the skins ---- */
 const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
@@ -280,5 +280,10 @@ check('jelly: without gl only the arrays grow (no GL buffer calls), with gl as b
     /var gl =\s+this\.gl;\s+if \(\s+!gl && !this\._lmPixi\s+\)/.test(cells.replace(/\r\n/g, '\n')) && /if \(gl\) gl\.bufferData\(/.test(cells));
 check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes',
     /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
+/* ---- the opponent-colour bands off #canvas ---- */
+const cm = R('LMexpress/engine/core/world/cell-model.js');
+check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band mesh; Cell.draw leaves them out in a frame PixiJS drew them',
+    /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
+    /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
 console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
 process.exit(failed ? 1 : 0);

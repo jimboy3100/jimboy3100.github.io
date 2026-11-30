@@ -2205,6 +2205,15 @@
         },
         /* true when cell.draw puts this WebGL cell's nick, mass and multibox ring on the
          * overlay this frame (above its FB badge / special effect): the GL passes skip them */
+        /* The opponent colour of a GPU-drawn cell as Cell.draw strokes it (a band of 10 just outside
+         * the body, alpha 0.45), or null: with opponent colours as colours (not rings), no contours,
+         * not in Teams, for another player's cell while playing. Read by Cell.draw and the PixiJS band
+         * mesh of branch pixi-renderer (render-pixi-cells.js). */
+        _lmOppBand(cell) {
+            var ms = defaultmapsettings;
+            return (LM.play || LM.playerCellsMulti.length) && !cell.isPlayerCell && !cell.isPlayerCellMulti && !cell._lmOwnProxy &&
+                (LM.play || LM._lmUnitPlaying) && ms.oppColors && !ms.oppRings && !cell.isFood && !ms.cellContours && LM.gameMode != ":teams" && cell.oppColor ? cell.oppColor : null;
+        },
         _lmLabelsOnFg(cell) {
             /* (never true for a cell no frame marked, nor before the first frame) */
             return this._glSkinFrame > 0 && cell._lmFgLab === this._glSkinFrame;

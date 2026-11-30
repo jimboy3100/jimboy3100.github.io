@@ -2695,13 +2695,14 @@ window.ogarbasicassembly = ogarbasicassembly;
                          * Opponent colours: the GPU body keeps the player's own colour (a split
                          * player showed two colours, one per cell size), the class is a ring as on
                          * Canvas2D; the body is already drawn, so the ring is a band just outside it. */
-                        if ((LM.play || LM.playerCellsMulti.length) && !this.isPlayerCell && !this.isPlayerCellMulti && !this._lmOwnProxy &&
-                            (LM.play || LM._lmUnitPlaying) && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
+                        /* (the rule: drawRender._lmOppBand; branch pixi-renderer: PixiJS draws it, _lmOppBandsAt) */
+                        var _lmBand = drawRender._lmOppBand(this);
+                        if (_lmBand && drawRender._lmOppBandsAt !== drawRender._glSkinFrame) {
                             style.save();
                             style.beginPath();
                             style.arc(this.x, this.y, y + 5, 0, this.pi2, false);
                             style.lineWidth = 10;
-                            style.strokeStyle = this.oppColor;
+                            style.strokeStyle = _lmBand;
                             style.globalAlpha *= 0.45;
                             style.stroke();
                             style.restore();
