@@ -1,8 +1,28 @@
 /* Globals of the Legend Mod page for the type check (node developers/tools/typecheck.js). The mod
- * keeps its state on window under many names, so window takes any property. Globals a checked file
- * uses by their bare name are declared here with the file that defines them. */
+ * keeps its state on window under many names, so window takes any property (the compatibility
+ * boundary); the ones with a domain contract below are typed. Globals a checked file uses by their
+ * bare name are declared here with the file that defines them. One file per domain:
+ *   ids.d.ts (CellId, ConnectionId, ProfileId, ConnectionGeneration, PlayerSlotId), coords.d.ts,
+ *   connection.d.ts (window.legendmod's socket lifecycle), multibox.d.ts, settings.d.ts
+ *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), loader.d.ts (_lmLoader). */
+/// <reference path="ids.d.ts" />
+/// <reference path="coords.d.ts" />
+/// <reference path="connection.d.ts" />
+/// <reference path="multibox.d.ts" />
+/// <reference path="settings.generated.d.ts" />
+/// <reference path="settings.d.ts" />
+/// <reference path="counters.d.ts" />
+/// <reference path="loader.d.ts" />
 interface Window {
     [key: string]: any;
+    legendmod: LmConnection;                      /* engine/core/world/world-state.js + ws-client.js */
+    application: LmApplicationMultibox & { [key: string]: any }; /* engine/core/app/app-core.js */
+    lmMbPlayers: LmMbPlayers;                     /* engine/core/multibox/mb-players.js */
+    /* null: the main player is the one you control (written by lmSetMbUnit only) */
+    multiboxPlayerEnabled: number | null;
+    lmCounters?: LmCounters;                      /* engine/core/world/profiler.js (absent before it loads) */
+    _lmCountersStrict?: boolean;
+    _lmLoader: LmLoader;                          /* the lm-loader bootstrap of every loader */
 }
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
