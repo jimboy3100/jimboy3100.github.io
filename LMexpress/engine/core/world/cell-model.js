@@ -405,8 +405,9 @@
         this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
         this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
         this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
-        /* _lmMbLookE: the player's look this piece has (mb-food-dedup.js lmMbApplyLook) */
-        this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = undefined;
+        /* _lmMbLookE: the player's look this piece has, _lmMbLookI: its place on that look's list
+         * (mb-food-dedup.js lmMbApplyLook) */
+        this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = undefined;
         this._lmMbGB =this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
         this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
         this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
@@ -567,7 +568,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
             this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
-            this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = undefined;
+            if (this._lmMbLookE && typeof lmMbLookLeave === 'function') lmMbLookLeave(this);
+            this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = undefined;
             this._lmMbGB = this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
             this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
             this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
@@ -1142,6 +1144,8 @@ window.ogarbasicassembly = ogarbasicassembly;
          * connection's view) */
         this.removeCell = function (eaten) {
             this.removed = true;
+            /* off its player's look's list (mb-food-dedup.js: a list kept its gone pieces) */
+            if (this._lmMbLookE && typeof lmMbLookLeave === 'function') lmMbLookLeave(this);
             this._lmEaten = !!eaten;
             /* when it was eaten (its twins stay hidden for LM_MB_EAT_HOLD_MS after that) */
             if (eaten) this._lmEatenT = LM.time;

@@ -134,14 +134,18 @@ for (const order of ['main first', 'unit first']) {
     const e = cell({ spectator: 1, x: 1006, color: '#123456', _lmSrvName: 'beta' });
     run([e, d]);
     check('same colour, other names: both drawn', drawn([d, e]) === 2);
-    /* nameless copies: hidden as copies, but no look given (nothing tells two players apart) */
-    const ctx2 = proven(env(2));
-    const f = cell({ spectator: 1, color: '#7de506', _lmRawColor: '#7de506' });
-    run([f], 2, ctx2);
-    const h = cell({ spectator: 2, x: 1004, color: '#5106e5', _lmRawColor: '#5106e5' });
-    ctx2.window.legendmod.cells.push(h);
-    run(ctx2.window.legendmod.cells, 2, ctx2);
-    check('nameless copies: drawn once, each keeps its own colour', drawn([f, h]) === 1 && f.color === '#7de506' && h.color === '#5106e5', [f.color, h.color]);
+    /* nameless copies: one look when both connections' fresh views hold them (each connection
+     * sees one cell there), none without the views (nothing tells two players apart) */
+    for (const withViews of [true, false]) {
+        const ctx2 = withViews ? proven(env(2)) : env(2);
+        const f = cell({ spectator: 1, color: '#7de506', _lmRawColor: '#7de506' });
+        run([f], 2, ctx2);
+        const h = cell({ spectator: 2, x: 1004, color: '#5106e5', _lmRawColor: '#5106e5' });
+        ctx2.window.legendmod.cells.push(h);
+        run(ctx2.window.legendmod.cells, 2, ctx2);
+        check('nameless copies ' + (withViews ? 'in both fresh views: drawn once, in the colour shown first' : 'with no view known: drawn once, each keeps its own colour'),
+            drawn([f, h]) === 1 && f.color === '#7de506' && h.color === (withViews ? '#7de506' : '#5106e5'), [f.color, h.color]);
+    }
 }
 /* 6b. Hysteresis: a cell drawn by spectator 7 that comes into the view of spectator 3 stays drawn
  * by spectator 7 (the new copy hides behind it); two copies both new: the lower number */

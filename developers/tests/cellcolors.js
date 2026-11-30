@@ -222,13 +222,11 @@ feed([{ id: 32, color: [40, 200, 40], name: 'Blue' }]);
 feed([{ id: 35, color: [40, 200, 40], size: 40 }]);
 check('a stranger with the teammate\'s server colour keeps it', C(34) === hex(40, 200, 40), C(34));
 check('a nameless piece of that server colour is not given the team colour', C(35) === hex(40, 200, 40), C(35));
-/* a private server sends split pieces without the name (agar.io sends a new piece with it: a
- * nameless cell there is a nameless player, see "the pieces of one player keep one colour") */
-reset({ connectionIntegrity: false, integrity: false, serverType: 'private' });
+reset();
 g.application.teamPlayers = [mate('Blue', '#3366ff')];
 feed([{ id: 36, color: [40, 200, 40], name: 'Blue', skin: '' }]);
 feed([{ id: 37, color: [40, 200, 40], size: 40 }]);
-check('private server: a nameless piece of the teammate (no other nick with that colour) has the team colour', C(37) === '#3366ff', C(37));
+check('a nameless piece of the teammate (no other nick with that colour) has the team colour', C(37) === '#3366ff', C(37));
 /* the teammate and a stranger with one server colour both seen before the teammate's colour came
  * over the relay: the stranger's nameless piece cannot be told from the teammate's */
 reset();
@@ -298,9 +296,20 @@ check('the next server: the nick has its server colour, not the previous server\
     L.indexedCells[1].removeCell();
     feed([{ id: 301, color: BLUE, name: 'X', skin: '' }]);
     feed([{ id: 302, color: BLUE, size: 70 }]);
+    check('a nameless piece takes the one named player of its server colour', C(301) === hex(...PINK) && C(302) === hex(...PINK), [C(301), C(302)]);
     feed([{ id: 4, color: BLUE, name: 'Y', skin: '' }]);
     feed([{ id: 303, color: BLUE, size: 70 }]);
-    check('nameless pieces of one server colour keep one colour, the named player keeps its nick colour', C(301) === hex(...PINK) && C(302) === C(303), [C(301), C(302), C(303)]);
+    check('a nameless piece of a server colour two players have keeps its own until its name comes', C(303) === hex(...BLUE), C(303));
+    /* agar.io can send a piece nameless and its name a few packets later (live Full Map capture) */
+    feed([{ id: 303, name: 'X' }]);
+    check('its name comes later (no colour in that record): it takes its player\'s colour', C(303) === hex(...PINK), C(303));
+    /* the same when the piece came nameless before its named player was seen at all */
+    reset();
+    L.cellcolors.Zoe = '#0f0f0f';
+    feed([{ id: 311, color: BLUE, size: 60 }]);
+    feed([{ id: 312, color: BLUE, name: 'Zoe', skin: '' }]);
+    feed([{ id: 311, name: 'Zoe' }]);
+    check('a piece sent nameless before its named player, then named: one colour with it', C(311) === '#0f0f0f' && C(312) === '#0f0f0f', [C(311), C(312)]);
     /* S4: a private server sends the colour without the name in later records */
     reset({ connectionIntegrity: false, integrity: false, serverType: 'private' });
     feed([{ id: 1, color: PINK, name: 'X', skin: '', size: 100 }]);
@@ -374,6 +383,39 @@ check('the next server: the nick has its server colour, not the previous server\
     feed([{ id: 642, color: BLUE, name: 'Twin', skin: '' }]);
     feed([{ id: 643, color: BLUE, size: 50 }]);
     check('two players of one nick at once: the second keeps its colour, and its nameless piece', C(641) === hex(...PINK) && C(642) === hex(...BLUE) && C(643) === hex(...BLUE), [C(641), C(642), C(643)]);
+    /* private server: a nameless piece given its player's look keeps it once a stranger with that
+     * server colour comes (it took the nameless look again at its next colour record) */
+    reset({ connectionIntegrity: false, integrity: false, serverType: 'private' });
+    L.cellcolors.Xa = '#3355ff';
+    feed([{ id: 651, color: PINK, name: 'Xa', skin: '' }]);
+    feed([{ id: 652, color: PINK, size: 50 }]);
+    feed([{ id: 653, color: PINK, name: 'Yb', skin: '' }]);
+    feed([{ id: 652, color: PINK }, { id: 651, color: PINK }]);
+    check('private server: a nameless piece keeps its player\'s look after a stranger of that colour comes', C(652) === '#3355ff' && C(651) === '#3355ff', [C(652), C(651)]);
+    /* two relay entries for one nick with other colours (a multiboxer's profiles): one colour, in
+     * any order, and no recolouring every packet */
+    for (const order of [['#3366ff', '#33cc33'], ['#33cc33', '#3366ff']]) {
+        reset();
+        let n = 0;
+        const orig = g.lmMbTeamRecolour;
+        g.lmMbTeamRecolour = function () { n++; return orig.apply(this, arguments); };
+        g.application.teamPlayers = [mate('Duo', order[0]), mate('Duo', order[1])];
+        feed([{ id: 661, color: PINK, name: 'Duo', skin: '' }]);
+        n = 0;
+        for (let i = 0; i < 5; i++) feed([{ id: 661, size: 100 + i }, { id: 662 + i, color: PINK, name: 'Duo', skin: '', size: 40 }]);
+        g.lmMbTeamRecolour = orig;
+        check('two relay entries of one nick (' + order.join(' then ') + '): one colour on every piece, no recolour per packet', [661, 662, 663, 664, 665, 666].every((id) => C(id) === '#3366ff') && n === 0, [C(661), C(666), n]);
+    }
+    g.application.teamPlayers = [];
+    /* a new socket drops the old one's looks (with Full Map on the main flush keeps the looks, and
+     * the old main ones stayed until the cap) */
+    reset();
+    feed([{ id: 671, color: PINK, name: 'Lis', skin: '' }, { id: 672, color: PINK, name: 'Lis', skin: '', size: 50 }]);
+    const lis = L.indexedCells[671]._lmMbLookE;
+    L._connectSeq = 7;
+    feed([{ id: 673, color: PINK, name: 'Lis', skin: '' }]);
+    const old = vm.runInContext('(function () { var n = 0; _lmMbLooks.forEach(function (v, k) { if (k.lastIndexOf("0.0|", 0) === 0 || k.lastIndexOf("0.0#", 0) === 0) n++; }); return n; })()', g);
+    check('a new main socket: the old socket\'s looks, raw colours and nicks are dropped', old === 0 && !lis.l, old);
     g.spects = undefined;
     reset();
 }

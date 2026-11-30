@@ -613,6 +613,20 @@ reset();
     ta.updateCells(packet([], [{ id: 97, x: 900, y: 100, size: 60, food: false, name: 'Bob', color: 0x0000ee }], []), 0);
     ta.updateCells(packet([], [{ id: 98, x: 1500, y: 100, size: 50, food: false, color: 0x0000ee }], []), 0);
     check('agar.io, spectator: a nameless player\'s pieces keep their colour beside a named player of that server colour', byRaw(ta, 96).color === hex(0x0000ee) && byRaw(ta, 98).color === hex(0x0000ee) && byRaw(ta, 97).color === '#333333', [byRaw(ta, 96).color, byRaw(ta, 98).color, byRaw(ta, 97).color]);
+    /* agar.io can send a piece nameless and its name a few packets later (live Full Map capture) */
+    ta.updateCells(rec(96, null, 'Bob'), 0);
+    check('spectator: a nameless piece whose name comes later (no colour) takes its player\'s colour', byRaw(ta, 96).color === '#333333', byRaw(ta, 96).color);
+    /* a look's list holds its live pieces once: a removed piece leaves it, a piece that takes
+     * another look and comes back is on it once */
+    {
+        const p96 = byRaw(ta, 96), e = p96._lmMbLookE, p97 = byRaw(ta, 97);
+        const n0 = e.l.length;
+        p97.removeCell();
+        const gone = e.l.indexOf(p97) < 0 && e.l.length === n0 - 1;
+        const other = { c: '#010101', t: 1, f: false, l: null, ln: 8, k: 'x', n: '' }, apply = vm.runInContext('lmMbApplyLook', g);
+        apply(p96, other); apply(p96, e); apply(p96, other); apply(p96, e);
+        check('a look\'s list: a removed piece leaves it, a piece moved back and forth is on it once', gone && e.l.filter((x) => x === p96).length === 1 && other.l.indexOf(p96) < 0, [gone, e.l.length, other.l.length]);
+    }
     ['srvViewMinX', 'srvViewMinY', 'srvViewMaxX', 'srvViewMaxY', '_lmLastWorldUpdate'].forEach((k) => { delete LM[k]; });
     /* Teams with "one colour for spectator cells": the unit's own cells keep the team colour */
     reset();

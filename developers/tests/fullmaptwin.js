@@ -57,11 +57,13 @@ for (const [ft, rows] of fix.frames) {
             LM.cells.push(c);
         }
         const nick = rows[o + 6] >= 0 ? S[rows[o + 6]] : null;
-        /* as the parsers do with a player cell's colour record: the player's look on its
-         * connection (lmMbLookPut), which the piece joins */
-        if (nick && c._lmSrvName !== nick && typeof ctx.lmMbLookPut === 'function' && !c.isVirus && !c.isEjected && !c.isPlayerCell && !c.isPlayerCellMulti) {
+        /* as the parsers do with a player cell's first record and with a name that comes later:
+         * the player's look on its connection (lmMbLookPut, from the colour the piece has), which
+         * the piece joins */
+        if ((!c._lmMbPut || (nick && c._lmSrvName !== nick)) && typeof ctx.lmMbLookPut === 'function' && !c.isVirus && !c.isEjected && !c.isPlayerCell && !c.isPlayerCellMulti) {
             ctx._c = c;
-            vm.runInContext('lmMbApplyLook(_c, lmMbLookPut(' + conn + ', 0, _c._lmRawColor, ' + JSON.stringify(nick) + ', _c.color, false))', ctx);
+            c._lmMbPut = true;
+            vm.runInContext('lmMbApplyLook(_c, lmMbLookPut(' + conn + ', 0, _c._lmRawColor, ' + JSON.stringify(nick || '') + ', _c.color, false))', ctx);
         }
         if (nick) c._lmSrvName = nick;
         c.x = c.targetX = rows[o + 2];
@@ -127,7 +129,8 @@ function truth(f) {
 }
 
 let groups = 0, multi = 0, maxCopies = 0, five = 0, sameColourCopies = 0, copies = 0, twice = 0, never = 0, hiddenAlone = 0;
-let switches = 0, linked = 0, colourChanges = 0, colourLinked = 0, namelessChanges = 0, turnedBack = 0;
+let switches = 0, linked = 0, colourChanges = 0, colourLinked = 0, namelessChanges = 0, turnedBack = 0, sameCopiesChanges = 0;
+const changedCells = new Map();
 let prev = null;
 for (const f of gtFrames) {
     const gs = truth(f), now = new Map();
@@ -154,11 +157,13 @@ for (const f of gtFrames) {
                 colourLinked++;
                 if (p.colour !== rep.colour) {
                     colourChanges++;
-                    /* a look is shared only between copies proven to be one cell (same name): a
-                     * nameless cell shows the colour of the copy drawn; a named one changes once,
-                     * when its copies first meet and take the older look */
+                    /* a look is shared between copies proven to be one cell: a cell changes colour
+                     * only when its copies first meet (another set of connections sees it) and
+                     * take the one look, never back, never while the same copies see it */
                     if (!rep._lmSrvName) namelessChanges++;
-                    else if (p.cols.has(rep.colour)) turnedBack++;
+                    if (p.cols.has(rep.colour)) turnedBack++;
+                    if (p.sig === sig) sameCopiesChanges++;
+                    for (const c of g) changedCells.set(c.id, (changedCells.get(c.id) || 0) + 1);
                 }
                 if (p.sig === sig) { linked++; if (p.rep !== rep.id) switches++; }
             }
@@ -177,9 +182,18 @@ check('a cell seen by one connection only is never hidden', hiddenAlone <= (grou
 check('the drawn copy does not switch while the same connections see the cell', linked > 200 && switches === 0, switches + ' of ' + linked);
 /* (no change at all while every pair of near copies shared its look: that also gave a look to the
  * wrong player, and left the player's other pieces in their own colour) */
-check('the drawn colour of a named cell never turns back, and changes only when its copies first meet', colourLinked > 200 && turnedBack === 0 &&
-    colourChanges - namelessChanges <= colourLinked * 0.005, (colourChanges - namelessChanges) + ' of ' + colourLinked + ', ' + turnedBack + ' back');
-check('the drawn colour of a nameless cell (no look shared) changes only with the copy drawn, rarely', namelessChanges <= colourLinked * 0.01, namelessChanges + ' of ' + colourLinked);
+/* The drawn colour of a cell changes only once, when its player's two looks meet: two tiles that
+ * each showed the player in a colour of its own until one of its pieces is seen by both (that
+ * piece's copies, and the player's other pieces on the tile whose look gives way, take the one
+ * look). On this capture exactly two: "Russia HUILO" whose copies on tiles 7 and 13 first meet
+ * (another set of copies), and a nameless piece on tile 7 alone (the same copies) whose sibling
+ * there met tile 1's copy (before the fix it stayed in its own colour beside that sibling: the
+ * player in two colours). Never back, never twice. */
+const twiceChanged = [...changedCells.values()].filter((n) => n > 1).length;
+check('the drawn colour of a cell never turns back and changes at most once', colourLinked > 200 && turnedBack === 0 && twiceChanged === 0,
+    turnedBack + ' back, ' + twiceChanged + ' twice, of ' + colourLinked);
+check('the drawn colour changes only when the player\'s looks meet: 2 on this capture (1 with the same copies)', colourChanges <= 2 && sameCopiesChanges <= 1,
+    colourChanges + ' (' + (colourChanges - namelessChanges) + ' named, ' + namelessChanges + ' nameless, ' + sameCopiesChanges + ' with the same copies) of ' + colourLinked);
 
 /* The shared colour cache (_lmMbLooks, real _lmMbLookSet / lmMbLookOf): at its cap of 4096 keys
  * it was cleared whole, and a live player's look, stamped on the cell as stored, was never stored
@@ -266,14 +280,43 @@ check('the drawn colour of a nameless cell (no look shared) changes only with th
     };
     const all = [-1e5, -1e5, 1e5, 1e5];
     const kept = (r) => r.X.color === '#ee00ee' && r.Xs.color === '#ee00ee' && r.e !== '#00ee00';
-    let r = pair('', 30, 32, { 0: all, 1: all, 2: all });
-    check('two nameless enemies 30 apart on two tiles: neither takes the other\'s colour', kept(r), [r.hid, r.X.color, r.e].join(' '));
+    let r = pair('', 30, 32, { 0: all, 1: [0, 0, 1010, 2000], 2: [1020, 0, 4000, 2000] });
+    check('two nameless enemies 30 apart at the edge between two tiles\' views: neither takes the other\'s colour', kept(r), [r.hid, r.X.color, r.e].join(' '));
+    /* a nameless cell seen by two tiles, in both views: one cell (each tile would see the other's
+     * copy), so the copies share the look (a nameless player drawn by another tile showed that
+     * tile's colour) */
+    r = pair('', 3, 32, { 0: all, 1: all, 2: all });
+    check('one nameless cell seen by two tiles (same size, in both views): the copies share the older look', r.hid && r.X.color === '#00ee00' && r.Y.color === '#00ee00', [r.hid, r.X.color, r.Y.color].join(' '));
     r = pair('bob', 30, 32, { 0: all, 1: [0, 0, 1010, 2000], 2: [1020, 0, 4000, 2000] });
     check('two enemies of one nick at the edge between two tiles\' views: no colour taken', kept(r), [r.hid, r.X.color, r.e].join(' '));
     r = pair('agar', 20, 34, { 0: all, 1: all, 2: all }, true);
     check('main and tile cells of one nick 6 % apart in size: no colour taken', kept(r), [r.hid, r.X.color, r.e].join(' '));
     r = pair('bob', 3, 32, { 0: all, 1: all, 2: all });
     check('one cell seen by two tiles (same name and size, in both views): the copies share the older look', r.hid && r.X.color === '#00ee00' && r.Y.color === '#00ee00', [r.hid, r.X.color, r.Y.color].join(' '));
+    /* a teammate's team look on the main connection, an older plain look on a tile: both copies
+     * and both connections end on the team look (each was set and reset in the same call) */
+    {
+        const c = fresh(2), L = c.window.legendmod;
+        L.time = 50;
+        views(c, { 0: all, 1: all, 2: all });
+        const M = mk(L, 21, 0, 1000, 40, '#111111', 'Tea'), Tc = mk(L, T + 21, 1, 1002, 40, '#222222', 'Tea'), Ts = mk(L, T + 22, 1, 3000, 40, '#222222', 'Tea');
+        c._M = M; c._T = Tc; c._S = Ts;
+        vm.runInContext('lmMbApplyLook(_T, lmMbLookPut(1, 1, "#222222", "Tea", "#222222", false)); lmMbApplyLook(_S, lmMbLookPut(1, 1, "#222222", "Tea", "#222222", false));', c);
+        L.time = 900;
+        vm.runInContext('lmMbApplyLook(_M, lmMbLookPut(0, 1, "#111111", "Tea", "#3366ff", true));', c);
+        const seen = [];
+        for (let f = 0; f < 3; f++) { L.time += 16; views(c, { 0: all, 1: all, 2: all }); c._frame(); seen.push(M.color + '/' + Tc.color + '/' + Ts.color); }
+        check('a team look on one connection and an older plain look on another: both end on the team look, the tile\'s other piece too', seen.every((s) => s === '#3366ff/#3366ff/#3366ff'), seen.join(' '));
+    }
+}
+/* The raw-colour and nick keys are moved to the young end when read (they were never stored
+ * again, so the cap dropped them first) */
+{
+    const c = fresh(2);
+    vm.runInContext('lmMbLooksReset(); lmMbNickOwns(3, 1, "#aa0000", "Nick"); lmMbRawNote(3, 1, "#bb0000", "Raw", null, false);' +
+        'for (var i = 0; i < 5000; i++) { _lmMbLookSet({ spectator: 4, _lmGen: 1, _lmRawColor: "#c" + i, _lmSrvName: "o" + i, color: "#123456", _lmMbLookT: 1 });' +
+        ' if (i % 500 === 0) { lmMbNickOwns(3, 1, "#aa0000", "Nick"); lmMbRawName(3, 1, "#bb0000"); } }', c);
+    check('colour cache: raw-colour and nick keys in use survive 5000 new looks', vm.runInContext('_lmMbLooks.has("3.1#Nick") && _lmMbLooks.has("3.1|#bb0000")', c));
 }
 
 /* ---------- the result does not depend on the order of LM.cells ---------- */

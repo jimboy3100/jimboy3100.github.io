@@ -3632,7 +3632,7 @@ class Spect {
             /* the server's colour, before the name, team, profile and food colours below (kept
              * as _lmRawColor: the shared colour of a player on this connection, lmMbLookOf; copies
              * on two connections are not matched by it, each gets its own) */
-            const rawColor = color;
+            let rawColor = color;
             if (flags & 4) {
                 skin = encode();
             }
@@ -3679,19 +3679,35 @@ class Spect {
             let ownOrTeamColor = false, teamColour = false;
             const teamsMode = legendmod.gameMode === ':teams';
             let nickColours = !teamsMode && legendmod.gameMode !== ':party';
-            const srvColor = rawColor && !isFood && !isVirus ? legendmod.rgb2Hex(sr, sg, sb) : null;
-            const idColour = srvColor || rawColor;
             const ownRec = !isVirus && !isFood && this._lmOwnsId(id);
-            /* a colour sent later without the name (agar.io sends the name once): the name this
-             * cell already has, under which its nick colour and shared look are kept */
-            let colName = name;
-            if (!colName && rawColor && !isVirus && !isFood) {
-                const known = this._lmCellOf(ids, rawId, id);
-                if (known && known._lmGen === this.connectionGeneration && known._lmSrvName) colName = known._lmSrvName;
+            /* the known cell of this record (a colour or name sent after its first record) */
+            const known = !rawColor !== !name && !isVirus && !isFood ? this._lmCellOf(ids, rawId, id) : null;
+            const knownHere = !!known && known._lmGen === this.connectionGeneration;
+            /* a name that comes later for a live piece (a piece can come nameless and get its name
+             * a few packets later): its look is decided again, once, as with a colour record */
+            let srvKnown = null;
+            if (!rawColor && name && knownHere && !known._lmSrvName && known._lmRawColor && !known.isPlayerCell && !ownRec) {
+                /* (from the colour it has: a look it shared with another connection's copy stays,
+                 * unless the name has a team or nick colour) */
+                rawColor = known._lmRawColor;
+                color = known.color || rawColor;
+                srvKnown = known._lmServerColor || null;
             }
-            /* a private server's split piece without a name: the one named player of its server
-             * colour on this connection (as on the main connection; agar.io: a nameless player) */
-            if (!colName && idColour && !isVirus && !isFood && !isEjected && !this.integrity && typeof lmMbRawName === 'function') {
+            const srvColor = rawColor && !isFood && !isVirus ? (srvKnown || legendmod.rgb2Hex(sr, sg, sb)) : null;
+            const idColour = srvColor || rawColor;
+            /* a colour sent later without the name (agar.io sends the name once): the name this
+             * cell already has (or the player its look was given for), under which its nick colour
+             * and shared look are kept */
+            let colName = name;
+            if (!colName && rawColor && knownHere) {
+                if (known._lmSrvName) colName = known._lmSrvName;
+                else if (known._lmMbLookE && known._lmMbLookE.n && (known._lmServerColor || known._lmRawColor) === idColour) colName = known._lmMbLookE.n;
+            }
+            /* split pieces come without the name on private servers and Expanding Land (a piece
+             * there takes its named player's look once it is known); a nameless piece is the one
+             * named player of its server colour on this connection, as on the main connection */
+            const namelessPieces = !isVirus && !isFood && !isEjected && !!idColour && (!this.integrity || legendmod.serverType === 'expandingland');
+            if (!colName && idColour && !isVirus && !isFood && !isEjected && typeof lmMbRawName === 'function') {
                 colName = lmMbRawName(this.number, this.connectionGeneration, idColour);
             }
             /* ejected mass keeps its server colour; a nick's colour is one live player's on this
@@ -3708,8 +3724,10 @@ class Spect {
                     }
                 } else if (nickColours) {
                     const mates = application.teamPlayers;
+                    /* two teammates of one nick (a multiboxer's profiles): the lower colour
+                     * string, as on the main connection (_teamColorMap) */
                     for (let t = 0; mates && t < mates.length; t++) {
-                        if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent) {
+                        if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent && (!teamColour || mates[t].color < color)) {
                             color = mates[t].color
                             ownOrTeamColor = teamColour = true
                         }
@@ -3727,7 +3745,7 @@ class Spect {
             if (!isVirus && !isFood && !isEjected && !ownRec && idColour && color && typeof lmMbLookPut === 'function') {
                 look = lmMbLookPut(this.number, this.connectionGeneration, idColour, colName, color, teamColour);
                 if (look) color = look.c;
-                if (look && name && !this.integrity) lmMbRawNote(this.number, this.connectionGeneration, idColour, name, look);
+                if (look && name) lmMbRawNote(this.number, this.connectionGeneration, idColour, name, look, namelessPieces);
             }
             /* the nick's colour is the one its piece is shown with, stored after the look was read
              * (stored from the server colour before, the first piece showed the look and every

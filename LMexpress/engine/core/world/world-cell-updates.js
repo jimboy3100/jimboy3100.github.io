@@ -953,12 +953,26 @@
             _tcmWas = this._teamColorPrev;
             _tcm.clear();
             var _myNick = (typeof profiles !== 'undefined' && profiles[application.selectedProfile]) ? profiles[application.selectedProfile].nick : '';
+            /* two teammates of one nick with other colours (a multiboxer's profiles): the lower
+             * colour string, in any order of the list (the last one was taken, so the colour
+             * could change every packet) */
             for (var _ti = 0; _ti < application.teamPlayers.length; _ti++) {
                 var _tp = application.teamPlayers[_ti];
                 if (_tp.nick && _tp.nick !== _myNick && _tp.color && _tp._lmColorSent) {
-                    _tcm.set(_tp.nick, _tp.color);
-                    var _tWas = _tcmWas.get(_tp.nick);
-                    if (_tWas !== _tp.color && this.gameMode != ":teams" && this.gameMode != ":party" && typeof lmMbTeamRecolour === 'function') lmMbTeamRecolour(this.cells, _tp.nick, _tp.color);
+                    var _tNow = _tcm.get(_tp.nick);
+                    if (_tNow === undefined || _tp.color < _tNow) _tcm.set(_tp.nick, _tp.color);
+                }
+            }
+            /* then each nick whose colour is not last packet's, once (its old value is set to the
+             * new one: a nick twice in the list is not recoloured twice) */
+            if (this.gameMode != ":teams" && this.gameMode != ":party" && typeof lmMbTeamRecolour === 'function') {
+                for (_ti = 0; _ti < application.teamPlayers.length; _ti++) {
+                    _tp = application.teamPlayers[_ti];
+                    var _tCol = _tp.nick ? _tcm.get(_tp.nick) : undefined;
+                    if (_tCol !== undefined && _tcmWas.get(_tp.nick) !== _tCol) {
+                        _tcmWas.set(_tp.nick, _tCol);
+                        lmMbTeamRecolour(this.cells, _tp.nick, _tCol);
+                    }
                 }
             }
 
@@ -1546,20 +1560,40 @@
                 //if (!isVirus && !isFood && name != "" && this.gameMode != ":teams") {
                 //
                 //
-                var rawServerColor = color;
-                var _lmLook = null, _lmTmColor = undefined, _lmNew = false;
                 var cellUpdateCells = this.indexedCells[id];
+                /* a name that comes later for a live piece (agar.io too: a piece can come nameless
+                 * and get its name a few packets later): its look is decided again, once, as with
+                 * a colour record */
+                var _lmReRaw = null;
+                if (!color && name && cellUpdateCells && !cellUpdateCells._lmSrvName && cellUpdateCells._lmRawColor && !cellUpdateCells.isPlayerCell && !isFood && !isVirus) {
+                    /* (from the colour it has: a look it shared with another connection's copy
+                     * stays, unless the name has a team or nick colour) */
+                    _lmReRaw = cellUpdateCells._lmRawColor;
+                    serverColor = cellUpdateCells._lmServerColor || null;
+                    color = cellUpdateCells.color || _lmReRaw;
+                }
+                var rawServerColor = _lmReRaw || color;
+                var _lmLook = null, _lmTmColor = undefined, _lmNew = false;
                 /* The colour of a player's piece is decided once per player (lmMbLookPut, shared
                  * with spect.js): a split piece is a new cell, and decided from the team / nick /
                  * raw-colour state of its own moment, one player was drawn in two or three colours.
                  * A record without the name is the known cell's player (a private server sends the
-                 * colour alone); a private server's new nameless piece is the one named player of
-                 * its server colour (lmMbRawName), on agar.io a nameless player of its own. */
-                var _lmColName = name || (cellUpdateCells && cellUpdateCells._lmSrvName) || '';
+                 * colour alone: also the player its look was given for); a new nameless piece is
+                 * the one named player of its server colour (lmMbRawName), or its own. */
                 var _lmIdCol = serverColor || rawServerColor, _lmSeq = this._connectSeq || 0;
+                var _lmKnownE = cellUpdateCells ? cellUpdateCells._lmMbLookE : null;
+                var _lmColName = name || (cellUpdateCells && cellUpdateCells._lmSrvName) ||
+                    (_lmKnownE && _lmKnownE.n && (cellUpdateCells._lmServerColor || cellUpdateCells._lmRawColor) === _lmIdCol ? _lmKnownE.n : '');
                 var _lmOwnRec = cellUpdateCells ? !!cellUpdateCells.isPlayerCell : (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) != -1);
+                /* a new socket: the old one's looks go (lmMbLooksDropSrc), once */
+                if (this._lmLookSeq !== _lmSeq) {
+                    if (this._lmLookSeq !== undefined) lmMbLooksDropSrc(0, this._lmLookSeq);
+                    this._lmLookSeq = _lmSeq;
+                }
                 if (!isVirus && !isFood) {
-                    if (!_lmColName && _lmIdCol && !LM.integrity && !isEjected) _lmColName = lmMbRawName(0, _lmSeq, _lmIdCol);
+                    /* split pieces come without the name: private servers, Expanding Land */
+                    var _lmNamelessPieces = !isEjected && _lmIdCol && (!LM.integrity || _isExpandingLandClient(this));
+                    if (!_lmColName && _lmIdCol && !isEjected) _lmColName = lmMbRawName(0, _lmSeq, _lmIdCol);
                     /* Ejected mass keeps its server colour (it took the teammate's or nick's). A
                      * nick's colour is one live player's (lmMbNickOwns): two players of one nick
                      * at once are two colours (the second one took the first one's, and so did its
@@ -1584,7 +1618,7 @@
                     if (_lmIdCol && color && !_lmOwnRec && !isEjected) {
                         _lmLook = lmMbLookPut(0, _lmSeq, _lmIdCol, _lmColName, color, !!_lmTmColor);
                         if (_lmLook) color = _lmLook.c;
-                        if (_lmLook && name && !LM.integrity) lmMbRawNote(0, _lmSeq, _lmIdCol, name, _lmLook);
+                        if (_lmLook && name) lmMbRawNote(0, _lmSeq, _lmIdCol, name, _lmLook, !!_lmNamelessPieces);
                     }
                     /* the nick's colour is the one its piece is shown with, stored after the look
                      * was read (stored from the server colour before, the first piece showed the
