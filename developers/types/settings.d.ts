@@ -18,6 +18,6 @@ declare var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues>;
 declare var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>>;
 /* the live values (loadSettings / importSettings write only keys of LM_SETTINGS_DEFAULTS) */
 declare var defaultmapsettings: LmSettingsValues;
-/* a stored or imported value made to fit the setting, undefined when it cannot be used */
-declare function lmSettingValue<K extends LmSettingKey>(key: K, value: unknown): LmSettingsValues[K] | undefined;
-declare function lmSettingValue(key: string, value: unknown): boolean | number | string | undefined;
+/* lmSettingValue (a stored or imported value made to fit the setting, undefined when it cannot be used)
+ * is typed where it is defined (map-settings.js, JSDoc @overload): a declaration here and the checked
+ * function there would be two definitions of one function. */

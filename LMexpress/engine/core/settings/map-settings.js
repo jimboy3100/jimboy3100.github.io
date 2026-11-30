@@ -1,6 +1,8 @@
+// @ts-check
 /* map-settings.js — defaultmapsettings, LM_SETTINGS_SCHEMA, settings I/O, i18n labels, FB friend index.
  * Extracted from LMexpress/engine/ogario.v4.js (L24325-L25280).
  */
+/** @type {LmSettingsValues} */
 var defaultmapsettings = {
     /* WebGL2 is enabled by default, but every frame is preflighted.
      * Unsupported or visually ambiguous scenes fall back atomically to Canvas2D. */
@@ -271,6 +273,7 @@ var defaultmapsettings = {
 /* The shipped gameplay defaults, frozen before anything loads or changes a setting: the
  * schema that stored and imported settings are checked against. (Comparing with
  * defaultmapsettings itself compared with whatever had been loaded into it.) */
+/** @type {Readonly<LmSettingsValues>} */
 var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
 /* The schema of the gameplay settings: one entry per setting of defaultmapsettings, its one
  * definition next to the default.
@@ -290,6 +293,7 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
  * the slider cannot show (fps limit -1, mass format 1.7) never reaches the game. Ranges and steps
  * are those of the menu sliders (the gamepad ones: ogario/modules/gamepad-ui.js). Every number
  * setting has a range or choices. */
+/** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-land', 'render-webgl-shaders'] },
     jellyPhisycs: { owner: 'graphics', consumers: ['app-menu', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-webgl-init', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
@@ -496,6 +500,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     FacebookIDs: { owner: 'social (Facebook friends)', consumers: ['app-chat-upload', 'app-core', 'ws-client', 'smalltools'] }
 });
 /* the number of decimals of a step or bound (0.05 -> 2), to drop float noise after snapping */
+/** @param {number} x @returns {number} */
 function lmSchemaDecimals(x) {
     var s = String(x), e = s.indexOf('e-');
     if (e >= 0) return parseInt(s.slice(e + 2), 10) || 0;
@@ -504,6 +509,7 @@ function lmSchemaDecimals(x) {
 }
 /* A number put on its range and step the way an <input type=range> shows it: clamped,
  * then the nearest step counted from min (never above the last step inside max). */
+/** @param {readonly [number, number, number]} r [min, max, step] @param {number} n @returns {number} */
 function lmSchemaFit(r, n) {
     var min = r[0], max = r[1], step = r[2];
     if (n < min) n = min;
@@ -518,10 +524,29 @@ function lmSchemaFit(r, n) {
  * when it cannot be used (the default stays). "true"/"false" and numeric strings from old
  * saves are converted; NaN/Infinity and values outside a list of choices are refused; a
  * number outside its range or between steps is brought onto it (LM_SETTINGS_SCHEMA). */
+/**
+ * @template {LmSettingKey} K
+ * @overload
+ * @param {K} key
+ * @param {unknown} value
+ * @returns {LmSettingsValues[K] | undefined}
+ */
+/**
+ * @overload
+ * @param {string} key
+ * @param {unknown} value
+ * @returns {boolean | number | string | undefined}
+ */
+/**
+ * @param {string} key
+ * @param {unknown} value
+ * @returns {unknown}
+ */
 function lmSettingValue(key, value) {
     if (!Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, key)) return undefined;
-    var def = LM_SETTINGS_DEFAULTS[key];
-    var rule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, key) ? LM_SETTINGS_SCHEMA[key] : null;
+    /* key: an own key of LM_SETTINGS_DEFAULTS (checked just above) */
+    var def = LM_SETTINGS_DEFAULTS[/** @type {LmSettingKey} */ (key)];
+    var rule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, key) ? LM_SETTINGS_SCHEMA[/** @type {LmSettingKey} */ (key)] : null;
     if (typeof def === 'boolean') {
         if (typeof value === 'boolean') return value;
         if (value === 'true') return true;
@@ -545,6 +570,7 @@ function lmSettingValue(key, value) {
  * volume, multiplied with "Video skin sound level" (Settings > Skins). One slider stays: a stored
  * or imported volVideo is folded into the level once, so the video skins keep their loudness.
  * Returns true when the object had volVideo (it is removed). */
+/** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
 function lmFoldVideoVolume(s) {
     if (!s || typeof s !== 'object' || !Object.prototype.hasOwnProperty.call(s, 'volVideo')) return false;
     var f = s.volVideo;
@@ -553,7 +579,8 @@ function lmFoldVideoVolume(s) {
     if (!Number.isFinite(f) || f >= 1) return true;
     var lv = lmSettingValue('videoSkinSoundLevel', s.videoSkinSoundLevel);
     if (lv === undefined) lv = LM_SETTINGS_DEFAULTS.videoSkinSoundLevel;
-    s.videoSkinSoundLevel = lmSchemaFit(LM_SETTINGS_SCHEMA.videoSkinSoundLevel.range, lv * Math.max(0, f));
+    /* the schema gives videoSkinSoundLevel a range */
+    s.videoSkinSoundLevel = lmSchemaFit(/** @type {readonly [number, number, number]} */ (LM_SETTINGS_SCHEMA.videoSkinSoundLevel.range), lv * Math.max(0, f));
     return true;
 }
 /* Anti-aliasing (glAntialias) is fixed when the WebGL context is made: drawRender._lmGlAA is what
@@ -570,6 +597,7 @@ function lmGlAAState() {
 }
 function lmGlAAPending() { return lmGlAAState() === 'reload'; }
 /* the names of settings for a message (their Settings label, else the key), HTML-escaped */
+/** @param {string[]} keys @returns {string} */
 function lmSettingNames(keys) {
     return keys.map(function (k) {
         var t = typeof textLanguage !== 'undefined' && textLanguage[k];
@@ -581,8 +609,10 @@ function lmSettingNames(keys) {
  * the choice (scripts and older versions read it). A stored, imported or profile set from before
  * gets its choice from the old key once, before the values are checked; then the copy is
  * written from the choice. Also folds the old video volume and the virus pop / eat sounds. Returns true when s changed. */
+/** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
 function lmFoldLegacySettings(s) {
     if (!s || typeof s !== 'object') return false;
+    /** @param {string} k */
     var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
     var was = JSON.stringify([s.massFormat, s.shortMass]);
     var changed = lmFoldVideoVolume(s);
@@ -634,8 +664,10 @@ function lmFoldLegacySettings(s) {
  * stored, imported or profile set (or a preset's Undo copy) gets the choice it had, a missing old
  * key counting as its default, unless it already has a valid mbInactive; the old keys go.
  * Returns true when s had one of them. */
+/** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
 function lmFoldMbInactive(s) {
     if (!s || typeof s !== 'object') return false;
+    /** @param {string} k */
     var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
     if (!has('multiKeepMoving') && !has('mbFreeze')) return false;
     if (!has('mbInactive') || lmSettingValue('mbInactive', s.mbInactive) === undefined) {
@@ -661,8 +693,10 @@ function lmMbInactiveMoves() {
  * lmHudAdopt as { box: entry as the editor stores it } and hudeditor.js takes it. The old keys are
  * removed from the stored set s (theme: the theme settings). Returns true when s had one. */
 var LM_HUD_ADOPT_KEY = 'lmHudAdopt';
+/** @param {LmStoredSettings | null | undefined} s @param {boolean} [theme] @returns {boolean} */
 function lmHudAdoptOld(s, theme) {
     if (!s || typeof s !== 'object') return false;
+    /** @param {string} k */
     var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
     var keys = theme ? ['chatPos'] : ['statsPosition', 'fpsAtTop', 'statsAtCenter'];
     if (!keys.some(has)) return false;
@@ -704,6 +738,7 @@ function lmHudAdoptOld(s, theme) {
  * on: the old "Click to follow" switch (clickSpectate) and the two before it (lbClickSpectate,
  * minimapClickSpectate) are dropped quietly from a stored, imported or profile set.
  * Returns true when the object had one of them. */
+/** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
 function lmFoldClickFollow(s) {
     if (!s || typeof s !== 'object') return false;
     var had = false;
@@ -717,8 +752,10 @@ function lmFoldClickFollow(s) {
  * their earlier values kept in lmPerfBackup: they are put back once, as turning the mode off did.
  * The stored keys of the three (that copy, the window's place, the old network history) are
  * removed. s: the stored gameplay settings or null. Returns true when s changed. */
+/** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
 function lmEndPerfMode(s) {
-    var bak = null, changed = false;
+    /* bak: the parsed lmPerfBackup (JSON boundary, checked below) */
+    var bak = /** @type {any} */ (null), changed = false;
     try { bak = JSON.parse(window.localStorage.getItem('lmPerfBackup') || 'null'); } catch (e) { bak = null; }
     if (s && typeof s === 'object' && !Array.isArray(s)) {
         if (s.performanceMode === true && bak && typeof bak === 'object' && !Array.isArray(bak)) {
@@ -747,10 +784,13 @@ function lmEndPerfMode(s) {
  * command 31-50 keys; Full / In-game spectator, private minimap, the targeting keys, quit game,
  * hide teammates' names and transparent skins, whose buttons and switches stay) is free.
  * For the stored hotkeys (loadHotkeys). Returns true when map changed. */
+/** @param {Record<string, unknown> | null | undefined} map the stored hotkeys (key -> command) @returns {boolean} */
 function lmRenameOldHotkeys(map) {
     if (!map || typeof map !== 'object') return false;
     var gone = /^hk-(?:lmLab|analytics|performanceMode|perfDiag|netGraph|mergeRings|el(?:Leagues|Shop|Challenges|Potions|ClaimAll)|replay(?:Pause|Faster|Slower|Fwd|Back|Studio)|gamepadWindow|lmProfilesWindow|copyServerLink|chatSounds|lmPlugins|hudEditor|prevServer|notifCentre|bigMinimap|ping(?:Help|Danger|GoHere|Virus)|director|dir(?:Auto|Broadcast|WatchNext|WatchPrev|WatchAdd|MarkSave|Mark[1-5])|screenshot(?:Capture|Tool)|precisionZoom|practice|comm(?:3[1-9]|4[0-9]|50)|show(?:Spectator|IngameSpectator|Targeting)|privateMiniMap|(?:set|cancel)Targeting|changeTarget|quitGame|hideTeammatesNames|transparentSkins)$/;
+    /** @param {string} k */
     var own = function (k) { return Object.prototype.hasOwnProperty.call(map, k); };
+    /** @param {string} cmd */
     var bound = function (cmd) {
         for (var x in map) if (own(x) && map[x] === cmd) return true;
         return false;
@@ -779,6 +819,7 @@ function lmRenameOldHotkeys(map) {
  * report, else who took the most mass in the last 2 s), so the card row and the recap's death step
  * name the same player; else legendmod._lmKiller (at most 15 s old). The mass
  * is the eater's, known only for _lmKiller's player. "Watch killer" keeps _lmKiller.cellId. */
+/** @param {number} [now] @returns {LmKillerShown | null} */
 function lmKillerShown(now) {
     now = now || Date.now();
     var k = window.legendmod && legendmod._lmKiller;
@@ -797,33 +838,37 @@ function lmKillerShown(now) {
  * the player's values with the last saved ones and sends one 'settingsChange' per changed key. A slider is announced
  * when its debounced save runs (it rests or is released), not on every step; an unchanged
  * value is not announced. */
-var _lmSettingsSeen = null, _lmSettingsBy = {}, _lmSettingsRun = 0;
+var _lmSettingsSeen = /** @type {Record<string, unknown> | null} */ (null), _lmSettingsBy = /** @type {Record<string, number>} */ ({}), _lmSettingsRun = 0;
 /* true while a change is in effect but the browser storage refused to keep it (the next save
  * writes every setting again) */
 var _lmSettingsUnsaved = false;
 function lmSettingsUserView() {
     return defaultmapsettings;
 }
+/** @param {LmSettingsValues} view */
 function lmSettingsCommit(view) {
     var seen = _lmSettingsSeen, k, v;
     if (!seen) {
         seen = _lmSettingsSeen = {};
-        for (k in LM_SETTINGS_DEFAULTS) seen[k] = view[k];
+        /* k: a key of LM_SETTINGS_DEFAULTS, here and below */
+        for (k in LM_SETTINGS_DEFAULTS) seen[k] = view[/** @type {LmSettingKey} */ (k)];
         return;
     }
     /* keys and values are taken before any listener runs: one that changes a setting saves
      * again, and that save announces its own change. _lmSettingsBy names the save that took a
      * key's value last, so this one skips a key a listener's save announced anew meanwhile
      * (its last event is then the value now, not this save's older one) */
-    var changed = null, run = ++_lmSettingsRun;
+    /* pairs: key, value */
+    var changed = /** @type {(string | number | boolean)[] | null} */ (null), run = ++_lmSettingsRun;
     for (k in LM_SETTINGS_DEFAULTS) {
-        v = view[k];
+        v = view[/** @type {LmSettingKey} */ (k)];
         if (seen[k] !== v && (v === v || seen[k] === seen[k])) { seen[k] = v; _lmSettingsBy[k] = run; (changed || (changed = [])).push(k, v); }
     }
     if (!changed || !window.LMEvents || !window.LMEvents._has('settingsChange')) return;
     for (var i = 0; i < changed.length; i += 2) {
         v = changed[i + 1];
-        if (_lmSettingsBy[changed[i]] !== run) continue;
+        /* the even places hold the keys */
+        if (_lmSettingsBy[/** @type {string} */ (changed[i])] !== run) continue;
         /* text is cut to 500 characters for plugins (LMEvents.md); Legend Mod's own listeners
          * read the whole value from the settings */
         if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') {
@@ -836,6 +881,7 @@ function lmSettingsCommit(view) {
  * statistics, recordings, watch lists, backups, secrets or plugin code. type: 'o' an object, 'a' an
  * array, 's' plain text (not JSON; max: its longest length, re: its form); clear: the import removes it when the export has none (it described the settings being
  * replaced). Each module checks the value again when it reads it. */
+/** @type {LmExportKey[]} */
 var LM_EXPORT_KEYS = [
     { key: 'lmPresetUndo', type: 'o', clear: true },
     { key: 'lm-mobile-prefs', type: 'o' },
@@ -870,6 +916,7 @@ var LM_EXPORT_KEYS = [
  * end: a lower profile count moves the last ones aside and a higher one brings them back there).
  * Preferences only: no socket, life, mass or generation, and loading it opens nothing. P1 and P2
  * are also the saved pair (ogarioSelectedProfile / ogarioSelectedOldProfile) older versions read. */
+/** @param {unknown} slots @returns {{ v: number, slots: (number | null)[] }} */
 function lmMbSlotsPack(slots) {
     var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6, out = [], last = 0, i, v;
     for (i = 0; i < max; i++) {
@@ -882,24 +929,32 @@ function lmMbSlotsPack(slots) {
 }
 /* the stored value (any value) as the slots (P1 at 0), each a profile of the n there are or null;
  * null when nothing usable is stored (none yet: the saved pair is P1 / P2) */
+/** @param {any} raw the stored value (JSON boundary, checked below) @param {number} n the profile count @returns {(ProfileId | null)[] | null} */
 function lmMbSlotsRead(raw, n) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.slots)) return null;
     var s = lmMbSlotsPack(raw.slots).slots;
-    for (var i = 0; i < s.length; i++) if (!(s[i] < n)) s[i] = null;
-    return s;
+    /* a null place compares as 0 (below n) and stays null */
+    for (var i = 0; i < s.length; i++) if (!(/** @type {number} */ (s[i]) < n)) s[i] = null;
+    /* each one a profile of the n there are (or null) */
+    return /** @type {(ProfileId | null)[]} */ (s);
 }
+/** @param {LmExportKey} e @param {unknown} v @returns {boolean} */
 function lmExportFits(e, v) {
     if (e.type === 's') return typeof v === 'string' && v.length <= e.max && (!e.re || e.re.test(v));
     return e.type === 'a' ? Array.isArray(v) : !!v && typeof v === 'object' && !Array.isArray(v);
 }
+/** @param {LmExportKey} e @param {any} v a value lmExportFits took (JSON boundary: parsed storage or import) @returns {any} */
 function lmExportPick(e, v) {
     if (!e.only) return v;
+    /** @type {Record<string, unknown>} */
     var out = {};
     e.only.forEach(function (f) { if (Object.prototype.hasOwnProperty.call(v, f)) out[f] = v[f]; });
     return out;
 }
 /* the registered keys found in storage ls, as { key: value } */
+/** @param {Storage} ls @returns {Record<string, unknown>} */
 function lmExportExtras(ls) {
+    /** @type {Record<string, unknown>} */
     var out = {};
     LM_EXPORT_KEYS.forEach(function (e) {
         if (e.importOnly) return;
@@ -913,6 +968,13 @@ function lmExportExtras(ls) {
 /* writes the registered keys of an import through set(key, text) / remove(key) (the import's
  * transaction); step(key) names the key being written, for the error message; get(key) reads the
  * stored text (default localStorage) for the keys exported in part */
+/**
+ * @param {LmStoredSettings} src the parsed import
+ * @param {(key: string, text: string) => void} set
+ * @param {(key: string) => void} remove
+ * @param {(key: string) => void} [step]
+ * @param {(key: string) => string | null} [get]
+ */
 function lmImportExtras(src, set, remove, step, get) {
     LM_EXPORT_KEYS.forEach(function (e) {
         if (step) step(e.key);
@@ -933,12 +995,14 @@ function lmImportExtras(src, set, remove, step, get) {
  * that profiles saved with the removed favourite stars may still have is ignored and dropped at the
  * load (loadProfiles). */
 /* a skin link as it is compared: trimmed, not too long, printable */
+/** @param {string | null | undefined} u @returns {string} */
 function lmSkinLinkKey(u) {
     if (typeof u !== 'string') return '';
     u = u.trim();
     return u && u.length <= 600 && !/[\u0000-\u001f\u007f<>"]/.test(u) ? u : '';
 }
 /* a profile that holds nothing of the player's: no skin, no clan tag, its default name */
+/** @param {LmPlayerProfile | null | undefined} p @returns {boolean} */
 function lmProfileUnused(p) {
     return !!p && typeof p === 'object' && p.skinURL === '' && !p.clanTag &&
         (p.nick === '' || /^Profile #\d+$/.test(p.nick));
@@ -950,18 +1014,28 @@ function lmProfileUnused(p) {
  * is its nick, else the default one; the old favourites get the visible profiles first. Folders,
  * tags and favourite marks go. list and extra change in place; running it again adds nothing.
  * Returns { added, hidden }. */
+/**
+ * @param {any} raw the parsed lmSkinCollections (JSON boundary, checked below)
+ * @param {LmPlayerProfile[]} list
+ * @param {LmPlayerProfile[]} extra
+ * @param {number[]} keep
+ * @param {string} color
+ * @returns {{ added: number, hidden: number }}
+ */
 function lmMergeSkinCollections(raw, list, extra, keep, color) {
     var res = { added: 0, hidden: 0 };
+    /** @param {object} o @param {string} k */
     var own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
     var items = raw && typeof raw === 'object' && raw.items && typeof raw.items === 'object' && !Array.isArray(raw.items) ? raw.items : null;
     if (!items || !Array.isArray(list) || !Array.isArray(extra)) return res;
     if (!Array.isArray(keep)) keep = [];
-    var at = {}, free = [], todo = [];
+    var at = /** @type {Record<string, LmPlayerProfile>} */ ({}), free = /** @type {number[]} */ ([]), todo = /** @type {{ url: string, it: LmOldSkinItem, fav: boolean, n: number }[]} */ ([]);
     list.concat(extra).forEach(function (p) {
         var k = p && typeof p === 'object' ? lmSkinLinkKey(p.skinURL) : '';
         if (k && !own(at, k)) at[k] = p;
     });
     list.forEach(function (p, i) { if (keep.indexOf(i) < 0 && lmProfileUnused(p)) free.push(i); });
+    /** @param {LmOldSkinItem} it */
     var name = function (it) {
         var n = typeof it.f === 'string' && it.f.trim() ? it.f : Array.isArray(it.t) && typeof it.t[0] === 'string' ? it.t[0] : '';
         return n.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 15);
@@ -976,7 +1050,8 @@ function lmMergeSkinCollections(raw, list, extra, keep, color) {
     todo.forEach(function (x) {
         var p = own(at, x.url) ? at[x.url] : null;
         if (p) return;
-        var slot = free.length ? free.shift() : -1, nick = name(x.it);
+        /* free.length checked */
+        var slot = free.length ? /** @type {number} */ (free.shift()) : -1, nick = name(x.it);
         if (slot >= 0) p = list[slot];
         else { p = { nick: '', clanTag: '', skinURL: '', color: color }; extra.push(p); res.hidden++; }
         p.nick = nick || 'Profile #' + (slot >= 0 ? slot + 1 : list.length + extra.length);
@@ -987,6 +1062,7 @@ function lmMergeSkinCollections(raw, list, extra, keep, color) {
     return res;
 }
 /* ─── §3.3 profiles — Player Profile Storage ─── */
+/** @type {LmPlayerProfile[]} */
 var profiles = [];
 var ogarcopythelb = {
     nick: 'I<3Legendmod',
@@ -1001,6 +1077,7 @@ userLanguage = window.navigator.language || window.navigator.userLanguage;
 /* The labels in the language chosen in Choose Language (localStorage 'languagemod'), English under them
  * for any label not translated yet. Quick chat commands (comm0..comm50) are sent to teammates: they stay
  * English in every language but Polish (settings.json has them so). */
+/** @param {string} [code] @returns {Record<string, string>} */
 function _lmBuildLabels(code) {
     return window.LMi18n ? window.LMi18n.prefixed('settings.', code || lang) : {};
 }
@@ -1012,7 +1089,7 @@ displayText[lang] = textLanguage;
  * read the labels. A language change updates this same object (rows built later, hotkey names and
  * tooltips read it anew); the rows already built are renamed by the handlers below. */
 window.textLanguage = textLanguage;
-if (window.LMi18n) window.LMi18n.onChange(function (code) {
+if (window.LMi18n) window.LMi18n.onChange(/** @param {string} code */ function (code) {
     var fresh = _lmBuildLabels(code), k;
     for (k in fresh) if (fresh.hasOwnProperty(k) && !/^comm\d+$/.test(k)) textLanguage[k] = fresh[k];
     lang = code;
@@ -1023,11 +1100,13 @@ if (window.LMi18n) window.LMi18n.onChange(function (code) {
 if (window.LMi18n) window.LMi18n.onChange(function () {
     if (typeof $ !== 'function') return;
     /* a name written with ": " before its value keeps it (Theme > HUD text size lost it) */
+    /** @param {Element} el @param {string} s */
     var name = function (el, s) {
-        for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(n.nodeValue)) { n.nodeValue = /:\s*$/.test(n.nodeValue) && !/:\s*$/.test(s) ? s + ': ' : s; return; }
+        /* nodeType 3: a text node, its nodeValue is its text */
+        for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(/** @type {string} */ (n.nodeValue))) { n.nodeValue = /:\s*$/.test(/** @type {string} */ (n.nodeValue)) && !/:\s*$/.test(s) ? s + ': ' : s; return; }
         el.insertBefore(document.createTextNode(s), el.firstChild);
     };
-    $('#theme .color-box, #theme .font-box, #theme .preset-box, #theme .input-box, #theme .slider-box, #theme .lm-theme-switch').each(function () {
+    $('#theme .color-box, #theme .font-box, #theme .preset-box, #theme .input-box, #theme .slider-box, #theme .lm-theme-switch').each(/** @this {HTMLElement} */ function () {
         var t = this.querySelector('.title-box, .value-label, .lm-theme-switch-name'), f = this.querySelector('input[id], select[id]');
         if (!t || !f || t.hasAttribute('data-i18n')) return;
         var s = textLanguage[f.id.replace(/-slider$/, '')];
@@ -1037,8 +1116,9 @@ if (window.LMi18n) window.LMi18n.onChange(function () {
      * data-lm-key): the text fields and lists with a name (Hide chat messages containing, Snapped
      * directions), the notes, the search box; they kept the language the menu
      * was built in until a reload */
+    /** @param {string} k */
     var own = function (k) { var s = k && textLanguage[k]; return typeof s === 'string' && s ? s : ''; };
-    $('#og-options .options-box .input-box').each(function () {
+    $('#og-options .options-box .input-box').each(/** @this {HTMLElement} */ function () {
         var t = this.querySelector('.title-box'), f = this.querySelector('input[id], select[id]'), s;
         if (t && f && !t.hasAttribute('data-i18n') && (s = own(f.id.replace(/-select$/, '')))) name(t, s);
     });
@@ -1056,10 +1136,12 @@ if (window.LMi18n) window.LMi18n.onChange(function () {
     if (!root) return;
     var rows = root.querySelectorAll('[data-lm-key]');
     for (var i = 0; i < rows.length; i++) {
-        var s = textLanguage[rows[i].getAttribute('data-lm-key')];
+        /* the rows were found by [data-lm-key] */
+        var s = textLanguage[/** @type {string} */ (rows[i].getAttribute('data-lm-key'))];
         if (typeof s !== 'string' || !s || s.indexOf('<') >= 0) continue;
-        for (var n = rows[i].firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(n.nodeValue)) {
-            var m = /^(\s*)[\s\S]*?(\s*:?\s*)$/.exec(n.nodeValue);
+        /* nodeType 3: a text node, its nodeValue is its text; the pattern matches every text */
+        for (var n = rows[i].firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(/** @type {string} */ (n.nodeValue))) {
+            var m = /** @type {RegExpExecArray} */ (/^(\s*)[\s\S]*?(\s*:?\s*)$/.exec(/** @type {string} */ (n.nodeValue)));
             n.nodeValue = m[1] + s + m[2];
             break;
         }
@@ -1125,7 +1207,9 @@ function defineChatCommand() {
 /* The first entry of the FB friends list (LM.fbOnline) with this id, as list.find(e => e.id === id),
  * from an index made once per list: opcode 5 builds a new list, a reset empties it, so the index is
  * made again when the list or its length changes. Leaderboard and cell records asked with a scan each. */
+/** @type {{ list: ArrayLike<LmFbFriend> | null, n: number, map: Map<unknown, LmFbFriend> | null }} */
 var _lmFbIdx = { list: null, n: -1, map: null };
+/** @param {ArrayLike<LmFbFriend> | null | undefined} list @param {unknown} id @returns {LmFbFriend | undefined} */
 function _lmFbFriend(list, id) {
     if (!list || !list.length || id !== id) return undefined;
     var x = _lmFbIdx;
@@ -1136,7 +1220,8 @@ function _lmFbFriend(list, id) {
         x.n = list.length;
         x.map = m;
     }
-    return x.map.get(id);
+    /* made above whenever the list or its length changed */
+    return /** @type {Map<unknown, LmFbFriend>} */ (x.map).get(id);
 }
 //var thelegendmodproject = function(t, e, i) {
 window._lmCore_map_settings = true;

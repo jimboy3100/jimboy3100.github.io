@@ -4,7 +4,8 @@
  * bare name are declared here with the file that defines them. One file per domain:
  *   ids.d.ts (CellId, ConnectionId, ProfileId, ConnectionGeneration, PlayerSlotId), coords.d.ts,
  *   connection.d.ts (window.legendmod's socket lifecycle), multibox.d.ts, settings.d.ts
- *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), loader.d.ts (_lmLoader), mergetimer.d.ts. */
+ *   (+ settings.generated.d.ts), counters.d.ts (lmCounters), loader.d.ts (_lmLoader), mergetimer.d.ts, config.d.ts
+ *   (settings, agar config and master files: jQuery, profiles, master headers). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />
@@ -14,6 +15,7 @@
 /// <reference path="counters.d.ts" />
 /// <reference path="loader.d.ts" />
 /// <reference path="mergetimer.d.ts" />
+/// <reference path="config.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part); the page also keeps other UI fields on it (gameMode, user ...), so any other key stays any */
 interface LmModules {

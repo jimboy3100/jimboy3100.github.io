@@ -1,3 +1,4 @@
+// @ts-check
 /* master-config.js — CDN endpoints, i18n/monitor helpers, EnvConfig/GameConfiguration loaders & shared master headers.
  * Extracted from LMexpress/engine/ogario.v4.master.js.
  */
@@ -7,11 +8,13 @@ var consoleMsgLMMaster = "[Master] ";
 /* translated text from window.lmT (ogario.v4.js); English when it is not loaded */
 /* A text from the language packs (developers/i18n/src); en (with the same {0} placeholders) only when
  * the packs did not load at all */
+/** @param {string} key @param {string} en @param {unknown} [vars] @returns {string} */
 function _lmMT(key, en, vars) {
     try { var s = window.lmT && window.lmT(key, vars); if (s && s !== key) return s; } catch (e) { }
     return window.LMi18n ? window.LMi18n.format(en, vars) : en;
 }
 /* "[Master]:" / "[SERVER]:" in front of a toast, in the chosen language */
+/** @param {string} which @returns {string} */
 function _lmMTag(which) {
     return '<b>[' + (which === 'server' ? _lmMT('pack.server', 'SERVER') : _lmMT('misc.login.tagMaster', 'Master')) + ']:</b> ';
 }
@@ -19,6 +22,7 @@ function _lmMTag(which) {
  * following a language change; a real name must not be replaced by it) */
 /* Fresh authenticated social profile for optional Player Monitor name reporting.
  * Never restore this record from localStorage; the token is only checked in memory. */
+/** @param {string} provider @param {unknown} id @param {unknown} first @param {unknown} last @param {string} token */
 function _lmRememberMonitorProfile(provider, id, first, last, token) {
     var m = window.master;
     if (!m || !id || !token || m.context !== provider || m.accessToken !== token) return;
@@ -30,6 +34,7 @@ function _lmRememberMonitorProfile(provider, id, first, last, token) {
     p.first = String(first || '');
     p.last = String(last || '');
 }
+/** @param {LmMaster} m @param {string} provider @param {string} token @param {string | number | null} [id] */
 function _lmRefreshMonitorProfile(m, provider, token, id) {
     var p = m._lmMonitorProfile;
     if (!p || p.provider !== provider) return;
@@ -42,6 +47,7 @@ function _lmRefreshMonitorProfile(m, provider, token, id) {
     if (id && p.id === String(id)) p.token = token;
     else m._lmMonitorProfile = null;
 }
+/** @param {string | null} [name] */
 function _lmSetProfileName(name) {
     var el = $("#UserProfileName1");
     if (name) el.removeAttr("data-i18n").text(name);
@@ -97,6 +103,7 @@ if (
     )
 ) {
     $.ajax("//agar.io/index.html", {
+        /** @param {unknown} xhr @param {string} status @param {string} errorThrown */
         error(xhr, status, errorThrown) {
             console.debug(
                 "[Master] Could not refresh EnvConfig:",
@@ -105,6 +112,7 @@ if (
             );
         },
 
+        /** @param {unknown} sketchContents */
         success(sketchContents) {
             if (typeof sketchContents !== "string") {
                 console.warn(
@@ -188,6 +196,7 @@ if (
 }
 if (window.EnvConfig.master_url != null) {
     $.ajax(window.EnvConfig.master_url + "/getLatestID", {
+        /** @param {unknown} xhr @param {string} status @param {string} errorThrown */
         error(xhr, status, errorThrown) {
             console.warn(
                 "[Master] getLatestID request failed:",
@@ -196,6 +205,7 @@ if (window.EnvConfig.master_url != null) {
             );
         },
 
+        /** @param {unknown} sketchContents */
         success(sketchContents) {
             var latestIdText = "";
 
@@ -241,6 +251,7 @@ if (window.EnvConfig.master_url != null) {
 (function (self) {
     if (window.EnvConfig.fb_app_id && window.EnvConfig.google_client_id && window.EnvConfig.master_url) {
         //console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " window.EnvConfig loaded from //agar.io/index.html from the previous time");
+        /** @type {LmAgarHeaders} */
         var headers = {
             fb_app_id: window.EnvConfig.fb_app_id,
             gplus_client_id: window.EnvConfig.google_client_id,
@@ -254,6 +265,7 @@ if (window.EnvConfig.master_url != null) {
 			protocolVersion: 23
         };
     } else if (window.EnvConfig.master_url){
+        /** @type {LmAgarHeaders} */
         var headers = {
             fb_app_id: 677505792353827,
             gplus_client_id: "686981379285-oroivr8u2ag1dtm3ntcs6vi05i3cpv0j.apps.googleusercontent.com",
@@ -265,6 +277,7 @@ if (window.EnvConfig.master_url != null) {
 			protocolVersion: 23
         };
 		} else {
+        /** @type {LmAgarHeaders} */
         var headers = {
             fb_app_id: 677505792353827,
             gplus_client_id: "686981379285-oroivr8u2ag1dtm3ntcs6vi05i3cpv0j.apps.googleusercontent.com",
@@ -287,7 +300,9 @@ if (window.EnvConfig.master_url != null) {
 
 var Lmagarversion = "";
 
+/** @type {LmGameConfiguration | null} */
 window.LMGameConfiguration = null;
+/** @type {Promise<LmGameConfiguration | null>} */
 window.LMGameConfigurationReady = new Promise(function(resolve) {
     var version = window.agarversion || (typeof Lmagarversion !== 'undefined' && Lmagarversion) || window.LM_STORED_AGARVERSION() || "v15/10935/";
     if (!version.endsWith('/')) version += '/';
@@ -295,6 +310,7 @@ window.LMGameConfigurationReady = new Promise(function(resolve) {
     var fallbackUrl = window.LM_CONFIG_URL();
     var settled = false;
 
+    /** @param {LmGameConfiguration | null} [configuration] */
     function finish(configuration) {
         if (settled) return;
         settled = true;
@@ -327,6 +343,7 @@ function getInfo() {
         type: "GET",
         url: master.master_url_http + "/info",
         datatype: "json",
+        /** @param {any} info the /info JSON (JSON boundary) */
         success: function(info) {
             //$("#currentRegion").html($('#region').val());
             var regions = info.regions;
@@ -364,6 +381,7 @@ $("#potions").html('<div id="potion1" class="potion">'+
 $("#potions").hide()									
 }
 
+/** @param {string | null | undefined} str @returns {number} */
 function fancyCount2(str){
   /* visible characters: an emoji sequence (joined with U+200D, with variation selectors or skin
      tones) counts as one. Dividing by the number of U+200D segments let a long nick padded with
@@ -379,7 +397,8 @@ function fancyCount2(str){
   const cps = Array.from(str);
   let count = 0, prevPict = false;
   for (let i = 0; i < cps.length; i++) {
-    const c = cps[i], cp = c.codePointAt(0);
+    /* c: one code point of str */
+    const c = cps[i], cp = /** @type {number} */ (c.codePointAt(0));
     if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0x1f3fb && cp <= 0x1f3ff)) continue;
     /* a pictograph joined to the previous one is part of the same emoji */
     if (i > 0 && cps[i - 1].codePointAt(0) === 0x200d && prevPict) continue;
@@ -391,6 +410,7 @@ function fancyCount2(str){
 function ajaxrequestMaster(){            
 	$.ajax("//agar.io/mc/agario.js", {
                 error() {},
+                /** @param {string} sketchContents the text of agario.js (dataType "text") */
                 success(sketchContents) {
                     //var optionMatch = sketchContents.match(/versionString = "(\d+\.\d+\.\d+)"/);
 					//var optionMatch = sketchContents.match(/{\s\s\svar\s*versionString\s?=\s?"(\d+\.\d+\.\d+)"/g);
