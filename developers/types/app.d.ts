@@ -4,14 +4,13 @@
 
 /* window._lmMergeDescriptors (engine/core/boot/lib-guard.js): copies the property descriptors of
  * source onto target (getters stay getters). The source's methods are typed by the target's type
- * (`this` is the target), so an object merged into window.application gets the parameter types of
- * LmApplication. NoInfer: the target alone decides T. Other areas can add their own call signatures
- * to this interface (interfaces merge). */
-interface LmMergeDescriptors {
-    <T extends object>(target: T, source: NoInfer<Partial<T>> & ThisType<T>): T;
-}
+ * (`this` is the target), so an object merged into window.application (cast to LmApplication) gets
+ * the parameter types of LmApplication; an `any` target keeps the old untyped call. NoInfer: the
+ * target alone decides T. Same form as render.d.ts's in u-jsd-render (its LmMergeSource does this
+ * for DrawRender only): at the merge one generic declaration is enough. */
+type LmAppMergeSource<T> = 0 extends (1 & T) ? any : Partial<T> & ThisType<T>;
 interface Window {
-    _lmMergeDescriptors: LmMergeDescriptors;
+    _lmMergeDescriptors<T>(target: T, source: NoInfer<LmAppMergeSource<T>>): T;
 }
 
 /* vendor jQuery: untyped library (compatibility boundary) */
@@ -70,3 +69,59 @@ type LmBadgeMetrics = Record<string, number | null>;
 /* localStorage lmBadges per account: earned ids, metrics seen, last update */
 interface LmBadgeRec { e: string[]; f: string[]; t?: number }
 declare function _lmRoomButton(): void;                                         /* engine/core/rooms/private-rooms.js */
+
+/* ui/team-panels.js: teammates' skins by nick (lmTeamSkinMap; loose: nick without spaces and symbols) */
+interface LmTeamSkins { exact: Map<string, string>; loose: Map<string, string> }
+/* the browsers' prefixed fullscreen API (older Safari, Firefox, IE) */
+interface Document {
+    webkitFullscreenElement?: Element | null; mozFullScreenElement?: Element | null; msFullscreenElement?: Element | null;
+    mozCancelFullScreen?(): void; webkitExitFullscreen?(): void;
+}
+interface LmFullscreenElement extends HTMLElement {
+    mozRequestFullScreen?(): void; webkitRequestFullscreen?(): void; msRequestFullscreen?(): void;
+}
+
+/* Legacy page globals: assigned without a declaration (or only as window.X) by several old files,
+ * or set by the language packs; strings / objects of no contract (the page's compatibility boundary) */
+declare var temp: any;                    /* repeatSendingSpecialSkins, many old handlers */
+declare var Socket3: any;                 /* engine/core/agar-config/agar-actions.js: the team relay socket */
+declare var customLMID: number;           /* engine/core/agar-config/agar-actions.js */
+declare var SpecialEffectPlayers: Record<string, string>; /* engine/core/agar-config/agar-actions.js: nick -> effect */
+declare var clanpass: string | null;      /* modules/boot/boot-state.js (?pass=) */
+declare var MSGCOMMANDS: string;          /* modules/boot/boot-state.js, modules/chat/chat-embeds.js */
+declare var MSGCOMMANDS2: string;         /* modules/chat/chat-embeds.js */
+declare var MSGNICK: string;              /* modules/chat/chat-embeds.js */
+declare var Premadeletter0: string;       /* the language packs */
+declare var consoleMsgLM: string;         /* engine/core/boot/runtime-globals.js */
+/* defined by engine/core/settings/map-settings.js, which u-jsd-cfg checks (its types win there):
+ * declared here only until that file is checked on this branch too; drop at merge */
+declare var ogarcopythelb: any;
+
+/* ui/gui-context-chat.js */
+/* the constructor keeps one measuring context (minimapCell._measureCtx) */
+interface LmMinimapCellCtor { _measureCtx?: CanvasRenderingContext2D }
+/* an animated skin of modules/skins/animated-skins.js (nick -> skin; frames: imgur ids, delay in s) */
+interface LmAnimatedSkin { id?: string; color: string; frames: { id: string; delay: number }[] }
+interface LmAnimSkinJob { nick: string; skin: LmAnimatedSkin; at: number[]; shown: number }
+interface LmAnimSkinsState { gen: number; timer: number | null; t0: number; period: number; jobs: LmAnimSkinJob[] }
+/* animateCustomSkin keeps its by-id index on itself */
+interface LmAnimateCustomSkinFn { _idx?: Record<string, LmAnimatedSkin>; _src?: Record<string, LmAnimatedSkin> }
+/* Date.prototype.yyyymmdd, added by PreLcCelebration */
+interface LmDateMmDd extends Date { yyyymmdd(): string }
+declare var animatedskins: Record<string, LmAnimatedSkin>; /* modules/skins/animated-skins.js (window.animatedskins) */
+declare var Premadeletter123: string;     /* the language packs */
+/* vendor/context-menu.min.js */
+declare class ContextMenu {
+    constructor(opts: { theme: string; items: { icon: string; readonly name: string; action: () => void }[] });
+    isOpen(): boolean;
+    show(x: number, y: number): void;
+    hide(): void;
+}
+/* the Bots panel (ui/gui-context-chat.js setGUIEvents): its HTML is built before setGUIEvents runs
+ * and never removed, so these ids are always found */
+type LmBotsPanelInputId = 'botsAmount' | 'botsNameLM';
+type LmBotsPanelId = 'startBots' | 'stopBots' | 'aiTextBots' | 'brFillLobby' | 'brStopFill';
+interface Document {
+    getElementById(elementId: LmBotsPanelInputId): HTMLInputElement;
+    getElementById(elementId: LmBotsPanelId): HTMLElement;
+}

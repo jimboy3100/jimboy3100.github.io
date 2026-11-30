@@ -398,20 +398,21 @@
      * page are removed, so the page's height can be used for any label again */
     /**
      * @param {LmTextAtlas} at
-     * @param {LmTextSlot} slot (one without a shelf returns at once)
+     * @param {LmTextSlot | null | undefined} slot (none, or one without a shelf: returns at once)
      */
     function lmTextAtlasFree(at, slot) {
         var sh = slot && slot.shelf;
-        if (!sh || slot.freed) return;
-        slot.freed = true;
+        /* slot is set from here on: sh is its shelf */
+        if (!sh || /** @type {LmTextSlot} */ (slot).freed) return;
+        /** @type {LmTextSlot} */ (slot).freed = true;
         var fr = sh.free, i = 0;
-        while (i < fr.length && fr[i] < slot.x) i += 2;
-        fr.splice(i, 0, slot.x, slot.cw);
+        while (i < fr.length && fr[i] < /** @type {LmTextSlot} */ (slot).x) i += 2;
+        fr.splice(i, 0, /** @type {LmTextSlot} */ (slot).x, /** @type {LmTextSlot} */ (slot).cw);
         if (i + 2 < fr.length && fr[i] + fr[i + 1] === fr[i + 2]) { fr[i + 1] += fr[i + 3]; fr.splice(i + 2, 2); }
         if (i >= 2 && fr[i - 2] + fr[i - 1] === fr[i]) { fr[i - 1] += fr[i + 1]; fr.splice(i, 2); }
         sh.used--;
         at.freed = (at.freed || 0) + 1;
-        var page = at.pages[slot.page];
+        var page = at.pages[/** @type {LmTextSlot} */ (slot).page];
         while (page && page.shelves.length && !page.shelves[page.shelves.length - 1].used) {
             page.top = /** @type {LmTextShelf} the loop checked shelves.length */ (page.shelves.pop()).y;
         }

@@ -1,7 +1,9 @@
+// @ts-check
 /* gui-context-chat.js — GUI bot events, context menus, animated skin scheduler, consoleNotice, param utils.
  * Extracted from LMexpress/engine/ogario.v4.js (L90992-L91793).
  */
 
+/* setGUIEvents runs once the Bots panel is built: its elements are there (LmBotsPanelId) */
 function setGUIEvents() {
     document.getElementById('botsAmount').addEventListener('keypress', e => {
         e.preventDefault()
@@ -23,12 +25,12 @@ function setGUIEvents() {
        the 20 limit (50, 190) is brought down to 20. */
     window.bots.amount = window._lmBotsClampAmount(storedbotsamount);
     $('#botsAmount').val(window.bots.amount)
-    document.getElementById('botsNameLM').addEventListener('change', function () {
+    document.getElementById('botsNameLM').addEventListener('change', /** @this {HTMLInputElement} */ function () {
         document.getElementById('botsNameLM').value = document.getElementById('botsNameLM').value.replace(/[^\x20-\x7E]/g, '');
         window.bots.nameLM = this.value
         localStorage.setItem('localStoredBotsName', window.bots.nameLM)
     })
-    document.getElementById('botsAmount').addEventListener('change', function () {
+    document.getElementById('botsAmount').addEventListener('change', /** @this {HTMLInputElement} */ function () {
         /* Update first, then save the new value (it used to save the previous one). */
         window.bots.amount = window._lmBotsClampAmount(this.value)
         if (String(this.value) !== String(window.bots.amount)) this.value = window.bots.amount
@@ -40,6 +42,7 @@ function setGUIEvents() {
        click (Stop instead) and a Start already waiting for the connection is not repeated. */
     function botsStart() {
         var cb = window.connectionBots
+        /** @param {string} html */
         var refuse = function (html) {
             toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + html)
             cb.buttons(false)
@@ -92,6 +95,11 @@ function setGUIEvents() {
         var lm = window.legendmod
         if (!lm || !lm.ws) return lmT('game1.bots.waiting')
         if (!lm.integrity) return '-'
+        /**
+         * @param {number} n
+         * @param {string} one
+         * @param {string} many
+         */
         var count = function (n, one, many) { return lmT(n === 1 ? one : many, [n]) }
         if (lm.gameMode === ':battleroyale') {
             var brN = lm.battleRoyale && lm.battleRoyale.players
@@ -143,7 +151,7 @@ function setGUIEvents() {
             /* our bots in the lobby: the spawned bots of this session (message 4), never more than the lobby */
             var ours = window.userBots.startedBots || window.userBots.startSent ? Math.min(window.userBots.spawned || 0, br.players || 0) : 0
             text = ours > 0
-                ? _lmTH('game2.brPlayersBots', 'Players: {0} ({1} real + {2} bots) | State: {3}').replace('{0}', br.players).replace('{1}', br.players - ours).replace('{2}', ours).replace('{3}', stateStr)
+                ? _lmTH('game2.brPlayersBots', 'Players: {0} ({1} real + {2} bots) | State: {3}').replace('{0}', br.players).replace('{1}', /** @type {any} replace() makes the count a string */ (br.players - ours)).replace('{2}', /** @type {any} replace() makes the count a string */ (ours)).replace('{3}', stateStr)
                 : _lmTH('game2.brPlayers', 'Players: {0} | State: {1}').replace('{0}', br.players).replace('{1}', stateStr)
         } else {
             text = _lmTH('game2.brNotInLobby', 'Not in lobby yet')
@@ -208,7 +216,7 @@ function setGUIEvents() {
         // Lobby size: the fewest players a countdown started with here (learned), else 15
         var currentPlayers = br.players || 0
         var brRequired = 15
-        try { var _lmBrL = parseInt(localStorage.getItem('lmBrStartPlayers'), 10); if (_lmBrL >= 2 && _lmBrL <= 200) brRequired = _lmBrL } catch (e) { }
+        try { var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ (localStorage.getItem('lmBrStartPlayers')), 10); if (_lmBrL >= 2 && _lmBrL <= 200) brRequired = _lmBrL } catch (e) { }
         var needed = brRequired - currentPlayers
         if (needed <= 0) {
             toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brLobbyFull', 'Lobby already has {0} players').replace('{0}', currentPlayers))
@@ -249,7 +257,7 @@ function setGUIEvents() {
         window._brFilling = true
         document.getElementById('brFillLobby').style.display = 'none'
         document.getElementById('brStopFill').style.display = ''
-        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brFilling', 'Filling BR lobby with {0} bots…').replace('{0}', needed))
+        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brFilling', 'Filling BR lobby with {0} bots…').replace('{0}', /** @type {any} replace() makes the count a string */ (needed)))
 
         /* No watcher timer: the fill stops when the battle begins or the mode changes (brUpdateSection,
            run by the lobby packets and the server switch) and when the bot connection closes (onclose). */
@@ -266,6 +274,14 @@ function setGUIEvents() {
 }
 
 
+/**
+ * A teammate on the minimap and the team list (application.teamPlayers).
+ * @constructor
+ * @param {number | string} envId
+ * @param {string} cb nick
+ * @param {string} i skin id
+ * @param {string} s skin URL
+ */
 function minimapCell(envId, cb, i, s) {
     this.id = envId;
     this.nick = cb;
@@ -295,9 +311,11 @@ function minimapCell(envId, cb, i, s) {
 
     this.mass = 0;
     this.clanTag = "";
+    /** @type {string | null} */
     this.color = null;
     this.customColor = defaultSettings.miniMapTeammatesColor;
     this.alive = false;
+    /** @type {number | null} */
     this.updateTime = null;
     this.pi2 = 2 * Math.PI;
 
@@ -306,21 +324,32 @@ function minimapCell(envId, cb, i, s) {
      * Stores a pre-rendered offscreen canvas of the nick text
      * so we don't call fillText/strokeText every frame.
      */
+    /** @type {HTMLCanvasElement | null} */
     this._nickCache = null;     /* offscreen canvas */
+    /** @type {string | null} */
     this._nickCacheKey = null;  /* cache invalidation key */
 
+    /**
+     * @this {minimapCell}
+     * @param {unknown} i
+     * @param {unknown} inRevIdx
+     */
     this.setColor = function (i, inRevIdx) {
         /*
          * Colors come from other players over the team relay and are later
          * inserted into HTML style attributes (teamboard, colored chat nicks).
          * Accept only #rgb / #rrggbb so a crafted value cannot break out.
          */
+        /**
+         * @param {unknown} value
+         * @returns {value is string}
+         */
         var isHexColor = function (value) {
             return typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);
         };
         /* the white of a teammate that sent no colour is for the minimap and team list only:
          * _lmColorSent says the colour is the teammate's own, so only then it colours cells */
-        if (isHexColor(i)) this._lmColorSent = true;
+        if (isHexColor(i)) /** @type {{ _lmColorSent?: boolean }} a field the team colour code reads */ (this)._lmColorSent = true;
         this.color = isHexColor(i) ? i : (this.color || '#ffffff');
         if (isHexColor(inRevIdx) && 7 === inRevIdx.length) {
             this.customColor = inRevIdx;
@@ -331,6 +360,11 @@ function minimapCell(envId, cb, i, s) {
      * Set raw target position.
      * On the very first update, snap animated position
      * to the target immediately (no lerp from 0,0).
+     */
+    /**
+     * @this {minimapCell}
+     * @param {number} px
+     * @param {number} py
      */
     this.setPosition = function (px, py) {
         this.x = px;
@@ -347,6 +381,7 @@ function minimapCell(envId, cb, i, s) {
      * the nick text appearance.  If anything changes
      * the cached canvas is invalidated.
      */
+    /** @this {minimapCell} */
     this._buildNickCacheKey = function () {
         return (
             this.nick + '|' +
@@ -363,6 +398,7 @@ function minimapCell(envId, cb, i, s) {
      * Render the nick text to an offscreen canvas.
      * Called only when the cache key changes.
      */
+    /** @this {minimapCell} */
     this._renderNickCache = function () {
         var key = this._buildNickCacheKey();
         if (this._nickCacheKey === key && this._nickCache) {
@@ -378,14 +414,16 @@ function minimapCell(envId, cb, i, s) {
             defaultSettings.miniMapNickFontFamily;
 
         /* Measure text width on a temporary context */
-        if (!minimapCell._measureCtx) {
+        /* the measuring context is kept on the constructor (minimapCell._measureCtx); a 2d context
+         * of a new canvas is never null */
+        if (!/** @type {LmMinimapCellCtor} */ (minimapCell)._measureCtx) {
             var mc = document.createElement('canvas');
             mc.width = 1;
             mc.height = 1;
-            minimapCell._measureCtx = mc.getContext('2d');
+            /** @type {LmMinimapCellCtor} */ (minimapCell)._measureCtx = /** @type {CanvasRenderingContext2D} */ (mc.getContext('2d'));
         }
-        minimapCell._measureCtx.font = font;
-        var metrics = minimapCell._measureCtx.measureText(this.nick);
+        /** @type {CanvasRenderingContext2D} */ (/** @type {LmMinimapCellCtor} */ (minimapCell)._measureCtx).font = font;
+        var metrics = /** @type {CanvasRenderingContext2D} */ (/** @type {LmMinimapCellCtor} */ (minimapCell)._measureCtx).measureText(this.nick);
         var textWidth = Math.ceil(metrics.width);
         var strokePad = defaultSettings.miniMapNickStrokeSize || 0;
         var fontSize = defaultSettings.miniMapNickSize || 10;
@@ -398,7 +436,7 @@ function minimapCell(envId, cb, i, s) {
         }
         this._nickCache.width = cw;
         this._nickCache.height = ch;
-        var ctx = this._nickCache.getContext('2d');
+        var ctx = /** @type {CanvasRenderingContext2D} a 2d context of a canvas is never null */ (this._nickCache.getContext('2d'));
 
         ctx.font = font;
         ctx.textAlign = 'center';
@@ -417,6 +455,15 @@ function minimapCell(envId, cb, i, s) {
         ctx.fillText(this.nick, cx, cy);
     };
 
+    /**
+     * @this {minimapCell}
+     * @param {CanvasRenderingContext2D} options the minimap's context
+     * @param {number} margin
+     * @param {number} mult
+     * @param {unknown} startcode
+     * @param {unknown} endcode
+     * @param {string} value the dot colour
+     */
     this.drawPosition = function (options, margin, mult, startcode, endcode, value) {
         if (!(!this.alive || startcode && endcode && this.id != endcode)) {
 
@@ -512,7 +559,7 @@ const menuLeft4 = new ContextMenu({
 });
 
 function leftClickOpen3() {
-    var temp11 = document.getElementById("skin").value
+    var temp11 = /** @type {HTMLInputElement} */ (document.getElementById("skin")).value
     var templ3 = temp11.replace("https://", "").split(".github.io")[0]
     var templ4 = temp11.replace("https://", "").split(".github.io")[1]
     var temp12 = "https://github.com/" + templ3 + "/" + templ3 + ".github.io/blob/master" + templ4
@@ -546,6 +593,7 @@ function leftClickRun() {
     hideContextMenu()
 }
 
+/** @param {MouseEvent} evt */
 function openContextMenu(evt) {
     /* not while the left or right button runs a hotkey (they were the mouse split / feed switches) */
     var _lmHk = window.hotkeys || {};
@@ -562,26 +610,29 @@ function openContextMenu(evt) {
     }
 }
 
+/** @param {MouseEvent} evt */
 function openContextMenu4(evt) {
-    if (document.getElementById("skin").value.includes('.github.io/')) {
+    if (/** @type {HTMLInputElement} */ (document.getElementById("skin")).value.includes('.github.io/')) {
         evt.preventDefault();
         const time = menuLeft4.isOpen() ? 100 : 0;
         menuLeft4.hide();
         setTimeout(() => {
             menuLeft4.show(evt.pageX, evt.pageY)
         }, time);
-        document.getElementById("skin").addEventListener('click', hideContextMenu4, false);
+        /** @type {HTMLInputElement} */ (document.getElementById("skin")).addEventListener('click', hideContextMenu4, false);
     }
 }
 
+/** @param {Event} [evt] */
 function hideContextMenu(evt) {
     menuLeft.hide();
     window.canvasElem.removeEventListener('click', hideContextMenu);
 }
 
+/** @param {Event} [evt] */
 function hideContextMenu4(evt) {
     menuLeft4.hide();
-    document.getElementById("skin").removeEventListener('click', hideContextMenu4);
+    /** @type {HTMLInputElement} */ (document.getElementById("skin")).removeEventListener('click', hideContextMenu4);
 }
 //Animated Skins
 /* Legacy animated PNG skins (animatedskins: nick -> { color, frames: [{ id, delay in s }] }, from
@@ -593,6 +644,7 @@ function hideContextMenu4(evt) {
  * (setVanillaSkins: option switched, connect) and stop starts a new generation: a callback of an
  * older one does nothing. Was: one timeout per frame per nick, never cancelled, so a restart
  * doubled the pending frames and switching the option off left them all running. */
+/** @returns {LmAnimSkinsState} */
 function lmAnimSkinsState() {
     return window._lmAnimSkins || (window._lmAnimSkins = { gen: 0, timer: null, t0: 0, period: 0, jobs: [] });
 }
@@ -611,8 +663,13 @@ function animateSkincheck() {
     lmAnimSkinsCycle(A, A.gen, Date.now());
 }
 /* a new cycle: the animated nicks on the leaderboard now (each once) and their frame times */
+/**
+ * @param {LmAnimSkinsState} A
+ * @param {number} gen
+ * @param {number} now
+ */
 function lmAnimSkinsCycle(A, gen, now) {
-    var jobs = [], seen = {}, top = 0, i, f;
+    var /** @type {LmAnimSkinJob[]} */ jobs = [], /** @type {Record<string, number>} */ seen = {}, top = 0, i, f;
     var lb = typeof legendmod !== 'undefined' && legendmod ? legendmod.leaderboard : null;
     var defs = typeof animatedskins !== 'undefined' && animatedskins ? animatedskins : null;
     for (i = 0; defs && lb && i < lb.length; i++) {
@@ -638,6 +695,10 @@ function lmAnimSkinsCycle(A, gen, now) {
     A.period = Math.max(top, 1000);
     lmAnimSkinsTick(A, gen);
 }
+/**
+ * @param {LmAnimSkinsState} A
+ * @param {number} gen
+ */
 function lmAnimSkinsTick(A, gen) {
     if (gen !== A.gen) return;
     A.timer = null;
@@ -659,6 +720,10 @@ function lmAnimSkinsTick(A, gen) {
     A.timer = setTimeout(function () { lmAnimSkinsTick(A, gen); }, Math.max(16, next - el));
     window.animateSkinsTimer = A.timer;
 }
+/**
+ * @param {LmAnimSkinJob} j
+ * @param {number} k
+ */
 function lmAnimSkinsShow(j, k) {
     var fr = j.skin.frames[k];
     if (!fr || !fr.id) return;
@@ -669,12 +734,17 @@ function lmAnimSkinsShow(j, k) {
     application.cacheCustomSkin(j.nick, j.skin.color, "https://i.imgur.com/" + fr.id + ".png");
 }
 
+/**
+ * @param {string} nick
+ * @param {string} id
+ */
 function animateCustomSkin(nick, id) {
     /* Optimised: build a by-id index on first call so we avoid scanning
      * every key in animatedskins (O(n)) every 10 seconds.  The index is
      * invalidated if animatedskins is reassigned. */
-    if (!animateCustomSkin._idx || animateCustomSkin._src !== animatedskins) {
-        animateCustomSkin._src = animatedskins;
+    /* the index is kept on the function itself (animateCustomSkin._idx / _src) */
+    if (!/** @type {LmAnimateCustomSkinFn} */ (animateCustomSkin)._idx || /** @type {LmAnimateCustomSkinFn} */ (animateCustomSkin)._src !== animatedskins) {
+        /** @type {LmAnimateCustomSkinFn} */ (animateCustomSkin)._src = animatedskins;
         /* no prototype: the id comes from a teammate ("constructor" found Object) */
         var idx = Object.create(null);
         var keys = Object.keys(animatedskins);
@@ -682,9 +752,9 @@ function animateCustomSkin(nick, id) {
             var entry = animatedskins[keys[i]];
             if (entry && entry.id) idx[entry.id] = entry;
         }
-        animateCustomSkin._idx = idx;
+        /** @type {LmAnimateCustomSkinFn} */ (animateCustomSkin)._idx = idx;
     }
-    var match = animateCustomSkin._idx[id];
+    var match = /** @type {Record<string, LmAnimatedSkin>} set just above */ (/** @type {LmAnimateCustomSkinFn} */ (animateCustomSkin)._idx)[id];
     /* a nick "__proto__" would replace the prototype of the list instead of adding a skin */
     if (match && nick !== '__proto__') animatedskins[nick] = match;
 }
@@ -692,7 +762,7 @@ function animateCustomSkin(nick, id) {
 function PreLcCelebration() {
     if (defaultSettings.checkonetimeLc2 === false) {
         var checkdate;
-        Date.prototype.yyyymmdd = function () {
+        /** @type {LmDateMmDd} legacy prototype extension */ (Date.prototype).yyyymmdd = function () {
             //var yyyy = this.getFullYear().toString();
             var mm = (this.getMonth() + 1).toString(); // getMonth() is zero-based
             var dd = this.getDate().toString();
@@ -700,7 +770,7 @@ function PreLcCelebration() {
             return (mm[1] ? mm : "0" + mm[0]) + "/" + (dd[1] ? dd : "0" + dd[0]); // padding
         };
         var date = new Date();
-        checkdate = date.yyyymmdd();
+        checkdate = /** @type {LmDateMmDd} */ (date).yyyymmdd();
         if (checkdate === "11/12") {
             LcCelebration();
             window.celebrationDay = "LcDay"
@@ -745,6 +815,10 @@ function consoleNotice() {
     console.groupEnd();
 }
 
+/**
+ * @param {string} name
+ * @param {string} [url]
+ */
 function getParameterByName(name, url) {
     if (!url) url = window.location.href;
     name = name.replace(/[\[\]]/g, "\\$&");
@@ -761,6 +835,7 @@ function getParameterByName(name, url) {
     }
 }
 
+/** @param {number} num */
 function kFormatter(num) {
     return num > 999 ? (num / 1000).toFixed(1) + "k" : num;
 }
@@ -773,7 +848,7 @@ function timernow() {
 
 /* Chat box: Up/Down recall your last sent messages. Only when the box is empty or still
  * shows a recalled message unchanged, so arrows keep working while you edit text. */
-$(document).on('keydown', '#message', function (e) {
+$(document).on('keydown', '#message', /** @this {HTMLInputElement} @param {KeyboardEvent} e */ function (e) {
     if (e.keyCode !== 38 && e.keyCode !== 40) return;
     var app = window.application, h = app && app._lmSentHist;
     if (!h || !h.length) return;
@@ -790,7 +865,7 @@ $(document).on('keydown', '#message', function (e) {
 });
 /* Chat box: click a nick to put it into the message box (to answer someone). A click that
  * selects text is left alone. */
-$(document).on('click', '#chat-box .message-nick, #chat-box .command-nick', function () {
+$(document).on('click', '#chat-box .message-nick, #chat-box .command-nick', /** @this {HTMLElement} */ function () {
     try {
         var sel = window.getSelection && String(window.getSelection());
         if (sel) return;

@@ -33,6 +33,8 @@
     "../LMexpress/engine/core/settings/settings-theme.js",
     "../LMexpress/engine/core/settings/theme-presets.js",
     "../LMexpress/engine/core/stats/history-badges.js",
+    "../LMexpress/engine/core/ui/gui-context-chat.js",
+    "../LMexpress/engine/core/ui/team-panels.js",
     "../LMexpress/engine/master/master-client.js",
     "../LMexpress/engine/master/master-config.js",
     "../LMexpress/engine/master/master-oauth.js",

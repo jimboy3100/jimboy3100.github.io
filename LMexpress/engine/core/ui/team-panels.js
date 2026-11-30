@@ -1,9 +1,11 @@
+// @ts-check
 /* team-panels.js — Socket3 team relay, menu panel hide/restore, helper/namechars modals, minimap sectors.
  * Extracted from LMexpress/engine/ogario.v4.js (L91794-L92436).
  */
+/** @param {unknown} [srv] */
 function Socket3enabler(srv) {
     if (!window.socket3Opened && window.noOgarioSocket) {
-        $("#message").keydown(function (event) {
+        $("#message").keydown(/** @param {KeyboardEvent} event */ function (event) {
             if (event.keyCode === 13) {
                 enterChatMessage2();
             }
@@ -13,6 +15,7 @@ function Socket3enabler(srv) {
     return null;
 }
 
+/** @param {unknown} dataObj */
 window.encodeLMInvisibleData = function (dataObj) {
     try {
         var str = JSON.stringify(dataObj);
@@ -29,6 +32,7 @@ window.encodeLMInvisibleData = function (dataObj) {
     } catch (e) { return null; }
 };
 
+/** @param {unknown} str */
 window.decodeLMInvisibleData = function (str) {
     try {
         if (!str || typeof str !== 'string' || !str.startsWith("\uFEFF\u200B")) return null;
@@ -47,6 +51,7 @@ window.decodeLMInvisibleData = function (str) {
     } catch (e) { return null; }
 };
 
+/** @param {any} message a socket 3 relay message: its JSON text or the parsed object (server JSON) */
 function Socket3handler(message) {
     var Socket3data;
     try {
@@ -76,6 +81,7 @@ function Socket3handler(message) {
 }
 
 
+/** @param {any} Socket3data a socket 3 relay message (server JSON) */
 function Socket3updateTeamPlayerSpfc(Socket3data) {
     var h = window.decodeURIComponent(escape(Socket3data.id));
     var message = Socket3data.x;
@@ -90,9 +96,16 @@ function Socket3updateTeamPlayerSpfc(Socket3data) {
  * cells. The nick entries of customSkinsMap can lose them while the team list still has them:
  * a name skin (flag "bait") took the entry, or the map was flushed. loose: the nick without
  * spaces and symbols, kept only when no two teammates share it. Built once per leaderboard. */
+/** @param {unknown} nick */
 function lmLooseNick(nick) {
     return String(nick).replace(/[^\p{L}\p{N}]+/gu, '');
 }
+/**
+ * @param {ArrayLike<{ nick?: unknown, skinURL?: string, skin?: string } | null | undefined> | null | undefined} top5
+ * @param {((url: string) => string) | null} [check]
+ * @param {Record<string, unknown> | null} [blank]
+ * @returns {LmTeamSkins}
+ */
 function lmTeamSkinMap(top5, check, blank) {
     var team = { exact: new Map(), loose: new Map() };
     for (var i = 0; top5 && i < top5.length; i++) {
@@ -109,6 +122,13 @@ function lmTeamSkinMap(top5, check, blank) {
     return team;
 }
 /* the skin of a teammate's cell from lmTeamSkinMap; memo: nick -> loose nick */
+/**
+ * @param {LmTeamSkins | null | undefined} team
+ * @param {string} nick
+ * @param {boolean} [loose]
+ * @param {Map<string, string>} [memo]
+ * @returns {string | null}
+ */
 function lmTeamSkinFor(team, nick, loose, memo) {
     if (!team || !nick) return null;
     if (!loose) return team.exact.get(nick) || null;
@@ -130,6 +150,11 @@ function lmTeamSkinFor(team, nick, loose, memo) {
  * updateTeamPlayers already lists live teammates as copies, so only a missing one is added
  * (displayTop5 also runs on its own when the row limit changes). */
 var LM_TEMP_TEAMMATE_TIMEOUT = 6000;
+/**
+ * @param {Record<string, any> | null | undefined} teamPlayers application.teamPlayers (team player objects: no contract yet)
+ * @param {any[] | null | undefined} top5 application.top5 (same objects)
+ * @param {number} now
+ */
 function lmTop5TempTeammates(teamPlayers, top5, now) {
     if (!teamPlayers || !top5) return;
     var keys = Object.getOwnPropertyNames(teamPlayers);
@@ -150,6 +175,7 @@ function lmTop5TempTeammates(teamPlayers, top5, now) {
     }
 }
 
+/** @param {any} Socket3data a socket 3 relay message (server JSON) */
 function Socket3updateTeamPlayer(Socket3data) {
     if (!Socket3data) return;
     var rawId = Socket3data.id || Socket3data.nick;
@@ -185,6 +211,7 @@ function Socket3updateTeamPlayer(Socket3data) {
     }
 }
 
+/** @param {any} Socket3data a socket 3 relay message (server JSON) */
 function Socket3updateTeamPlayerPosition(Socket3data) {
     var h = window.decodeURIComponent(escape(application.checkPlayerNick(Socket3data.id)));
     if (!application.teamPlayers[h]) {
@@ -202,6 +229,7 @@ function Socket3updateTeamPlayerPosition(Socket3data) {
     application.teamPlayers[h].lastUpdatedTime = tempTime;
 }
 
+/** @param {any} Socket3data a socket 3 relay message (server JSON) */
 function Socket3updateTeamPlayerDeath(Socket3data) {
     //var h = application.checkPlayerNick(Socket3data.id);	
     var h = window.decodeURIComponent(escape(application.checkPlayerNick(Socket3data.id)));
@@ -216,6 +244,10 @@ function Socket3updateTeamPlayerDeath(Socket3data) {
 //Socket3.send(JSON.stringify({ com: "pos", id: customLMID, x: application.getPlayerX(), y: application.getPlayerY(), mass: legendmod.playerMass}));
 
 //sending commands
+/**
+ * @param {number} chattypemsg
+ * @param {string} chatreader
+ */
 function Socket3MessageChat(chattypemsg, chatreader) {
     var temp = {
         com: "chat",
@@ -235,6 +267,12 @@ function Socket3MessageChat(chattypemsg, chatreader) {
     //Socket3DisplaychatMsg(chattypemsg, application.playerID, ogarcopythelb.nick, chatreader)
 }
 
+/**
+ * @param {number} b chat type
+ * @param {unknown} c sender id
+ * @param {string} x nick
+ * @param {string} d text
+ */
 function Socket3DisplaychatMsg(b, c, x, d) {
     var time;
     timernow();
@@ -283,7 +321,7 @@ function repeatSendingSpecialSkins() {
 var LM_MENU_PANELS = '#main-menu, #skins-panel, #quick-menu, #exp-bar';
 function lmMenuPanelsHide() {
     /* a second window opened over the first keeps the first one's record */
-    if (!window._lmMenuPanelsShown) window._lmMenuPanelsShown = $(LM_MENU_PANELS).filter(function () { return $(this).css('display') !== 'none'; });
+    if (!window._lmMenuPanelsShown) window._lmMenuPanelsShown = $(LM_MENU_PANELS).filter(/** @this {HTMLElement} */ function () { return $(this).css('display') !== 'none'; });
     $(LM_MENU_PANELS).hide();
 }
 function lmMenuPanelsRestore() {
@@ -543,6 +581,7 @@ function rotateminimapsectors() {
     }
 }
 
+/** @param {unknown} [fullornot] */
 function toggleFullScreen(fullornot) {
     /* Use the real fullscreen state: a private flag went out of sync when
      * the user left fullscreen with Esc/F11, so the next click did nothing. */
@@ -557,6 +596,7 @@ function toggleFullScreen(fullornot) {
     }
 }
 
+/** @param {LmFullscreenElement} element */
 function launchIntoFullscreen(element) {
     if (element.requestFullscreen) {
         var req = element.requestFullscreen();
