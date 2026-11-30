@@ -14,7 +14,7 @@ function _lmMT(key, en, vars) {
     return window.LMi18n ? window.LMi18n.format(en, vars) : en;
 }
 /* "[Master]:" / "[SERVER]:" in front of a toast, in the chosen language */
-/** @param {string} which @returns {string} */
+/** @param {string} [which] "server" for [SERVER], else [Master] @returns {string} */
 function _lmMTag(which) {
     return '<b>[' + (which === 'server' ? _lmMT('pack.server', 'SERVER') : _lmMT('misc.login.tagMaster', 'Master')) + ']:</b> ';
 }

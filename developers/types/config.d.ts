@@ -127,3 +127,23 @@ declare function _lmHudScaleNow(value?: unknown, screenH?: number): number;
 declare function _lmMenuFitQueue(): void;
 /* engine/core/stats/history-badges.js: ' data-i18n-<attr>="key" <attr>="text"' */
 declare function _lmG1a(attr: string, key: string): string;
+
+/* master-client.js globals by bare name */
+/* window.LM (modules/utils/_namespace.js) */
+declare var LM: LmModules;
+/* window.ogario: the old ogario core's settings object (untyped page object: any member) */
+declare var ogario: Record<string, any>;
+/* engine/ogario.v4.master.regionobj.js: country code -> agar.io region */
+declare var regionobj: Record<string, string>;
+/* master-client.js window.userData: the jqXHR of the /getCountry request (jQuery, compatibility boundary) */
+declare var userData: any;
+/* Facebook JS SDK (loaded by the page): compatibility boundary */
+declare var FB: any;
+/* the region names of the region list in the chosen language (languages/lm-i18n.js) */
+declare var Premadeletter134: string, Premadeletter135: string, Premadeletter136: string, Premadeletter137: string,
+    Premadeletter138: string, Premadeletter139: string, Premadeletter139a: string, Premadeletter140: string,
+    Premadeletter140a: string;
+/* the jqXHR jQuery passes to beforeSend (only the call the master files make) */
+interface LmJqXhr { setRequestHeader(name: string, value: string | number): void; }
+/* master-client.js joinParty options */
+interface LmPartyJoinOptions { rejoin?: boolean; _lmRealmRecovery?: boolean; [key: string]: unknown; }

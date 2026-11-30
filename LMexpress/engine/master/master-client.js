@@ -1,3 +1,4 @@
+// @ts-check
 /* master-client.js — window.master REST API client (versioning, regions, findServer, party, XHR/token refresh).
  * Extracted from LMexpress/engine/ogario.v4.master.js (L773-L2196).
  */
@@ -89,6 +90,7 @@
 
             $.ajax("//agar.io/agario.core.js", {
                 error() {},
+                /** @param {string} sketchContents the text of agario.js */
                 success(sketchContents) {
                     var optionMatch = sketchContents.match(/\w\[\w\+\d+>>\d\]=\w;\w+\(\w,(\d+)\);/);
                     if (optionMatch) {
@@ -105,6 +107,7 @@
 		}
 			
         },
+        /** @param {unknown} clientVersion @param {string} serverVersion */
         setClientVersion(clientVersion, serverVersion) {
             var parsedClientVersion =
                 Number(clientVersion);
@@ -144,6 +147,7 @@
                 this.reconnect(true);
             }
         },
+        /** @param {string} serverVersion */
         setxsupportprotoversion(serverVersion) {			
             if (this.xsupportprotoversion != serverVersion) {
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing x-support version...");
@@ -153,6 +157,7 @@
                 this.reconnect(true);				
             }
         },		
+        /** @param {string} serverVersion */
         setProtocolVersion(serverVersion) {			
             if (this.protocolVersion != serverVersion) {
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing protocol version...");
@@ -162,6 +167,7 @@
                 this.reconnect(true);				
             }
         },			
+        /** @param {unknown} styleValue */
         parseClientVersion(styleValue) {
             var parts =
                 String(
@@ -221,6 +227,7 @@
              * region meanwhile (?sip= link, private server, region list), do not move them. */
             var regionGeneration = this.connectionGeneration;
             window.userData = $.ajax(master.master_url_http + "/getCountry", {
+                /** @param {LmJqXhr} xhr */
                 beforeSend(xhr) {
                     return xhr.setRequestHeader("Accept", "text/plain"), xhr.setRequestHeader("Accept", "*/*"), xhr.setRequestHeader("Accept", "q=0.01"), xhr.setRequestHeader("Content-Type", "application/octet-stream"), xhr.setRequestHeader("x-support-proto-version", master.xsupportprotoversion), xhr.setRequestHeader("x-client-version", master.clientVersion), true;
                 },
@@ -239,6 +246,7 @@
                         toastr.warning(_lmMTag() + _lmMT('noRegion', 'Could not determine your region. Select a region manually.'));
                     }
                 },
+                /** @param {any} playlistCopy the /getCountry JSON (server data) */
                 success(playlistCopy) {
                 /* .text(): JSON.stringify does not escape < and >. */
                 $("#response").text(JSON.stringify(playlistCopy, null, 4));
@@ -270,6 +278,7 @@
                 crossDomain: true
             });
         },
+        /** @param {string} segment */
         setRegionCode(segment) {
             if (regionobj.hasOwnProperty(segment)) {
                 this.setRegion(regionobj[segment], false);
@@ -279,6 +288,7 @@
                 }
             }
         },
+        /** @param {string} items @param {boolean} [left] */
         setRegion(items, left) {
             if (null == left) {
                 left = true;
@@ -339,12 +349,12 @@
         },
         refreshRegionInfo() {
             var that = this;
-            this.makeMasterSimpleRequest("info", "text", function(data) {
+            this.makeMasterSimpleRequest("info", "text", /** @param {any} data the /info text, then its JSON (server data) */ function(data) {
                 /* a non-JSON answer (proxy/error page) left the counts stale with an exception */
                 try { data = JSON.parse(data); } catch (e) { return; }
                 var regions = data && data.regions;
                 if (!regions) return;
-                var i;
+                /** @type {string} */ var i;
                 for (i in regions) {
                     if (regions.hasOwnProperty(i)) {
 						var tempRegion=that.regionNames[i];
@@ -375,7 +385,7 @@
 						else if (that.regionNames[i] == " -- Select a Region -- "){
 							tempRegion = Premadeletter140a;
 						}						
-						$('#region option').filter(function() { return this.value === i; }).text(tempRegion + " (" + regions[i].numPlayers + ")");
+						$('#region option').filter(/** @this {HTMLOptionElement} */ function() { return this.value === i; }).text(tempRegion + " (" + regions[i].numPlayers + ")");
                         //$('#region option[value="' + i + '').text(that.regionNames[i] + " (" + regions[i].numPlayers + ")");
                     }
                 }
@@ -383,7 +393,7 @@
         },
         getRegionNames() {
             var PL$5 = this;
-            $("#region option").each(function() {
+            $("#region option").each(/** @this {HTMLOptionElement} */ function() {
                 var bigg_id = $(this).val();
                 var this_gene_data = $(this).text();
                 if (!PL$5.regionNames.hasOwnProperty(bigg_id)) {
@@ -391,6 +401,7 @@
                 }
             });
         },
+        /** @param {string} val @param {boolean} [opt_validate] */
         setGameMode(val, opt_validate) {
             if (null == opt_validate) {
                 opt_validate = true;
@@ -415,6 +426,7 @@
                 this.reconnect(false, "mode-change");
             }
         },
+        /** @param {string} value */
         applyGameMode(value) {
             $("#helloContainer, #overlays-hud").attr("data-gamemode", value);
             $("#gamemode").val(value);
@@ -426,6 +438,7 @@
             var n = $("#gamemode").val();
             this.setGameMode(n);
         },
+        /** @param {string | null} [id] @param {string | null} [params] @param {number | null} [generation] */
         findServer(id, params, generation) {
             if (generation == null) {
                 generation = this.connectionGeneration;
@@ -487,6 +500,7 @@
             this.makeMasterRequest(
                 headers.endpoint_version + "/" + picKey,
                 container,
+                /** @param {any} response the master server reply (server data, checked below) */
                 function(response) {
                     if (
                         requestNumber !== options.curValidFindServer ||
@@ -556,6 +570,7 @@
             );
         },
         /* true (and stops) after the 3rd failed findServer of this connection attempt */
+        /** @param {unknown} generation */
         _lmFindGiveUp(generation) {
             if (this._lmFindGen !== generation || this._lmFindAttempts < 3) return false;
             clearTimeout(this.findServerTimer);
@@ -575,8 +590,9 @@
             }
             return true;
         },
+        /** @param {unknown} args @param {unknown} object @param {unknown} source @param {unknown} source2 */
         setRequestMsg(args, object, source, source2) {
-            var encodeVarint = function(target, value) {
+            var encodeVarint = /** @param {number[]} target @param {number} value */ function(target, value) {
                 value = Math.max(0, Number(value) || 0);
                 do {
                     var byte = value & 127;
@@ -584,16 +600,16 @@
                     target.push(value ? byte | 128 : byte);
                 } while (value);
             };
-            var encodeText = function(value) {
+            var encodeText = /** @param {unknown} value */ function(value) {
                 var text = unescape(encodeURIComponent(String(value == null ? '' : value)));
                 var bytes = [];
                 for (var i = 0; i < text.length; i++) bytes.push(text.charCodeAt(i));
                 return bytes;
             };
-            var appendBytes = function(target, bytes) {
+            var appendBytes = /** @param {number[]} target @param {ArrayLike<number>} bytes */ function(target, bytes) {
                 for (var i = 0; i < bytes.length; i++) target.push(bytes[i]);
             };
-            var appendField = function(target, tag, bytes) {
+            var appendField = /** @param {number[]} target @param {number} tag @param {ArrayLike<number>} bytes */ function(target, tag, bytes) {
                 target.push(tag);
                 encodeVarint(target, bytes.length);
                 appendBytes(target, bytes);
@@ -602,32 +618,34 @@
             /* Bouncer_request_data: 1 regionInfo {1 region, 2 gamemode},
              * 2 findServerWithFriends {2 friendFacebookId}, 3 getToken {1 token}.
              * Friends and token are top-level fields, not part of regionInfo. */
-            var payload = [];
+            /** @type {number[]} */ var payload = [];
             appendField(payload, 10, encodeText(args));
             appendField(payload, 18, encodeText(object));
 
-            var output = [];
+            /** @type {number[]} */ var output = [];
             appendField(output, 10, payload);
             if (Array.isArray(source2) && source2.length) {
-                var friendsPayload = [];
+                /** @type {number[]} */ var friendsPayload = [];
                 source2.forEach(function(element) {
                     appendField(friendsPayload, 18, encodeText(element));
                 });
                 appendField(output, 18, friendsPayload);
             }
             if (source != null) {
-                var sourcePayload = [];
+                /** @type {number[]} */ var sourcePayload = [];
                 appendField(sourcePayload, 10, encodeText(source));
                 appendField(output, 26, sourcePayload);
             }
             return new Uint8Array(output);
         },
+        /** @param {string} _wid_attr @param {unknown} data @param {(reply: any) => void} callback gets the reply (server data) @param {(xhr: unknown, status: string, errorThrown: string) => void} [timeout_callback] @param {string | null} [type] */
         makeMasterRequest(_wid_attr, data, callback, timeout_callback, type) {
             if (type == null) {
                 type = "application/octet-stream";
             }
 
             $.ajax("https://" + headers.master_url + "/" + _wid_attr, {
+                /** @param {LmJqXhr} xhr */
                 beforeSend(xhr) {
                     xhr.setRequestHeader("Accept", "text/plain, */*;q=0.01");
                     xhr.setRequestHeader("Content-Type", type);
@@ -635,11 +653,13 @@
                     xhr.setRequestHeader("x-client-version", master.clientVersion);
                     return true;
                 },
+                /** @param {unknown} xhr @param {string} status @param {string} errorThrown */
                 error(xhr, status, errorThrown) {
                     if (timeout_callback) {
                         timeout_callback(xhr, status, errorThrown);
                     }
                 },
+                /** @param {unknown} playlistCopy */
                 success(playlistCopy) {
                     if (callback) {
                         callback(playlistCopy);
@@ -654,12 +674,14 @@
                 crossDomain: true
             });
         },
+        /** @param {string} key @param {string} dataType @param {(data: any) => void} success gets the reply (server data) @param {() => void} [error] */
         makeMasterSimpleRequest(key, dataType, success, error) {
             //if (key){
 				//key = key = + "/";
 			//}
 			var obj = this;
             $.ajax("https://" + headers.master_url + "/" + key, {
+                /** @param {LmJqXhr} xhr */
                 beforeSend(xhr) {
                     return xhr.setRequestHeader("x-support-proto-version", master.xsupportprotoversion), xhr.setRequestHeader("x-client-version", master.clientVersion), true;
                 },
@@ -668,6 +690,7 @@
                         error();
                     }
                 },
+                /** @param {unknown} nextModel */
                 success(nextModel) {
                     success(nextModel);
                 },
@@ -696,6 +719,7 @@
             }
             this.setGameMode(":party");
         },
+        /** @param {string | null} [d] the party token or a link with it @param {LmPartyJoinOptions} [joinOptions] */
         joinParty(d, joinOptions) {
             joinOptions = joinOptions || {};
             if (window.legendModFromWebsite) {
@@ -766,6 +790,7 @@
                 headers.endpoint_version +
                     "/getToken",
                 label,
+                /** @param {any} moduleParams the join reply (server data, checked below) */
                 function(moduleParams) {
                     if (joinGeneration !== scopeHeaderOverrides.connectionGeneration) return;
                     /* The official client joins only on status "ok" (agario.js joinParty);
@@ -882,12 +907,14 @@
         /* A party join that fails (expired code, network error) must not leave the
          * client without a connection or stuck on :party (a later reconnect would
          * create a new party). Go back to the previous mode and reconnect. */
+        /** @param {string} [previousMode] */
         _lmPartyJoinFailed(previousMode) {
             this.partyToken = "";
             this.setGameMode(previousMode && previousMode !== ":party" ? previousMode : ":ffa", false);
             this.replaceHistoryState(self.location.pathname + self.location.search);
             this.reconnect(false, "party-join-failed");
         },
+        /** @param {string} value */
         setPartyState(value) {
             if ("9" === value) {
                 this.updatePartyToken();
@@ -899,6 +926,7 @@
             }
             $("#helloContainer").attr("data-party-state", value);
         },
+        /** @param {unknown} body @param {number | null} [generation] */
         connect(body, generation) {
             if (generation == null) {
                 generation = this.connectionGeneration;
@@ -994,6 +1022,7 @@
                 );
             }
         },
+        /** @param {boolean} [table] @param {string} [reason] */
         reconnect(table, reason) {
             if (window.legendModFromWebsite) {
                 return false;
@@ -1058,6 +1087,7 @@
             this.authGeneration = (this.authGeneration || 0) + 1;
             return this.authGeneration;
         },
+        /** @param {boolean} [clearGiveUp] */
         _lmResetRealmRecovery(clearGiveUp) {
             this._lmRealmTries = 0;
             this._lmRealmToasted = false;
@@ -1068,6 +1098,7 @@
             }
             if (clearGiveUp) this._lmFindGaveUp = false;
         },
+        /** @param {boolean} [hasAuth] */
         _lmShowRealmStopToast(hasAuth) {
             if (this._lmRealmToasted || typeof toastr === "undefined") return;
             this._lmRealmToasted = true;
@@ -1206,7 +1237,7 @@
                 this._lmRealmTries = 1;
                 console.warn("[Master] Realm rejected connection (reason 11), trying one recovery server (" + (hasAuth ? "authenticated" : "guest") + ")");
                 var realmMaster = this;
-                var realmGeneration;
+                /** @type {number} */ var realmGeneration;
                 clearTimeout(this.findServerTimer);
                 this.findServerTimer = null;
                 this._lmFindGen = null;
@@ -1257,7 +1288,7 @@
                  */
                 var dropAuthGen = this.authGeneration || 0;
                 var refreshMaster = this;
-                this.refreshSocialToken(true, function (ok) {
+                this.refreshSocialToken(true, /** @param {boolean} ok */ function (ok) {
                     if ((refreshMaster.authGeneration || 0) !== dropAuthGen) {
                         return;
                     }
@@ -1330,11 +1361,13 @@
         recaptchaRequested() {
             window.agarCaptcha.requestCaptcha(true);
         },
+        /** @param {string} mmCoreSplitViewBlock */
         sendRecaptchaResponse(mmCoreSplitViewBlock) {
             if (self.core) {
 					self.core.recaptchaHandlerResponse(mmCoreSplitViewBlock);				
 			}
         },
+        /** @param {string} n */
         notifyToken(n) {
             this.sendRecaptchaResponse(n);
         },
@@ -1395,6 +1428,7 @@
         checkPartyHash() {
             return self.location.hash && 7 == self.location.hash.length;
         },
+        /** @param {string} name */
         replaceHistoryState(name) {
             if (self.history && self.history.replaceState) {
                 self.history.replaceState({}, self.document.title, name);
@@ -1403,6 +1437,7 @@
         facebookLogin() {
             self.facebookLogin();
         },
+        /** @param {string} session */
         doLoginWithFB(session) {
             var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "facebook" || this.accessToken !== session) this._lmMonitorProfile = null;
@@ -1415,6 +1450,7 @@
             this._startTokenRefresh();
             this._reloginOnProviderSwitch(prevContext);
         },
+        /** @param {string} value */
         doLoginWithGPlus(value) {
             var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "google" || this.accessToken !== value) this._lmMonitorProfile = null;
@@ -1437,12 +1473,14 @@
         /* A Facebook/Google login while Discord is the Expanding Land login (Discord sets no
          * context): Discord's state is ended, otherwise every Expanding Land beacon re-sent the
          * Discord token (gplusRelogin) instead of this login. Returns the previous provider. */
+        /** @param {string | null} prevContext */
         _lmEndDiscordLogin(prevContext) {
             var a = window._lwAuth;
             if (prevContext || !a || a.provider !== "discord" || !a.state || a.state === "idle") return prevContext;
             if (typeof window._lwResetAuthState === "function") window._lwResetAuthState();
             return "discord";
         },
+        /** @param {string | null} prevContext */
         _reloginOnProviderSwitch(prevContext) {
             var lm = window.legendmod;
             if (!prevContext || prevContext === this.context || !lm || lm.loginConfirmed !== true) return;
@@ -1469,9 +1507,10 @@
         },
         /* force: skip the token-age check (server said the token expired).
          * onDone(ok), optional, is called once with the result. */
+        /** @param {boolean} [force] @param {(ok: boolean) => void} [onDone] */
         refreshSocialToken(force, onDone) {
             var doneCalled = false;
-            var done = function (ok) {
+            var done = /** @param {boolean} ok */ function (ok) {
                 if (doneCalled) return;
                 doneCalled = true;
                 if (typeof onDone === "function") onDone(ok);
@@ -1484,7 +1523,7 @@
                     var authInstance = self.gapi.auth2.getAuthInstance();
                     var googleUser = authInstance && authInstance.isSignedIn.get() ? authInstance.currentUser.get() : null;
                     if (googleUser && typeof googleUser.reloadAuthResponse === "function") {
-                        googleUser.reloadAuthResponse().then(function (auth) {
+                        googleUser.reloadAuthResponse().then(/** @param {{ id_token?: string } | null | undefined} auth */ function (auth) {
                             if (refreshAuthGen !== (m.authGeneration || 0)) { done(false); return; }
                             if (auth && auth.id_token && m.context === "google") {
                                 _lmRefreshMonitorProfile(m, "google", auth.id_token);
@@ -1494,7 +1533,7 @@
                             } else {
                                 done(false);
                             }
-                        }).catch(function (err) {
+                        }).catch(/** @param {unknown} err */ function (err) {
                             console.warn("[Master] Google token refresh failed:", err);
                             done(false);
                         });
@@ -1503,7 +1542,7 @@
                     }
                 } else if (this.context === "google" && typeof window._lmGisRefresh === "function") {
                     /* our domains (Google Identity Services): silent re-sign-in of a returning user */
-                    window._lmGisRefresh(function (idToken) {
+                    window._lmGisRefresh(/** @param {string | null | undefined} idToken */ function (idToken) {
                         if (refreshAuthGen !== (m.authGeneration || 0)) { done(false); return; }
                         if (idToken && m.context === "google") {
                             _lmRefreshMonitorProfile(m, "google", idToken);
@@ -1515,7 +1554,7 @@
                         }
                     });
                 } else if (this.context === "facebook" && self.FB && typeof self.FB.getLoginStatus === "function") {
-                    self.FB.getLoginStatus(function (res) {
+                    self.FB.getLoginStatus(/** @param {{ status?: string, authResponse?: { accessToken?: string, userID?: string } | null } | null | undefined} res */ function (res) {
                         if (refreshAuthGen !== (m.authGeneration || 0)) { done(false); return; }
                         if (res && res.status === "connected" && res.authResponse && res.authResponse.accessToken && m.context === "facebook") {
                             _lmRefreshMonitorProfile(m, "facebook", res.authResponse.accessToken, res.authResponse.userID);
@@ -1600,7 +1639,7 @@
         },
         setUI() {
             var chat = this;
-            $("[data-itr]").each(function() {
+            $("[data-itr]").each(/** @this {HTMLElement} */ function() {
                 var o = $(this);
                 var i = o.attr("data-itr");
                 o.html(self.i18n(i));
@@ -1611,19 +1650,19 @@
                 if ($('#region').val() === 'Private') return;
                 chat.handleChangeMode();
             });
-            $(".btn-play, .btn-play-guest").on("click", function(result) {
+            $(".btn-play, .btn-play-guest").on("click", /** @param {Event} result */ function(result) {
                 result.preventDefault();
                 chat.setNick();
             });
-            $(".btn-spectate").on("click", function(result) {
+            $(".btn-spectate").on("click", /** @param {Event} result */ function(result) {
                 result.preventDefault();
                 chat.spectate();
             });
-            $("#create-party-btn-2").on("click", function(event) {
+            $("#create-party-btn-2").on("click", /** @param {Event} event */ function(event) {
                 event.preventDefault();
                 chat.createParty();
             });
-            $("#join-party-btn-2").on("click", function(result) {
+            $("#join-party-btn-2").on("click", /** @param {Event} result */ function(result) {
                 result.preventDefault();
                 chat.joinParty($("#party-token").val());
             });
@@ -1650,7 +1689,7 @@
 			var friendsMaster = this;
 			FB.api("me/friends","GET",{
                     fields: "id, name, picture"
-                    }, function(response) {
+                    }, /** @param {any} response the Facebook SDK reply (checked below) */ function(response) {
 						if (friendsAuthGen !== (friendsMaster.authGeneration || 0) || friendsMaster.context !== "facebook") return;
 						if (response != null && response.data != null) {
 							window.facebookFriends=response.data;							
