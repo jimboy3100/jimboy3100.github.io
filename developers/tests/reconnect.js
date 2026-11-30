@@ -1667,6 +1667,9 @@ pending.push((async function () {
         a.connects.length === 1 && a.connects[0] === 'wss://party.delt.io', JSON.stringify(a.connects));
     check('EN-1: ...and the Private list shows the link\'s mode (m=10020)', a.dom.gm === '10020', a.dom.gm);
     check('EN-5: ...and plays the mode the Private list gives that entry (10020, party.delt.io: :party, not the raw m= number)', a.LMo.gameMode === ':party', a.LMo.gameMode);
+    /* R12-1: no change event and the timer skips, so the room window (Private room 5003, closed without
+     * joining) needs the link's entry to put the list back to */
+    check('R12-1: ...and the room window has the link\'s entry to restore (_lmPrivGmPrev = 10020)', a.ctx._lmPrivGmPrev === '10020', String(a.ctx._lmPrivGmPrev));
     /* nothing connected within the 100 ms: the timer still selects and connects Expanding Land FFA as before */
     const b = run('https://www.legendmod.ml/play.html');
     b.dom.region = 'Private';

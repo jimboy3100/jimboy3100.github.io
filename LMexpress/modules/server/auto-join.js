@@ -60,6 +60,9 @@
                  * (m=) is shown when the list has it */
                 var _lmSipMode = String(window.realmodePS).replace(/[^0-9]/g, '');
                 if (_lmSipMode && $('#gamemode option[value="' + _lmSipMode + '"]').length) $('#gamemode').val(_lmSipMode);
+                /* the room window puts this back when it closes without joining (no change event here,
+                 * and _lmSyncPrivateList skips an entry already shown) */
+                window._lmPrivGmPrev = String($('#gamemode').val() || '');
             }
 
             if (sipTarget === $('#server-token').val()) return;
