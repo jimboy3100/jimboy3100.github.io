@@ -4169,8 +4169,8 @@ class Spect {
              * and shared look are kept */
             let colName = name;
             if (!colName && rawColor && knownHere) {
-                if (known._lmSrvName) colName = known._lmSrvName;
-                else if (known._lmMbLookE && known._lmMbLookE.n && (known._lmServerColor || known._lmRawColor) === idColour) colName = known._lmMbLookE.n;
+                /* (one resolver with the main parser and the share step, lmMbLookName) */
+                colName = typeof lmMbLookName === 'function' ? lmMbLookName(known, this.number, this.connectionGeneration, idColour) : (known._lmSrvName || '');
             }
             /* split pieces come without the name on private servers and Expanding Land (a piece
              * there takes its named player's look once it is known); a nameless piece is the one

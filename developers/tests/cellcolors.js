@@ -1068,6 +1068,8 @@ function ccGuardNode() {
         sl('function _lmMbCellRadius(', '/* Bucket size of the search index'),
         sl('function _lmMbSrvName(', '/* How far apart two copies'),
         sl('function lmMbShareLook(hidden, drawn) {', '/* Nearest copy to `cell` in idx'),
+        /* (the hide step's search index a look share reads, _lmMbShareClear: empty here) */
+        sl('function _lmMbIndexNew() {', '/* A main-connection cell can only be hidden'),
         sl('var _lmMbDoCov = [], _lmMbDoRect', 'function lmMbFrameHide() {'),
         sl('/* Does the main connection or a verified spectator (_lmMbDoCov) see this cell? */', 'var _lmMbPosC = '),
         'var _DEATH_SLOWMO_ANIM = 600;',
@@ -1133,6 +1135,160 @@ function ccGuardNode() {
     }
 }
 try { ccGuardNode(); } catch (e) { check('CC-guard: the node checks ran', false, String(e && e.stack || e)); }
+
+/* CC-12..16 (split-cell colour recheck, 2026-11-30): the real colour registry of the players'
+ * pieces in a context of its own (a clean registry, LM.time 100, _lmMbBuildT 10; cap: a low
+ * LM_MB_LOOKS_MAX that only takes the cap's path), pieces as the parsers leave them. CC-17 (the
+ * hide step's look share): fullmaptwin.js. */
+function ccLooks(cap, over) {
+    const x = { Math, Map, Number, String, Array, Object, isFinite, Infinity, NaN };
+    x.window = x;
+    x.legendmod = { time: 100, indexedCells: null };
+    vm.createContext(x);
+    vm.runInContext(looksRadius + '\nvar _lmMbBuildT = 10, _lmMbAll = { n: 0 };\n' + looks + (cap ? '\nLM_MB_LOOKS_MAX = ' + cap + ';' : '') +
+        (over !== undefined ? '\nLM_MB_LOOKS_OVER = ' + over + ';' : ''), x);
+    x.c = (s, raw, col, name, px) => ({ spectator: s, _lmGen: 1, _lmServerColor: raw, _lmSrvName: name || '', color: col, _lmMbLookT: 10, x: px || 0, y: 0,
+        targetX: px || 0, targetY: 0, size: 100 });
+    /* a record of the piece with a colour, as both parsers store it */
+    x.put = (o, name, col, auth) => x.lmMbApplyLook(o, x.lmMbLookPut(o.spectator, o._lmGen, o._lmServerColor, name, col || o.color, !!auth, o, o.x, 0, 100));
+    return x;
+}
+function ccRecheckNode() {
+    const keyOf = (o) => o._lmMbLookE ? o._lmMbLookE.k : null;
+    /* CC-12: a nameless piece given its named player's look (lmMbRawName) went to the nameless look
+     * of its colour at the share step's store (_lmMbLookSet), and kept the player's old colour */
+    const cc12 = () => {
+        const x = ccLooks(), p = x.c(3, '#ff00ff', '#0000ee', 'X'), q = x.c(3, '#ff00ff', '#0000ee', '', 30);
+        x.lmMbApplyLook(p, x.lmMbLookPut(3, 1, '#ff00ff', 'X', '#0000ee', true));
+        x.lmMbRawNote(3, 1, '#ff00ff', 'X', p._lmMbLookE, false, 0, 0, 100);
+        x.lmMbApplyLook(q, x.lmMbLookPut(3, 1, '#ff00ff', x.lmMbRawName(3, 1, '#ff00ff', 30, 0, 100), '#ee00ee', false, q, 30, 0, 100));
+        return { x, p, q };
+    };
+    let s = cc12();
+    s.x._lmMbLookSet(s.q, false);
+    s.x._lmMbLookSet(s.q, false);
+    const k12 = keyOf(s.q), nm12 = typeof s.x.lmMbLookName === 'function' ? s.x.lmMbLookName(s.q, 3, 1, '#ff00ff') : '(no resolver)';
+    s.x.lmMbLookPut(3, 1, '#ff00ff', 'X', '#00ee00', true);
+    check('CC-12: a nameless piece in its named player\'s look keeps it at the share step (one resolver with the parsers) and takes its next colour',
+        k12 === '3.1|#ff00ff|X' && nm12 === 'X' && s.p.color === '#00ee00' && s.q.color === '#00ee00', [k12, nm12, s.p.color, s.q.color]);
+    const sub12 = [];
+    for (const [what, f, want] of [['the same name later', (q) => { q._lmSrvName = 'X'; }, '3.1|#ff00ff|X'], ['another name', (q) => { q._lmSrvName = 'Y'; }, '3.1|#ff00ff|Y'],
+        ['another server colour', (q) => { q._lmServerColor = '#00ffff'; }, '3.1|#00ffff|'], ['a new socket', (q) => { q._lmGen = 2; }, '3.2|#ff00ff|'],
+        ['the registry emptied', (q, x) => { x.lmMbLooksReset(); }, '3.1|#ff00ff|']]) {
+        s = cc12();
+        f(s.q, s.x);
+        s.x._lmMbLookSet(s.q, false);
+        if (keyOf(s.q) !== want) sub12.push(what + ': ' + keyOf(s.q));
+    }
+    check('CC-12: ... until its server name, another server colour, a new socket or an emptied registry says otherwise', !sub12.length, sub12);
+    /* CC-13: a nameless piece in reach of two nameless groups of its colour took the nearest (on a
+     * tie the first listed) for good; it gets a group of its own unless one group is in reach */
+    const grp = (rev, nx) => {
+        const x = ccLooks(), a = x.c(4, '#aa0000', '#aa0000', '', 0), b = x.c(4, '#aa0000', '#bb0000', '', 1000), n = x.c(4, '#aa0000', '#cc0000', '', nx);
+        for (const o of rev ? [b, a] : [a, b]) x.put(o, '');
+        x.put(n, '');
+        return n._lmMbLookE === a._lmMbLookE ? 'a' : n._lmMbLookE === b._lmMbLookE ? 'b' : n.color === '#cc0000' ? 'own' : n.color;
+    };
+    const g13 = [[500, 'own'], [450, 'own'], [5000, 'own'], [150, 'a'], [850, 'b']].map(([nx, want]) => [grp(false, nx), grp(true, nx)].join(',') === want + ',' + want ? '' : nx + ': ' + grp(false, nx) + ',' + grp(true, nx)).filter(Boolean);
+    check('CC-13: a nameless piece in reach of two groups (tie, unequal, either order) takes neither; one in reach of one takes it, of none its own', !g13.length, g13);
+    {
+        /* a named player of that colour and a nameless group both in reach (lmMbRawName) */
+        const x = ccLooks(), X = x.c(4, '#aa0000', '#0000ee', 'X', 0), G = x.c(4, '#aa0000', '#aa0000', '', 300), n = x.c(4, '#aa0000', '#aa0000', '', 150);
+        x.put(X, 'X');
+        x.lmMbRawNote(4, 1, '#aa0000', 'X', X._lmMbLookE, false, 0, 0, 100);
+        x.put(G, '');
+        const nm = x.lmMbRawName(4, 1, '#aa0000', 150, 0, 100);
+        x.put(n, nm);
+        /* private server (split pieces nameless first): the named player seen once two groups are in its reach */
+        const y = ccLooks(), g1 = y.c(4, '#aa0000', '#aa0000', '', -400), g2 = y.c(4, '#aa0000', '#aa0000', '', 400), Y = y.c(4, '#aa0000', '#0000ee', 'Y', 0);
+        y.put(g1, '');
+        y.put(g2, '');
+        y.put(Y, 'Y');
+        y.lmMbRawNote(4, 1, '#aa0000', 'Y', Y._lmMbLookE, true, 0, 0, 100);
+        const late = y.lmMbLookPut(4, 1, '#aa0000', 'Z', '#dd0000', false, g1, -400, 0, 100);
+        check('CC-13: neither the named player nor the nameless group near both takes the piece; two groups near a named piece keep their looks; a late name decides',
+            nm === '' && n._lmMbLookE !== X._lmMbLookE && n._lmMbLookE !== G._lmMbLookE && g1.color === '#aa0000' && g2.color === '#aa0000' && !!late && late.k === '4.1|#aa0000|Z',
+            [nm, keyOf(n), g1.color, g2.color, late && late.k]);
+    }
+    /* CC-14: the cap dropped a look with live pieces: they kept it and the player's next piece got
+     * a new one (two colours) */
+    {
+        const x = ccLooks(3), a = x.c(1, '#ff00ff', '#0000ee', 'X'), b = x.c(1, '#ff00ff', '#ee00ee', 'X');
+        x.put(a, 'X');
+        ['#111111', '#222222', '#333333'].forEach((r, i) => x.lmMbLookPut(1, 1, r, 'N' + i, r, false));
+        x.put(b, 'X');
+        const y = ccLooks(10), live = [];
+        for (let i = 0; i < 10; i++) { const o = y.c(1, '#0000' + (10 + i), '#0000' + (10 + i), 'P' + i); y.put(o, 'P' + i); live.push(o); }
+        y.lmMbLookPut(1, 1, '#ffffff', 'New', '#ffffff', false);
+        const lostY = live.filter((o) => y._lmMbLooks.get(o._lmMbLookE.k) !== o._lmMbLookE).length, nb = y.c(1, '#000018', '#ffffff', 'P8');
+        y.put(nb, 'P8');
+        /* at the bound (LM_MB_LOOKS_OVER 0 here): no new key, no live look dropped */
+        const z = ccLooks(4, 0), zl = [];
+        for (let i = 0; i < 4; i++) { const o = z.c(1, '#0000' + (10 + i), '#0000' + (10 + i), 'P' + i); z.put(o, 'P' + i); zl.push(o); }
+        const zn = z.lmMbLookPut(1, 1, '#ffffff', 'New', '#ffffff', false), lostZ = zl.filter((o) => z._lmMbLooks.get(o._lmMbLookE.k) !== o._lmMbLookE).length;
+        check('CC-14: at the cap no live look is dropped (the auditor\'s fixture, a run of 10 live looks; at the bound no new key)',
+            a._lmMbLookE === b._lmMbLookE && b.color === '#0000ee' && !lostY && nb._lmMbLookE === live[8]._lmMbLookE && nb.color === live[8].color &&
+            zn === null && !lostZ && z._lmMbLooks.size === 4, [b.color, lostY, nb.color, zn && zn.k, lostZ, z._lmMbLooks.size]);
+        /* realistic pressure: 40 players with live pieces among 3000 passing nicks and looks, cap 64;
+         * then 20 of them gone (their looks go first) */
+        const w = ccLooks(64), pl = [];
+        for (let i = 0; i < 40; i++) { const o = w.c(2, '#1' + (10000 + i), '#1' + (10000 + i), 'L' + i); w.put(o, 'L' + i); pl.push(o); }
+        let lostW = 0, maxW = 0;
+        for (let i = 0; i < 3000; i++) {
+            if (i % 3) w.lmMbNickOwns(2, 1, '#2' + (10000 + i), 'n' + i);
+            else w.lmMbLookPut(2, 1, '#3' + (10000 + i), 'm' + i, '#123456', false);
+            if (i === 1500) for (let j = 0; j < 20; j++) pl[j].removed = true;
+            maxW = Math.max(maxW, w._lmMbLooks.size);
+        }
+        for (let j = 20; j < 40; j++) if (w._lmMbLooks.get(pl[j]._lmMbLookE.k) !== pl[j]._lmMbLookE) lostW++;
+        /* (past the cap only while the oldest keys are live, bounded; back at it) */
+        const endW = w._lmMbLooks.size, overW = w.LM_MB_LOOKS_OVER === undefined ? 0 : w.LM_MB_LOOKS_OVER;
+        check('CC-14: pressure (40 live players, 3000 passing keys, cap 64): no live look lost, the map bounded and back at the cap', !lostW && maxW <= 64 + overW && endW <= 64, [lostW, maxW, endW]);
+    }
+    /* CC-15: the share step's store of a forced look (an own cell's profile colour, Party's main
+     * colour) passed the unchanged look without making it forced; and a copy of another connection
+     * with the same colour, time, colour and name took the first one's look */
+    {
+        const x = ccLooks(), o = x.c(2, '#00ff00', '#00ee00', 'F');
+        x.put(o, 'F');
+        const e0 = x._lmMbLookSet(o, false), e1 = x._lmMbLookSet(o, false), e2 = x._lmMbLookSet(o, true), f2 = e2 && e2.f, e3 = x._lmMbLookSet(o, true);
+        o.spectator = 5;
+        const e4 = x._lmMbLookSet(o, false);
+        x.lmMbLooksReset();
+        const e5 = x._lmMbLookSet(o, false);
+        check('CC-15: the share step\'s store: plain then forced makes the look forced, the same again passes, another connection or an emptied registry stores anew',
+            e0 === e1 && e2 === e0 && f2 === true && e3 === e2 && !!e4 && e4.k === '5.1|#00ff00|F' && !!e5 && x._lmMbLooks.get(e5.k) === e5, [f2, e4 && e4.k, !!e5]);
+    }
+    /* CC-16: a relay colour of one connection and a newer one of another: the share step gave the
+     * older forced look back over the newer one (the older first); the latest revision wins, in any
+     * order and direction of three connections, also at the same time, and a later profile change */
+    const conv = (order, sameT) => {
+        const x = ccLooks(), A = x.c(1, '#110000', '#0000ee', 'T'), B = x.c(2, '#220000', '#00ee00', 'T'), C = x.c(3, '#330000', '#ee0000', 'T'), m = { A, B, C };
+        x._lmMbSameCell = () => true;
+        x.legendmod.time = 5;
+        x.put(C, 'T');
+        x.legendmod.time = 10;
+        x.put(A, 'T', '#0000ee', true);
+        x.legendmod.time = sameT ? 10 : 20;
+        x.put(B, 'T', '#00ee00', true);
+        const share = () => { for (const [h, d] of order) x.lmMbShareLook(m[h], m[d]); return [A.color, B.color, C.color].join('/'); };
+        const first = share(), revs = [A, B, C].map((o) => o._lmMbLookE.r).join(), again = share() === first && [A, B, C].map((o) => o._lmMbLookE.r).join() === revs;
+        x.legendmod.time = 30;
+        x.put(A, 'T', '#aa00aa', true);
+        return [first, again, share()];
+    };
+    const pairs = [['A', 'B'], ['B', 'C'], ['C', 'A']], bad16 = [];
+    for (const p of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+        for (const flip of [false, true]) {
+            for (const sameT of [false, true]) {
+                const r = conv(p.map((i) => flip ? [pairs[i][1], pairs[i][0]] : pairs[i]), sameT);
+                if (r[0] !== '#00ee00/#00ee00/#00ee00' || !r[1] || r[2] !== '#aa00aa/#aa00aa/#aa00aa') bad16.push(p.join('') + (flip ? 'f' : '') + (sameT ? 's' : '') + ': ' + r.join(' '));
+            }
+        }
+    }
+    check('CC-16: relay colours on three connections end on the latest (any order and direction, also at one time), unchanged after, then a profile change', !bad16.length, bad16.slice(0, 3));
+}
+try { ccRecheckNode(); } catch (e) { check('CC-12..16: the node checks ran', false, String(e && e.stack || e)); }
 if (ccKnownSkipped) console.log('CC-guard: ' + ccKnownSkipped + ' check(s) that fail on master not run (--cc-known runs them)');
 /* Canvas2D and WebGL draw the colours the parsers gave as the same base colour, and neither
  * changes the cell's colour */

@@ -511,6 +511,96 @@ for (const order of [[3, 2], [2, 3]]) {
     check('a cell of a connection gone from window.spects: not drawn, the verified copy drawn', a.invisible && !b.invisible && !b._lmMbTwin, stateOf([a, b]));
 }
 
+/* CC-17 (split-cell colour recheck, 2026-11-30): two players P and Q of one nick and size, 10
+ * apart; the main socket (0) sees P0 and Q0, a tile (1) sees P1 and Q1 12 off on its first packet
+ * (within the copies' position error, 10.7 at 90 %): P1 and Q0 were paired, and Q's look on the
+ * main socket became P's for good, also once they were 500 apart (an enemy on a unit's own cell:
+ * the profile colour). A colour goes over only when no other copy of either connection could be
+ * the match too (_lmMbShareClear); a pair proven one cell still shares at once. */
+{
+    const world = (n) => {
+        const c = fresh(n), L = c.window.legendmod, objs = new Map();
+        let t = 100000, id = 1;
+        /* spec: key -> [connection, x, server colour, name, radius]; own: key -> profile colour */
+        const frame = (spec, own) => {
+            t += 40;
+            L.time = t;
+            const seen = new Set(), wall = Date.now();
+            for (const [k, s] of Object.entries(spec)) {
+                let o = objs.get(k);
+                if (!o) {
+                    o = { id: id++, spectator: s[0], color: s[2], _lmRawColor: s[2], isFood: false, removed: false, invisible: false, isVirus: false, isEjected: false,
+                        isPlayerCell: false, isPlayerCellMulti: false };
+                    objs.set(k, o);
+                    L.cells.push(o);
+                    c._c = o;
+                    vm.runInContext('lmMbApplyLook(_c, lmMbLookPut(' + s[0] + ', 0, _c._lmRawColor, ' + JSON.stringify(s[3] || '') + ', _c.color, false))', c);
+                }
+                if (own && own[k] && !o.isPlayerCellMulti) {
+                    c._c = o;
+                    vm.runInContext('lmMbLookLeave(_c)', c);
+                    o.isPlayerCellMulti = true;
+                    o.color = own[k];
+                }
+                o._lmSrvName = s[3] || undefined;
+                o.x = o.targetX = s[1];
+                o.y = o.targetY = 1000;
+                o.size = o.targetSize = s[4] || 100;
+                o.updateTime = t;
+                o._lmVX = o._lmVY = 0;
+                seen.add(o);
+            }
+            for (const o of objs.values()) if (!o.removed && !seen.has(o)) o.removed = true;
+            L.cells = L.cells.filter((o) => !o.removed);
+            Object.assign(L, { srvViewMinX: -5000, srvViewMinY: -5000, srvViewMaxX: 7000, srvViewMaxY: 7000, _lmLastWorldUpdate: wall });
+            for (const sp of c.window.spects) {
+                sp.time = wall;
+                sp._lmCoverageOk = () => true;
+                sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -5000; out[2] = out[3] = 7000; return out; };
+                sp._lmWorldStamp = () => wall;
+            }
+            c._frame();
+        };
+        return { frame, col: (k) => objs.get(k).color };
+    };
+    /* P, Q sep apart (Q of radius rq), the tile off by d; first: the tile's first frame */
+    const pq = (nick, sep, d, r, rq, onlyP) => {
+        const s = { P0: [0, 1000, '#ff0000', nick, r], Q0: [0, 1000 + sep, '#00ff00', nick, rq || r], P1: [1, 1000 + d, '#0000ff', nick, r] };
+        if (!onlyP) s.Q1 = [1, 1000 + sep + d, '#ffff00', nick, rq || r];
+        return s;
+    };
+    const bad = [];
+    for (const [what, nick, sep, d, r, rq, onlyP] of [['one nick', 'bob', 10, 12], ['nameless', '', 10, 12], ['Q 1.5 % smaller', 'bob', 10, 12, 100, 98.5],
+        ['radius 300, 30 apart, 32 off', 'bob', 30, 32, 300], ['the tile sees only P first, nearer Q0', 'bob', 10, 9, 100, 0, true]]) {
+        const w = world(1);
+        w.frame(pq(nick, sep, d, r || 100, rq, onlyP));
+        for (let i = 0; i < 5; i++) w.frame(pq(nick, 500, 0, r || 100, rq));
+        const k = ['P0', 'Q0', 'P1', 'Q1'].map(w.col);
+        if (!(k[0] === k[2] && k[1] === k[3] && k[0] !== k[1])) bad.push(what + ': ' + k.join(' '));
+    }
+    check('CC-17: two players of one nick and size overlapping, a tile\'s first packet off by the position error: no look goes to the other player', !bad.length, bad.join(' | '));
+    /* an enemy of the unit's nick on its own cell (unit 1, profile #aa00aa), the tile 12 off */
+    {
+        const w = world(2), u = (d, q) => { const s = { U0: [0, 1000, '#ff0000', 'bob'], U1: [1, 1000 + d, '#0000ff', 'bob'] }; if (q) { s.Q0 = [0, q, '#00ff00', 'bob']; s.Q1 = [1, q + d, '#ffff00', 'bob']; } return s; };
+        w.frame(u(12, 0));
+        w.frame(u(12, 1010), { U1: '#aa00aa' });
+        for (let i = 0; i < 4; i++) w.frame(u(0, 1500), { U1: '#aa00aa' });
+        const k = ['U0', 'Q0', 'U1', 'Q1'].map(w.col);
+        check('CC-17: an enemy of the unit\'s nick stacked on its own cell takes no profile colour; the main copy of the own cell does', k[1] !== '#aa00aa' && k[1] === k[3] && k[0] === '#aa00aa', k.join(' '));
+    }
+    /* controls: one player seen by both shares at once; P and Q apart each share with their own */
+    {
+        const w = world(1);
+        w.frame({ P0: [0, 1000, '#ff0000', 'bob'], P1: [1, 1003, '#0000ff', 'bob'] });
+        const one = [w.col('P0'), w.col('P1')];
+        const v = world(1);
+        for (let i = 0; i < 2; i++) v.frame(pq('bob', 500, 0, 100));
+        const k = ['P0', 'Q0', 'P1', 'Q1'].map(v.col);
+        check('CC-17: controls: one player seen by two connections shares its look in the first frame; two apart each share with their own copy',
+            one[0] === one[1] && k[0] === k[2] && k[1] === k[3] && k[0] !== k[1], one.concat(k).join(' '));
+    }
+}
+
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);

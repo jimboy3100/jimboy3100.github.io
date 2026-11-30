@@ -58,6 +58,8 @@ vm.runInContext([
     'var _lmMbBuildT = 0;',
     slice('function _lmMbCellRadius(', '/* Bucket size of the search index'),
     slice('function _lmMbSrvName(', '/* How far apart two copies'),
+    /* (the hide step's search index a look share reads, _lmMbShareClear: empty here) */
+    slice('function _lmMbIndexNew() {', '/* A main-connection cell can only be hidden'),
     slice('/*\n * One look for the copies of one cell', '/* Nearest copy to `cell` in idx'),
     /* the views a steered unit's draw-only cells and pellets are left to (lmMbFrameHide) */
     slice('var _lmMbDoCov = [], _lmMbDoRect', 'function lmMbFrameHide() {'),

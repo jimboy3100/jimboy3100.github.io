@@ -1589,9 +1589,8 @@
                  * colour alone: also the player its look was given for); a new nameless piece is
                  * the one named player of its server colour (lmMbRawName), or its own. */
                 var _lmIdCol = serverColor || rawServerColor, _lmSeq = this._connectSeq || 0;
-                var _lmKnownE = cellUpdateCells ? cellUpdateCells._lmMbLookE : null;
-                var _lmColName = name || (cellUpdateCells && cellUpdateCells._lmSrvName) ||
-                    (_lmKnownE && _lmKnownE.n && (cellUpdateCells._lmServerColor || cellUpdateCells._lmRawColor) === _lmIdCol ? _lmKnownE.n : '');
+                /* (the known piece's player: one resolver with spect.js and the share step) */
+                var _lmColName = name || (cellUpdateCells ? lmMbLookName(cellUpdateCells, 0, _lmSeq, _lmIdCol) : '');
                 var _lmOwnRec = cellUpdateCells ? !!cellUpdateCells.isPlayerCell : (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) != -1);
                 /* a new socket: the old one's looks go (lmMbLooksDropSrc), once */
                 if (this._lmLookSeq !== _lmSeq) {
