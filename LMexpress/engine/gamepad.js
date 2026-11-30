@@ -604,7 +604,9 @@
         for (var i = 0; i < BUTTON_COUNT; i++) if (map[i] === cmd) map[i] = freed(i);
     }
 
-    /* the Gamepad window: ogario/modules/gamepad-ui.js, loaded the first time it opens */
+    /* the Gamepad window: LMexpress/modules/gamepad-ui.js, loaded the first time it opens by the one
+     * feature loader (window._lmLoader.load, engine/core/loader/feature-loaders.js; a failed load is
+     * tried again on the next open) */
     var uiLoading = false;
 
     function openWindow() {
@@ -615,23 +617,15 @@
         }
         if (uiLoading) return;
         uiLoading = true;
-        try {
-            var s = document.createElement('script');
-            s.type = 'text/javascript';
-            /* absolute: on agar.io (the extension writes play.html there) a "/ogario/..." path pointed at agar.io */
-            s.src = 'https://www.legendmod.ml/LMexpress/modules/gamepad-ui.js?v=' + (window.OgVer || '');
-            s.charset = 'utf-8';
-            s.onload = function () {
-                uiLoading = false;
-                if (window.LMGamepadUI && typeof window.LMGamepadUI.open === 'function') window.LMGamepadUI.open();
-            };
-            s.onerror = function () {
-                uiLoading = false;
-                if (s.parentNode) s.parentNode.removeChild(s);
-                try { if (window.toastr) window.toastr.error(T('game2.gpUiFailed')); } catch (e) { }
-            };
-            document.body.appendChild(s);
-        } catch (e) { uiLoading = false; }
+        var L = window._lmLoader;
+        /* absolute: on agar.io (the extension writes play.html there) a "/ogario/..." path pointed at agar.io */
+        (L && L.load ? L.load('gamepadUI', 'https://www.legendmod.ml/LMexpress/modules/gamepad-ui.js?v=' + (window.OgVer || '')) : Promise.reject(new Error('[LM] no feature loader'))).then(function () {
+            uiLoading = false;
+            if (window.LMGamepadUI && typeof window.LMGamepadUI.open === 'function') window.LMGamepadUI.open();
+        }, function () {
+            uiLoading = false;
+            try { if (window.toastr) window.toastr.error(T('game2.gpUiFailed')); } catch (e) { }
+        });
     }
 
     load();

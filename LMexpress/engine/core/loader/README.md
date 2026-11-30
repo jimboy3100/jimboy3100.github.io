@@ -40,8 +40,8 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 ## Invariants
 
 - One load path: a feature script is loaded with `L.load`, never with its own `<script>` injector
-  (still open: `engine/gamepad.js` loads `modules/gamepad-ui.js` and `modules/hudeditor.js` loads
-  `modules/hudeditor-ui.js` with their own `<script>`).
+  (the window parts too: `engine/gamepad.js` loads `modules/gamepad-ui.js` as `gamepadUI` and
+  `modules/hudeditor.js` loads `modules/hudeditor-ui.js` as `hudEditorUI` with `_lmLoader.load`).
 - Every URL gets `?v=` + `window.OgVer`, so an update never runs a stale cached copy.
 - A feature started at boot stays idle while its option is off or its window closed (the comment at
   each `L.load` says what runs; analytics records every game, the gamepad reads only connected pads).

@@ -189,7 +189,8 @@ The files directly in `LMexpress/modules/` (`replaystudio.js`, `practice.js`, `d
 `themeworkshop.js`, `hudeditor.js`, `notifications.js`, ...) are optional features that
 `engine/core/loader/feature-loaders.js` loads through `_lmLoader.load`, at boot or on first use
 ([loader README](../LMexpress/engine/core/loader/README.md)); the window parts `gamepad-ui.js` and
-`hudeditor-ui.js` are loaded by `engine/gamepad.js` / `hudeditor.js` when their window first opens.
+`hudeditor-ui.js` are loaded by `engine/gamepad.js` / `hudeditor.js` through `_lmLoader.load` when their
+window first opens.
 
 **Module convention:**
 ```js

@@ -591,7 +591,9 @@
     };
     api.isEditing = function () { return !!(W.LMHudEditorUI && W.LMHudEditorUI.isOpen && W.LMHudEditorUI.isOpen()); };
 
-    /* the editor UI is its own file, loaded on first use */
+    /* the editor UI is its own file, loaded on first use by the one feature loader
+     * (window._lmLoader.load, engine/core/loader/feature-loaders.js; a failed load is tried again
+     * on the next open) */
     var uiLoading = false, uiQueue = /** @type {Array<(ui: HeUi) => void>} */ ([]);
     /** @param {(ui: HeUi) => void} cb */
     function withUI(cb) {
@@ -599,22 +601,16 @@
         uiQueue.push(cb);
         if (uiLoading) return;
         uiLoading = true;
-        var s = D.createElement('script');
-        s.type = 'text/javascript';
-        s.src = 'https://www.legendmod.ml/LMexpress/modules/hudeditor-ui.js?v=' + (W.OgVer || '');
-        s.charset = 'utf-8';
-        s.onload = function () {
+        var L = W._lmLoader;
+        (L && L.load ? L.load('hudEditorUI', 'https://www.legendmod.ml/LMexpress/modules/hudeditor-ui.js?v=' + (W.OgVer || '')) : Promise.reject(new Error('[LM] no feature loader'))).then(function () {
             uiLoading = false;
             var q = uiQueue.splice(0);
             if (W.LMHudEditorUI) q.forEach(function (f) { try { f(W.LMHudEditorUI); } catch (e) { console.warn('[LM] HUD editor:', e); } });
-        };
-        s.onerror = function () {
+        }, function () {
             uiLoading = false;
             uiQueue.length = 0;
-            if (s.parentNode) s.parentNode.removeChild(s);
             if (W.toastr) { try { W.toastr.warning(esc(tx('loading'))); } catch (e) { } }
-        };
-        (D.body || D.documentElement).appendChild(s);
+        });
     }
     api.open = function () { withUI(function (ui) { ui.open(); }); };
     api.close = function () { if (W.LMHudEditorUI) W.LMHudEditorUI.close(false); };
