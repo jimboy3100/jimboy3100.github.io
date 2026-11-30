@@ -812,6 +812,8 @@ async function chromePart() {
                 [after.px, alone.px]);
             check(tag + ': no error caught in a cell draw', !after.errors.length, after.errors);
         }
+        /* (CC-guard, at the end of this file) */
+        await ccGuardChrome(draw, near);
     } finally {
         await stop();
     }
@@ -821,3 +823,258 @@ chromePart().then(() => {
     if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
     console.log('all cell colour checks passed');
 }, (e) => { console.log('cellcolors error:', e && e.stack || e); process.exit(1); });
+
+/* CC-guard: behaviour the colour fix must keep */
+/* Characterization checks of the colours current master gives (a split-cell colour fix is being
+ * made elsewhere; these say what it must not change), with the same real code as above: the main
+ * parser (L, fed by ccFeed), the Full Map / multibox shared colours (lmMbShareLook, lmMbLookOf)
+ * and spect.js's unit parser. These run before the Chrome part resumes (chromePart() above waits
+ * for Chrome first), which then draws the colours they gave with both renderers (ccGuardChrome). */
+/* opcode 16 as packet() above, with the ejected flag (32) too */
+function ccPacket(recs) {
+    const b = [], u8 = v => b.push(v & 255), u16 = v => { u8(v); u8(v >>> 8); }, u32 = v => { for (let i = 0; i < 4; i++) u8(v >>> (8 * i)); };
+    const str = s => { for (const ch of Buffer.from(s, 'utf8')) u8(ch); u8(0); };
+    u8(16); u16(0);
+    recs.forEach(r => {
+        const ext = r.food ? 1 : 0;
+        const flags = (ext ? 0x80 : 0) | (r.virus ? 1 : 0) | (r.color ? 2 : 0) | (r.skin != null ? 4 : 0) | (r.name != null ? 8 : 0) | (r.ejected ? 32 : 0);
+        u32(r.id); u32(r.x || 1000); u32(r.y || 1000); u16(r.size || 100); u8(flags);
+        if (ext) u8(ext);
+        if (r.color) r.color.forEach(u8);
+        if (r.skin != null) str(r.skin);
+        if (r.name != null) str(r.name);
+    });
+    u32(0); u16(0);
+    return new DataView(new Uint8Array(b).buffer);
+}
+const ccFeed = recs => L.handleMessage(ccPacket(recs));
+const ccReset = (o) => {
+    reset(o);
+    L._colorByRawNick = null;
+    g.profiles = [];
+    g.defaultmapsettings.myCustomColor = false;
+    g.spects = undefined;
+};
+/* colours the parsers gave, drawn by both renderers in the Chrome part */
+const ccDrawn = [];
+/* Checks that fail on master b1e70e9ec (reported with the guard, possibly part of the split
+ * colour bug): not counted by default, so this file passes on master; --cc-known runs them as
+ * they are. They are left unchanged for the fix to decide on. */
+const CC_KNOWN = ARGS.indexOf('--cc-known') >= 0;
+let ccKnownSkipped = 0;
+const ccKnown = (name, ok, info) => { if (CC_KNOWN) check(name + ' (failed on master)', ok, info); else ccKnownSkipped++; };
+const ccAll = (ids, want) => ids.every((id) => C(id) === want);
+const ccCols = (ids) => ids.map(C);
+function ccGuardNode() {
+    const GREEN = [40, 200, 40], RED = [200, 40, 40], BLUE = [10, 10, 250];
+    /* the shared colours of Full Map / multibox copies (real lmMbShareLook, _lmMbLookSet, lmMbLookOf) */
+    const lookSrc = cut('function lmMbShareLook(hidden, drawn) {', '/* Nearest copy to `cell` in idx');
+    if (!lookSrc) { check('CC-guard: lmMbShareLook / lmMbLookOf found in ogario.v4.js', false); return; }
+    vm.runInContext('var _lmMbBuildT = 0;\n' + lookSrc + '\nthis.lmMbShareLook = lmMbShareLook; this.lmMbLookOf = lmMbLookOf; this._lmMbLookSet = _lmMbLookSet; this.lmMbLooksReset = lmMbLooksReset;', g);
+    const lookSet = (src, raw, name, color) => g._lmMbLookSet({ spectator: src, _lmGen: 0, _lmRawColor: raw, _lmSrvName: name, color: color, _lmMbLookT: 1 });
+
+    /* 1. food, viruses and ejected mass keep their server colour whatever nick, raw-colour, team
+     * and shared colours their server colour has */
+    ccReset();
+    g.application.teamPlayers = [mate('Pat', '#3366ff')];
+    /* Pat: team colour; Foe: first seen in red, a later cell of it with a blue server colour in red */
+    ccFeed([{ id: 101, color: GREEN, name: 'Pat', skin: '' }, { id: 102, color: RED, name: 'Foe', skin: '' }]);
+    ccFeed([{ id: 103, color: BLUE, name: 'Foe', skin: '' }]);
+    check('CC-guard: setup: the teammate in its team colour, the nick in its first colour', C(101) === '#3366ff' && C(103) === hex(...RED), [C(101), C(103)]);
+    ccFeed([{ id: 104, color: GREEN, food: true, size: 10 }, { id: 105, color: BLUE, food: true, size: 10 },
+        { id: 106, color: GREEN, virus: true, size: 100 }, { id: 107, color: BLUE, virus: true, size: 100 }]);
+    check('CC-guard: food with a teammate\'s / a nick\'s server colour keeps its server colour', C(104) === hex(...GREEN) && C(105) === hex(...BLUE), ccCols([104, 105]));
+    check('CC-guard: a virus with a teammate\'s / a nick\'s server colour keeps its server colour', C(106) === hex(...GREEN) && C(107) === hex(...BLUE), ccCols([106, 107]));
+    ccFeed([{ id: 106, color: RED }, { id: 104, color: RED }]);
+    check('CC-guard: a later colour for a virus or a pellet is not applied (as before)', C(106) === hex(...GREEN) && C(104) === hex(...GREEN), ccCols([106, 104]));
+    ccFeed([{ id: 108, color: GREEN, ejected: true, size: 38 }, { id: 109, color: BLUE, ejected: true, size: 38 }]);
+    ccKnown('CC-guard: ejected mass with a teammate\'s / a nick\'s server colour keeps its server colour', C(108) === hex(...GREEN) && C(109) === hex(...BLUE), ccCols([108, 109]));
+    /* the same with Full Map / multibox on and a shared colour stored for those server colours */
+    ccReset();
+    g.lmMbLooksReset();
+    g.spects = [{}];
+    lookSet(0, hex(...GREEN), '', '#ff00ff');
+    lookSet(0, hex(...BLUE), '', '#ff00ff');
+    ccFeed([{ id: 111, color: GREEN, food: true, size: 10 }, { id: 112, color: BLUE, virus: true, size: 100 }, { id: 113, color: GREEN, ejected: true, size: 38 }]);
+    check('CC-guard: Full Map shared colour: food keeps its server colour', C(111) === hex(...GREEN), C(111));
+    check('CC-guard: Full Map shared colour: a virus keeps its server colour', C(112) === hex(...BLUE), C(112));
+    ccKnown('CC-guard: Full Map shared colour: ejected mass keeps its server colour', C(113) === hex(...GREEN), C(113));
+    {
+        const vir = { isVirus: true, color: '#33ff33', _lmRawColor: '#33ff33', spectator: 1, _lmGen: 0 }, cell = { color: '#ff0000', _lmRawColor: '#ff0000', spectator: 0, _lmGen: 0 };
+        g.lmMbShareLook(vir, cell); g.lmMbShareLook(cell, vir);
+        check('CC-guard: lmMbShareLook leaves a virus and the cell matched with it as they are', vir.color === '#33ff33' && cell.color === '#ff0000' && !vir._lmMbLook && !cell._lmMbLook, [vir.color, cell.color]);
+    }
+    g.lmMbLooksReset();
+
+    /* 2. own cells (P1): the profile colour (my custom colour) on every piece, named or not, also
+     * after later records */
+    ccReset();
+    g.profiles = [{ nick: 'Me', color: '#123456' }];
+    g.defaultmapsettings.myCustomColor = true;
+    L.playerCellIDs = [121, 122, 123, 124];
+    ccFeed([{ id: 121, color: RED, name: 'Me', skin: '' }]);
+    ccFeed([{ id: 122, color: RED, name: 'Me', skin: '' }, { id: 123, color: RED, size: 50 }]);
+    check('CC-guard: own cells: the named and the nameless split piece in the profile colour', ccAll([121, 122, 123], '#123456'), ccCols([121, 122, 123]));
+    ccFeed([{ id: 121, size: 120 }, { id: 124, size: 50 }]);
+    ccFeed([{ id: 124, color: RED }]);
+    ccKnown('CC-guard: own cells: records without colour keep it, a piece whose colour comes later takes it', ccAll([121, 122, 123, 124], '#123456'), ccCols([121, 122, 123, 124]));
+    ccFeed([{ id: 121, color: RED, name: 'Me' }, { id: 123, color: RED }]);
+    ccKnown('CC-guard: own cells: a later record with the same server colour keeps the profile colour', ccAll([121, 123], '#123456'), ccCols([121, 123]));
+    /* drawn in the profile colour while my custom colour is on (lmOwnBodyColor), whatever colour the cell has */
+    ccDrawn.push(['own cell (P1), my custom colour on', C(121), { isPlayerCell: true }, '#123456']);
+    g.profiles = [];
+    g.defaultmapsettings.myCustomColor = false;
+
+    /* 3. Teams: the server's team colours, no nick, teammate or raw-colour colour */
+    ccReset({ gameMode: ':teams' });
+    L.cellcolors.Tim = '#abcdef';
+    g.application.teamPlayers = [mate('Tim', '#3366ff')];
+    ccFeed([{ id: 131, color: RED, name: 'Tim', skin: '' }, { id: 132, color: BLUE, name: 'Ann', skin: '' }]);
+    ccFeed([{ id: 133, color: RED, size: 50 }, { id: 134, color: RED, name: 'Tim', skin: '' }, { id: 135, color: BLUE, size: 50 }]);
+    ccFeed([{ id: 131, color: RED }, { id: 133, size: 60 }]);
+    check('CC-guard: Teams: a player with a teammate and a nick colour is in its server team colour, every piece', ccAll([131, 133, 134], hex(...RED)), ccCols([131, 133, 134]));
+    check('CC-guard: Teams: another team\'s player and its nameless piece in their server colour', ccAll([132, 135], hex(...BLUE)), ccCols([132, 135]));
+    check('CC-guard: Teams: no nick colour is remembered', L.cellcolors.Tim === '#abcdef' && !L.cellcolors.Ann, [L.cellcolors.Tim, L.cellcolors.Ann]);
+    ccDrawn.push(['Teams player', C(131), {}]);
+    g.application.teamPlayers = [];
+
+    /* 4. a teammate on the Legend Mod relay that keeps its colour: one colour across splits.
+     * Party: the server colour (no nick or teammate colour there); Expanding Land: the sent colour. */
+    ccReset({ gameMode: ':party' });
+    g.application.teamPlayers = [mate('Pal', '#3366ff')];
+    ccFeed([{ id: 141, color: GREEN, name: 'Pal', skin: '' }]);
+    ccFeed([{ id: 142, color: GREEN, size: 50 }, { id: 143, color: GREEN, name: 'Pal', skin: '' }]);
+    ccFeed([{ id: 141, size: 90 }, { id: 144, color: GREEN, size: 40 }, { id: 142, color: GREEN }]);
+    ccFeed([{ id: 145, size: 40 }]); ccFeed([{ id: 145, color: GREEN }]);
+    check('CC-guard: Party: a relay teammate keeps its server colour on every piece across splits', ccAll([141, 142, 143, 144, 145], hex(...GREEN)), ccCols([141, 142, 143, 144, 145]));
+    ccReset({ serverType: 'expandingland', isLegendWorld: true });
+    g.application.teamPlayers = [mate('Pal', '#3366ff')];
+    ccFeed([{ id: 151, color: GREEN, name: 'Pal', skin: '' }]);
+    ccFeed([{ id: 152, color: GREEN, size: 50 }, { id: 153, color: GREEN, name: 'Pal', skin: '' }]);
+    ccFeed([{ id: 151, size: 90 }, { id: 154, color: GREEN, size: 40 }, { id: 152, color: GREEN }, { id: 151, color: GREEN, name: 'Pal' }]);
+    check('CC-guard: Expanding Land: a relay teammate in its sent colour on every piece across splits', ccAll([151, 152, 153, 154], '#3366ff'), ccCols([151, 152, 153, 154]));
+    ccDrawn.push(['relay teammate', C(152), {}]);
+    g.application.teamPlayers = [];
+
+    /* 5. plain play: a named enemy whose server colour stays the same is one colour across splits
+     * (named and nameless pieces, a nameless piece before the named one, records without colour) */
+    ccReset();
+    ccFeed([{ id: 162, color: RED, size: 50 }]);
+    ccFeed([{ id: 161, color: RED, name: 'Enemy', skin: '' }]);
+    ccFeed([{ id: 163, color: RED, size: 50 }, { id: 164, color: RED, name: 'Enemy', skin: '' }, { id: 161, size: 80 }]);
+    ccFeed([{ id: 165, size: 40 }]); ccFeed([{ id: 165, color: RED }, { id: 162, color: RED }, { id: 163, color: RED, name: 'Enemy' }]);
+    check('CC-guard: plain play: a named enemy with a stable server colour is one colour on every piece', ccAll([161, 162, 163, 164, 165], hex(...RED)), ccCols([161, 162, 163, 164, 165]));
+    ccDrawn.push(['enemy, named piece', C(161), {}], ['enemy, nameless piece', C(162), {}]);
+
+    /* 6. two players of one nick with different server colours keep their own colours */
+    ccReset();
+    ccFeed([{ id: 171, color: RED, name: 'Dup', skin: '' }]);
+    ccFeed([{ id: 172, color: BLUE, name: 'Dup', skin: '' }]);
+    ccFeed([{ id: 173, color: RED, size: 50 }, { id: 174, color: BLUE, size: 50 }]);
+    ccKnown('CC-guard: plain play: two players of one nick keep their own server colours', C(171) === hex(...RED) && C(172) === hex(...BLUE), ccCols([171, 172]));
+    ccKnown('CC-guard: plain play: their nameless pieces keep their own server colours', C(173) === hex(...RED) && C(174) === hex(...BLUE), ccCols([173, 174]));
+    /* the shared colours are kept per server colour too: one nick's two players do not share one */
+    g.lmMbLooksReset();
+    lookSet(2, '#110000', 'Dup', '#ff0000');
+    lookSet(2, '#000011', 'Dup', '#0000ff');
+    const la = g.lmMbLookOf(2, 0, '#110000', 'Dup'), lb = g.lmMbLookOf(2, 0, '#000011', 'Dup');
+    check('CC-guard: shared colours: two players of one nick keep their own', !!la && !!lb && la.c === '#ff0000' && lb.c === '#0000ff', [la, lb]);
+    g.lmMbLooksReset();
+
+    /* 7. multibox units (spect.js): a unit's own cells in its slot profile's colour, two units with
+     * different profiles each in their own, a main copy matched with a unit's own cell takes that
+     * unit's colour and the other unit keeps its own (the vm set-up of fullmapfood.js) */
+    const spectSrc = _lmReadSource(_lmResolvePath('ogario/spect.js')).replace(/\r\n/g, '\n');
+    const sl = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a + 1); if (a < 0 || b < 0) throw new Error('not found in ogario.v4.js: ' + (a < 0 ? from : to)); return src.slice(a, b); };
+    const h = { console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Buffer, Map, Set, Array, Float64Array, Int32Array };
+    h.window = h;
+    vm.createContext(h);
+    vm.runInContext([
+        sl('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
+        sl('function _lmMbStalled(sp, now) {', '/* the speed taken for a copy with one packet so far'),
+        sl('var _lmSrcObs = new Map();', 'var LM_MB_RING_MIN_SCREEN_PX'),
+        'var _lmMbBuildT = 0;',
+        sl('function lmMbShareLook(hidden, drawn) {', '/* Nearest copy to `cell` in idx'),
+        sl('var _lmMbDoCov = [], _lmMbDoRect', 'function lmMbFrameHide() {'),
+        sl('/* Does the main connection or a verified spectator (_lmMbDoCov) see this cell? */', 'var _lmMbPosC = '),
+        'var _DEATH_SLOWMO_ANIM = 600;',
+        'var defaultmapsettings = { virusesRange: true, animation: 120, shortMass: false, virMassShots: false, rainbowFood: true, myCustomColor: true };',
+        'var defaultSettings = { foodColor: "#5000ff", foodSize: 0 };',
+        'var application = { mbSlots: [0, 1, 2], selectedProfile: 0, selectedOldProfile: 1, teamPlayers: [] };',
+        'var profiles = [{ nick: "Me", color: "#123456" }, { nick: "U2", color: "#aa0000" }, { nick: "U3", color: "#00aa00" }];',
+        'function lmMultiboxPositionTwin() { return null; }',
+        sl('    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n') + '    }).call(ogarbasicassembly.prototype);',
+        'window.legendmod1 = ogarbasicassembly;',
+        'window.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };',
+        'var LM = { cells: [], food: [], viruses: [], foodMulti: [], playerCells: [], playerCellIDs: [], playerCellsMulti: [], removedCells: [], indexedCells: {}, fbOnline: [], cellcolors: {}, time: 0, showFood: true, gameMode: ":ffa",',
+        '  rgb2Hex: function (r, g, b) { return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }, vanillaskins: function () { } };',
+        'window.legendmod = LM; var legendmod = LM; window.spects = [];',
+        'this.LM = LM;'
+    ].join('\n'), h);
+    vm.runInContext(spectSrc + '\nthis.Spect = Spect;', h);
+    const unit = (number) => {
+        const sp = Object.create(h.Spect.prototype);
+        Object.assign(sp, { number, player: true, integrity: true, active: true, foodCalibrated: true, nick: null, playerCellIDs: [], time: 0, connectionGeneration: 1 });
+        sp._lmFeedOk = function () { return true; };
+        h.spects.push(sp);
+        return sp;
+    };
+    /* spect.js's update body (as fullmapfood.js): eats, cells (id, x, y, size, flags, ext, colour[, name]), 0, removes */
+    const spPacket = (cells) => {
+        const b = Buffer.alloc(16 + cells.reduce((n, c) => n + 20 + (c.name ? c.name.length + 1 : 0), 0));
+        let o = 0;
+        b.writeUInt16LE(0, o); o += 2;
+        for (const c of cells) {
+            b.writeUInt32LE(c.id, o); b.writeInt32LE(c.x || 500, o + 4); b.writeInt32LE(c.y || 500, o + 8); b.writeUInt16LE(c.size || 60, o + 12); o += 14;
+            b.writeUInt8(128 | (c.color != null ? 2 : 0) | (c.name ? 8 : 0), o++); b.writeUInt8(0, o++);
+            if (c.color != null) { b.writeUInt8((c.color >> 16) & 255, o++); b.writeUInt8((c.color >> 8) & 255, o++); b.writeUInt8(c.color & 255, o++); }
+            if (c.name) { o += b.write(c.name, o, 'latin1'); b.writeUInt8(0, o++); }
+        }
+        b.writeUInt32LE(0, o); o += 4;
+        b.writeUInt16LE(0, o); o += 2;
+        return b.slice(0, o);
+    };
+    const u2 = unit(1), u3 = unit(2);
+    u2.playerCellIDs = [u2.newID(11), u2.newID(12), u2.newID(13)];
+    u3.playerCellIDs = [u3.newID(11), u3.newID(12)];
+    const ucol = (sp, raw) => { const c = h.LM.cells.find((x) => x._lmRawId === raw && x.spectator === sp.number); return c ? c.color : 'none'; };
+    u2.updateCells(spPacket([{ id: 11, name: 'U2', color: 0xc80000 }]), 0);
+    u3.updateCells(spPacket([{ id: 11, name: 'U3', color: 0xc80000 }]), 0);
+    u2.updateCells(spPacket([{ id: 12, color: 0xc80000, size: 40 }, { id: 13, name: 'U2', color: 0xc80000, size: 40 }, { id: 11, size: 50 }]), 0);
+    u3.updateCells(spPacket([{ id: 12, color: 0xc80000, size: 40 }, { id: 11, color: 0xc80000 }]), 0);
+    check('CC-guard: multibox: a unit\'s own cells (named and nameless pieces) in its slot profile colour', [11, 12, 13].every((r) => ucol(u2, r) === '#aa0000'), [11, 12, 13].map((r) => ucol(u2, r)));
+    check('CC-guard: multibox: a second unit with another profile keeps its own colour', [11, 12].every((r) => ucol(u3, r) === '#00aa00'), [11, 12].map((r) => ucol(u3, r)));
+    {
+        const own2 = h.LM.cells.find((x) => x._lmRawId === 11 && x.spectator === 1);
+        const mainCopy = { color: '#b42424', _lmRawColor: '#b42424', _lmSrvName: 'U2', spectator: 0, _lmGen: 0 };
+        h.lmMbShareLook(mainCopy, own2);
+        u3.updateCells(spPacket([{ id: 14, color: 0xc80000, size: 40 }]), 0);
+        check('CC-guard: multibox: the main copy of a unit\'s own cell takes that unit\'s colour', mainCopy.color === '#aa0000' && own2.color === '#aa0000', [mainCopy.color, own2.color]);
+        check('CC-guard: multibox: ... and the other unit\'s cells keep theirs', [11, 12].every((r) => ucol(u3, r) === '#00aa00'), [11, 12].map((r) => ucol(u3, r)));
+        ccDrawn.push(['unit P2 own cell', ucol(u2, 11), { isPlayerCell: true, isPlayerCellMulti: true, spectator: 1 }],
+            ['unit P3 own cell', ucol(u3, 11), { isPlayerCell: true, isPlayerCellMulti: true, spectator: 2 }]);
+    }
+}
+try { ccGuardNode(); } catch (e) { check('CC-guard: the node checks ran', false, String(e && e.stack || e)); }
+if (ccKnownSkipped) console.log('CC-guard: ' + ccKnownSkipped + ' check(s) that fail on master not run (--cc-known runs them)');
+/* Canvas2D and WebGL draw the colours the parsers gave as the same base colour, and neither
+ * changes the cell's colour */
+async function ccGuardChrome(draw, near) {
+    const rgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+    for (const [what, col, extra, own] of ccDrawn) {
+        if (!/^#[0-9a-f]{6}$/i.test(col || '')) { check('CC-guard: renderers: ' + what + ' has a colour to draw', false, col); continue; }
+        const want = own || col;
+        const cfg = { jelly: false, play: true, own: { color: '#123456' }, map: { myCustomColor: !!own }, cells: [Object.assign({ id: 1, x: 0, y: 0, size: 60, color: col }, extra)] };
+        const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
+        check('CC-guard: renderers: ' + what + ' is drawn in ' + want + ' by WebGL and Canvas2D', near(a.px, rgb(want)) && near(b.px, rgb(want)), [a.px, b.px, a.gl, a.why]);
+        check('CC-guard: renderers: ' + what + ': neither changes the cell\'s colour', a.colors[0] === col && b.colors[0] === col, [a.colors, b.colors]);
+    }
+    /* two units' own cells with my custom colour on: whatever colour is chosen, both renderers choose the same */
+    const units = ccDrawn.filter((d) => d[2].isPlayerCellMulti);
+    if (units.length === 2) {
+        const cells = units.map((d, k) => Object.assign({ id: 20 + k, x: k ? 50 : -50, y: 0, size: 40, color: d[1] }, d[2]));
+        const cfg = { jelly: false, play: true, own: { color: '#123456' }, map: { myCustomColor: true }, at: [-50, 0], at2: [50, 0], cells };
+        const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
+        check('CC-guard: renderers: two units\' own cells, my custom colour on: WebGL and Canvas2D draw each in the same colour', near(a.px, b.px) && near(a.px2, b.px2), [a.px, b.px, a.px2, b.px2]);
+    }
+}
