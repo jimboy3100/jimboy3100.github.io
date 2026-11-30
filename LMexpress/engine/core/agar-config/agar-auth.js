@@ -6,16 +6,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     if (/(^|\.)expanding\.land$/i.test(location.hostname)) {
         window.expandingLand = true;
     }
-    /* LW: Swap Google OAuth client ID for our domains only.
-     * Agar.io's Google app only allows agar.io as origin.
-     * Our Google app (project: legend-mod) allows expanding.land, legendmod.ml, jimboy3100.github.io.
-     * The server accepts Google tokens from BOTH apps — UIDs are the same regardless of client_id. */
-    var _lwHostname = window.location.hostname || '';
-    if (_lwHostname.indexOf('legendmod') !== -1 || _lwHostname.indexOf('expanding.land') !== -1 || _lwHostname.indexOf('jimboy3100') !== -1) {
-        if (window.EnvConfig) {
-            window.EnvConfig.gplus_client_id = "477064688096-0kjji8rrd64i0nla19c460mhhm8e7eh7.apps.googleusercontent.com";
-        }
-    }
+    /* (Our domains' Google client id, legend-mod project, is set by master-oauth.js for Google
+     * Identity Services; the EnvConfig.gplus_client_id copy written here was read by nothing.) */
 
     /* Suppress third-party iframe CSP report / sandbox errors from polluting console */
     window.addEventListener('error', function (e) {
@@ -382,18 +374,6 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
 
         /* Send opcode 204 with Discord avatar for server-side profile */
         _lw_sendDiscordProfile(discordUser, attemptId);
-
-        /* Update storageInfo context for Discord */
-        var st = window.storageInfo || window.defaultSt;
-        if (st) {
-            st.context = 'discord';
-            st.loginIntent = '1';
-            if (st.userInfo) {
-                if (discordUser.avatar) st.userInfo.picture = discordUser.avatar;
-                if (discordUser.id) st.userInfo.socialId = discordUser.id;
-            }
-            if (window.updateStorage) window.updateStorage();
-        }
 
         /* Register gplusRelogin and facebookRelogin for reconnects.
          * On agar.io the engine calls this; on server switch our hook calls it. */
@@ -945,10 +925,11 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             window.agarioEncodedUID = '';
             window.agarioProfileName = '';
             window.loggedIn = false;
-            if (typeof removeIdentityValue === 'function') {
-                removeIdentityValue('agarioUID');
-                removeIdentityValue('agarioEncodedUID');
-            }
+            /* (agar-identity's removeIdentityValue is private to that file: never called from here) */
+            try {
+                localStorage.removeItem('agarioUID');
+                localStorage.removeItem('agarioEncodedUID');
+            } catch (e) { }
             window.lastLeaguesResponse =
                 null;
 
