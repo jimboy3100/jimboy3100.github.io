@@ -39,7 +39,7 @@ function mkStub() {
 }
 function world(opts) {
     const stub = mkStub();
-    const w = { now: 0, timers: [], tid: 0, sockets: [], logouts: [], flushes: [] };
+    const w = { now: 0, timers: [], tid: 0, sockets: [], logouts: [], flushes: [], warns: [] };
     const setTimeout_ = (fn, ms) => { const id = ++w.tid; w.timers.push({ id, fn, at: w.now + (ms || 0) }); return id; };
     const clearTimeout_ = (id) => { const i = w.timers.findIndex(x => x.id === id); if (i >= 0) w.timers.splice(i, 1); };
     w.run = (t) => { for (; ;) { w.timers.sort((x, y) => x.at - y.at); if (!w.timers.length || w.timers[0].at > t) break; const x = w.timers.shift(); w.now = x.at; x.fn(); } w.now = t; };
@@ -49,7 +49,7 @@ function world(opts) {
     const win = new Proxy({ agarioUID: opts.loggedIn ? 'uid' : '', expandingLandUID: '', logout: () => w.logouts.push(w.now), _lmReplayQuiet: false, master: undefined,
         core: { connect: (u) => LM.connect(u) } }, { get: (t, k) => k in t ? t[k] : stub, set: (t, k, v) => { t[k] = v; return true; } });
     const base = { window: win, WebSocket: WS, setTimeout: setTimeout_, clearTimeout: clearTimeout_, setInterval: () => 0, clearInterval: () => { },
-        console: { log() { }, warn() { }, error() { } }, Date: { now: () => w.now }, Math: Object.assign(Object.create(Math), { random: () => 0.5 }),
+        console: { log() { }, warn(m) { w.warns.push(String(m)); }, error() { } }, Date: { now: () => w.now }, Math: Object.assign(Object.create(Math), { random: () => 0.5 }),
         Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams, Promise, undefined, Error };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
     const noop = () => { };
@@ -166,10 +166,30 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('state: a close after opcode 128 of this connection is outdated', L._lmConnState === 'outdated', L._lmConnState);
     check('state: no illegal transition in all of the above', !counts.illegalConnTransitions, JSON.stringify(counts));
     L.connect(EL);
+    w.warns.length = 0;
+    const refused = L._lmConnTo('open', 'server data');
+    check('state: an illegal step (connecting > open) is refused, counted once and warned', refused === false && counts.illegalConnTransitions === 1 && L._lmConnState === 'connecting' &&
+        w.warns.length === 1 && /connecting > open .*refused/.test(w.warns[0]), w.warns.join(' | '));
+    L._lmConnTo('open', 'server data');
+    check('state: the same illegal pair again is refused and counted, not warned again', L._lmConnState === 'connecting' && counts.illegalConnTransitions === 2 && w.warns.length === 1);
+    check('state: a master give-up only applies in reconnect-wait', L._lmConnTo('gave-up', 'master gave up', 'reconnect-wait') === false && L._lmConnState === 'connecting');
+    check('state: a known pair with another event is illegal too', L._lmConnTo('reconnect-wait', 'master gave up') === false && counts.illegalConnTransitions === 3 && L._lmConnState === 'connecting');
+    /* the escape: window._lmConnLenient = true counts and applies, as before enforcement */
+    w.win._lmConnLenient = true;
     const applied = L._lmConnTo('open', 'server data');
-    check('state: an illegal step (connecting > open) is counted once and still applied', applied === true && counts.illegalConnTransitions === 1 && L._lmConnState === 'open');
-    check('state: a master give-up only applies in reconnect-wait', L._lmConnTo('gave-up', 'master gave up', 'reconnect-wait') === false && L._lmConnState === 'open');
-    check('state: a known pair with another event is illegal too', L._lmConnTo('closing', 'retry timer') && counts.illegalConnTransitions === 2);
+    check('state: escape window._lmConnLenient: an illegal step is counted and applied', applied === true && counts.illegalConnTransitions === 4 && L._lmConnState === 'open');
+    w.win._lmConnLenient = false;
+    check('state: escape off again: refused', L._lmConnTo('replay', 'replay url') === false && L._lmConnState === 'open' && counts.illegalConnTransitions === 5);
+    /* refusing keeps the state right where count-and-apply broke it: a script's 'disconnect'
+     * handler (LMEvents, emitted inside onClose) connects elsewhere; onClose then arms its retry
+     * of the old server: that step (connecting > reconnect-wait) is refused, the new connect's
+     * state stays */
+    w.win.LMEvents = { _has: () => true, emit: () => L.connect('wss://picked.legendmod.ml:8080') };
+    w.win.legendmod = L; /* LMEvents disconnect is the main connection's */
+    L.connect(EL); const ev = L.socket; ev.readyState = 1; L._lmConnTo('handshaking', 'socket open'); L._lmConnTo('open', 'server data');
+    w.now = 60000; ev.readyState = 3; ev.onclose({ code: 1006 });
+    check('state: a connect inside onClose keeps connecting (the late retry-timer step is refused)', L._lmConnState === 'connecting' && L.ws === 'wss://picked.legendmod.ml:8080' && counts.illegalConnTransitions === 6, L._lmConnState + ' ' + L.ws);
+    w.win.LMEvents = undefined; w.win.legendmod = undefined;
 })();
 
 /* 4d. Connection state, the other flows: every _lmConnTo call in LMexpress/ names a row of

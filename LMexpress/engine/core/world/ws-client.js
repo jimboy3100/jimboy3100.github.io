@@ -2098,9 +2098,10 @@
          * Besides the * rows, gave-up, outdated, replay and idle have no way out (reconnect-wait:
          * master gave up); the retry timer and the 'online' listener reach connecting through connect.
          *
-         * An illegal step is counted (lmCounters illegalConnTransitions), warned once per pair in
-         * developer mode (clientProfiler.isEnabled) and still applied: nothing reads the state yet,
-         * so behaviour is unchanged. Read it with lmConnState() (also in lmCounters.report()).
+         * An illegal step is refused (the state stays where it was), counted (lmCounters
+         * illegalConnTransitions) and warned once per pair. Escape: window._lmConnLenient = true
+         * counts and applies it, as before enforcement (developers/tests/reconnect.js 4c/4d walk
+         * every flow with no illegal step). Read it with lmConnState() (also in lmCounters.report()).
          *
          * Flags it can replace later (one reader at a time, each with its test):
          * - connectionOpened (onOpen sets, connect clears): state is handshaking or open (or practice).
@@ -2124,18 +2125,22 @@
             ['*', 'practice start', 'practice'], ['practice', 'practice end', 'idle']
         ],
         /* the one writer of _lmConnState; onlyFrom: apply only when the state is that one (master's
-         * late give-ups); returns whether it was applied */
+         * late give-ups); returns whether it was applied. A step not in the table is refused
+         * (the state stays), counted and warned once per pair; window._lmConnLenient = true (the
+         * escape, set from the console or a userscript) applies it again as before enforcement */
         _lmConnTo(next, why, onlyFrom) {
             var from = this._lmConnState || 'idle', rows = this._lmConnTable, ok = false;
             if (onlyFrom && from !== onlyFrom) return false;
             for (var i = 0; i < rows.length && !ok; i++) ok = rows[i][2] === next && (rows[i][0] === '*' || rows[i][0] === from) && rows[i][1] === why;
             if (!ok) {
                 window.lmCounters && window.lmCounters.inc('illegalConnTransitions');
+                var lenient = window._lmConnLenient === true;
                 var seen = this._lmConnWarned || (this._lmConnWarned = {}), pair = from + ' > ' + next;
-                if (!seen[pair] && (window._lmCountersStrict === true || (window.clientProfiler && typeof window.clientProfiler.isEnabled === 'function' && window.clientProfiler.isEnabled()))) {
+                if (!seen[pair]) {
                     seen[pair] = true;
-                    console.warn('[LM] connection state ' + pair + ' (' + why + ') is not in _lmConnTable');
+                    console.warn('[LM] connection state ' + pair + ' (' + why + ') is not in _lmConnTable: ' + (lenient ? 'applied (window._lmConnLenient)' : 'refused'));
                 }
+                if (!lenient) return false;
             }
             this._lmConnState = next;
             this._lmConnWhy = why;

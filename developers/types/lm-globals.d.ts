@@ -85,6 +85,9 @@ interface Window {
     multiboxPlayerEnabled: number | null;
     lmCounters?: LmCounters;                      /* engine/core/world/profiler.js (absent before it loads) */
     _lmCountersStrict?: boolean;
+    /* escape of the connection state machine (ws-client.js _lmConnTo): true applies a step that is
+     * not in _lmConnTable (counted), as before enforcement; unset: it is refused */
+    _lmConnLenient?: boolean;
     _lmLoader: LmLoader;                          /* the lm-loader bootstrap of every loader */
 }
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
