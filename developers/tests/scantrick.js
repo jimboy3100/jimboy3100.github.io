@@ -141,6 +141,16 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
     check(name + ': phone, no sourceCapabilities: a trusted mousemove 800 ms after the last touch moves it (a mouse connected later)', LM.clientX === 12 && LM.clientY === 22);
     fn({ clientX: 10, clientY: 20, isTrusted: false, sourceCapabilities: fromTouch });
     check(name + ': phone, an untrusted (joystick mouseAt) mousemove moves it', LM.clientX === 10 && LM.clientY === 20);
+    /* LMmobile.js from another version (cached) without the helper: no throw, a trusted mousemove is
+     * skipped and the joystick's untrusted one moves it */
+    delete mctx.window.lmIsEmulatedMouse;
+    let threw = false;
+    at(800, 300);
+    try { fn({ clientX: 13, clientY: 23, isTrusted: true }); } catch (e) { threw = true; }
+    check(name + ': phone, helper missing: a trusted mousemove does not throw and leaves the cursor', !threw && LM.clientX === 800 && LM.clientY === 300);
+    try { fn({ clientX: 14, clientY: 24, isTrusted: false }); } catch (e) { threw = true; }
+    check(name + ': phone, helper missing: an untrusted (joystick) mousemove moves it', !threw && LM.clientX === 14 && LM.clientY === 24);
+    mctx.window.lmIsEmulatedMouse = emu;
     mctx.window.LM_IS_MOBILE = false;
     fn({ clientX: 30, clientY: 40, isTrusted: true, sourceCapabilities: fromTouch });
     check(name + ': desktop, a real mousemove moves it', LM.clientX === 30 && LM.clientY === 40);
@@ -169,6 +179,11 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
   now += 800;
   ictx.window.onmousedown(mev({ isTrusted: true }));
   check('window.onmousedown: no sourceCapabilities, 800 ms after the last touch: the left-click hotkey works', down.length === 2);
+  delete ictx.window.lmIsEmulatedMouse;
+  let mdThrew = false;
+  try { ictx.window.onmousedown(mev({ isTrusted: true })); } catch (e) { mdThrew = true; }
+  check('window.onmousedown: phone, helper missing (another LMmobile.js version): no throw, the trusted click is skipped', !mdThrew && down.length === 2);
+  ictx.window.lmIsEmulatedMouse = emu;
   ictx.window.LM_IS_MOBILE = false;
   ictx.window.onmousedown(mev({ isTrusted: true, sourceCapabilities: fromTouch }));
   check('window.onmousedown: desktop runs the left-click hotkey', down.length === 3);
