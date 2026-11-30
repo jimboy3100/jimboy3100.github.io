@@ -1770,7 +1770,7 @@
                 if (_lmIdMem) _lmIdMem.delete(id);
 
 
-                cell =
+                var cell =
                     this.indexedCells[
                         id
                     ];

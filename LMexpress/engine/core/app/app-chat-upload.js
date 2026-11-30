@@ -324,7 +324,7 @@
                  * kept whole, also when it holds ": " */
                 var _lmSrv = !!srvName && msg.indexOf(srvName + ': ') === 0;
                 var a = _lmSrv ? String(srvName) : msg.split(': ', 1).toString();
-                n = this.parseMessage(msg.replace(a + ': ', ''));
+                var n = this.parseMessage(msg.replace(a + ': ', ''));
                 //coloredNicks
                 if (defaultmapsettings.coloredNicks) {
                     if (legendmod.cellcolors[a]) {

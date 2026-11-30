@@ -1038,8 +1038,9 @@ Object.defineProperty(HTMLMediaElement.prototype, 'playing', {
 
 function Video(src, append) {
     var v = document.createElement("video");
-    if (src !== "") {
-        defaultmapsettings.src = src;
+    /* the source goes on the element (it was written into defaultmapsettings, as undefined by every caller) */
+    if (src) {
+        v.src = src;
     }
     if (append === true) {
         document.body.appendChild(v);

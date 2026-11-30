@@ -877,7 +877,7 @@
 
                 }
             } else {
-                checktypeImgVid = new Image();
+                var checktypeImgVid = new Image();
 
                 //console.log("stage 1 images");
 

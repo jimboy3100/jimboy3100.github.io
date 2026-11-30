@@ -3529,7 +3529,7 @@
             window.teammatenicks = [];
             window.teammatelegendmodnicks = [];
             if (application.top5) {
-                for (i = 0; i < application.top5.length; i++) {
+                for (var i = 0; i < application.top5.length; i++) {
                     window.teammatelegendmodnicks.push(application.top5[i].nick);
                 }
             }

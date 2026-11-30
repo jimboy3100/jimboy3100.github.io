@@ -1897,7 +1897,7 @@
                     for (n = 0; n < profiles; n++) {
                         var brName = encode();
                         if (_lmStrCut || s + 4 > data.byteLength) break;
-                        v = data.getUint32(s, true);
+                        var v = data.getUint32(s, true);
                         s += 4;
                         brRanks.push({ 'place': v, 'name': brName });
                     }
