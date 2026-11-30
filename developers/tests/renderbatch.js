@@ -688,5 +688,61 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
         same(cvRings(run(rings, 0.75, false, false)), want.map((w) => [w[0], 0.75])));
 }
 
+/* ---- RD-3: gridGl composes like Canvas2D. gridCanvas sits over the background canvas, so what it
+ * stores is shown as it is: a premultiplied context and every pass blending straight-alpha
+ * fragments with _lmGlBlend 1. (Not premultiplied with blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
+ * it showed colour x alpha^3: the Expanding Land zone, alpha 0.06-0.26, almost invisible; Chrome
+ * screenshots: zone 0.26 on #111 73,20,20 in Canvas2D, 20,16,16 on gridGl.) ---- */
+{
+    const diff = require('./lib/differential');
+    const ctxAt = src.indexOf('this.gridCanvas.getContext(');
+    const opts = ctxAt < 0 ? '' : src.slice(ctxAt, src.indexOf('}', ctxAt));
+    check('gridGl: a premultiplied context (no premultipliedAlpha: false)', ctxAt > 0 && /alpha:\s*true/.test(opts) && !/premultipliedAlpha:\s*false/.test(opts));
+    /* every pass: blend 0 or 1; gridGl passes (their programs are gridGl*): 1 */
+    const passes = [];
+    const re = /this\._lmGlPass\(\s*(\w+)\s*,([^;]*?),\s*(\d+)\s*,\s*[^,;]+?(?:,\s*[^,;]+?)?\);/g;
+    for (let m; (m = re.exec(src));) passes.push({ prog: m[2].trim(), blend: +m[3] });
+    const grid = passes.filter((p) => /gridGl/.test(p.prog)), bad = passes.filter((p) => p.blend > 1 || (/gridGl/.test(p.prog) && p.blend !== 1));
+    check('every _lmGlPass blends with mode 0 or 1, the ' + grid.length + ' gridGl passes with 1 (' + passes.length + ' passes)' + (bad.length ? ' [' + bad.map((p) => p.prog + ' ' + p.blend).join('; ') + ']' : ''),
+        passes.length >= 12 && grid.length >= 6 && bad.length === 0);
+    /* the factors of each mode the gridGl passes use, read from the real _lmGlBlend */
+    const B = new Function('return {' + diff.method(src, '_lmGlBlend') + '};')();
+    const factors = (mode) => {
+        const calls = [];
+        const g = new Proxy({}, { get(t, k) { return typeof k === 'string' && /^[A-Z_]+$/.test(k) ? k : (...a) => calls.push([k].concat(a)); } });
+        B._lmGlBlend.call({ _lmGlSt: () => ({}), _lmGlCap() { } }, g, mode);
+        const bf = calls.find((c) => /^blendFunc/.test(c[0]));
+        return bf && bf[0] === 'blendFuncSeparate' ? bf.slice(1) : bf ? [bf[1], bf[2], bf[1], bf[2]] : [];
+    };
+    const F2 = { ZERO: () => 0, ONE: () => 1, SRC_ALPHA: (s) => s[3], ONE_MINUS_SRC_ALPHA: (s) => 1 - s[3] };
+    const modes = Array.from(new Set(grid.map((p) => p.blend)));
+    let fac = [];
+    /* the stored pixel after straight fragments over the cleared canvas, shown over an opaque
+     * background as the page shows a premultiplied canvas; against Canvas2D source-over */
+    const shown = (frags, bgc) => {
+        let d = [0, 0, 0, 0];
+        for (const s of frags) {
+            const rgb = [0, 1, 2].map((i) => s[i] * F2[fac[0]](s) + d[i] * F2[fac[1]](s));
+            d = rgb.concat(s[3] * F2[fac[2]](s) + d[3] * F2[fac[3]](s));
+        }
+        return [0, 1, 2].map((i) => d[i] + bgc[i] * (1 - d[3]));
+    };
+    const canvas2d = (frags, bgc) => frags.reduce((c, s) => c.map((v, i) => s[i] * s[3] + v * (1 - s[3])), bgc.slice());
+    const cases = [[[1, 1, 1, 0.6]], [[0.9, 0.1, 0.1, 0.26]], [[0.27, 0.87, 0.4, 0.06]], [[1, 1, 1, 0.6], [0.9, 0.1, 0.1, 0.26]], [[0.31, 0, 1, 0.5], [1, 1, 1, 0.3]]];
+    let worst = 0;
+    const desc = [];
+    for (const mode of modes) {
+        fac = factors(mode);
+        desc.push(mode + ': ' + fac.join(', '));
+        if (fac.length !== 4) { worst = Infinity; continue; }
+        for (const bgc of [[0.07, 0.07, 0.07], [0.95, 0.98, 1]]) for (const fr of cases) {
+            const a = shown(fr, bgc), b = canvas2d(fr, bgc);
+            worst = Math.max(worst, ...a.map((v, i) => Math.abs(v - b[i])));
+        }
+    }
+    check('gridGl blends (' + desc.join(' | ') + ') over a premultiplied canvas show what Canvas2D shows (grid, zone, zone over grid, food over grid, dark and light): worst ' + worst.toExponential(1),
+        modes.length > 0 && worst < 1e-9);
+}
+
 if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
 console.log('renderbatch ok');

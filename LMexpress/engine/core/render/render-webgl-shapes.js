@@ -1043,7 +1043,7 @@
             }
 
             this._lmGlPass(gl, dashed ? this.gridGlDashedRingProgram : this.gridGlSolidRingProgram,
-                dashed ? this.gridGlDashedRingVAO : this.gridGlSolidRingVAO, 2, 0);
+                dashed ? this.gridGlDashedRingVAO : this.gridGlSolidRingVAO, 1, 0);
             gl.uniform2f(
                 dashed ? this.grid_u_dashedRing_viewCenter : this.grid_u_solidRing_viewCenter,
                 this.camX,

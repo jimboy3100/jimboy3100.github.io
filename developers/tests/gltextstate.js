@@ -248,7 +248,8 @@ const allocDone = (async () => {
         for (const o of [ORDER.slice().reverse(), ['text', 'line', 'cells', 'food', 'selRing', 'rings', 'mbRings', 'grid']]) S.run(o, 1200);
         const want = Object.assign(jelly ? { 'cells:jelly': PRE + ' 515/true', 'cells:band': PRE + ' 515/false' } : { 'cells:cell': PRE + ' 513/true' }, {
             'mbRings:mbRing': PRE + ' 515/false', 'text:text': PRE + ' 515/false', 'text:atlas': PRE + ' 515/false', 'selRing:mbRing': PRE + ' off', 'line:line': PRE + ' off',
-            'grid:grid': '770,771,770,771 off', 'rings:ring': '770,771,770,771 off', 'food:food': '1,0,1,771 off' });
+            /* gridGl is premultiplied too: its passes blend as the main canvas (RD-3) */
+            'grid:grid': PRE + ' off', 'rings:ring': PRE + ' off', 'food:food': PRE + ' off' });
         const draws = Object.assign({}, S.gl._c.draws, S.grid._c.draws);
         const bad = Object.keys(want).filter((k) => !draws[k] || draws[k].size !== 1 || !draws[k].has(want[k] + VP));
         check(!bad.length && Object.keys(draws).length === Object.keys(want).length,

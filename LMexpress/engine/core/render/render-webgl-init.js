@@ -98,16 +98,16 @@
             st.vw = w;
             st.vh = h;
         },
-        /* blend: 0 off; 1 the frame blend of the premultiplied main canvas (alpha ONE,
-         * ONE_MINUS_SRC_ALPHA); 2 straight alpha (gridCanvas is not premultiplied); 3 a gridGl
-         * food pellet (its colour, its coverage as alpha) */
+        /* blend: 0 off; 1 on: a straight-alpha fragment (colour, alpha) over a premultiplied
+         * canvas (gl and gridGl both are), colour SRC_ALPHA / ONE_MINUS_SRC_ALPHA and alpha ONE /
+         * ONE_MINUS_SRC_ALPHA, which stores what Canvas2D source-over shows. (A gridGl that was
+         * not premultiplied, blended SRC_ALPHA / ONE_MINUS_SRC_ALPHA, showed colour x alpha^3:
+         * the Expanding Land zone almost invisible, translucent grid and rings much fainter.) */
         _lmGlBlend(gl, mode) {
             var st = this._lmGlSt(gl);
             this._lmGlCap(gl, gl.BLEND, mode > 0);
             if (!mode || st.blend === mode) return;
-            if (mode === 1) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            else if (mode === 2) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-            else gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             st.blend = mode;
         },
         /* The start of a draw pass on gl or gridGl: the whole canvas as viewport, the blend
@@ -320,7 +320,8 @@
                         'webgl2',
                         {
                             alpha: true,
-                            premultipliedAlpha: false,
+                            /* premultiplied, as the passes blend (_lmGlBlend 1) */
+                            premultipliedAlpha: true,
                             antialias: false,
                             depth: false,
                             stencil: false,

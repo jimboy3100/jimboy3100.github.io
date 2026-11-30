@@ -1149,7 +1149,7 @@
                 return false;
             }
 
-            this._lmGlPass(gl, this.gridGlMapMaterialProgram, this.gridGlMapMaterialVAO, 2, 0);
+            this._lmGlPass(gl, this.gridGlMapMaterialProgram, this.gridGlMapMaterialVAO, 1, 0);
             gl.uniform2f(
                 this.grid_u_elMap_viewCenter,
                 this.camX || 0,
@@ -2826,7 +2826,7 @@
                 return false;
             }
 
-            this._lmGlPass(gl, this.gridGlMapFoodProgram, this.gridGlMapFoodVAO, 2, 0);
+            this._lmGlPass(gl, this.gridGlMapFoodProgram, this.gridGlMapFoodVAO, 1, 0);
             /* the Expanding Land edge (drawFoodWebGL sets its own) */
             gl.uniform1f(this.grid_u_elFood_pad, 0);
             gl.uniform1f(this.grid_u_elFood_px, 0);
@@ -3351,9 +3351,9 @@
             }
             if (!S.n) return true;
             var px = s * this.gridCanvas.width / this.canvasWidth;
-            /* non-premultiplied gridGl: the pellet's colour, its coverage as alpha (over a clear
-             * pixel as the canvas pellet over the layers below it) */
-            this._lmGlPass(gl, this.gridGlMapFoodProgram, S.vao, 3, 0);
+            /* the pellet's colour, its coverage as alpha, over what gridGl has below it (the blend of
+             * every gridGl pass), as the canvas pellet over the layers below it */
+            this._lmGlPass(gl, this.gridGlMapFoodProgram, S.vao, 1, 0);
             gl.uniform2f(this.grid_u_elFood_viewCenter, cx, cy);
             gl.uniform2f(this.grid_u_elFood_viewScale, 2 * s / this.canvasWidth, 2 * s / this.canvasHeight);
             gl.uniform1f(this.grid_u_elFood_pad, 1 / px);

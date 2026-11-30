@@ -614,7 +614,7 @@ interface DrawRender {
     _lmGlVao(gl: WebGL2RenderingContext, vao: WebGLVertexArrayObject | null): void;
     _lmGlCap(gl: WebGL2RenderingContext, cap: GLenum, on: boolean): void;
     _lmGlViewport(gl: WebGL2RenderingContext, w: number, h: number): void;
-    /* mode: 0 off; 1 the premultiplied main canvas; 2 straight alpha (gridCanvas); 3 a gridGl food pellet */
+    /* mode: 0 off; 1 on (straight-alpha fragments over the premultiplied gl and gridGl canvases) */
     _lmGlBlend(gl: WebGL2RenderingContext, mode: number): void;
     /* depthFunc 0: no depth test */
     _lmGlPass(gl: WebGL2RenderingContext, prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, blend: number, depthFunc: GLenum, depthWrite?: boolean): void;

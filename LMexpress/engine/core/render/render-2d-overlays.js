@@ -1600,8 +1600,8 @@
                 canvasH /
                 (2.0 * viewScale);
 
-            /* straight alpha as every gridGl pass, no depth test */
-            this._lmGlPass(gl, this.gridGlZoneProgram, this.gridGlZoneVAO, 2, 0);
+            /* the blend of every gridGl pass (straight-alpha fragments, premultiplied canvas), no depth test */
+            this._lmGlPass(gl, this.gridGlZoneProgram, this.gridGlZoneVAO, 1, 0);
             gl.uniform2f(
                 this.u_zone_viewCenter,
                 cameraX,

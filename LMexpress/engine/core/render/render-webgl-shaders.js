@@ -2608,7 +2608,7 @@
             /* cleared this frame: drawFood may put the food here */
             this._lmGridGlClear = true;
 
-            this._lmGlPass(gl, this.gridGlProgram, this.gridGlVAO, 2, 0);
+            this._lmGlPass(gl, this.gridGlProgram, this.gridGlVAO, 1, 0);
 
             /*
              * ============================================================
