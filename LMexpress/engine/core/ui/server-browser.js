@@ -743,7 +743,8 @@
         var lm = window.legendmod || {};
         var m = window.master || {};
         var clientVersion = (Number(lm.clientVersion) || Number(m.clientVersion) || 0) >>> 0;
-        var protocolVersion = (Number(lm.protocolVersion) || Number(m.protocolVersion) || 0) >>> 0;
+        /* master's protocol version is the one source (the player's copy follows it at the handshake) */
+        var protocolVersion = (Number(m.protocolVersion) || Number(lm.protocolVersion) || 0) >>> 0;
         if (!clientVersion || !protocolVersion) {
             done({ ok: false, reason: 'versions-unknown' });
             return;

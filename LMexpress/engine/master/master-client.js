@@ -161,7 +161,8 @@
         setProtocolVersion(serverVersion) {			
             if (this.protocolVersion != serverVersion) {
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing protocol version...");
-                this.protocolVersion = serverVersion;
+                /* a number, as the saved value is read back at load (the handshake and the bots send it) */
+                this.protocolVersion = Number(serverVersion);
                 self.localStorage.setItem("ogarioProtocolVersion", serverVersion);   
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " ProtocolVersion called, reconnecting");
                 this.reconnect(true);				

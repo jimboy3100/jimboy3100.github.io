@@ -1071,8 +1071,12 @@
                     view.setUint32(1, window.customProtol, true);
                     window.gameBots.protocolVersion = window.customProtol
                 } else {
+                    /* master.protocolVersion is the one source (setProtocolVersion changes only it;
+                     * spect.js reads it too): the player's copy follows it at every handshake, and
+                     * the in-page bots get the version the player sent */
+                    if (window.master && window.master.protocolVersion != null) this.protocolVersion = window.master.protocolVersion;
                     view.setUint32(1, this.protocolVersion, true);
-                    window.gameBots.protocolVersion = master.protocolVersion;
+                    window.gameBots.protocolVersion = this.protocolVersion;
                 }
                 //			
                 //if (LM.ws.includes("imsolo.pro") || window.protocol6){ view.setUint32(1, 6, true); } //protocol 6 and 5

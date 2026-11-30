@@ -1281,5 +1281,39 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('the server box shows a private room without its ticket', boxes['#server-ws'] === 'wss://api.legendmod.ml/el-room/ABCDEF', boxes['#server-ws']);
 })();
 
+/* BOT-09: one protocol version. master.setProtocolVersion (the version read from agario.core.js)
+ * changes master's only; the real onOpen sends master's in the 254 handshake, the player's copy
+ * follows it and the in-page bots (window.gameBots) get the same version, with no reload */
+(function () {
+    const { block } = require('./lib/differential');
+    const w = world({}), L = w.LM, noop = () => { }, store = new Map();
+    const spv = block(msrc, '        setProtocolVersion(serverVersion) {');
+    if (!spv) throw new Error('code not found: setProtocolVersion');
+    const master = Object.assign(new Function('self', 'consoleMsgLMMaster', 'console', 'return ({' + spv + '});')(
+        { localStorage: { setItem: (k, v) => store.set(k, String(v)) } }, '', { log: noop }), { protocolVersion: 23, reconnects: 0, reconnect() { this.reconnects++; } });
+    w.win.master = master; w.win.gameBots = {}; w.win.customProtol = 6; w.win.customClient = 1;
+    const stub = mkStub();
+    const base = { window: w.win, master, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0, clearTimeout: noop,
+        setInterval: () => 0, clearInterval: noop, ReqPing: noop, Object, Array, String, Number, Boolean, JSON, Math, DataView, ArrayBuffer, undefined };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
+    const real = new Function('scope', 'with (scope) { return ({' + cut(src, '        onOpen() {\n', '        onError(t) {') + '}); }')(scope);
+    let sent = [];
+    Object.assign(L, { onOpen: real.onOpen, _lmNetDiagStart: noop, createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v), protocolVersion: 23, clientVersion: 31200 });
+    const open = (url, integrity) => {
+        sent = []; L.connect(url); L.serverType = integrity ? 'agario' : 'private'; L.connectionIntegrity = integrity;
+        L.socket.readyState = 1; L.socket.onopen();
+        const hs = sent.find((v) => v.getUint8(0) === 254);
+        return hs ? hs.getUint32(1, true) : null;
+    };
+    const v1 = open(AG, true), b1 = w.win.gameBots.protocolVersion;
+    master.setProtocolVersion('24');
+    const v2 = open(AG, true), b2 = w.win.gameBots.protocolVersion;
+    check('BOT-09: after setProtocolVersion the player sends master\'s new version (no reload), the bots get the same one',
+        v1 === 23 && b1 === 23 && master.reconnects === 1 && master.protocolVersion === 24 && v2 === 24 && L.protocolVersion === 24 && b2 === v2 && store.get('ogarioProtocolVersion') === '24',
+        JSON.stringify({ v1, b1, v2, b2, lm: L.protocolVersion, m: master.protocolVersion }));
+    const v3 = open(EL, false), b3 = w.win.gameBots.protocolVersion;
+    check('BOT-09: a server without integrity still sends window.customProtol, and the bots get it', v3 === 6 && b3 === 6, JSON.stringify({ v3, b3 }));
+})();
+
 console.log(fail ? 'FAILED ' + fail : 'all ok');
 process.exit(fail ? 1 : 0);
