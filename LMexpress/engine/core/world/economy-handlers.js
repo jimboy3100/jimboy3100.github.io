@@ -3724,11 +3724,17 @@
          * Separated from handleLeaderboard so opcode 69 can refresh it independently.
          * Returns the HTML string for the data column.
          * LB-R02: expired ghost data produces blank rows.
-         * LB-R03: size-mismatch uses lmGhostRowLevel's own check (n > a.length).
-         * LB-R04: both _lmGhostRowsSeq and _lmLbConn must match the current connection.
+         * LB-R03/R04/R10: the list's size, its connection and a board cut short are
+         * lmGhostRowLevel's checks (through lmGhostObsAtRow).
          * LB-R06: always produces one entry per visible board row.
-         * LB-R07: validates coordinates as well as mass.
-         * LB-R12: also produces entries for owned-player rows beyond the limit. */
+         * LB-R07: an entry needs both a mass and a place.
+         * LB-R12: also produces entries for owned-player rows beyond the limit.
+         * LB-R17: every entry (visible rows, then the extra rows, one loop) is read by
+         * lmGhostObsAtRow, the one reading of a row's observation (identity: lmGhostAtRow;
+         * the list's connection and size: lmGhostRowLevel). Shown: a resolved ghost
+         * (clickable), or an approximate one ("~", not clickable) only where the list's own
+         * evidence narrows that ghost to two players and this row is one of them
+         * (LM_OBS_NEAR); never the list's ghost of the row's rank by the rank alone. */
         _lmBuildLbGhostData(_lmLbHidden, _lmLbExtra) {
             var text = '';
             if (!this.leaderboard) return text;
@@ -3737,73 +3743,30 @@
              * per visible row (same row rule as below) so the data column stays aligned
              * with the name column; _lmNoG forces the placeholder branch. */
             var _lmNoG = !this.ghostCells || !this.ghostCells.length || lmGhostListExpired(this, Date.now());
-            var _isRank69 = !_lmNoG && this.ghostCells[0] && this.ghostCells[0].rawX !== undefined;
-            /* LB-R06: always one data position per visible board row */
-            var _lmLbN = this.leaderboard.length;
-            /* LB-R03/R04/R10: approximate fallback requires the ghost list to belong to
-             * the current connection (both ghost-list seq and leaderboard seq), the ghost
-             * count must not exceed the row snapshot's length (the same size check that
-             * lmGhostRowLevel uses: n > a.length => level 0), and the bracket must not
-             * have been broken by a truncated board (_lmGhostRowsBad) or a subsequent
-             * board shorter than the ghost list (_lmGhostRowsNext length). */
-            var _seq = this._connectSeq || 0;
-            var _approxOk = _isRank69 &&
-                            (this._lmGhostRowsSeq || 0) === _seq &&
-                            (this._lmLbConn || 0) === _seq &&
-                            !!this._lmGhostRows &&
-                            !this._lmGhostRowsBad &&
-                            this.ghostCells.length <= this._lmGhostRows.length &&
-                            (!this._lmGhostRowsNext ||
-                             this.ghostCells.length <= this._lmGhostRowsNext.length);
-            for (var l2ngth = 0; l2ngth < _lmLbN && l2ngth < defaultmapsettings.leaderboardlimit; l2ngth++) {
-                if (_lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
-                var _lmLbGi = _lmNoG ? -1 : lmGhostAtRow(this, l2ngth); /* LB-R13 */
-                var _lmLbG = null, _lmApprox = false;
-                if (_lmLbGi >= 0) {
-                    _lmLbG = this.ghostCells[_lmLbGi];
-                } else if (_approxOk && l2ngth < this.ghostCells.length) {
-                    /* Approximate fallback: the identity resolver cannot confirm this
-                     * ghost belongs to the current row's player (ranks may have changed),
-                     * but the server-supplied rank-ordered data is still useful for
-                     * display. Show it with a ~ prefix and no click handler. */
-                    _lmLbG = this.ghostCells[l2ngth];
-                    _lmApprox = true;
-                }
-                /* LB-R07: validate mass and coordinates for both normal and approximate */
-                if (!_lmLbG || !Number.isFinite(_lmLbG.mass) || _lmLbG.mass < 0 ||
-                    !Number.isFinite(_lmLbG.x) || !Number.isFinite(_lmLbG.y)) {
+            /* LB-R06: always one data position per visible board row (row < limit, the name
+             * column's stop), then one per LB-R12 extra row */
+            var _lmLbN = this.leaderboard.length, _lmLbVis = 0, _lmLbEn = _lmLbExtra ? _lmLbExtra.length : 0;
+            while (_lmLbVis < _lmLbN && _lmLbVis < defaultmapsettings.leaderboardlimit) _lmLbVis++;
+            /* LB-R17: one observation, reused for every row (no allocation per row) */
+            var _lmOb = this._lmLbObs || (this._lmLbObs = { at: -1, gi: -1, mass: null, x: null, y: null, status: 0 });
+            for (var _lmLi = 0; _lmLi < _lmLbVis + _lmLbEn; _lmLi++) {
+                var l2ngth = _lmLi < _lmLbVis ? _lmLi : _lmLbExtra[_lmLi - _lmLbVis];
+                if (_lmLi < _lmLbVis && _lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
+                var _lmSt = LM_OBS_UNAVAILABLE;
+                if (!_lmNoG) _lmSt = lmGhostObsAtRow(this, l2ngth, _lmOb, true).status; /* LB-R13 */
+                /* LB-R07: an entry needs a mass (0 is one) and a place */
+                if ((_lmSt !== LM_OBS_RESOLVED && _lmSt !== LM_OBS_NEAR) || _lmOb.mass === null) {
                     text += '<span class=\"lb-data\">&nbsp;</span>'; continue;
                 }
-                var w = _lmLbG.x;
-                var u = _lmLbG.y;
-                if (_lmApprox) {
+                if (_lmSt === LM_OBS_NEAR) {
                     /* approximate: visible but not clickable, slightly dimmed */
                     text += '<span class=\"lb-data\" style=\"opacity:0.75;cursor:default;\">';
-                    text += '<span class=\"top5-mass-color\">[~' + application.shortMassFormat(_lmLbG.mass) + ']</span>';
+                    text += '<span class=\"top5-mass-color\">[~' + application.shortMassFormat(_lmOb.mass) + ']</span>';
                 } else {
                     text += '<span class=\"lb-data\" id= "' + 'leaderboardtargeting' + l2ngth + '" style="pointer-events: auto;" onclick="window.legendmod.targetingLead(' + l2ngth + ');">';
-                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmLbG.mass) + ']</span>';
+                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmOb.mass) + ']</span>';
                 }
-                text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + ']</span>', text += '</span>';
-            }
-            /* LB-R12: data entries for owned-player rows beyond the leaderboard limit
-             * (the main player and multibox units appended by the name column). Each row
-             * gets a strict-identity lookup only (no approximate fallback for extra rows:
-             * they are outside the visible leaderboard limit, so rank-ordered data would
-             * be meaningless). */
-            if (_lmLbExtra) {
-                for (var _lmEi = 0; _lmEi < _lmLbExtra.length; _lmEi++) {
-                    var _lmEr = _lmLbExtra[_lmEi];
-                    var _lmEGi = _lmNoG ? -1 : lmGhostAtRow(this, _lmEr); /* LB-R13 */
-                    var _lmEG = _lmEGi >= 0 ? this.ghostCells[_lmEGi] : null;
-                    if (!_lmEG || !Number.isFinite(_lmEG.mass) || _lmEG.mass < 0 ||
-                        !Number.isFinite(_lmEG.x) || !Number.isFinite(_lmEG.y)) {
-                        text += '<span class=\"lb-data\">&nbsp;</span>'; continue;
-                    }
-                    text += '<span class=\"lb-data\" id= \"' + 'leaderboardtargeting' + _lmEr + '\" style=\"pointer-events: auto;\" onclick=\"window.legendmod.targetingLead(' + _lmEr + ');\">';
-                    text += '<span class=\"top5-mass-color\">[' + application.shortMassFormat(_lmEG.mass) + ']</span>';
-                    text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(_lmEG.x + legendmod.mapOffsetX, _lmEG.y + legendmod.mapOffsetY) + ']</span></span>';
-                }
+                text += '<span class=\"hud-main-color\">[' + application.calculateMapSector(_lmOb.x + legendmod.mapOffsetX, _lmOb.y + legendmod.mapOffsetY) + ']</span></span>';
             }
             return text;
         },

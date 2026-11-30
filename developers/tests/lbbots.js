@@ -156,7 +156,10 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     check('lb data: the next board swaps a and b: rows 1 and 2 approximate (rank-ordered ghost data, identity unconfirmed), row 3 kept', sw === '~900,~800,700', sw);
     check('lb data: an approximate line has no click (targetingLead), a confirmed line does', (data.match(/onclick/g) || []).length === 1 && data.indexOf('targetingLead(2)') > 0 && data.indexOf('opacity:0.75') > 0);
     const later = ann(abc, [R('a'), R('b'), R('c')], [R('b'), R('a'), R('c')]);
-    check('lb data: bracketed list, a later board swaps a and b: the list\'s ghost 0 (a) is not shown on b\'s row; approximate fallback used', later === '~900,~800,700', later);
+    /* LB-R09: the list's ghosts are a, b, c (the two boards around it agree); the later board only
+     * moved their rows, so each row gets its own ghost by its unique nick (was '~900,~800,700': a's
+     * mass shown, approximate, on b's row) */
+    check('lb data: bracketed list, a later board swaps a and b: the list\'s ghost 0 (a) is not shown on b\'s row; each row its own ghost (LB-R09)', later === '800,900,700', later);
     check('lb data: the list of an older connection: no row gets a mass', ann(abc, null, null, 3, 4) === ',,', ann(abc, null, null, 3, 4));
     /* LB-R03: ghost list longer than the rows snapshot (3 ghosts, 2 rows): lmGhostRowLevel
      * returns 0 for n > a.length, and approximate fallback is blocked for the same reason.
@@ -457,6 +460,256 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
         check('LB-R16 only one collapsible row: listed plainly (no "×1"), all 3 rows kept', r1.team.indexOf('×') === -1 && nameRows(r1.team) === 3 && spans(r1.data) === 3, r1.team);
     }
     set(10, false);
+}
+
+/* LB-R09: a ghost whose identity the list's own rows give (lmGhostRowLevel 1 / 2) keeps it when a
+ * later board moves the ranks: the current board's row of its nick gets it (lmGhostAtRow), only
+ * while that nick is on one row of the list's board and one row of the current board, the list is
+ * no longer than the current board and of this connection. A ghost that is one of two players (the
+ * next board reordered across the list: 3) is never named by a nick (the list may hold either order). */
+{
+    let data = null;
+    g.application.displayLeaderboard = (_t, d) => { data = d; };
+    g.application.shortMassFormat = (m) => String(m);
+    g.application.calculateMapSector = (x) => 'S' + x;
+    g.predictedGhostCells = [];
+    const R = (n, id) => ({ nick: n, id: id || 0 });
+    const G = (n) => Array.from({ length: n }, (_, i) => ({ x: i + 1, y: 0, rawX: i + 1, mass: 1000 - 100 * i }));
+    /* the list (one ghost per row of `rows`) comes with the board `rows`; then each step in order: a
+     * whole board (array), 'cut' (a truncated board: the previous one kept), a number (a new
+     * connection of that seq) */
+    const mk = (rows, steps, o2) => {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: G(rows.length),
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() }, o2 || {});
+        o._lmLbConn = o._connectSeq;
+        g.lmGhostRowsList(o);
+        for (const st of steps) {
+            if (st === 'cut') g.lmGhostRowsBoardCut(o);
+            else if (typeof st === 'number') o._connectSeq = st;
+            else { o.leaderboard = st; g.lmGhostRowsBoard(o); }
+        }
+        g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        return o;
+    };
+    const runLb = (o) => { data = null; o.handleLeaderboard(); return data || ''; };
+    const runRefr = (o) => {
+        let d = null; const prev = g.application.displayLeaderboardData;
+        g.application.displayLeaderboardData = (x) => { d = x; };
+        o._lmRefreshLbGhostData();
+        if (prev === undefined) delete g.application.displayLeaderboardData; else g.application.displayLeaderboardData = prev;
+        return d || '';
+    };
+    /* the data column: 'mass/sector' per entry ('~' approximate, '' blank) */
+    const cells = (d) => (d.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => {
+        const m = s.match(/\[(~?\d+)\]<\/span><span class="hud-main-color">\[([^\]]*)\]/); return m ? m[1] + '/' + m[2] : '';
+    });
+    const exact = (c) => c !== '' && c[0] !== '~';
+    const at = (o, n) => Array.from({ length: n }, (_, k) => g.lmGhostAtRow(o, k)).join(',');
+    const pgNicks = () => g.predictedGhostCells.map((p) => (p.nick === undefined ? '-' : p.nick)).join(',');
+    const pgSec = () => g.predictedGhostCells.map((p) => p.nick + '@' + p.x).join(',');
+
+    /* (a) two unique nicks swapped by a later board (the list bracketed: a b c, a b c) */
+    {
+        const o = mk([R('a'), R('b'), R('c')], [[R('a'), R('b'), R('c')], [R('b'), R('a'), R('c')]]);
+        const c = cells(runLb(o)).join(',');
+        check('LB-R09 (a) later board swaps unique a and b: each row its own ghost\'s mass and sector', c === '900/S2,1000/S1,800/S3', c);
+        check('LB-R09 (a) ... every line clicks its row (lmGhostAtRow: row 1 ghost 1, row 2 ghost 0)', at(o, 3) === '1,0,2' && (data.match(/onclick/g) || []).length === 3 && data.indexOf('opacity:0.75') === -1, at(o, 3));
+        const c69 = cells(runRefr(o)).join(',');
+        check('LB-R09 (a) ... opcode 69 refresh (_lmRefreshLbGhostData) identical', c69 === c, c69);
+        check('LB-R09 (a) ... predictedGhostCells: each ghost its own player and place (a@1, b@2, c@3)', pgSec() === 'a@1,b@2,c@3', pgSec());
+        const o4 = mk([R('a'), R('b'), R('c'), R('d')], [[R('a'), R('b'), R('c'), R('d')], [R('c'), R('a'), R('d'), R('b')]]);
+        const c4 = cells(runLb(o4)).join(',');
+        check('LB-R09 (a) later board rotates four unique nicks: each row its own ghost', c4 === '800/S3,1000/S1,700/S4,900/S2' && cells(runRefr(o4)).join(',') === c4, c4);
+        /* the next board reorders across the list (3: ghosts 0 and 1 each a or b), then c moves: only c is found */
+        const o3 = mk([R('a'), R('b'), R('c')], [[R('b'), R('a'), R('c')], [R('c'), R('b'), R('a')]]);
+        const c3 = cells(runLb(o3));
+        check('LB-R09 (a) a ghost of two players (3) is never found by a nick; the bracketed c is (LB-R17: row 1, b, is one of ghost 1\'s two players: approximate; row 2, a, gets no ghost: ghost 2 is c\'s, exact on row 0)', at(o3, 3) === '2,-1,-1' && c3[0] === '800/S3' && c3[1] === '~900/S2' && c3[2] === '', at(o3, 3) + ' ' + c3.join(','));
+        check('LB-R09 (a) ... the teamboard names only c', pgNicks() === '-,-,c', pgNicks());
+    }
+    /* (b) repeated nicks are never bound across ranks */
+    {
+        const o = mk([R('a'), R('bot'), R('bot'), R('c')], [[R('a'), R('bot'), R('bot'), R('c')], [R('bot'), R('a'), R('c'), R('bot')]]);
+        const c = cells(runLb(o));
+        check('LB-R09 (b) bots moved: no bot row gets a ghost; unique a and c do (LB-R17: not even approximately: ghosts 0 and 3 are a\'s and c\'s)', at(o, 4) === '-1,0,3,-1' && c[0] === '' && c[3] === '' && c[1] === '1000/S1' && c[2] === '700/S4', at(o, 4) + ' ' + c.join(','));
+        check('LB-R09 (b) ... opcode 69 refresh identical', cells(runRefr(o)).join(',') === c.join(','));
+        const me = { nick: 'bot', id: 'isPlayer' };
+        const om = mk([me, R('bot'), R('x')], [[me, R('bot'), R('x')], [R('bot'), me, R('x')]], { playerPosition: 2, playerNick: 'bot' });
+        const cm = cells(runLb(om));
+        check('LB-R09 (b) own player named like a bot, ranks swapped: neither row gets a ghost (ids differ, the nick repeats; LB-R17: not even approximately)', at(om, 3) === '-1,-1,2' && cm[0] === '' && cm[1] === '' && cm[2] === '800/S3', at(om, 3) + ' ' + cm.join(','));
+        const od = mk([R('a'), R('a'), R('b')], [[R('a'), R('a'), R('b')], [R('b'), R('x'), R('a')]]);
+        check('LB-R09 (b) a nick twice in the list\'s board, once now: not bound', at(od, 3) === '2,-1,-1', at(od, 3));
+        const on = mk([R('a'), R('b'), R('c')], [[R('a'), R('b'), R('c')], [R('b'), R('a'), R('a')]]);
+        check('LB-R09 (b) a nick once in the list\'s board, twice now: not bound', at(on, 3) === '1,-1,-1', at(on, 3));
+        const ou = mk([R(''), R('b'), R('c')], [[R(''), R('b'), R('c')], [R('b'), R(''), R('c')]]);
+        check('LB-R09 (b) an unnamed row (no nick) is not bound across ranks', at(ou, 3) === '1,-1,2', at(ou, 3));
+    }
+    /* (c) a truncated board */
+    {
+        const o = mk([R('a'), R('b'), R('c')], ['cut', [R('b'), R('a'), R('c')]]);
+        const c = cells(runLb(o)).join(',');
+        check('LB-R09 (c) a board cut short after the list, then swapped: no row gets a ghost', at(o, 3) === '-1,-1,-1' && c === ',,' && cells(runRefr(o)).join(',') === c, at(o, 3) + ' ' + c);
+        const os = mk([R('a'), R('b'), R('c')], [[R('a'), R('b'), R('c')], [R('b'), R('a')]]);
+        const cs = cells(runLb(os));
+        check('LB-R09 (c) the current board shorter than the list: not bound across ranks (LB-R17: no ~ either)', at(os, 2) === '-1,-1' && cs.join(',') === ',', at(os, 2) + ' ' + cs.join(','));
+    }
+    /* (d) another connection */
+    {
+        const o = mk([R('a'), R('b'), R('c')], [[R('a'), R('b'), R('c')], 1, [R('b'), R('a'), R('c')]]);
+        const c = cells(runLb(o)).join(',');
+        check('LB-R09 (d) the list of the previous connection, a new connection\'s board swapped: no row gets a ghost', at(o, 3) === '-1,-1,-1' && c === ',,' && cells(runRefr(o)).join(',') === c, at(o, 3) + ' ' + c);
+        check('LB-R09 (d) ... the teamboard names nobody', pgNicks() === '-,-,-', pgNicks());
+    }
+    g.defaultmapsettings.leaderboardlimit = 10;
+}
+
+/* LB-R17: one reading of a row's observation (lmGhostObsAtRow: identity from lmGhostAtRow, mass
+ * null when not known and never 0 taken for "not known", place null when not finite, a status) for
+ * both data-column loops (visible rows, own rows past the limit) and the opcode-69 refresh. "~" (an
+ * approximate, unclickable value) only where the list's own evidence narrows ghost k to two players
+ * and row k is one of them (lmGhostRowLevel 3); never by the rank alone, never for a ghost known as
+ * another row's player (no ghost twice in the column). */
+{
+    let data = null;
+    g.application.displayLeaderboard = (_t, d) => { data = d; };
+    g.application.shortMassFormat = (m) => String(m);
+    g.application.calculateMapSector = (x) => 'S' + x;
+    g.predictedGhostCells = [];
+    const RES = g.LM_OBS_RESOLVED, AMB = g.LM_OBS_AMBIGUOUS, UNA = g.LM_OBS_UNAVAILABLE, NEAR = g.LM_OBS_NEAR;
+    check('LB-R17 status constants: four distinct numbers', [RES, AMB, UNA, NEAR].every((v) => typeof v === 'number') && new Set([RES, AMB, UNA, NEAR]).size === 4 && g.lmGhostObsAtRow === g.window.lmGhostObsAtRow);
+    const R = (n, id) => ({ nick: n, id: id || 0 });
+    const G = (n) => Array.from({ length: n }, (_, i) => ({ x: i + 1, y: 0, rawX: i + 1, mass: 1000 - 100 * i }));
+    /* the list (ghosts gs, or one per row) comes with the board `rows`; then each step: a whole
+     * board (array), 'cut' (a truncated board), a number (a new connection of that seq) */
+    const mk = (rows, steps, o2, gs) => {
+        g.defaultmapsettings.showLbData = true; g.defaultmapsettings.leaderboardlimit = 10; g.defaultmapsettings.lbHideBots = false;
+        const o = Object.assign(Object.create(lb), { leaderboard: rows, ghostCells: gs || G(rows.length),
+            playerPosition: 0, playerNick: 'me', _connectSeq: 0, ghostCellsTime: Date.now() }, o2 || {});
+        o._lmLbConn = o._connectSeq;
+        g.lmGhostRowsList(o);
+        for (const st of steps || []) {
+            if (st === 'cut') g.lmGhostRowsBoardCut(o);
+            else if (typeof st === 'number') o._connectSeq = st;
+            else { o.leaderboard = st; g.lmGhostRowsBoard(o); }
+        }
+        g.legendmod = Object.assign(o, { gameMode: ':ffa', mapOffsetX: 0, mapOffsetY: 0, _lmFullMapCrowdCheck() { } });
+        return o;
+    };
+    const runLb = (o) => { data = null; g.legendmod = o; o.handleLeaderboard(); return data || ''; };
+    const runRefr = (o) => {
+        let d = null; const prev = g.application.displayLeaderboardData;
+        g.application.displayLeaderboardData = (x) => { d = x; };
+        g.legendmod = o;
+        o._lmRefreshLbGhostData();
+        if (prev === undefined) delete g.application.displayLeaderboardData; else g.application.displayLeaderboardData = prev;
+        return d || '';
+    };
+    const cells = (d) => (d.match(/<span class="lb-data"[^>]*>(?:&nbsp;|.*?<\/span><\/span>)/g) || []).map((s) => {
+        const m = s.match(/\[(~?\d+)\]<\/span><span class="hud-main-color">\[([^\]]*)\]/); return m ? m[1] + '/' + m[2] : '';
+    });
+    const out = { at: 9, gi: 9, mass: 9, x: 9, y: 9, status: 9 };
+    const obs = (o, k, near) => { const r = g.lmGhostObsAtRow(o, k, out, near); return r === out ? [out.status, out.at, out.gi, out.mass, out.x, out.y].join(' ') : 'not the out object'; };
+    const s = (st, at, gi, m, x, y) => [st, at, gi, m, x, y].join(' ');
+
+    /* (1) the three states, a mass of 0 / an unknown mass, a ghost with no place */
+    {
+        const o = mk([R('a'), R('b'), R('c')]);
+        check('LB-R17 (1) resolved: the row\'s own ghost, its mass and place (the out object filled and returned)', obs(o, 1, true) === s(RES, 1, 1, 900, 2, 0), obs(o, 1, true));
+        o.ghostCells = null;
+        check('LB-R17 (1) unavailable: no list (the reused out\'s old values cleared)', obs(o, 1, true) === s(UNA, -1, -1, null, null, null), obs(o, 1, true));
+        const senpa = (recs) => mk([R('a', 7), R('b', 8)], [], {}, recs);
+        const os = senpa([{ x: 5, y: 5, mass: 300, cid: 7 }, { x: 6, y: 6, mass: 400, cid: 7 }, { x: 1, y: 1, mass: 200, cid: 8 }]);
+        check('LB-R17 (1) ambiguous: two records of the row\'s client (resolver -2): no mass, no place', obs(os, 0, true) === s(AMB, -2, -1, null, null, null), obs(os, 0, true));
+        check('LB-R17 (1) ... the other row\'s one record: resolved', obs(os, 1, true) === s(RES, 2, 2, 200, 1, 1), obs(os, 1, true));
+        const oso = senpa([{ x: 5, y: 5, mass: 300, cid: null }, { x: 1, y: 1, mass: 200, cid: 8 }]);
+        check('LB-R17 (1) ambiguous: a record of no known client may be his (resolver -2)', obs(oso, 0, true) === s(AMB, -2, -1, null, null, null), obs(oso, 0, true));
+        const cs = cells(runLb(os)).join(','), cso = cells(runLb(oso)).join(',');
+        check('LB-R17 (1) ... the leaderboard gives an ambiguous row nothing (no arbitrary mass or sector)', cs === ',200/S1' && cso === ',200/S1' && cells(runRefr(os)).join(',') === cs, cs + ' | ' + cso);
+        const old = mk([R('a'), R('b'), R('c')], [1]);
+        check('LB-R17 (1) unavailable: the list of an older connection (lmGhostRowLevel 0)', obs(old, 0, true) === s(UNA, -1, -1, null, null, null), obs(old, 0, true));
+
+        const g0 = G(3); g0[0].mass = 0; g0[1].mass = NaN; g0[2].mass = -5;
+        const om = mk([R('a'), R('b'), R('c')], [], {}, g0);
+        check('LB-R17 (1) a mass of 0 is a mass (0, not null)', obs(om, 0, true) === s(RES, 0, 0, 0, 1, 0), obs(om, 0, true));
+        check('LB-R17 (1) a mass not finite or below 0: null (not known), still resolved with its place', obs(om, 1, true) === s(RES, 1, 1, null, 2, 0) && obs(om, 2, true) === s(RES, 2, 2, null, 3, 0), obs(om, 1, true) + ' | ' + obs(om, 2, true));
+        const dm = runLb(om), cm = cells(dm).join(',');
+        check('LB-R17 (1) ... leaderboard: a mass of 0 shown as 0 (not blank); unknown masses blank', cm === '0/S1,,' && (dm.match(/<span class="lb-data">&nbsp;<\/span>/g) || []).length === 2 && cells(runRefr(om)).join(',') === cm, cm);
+        const gp = G(3); gp[0].x = NaN; gp[1].y = Infinity;
+        const op = mk([R('a'), R('b'), R('c')], [], {}, gp);
+        check('LB-R17 (1) a ghost with no finite place: unavailable, no place given (identity and mass kept)', obs(op, 0, true) === s(UNA, 0, 0, 1000, null, null) && obs(op, 1, true) === s(UNA, 1, 1, 900, null, null), obs(op, 0, true) + ' | ' + obs(op, 1, true));
+        const cp = cells(runLb(op)).join(',');
+        check('LB-R17 (1) ... leaderboard: those rows blank, row 3 kept', cp === ',,800/S3' && cells(runRefr(op)).join(',') === cp, cp);
+    }
+    /* (2) "~" only on the list's own evidence */
+    const scen = [];
+    const add = (name, o, want) => { scen.push([name, o]); const c = cells(runLb(o)).join(','); check('LB-R17 (2) ' + name, c === want, c); return o; };
+    {
+        /* the next board (the current one) swapped a and b: ghost 0 is a or b, and so is ghost 1 */
+        const ow = add('next board swaps a and b: rows 1 and 2 approximate (each one of its ghost\'s two players), row 3 exact', mk([R('a'), R('b'), R('c')], [[R('b'), R('a'), R('c')]]), '~1000/S1,~900/S2,800/S3');
+        check('LB-R17 (2) ... approximate lines are not clickable, the exact one is', (data.match(/onclick/g) || []).length === 1 && data.indexOf('targetingLead(2)') > 0 && (data.match(/opacity:0\.75/g) || []).length === 2);
+        check('LB-R17 (2) ... NEAR keeps at -1 (no target; the click resolver gives nothing)', obs(ow, 0, true) === s(NEAR, -1, 0, 1000, 1, 0) && g.lmGhostAtRow(ow, 0) === -1, obs(ow, 0, true));
+        check('LB-R17 (2) ... without `near` (the director\'s reading): unavailable', obs(ow, 0, false) === s(UNA, -1, -1, null, null, null), obs(ow, 0, false));
+        /* a later board: x came in on top, the rest moved down */
+        add('later board after a swap: only the row that is one of its rank\'s ghost\'s two players (by a unique nick) is approximate', mk([R('a'), R('b'), R('c')], [[R('b'), R('a'), R('c')], [R('x'), R('a'), R('b'), R('c')]]), ',~900/S2,,800/S3');
+        /* repeated nicks: a nick seen twice is no identity on a later board; the next board's own row is */
+        const bx = [R('X'), R('bot'), R('bot')];
+        add('repeated nicks, the current board is the next one: its own rows are the candidates', mk([R('bot'), R('X'), R('bot')], [bx]), '~1000/S1,~900/S2,800/S3');
+        add('repeated nicks, a later copy of that board: a bot row is no candidate by its nick, X is', mk([R('bot'), R('X'), R('bot')], [bx, [R('X'), R('bot'), R('bot')]]), '~1000/S1,,800/S3');
+        add('a later board: a candidate row whose nick is twice on its own board is nobody in particular', mk([R('bot'), R('X'), R('bot')], [bx, [R('X'), R('bot'), R('y')]]), '~1000/S1,,');
+        add('a later board: a candidate\'s nick twice on the current board is no identity there', mk([R('a'), R('b'), R('c')], [[R('b'), R('a'), R('c')], [R('b'), R('a'), R('a'), R('c')]]), '~1000/S1,,,800/S3');
+        /* level 0 / not known: no ~ */
+        add('a board cut short, then a swap: nothing approximate', mk([R('a'), R('b'), R('c')], ['cut', [R('b'), R('a'), R('c')]]), ',,');
+        add('the list of the previous connection, a new connection\'s swapped board: nothing', mk([R('a'), R('b'), R('c')], [1, [R('b'), R('a'), R('c')]]), ',,');
+        add('next board shorter than the list (swapped): nothing approximate', mk([R('a'), R('b'), R('c')], [[R('b'), R('a')]]), ',');
+        const oc = mk([R('a'), R('b'), R('c')], [[R('b'), R('a'), R('c')]]);
+        oc._lmLbConn = 5;
+        add('the current board of another connection: nothing approximate', oc, ',,800/S3');
+        add('a later board shorter than the list: no candidate by nick', mk([R('a'), R('b'), R('c'), R('d')], [[R('b'), R('a'), R('c'), R('d')], [R('b'), R('a'), R('c')]]), ',,800/S3');
+        /* level 1 / 2 ghosts moved by a later board: their players' rows or nothing, never the rank */
+        add('bracketed bots moved: ghosts 0 and 3 (a, c) only on their rows, the bot rows get nothing', mk([R('a'), R('bot'), R('bot'), R('c')], [[R('a'), R('bot'), R('bot'), R('c')], [R('bot'), R('a'), R('c'), R('bot')]]), ',1000/S1,700/S4,');
+        add('the next board moved a below two bots: the rows of ghosts 0 and 2 (each one of two players) approximate, the bot ghost 1 (level 2) exact', mk([R('a'), R('bot'), R('bot')], [[R('bot'), R('bot'), R('a')]]), '~1000/S1,900/S2,~800/S3');
+        add('bracketed, then a later board moved a below two bots: a\'s ghost on a\'s row only, never ~ on the bot row of its rank', mk([R('a'), R('bot'), R('bot')], [[R('a'), R('bot'), R('bot')], [R('bot'), R('bot'), R('a')]]), ',900/S2,1000/S1');
+        add('own player named like a bot, ranks swapped: nothing approximate', mk([{ nick: 'bot', id: 'isPlayer' }, R('bot'), R('x')], [[{ nick: 'bot', id: 'isPlayer' }, R('bot'), R('x')], [R('bot'), { nick: 'bot', id: 'isPlayer' }, R('x')]], { playerPosition: 2, playerNick: 'bot' }), ',,800/S3');
+        add('the swap followed by c moving to the top: b approximate, a nothing (ghost 2 is c\'s)', mk([R('a'), R('b'), R('c')], [[R('b'), R('a'), R('c')], [R('c'), R('b'), R('a')]]), '800/S3,~900/S2,');
+    }
+    /* (3) no ghost twice in the column, a "~" ghost never resolved on another row, and the
+     * opcode-69 refresh identical, in every scenario above */
+    for (const [name, o] of scen) {
+        g.legendmod = o;
+        const n = o.leaderboard.length, seen = new Set(), exactAt = new Set(), nearGi = [];
+        let dup = false;
+        for (let k = 0; k < n; k++) {
+            g.lmGhostObsAtRow(o, k, out, true);
+            if (out.status !== RES && out.status !== NEAR) continue;
+            if (seen.has(out.gi)) dup = true;
+            seen.add(out.gi);
+            if (out.status === RES) exactAt.add(out.at); else nearGi.push(out.gi);
+        }
+        const d = runLb(o);
+        check('LB-R17 (3) ' + name + ': no ghost on two rows, no "~" ghost resolved elsewhere, refresh identical', !dup && !nearGi.some((i) => exactAt.has(i)) && runRefr(o) === d);
+    }
+    /* (4) the rows past the limit read the same observation (approximate included) */
+    {
+        const calls = [], real = g.lmGhostObsAtRow;
+        g.lmGhostObsAtRow = function (lm, k, o, near) { calls.push(k + (near ? 'n' : '')); return real(lm, k, o, near); };
+        const me = { nick: 'me', id: 'isPlayer' };
+        const o = mk([R('a'), R('b'), me, R('d')], [[R('a'), R('b'), R('d'), me]], { playerPosition: 4 });
+        g.defaultmapsettings.leaderboardlimit = 2;
+        calls.length = 0;
+        const c = cells(runLb(o)).join(',');
+        check('LB-R17 (4) own row past the limit, the next board swapped it with d: approximate there too (one of ghost 3\'s two players)', c === '1000/S1,900/S2,~700/S4' && (data.match(/onclick/g) || []).length === 2, c);
+        check('LB-R17 (4) ... every entry, the extra row included, is read by lmGhostObsAtRow', calls.join(',') === '0n,1n,3n', calls.join(','));
+        calls.length = 0;
+        const c69 = cells(runRefr(o)).join(',');
+        check('LB-R17 (4) ... opcode 69 refresh identical, same reading', c69 === c && calls.join(',') === '0n,1n,3n', c69 + ' ' + calls.join(','));
+        const o2 = mk([R('a'), R('b'), me], [], { playerPosition: 3 });
+        g.defaultmapsettings.leaderboardlimit = 2;
+        calls.length = 0;
+        const c2 = cells(runLb(o2)).join(',');
+        check('LB-R17 (4) own row past the limit, no board since: exact and clickable', c2 === '1000/S1,900/S2,800/S3' && data.indexOf('targetingLead(2)') > 0 && calls.join(',') === '0n,1n,2n', c2 + ' ' + calls.join(','));
+        g.lmGhostObsAtRow = real;
+        g.defaultmapsettings.leaderboardlimit = 10;
+    }
 }
 
 /* REVISED 2026-11-28 (FM-R03): Senpa's minimap records (case 22, no rawX) carry their player's client

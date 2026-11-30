@@ -196,17 +196,42 @@ function lmGhostOfRow(lm, row, hint) {
     }
     return at >= 0 ? at : open ? -2 : -1;
 }
+/* LB-R09: the one row of `rows` with the nick `nick` (its index); -1 none, or no nick (an unnamed
+ * row is nobody in particular); -2 two or more (bots, players of one nick, the own player named like
+ * one of them, whatever their ids: there a nick is no identity) */
+function _lmGhostNickOnce(rows, nick) {
+    var at = -1, n = rows ? rows.length : 0, r;
+    if (!nick) return -1;
+    for (var i = 0; i < n; i++) {
+        r = rows[i];
+        if (r && r.nick === nick) { if (at >= 0) return -2; at = i; }
+    }
+    return at;
+}
 /* the ghost of the current board's row k (the mass and sector beside it, a click on them), -1 / -2
- * none known to be his. An opcode-69 list (rawX) is in board order: only ghost k can be his (the
- * rank rule, lmGhostIsRow). Senpa's minimap records (no rawX) carry their player's client (cid) and
+ * none known to be his. An opcode-69 list (rawX) is in board order: ghost k is his when its list's
+ * row is his (the rank rule, lmGhostIsRow). LB-R09: when a board after the list moved the ranks (row
+ * k is not ghost k's row), the ghost j whose list row is his (lmGhostIsRow: the list's own evidence,
+ * lmGhostRowLevel 1 or 2, never a ghost that is one of two players (3) or not known (0)), only while
+ * his nick is on one row of the list's board (j) and on one row of the current board (k), and the
+ * list is no longer than the current board (a shorter board may have cut off a second row of the
+ * nick). The current board is this connection's (lmGhostRowLevel checks the list's and its board's
+ * connection; every whole board since is of the same one). No ghost is named here, one is only found
+ * for a row (the same ghost lmGhostOfRow finds reading the whole list).
+ * Senpa's minimap records (no rawX) carry their player's client (cid) and
  * nothing ties their order to the board's (case 22 names a record by player id, case 21 a row by
  * client id, each its own count): the one record of that client (lmGhostOfRow; two records of it,
  * or none while a record has no known client: not known) */
 function lmGhostAtRow(lm, k) {
-    var gc = lm.ghostCells, row = lm.leaderboard && lm.leaderboard[k];
+    var gc = lm.ghostCells, cur = lm.leaderboard, row = cur && cur[k];
     if (!gc || !row) return -1;
-    if (gc[0] && gc[0].rawX !== undefined) return lmGhostIsRow(lm, k, row) ? k : -1;
-    return lmGhostOfRow(lm, row, k);
+    if (!(gc[0] && gc[0].rawX !== undefined)) return lmGhostOfRow(lm, row, k);
+    if (lmGhostIsRow(lm, k, row)) return k;
+    /* LB-R09: the board moved since the list */
+    if (gc.length > cur.length) return -1;
+    var j = _lmGhostNickOnce(lm._lmGhostRows, row.nick);
+    if (j < 0 || j === k || _lmGhostNickOnce(cur, row.nick) !== k) return -1;
+    return lmGhostIsRow(lm, j, row) ? j : -1;
 }
 /* the one ghost shown with the name `nick` (lmGhostName), -1 none, -2 two or more (players of one
  * nick: a name is no proof of which one is the player followed, so neither is taken) */
@@ -218,11 +243,76 @@ function lmGhostOfName(lm, nick) {
     }
     return at;
 }
+/* LB-R17: what is known beside the current board's row k: the one reading of a row's observation
+ * for the leaderboard's data column (its rows and the own rows past the limit) and the spectator
+ * director's list. Identity is lmGhostAtRow's alone (no copy of it anywhere); the list's age
+ * (lmGhostListExpired) is the caller's, its connection the resolver's (lmGhostRowLevel). Fills the
+ * caller's reused `out` (no allocation) and returns it:
+ *   at      lmGhostAtRow's answer: the ghost known as this row's player, -1 none, -2 maybe one
+ *   gi      the ghost whose values are given (-1 none)
+ *   mass    its mass, null not known (not a finite mass >= 0; a mass of 0 is a mass, not unknown)
+ *   x, y    its place, null not known (either one not finite)
+ *   status  LM_OBS_RESOLVED     the row's own ghost (at), with a place
+ *           LM_OBS_AMBIGUOUS    the resolver says maybe one (-2): no mass, no place
+ *           LM_OBS_NEAR         only when `near` is set: no ghost is known as his (-1), but the
+ *                               list's own evidence narrows ghost k to two players and this row
+ *                               is one of them (_lmGhostNearRow): an approximate value, never a
+ *                               target (at stays -1)
+ *           LM_OBS_UNAVAILABLE  nothing: no ghost of his, or his ghost has no place */
+var LM_OBS_UNAVAILABLE = 0, LM_OBS_RESOLVED = 1, LM_OBS_AMBIGUOUS = 2, LM_OBS_NEAR = 3;
+function lmGhostObsAtRow(lm, k, out, near) {
+    var at = lmGhostAtRow(lm, k), gc = lm.ghostCells, gi = at >= 0 ? at : at === -1 && near ? _lmGhostNearRow(lm, k) : -1;
+    var gh = gi >= 0 && gc ? gc[gi] : null;
+    out.at = at;
+    out.gi = gh ? gi : -1;
+    out.mass = null;
+    out.x = null;
+    out.y = null;
+    if (!gh) { out.status = at === -2 ? LM_OBS_AMBIGUOUS : LM_OBS_UNAVAILABLE; return out; }
+    if (Number.isFinite(gh.mass) && gh.mass >= 0) out.mass = gh.mass;
+    if (Number.isFinite(gh.x) && Number.isFinite(gh.y)) {
+        out.x = gh.x;
+        out.y = gh.y;
+        out.status = at >= 0 ? LM_OBS_RESOLVED : LM_OBS_NEAR;
+    } else out.status = LM_OBS_UNAVAILABLE;
+    return out;
+}
+/* LB-R17: ghost k when the list's own evidence narrows it to two players and the current board's
+ * row k is one of them, else -1. Only an opcode-69 ghost of lmGhostRowLevel 3: the board after the
+ * list showed another row at rank k, so the ghost is the player of the list's board's row k or of
+ * that next board's row k. Row k is one of them when it is that next board's row k itself (the
+ * current board is the next one), or, on a later whole board of this connection no shorter than
+ * the list, when its nick is on one row of the current board and the candidate's row k carries that
+ * nick and id on one row of its board (a nick seen twice: bots, players of one nick, is no
+ * identity; LB-R09). Never a ghost of level 0 (not known) and never by the rank alone: a ghost of
+ * level 1 or 2 is known as its list row's player, shown on his row (lmGhostAtRow) or on none, never
+ * on another row of its rank. So no ghost given here is resolved exactly on any row (lmGhostAtRow
+ * resolves only ghosts of level 1 or 2). Ghost k only on row k: either of its two players' rows
+ * could claim it, the rank gives it one row. */
+function _lmGhostNearRow(lm, k) {
+    var gc = lm.ghostCells, cur = lm.leaderboard, gh = gc && gc[k], row = cur && cur[k], b;
+    if (!gh || !row || gh.rawX === undefined || lmGhostRowLevel(lm, k) !== 3) return -1;
+    if ((lm._lmLbConn || 0) !== (lm._connectSeq || 0)) return -1;
+    b = lm._lmGhostRowsNext;
+    if (row === b[k]) return k;
+    if (gc.length > cur.length || _lmGhostNickOnce(cur, row.nick) !== k) return -1;
+    return _lmGhostRowAt(lm._lmGhostRows, k, row) || _lmGhostRowAt(b, k, row) ? k : -1;
+}
+/* LB-R17: rows[k] is `row`'s player by its nick (seen once in rows) and id */
+function _lmGhostRowAt(rows, k, row) {
+    var r = rows[k];
+    return !!r && r.nick === row.nick && r.id === row.id && _lmGhostNickOnce(rows, row.nick) === k;
+}
 /* for the spectator director (ogario/modules/director.js) */
 window.lmGhostName = lmGhostName;
 window.lmGhostIsRow = lmGhostIsRow;
 window.lmGhostOfRow = lmGhostOfRow;
 window.lmGhostOfName = lmGhostOfName;
+window.lmGhostObsAtRow = lmGhostObsAtRow;
+window.LM_OBS_UNAVAILABLE = LM_OBS_UNAVAILABLE;
+window.LM_OBS_RESOLVED = LM_OBS_RESOLVED;
+window.LM_OBS_AMBIGUOUS = LM_OBS_AMBIGUOUS;
+window.LM_OBS_NEAR = LM_OBS_NEAR;
 /* a whole board came (53 / 49 / Sigmally 49): the first one after the ghost list closes its bracket */
 function lmGhostRowsBoard(lm) {
     lm._lmLbConn = lm._connectSeq || 0;
