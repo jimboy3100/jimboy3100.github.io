@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * shop-buy-skin.js
  *
@@ -12,7 +13,9 @@
     if (window._lmShopBuySkinLoaded) return;
     window._lmShopBuySkinLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ───── helper bridges ───── */
@@ -20,37 +23,45 @@
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
     var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    /* the fallback has 5 of the 12 slots, so a slot may be missing */
+    /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
 
+    /** @param {unknown} productId @param {LmShopSkinEntry | null | undefined} skinData */
     function getSkinPurchaseInfo(productId, skinData) {
         if (LM.shop && typeof LM.shop.getSkinPurchaseInfo === 'function') return LM.shop.getSkinPurchaseInfo(productId, skinData);
         if (typeof window.getSkinPurchaseInfo === 'function') return window.getSkinPurchaseInfo(productId, skinData);
         return {};
     }
 
+    /** @param {unknown} productId @returns {LmShopSkinEntry | null} */
     function findSkinInConfig(productId) {
         if (LM.shop && typeof LM.shop.findSkinInConfig === 'function') return LM.shop.findSkinInConfig(productId);
         if (typeof window.findSkinInConfig === 'function') return window.findSkinInConfig(productId);
         return null;
     }
 
+    /** @param {unknown} productId @param {unknown} imageFile @returns {string} */
     function resolveSkinAssetUrl(productId, imageFile) {
         if (LM.shop && typeof LM.shop.resolveSkinAssetUrl === 'function') return LM.shop.resolveSkinAssetUrl(productId, imageFile);
         if (typeof window.resolveSkinAssetUrl === 'function') return window.resolveSkinAssetUrl(productId, imageFile);
         return '';
     }
 
+    /** @param {unknown} productId @returns {LmSkinPrice | null} */
     function getSkinPrice(productId) {
         if (LM.shop && typeof LM.shop.getSkinPrice === 'function') return LM.shop.getSkinPrice(productId);
         if (typeof window.getSkinPrice === 'function') return window.getSkinPrice(productId);
         return null;
     }
 
+    /** @param {unknown} productId @param {boolean} pending */
     function setSkinBuyButtonPending(productId, pending) {
         if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') return LM.shop.setSkinBuyButtonPending(productId, pending);
         if (typeof window.setSkinBuyButtonPending === 'function') return window.setSkinBuyButtonPending(productId, pending);
     }
 
+    /** @param {string} productId */
     function equipSkin(productId) {
         if (LM.shop && typeof LM.shop.equipSkin === 'function') return LM.shop.equipSkin(productId);
         if (typeof window.equipSkin === 'function') return window.equipSkin(productId);
@@ -58,31 +69,35 @@
 
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
+    /** @param {string} feature an action name (skin-equip.js _SD_ACTIONS) @returns {boolean} */
     function _sdAccountReadyFor(feature) {
         if (LM.shop && typeof LM.shop._sdAccountReadyFor === 'function') return LM.shop._sdAccountReadyFor(feature);
         if (typeof window._sdAccountReadyFor === 'function') return window._sdAccountReadyFor(feature);
         return false;
     }
 
+    /* passes no purchase id although the owner needs one (then false unless the live config is shown);
+     * nothing in this file calls this bridge */
     function _lmPurchaseAllowedForShownConfig() {
-        if (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function') return LM.shop._lmPurchaseAllowedForShownConfig();
+        if (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function') return /** @type {(purchaseId?: string) => boolean} */ (LM.shop._lmPurchaseAllowedForShownConfig)();
         if (typeof window._lmPurchaseAllowedForShownConfig === 'function') return window._lmPurchaseAllowedForShownConfig();
         return true;
     }
 
     function renderDealSkinMiniIcons() {
-        if (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') return LM.shop.renderDealSkinMiniIcons.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') return LM.shop.renderDealSkinMiniIcons.apply(null, /** @type {any} */ (arguments));
         if (typeof window.renderDealSkinMiniIcons === 'function') return window.renderDealSkinMiniIcons.apply(null, arguments);
     }
 
     function getSkinDealPacks() {
-        if (LM.shop && typeof LM.shop.getSkinDealPacks === 'function') return LM.shop.getSkinDealPacks.apply(null, arguments);
+        if (LM.shop && typeof LM.shop.getSkinDealPacks === 'function') return LM.shop.getSkinDealPacks.apply(null, /** @type {any} */ (arguments));
         if (typeof window.getSkinDealPacks === 'function') return window.getSkinDealPacks.apply(null, arguments);
         return [];
     }
 
     /* ───── buySkin ───── */
 
+    /** @param {string | null | undefined} productId @returns {boolean} true: the confirmation is open */
     function buySkin(productId) {
         productId =
             String(productId || '')
@@ -195,6 +210,7 @@
                 )
                 .replace(
                     /\b\w/g,
+                    /** @param {string} character */
                     function (
                         character
                     ) {
@@ -352,8 +368,9 @@
             oldModal.remove();
         }
 
-        var theme =
-            getShopTheme();
+        /* shop-theme.js loads before this file (skinsAndDeals.js list): all 12 slots */
+        var theme = /** @type {LmShopTheme} */ (
+            getShopTheme());
 
         var modal =
             document.createElement(
@@ -456,65 +473,66 @@
             modal
         );
 
-        var panel =
+        /* the markup appended just above has each of these ids */
+        var panel = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-panel'
-            );
+            ));
 
-        var header =
+        var header = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-header'
-            );
+            ));
 
-        var title =
+        var title = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-title'
-            );
+            ));
 
-        var ring =
+        var ring = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-ring'
-            );
+            ));
 
-        var image =
+        var image = /** @type {HTMLImageElement} */ (
             document.getElementById(
                 'skin-confirm-image'
-            );
+            ));
 
-        var nameElement =
+        var nameElement = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-name'
-            );
+            ));
 
-        var costElement =
+        var costElement = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-cost'
-            );
+            ));
 
-        var balanceElement =
+        var balanceElement = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-balance'
-            );
+            ));
 
-        var warningElement =
+        var warningElement = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-warning'
-            );
+            ));
 
-        var footer =
+        var footer = /** @type {HTMLElement} */ (
             document.getElementById(
                 'skin-confirm-footer'
-            );
+            ));
 
-        var cancelButton =
+        var cancelButton = /** @type {HTMLButtonElement} */ (
             document.getElementById(
                 'skin-confirm-cancel'
-            );
+            ));
 
-        var buyButton =
+        var buyButton = /** @type {HTMLButtonElement} */ (
             document.getElementById(
                 'skin-confirm-buy'
-            );
+            ));
 
         panel.style.background =
             theme.pc;
@@ -636,6 +654,7 @@
             }
         }
 
+        /** @param {Event} [event] */
         function onCancel(event) {
             if (event) {
                 event.preventDefault();
@@ -646,6 +665,7 @@
             closeModal();
         }
 
+        /** @param {Event} [event] */
         function onConfirm(event) {
             if (event) {
                 event.preventDefault();
@@ -656,7 +676,7 @@
             closeModal();
 
             _executeSkinPurchase(
-                productId,
+                /** @type {string} */ (productId), /* a string from the first lines on (a hoisted function does not see that) */
                 purchaseInfo
             );
         }
@@ -693,6 +713,7 @@
      *
      * It uses the correlated soft-purchase handler added in Part 1.
      */
+    /** @param {string} productId @param {LmSkinPurchaseInfo | null | undefined} purchaseInfo @returns {boolean} true: the purchase was sent */
     function _executeSkinPurchase(
         productId,
         purchaseInfo
@@ -768,7 +789,7 @@
                         }
                     },
 
-                    onFailure: function (resultCode) {
+                    onFailure: /** @param {unknown} resultCode 2: not enough currency */ function (resultCode) {
                         setSkinBuyButtonPending(productId, false);
                         toastr.error(
                             lmShopMsg('shop', resultCode === 2 ? 'lmx.sd.purchaseNoFunds' : 'lmx.sd.purchaseFailed')

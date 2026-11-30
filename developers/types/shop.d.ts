@@ -266,6 +266,9 @@ interface LmShop {
     getSkinPurchaseId?: (productId: unknown) => string | null;
     _lmsdLangChanged?: () => void;
     _fetchConfigFallback?: (callback: () => void) => void;
+    /* shop-buy-skin.js: the soft purchase of a skin card */
+    buySkin?: (productId: string | null | undefined) => boolean;
+    _executeSkinPurchase?: (productId: string, purchaseInfo: LmSkinPurchaseInfo | null | undefined) => boolean;
     /* skin-ownership.js */
     getOwnedSkinsMap?: () => LmOwnedSkinsMap;
     isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;

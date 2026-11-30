@@ -48,6 +48,7 @@
     "../LMexpress/modules/shop/shop-auth-state.js",
     "../LMexpress/modules/shop/shop-balance.js",
     "../LMexpress/modules/shop/shop-button-helpers.js",
+    "../LMexpress/modules/shop/shop-buy-skin.js",
     "../LMexpress/modules/shop/shop-config-loader.js",
     "../LMexpress/modules/shop/shop-config-validation.js",
     "../LMexpress/modules/shop/shop-deal-card.js",
