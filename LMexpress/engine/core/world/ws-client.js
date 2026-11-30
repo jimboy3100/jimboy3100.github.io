@@ -2048,9 +2048,14 @@
                     var self = this;
                     /* kept for the 'online' listener (lastWs is local here) */
                     this._lmReconnWs = lastWs;
+                    /* the connection this retry is for: a connect made meanwhile (also one a script's
+                     * 'disconnect' handler made inside this onClose, before the timer was armed) owns the
+                     * connection now, and the retry must not take it back to the old server */
+                    var retrySeq = this._connectSeq;
                     this._reconnTimer = setTimeout(function () {
                         /* fired: no retry is pending any more (the id was never cleared) */
                         self._reconnTimer = null;
+                        if (self._connectSeq !== retrySeq) return;
                         console.log(consoleMsgLM + ' Reconnecting to ' + lastWs);
                         if (window.core && window.core.connect) {
                             self._lmAutoReconnect = true;
