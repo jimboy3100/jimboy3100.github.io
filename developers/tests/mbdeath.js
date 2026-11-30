@@ -2052,5 +2052,125 @@ function death(o) {
     }
 }
 
+/* 10b. MB-R12: the player's own choice of a dead player (application._lmMbFocus: the roster, the
+ * switch keys) is a manual respawn; nothing automatic reaches that path. On the scene with the
+ * real code (Full Map off and on), counted on _lmMbFocus, Spect.respawn, _lmSpawn('manual'), play()
+ * and every spawn request (Background auto-respawn off): the focus switch after a death (the main
+ * player's, onPlayerDeath, and a unit's, terminate), the camera fallback of a lost socket
+ * (onclose: alive, or dead in focus with "Auto-switch focus after death" off), the reconnect and its
+ * hello, a focus handed over later (lmMbFocusLater: an unverified unit takes it once placed), and
+ * the delayed respawn of a previous life (the manual one waiting for the 2 s limit, the death's
+ * auto-respawn fallback) running after that life ended, a new life or a new socket. */
+{
+    const MB = require('./lib/mbplayers');
+    const onclose = block(sp, '    onclose(socket, generation) {');
+    if (!onclose) check('MB-R12 spect.js onclose found', false);
+    else for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const mk = () => {
+            const s = MB.scene({ players: 4, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+            MB.populate(s);
+            const c = s.ctx, app = c.application, U = c.Unit.prototype, timers = [];
+            vm.runInContext('Unit.prototype.onclose = (class { ' + onclose + ' }).prototype.onclose;\n' +
+                'Unit.prototype.flushCellsData = function () { }; Unit.prototype._lmDropLooks = function () { };\n' +
+                'Unit.prototype.resetConnectionState = function () { this.openSecond = false; this.connectionOpened = false; };', c);
+            s.step(2);
+            app.mbSelectPlayer(1);
+            const r = { focus: 0, respawn: 0, manual: 0, play: 0, req: 0 };
+            const f0 = app._lmMbFocus; app._lmMbFocus = function () { r.focus++; return f0.apply(this, arguments); };
+            const r0 = U.respawn; U.respawn = function () { r.respawn++; return r0.apply(this, arguments); };
+            const s0 = U._lmSpawn; U._lmSpawn = function (kind) { if (kind === 'manual') r.manual++; return s0.apply(this, arguments); };
+            const h0 = U.handleSendNick; U.handleSendNick = function () { r.req++; return h0.apply(this, arguments); };
+            const p0 = c.play; c.play = function () { r.play++; return p0.apply(this, arguments); };
+            /* timers kept: the delayed callbacks run when the test says */
+            c.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+            c.clearTimeout = (id) => { if (id > 0) timers[id - 1] = null; };
+            const runTimers = () => { const t2 = timers.splice(0); t2.forEach((fn) => fn && fn()); };
+            const reset = () => { r.focus = r.respawn = r.manual = r.play = r.req = 0; };
+            const none = () => !r.focus && !r.respawn && !r.manual && !r.play && !r.req;
+            const str = () => 'focus ' + r.focus + ', respawn ' + r.respawn + ', manual ' + r.manual + ', play ' + r.play + ', requests ' + r.req;
+            return { s, c, app, r, reset, none, str, runTimers, u: (slot) => s.player(slot).unit };
+        };
+        for (const sw of [true, false]) {
+            const t = mk(), swt = sw ? '' : ' (auto-switch off)';
+            t.c.defaultmapsettings.mbSwitchAfterDeath = sw;
+            t.reset();
+            t.s.kill(1); t.s.step(2);
+            const afterP1 = t.s.focus();
+            t.s.kill(2); t.s.step(2); t.s.kill(3); t.s.step(2); t.s.kill(4); t.s.step(3);
+            check('MB-R12 automatic focus switch: P1, P2, P3, P4 die in turn' + swt + ': the focus follows (' + afterP1 + '), nothing spawns, Play never runs' + tag,
+                (!sw || afterP1 === t.u(2).number) && t.none() && t.s.LM.play === false && [2, 3, 4].every((k) => !t.u(k).active), t.str());
+        }
+        {
+            const t = mk(), p2 = t.u(2), p3 = t.u(3);
+            t.app.mbSelectPlayer(2); t.s.step(2);
+            t.reset();
+            const s2 = p2.socket = {};
+            p2.onclose(s2, p2.connectionGeneration);
+            const fb = t.s.focus();
+            t.s.reconnect(2); t.s.step(3);
+            p2.socket = {}; p2._lmSpawn('hello'); t.s.step(2);
+            check('MB-R12 camera fallback: the living P2 in focus loses its socket: the focus to P1 (' + fb + '); its reconnect and hello take no manual path' + tag,
+                fb === 0 && t.r.focus === 0 && t.r.respawn === 0 && t.r.manual === 0 && t.r.play === 0, t.str());
+            t.c.defaultmapsettings.mbSwitchAfterDeath = false;
+            t.app.mbSelectPlayer(3); t.s.step(2);
+            t.s.kill(3); t.s.step(2);
+            const kept = t.s.focus();
+            t.reset();
+            const s3 = p3.socket = {};
+            p3.onclose(s3, p3.connectionGeneration);
+            const fb3 = t.s.focus();
+            t.s.reconnect(3, { respawn: false });
+            p3.socket = {}; p3._lmSpawn('hello'); t.s.step(3);
+            check('    ... P3 dead in focus (auto-switch off: kept, ' + (kept === p3.number) + '), its socket lost: the focus moves on (' + fb3 + '); the reconnect\'s hello leaves it dead, no respawn' + tag,
+                kept === p3.number && fb3 !== p3.number && t.none() && !p3.active, t.str());
+        }
+        {
+            const t = mk(), p2 = t.u(2);
+            t.s.kill(3); t.s.kill(4); t.s.step(2);
+            p2._lmPlaced = false; p2.transformReady = function () { return !!this._lmPlaced; };
+            t.reset();
+            t.s.kill(1); t.s.step(2);
+            const waited = t.s.focus();
+            p2._lmPlaced = true; t.s.step(3);
+            check('MB-R12 focus handed over later: P1 dies, only an unverified P2 lives: it takes the focus once placed (' + waited + ' -> ' + t.s.focus() + '), no spawn, no Play' + tag,
+                t.s.focus() === p2.number && t.none(), t.str());
+        }
+        {
+            const t = mk(), p2 = t.u(2);
+            t.s.kill(2);
+            p2._lmLastSpawnReq = Date.now();
+            t.app.mbSelectPlayer(2);
+            const pend = p2._lmManualPend();
+            const lifeEnds = [
+                ['a new life of P2 that ended since', () => { p2.active = true; p2._lmLife = (p2._lmLife || 0) + 1; p2.active = false; }],
+                ['a new socket of P2 since', () => { p2.connectionGeneration++; p2.socket = {}; }]
+            ];
+            for (const [what, change] of lifeEnds) {
+                if (!p2._lmManualPend()) { p2._lmLastSpawnReq = Date.now(); t.app.mbSelectPlayer(1); t.app.mbSelectPlayer(2); }
+                const armed = p2._lmManualPend();
+                t.reset();
+                change();
+                t.runTimers();
+                check('MB-R12 previous life: the respawn asked for (waiting for the 2 s limit: ' + (pend && armed) + '), ' + what + ': its delayed run sends nothing' + tag,
+                    pend && armed && t.none() && !p2.active, t.str());
+            }
+            /* the control: the same life and socket, the limit passed: that run is the manual respawn */
+            p2._lmLastSpawnReq = Date.now(); t.app.mbSelectPlayer(1); t.app.mbSelectPlayer(2);
+            t.reset(); p2._lmLastSpawnReq = 0; t.runTimers();
+            check('    ... (control: P2\'s life and socket unchanged, the 2 s passed: its run is the one manual respawn, ' + t.str() + ')' + tag, t.r.manual === 1 && t.r.req === 1);
+            const p3 = t.u(3);
+            t.c.defaultmapsettings.mbAutoRespawn = true;
+            t.s.kill(3);
+            const auto = p3._lmArmAutoResp(0);
+            t.reset();
+            p3.active = true; p3._lmLife = (p3._lmLife || 0) + 1; p3.active = false;
+            t.runTimers();
+            check('    ... the auto-respawn fallback of P3\'s death (armed ' + auto + '), a new life ended since: its delayed run sends nothing, no manual path' + tag,
+                auto === true && t.none(), t.str());
+        }
+    }
+}
+
 console.log(failed ? failed + ' failed' : 'all multibox death checks passed');
 process.exit(failed ? 1 : 0);

@@ -2546,7 +2546,12 @@ class Spect {
             case 103:
                 this.accessTokenSent = true
                 lmSpectTrace('[SPECT] case 103');
-                application.cacheCustomSkin(ogarcopythelb.nick, ogario.playerColor, ogarcopythelb.skinURL);
+                /* MB-R02: only a skin P1's profile still has. P1 given a profile without one while
+                 * alive keeps its spawn skin in ogarcopythelb (setPlayerSettings waits for the
+                 * death), and that skin may be another player's now (a swap): under P1's nick it
+                 * was P1's again (_lmRefreshP1ProfileSkin had cleared it) */
+                var _lm103Prof = typeof profiles !== 'undefined' && profiles ? profiles[application.selectedProfile] : null;
+                if (!_lm103Prof || _lm103Prof.skinURL === ogarcopythelb.skinURL) application.cacheCustomSkin(ogarcopythelb.nick, ogario.playerColor, ogarcopythelb.skinURL);
                 /* (legacy) the server's answer to the login: the token is marked as sent above, so
                  * logging in again here could send none (sendAccessToken) and only opened a popup
                  * or a second guest spawn (getTheOppositeSocialToken is once per socket) */

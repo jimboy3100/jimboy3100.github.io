@@ -455,6 +455,61 @@ tplIds.forEach(id => {
       check('MB-R06: P1 to a profile with a skin: its cells show it; then to one without: the skin they had, no profile guard (' + J([withSkin, cell.skin, cell._lmProfileSkin]) + ')',
         J(withSkin) === '["s4",true]' && cell.skin === 'srv' && !cell._lmProfileSkin);
     }
+    {
+      /* MB-R02: P1 and P2 play one nick and P1's profile has no skin: P1's cells (their nick's lookup,
+       * the real application.customSkinKey every renderer asks) never show P2's custom or video skin;
+       * P2's cells keep it (it is their own URL). P1 swapped mid-life from that skin's profile to the
+       * skinless one (assignMbSlot): the skin P1 spawned with stayed under the nick (onPlayerSpawn
+       * caches it there), so P1 showed the profile P2 now plays until it died; a unit socket's login
+       * answer (spect.js case 103) wrote it there again. The owned vanilla skin (the normal account
+       * skin lookup) stays. */
+      const skinM = ['        customSkinKey(nick, color, skinKey, nameOnly, own) {', '        _lmSkinAt(key, custom, vanilla) {', '        _lmSkinKeys(nick, color, hexColor) {',
+        '        _lmSkinCacheKey(skinUrl) {', '        cacheCustomSkin(nick, color, skinUrl, vanilla) {', '        _lmSkinSet(key, url, vanilla) {', '        clearOwnCustomSkin(nick, color) {'].map(blk).join(',\n');
+      const clan = /\nvar _RE_CLAN_TAG = [^\n]*/.exec(src);
+      const sps = _lmReadSource('ogario/spect.js').replace(/\r\n/g, '\n'), c103 = sps.indexOf('            case 103:'), c104 = sps.indexOf('            case 104:', c103);
+      if (!clan || c103 < 0 || c104 < 0) check('MB-R02: skin lookup and spect.js case 103 found', false);
+      else for (const X of ['https://skins.test/p2.png', 'https://skins.test/p2.mp4']) {
+        const kind = /mp4$/.test(X) ? 'video' : 'custom';
+        const scene = (p1Skin, p2Skin) => {
+          const c = mk(6, 12), a = c.application;
+          vm.runInContext(clan[0] + '\nvar LM = { gameMode: ":ffa" }; Object.assign(defaultmapsettings, { customSkins: true, vanillaSkins: false, ownVanillaSkin: true, videoSkins: true });\n' +
+            'var ogario = { play: true, playerColor: "#ff0000" }, ogarcopythelb = {}; function lmSpectTrace() { }\n' +
+            'Object.assign(application, {' + skinM + ',\n customSkinsMap: Object.create(null), customSkinsCache: {}, teamSkinUrl() { return null; }, checkSkinURL(u) { return u; },\n' +
+            ' loadSkin(cache, u) { cache[u] = { url: u }; } });\n' +
+            'function lmUnitSocket103() { switch (103) {\n' + sps.slice(c103, c104) + '} }', c);
+          c.profiles[0] = { nick: 'Same', color: '#ff0000', skinURL: p1Skin };
+          c.profiles[1] = { nick: 'Same', color: '#00ff00', skinURL: p2Skin };
+          a.ensureMbSlots();
+          /* P1 spawns with profile 0 (onPlayerSpawn: its skin under its nick; none: the nick's own skins cleared) */
+          c.ogarcopythelb = { nick: 'Same', skinURL: p1Skin };
+          if (p1Skin) a.cacheCustomSkin('Same', '#ff0000', p1Skin); else a.clearOwnCustomSkin('Same', '#ff0000');
+          const p1 = { targetNick: 'Same', color: '#ff0000', skin: '' };
+          c.legendmod = { playerCells: [p1] };
+          return { c, a, p1, key: (cell) => a.customSkinKey(cell.targetNick, cell.color, cell.skin, false, true) };
+        };
+        {
+          const t = scene('', X), p2 = { targetNick: 'Same', color: '#00ff00', skin: X, _lmProfileSkin: true };
+          t.c.UserVanillaSkin = 'https://vanilla.test/own';
+          t.a._lmSkinSet('Same', 'https://vanilla.test/own?', true);
+          t.a._lmRefreshP1ProfileSkin();
+          t.c.lmUnitSocket103();
+          check('MB-R02 (' + kind + '): P1 skinless, P2 with a ' + kind + ' skin, one nick: P1 shows its own vanilla skin, P2 its skin (' + J([t.key(t.p1), t.key(p2)]) + ')',
+            t.key(t.p1) === 'https://vanilla.test/own?' && t.key(p2) === X);
+          delete t.a.customSkinsMap.Same;
+          check('    ... no vanilla skin either: P1 none (' + t.key(t.p1) + ')', t.key(t.p1) === null);
+        }
+        {
+          const t = scene(X, '');
+          t.a.assignMbSlot(2, 0);
+          const p2 = { targetNick: 'Same', color: '#00ff00', skin: X, _lmProfileSkin: true };
+          const afterSwap = t.key(t.p1);
+          t.c.lmUnitSocket103();
+          check('MB-R02 (' + kind + '): playing P1 gives its skin profile to P2 and takes the skinless one: P1 no longer shows the ' + kind + ' skin P2 now plays, also after a unit socket\'s login (' +
+            J([t.a.mbSlots.slice(0, 2), afterSwap, t.key(t.p1), t.key(p2)]) + ')',
+            J(t.a.mbSlots.slice(0, 2)) === '[1,0]' && afterSwap === null && t.key(t.p1) === null && t.key(p2) === X);
+        }
+      }
+    }
   }
   {
     const c = mk(4, 12), a = c.application, reg = c.lmMbPlayers;

@@ -1158,6 +1158,13 @@
                 ? profiles[typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(_lm) : (application.selectedProfile || 0)]
                 : null;
             var _url = _prof && _prof.skinURL ? _prof.skinURL : '';
+            /* MB-R02: no skin now: the custom skin P1 spawned with goes from its nick, as onPlayerSpawn
+             * does for a profile without one. It stayed there, and after a swap it is the skin of the
+             * player that took P1's profile (often the same nick): P1's cells, which look their skin
+             * up by nick, showed it until they died. The owned vanilla skin stays (clearOwnCustomSkin). */
+            if (!_url && typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.skinURL && typeof this.clearOwnCustomSkin === 'function') {
+                this.clearOwnCustomSkin(ogarcopythelb.nick, typeof ogario !== 'undefined' && ogario ? ogario.playerColor : null);
+            }
             for (var ci = 0; ci < _p1cells.length; ci++) {
                 var _c = _p1cells[ci];
                 if (!_c || _c.removed) continue;
