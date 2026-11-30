@@ -37,7 +37,7 @@ const between = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b,
 
 /* ---- the code under test ---- */
 const lmParts = ['        isSocketOpen() {', '        createView(t) {', '        sendBuffer(data) {', '        sendMessage(message) {', '        sendAction(action) {', '        _lmSplitSent() {',
-    '        sendPosition(cell, target2, specialcommand, periodic) {', '        _startGarixPing() {']
+    '        sendPosition(cell, target2, specialcommand, periodic) {', '        _startGarixPing() {', '        _lmConnIs(kind) {']
     .map((m) => get(src, m, m === '        isSocketOpen() {' ? src.indexOf('        _startGarixPing() {') - 400 : 0));
 lmParts.push(get(src, '        "shiftMessage": function (view, key, write) {'), get(src, '        "shiftKey": function (key) {'));
 /* DUP-03: the cipher LM and Spect call (top-level functions of runtime-globals.js), run in every context first */
@@ -95,7 +95,7 @@ function lmEnv() {
     vm.runInContext(cipherSrc, ctx);
     const lm = vm.runInContext('({' + lmParts.join(',\n') + '})', ctx);
     Object.assign(lm, {
-        socket: fakeSocket(), serverType: '', connectionOpened: false, connectionIntegrity: true, clientKey: 0, protocolKey: 0x11223344,
+        socket: fakeSocket(), serverType: '', connectionOpened: false, _lmConnState: 'open', connectionIntegrity: true, clientKey: 0, protocolKey: 0x11223344,
         protocolVersion: 22, clientVersion: 31200, play: true, cursorX: 1000, cursorY: -2000, viewXTrue: 0, viewYTrue: 0, vector: [[0, 0]], vnr: 0,
         translateX: (x) => x, translateY: (y) => y, garixTabID1: 0x0102,
     });

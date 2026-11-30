@@ -3358,7 +3358,7 @@
 
                 if (
                     legendmod.isSocketOpen() &&
-                    legendmod.connectionOpened
+                    legendmod._lmConnIs('live')
                 ) {
                     legendmod._worldSpectatePending =
                         false;

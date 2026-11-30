@@ -521,7 +521,7 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     const rtA = main.indexOf('        resetTargetPosition() {'), rtB = main.indexOf('\n        },\n', rtA);
     Object.assign(LM, vm.runInContext('({\n' + wc.slice(spA, spB + 11) + main.slice(rtA, rtB + 11) + '\n})', ctx));
     const sent = [];
-    Object.assign(LM, { isSocketOpen: () => true, connectionOpened: true, clientKey: 1, integrity: true, vector: [[0, 0]], vnr: 0, protocolKey: 0, pause: false, dance: false, lineSplitActive: false, scanTrickHeld: false,
+    Object.assign(LM, { isSocketOpen: () => true, connectionOpened: true, _lmConnIs: () => true, clientKey: 1, integrity: true, vector: [[0, 0]], vnr: 0, protocolKey: 0, pause: false, dance: false, lineSplitActive: false, scanTrickHeld: false,
         createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (dv) => sent.push([dv.getInt32(1, true), dv.getInt32(5, true)]), translateX: (x) => x, translateY: (y) => y });
     ctx.userBots = { startedBots: false }; ctx.DataView = DataView; ctx.ArrayBuffer = ArrayBuffer; ctx.Date = Date;
     const p2c = [{ x: 1200, y: 0, size: 100 }];

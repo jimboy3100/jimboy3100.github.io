@@ -191,7 +191,7 @@ for (const how of ['terminate', 'beforecalculation']) {
             c.setInterval = (f) => { tick = f; return 1; };
             c.clearInterval = () => { };
             vm.runInContext(rule + '\nObject.assign(legendmod, { ' + sendPos + ',\n' +
-                ' isSocketOpen() { return true; }, connectionOpened: true, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "garix", pause: false,\n' +
+                ' isSocketOpen() { return true; }, connectionOpened: true, _lmConnIs() { return true; }, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "garix", pause: false,\n' +
                 ' createView(n) { return new DataView(new ArrayBuffer(n)); }, sendBuffer(v) { sent.push("P1 " + v.getInt32(3, true) + "," + v.getInt32(7, true)); },\n' +
                 ' playerX: 1000, playerY: 1000, viewXTrue: 1000, viewYTrue: 1000, cursorX: 4000, cursorY: 1000, distX: 0, distY: 0 });\n' +
                 'window.userBots = {};\n' +

@@ -1141,7 +1141,7 @@
                 this.serverType ===
                 'expandingland' &&
                 this.isSocketOpen() &&
-                this.connectionOpened
+                this._lmConnIs('live')
             ) {
                 this._worldSpectatePending =
                     false;
@@ -2104,7 +2104,10 @@
          * every flow with no illegal step). Read it with lmConnState() (also in lmCounters.report()).
          *
          * Flags it can replace later (one reader at a time, each with its test):
-         * - connectionOpened (onOpen sets, connect clears): state is handshaking or open (or practice).
+         * - connectionOpened (onOpen sets, connect clears): state is handshaking or open (or practice);
+         *   moved: sendPosition, the World Spectate request in onOpen and app-menu.js's World Spectate
+         *   button read _lmConnIs('live') next to isSocketOpen(). sendMessage keeps connectionOpened:
+         *   the handshake 254/255 goes out in handshaking before it is set, unencrypted.
          * - socket.readyState checks in isSocketOpen callers: state handshaking / open.
          * - clientKey || !connectionIntegrity in sendMessage / sendPosition: state open (the
          *   handshake opcodes 254/255 go out in handshaking and keep their own path).
@@ -2164,6 +2167,14 @@
             else if (m && s && (m.connectionGeneration !== s.g || m._unexpectedFails !== s.f || (m._lmRealmTimer && m._lmRealmTimer !== s.rt))) this._lmConnTo('reconnect-wait', 'master recovery');
             else if (this._lmClientOutdated !== undefined && this._lmClientOutdated === (this._connectSeq || 0)) this._lmConnTo('outdated', 'client outdated');
             else this._lmConnTo('idle', 'no reconnect');
+        },
+        /* the one reader of the state for decisions (no flag re-derived): 'live' = handshaking, open
+         * or practice, a socket of this connection went open (onOpen; Practice's stand-in): what
+         * connectionOpened said next to isSocketOpen() (it stays true after a close until the next
+         * connect, so it is only equal together with isSocketOpen()) */
+        _lmConnIs(kind) {
+            var s = this._lmConnState || 'idle';
+            return kind === 'live' && (s === 'handshaking' || s === 'open' || s === 'practice');
         },
         /* a server packet in handshaking: open once no 241 key is missing (Sigmally: after its hello) */
         _lmConnRx() {
@@ -3111,7 +3122,7 @@
             var cursorX, cursorY, _lmKeep = false;
             /* Replay Studio cursor overlay: the mouse target in world space (at most 10/s) */
             if (window._lmRecLive && this.play && this === window.legendmod) window._lmRecCur(this.cursorX, this.cursorY);
-            if (this.isSocketOpen() && this.connectionOpened && (this.clientKey || !legendmod.integrity)) {
+            if (this.isSocketOpen() && this._lmConnIs('live') && (this.clientKey || !legendmod.integrity)) {
                 /* inactive while the focus is on a unit (lmMbFocused: a focus left on a unit gone is
                  * moved on first, so it is never a number this player and the roster disagree on) */
                 if (window.multiboxPlayerEnabled && (typeof lmMbFocused !== 'function' || lmMbFocused() !== this) && !window.multiboxFollowMouse && !window.autoPlay) {

@@ -29,6 +29,8 @@ type LmConnState = 'idle' | 'connecting' | 'replay' | 'handshaking' | 'open' | '
 type LmConnWhy = 'connect' | 'replay url' | 'socket open' | 'server data' | 'socket close' | 'retry timer'
     | 'master recovery' | 'retries over' | 'master gave up' | 'client outdated' | 'no reconnect' | 'disconnect'
     | 'practice start' | 'practice end';
+/* _lmConnIs: a group of states ('live': handshaking, open, practice) */
+type LmConnKind = 'live';
 /* a row of _lmConnTable: from ('*': any), event, to */
 type LmConnRow = [LmConnState | '*', LmConnWhy, LmConnState];
 /* _lmConnCloseStart: master's recovery counters when onClose began (master-client.js

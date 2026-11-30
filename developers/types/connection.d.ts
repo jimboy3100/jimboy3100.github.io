@@ -69,6 +69,8 @@ interface LmConnection {
     _lmConnCloseStart(): void;
     _lmConnCloseEnd(): void;
     _lmConnRx(): void;
+    /* 'live': handshaking, open or practice (the reader of the state for decisions) */
+    _lmConnIs(kind: LmConnKind): boolean;
     _lmConnState?: LmConnState;
     _lmConnWhy?: LmConnWhy;
     _lmConnAt?: number;

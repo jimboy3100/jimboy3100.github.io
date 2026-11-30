@@ -144,9 +144,12 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     const to = L._lmConnTo;
     L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
     L.connect(EL); const s = L.socket;
+    /* step 4: _lmConnIs('live') next to an open socket says what connectionOpened said */
+    const liveSame = () => { const so = !!L.socket && L.socket.readyState === 1; return (so && !!L.connectionOpened) === (so && L._lmConnIs('live')); };
     s.readyState = 1; s.onopen();
-    const opened = L._lmConnState;
+    const opened = L._lmConnState, live1 = liveSame() && L._lmConnIs('live');
     s.onmessage({ data: new ArrayBuffer(4) });
+    check("state: after the real onOpen and the first packet, _lmConnIs('live') equals connectionOpened with the socket open", live1 && liveSame() && L._lmConnIs('live'));
     w.now = 10000; s.readyState = 3; s.onclose({ code: 1006 });
     w.failAll();
     const head = seq.slice(0, 5).join(), tail = seq.slice(-3).join(), mid = seq.slice(5, -3).join();
@@ -220,12 +223,15 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     w.win.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
     const to = L._lmConnTo;
     L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
-    const open = (u) => { L.connect(u); const s = L.socket; s.readyState = 1; L._lmConnTo('handshaking', 'socket open'); L._lmConnTo('open', 'server data'); return s; };
-    const drop = (s, code) => { s.readyState = 3; s.onclose({ code: code || 1006 }); };
+    /* step 4: after every action, with the socket open, _lmConnIs('live') says what connectionOpened says */
+    const diff = [], probe = (at) => { const so = !!L.socket && L.socket.readyState === 1; if ((so && !!L.connectionOpened) !== (so && L._lmConnIs('live'))) diff.push(at + ' ' + L._lmConnState + '/' + L.connectionOpened); };
+    /* onOpen: handshaking, then connectionOpened (the handshake sent) */
+    const open = (u) => { L.connect(u); probe('connect'); const s = L.socket; s.readyState = 1; L._lmConnTo('handshaking', 'socket open'); L.connectionOpened = true; probe('open'); L._lmConnTo('open', 'server data'); probe('data'); return s; };
+    const drop = (s, code) => { s.readyState = 3; s.onclose({ code: code || 1006 }); probe('close'); };
     /* the calls of core.disconnect (core-init.js) and of Practice's start / teardown (practice.js) */
-    const disconnect = () => { L._connectSeq++; L.closeConnection(); L._lmConnTo('idle', 'disconnect'); };
-    const practiceStart = () => { L.closeConnection(); L.socket = { readyState: 1, OPEN: 1, _lmPractice: true, close() { } }; L.connectionOpened = true; L._lmConnTo('practice', 'practice start'); };
-    const practiceEnd = () => { L.socket = null; L.ws = null; L.connectionOpened = false; L._lmConnTo('idle', 'practice end'); };
+    const disconnect = () => { L._connectSeq++; L.closeConnection(); L._lmConnTo('idle', 'disconnect'); probe('disconnect'); };
+    const practiceStart = () => { L.closeConnection(); L.socket = { readyState: 1, OPEN: 1, _lmPractice: true, close() { } }; L.connectionOpened = true; L._lmConnTo('practice', 'practice start'); probe('practice'); };
+    const practiceEnd = () => { L.socket = null; L.ws = null; L.connectionOpened = false; L._lmConnTo('idle', 'practice end'); probe('practice end'); };
 
     open(EL); open('wss://other.legendmod.ml:8080');
     check('state: a server switch while open is open > connecting', seq.join() === 'connecting,handshaking,open,connecting,handshaking,open', seq.join());
@@ -266,6 +272,9 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     seq.length = 0; L.connect('wss://imsolo.pro.replay:2000'); practiceStart(); practiceEnd(); L.connect('wss://imsolo.pro.replay:2000'); disconnect();
     check('state: a replay, Practice over it, a disconnect over it', seq.join() === 'connecting,replay,practice,idle,connecting,replay,idle', seq.join());
     check('state: no illegal transition in any of these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
+    check("state: _lmConnIs('live') next to an open socket equals connectionOpened in all of these flows", !diff.length, diff.join(' | '));
+    const kinds = ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'].filter(st => { L._lmConnState = st; return L._lmConnIs('live'); });
+    check("state: _lmConnIs('live') is handshaking, open and practice only", kinds.join() === 'handshaking,open,practice', kinds.join());
 })();
 
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
