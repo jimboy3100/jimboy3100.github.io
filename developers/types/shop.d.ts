@@ -129,6 +129,14 @@ interface LmSkinPrice {
 type LmOwnedSkinsMap = Record<string, LmOwnedSkinItem | null | undefined>;
 
 /* ---- LM.shop ---- */
+/* openOfficialAgarIAP options (shop-payment.js); riskAccepted: the user accepted the BETA payment warning */
+interface LmIapOptions { riskAccepted?: boolean; description?: string; [option: string]: unknown; }
+/* getOfficialAgarPaymentService (shop-payment.js): agar.io's production payment endpoint */
+interface LmAgarPaymentService {
+    payment_endpoint: string;
+    getCurrencyCode(): string;
+    buyProduct(token: string | null | undefined, productId: string | null | undefined, currencyCode: string | null | undefined): boolean;
+}
 /* createModal / confirmModal options (shop-modal-factory.js); the ...Html fields are HTML already */
 interface LmShopModalButton {
     id?: string; label?: string; style?: string; css?: string;
@@ -274,6 +282,19 @@ interface LmShop {
     closeSpecialShopModal?: () => void;
     SpecialDeals?: (defaultTab?: string) => false | void;
     bootstrap?: () => void;
+    /* shop-payment.js: real-money (Xsolla) and soft purchases */
+    _getTrustedXsollaPaymentUrl?: (rawUrl: unknown) => string | null;
+    _showIAPBetaRiskModal?: (title: string, purchaseId: string, onAgree: () => void) => void;
+    getOfficialAgarPaymentService?: () => LmAgarPaymentService;
+    openOfficialAgarIAP?: (purchaseId: string | null | undefined, options?: LmIapOptions) => boolean;
+    buyDealIAP?: (dealId: string, dealDesc?: string) => boolean;
+    buyDealSoft?: (purchaseId: string, cost: number, currencyType?: string) => void;
+    buyDealBundle?: (bundleId: string, dealDesc?: string) => boolean | void;
+    activateBoost?: (productId: string) => void;
+    buydeals?: () => void;
+    /* read by shop-payment.js and skin-shop-core.js, set by no module (the skinsAndDeals.js split left
+     * the function out): their bridges confirm nothing (shop-payment.js runs the purchase at once) */
+    _showDealBuyConfirmationModal?: (title: string, priceLabel: string | null, onConfirm: () => void, headerText?: string) => void;
     /* skin-ownership.js */
     getOwnedSkinsMap?: () => LmOwnedSkinsMap;
     isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;

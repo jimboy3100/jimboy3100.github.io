@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * shop-payment.js — Payment flow functions extracted from skinsAndDeals.js
  *
@@ -9,7 +10,9 @@
     if (window._lmShopPaymentLoaded) return;
     window._lmShopPaymentLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     /* ── Helper bridges ─────────────────────────────────────────────── */
@@ -17,8 +20,13 @@
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
     var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    /* the fallback has 5 of the 12 slots, so a slot may be missing */
+    /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
 
+    /* No module defines LM.shop / window._showDealBuyConfirmationModal (the skinsAndDeals.js split
+     * left it out), so this bridge runs onConfirm at once, without a confirmation. */
+    /** @param {string} title @param {string | null} priceText @param {() => void} onConfirm */
     function _showDealBuyConfirmationModal(title, priceText, onConfirm) {
         if (LM.shop && typeof LM.shop._showDealBuyConfirmationModal === 'function') return LM.shop._showDealBuyConfirmationModal(title, priceText, onConfirm);
         if (typeof window._showDealBuyConfirmationModal === 'function') return window._showDealBuyConfirmationModal(title, priceText, onConfirm);
@@ -30,6 +38,7 @@
         if (typeof window.updateDealsBalance === 'function') return window.updateDealsBalance();
     }
 
+    /** @param {string} purchaseId @returns {boolean} */
     function _lmPurchaseAllowedForShownConfig(purchaseId) {
         if (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function') return LM.shop._lmPurchaseAllowedForShownConfig(purchaseId);
         if (typeof window._lmPurchaseAllowedForShownConfig === 'function') return window._lmPurchaseAllowedForShownConfig(purchaseId);
@@ -38,6 +47,8 @@
 
     /* ── Extracted functions ─────────────────────────────────────────── */
 
+    /** @param {unknown} rawUrl the payment endpoint's iframe_url
+     *  @returns {string | null} the URL, null: not an https://secure.xsolla.com/paystation... URL with a token */
     function _getTrustedXsollaPaymentUrl(rawUrl) {
         try {
             var parsed =
@@ -111,6 +122,7 @@
      * Require explicit, per-purchase acceptance before contacting Agar.io's
      * Xsolla endpoint. Consent is never remembered automatically.
      */
+    /** @param {string} title @param {string} purchaseId @param {() => void} onAgree runs only after the box is checked and Agree pressed */
     function _showIAPBetaRiskModal(
         title,
         purchaseId,
@@ -279,10 +291,11 @@
             modal
         );
 
-        document
+        /* the markup appended just above has these ids */
+        /** @type {HTMLElement} */ (document
             .getElementById(
                 'iap-beta-deal-name'
-            )
+            ))
             .textContent =
                 String(
                     title ||
@@ -290,27 +303,27 @@
                     _lmsdT('lmx.sd.agarDeal')
                 );
 
-        document
+        /** @type {HTMLElement} */ (document
             .getElementById(
                 'iap-beta-purchase-id'
-            )
+            ))
             .textContent =
                 _lmsdT('lmx.sd.purchaseIdIs', [String(purchaseId || '')]);
 
-        var checkbox =
+        var checkbox = /** @type {HTMLInputElement} */ (
             document.getElementById(
                 'iap-beta-risk-checkbox'
-            );
+            ));
 
-        var agreeBtn =
+        var agreeBtn = /** @type {HTMLButtonElement} */ (
             document.getElementById(
                 'iap-beta-agree'
-            );
+            ));
 
-        var disagreeBtn =
+        var disagreeBtn = /** @type {HTMLButtonElement} */ (
             document.getElementById(
                 'iap-beta-disagree'
-            );
+            ));
 
         function removeModal() {
             document.removeEventListener(
@@ -327,6 +340,7 @@
             }
         }
 
+        /** @param {Event} [event] */
         function disagree(event) {
             if (event) {
                 event.preventDefault();
@@ -336,6 +350,7 @@
             removeModal();
         }
 
+        /** @param {Event} [event] */
         function agree(event) {
             if (event) {
                 event.preventDefault();
@@ -359,6 +374,7 @@
             }
         }
 
+        /** @param {KeyboardEvent} event */
         function onKeyDown(event) {
             if (
                 event.key ===
@@ -425,6 +441,7 @@
         checkbox.focus();
     }
 
+    /** @returns {LmAgarPaymentService} */
     function getOfficialAgarPaymentService() {
         /*
          * agarApp.utils.load is defined in bundle_start.js which Legend Mod
@@ -522,6 +539,8 @@
                 },
 
             buyProduct:
+                /** @param {string | null | undefined} token @param {string | null | undefined} productId
+                 *  @param {string | null | undefined} currencyCode @returns {boolean} true: the request was sent */
                 function(
                     token,
                     productId,
@@ -638,11 +657,12 @@
                                 }
 
                                 /* Reproduce exact official flow: #modal-payment-link + .xsolla_container magnificPopup */
-                                var modalPaymentLink =
+                                /* the page's payment <a> */
+                                var modalPaymentLink = /** @type {HTMLAnchorElement | null} */ (
                                     document
                                         .querySelector(
                                             '#modal-payment-link'
-                                        );
+                                        ));
 
                                 var xsollaContainer =
                                     window.jQuery
@@ -794,6 +814,8 @@
         };
     }
 
+    /** @param {string | null | undefined} purchaseId @param {LmIapOptions} [options] riskAccepted: the BETA agreement was accepted
+     *  @returns {boolean} true: the purchase was started */
     function openOfficialAgarIAP(
         purchaseId,
         options
@@ -888,7 +910,7 @@
 
         /* If the "Friend UID" checkbox is checked, override with the manual UID input */
         var usingFriendUID = false;
-        var lockUIDCheckbox = document.getElementById('checkBoxLockUID');
+        var lockUIDCheckbox = /** @type {HTMLInputElement | null} */ (document.getElementById('checkBoxLockUID'));
         if (lockUIDCheckbox && lockUIDCheckbox.checked) {
             var manualUID = String($('#agario_uid_input').val() || '').trim();
             if (manualUID.length > 10) {
@@ -952,6 +974,7 @@
                 purchaseId,
 
                 function() {
+                    /** @type {LmIapOptions} */
                     var acceptedOptions =
                         {};
 
@@ -1134,6 +1157,7 @@
      * Start an IAP purchase. openOfficialAgarIAP enforces the mandatory BETA
      * agreement itself, so no caller can bypass the warning accidentally.
      */
+    /** @param {string} dealId @param {string} [dealDesc] @returns {boolean} */
     function buyDealIAP(
         dealId,
         dealDesc
@@ -1160,6 +1184,7 @@
         );
     }
 
+    /** @param {string} purchaseId @param {number} cost @param {string} [currencyType] */
     function buyDealSoft(purchaseId, cost, currencyType) {
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('buy deal')) {
             return;
@@ -1199,7 +1224,7 @@
                     toastr.success(lmShopMsg('shop', 'lmx.sd.purchaseOk'));
                     reenableDealButtons();
                 },
-                onFailure: function (resultCode) {
+                onFailure: /** @param {unknown} resultCode 2: not enough currency */ function (resultCode) {
                     toastr.error(lmShopMsg('shop', resultCode === 2 ? 'lmx.sd.purchaseNoFunds' : 'lmx.sd.purchaseFailed'));
                     reenableDealButtons();
                 },
@@ -1221,6 +1246,7 @@
      * Used for bundles with type "OFFER" in the official client.
      * Response comes on opcode 78 — ogario.v4.js case 78.
      */
+    /** @param {string} bundleId @param {string} [dealDesc] @returns {boolean | void} false: refused before sending */
     function buyDealBundle(bundleId, dealDesc) {
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('purchase deal bundle')) {
             return;
@@ -1242,7 +1268,7 @@
         }
 
         var offerableBundles = gameConfig ? (gameConfig['Wallet - Offerable Bundles'] || []) : [];
-        var isOfferable = offerableBundles.some(function(item) {
+        var isOfferable = offerableBundles.some(/** @param {LmGcOfferableBundleRow | null} item */ function(item) {
             return item && String(item.bundleId) === String(bundleId);
         });
 
@@ -1294,6 +1320,7 @@
      * Activate a boost — opcode 112 (Activate_boost_request)
      * Response comes on opcode 113 — ogario.v4.js case 113.
      */
+    /** @param {string} productId */
     function activateBoost(productId) {
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('activate boost')) {
             return;

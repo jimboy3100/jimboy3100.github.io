@@ -58,6 +58,7 @@
     "../LMexpress/modules/shop/shop-loader.js",
     "../LMexpress/modules/shop/shop-modal-factory.js",
     "../LMexpress/modules/shop/shop-modal.js",
+    "../LMexpress/modules/shop/shop-payment.js",
     "../LMexpress/modules/shop/shop-promo.js",
     "../LMexpress/modules/shop/shop-theme.js",
     "../LMexpress/modules/shop/skin-config-resolver.js",
