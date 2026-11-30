@@ -110,7 +110,10 @@ const ghostSnap = (w) => snap(w) + JSON.stringify(w.app.cells.map(c => c.name));
  * world as 6f6513a8 / 5b2dfb59 / f4635dbc with the line taken out).
  * REVISED 2026-11-30 (Senpa board): case 21 fills the connection's own board (leaderboard,
  * playerPosition) instead of a separate ogario object: the snapshot holds those two in place of
- * ogario.leaderboard; without them the world of every step is the one before, byte for byte. */
+ * ogario.leaderboard; without them the world of every step is the one before, byte for byte.
+ * REVISED 2026-11-30 (Senpa border): Init and Map resize take the one border path (_lmOnServerBorder /
+ * setMapOffset): the same bounds, offsets and sizes; new are the first border's view centre (viewX/Y)
+ * and no copies on this test's separate ogario object (in the page ogario is legendmod). */
 const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 function goldenTrace(src) {
     const w = makeWorld(src), out = [];
@@ -119,12 +122,29 @@ function goldenTrace(src) {
     out.push('ghosts:' + fnv(ghostSnap(g)));
     return out;
 }
-const GOLDEN = ['init:fded6b86', 'resize:1c426f5d', 'clients:693c4d15', 'players:e115f8a', 'world add:cc311873', 'world eat/move/remove:ddc2d9d6',
-    'world own death:c1a9fdc2', 'leaderboard:4686c017', 'minimap:a21521b0', 'spectate point:719455e3', 'captcha:2f51a89e', 'time left:2f51a89e', 'ghosts:b6fc3ab3'];
+const GOLDEN = ['init:f4b9b9d', 'resize:b609e041', 'clients:a6478439', 'players:6dc96556', 'world add:227d9d07', 'world eat/move/remove:4e4050b2',
+    'world own death:52e4a802', 'leaderboard:8c57b957', 'minimap:7c7e7e70', 'spectate point:d495b44b', 'captcha:c3e40366', 'time left:c3e40366', 'ghosts:b6fc3ab3'];
 const trace = goldenTrace(SRC);
 if (args.includes('--print-golden')) console.log(JSON.stringify(trace));
 check('golden: every valid Senpa and ghost-cell packet leaves the same world as before (' + trace.length + ' steps)', JSON.stringify(trace) === JSON.stringify(GOLDEN));
 if (OLD) check('golden: the same world as --old step by step', JSON.stringify(goldenTrace(OLD)) === JSON.stringify(trace));
+{
+    /* Senpa Init / Map resize and Sigmally opcode 64: the one border path (the border snapshot of the
+     * connection, setMapOffset's private-server map); an invalid Sigmally border changes nothing */
+    const w = senpaSession(SRC, 2), a = w.app;
+    const b0 = a._lmServerBorder;
+    const sig = makeWorld(SRC), g = sig.app;
+    const inv = new Uint8Array(256); for (let i = 0; i < 256; i++) inv[i] = i;
+    Object.assign(g, { serverType: 'sigmally', sigHandshakeDone: true, sigOpcodeMap: inv, sigOpcodeMapInverse: inv });
+    const f64 = (op, v) => { const d = new DataView(new ArrayBuffer(33)); d.setUint8(0, op); v.forEach((x, i) => d.setFloat64(1 + 8 * i, x, true)); return d.buffer; };
+    let sigErr = '';
+    try { g.onMessage({ data: f64(64, [0, 0, 14142, 10000]) }); } catch (e) { sigErr = String(e); }
+    const gm = [g.mapMinX, g.mapMaxX, g.mapMaxY, g.mapOffsetX, g.mapOffsetY, g.mapSize, g.mapOffset, g.mapSizeW, g.mapSizeH].join();
+    g.onMessage({ data: f64(64, [5, 5, 5, NaN]) });
+    check('borders: Senpa Init and Sigmally 64 set the connection border snapshot and the private-server map (mapOffsetX -(min+max)/2); an invalid 64 changes nothing',
+        !!b0 && b0.maxX === 9000 && a.mapMaxX === 9000 && a.mapOffsetX === -4500 && a.mapSizeW === 9000 && !sigErr &&
+        gm === '0,14142,10000,-7071,-5000,14142,7071,14142,10000' && g._lmServerBorder && g._lmServerBorder.maxY === 10000 && g.mapMaxY === 10000);
+}
 {
     /* the board (case 21): own row 'isPlayer' with its rank, the others by client id, then the board is drawn */
     const w = senpaSession(SRC, SENPA.findIndex(([n]) => n === 'leaderboard')), a = w.app;
@@ -256,7 +276,7 @@ function corpusTrace(src) {
     }
     return out;
 }
-const CORPUS_GOLDEN = ['f15a16ac', '682951c6', 'd78d912c', '34da3942']; /* REVISED 2026-11-30: the snapshot's board field (see 1.), the same worlds */
+const CORPUS_GOLDEN = ['ffb18f39', '9bf9bf8', '9cce4cb4', '5091c127']; /* REVISED 2026-11-30: the snapshot's board field and the Init border path (see 1.), the same worlds */
 {
     const t = corpusTrace(SRC);
     if (args.includes('--print-golden')) console.log('corpus: ' + JSON.stringify(t));

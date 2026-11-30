@@ -17,6 +17,12 @@ function makeWorld(src) {
     let body = method(src, 'onMessage(message) {', 'onError(t) {') + ',\n' + method(src, 'handleMessage(data) {', 'countPps() {');
     /* the spawn's spectate reset, called by the handlers (older sources have none) */
     if (src.indexOf('\n        _lmSpawnEndsSpectate() {') >= 0) body += ',\n' + method(src, '_lmSpawnEndsSpectate() {', 'sendFreeSpectate() {');
+    /* the one map border path (economy-handlers.js), which the Senpa and Sigmally borders take */
+    if (src.indexOf('\n        _lmOnServerBorder(minX, minY, maxX, maxY, src) {') >= 0) {
+        const { block } = require('./differential');
+        body += ',\n' + ['_lmBorderValid(minX, minY, maxX, maxY) {', '_lmOnServerBorder(minX, minY, maxX, maxY, src) {', 'setMapOffset(left, top, right, bottom) {']
+            .map((h) => block(src, '\n        ' + h)).join(',\n');
+    }
     const ctx = {
         console: { log() { }, warn: (...a) => ctx.warns.push(a.join(' ')), error: (...a) => ctx.warns.push('ERROR ' + a.join(' ')) },
         warns: [], Math, JSON, Uint8Array, DataView, ArrayBuffer, TextDecoder, RangeError, TypeError, Error, String, Number, Object, Array, Map, Set,
@@ -65,7 +71,7 @@ function makeWorld(src) {
         megaFFAscore() { this.mega = (this.mega || 0) + 1; }, countPps() { this.pps++; },
         translateX: (x) => 1000 - x, translateY: (y) => 1000 - y,
         rgb2Hex: (r, g, b) => '#' + [r, g, b].map(v => ('0' + v.toString(16)).slice(-2)).join(''),
-        handleLeaderboard() { }, flushCellsData() { },
+        handleLeaderboard() { }, flushCellsData() { }, addSpect() { }, mapOffsetFixed: false, _connectSeq: 1,
     });
     ctx.app = app;
     ctx.legendmod = { vector: [[0, 0], [1, 0]], vnr: 0 };

@@ -1261,29 +1261,13 @@
                         var minY = data.getFloat64(9, true);
                         var maxX = data.getFloat64(17, true);
                         var maxY = data.getFloat64(25, true);
-                        this.mapMinX = minX;
-                        this.mapMinY = minY;
-                        this.mapMaxX = maxX;
-                        this.mapMaxY = maxY;
-                        this.mapOffsetX = (maxX + minX) / 2;
-                        this.mapOffsetY = (maxY + minY) / 2;
-                        this.mapOffsetFixed = true;
+                        /* the one border path of every server (economy-handlers.js): the connection's
+                         * border snapshot (_lmServerBorder), setMapOffset's private-server map (bounds,
+                         * mapOffsetX = -(min + max) / 2, mapSize / mapOffset) and LMEvents connectionReady.
+                         * An invalid border changes nothing. */
+                        if (!this._lmOnServerBorder(minX, minY, maxX, maxY, 'sigmally')) break;
                         this.mapSizeW = maxX - minX;
                         this.mapSizeH = maxY - minY;
-                        ogario.mapOffsetX = this.mapOffsetX;
-                        ogario.mapOffsetY = this.mapOffsetY;
-                        ogario.mapMinX = minX;
-                        ogario.mapMinY = minY;
-                        ogario.mapMaxX = maxX;
-                        ogario.mapMaxY = maxY;
-                        ogario.mapSizeW = this.mapSizeW;
-                        ogario.mapSizeH = this.mapSizeH;
-                        /* minimap and sectors read mapSize/mapOffset: without these they kept the
-                         * previous server's values after a switch (wrong dot, ghosts and sectors) */
-                        this.mapSize = Math.max(this.mapSizeW, this.mapSizeH);
-                        this.mapOffset = this.mapSize / 2;
-                        ogario.mapSize = this.mapSize;
-                        ogario.mapOffset = this.mapOffset;
                         console.log('%c[Sigmally]%c Map bounds: ' + minX + ',' + minY + ' → ' + maxX + ',' + maxY, 'color:#3af', 'color:inherit');
                         break;
                     }
@@ -1354,28 +1338,9 @@
                         var count = rU8();
                         self._senpaMyClientID = clientID;
 
-                        // Set map bounds (senpa uses 0..worldSize)
-                        self.mapMinX = 0;
-                        self.mapMinY = 0;
-                        self.mapMaxX = worldSize;
-                        self.mapMaxY = worldSize;
-                        /* Private-server convention (setMapOffset): mapOffsetX = -(left + right) / 2,
-                         * mapOffset = mapSize / 2, so the minimap and sectors map 0..worldSize onto the map. */
-                        self.mapOffsetX = -worldSize / 2;
-                        self.mapOffsetY = -worldSize / 2;
-                        self.mapSize = worldSize;
-                        self.mapOffset = worldSize / 2;
-                        self.mapOffsetFixed = true;
-                        self.mapSizeW = worldSize;
-                        self.mapSizeH = worldSize;
-                        ogario.mapOffsetX = self.mapOffsetX;
-                        ogario.mapOffsetY = self.mapOffsetY;
-                        ogario.mapMinX = 0;
-                        ogario.mapMinY = 0;
-                        ogario.mapMaxX = worldSize;
-                        ogario.mapMaxY = worldSize;
-                        ogario.mapSizeW = worldSize;
-                        ogario.mapSizeH = worldSize;
+                        /* map bounds 0..worldSize through the one border path (_lmOnServerBorder: the
+                         * border snapshot, setMapOffset's private-server map, LMEvents connectionReady) */
+                        if (self._lmOnServerBorder(0, 0, worldSize, worldSize, 'senpa')) self.mapSizeW = self.mapSizeH = worldSize;
 
                         // Read player IDs
                         for (var pi = 0; pi < count; pi++) {
@@ -1404,24 +1369,8 @@
                     }
                     case 1: { // Map resize
                         var worldSize = rU32();
-                        self.mapMinX = 0;
-                        self.mapMinY = 0;
-                        self.mapMaxX = worldSize;
-                        self.mapMaxY = worldSize;
-                        /* Private-server convention (setMapOffset): mapOffsetX = -(left + right) / 2,
-                         * mapOffset = mapSize / 2, so the minimap and sectors map 0..worldSize onto the map. */
-                        self.mapOffsetX = -worldSize / 2;
-                        self.mapOffsetY = -worldSize / 2;
-                        self.mapSize = worldSize;
-                        self.mapOffset = worldSize / 2;
-                        self.mapSizeW = worldSize;
-                        self.mapSizeH = worldSize;
-                        ogario.mapOffsetX = self.mapOffsetX;
-                        ogario.mapOffsetY = self.mapOffsetY;
-                        ogario.mapMaxX = worldSize;
-                        ogario.mapMaxY = worldSize;
-                        ogario.mapSizeW = worldSize;
-                        ogario.mapSizeH = worldSize;
+                        /* as Init: through the one border path */
+                        if (self._lmOnServerBorder(0, 0, worldSize, worldSize, 'senpa')) self.mapSizeW = self.mapSizeH = worldSize;
                         break;
                     }
                     case 7: { // Captcha request
