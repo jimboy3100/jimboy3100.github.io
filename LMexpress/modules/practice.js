@@ -119,14 +119,6 @@
         if (!n) { try { n = /** @type {HTMLInputElement} */ (document.getElementById('nick')).value; } catch (e) { } }
         return String(n || '').slice(0, 30) || (typeof window.lmT === 'function' ? window.lmT('modules.practicesim.you') : 'You');
     }
-    /* alive in the live game: the main player or a multibox unit (main dead, a unit still plays) */
-    /** @param {LmConnection} l */
-    function livePlaying(l) {
-        if (l.play) return true;
-        var sp = window.spects;
-        if (sp && sp.length) for (var i = 0; i < sp.length; i++) if (sp[i] && sp[i].active) return true;
-        return false;
-    }
     /** @param {unknown} ws @returns {ws is string} */
     function isRealWs(ws) {
         return typeof ws === 'string' && /^wss?:\/\//.test(ws) && ws.indexOf('replay') === -1 && ws.indexOf('/el-room/') === -1;
@@ -221,7 +213,9 @@
             cfg = c;
             saveCfg(cfg);
         }
-        if (!ses && l.socket && livePlaying(l) && !opts.confirm && Date.now() - leaveArmed > 6000) {
+        /* alive in the live game: the main player or a multibox unit (main dead, a unit still plays;
+         * lmMbLiving of mb-players.js, never a Full Map tile); the main player without the multibox core */
+        if (!ses && l.socket && (typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : l.play) && !opts.confirm && Date.now() - leaveArmed > 6000) {
             leaveArmed = Date.now();
             toast('info', T('leave'));
             ui();

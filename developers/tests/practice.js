@@ -454,17 +454,20 @@ S.SPLIT_MODES.forEach(mode => {
     i18n(w);
     vm.runInContext(simSrc, w);
     vm.runInContext(uiSrc, w);
+    /* who of ours lives: the real rule of mb-players.js (lmMbLiving) */
+    require('./lib/mbplayers').living(w);
     const P = w.LMPractice;
     /* main player dead (spectating the live server), multibox unit 2 alive there */
     w.legendmod = { handleMessage() {}, play: false, socket: { readyState: 1 }, ws: 'wss://live.example:443', closeConnection() {}, flushCellsData() {} };
-    w.spects = [{ number: 2, active: true }];
+    w.spects = [{ number: 2, player: true, active: true }];
     let r;
     try { r = P.start({}); } catch (e) { r = 'threw: ' + e.message; }
     check('practice: a live multibox unit asks before leaving (' + r + ')', r === false && toasts.length === 1);
     check('practice: the question comes from the language pack', toasts[0] === i18n.t('modules.practice.leave'));
     try { if (P.on) P.stop(); } catch (e) { }
     toasts.length = 0;
-    w.spects = [{ number: 2, active: false }];
+    /* a Full Map tile (player false) with its active flag set is no player of ours */
+    w.spects = [{ number: 2, player: true, active: false }, { number: 3, player: false, active: true }];
     w.legendmod.play = false;
     let r2;
     /* entering with Full Map tiles of the live server open: the live connection is closed and the

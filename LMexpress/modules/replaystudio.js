@@ -737,9 +737,11 @@
     }
     /* what a finished link download does: 'watch' plays it at once (a link opened at start or
      * from the menu, or another replay playing); 'ask' while a live game is played: the Studio
-     * shows it and Play asks before leaving the game, like any replay started while playing */
+     * shows it and Play asks before leaving the game, like any replay started while playing.
+     * Played: by the main player or a multibox unit (main dead), lmMbLiving of mb-players.js; only
+     * the main player without the multibox core */
     /** @param {{ play?: boolean } | null} l @param {boolean} replaying */
-    function urlPlan(l, replaying) { return l && l.play && !replaying ? 'ask' : 'watch'; }
+    function urlPlan(l, replaying) { return l && !replaying && (typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : l.play) ? 'ask' : 'watch'; }
 
     /** @param {number} ms */
     function fmtTime(ms) {
@@ -1338,7 +1340,8 @@
             if (typeof window.playReplayLM === 'function') window.playReplayLM(key, 0);
             return;
         }
-        if (!inReplay() && l.play && Date.now() - leaveAt > 4000) {
+        /* a live game played (also by a multibox unit only): the first Play asks before leaving it */
+        if (urlPlan(l, inReplay()) === 'ask' && Date.now() - leaveAt > 4000) {
             leaveAt = Date.now();
             toast('info', T('leave'));
             return;

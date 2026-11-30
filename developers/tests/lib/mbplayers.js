@@ -425,4 +425,14 @@ function verdict(check, name, ok, info, known) {
     console.log('known ' + name + '  [' + known + ']' + (info === undefined || info === '' ? '' : '  [' + info + ']'));
 }
 
-module.exports = { verdict, load, scene, populate, block, PLAYER_IDS, TILE_IDS, MAX_PLAYERS, toWorld, toRaw };
+/* the real "who of ours lives" rule of mb-players.js (lmMbAlive, lmMbUnits, lmMbLiving) into a vm
+ * context g whose window.legendmod / window.spects a test sets; the units are those in spects
+ * (lmMbPlayers: no slots), as the modules that ask before leaving a live game read them */
+function living(g) {
+    const src = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'multibox', 'mb-players.js'), 'utf8');
+    const fns = ['function lmMbAlive(', 'function lmMbUnits(', 'function lmMbLiving('].map(n => block(src, n));
+    if (fns.some(x => !x)) throw new Error('mbplayers: lmMbAlive / lmMbUnits / lmMbLiving not found');
+    vm.runInContext('var lmMbPlayers = { ordered: [], isCurrent: function () { return false; } }, _lmMbList = [];\n' + fns.join('\n') + '\nwindow.lmMbLiving = lmMbLiving;', g);
+    return g.lmMbLiving;
+}
+module.exports = { verdict, load, scene, populate, block, living, PLAYER_IDS, TILE_IDS, MAX_PLAYERS, toWorld, toRaw };

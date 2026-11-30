@@ -585,6 +585,21 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check('replay: typing in the server box keeps the replay playing (' + before + ' -> ' + st.pos + ')', st.driving && st.playing && st.pos > before && e.log.indexOf('replayStop:stopped') === -1);
   }
   {
+    /* RP-4: Play with the main player dead but a multibox unit still playing: the first Play asks
+     * before leaving the live game (the real rule of mb-players.js, lmMbLiving), a second one leaves it */
+    const e = driverEnv();
+    const toasts = [];
+    e.g.toastr = { info: t => toasts.push(t), success() { }, warning() { }, error() { } };
+    require('./lib/mbplayers').living(e.g);
+    const list = []; for (let i = 0; i < 40; i++) list.push(pk(4, 1, i));
+    const k = e.add('wss://rp4.example/1', list);
+    e.g.spects = [{ number: 2, player: true, active: true }];
+    e.RS.drive.select(k); e.RS.drive.play(1); e.advance(1000);
+    const asked = toasts.length === 1 && e.l.ws.indexOf('replay') === -1;
+    e.RS.drive.play(1); e.advance(1000);
+    check('replay: Play while only a multibox unit plays asks first, the second Play leaves the game', asked && e.l.ws.indexOf('replay') !== -1 && e.st().driving);
+  }
+  {
     /* R3: the replay bar seeks to the packet clicked (command seekTo), also while a seek still runs */
     const e = driverEnv(null, { costMs: 4 });
     const k = e.add('wss://r3.example/1', big);
