@@ -144,6 +144,9 @@
   "LM_THEME_SCHEMA": [
    "tests"
   ],
+  "MergeTimerController": [
+   "tests"
+  ],
   "OgVer": [
    "docs"
   ],
@@ -195,6 +198,9 @@
    "tests"
   ],
   "_lwAuth": [
+   "tests"
+  ],
+  "_lwReconnecting": [
    "tests"
   ],
   "_skinLoadQueue": [
@@ -274,6 +280,7 @@
    "tests"
   ],
   "legendmod": [
+   "addons",
    "docs",
    "tests"
   ],
