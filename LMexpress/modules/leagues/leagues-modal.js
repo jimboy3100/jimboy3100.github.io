@@ -858,6 +858,10 @@
         var t = getTheme();
         var old = document.getElementById('lm-leagues-modal');
         if (old) old.remove();
+        /* the Country tab's flag: the player's, as the Country banner (renderLeaguesContent); it was
+         * always the US flag */
+        var tabCountry = window._normalizeLeagueCountryCode(
+            window.application && window.application.user && window.application.user.country);
 
         var modal = document.createElement('div');
         modal.id = 'lm-leagues-modal';
@@ -882,7 +886,7 @@
                             👥 ${_lmUE('friends')}
                         </button>
                         <button id="lm-tab-2" class="lm-tab-btn ${window.currentLeagueTab === 2 ? 'active' : ''}" onclick="window.switchLeagueTab(2);" style="flex: 1; padding: 8px 12px; border-radius:var(--lm-radius,6px); font-weight: 700; font-size: 12px; cursor: pointer; background: ${window.currentLeagueTab === 2 ? t.b1 : 'rgba(255,255,255,0.06)'}; color: ${window.currentLeagueTab === 2 ? t.btc : t.tc2}; border: 1px solid ${window.currentLeagueTab === 2 ? t.mc : 'rgba(255,255,255,0.1)'};">
-                            🇺🇸 ${_lmUE('lmx.ui.country')}
+                            <span class="flag-icon flag-icon-${tabCountry.toLowerCase()}" style="border-radius:var(--lm-radius-s,4px);"></span> ${_lmUE('lmx.ui.country')}
                         </button>
                         <button id="lm-tab-3" class="lm-tab-btn ${window.currentLeagueTab === 3 ? 'active' : ''}" onclick="window.switchLeagueTab(3);" style="flex: 1; padding: 8px 12px; border-radius:var(--lm-radius,6px); font-weight: 700; font-size: 12px; cursor: pointer; background: ${window.currentLeagueTab === 3 ? t.b1 : 'rgba(255,255,255,0.06)'}; color: ${window.currentLeagueTab === 3 ? t.btc : t.tc2}; border: 1px solid ${window.currentLeagueTab === 3 ? t.mc : 'rgba(255,255,255,0.1)'};">
                             🌎 ${_lmUE('lmx.ui.world')}
