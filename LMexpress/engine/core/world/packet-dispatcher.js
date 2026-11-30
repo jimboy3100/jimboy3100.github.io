@@ -389,20 +389,25 @@
                      * then u16 count ghost cells {u16 pID, i32 x, i32 y, u32 mass, u8}.
                      * pID is the tab id for our own entry. */
                     if (this.serverType === 'garix') {
-                        this.playerPosition = 0;
-                        for (i = 0; s + 2 <= data.byteLength; ++i) {
+                        /* as the board below: the rows go to a list first and replace the board and
+                         * rank only when they end with the 0 pID and no name or colour ran past the end */
+                        var _lbGRows = [], _lbGPos = 0, _lbGEnd = false;
+                        for (i = 0; s + 2 <= data.byteLength && !_lmStrCut; ++i) {
                             var gPlayerID = data.getUint16(s, true); s += 2;
-                            if (gPlayerID === 0) break;
+                            if (gPlayerID === 0) { _lbGEnd = true; break; }
                             var gNick = encode(); // already UTF-8 decoded (TextDecoder): no second decode
                             var gColor = encode();
                             var gIsMe = !!gPlayerID && (gPlayerID === this.garixTabID1 || gPlayerID === this.garixTabID2);
-                            if (gIsMe) this.playerPosition = i + 1;
-                            this.leaderboard.push({
+                            if (gIsMe) _lbGPos = i + 1;
+                            _lbGRows.push({
                                 id: gIsMe ? 'isPlayer' : gPlayerID,
                                 nick: gIsMe ? this.playerNick : (gNick || lmT('agario.page_unnamed_cell')),
                                 color: gColor || null
                             });
                         }
+                        if (!_lbGEnd || _lmStrCut) { this.leaderboard = _lb49Prev || []; lmGhostRowsBoardCut(this); break; }
+                        this.leaderboard = _lbGRows;
+                        this.playerPosition = _lbGPos;
                         /* Ghost cells section (u16 count) is read past but not shown yet. */
                         lmGhostRowsBoard(this);
                         this.handleLeaderboard();

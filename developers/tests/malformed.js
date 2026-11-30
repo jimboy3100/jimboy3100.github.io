@@ -502,6 +502,25 @@ function same(kind, pre, bad) {
     check('opcode 49: an empty board is a board', L.leaderboard.length === 0 && L.lbShown === 2);
 }
 
+/* ---- 5a'. Garix board (opcode 49: {u16 pID, name , colour } until pID 0, then u16 ghost count):
+ * a board without its 0 pID or with a name / colour cut keeps the previous board and rank ---- */
+{
+    const gx = (rows) => { const w = writer(); w.u8(49); rows.forEach(r => { w.u16(r[0]); w.str(r[1]); w.str(r[2]); }); w.u16(0); w.u16(0); return w.b; };
+    const full = gx([[5, 'Alpha', '#ff0000'], [3, 'tab', ''], [9, 'Bravo', '#00ff00']]);
+    const old = () => { reset(L, 'garix'); L.garixTabID1 = 3; feed(gx([[3, 'tab', ''], [7, 'Old', '']])); };
+    let bad = [];
+    /* up to the 0 pID (the ghost count after it is not read) */
+    for (let n = 1; n < full.length - 2; n++) {
+        old();
+        try { feed(full.slice(0, n)); } catch (e) { bad.push(n + ' threw'); continue; }
+        if (!(L.leaderboard.length === 2 && L.leaderboard[1].nick === 'Old' && L.playerPosition === 1 && L.lbShown === 1)) bad.push(n);
+    }
+    check('Garix board: every truncation before its 0 pID keeps the previous board and rank' + (bad.length ? ' (not at ' + bad.slice(0, 6).join(', ') + ')' : ''), bad.length === 0);
+    old(); feed(full);
+    check('Garix board: a whole one replaces it (own tab row "isPlayer", rank 2)',
+        JSON.stringify(L.leaderboard.map(r => [r.id, r.nick])) === JSON.stringify([[5, 'Alpha'], ['isPlayer', 'Me'], [9, 'Bravo']]) && L.playerPosition === 2 && L.lbShown === 2);
+}
+
 /* ---- 5a. Sigmally board (decoded opcode 49: u32 count, count x {u32 id (1: us), name , u32, u32}):
  * a board cut short or above 200 rows keeps the previous board and rank ---- */
 {
