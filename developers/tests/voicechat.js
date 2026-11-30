@@ -38,6 +38,26 @@ check('update address is the public path', /@updateURL\s+https:\/\/jimboy3100\.g
     const wssRoom = await V.roomName(wss, '');
     check('no tag, a whole server address as token: hashed into lm-<32 hex>, not a broken URL', /^lm-[0-9a-f]{32}$/.test(wssRoom) && wssRoom === 'lm-' + require('crypto').createHash('sha256').update(wss + '\n').digest('hex').slice(0, 32));
     check('the in-game voice button uses the same plain-token rule', /pass2 === '' && \/\^\[A-Za-z0-9\._-\]\+\$\/\.test\(currentIP2\)/.test(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'LMexpress', 'modules', 'boot', 'event-bindings.js'), 'utf8')));
+    /* voice-chat.js: the mic toggle "off" stops the speech recognition, and a result arriving after it is not sent to team chat */
+    {
+        const vsrc = read('LMexpress/modules/voice/voice-chat.js');
+        const handlers = {}, sent = [], css = {}; let rec;
+        const $ = (sel) => { const o = { mousedown() { return o; }, append() { return o; }, val() { return o; }, blur() { return o; }, change() { return o; }, length: 0,
+            css(k, v) { if (v !== undefined) css[sel] = v; return o; },
+            click(fn) { if (fn) handlers[sel] = fn; else if (handlers[sel]) handlers[sel](); return o; } }; return o; };
+        class SR { constructor() { rec = this; this.l = {}; this.aborted = 0; } addEventListener(t, fn) { this.l[t] = fn; } start() {} stop() {} abort() { this.aborted++; } }
+        const win = { $, SpeechRecognition: SR, application: { sendChatMessage: (op, m) => sent.push(m) }, lmT: (k) => k, toastr: { info() {}, warning() {} } };
+        const doc = { getElementById: (id) => id === 'message-box' ? {} : null, body: {} };
+        new Function('window', 'document', 'localStorage', '$', 'MutationObserver', 'toastr', vsrc)(win, doc, { getItem: () => null, setItem() {} }, $, function () {}, win.toastr);
+        const say = (t) => rec.l.result({ results: { item: () => ({ item: () => ({ transcript: t }) }) } });
+        handlers['.voice-start']();
+        say('hello');
+        check('mic on: a result goes to team chat', sent.length === 1 && /hello$/.test(sent[0]) && css['.voice-start'] === 'green');
+        handlers['.voice-start']();
+        check('mic off: the running recognition is aborted and the button colour reset', rec.aborted === 1 && !win.voiceStarted && css['.voice-start'] === '' && css['#VoiceBtn1'] === '');
+        say('words said after turning the mic off');
+        check('mic off: a late result is not sent to team chat', sent.length === 1);
+    }
     console.log(fail ? fail + ' failed' : 'all passed');
     process.exit(fail ? 1 : 0);
 })();

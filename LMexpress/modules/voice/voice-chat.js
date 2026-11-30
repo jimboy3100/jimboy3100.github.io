@@ -63,7 +63,7 @@
 
         window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         /** the browser's SpeechRecognition (not in lib.dom); its events are untyped too
-         * @typedef {{ lang: string, start(): void, addEventListener(type: string, fn: (event: any) => void, capture: boolean): void }} LmSpeechRecognition */
+         * @typedef {{ lang: string, start(): void, abort(): void, addEventListener(type: string, fn: (event: any) => void, capture: boolean): void }} LmSpeechRecognition */
         /** @type {LmSpeechRecognition | undefined} */
         var recognition;
         var recognitionRunning = false;
@@ -73,6 +73,7 @@
                 recognition.lang = cfg.lang;
             }
             recognition.addEventListener('result', function (event) {
+                if (!window.voiceStarted) return;
                 var textTo = event.results.item(0).item(0).transcript;
                 if (window.application && typeof window.application.sendChatMessage === 'function') {
                     window.application.sendChatMessage(101, (cfg.prefix ? cfg.prefix + ' ' : '🎤 ') + textTo);
@@ -99,6 +100,11 @@
                 doNextStartStep();
             } else {
                 window.voiceStarted = null;
+                if (recognition && recognitionRunning) {
+                    try { recognition.abort(); } catch (err) { console.warn('[voice] recognition abort failed', err); }
+                }
+                $('.voice-start').css('background-color', '');
+                $('#VoiceBtn1').css('background-color', '');
             }
         });
 
