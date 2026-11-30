@@ -1369,8 +1369,13 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             } else if (!fromLoginWindow) {
                 /* Without a nonce only the login popup itself (or the Expanding Land page around
                  * this game frame) is believed: any page of these origins can post to a
-                 * BroadcastChannel or localStorage (login CSRF). The expanding.land callback
-                 * sends no nonce yet, it posts from the popup. */
+                 * BroadcastChannel or localStorage (login CSRF). The live expanding.land callback
+                 * sends no nonce yet, it posts from the popup.
+                 * TODO: the expanding.land site commit 805c409 ("Discord login callback: the code
+                 * goes only to the game page that started the login", repo expandingland) sends
+                 * data.nonce from the state. Once it is deployed there, reject a result without a
+                 * nonce here too (drop the login-window branch below); before that it would end
+                 * every Discord login. */
                 console.warn('[LW Discord] Login result without nonce via ' + channel + ' — rejecting');
                 return false;
             } else {
