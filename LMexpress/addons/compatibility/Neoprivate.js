@@ -1,13 +1,12 @@
 // ==UserScript==
 // @name         ๏gคгเ๏ รςคภtгเςк by ɴᴇᴏ (private)
-// @version      4.1
+// @version      4.2
 // @description  OGARio.ovh special add-on with gif's, serverlist, etc.
 // @author       ɴᴇᴏ
 // @match        *://*.agar.io/*
 // @icon         https://cdn.glitch.com/06ad7f69-0eb6-4f4e-9a49-e3ba3481ca33%2Ficon.png
 // @downloadURL  https://jimboy3100.github.io/LMexpress/addons/compatibility/Neoprivate.js
 // @updateURL    https://jimboy3100.github.io/LMexpress/addons/compatibility/Neoprivate.js
-// @require      https://jimboy3100.github.io/LMexpress/addons/compatibility/Neoprivate.js
 // @grant        none
 // @run-at		 document-start
 // ==/UserScript==
@@ -26,4 +25,5 @@
         }
     }(window);
 
-    Object.defineProperty(WebSocket.prototype,"ogarioWS",{set:function(a){window.ogarioWS=this;window.hs&&setTimeout(window.hs);this._x=a},get:function(a){return this._x}});
+    /* once: the property cannot be defined twice (a copy that @requires this file runs it twice) */
+    if (!Object.getOwnPropertyDescriptor(WebSocket.prototype,"ogarioWS")) Object.defineProperty(WebSocket.prototype,"ogarioWS",{set:function(a){window.ogarioWS=this;window.hs&&setTimeout(window.hs);this._x=a},get:function(a){return this._x}});
