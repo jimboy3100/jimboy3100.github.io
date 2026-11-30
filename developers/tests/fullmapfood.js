@@ -92,6 +92,8 @@ vm.runInContext([
 ].join('\n'), g);
 vm.runInContext(spectSrc + '\nthis.Spect = Spect;', g);
 const LM = g.LM;
+/* the core's world update walk (LM._lmWorldWalk, _lmWuLay): Spect.updateCells walks with it */
+Object.assign(LM, vm.runInContext(require('./lib/differential').worldWalk(src), g));
 
 function reset() {
     vm.runInContext('lmObsResetAll(); LM.cells = []; LM.food = []; LM.viruses = []; LM.foodMulti = []; LM.playerCells = []; LM.playerCellsMulti = []; LM.removedCells = []; LM.indexedCells = {}; window.spects = [];', g);
@@ -105,7 +107,8 @@ function spect(number) {
     g.spects.push(sp);
     return sp;
 }
-/* agar.io update body: eats, cells (id, x, y, size, flags[, ext], colour[, name][, account]), 0, removes */
+/* agar.io update body: eats, cells (id, x, y, size, flags[, ext], colour[, name][, account]), 0, removes;
+ * c.p6: a protocol 6 record of a server without integrity (no extended flags byte) */
 function packet(eats, cells, removes) {
     const b = Buffer.alloc(8 + eats.length * 8 + cells.reduce((n, c) => n + 20 + (c.name ? c.name.length + 1 : 0) + (c.acc ? 4 : 0), 0) + 4 + removes.length * 4);
     let o = 0;
@@ -114,7 +117,8 @@ function packet(eats, cells, removes) {
     for (const c of cells) {
         b.writeUInt32LE(c.id, o); b.writeInt32LE(c.x, o + 4); b.writeInt32LE(c.y, o + 8); b.writeUInt16LE(c.size || 11, o + 12); o += 14;
         const col = c.color === undefined ? 0x40a0f0 : c.color;
-        b.writeUInt8(128 | 2 | (c.virus ? 1 : 0) | (c.name ? 8 : 0), o++); b.writeUInt8((c.food === false ? 0 : 1) | (c.acc ? 4 : 0), o++);
+        b.writeUInt8((c.p6 ? 0 : 128) | 2 | (c.virus ? 1 : 0) | (c.name ? 8 : 0), o++);
+        if (!c.p6) b.writeUInt8((c.food === false ? 0 : 1) | (c.acc ? 4 : 0), o++);
         b.writeUInt8((col >> 16) & 255, o++); b.writeUInt8((col >> 8) & 255, o++); b.writeUInt8(col & 255, o++);
         if (c.name) { o += b.write(c.name, o, 'latin1'); b.writeUInt8(0, o++); }
         if (c.acc) { b.writeUInt32LE(c.acc, o); o += 4; }
@@ -650,18 +654,18 @@ reset();
     LM.cellcolors.Ray = '#222222';
     const tq = spect(3);
     tq.integrity = false;
-    tq.updateCells(packet([], [{ id: 90, x: 500, y: 100, size: 60, food: false, name: 'Rex', color: 0xc80000 },
-        { id: 91, x: 900, y: 100, size: 60, food: false, name: 'Ray', color: 0xc80001 }], []), 0);
+    tq.updateCells(packet([], [{ id: 90, x: 500, y: 100, size: 60, food: false, name: 'Rex', color: 0xc80000, p6: true },
+        { id: 91, x: 900, y: 100, size: 60, food: false, name: 'Ray', color: 0xc80001, p6: true }], []), 0);
     /* (a split piece: next to its player's piece) */
-    tq.updateCells(packet([], [{ id: 92, x: 1100, y: 100, size: 50, food: false, color: 0xc80001 }], []), 0);
+    tq.updateCells(packet([], [{ id: 92, x: 1100, y: 100, size: 50, food: false, color: 0xc80001, p6: true }], []), 0);
     check('private server, spectator: a nameless piece takes the colour of the one player of its exact server colour', byRaw(tq, 92).color === '#222222', byRaw(tq, 92).color);
     check('spectator: the exact server RGB is kept beside the shown colour', byRaw(tq, 92)._lmServerColor === '#c80001' && byRaw(tq, 92)._lmRawColor === hex(0xc80001), byRaw(tq, 92)._lmServerColor);
-    tq.updateCells(packet([], [{ id: 93, x: 1900, y: 100, size: 60, food: false, name: 'Rob', color: 0xc80001 }], []), 0);
-    tq.updateCells(packet([], [{ id: 94, x: 2500, y: 100, size: 50, food: false, color: 0xc80001 }], []), 0);
+    tq.updateCells(packet([], [{ id: 93, x: 1900, y: 100, size: 60, food: false, name: 'Rob', color: 0xc80001, p6: true }], []), 0);
+    tq.updateCells(packet([], [{ id: 94, x: 2500, y: 100, size: 50, food: false, color: 0xc80001, p6: true }], []), 0);
     check('private server, spectator: two players of that server colour, a nameless piece takes neither', byRaw(tq, 94).color === hex(0xc80001), byRaw(tq, 94).color);
     /* a socket generation of the connection: a new one reads none of the old one's colours */
     tq.connectionGeneration = 2;
-    tq.updateCells(packet([], [{ id: 95, x: 3000, y: 100, size: 50, food: false, color: 0xc80000 }], []), 0);
+    tq.updateCells(packet([], [{ id: 95, x: 3000, y: 100, size: 50, food: false, color: 0xc80000, p6: true }], []), 0);
     check('spectator reconnect: a new socket generation takes no colour from the old one', byRaw(tq, 95).color === hex(0xc80000) && !vm.runInContext('lmMbLookOf(3, 2, "#c80000", "Rex") || lmMbLookOf(3, 2, "' + hex(0xc80000) + '", "Rex")', g), byRaw(tq, 95).color);
     /* agar.io: a nameless cell is a nameless player, it takes no named player's colour */
     reset();
@@ -880,7 +884,7 @@ reset();
     g.defaultmapsettings.rainbowFood = true;
 }
 
-/* Packets cut short on a unit / spectator connection (spect.js lmWorldUpdateEnd, opcodes 17, 64,
+/* Packets cut short on a unit / spectator connection (Spect.updateCells, LM._lmWorldWalk; opcodes 17, 64,
  * 69, 255): a world update that is not whole changes nothing (before: its eats and first records
  * were applied, then it threw), a cut camera or ghost list keeps the last one, an LZ4 block that
  * decodes short is refused (its zero tail read as records) */
@@ -1070,24 +1074,119 @@ reset();
             sock.closes === 1 && LM.indexedCells[g.lmUnitCellId(100, 1)] && sp.isFreeSpectate === true && sp.isSpectateEnabled === true && sp.positionController === 7 && sent === 1,
             [sock.closes, sp.isFreeSpectate, sp.isSpectateEnabled, sent].join());
     }
-    /* legacy MultiOgar (imsolo, agar2, private, no integrity) and Garix records are not the layout
-     * the pass reads: their updates go through updateCells as before */
+    /* NET-03: every server kind's update is walked whole first (Spect._lmWuLayout: agar.io /
+     * Expanding Land, protocol 6-10 records, Garix; and in the agar.io layout this parser reads), so
+     * a cut one is refused, counted and nothing of it is read */
     {
-        const legacy = packet([], [{ id: 100, x: 1000, y: 1000, size: 60, name: 'alice', food: false }], []).slice(0, 26);
+        const cut = packet([], [{ id: 100, x: 1000, y: 1000, size: 60, name: 'alice', food: false }], []).slice(0, 26);
         const run = (serverType, integrity) => {
             reset();
             LM.serverType = serverType;
             const sp = spect(1);
-            sp.integrity = integrity; sp._lmAnchors = [];
-            let threw = false;
-            try { sp.updateCells(legacy, 0); } catch (e) { threw = true; }
+            const sock = { readyState: 1, closes: 0, close() { this.closes++; this.readyState = 2; } };
+            Object.assign(sp, { integrity, _lmAnchors: [], socket: sock });
+            let threw = false, ret;
+            try { ret = sp.updateCells(cut, 0); } catch (e) { threw = true; }
+            const bad = sp._lmBadUpdates || 0, ok = ret === false && !threw && !sp.time;
+            sp.updateCells(cut, 0); sp.updateCells(cut, 0);
+            const lay = sp._lmWuLayout();
             delete LM.serverType;
-            return { bad: sp._lmBadUpdates || 0, read: threw && sp.time > 0 };
+            return { bad, lay, ok, renewed: sock.closes };
         };
-        const agar = run('agario', true), el = run('expandingland', false);
-        const skipped = [['imsolo', true], ['agar2', true], ['private', true], ['garix', false], ['senpa', false]].map((a) => run(a[0], a[1]));
-        check('agar.io / Expanding Land: the whole-update check runs', agar.bad === 1 && el.bad === 1 && !agar.read && !el.read);
-        check('legacy MultiOgar / Garix / no-integrity servers: the check is skipped, the packet read as before', skipped.every((r) => r.bad === 0 && r.read), JSON.stringify(skipped));
+        const kinds = [['agario', true], ['expandingland', false], ['deltio', false], ['imsolo', true], ['agar2', true], ['private', true], ['garix', false], ['senpa', false], [undefined, false]];
+        const got = kinds.map((a) => run(a[0], a[1]));
+        check('NET-03 every server kind (agar.io, Expanding Land, Deltio, imsolo, agar2, private, Garix, no integrity): a cut update refused before anything is read, counted once; ' +
+            'three in a row renew the socket of a spectator on agar.io and Expanding Land only, as before',
+            got.every((r) => r.ok && r.bad === 1) && got.map((r) => r.lay).join() === 'agar,agar,agar,legacy,legacy,legacy,garix,legacy,legacy' &&
+            got.map((r) => r.renewed).join('') === '110000000', JSON.stringify(got));
+    }
+    /* NET-03 on the other layouts, a playing unit and a spectator: a malformed update (every cut, a
+     * count bigger than the packet, Garix without its second section's end: the agar.io layout alone
+     * would take that one) changes nothing, returns false, is counted (_lmBadUpdates, lmCounters
+     * invalidPackets, as the main client) and is no death; no socket renewal there (the agar.io
+     * layout's own, above). A whole one is applied (Garix: its first section, the one spect.js reads). */
+    {
+        const D = require('./lib/differential');
+        const counts = { invalidPackets: 0 };
+        g.lmCounters = { inc(name) { counts[name] = (counts[name] || 0) + 1; } };
+        const kinds = [{ name: 'MultiOgar', serverType: undefined, fam: 'legacy6' }, { name: 'private', serverType: 'private', fam: 'legacy6' },
+            { name: 'imsolo', serverType: 'imsolo', fam: 'legacy6' }, { name: 'Garix', serverType: 'garix', fam: 'garix' }];
+        const rec = (id, x, name) => ({ id, x, y: 1000, size: 60, flags: 2 | (name ? 8 : 0), ext: 0, rgb: [200, 40, 40], name });
+        for (const k of kinds) {
+            const gx = k.fam === 'garix', rems = gx ? [] : [102];
+            const first = D.wuBody(k.fam, { eats: [], recs: [rec(100, 1000, 'alice'), rec(101, 1500, 'bob'), rec(102, 2000, '')], rems: [] });
+            const upd = D.wuBody(k.fam, { eats: [[100, 101]], recs: [rec(100, 1300, 'alice'), rec(103, 2500, 'carol')], rems });
+            const bad = [];
+            for (let n = 0; n < upd.length; n++) bad.push(upd.slice(0, n));
+            { const b = Buffer.from(upd); b.writeUInt16LE(0xffff, 0); bad.push(b); }                         /* eats announced past the end */
+            { const b = Buffer.from(upd); b.writeUInt16LE(0xffff, b.length - 2 - 4 * rems.length); bad.push(b); } /* removes past the end */
+            if (gx) bad.push(Buffer.concat([upd.slice(0, upd.length - 6), upd.slice(upd.length - 2)]));    /* the second section's 0 missing */
+            for (const role of ['unit', 'spectator']) {
+                let same = 0, counted = 0, refused = 0, alive = true, closes = 0, run0 = true;
+                const unit = role === 'unit';
+                for (const b of bad) {
+                    reset(); LM.cellcolors = {}; LM.serverType = k.serverType;
+                    const sp = spect(1);
+                    const own = g.lmUnitCellId(100, 1), sock = { readyState: 1, closes: 0, close() { this.closes++; } };
+                    Object.assign(sp, { integrity: false, _lmAnchors: [], socket: sock });
+                    if (unit) Object.assign(sp, { player: true, active: true, playerCellIDs: [own] });
+                    let ended = 0;
+                    sp.terminate = () => { ended++; }; sp.beforecalculation = () => { };
+                    sp.onmessage({ data: msg(16, first) });
+                    const before = snap(sp), n0 = counts.invalidPackets;
+                    const ret = sp.updateCells(new g.buffer.Buffer(ab(b)), 0);
+                    for (let i = 0; i < 3; i++) sp.onmessage({ data: msg(16, b) });
+                    if (snap(sp) === before) same++;
+                    if (sp._lmBadUpdates === 4 && counts.invalidPackets - n0 === 4 && !sp._lmDecodeErrors) counted++;
+                    if (ret === false) refused++;
+                    if (unit && (ended || !sp.active || !LM.indexedCells[own] || LM.indexedCells[own].removed)) alive = false;
+                    closes += sock.closes;
+                    if (sp._lmBadRun) run0 = false;
+                    delete LM.serverType;
+                }
+                check('NET-03 ' + k.name + ' ' + role + ': ' + bad.length + ' malformed updates (cuts, eat / remove count too big' + (k.fam === 'garix' ? ', second section unended' : '') + ') change nothing, return false, each counted once (invalidPackets too)' +
+                    (unit ? ', the unit alive (no death)' : '') + ', no socket renewal',
+                    same === bad.length && counted === bad.length && refused === bad.length && alive && closes === 0 && run0, [same, counted, refused, alive, closes, run0].join());
+            }
+            reset(); LM.cellcolors = {}; LM.serverType = k.serverType;
+            const sp = spect(1);
+            Object.assign(sp, { integrity: false, _lmAnchors: [] });
+            sp.onmessage({ data: msg(16, first) });
+            const n0 = counts.invalidPackets, ok = sp.updateCells(new g.buffer.Buffer(ab(upd)), 0);
+            const A = LM.indexedCells[g.lmUnitCellId(100, 1)], C = LM.indexedCells[g.lmUnitCellId(103, 1)];
+            check('NET-03 ' + k.name + ': the whole update applied (eat, move, new cell' + (gx ? '' : ', remove') + '), nothing counted',
+                ok === true && A && A.targetX === 1300 && !LM.indexedCells[g.lmUnitCellId(101, 1)] && C && C.targetNick === 'carol' && !LM.indexedCells[g.lmUnitCellId(102, 1)] === !gx &&
+                !sp._lmBadUpdates && counts.invalidPackets === n0);
+            delete LM.serverType;
+        }
+        delete g.lmCounters;
+    }
+    /* NET-03 / DUP-03 against the old spect.js (fixtures/diff-worldwalk.json, recorded by
+     * lib/differential.js runSpectScene on its parent): per server kind 8 whole updates and every cut
+     * and count + 1 of two of them. An update both layouts take (the server's and the agar.io one
+     * this parser reads) gives the world the old code gave; any other is refused whole, counted,
+     * and changes nothing (the old code: refused on agar.io / Expanding Land; elsewhere it applied
+     * its first sections and then threw, or applied what the server's layout calls malformed) */
+    {
+        const D = require('./lib/differential'), fx = D.fixture('diff-worldwalk.json');
+        const env = D.spectWorldEnv(src, spectSrc, true), W = env.LM, Lay = W._lmWuLay;
+        const scenes = D.spectScenes(), lays = { agar: 'agar', legacy6: 'legacy', legacy: 'legacy', garix: 'garix' };
+        let same = 0, refused = 0;
+        const mism = [], fixed = { threw: 0, appliedMalformed: 0, refusedBefore: 0 };
+        scenes.forEach((sc, i) => {
+            const r = D.runSpectScene(env, sc, i + 1), o = fx.spect[i].split('|');
+            const take = W._lmWorldWalk(sc.pkt, 0, null, Lay[lays[sc.kind.fam]]) >= 0 && W._lmWorldWalk(sc.pkt, 0, null, Lay.agar) >= 0;
+            if (take) {
+                if (r.ret && !r.threw && o[0] === '1' && o[1] === '0' && r.sha1 === o[4] && r.bad === 0) same++;
+                else mism.push(sc.name);
+            } else if (!r.ret && !r.threw && !r.changed && r.bad === 1) {
+                refused++;
+                if (o[1] === '1') fixed.threw++; else if (o[0] === '1') fixed.appliedMalformed++; else fixed.refusedBefore++;
+            } else mism.push(sc.name);
+        });
+        check('NET-03 ' + scenes.length + ' scenes of 6 server kinds against the old spect.js (' + fx.ref + '): ' + same + ' taken, each world as before; ' + refused +
+            ' refused whole and counted (before: ' + fixed.refusedBefore + ' refused, ' + fixed.threw + ' applied in part and threw, ' + fixed.appliedMalformed + ' applied though malformed)',
+            fx.spect.length === scenes.length && same + refused === scenes.length && same > 40 && fixed.threw > 0 && mism.length === 0, mism.slice(0, 5).join('; '));
     }
     /* opcode 17: cut after x, NaN position, out-of-range or NaN scale */
     {
@@ -1182,7 +1281,7 @@ reset();
         const recs = [];
         for (let k = 0; k < 600; k++) recs.push({ id: 1000 + k, x: k * 10, y: k * 7, size: 30 + (k % 50), name: k % 3 ? '' : 'player' + k, food: k % 2 === 0 && k % 3 !== 0 });
         const D = new g.buffer.Buffer(ab(packet([[1, 2], [3, 4]], recs, [5, 6, 7])));
-        const f = vm.runInContext('typeof lmWorldUpdateEnd === "function" ? lmWorldUpdateEnd : function () { return -1; }', g);
+        const f = (v, o) => { const r = LM._lmWorldWalk(v, o, null, LM._lmWuLay.agar); return r < 0 ? -1 : r + 2 + 4 * v.readUInt16LE(r); };
         let s = 0; const N = 5000; const t0 = process.hrtime.bigint();
         for (let i = 0; i < N; i++) s += f(D, 0);
         const us = Number(process.hrtime.bigint() - t0) / 1e3 / N;

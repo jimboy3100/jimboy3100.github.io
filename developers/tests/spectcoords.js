@@ -57,6 +57,8 @@ function mainClient(l, t, w, h) {
     /* world -> main raw */
     LM.worldX = (v) => LM._lmBorderCX + v / LM._lmBorderKX;
     LM.worldY = (v) => LM._lmBorderCY + v / LM._lmBorderKY;
+    /* the core's world update walk (LM._lmWorldWalk, _lmWuLay): Spect.updateCells walks with it */
+    Object.assign(LM, new Function('return ' + require('./lib/differential').worldWalk(v4src))());
     return LM;
 }
 const mainOf = (b) => mainClient(b[0], b[1], b[2] - b[0], b[3] - b[1]);

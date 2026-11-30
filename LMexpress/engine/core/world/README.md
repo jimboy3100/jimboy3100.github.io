@@ -36,6 +36,10 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   nothing changes (no eat, record, removal or own death) and the packet is counted once
   (`_lmWuIncomplete`, or `handleMessage`).
   `_lmWorldWalk` is the one walk over that layout: a new family adds a layout, not a second walker.
+  spect.js connections use it too (`Spect.updateCells`): in their server's layout (`Spect._lmWuLayout`,
+  the main client's choice with the connection's own integrity) and, where that is another one, in the
+  agar.io layout its parser reads; a refused update changes nothing and is counted (`_lmBadWorldUpdate`:
+  `_lmBadUpdates`, `invalidPackets`; on the agar.io layout the third in a row renews a spectator's socket).
   Senpa's world update (`onMessage` opcode 20) is all or nothing too, with its own layout (counted
   records with a type byte, not flags): `_lmSenpaWorldWalk(raw, on)` checks the whole packet first and
   then, given `on`, hands each eat, cell, move and removal to the handler, so the check and the parse

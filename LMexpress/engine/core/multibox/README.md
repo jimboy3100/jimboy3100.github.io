@@ -233,7 +233,7 @@ The developer mode starts and stops it with the profiler HUD; off, each hook is 
 Per role (`main` P1, `unitCtl` the unit in control, `unit`, `spect` the in-game spectator, `tile`):
 `cb` (a socket message), `apply` (check + apply of a world update), `gap` (between two applied updates);
 for spect.js connections also the stages `shift` (view + protocol shift), `lz4` (opcode 255) and
-`check` (`lmWorldUpdateEnd`'s pass); the rest of `cb` is parse + apply. P1's decoder is ws-client.js
+`check` (`Spect.updateCells`' walk with `LM._lmWorldWalk`); the rest of `cb` is parse + apply. P1's decoder is ws-client.js
 and is not split. Input of the player in control: `cursorLate`, `inputToSend`, `inputDelay`; and
 `loopLag`, `renderCpu`, `frameGap`. `lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`),
 `ghostRejudged` / `ghostHeld` (the ghost verdict cache per frame), `calibChecks` (`_lmCalibrate`).

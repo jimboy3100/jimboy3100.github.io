@@ -521,8 +521,8 @@
          * unsent mouse move to the cursor send), inputDelay (event timeStamp to handler); loopLag (a
          * 50 ms probe's delay), renderCpu / frameGap (renderFrame CPU, time between frames).
          * Stages of a spect.js message per role (no main: its decoder is ws-client.js'): shift
-         * (DataView + protocol shift), lz4 (opcode 255's decompression), check (lmWorldUpdateEnd's
-         * pass over a world update, before it is applied); the rest of cb is the parse + apply. */
+         * (DataView + protocol shift), lz4 (opcode 255's decompression), check (Spect.updateCells'
+         * walk over a world update with LM._lmWorldWalk, before it is applied); the rest of cb is the parse + apply. */
         net: (function () {
             var ROLES = ['main', 'unitCtl', 'unit', 'spect', 'tile'], X = ROLES.length * 3;
             var EXTRA = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap'];

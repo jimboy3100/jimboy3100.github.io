@@ -7,6 +7,8 @@
  *   sendbounds.js  diff-sendbuffer.json  DUP-02/NET-01 sendBuffer / sendMessage bytes (1bed4d57f)
  *   skinresolver.js diff-skinkinds.json  DUP-06 skin kinds (dd11c2e1c)
  *   jelly.js       diff-jelly.json       PERF-JELLY packed jelly point storage (0e2bc9166)
+ *   cellparsers.js / fullmapfood.js diff-worldwalk.json DUP-03/NET-03 spect.js lmWorldUpdateEnd ends and
+ *                  Spect.updateCells worlds (the parent of the commit that removed lmWorldUpdateEnd)
  * A fixture records what the old code did; where a consolidation corrected a defect on purpose,
  * the test names the case and checks the corrected value instead. */
 'use strict';
@@ -232,4 +234,207 @@ function runJellyFrames(J, B, engine, frames) {
     return { engine, frames, points, values: v.length, sha1: crypto.createHash('sha1').update(Buffer.from(f64.buffer)).digest('hex'), head: v.slice(0, 24) };
 }
 
-module.exports = { block, method, fixture, ringScenes, runRingScene, sendSteps, runSendSteps, skinIds, runSkinKinds, runJellyFrames };
+/* ---- DUP-03 / NET-03: the world update walk (LM._lmWorldWalk) and spect.js's world updates ---- */
+/* LM._lmWuLay and LM._lmWorldWalk cut out of the core (world-cell-updates.js), as an object literal
+ * source to merge into a fake legendmod: spect.js walks its world updates with them (a fake LM
+ * without them takes the path of a core without the walker: read unchecked) */
+function worldWalk(core) {
+    core = core.replace(/\r\n/g, '\n');
+    const lay = block(core, '        _lmWuLay: {'), walk = block(core, '        _lmWorldWalk(view, offset, onRec, lay) {');
+    if (!lay || !walk) throw new Error('_lmWuLay / _lmWorldWalk not found');
+    return '({' + lay.trim() + ',\n' + walk.trim() + '})';
+}
+/* World update bodies (after the opcode) of each family, from records { id, x, y, size, flags,
+ * ext, rgb, skin, name, z }: agar (agar.io / Expanding Land: extended flags byte, account id after
+ * the name), legacy (protocol 6-10: owner id if 0x40, cell type + party if 0x80, no extended flags;
+ * legacy6 the MultiOgar protocol 6 records without those two flags), garix (account id and nick
+ * colour before the colour, two record sections, removes), sigmally (16-bit position, three bytes
+ * and a string after the flags, an eater id 0 ends the eats) */
+const wu16 = (v) => [v & 255, v >> 8 & 255], wu32 = (v) => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255];
+const wuStr = (s) => [...Buffer.from(s, 'utf8'), 0];
+function wuRecord(fam, r) {
+    const out = wu32(r.id), legacy = fam === 'legacy' || fam === 'legacy6', fl = r.flags;
+    if (fam === 'sigmally') out.push(...wu16(r.x & 0xffff), ...wu16(r.y & 0xffff), ...wu16(r.size), fl, 1, 2, 3, ...wuStr(r.z || ''));
+    else out.push(...wu32(r.x >>> 0), ...wu32(r.y >>> 0), ...wu16(r.size), fl);
+    if (!legacy && fl & 128) out.push(r.ext);
+    if (fam === 'garix' && fl & 128) { if (r.ext & 4) out.push(...wu32(r.acc || 777)); if (r.ext & 8) out.push(9, 8, 7); }
+    if (fl & 2) out.push(...(r.rgb || [10, 200, 30]));
+    if (fl & 4) out.push(...wuStr(r.skin || 'sk'));
+    if (fl & 8) out.push(...wuStr(r.name || 'Bob'));
+    if (legacy) {
+        if (fl & 0x40) out.push(...wu16(5));
+        if (fl & 0x80) out.push(...wu16(1), ...wuStr('party'));
+    } else if (fam !== 'garix' && fl & 128 && r.ext & 4) out.push(...wu32(r.acc || 4242));
+    return out;
+}
+function wuBody(fam, p) {
+    const out = wu16(p.eats.length);
+    for (const e of p.eats) out.push(...wu32(e[0]), ...wu32(e[1]));
+    for (const r of p.recs) out.push(...wuRecord(fam, r));
+    out.push(...wu32(0));
+    if (fam === 'garix') { for (const r of p.recs2 || []) out.push(...wuRecord(fam, r)); out.push(...wu32(0)); }
+    out.push(...wu16(p.rems.length));
+    for (const id of p.rems) out.push(...wu32(id));
+    return Buffer.from(out);
+}
+function wuRand(seed) {
+    let s = seed >>> 0;
+    const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296);
+    return { rnd, ri: (n) => Math.floor(rnd() * n) };
+}
+function wuRandRec(fam, R, ids) {
+    let flags = 0;
+    for (const f of [1, 2, 4, 8, 16, 32, 64, 128]) if (R.rnd() < 0.35) flags |= f;
+    if (fam === 'legacy6') flags &= ~0xC0;
+    return { id: ids ? ids[R.ri(ids.length)] : 1 + R.ri(1e6), x: R.ri(14000) - 7000, y: R.ri(14000) - 7000, size: 10 + R.ri(300), flags,
+        ext: [0, 1, 2, 4, 8, 6, 13][R.ri(7)], name: ['', 'a', 'Bob', 'ναμε'][R.ri(4)], skin: ['', 'x', '%gold'][R.ri(3)], z: ['', 'zz'][R.ri(2)] };
+}
+/* malformed variants of a whole body: every cut, the eat and the remove count + 1, bytes after the end */
+function wuVariants(b, R, nRem) {
+    const v = [{ kind: 'whole', b }, { kind: 'trail', b: Buffer.concat([b, Buffer.from([1, 2, 3])]) }];
+    for (let n = 0; n < b.length; n++) v.push({ kind: 'cut', b: b.slice(0, n) });
+    const e = Buffer.from(b); e[0] = (e[0] + 1) & 255; v.push({ kind: 'eat+1', b: e });
+    const r = Buffer.from(b), k = b.length - 2 - 4 * nRem;
+    if (k >= 0) { r[k] = (r[k] + 1) & 255; v.push({ kind: 'rem+1', b: r }); }
+    const f = Buffer.from(b), i = R.ri(b.length); f[i] = R.ri(256); v.push({ kind: 'flip', b: f });
+    return v;
+}
+/* The walk corpus: per family 60 seeded bodies (0-2 eats, 0-3 records, Garix's second section, 0-2
+ * removes) and one record per flags byte (x 3 extended flags), each with its variants. b: the
+ * packet with opcode 16 at 0, the body from 1. */
+const WU_FAMS = ['agar', 'legacy6', 'legacy', 'garix', 'sigmally'];
+function walkCorpus() {
+    const list = [];
+    WU_FAMS.forEach((fam, fi) => {
+        const R = wuRand(1000 + fi), bodies = [];
+        for (let i = 0; i < 60; i++) {
+            const p = { eats: [], recs: [], recs2: [], rems: [] };
+            for (let n = R.ri(3); n--;) p.eats.push([1 + R.ri(999), 1 + R.ri(999)]);
+            for (let n = R.ri(4); n--;) p.recs.push(wuRandRec(fam, R));
+            if (fam === 'garix') for (let n = R.ri(3); n--;) p.recs2.push(wuRandRec(fam, R));
+            for (let n = R.ri(3); n--;) p.rems.push(1 + R.ri(999));
+            bodies.push(p);
+        }
+        for (let f = 0; f < 256; f++) {
+            if (fam === 'legacy6' && f & 0xC0) continue;
+            for (const ext of [0, 4, 13]) bodies.push({ eats: [[3, 4]], recs: [{ id: 7, x: 1, y: -1, size: 50, flags: f, ext, name: 'N', skin: 's', z: 'q' }], recs2: [], rems: [9] });
+        }
+        for (const p of bodies) for (const v of wuVariants(wuBody(fam, p), R, p.rems.length)) list.push({ fam, kind: v.kind, b: Buffer.concat([Buffer.from([16]), v.b]) });
+    });
+    return list;
+}
+/* end offset of the walk (the remove list's end) or -1; the shape lmWorldUpdateEnd returned */
+function walkEnd(walker, lay, u8, offset) {
+    const r = walker._lmWorldWalk(u8, offset, null, lay);
+    return r < 0 ? -1 : r + 2 + 4 * (u8[r] | u8[r + 1] << 8);
+}
+/* sha1 per family of the end offsets of the corpus (end(b) -> number) */
+function walkDigest(corpus, end) {
+    const out = {};
+    for (const fam of WU_FAMS) {
+        const items = corpus.filter((c) => c.fam === fam), v = Int32Array.from(items.map((c) => end(c.b)));
+        out[fam] = { n: items.length, accepted: v.filter((x) => x >= 0).length, sha1: crypto.createHash('sha1').update(Buffer.from(v.buffer)).digest('hex') };
+    }
+    return out;
+}
+
+/* spect.js world updates on a fake page: the real cell class, unit ids, observation, food list and
+ * look registry of the core (as fullmapfood.js loads them) and the real spect.js; LM gets the core's
+ * walker when withWalk */
+function spectWorldEnv(core, spectSrc, withWalk) {
+    core = core.replace(/\r\n/g, '\n');
+    const slice = (from, to, plus) => {
+        const a = core.indexOf(from), b = core.indexOf(to, a + 1);
+        if (a < 0 || b < 0) throw new Error('not found in ogario.v4.js: ' + (a < 0 ? from : to));
+        return core.slice(a, b + (plus ? to.length : 0));
+    };
+    const g = { console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Buffer, Map, Set, Array, Float64Array, Int32Array, RangeError, Uint8Array, DataView, ArrayBuffer };
+    g.window = g;
+    vm.createContext(g);
+    vm.runInContext([
+        slice('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
+        slice('function _lmMbStalled(sp, now) {', '/* the speed taken for a copy with one packet so far'),
+        slice('var _lmSrcObs = new Map();', 'var LM_MB_RING_MIN_SCREEN_PX'),
+        'var _lmMbBuildT = 0;',
+        slice('function _lmMbCellRadius(', '/* Bucket size of the search index'),
+        slice('function _lmMbSrvName(', '/* How far apart two copies'),
+        slice('function _lmMbIndexNew() {', '/* A main-connection cell can only be hidden'),
+        slice('/*\n * One look for the copies of one cell', '/* Nearest copy to `cell` in idx'),
+        'var _DEATH_SLOWMO_ANIM = 600;',
+        'var defaultmapsettings = { virusesRange: true, animation: 120, shortMass: false, virMassShots: false, rainbowFood: true };',
+        'var defaultSettings = { foodColor: "#5000ff", foodSize: 0 };',
+        'var application = { mbSlots: [], selectedOldProfile: 0, teamPlayers: [] }, profiles = [];',
+        'function lmMultiboxPositionTwin() { return null; }',
+        slice('    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true),
+        'window.legendmod1 = ogarbasicassembly;',
+        'window.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };',
+        'var LM = { cells: [], food: [], viruses: [], foodMulti: [], playerCells: [], playerCellIDs: [], playerCellsMulti: [], removedCells: [], indexedCells: {}, fbOnline: [], cellcolors: {}, time: 0, showFood: true,',
+        '  rgb2Hex: function (r, g, b) { return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }, vanillaskins: function () { } };',
+        'window.legendmod = LM; var legendmod = LM; this.LM = LM; window.spects = [];'
+    ].join('\n'), g);
+    if (withWalk) Object.assign(g.LM, vm.runInContext(worldWalk(core), g));
+    vm.runInContext(spectSrc.replace(/\r\n/g, '\n') + '\nthis.Spect = Spect;', g);
+    return g;
+}
+/* The Spect scenes: per server kind a first world both layouts take (a named coloured player, a
+ * pellet, a virus; for Garix in its first section, the one spect.js reads), then one update: 8 seeded whole ones (eats, moves, new
+ * records of random flags, removes), and of two of them every cut and the eat / remove count + 1.
+ * Sigmally is no spect.js server (ws-client.js decodes its protocol). */
+const WU_SPECT = [
+    { name: 'agar.io', serverType: 'agario', integrity: true, fam: 'agar' },
+    { name: 'Expanding Land', serverType: 'expandingland', integrity: false, fam: 'agar' },
+    { name: 'MultiOgar (no integrity)', serverType: undefined, integrity: false, fam: 'legacy6' },
+    { name: 'private', serverType: 'private', integrity: false, fam: 'legacy6' },
+    { name: 'imsolo (owner / party records)', serverType: 'imsolo', integrity: false, fam: 'legacy' },
+    { name: 'Garix', serverType: 'garix', integrity: false, fam: 'garix' }
+];
+function spectScenes() {
+    const list = [];
+    WU_SPECT.forEach((k, ki) => {
+        const R = wuRand(77 + ki), fam = k.fam;
+        const ext = fam === 'agar' ? 128 : 0;
+        const first = [{ id: 100, x: 1000, y: 1000, size: 60, flags: 2 | 8 | ext, ext: 0, rgb: [200, 40, 40], name: 'alice' },
+            { id: 101, x: 1500, y: 900, size: 12, flags: 2 | ext, ext: 1, rgb: [40, 200, 40] },
+            { id: 102, x: 2000, y: 2000, size: 100, flags: 1 | 2, ext: 0, rgb: [30, 255, 30] }];
+        const base = wuBody(fam, { eats: [], recs: first, recs2: [], rems: [] });
+        for (let i = 0; i < 8; i++) {
+            const p = { eats: [], recs: [], recs2: [], rems: [] };
+            if (R.rnd() < 0.5) p.eats.push([100, 101]);
+            for (let n = R.ri(4); n--;) p.recs.push(wuRandRec(fam, R, [100, 101, 102, 103 + i]));
+            if (fam === 'garix') for (let n = R.ri(2); n--;) p.recs2.push(wuRandRec(fam, R, [200 + i]));
+            if (R.rnd() < 0.5) p.rems.push(102);
+            const b = wuBody(fam, p);
+            const vs = i < 2 ? wuVariants(b, R, p.rems.length) : [{ kind: 'whole', b }];
+            for (const v of vs) list.push({ name: k.name + ' #' + i + ' ' + v.kind, kind: k, base, pkt: v.b, whole: v.kind === 'whole' || v.kind === 'trail' });
+        }
+    });
+    return list;
+}
+/* One scene on a new connection (its own generation): the first world, then the update. ret / threw:
+ * what updateCells did with the update; changed: whether the world (cells, their state, nick
+ * colours, lists) changed; sha1 of the world after it. Time stamps are left out. */
+function runSpectScene(g, sc, gen) {
+    const LM = g.LM;
+    vm.runInContext('if (typeof lmObsResetAll === "function") lmObsResetAll(); LM.cells = []; LM.food = []; LM.viruses = []; LM.foodMulti = []; LM.playerCells = []; LM.playerCellsMulti = []; LM.removedCells = []; LM.indexedCells = {}; LM.cellcolors = {}; window.spects = [];', g);
+    LM.serverType = sc.kind.serverType;
+    const sp = Object.create(g.Spect.prototype);
+    Object.assign(sp, { number: 1, player: false, integrity: sc.kind.integrity, active: false, foodCalibrated: true, nick: '', playerCellIDs: [], time: 0, connectionGeneration: gen, _lmAnchors: [] });
+    sp._lmFeedOk = function () { return true; };
+    g.spects.push(sp);
+    try { sp.updateCells(sc.base, 0); } catch (e) { /* (the first world of a kind this parser cannot read) */ }
+    const world = () => {
+        const ic = LM.indexedCells, cells = Object.keys(ic).sort().map((k) => {
+            const c = ic[k];
+            return [k, c.targetX, c.targetY, c.targetSize, !!c.removed, c.accID, c.targetNick, c.color, c.skin, !!c.isFood, !!c.isVirus, !!c.isEjected, c._lmRawColor, c._lmServerColor];
+        });
+        return JSON.stringify({ cells, n: [LM.cells.length, LM.foodMulti.length, LM.removedCells.length, LM.viruses.length], colors: LM.cellcolors });
+    };
+    const before = world(), bad0 = sp._lmBadUpdates || 0;
+    let ret, threw = false;
+    try { ret = sp.updateCells(sc.pkt, 0); } catch (e) { threw = true; }
+    const after = world();
+    return { ret: ret === true, threw, changed: after !== before, bad: (sp._lmBadUpdates || 0) - bad0, sha1: crypto.createHash('sha1').update(after).digest('hex').slice(0, 12) };
+}
+
+module.exports = { block, method, fixture, ringScenes, runRingScene, sendSteps, runSendSteps, skinIds, runSkinKinds, runJellyFrames,
+    worldWalk, wuBody, walkCorpus, walkEnd, walkDigest, spectWorldEnv, spectScenes, runSpectScene };

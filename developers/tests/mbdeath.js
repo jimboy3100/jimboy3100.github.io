@@ -2470,7 +2470,7 @@ function death(o) {
         console: { log: noop, warn: noop, error: noop }, Date, Math, JSON, Object, Array, Map, Set, Number, String, Boolean, Infinity, NaN, isFinite,
         setInterval: () => 1, clearInterval: noop, setTimeout: () => 1, clearTimeout: noop, toastr: { warning: noop, error: noop },
         WebSocket: { CONNECTING: 0, OPEN: 1 }, events: [], master: { clientVersion: 1, protocolVersion: 1 },
-        /* real bytes: the world update preflight (lmWorldUpdateEnd) reads them */
+        /* real bytes: the world update preflight (LM._lmWorldWalk) reads them */
         buffer: { Buffer: function (b) { return Buffer.from(b); } }
     };
     ctx.window = ctx;
@@ -2482,6 +2482,8 @@ function death(o) {
         'function lmMbPlayerEvent(type) { window.events.push(type); }\n' +
         'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { }, send() { } }; };\n' +
         'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' + sp + '\nwindow.Spect = Spect;', ctx);
+    /* the core's world update walk: Spect.updateCells walks with it */
+    Object.assign(ctx.legendmod, vm.runInContext(require('./lib/differential').worldWalk(v4), ctx));
     const R = ctx.lmMbPlayers;
     /* AUTH-1 (10d): every step the real code writes, for the coverage of the transition table */
     const LC = require('./lib/lifecycle-cover'), rec = LC.attach(ctx);
@@ -2612,7 +2614,7 @@ function death(o) {
                 seen.join() === 'aliveNoSocket,staleReset,removedHolds,focusInvalid,aliveNoCells,genAhead' && R.checkInvariants() === 0, seen.join());
         }
         /* P0-A (handoff section 2, MB-R38): the reset grace over, a world update the real parser
-         * rejects (cut short: lmWorldUpdateEnd < 0, _lmBadWorldUpdate) is no evidence of a death */
+         * rejects (cut short: LM._lmWorldWalk < 0, _lmBadWorldUpdate) is no evidence of a death */
         {
             const u = alive();
             /* an agar.io socket of a living unit: its cipher key and hello came before its spawn */

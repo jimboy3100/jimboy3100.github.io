@@ -63,46 +63,6 @@ function lmSpectNextGen(sp) {
     return _lmSpectGenSeq;
 }
 
-/* End offset of a whole agar.io world update (opcode 16 body at offset), or -1 when the packet
- * is cut short. updateCells applies each section as it reads it, so a short packet used to
- * apply its eats and first records and then throw. Same layout as updateCells reads:
- * u16 eats x 8 bytes; records until id 0 (u32 id, i32 x, i32 y, u16 size, u8 flags,
- * [u8 ext if flags&128], [rgb if 2], [skin\0 if 4], [name\0 if 8], [u32 account if ext&4]);
- * u16 removals x 4 bytes. Index reads only, no allocation. */
-function lmWorldUpdateEnd(view, offset) {
-    var len = view.length, n, flags, ext;
-    if (!(offset >= 0) || offset + 2 > len) return -1;
-    n = view[offset] | (view[offset + 1] << 8);
-    offset += 2 + n * 8;
-    for (;;) {
-        if (offset + 4 > len) return -1;
-        if ((view[offset] | view[offset + 1] | view[offset + 2] | view[offset + 3]) === 0) { offset += 4; break; }
-        offset += 4;
-        if (offset + 11 > len) return -1;
-        flags = view[offset + 10];
-        offset += 11;
-        ext = 0;
-        if (flags & 128) { if (offset >= len) return -1; ext = view[offset++]; }
-        if (flags & 2) offset += 3;
-        if (flags & 4) { while (offset < len && view[offset] !== 0) offset++; if (offset++ >= len) return -1; }
-        if (flags & 8) { while (offset < len && view[offset] !== 0) offset++; if (offset++ >= len) return -1; }
-        if (ext & 4) offset += 4;
-        if (offset > len) return -1;
-    }
-    if (offset + 2 > len) return -1;
-    n = view[offset] | (view[offset + 1] << 8);
-    offset += 2 + n * 4;
-    return offset > len ? -1 : offset;
-}
-/* Whether this server sends the agar.io / Expanding Land records lmWorldUpdateEnd reads: the
- * main client's own choice (updateCells isLegacyMultiOgar; Garix has its own parser), with
- * this connection's integrity in place of the main one's */
-function lmSpectAgarLayout(integrity) {
-    var t = window.legendmod && window.legendmod.serverType;
-    if (t === 'garix' || t === 'imsolo' || t === 'agar2' || t === 'private') return false;
-    return !!integrity || t === 'expandingland';
-}
-
 /*
  * ═══ Coordinates: one transform per connection ═══
  *
@@ -3890,18 +3850,21 @@ class Spect {
             }
             return text;
         };
-        /* a packet cut short changes nothing (it used to apply its first sections and throw).
-         * Three in a row renew a spectator's / Full Map tile's socket: the server sends only
-         * what is new or changed (a pellet once, when it comes into view), so a local flush
-         * lost the food and still cells until they changed. Closed as a dropped socket closes:
-         * onclose drops this generation's cells, counts the attempt (backoff, gives up after 8)
-         * and reconnects; the login reply spectates and sets the tile target again. A playing
-         * unit keeps its socket and world (it would lose its cells), its next whole update goes
-         * on. Only for the agar.io / Expanding Land layout the pass knows (legacy MultiOgar /
-         * Garix: as before). */
-        if (lmSpectAgarLayout(this.integrity) && lmWorldUpdateEnd(view, offset) < 0) {
-            this._lmBadWorldUpdate();
-            return false;
+        /* All or nothing, as the main client's parsers (NET-03): the packet is walked whole first
+         * with the one walker (LM._lmWorldWalk) and a packet cut short or malformed in any section
+         * changes nothing (it used to apply its first sections and throw) and is counted
+         * (_lmBadWorldUpdate). Walked in the layout of this connection's server (_lmWuLayout), and
+         * where that is not the agar.io one, in the agar.io one too: this parser reads only that
+         * layout (one record section, the extended flags byte, the account id after the name), so
+         * a packet it cannot read whole would still apply its first sections and then throw.
+         * A core without the walker (an older cached copy): read unchecked, as before. */
+        const walk = legendmod._lmWorldWalk, lays = legendmod._lmWuLay;
+        if (typeof walk === 'function' && lays) {
+            const lay = this._lmWuLayout();
+            if (walk.call(legendmod, view, offset, null, lays[lay]) < 0 || (lay !== 'agar' && walk.call(legendmod, view, offset, null, lays.agar) < 0)) {
+                this._lmBadWorldUpdate();
+                return false;
+            }
         }
         /* its stage split: the check pass (clientProfiler.net.stage) */
         if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);
@@ -4320,12 +4283,34 @@ class Spect {
         return true;
     }
 
-    /* A world update that could not be used (cut short, or an opcode 255 block that does not
-     * decode or decodes to nothing): counted, and the third in a row renews a spectator's / Full
-     * Map tile's socket (see updateCells). Only for the agar.io / Expanding Land layout. */
+    /* This connection's world update layout (a key of LM._lmWuLay): the main client's own choice
+     * (garixUpdateCells, updateCells _lmWuLegacy) with this connection's integrity in place of the
+     * main one's (as ws-client.js connectionIntegrity: Deltio counts as one without a socket flag).
+     * Garix its own; protocol 6-10 records on imsolo, agar2 and private servers and without
+     * integrity outside Expanding Land; else agar.io / Expanding Land. */
+    _lmWuLayout() {
+        const t = window.legendmod && window.legendmod.serverType;
+        if (t === 'garix') return 'garix';
+        if (t === 'imsolo' || t === 'agar2' || t === 'private') return 'legacy';
+        return this.integrity || t === 'expandingland' || t === 'deltio' ? 'agar' : 'legacy';
+    }
+
+    /* A world update that could not be used (cut short or malformed, or an opcode 255 block that
+     * does not decode or decodes to nothing): counted (_lmBadUpdates, lmCounters invalidPackets,
+     * as the main client's _lmWuIncomplete). On the agar.io / Expanding Land layout, the one this
+     * parser reads, the third in a row (_lmBadRun) renews a spectator's / Full Map tile's socket:
+     * the server sends only what is new or changed (a pellet once, when it comes into view), so
+     * a local flush lost the food and still cells until they changed. Closed as a dropped socket
+     * closes: onclose drops this generation's cells, counts the attempt (backoff, gives up after
+     * 8) and reconnects; the login reply spectates and sets the tile target again. A playing unit
+     * keeps its socket and world (it would lose its cells), its next whole update goes on. Other
+     * layouts (legacy, Garix) renew nothing, as before NET-03: their whole packets this parser
+     * cannot read are refused too, and a renewal would not change that; nor does Deltio without
+     * the integrity of the connection (walked in the agar.io layout, renewed as before: never). */
     _lmBadWorldUpdate() {
-        if (!lmSpectAgarLayout(this.integrity)) return;
         this._lmBadUpdates = (this._lmBadUpdates || 0) + 1;
+        window.lmCounters && window.lmCounters.inc('invalidPackets');
+        if (this._lmWuLayout() !== 'agar' || !(this.integrity || window.legendmod.serverType === 'expandingland')) return;
         this._lmBadRun = (this._lmBadRun || 0) + 1;
         const s = this.socket;
         if (this._lmBadRun === 3 && !this.player && s && !(s.readyState > 1)) {

@@ -517,6 +517,37 @@ fuzz('sigmally', S, sig, sigSeq, 'Sigmally');
     check('Sigmally: a cut record, a cut eat list or a cut remove list is no world update; a complete one is', stamps('sigmally', sig, S) === 'false,false,false,true', stamps('sigmally', sig, S));
 }
 
+/* ---- DUP-03: spect.js walks its world updates with this one walker ----
+ * spect.js had its own walk of the agar.io layout (lmWorldUpdateEnd). Its end offsets were recorded
+ * on a corpus of every family (developers/tests/lib/differential.js walkCorpus: seeded bodies, every
+ * flags byte, every cut, count + 1, a changed byte, bytes after the end; fixtures/diff-worldwalk.json):
+ * _lmWorldWalk with the agar.io layout ends each packet where it did. Per family, the verdict of the
+ * family's own layout against the agar.io one: the same for agar.io / Expanding Land, and for
+ * MultiOgar protocol 6 records on whole packets; not the same for protocol 6-10 owner / party
+ * records, Garix and Sigmally (Spect.updateCells walks both: the server's layout and the one its
+ * parser reads, fullmapfood.js). */
+{
+    const D = require('./lib/differential');
+    const fx = D.fixture('diff-worldwalk.json');
+    const P = NEW.proto, L = P._lmWuLay;
+    const corpus = D.walkCorpus();
+    const got = D.walkDigest(corpus, (b) => D.walkEnd(P, L.agar, b, 1));
+    for (const fam of Object.keys(fx.walk)) {
+        check('DUP-03 ' + fam + ' corpus (' + fx.walk[fam].n + ' packets): _lmWorldWalk (agar.io layout) ends every one where spect.js lmWorldUpdateEnd did (' + fx.ref + ')',
+            got[fam].sha1 === fx.walk[fam].sha1 && got[fam].n === fx.walk[fam].n && got[fam].accepted === fx.walk[fam].accepted, JSON.stringify(got[fam]));
+    }
+    const own = { agar: L.agar, legacy6: L.legacy, legacy: L.legacy, garix: L.garix, sigmally: L.sigmally }, diff = {};
+    for (const c of corpus) {
+        const k = c.fam + (c.kind === 'whole' || c.kind === 'trail' ? ' whole' : ' malformed');
+        diff[k] = diff[k] || 0;
+        if ((P._lmWorldWalk(c.b, 1, null, own[c.fam]) >= 0) !== (P._lmWorldWalk(c.b, 1, null, L.agar) >= 0)) diff[k]++;
+    }
+    check('DUP-03 verdicts, the family\'s layout against the agar.io one: the same for agar.io / Expanding Land and for MultiOgar protocol 6 whole packets; other for owner / party records, Garix and Sigmally',
+        diff['agar whole'] === 0 && diff['agar malformed'] === 0 && diff['legacy6 whole'] === 0 && diff['legacy whole'] > 0 && diff['garix whole'] > 0 && diff['garix malformed'] > 0 && diff['sigmally whole'] > 0, JSON.stringify(diff));
+    const sp = read(_lmResolvePath('ogario/' + 'spect.js'));
+    check('DUP-03 spect.js has no world update walk of its own: Spect.updateCells walks with LM._lmWorldWalk', sp.indexOf('lmWorldUpdateEnd') < 0 && /walk\.call\(legendmod, view, offset, null, lays\[lay\]\)/.test(sp));
+}
+
 /* ---- cost on valid dense packets ---- */
 function bench(proto, mk, label) {
     const pk = mk();

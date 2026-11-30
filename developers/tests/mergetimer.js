@@ -619,6 +619,8 @@ const ringBody = (() => {
             '};',
             'window.legendmod = LM; var legendmod = LM; this.LM = LM;'
         ].join('\n'), g);
+        /* the core's world update walk: Spect.updateCells walks with it */
+        Object.assign(g.LM, vm.runInContext(require('./lib/differential').worldWalk(csrc), g));
         vm.runInContext(lf(spectSrc) + '\nthis.Spect = Spect;', g);
         /* the split reach (lmPhysicsRules, real code) the controller's split sets are checked against
          * (OP-R05: a new piece inside its parent's launch envelope) */
