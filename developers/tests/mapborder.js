@@ -44,7 +44,9 @@ const pktStart = src.indexOf('        handleMessage(data) {\n'), pktEnd = src.in
 const teams = block('function _lmElTeamsActive(');
 const resumeLine = "if (LM.isLegendWorld) LM._lmReapplyServerBorder('resume', false);";
 const resume = src.indexOf(resumeLine) >= 0 ? resumeLine : null;
-const connectReset = between('            this._connectSeq = (this._connectSeq || 0) + 1;', 'LM.isLegendWorld = false;');
+/* the connect() reset, from its _connectSeq bump (written with or without its JSDoc cast to ConnectionGeneration) */
+const connectReset = between('            this._connectSeq = (this._connectSeq || 0) + 1;', 'LM.isLegendWorld = false;') ||
+    between('            this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);', 'LM.isLegendWorld = false;');
 const closeReset = between("            /* the closed socket's border must not outlive it", 'LM.isLegendWorld = false;');
 const missing = methods.filter((m) => !m[1]).map((m) => m[0].trim());
 if (pktStart < 0 || pktEnd < 0) missing.push('handleMessage');
