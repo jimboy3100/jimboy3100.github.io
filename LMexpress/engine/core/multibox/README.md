@@ -72,7 +72,10 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   until it is less than `LM_SRC_STALE_MS` - `_lmMbSrcQ.band`, 100 ms, behind), the controlled unit
   (`_lmMbSrcQ.ctl`), the main connection, the copy drawn last frame, the lower number; a source
   behind only after those, and its unmatched copies are not drawn inside a fresh view of a source in
-  step. A change of the drawn copy keeps the drawn trajectory (`lmMbHandoff`). Input
+  step. A change of the drawn copy keeps the drawn place and size (`lmMbHandoff`): the gap is eased
+  out (`_lmMbEase`, at least half the animation time, also past the new copy's interpolation; its
+  next packet goes on from where it is drawn); a size the other copy does not have yet (a split, a
+  merge, an eat one packet apart) is drawn at once. Input
   (`lmMbCanSteer`) does not read packet age.
 - A Full Map tile stalled for `Spect.LM_TILE_RENEW_MS` (10 s) is renewed (its socket closed, onclose's
   backoff reconnects it). The grid's health is computed once per tile tick round (`Spect._lmTileGroupNow`,

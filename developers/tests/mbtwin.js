@@ -1298,6 +1298,65 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
         sw.shown.every(Number.isFinite) && sw.by[sw.by.length - 1] === sw.b && plain.by[plain.by.length - 1] === plain.b && jump <= base + 2 && jump0 > base + 15 &&
             !grows && t5 >= 0 && t5 <= 400 && t1 >= 0 && t1 <= 800, [jump.toFixed(1), base.toFixed(1), jump0.toFixed(1), grows, t5, t1]);
     }
+    {
+        /* GQ-R03 / R04 (re-audit 2026-11-30): the drawn copy switches (tile 1 to the controlled unit 2)
+         * at 400 ms while unit 2's copy is `age` ms past its last packet (moveCell's interpolation of
+         * 120 ms: done from 120 on) and 20 apart in place and drawn size (one cell, radius 200 on both:
+         * tile 1's copy still shrinking from 240, unit 2's done; its place 20 off). Each copy as moveCell
+         * draws it (size from startSize, "Suck animation" off). Then (move) the next packets at 448 ms
+         * move the cell 30 on: the drawn cell reaches unit 2's packet place when moveCell would (the
+         * easing does not slow a real move). plain: the switch drawn as it was (the control). */
+        const late = (age, plain, move) => {
+            const ctx = envOf([[1, false, live(0)], [2, true, live(0, { active: true })]]), LM = ctx.window.legendmod;
+            LM._lmLastWorldUpdate = now();
+            if (plain) vm.runInContext('lmMbHandoff = function () {};', ctx);
+            const a = cell({ spectator: 1, x: 3000, y: 0, startX: 3000, startY: 0, targetX: 3000, targetY: 0, size: 240, startSize: 240, targetSize: 200, updateTime: 340, _lmSrvName: 'R' });
+            const b = cell({ spectator: 2, x: 3020, y: 0, startX: 3020, startY: 0, targetX: 3020, targetY: 0, size: 200, startSize: 200, targetSize: 200, updateTime: 400 - age, _lmSrvName: 'R' });
+            const nat = { x: 3020, startX: 3020, targetX: 3020, size: 200, startSize: 200, targetSize: 200, updateTime: b.updateTime };
+            const mv = (c, t) => { const d = Math.max(0, Math.min(1, (t - c.updateTime) / 120)); c.x = c.startX + (c.targetX - c.startX) * d; c.size = c.startSize + (c.targetSize - c.startSize) * d; };
+            LM.cells = [a, b];
+            const out = { x: [], s: [], nx: [], ns: [], by: [] };
+            for (let t = 352; t <= 800; t += 16) {
+                if (move && t === 448) for (const c of [a, b, nat]) { c.startX = c.x; c.startSize = c.size; c.targetX += 30; c.updateTime = t; }
+                mv(a, t); mv(b, t); mv(nat, t);
+                ctx.window.multiboxPlayerEnabled = t >= 400 ? 2 : null;
+                ctx.window.spects.forEach((sp) => { sp.time = now(); });
+                LM.time = t;
+                ctx._frame();
+                const d = [a, b].filter((c) => !c.invisible);
+                out.x.push(d.length === 1 ? d[0].x : NaN); out.s.push(d.length === 1 ? d[0].size : NaN); out.by.push(d.length === 1 ? d[0] : null);
+                out.nx.push(nat.x); out.ns.push(nat.size);
+            }
+            out.b = b;
+            return out;
+        };
+        /* the largest step a frame of the drawn place and size from the switch frame on (unit 2's own
+         * copy stands: every step is the switch's), the frame from which it is on unit 2's own copy */
+        const at = (400 - 352) / 16;
+        const big = (s) => { let j = 0; for (let i = at; i < s.length; i++) j = Math.max(j, Math.abs(s[i] - s[i - 1])); return j; };
+        const onAt = (r) => { for (let i = r.x.length - 1; i >= at; i--) if (Math.abs(r.x[i] - r.nx[i]) > 1e-6 || Math.abs(r.s[i] - r.ns[i]) > 1e-6) return (i + 1 - at) * 16; return 0; };
+        const rows = [40, 89, 90, 120, 500].map((age) => { const r = late(age), p = late(age, true); return { age, r, p, x: big(r.x), s: big(r.s), x0: big(p.x), s0: big(p.s), on: onAt(r) }; });
+        const txt = rows.map((w) => w.age + ' ms: step ' + w.x.toFixed(1) + ' / size ' + w.s.toFixed(1) + ' (as drawn before ' + w.x0.toFixed(1) + ' / ' + w.s0.toFixed(1) + '), on its copy ' + w.on + ' ms').join('; ');
+        /* tile 1's copy shrinks 40 in 120 ms: 5.3 a frame; the gap of 20 eased out over at least 60 ms */
+        check('GQ-R03/R04 the drawn copy switches to a copy 20 apart in place and size, its last packet 40 to 500 ms old: drawn once every frame, no step over 5.4 in place or size, on that copy\'s own within 80 ms (' + txt + ')',
+            rows.every((w) => w.r.x.slice(at).every(Number.isFinite) && w.r.by[w.r.by.length - 1] === w.r.b && w.x <= 5.4 && w.s <= 5.4 && w.on > 0 && w.on <= 80) &&
+            rows.every((w) => w.s0 >= 19.9 && w.x0 >= 19.9), txt);
+        const mvR = late(500, false, true), mvN = mvR.nx, i448 = (448 - 352) / 16, i568 = (568 - 352) / 16;
+        let ok = true;
+        for (let i = i568; i < mvR.x.length; i++) if (Math.abs(mvR.x[i] - mvN[i]) > 1e-6) ok = false;
+        check('GQ-R04  packets during the easing (448 ms, the cell moves 30): drawn on from where it was, at that packet\'s place when moveCell gets there (568 ms), no step over 5.4',
+            ok && big(mvR.x) <= 5.4 && mvR.x[i448] < mvR.x[i448 + 1], [ok, big(mvR.x).toFixed(1), mvR.x.slice(i448 - 1, i448 + 3).map((v) => v.toFixed(1))]);
+        /* the exceptions, the production function itself: a size the other copy does not have yet (a
+         * split, a merge or an eat one packet apart: the server sizes differ past the twin test's
+         * tolerance), an own cell and a death animation are drawn as they are (immediate) */
+        const ctx = envOf([[1, false, live(0)], [2, true, live(0, { active: true })]]);
+        ctx.window.legendmod.time = 1000;
+        const pair = (o) => [cell({ spectator: 1, x: 3000, startX: 3000, targetX: 3000, y: 0, startY: 0, targetY: 0, size: 220, startSize: 240, targetSize: 200, updateTime: 940 }),
+            cell(Object.assign({ spectator: 2, x: 3020, startX: 3020, targetX: 3020, y: 0, startY: 0, targetY: 0, size: 200, startSize: 200, targetSize: 200, updateTime: 900 }, o))];
+        const res = [{}, { size: 141, startSize: 141, targetSize: 141 }, { isPlayerCellMulti: true }, { _deathSlowMo: true }].map((o) => { const [f, t] = pair(o); ctx.lmMbHandoff(f, t); return [t.x, t.size]; });
+        check('GQ-R03  carried: place and size, also past the interpolation; not the size for a split one packet apart (200 / 141: the place only), nothing for an own cell or a death animation (' + JSON.stringify(res) + ')',
+            res[0][0] === 3000 && res[0][1] === 220 && res[1][0] === 3000 && res[1][1] === 141 && res[2][0] === 3020 && res[2][1] === 200 && res[3][0] === 3020 && res[3][1] === 200, JSON.stringify(res));
+    }
 }
 
 if (failed) {

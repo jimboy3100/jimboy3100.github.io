@@ -40,6 +40,24 @@ interface LmMbSrcQ {
     inCover(cell: LmCell, mainAll: boolean): boolean;
 }
 
+/* _lmMbEase: the hand-overs of the drawn copy still easing (lmMbHandoff, GQ-R03 / R04). at[i] (i < n):
+ * the copy c drawn now, the gap x / y / s (size, "Suck animation" off) to where the cell was drawn at
+ * LM.time t, eased out over w ms, u its packet time then; on(now): added to where moveCell drew them. */
+interface LmMbEaseAt {
+    c: LmCell | null;
+    x: number;
+    y: number;
+    s: number;
+    t: number;
+    w: number;
+    u: number;
+}
+interface LmMbEase {
+    at: LmMbEaseAt[];
+    n: number;
+    on(now: number): void;
+}
+
 /* The look registry (_lmMbLooks): one key map of four kinds of record, told apart by the key.
  * A player's look on one connection (key 'src.gen|raw|name', a nameless split group
  * 'src.gen|raw|\u0001id'): c its colour, t when first shown, ep the registry epoch it was last

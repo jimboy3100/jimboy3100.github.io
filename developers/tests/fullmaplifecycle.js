@@ -260,20 +260,33 @@ check('eaten on one connection only: shown again after the animation', backF >= 
  * (removeCell, not eaten) and tile 2's is shown in its place: drawn on from where the cell was, no
  * jump, easing onto tile 2's own trajectory; eaten instead: nothing kept (the eat hold) */
 {
-    const seam = (leave, eat) => {
+    /* o.grow (GQ-R03): the server's size of the cell goes from 100 to 140 at 300 ms (each copy gets it
+     * with its packets' age: tile 1's copy is 21 bigger than tile 2's when it leaves, both with the new
+     * size from the server). o.stand (GQ-R04): the cell stands (radius 200), tile 2's copy 20 to the
+     * left, its last packet 500 ms old (moveCell's interpolation long done), no packets. */
+    const seam = (leave, eat, o) => {
+        o = o || {};
         LM.cells.length = 0; LM.removedCells.length = 0;
+        const r0 = o.stand ? 200 : 100, v = o.stand ? 0 : 0.5;
         const mk = (sp) => {
-            const c = { id: sp * 4294967296 + 7, spectator: sp, x: 0, y: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, size: 100, targetSize: 100, color: '#3366ff',
+            const c = { id: sp * 4294967296 + 7, spectator: sp, x: 0, y: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, size: r0, startSize: r0, targetSize: r0, color: '#3366ff',
                 _lmRawColor: '#3366ff', isFood: false, removed: false, invisible: false, redrawed: 0, isVirus: false, isEjected: false, isPlayerCell: false,
-                isPlayerCellMulti: false, updateTime: now, _lmVX: 0.5, _lmVY: 0, _cellsIdx: LM.cells.length, _lmSrvName: 'S' };
+                isPlayerCellMulti: false, updateTime: now, _lmVX: v, _lmVY: 0, _cellsIdx: LM.cells.length, _lmSrvName: 'S' };
             c.removeCell = g._removeCell; LM.cells.push(c); return c;
         };
-        const A = mk(1), B = mk(2), nat = { x: 0, y: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, updateTime: now };
-        const pk = (c, t, age) => { c.startX = c.x; c.startY = c.y; c.targetX = 0.5 * (t - now - age); c.targetY = 0; c.updateTime = t; };
-        const mv = (c, t) => { const d = Math.max(0, Math.min(1, (t - c.updateTime) / 120)); c.x = c.startX + (c.targetX - c.startX) * d; c.y = c.startY + (c.targetY - c.startY) * d; };
-        const out = { shown: [], nat: [], A, B };
+        const A = mk(1), B = mk(2), nat = { x: 0, y: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, size: r0, startSize: r0, targetSize: r0, updateTime: now };
+        if (o.stand) for (const c of [B, nat]) { c.x = c.startX = c.targetX = -20; c.updateTime = now - 500; }
+        const pk = (c, t, age) => {
+            c.startX = c.x; c.startY = c.y; c.startSize = c.size; c.targetX = 0.5 * (t - now - age); c.targetY = 0; c.updateTime = t;
+            c.targetSize = o.grow && t - now - age >= 300 ? 140 : 100;
+        };
+        const mv = (c, t) => {
+            const d = Math.max(0, Math.min(1, (t - c.updateTime) / 120));
+            c.x = c.startX + (c.targetX - c.startX) * d; c.y = c.startY + (c.targetY - c.startY) * d; c.size = c.startSize + (c.targetSize - c.startSize) * d;
+        };
+        const out = { shown: [], nat: [], size: [], natSize: [], A, B };
         for (let t = now + 16; t <= now + 1200; t += 16) {
-            if ((t - now) % 40 < 16) { if (!A.removed) pk(A, t, 20); pk(B, t, 80); pk(nat, t, 80); }
+            if (!o.stand && (t - now) % 40 < 16) { if (!A.removed) pk(A, t, 20); pk(B, t, 80); pk(nat, t, 80); }
             if (leave && !A.removed && t - now >= 400) A.removeCell(eat);
             /* the eat animation over (moveCell takes it out of removedCells) */
             if (eat && t - now >= 480) LM.removedCells.length = 0;
@@ -281,7 +294,9 @@ check('eaten on one connection only: shown again after the animation', backF >= 
             frame(t);
             const d = [A, B].filter((c) => !c.removed && c.invisible !== true);
             out.shown.push(d.length === 1 ? d[0].x : d.length ? NaN : null);
+            out.size.push(d.length === 1 ? d[0].size : NaN);
             out.nat.push(nat.x);
+            out.natSize.push(nat.size);
         }
         return out;
     };
@@ -298,6 +313,22 @@ check('eaten on one connection only: shown again after the animation', backF >= 
     const back = ea.shown.findIndex((x, i) => i > at && x !== null);
     check('GP-03  eaten instead: the other copy held hidden for the eat, then drawn on its own trajectory (nothing carried over)',
         ea.shown[at] === null && back > at && ea.shown.slice(back).every((x, i) => Math.abs(x - ea.nat[back + i]) < 1e-9), [ea.shown[at], back]);
+    /* GQ-R03: the largest step a frame of the drawn size from the hand-over on, against the cell's
+     * own growth drawn by tile 1 alone (5.3 a frame while it grows) */
+    const sizeStep = (s, from) => { let j = 0; for (let i = from; i < s.length; i++) j = Math.max(j, Math.abs(s[i] - s[i - 1])); return j; };
+    const gRef = seam(false, false, { grow: true }), gSw = seam(true, false, { grow: true });
+    const gs0 = gSw.size[at - 1] - gSw.natSize[at - 1], gBase = sizeStep(gRef.size, 1), gStep = sizeStep(gSw.size, at);
+    let gOn = -1;
+    for (let i = gSw.size.length - 1; i >= at && gOn < 0; i--) if (Math.abs(gSw.size[i] - gSw.natSize[i]) >= 1) gOn = (i + 1 - at) * 16;
+    check('GQ-R03 the drawn copy leaves its view while the cell grows (' + gs0.toFixed(1) + ' bigger than the copy shown in its place, the same server size): no size jump (largest step ' +
+        gStep.toFixed(1) + ', ' + gBase.toFixed(1) + ' without the hand-over), within 1 of that copy\'s own size ' + gOn + ' ms after (each packet goes on from the size drawn, as for the place)',
+    gSw.size.every(Number.isFinite) && gs0 > 10 && gStep <= gBase + 0.5 && gOn >= 0 && gOn <= 800, [gs0.toFixed(1), gStep.toFixed(1), gBase.toFixed(1), gOn]);
+    /* GQ-R04: past the copy's interpolation (its last packet 500 ms old) */
+    const st = seam(true, false, { stand: true }), stStep = sizeStep(st.shown, at);
+    let stOn = -1;
+    for (let i = st.shown.length - 1; i >= at && stOn < 0; i--) if (Math.abs(st.shown[i] - st.nat[i]) > 1e-6) stOn = (i + 1 - at) * 16;
+    check('GQ-R04 the drawn copy leaves its view, the copy shown in its place 20 off and 500 ms past its last packet: eased over, no step over 5.4 (largest ' + stStep.toFixed(1) + '), on that copy ' + stOn + ' ms after',
+        st.shown.every(Number.isFinite) && stStep <= 5.4 && stOn > 0 && stOn <= 80, [stStep.toFixed(1), stOn]);
 }
 
 /* the opponent colours, rings and split ranges (compareCells) and the virus ranges come after the
