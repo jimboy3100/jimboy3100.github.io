@@ -20,6 +20,7 @@ LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`
 | GSAP TweenMax | `TweenMax.min.js` | 1.20.2 | play.html, LMexpress/LMexpress.html (HUD tilt effect) |
 | context-menu | `context-menu.min.js` / `.css` | | play.html, LMexpress/LMexpress.html |
 | YouTube iframe API | `Youtubeiframe_api.js` | | play.html, LMexpress/LMexpress.html |
+| PixiJS | `LMexpress/vendor/pixi-8.23.0.min.js` (MIT, notice in `pixi-8.23.0.LICENSE.txt`) | 8.23.0, `dist/pixi.min.js` of the npm package without its source map line | branch pixi-renderer only: loaded lazily by `L.load('pixi')` (render-pixi-init.js) when the PixiJS renderer is chosen (`?renderer=pixi`) |
 | Legend language packs | `lm-i18n.js` | generated | the site pages, expanding.land, help.expanding.land |
 | Legend theme bridge | `lm-theme-bridge.js` | own code | the site pages, expanding.land, help.expanding.land |
 

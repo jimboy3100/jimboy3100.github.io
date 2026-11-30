@@ -53,7 +53,8 @@
   "_lmMbOff": "mb-camera-hud.js: lmMbOffscreen's one reused result (markers, labels, work point), at that classic script's top level like the baseline _lmMbMm of the minimap dots; nothing allocated per frame",
   "lmWorldToScreen": "mb-camera-hud.js: lmPlayerPoint's world-to-screen step, shared with lmMbOffscreen so the off-screen arrows use the frame's one transform; cut out with lmPlayerPoint by developers/tests/gamepad.js, phonejoystick.js, weightcamera.js",
   "_lmAddrParts": "history-badges.js, beside _lmHostOnly: the one server address parser (host in lower case without the trailing dot, path) of ws-client.js connect / _finishConnect / onClose and app-menu.js; another classic script than its users, so global; developers/tests/lib/host-helpers.js",
-  "_lmAddrHostIs": "history-badges.js: the address's host is a domain or its subdomain (_lmAddrParts), for the server type, auto-reconnect, Expanding Land token box and menu checks of ws-client.js and app-menu.js; not chat-embeds.js's _lmHostIs (a URL host against a RegExp)"
+  "_lmAddrHostIs": "history-badges.js: the address's host is a domain or its subdomain (_lmAddrParts), for the server type, auto-reconnect, Expanding Land token box and menu checks of ws-client.js and app-menu.js; not chat-embeds.js's _lmHostIs (a URL host against a RegExp)",
+  "PIXI": "the one global of the vendored PixiJS 8.23.0 bundle (LMexpress/vendor/pixi-8.23.0.min.js, an IIFE that defines var PIXI), the default renderer, loaded lazily by L.load('pixi') on the first frame unless WebGL is chosen (render-pixi-init.js); the renderer reads it inside its methods only"
  },
  "baseline": [
   "AddAgarBannedUIDs",
