@@ -1142,3 +1142,34 @@ All eleven findings are fixed and on origin/master.
 
 ### Section M step 7
 The eight suites named in section A pass on master after these landings: mergetimer, lbbots, dlthreat, nativeproto, ingamespect, fullmaptwin, overlayfx and spectcoords. So do the area suites listed above. The deferred live-evidence items stay off by the owner's decision.
+
+---
+
+## Response to the recheck (OP-R12, OP-R13)
+
+The ChatGPT recheck of 6a016706d confirmed OP-R01..R11 fixed and all eight suites green. It found two new items; both are fixed and on origin/master.
+
+| ID | Commit | Fix |
+|---|---|---|
+| OP-R12 | 1f2e003af | forgetCell invalidates all merge evidence of a cell incarnation |
+| OP-R13 | 9e1903b03 | ownGhost alignment is directional: an own cell dated after the ghost list is not aligned |
+
+### OP-R12 (mergetimer.js)
+- **Approach:** a per-cell incarnation counter, `incs` (a WeakMap from cell to number). forgetCell always raises it, even for a cell with no armed record, and still deletes an armed record as before.
+- **Why a counter, not an array scrub:** owner states live in a WeakMap that cannot be iterated, and _lmOwnDrop may already have cleared _lmOwner. So forgetCell cannot reliably reach the owner's arrays, while a counter invalidates every owner's stale evidence at once.
+- **observe():** stores each observed cell's incarnation in new snapshot arrays cInc/pInc. A snapshot entry with the same object and id but an older incarnation counts as fresh (no prior mass, no loss). Each pending parent stores `inc` and is dropped when its cell's incarnation changed.
+- **Siblings and other owners:** keep their armed and pending state. Cost: one WeakMap.get per own cell per update, no allocation per update. Types: pInc/cInc on LmMergeOwnerState, inc on LmMergePending.
+- **Tests (real controller):** the exact repro (parent 400 → 200 pending → forgetCell → same object and id plus a new cell) now gives null/null (before: 34.2933/34.2933).
+  - A genuine split after the forget still arms, timed at its own loss.
+  - A forgotten pending parent returning as a small new cell is not taken as the parent of a later piece.
+  - Pooled same-object, same-id reuse starts with no evidence.
+  - An armed forget still clears; its sibling keeps its countdown and its own pending loss.
+  - Another owner is unaffected.
+- **Mutation check:** 5/5 caught. mergetimer (174 checks), hudhelpers, mbdeath, ingamespect, cellindex, typecheck (0 errors) and unsafetypes (baseline not grown) all pass.
+
+### OP-R13 (profiler.js ownGhost)
+- **Rule:** `age = now - t` is used directionally. A cell is not aligned when t is not finite, t ≤ 0, age < 0 or age > ALIGN_MS (200), or its target position or size is not finite. The README states the rule.
+- **Clocks:** both sides are Date.now() at handling time (ghost list call; updateTime = this.time || Date.now()). So same-tick observations have age 0 and stay aligned, and a future-dated cell only happens if the clock steps back.
+- **Tests (Date.now frozen in the vm):** future 1, 100 and 199 ms → unknown; past 0, 199 and 200 ms → aligned (overlapOwn / noOverlap); past 201 ms → unknown. Putting back Math.abs fails the three future cases.
+
+Unchanged by these two fixes: the ghost tracker, eat hold, motion threat, physics rules, secondary leaderboard parsing and Full Map recovery. With OP-R12 and OP-R13 in, this implementation phase is closed as the recheck recommends.
