@@ -241,8 +241,9 @@ function lmReplayBarTick() {
             var r = /** @type {HTMLElement} */ (bar).getBoundingClientRect();
             var f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
             var last = window.RecordedProtocol[s].length - 2;
-            var cur = window.legendmod.playingReplayRecord || 0;
-            lmReplaySeek(Math.round(f * last) - cur);
+            /* to the packet clicked: a delta from playingReplayRecord missed it while a seek still
+             * ran (the Studio adds a delta to the seek's target, the bar shows the packets handled) */
+            if (lmReplayNeedActive()) window.LMReplayStudio.command('seekTo', Math.round(f * last));
         });
         document.body.appendChild(bar);
     }

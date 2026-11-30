@@ -529,6 +529,16 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check("seek back: the recording's skins stay and the live recording's game info gets nothing", e.st().pos === 1 && e.g.application.customSkinsMap.bob === 'https://rec.example/bob.png' && e.g.RecordedArenasSpecifications['wss://live.example:443'].length === 4);
   }
   {
+    /* R3: the replay bar seeks to the packet clicked (command seekTo), also while a seek still runs */
+    const e = driverEnv(null, { costMs: 4 });
+    const k = e.add('wss://r3.example/1', big);
+    e.start(k, 0, false);
+    e.RS.drive.seek(big.length, false); e.advance(30);
+    const mid = e.st().seeking && e.l.playingReplayRecord > 0 && e.l.playingReplayRecord < big.length;
+    e.RS.command('seekTo', 20); e.advance(5000);
+    check('replay bar: a click while a seek runs lands on the packet clicked', mid && e.st().pos === 20 && !e.st().seeking && e.l.playingReplayRecord === 20);
+  }
+  {
     /* R2: Sigmally and Senpa are not recorded (onMessage reads them, not handleMessage): no slot, and
      * nothing of that game goes to the recording before; other servers get theirs */
     const e = driverEnv();

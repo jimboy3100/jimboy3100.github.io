@@ -1397,6 +1397,8 @@
     RS.command = function (cmd, arg) {
         if (cmd === 'pause') { if (P.playing || (P.ff && P.ff.resume)) pause(); else play(); return true; }
         if (cmd === 'seek') { seekTo(shownPos() + (arg | 0)); return true; }
+        /* to a packet (the replay bar's click): where it was clicked, also while a seek still runs */
+        if (cmd === 'seekTo') { seekTo(arg | 0); return true; }
         return false;
     };
     /** @param {number} v */
@@ -2145,7 +2147,7 @@
         W.time = el('span', 'min-width:84px;margin-right:4px;font-variant-numeric:tabular-nums;white-space:nowrap;');
         r2.appendChild(W.time);
         r2.appendChild(btn('\u23ee', K('toStart'), function () { seekTo(REC ? REC.side.start || 0 : 0); }));
-        r2.appendChild(btn('-5', K('back5'), function () { seekTime(tAt(P.pos) - 5000); }));
+        r2.appendChild(btn('-5', K('back5'), function () { seekTime(tAt(shownPos()) - 5000); }));
         r2.appendChild(btn('\u25c0|', K('stepB'), function () { stepPacket(-1); }));
         /* backwards at the chosen speed (the old replay window's negative delay) */
         W.revB = btn('\u25c0', K('playRev'), function () { if ((P.playing || (P.ff && P.ff.resume)) && P.dir < 0) pause(); else play(-1); }, 'min-width:42px;');
@@ -2153,7 +2155,7 @@
         W.playB = btn('\u25b6', K('play'), function () { if ((P.playing || (P.ff && P.ff.resume)) && P.dir > 0) pause(); else play(1); }, 'min-width:42px;');
         r2.appendChild(W.playB);
         r2.appendChild(btn('|\u25b6', K('stepF'), function () { stepPacket(1); }));
-        r2.appendChild(btn('+5', K('fwd5'), function () { seekTime(tAt(P.pos) + 5000); }));
+        r2.appendChild(btn('+5', K('fwd5'), function () { seekTime(tAt(shownPos()) + 5000); }));
         W.spd = el('select', 'margin-right:3px;');
         L(function () { /** @type {RsWin} */ (W).spd.title = T('speed'); });
         SPEEDS.forEach(function (v) { var o = el('option', '', v + 'x'); o.value = String(v); /** @type {RsWin} */ (W).spd.appendChild(o); });
