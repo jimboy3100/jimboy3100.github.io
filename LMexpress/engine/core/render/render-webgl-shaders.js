@@ -9,6 +9,48 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /*
+         * The one shader compile + program link of the renderer, for every WebGL
+         * context (this.gl, gridGl): the linked program, or null when a shader does
+         * not compile or the program does not link; nothing it made is left behind
+         * then, and the shader objects are always deleted after the link. label
+         * names it in the message; throws: throw an Error instead of returning null.
+         * Does not use this, so it can be handed to the builders as a function.
+         */
+        _lmGlLinkProgram(gl, vsSource, fsSource, label, throws) {
+            var error = null;
+            function compile(type, source) {
+                var shader = gl.createShader(type);
+                gl.shaderSource(shader, source);
+                gl.compileShader(shader);
+                if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+                error = (label || 'WebGL') + ' shader compile failed: ' + gl.getShaderInfoLog(shader);
+                gl.deleteShader(shader);
+                return null;
+            }
+            var prog = null;
+            var vs = compile(gl.VERTEX_SHADER, vsSource);
+            var fs = vs ? compile(gl.FRAGMENT_SHADER, fsSource) : null;
+            if (vs && fs) {
+                prog = gl.createProgram();
+                gl.attachShader(prog, vs);
+                gl.attachShader(prog, fs);
+                gl.linkProgram(prog);
+                gl.detachShader(prog, vs);
+                gl.detachShader(prog, fs);
+                if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+                    error = (label || 'WebGL') + ' program link failed: ' + gl.getProgramInfoLog(prog);
+                    gl.deleteProgram(prog);
+                    prog = null;
+                }
+            }
+            if (vs) gl.deleteShader(vs);
+            if (fs) gl.deleteShader(fs);
+            if (prog) return prog;
+            if (throws) throw new Error(error);
+            console.warn('[LegendMod WebGL] ' + error);
+            return null;
+        },
         initWebGL() {
             try {
                 /* (removed: unused Worker + 16 MB WebAssembly.Memory "fake WASM" block; nothing called it) */
@@ -86,44 +128,8 @@
                 if (this._lmGlAA === undefined) this._lmGlAA = defaultmapsettings.glAntialias !== false;
                 try { var _ca = gl.getContextAttributes(); if (_ca && typeof _ca.antialias === 'boolean') this._lmGlAAGot = _ca.antialias; } catch (e) { }
 
-                function compileShader(gl, type, source) {
-                    var shader = gl.createShader(type);
-                    gl.shaderSource(shader, source);
-                    gl.compileShader(shader);
-                    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-                        console.warn('[WebGL Shader Compile Error]', gl.getShaderInfoLog(shader));
-                        gl.deleteShader(shader);
-                        return null;
-                    }
-                    return shader;
-                }
-
-                function createAndLinkProgram(gl, vsSource, fsSource) {
-                    var vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
-                    var fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSource);
-                    if (!vs || !fs) {
-                        /* Clean up the successful shader if the other failed */
-                        if (vs) gl.deleteShader(vs);
-                        if (fs) gl.deleteShader(fs);
-                        return null;
-                    }
-                    var prog = gl.createProgram();
-                    gl.attachShader(prog, vs);
-                    gl.attachShader(prog, fs);
-                    gl.linkProgram(prog);
-                    /* Detach+delete shader objects after link — they're no longer needed
-                     * and holding them leaks GPU memory (18 shader objects across 9 programs). */
-                    gl.detachShader(prog, vs);
-                    gl.detachShader(prog, fs);
-                    gl.deleteShader(vs);
-                    gl.deleteShader(fs);
-                    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-                        console.warn('[WebGL Program Link Error]', gl.getProgramInfoLog(prog));
-                        gl.deleteProgram(prog);
-                        return null;
-                    }
-                    return prog;
-                }
+                /* the shared compile + link (_lmGlLinkProgram); the builders get it as a parameter */
+                var createAndLinkProgram = this._lmGlLinkProgram;
 
                 var unitQuad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
                 var quadVBO = gl.createBuffer();

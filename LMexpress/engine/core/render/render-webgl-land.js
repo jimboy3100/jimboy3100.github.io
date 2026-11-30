@@ -86,120 +86,6 @@
             var self =
                 this;
 
-            function compileShader(
-                type,
-                source
-            ) {
-                var shader =
-                    gl.createShader(
-                        type
-                    );
-
-                gl.shaderSource(
-                    shader,
-                    source
-                );
-
-                gl.compileShader(
-                    shader
-                );
-
-                if (
-                    !gl.getShaderParameter(
-                        shader,
-                        gl.COMPILE_STATUS
-                    )
-                ) {
-                    var error =
-                        gl.getShaderInfoLog(
-                            shader
-                        );
-
-                    gl.deleteShader(
-                        shader
-                    );
-
-                    throw new Error(
-                        'Expanding Land map-material shader compile failed: ' +
-                        error
-                    );
-                }
-
-                return shader;
-            }
-
-            function createProgram(
-                vertexSource,
-                fragmentSource
-            ) {
-                var vertexShader =
-                    compileShader(
-                        gl.VERTEX_SHADER,
-                        vertexSource
-                    );
-
-                var fragmentShader;
-                try {
-                    fragmentShader =
-                        compileShader(
-                            gl.FRAGMENT_SHADER,
-                            fragmentSource
-                        );
-                }
-                catch (fragmentError) {
-                    gl.deleteShader(vertexShader);
-                    throw fragmentError;
-                }
-
-                var program =
-                    gl.createProgram();
-
-                gl.attachShader(
-                    program,
-                    vertexShader
-                );
-
-                gl.attachShader(
-                    program,
-                    fragmentShader
-                );
-
-                gl.linkProgram(
-                    program
-                );
-
-                gl.deleteShader(
-                    vertexShader
-                );
-
-                gl.deleteShader(
-                    fragmentShader
-                );
-
-                if (
-                    !gl.getProgramParameter(
-                        program,
-                        gl.LINK_STATUS
-                    )
-                ) {
-                    var error =
-                        gl.getProgramInfoLog(
-                            program
-                        );
-
-                    gl.deleteProgram(
-                        program
-                    );
-
-                    throw new Error(
-                        'Expanding Land map-material program link failed: ' +
-                        error
-                    );
-                }
-
-                return program;
-            }
-
             try {
                 /*
                  * ========================================================
@@ -276,10 +162,7 @@
                     }`;
 
                 var materialProgram =
-                    createProgram(
-                        materialVertexSource,
-                        materialFragmentSource
-                    );
+                    self._lmGlLinkProgram(gl, materialVertexSource, materialFragmentSource, 'Expanding Land map-material', true);
 
                 this.gridGlMapMaterialProgram =
                     materialProgram;
@@ -514,10 +397,7 @@
                     }`;
 
                 var foodProgram =
-                    createProgram(
-                        foodVertexSource,
-                        foodFragmentSource
-                    );
+                    self._lmGlLinkProgram(gl, foodVertexSource, foodFragmentSource, 'Expanding Land map-material', true);
 
                 this.gridGlMapFoodProgram =
                     foodProgram;

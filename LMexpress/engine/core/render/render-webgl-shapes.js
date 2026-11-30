@@ -85,133 +85,6 @@
             var self =
                 this;
 
-            function compile(
-                type,
-                source
-            ) {
-                var shader =
-                    gl.createShader(
-                        type
-                    );
-
-                gl.shaderSource(
-                    shader,
-                    source
-                );
-
-                gl.compileShader(
-                    shader
-                );
-
-                if (
-                    !gl.getShaderParameter(
-                        shader,
-                        gl.COMPILE_STATUS
-                    )
-                ) {
-                    var error =
-                        gl.getShaderInfoLog(
-                            shader
-                        );
-
-                    gl.deleteShader(
-                        shader
-                    );
-
-                    console.error(
-                        '[LegendMod Helper Rings] Shader compile failed:',
-                        error
-                    );
-
-                    return null;
-                }
-
-                return shader;
-            }
-
-            function link(
-                vertexSource,
-                fragmentSource
-            ) {
-                var vertexShader =
-                    compile(
-                        gl.VERTEX_SHADER,
-                        vertexSource
-                    );
-
-                var fragmentShader =
-                    compile(
-                        gl.FRAGMENT_SHADER,
-                        fragmentSource
-                    );
-
-                if (
-                    !vertexShader ||
-                    !fragmentShader
-                ) {
-                    if (vertexShader) {
-                        gl.deleteShader(
-                            vertexShader
-                        );
-                    }
-
-                    if (fragmentShader) {
-                        gl.deleteShader(
-                            fragmentShader
-                        );
-                    }
-
-                    return null;
-                }
-
-                var program =
-                    gl.createProgram();
-
-                gl.attachShader(
-                    program,
-                    vertexShader
-                );
-
-                gl.attachShader(
-                    program,
-                    fragmentShader
-                );
-
-                gl.linkProgram(
-                    program
-                );
-
-                gl.deleteShader(
-                    vertexShader
-                );
-
-                gl.deleteShader(
-                    fragmentShader
-                );
-
-                if (
-                    !gl.getProgramParameter(
-                        program,
-                        gl.LINK_STATUS
-                    )
-                ) {
-                    console.error(
-                        '[LegendMod Helper Rings] Program link failed:',
-                        gl.getProgramInfoLog(
-                            program
-                        )
-                    );
-
-                    gl.deleteProgram(
-                        program
-                    );
-
-                    return null;
-                }
-
-                return program;
-            }
-
             /*
              * One instanced quad per ring.
              *
@@ -312,10 +185,7 @@
                 fragmentSource
             ) {
                 var program =
-                    link(
-                        vertexSource,
-                        fragmentSource
-                    );
+                    self._lmGlLinkProgram(gl, vertexSource, fragmentSource, 'Helper rings');
                 if (!program) {
                     return null;
                 }
@@ -802,10 +672,15 @@
             lists[1] = LM.playerCellsMulti;
             var count = this.buildWebGLMultiboxRingData(lists, this.glMbRingData, this.glMbRingMax);
             if (!count) return;
-            var scale = this.scale || 1;
             gl.enable(gl.DEPTH_TEST);
             gl.depthFunc(gl.LEQUAL);
             gl.depthMask(false);
+            this._lmMbRingDraw(gl, count);
+        },
+        /* Draws the first count instances of glMbRingData with the multibox ring program, after
+         * the caller set the depth test (depth writes off); depth writes on again after. */
+        _lmMbRingDraw(gl, count) {
+            var scale = this.scale || 1;
             gl.enable(gl.BLEND);
             /* the main canvas is premultiplied: alpha blends (ONE, ONE_MINUS_SRC_ALPHA) as in the frame
              * blend, else this state leaks into the label pass and the background shows through */
@@ -814,7 +689,7 @@
             gl.uniform2f(this.u_mbRing_viewCenter, this.camX, this.camY);
             gl.uniform2f(this.u_mbRing_viewScale, 2.0 * scale / this.canvasWidth, 2.0 * scale / this.canvasHeight);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.glMbRingInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glMbRingData.subarray(0, count * 9));
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glMbRingData, 0, count * 9);
             gl.bindVertexArray(this.glMbRingVAO);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
             gl.bindVertexArray(null);
@@ -855,22 +730,39 @@
             if (!this.buildWebGLSelectedRingData(LM.indexedCells[LM.selected], this.glMbRingData, 1 / (scale * dpr))) return true;
             gl.disable(gl.DEPTH_TEST);
             gl.depthMask(false);
-            gl.enable(gl.BLEND);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            gl.useProgram(this.glMbRingProgram);
-            gl.uniform2f(this.u_mbRing_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_mbRing_viewScale, 2.0 * scale / this.canvasWidth, 2.0 * scale / this.canvasHeight);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glMbRingInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glMbRingData, 0, 9);
-            gl.bindVertexArray(this.glMbRingVAO);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
-            gl.bindVertexArray(null);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            gl.depthMask(true);
+            this._lmMbRingDraw(gl, 1);
             return true;
         },
 
+        /*
+         * Helper rings on gridGl (opponent rings, split ranges): solid and dashed
+         * share validation, culling, instance fill and the instanced draw; each
+         * keeps its own program, VAO, instance buffer and data array.
+         */
         drawWebGLRingsBatch(
+            players,
+            scaleOffset,
+            colorHex,
+            alphaVal,
+            sizeMultiplier,
+            canvasLineWidth
+        ) {
+            return this._lmGridRingsBatch(false, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth);
+        },
+
+        drawWebGLDashedRingsBatch(
+            players,
+            scaleOffset,
+            colorHex,
+            alphaVal,
+            sizeMultiplier,
+            canvasLineWidth
+        ) {
+            return this._lmGridRingsBatch(true, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth);
+        },
+
+        _lmGridRingsBatch(
+            dashed,
             players,
             scaleOffset,
             colorHex,
@@ -888,7 +780,7 @@
             ) {
                 return this._drawCanvasRingsFallback(
                     players, scaleOffset, colorHex, alphaVal,
-                    sizeMultiplier, canvasLineWidth, false
+                    sizeMultiplier, canvasLineWidth, dashed
                 );
             }
 
@@ -903,7 +795,7 @@
                 this.gridGl;
 
             var data =
-                this.gridGlSolidRingData;
+                (dashed ? this.gridGlDashedRingData : this.gridGlSolidRingData);
 
             var count =
                 0;
@@ -928,9 +820,16 @@
                     1.0;
             }
 
+            /*
+             * Old draw2Circles (dashed) used lineWidth = 2 * width;
+             * width was normally 4, therefore 8.
+             */
+            var defaultLineWidth =
+                dashed ? 8.0 : 4.0;
+
             var lineWidth =
                 canvasLineWidth == null
-                    ? 4.0
+                    ? defaultLineWidth
                     : Number(
                         canvasLineWidth
                     );
@@ -942,7 +841,7 @@
                 lineWidth <= 0
             ) {
                 lineWidth =
-                    4.0;
+                    defaultLineWidth;
             }
 
             var alpha =
@@ -1186,17 +1085,17 @@
             );
 
             gl.useProgram(
-                this.gridGlSolidRingProgram
+                dashed ? this.gridGlDashedRingProgram : this.gridGlSolidRingProgram
             );
 
             gl.uniform2f(
-                this.grid_u_solidRing_viewCenter,
+                dashed ? this.grid_u_dashedRing_viewCenter : this.grid_u_solidRing_viewCenter,
                 this.camX,
                 this.camY
             );
 
             gl.uniform2f(
-                this.grid_u_solidRing_viewScale,
+                dashed ? this.grid_u_dashedRing_viewScale : this.grid_u_solidRing_viewScale,
                 2.0 *
                     viewScale /
                     width,
@@ -1207,7 +1106,7 @@
 
             gl.bindBuffer(
                 gl.ARRAY_BUFFER,
-                this.gridGlSolidRingInstanceVBO
+                dashed ? this.gridGlDashedRingInstanceVBO : this.gridGlSolidRingInstanceVBO
             );
 
             gl.bufferSubData(
@@ -1221,376 +1120,7 @@
             );
 
             gl.bindVertexArray(
-                this.gridGlSolidRingVAO
-            );
-
-            gl.drawArraysInstanced(
-                gl.TRIANGLE_STRIP,
-                0,
-                4,
-                count
-            );
-
-            gl.bindVertexArray(
-                null
-            );
-
-            gl.bindBuffer(
-                gl.ARRAY_BUFFER,
-                null
-            );
-
-            return true;
-        },
-
-        drawWebGLDashedRingsBatch(
-            players,
-            scaleOffset,
-            colorHex,
-            alphaVal,
-            sizeMultiplier,
-            canvasLineWidth
-        ) {
-            if (
-                !this.ensureGridHelperRings()
-            ) {
-                return this._drawCanvasRingsFallback(
-                    players, scaleOffset, colorHex, alphaVal,
-                    sizeMultiplier, canvasLineWidth, true
-                );
-            }
-
-            if (
-                !players ||
-                !players.length
-            ) {
-                return false;
-            }
-
-            var gl =
-                this.gridGl;
-
-            var data =
-                this.gridGlDashedRingData;
-
-            var count =
-                0;
-
-            var max =
-                5000;
-
-            var sizeMultiplierValue =
-                sizeMultiplier == null
-                    ? 1.0
-                    : Number(
-                        sizeMultiplier
-                    );
-
-            if (
-                !Number.isFinite(
-                    sizeMultiplierValue
-                ) ||
-                sizeMultiplierValue <= 0
-            ) {
-                sizeMultiplierValue =
-                    1.0;
-            }
-
-            /*
-             * Old draw2Circles used lineWidth = 2 * width;
-             * width was normally 4, therefore 8.
-             */
-            var lineWidth =
-                canvasLineWidth == null
-                    ? 8.0
-                    : Number(
-                        canvasLineWidth
-                    );
-
-            if (
-                !Number.isFinite(
-                    lineWidth
-                ) ||
-                lineWidth <= 0
-            ) {
-                lineWidth =
-                    8.0;
-            }
-
-            var alpha =
-                alphaVal == null
-                    ? 0.75
-                    : Number(
-                        alphaVal
-                    );
-
-            if (
-                !Number.isFinite(
-                    alpha
-                )
-            ) {
-                alpha =
-                    0.75;
-            }
-
-            alpha =
-                Math.max(
-                    0,
-                    Math.min(
-                        1,
-                        alpha
-                    )
-                );
-
-            var color =
-                this.parseWebGLOverlayColor(
-                    colorHex,
-                    '#ffffff'
-                );
-
-            var viewScale =
-                Number(
-                    this.scale
-                );
-
-            if (
-                !Number.isFinite(
-                    viewScale
-                ) ||
-                viewScale <= 0
-            ) {
-                return false;
-            }
-
-            var width =
-                Number(
-                    this.canvasWidth
-                );
-
-            var height =
-                Number(
-                    this.canvasHeight
-                );
-
-            if (
-                !Number.isFinite(width) ||
-                !Number.isFinite(height) ||
-                width <= 0 ||
-                height <= 0
-            ) {
-                return false;
-            }
-
-            var halfW =
-                width /
-                viewScale /
-                2 +
-                500;
-
-            var halfH =
-                height /
-                viewScale /
-                2 +
-                500;
-
-            var minX =
-                this.camX -
-                halfW;
-
-            var maxX =
-                this.camX +
-                halfW;
-
-            var minY =
-                this.camY -
-                halfH;
-
-            var maxY =
-                this.camY +
-                halfH;
-
-            for (
-                var i = 0;
-                i < players.length;
-                i++
-            ) {
-                var player =
-                    players[i];
-
-                if (!player) {
-                    continue;
-                }
-
-                var x =
-                    Number(
-                        player.x
-                    );
-
-                var y =
-                    Number(
-                        player.y
-                    );
-
-                var cellRadius =
-                    Number(
-                        player.size
-                    );
-
-                if (
-                    !Number.isFinite(x) ||
-                    !Number.isFinite(y) ||
-                    !Number.isFinite(cellRadius) ||
-                    cellRadius <= 0
-                ) {
-                    continue;
-                }
-
-                /* EXPANDING LAND — deform render center (jelly ON = no-op) */
-                var dashedRenderPoint =
-                    this.getLegendWorldAttachedRenderPoint(
-                        x, y, this._elMapPointA
-                    );
-                x = dashedRenderPoint.x;
-                y = dashedRenderPoint.y;
-
-                var pathRadius =
-                    cellRadius *
-                    sizeMultiplierValue +
-                    (
-                        Number(
-                            scaleOffset
-                        ) ||
-                        0
-                    );
-
-                if (
-                    !Number.isFinite(
-                        pathRadius
-                    ) ||
-                    pathRadius <= 0
-                ) {
-                    continue;
-                }
-
-                var outerRadius =
-                    pathRadius +
-                    lineWidth *
-                    0.5;
-
-                if (
-                    x + outerRadius < minX ||
-                    x - outerRadius > maxX ||
-                    y + outerRadius < minY ||
-                    y - outerRadius > maxY
-                ) {
-                    continue;
-                }
-
-                if (
-                    count >= max
-                ) {
-                    break; /* the cap: the first 5000 rings are drawn, not none */
-                }
-
-                var index =
-                    count *
-                    8;
-
-                data[index] =
-                    x;
-
-                data[index + 1] =
-                    y;
-
-                data[index + 2] =
-                    outerRadius;
-
-                data[index + 3] =
-                    color[0];
-
-                data[index + 4] =
-                    color[1];
-
-                data[index + 5] =
-                    color[2];
-
-                data[index + 6] =
-                    color[3] *
-                    alpha;
-
-                data[index + 7] =
-                    Math.max(
-                        0.0001,
-                        Math.min(
-                            0.95,
-                            lineWidth /
-                            outerRadius
-                        )
-                    );
-
-                count++;
-            }
-
-            if (
-                count === 0
-            ) {
-                return true;
-            }
-
-            gl.disable(
-                gl.DEPTH_TEST
-            );
-
-            gl.disable(
-                gl.CULL_FACE
-            );
-
-            gl.enable(
-                gl.BLEND
-            );
-
-            gl.blendFunc(
-                gl.SRC_ALPHA,
-                gl.ONE_MINUS_SRC_ALPHA
-            );
-
-            gl.useProgram(
-                this.gridGlDashedRingProgram
-            );
-
-            gl.uniform2f(
-                this.grid_u_dashedRing_viewCenter,
-                this.camX,
-                this.camY
-            );
-
-            gl.uniform2f(
-                this.grid_u_dashedRing_viewScale,
-                2.0 *
-                    viewScale /
-                    width,
-                2.0 *
-                    viewScale /
-                    height
-            );
-
-            gl.bindBuffer(
-                gl.ARRAY_BUFFER,
-                this.gridGlDashedRingInstanceVBO
-            );
-
-            gl.bufferSubData(
-                gl.ARRAY_BUFFER,
-                0,
-                data.subarray(
-                    0,
-                    count *
-                    8
-                )
-            );
-
-            gl.bindVertexArray(
-                this.gridGlDashedRingVAO
+                dashed ? this.gridGlDashedRingVAO : this.gridGlSolidRingVAO
             );
 
             gl.drawArraysInstanced(

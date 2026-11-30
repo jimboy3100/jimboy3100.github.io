@@ -313,113 +313,6 @@
                 this.gridGl =
                     gl;
 
-                function compileGridShader(
-                    type,
-                    source
-                ) {
-                    var shader =
-                        gl.createShader(
-                            type
-                        );
-
-                    gl.shaderSource(
-                        shader,
-                        source
-                    );
-
-                    gl.compileShader(
-                        shader
-                    );
-
-                    if (
-                        !gl.getShaderParameter(
-                            shader,
-                            gl.COMPILE_STATUS
-                        )
-                    ) {
-                        var error =
-                            gl.getShaderInfoLog(
-                                shader
-                            );
-
-                        gl.deleteShader(
-                            shader
-                        );
-
-                        throw new Error(
-                            'Grid shader compile failed: ' +
-                            error
-                        );
-                    }
-
-                    return shader;
-                }
-
-                function createGridProgram(
-                    vertexSource,
-                    fragmentSource
-                ) {
-                    var vertexShader =
-                        compileGridShader(
-                            gl.VERTEX_SHADER,
-                            vertexSource
-                        );
-
-                    var fragmentShader =
-                        compileGridShader(
-                            gl.FRAGMENT_SHADER,
-                            fragmentSource
-                        );
-
-                    var program =
-                        gl.createProgram();
-
-                    gl.attachShader(
-                        program,
-                        vertexShader
-                    );
-
-                    gl.attachShader(
-                        program,
-                        fragmentShader
-                    );
-
-                    gl.linkProgram(
-                        program
-                    );
-
-                    gl.deleteShader(
-                        vertexShader
-                    );
-
-                    gl.deleteShader(
-                        fragmentShader
-                    );
-
-                    if (
-                        !gl.getProgramParameter(
-                            program,
-                            gl.LINK_STATUS
-                        )
-                    ) {
-                        var error =
-                            gl.getProgramInfoLog(
-                                program
-                            );
-
-                        gl.deleteProgram(
-                            program
-                        );
-
-                        throw new Error(
-                            'Grid program link failed: ' +
-                            error
-                        );
-                    }
-
-                    return program;
-                }
-
                 /*
                  * Keep TWO coordinate systems:
                  *
@@ -722,10 +615,7 @@
                     }`;
 
                 var program =
-                    createGridProgram(
-                        vertexSource,
-                        fragmentSource
-                    );
+                    this._lmGlLinkProgram(gl, vertexSource, fragmentSource, 'Grid', true);
 
                 this.gridGlProgram =
                     program;
@@ -1162,10 +1052,7 @@
                 }`;
 
                 var zoneProgram =
-                    createGridProgram(
-                        zoneVsSource,
-                        zoneFsSource
-                    );
+                    this._lmGlLinkProgram(gl, zoneVsSource, zoneFsSource, 'Grid', true);
 
                 if (!zoneProgram) {
                     throw new Error(
