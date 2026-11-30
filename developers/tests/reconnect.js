@@ -1103,6 +1103,12 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         check('sendNick2 while playing: no spawn, no call to a chat function nothing defines (window.LM.displayChatMsg)',
             r === 'ok' && sent.length === 0 && !/displayChatMsg/.test(parts[2]), r);
     }
+    {
+        const { lm, sent } = mk({ serverType: 'agario' }), r = tries(() => lm.sendNick2('me'));
+        const v = sent[0], bytes = v ? Array.from(new Uint8Array(v.buffer)) : [];
+        check('sendNick2 on a page without the server box (#server-token): the join goes out (0, "me")',
+            r === 'ok' && sent.length === 1 && bytes.join() === '0,109,101', r + ' ' + bytes.join());
+    }
 })();
 
 console.log(fail ? 'FAILED ' + fail : 'all ok');

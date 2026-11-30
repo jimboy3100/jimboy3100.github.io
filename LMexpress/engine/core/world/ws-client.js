@@ -3112,7 +3112,8 @@
                 return;
             }
             // Default (agar.io / Expanding Land / other): <skin>nick format
-            if (this.isLegendWorld || this.serverType === 'expandingland' || /** @type {HTMLInputElement} */ (document.getElementById('server-token')).value.includes('expanding.land')) { /* play.html's server box (not checked) */
+            var _lmSrvBox = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token')); /* play.html's server box (none on a page without it) */
+            if (this.isLegendWorld || this.serverType === 'expandingland' || (_lmSrvBox && _lmSrvBox.value.includes('expanding.land'))) {
                 this.flushCellsData(true);
             }
             /* Include skin in the join packet as <skin>nick format.
