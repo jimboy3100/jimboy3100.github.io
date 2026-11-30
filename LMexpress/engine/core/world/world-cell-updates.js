@@ -391,7 +391,7 @@
             /* bytes after the remove list (padding, extensions) are left as they are.
              * A world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
-            this._lmMergeCommit(false);
+            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (ogario/mergetimer.js): an accepted update */
 
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
@@ -647,7 +647,7 @@
             }
             /* a world update for the freeze detector (drawRender.render): only a whole one */
             this._lmLastWorldUpdate = Date.now();
-            this._lmMergeCommit(false);
+            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, false); /* merge timing (ogario/mergetimer.js): an accepted update */
 
             // Death check (eat / remove records may have ended the life)
             if (this.removePlayerCell && !this.playerCells.length) {
@@ -2163,7 +2163,7 @@
 
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
-            this._lmMergeCommit(_lmMtPop);
+            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, _lmMtPop); /* merge timing (ogario/mergetimer.js): an accepted update */
 
             this._lmOwnDeathCheck();
 
@@ -2181,13 +2181,6 @@
 
 
 
-        },
-        /* An accepted world update (applied whole: the walk passed) of the main player: the merge
-         * timing state of its own cells (ogario/mergetimer.js), before the death check. pop: an
-         * own cell ate a virus in it. A refused update never gets here. */
-        _lmMergeCommit(pop) {
-            var MT = window.MergeTimerController;
-            if (MT && typeof MT.onWorldCommit === 'function') MT.onWorldCommit(this, this.playerCells, pop);
         },
         /* the own cells are all gone in this update: the life ends (updateCells) */
         _lmOwnDeathCheck() {

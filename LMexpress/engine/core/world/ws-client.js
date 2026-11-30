@@ -2365,11 +2365,11 @@
             if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, 0); /* AP-23 */
             return sentOk;
         },
-        /* true when the action went out, false when nothing was sent. A split that went out (17,
-         * and 28 / 26 / 27, the double / triple / quad split of private servers) is told to the
-         * merge timing state (MergeTimerController.onSplitRequest: the cause of the split the next
-         * world updates confirm; no send proves the server split). */
         sendAction(action) {
+            /* true when the action went out, false when nothing was sent. A split that went out
+             * (17, and 28 / 26 / 27, the double / triple / quad split of private servers) is told
+             * to the merge timing state (MergeTimerController.onSplitRequest: the cause of the split
+             * the next world updates confirm; no send proves the server split). */
 
             if (!this.isSocketOpen()) {
                 return false;

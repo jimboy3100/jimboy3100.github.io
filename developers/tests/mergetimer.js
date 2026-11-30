@@ -379,12 +379,12 @@ const ringBody = (() => {
 /* ── the call sites: accepted updates only, the split sends that went out ── */
 {
     const wu = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
-    const sites = wu.split(/\r?\n/).map((l, i, a) => /_lmMergeCommit\(/.test(l) && !/_lmMergeCommit\(pop\) \{/.test(l) ? a[i - 1] : null).filter((x) => x !== null);
+    const sites = wu.split(/\r?\n/).map((l, i, a) => /onWorldCommit\(/.test(l) ? a[i - 1] : null).filter((x) => x !== null);
     check('main: the 3 parsers commit right after an accepted update (_lmLastWorldUpdate), never elsewhere', sites.length === 3 && sites.every((l) => /this\._lmLastWorldUpdate = Date\.now\(\)/.test(l)));
     check('virus pop evidence: an own cell eating a virus in the eat records (main: this update\'s own id set; Spect: its own cell)',
         /if \(victimID\.isVirus && eaterID && this\._playerCellIDSet && this\._playerCellIDSet\.has\(eaterRawID\)\) _lmMtPop = true;/.test(wu) &&
         /if \(victimCell && victimCell\.isVirus && eaterCell && eaterCell\._lmOwner === this\) mtPop = true;/.test(spectSrc));
-    check('main: the standard parser commits before the death check', /this\._lmMergeCommit\(_lmMtPop\);\s*\r?\n\s*this\._lmOwnDeathCheck\(\);/.test(wu));
+    check('main: the standard parser commits before the death check', /onWorldCommit\(this, this\.playerCells, _lmMtPop\);[^\n]*\n\s*this\._lmOwnDeathCheck\(\);/.test(wu));
     const u0 = spectSrc.indexOf('    updateCells(view, offset) {'), u1 = spectSrc.indexOf('\n    }\n', u0) > 0 ? spectSrc.indexOf('\n    }\n', u0) : spectSrc.indexOf('\n    }\r\n', u0);
     const up = spectSrc.slice(u0, u1);
     check('Spect.updateCells: commits once, right before its only return true (an accepted update)', (up.match(/onWorldCommit\(/g) || []).length === 1 && (up.match(/return true/g) || []).length === 1 &&
