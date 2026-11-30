@@ -3284,7 +3284,8 @@
                     /* Check URL field AND already-connected server type.
                      * This ensures the button appears on auto-connect from
                      * expanding.land even when the URL field is empty. */
-                    var url = $("#server-url-text").val() || "";
+                    /* the server boxes: the address (#server-ws) and the token / link one types (#server-token) */
+                    var url = String($("#server-ws").val() || "") + " " + String($("#server-token").val() || "");
                     var isEl = url.includes("legendmod.ml") || url.includes("expanding.land")
                         /* the connected server type and address are on legendmod (application has neither) */
                         || legendmod.serverType === "expandingland"
@@ -3300,7 +3301,7 @@
                 /* Expose so onOpen() can trigger after auto-connect */
                 window._lwUpdateWorldSpecBtn = updateWorldSpecButton;
                 /* React to typing in the URL field */
-                $(document).on("input change", "#server-url-text", updateWorldSpecButton);
+                $(document).on("input change", "#server-ws, #server-token", updateWorldSpecButton);
                 /* Also check once right now in case URL is already pre-filled */
                 setTimeout(updateWorldSpecButton, 300);
             }
@@ -3313,7 +3314,9 @@
                             ? app.ws
                             : ""
                     ) ||
-                    $("#server-url-text").val() ||
+                    String($("#server-ws").val() || "") ||
+                    /* a server address typed in the token box */
+                    (/^wss?:\/\//.test(String($("#server-token").val() || "")) ? String($("#server-token").val()) : "") ||
                     "";
 
                 var isLegend =

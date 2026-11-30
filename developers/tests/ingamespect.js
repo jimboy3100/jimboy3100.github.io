@@ -3786,7 +3786,28 @@ function sec36() {
     console.log('info 36. AUTH-1 coverage of ' + all.steps + ' steps (and the scenes of section 11): ' + LC.summary(all));
 }
 
+/* 26w. M6: the World Spectate button follows the server boxes the menu has (#server-ws, #server-token):
+ * an Expanding Land address typed before connecting shows it (it read a box no menu has) */
+function sec26w() {
+    const upd = block('                function updateWorldSpecButton() {'), sty = block('                function _applyWorldSpecStyle($btn) {');
+    const ids = (src.match(/<input id="(server-[a-z]+)"/g) || []).map((m) => m.slice(11, -1));
+    if (!upd || !sty) { check('26w. World Spectate button updater found', false); return; }
+    const boxes = (upd.match(/\$\("#([\w-]+)"\)/g) || []).map((m) => m.slice(4, -2)).filter((b) => b !== 'btn-full-map-spec');
+    check('26w. the World Spectate updater reads only boxes the menu makes (' + boxes.join() + ' of ' + ids.join() + ')', boxes.length > 0 && boxes.every((b) => ids.indexOf(b) >= 0), boxes.join());
+    const run = (vals) => {
+        const c = { shown: null, legendmod: { serverType: 'agario', ws: '' }, lmT: (k) => k, _lmG1s: (k) => k };
+        const jq = (sel) => ({ val: () => vals[sel.slice(1)] || '', outerHeight: () => 0, html() { return this; }, attr() { return this; }, css() { return this; }, show() { c.shown = true; return this; }, hide() { c.shown = false; return this; } });
+        c.$ = jq;
+        vm.createContext(c);
+        vm.runInContext(sty + '\n' + upd + '\nupdateWorldSpecButton();', c);
+        return c.shown;
+    };
+    check('    ... an Expanding Land address in the token box or the address box shows the button, an agar.io one hides it',
+        run({ 'server-token': 'wss://ffa.legendmod.ml:8080' }) === true && run({ 'server-ws': 'wss://x.expanding.land/' }) === true && run({ 'server-token': 'abc123' }) === false);
+}
+
 sec26().then(() => {
+    sec26w();
     sec26h();
     sec27();
     sec36();
