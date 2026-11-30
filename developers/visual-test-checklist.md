@@ -136,7 +136,7 @@ Run each section above with:
 ### Automated Checks
 ```bash
 # Syntax validation
-node --check ogario/ogario.v4.js
+node --check LMexpress/engine/ogario.v4.js
 node --check LMexpress/LMexpress.js
 node --check LMexpress/lm_extended_ui.js
 node --check LMmobile/LMmobile.js

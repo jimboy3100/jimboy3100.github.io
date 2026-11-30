@@ -7,19 +7,19 @@ All paths are relative to the repository root.
 | Area | Canonical location / responsibility | Lifecycle |
 | --- | --- | --- |
 | Game entry and site | play.html, index.html and root site pages | Active, public |
-| Game engine and modules | ogario/ | Active, public |
+| Game engine and modules | LMexpress/engine/, LMexpress/modules/ | Active, public |
 | Loader, account, shop and extension | LMexpress/ | Active, public |
 | Mobile | LMmobile/ | Active |
 | Shared libraries | lib/ | Active, external consumers |
-| Skins, images, themes, cursors, audio | vanillaskins/, lowresskins/, skins/, banners/, themes/, cursors/, sounds/, img/, fonts/, css/ | Active and legacy URL compatibility |
+| Skins, images, themes, cursors, audio | LMexpress/skins/ (vanilla/, lowres/), LMexpress/assets/ (icons/, cursors/, sounds/, img/, fonts/), skins/, banners/, themes/, css/ | Active and legacy URL compatibility |
 | Game configuration | agario/live/ | Active, data-driven |
 | Upstream client references | agario/mc/agario.js, agario/agario.core.js, agario/agario.core.wasm, agario/bundle_*.js, agario/environment.js, agario/css/styles.css | Maintained research/reference; one bundle is a test fixture |
 | Public clan site | Lc/Lc.html, Lc/index.html, Lc/articles/, Lc/auth/ | Active and external compatibility |
-| Clan history | extras/LcHistory/ | Historical public content |
-| Gameplay extras | extras/dyinglight.js, extras/legendhelper.js, extras/buffer.js and other feature entry points | Active/compatibility; inspect individually |
+| Clan history | LMexpress/utils/LcHistory/ (old website copy in quarantine/extras-old/LcHistory/) | Historical public content |
+| Gameplay extras | LMexpress/utils/ (dyinglight.js, legendhelper.js, buffer.js) and other feature entry points | Active/compatibility; inspect individually |
 | Legacy website | extras/website/ | Public legacy redirects and pages; inspect individually |
-| Userscript integrations | ExampleScripts/, agarscripts/ | Active and compatibility; installed clients may update directly |
-| Server deployment source | server-side/ | Active deployment source and older reference implementations; preserve deploy paths |
+| Userscript integrations | ExampleScripts/, LMexpress/addons/ (2017 agarscripts in quarantine/agarscripts-old/) | Active and compatibility; installed clients may update directly |
+| Server deployment source | quarantine/server-side/ (moved from server-side/ on 2026-11-29) | Source of the deployed servers and older reference implementations; still published, preserve its deploy paths |
 | Public legal documents | privacy.html, terms.html | Public |
 | Developer documentation | developers/ | Development |
 | Build implementations | developers/tools/packaging/, developers/loader/ | Development |
@@ -29,7 +29,7 @@ All paths are relative to the repository root.
 | Language build inputs | developers/i18n/ | Development source of generated output |
 | Skin maintenance | developers/skins/ | Development; Node registry tooling retained |
 | Public knowledge | knowledge/, llms.txt, llms-full.txt | Public |
-| Existing agent handoffs | temp/ | Development, outstanding state unknown |
+| Local handoffs | developers/handoffs/temp/ (temp/ was removed) | Development, local only: git tracks only its README and .gitignore |
 | New explicitly public handoffs | developers/handoffs/ | Development |
 
 ## Next migrations

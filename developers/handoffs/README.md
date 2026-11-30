@@ -6,6 +6,6 @@ public repository. Organise new reports by feature, then date (for example
 Keep private scratch notes and intermediate agent exchanges outside this public repository.
 Do not put credentials, account identifiers or private player records in reports.
 
-The existing [temp handoff index](../../temp/README.md) records the current legacy paths.
+Unpublished handoffs stay local in [temp/](temp/README.md) (git ignores everything there but its README).
 Do not relocate or delete an outstanding handoff while another agent might be reading
 its original path. Once completed, prefer Git history rather than a second archived copy.

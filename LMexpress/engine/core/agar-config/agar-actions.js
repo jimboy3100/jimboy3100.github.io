@@ -1842,9 +1842,9 @@ const standardDeviation = (arr, usePopulation = false) => {
 */
 //bots
 
-/* The bots run in this browser, in a Web Worker (LMBotsWorkerSocket + ExampleScripts/agario-bots2/botcore.js).
+/* The bots run in this browser, in a Web Worker (LMBotsWorkerSocket + LMexpress/bots/botcore.js).
    There is no bot server address any more (owner, 2026-11-28); the Node bot server in
-   ExampleScripts/agario-bots2 is for its own userscript. */
+   LMexpress/bots/agario-bots2 is for its own userscript. */
 //window.SERVER_PORT = 1337 // Port number used on the server where the bots are running [Default = 1337]
 class Writer {
     constructor(size) {
@@ -1922,7 +1922,7 @@ window.buffers = {
         return writer.dataView.buffer
     }
 }
-/* Browser bots: the bot server's own code (ExampleScripts/agario-bots2/botcore.js, the file server.js
+/* Browser bots: the bot server's own code (LMexpress/bots/botcore.js, the file server.js
    runs) in a Web Worker of this page, so no bot server is needed and the game's thread only posts the
    control messages. It looks like the bot server's WebSocket to connectionBots: readyState, send,
    close, onopen/onmessage/onclose, the same binary messages both ways. Start (or Fill lobby) loads

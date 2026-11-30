@@ -24,7 +24,7 @@ Web content repository for hosting Legend Mod (Agario client).
 - Static web hosting.
 
 ## Examples
-- `ogario/` folder contains the game client.
+- `LMexpress/engine/` folder contains the game client.
 
 ## Constraints & Assumptions
 - GitHub Pages environment.

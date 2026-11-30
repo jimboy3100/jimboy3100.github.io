@@ -38,7 +38,7 @@ left in an old folder by killed runs are ended first.
 
 ## What it checks
 
-1. `node --check` on the main scripts (`ogario/`, `LMexpress/`, `LMmobile/`).
+1. `node --check` on the main scripts (`LMexpress/engine/`, `LMexpress/`, `LMmobile/`).
 2. A desktop and a mobile (touch emulation) run of `play.html`. Every request for
    `www.legendmod.ml` / `jimboy3100.github.io` is served from this checkout; everything
    else (agar.io, game servers) is loaded live.
@@ -122,7 +122,7 @@ node developers/tests/bench-dense.js --bench
 ```
 
 Loads the real jelly physics code (Cell.updateNumPoints / movePoints, LM.prepareJellyCells,
-LM.updateQuadtree, ogario/wasm_quadtree.js) into Node, builds a seeded world of 100/500/1000/2000
+LM.updateQuadtree, LMexpress/engine/wasm_quadtree.js) into Node, builds a seeded world of 100/500/1000/2000
 bodies (viruses, overlapping clusters, coincident cells, some off screen) with 2k/10k food and
 prints p50/p95 ms per frame for each phase: point preparation, index build, the collision queries
 on their own, movePoints and a triangle-fan vertex fill, plus points prepared / indexed.

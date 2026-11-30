@@ -15,7 +15,7 @@
  * Fields can also be written "name: value"; unknown fields are ignored, every value is cleaned
  * and shown as text only. The panel gets: the header of the chosen slot under the slot chooser,
  * a "Plugins" view (all slots with their header, on/off at start, compatibility, settings). The slots keep their storage
- * (Userscript<n>, Userscripttexture<n>, UserscriptEnabled<n>); LMexpress/LMexpress.sniff2.js asks
+ * (Userscript<n>, Userscripttexture<n>, UserscriptEnabled<n>); LMexpress/modules/userscripts/userscripts.js asks
  * window._lmUsGate before a slot runs: a plugin runs only on the Legend Mod versions it supports,
  * and its declared permissions (or a URL from another site) are confirmed when the user loads it.
  * Scripts without a header run as before.
@@ -912,7 +912,7 @@
         _pure: pure
     };
 
-    /* the panel is built by LMexpress/LMexpress.sniff2.js once the menu exists */
+    /* the panel is built by LMexpress/modules/userscripts/userscripts.js once the menu exists */
     var tries = 0;
     (function wait() {
         if (mount() || ++tries > 240) return;

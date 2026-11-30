@@ -195,7 +195,7 @@ Packaging implementations are now under developers/tools/packaging/, the bootstr
 is beside its shared source in developers/loader/, and local knowledge and manual site tools
 are in developers/tools/knowledge/ and developers/tools/site/. Original CLI and import entry
 points remain functional compatibility adapters; edit the canonical implementation only.
-No runtime or generated download URL has moved. The existing handoff paths are indexed in
-temp/README.md; new explicitly public handoffs belong in developers/handoffs/ by feature/date.
+No runtime or generated download URL has moved. Unpublished handoffs stay local in
+developers/handoffs/temp/ (temp/ was removed); new explicitly public handoffs belong in developers/handoffs/ by feature/date.
 
 The owner explicitly retired the 118 paths recorded in the manifest on 2026-11-29. Their prior public URLs are discontinued, and external use was not fully verified. This is a single owner-authorised retirement, not a general relaxation of the deletion rules. Historical copies remain in Git.
