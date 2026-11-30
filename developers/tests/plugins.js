@@ -264,7 +264,7 @@ function pluginsPage(store) {
 /* ---- the User Scripts window (userscripts/userscripts.js) in a small fake jQuery ---- */
 (function () {
     const store = { UserscriptEnabledInit: '1', Userscripttexture1: 'old()', UserscriptEnabled1: '1', Userscripttext11: 'Mine' };
-    const els = {}, gets = [];
+    const els = {}, gets = [], timers = [];
     const node = (sel) => els[sel] || (els[sel] = {
         v: '', txt: '', on: { blur: [], click: [] },
         val(x) { if (x === undefined) return this.v; this.v = x == null ? '' : String(x); return this; },
@@ -276,7 +276,7 @@ function pluginsPage(store) {
     const $ = (sel) => node(sel);
     $.get = (u) => { gets.push(u); };
     const ctx = {
-        console, setTimeout: () => 0, $, _lmUsGate: () => true,
+        console, setTimeout: (f) => { timers.push(f); return 0; }, $, _lmUsGate: () => true,
         localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
         document: {
             getElementById: (id) => (id === 'userscripts' ? null : { get value() { return node('#' + id).v; }, set value(x) { node('#' + id).val(x); } }),
@@ -292,13 +292,25 @@ function pluginsPage(store) {
     check('user scripts: clearing the pasted code (no URL) is saved and turns the slot off', store.Userscripttexture1 === '' && store.UserscriptEnabled1 === '0');
     node('#UserscripttextA').v = ''; ctx.Userscripttext11();
     check('user scripts: a cleared name gives the slot its default name back', store.Userscripttext11 === '' && node('#Userscriptpages3>option:nth-child(1)').txt === 'lmx.sn.scriptN');
+    /* R9-3: before plugins.js (LMPlugins) is loaded the URL box waits for its address check: a URL
+     * it refuses is never fetched, not even once at the page start */
+    user('#UserscriptB', 'https://user:pw@ex.com/early.js');
+    check('R9-3: plugins.js not loaded yet: the address is not fetched, it waits', gets.length === 0 && timers.length === 1, { gets, timers: timers.length });
+    ctx.LMPlugins = { _pure: P };
+    timers.splice(0).forEach((f) => f());
+    check('R9-3: plugins.js loaded: its check refuses the address, nothing fetched, the slot off', gets.length === 0 && store.UserscriptEnabled2 === '0' && !timers.length, gets);
+    delete ctx.LMPlugins;
+    user('#UserscriptB', 'https://ex.com/late.js');
+    ctx.LMPlugins = { _pure: P };
+    timers.splice(0).forEach((f) => f());
+    check('R9-3: plugins.js loaded: an address its check takes is fetched then, the slot on', gets.join() === 'https://ex.com/late.js' && store.UserscriptEnabled2 === '1', gets);
+    gets.length = 0;
     /* the URL box fetches only a plain http(s) address */
     for (const u of ['//evil.example/x.js', '\\\\evil.example\\x.js', 'https:\\\\evil.example/x.js']) user('#UserscriptB', u);
     check('user scripts: a URL that is not http(s) is not fetched and leaves the slot off', gets.length === 0 && store.UserscriptEnabled2 === '0', gets.join());
     user('#UserscriptB', 'https://example.com/p.js');
     check('user scripts: an http(s) URL is fetched and the slot on', gets.join() === 'https://example.com/p.js' && store.UserscriptEnabled2 === '1', gets.join());
     /* R8-3: with plugins.js loaded the URL box fetches only what its check runs (safeUrl) */
-    ctx.LMPlugins = { _pure: P };
     gets.length = 0;
     const refused = ['https://ex.com/my script.js', "https://ex.com/it's.js", 'https://user:pw@ex.com/x.js', 'https://ex.com/' + 'a'.repeat(620)];
     refused.forEach((u) => user('#UserscriptC', u));

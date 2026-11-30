@@ -92,10 +92,19 @@
             run();
             return;
         }
+        _lmUsWaitChecks(n, function () { return typeof window._lmUsGate === 'function'; }, function () {
+            _lmUsGateRun(n, { isTrigger: true, _lmWaited: true }, run);
+        });
+    }
+
+    /* plugins.js (the script check _lmUsGate, and LMPlugins with the address check safeUrl) loads
+     * on its own, after this file at the page start: what needs it waits for it, at most 8 s */
+    /** @param {number} n the slot @param {() => boolean} ready @param {() => void} then */
+    function _lmUsWaitChecks(n, ready, then) {
         var t0 = Date.now();
         (function wait() {
-            if (typeof window._lmUsGate === 'function') {
-                _lmUsGateRun(n, { isTrigger: true, _lmWaited: true }, run);
+            if (ready()) {
+                then();
                 return;
             }
             if (Date.now() - t0 > 8000) {
@@ -106,6 +115,12 @@
             }
             setTimeout(wait, 200);
         })();
+    }
+
+    /* the address check of plugins.js (null before it is loaded) */
+    function _lmUsSafeUrl() {
+        var pu = window.LMPlugins && window.LMPlugins._pure;
+        return pu && typeof pu.safeUrl === 'function' ? pu.safeUrl : null;
     }
 
     function datatooltipfix() {
@@ -171,15 +186,20 @@
         var texKey = 'Userscripttexture' + slot;
         var nameKey = 'Userscripttext1' + slot;
 
-        $('#Userscript' + letter).blur(/** @param {any} e a jQuery event (untyped library) */ function (e) {
+        /** @param {any} e a jQuery event (untyped library) */
+        function onUrl(e) {
+            /* only the address plugins.js runs is fetched (its safeUrl: http(s) only, so no //host,
+             * \\host or https:\\host reaching a third party, and no space, quote, user:password@ or
+             * overlong address, refused there only after the fetch); before plugins.js is loaded
+             * (the page start) the address waits for that check */
+            var safeUrl = _lmUsSafeUrl();
+            if (!safeUrl) {
+                _lmUsWaitChecks(slot, function () { return !!_lmUsSafeUrl(); }, function () { onUrl(e); });
+                return false;
+            }
             var newUrl = $('#Userscript' + letter).val();
             var prevUrl = window[urlKey];
-            /* only a plain http(s) address is fetched (//host, \\host, https:\\host reach a third
-             * party without the check of plugins.js): the address plugins.js runs (its safeUrl: no
-             * space, quote, user:password@ or overlong address, refused there only after the fetch);
-             * before plugins.js is loaded, any http(s) address */
-            var pu = window.LMPlugins && window.LMPlugins._pure;
-            var fetchable = pu && typeof pu.safeUrl === 'function' ? !!pu.safeUrl(String(newUrl || '')) : /^https?:\/\//i.test(String(newUrl || '').trim());
+            var fetchable = !!safeUrl(String(newUrl || ''));
             if (!e.isTrigger && newUrl !== '' && newUrl !== prevUrl) {
                 _lmUserscriptSetEnabled(slot, fetchable);
                 window._lmUsAsk[slot] = fetchable;
@@ -196,7 +216,8 @@
                 }, 'text');
             }
             return false;
-        });
+        }
+        $('#Userscript' + letter).blur(onUrl);
 
         $('#Userscripttexture' + slot).blur(function () {
             var code = $('#Userscripttexture' + slot).val();
