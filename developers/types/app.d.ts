@@ -5,11 +5,10 @@
 /* window._lmMergeDescriptors: typed in render.d.ts (LmMergeSource): an object merged into the
  * target gets the target's member types; the app files cast their `application` to LmApplication. */
 
-/* window.application as the checked app files see it (each casts its local `application` to
- * LmApplication): the members of the descriptor objects merged into it (one block per file below;
- * interfaces merge) and the fields their methods use. No index signature: a member a checked file
- * uses must be declared here. window.application itself keeps its looser type (lm-globals.d.ts) for
- * the files that are not checked. */
+/* window.application (lm-globals.d.ts Window, config.d.ts `application`): the members of the
+ * descriptor objects merged into it (one block per file below; interfaces merge) and the fields their
+ * methods use. No index signature: a member a checked file uses must be declared here (the files
+ * that are not checked, and userscripts adding their own members at runtime, are not affected). */
 interface LmApplication extends LmApplicationMultibox {
 }
 
@@ -19,7 +18,10 @@ type LmToastType = 'success' | 'info' | 'warning' | 'error';
 /* a line of chatHistory / commandHistory: raw nick and text for the canvas chat bubbles (message is
  * the parsed markup when it has any), nickHtml / messageHtml escaped for the chat box; noBubble: the
  * sender's cells are not known; rp / rpi: the Replay session and packet of a replayed line (-1: live) */
-interface LmChatLine { nick: string; message: string; nickHtml: string; messageHtml: string; time: number; noBubble?: boolean; rp: number; rpi: number }
+type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; time: number; noBubble?: boolean; rp: number; rpi: number };
+/* a chat user id: the relay's numeric player id, a game-server chat id (serverChatUserId), or the
+ * text id of another source (modules/agartool.js: 'at:' + its id; a mute button's data-user-id) */
+type LmChatUserId = number | string;
 /* a line this client sent on Expanding Land, to know the server's echo of it (team: sent as team chat 202) */
 interface LmElSentLine { text: string; at: number; socket: WebSocket | null; team?: boolean }
 /* parseSkinMeta: the fields of a skin's plist metadata that were found */
@@ -39,21 +41,21 @@ interface LmApplication {
     prepareCommand(command: string): string;
     /* command: the number n of the quick chat command chatCommand['comm' + n] */
     sendCommand(command: number): void;
-    addChatUser(id: number, name: string): void;
+    addChatUser(id: LmChatUserId, name: string): void;
     /* the chat id given to a nick of game-server chat (from 0x40000001 up) */
     serverChatUserId(nick: string): number;
     /* '' when not known */
-    getChatUserNick(id: number): string;
+    getChatUserNick(id: LmChatUserId): string;
     /* toastr[type](message, title, options), also shown when the Notification centre mutes it */
     _lmAskedToast(type: LmToastType, message: string, title?: string, options?: Record<string, unknown>): unknown;
-    muteChatUser(id: number): void;
-    unmuteChatUser(id: number): void;
-    isChatUserMuted(id: number): boolean;
+    muteChatUser(id: LmChatUserId): void;
+    unmuteChatUser(id: LmChatUserId): void;
+    isChatUserMuted(id: LmChatUserId): boolean;
     /* the chat text as HTML (escaped; an image / video tag or emoticons) */
     parseMessage(string: string): string;
     parseEmoticons(string: string): string;
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none); unnamed / srvName: see the method */
-    displayChatMessage(time: string, caseof: number, plId: number, msg: string, unnamed?: string | null, srvName?: string | null): void;
+    displayChatMessage(time: string, caseof: number, plId: LmChatUserId, msg: string, unnamed?: string | null, srvName?: string | null): void;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;
     displayChatActiveUsers(): void;
@@ -131,18 +133,99 @@ interface LmApplication {
     init(): void;
     /* the agar.io account as the server last sent it (window.legendmod.user, server JSON read through
      * Number()), else a stand-in kept in _user (a getter / setter of this file) */
-    user: Record<string, unknown>;
+    user: LmAppUser;
     /* fields this file makes when first needed: the muted nicks, chat id -> nick (last 300), the
      * game-server chat ids by nick and the last one given, the last mention notification (Date.now()),
      * init()'s intervals started, the point object lmPlayerPoint fills, the target's quadrant info */
     _lmMutedNicks?: Set<string>;
-    _lmChatNicks?: Map<number, string>;
+    _lmChatNicks?: Map<LmChatUserId, string>;
     _lmSrvChatIds?: Map<string, number>;
     _lmSrvChatNext?: number;
     _lmMentionNotifAt?: number;
     _lmIntervalsSet?: boolean;
     _lmSecPt?: { x?: number; y?: number };
     targetLbgpi?: number;
+}
+/* application.user: the agar.io account (economy-handlers.js keeps it on legendmod.user, server JSON
+ * of which these are the fields the modules read; dna / coins from the wallet amounts) or the
+ * stand-in of the user getter (app-chat-upload.js); every other field unknown */
+interface LmAppUser {
+    [field: string]: unknown;
+    dna?: number;
+    coins?: number;
+    trophy?: number;
+    skinCreateTokens?: number;
+    skinCreateVIPTokens?: number;
+    skins?: LmOwnedSkinsMap;
+    /* product id -> count */
+    boosts?: Record<string, number>;
+    rushBoosts?: Record<string, unknown>;
+    /* 'potion1'..'potion3' -> the slot's state */
+    potionsStatus?: Record<string, LmPotionSlot | null | undefined>;
+}
+/* a potion slot of potionsStatus (economy-handlers.js updatePotions / newPotion: status Number()ed,
+ * type = productId as the server sent it) */
+interface LmPotionSlot extends LmPotionTiming { status?: number; productId?: string; type?: string }
+/* a wallet row of an account's userInfo (server JSON) */
+interface LmWalletItem { productId?: string; quantity?: number }
+
+/* engine/core/app/app-core.js, app-menu.js: the members the checked files outside them use (those
+ * two files are not checked yet; their other members come with them) */
+interface LmApplication {
+    /* the old protocol branch of the key handlers (app-core.js: true) */
+    protocolMode: boolean;
+    /* the pause key's state (setPause) */
+    pause: boolean;
+    /* the canvas size factor (app-menu.js setCanvasScale: a positive number; 1 by default) */
+    canvasScale: number;
+    /* the menu shown / hidden; value: the fade in ms (none: at once) */
+    showMenu(value?: number): void;
+    hideMenu(value?: number): void;
+    /* option: the settings object to store under the localStorage key name ('ogarioSettings':
+     * defaultmapsettings, which goes through lmSettingsCommit) */
+    saveSettings(option: unknown, name: string): void;
+    /* a setting by its id (a script may pass any value: a known setting takes only one that fits) */
+    setSettings(id: string, checked: unknown): void;
+    /* opens the chat box, or sends what it holds */
+    enterChatMessage(): void;
+    /* bound: the unit / run the split is for (_lmSplitRun's id), passed on to core.split */
+    split(bound?: unknown): void;
+    doubleSplit(): void;
+    split16(): void;
+    /* on: the feed macro starts (true) or stops */
+    macroFeed(on: boolean): void;
+    setPause(): void;
+    setAutoPlay(): void;
+    quickResp(): void;
+    multiboxswap(): void;
+    onSpectate(): void;
+    /* the leaderboard HUD: position (its HTML), data (the extra HTML under it) */
+    displayLeaderboard(position: string, data?: string): void;
+    /* the text of a board element by its id (one line per row) and Copy LB */
+    boardText(id: string): string;
+    copyLb(): void;
+    /* the leaderboard fitted beside the minimap (the HUD scale) */
+    _lmLbFit(): void;
+    buildHotkeysControls(): void;
+    /* id: the container selector; name: the setting; callback: the name of an application method
+     * run on a change (min / max / step: the schema's range wins) */
+    addSliderBox(id: string, name: string, min: number, max: number, step: number | string, callback?: string): void;
+    /* app-menu.js: refreshes the Settings items that depend on another setting (set once the
+     * Settings tab is built) */
+    _lmDepRefresh?: () => void;
+    /* app-core.js: the chat lines sent this session (Up / Down in an empty chat box) and the one
+     * recalled (null: none) */
+    _lmSentHist?: string[];
+    _lmSentIdx?: number | null;
+    /* app-menu.js: Date.now() of this life's start (0: not playing) */
+    _lmLifeStartAt?: number;
+    /* agar-auth.js clears it on logout when it is there; never set on application (the account's
+     * wallet is legendmod.userInfo) */
+    userInfo?: { userWalletItems?: LmWalletItem[] } | null;
+    /* app-menu.js: the held input (feed, Pause, line split ...) ends at a multibox switch */
+    _lmFocusInputEnd(): void;
+    /* app-menu.js: P1's cells show P1's profile skin again (after its profile changed) */
+    _lmRefreshP1ProfileSkin(): void;
 }
 declare function lmSoundVolume(key: string): number;                            /* engine/core/agar-config/agar-actions.js */
 declare var Languageletter369: string;                                          /* the language packs ("dead") */
@@ -166,6 +249,8 @@ interface LmTeamMateExtra {
     _lmTeamWX?: number;
     _lmTeamWY?: number;
     _elRawCoords?: boolean;
+    /* an AgarTool player (modules/agartool.js), not a relay teammate */
+    _lmAgarTool?: boolean;
 }
 type LmTeamMate = InstanceType<typeof minimapCell> & LmTeamMateExtra;
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
@@ -310,9 +395,10 @@ declare function lmFoodReplaceAll(): void;
  * the blob it was decoded from, which lets the WebGL skin upload decode off the main thread;
  * videoWidth / videoHeight: it is a <video> of loadSkin's video branch, see Video below) or one
  * of its circle canvases (_lmSrc / _lmSrcRect: the source picture and the part of it drawn, for the
- * WebGL upload; _lmCircle: already cut to a circle) */
-interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number }
-interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean }
+ * WebGL upload; _lmCircle: already cut to a circle). never: a field the other kind has not (reads as
+ * undefined: the readers compare naturalWidth / videoWidth > 0, false on a canvas) */
+interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never }
+interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
 type LmSkinPic = LmSkinImage | LmAppSkinCanvas;
 /* url (+ '_cached', '_cached2', '_cached3', '_cached4') -> picture */
 type LmSkinCache = Record<string, LmSkinPic>;
@@ -539,7 +625,7 @@ interface LmApplication {
      * chat sounds (null: no URL) and the teammate target (targetStatus 0 none, 1 alive, 2 dead) */
     playerID: number | null;
     chatMutedUsers: Record<string, string>;
-    chatMutedUserIDs: number[];
+    chatMutedUserIDs: LmChatUserId[];
     chatHistory: LmChatLine[];
     commandHistory: LmChatLine[];
     lastMessageSentTime: number;

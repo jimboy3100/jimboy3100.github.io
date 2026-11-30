@@ -1929,7 +1929,7 @@
                 node &&
                 !node._failed &&
                 (
-                    node.naturalWidth >
+                    /** @type {number} */ (node.naturalWidth) >
                         0 ||
                     node.width >
                         0
@@ -4024,7 +4024,7 @@
                         var skinNode = activeKey !== skinUrl ? _skinCache3 : (application.customSkinsCache[skinUrl + "_cached"] || application.customSkinsCache[skinUrl]);
 
                         var mappedLayer = this.glSkinMap[activeKey];
-                        if (mappedLayer === undefined && skinNode && !skinNode._failed && (skinNode.naturalWidth > 0 || skinNode.width > 0)) {
+                        if (mappedLayer === undefined && skinNode && !skinNode._failed && (/** @type {number} */ (skinNode.naturalWidth) > 0 || skinNode.width > 0)) {
                             mappedLayer = this.uploadSkinTexture(activeKey, skinNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
                             if (this.glSkinArray !== skinArrayAtStart) {
                                 return abortCellBatch();

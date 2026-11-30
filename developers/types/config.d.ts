@@ -9,7 +9,14 @@ declare var $: any;
 
 /* window.legendmod and window.application by their bare names (the page's globals) */
 declare var legendmod: LmConnection;
-declare var application: LmApplicationMultibox & { [key: string]: any };
+declare var application: LmApplication;
+/* the bare name application as ui/team-panels.js Socket3updateTeamPlayer / Position / Death see it,
+ * the old Socket 3 relay (no caller: Socket3handler is not attached since app-ppv7.js Socket3connect
+ * became a stub). They key teamPlayers by the text of a checkPlayerNick index ("null" for an unknown
+ * nick, where the Death handler throws) and keep plain rows (temp, lastUpdatedTime) there, unlike
+ * every LmTeamMate reader. Kept as it was: the untyped view the index signature of application gave
+ * them, now for these three functions only (compatibility boundary). */
+type LmSocket3Application = any;
 
 /* LM_MB_MAX_PLAYERS, the most Multibox players with P1: engine/core/multibox/mb-players.js (checked) */
 

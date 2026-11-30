@@ -23,8 +23,10 @@
     var _ur = window._lmUR || String;
 
     function getHourlyBonusTimeLeftString() {
-        var ms = (window.application && typeof window.application.freeCoinTimeLeft === 'function')
-            ? window.application.freeCoinTimeLeft()
+        /* the economy handlers put freeCoinTimeLeft on legendmod (economy-handlers.js); application never
+         * had it, so the timed-event hourly bonus (_lmTimedEventState.hourlyBonus) was not counted here */
+        var ms = (window.legendmod && typeof window.legendmod.freeCoinTimeLeft === 'function')
+            ? window.legendmod.freeCoinTimeLeft()
             : (window.hourlyBonusFinalTimer ? Math.max(0, window.hourlyBonusFinalTimer - Date.now()) : 0);
         if (ms <= 0) return _ur('lmx.ui.readyBang');
         var totalSec = Math.floor(ms / 1000);

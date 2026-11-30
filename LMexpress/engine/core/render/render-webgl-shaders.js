@@ -2500,7 +2500,7 @@
             var layer = this.glSkinMap[key];
             if (layer === undefined) {
                 var node = cache[key + '_cached'] || cache[key];
-                if (node && !node._failed && (node.naturalWidth > 0 || node.width > 0)) layer = this.uploadSkinTexture(key, node, false);
+                if (node && !node._failed && (/** @type {number} */ (node.naturalWidth) > 0 || node.width > 0)) layer = this.uploadSkinTexture(key, node, false);
             }
             if (!(layer >= 0)) return -1;
             application._lmTouchSkin(key);

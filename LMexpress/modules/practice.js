@@ -127,7 +127,7 @@
         if (sp && sp.length) for (var i = 0; i < sp.length; i++) if (sp[i] && sp[i].active) return true;
         return false;
     }
-    /** @param {unknown} ws */
+    /** @param {unknown} ws @returns {ws is string} */
     function isRealWs(ws) {
         return typeof ws === 'string' && /^wss?:\/\//.test(ws) && ws.indexOf('replay') === -1 && ws.indexOf('/el-room/') === -1;
     }

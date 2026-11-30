@@ -177,6 +177,8 @@ function lmTop5TempTeammates(teamPlayers, top5, now) {
 
 /** @param {any} Socket3data a socket 3 relay message (server JSON) */
 function Socket3updateTeamPlayer(Socket3data) {
+    /** @type {LmSocket3Application} see its type */
+    var application = window.application;
     if (!Socket3data) return;
     var rawId = Socket3data.id || Socket3data.nick;
     if (!rawId) return;
@@ -213,6 +215,8 @@ function Socket3updateTeamPlayer(Socket3data) {
 
 /** @param {any} Socket3data a socket 3 relay message (server JSON) */
 function Socket3updateTeamPlayerPosition(Socket3data) {
+    /** @type {LmSocket3Application} see its type */
+    var application = window.application;
     var h = window.decodeURIComponent(escape(application.checkPlayerNick(Socket3data.id)));
     if (!application.teamPlayers[h]) {
         return;
@@ -231,6 +235,8 @@ function Socket3updateTeamPlayerPosition(Socket3data) {
 
 /** @param {any} Socket3data a socket 3 relay message (server JSON) */
 function Socket3updateTeamPlayerDeath(Socket3data) {
+    /** @type {LmSocket3Application} see its type */
+    var application = window.application;
     //var h = application.checkPlayerNick(Socket3data.id);	
     var h = window.decodeURIComponent(escape(application.checkPlayerNick(Socket3data.id)));
     application.teamPlayers[h].alive = false;
@@ -269,7 +275,7 @@ function Socket3MessageChat(chattypemsg, chatreader) {
 
 /**
  * @param {number} b chat type
- * @param {unknown} c sender id
+ * @param {LmChatUserId} c sender id
  * @param {string} x nick
  * @param {string} d text
  */

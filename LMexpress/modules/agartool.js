@@ -299,7 +299,7 @@
         var a = app();
         if (!a || !Array.isArray(a.teamPlayers)) return;
         var list = a.teamPlayers, relay = /** @type {Record<number, boolean>} */ ({}), i;
-        for (i = 0; i < list.length; i++) if (typeof list[i].id === 'number') relay[list[i].id >>> 0] = true;
+        for (i = 0; i < list.length; i++) if (typeof list[i].id === 'number') relay[/** @type {number} */ (list[i].id) >>> 0] = true; /* a number: checked before */
         var want = /** @type {Record<string, boolean>} */ ({}), now = Date.now(), kx = scale(0), ky = scale(1);
         S.members.forEach(function (m) {
             if (m.og && m.og.some(function (id) { return relay[id]; })) return; /* on the relay too: shown from there */
@@ -309,7 +309,7 @@
             var p = idx !== null ? list[idx] : null;
             if (!p) {
                 if (list.length >= 250 || typeof root.minimapCell !== 'function') return;
-                p = new root.minimapCell(key, m.nick, m.nick, '');
+                p = /** @type {LmTeamMate} */ (new root.minimapCell(key, m.nick, m.nick, '')); /* the constructor: checked above */
                 p._lmAgarTool = true;
                 p.setColor('', '');
                 list.push(p);

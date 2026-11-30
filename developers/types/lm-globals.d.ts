@@ -58,7 +58,7 @@ interface LmModules {
     VERSION?: string;
     isLegendWorld?: boolean;
     /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */
-    user?: { potionsStatus?: Record<string, unknown>; boosts?: Record<string, unknown>; rushBoosts?: Record<string, unknown> };
+    user?: { potionsStatus?: Record<string, LmPotionSlot | null | undefined>; boosts?: Record<string, number>; rushBoosts?: Record<string, unknown> };
     gameMode?: string;                            /* read by config-evaluators.js before legendmod.gameMode */
     safeAreaRing?: { x: number; y: number; radius: number }; /* app-skins.js minimap ring */
     lastGameOver?: unknown;                       /* challenges.js, before window._lmLastGameOverField */
@@ -68,7 +68,7 @@ interface Window {
     [key: string]: any;
     LM?: LmModules;                               /* LMexpress/modules/utils/_namespace.js */
     legendmod: LmConnection;                      /* engine/core/world/world-state.js + ws-client.js */
-    application: LmApplicationMultibox & { [key: string]: any }; /* engine/core/app/app-core.js */
+    application: LmApplication;                   /* engine/core/app/app-core.js (developers/types/app.d.ts) */
     lmMbPlayers: LmMbPlayers;                     /* engine/core/multibox/mb-players.js */
     /* null: the main player is the one you control (written by lmSetMbUnit only) */
     multiboxPlayerEnabled: number | null;

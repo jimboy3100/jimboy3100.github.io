@@ -1079,7 +1079,7 @@
             e.preventDefault(); e.stopPropagation();
             if (isMenuVisible()) return; /* B6 */
             debounced(function () {
-                if (typeof application !== 'undefined' && application && typeof application.sendTeamWave === 'function') application.sendTeamWave(1);
+                if (typeof application !== 'undefined' && application && typeof application.sendTeamWave === 'function') application.sendTeamWave();
             }, 'wave', 600);
         }, { passive: false });
 

@@ -62,5 +62,16 @@ if (handler) {
 }
 check('its saved on / off is no longer deleted at load', !/localStorage\.removeItem\('lmClaimRemind'\)/.test(src + '\n' + syncSrc));
 
+/* the hourly bonus countdown text (economy-helpers.js) asks legendmod.freeCoinTimeLeft (economy-handlers.js),
+ * the one owner of it: application has no such method, which left the timed-event bonus uncounted */
+{
+    const helpers = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'economy', 'economy-helpers.js'));
+    const w = { legendmod: { freeCoinTimeLeft: () => 83000 }, application: {}, _lmUR: (k) => k };
+    w.window = w;
+    vm.runInNewContext(helpers, w);
+    check('hourly bonus text: legendmod.freeCoinTimeLeft (83 s: 01:23)', typeof w.getHourlyBonusTimeLeftString === 'function' && w.getHourlyBonusTimeLeftString() === '01:23');
+    w.legendmod.freeCoinTimeLeft = () => 0;
+    check('hourly bonus text: ready at 0', w.getHourlyBonusTimeLeftString() === 'lmx.ui.readyBang');
+}
 console.log(fail ? fail + ' failed' : 'all reward bell checks passed');
 process.exit(fail ? 1 : 0);

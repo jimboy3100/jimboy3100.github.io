@@ -1984,7 +1984,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             }
             var key = app.customSkinsMap[this._lmFbKey];
             var img = key && app.customSkinsCache[key + "_cached4"];
-            if (!img || img._failed || !(img.naturalWidth > 0 || img.width > 0)) return null;
+            if (!img || img._failed || !(/** @type {number} */ (img.naturalWidth) > 0 || img.width > 0)) return null;
             /* MB-R02: a profile skin set by the owner prevents nick-based
              * resolution from overwriting it (matches the Canvas2D main guard). */
             if (this._lmProfileSkin && !this.skin) return null;
@@ -3553,11 +3553,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                                                 node &&
                                                 !node._failed &&
                                                 (
-                                                    node.naturalWidth >
+                                                    /** @type {number} */ (node.naturalWidth) >
                                                         0 ||
                                                     node.width >
                                                         0 ||
-                                                    node.videoWidth >
+                                                    /** @type {number} */ (node.videoWidth) >
                                                         0
                                                 )
                                             ) {
@@ -3670,11 +3670,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                                                 node &&
                                                 !node._failed &&
                                                 (
-                                                    node.naturalWidth >
+                                                    /** @type {number} */ (node.naturalWidth) >
                                                         0 ||
                                                     node.width >
                                                         0 ||
-                                                    node.videoWidth >
+                                                    /** @type {number} */ (node.videoWidth) >
                                                         0
                                                 )
                                             ) {
@@ -3757,8 +3757,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                                                 nodeFB &&
                                                 !nodeFB._failed &&
                                                 (
-                                                    nodeFB
-                                                        .naturalWidth >
+                                                    /** @type {number} */ (nodeFB
+                                                        .naturalWidth) >
                                                         0 ||
                                                     nodeFB
                                                         .width >

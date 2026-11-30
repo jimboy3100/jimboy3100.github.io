@@ -101,7 +101,7 @@
     /* kept as they are when a theme leaves them out (optional parts of a package) */
     var KEEP_KEYS = { customBackground: 1, customCursor: 1 };
     var SOUND_KEYS = ['messageSound', 'commandSound', 'virusSoundurl'];
-    /** @type {Record<string, string>} */
+    /** @type {Record<string, 'setMessageSound' | 'setCommandSound' | 'setvirusSound'>} the application method of each sound */
     var SOUND_SETTERS = { messageSound: 'setMessageSound', commandSound: 'setCommandSound', virusSoundurl: 'setvirusSound' };
 
     /** @returns {any} LM_THEME_DEFAULTS: the shipped theme defaults by key (engine global, untyped), or null */
