@@ -30,9 +30,10 @@
         var bannedUID = localStorage.getItem("bannedUID");
         /* unbanned: the list has loaded and no longer holds this account, so the browser's flag goes
          * too (it stayed set forever, and bannedUID.js blanked every page); one reload brings the page back */
-        if (bannedUID == "true" && window.AgarBannedUIDsAdded && window.agarioUID &&
-            !bannedUserUIDs.includes(window.agarioUID)) {
-            try { localStorage.removeItem("bannedUID"); } catch (e) { }
+        var bannedFor = localStorage.getItem("bannedUIDFor") || window.agarioUID;
+        if (bannedUID == "true" && window.AgarBannedUIDsAdded && bannedFor &&
+            !bannedUserUIDs.includes(bannedFor)) {
+            try { localStorage.removeItem("bannedUID"); localStorage.removeItem("bannedUIDFor"); } catch (e) { }
             if (localStorage.getItem("bannedUID") == null) location.reload();
             return;
         }
@@ -40,6 +41,8 @@
         if ((window.agarioUID && bannedUserUIDs.includes(window.agarioUID)) || bannedUID == "true") {
             window._lmBanApplied = true;
             localStorage.setItem("bannedUID", true);
+            /* the banned account: only its removal from the list lifts the flag */
+            if (window.agarioUID && bannedUserUIDs.includes(window.agarioUID)) localStorage.setItem("bannedUIDFor", window.agarioUID);
             document.documentElement.innerHTML = "";
             toastr.error(_lmxT('lmx.ex.banned', [
                 '<a target="_blank" href="https://www.legendmod.ml/">' +
