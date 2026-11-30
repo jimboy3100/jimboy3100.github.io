@@ -1,5 +1,6 @@
 /* Multibox players (core/multibox/mb-players.js, mb-camera-hud.js; application in core/app/).
- * A unit is a spect.js connection (player true); its other fields stay `any` (index signature).
+ * A unit is a spect.js connection (player true; window.spects also holds the Full Map tiles and the
+ * spectator, the same class): only the members the checked files read are typed, no index signature.
  * Selection (no other writer):
  *  - lmMbPlayers.selectPlayer(target, why) is the one selection operation: the user's kinds
  *    ('roster', 'switch', 'api', 'user') go to application._lmMbFocus (a dead unit chosen respawns
@@ -11,7 +12,6 @@
  *  - lmMbProfileIdx(p) only reads the profile a player plays (-1: unassigned);
  *    application.ensureMbSlots() is the allocator of application.mbSlots. */
 interface LmMbUnit {
-    [key: string]: any;
     /* true: a multibox player (false: a Full Map tile or the in-game spectator) */
     player: boolean;
     number: ConnectionId;
@@ -25,6 +25,55 @@ interface LmMbUnit {
     _lmUnitState?: LmMbUnitState;
     _lmUnitWhy?: string;
     _lmUnitAt?: number;
+    /* resetConnectionState: the URL it opened (legendmod.ws), its nick sent (handleSendNick) */
+    ws: string | null;
+    nick: string | null;
+    /* the border is known (opcode 64) */
+    mapOffsetFixed: boolean;
+    /* Date.now() of its last world update (0: none on this socket) */
+    time: number;
+    /* Full Map: the tile centre in canonical world coordinates (null: no tile) */
+    staticX: number | null;
+    staticY: number | null;
+    /* its own cells' centre (updatePlayerPosition): undefined until its first own cell */
+    playerX: number;
+    playerY: number;
+    playerSize: number;
+    playerMass: number;
+    /* the highest playerMass of this socket's life */
+    playerScore: number;
+    /* the cell ids the server gave it on this socket (a getter / setter of _lmOwnIdList) */
+    playerCellIDs: number[];
+    /* its lives (spawns), never reset; _lmLifeEnded: the life lmMbUnitLifeEnd recorded */
+    _lmLife: number;
+    _lmLifeEnded?: number;
+    /* lmTimeAlive (history-badges.js): the life's start and end (Date.now(), 0: none) */
+    _lmAliveAt?: number;
+    _lmAliveEnd?: number;
+    /* the split prediction's own ids in spawn order (render-2d-overlays.js markSplitPrediction) */
+    _lmSplitOrd?: number[];
+    /* the last Limit position direction (0 up, then clockwise in eighths) */
+    _lmLineDir?: number;
+    /* the opcode 242 anchor of the server clock (lmNativeServerNow), undefined before the first */
+    _lmServerClock?: { generation: number; serverMs: number; receivedMono: number; replayMs?: number | null } | null;
+    /* the main connection's counter only: undefined on a unit (lmNativeServerNow tells the two apart by it) */
+    _connectSeq?: undefined;
+    /* the main connection's measured ping: no unit writes one (readers fall back to drawRender.ping) */
+    ping?: number | null;
+    isSocketOpen(): boolean;
+    /* its own cells (_lmAdoptOwn / _lmOwnDrop), the index itself: read only */
+    getOwnPlayerCells(): LmCell[];
+    _lmOwnDrop(cell: LmCell): boolean;
+    /* border known and orientation verified (or a conflicted player) / verified for the reconciliation */
+    transformReady(): boolean;
+    _lmFeedOk(): boolean;
+    _lmWorldStamp(): number;
+    _lmFresh(now?: number): boolean;
+    _lmCoverageOk(now?: number): boolean;
+    /* the server camera on the tile (raw target, default the current one) */
+    _lmTileArrived(raw?: number[] | null, now?: number): boolean;
+    /* its server view [x0, y0, x1, y1] in the main display space, filled into out (null: unknown) */
+    _lmServerViewDisplay(out?: number[], anyAge?: boolean): number[] | null;
 }
 /* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit) or an automatic change (never spawns) */
 type LmMbSelectWhy = 'roster' | 'switch' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | string;

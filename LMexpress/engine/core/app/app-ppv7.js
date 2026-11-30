@@ -2578,7 +2578,7 @@
              * coordinates), kept while the cursor rests on the cell: mirrored with the map, or the
              * cell turned to the mirrored server direction. The keep-moving offsets (distX/Y) are
              * server / world units and stay as they are. */
-            /** @param {{ [key: string]: unknown, _lmLineDir?: number } | null | undefined} o the connection or a unit */
+            /** @param {LmConnection | LmMbUnit | null | undefined} o the connection or a unit */
             var flipDir = function (o) {
                 if (!o || !Number.isInteger(o._lmLineDir)) return;
                 /* Number.isInteger checked it above */
