@@ -76,6 +76,8 @@ interface LmConnection {
     _lmConnTo(next: LmConnState, why: LmConnWhy, onlyFrom?: LmConnState): boolean;
     _lmConnCloseStart(): void;
     _lmConnCloseEnd(): void;
+    /* reopens the private server whose retries wait or gave up ('online', Play after the give-up); whether it connected */
+    _lmReopenLost(): boolean;
     _lmConnRx(): void;
     /* 'live': handshaking, open or practice (the reader of the state for decisions) */
     _lmConnIs(kind: LmConnKind): boolean;

@@ -223,14 +223,15 @@ window.lmSessionType = lmSessionType;
  * when an agar.io server sent no world update for 3 s (the freeze detector's major freeze), counted
  * from the opening; agar.io streams the world to the menu too. Not judged: no socket (nothing
  * chosen), Practice, replays, the 3 s after the tab comes back, the silence of other servers or of
- * Battle Royale (some send nothing before a spawn), and master's "no server found" (Play retries).
+ * Battle Royale (some send nothing before a spawn), master's "no server found" (Play retries) and
+ * a private server's retries given up (_lmConnState 'gave-up': Play reopens it, LM._lmReopenLost).
  * now: performance.now() (_lmND's clock)
  * @param {LmConnection | null | undefined} LM
  * @param {number} now
  * @param {LmMaster | null | undefined} master window.master (master-client.js: _lmFindGaveUp)
  * @returns {'' | 'connecting' | 'closed' | 'stalled'} */
 function lmPlayBlockReason(LM, now, master) {
-    if (!LM || (master && master._lmFindGaveUp) || (window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn || window._lmReplayQuiet) return '';
+    if (!LM || (master && master._lmFindGaveUp) || LM._lmConnState === 'gave-up' || (window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn || window._lmReplayQuiet) return '';
     /** @type {(WebSocket & { _lmPractice?: boolean }) | null} the Practice arena's stand-in socket carries _lmPractice */
     var s = LM.socket;
     if (!s || s._lmPractice || String(LM.ws || '').indexOf('replay') !== -1) return '';

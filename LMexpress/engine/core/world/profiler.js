@@ -7,21 +7,10 @@
     var application = window.application;
     /* Network back while an auto-reconnect is waiting: connect now instead of
      * sitting out the backoff; after the retries gave up, reopen that server
-     * (still the current one). Never when a socket is already connecting/open
-     * (no second socket). */
+     * (still the current one). The one reopen (ws-client.js _lmReopenLost), which
+     * Play after the give-up uses too. */
     window.addEventListener('online', function () {
-        var ws = LM._reconnTimer ? LM._lmReconnWs : LM._lmReconnGaveUpWs;
-        if (!ws) return;
-        if (LM.socket && LM.socket.readyState <= 1) return;
-        if (!LM._reconnTimer && LM.ws !== ws) return;
-        if (LM._reconnTimer) clearTimeout(LM._reconnTimer);
-        LM._reconnTimer = null;
-        LM._lmReconnGaveUpWs = null;
-        if (window.core && window.core.connect) {
-            LM._lmAutoReconnect = true;
-            window.core.connect(ws);
-            LM._lmAutoReconnect = false;
-        }
+        LM._lmReopenLost();
     });
     /* Protocol inventory (developer tool, off unless window._lmProtocolAuditEnabled = true in the
      * console): which raw opcodes and protobuf (102) types an official agar.io server really

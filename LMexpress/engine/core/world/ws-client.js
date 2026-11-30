@@ -2138,7 +2138,7 @@
          * *               practice start (modules/practice.js)            practice
          * practice        practice end (practice teardown)                idle
          * Besides the * rows, gave-up, outdated, replay and idle have no way out (reconnect-wait:
-         * master gave up); the retry timer and the 'online' listener reach connecting through connect.
+         * master gave up); the retry timer, 'online' and Play after a give-up (_lmReopenLost) reach connecting through connect.
          *
          * An illegal step is refused (the state stays where it was), counted (lmCounters
          * illegalConnTransitions) and warned once per pair. Escape: window._lmConnLenient = true
@@ -2154,7 +2154,7 @@
          * - clientKey || !connectionIntegrity in sendMessage / sendPosition: state open (the
          *   handshake opcodes 254/255 go out in handshaking and keep their own path).
          * - _reconnTimer / _lmReconnWs truthiness: state reconnect-wait (the timer id stays for
-         *   clearTimeout); _lmReconnGaveUpWs truthiness ('online' listener): state gave-up.
+         *   clearTimeout); _lmReconnGaveUpWs truthiness (_lmReopenLost): state gave-up.
          * - _lmAutoReconnect (connect keeps the backoff): from === reconnect-wait or gave-up.
          * - master._lmFindGaveUp / window._lwReconnecting for the main socket: gave-up /
          *   reconnect-wait (master keeps its own counters: _unexpectedFails, _lmRealmTries).
@@ -2209,6 +2209,25 @@
             else if (m && s && (m.connectionGeneration !== s.g || m._unexpectedFails !== s.f || (m._lmRealmTimer && m._lmRealmTimer !== s.rt))) this._lmConnTo('reconnect-wait', 'master recovery');
             else if (this._lmClientOutdated !== undefined && this._lmClientOutdated === (this._connectSeq || 0)) this._lmConnTo('outdated', 'client outdated');
             else this._lmConnTo('idle', 'no reconnect');
+        },
+        /* Reopens the private server whose retries are waiting (connect now instead of sitting out the
+         * backoff) or gave up (still the current one): the network coming back ('online', profiler.js)
+         * and Play / Spectate after the give-up (master._lmPlayReconnect; the toast says "Press Play to
+         * reconnect"). Never when a socket is already connecting or open (no second socket: Practice's
+         * stand-in, a replay), nor for a server the player has left. Whether it connected. */
+        _lmReopenLost() {
+            var ws = this._reconnTimer ? this._lmReconnWs : this._lmReconnGaveUpWs;
+            if (!ws) return false;
+            if (this.socket && this.socket.readyState <= 1) return false;
+            if (!this._reconnTimer && this.ws !== ws) return false;
+            if (this._reconnTimer) clearTimeout(this._reconnTimer);
+            this._reconnTimer = null;
+            this._lmReconnGaveUpWs = null;
+            if (!window.core || !window.core.connect) return false;
+            this._lmAutoReconnect = true;
+            window.core.connect(ws);
+            this._lmAutoReconnect = false;
+            return true;
         },
         /* the one reader of the state for decisions (no flag re-derived): 'live' = handshaking, open
          * or practice, a socket of this connection went open (onOpen; Practice's stand-in): what

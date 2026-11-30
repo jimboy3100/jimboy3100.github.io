@@ -102,6 +102,39 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check("'online' never reopens a server the player has left", w.sockets.length === m);
 })();
 
+/* 3b. Play after the private server's retries gave up (state gave-up, toast "Press Play to reconnect"):
+ * the play gate lets it through and Play / Spectate (the real master.setNick / spectate and
+ * _lmPlayReconnect) reopen that server once through the reopen of 'online' (LM._lmReopenLost), not
+ * master's agar.io reconnect; nothing for a server the player has left */
+(function () {
+    const w = world({ loggedIn: false }), L = w.LM;
+    const pbr = new Function('window', cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason') + '\nreturn lmPlayBlockReason;')({ LMPractice: null });
+    const play = cut(msrc, '        /* Play / Spectate after a give-up', '/*\t\t\n        setNick() {') + ',\n' + cut(msrc, '        spectate() {', '        updatePartyToken() {');
+    const master = new Function('self', '$', 'fancyCount2', 'return ({' + play + '});')({ core: { sendNick() { }, sendSpectate() { } }, legendmod: L }, () => ({ val: () => 'me' }), (s) => s.length);
+    let mReconnects = 0;
+    master.login = () => { }; master.reconnect = () => { mReconnects++; }; master._lmFindGaveUp = false;
+    L.connect(EL); L.socket.readyState = 1;
+    w.flushes.length = 0; w.now = 10000; L.socket.readyState = 3; L.socket.onclose({ code: 1006 });
+    /* the drop flushed the connection (flushCellsData > flushSpecsData closes every multibox unit and
+     * Full Map tile): no unit is left on the old connection for the reopen */
+    const flushed = w.flushes.length > 0;
+    w.failAll();
+    check("gave-up: Play is not blocked ('closed' kept it off for good)", L._lmConnState === 'gave-up' && pbr(L, 0, master) === '', L._lmConnState + ' / ' + JSON.stringify(pbr(L, 0, master)));
+    const n = w.sockets.length; master.setNick();
+    check('Play after the give-up reopens the server once, not master\'s agar.io reconnect (the drop flushed the units)',
+        flushed && w.sockets.length === n + 1 && w.sockets[n].url === EL && L.ws === EL && L._lmConnState === 'connecting' && !mReconnects, (w.sockets.length - n) + ' / ' + L._lmConnState + ' / ' + mReconnects);
+    master.setNick(); master.spectate();
+    check('    ... Play and Spectate while it connects open nothing (gate: connecting)', w.sockets.length === n + 1 && pbr(L, 0, master) === 'connecting');
+    /* that fails too: a new retry round that gives up again; Spectate reopens it as well */
+    L.socket.readyState = 3; L.socket.onclose({ code: 1006 }); w.failAll();
+    const k = w.sockets.length; master.spectate();
+    check('    ... the next give-up: Spectate reopens it too', L._lmConnState === 'connecting' && w.sockets.length === k + 1 && w.sockets[k].url === EL, L._lmConnState);
+    L.socket.readyState = 3; L.socket.onclose({ code: 1006 }); w.failAll();
+    L.connect('wss://imsolo.pro:2102/'); L.socket.readyState = 3;
+    const j = w.sockets.length; master.setNick();
+    check('    ... Play never reopens a server the player has left', w.sockets.length === j && !mReconnects);
+})();
+
 /* 4. replay URL: its socket's late error/close does not flush the replayed world */
 (function () {
     const w = world({ loggedIn: false });
@@ -317,6 +350,10 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         early === 'connecting' && seq.join() === 'connecting,closing,reconnect-wait', early + ' / ' + seq.join());
     check("watchdog: the closed socket stays LM.socket during the retry wait, as after any close (Play waits: 'closed')",
         L.socket === s0 && !!s0 && s0.readyState !== 1 && playGate(L, 0, null) === 'closed', (L.socket === s0) + ' / ' + JSON.stringify(playGate(L, 0, null)));
+    /* every retry black-holed too: the 2-minute cap gives up; Play is enabled again (Play reopens, 3b) */
+    after(600000);
+    check("watchdog: retries black-holed until the give-up (gave-up): Play is not blocked any more",
+        L._lmConnState === 'gave-up' && !L._reconnTimer && playGate(L, 0, null) === '', L._lmConnState + ' / ' + JSON.stringify(playGate(L, 0, null)));
     reset();
     L.connect(EL); let s = L.socket; s.readyState = 1; s.onopen(); after(14999); const opened = seq.join(); after(1);
     check('watchdog: open with no server data for 15 s: handshaking > closing > reconnect-wait (not at 14.999 s)',
@@ -356,7 +393,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 (function () {
     const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
     const oc = cut(msrc, '        onConnect() {', '        onDisconnect() {');
-    const sn = cut(msrc, '        setNick() {', '/*\t\t\n        setNick() {');
+    const sn = cut(msrc, '        /* Play / Spectate after a give-up', '/*\t\t\n        setNick() {');
     const pbr = cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason');
     let now = 1e6; const timers = []; let reconnects = 0;
     const self = { core: { sendNick() { } }, legendmod: { serverType: 'agario' } };

@@ -1393,12 +1393,22 @@
         notifyToken(n) {
             this.sendRecaptchaResponse(n);
         },
-        setNick() {
+        /* Play / Spectate after a give-up connect again, as its toast says: master's own (no server
+         * found, 8 drops, realm refusals: a new agar.io arena) or the private server's retries
+         * (LM state 'gave-up' without master's: LM._lmReopenLost reopens that server) */
+        /** @param {string} reason */
+        _lmPlayReconnect(reason) {
             if (this._lmFindGaveUp) {
                 if (typeof this._lmResetRealmRecovery === "function") this._lmResetRealmRecovery(true);
                 else this._lmFindGaveUp = false;
-                this.reconnect(false, "play-after-no-server");
+                this.reconnect(false, reason);
+                return;
             }
+            var lm = self.legendmod;
+            if (lm && lm._lmConnState === "gave-up" && typeof lm._lmReopenLost === "function") lm._lmReopenLost();
+        },
+        setNick() {
+            this._lmPlayReconnect("play-after-no-server");
             this.login();
             var result = $("#nick").val();
             //if (result && result.length > 15) {
@@ -1425,11 +1435,7 @@
         },	
 */		
         spectate() {
-            if (this._lmFindGaveUp) {
-                if (typeof this._lmResetRealmRecovery === "function") this._lmResetRealmRecovery(true);
-                else this._lmFindGaveUp = false;
-                this.reconnect(false, "spectate-after-no-server");
-            }
+            this._lmPlayReconnect("spectate-after-no-server");
             if (self.core) {
                 self.core.sendSpectate();
             }
