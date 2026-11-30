@@ -1297,10 +1297,10 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('BR footer: no zone (0): no "Shrink time"', !footer(0).includes('game2.shrinkTime'));
         check('BR footer: 90 s left: "Shrink time: 89/90", counted from shrinkTime', /game2\.shrinkTime: (89|90)</.test(footer(now + 90500)));
         check('BR footer: server clock 30 s ahead (serverTimeDiff): 60 s left', /game2\.shrinkTime: (59|60)</.test(footer(now + 90500, -30000)));
-        const reset = (ogSrc.match(/if \(this\.battleRoyale\) \{ this\.battleRoyale\.joined = false;[^\n]*\}/) || [''])[0];
-        const self = { battleRoyale: { joined: true, started: true, countdown: false, players: 9, shrinkTime: now + 5000, timeLeft: 5 } };
+        const reset = (ogSrc.match(/if \(this\.battleRoyale\) \{\r?\n\s*var _lmBr = this\.battleRoyale;[\s\S]*?\r?\n\s*\}/) || [''])[0];
+        const self = { battleRoyale: { joined: true, started: true, countdown: false, players: 9, shrinkTime: now + 5000, timeLeft: 5, radius: 4000 } };
         run(reset, {}, self);
-        check('BR: a new game server clears the zone timer of the previous lobby', !!reset && self.battleRoyale.shrinkTime === 0 && self.battleRoyale.timeLeft === 0 && self.battleRoyale.players === 0);
+        check('BR: a new game server clears the zone timer of the previous lobby (and its ring)', !!reset && self.battleRoyale.shrinkTime === 0 && self.battleRoyale.timeLeft === 0 && self.battleRoyale.players === 0 && self.battleRoyale.radius === 0);
     }
 
     // "On this server": players (and bot groups) from the whole agar.io leaderboard, no fake capacity

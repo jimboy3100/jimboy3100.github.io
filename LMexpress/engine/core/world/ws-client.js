@@ -577,7 +577,14 @@
             this.chatableServer = false;
             this.fbOnline = [];
             /* A new server is a new Battle Royale lobby. */
-            if (this.battleRoyale) { this.battleRoyale.joined = false; this.battleRoyale.started = false; this.battleRoyale.countdown = false; this.battleRoyale.players = 0; this.battleRoyale.shrinkTime = 0; this.battleRoyale.timeLeft = 0; }
+            /* the old arena's ring, its target and the last game's ranks go too: they stayed drawn
+             * until the next opcode 178 (maxRadius is not per lobby and stays) */
+            if (this.battleRoyale) {
+                var _lmBr = this.battleRoyale;
+                _lmBr.joined = false; _lmBr.started = false; _lmBr.countdown = false; _lmBr.players = 0; _lmBr.shrinkTime = 0; _lmBr.timeLeft = 0;
+                _lmBr.state = 0; _lmBr.startTime = 0; _lmBr.x = 0; _lmBr.y = 0; _lmBr.radius = 0;
+                _lmBr.targetX = 0; _lmBr.targetY = 0; _lmBr.targetRadius = 0; _lmBr.rank = []; _lmBr.playerRank = 0;
+            }
             /* AP-13: the native phase (type 68) was the old server's: its banner goes too */
             if (this === window.legendmod && this.battleRoyalePhase) { this.battleRoyalePhase = null; try { document.dispatchEvent(new CustomEvent('battleRoyalePhaseUpdate', { detail: null })); } catch (e) { } }
             this.imsoloPartyFriend = null;

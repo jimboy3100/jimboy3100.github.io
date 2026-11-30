@@ -1059,6 +1059,18 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     }
 })();
 
+/* a new server is a new Battle Royale lobby: the old arena's ring, target and ranks go with connect() */
+(function () {
+    const w = world({});
+    w.LM.battleRoyale = { state: 2, players: 9, startTime: 5, shrinkTime: 7, timeLeft: 3, x: 100, y: -200, radius: 5000, targetX: 50, targetY: 60, targetRadius: 900,
+        maxRadius: 11313, rank: [{ place: 1, name: 'a' }], playerRank: 2, joined: true, started: true, countdown: true };
+    w.LM.connect(EL);
+    const b = w.LM.battleRoyale;
+    check('connect: the Battle Royale state, ring, target and ranks of the old server are reset (maxRadius kept)',
+        !b.joined && !b.started && !b.countdown && b.state === 0 && b.players === 0 && b.startTime === 0 && b.shrinkTime === 0 && b.timeLeft === 0 &&
+        b.x === 0 && b.y === 0 && b.radius === 0 && b.targetX === 0 && b.targetY === 0 && b.targetRadius === 0 && b.rank.length === 0 && b.playerRank === 0 && b.maxRadius === 11313, JSON.stringify(b));
+})();
+
 /* Play and the spawn packets after a disconnect or without the page boxes: the real LM.sendNick,
  * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
 (function () {
