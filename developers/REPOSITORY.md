@@ -25,8 +25,7 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | `agarscripts/` | Old Legend userscripts that pages still link (`DiscordSIP.user.js`, `VidMod.user.js`, `Voicechat.user.js`, `legendmod.user.js`, `goodoldlegendmod.user.js`) and `icon16.png`. |
 | `server-side/` | Source of the small servers behind the site (socket and monitor server, settings store, clan server and extension), kept as reference for redeploying them; the site never loads them. |
 | `knowledge/`, `.well-known/` | Facts for search engines and assistants, app links, security contact, certificate validation. |
-| `developers/` | The developers page, `i18n/` (language sources, scanner, build), `tests/` (local test suite, see `tests/README.md`), `tools/`, `build/` (TypeScript build, `package.json` pins its tools), `bench/`, `audit/manifest.json`. |
-| `src/` | TypeScript sources of the migrated modules; `node developers/build/build.js` builds each into its public classic script (e.g. `LMexpress/engine/mergetimer.js`, committed, never edit it by hand); see `developers/build/README.md`. |
+| `developers/` | The developers page, `i18n/` (language sources, scanner, build), `tests/` (local test suite, see `tests/README.md`), `tools/`, `types/` (contracts and page globals of the type check: the types are JSDoc comments in the plain .js files, checked by `tools/typecheck.js`, whose checker `package.json` pins), `bench/`, `audit/manifest.json`. |
 | `wasm/`, `monitor/`, `nicks/`, `AjaxData/` | WebAssembly parser sources and builds, the player monitor pages, nickname tools, old licence data. |
 
 ## Deletion rules

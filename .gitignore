@@ -17,5 +17,3 @@ developers/tests/out/
 # Generated analysis output
 graphify-out/
 developers/node_modules/
-# the TypeScript build (developers/build/README.md), also where a global ignore has build/
-!developers/build/

@@ -106,9 +106,10 @@ One owner per state domain; other code reads it or calls the owner. Files are un
   `application`, `drawRender`, `spects`, `defaultmapsettings`, ...). The owners above are a
   convention; only load-time dependencies (`loadorder.js`), duplicate names and bodies
   (`duplication.js`), helper owners (`helperowners.js`) and setting owners (`settings.js` S9) are checked.
-- **No TypeScript build.** GitHub Pages serves the files as they are. Types are checked without a build
-  (`developers/tools/typecheck.js`, checkJs) on three files so far; page globals are declared in
-  `developers/types/lm-globals.d.ts`.
+- **No TypeScript build.** GitHub Pages serves the files as they are. Types are comments only: JSDoc
+  and `// @ts-check` in the plain .js files listed in `developers/tsconfig.check.json`, checked strict
+  without a build by `developers/tools/typecheck.js`; page globals and domain contracts are declared in
+  `developers/types/` (`lm-globals.d.ts`). No .ts sources, no generated output.
 - **Large files.** `engine/spect.js`, `core/world/ws-client.js`, `packet-dispatcher.js`,
   `economy-handlers.js` and several render files are thousands of lines.
 
@@ -117,7 +118,7 @@ Migration plan (phases in order) and status:
 | Phase | Status |
 | --- | --- |
 | 1. Canonical source and module extraction | engine split by domain into `engine/core/` and `LMexpress/modules/` as classic scripts; no ES modules or build yet |
-| 2. TypeScript | checkJs pilot (`developers/tsconfig.check.json`); no conversion in progress |
+| 2. TypeScript | as comments only: JSDoc types + `// @ts-check` in plain .js files, checked strict by `developers/tools/typecheck.js` (`developers/tsconfig.check.json`) |
 | 3. State ownership and lifecycle | single writers in place for the selected player and profile slots; a player lifecycle state machine and one `selectPlayer` operation are not decided |
 | 4. Agent infrastructure | these documents and the architecture checks |
 | 5. Startup and rendering | lazy features through `L.load` (Replay Studio, Practice on first open); WebGL state cache `_lmGlPass` |

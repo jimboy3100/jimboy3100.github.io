@@ -65,21 +65,6 @@
    "fix": "run: node developers/skins/build-registry.js"
   },
   {
-   "id": "src-build",
-   "header": "Generated from src/",
-   "outputs": [],
-   "inputs": [
-    "src/**",
-    "developers/build/**"
-   ],
-   "check": [
-    "developers/build/build.js",
-    "--check"
-   ],
-   "needs": "developers/node_modules",
-   "fix": "change the source in src/ and run: node developers/build/build.js (tooling: npm ci in developers/)"
-  },
-  {
    "id": "settings-types",
    "outputs": [
     "developers/types/settings.generated.d.ts"

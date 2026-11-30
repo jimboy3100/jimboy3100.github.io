@@ -1,13 +1,10 @@
 #!/usr/bin/env node
-/* Type check (owner audit "new 6", ARCH-03; "new 7" build pilot and typed contracts). Two projects,
- * nothing emitted:
+/* Type check without a build step (owner audit "new 6", ARCH-03; typed contracts). The types are
+ * comments only: JSDoc in plain .js files, nothing emitted, no TypeScript sources.
  *   developers/tsconfig.check.json  plain engine files read as JavaScript (allowJs + checkJs, strict),
  *     the page's globals and domain contracts in developers/types/ (lm-globals.d.ts references one
  *     .d.ts per domain); each checked file starts with // @ts-check. GitHub Pages serves those files
  *     as they are.
- *   developers/tsconfig.json  the TypeScript sources in src/ (strict), the page globals they use in
- *     src/types/page.d.ts. developers/build/build.js builds them into their public classic scripts
- *     and runs this check through check() below (developers/build/README.md).
  *
  * Before the checker (command line only), two quick checks that need no TypeScript:
  *   - developers/types/settings.generated.d.ts is up to date with LM_SETTINGS_SCHEMA / DEFAULTS
@@ -29,7 +26,6 @@ const path = require('path'), fs = require('fs'), cp = require('child_process');
 const DEV = path.join(__dirname, '..');
 const ROOT = path.join(DEV, '..');
 const CONFIG = path.join(DEV, 'tsconfig.check.json');
-const SRC_CONFIG = path.join(DEV, 'tsconfig.json');
 
 /* the string literals of `type Name = 'a' | 'b';` in a .d.ts / of the first [...] after a marker in a file */
 function unionOf(file, name) {
@@ -68,14 +64,8 @@ function findTsc() {
     return null;
 }
 
-/* the files a project checks: "files" of tsconfig.check.json, the .ts files of src/ for tsconfig.json */
+/* the files a project checks: the .js entries of its "files" */
 function countFiles(config) {
-    if (config === SRC_CONFIG) {
-        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) =>
-            n + (e.isDirectory() ? walk(path.join(d, e.name)) : /\.ts$/.test(e.name) ? 1 : 0), 0);
-        const src = path.join(ROOT, 'src');
-        return fs.existsSync(src) ? walk(src) : 0;
-    }
     return require(config).files.filter((f) => /\.js$/.test(f)).length;
 }
 
@@ -92,7 +82,7 @@ function version(tsc) {
     return tsc.version || cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
 }
 
-module.exports = { findTsc, check, version, contracts, CONFIG, SRC_CONFIG };
+module.exports = { findTsc, check, version, contracts, CONFIG };
 
 if (require.main === module) {
     const t0 = Date.now();
@@ -109,14 +99,13 @@ if (require.main === module) {
         process.exit(0);
     }
     const v = version(tsc);
-    let failed = 0;
-    for (const [name, config] of [['js', CONFIG], ['src', SRC_CONFIG]]) {
-        const r = check(tsc, config);
-        if (r.ok) { console.log('typecheck ok (' + name + '): ' + r.files + ' files strict, 0 errors, ' + v + ' (' + r.ms + ' ms)'); continue; }
+    const r = check(tsc, CONFIG);
+    if (!r.ok) {
         console.log(r.out);
-        console.log('typecheck FAILED (' + name + ', ' + v + ', ' + r.errors + ' errors)');
-        failed++;
+        console.log('typecheck FAILED (' + v + ', ' + r.errors + ' errors)');
+        process.exit(1);
     }
-    if (!failed) console.log('contracts ok (' + secs() + ')');
-    process.exit(failed ? 1 : 0);
+    console.log('typecheck ok: ' + r.files + ' files strict, 0 errors, ' + v + ' (' + r.ms + ' ms)');
+    console.log('contracts ok (' + secs() + ')');
+    process.exit(0);
 }
