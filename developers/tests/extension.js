@@ -130,7 +130,27 @@ check('two failed downloads: the error page (with Try again), no endless retries
 const stages = (x) => (x.boot().states || []).map((s) => s[0]).join(' ');
 r = run('/', {}, true);
 check('stages: ROUTING TAKEOVER LOADING INITIALIZING, the extension named, an early start', stages(r) === 'ROUTING TAKEOVER LOADING INITIALIZING' && r.boot().loader === 'extension' && r.boot().timing === 'early' && r.boot().source === 'network');
-check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the userscript\'s)', /finally \{ lmxInit\("ok"\); \}/.test(r.written) && /lmxInit\("missing"\)/.test(r.written));
+check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the userscript\'s)', /finally \{ lmxStarted\(0\); \}/.test(r.written) && /lmxInit\("ok"\)/.test(r.written) && /lmxInit\("missing"\)/.test(r.written));
+/* the call run: ok at once for the real init; for LMexpress.js's stand-in (init._lmStub) only once modules/boot/init.js
+ * replaced it, missing when that file failed (_lmStubFailed) or after 2 minutes (it said ok while init never came) */
+{
+  const code = (/<script>(var lmxInit[\s\S]*?)<\/script>/.exec(r.written) || [])[1] || '';
+  const call = (init) => {
+    const timers = [], sig = [], ctx = { console: { error() { } }, Event: function (t) { this.type = t; }, setTimeout: (fn) => timers.push(fn), init };
+    ctx.window = ctx;
+    ctx.document = { documentElement: { setAttribute() { } }, dispatchEvent: (e) => sig.push(e.type) };
+    vm.runInNewContext(code, ctx);
+    return { ctx, sig, tick: (n) => { while (n-- > 0 && timers.length) timers.shift()(); } };
+  };
+  const stub = () => { const f = function () { }; f._lmStub = true; return f; };
+  const real = call(function () { });
+  const late = call(stub()); late.tick(5); const before = late.sig.join(); late.ctx.init = function () { }; late.tick(1);
+  const failed = call(stub()); failed.tick(3); failed.ctx.init._lmStubFailed = true; failed.tick(1);
+  const never = call(stub()); never.tick(1200); const waiting = never.sig.length; never.tick(5);
+  check('...run: the real init ok at once; the stand-in ok only once the real init replaced it; missing when init.js failed or after 2 min',
+    !!code && real.sig.join() === 'lmx-init-ok' && before === '' && late.sig.join() === 'lmx-init-ok' && failed.sig.join() === 'lmx-init-missing' && waiting === 0 && never.sig.join() === 'lmx-init-missing',
+    [real.sig, before, late.sig, failed.sig, waiting, never.sig].join('|'));
+}
 r.fire('lmx-init-ok');
 check('...READY when init ran', stages(r) === 'ROUTING TAKEOVER LOADING INITIALIZING READY');
 r = run('/', {}, true);
@@ -378,7 +398,7 @@ const earlier = runUs('/', null, { session: { 'lm-loader-owner': 'extension:0.5'
 check('userscript: a record of an earlier page load: taken over, record replaced', earlier.writes.length > 0 && earlier.ss['lm-loader-owner'] === 'userscript:1');
 /* the shared init call: the same readiness signal as the extension's, without a loader name */
 const legendWrite = back.writes[back.writes.length - 1] || '';
-check('userscript: the init call signals readiness like the extension\'s', /try \{ init\("1\.9"\); \} finally \{ lmxInit\("ok"\); \}/.test(legendWrite) && /lmxInit\("missing"\)/.test(legendWrite) && /data-lmx-init/.test(legendWrite));
+check('userscript: the init call signals readiness like the extension\'s', /try \{ init\("1\.9"\); \} finally \{ lmxStarted\(0\); \}/.test(legendWrite) && /lmxInit\("ok"\)/.test(legendWrite) && /lmxInit\("missing"\)/.test(legendWrite) && /data-lmx-init/.test(legendWrite));
 
 /* both loaders, the userscript first, at the extension's redirect target agar.io/legendmod/: the address is agar.io/ again */
 const both = runUs('/legendmod/', null, { search: '?sip=1.2.3.4:1500' });

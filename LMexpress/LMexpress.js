@@ -76,6 +76,9 @@
         window.init = function (modVersion, loaderName) {
             window._lmPendingInitArgs = [modVersion, loaderName];
         };
+        /* a stand-in until modules/boot/init.js replaces it: the loaders' init call (developers/loader/shared.js
+         * lmxAddInitCall) reports the mod started only once the real init is there, missing when that file failed */
+        window.init._lmStub = true;
     }
 
     /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
@@ -117,5 +120,8 @@
     });
     /* lm-loader bootstrap (end) */
     var me = L.self(/\/LMexpress\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/LMexpress.js');
-    L.add(me.dir + 'modules/', MODULES, me.ver);
+    var added = L.add(me.dir + 'modules/', MODULES, me.ver);
+    if (added['boot/init.js']) added['boot/init.js'].addEventListener('error', function () {
+        if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+    });
 })();

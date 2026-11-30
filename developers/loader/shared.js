@@ -92,12 +92,18 @@ var LMX_AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInters
 /* ---- lifecycle: the mod's init(<version>[, <loader>]) call at the end of the Legend page's body, after its
  * own scripts, with its readiness signal: the DOM events lmx-init-ok / lmx-init-missing (the loaders do not
  * run in the page's world) and html[data-lmx-init] for a page whose call ran while it was being written ---- */
+/* LMexpress.js's init is a stand-in (init._lmStub) that keeps the call until modules/boot/init.js puts the real
+ * one in its place: the mod has started only then. The signal waits for it (up to 2 minutes) and says "missing"
+ * when that file did not load (the stand-in's _lmStubFailed, set by LMexpress.js) or never arrived. */
 function lmxAddInitCall(html, version, loaderName) {
     /* JSON quoting, with "<" escaped so the version text can never close the script tag */
     var args = JSON.stringify(version).replace(/</g, '\\u003c') + (loaderName ? ', ' + JSON.stringify(loaderName) : '');
     var call = '<script>' +
         'var lmxInit = function (s) { document.documentElement.setAttribute("data-lmx-init", s); document.dispatchEvent(new Event("lmx-init-" + s)); };' +
-        'if (typeof init === "function") { try { init(' + args + '); } finally { lmxInit("ok"); } }' +
+        'var lmxStarted = function (n) { var f = window.init; if (typeof f === "function" && !f._lmStub) lmxInit("ok");' +
+        ' else if ((f && f._lmStubFailed) || n > 1200) { console.error("[LMexpress] init() did not arrive: modules/boot/init.js did not load"); lmxInit("missing"); }' +
+        ' else setTimeout(function () { lmxStarted(n + 1); }, 100); };' +
+        'if (typeof init === "function") { try { init(' + args + '); } finally { lmxStarted(0); } }' +
         ' else { console.error("[LMexpress] init() is missing: LMexpress.js did not load"); lmxInit("missing"); }' +
         '</script>';
     var bodyEnd = html.toLowerCase().lastIndexOf('</body>');
