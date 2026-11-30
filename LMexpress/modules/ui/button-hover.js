@@ -59,13 +59,12 @@
 
     /**
      * Apply hover colour effect to all HUD shortcut buttons.
-     * Uses the top5MassColor setting as the highlight colour.
+     * Uses the top5MassColor setting as the highlight colour (read on each hover: it can change after boot).
      */
     function bluebtns() {
-        var color = $('#top5MassColor').val();
         BUTTON_SELECTORS.forEach(function (sel) {
             $(sel)
-                .mouseenter(function () { $(sel).css('background-color', color); })
+                .mouseenter(function () { $(sel).css('background-color', $('#top5MassColor').val()); })
                 .mouseleave(function () { $(sel).css('background-color', 'transparent'); });
         });
     }

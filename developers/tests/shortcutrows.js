@@ -8,6 +8,7 @@
  * the password also after a join by token; turning the shortcut bar off closes its rows, so one press reopens one;
  * a name search started twice keeps quiet about the first one's 8 s fallback;
  * the HideAll command accepted while the HUD is hidden keeps it hidden.
+ * ui/button-hover.js: a shortcut button lights up in the current team-board mass colour.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -31,7 +32,7 @@ const names = ['seticonfunction', 'setmessagecomfunction', 'setytfunction', 'set
     'dosendadmincommand', 'MsgCommands1', '_lmEscHtml'];
 const code = 'window.jQuery = window.$;\n' +
     ['utils/_namespace.js', 'utils/html-escape.js', 'ui/panel-toggles.js', 'chat/chat-media.js', 'chat/chat-commands.js', 'ui/effects.js', 'admin/admin.js', 'chat/chat-embeds.js',
-        'server/snez-relay.js', 'boot/event-bindings.js']
+        'server/snez-relay.js', 'boot/event-bindings.js', 'ui/button-hover.js']
         .map((f) => _lmReadSource(path.join(root, 'LMexpress', 'modules', f))).join('\n') +
     '\n' + fn(og, 'getParameterByName');
 
@@ -216,6 +217,16 @@ ctx.LM.boot.bindEvents();
     check('HideAll command accepted: Hide all is pressed', hab.attrs['aria-pressed'] === 'true', hab.attrs['aria-pressed']);
     yes();
     check('...accepted again while the HUD is hidden: it stays hidden (Hide all is not toggled back)', hab.attrs['aria-pressed'] === 'true', hab.attrs['aria-pressed']);
+}
+/* 11. the hover colour of the shortcut buttons follows the colour setting changed after boot */
+{
+    node('#top5MassColor').v = '#111111';
+    ctx.bluebtns();
+    node('#top5MassColor').v = '#222222';
+    node('#sendyt1').mouseenter();
+    check('shortcut button hover: the mass colour set after boot', node('#sendyt1').cssv['background-color'] === '#222222', node('#sendyt1').cssv['background-color']);
+    node('#sendyt1').mouseleave();
+    check('...and transparent again on leave', node('#sendyt1').cssv['background-color'] === 'transparent');
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
