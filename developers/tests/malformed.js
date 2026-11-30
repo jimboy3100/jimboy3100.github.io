@@ -63,6 +63,8 @@ function parts(src) {
     p.sp = block('        _lmSpawnEndsSpectate() {');
     /* a cut-short opcode 16 is counted and named in the console (versions before it: silent) */
     p.wi = block('        _lmWuIncomplete(server) {');
+    /* the Sigmally board (decoded opcode 49), world-cell-updates.js */
+    p.sg = block('        _handleSigmallyLeaderboard(data) {');
     return p;
 }
 
@@ -101,7 +103,7 @@ function client(src) {
     vm.runInContext(p.helpers + '\n' + [...p.helpers.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' ') + '\n' + p.isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
     g.__h = null;
     g.__env = new Proxy({}, { has: (t, k) => typeof k === 'string' && !(k in g), get: (t, k) => k in t ? t[k] : noop });
-    vm.runInContext('with (__env) { __h = ({' + [p.dm, p.hm, p.sub, p.uc, p.fl].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : []).join(',\n') + '}); }', g);
+    vm.runInContext('with (__env) { __h = ({' + [p.dm, p.hm, p.sub, p.uc, p.fl].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : [], p.sg ? [p.sg] : []).join(',\n') + '}); }', g);
     const L = g.__h;
     L.pps = 0;
     Object.assign(L, {
@@ -498,6 +500,27 @@ function same(kind, pre, bad) {
     check('opcode 49: a count above 200 keeps the previous board', L.leaderboard.length === 1 && L.leaderboard[0].nick === 'Old');
     feed(board49([]));
     check('opcode 49: an empty board is a board', L.leaderboard.length === 0 && L.lbShown === 2);
+}
+
+/* ---- 5a. Sigmally board (decoded opcode 49: u32 count, count x {u32 id (1: us), name , u32, u32}):
+ * a board cut short or above 200 rows keeps the previous board and rank ---- */
+{
+    const sg = (rows, count) => { const w = writer(); w.u8(49).u32(count == null ? rows.length : count); rows.forEach(r => { w.u32(r[0]); w.str(r[1]); w.u32(0); w.u32(0); }); return w.b; };
+    const feedSg = (bytes) => L._handleSigmallyLeaderboard(view(bytes));
+    const full = sg([[5, 'Alpha'], [1, 'x'], [9, 'Bravo']]);
+    const old = () => { reset(L, 'sigmally'); feedSg(sg([[1, 'x'], [7, 'Old']])); };
+    let bad = [];
+    for (let n = 1; n < full.length; n++) {
+        old();
+        try { feedSg(full.slice(0, n)); } catch (e) { bad.push(n + ' threw'); continue; }
+        if (!(L.leaderboard.length === 2 && L.leaderboard[1].nick === 'Old' && L.playerPosition === 1 && L.lbShown === 1)) bad.push(n);
+    }
+    check('Sigmally board: every truncation keeps the previous board and rank' + (bad.length ? ' (not at ' + bad.slice(0, 6).join(', ') + ')' : ''), bad.length === 0);
+    old(); feedSg(sg([[5, 'A']], 201));
+    check('Sigmally board: a count above 200 keeps the previous board', L.leaderboard.length === 2 && L.playerPosition === 1);
+    feedSg(full);
+    check('Sigmally board: a whole one replaces it (own row "isPlayer" with our nick, rank 2)',
+        JSON.stringify(L.leaderboard.map(r => [r.id, r.nick])) === JSON.stringify([[5, 'Alpha'], ['isPlayer', 'Me'], [9, 'Bravo']]) && L.playerPosition === 2 && L.lbShown === 2);
 }
 
 /* ---- 5b. opcode 53 (agar.io leaderboard: {u8 flags, [name\0 if 2], [u32 id if 4]} until the end)

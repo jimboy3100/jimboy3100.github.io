@@ -697,11 +697,13 @@
         _handleSigmallyLeaderboard(data) {
             var offset = 1; // skip opcode
             var textDecoder = window._textDecoderSIMD || (window._textDecoderSIMD = new TextDecoder('utf-8'));
+            /* a nick with no terminator before the end: the row is cut */
+            var cut = false;
             var encode = function () {
                 var start = offset;
                 while (offset < data.byteLength && data.getUint8(offset) !== 0) offset++;
                 var slice = new Uint8Array(data.buffer, data.byteOffset + start, offset - start);
-                if (offset < data.byteLength) offset++;
+                if (offset < data.byteLength) offset++; else cut = true;
                 try {
                     return decodeURIComponent(escape(textDecoder.decode(slice)));
                 } catch (e) {
@@ -709,37 +711,39 @@
                 }
             };
 
-            this.leaderboard = [];
-            this.playerPosition = 0;
-
+            /* A board cut short (count, a row, a name terminator or a row's two u32 missing) or with
+             * more than 200 rows keeps the previous board and rank: the rows are read into a list
+             * first and replace the board only when every row was there (as opcode 49/53) */
             if (offset + 4 > data.byteLength) { lmGhostRowsBoardCut(this); return; }
             var count = data.getUint32(offset, true); offset += 4;
             if (count > 200) { lmGhostRowsBoardCut(this); return; } // sanity
 
-            for (var i = 0; i < count && offset + 4 <= data.byteLength; i++) {
+            var rows = [], position = 0;
+            for (var i = 0; i < count; i++) {
+                if (offset + 4 > data.byteLength) { cut = true; break; }
                 var id = data.getUint32(offset, true); offset += 4;
                 var nick = encode();
                 // Skip two unknown u32 values per entry
-                if (offset + 8 <= data.byteLength) {
-                    offset += 4;
-                    offset += 4;
-                }
+                if (cut || offset + 8 > data.byteLength) { cut = true; break; }
+                offset += 8;
 
                 var isMe = (id === 1);
                 if (isMe) {
                     nick = this.playerNick;
-                    this.playerPosition = i + 1;
+                    position = i + 1;
                 }
 
-                this.leaderboard.push({
+                rows.push({
                     nick: nick,
                     id: isMe ? 'isPlayer' : id,
                     isFriend: false,
                     isFBFriend: false
                 });
             }
+            if (cut) { lmGhostRowsBoardCut(this); return; }
 
-            /* rows cut short end the loop early: a short board (lmGhostRowLevel: a list longer than it has no rows) */
+            this.leaderboard = rows;
+            this.playerPosition = position;
             lmGhostRowsBoard(this);
             this.handleLeaderboard();
         },
