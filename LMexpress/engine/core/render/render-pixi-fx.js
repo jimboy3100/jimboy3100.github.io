@@ -842,10 +842,15 @@
                      * contour), 0 a disc; the shadow of the ring is the outer disc's less the inner one's */
                     float ri = so ? v_grad.x : 0.0;
                     /* the edge: half a pixel each side (a hard shadow, as Canvas2D's), the body
-                     * discs of the stand-in 0.4 inside (as the WebGL bodies) */
-                    float e = (v_r - length(v_off)) * u_px, eb = so ? 0.5 : 0.4;
+                     * discs of the stand-in 0.4 inside (as the WebGL bodies). The hard shadow of a
+                     * fill: Chrome's GPU canvas rasters it with that ramp, or (a fill whose right half
+                     * crosses x = 1024 k, Skia's choice) with the pixel square's coverage, a ramp
+                     * |nx| + |ny| of the edge's normal wide (1.41 diagonally): the mean of the two,
+                     * within half their difference of either. A ring's (a stroke's): the ramp. */
+                    float lo = length(v_off), e = (v_r - lo) * u_px, eb = so ? 0.5 : 0.4;
                     float cov = clamp(e + eb, 0.0, 1.0);
-                    if (ri > 0.0) cov -= clamp((ri - length(v_off)) * u_px + eb, 0.0, 1.0);
+                    if (ri > 0.0) cov -= clamp((ri - lo) * u_px + eb, 0.0, 1.0);
+                    else if (so && lo > 0.0) cov = 0.5 * (cov + clamp(e * lo / (abs(v_off.x) + abs(v_off.y)) + eb, 0.0, 1.0));
                     bool rad = !so && v_grad.z < -1.5;
                     float gt = so ? 0.0 : rad ? clamp(length(v_off) * v_grad.y, 0.0, 1.0) : clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0);
                     float ga = v_color.a * mix(v_gradA.x, v_gradA.y, gt);

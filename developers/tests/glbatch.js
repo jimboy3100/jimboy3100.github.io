@@ -1830,9 +1830,11 @@ function pageLib() {
                     mask = new Uint8Array(W * H);
                     for (var my = 0; my < H; my++) for (var mxx = 0; mxx < W; mxx++) mask[(H - 1 - my) * W + mxx] = md[(my * W + mxx) * 4 + 3] ? 1 : 0;
                 }
-                var res = diff(a.px, b.px, mask);
+                var res = diff(a.px, b.px, mask), MAGENTA = [255, 0, 255, 255];
                 res.okA = a.ok; res.okB = b.ok; res.runsA = a.runs; res.runsB = b.runs; res.ordFrames = P.ordFrames || 0;
                 res.pixiGlError = gl2.getError();
+                /* (--dump: the pixels left out magenta in both pictures) */
+                if (cfg.dump && mask) for (var mi = 0; mi < mask.length; mi++) if (mask[mi]) { a.px.set(MAGENTA, mi * 4); b.px.set(MAGENTA, mi * 4); }
                 if (cfg.dump) { res.pngGl = png(a.px); res.pngPixi = png(b.px); }
                 try { P.renderer.destroy(); } catch (e) { }
                 return res;
@@ -2436,6 +2438,12 @@ async function main() {
                 { name: 'ordered cell shadows = Canvas2D shadows (jelly)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 /* cell contours: the shadows of the stroked rings, also inside them */
                 { name: 'ordered cell shadows = Canvas2D shadows (cell contours)', kind: 'shadow', map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                /* a hard shadow of a fill: Chrome's GPU canvas rasters it with a one pixel ramp across the edge
+                 * or, by where the fill lies on the canvas (Skia's choice, not reproduced), with the pixel
+                 * square's coverage: up to 0.15 of the shadow alpha apart at a diagonal edge pixel. The soft
+                 * disc takes their mean (half that from either), which the scene's 2 to 4 coincident copies
+                 * (split pieces) add up where Chrome took the second: max 40 there; the 0.5 % limit as all */
+                { name: 'ordered cell shadows = Canvas2D shadows (zoomed in, hard shadow)', kind: 'shadow', maxDiff: 40, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered cell shadows = Canvas2D shadows (cell contours, zoomed in, hard shadow)', kind: 'shadow', scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered cell shadows = Canvas2D shadows (jelly, cell contours)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered runs = one run per cell (cell shadows, cell contours, labels)', kind: 'strict', labels: true, map: { showCellShadows: true, cellContours: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } }
@@ -2460,8 +2468,8 @@ async function main() {
                 const lim = c.kind === 'shadow' ? 1920 * 1080 * 4 * 0.01 : 1920 * 1080 * 4 * 0.0005;
                 console.log('     ' + c.name + ': runs ' + r.runsB + ' (reference ' + r.runsA + '), max diff ' + r.max + ', channels > 8: ' + r.over8 + ', lit pixels ' + r.litPixels);
                 const okO = r.okA && r.okB && r.pixiGlError === 0 && r.litPixels > 0 && r.ordFrames > 0 &&
-                    (c.kind === 'shadow' ? r.max <= 24 && r.over8 < r.litPixels * 4 * 0.005 : r.max <= 8 || r.over8 < lim);
-                console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= 24, under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
+                    (c.kind === 'shadow' ? r.max <= (c.maxDiff || 24) && r.over8 < r.litPixels * 4 * 0.005 : r.max <= 8 || r.over8 < lim);
+                console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= ' + (c.maxDiff || 24) + ', under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
                 if (!okO) pf2++;
             }
             for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }, { name: 'helper rings', scale: 0.35, rings: true, nofood: true, map: { showGrid: false } }, { name: 'helper rings and food', scale: 0.35, rings: true, map: { showGrid: false } }, { name: 'grid, helper rings and food', scale: 0.35, rings: true }]) {

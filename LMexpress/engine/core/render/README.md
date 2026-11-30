@@ -118,7 +118,9 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   canvas). Jelly too: its runs are ranges of the jelly index lists (`cell._lmJellyI`,
   `_lmPixiOrdJSeg`), its bands start a new run where a later body reaches them, its shadow is a soft
   disc of the perimeter's mean radius. With cell contours a shadow is that of the stroked ring (the outer
-  soft disc less the inner one, `_lmGlslSoftDisc`). Cell.draw is split into `tick`
+  soft disc less the inner one, `_lmGlslSoftDisc`). A hard shadow (blur 0) of a fill has the mean of
+  the two edges Chrome's GPU canvas rasters it with (a one pixel ramp, or by its place on the canvas the
+  pixel square's coverage); a ring's has the ramp. Cell.draw is split into `tick`
   (redrawed, moveCell) and `paint`.
 - Instance arenas (`_lmPxArena`, `render-pixi-init.js`): the draws whose number grows with the scene
   (the ordered runs' bodies, every label batch, the runs' shadows, the ring of one cell) take their
