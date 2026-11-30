@@ -258,7 +258,7 @@ function pluginsPage(store) {
     const findOn = (t) => { const w = (e) => e._t === t || e.children.some(w); return w(on.byId('lm-us-ext')); };
     check('R8-2: a slot still on with a refused URL says it does not run and can be turned off', findOn(i18n.t('modules.plugins.stBadUrl')) &&
         on.toggle(3).disabled === false && on.ctx.LMPlugins.setEnabled(3, false) === false && on.store.UserscriptEnabled3 === '0');
-    check('R8-2: a slot that is off with a refused URL shows "off"', find(i18n.t('modules.plugins.stOff')));
+    check('R9-4: a slot that is off with a refused URL says why its switch is greyed (not just "off")', find(i18n.t('modules.plugins.stBadUrl')) && !find(i18n.t('modules.plugins.stOff')));
 })();
 
 /* ---- the User Scripts window (userscripts/userscripts.js) in a small fake jQuery ---- */

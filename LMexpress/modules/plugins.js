@@ -700,8 +700,9 @@
         }
         var st = r ? r.status : '';
         if (st === 'stopped') return { t: tx('stStopped') };
-        if (!s.enabled) return { t: tx('stOff') };
+        /* off too: its switch is greyed (it cannot be turned on), this says why */
         if (s.badUrl && st !== 'running') return { t: tx('stBadUrl'), bad: true };
+        if (!s.enabled) return { t: tx('stOff') };
         if (st === 'reloadOn') return { t: tx('stReloadOn') };
         if (st === 'running' || ranCode(s.n) !== null) return { t: tx('stRunning'), good: true };
         return { t: tx('stNotRun') };
