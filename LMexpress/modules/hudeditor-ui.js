@@ -647,6 +647,8 @@
      * (the draft, the layout name being typed and the panel place stay) */
     function relabel() {
         if (!isOpen()) return;
+        /* a panel drag ends with its head (the new head never gets its pointerup) */
+        pdrag = null;
         /* open: the panel and its elements exist (buildPanel makes them again) */
         var old = /** @type {HTMLDivElement} */ (panel), name = /** @type {HTMLInputElement} */ (nameIn).value, place = old.style.cssText;
         /** @type {HeRoot} */ (root).replaceChild(buildPanel(), old);
@@ -709,7 +711,8 @@
     /** @param {boolean} kept @returns {boolean | void} */
     function close(kept) {
         if (!isOpen()) return;
-        drag = null;
+        /* pdrag too: closed (Esc, Enter) mid-drag of the panel, it followed the mouse after reopening */
+        drag = null; pdrag = null;
         W.removeEventListener('keydown', onKey, true);
         W.removeEventListener('resize', onResize);
         W.removeEventListener('orientationchange', onResize);
