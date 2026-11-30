@@ -2095,10 +2095,23 @@
                 clearInterval(this.imsoloHeartbeatInterval);
                 this.imsoloHeartbeatInterval = null;
             }
-            // Clear Garix heartbeat interval on disconnect
-            if (this.garixHeartbeatInterval) {
-                clearInterval(this.garixHeartbeatInterval);
-                this.garixHeartbeatInterval = null;
+            // Clear the Garix, agar.io (ReqPing), Senpa and delt.io keepalives on disconnect
+            // (connect() and onClose cleared them, a bare closeConnection left them running)
+            if (this.garixPingInterval) {
+                clearInterval(this.garixPingInterval);
+                this.garixPingInterval = null;
+            }
+            if (this.pingInterval) {
+                clearInterval(this.pingInterval);
+                this.pingInterval = null;
+            }
+            if (this._senpaPingInterval) {
+                clearInterval(this._senpaPingInterval);
+                this._senpaPingInterval = null;
+            }
+            if (this._deltioHeartbeatInterval) {
+                clearInterval(this._deltioHeartbeatInterval);
+                this._deltioHeartbeatInterval = null;
             }
             // Clear Sigmally ping interval on disconnect
             if (this.sigPingInterval) {
