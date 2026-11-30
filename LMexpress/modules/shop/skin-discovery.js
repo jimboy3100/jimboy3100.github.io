@@ -16,11 +16,7 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers ---- */
-    function _lmsdT(key) {
-        if (LM.shop && typeof LM.shop._lmsdT === 'function') return LM.shop._lmsdT(key);
-        if (typeof window._lmsdT === 'function') return window._lmsdT(key);
-        return key;
-    }
+    var _lmsdT = LM.shop._lmsdT;
 
     /* ---- Constants ---- */
     var NEW_SKINS_CAP = 300;

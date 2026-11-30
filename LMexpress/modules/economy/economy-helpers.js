@@ -17,7 +17,7 @@
     var LM = window.LM = window.LM || {};
     LM.economy = LM.economy || {};
 
-    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
+    var _ur = window._lmUR || String;
 
     function getHourlyBonusTimeLeftString() {
         var ms = (window.application && typeof window.application.freeCoinTimeLeft === 'function')

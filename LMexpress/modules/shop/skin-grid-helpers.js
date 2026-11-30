@@ -17,38 +17,14 @@
     LM.shop = LM.shop || {};
 
     /* ------------------------------------------------------------------ */
-    /*  Helper bridges — resolve through LM.shop first, then window       */
+    /*  Shared shop helpers: shop-i18n.js, shop-theme.js, deal-utils.js   */
     /* ------------------------------------------------------------------ */
 
-    function _lmsdT(key, args) {
-        if (LM.shop && typeof LM.shop._lmsdT === 'function') return LM.shop._lmsdT(key, args);
-        if (typeof window._lmsdT === 'function') return window._lmsdT(key, args);
-        return key;
-    }
-
-    function _lmsdE(key, args) {
-        if (LM.shop && typeof LM.shop._lmsdE === 'function') return LM.shop._lmsdE(key, args);
-        if (typeof window._lmsdE === 'function') return window._lmsdE(key, args);
-        return key;
-    }
-
-    function lmShopMsg(ns, key) {
-        if (LM.shop && typeof LM.shop.lmShopMsg === 'function') return LM.shop.lmShopMsg(ns, key);
-        if (typeof window.lmShopMsg === 'function') return window.lmShopMsg(ns, key);
-        return key;
-    }
-
-    function getShopTheme() {
-        if (LM.shop && typeof LM.shop.getShopTheme === 'function') return LM.shop.getShopTheme();
-        if (typeof window.getShopTheme === 'function') return window.getShopTheme();
-        return {};
-    }
-
-    function _sdEscHtml(str) {
-        if (LM.shop && typeof LM.shop._sdEscHtml === 'function') return LM.shop._sdEscHtml(str);
-        if (typeof window._sdEscHtml === 'function') return window._sdEscHtml(str);
-        return String(str);
-    }
+    var _lmsdT = LM.shop._lmsdT;
+    var _lmsdE = LM.shop._lmsdE;
+    var lmShopMsg = LM.shop.lmShopMsg;
+    var getShopTheme = LM.shop.getShopTheme;
+    var _sdEscHtml = LM.shop.escHtml;
 
     /* ------------------------------------------------------------------ */
     /*  1. loadSkinShopImage  (L6951-6966)                                */

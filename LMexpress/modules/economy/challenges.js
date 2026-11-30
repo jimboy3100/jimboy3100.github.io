@@ -13,9 +13,9 @@
     var LM = window.LM = window.LM || {};
     LM.economy = LM.economy || {};
 
-    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
-    function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
-    function _esc(v)   { return LM.utils && LM.utils.escapeHtml ? LM.utils.escapeHtml(v) : String(v == null ? '' : v); }
+    var _ur = window._lmUR || String;
+    var _ue = window._lmUE || String;
+    var _esc = (LM.utils && LM.utils.escapeHtml) || String;
 
     window._lmChallengePresentation = {
         normal_cells_eaten: { icon: '\uD83D\uDFE2', title: 'cellsEaten',               subtitle: 'lmx.ui.chCellsEatenSub' },

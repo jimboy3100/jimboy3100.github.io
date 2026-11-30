@@ -13,7 +13,7 @@
     var LM = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
 
-    function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
+    var _ue = window._lmUE || String;
 
     function parseRewardToken(href) {
         function pick(u) {

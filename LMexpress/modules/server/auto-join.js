@@ -13,8 +13,8 @@
     var LM = window.LM = window.LM || {};
     LM.server = LM.server || {};
 
-    function xT(k, v) { return typeof window._lmxT === 'function' ? window._lmxT(k, v) : String(k); }
-    function xE(k, v) { return typeof window._lmxE === 'function' ? window._lmxE(k, v) : String(k); }
+    var xT = window._lmxT || String;
+    var xE = window._lmxE || String;
     function esc(s) {
         if (typeof window._lmEscHtml === 'function') return window._lmEscHtml(s);
         if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);

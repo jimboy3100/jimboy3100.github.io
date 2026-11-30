@@ -15,8 +15,8 @@
     var LM = window.LM = window.LM || {};
     LM.store = LM.store || {};
 
-    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
-    function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
+    var _ur = window._lmUR || String;
+    var _ue = window._lmUE || String;
 
     function getBoostInventory() {
         if (window.application && window.application.user && window.application.user.boosts) {

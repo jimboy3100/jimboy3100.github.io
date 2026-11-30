@@ -23,9 +23,7 @@
     var dlScript = null, dlWant = 0, dlFetching = false, dlBound = false;
 
     /* helper: escaped i18n string */
-    function xE(key) {
-        return typeof window._lmxE === 'function' ? window._lmxE(key) : String(key);
-    }
+    var xE = window._lmxE || String;
 
     /* ---- script loader ------------------------------------------------- */
 

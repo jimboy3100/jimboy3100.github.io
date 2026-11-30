@@ -17,7 +17,7 @@
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
-    function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
+    var _ue = window._lmUE || String;
 
     function resolveParsedSettingColor(key, fallback) {
         if (typeof window.getAgarMinimapSetting !== 'function' ||

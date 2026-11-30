@@ -14,9 +14,7 @@
 
     var SLOT_COUNT = 10;
 
-    function xE(key) {
-        return typeof window._lmxE === 'function' ? window._lmxE(key) : String(key);
-    }
+    var xE = window._lmxE || String;
 
     function buildInputsHtml() {
         var html = '';

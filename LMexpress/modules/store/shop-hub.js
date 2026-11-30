@@ -15,9 +15,7 @@
     var LM = window.LM = window.LM || {};
     LM.store = LM.store || {};
 
-    function _ue(k, v) {
-        return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k);
-    }
+    var _ue = window._lmUE || String;
 
     var activeCategories = [];
 

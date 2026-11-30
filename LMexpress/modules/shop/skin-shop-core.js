@@ -55,7 +55,7 @@
     function resolveSkinAssetUrl(id, img)  { return _resolve('resolveSkinAssetUrl')(id, img); }
     function getSkinPurchaseInfo(id, skin) { return _resolve('getSkinPurchaseInfo')(id, skin); }
     function getSkinPrice(id)              { return _resolve('getSkinPrice')(id); }
-    function getShopTheme()                { return _resolve('getShopTheme', function () { return {}; })(); }
+    var getShopTheme = LM.shop.getShopTheme;
     function setNewSkinPackButton(btn, id, name, info) { return _resolve('setNewSkinPackButton')(btn, id, name, info); }
     function buySkin(id)                   { return _resolve('buySkin')(id); }
     function equipSkin(id, img)            { return _resolve('equipSkin')(id, img); }
@@ -67,24 +67,9 @@
     function getOwnedCustomSkinEntries(m)  { return _resolve('getOwnedCustomSkinEntries')(m); }
     function markSkinsAsSeen(skins)        { return _resolve('markSkinsAsSeen')(skins); }
 
-    function _lmsdT(key, args) {
-        var fn = (typeof window._lmsdT === 'function') ? window._lmsdT
-               : (LM.shop && typeof LM.shop._lmsdT === 'function') ? LM.shop._lmsdT
-               : function (k) { return k; };
-        return fn(key, args);
-    }
-    function _lmsdE(key, args) {
-        var fn = (typeof window._lmsdE === 'function') ? window._lmsdE
-               : (LM.shop && typeof LM.shop._lmsdE === 'function') ? LM.shop._lmsdE
-               : function (k) { return k; };
-        return fn(key, args);
-    }
-    function _sdEscHtml(s) {
-        var fn = (typeof window._sdEscHtml === 'function') ? window._sdEscHtml
-               : (LM.shop && typeof LM.shop._sdEscHtml === 'function') ? LM.shop._sdEscHtml
-               : function (v) { return String(v); };
-        return fn(s);
-    }
+    var _lmsdT = LM.shop._lmsdT;
+    var _lmsdE = LM.shop._lmsdE;
+    var _sdEscHtml = LM.shop.escHtml;
     function _lmPromoHasSkin(promo, productId) {
         var fn = (typeof window._lmPromoHasSkin === 'function') ? window._lmPromoHasSkin
                : (LM.shop && typeof LM.shop._lmPromoHasSkin === 'function') ? LM.shop._lmPromoHasSkin

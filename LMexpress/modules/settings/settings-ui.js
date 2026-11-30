@@ -12,8 +12,8 @@
     var LM = window.LM = window.LM || {};
     LM.settings = LM.settings || {};
 
-    function xT(k) { return typeof window._lmxT === 'function' ? window._lmxT(k) : String(k); }
-    function xE(k) { return typeof window._lmxE === 'function' ? window._lmxE(k) : String(k); }
+    var xT = window._lmxT || String;
+    var xE = window._lmxE || String;
 
     /** Initialize the Legend Mod export/import toggles and file buttons inside the Settings modal. */
     function LegendSettingsfirst() {

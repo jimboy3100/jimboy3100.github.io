@@ -19,25 +19,9 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers (may come from other modules) ---- */
-    function _lmsdT(key) {
-        if (LM.shop && typeof LM.shop._lmsdT === 'function') return LM.shop._lmsdT(key);
-        if (typeof window._lmsdT === 'function') return window._lmsdT(key);
-        return key;
-    }
-    function _lmsdE(key, args) {
-        if (LM.shop && typeof LM.shop._lmsdE === 'function') return LM.shop._lmsdE(key, args);
-        if (typeof window._lmsdE === 'function') return window._lmsdE(key, args);
-        return key;
-    }
-    function lmShopMsg(cat, key, args) {
-        if (typeof window.lmShopMsg === 'function') return window.lmShopMsg(cat, key, args);
-        return key;
-    }
-    function getShopTheme() {
-        if (LM.shop && typeof LM.shop.getShopTheme === 'function') return LM.shop.getShopTheme();
-        if (typeof window.getShopTheme === 'function') return window.getShopTheme();
-        return { mc: '#fff', pc: 'transparent' };
-    }
+    var _lmsdT = LM.shop._lmsdT;
+    var lmShopMsg = LM.shop.lmShopMsg;
+    var getShopTheme = LM.shop.getShopTheme;
     function findSkinInConfig(productId) {
         if (LM.shop && typeof LM.shop.findSkinInConfig === 'function') return LM.shop.findSkinInConfig(productId);
         if (typeof window.findSkinInConfig === 'function') return window.findSkinInConfig(productId);

@@ -18,9 +18,7 @@
 
     /* ---- helpers -------------------------------------------------------- */
 
-    function xE(key) {
-        return typeof window._lmxE === 'function' ? window._lmxE(key) : String(key);
-    }
+    var xE = window._lmxE || String;
 
     /* ---- promoCentre --------------------------------------------------- */
 

@@ -11,8 +11,8 @@
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
-    function xT(k, v) { return typeof window._lmxT === 'function' ? window._lmxT(k, v) : String(k); }
-    function xE(k, v) { return typeof window._lmxE === 'function' ? window._lmxE(k, v) : String(k); }
+    var xT = window._lmxT || String;
+    var xE = window._lmxE || String;
     function esc(s) {
         return typeof window._lmEscHtml === 'function' ? window._lmEscHtml(s) : String(s == null ? '' : s);
     }

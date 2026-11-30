@@ -11,7 +11,7 @@
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
 
-    function xT(k, v) { return typeof window._lmxT === 'function' ? window._lmxT(k, v) : String(k); }
+    var xT = window._lmxT || String;
 
     function triggerLMbtns() {
         window.PanelImageSrc = $('#menuBg').val();

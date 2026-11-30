@@ -16,9 +16,9 @@
     var LM = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
 
-    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
-    function _ue(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(k); }
-    function _esc(v)   { return LM.utils && LM.utils.escapeHtml ? LM.utils.escapeHtml(v) : String(v == null ? '' : v); }
+    var _ur = window._lmUR || String;
+    var _ue = window._lmUE || String;
+    var _esc = (LM.utils && LM.utils.escapeHtml) || String;
 
     function buildRibbonBadgeHtml() {
         return '<div class="lm-ribbon-badge" style="position:absolute;top:0;right:0;background:linear-gradient(135deg,#ff0044 0%,#ff6600 100%);color:#ffffff;font-size:7px;font-weight:800;padding:2px 4px;border-bottom-left-radius:4px;letter-spacing:0.3px;text-transform:uppercase;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.5);text-shadow:0 1px 1px rgba(0,0,0,0.8);pointer-events:none;z-index:10;opacity:1 !important;filter:none !important;" data-i18n="needLogin">' + _ue('needLogin') + '</div>';

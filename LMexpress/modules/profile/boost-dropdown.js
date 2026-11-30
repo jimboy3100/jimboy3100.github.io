@@ -15,7 +15,7 @@
     var LM = window.LM = window.LM || {};
     LM.profile = LM.profile || {};
 
-    function _ur(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : String(k); }
+    var _ur = window._lmUR || String;
 
     function initBoostDropdown(force) {
         var sel = $('#s-boost');

@@ -11,8 +11,8 @@
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
 
-    function xT(k) { return typeof window._lmxT === 'function' ? window._lmxT(k) : String(k); }
-    function xE(k) { return typeof window._lmxE === 'function' ? window._lmxE(k) : String(k); }
+    var xT = window._lmxT || String;
+    var xE = window._lmxE || String;
     function injectCode(type, code) {
         if (typeof window.inject === 'function') return window.inject(type, code);
         if (LM.utils && typeof LM.utils.inject === 'function') return LM.utils.inject(type, code);

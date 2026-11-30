@@ -16,15 +16,8 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers (may come from other modules) ---- */
-    function _lmsdT(key) {
-        if (LM.shop && typeof LM.shop._lmsdT === 'function') return LM.shop._lmsdT(key);
-        if (typeof window._lmsdT === 'function') return window._lmsdT(key);
-        return key;
-    }
-    function lmShopMsg(cat, key) {
-        if (typeof window.lmShopMsg === 'function') return window.lmShopMsg(cat, key);
-        return key;
-    }
+    var _lmsdT = LM.shop._lmsdT;
+    var lmShopMsg = LM.shop.lmShopMsg;
 
     /* ---- _promoConfigHasSkin ---- */
     function _promoConfigHasSkin(config, productId) {

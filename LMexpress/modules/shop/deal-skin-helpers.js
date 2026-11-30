@@ -16,16 +16,7 @@
     LM.shop = LM.shop || {};
 
     /* ---- Helpers ---- */
-    function _sdEscHtml(value) {
-        if (LM.shop && typeof LM.shop._sdEscHtml === 'function') return LM.shop._sdEscHtml(value);
-        if (typeof window._sdEscHtml === 'function') return window._sdEscHtml(value);
-        return String(value == null ? '' : value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
+    var _sdEscHtml = LM.shop.escHtml;
 
     /* ---- getDealSkinEntries ---- */
     function getDealSkinEntries(bundleId) {

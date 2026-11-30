@@ -14,29 +14,10 @@
 
     /* ── Helper bridges ─────────────────────────────────────────────── */
 
-    function _lmsdT(key, args) {
-        if (LM.shop && typeof LM.shop._lmsdT === 'function') return LM.shop._lmsdT(key, args);
-        if (typeof window._lmsdT === 'function') return window._lmsdT(key, args);
-        return key;
-    }
-
-    function _lmsdE(key, args) {
-        if (LM.shop && typeof LM.shop._lmsdE === 'function') return LM.shop._lmsdE(key, args);
-        if (typeof window._lmsdE === 'function') return window._lmsdE(key, args);
-        return key;
-    }
-
-    function lmShopMsg(category, key, args) {
-        if (LM.shop && typeof LM.shop.lmShopMsg === 'function') return LM.shop.lmShopMsg(category, key, args);
-        if (typeof window.lmShopMsg === 'function') return window.lmShopMsg(category, key, args);
-        return key;
-    }
-
-    function getShopTheme() {
-        if (LM.shop && typeof LM.shop.getShopTheme === 'function') return LM.shop.getShopTheme();
-        if (typeof window.getShopTheme === 'function') return window.getShopTheme();
-        return { pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' };
-    }
+    var _lmsdT = LM.shop._lmsdT;
+    var _lmsdE = LM.shop._lmsdE;
+    var lmShopMsg = LM.shop.lmShopMsg;
+    var getShopTheme = LM.shop.getShopTheme;
 
     function _showDealBuyConfirmationModal(title, priceText, onConfirm) {
         if (LM.shop && typeof LM.shop._showDealBuyConfirmationModal === 'function') return LM.shop._showDealBuyConfirmationModal(title, priceText, onConfirm);
