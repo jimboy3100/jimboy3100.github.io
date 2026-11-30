@@ -171,7 +171,7 @@
                     _lmSentT.push({ text: fullMsg, at: Date.now(), socket: legendmod.socket, team: true });
                     if (_lmSentT.length > 8) _lmSentT.shift();
                     try {
-                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), 101, this.playerID, fullMsg, null, currentNick); /* null (no relay id yet) equals this.playerID there: an own line, no id tag */
+                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), type, this.playerID, fullMsg, null, currentNick); /* the sent type: a command (102) is shown as a command; null (no relay id yet) equals this.playerID there: an own line, no id tag */
                     } catch (eT) { }
                     return true;
                 }

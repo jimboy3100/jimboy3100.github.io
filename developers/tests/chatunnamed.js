@@ -56,6 +56,7 @@ const fancy = fnFrom(master, 'function fancyCount2(');
 /* the relay (agar.io / Delta chat) packet reader */
 const rcm = between(src, '        readChatMessage(t) {', '        sendChatMessage(type, message) {').replace(/\},\s*$/, '}');
 /* knows the echo of a line this socket just sent (Expanding Land own lines) */
+const scm = between(src, '        sendChatMessage(type, message) {', '        prepareCommand(command) {').replace(/\},\s*$/, '}');
 const ownEcho = fnFrom(src, '        _lmElOwnChatEcho(text, socket) {').trim();
 
 function boot(lang) {
@@ -332,6 +333,23 @@ const msgText = (html) => { const m = /<span class="message-text">(.*?)<\/span>/
   check('nick mute: the muted namesake is dropped', b.box.length === 0, b.box.join(' | '));
   b.relay('Me: my own line', b.app.playerID);
   check('nick mute: your own relay line with the same nick is shown', b.box.length === 1 && msgText(b.box[0]) === 'my own line', b.box.join(' | '));
+}
+
+{
+  /* Expanding Land team chat (opcode 202): the server does not send your line back, so the local copy
+   * is shown with the type you sent: a command (102) as a command (commandHistory, no chat bubble) */
+  const b = boot();
+  const sent = [];
+  Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => true });
+  Object.assign(b.ctx.legendmod, { isSocketOpen: () => true, socket: {}, createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v) });
+  b.app.lmLegendChatTooSoon = () => false;
+  vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
+  b.app.sendChatMessage(102, 'Feed me!');
+  check('EL team chat 202: your command is sent as type 102 and shown as a command', sent.length === 1 && sent[0].getUint8(0) === 202 && sent[0].getUint8(1) === 102 &&
+    b.app.commandHistory.length === 1 && b.app.chatHistory.length === 0 && (b.box[0] || '').indexOf('command-text') !== -1, b.box.join(' | '));
+  b.app.lastMessageSentTime = 0;
+  b.app.sendChatMessage(101, 'hello team');
+  check('EL team chat 202: your chat line is shown as chat', sent.length === 2 && sent[1].getUint8(1) === 101 && b.app.chatHistory.length === 1 && msgText(b.box[1] || '') === 'hello team', b.box.join(' | '));
 }
 
 console.log(failed ? failed + ' FAILED' : 'all ok');
