@@ -1966,26 +1966,7 @@
             /*
              * Skin transparency is independent from body transparency.
              */
-            if (
-                (
-                    (
-                        defaultmapsettings
-                            .transparentSkins &&
-                        !(
-                            cell.isPlayerCell &&
-                            !defaultmapsettings
-                                .myTransparentSkin
-                        )
-                    ) ||
-                    (
-                        cell.isPlayerCell &&
-                        defaultmapsettings
-                            .myTransparentSkin
-                    )
-                ) &&
-                defaultSettings.skinsAlpha <
-                    0.99
-            ) {
+            if (this._lmSkinFades(cell)) {
                 result.alpha =
                     defaultSettings
                         .skinsAlpha;
@@ -1995,9 +1976,21 @@
             return result;
         },
 
-        /* The WebGL batches set virus mass themselves (setMass() does not run for GPU
-         * viruses): same "Virus shot sound" check and per-virus state as setMass(). */
-        _lmVirusShotSound(cell, rawVirusMass) {
+        /* Whether the skin of a cell of the cell or the jelly batch is drawn at the skins alpha
+         * (Transparent skins; own cells: My transparent skin). The body alpha is separate. */
+        _lmSkinFades(cell) {
+            return (
+                (defaultmapsettings.transparentSkins && !(cell.isPlayerCell && !defaultmapsettings.myTransparentSkin)) ||
+                (cell.isPlayerCell && defaultmapsettings.myTransparentSkin)
+            ) && defaultSettings.skinsAlpha < 0.99;
+        },
+        /* A virus of the cell or the jelly batch (setMass() does not run for GPU viruses): its
+         * mass, the "Virus shot sound" check and per-virus state as setMass(), the normal /
+         * mother virus colours; returns its body and stroke colour ([0], [1] of an array kept for it). */
+        _lmGlVirus(cell) {
+            var out = this._lmVirusHex || (this._lmVirusHex = ['', '']);
+            var rawVirusMass = ~~(cell.size * cell.size / 100);
+            cell.mass = rawVirusMass;
             if (defaultmapsettings.virusSound && cell._virusSoundMass && rawVirusMass < cell._virusSoundMass) {
                 var virusSoundNow = Date.now();
                 if (!cell._virusSoundAt || virusSoundNow - cell._virusSoundAt > 300) {
@@ -2006,6 +1999,22 @@
                 }
             }
             cell._virusSoundMass = rawVirusMass;
+            /* normal-virus / mother-virus thresholds */
+            if (rawVirusMass <= 200) {
+                cell.virusColor = defaultSettings.virusColor;
+                cell.virusStroke = defaultSettings.virusStrokeColor;
+            } else if (rawVirusMass > 220) {
+                cell.virusColor = defaultSettings.mVirusColor;
+                cell.virusStroke = defaultSettings.mVirusStrokeColor;
+            }
+            if (defaultmapsettings.virColors && (LM.play || LM._lmUnitPlaying)) {
+                out[0] = application.setVirusColor(cell.size);
+                out[1] = application.setVirusStrokeColor(cell.size);
+            } else {
+                out[0] = cell.virusColor || defaultSettings.virusColor || '#33ff33';
+                out[1] = cell.virusStroke || defaultSettings.virusStrokeColor || out[0];
+            }
+            return out;
         },
         drawWebGLCellBatch(cellsArray) {
             var _tGL = performance.now();
@@ -2680,83 +2689,9 @@
                     if (
                         cell.isVirus
                     ) {
-                        var rawVirusMass =
-                            ~~(
-                                cell.size *
-                                cell.size /
-                                100
-                            );
-
-
-                        cell.mass =
-                            rawVirusMass;
-
-                        this._lmVirusShotSound(cell, rawVirusMass);
-
-
-                        /*
-                         * Preserve normal-virus / mother-virus thresholds.
-                         */
-                        if (
-                            rawVirusMass <=
-                            200
-                        ) {
-                            cell.virusColor =
-                                defaultSettings
-                                    .virusColor;
-
-
-                            cell.virusStroke =
-                                defaultSettings
-                                    .virusStrokeColor;
-                        }
-                        else if (
-                            rawVirusMass >
-                            220
-                        ) {
-                            cell.virusColor =
-                                defaultSettings
-                                    .mVirusColor;
-
-
-                            cell.virusStroke =
-                                defaultSettings
-                                    .mVirusStrokeColor;
-                        }
-
-
-                        if (
-                            defaultmapsettings
-                                .virColors &&
-                            (LM.play || LM._lmUnitPlaying)
-                        ) {
-                            bodyHex =
-                                application
-                                    .setVirusColor(
-                                        cell.size
-                                    );
-
-
-                            strokeHex =
-                                application
-                                    .setVirusStrokeColor(
-                                        cell.size
-                                    );
-                        }
-                        else {
-                            bodyHex =
-                                cell.virusColor ||
-                                defaultSettings
-                                    .virusColor ||
-                                '#33ff33';
-
-
-                            strokeHex =
-                                cell.virusStroke ||
-                                defaultSettings
-                                    .virusStrokeColor ||
-                                bodyHex;
-                        }
+                        var _lmVh = this._lmGlVirus(cell);
+                        bodyHex = _lmVh[0];
+                        strokeHex = _lmVh[1];
                     }
 
 
@@ -3907,76 +3842,9 @@
                      * virus, so calculate raw mass here for mother-virus
                      * colour selection.
                      */
-                    var _rawVirusMass =
-                        ~~(
-                            r *
-                            r /
-                            100
-                        );
-
-                    cell.mass =
-                        _rawVirusMass;
-
-                    this._lmVirusShotSound(cell, _rawVirusMass);
-
-                    /*
-                     * Preserve existing Legend Mod thresholds.
-                     */
-                    if (
-                        _rawVirusMass <=
-                        200
-                    ) {
-                        cell.virusColor =
-                            defaultSettings
-                                .virusColor;
-
-                        cell.virusStroke =
-                            defaultSettings
-                                .virusStrokeColor;
-                    }
-                    else if (
-                        _rawVirusMass >
-                        220
-                    ) {
-                        cell.virusColor =
-                            defaultSettings
-                                .mVirusColor;
-
-                        cell.virusStroke =
-                            defaultSettings
-                                .mVirusStrokeColor;
-                    }
-
-                    if (
-                        defaultmapsettings
-                            .virColors &&
-                        (LM.play || LM._lmUnitPlaying)
-                    ) {
-                        colorHex =
-                            application
-                                .setVirusColor(
-                                    r
-                                );
-
-                        strokeHex =
-                            application
-                                .setVirusStrokeColor(
-                                    r
-                                );
-                    }
-                    else {
-                        colorHex =
-                            cell.virusColor ||
-                            defaultSettings
-                                .virusColor ||
-                            '#33ff33';
-
-                        strokeHex =
-                            cell.virusStroke ||
-                            defaultSettings
-                                .virusStrokeColor ||
-                            colorHex;
-                    }
+                    var _lmVh = this._lmGlVirus(cell);
+                    colorHex = _lmVh[0];
+                    strokeHex = _lmVh[1];
                 }
 
                 /*
@@ -4230,31 +4098,10 @@
                              * Fade only the skin overlay.
                              * bodyAlpha remains untouched.
                              */
-                            if (
-                                (
-                                    defaultmapsettings
-                                        .transparentSkins &&
-                                    !(
-                                        cell.isPlayerCell &&
-                                        !defaultmapsettings
-                                            .myTransparentSkin
-                                    )
-                                ) ||
-                                (
-                                    cell.isPlayerCell &&
-                                    defaultmapsettings
-                                        .myTransparentSkin
-                                )
-                            ) {
-                                if (
+                            if (this._lmSkinFades(cell)) {
+                                skinAlpha =
                                     defaultSettings
-                                        .skinsAlpha <
-                                    0.99
-                                ) {
-                                    skinAlpha =
-                                        defaultSettings
-                                            .skinsAlpha;
-                                }
+                                        .skinsAlpha;
                             }
                         }
                     }
