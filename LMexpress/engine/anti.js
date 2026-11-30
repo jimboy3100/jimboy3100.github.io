@@ -5,10 +5,10 @@
  *        permanent "ding" console spam, no timer cancellation on disconnect. */
 var mycells;
 var mycellshistoryMass;
-var mybiggercell = {}; //your biggest cell
-var mysmallercell = {}; //your smallest cell
-mybiggercell.mass = 0;
-mysmallercell.mass = 25000;
+/* your biggest / smallest cell of the last tick (a live cell once you have one): each tick starts
+ * from fresh objects, never by writing .mass onto the cell kept from the tick before */
+var mybiggercell = { mass: 0 };
+var mysmallercell = { mass: 25000 };
 /** @type {number | null} */
 var _antiTimerInterval = null;
 /** @type {number | null} */
@@ -38,8 +38,9 @@ function celltimer() {
 
     mycells = [];
     mycellshistoryMass = [];
-    mybiggercell.mass = 0;
-    mysmallercell.mass = 25000;
+    /* fresh locals (as autoplay.js): mybiggercell / mysmallercell may still point at a live
+     * player cell, and setting their .mass zeroed that cell's mass */
+    var bigger = { mass: 0 }, smaller = { mass: 25000 };
 
     if (window.playerCellsId != null && window.legendmod.playerCells.length != 0) {
         for (var i = 0; i < window.legendmod.playerCells.length; i++) {
@@ -47,11 +48,11 @@ function celltimer() {
             if (window.playerCellsId[mycells[i].id]) {
                 mycells[i].historyMass = window.playerCellsId[mycells[i].id].historyMass;
             }
-            if (window.legendmod.playerCells[i].mass > mybiggercell.mass) {
-                mybiggercell = window.legendmod.playerCells[i];
+            if (window.legendmod.playerCells[i].mass > bigger.mass) {
+                bigger = window.legendmod.playerCells[i];
             }
-            if (window.legendmod.playerCells[i].mass < mysmallercell.mass) {
-                mysmallercell = window.legendmod.playerCells[i];
+            if (window.legendmod.playerCells[i].mass < smaller.mass) {
+                smaller = window.legendmod.playerCells[i];
             }
         }
         for (var i = 0; i < mycells.length; i++) {
@@ -64,6 +65,8 @@ function celltimer() {
             }
         }
     }
+    mybiggercell = bigger;
+    mysmallercell = smaller;
 
     try {
         var mycellshistoryMasstop = 0;

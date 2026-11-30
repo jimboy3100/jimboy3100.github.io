@@ -1212,5 +1212,25 @@ const ringBody = (() => {
     }
 }
 
+/* engine/anti.js celltimer (the merge timer's mass beat hint, real code): each tick finds your
+ * biggest / smallest cell from fresh objects; it set .mass = 0 / 25000 on the cells it kept from
+ * the tick before, which are live player cells */
+{
+    const antiSrc = _lmReadSource('LMexpress/engine/anti.js');
+    const a = { console, Math, Number, setInterval: () => 1, clearInterval: () => { }, setTimeout: () => 1, clearTimeout: () => { } };
+    a.window = a;
+    const big = { id: 1, mass: 400 }, small = { id: 2, mass: 30 };
+    a.legendmod5 = { mergeTimer: true };
+    a.legendmod = { playerCells: [big, small] };
+    a.legendmod2 = { fps: 0 };
+    a.playerCellsId = {};
+    vm.createContext(a);
+    vm.runInContext(antiSrc, a);
+    a.celltimer();
+    a.celltimer();
+    a.celltimer();
+    check('anti.js celltimer: your cells keep their mass over ticks; biggest / smallest found', big.mass === 400 && small.mass === 30 && a.mybiggercell === big && a.mysmallercell === small, JSON.stringify([big.mass, small.mass]));
+}
+
 console.log(fail ? fail + ' failed' : 'all merge timer checks passed');
 process.exit(fail ? 1 : 0);
