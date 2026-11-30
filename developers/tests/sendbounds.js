@@ -6,18 +6,15 @@
  * shiftMessage/shiftKey), LMexpress/standby-server.js (the team relay send adapter) and
  * ogario/modules/replaystudio.js (replay files to packets).
  *
- * The send paths transmit view.buffer, not the view, and opcode 16 reads Buffer(data.buffer)
- * with an offset counted from the view's start. Both are right only for a view that spans its
- * whole buffer. Every sender builds its packet with createView(n) / new Uint8Array(list), every
- * received packet is new DataView(event.data) and every replay packet gets its own buffer, so no
- * caller passes a part of a bigger buffer. Nothing is sliced: a slice would cost nothing here
- * (never taken) but the transport contract of the adapters is not the same everywhere (the team
- * relay adapter takes only an ArrayBuffer, the Expanding Land socket and the Senpa WASM socket
- * are outside this repo), so these checks guard the invariant instead: whole-buffer views, the
- * very same ArrayBuffer handed to the socket (no copy), unchanged bytes, encryption, key
- * order and packet order. Spect.sendBuffer (a multibox unit / spectator socket: always
- * createLegendWebSocket / WebSocket, an ArrayBuffer either way) also guards a part of a bigger
- * buffer: only its own bytes go (a slice, never taken by today's callers), whole views as before.
+ * LM.sendBuffer and Spect.sendBuffer hand a whole-buffer view's own ArrayBuffer to the socket
+ * (no copy) and slice only a view on a part of a bigger buffer (never taken by today's callers:
+ * every sender builds its packet with createView(n) / new Uint8Array(list)). Opcode 16 reads
+ * Buffer(data.buffer) with an offset counted from the view's start, right only for a whole-buffer
+ * view: every received packet is new DataView(event.data) and every replay packet gets its own
+ * buffer. The team relay adapter takes only an ArrayBuffer, the Expanding Land socket and the
+ * Senpa WASM socket are outside this repo, so these checks guard: whole-buffer views, the very
+ * same ArrayBuffer handed to the socket, unchanged bytes, encryption, key order (the key steps
+ * only for a message that went out) and packet order.
  * node developers/tests/sendbounds.js [ogario.v4.js] [spect.js] */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -128,6 +125,18 @@ function lmEnv() {
     [0, 2, 3].forEach((st) => { lm.socket = fakeSocket(st); lm.sendBuffer(lm.createView(1)); check('LM.sendBuffer: nothing sent with readyState ' + st, lm.socket.sent.length === 0); });
     lm.socket = null; let threw = false; try { lm.sendBuffer(lm.createView(1)); } catch (e) { threw = true; }
     check('LM.sendBuffer: no socket, no throw', !threw);
+    /* a part of a bigger buffer: only its own bytes; true only when queued */
+    lm.socket = fakeSocket();
+    const big = new ArrayBuffer(6); new Uint8Array(big).set([0xaa, 16, 1, 2, 0xbb, 0xbb]);
+    const okSub = lm.sendBuffer(new DataView(big, 1, 3));
+    check('LM.sendBuffer: a subview sends exactly its bytes (a slice), returns true', okSub === true && lm.socket.sent[0] !== big && hex(lm.socket.sent[0]) === '100102', lm.socket.sent.map(hex).join(' '));
+    lm.socket = fakeSocket(3);
+    check('LM.sendBuffer: false while closed', lm.sendBuffer(lm.createView(1)) === false);
+    /* enciphered: the key does not step for a message that did not go out */
+    lm.connectionOpened = true; lm.clientKey = 0x12345678 | 0;
+    check('LM.sendMessage: closed socket: false, key not stepped', lm.sendMessage(lm.createView(1)) === false && lm.clientKey === (0x12345678 | 0));
+    lm.socket = fakeSocket();
+    check('LM.sendMessage: sent: true, key stepped once', lm.sendMessage(lm.createView(1)) === true && lm.clientKey === refKey(0x12345678 | 0));
 }
 
 /* ---- 2. handshake: plain 254/255 (before connectionOpened), then encrypted movement, split, feed in order ---- */

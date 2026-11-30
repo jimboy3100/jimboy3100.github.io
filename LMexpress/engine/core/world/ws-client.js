@@ -587,10 +587,13 @@
                         self.socket = new WebSocket(t);
                     }
                     self.socket.binaryType = 'arraybuffer';
-                    self.socket.onopen = function () { app.onOpen(); };
-                    self.socket.onmessage = function (t) { app.onMessage(t); };
-                    self.socket.onerror = function (t) { app.onError(t); };
-                    self.socket.onclose = function (t) { app.onClose(t); };
+                    /* events of a replaced socket / older connect() do not reach app */
+                    var _gxSock = self.socket;
+                    var _gxLive = function () { return self.socket === _gxSock && self._connectSeq === _connectSeq; };
+                    self.socket.onopen = function () { if (_gxLive()) app.onOpen(); };
+                    self.socket.onmessage = function (t) { if (_gxLive()) app.onMessage(t); };
+                    self.socket.onerror = function (t) { if (_gxLive()) app.onError(t); };
+                    self.socket.onclose = function (t) { if (_gxLive()) app.onClose(t); };
                     /* Run the same post-connect setup that non-Garix path does */
                     application.getWS(self.ws);
                     application.sendServerJoin();
@@ -611,10 +614,13 @@
                 var self = this;
                 self.socket = new WebSocket(t);
                 self.socket.binaryType = 'arraybuffer';
-                self.socket.onopen = function () { app.onOpen(); };
-                self.socket.onmessage = function (t) { app.onMessage(t); };
-                self.socket.onerror = function (t) { app.onError(t); };
-                self.socket.onclose = function (t) { app.onClose(t); };
+                /* events of a replaced socket / older connect() do not reach app */
+                var _sgSock = self.socket;
+                var _sgLive = function () { return self.socket === _sgSock && self._connectSeq === _connectSeq; };
+                self.socket.onopen = function () { if (_sgLive()) app.onOpen(); };
+                self.socket.onmessage = function (t) { if (_sgLive()) app.onMessage(t); };
+                self.socket.onerror = function (t) { if (_sgLive()) app.onError(t); };
+                self.socket.onclose = function (t) { if (_sgLive()) app.onClose(t); };
                 application.getWS(self.ws);
                 application.sendServerJoin();
                 application.sendServerData();
@@ -818,6 +824,10 @@
                 } catch (e) { }
             }
             this.socket = new WebSocket(url);
+            /* events of a replaced socket / older connect() do not reach app (socket and _connectSeq) */
+            var _lmSock = this.socket;
+            var _lmSeq = this._connectSeq;
+            var _lmLive = function () { return app.socket === _lmSock && app._connectSeq === _lmSeq; };
             this.connectionIntegrity = typeof this.socket._lwIntegrity === "boolean" ? this.socket._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
             this.socket.binaryType = 'arraybuffer';
             /* ── delt.io connection timeout: if still CONNECTING after 8s, close and retry ── */
@@ -836,6 +846,7 @@
                 }, 8000);
             }
             this.socket.onopen = function () {
+                if (!_lmLive()) return;
                 /* Clear delt.io connection timeout on successful open */
                 if (app._deltioConnTimeout) { clearTimeout(app._deltioConnTimeout); app._deltioConnTimeout = null; }
                 app.onOpen();
@@ -847,17 +858,16 @@
                 }
                 try { window._lmLastServerSet && window._lmLastServerSet(url); } catch (e) { }
             };
-            /* a message still queued from a replaced socket (map border, cells) is not this server's */
-            var _lmSock = this.socket;
             /* the replay URL reaches no server: its late error/close must not wipe a replay
              * that is already playing (connection-level flush of border, own cells, cells) */
             var _lmReplaySock = url.indexOf('imsolo.pro.replay') !== -1;
             this.socket.onmessage = function (t) {
-                if (app.socket !== _lmSock) return;
+                /* a message still queued from a replaced socket (map border, cells) is not this server's */
+                if (!_lmLive()) return;
                 app.onMessage(t);
             };
             this.socket.onerror = function (t) {
-                if (_lmReplaySock) return;
+                if (_lmReplaySock || !_lmLive()) return;
                 /* Enhanced delt.io error logging */
                 if (app.serverType === 'deltio') {
                     console.error('%c[delt.io]%c WebSocket error on ' + (app.ws || url), 'color:#e44', 'color:inherit', t);
@@ -865,7 +875,7 @@
                 app.onError(t);
             };
             this.socket.onclose = function (t) {
-                if (_lmReplaySock) return;
+                if (_lmReplaySock || !_lmLive()) return;
                 /* Enhanced delt.io close logging */
                 if (app.serverType === 'deltio') {
                     var _dtCode = t ? t.code : '?';
@@ -2176,10 +2186,19 @@
         createView(t) {
             return new DataView(new ArrayBuffer(t));
         },
+        /* true when the bytes were queued on the open socket. Only the view's own bytes go out:
+         * a whole-buffer view (every sender today) hands over its ArrayBuffer as it is, a part
+         * of a bigger buffer is sliced (same as Spect.sendBuffer). */
         sendBuffer(data) {
-            if (this.socket && this.socket.readyState === 1) {
-                this.socket.send(data.buffer);
+            if (!this.socket || this.socket.readyState !== 1) return false;
+            var buf = data && data.buffer;
+            if (!buf) return false;
+            try {
+                this.socket.send(data.byteOffset === 0 && data.byteLength === buf.byteLength ? buf : buf.slice(data.byteOffset, data.byteOffset + data.byteLength));
+            } catch (e) {
+                return false;
             }
+            return true;
         },
         sendMessage(message) {
             /* delt.io (Delta's legacy protocol): send only the opcodes it reads
@@ -2187,24 +2206,21 @@
              * never chat 99, agar.io 102 tokens or LM/Expanding Land opcodes. */
             if (this.serverType === 'deltio' && message && message.buffer) {
                 var _dlOp = new Uint8Array(message.buffer, message.byteOffset || 0, 1)[0];
-                if ([0, 1, 16, 17, 18, 19, 21, 22, 226, 227, 254, 255].indexOf(_dlOp) === -1) return;
+                if ([0, 1, 16, 17, 18, 19, 21, 22, 226, 227, 254, 255].indexOf(_dlOp) === -1) return false;
             }
+            /* The client key steps once per message that went out (as the server's does): only
+             * after sendBuffer took it. A message that did not go out stays encrypted in place:
+             * every caller builds a new view per send, none sends the same one again. */
             if (this.connectionOpened && this.connectionIntegrity) {
                 if (!this.clientKey) {
-                    return;
+                    return false;
                 }
                 message = this.shiftMessage(message, this.clientKey);
+                if (!this.sendBuffer(message)) return false;
                 this.clientKey = this.shiftKey(this.clientKey);
+                return true;
             }
-            /*jimboy3100
-            if (window.LMdebug){
-                window.tempoo = new window.buffer.Buffer(message.buffer)
-                if (window.tempoo[0]==102){ 
-                    window.tempoo2 = new window.buffer.Buffer(window.tempoo.buffer)	
-                    console.log(window.tempoo2)
-                }					
-            }*/
-            this.sendBuffer(message);
+            return this.sendBuffer(message);
         },
         sendAction(action) {
 
