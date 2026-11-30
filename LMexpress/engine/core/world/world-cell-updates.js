@@ -3809,7 +3809,7 @@
                  * delay and, P1 in control, its input-to-send (a cursor went out: sendPosition
                  * stamped _lmLastCursorAt) */
                 var net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, at = net ? app._lmLastCursorAt : 0;
-                if (net) net.tick(/** @type {LmNetSource} the main connection */ (app), !window.multiboxPlayerEnabled);
+                if (net) net.tick(app, !window.multiboxPlayerEnabled);
                 app.sendPosition(undefined, undefined, undefined, true);
                 if (net && !window.multiboxPlayerEnabled) net.sent(app._lmLastCursorAt !== at);
             }, 40), window.master && window.master.clientVersion && this.setClientVersion(window.master.clientVersion, window.master.clientVersionString);
