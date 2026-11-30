@@ -17,7 +17,8 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
-const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
+/* a block-comment marker matches as written or as its JSDoc form ('/* x' or '/** x'), so JSDoc on the sliced sources does not move the cut */
+const cut = (a, b) => { const i = main.indexOf(a); let j = main.indexOf(b, i); if (j < 0 && b.indexOf('/* ') === 0) j = main.indexOf('/** ' + b.slice(3), i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + (i < 0 ? a : b)); return main.slice(i, j); };
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 

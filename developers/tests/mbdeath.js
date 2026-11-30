@@ -2328,7 +2328,8 @@ function death(o) {
     const loader = fs.readFileSync(path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8'), html = read(_lmResolvePath('LMexpress/LMexpress.html'));
     const menu = read(_lmResolvePath('LMexpress/engine/core/app/app-menu.js')), core = read(_lmResolvePath('LMexpress/engine/core/app/app-core.js'));
     const btn = /<button[^>]*class="[^"]*\bbtn-play\b[^"]*"[^>]*data-itr="page_play"/.test(html);
-    const onPlay = /\$\(document\)\.on\("click", "\.btn-play", function \(\) \{[\s\S]*?app\.onPlay\(\);/.test(menu);
+    /* an optional JSDoc comment before the handler (e.g. a @this tag) does not change the binding */
+    const onPlay = /\$\(document\)\.on\("click", "\.btn-play", (?:\/\*\*[^*]*\*\/ )?function \(\) \{[\s\S]*?app\.onPlay\(\);/.test(menu);
     check('    ... loaded by LMexpress.js and LMexpress.html; the Play button is .btn-play, its handler app.onPlay(); _lmMbStart / _lmMbFocus call it only while P1 is dead',
         loader.indexOf("'server/server-search.js'") >= 0 && html.indexOf('/modules/server/server-search.js"') >= 0 && btn && onPlay &&
         /if \(!legendmod\.play\) \{\s*play\(\);/.test(core) && /if \(!legendmod\.play && !window\.multiboxPlayerEnabled\) \{\s*play\(\);/.test(core), [btn, onPlay].join());
