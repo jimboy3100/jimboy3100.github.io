@@ -834,7 +834,7 @@ function openSkinLightbox(img) {
     const closeBtn = document.createElement('button');
     closeBtn.className = 'skin-lb-close';
     closeBtn.innerHTML = '×';
-    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.setAttribute('aria-label', _lmMonT('site.close', 'Close'));
     overlay.appendChild(closeBtn);
     document.body.appendChild(overlay);
     overlay.addEventListener('click', function(ev) {

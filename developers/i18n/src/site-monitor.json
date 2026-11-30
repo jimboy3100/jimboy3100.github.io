@@ -862,5 +862,23 @@
     "id": "Lokasi perkiraan dari data GeoIP milik server.",
     "ja": "サーバー独自の GeoIP データによるおおよその所在地です。",
     "it": "Posizione approssimativa, dai dati GeoIP del server."
+  },
+  "site.monitor.skin": {
+    "en": "Skin",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
