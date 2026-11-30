@@ -349,6 +349,16 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     check('R11-1: a direct saveLegendJSONAPI() no main import took does not keep the next import from being written',
         ws === true && st.note1 === 'file' && st.languagemod === '6' && runs.length === 1 && !!runs[0] && runs[0].lang === '6' &&
         runs[0].backup.note1 === 'script' && langs[langs.length - 1] === '6', { st, runs, langs });
+    /* R12-2: the same with the Legend Mod switch off: the main import alone runs and takes no stale
+     * transaction (no rollback of the script's write, no language switch or plugin stop of its own) */
+    c.LegendJSON = { legendSettings: { languagemod: '8', note1: 'script2' } };
+    const ws2 = c.saveLegendJSONAPI();
+    runs.length = 0;
+    const langsBefore = langs.length;
+    c._imp({ isChecked: () => false });
+    timers.splice(0).forEach(f => f());
+    check('R12-2: with the Legend Mod switch off, an import after a direct saveLegendJSONAPI() gets no stale transaction',
+        ws2 === true && runs.length === 1 && runs[0] === null && langs.length === langsBefore && st.note1 === 'script2', { runs, langs, st });
 }
 
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it

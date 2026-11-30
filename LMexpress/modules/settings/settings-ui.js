@@ -124,6 +124,12 @@
     /** @param {{ isChecked(): boolean } | undefined} switcheryLegendSwitch2 a Switchery instance */
     function LegendSettingsImport(switcheryLegendSwitch2) {
         if (importPending) return;
+        /* a transaction left by a direct saveLegendJSONAPI() call (a userscript or addon) that
+         * no main import took: dropped, or this file's part would not be written and the main
+         * import (with the Legend Mod switch on or off) would take the stale one: a rollback of
+         * the addon's write, its language and plugin stops (no import of ours waits here:
+         * importPending is false) */
+        if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx();
         if (switcheryLegendSwitch2 && switcheryLegendSwitch2.isChecked()) {
             try {
                 window.LegendJSON = JSON.parse(/** @type {HTMLTextAreaElement} */ (document.getElementById('import-settings')).value);
@@ -132,10 +138,6 @@
                 if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));
                 return;
             }
-            /* a transaction left by a direct saveLegendJSONAPI() call (a userscript or addon) that
-             * no main import took: dropped, or this file's part would not be written and the main
-             * import would take the stale one (no import of ours waits here: importPending is false) */
-            if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx();
             window._lmImportReload = [];
             /* false: the browser storage is full, the Legend Mod part was rolled back and the
              * error shown (settings-io.js); the main import does not run */

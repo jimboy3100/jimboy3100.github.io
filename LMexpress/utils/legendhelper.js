@@ -111,6 +111,11 @@ $("#Userscriptshud3").html('<div id="tutorial9" style="display:block;" width="82
 /* A theme template must not replace the player's own profiles (nicks, tags, skins), hotkeys and
  * chat commands: they were overwritten with blank ones, with no copy kept. */
 function _lmTemplateKeepPersonal() {
+    /* every template runs this just before clicking the main import: a transaction left by a direct
+     * saveLegendJSONAPI() call (a userscript or addon) is dropped, or that import would take it
+     * (a rollback of the addon's write, its language and plugin stops), as settings-ui.js does */
+    var _lmIo = window.LM && window.LM.settings;
+    if (_lmIo && typeof _lmIo.importTx === 'function') _lmIo.importTx();
     var box = /** @type {HTMLTextAreaElement | null} */ (document.getElementById("import-settings")); /* the import box (app-menu.js) */
     if (!box) return;
     try {
