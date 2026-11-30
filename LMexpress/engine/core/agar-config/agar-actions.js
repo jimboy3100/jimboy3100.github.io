@@ -2448,11 +2448,12 @@ function lmVideoSkinRegistry(env) {
                     seen = new Set();
                     var cells = env.cells() || [];
                     /* own cells are not "in view" for another nick of that name, except the
-                     * controlled unit's (MB-R05: spect.js marks every unit cell isPlayerCell) */
+                     * controlled unit's (MB-R05: spect.js marks every unit cell isPlayerCell). targetNick: the name
+                     * packets set; nick is only filled where a name is laid out (empty with Hide names) */
                     var unit = own.unit || null;
                     for (var j = 0; j < cells.length; j++) {
                         var c = cells[j];
-                        if (c && c.nick && (!c.isPlayerCell || (unit && c._lmOwner === unit))) seen.add(c.nick);
+                        if (c && c.targetNick && (!c.isPlayerCell || (unit && c._lmOwner === unit))) seen.add(c.targetNick);
                     }
                 }
                 return seen.has(nick);
@@ -2717,7 +2718,7 @@ function _lmVideoVol(v) {
 
 function checkIfPlayerIsInView(b, a) {
     for (var i = 0; i < legendmod.cells.length; i++) {
-        if (b != "" && legendmod.cells[i].nick == b && !legendmod.cells[i].isPlayerCell && (!a || (a && legendmod.cells[i].spectator))) {
+        if (b != "" && legendmod.cells[i].targetNick == b && !legendmod.cells[i].isPlayerCell && (!a || (a && legendmod.cells[i].spectator))) {
             return true
         }
     }

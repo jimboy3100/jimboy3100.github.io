@@ -51,7 +51,8 @@ function setup(o) {
         startTimer: () => { t.timers++; return t.timers; },
         clearTimer: () => { t.cleared++; },
         top5: () => t.top5,
-        cells: () => { t.cellsCalls++; return t.cells; },
+        /* a real cell always has targetNick (the name packets set); nick is only filled where the name is laid out */
+        cells: () => { t.cellsCalls++; return t.cells.map((c) => ('targetNick' in c ? c : Object.assign({ targetNick: c.nick }, c))); },
         own: () => t.own,
         settings: () => t.settings,
         mixVol: (v) => v
@@ -367,6 +368,17 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
             t.reg.draw('u.mp4', 'me'); t.reg.tick();
             check('the old two-argument API keeps the nick rule', near(t.videos[0].volume, 1) && t.reg.state('u.mp4').nicks.has('me'));
         }
+    }
+    /* 12. VID-1: a cell whose name is not laid out (Hide names / auto-hide names: nick '') is still in view
+     *     by its targetNick, the name the draw registers the video under */
+    {
+        const t = setup({ top5: [{ nick: 'p', mass: 30000 }], cells: [{ nick: '', targetNick: 'p' }] });
+        t.reg.draw('u.mp4', 'p', 0);
+        for (let i = 0; i < 4; i++) t.reg.tick();
+        check('Hide names on: a top-5 player in view keeps the sound of their video skin', near(t.videos[0].volume, 1));
+        t.cells = [{ nick: 'p', targetNick: '' }];
+        t.reg.tick();
+        check('a stale laid-out nick of a cell that lost its name does not count as in view', near(t.videos[0].volume, 0.88));
     }
     console.log(failed ? failed + ' FAILED' : 'all video skins checks passed');
     process.exit(failed ? 1 : 0);
