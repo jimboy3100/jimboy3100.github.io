@@ -741,6 +741,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         });
 
         window._pendingShopTab = null;
+        /* agar.io's promotion offer was the old account's (promo-capture.js, shop-promo.js) */
+        window._lmOfficialPromotion = null;
 
         /* the shop's encoded upload image (shop-auth-state.js) belonged to the old account: drop it and
          * any encoding still running, or the next account's Upload & Buy sent it */
@@ -765,7 +767,11 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             'lm-potions-help-modal',
             'lm-lastweek-modal',
             'lm-prizes-modal',
-            'lm-stats-modal'
+            'lm-stats-modal',
+            /* the shop's Buy confirmations: one left open bought with the next account */
+            'skin-confirm-modal',
+            'deal-buy-confirm-modal',
+            'iap-beta-risk-modal'
         ].forEach(function (id) {
             var element = document.getElementById(id);
 

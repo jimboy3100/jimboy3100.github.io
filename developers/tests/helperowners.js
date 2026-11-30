@@ -155,6 +155,9 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     const reset = /window\._clearAccountDomainRuntime = function[\s\S]*?\n    \};/.exec(rd('LMexpress/engine/core/agar-config/agar-auth.js'));
     check('auth: the account-domain reset drops the encoded upload image too', !!reset && /_lmSkinEncodeJobId = \(window\._lmSkinEncodeJobId \|\| 0\) \+ 1/.test(reset[0]) &&
         /setProcessedSkinBuffer\(null\)/.test(reset[0]));
+    check('auth: the account-domain reset closes the shop Buy confirmations and forgets the promotion', !!reset &&
+        ['skin-confirm-modal', 'deal-buy-confirm-modal', 'iap-beta-risk-modal'].every((id) => reset[0].indexOf("'" + id + "'") !== -1) &&
+        /window\._lmOfficialPromotion = null;/.test(reset[0]));
 }
 /* coins/DNA purchases need the live config: an older library version or a custom config shows its own
  * price and purchase id, the server charges today's price */
