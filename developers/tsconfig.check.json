@@ -175,6 +175,7 @@
     "../LMexpress/utils/legendformIframe.js",
     "../LMexpress/utils/rotating500images.js",
     "../LMmobile/LMmobile-editor.js",
+    "../LMmobile/LMmobile.js",
     "types/lm-globals.d.ts"
   ]
 }

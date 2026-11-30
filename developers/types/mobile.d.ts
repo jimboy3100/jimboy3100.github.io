@@ -124,3 +124,25 @@ interface LmMobileEditorApi {
     select?: (id: string | null) => void;
     saveNamed?: (name: string) => string | null;
 }
+
+/* LMmobile/LMmobile.js: the touch controls */
+
+/* the gear panel's settings (localStorage 'lm-mobile-prefs'); readPrefs copies the defaults key by
+ * key, so a key read by name holds one of these kinds */
+interface LmMobilePrefs {
+    [key: string]: number | boolean | string;
+    jsSensitivity: number; btnOpacity: number; btnScale: number; hudFade: number;
+    targetMode: boolean; swipeSplit: boolean; muteVibration: boolean; tapHaptic: boolean; quickCmds: boolean;
+    mbButton: boolean; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
+    /* 'linear' | 'ease' | 'aggressive' (readPrefs checks a stored one) */
+    jsResponseCurve: string;
+    zoomBtns: boolean; freeSpecBtn: boolean; jsSize: number; jsOpacity: number; respawnBtn: boolean;
+}
+/* a control group (the left row, the Split / Feed column, the 4x / 16x row): its opacity is set from
+ * the number of the gear panel (the DOM turns it into text) */
+type LmMobileGroup = Omit<HTMLDivElement, 'style'> & { style: Omit<CSSStyleDeclaration, 'opacity'> & { opacity: string | number } };
+/* the joystick zone of the control editor, in px (setJoyZone) */
+interface LmMobileJoyZone { l: number; t: number; r: number; b: number }
+/* #leaderboard-hud with the compact leaderboard's state: 0 five rows, 1 ten, 2 all (set to 0 when
+ * the leaderboard is found at start) */
+interface LmMobileLeaderboard extends HTMLElement { _lmExpanded: number }
