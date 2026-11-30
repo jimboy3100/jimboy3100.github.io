@@ -208,7 +208,9 @@ async function browser() {
     if (!chrome) { console.log('     (Chrome not found: browser part skipped)'); return; }
     if (!glb.pageLib) { console.log('     (glbatch.js has no pageLib export: browser part skipped)'); return; }
     const NEW = glb.rendererFactory(NEW_SRC), OLD = OLD_SRC ? glb.rendererFactory(OLD_SRC) : null;
-    const port = 10200 + Math.floor(Math.random() * 400);
+    /* 10400-10799: Windows may reserve 10270-10369 (netsh int ipv4 show excludedportrange), where Chrome's
+     * debugging server can't start and the browser part was skipped; the other Chrome tests use 9300-10199 */
+    const port = 10400 + Math.floor(Math.random() * 400);
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-skinbanks-'));
     const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run',
         '--no-default-browser-check', '--ignore-gpu-blocklist', '--window-size=1920,1080',
