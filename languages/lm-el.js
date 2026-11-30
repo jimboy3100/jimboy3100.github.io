@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "Μένουν ακίνητοι",
 "settings.middleMultiView": "Κάμερα στη μέση όλων των παικτών (πάντα, και όταν είναι μακριά)",
 "settings.middleMultiViewWhenClose": "Κάμερα στη μέση των παικτών (όταν είναι κοντά)",
-"settings.multiboxAmount": "Μέγιστοι παίκτες Multibox (2-6)",
+"settings.multiboxAmount": "Μέγιστοι παίκτες Multibox (2-6· όριο, το + τους προσθέτει)",
 "settings.mbSwitchAfterDeath": "Αυτόματη αλλαγή εστίασης μετά τον θάνατο",
 "settings.mbAutoRespawn": "Αυτόματο respawn στο παρασκήνιο",
 "settings.cameraSmoothLerp": "Ομαλή κάμερα multibox",

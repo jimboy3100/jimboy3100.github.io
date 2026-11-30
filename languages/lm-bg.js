@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "Остават на място",
 "settings.middleMultiView": "Камера по средата между всички играчи (винаги, и когато са далеч)",
 "settings.middleMultiViewWhenClose": "Камера по средата между играчите (когато са близо)",
-"settings.multiboxAmount": "Максимум играчи в мултибокс (2-6)",
+"settings.multiboxAmount": "Максимум играчи в мултибокс (2-6; ограничение, + ги добавя)",
 "settings.mbSwitchAfterDeath": "Автоматична смяна на фокуса след смърт",
 "settings.mbAutoRespawn": "Автоматично съживяване във фонов режим",
 "settings.cameraSmoothLerp": "Плавна мултибокс камера",

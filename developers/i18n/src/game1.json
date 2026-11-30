@@ -3635,8 +3635,8 @@
     "ja": "",
     "it": ""
   },
-  "game1.hud.mbSlots": {
-    "en": "Player profiles P1-P6: the profile each player plays",
+  "game1.hud.mbAskPick": {
+    "en": "P{0} has no profile yet: click the profile it should play in the profile list (or right-click a profile and choose P{0}). It starts then.",
     "el": "",
     "es": "",
     "bg": "",
@@ -3653,8 +3653,8 @@
     "ja": "",
     "it": ""
   },
-  "game1.hud.mbSlotNone": {
-    "en": "Unassigned",
+  "game1.hud.mbAskNone": {
+    "en": "P{0} has no profile yet and every profile is in use: add a new profile for it or start it with the default look.",
     "el": "",
     "es": "",
     "bg": "",
@@ -3671,8 +3671,8 @@
     "ja": "",
     "it": ""
   },
-  "game1.hud.mbSlotPick": {
-    "en": "Choose the profile of P{0}",
+  "game1.hud.mbAskNew": {
+    "en": "New profile",
     "el": "",
     "es": "",
     "bg": "",
@@ -3689,8 +3689,26 @@
     "ja": "",
     "it": ""
   },
-  "game1.hud.mbSlotOver": {
-    "en": "Choose the profile of P{0}. Above Maximum Multibox players (Settings): kept, Add Player opens it once the maximum reaches it",
+  "game1.hud.mbAskPlain": {
+    "en": "Default look",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "game1.hud.mbAskTaken": {
+    "en": "P{0} plays this profile: choose another one for P{1}.",
     "el": "",
     "es": "",
     "bg": "",

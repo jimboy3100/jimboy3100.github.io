@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "Stehen bleiben",
 "settings.middleMultiView": "Kamera mittig zwischen allen Spielern (immer, auch wenn weit entfernt)",
 "settings.middleMultiViewWhenClose": "Kamera mittig zwischen den Spielern (wenn nah)",
-"settings.multiboxAmount": "Maximale Multibox-Spieler (2-6)",
+"settings.multiboxAmount": "Maximale Multibox-Spieler (2-6; eine Grenze, + fügt sie hinzu)",
 "settings.mbSwitchAfterDeath": "Fokus nach dem Tod automatisch wechseln",
 "settings.mbAutoRespawn": "Auto-Respawn im Hintergrund",
 "settings.cameraSmoothLerp": "Weiche Multibox-Kamera",

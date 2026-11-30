@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "その場で停止",
 "settings.middleMultiView": "全プレイヤーの中間を表示（常に、離れていても）",
 "settings.middleMultiViewWhenClose": "プレイヤーの中間を表示（近いとき）",
-"settings.multiboxAmount": "マルチボックスの最大プレイヤー数（2-6）",
+"settings.multiboxAmount": "マルチボックスの最大プレイヤー数（2-6、上限のみ。+ で追加）",
 "settings.mbSwitchAfterDeath": "死亡後に操作対象を自動切り替え",
 "settings.mbAutoRespawn": "バックグラウンドで自動リスポーン",
 "settings.cameraSmoothLerp": "マルチボックスのカメラを滑らかに",

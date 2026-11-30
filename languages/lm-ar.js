@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "يبقون في مكانهم",
 "settings.middleMultiView": "العرض في منتصف كل اللاعبين (دائمًا، حتى عند التباعد)",
 "settings.middleMultiViewWhenClose": "العرض في منتصف اللاعبين (عند الاقتراب)",
-"settings.multiboxAmount": "الحد الأقصى للاعبي Multibox (2-6)",
+"settings.multiboxAmount": "الحد الأقصى للاعبي Multibox (2-6؛ حد فقط، و+ يضيفهم)",
 "settings.mbSwitchAfterDeath": "تبديل التركيز تلقائيًا بعد الموت",
 "settings.mbAutoRespawn": "إعادة ظهور تلقائية في الخلفية",
 "settings.cameraSmoothLerp": "كاميرا Multibox سلسة",

@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "保持不動",
 "settings.middleMultiView": "視角在所有玩家中間（始終開啟，距離遠時也一樣）",
 "settings.middleMultiViewWhenClose": "視角在玩家中間（靠近時）",
-"settings.multiboxAmount": "多開玩家上限（2-6）",
+"settings.multiboxAmount": "多開玩家上限（2-6；僅為上限，用 + 新增）",
 "settings.mbSwitchAfterDeath": "死亡後自動切換焦點",
 "settings.mbAutoRespawn": "背景自動重生",
 "settings.cameraSmoothLerp": "Multibox 平滑鏡頭",

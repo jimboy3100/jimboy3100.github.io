@@ -829,5 +829,39 @@ for (const how of ['terminate', 'beforecalculation']) {
     }
 }
 
+/* Owner (MB-UI): the players' profiles are stable once playing. On the multibox scene (the real
+ * player calls, Full Map off and on): Tab, a death and its respawn, a reconnect, Full Map, the
+ * maximum changed, P3 removed and added again: no slot's profile changes (lmMbProfileIdx of each
+ * slot, application.mbSlots), P4 keeps its slot, P3 comes back with its saved profile. */
+{
+    const MB = require('./lib/mbplayers');
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 4, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx, app = c.application, R = c.lmMbPlayers;
+        app.assignMbSlot(3, 2); app.assignMbSlot(4, 3);
+        const idx = () => JSON.stringify([1, 2, 3, 4, 5, 6].map((sl) => c.lmMbProfileIdx(sl === 1 ? c.legendmod : R.get(sl) || { slotId: sl })));
+        const before = idx(), slots = JSON.stringify(app.mbSlots), p4 = R.get(4);
+        let moved = '';
+        const S = (why, fn) => { fn(); s.step(2); if (idx() !== before || JSON.stringify(app.mbSlots) !== slots) moved += why + ' (' + idx() + ' ' + JSON.stringify(app.mbSlots) + ') '; };
+        S('Tab', () => app.multiboxchange());
+        S('P2 dies', () => s.kill(2));
+        S('P2 respawns', () => s.respawn(2));
+        S('P2 reconnects', () => s.reconnect(2));
+        S('the maximum 6', () => { c.defaultmapsettings.multiboxAmount = 6; app.ensureMbSlots(); });
+        S('the maximum 4', () => { c.defaultmapsettings.multiboxAmount = 4; app.ensureMbSlots(); });
+        const rm = app.mbRemovePlayer(3);
+        app.ensureMbSlots();
+        const gone = idx(), p4kept = R.get(4) === p4;
+        c.defaultmapsettings.multiboxAmount = 6;
+        const back = app.mbAddPlayer();
+        s.step(2);
+        check('MB-UI stable profiles' + tag + ': Tab, a death, its respawn, a reconnect and the maximum changed reassign nothing (' + before + ')', !moved && before === '[0,1,2,3,-1,-1]', moved);
+        check('    ... P3 removed: its saved profile kept (read by slot), P4 untouched; added again: P3 plays it again' + tag + ' (' + gone + ')',
+            rm === true && gone === before && p4kept && !!back && back.slotId === 3 && c.lmMbProfileIdx(back) === 2 && idx() === before);
+    }
+}
+
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

@@ -246,166 +246,183 @@ tplIds.forEach(id => {
     return c;
   };
   {
+    /* Owner (MB-UI): a fresh setup assigns P1 and P2 only; Settings "Maximum Multibox players" is a
+     * limit for Add Player and assigns nothing, whatever its value (an old saved 3, 4 or 6) */
     const c = mk(3, 12), a = c.application;
     a.ensureMbSlots();
-    check('multibox slots: Settings "Maximum Multibox players" 3 (an old saved value) gives P1, P2 and P3 a profile (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[0,1,2]');
+    check('multibox slots: Settings "Maximum Multibox players" 3 (an old saved value): P1 and P2 only, P3 unassigned (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[0,1]');
     c.defaultmapsettings.multiboxAmount = 6; a.ensureMbSlots();
-    check('multibox slots: six, each its own profile (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[0,1,2,3,4,5]');
-    c.defaultmapsettings.multiboxAmount = 4; a.ensureMbSlots();
-    check('multibox slots: the maximum lowered 6 -> 4: P5 / P6 keep their profiles (no slot loses one), nothing opens', J(a.mbSlots) === '[0,1,2,3,4,5]' && c.lmMbPlayers.count() === 1);
+    check('multibox slots: the maximum raised to 6: no slot given a profile, nothing opened (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[0,1]' && c.lmMbPlayers.count() === 1);
+    a.assignMbSlot(4, 3); a.assignMbSlot(3, 2);
+    c.defaultmapsettings.multiboxAmount = 2; a.ensureMbSlots();
+    const low = J(a.mbSlots);
+    c.defaultmapsettings.multiboxAmount = 6; a.ensureMbSlots();
+    check('multibox slots: P3 / P4 given profiles (explicit): kept when the maximum is lowered to 2 and raised to 6 again, nothing more assigned (' + low + ' ' + J(a.mbSlots) + ')',
+      low === '[0,1,2,3]' && J(a.mbSlots) === '[0,1,2,3]' && c.lmMbPlayers.count() === 1);
     {
       const c4 = mk(4, 12);
       c4.application.ensureMbSlots();
-      check('multibox slots: an old saved 4 is four slots (it opens nothing)', J(c4.application.mbSlots) === '[0,1,2,3]' && c4.lmMbPlayers.count() === 1);
-      c4.defaultmapsettings.multiboxAmount = 2; c4.application.ensureMbSlots();
-      const low = J(c4.application.mbSlots);
-      c4.defaultmapsettings.multiboxAmount = 4; c4.application.ensureMbSlots();
-      check('multibox slots: the shipped 2 (P1 + P2) after 4: P3 / P4 keep theirs, the same again when it is raised (' + low + ')', low === '[0,1,2,3]' && J(c4.application.mbSlots) === '[0,1,2,3]');
+      check('multibox slots: an old saved 4: P1 / P2 only, it opens nothing', J(c4.application.mbSlots) === '[0,1]' && c4.lmMbPlayers.count() === 1);
       const c2 = mk(2, 12);
       c2.application.ensureMbSlots();
       check('multibox slots: the shipped 2 gives P1 and P2 a profile, no other slot one', J(c2.application.mbSlots) === '[0,1]');
     }
     {
-      /* MB3 (owner: "I still see only P1, P2 and P3"): the corner tags of the profile circles
-       * (updateProfileSlotTags) name every slot that has a profile, P1..P6: a profile given to P4..P6
-       * with the right-click menu (it always offers P1..P6) above Settings "Maximum Multibox players"
-       * is tagged too, dimmed (Add Player does not open it), and in full once the maximum is raised */
+      /* MB3 / owner MB-UI: the corner badges of the profile circles (updateProfileSlotTags) and the
+       * right-click P1..P6 choices read one participation test (_lmMbSlotState, the registry): P1
+       * always plays, P2..P6 while a unit of ours holds the slot (a dead one too); controlled
+       * outlined (*), playing as it is, not playing dimmed (~). Only a slot with a profile has a
+       * badge; the separate P1..P6 panel above the circles is gone */
       const tagged = (cap, n) => {
         const c = mk(cap, n || 12);
-        const ui = vm.runInContext('({' + ['        updateProfileSlotTags() {', '        _lmMbSlotCfg(rows, over, cols) {'].filter((h) => src.indexOf(h) >= 0).map(blk).join(',\n') + '})', c);
+        const ui = vm.runInContext('({' + ['        updateProfileSlotTags() {', '        _lmMbSlotState(sl) {'].map(blk).join(',\n') + '})', c);
         Object.keys(ui).forEach((k) => { c.application[k] = ui[k]; });
-        /* a small DOM for the profile panel (#skins-panel > #skins) and the six slot controls */
-        vm.runInContext('var tags = window.tags = {};\n' +
-          'function lmT(k, a) { return k + (a ? ":" + a.join() : ""); }\n' +
-          'function mkEl(tag) { var kids = [], e = { tagName: tag, id: "", className: "", title: "", value: "", selected: false, disabled: false, style: {}, attrs: {}, parentNode: null, on: {},\n' +
-          '  get children() { return kids; }, get firstChild() { return kids[0] || null; },\n' +
-          '  get textContent() { return kids.length ? kids.map(function (x) { return x.textContent; }).join("") : e._t || ""; }, set textContent(v) { kids.length = 0; e._t = String(v); },\n' +
-          '  appendChild: function (x) { x.parentNode = e; kids.push(x); return x; }, insertBefore: function (x, r) { var i = kids.indexOf(r); x.parentNode = e; if (i < 0) kids.push(x); else kids.splice(i, 0, x); return x; },\n' +
-          '  setAttribute: function (k, v) { e.attrs[k] = String(v); }, getAttribute: function (k) { return k in e.attrs ? e.attrs[k] : null; }, addEventListener: function (t, f) { e.on[t] = f; } }; return e; }\n' +
-          'var skinsPanel = window.skinsPanel = mkEl("div"), skinsEl = mkEl("div"); skinsPanel.id = "skins-panel"; skinsEl.id = "skins"; skinsPanel.appendChild(skinsEl);\n' +
-          'var document = window.document = { getElementById: function (id) { return id === "skins-panel" ? skinsPanel : id === "skins" ? skinsEl : skinsPanel.children.filter(function (x) { return x.id === id; })[0] || null; },\n' +
-          '  createElement: mkEl, head: { appendChild: function () { } } };\n' +
+        vm.runInContext('var tags = window.tags = {}, cssOn = window.cssOn = [];\n' +
+          'var document = window.document = { getElementById: function (id) { return cssOn.indexOf(id) >= 0 ? {} : null; }, createElement: function () { return {}; },\n' +
+          '  head: { appendChild: function (x) { cssOn.push(x.id); window.cssText = x.textContent; } } };\n' +
           '$ = function (sel) {\n' +
           '  if (sel === "#skins") return { length: 1, find: function () { return { remove: function () { for (var k in tags) delete tags[k]; } }; } };\n' +
           '  var m = /^#profile-(\\d+)$/.exec(sel);\n' +
           '  if (m) return { length: 1, closest: function () { return { length: 1, k: m[1], remove: function () { } }; } };\n' +
-          '  if (sel.indexOf("<span") === 0) { var t = { off: false, css: function () { return t; }, attr: function () { return t; }, addClass: function (n) { if (/lm-mb-slot-off/.test(n)) t.off = true; return t; },\n' +
+          '  if (sel.indexOf("<span") === 0) { var t = { off: false, ctl: false, css: function () { return t; }, attr: function () { return t; },\n' +
+          '    addClass: function (n) { if (/lm-mb-slot-off/.test(n)) t.off = true; if (/lm-mb-slot-ctl/.test(n)) t.ctl = true; return t; },\n' +
           '    text: function (s) { t.label = s; return t; }, appendTo: function (b) { tags[b.k] = t; return t; } }; return t; }\n' +
           '  return { length: 0 };\n' +
           '};', c);
-        c.shown = () => Object.keys(c.tags).sort((x, y) => x - y).map((k) => k + ':' + c.tags[k].label + (c.tags[k].off ? '~' : '')).join(' ');
-        /* the six slot controls as drawn: P<slot>:<name shown or -><~ dimmed>, and their lists */
-        c.box = () => c.skinsPanel.children.filter((x) => x.id === 'lm-mb-slot-cfg')[0] || null;
-        c.cfg = () => { const b = c.box(); return !b ? 'none' : b.children.map((l) => { const sel = l.children.filter((x) => x.tagName === 'select')[0];
-          return 'P' + (sel && sel.getAttribute('data-lm-mb-slot')) + ':' + (/lm-mb-slot-none/.test(l.className) ? '-' : l.children.filter((x) => /lm-mb-slot-n/.test(x.className))[0].textContent) + (/lm-mb-slot-off/.test(l.className) ? '~' : ''); }).join(' '); };
-        c.pick = (slot, idx) => { const b = c.box(), sel = b.children[slot - 1].children.filter((x) => x.tagName === 'select')[0]; sel.value = String(idx); b.on.change({ target: sel }); };
+        c.shown = () => { c.application.updateProfileSlotTags(); return Object.keys(c.tags).sort((x, y) => x - y).map((k) => k + ':' + c.tags[k].label + (c.tags[k].off ? '~' : '') + (c.tags[k].ctl ? '*' : '')).join(' '); };
+        c.states = () => J([1, 2, 3, 4, 5, 6].map((sl) => c.application._lmMbSlotState(sl)));
+        c.unit = () => { const r = c.lmMbPlayers.reserve(); const u = { number: r.slotId - 1, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {}, active: true }; c.lmMbPlayers.attach(u); c.spects.push(u); c.application.ensureMbSlots(); return u; };
         return c;
       };
-      const c = tagged(3), a = c.application, shown = c.shown;
-      a.ensureMbSlots();
-      const t3 = shown();
-      a.assignMbSlot(4, 5); a.assignMbSlot(5, 6); a.assignMbSlot(6, 7);
-      const t6 = shown();
-      check('MB3 slot tags: maximum 3, P4..P6 given profiles 5, 6, 7 (right-click): every circle of a slot is tagged, P4..P6 dimmed (' + t3 + ' | ' + t6 + ')',
-        t3 === '0:P1 1:P2 2:P3' && J(a.mbSlots) === '[0,1,2,5,6,7]' && t6 === '0:P1 1:P2 2:P3 5:P4~ 6:P5~ 7:P6~');
-      c.defaultmapsettings.multiboxAmount = 6; a.ensureMbSlots();
-      const tUp = shown();
-      c.defaultmapsettings.multiboxAmount = 3; a.ensureMbSlots();
-      check('    ... the maximum raised to 6: P4..P6 in full; lowered to 3 again: dimmed, still tagged (' + tUp + ' | ' + shown() + ')',
-        tUp === '0:P1 1:P2 2:P3 5:P4 6:P5 7:P6' && shown() === t6);
-      const c6 = tagged(6);
-      c6.application.ensureMbSlots();
-      check('    ... maximum 6 on a fresh load: P1..P6 on the first six circles (' + c6.shown() + ')', c6.shown() === '0:P1 1:P2 2:P3 3:P4 4:P5 5:P6');
-      /* GP-13 (MB-UI-01): the six player slots always have their own controls on top of the profile
-       * panel (before #skins), whatever the maximum and whoever plays: the profile's nick or an explicit
-       * "Unassigned", dimmed above the maximum; picking a profile there assigns it (assignMbSlot) and
-       * opens, focuses or allocates nothing else. P2 is read through the authoritative lookup
-       * (lmMbProfileIdx), not the old selectedOldProfile */
-      const f2 = tagged(2), f2a = f2.application;
-      f2a.ensureMbSlots();
-      const fresh2 = f2.cfg(), first = !!f2.box() && f2.skinsPanel.children[0] === f2.box();
-      const opts = f2.box() ? f2.box().children[3].children.filter((x) => x.tagName === 'select')[0].children : [];
-      check('GP-13 slot controls: maximum 2 on a fresh load: six controls on top of the profile panel, P3..P6 unassigned and dimmed (' + fresh2 + ')',
-        first && fresh2 === 'P1:p0 P2:p1 P3:-~ P4:-~ P5:-~ P6:-~' && opts.length === 13 && opts[0].disabled && opts[0].selected && opts[1].textContent === '1. p0 (P1)' && opts[3].textContent === '3. p2');
-      const players0 = f2.lmMbPlayers.count(), active0 = f2.lmMbPlayers.activeSlot;
-      if (f2.box()) f2.pick(6, 9);
-      const p6 = f2.cfg();
-      check('    ... P6 given profile 9 there: saved, shown dimmed (above the maximum), no player opened or focused (' + p6 + ')',
-        J(f2a.mbSlots) === '[0,1,null,null,null,9]' && p6 === 'P1:p0 P2:p1 P3:-~ P4:-~ P5:-~ P6:p9~' && f2.lmMbPlayers.count() === players0 && f2.lmMbPlayers.activeSlot === active0);
-      f2.defaultmapsettings.multiboxAmount = 6; f2a.ensureMbSlots();
-      check('    ... the maximum raised to 6: P6 keeps 9, P3..P5 get free profiles, nothing dimmed (' + f2.cfg() + ')', f2.cfg() === 'P1:p0 P2:p1 P3:p2 P4:p3 P5:p4 P6:p9' && J(f2a.mbSlots) === '[0,1,2,3,4,9]');
-      f2.defaultmapsettings.multiboxAmount = 3; f2a.ensureMbSlots();
-      check('    ... lowered to 3: every assignment kept, P4..P6 dimmed (' + f2.cfg() + ')', f2.cfg() === 'P1:p0 P2:p1 P3:p2 P4:p3~ P5:p4~ P6:p9~');
-      const f3 = tagged(3);
-      f3.application.ensureMbSlots();
-      check('    ... maximum 3 on a fresh load: P4..P6 unassigned and dimmed (' + f3.cfg() + ')', f3.cfg() === 'P1:p0 P2:p1 P3:p2 P4:-~ P5:-~ P6:-~');
-      const few = tagged(6, 3);
-      few.application.ensureMbSlots();
-      check('    ... three profiles, maximum 6: P4..P6 unassigned, still shown, no profile shared (' + few.cfg() + ')', few.cfg() === 'P1:p0 P2:p1 P3:p2 P4:- P5:- P6:-' && J(few.application.mbSlots) === '[0,1,2]');
+      const f = tagged(2), fa = f.application;
+      fa.ensureMbSlots();
+      check('MB-UI badges: maximum 2, single play: P1 controlled (outlined), P2 dimmed (not playing), no other badge (' + f.shown() + ' ' + f.states() + ')',
+        f.shown() === '0:P1* 1:P2~' && f.states() === '[2,0,0,0,0,0]' && /\.lm-mb-slot-off\{[^}]*dashed/.test(f.cssText) && /\.lm-mb-slot-ctl\{[^}]*2px solid/.test(f.cssText));
+      const u2 = f.unit();
+      check('    ... two players (P2 open): P1 and P2 bright, P1 controlled, P3..P6 dimmed choices and no badge (' + f.shown() + ' ' + f.states() + ')',
+        f.shown() === '0:P1* 1:P2' && f.states() === '[2,1,0,0,0,0]');
+      f.lmSetMbUnit(u2.number);
+      check('    ... Tab (P2 controlled): P2 outlined, P1 normal, no profile moved (' + f.shown() + ' ' + J(fa.mbSlots) + ')', f.shown() === '0:P1 1:P2*' && J(fa.mbSlots) === '[0,1]');
+      f.defaultmapsettings.multiboxAmount = 6; fa.ensureMbSlots();
+      check('    ... the maximum 6 with two playing: still two bright badges, four dimmed choices, nothing assigned (' + f.shown() + ' ' + f.states() + ')',
+        f.shown() === '0:P1 1:P2*' && f.states() === '[1,2,0,0,0,0]' && J(fa.mbSlots) === '[0,1]');
+      u2.active = false;
+      check('    ... P2 dead but in the session: still playing (its death is the roster\'s dot) (' + f.states() + ')', f.states() === '[1,2,0,0,0,0]');
+      u2.active = true;
+      fa.assignMbSlot(3, 5); fa.assignMbSlot(5, 6);
+      check('    ... P3 / P5 given profiles (right-click): their badges dimmed until they play (' + f.shown() + ')', f.shown() === '0:P1 1:P2* 5:P3~ 6:P5~' && J(fa.mbSlots) === '[0,1,5,null,6]');
+      const u3 = f.unit(), u4 = f.unit();
+      const four = f.shown(), p4 = fa.mbSlots[3];
+      check('    ... P3 and P4 opened: P3 bright with its own profile, P4 (none kept) given the first free one, P5 still dimmed (' + four + ' ' + J(fa.mbSlots) + ')',
+        four === '0:P1 1:P2* 2:P4 5:P3 6:P5~' && p4 === 2);
+      f.lmMbRemoveUnit(u3, 'removed');
+      fa.ensureMbSlots();
+      check('    ... P3 removed: its profile kept and dimmed, P4 keeps its slot and profile (' + f.shown() + ' ' + J(fa.mbSlots) + ')',
+        f.shown() === '0:P1 1:P2* 2:P4 5:P3~ 6:P5~' && J(fa.mbSlots) === '[0,1,5,2,6]' && f.lmMbPlayers.get(4) === u4 && f.states() === '[1,2,0,1,0,0]');
+      const n3 = f.unit();
+      check('    ... P3 added again: the same slot plays its saved profile again (' + f.shown() + ')', n3.slotId === 3 && f.lmMbProfileIdx(n3) === 5 && f.shown() === '0:P1 1:P2* 2:P4 5:P3 6:P5~');
+      vm.runInContext('for (var t = 0; t < 4; t++) spects.push({ number: 20 + t, player: false, slotId: 3 + t, active: true, socket: {} });', f);
+      n3.socket = null; n3.reconnectTimer = 1;
+      fa.ensureMbSlots();
+      check('    ... Full Map on (four passive tiles) and P3 reconnecting: nothing reassigned, P3 still playing (' + J(fa.mbSlots) + ' ' + f.states() + ')',
+        J(fa.mbSlots) === '[0,1,5,2,6]' && f.states() === '[1,2,1,1,0,0]');
       const one = tagged(2, 1);
       one.application.selectedOldProfile = 0; one.application.ensureMbSlots();
-      check('    ... one profile: P2 shown unassigned (no free profile), not as P1\'s (' + one.cfg() + ' | ' + one.shown() + ')', one.cfg() === 'P1:p0 P2:- P3:-~ P4:-~ P5:-~ P6:-~' && one.shown() === '0:P1');
+      check('    ... one profile: P2 unassigned (no free profile), no badge, not on P1\'s (' + one.shown() + ')', one.shown() === '0:P1*' && J(one.application.mbSlots) === '[0]');
       const sw = tagged(2), swa = sw.application;
       swa.ensureMbSlots();
-      if (sw.box()) sw.pick(5, 0); else swa.assignMbSlot(5, 0);
-      check('    ... P1\'s profile picked for an unassigned P5: P5 gets it, P1 takes a free profile, never none (' + J(swa.mbSlots) + ' ' + sw.cfg() + ')',
-        swa.selectedProfile === 2 && J(swa.mbSlots) === '[2,1,null,null,0]' && sw.cfg() === 'P1:p2 P2:p1 P3:-~ P4:-~ P5:p0~ P6:-~');
-      if (sw.box()) sw.pick(2, 0); else swa.assignMbSlot(2, 0);
-      check('    ... picked again for P2: P2 and P5 swap (the right-click menu\'s rule) (' + J(swa.mbSlots) + ')', J(swa.mbSlots) === '[2,0,null,null,1]');
-      /* GP-13 (MB-UI-01 acceptance): the controls follow every change of the canonical slots. The
-       * profile count cuts P6's profile away (setProfileCount, its "delete"): P6 unassigned, its list
-       * without the cut profiles; an import (new profiles and slots, then setProfile as
-       * _lmImportProfilesLive / _lmImportLive run it) and a reload with those slots saved show the
-       * same; Full Map tiles (passive spectators, player false) and Multibox off change nothing:
-       * every control still there, none taken by a tile, no player opened */
+      swa.assignMbSlot(5, 0);
+      check('    ... P1\'s profile given to an unassigned P5: P5 gets it, P1 takes a free profile, never none (' + J(swa.mbSlots) + ' ' + sw.shown() + ')',
+        swa.selectedProfile === 2 && J(swa.mbSlots) === '[2,1,null,null,0]' && sw.shown() === '0:P5~ 1:P2~ 2:P1*');
+      swa.assignMbSlot(2, 0);
+      check('    ... given again to P2: P2 and P5 swap (the right-click menu\'s rule) (' + J(swa.mbSlots) + ')', J(swa.mbSlots) === '[2,0,null,null,1]');
+      /* the profile count cuts P6's profile away: P6 unassigned; an import (new slots, then setProfile
+       * as _lmImportProfilesLive / _lmImportLive run it) shows its slots, dimmed while they do not play */
       const dl = tagged(2), dla = dl.application;
       dla.ensureMbSlots();
-      dl.pick(6, 11);
-      const had = dl.cfg();
+      dla.assignMbSlot(6, 11);
       dl.defaultmapsettings.profileNumber = 10; dla.setProfileCount();
-      const optsN = dl.box().children[5].children.filter((x) => x.tagName === 'select')[0].children.length;
-      check('GP-13 slot controls: P6 given profile 11, the profile count 12 -> 10: P6 unassigned again, its list the 10 profiles left (' + had + ' | ' + dl.cfg() + ')',
-        had === 'P1:p0 P2:p1 P3:-~ P4:-~ P5:-~ P6:p11~' && dl.cfg() === 'P1:p0 P2:p1 P3:-~ P4:-~ P5:-~ P6:-~' && J(dla.mbSlots) === '[0,1]' && optsN === 11);
+      check('MB-UI: P6 given profile 11, the profile count 12 -> 10: P6 unassigned again, no badge (' + J(dla.mbSlots) + ' ' + dl.shown() + ')', J(dla.mbSlots) === '[0,1]' && dl.shown() === '0:P1* 1:P2~');
       const im = tagged(2), ima = im.application;
-      ima.ensureMbSlots();
-      vm.runInContext('profiles.forEach(function (p, i) { p.nick = "imp" + i; });', im);
       ima.mbSlots = [3, 4, null, null, null, 2]; ima.selectedProfile = 3; ima.selectedOldProfile = 4;
       ima.setProfile();
-      const imp = im.cfg();
-      const rl = tagged(2), rla = rl.application;
-      vm.runInContext('profiles.forEach(function (p, i) { p.nick = "imp" + i; });', rl);
-      rla.mbSlots = [3, 4, null, null, null, 2]; rla.selectedProfile = 3; rla.selectedOldProfile = 4;
-      rla.setProfile();
-      check('    ... an import (new nicks, P1 3 / P2 4 / P6 2) and a reload with those slots: the controls show them, no stale name (' + imp + ' | ' + rl.cfg() + ')',
-        imp === 'P1:imp3 P2:imp4 P3:-~ P4:-~ P5:-~ P6:imp2~' && rl.cfg() === imp);
-      const fm = tagged(3), fma = fm.application;
-      fma.ensureMbSlots();
-      const fm0 = fm.cfg(), n0 = fm.lmMbPlayers.count();
-      vm.runInContext('window.multiboxPlayerEnabled = false; for (var t = 0; t < 4; t++) spects.push({ number: 20 + t, player: false, slotId: 3 + t, active: true, socket: {} });', fm);
-      fma.ensureMbSlots();
-      check('    ... Full Map on (four passive tiles), Multibox off: the six controls unchanged, no tile taken for a player, none opened (' + fm.cfg() + ')',
-        fm0 === 'P1:p0 P2:p1 P3:p2 P4:-~ P5:-~ P6:-~' && fm.cfg() === fm0 && fm.lmMbPlayers.count() === n0 && J(fma.mbSlots) === '[0,1,2]');
-      /* the nick or skin typed into the menu (saveProfileFields, on every input / change of the
-       * fields): the controls show it at once; a save that changes neither redraws nothing */
-      const ed = tagged(2), eda = ed.application;
-      eda.saveProfileFields = vm.runInContext('({' + blk('        saveProfileFields() {') + '})', ed).saveProfileFields;
-      eda.checkSkinURL = (s) => s;
-      vm.runInContext('var fields = window.fields = { "#nick": "p0", "#clantag": "", "#skin": "s0", "#color": "#123456" }, _lm$ = $;\n' +
-        '$ = function (sel) { return sel in fields ? { length: 1, val: function () { return fields[sel]; } } : _lm$(sel); };', ed);
-      eda.ensureMbSlots();
-      let draws = 0;
-      const upd = eda.updateProfileSlotTags;
-      eda.updateProfileSlotTags = function () { draws++; return upd.apply(this, arguments); };
-      eda.saveProfileFields();
-      const same = draws;
-      ed.fields['#nick'] = 'Renamed'; eda.saveProfileFields();
-      const named = ed.cfg();
-      ed.fields['#skin'] = 'https://s.example/new.png'; eda.saveProfileFields();
-      const pic = ed.box().children[0].children.filter((x) => /lm-mb-slot-img/.test(x.className))[0].style.backgroundImage;
-      ed.fields['#color'] = '#654321'; eda.saveProfileFields();
-      check('GP-13 slot controls: P1\'s nick and skin typed in the menu: shown at once (' + named + ', ' + pic + '); a save that changes neither (or only the colour, not shown) redraws nothing (' + draws + ' redraws)',
-        same === 0 && named === 'P1:Renamed P2:p1 P3:-~ P4:-~ P5:-~ P6:-~' && pic === 'url("https://s.example/new.png")' && draws === 2);
+      check('    ... an import with P1 3 / P2 4 / P6 2: those badges, P2 / P6 dimmed (not playing), nothing assigned to P3..P5 (' + im.shown() + ')',
+        im.shown() === '2:P6~ 3:P1* 4:P2~' && J(ima.mbSlots) === '[3,4,null,null,null,2]');
+      check('MB-UI: the separate P1..P6 panel is gone; the right-click P1..P6 choices take the participation state and give a waiting Add Player its profile',
+        src.indexOf('lm-mb-slot-cfg') < 0 && src.indexOf('_lmMbSlotCfg') < 0 &&
+        /lm-mb-slot-off', !st\)[\s\S]{0,80}lm-mb-slot-ctl', st === 2\)/.test(src) && /app\._lmMbAskSlot === targetSlot && app\._lmMbAskPick\(profIdx\)/.test(src));
     }
+    {
+      /* Owner (MB-UI): Add Player (the roster's +) and a profile chosen together. The lowest free
+       * slot with a saved profile opens with it; without one the user chooses in the profile list
+       * first (_lmMbAsk: the menu, a notice) and the player opens then; another playing player's
+       * profile is refused; no profile free: a new profile or the default look */
+      const flow = (cap, n) => {
+        const c = mk(cap, n);
+        const am = ['        _lmMbSlotState(sl) {', '        _lmMbAsk(slot) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {', '        _lmMbAskFirst() {', '        _lmMbStart() {',
+          '        mbEnable() {', '        mbAddPlayer() {'].map(blk).join(',\n');
+        const ui = vm.runInContext('({' + am + '})', c);
+        Object.keys(ui).forEach((k) => { c.application[k] = ui[k]; });
+        vm.runInContext('var notes = window.notes = [], menu = window.menu = { shown: 0, hidden: 0 }, clicks = window.clicks = {}, legendmod = window.legendmod = { play: true }, LM = legendmod, ogario = { play: true }, document = window.document = {};\n' +
+          'var toastr = { info: function (m) { notes.push("info:" + m); return { length: 1, m: m }; }, warning: function (m) { notes.push("warn:" + m); }, clear: function () { notes.push("clear"); } };\n' +
+          'function lmT(k, v) { return k + (v ? ":" + v.join() : ""); } function _lmTH(k) { return k; } function _lmG1tag(t, k, v) { return "[" + t + "] " + lmT(k, v); }\n' +
+          'function play() { } $ = function (sel) { var o = { length: 0, val: function () { return o; }, text: function () { return o; }, off: function () { return o; },\n' +
+          '  on: function (t, s, fn) { clicks[t] = fn; return o; } }; return o; };\n' +
+          'application.showMenu = function () { menu.shown++; }; application.hideMenu = function () { menu.hidden++; };\n' +
+          'window.addBox = function () { var r = lmMbPlayers.reserve(); if (!r) return null; application.ensureMbSlots(); var u = { number: r.slotId + 10, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {}, active: null };\n' +
+          '  lmMbPlayers.attach(u); spects.push(u); return u; };', c);
+        c.application.ensureMbSlots();
+        return c;
+      };
+      const c = flow(6, 12), a = c.application;
+      const p2 = a.mbAddPlayer();
+      check('MB-UI Add Player: multibox off, P2 has its profile (the pair): P2 opens at once, nothing asked (' + J(a.mbSlots) + ')',
+        !!p2 && p2.slotId === 2 && c.lmMbProfileIdx(p2) === 1 && !a._lmMbAskSlot && c.notes.length === 0 && c.menu.shown === 0);
+      const got = a.mbAddPlayer();
+      check('    ... + for P3 (no profile): nothing opens, the menu opens on the profile list with a notice naming P3 (' + J(c.notes) + ')',
+        got === null && c.lmMbPlayers.count() === 2 && a._lmMbAskSlot === 3 && c.menu.shown === 1 && /^info:.*game1\.hud\.mbAskPick:3$/.test(c.notes[0]) && J(a.mbSlots) === '[0,1]');
+      a.selectProfile(0); a.selectProfile(1);
+      check('    ... P1\'s and P2\'s profiles clicked: refused (never borrowed), still waiting, nothing opened (' + J(c.notes.slice(1)) + ')',
+        c.notes.filter((x) => /^warn:.*mbAskTaken:1,3$/.test(x)).length === 1 && c.notes.filter((x) => /^warn:.*mbAskTaken:2,3$/.test(x)).length === 1 &&
+        a._lmMbAskSlot === 3 && c.lmMbPlayers.count() === 2 && J(a.mbSlots) === '[0,1]');
+      a.selectProfile(5);
+      const p3 = c.lmMbPlayers.get(3);
+      check('    ... profile 5 clicked: P3 gets it and opens with it, the wait and its notice end, the menu closes again (' + J(a.mbSlots) + ')',
+        !!p3 && c.lmMbProfileIdx(p3) === 5 && J(a.mbSlots) === '[0,1,5]' && !a._lmMbAskSlot && c.notes.indexOf('clear') >= 0 && c.menu.hidden === 1 && p3._lmFocusClaimed === true);
+      a.assignMbSlot(4, 7);
+      const n0 = c.notes.length, p4 = a.mbAddPlayer();
+      check('    ... P4 given profile 7 beforehand (right-click), then +: P4 opens with it at once, nothing asked', !!p4 && p4.slotId === 4 && c.lmMbProfileIdx(p4) === 7 && c.notes.length === n0);
+      c.lmMbRemoveUnit(p3, 'removed');
+      const back = a.mbAddPlayer();
+      check('    ... P3 removed and + again: P3 comes back with its saved profile, P4 untouched (' + J(a.mbSlots) + ')',
+        !!back && back.slotId === 3 && c.lmMbProfileIdx(back) === 5 && c.lmMbPlayers.get(4) === p4 && J(a.mbSlots) === '[0,1,5,7]' && c.notes.length === n0);
+      c.defaultmapsettings.multiboxAmount = 2; a.ensureMbSlots();
+      c.defaultmapsettings.multiboxAmount = 6; a.ensureMbSlots();
+      check('    ... the maximum changed 6 -> 2 -> 6: no profile reassigned, no player opened or closed', J(a.mbSlots) === '[0,1,5,7]' && c.lmMbPlayers.count() === 4);
+      const w = flow(6, 12), wa = w.application;
+      wa.mbAddPlayer(); wa.mbAddPlayer();
+      w.lmMbPlayers.reserve();
+      check('    ... the slot taken otherwise while it waits: a click is an ordinary one again (P1 takes it)', (wa.selectProfile(4), !wa._lmMbAskSlot && wa.selectedProfile === 4 && w.lmMbPlayers.count() === 3));
+      /* no profile free (two profiles for P1 / P2): the notice offers the default look or a new profile */
+      const z = flow(6, 2), za = z.application;
+      za.mbAddPlayer();
+      const asked = za.mbAddPlayer();
+      check('MB-UI Add Player, every profile in use: the notice offers a new profile and the default look, nothing opened (' + J(z.notes) + ')',
+        asked === null && za._lmMbAskSlot === 3 && /mbAskNone:3/.test(z.notes[0]) && /lm-mb-ask-new/.test(z.notes[0]) && /lm-mb-ask-plain/.test(z.notes[0]) && typeof z.clicks['click.lmMbAsk'] === 'function');
+      z.clicks['click.lmMbAsk'].call({ className: 'btn lm-mb-ask-plain' });
+      const plain = z.lmMbPlayers.get(3);
+      check('    ... "Default look": P3 opens without a profile (the default look), no other player\'s taken (' + J(za.mbSlots) + ')',
+        !!plain && z.lmMbProfileIdx(plain) === -1 && J(za.mbSlots) === '[0,1]' && !za._lmMbAskSlot);
+      za.setProfileCount = function () { vm.runInContext('profiles.push({ nick: "new", skinURL: "" });', z); };
+      za.saveSettings = function () { };
+      za.mbAddPlayer();
+      z.clicks['click.lmMbAsk'].call({ className: 'btn lm-mb-ask-new' });
+      const made = z.lmMbPlayers.get(4);
+      check('    ... "New profile" for P4: the profile count one higher, P4 gets the new profile and opens with it (' + J(za.mbSlots) + ')',
+        z.defaultmapsettings.profileNumber === 3 && !!made && z.lmMbProfileIdx(made) === 2 && J(za.mbSlots) === '[0,1,null,2]');
+    }
+    /* the click tests below: P3 and P4 with profiles of their own */
+    a.assignMbSlot(3, 2); a.assignMbSlot(4, 3); a.assignMbSlot(5, 4); a.assignMbSlot(6, 5);
     /* only P1 plays (P1 controlled): a click gives P1 that profile; a slot that had it takes P1's
      * (assignMbSlot, the one rule of clicks and keys, MB-R08) */
     a.selectProfile(1);
@@ -602,7 +619,7 @@ tplIds.forEach(id => {
       const afterClick = J(a.mbSlots);
       a.prevProfile();
       check('MB-R08: ' + (k + 1) + ' players, P2 controlled: next key, a click and the prev key change P2, P1 keeps its profile (' + afterKey + ' ' + afterClick + ' ' + J(a.mbSlots) + ')',
-        afterKey === '[0,2,1,3,4,5]' && afterClick === '[0,7,1,3,4,5]' && J(a.mbSlots) === '[0,6,1,3,4,5]' && a.selectedProfile === 0);
+        afterKey === (k === 1 ? '[0,2]' : '[0,2,1]') && afterClick === (k === 1 ? '[0,7]' : '[0,7,1]') && J(a.mbSlots) === (k === 1 ? '[0,6]' : '[0,6,1]') && a.selectedProfile === 0);
       c.lmSetMbUnit(0);
       a.nextProfile();
       check('    ... P1 controlled: the key changes P1', a.mbSlots[0] === 1 && a.selectedProfile === 1);
@@ -822,7 +839,7 @@ tplIds.forEach(id => {
     const helpers = blk('function lmMbSlotsPack(slots) {') + '\n' + blk('function lmMbSlotsRead(raw, n) {') + '\n' +
       src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('\n', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
     const all = ['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
-      '        setProfileboxShadow() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        setProfileCount() {']
+      '        setProfileboxShadow() {', '        _lmMbSlotState(sl) {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        setProfileCount() {']
       .filter((s) => (s !== '        _lmMbNavSlot() {' && s !== '        _lmRefreshP1ProfileSkin() {') || src.indexOf(s) >= 0).map(blk).join(',\n');
     const page = (ls, cap, n, shadow) => {
       const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, css: {} };
@@ -857,13 +874,13 @@ tplIds.forEach(id => {
       const ls = makeStorage(0);
       ls.setItem('ogarioSelectedProfile', '4'); ls.setItem('ogarioSelectedOldProfile', '2');
       const c = reload(ls, 3, 12), a = c.application;
-      check('migration from the saved pair: P1 / P2 are the pair, P3 the first free profile, all of it saved', J(a.mbSlots) === '[4,2,0]' && J(saved(ls)) === J({ v: 1, slots: [4, 2, 0] }) &&
+      check('migration from the saved pair: P1 / P2 are the pair, P3 unassigned (the maximum 3 assigns nothing), all of it saved', J(a.mbSlots) === '[4,2]' && J(saved(ls)) === J({ v: 1, slots: [4, 2] }) &&
         ls.getItem('ogarioSelectedProfile') === '4' && ls.getItem('ogarioSelectedOldProfile') === '2', J(a.mbSlots));
       const c2 = reload(ls, 3, 12);
-      check('    ... the next load: the same players with the same profiles', J(c2.application.mbSlots) === '[4,2,0]');
+      check('    ... the next load: the same players with the same profiles', J(c2.application.mbSlots) === '[4,2]');
       ls.setItem('lmMbProfileSlots', '{broken');
       const c3 = reload(ls, 3, 12);
-      check('    ... a damaged save: the pair again, no error', J(c3.application.mbSlots) === '[4,2,0]');
+      check('    ... a damaged save: the pair again, no error', J(c3.application.mbSlots) === '[4,2]');
     }
     {
       const ls = makeStorage(0);
@@ -876,12 +893,12 @@ tplIds.forEach(id => {
       c.lmSetMbUnit(2);
       a.selectProfile(9);
       a.selectProfile(9);
-      check('P3 open and controlled, profile 9 chosen for it: saved for P3 only (' + J(saved(ls)) + ')', J(saved(ls).slots) === J([0, 1, 9, 3, 4, 5]) && c.lmMbProfileIdx(u3) === 9);
+      check('P3 open and controlled, profile 9 chosen for it: saved for P3 only (' + J(saved(ls)) + ')', J(saved(ls).slots) === J([0, 1, 9]) && c.lmMbProfileIdx(u3) === 9);
       const d = reload(ls, 6, 12);
-      check('    ... the next load: P1..P6 have the same profiles, nothing is opened (no unit, no socket)', J(d.application.mbSlots) === '[0,1,9,3,4,5]' &&
+      check('    ... the next load: P1..P6 have the same profiles, nothing is opened (no unit, no socket)', J(d.application.mbSlots) === '[0,1,9]' &&
         d.lmMbPlayers.count() === 1 && d.spects.length === 0 && d.application.selectedProfile === 0 && d.application.selectedOldProfile === 1);
       const e = reload(ls, 2, 12);
-      check('    ... loaded with the shipped maximum 2: P3..P6 keep theirs (saved as they were), P1 / P2 play', J(e.application.mbSlots) === '[0,1,9,3,4,5]' && J(saved(ls).slots) === '[0,1,9,3,4,5]');
+      check('    ... loaded with the shipped maximum 2: P3..P6 keep theirs (saved as they were), P1 / P2 play', J(e.application.mbSlots) === '[0,1,9]' && J(saved(ls).slots) === '[0,1,9]');
     }
     {
       /* an older version changed the pair after the slots were saved: the pair wins, a later player
@@ -890,16 +907,16 @@ tplIds.forEach(id => {
       ls.setItem('lmMbProfileSlots', J({ v: 1, slots: [4, 2, 7, 8] }));
       ls.setItem('ogarioSelectedProfile', '7'); ls.setItem('ogarioSelectedOldProfile', '4');
       const c = reload(ls, 4, 12);
-      check('saved pair changed by an older version: P1 7 / P2 4 from it, P3 (had 7) a free one, P4 keeps 8 (' + J(c.application.mbSlots) + ')', J(c.application.mbSlots) === '[7,4,0,8]');
+      check('saved pair changed by an older version: P1 7 / P2 4 from it, P3 (had 7, now P1 has it) unassigned, not given another automatically, P4 keeps 8 (' + J(c.application.mbSlots) + ')', J(c.application.mbSlots) === '[7,4,null,8]');
     }
     {
       const ls = makeStorage(0);
       ls.setItem('lmMbProfileSlots', J({ v: 1, slots: [0, 1, 99, 'x', -1, 3], token: 'secret', socket: 1, mass: 500, lifeGeneration: 3 }));
       const c = reload(ls, 4, 12);
-      check('a damaged slot gets a free profile, one above the maximum keeps a valid one (' + J(c.application.mbSlots) + ')', J(c.application.mbSlots) === '[0,1,2,4,null,3]');
+      check('a damaged slot is unassigned (not given a profile automatically), one above the maximum keeps a valid one (' + J(c.application.mbSlots) + ')', J(c.application.mbSlots) === '[0,1,null,null,null,3]');
       check('only profile numbers are saved: no token, socket, mass or generation kept', J(Object.keys(saved(ls)).sort()) === '["slots","v"]' && !/secret|socket|mass|Generation/.test(ls.getItem('lmMbProfileSlots')));
       const out = ctx.lmExportExtras(ls);
-      check('export: the slots go with the settings, profile numbers only', J(out.lmMbProfileSlots) === J({ v: 1, slots: [0, 1, 2, 4, null, 3] }));
+      check('export: the slots go with the settings, profile numbers only', J(out.lmMbProfileSlots) === J({ v: 1, slots: [0, 1, null, null, null, 3] }));
       const src2 = makeStorage(0);
       src2.setItem('lmMbProfileSlots', J({ v: 1, slots: [1, 2], token: 'secret' }));
       check('export: a stray field in the stored value is not exported', J(ctx.lmExportExtras(src2).lmMbProfileSlots) === J({ v: 1, slots: [1, 2] }));
@@ -947,25 +964,26 @@ tplIds.forEach(id => {
       ls.setItem('lmMbProfileSlots', J({ v: 1, slots: [0, 1, 11, 3] }));
       ls.setItem('ogarioSelectedProfile', '0'); ls.setItem('ogarioSelectedOldProfile', '1');
       const c = reload(ls, 4, 10);
-      check('a saved profile above the profile count: that slot gets a free one, the others keep theirs (' + J(c.application.mbSlots) + ')', J(c.application.mbSlots) === '[0,1,2,3]');
+      check('a saved profile above the profile count: that slot unassigned (not open: no free one given), the others keep theirs (' + J(c.application.mbSlots) + ')', J(c.application.mbSlots) === '[0,1,null,3]');
     }
     {
-      /* "Players glow": P1 / P2 as before (their profile colour), P3 on in their slot colour */
+      /* "Players glow": the profiles of the players that play now (_lmMbSlotState, the badges' test):
+       * P1 / P2 as before (their profile colour), P3 on in their slot colour; whatever the maximum */
       const ls = makeStorage(0);
       ls.setItem('lmMbProfileSlots', J({ v: 1, slots: [0, 1, 2, 3, 4] }));
       ls.setItem('ogarioSelectedProfile', '0'); ls.setItem('ogarioSelectedOldProfile', '1');
       const c = reload(ls, 4, 12, true), a = c.application, col = c.LM_MB_RING_DEFAULT_COLORS;
       a.setProfileboxShadow();
-      check('players glow: P1 / P2 in their profile colour as before, P3 / P4 in their slot colour, P5 (above the maximum, not open) none',
-        c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '0px 0px 20px#110011' && c.css['2'] === '0px 0px 20px ' + col[3] && c.css['3'] === '0px 0px 20px ' + col[4] && c.css['4'] === '' && c.css['5'] === '', J(c.css));
-      c.defaultmapsettings.multiboxAmount = 2;
-      a.setProfileboxShadow();
-      check('    ... the shipped maximum 2: only P1 and P2, as before', c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '0px 0px 20px#110011' && c.css['2'] === '' && c.css['3'] === '');
+      check('players glow: maximum 4, P1 alone plays: only P1 glows (P2..P5 kept, not playing) (' + J(c.css) + ')',
+        c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '' && c.css['2'] === '' && c.css['3'] === '' && c.css['4'] === '');
       const r = c.lmMbPlayers.reserve(), r3 = c.lmMbPlayers.reserve();
       c.lmMbPlayers.attach({ number: 1, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch });
       c.lmMbPlayers.attach({ number: 2, player: true, slotId: r3.slotId, slotEpoch: r3.slotEpoch });
+      c.spects.push(c.lmMbPlayers.get(2), c.lmMbPlayers.get(3));
+      c.defaultmapsettings.multiboxAmount = 2;
       a.setProfileboxShadow();
-      check('    ... P3 still open above the maximum: it keeps its glow in its slot colour', c.css['2'] === '0px 0px 20px ' + col[3] && c.css['3'] === '');
+      check('    ... P2 / P3 open (P3 above the maximum 2): P1 / P2 in their profile colour, P3 in its slot colour, P4 / P5 none (' + J(c.css) + ')',
+        c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '0px 0px 20px#110011' && c.css['2'] === '0px 0px 20px ' + col[3] && c.css['3'] === '' && c.css['4'] === '');
       a.selectedOldProfile = 0; a.mbSlots = [0, 0, 0];
       a.setProfileboxShadow();
       check('    ... a profile of several players glows once, for the first of them', c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '' && c.css['2'] === '');

@@ -1027,15 +1027,16 @@
         /* ─── mbSlots: player slot → profile index (index slot - 1: P1 0, P2 1 ... P6 5) ─── */
         ensureMbSlots() {
             /* P1 and P2 are the two selected profiles (the saved pair); P3 on keep the profile they
-             * were given (saved, lmMbProfileSlots) while it still exists. Every slot Add Player may
-             * open (lmMbCapacity: Settings "Maximum Multibox players", 2 to 6) without one gets the
-             * first profile no slot has. A slot above the capacity keeps its profile (a lower
-             * capacity closes nobody and takes no player's profile; a higher one brings them back)
-             * and is given one only while it is open (its player plays: the capacity lowered, then
-             * the profile count cut its profile away). Only a slot without a profile changes: no
-             * other player's moves. No profile left: the slot stays without one (lmMbProfileIdx
-             * -1, the default look), it never shares another slot's (MB-R10). */
-            var maxMb = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
+             * were given (saved, lmMbProfileSlots, an explicit choice) while it still exists. Owner
+             * (MB-UI): a fresh setup has P1 and P2 only; P3..P6 stay unassigned until the user gives
+             * them one (the right-click menu, Add Player's choice: application._lmMbAsk) or a player
+             * is opened in them. Settings "Maximum Multibox players" (lmMbCapacity) is a limit for
+             * Add Player and gives no slot a profile: a higher one assigns nothing, a lower one takes
+             * nothing away. P2 without a usable profile and a slot open now (its player plays, or
+             * addBox holds it for one) without one get the first profile no slot has. Only a slot
+             * without a profile changes: no other player's moves. No profile left: the slot stays
+             * without one (lmMbProfileIdx -1, the default look), it never shares another slot's
+             * (MB-R10). */
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             var n = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
             var prev = Array.isArray(this.mbSlots) ? this.mbSlots : [], /** @type {(number | null)[]} */ out = [this.selectedProfile], i, p, last;
@@ -1048,17 +1049,17 @@
             /* MB-01: the profile each open unit plays before this allocation (its look follows a
              * change); setProfileCount's, taken before it emptied the cut slots (_lmMbWas) */
             var was = this._lmMbWas || (reg && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null);
-            for (i = max; i > maxMb && !open(i); i--);
-            var top = Math.max(maxMb, i);
+            for (i = max; i > 2 && !open(i); i--);
+            var top = i;
             // slot 0 has selectedProfile; a new P1: P2 is the second selected profile again
             var p2 = prev.length && prev[0] === this.selectedProfile && ok(prev[1]) ? prev[1] : this.selectedOldProfile;
             out.push(ok(p2) && p2 !== this.selectedProfile ? p2 : null);
-            // P3 on: what they had (above the capacity as well), deduplicated against earlier slots
+            // P3 on: what they had (open or not), deduplicated against earlier slots
             var len = Math.min(max, Math.max(top, prev.length));
             for (i = 2; i < len; i++) out.push(ok(prev[i]) && out.indexOf(prev[i]) === -1 ? prev[i] : null);
-            // a slot within the capacity, or open, without a profile: the first one no slot has
+            // P2, or a slot open now, without a profile: the first one no slot has
             for (i = 1; i < top; i++) {
-                if (out[i] != null || (i >= maxMb && !open(i + 1))) continue;
+                if (out[i] != null || (i >= 2 && !open(i + 1))) continue;
                 for (p = 0; p < n && out.indexOf(p) !== -1; p++);
                 if (p < n) out[i] = p;
             }
@@ -1091,27 +1092,45 @@
                 $("#profile-" + i).css('box-shadow', '');
             }
         },
-        /* "Players glow": the profile of each Multibox player glows in the profile list. P1 and P2
-         * in their profile's colour, as always; P3 on (a slot Add Player may open, or one open now)
-         * in their slot's colour, the one of their ring and roster chip (LM_MB_RING_DEFAULT_COLORS).
-         * A profile two players have glows for the first of them. */
+        /* Owner (MB-UI): the state of player slot sl in the session now: 2 controlled
+         * (lmMbPlayers.activeSlot; P1 when no unit has the focus), 1 plays, 0 does not. P1 always
+         * plays; P2..P6 while a unit of ours holds the slot (lmMbPlayers.get, lmMbUnitValid): a
+         * dead, respawning or reconnecting one still plays (its state is the roster's dot), a
+         * removed one not. Settings "Maximum Multibox players" plays no part. The one test of the
+         * profile badges, the glow and the right-click P1..P6 choices: it reads the registry and
+         * keeps no list of its own. */
+        _lmMbSlotState(sl) {
+            var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
+            var u = sl !== 1 && reg ? reg.get(sl) : null;
+            if (sl !== 1 && !(u && typeof lmMbUnitValid === 'function' && lmMbUnitValid(u))) return 0;
+            return (reg ? +reg.activeSlot || 1 : 1) === sl ? 2 : 1;
+        },
+        /* "Players glow": the profile of each Multibox player that plays now (_lmMbSlotState) glows
+         * in the profile list. P1 and P2 in their profile's colour, as always; P3 on in their slot's
+         * colour, the one of their ring and roster chip (LM_MB_RING_DEFAULT_COLORS). A slot that does
+         * not play (not opened, removed) does not glow, whatever the maximum. A profile two players
+         * have glows for the first of them. */
         setProfileboxShadow() {
             var i, slot, idx, /** @type {Record<number, boolean>} */ done = {}, col;
             for (i = 0; i < profiles.length; i++) {
                 $("#profile-" + i).css('box-shadow', '');
             }
-            var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2, s = Array.isArray(this.mbSlots) ? this.mbSlots : [];
-            /** @param {number} sl */
-            var open = function (sl) { return typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !!lmMbPlayers.get(sl); };
+            var s = Array.isArray(this.mbSlots) ? this.mbSlots : [];
             for (slot = 1; slot <= Math.max(2, s.length); slot++) {
                 idx = slot === 1 ? this.selectedProfile : slot === 2 ? this.selectedOldProfile : s[slot - 1];
-                if (idx == null || done[idx] || !profiles[idx] || (slot > 2 && slot > cap && !open(slot))) continue;
+                if (idx == null || done[idx] || !profiles[idx] || !this._lmMbSlotState(slot)) continue;
                 done[idx] = true;
                 col = slot <= 2 ? profiles[idx].color : (typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' && LM_MB_RING_DEFAULT_COLORS[slot]) || profiles[idx].color;
                 $("#profile-" + idx).css('box-shadow', slot <= 2 ? '0px 0px 20px' + col : '0px 0px 20px ' + col);
             }
         },
-        /* Marks active Multibox player slots (P1..P6) as subtle corner tags on #skins-panel. */
+        /* The corner badges P1..P6 of the profile circles (#skins): one on the circle of each slot
+         * that has a profile (lmMbProfileIdx, -1 none: an unassigned slot has no badge on any
+         * circle), in its slot's colour (LM_MB_RING_DEFAULT_COLORS, as the roster, the ring and the
+         * minimap), in the slot's state (_lmMbSlotState): controlled lm-mb-slot-ctl (a stronger
+         * outline), plays (as it is), does not play lm-mb-slot-off (dimmed, dashed). Owner (MB-UI):
+         * the separate P1..P6 panel above the circles (GP-13) is gone; the circles and their
+         * right-click P1..P6 menu are where a slot is given a profile. */
         updateProfileSlotTags() {
             if (typeof document === 'undefined' || typeof $ !== 'function' || typeof profiles === 'undefined' || !profiles) return;
             var list = $('#skins');
@@ -1120,51 +1139,32 @@
                 var css = document.createElement('style');
                 css.id = 'lm-mb-slot-tag-css';
                 css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;padding:1px 4px;border-radius:4px;background:rgba(12,16,24,.84);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:.2px;user-select:none}' +
-                    '.lm-mb-slot-tag.lm-mb-slot-off{opacity:.6;border-style:dashed}' +
                     '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;gap:4px;padding:4px 5px;border-radius:6px;background:rgba(16,20,28,.96);border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
                     '.lm-mb-slot-btn{appearance:none;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:2px 6px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer}' +
                     '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}' +
-                    /* GP-13: the six slot controls (_lmMbSlotCfg); the list covers its control, unseen */
-                    '#lm-mb-slot-cfg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 0 6px}' +
-                    '.lm-mb-slot-c{position:relative;display:flex;align-items:center;gap:3px;min-width:0;margin:0;padding:2px 4px;border:1px solid currentColor;border-radius:6px;background:rgba(12,16,24,.6);font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:400;line-height:16px;cursor:pointer}' +
-                    '.lm-mb-slot-c.lm-mb-slot-off{opacity:.6;border-style:dashed}.lm-mb-slot-none .lm-mb-slot-n{font-style:italic;opacity:.75}' +
-                    '.lm-mb-slot-p{flex:none;font-weight:700}.lm-mb-slot-img{flex:none;width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.12) center/cover no-repeat}' +
-                    '.lm-mb-slot-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ddd}' +
-                    '.lm-mb-slot-c select{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}';
+                    /* the three states of a slot (_lmMbSlotState), badges and menu buttons alike */
+                    '.lm-mb-slot-off{opacity:.55;border-style:dashed}.lm-mb-slot-ctl{border:2px solid currentColor;box-shadow:0 0 5px currentColor}' +
+                    '.lm-mb-slot-tag.lm-mb-slot-ctl{padding:0 3px}.lm-mb-slot-btn.lm-mb-slot-ctl{padding:1px 5px}';
                 (document.head || document.documentElement).appendChild(css);
             }
             list.find('.lm-mb-slot-tag').remove();
-            var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
-            var s = Array.isArray(this.mbSlots) ? this.mbSlots : [];
-            /** @param {number} sl */
-            var open = function (sl) { return typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !!lmMbPlayers.get(sl); };
-            /* a slot above Settings "Maximum Multibox players" that no player has open: Add Player
-             * does not open it until the maximum is raised */
-            /** @param {number} sl */
-            var over = function (sl) { return sl > 2 && sl > cap && !open(sl); };
+            var s = Array.isArray(this.mbSlots) ? this.mbSlots : [], app = this;
             var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
             /** @type {Record<string, number[]>} */
-            var byProf = {}, slot, idx, rows = [];
-            /* MB3: every slot that has a profile is tagged, P1..P6. A profile given to P4..P6 with
-             * the right-click menu (it offers P1..P6 whatever the maximum, MB-R07) above the maximum
-             * had no tag (only P1..P3 showed with the maximum 3); it is tagged dimmed
-             * (lm-mb-slot-off), in full once the maximum reaches it or its player is open.
-             * GP-13: each slot's profile is the one its player plays (lmMbProfileIdx, -1 none): P2
-             * without a profile of its own (none was free) is no longer tagged on P1's through the
-             * old selectedOldProfile */
+            var byProf = {}, slot, idx;
+            /* each slot's profile is the one its player plays (lmMbProfileIdx, -1 none): P2 without
+             * a profile of its own is not tagged on P1's through the old selectedOldProfile */
             for (slot = 1; slot <= max; slot++) {
                 idx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(slot === 1 ? null : /** @type {LmMbUnit} a stand-in: only its slotId is read (lmMbSlotOf) */ ({ slotId: slot })) :
                     slot === 1 ? this.selectedProfile : slot === 2 ? (s[1] != null ? s[1] : this.selectedOldProfile) : s[slot - 1];
-                if (idx == null || !profiles[idx]) idx = -1;
-                rows.push(idx);
-                if (idx < 0) continue;
+                if (idx == null || idx < 0 || !profiles[idx]) continue;
                 if (!byProf[idx]) byProf[idx] = [];
                 byProf[idx].push(slot);
             }
-            this._lmMbSlotCfg(rows, over, cols);
             Object.keys(byProf).forEach(function (k) {
-                var slots = byProf[k], primary = slots[0];
+                var slots = byProf[k], primary = slots[0], st = 0, i;
+                for (i = 0; i < slots.length; i++) st = Math.max(st, app._lmMbSlotState(slots[i]));
                 var col = (cols && cols[primary]) || '#fff';
                 var label = slots.map(function (n) { return 'P' + n; }).join('/');
                 var $a = $('#profile-' + k);
@@ -1172,80 +1172,10 @@
                 var $box = $a.closest('.skin-box');
                 if (!$box.length) return;
                 var $t = $('<span class="lm-mb-slot-tag"></span>').css('color', col).text(label);
-                if (slots.every(over)) $t.addClass('lm-mb-slot-off');
+                if (!st) $t.addClass('lm-mb-slot-off');
+                else if (st === 2) $t.addClass('lm-mb-slot-ctl');
                 $t.appendTo($box);
             });
-        },
-        /* GP-13 (MB-UI-01): the six player slots P1..P6 always have their own controls on top of the
-         * profile panel (#lm-mb-slot-cfg before #skins), whatever Settings "Maximum Multibox players",
-         * whoever plays, Multibox or Full Map on or off: each shows its profile (picture and nick) or
-         * "Unassigned"; a slot above the maximum that no player has open is dimmed and still editable.
-         * The profile circles stay the library (and keep the right-click P1..P6 menu). A control's
-         * list picks one of the existing profiles through assignMbSlot (a slot that had it takes this
-         * slot's, the menu's rule): it opens, closes, spawns or focuses no player, and gives profiles
-         * only through assignMbSlot / ensureMbSlots. Built again only when what it shows changed (a
-         * refresh does not close an open list). rows: each slot's profile (index slot - 1, -1 none),
-         * over / cols: updateProfileSlotTags'. */
-        _lmMbSlotCfg(rows, over, cols) {
-            var panel = document.getElementById('skins-panel'), skins = document.getElementById('skins');
-            if (!panel || !skins || typeof document.createElement !== 'function') return;
-            /** @type {LmMbSlotBox | null} */
-            var box = document.getElementById('lm-mb-slot-cfg'), app = this, sig = '', i, k, held;
-            for (i = 0; i < rows.length; i++) sig += rows[i] + (over(i + 1) ? '~,' : ',');
-            for (k = 0; k < profiles.length; k++) sig += '|' + (profiles[k] ? profiles[k].nick + '>' + profiles[k].skinURL : '');
-            if (box && box._lmSig === sig && box.parentNode === panel) return;
-            if (!box) {
-                box = document.createElement('div');
-                box.id = 'lm-mb-slot-cfg';
-                box.addEventListener('change', function (ev) {
-                    var t = /** @type {HTMLSelectElement | null} a slot's list (the change comes from one) */ (ev.target), sl = t && t.getAttribute ? +/** @type {string} +null is 0: no slot */ (t.getAttribute('data-lm-mb-slot')) : 0;
-                    if (sl >= 1 && /** @type {HTMLSelectElement} sl >= 1: there is one */ (t).value !== '') app.assignMbSlot(sl, /** @type {HTMLSelectElement} */ (t).value);
-                    /* drawn again from the slots (also when the pick was refused) */
-                    /** @type {LmMbSlotBox} made above */ (box)._lmSig = '';
-                    app.updateProfileSlotTags();
-                });
-            }
-            box.title = lmT('game1.hud.mbSlots');
-            box._lmSig = sig;
-            box.textContent = '';
-            /** @param {number} n */
-            var name = function (n) { var p = profiles[n]; return (p && p.nick) || '#' + (n + 1); };
-            /** @param {string} v @param {string} text @param {boolean} on @param {boolean} off */
-            var opt = function (v, text, on, off) {
-                var o = document.createElement('option');
-                o.value = v;
-                o.textContent = text;
-                o.selected = on;
-                o.disabled = off;
-                return o;
-            };
-            for (i = 0; i < rows.length; i++) {
-                var sl = i + 1, idx = rows[i], prof = idx >= 0 ? profiles[idx] : null, dim = over(sl);
-                var c = document.createElement('label'), tag = document.createElement('span'), pic = document.createElement('span'), nm = document.createElement('span'), sel = document.createElement('select');
-                c.className = 'lm-mb-slot-c' + (prof ? '' : ' lm-mb-slot-none') + (dim ? ' lm-mb-slot-off' : '');
-                c.style.color = (cols && cols[sl]) || '#fff';
-                c.title = lmT(dim ? 'game1.hud.mbSlotOver' : 'game1.hud.mbSlotPick', [sl]);
-                tag.className = 'lm-mb-slot-p';
-                tag.textContent = 'P' + sl;
-                pic.className = 'lm-mb-slot-img';
-                /* a style value, not markup: only the characters that could end url("...") go */
-                if (prof && prof.skinURL) pic.style.backgroundImage = 'url("' + String(prof.skinURL).replace(/["\\\r\n]/g, '') + '")';
-                nm.className = 'lm-mb-slot-n';
-                nm.textContent = prof ? name(idx) : lmT('game1.hud.mbSlotNone');
-                sel.setAttribute('data-lm-mb-slot', /** @type {string} setAttribute writes a number's text */ (/** @type {unknown} */ (sl)));
-                sel.setAttribute('aria-label', 'P' + sl);
-                if (!prof) sel.appendChild(opt('', lmT('game1.hud.mbSlotNone'), true, true));
-                for (k = 0; k < profiles.length; k++) {
-                    held = rows.indexOf(k);
-                    sel.appendChild(opt(String(k), (k + 1) + '. ' + name(k) + (held >= 0 && held !== i ? ' (P' + (held + 1) + ')' : ''), k === idx, false));
-                }
-                c.appendChild(tag);
-                c.appendChild(pic);
-                c.appendChild(nm);
-                c.appendChild(sel);
-                box.appendChild(c);
-            }
-            if (box.parentNode !== panel) panel.insertBefore(box, skins.parentNode === panel ? skins : panel.firstChild);
         },
         /* Assigns a profile directly to Multibox slot (P1..P6) without cascading other slots;
          * swaps cleanly if another slot already holds that profile. */
@@ -1361,7 +1291,96 @@
         selectProfile(value) {
             var idx = parseInt(/** @type {string} parseInt reads a number's text too */ (value), 10);
             if (typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return;
+            /* Add Player waits for a slot's profile (_lmMbAsk): the click gives it this one */
+            if (this._lmMbAskSlot && this._lmMbAskPick(idx)) return;
             this.assignMbSlot(this._lmMbNavSlot(), idx);
+        },
+        /* Owner (MB-UI): Add Player (the roster's +: application.mbAddPlayer, _lmMbStart) for a slot
+         * that has no profile of its own (application._lmMbAskFirst): the user chooses it first, in
+         * the profile list. The menu opens on the profile circles with a notice naming the slot;
+         * the next profile clicked there (selectProfile), or that slot chosen in a circle's
+         * right-click P1..P6 menu, is given to it (_lmMbAskPick) and the player opens with it.
+         * Nothing opens before. No profile free (every one has a slot): the notice offers a new
+         * profile (the profile count one higher, setProfileCount) or the default look (opened
+         * without a profile, lmMbProfileIdx -1). The wait ends with the notice (closed or timed
+         * out) or once the slot is taken otherwise. slot: the lowest free slot (2..6). */
+        _lmMbAsk(slot) {
+            var app = this, s = Array.isArray(this.mbSlots) ? this.mbSlots : [], n = profiles.length, k, msg;
+            for (k = 0; k < n && (s.indexOf(/** @type {ProfileId} */ (k)) !== -1 || k === this.selectedProfile); k++);
+            this._lmMbAskSlot = slot;
+            this._lmMbAskMenu = !!(typeof ogario !== 'undefined' && ogario && ogario.play);
+            if (typeof this.showMenu === 'function') this.showMenu();
+            if (typeof toastr === 'undefined' || !toastr || typeof toastr.info !== 'function') return;
+            if (this._lmMbAskToast && typeof toastr.clear === 'function') toastr.clear(this._lmMbAskToast);
+            msg = _lmG1tag('game2.tag.multibox', k < n ? 'game1.hud.mbAskPick' : 'game1.hud.mbAskNone', [slot]);
+            if (k >= n) {
+                msg += '<br>' + (n < 54 ? '<button type="button" class="btn btn-xs lm-mb-ask-new" style="margin:4px 4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
+                    _lmTH('game1.hud.mbAskNew', 'New profile') + '</button>' : '') +
+                    '<button type="button" class="btn btn-xs lm-mb-ask-plain" style="margin:4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
+                    _lmTH('game1.hud.mbAskPlain', 'Default look') + '</button>';
+                $(document).off('click.lmMbAsk').on('click.lmMbAsk', '.lm-mb-ask-new, .lm-mb-ask-plain', /** @this {HTMLElement} */ function () {
+                    var sl = app._lmMbAskSlot, m = profiles.length;
+                    if (!sl) return;
+                    if (/lm-mb-ask-plain/.test(this.className)) {
+                        /* the default look chosen for this slot: Add Player opens it without a profile */
+                        app._lmMbPlain = sl;
+                        app._lmMbAskEnd(true);
+                        return;
+                    }
+                    if (m >= 54) return;
+                    defaultmapsettings.profileNumber = m + 1;
+                    app.saveSettings(defaultmapsettings, 'ogarioSettings');
+                    $('#profileNumber-slider').val(m + 1);
+                    $('#profileNumber-value').text(m + 1);
+                    app.setProfileCount();
+                    if (profiles.length > m) app._lmMbAskPick(m);
+                });
+            }
+            /** @type {{ length: number } | null} */
+            var note = null;
+            /* the wait ends with its own notice (closed, timed out); a later question's stays */
+            note = this._lmMbAskToast = toastr.info(msg, '', {
+                timeOut: 30000, extendedTimeOut: 10000, closeButton: true, tapToDismiss: false,
+                onHidden: function () {
+                    if (app._lmMbAskToast !== note) return;
+                    app._lmMbAskSlot = 0;
+                    app._lmMbAskToast = null;
+                }
+            });
+        },
+        /* the profile idx chosen for the slot Add Player waits for (_lmMbAsk): given to it
+         * (assignMbSlot) and the player opened. Never another playing player's profile: refused
+         * with a notice, the wait goes on. A profile kept for a slot that does not play moves (that
+         * slot is unassigned then, the right-click menu's rule). false: nothing waits (the slot was
+         * taken otherwise meanwhile), the click is an ordinary one. */
+        _lmMbAskPick(idx) {
+            var slot = this._lmMbAskSlot, s = Array.isArray(this.mbSlots) ? this.mbSlots : [], k;
+            if (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.get(slot) || (lmMbPlayers.reserved && lmMbPlayers.reserved[slot])) {
+                this._lmMbAskSlot = 0;
+                return false;
+            }
+            for (k = 1; k <= Math.max(1, s.length); k++) {
+                if (k === slot || (k === 1 ? this.selectedProfile : s[k - 1]) !== idx || !this._lmMbSlotState(k)) continue;
+                if (typeof toastr !== 'undefined' && toastr && typeof toastr.warning === 'function') {
+                    toastr.warning(_lmG1tag('game2.tag.multibox', 'game1.hud.mbAskTaken', [k, slot]));
+                }
+                return true;
+            }
+            if (!this.assignMbSlot(slot, idx)) return true;
+            this._lmMbAskEnd(true);
+            return true;
+        },
+        /* the wait of _lmMbAsk ends; open: Add Player opens the slot now (its profile chosen) and the
+         * menu that the question opened during play closes again */
+        _lmMbAskEnd(open) {
+            var menu = this._lmMbAskMenu;
+            this._lmMbAskSlot = 0;
+            this._lmMbAskMenu = false;
+            if (this._lmMbAskToast && typeof toastr !== 'undefined' && toastr && typeof toastr.clear === 'function') toastr.clear(this._lmMbAskToast);
+            this._lmMbAskToast = null;
+            if (!open) return;
+            this.mbAddPlayer();
+            if (menu && typeof this.hideMenu === 'function') this.hideMenu();
         },
         /* ─── §4.7 UI Builder ─── */
         addOption(id, name, text, checked) {
@@ -2549,24 +2568,22 @@
                 var profIdx = parseInt($(this).attr("data-profile"), 10);
                 if (!Number.isFinite(profIdx) || typeof profiles === 'undefined' || !profiles || !profiles[profIdx]) return;
                 app.ensureMbSlots();
-                var cap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
-                var maxSlot = cap;
-                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && Array.isArray(lmMbPlayers.ordered)) {
-                    for (var u = 0; u < lmMbPlayers.ordered.length; u++) {
-                        if (lmMbPlayers.ordered[u] && lmMbPlayers.ordered[u].slotId > maxSlot) maxSlot = lmMbPlayers.ordered[u].slotId;
-                    }
-                }
                 /* MB-R07: always show 6 profile buttons, independently of the
                  * active playing capacity. Profile assignment is a configuration
-                 * action — it should not be limited by how many players are open. */
-                maxSlot = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+                 * action — it should not be limited by how many players are open.
+                 * Each in its slot's state (_lmMbSlotState, as the badges): the one
+                 * controlled outlined, a slot that does not play dimmed and dashed,
+                 * still assignable. */
+                var maxSlot = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
                 var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
                 var $menu = $('<div class="lm-mb-slot-menu"></div>');
                 for (var sl = 1; sl <= maxSlot; sl++) {
                     var curIdx = sl === 1 ? app.selectedProfile : (app.mbSlots && app.mbSlots[sl - 1] != null ? app.mbSlots[sl - 1] : null);
-                    var col = (cols && cols[sl]) || '#fff';
+                    var col = (cols && cols[sl]) || '#fff', st = app._lmMbSlotState(sl);
                     var $btn = $('<button type="button" class="lm-mb-slot-btn"></button>')
                         .toggleClass('active', curIdx === profIdx)
+                        .toggleClass('lm-mb-slot-off', !st)
+                        .toggleClass('lm-mb-slot-ctl', st === 2)
                         .css('color', col)
                         .text('P' + sl)
                         .on('click', (function (targetSlot) {
@@ -2574,6 +2591,8 @@
                                 ev.preventDefault();
                                 ev.stopPropagation();
                                 closeMbSlotMenu();
+                                /* the slot Add Player waits for (_lmMbAsk): given and opened */
+                                if (app._lmMbAskSlot === targetSlot && app._lmMbAskPick(profIdx)) return;
                                 app.assignMbSlot(targetSlot, profIdx);
                             };
                         })(sl));
@@ -2601,6 +2620,10 @@
                 };
                 window.LMEvents.on('playerAdded', refreshMbSlotUi);
                 window.LMEvents.on('playerRemoved', refreshMbSlotUi);
+                /* the controlled player changed (Tab, a chip, a death's switch): the badges' outline */
+                window.LMEvents.on('multiboxSwap', function () {
+                    if (typeof app.updateProfileSlotTags === 'function') app.updateProfileSlotTags();
+                });
             }
             $(document).on("click", "#prev-profile", function () {
                 app.prevProfile();
@@ -3758,7 +3781,7 @@
                 // All mbSlots profile skins: the units' (slot 2 on) only by their link, as their
                 // cells carry them; under the profile's nick they replaced the main player's skin.
                 // P1, P2 and the slots Add Player may open (lmMbCapacity) or open now: a slot above
-                // the capacity keeps its profile but plays nobody (as setProfileboxShadow)
+                // the capacity keeps its profile but plays nobody (a preload, not a participation state)
                 if (self.mbSlots) {
                     var _msCap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
                     for (var _ms = 0; _ms < self.mbSlots.length; _ms++) {
@@ -4041,15 +4064,11 @@
             var tag = $('#clantag').val();
             var skin = $('#skin').val();
             var color = $('#color').val();
-            var was = profile.nick + '>' + profile.skinURL;
             if (typeof nick === 'string') profile.nick = nick;
             if (typeof tag === 'string') profile.clanTag = tag.trim();
             if (typeof skin === 'string') profile.skinURL = this.checkSkinURL(skin.trim());
             if (typeof color === 'string' && 7 === color.length) profile.color = color;
             this.saveSettings(profiles, 'ogarioPlayerProfiles');
-            /* GP-13: the P1..P6 slot controls show the nick and skin (and every list names the
-             * profiles): drawn again only when one of those two changed, not on every save */
-            if (was !== profile.nick + '>' + profile.skinURL && typeof this.updateProfileSlotTags === 'function') this.updateProfileSlotTags();
         },
         /* Expanding Land: send clan tag to game server via opcode 203 (0xCB),
          * [203][UTF-8 tag bytes][0x00]; server stores it in player->clan_tag.

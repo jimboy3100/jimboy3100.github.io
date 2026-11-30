@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "Stoją w miejscu",
 "settings.middleMultiView": "Widok na środek wszystkich graczy (zawsze, także gdy są daleko)",
 "settings.middleMultiViewWhenClose": "Widok na środek graczy (gdy blisko)",
-"settings.multiboxAmount": "Maksymalna liczba graczy Multibox (2-6)",
+"settings.multiboxAmount": "Maksymalna liczba graczy Multibox (2-6; limit, + ich dodaje)",
 "settings.mbSwitchAfterDeath": "Automatycznie przełącz po śmierci",
 "settings.mbAutoRespawn": "Automatyczne odrodzenie w tle",
 "settings.cameraSmoothLerp": "Płynna kamera multiboxa",

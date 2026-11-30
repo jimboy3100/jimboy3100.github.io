@@ -207,7 +207,7 @@ for (const withUnit of [false, true]) {
  * spectator): the multibox switch keys (application.multiboxchange / multiboxback) and the
  * spectator's Follow / Free mode (changeSpectatorMode), cut out of ogario.v4.js */
 const mbMethods = ['        multiboxchange() {', '        multiboxback() {', '        changeSpectatorMode() {', '        _lmMbStart() {', '        mbSelectAdjacent(dir) {', '        _lmMbFocus(sp) {',
-    '        mbEnable() {', '        mbAddPlayer() {', '        mbRemovePlayer(slot) {'].map((m) => [m, block(m)]);
+    '        mbEnable() {', '        mbAddPlayer() {', '        mbRemovePlayer(slot) {', '        _lmMbAskFirst() {'].map((m) => [m, block(m)]);
 /* _lmMbStart is new: an older file without it still runs (its multiboxchange does not call it) */
 if (!mbMethods[3][1]) mbMethods[3][1] = '_lmMbStart() { }';
 /* the one switch of multiboxchange / multiboxback is newer still: an older file runs without it */
@@ -216,6 +216,7 @@ if (!mbMethods[5][1]) mbMethods[5][1] = '_lmMbFocus() { }';
 if (!mbMethods[6][1]) mbMethods[6][1] = 'mbEnable() { }';
 if (!mbMethods[7][1]) mbMethods[7][1] = 'mbAddPlayer() { }';
 if (!mbMethods[8][1]) mbMethods[8][1] = 'mbRemovePlayer() { }';
+if (!mbMethods[9][1]) mbMethods[9][1] = '_lmMbAskFirst() { return false; }';
 if (mbMethods.some((m) => !m[1])) { console.log('FAIL code not found: ' + mbMethods.filter((m) => !m[1]).map((m) => m[0].trim()).join(', ')); process.exit(1); }
 function mbEnv() {
     const e = env();

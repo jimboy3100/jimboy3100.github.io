@@ -820,6 +820,8 @@
          * connection could not be made): nothing changes, the main session goes on. */
         _lmMbStart() {
             var add = typeof window.addBox === "function" ? window.addBox : (typeof addBox === "function" ? addBox : null), unit = null;
+            /* P2 without a profile of its own: the user chooses it first (_lmMbAskFirst) */
+            if (add && this._lmMbAskFirst()) return null;
             try {
                 unit = add ? add() : null;
             } catch (e) {
@@ -864,6 +866,8 @@
             if (!lmMbUnits().length) return this.mbEnable();
             if (lmMbPlayers.count() >= lmMbCapacity()) return null;
             var add = typeof window.addBox === "function" ? window.addBox : null, unit = null;
+            /* the next slot without a profile of its own: the user chooses it first (_lmMbAskFirst) */
+            if (add && this._lmMbAskFirst()) return null;
             try {
                 unit = add ? add() : null;
             } catch (e) {
@@ -874,6 +878,25 @@
              * one (Spect.beforecalculation, _lmFocusClaimed). P2 of mbEnable / the switch key does. */
             if (unit) unit._lmFocusClaimed = true;
             return unit || null;
+        },
+        /* Owner (MB-UI): the slot Add Player opens next (the lowest free one, as lmMbPlayers.reserve
+         * takes it) keeps the profile it has (saved, lmMbProfileSlots: P3 removed and added again
+         * plays its own again); without one the user chooses it first (application._lmMbAsk, the
+         * profile list) and it opens then: true, nothing opened now. A higher maximum, a free
+         * profile or another player's never chooses for the user. Opened as before (false): a slot
+         * with a profile, the default look chosen for it (_lmMbPlain), no slot free, no profile
+         * list to choose from (or no page to ask on). */
+        _lmMbAskFirst() {
+            var reg = lmMbPlayers, sl;
+            for (sl = 2; sl <= LM_MB_MAX_PLAYERS && (reg.slots[sl] || reg.reserved[sl]); sl++);
+            if (sl > LM_MB_MAX_PLAYERS || typeof this._lmMbAsk !== 'function' || typeof profiles === 'undefined' || !profiles || !profiles.length) return false;
+            if (this._lmMbPlain === sl) {
+                this._lmMbPlain = 0;
+                return false;
+            }
+            if (lmMbProfileIdx(/** @type {LmMbUnit} a stand-in: only its slotId is read (lmMbSlotOf) */ ({ slotId: sl })) >= 0) return false;
+            this._lmMbAsk(sl);
+            return true;
         },
         mbRemovePlayer(slot) {
             var sp = lmMbPlayers.get(+slot);

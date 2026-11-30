@@ -146,6 +146,10 @@ interface LmApplication {
     /* the number of units closed (LM._lmMbStop, economy-handlers.js) */
     mbDisable(): number;
     mbAddPlayer(): LmMbUnit | null;
+    /* true: the next slot has no profile, the user is asked first (application._lmMbAsk), nothing opened */
+    _lmMbAskFirst(): boolean;
+    /* the slot the user chose the default look for (Add Player opens it without a profile); 0: none */
+    _lmMbPlain?: number;
     mbRemovePlayer(slot: number | string): boolean;
     mbSelectPlayer(slot: number | string): boolean;
     mbSelectAdjacent(dir: number): boolean;

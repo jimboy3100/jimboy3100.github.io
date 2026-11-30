@@ -73,9 +73,19 @@ interface LmApplication {
     syncFromMbSlots(): void;
     eraseProfileboxShadow(): void;
     updateProfileSlotTags(): void;
-    /* rows: each slot's profile (index slot - 1, -1 none); over(slot): above the maximum and not
-     * open; cols: the slot colours (LM_MB_RING_DEFAULT_COLORS) */
-    _lmMbSlotCfg(rows: number[], over: (slot: number) => boolean, cols: { readonly [slot: number]: string | undefined } | null): void;
+    /* a player slot (1..6) in the session now: 2 controlled, 1 plays, 0 does not */
+    _lmMbSlotState(sl: number): 0 | 1 | 2;
+    /* Add Player waits for the user to choose the profile of slot (2..6): the notice, the menu */
+    _lmMbAsk(slot: number): void;
+    /* the profile chosen for the waiting slot; false: nothing waits */
+    _lmMbAskPick(idx: number): boolean;
+    /* the wait ends; open: Add Player opens the slot now */
+    _lmMbAskEnd(open: boolean): void;
+    /* the slot Add Player waits for (0: none), whether the question opened the menu during play,
+     * its notice (toastr's jQuery element) */
+    _lmMbAskSlot?: number;
+    _lmMbAskMenu?: boolean;
+    _lmMbAskToast?: { length: number } | null;
     /* slot: 1..6 (a number or its text); value: a profile index (a number or its text);
      * false: refused */
     assignMbSlot(slot: number | string, value: number | string): boolean;
@@ -162,8 +172,6 @@ interface LmPreset { key: string; en: string; tip?: string; set: Record<string, 
 /* defaultmapsettings read or written under a key the code has as a string (a key that is no
  * setting reads undefined) */
 type LmSettingsByName = LmSettingsValues & { [key: string]: unknown };
-/* the P1..P6 slot controls (_lmMbSlotCfg): what they show, to build them again only when it changed */
-interface LmMbSlotBox extends HTMLElement { _lmSig?: string }
 /* the field of the removed favourite stars an older save may have (loadProfiles deletes it) */
 interface LmPlayerProfile { fav?: unknown }
 

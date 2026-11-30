@@ -2905,7 +2905,7 @@
 "settings.mbInactiveStay": "Blijven stilstaan",
 "settings.middleMultiView": "Beeld midden tussen alle spelers (altijd, ook als ze ver uit elkaar zijn)",
 "settings.middleMultiViewWhenClose": "Beeld midden tussen de spelers (als dichtbij)",
-"settings.multiboxAmount": "Maximaal aantal Multibox-spelers (2-6)",
+"settings.multiboxAmount": "Maximaal aantal Multibox-spelers (2-6; een limiet, + voegt ze toe)",
 "settings.mbSwitchAfterDeath": "Focus automatisch wisselen na dood",
 "settings.mbAutoRespawn": "Automatische respawn op de achtergrond",
 "settings.cameraSmoothLerp": "Vloeiende multibox-camera",
