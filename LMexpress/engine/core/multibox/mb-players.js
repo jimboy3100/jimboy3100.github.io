@@ -380,15 +380,22 @@ window.lmMbCapacity = lmMbCapacity;
  * a profile (the first one no slot has: Add Player, a load, an import, the profile count). A slot
  * without one, or with a profile an earlier slot plays, is unassigned: -1 (profiles[-1] is
  * nothing, the player keeps the default look), never a copy of another player's profile
- * (MB-R10). The glow calls it per cell: no allocation. */
+ * (MB-R10). The glow calls it per cell: no allocation.
+ * MB-R10 (strict read): only a whole number naming an existing profile (0 .. profiles.length - 1)
+ * is an index; any other entry (99, 2.5, "5", NaN, a profile cut away by the profile count) and
+ * a player that is none (a Full Map tile / spectator: player false; a slot outside 1..6) is
+ * unassigned (-1), P1 included. Inline tests, no closure (called per cell). */
 function lmMbProfileIdx(p) {
     var app = window.application, slot = lmMbSlotOf(p), s = app && app.mbSlots, v, p1, k;
-    if (!app) return slot === 1 ? 0 : -1;
+    var n = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
+    if (!(slot >= 1 && slot <= LM_MB_MAX_PLAYERS && slot % 1 === 0)) return -1;
+    if (p && p !== window.legendmod && p.player === false) return -1;
+    if (!app) return slot === 1 && n > 0 ? 0 : -1;
     if (!Array.isArray(s)) s = null;
     p1 = s && s[0] != null ? s[0] : app.selectedProfile;
-    if (slot === 1) return p1;
+    if (slot === 1) return typeof p1 === 'number' && p1 >= 0 && p1 < n && p1 % 1 === 0 ? p1 : -1;
     v = s && s[slot - 1] != null ? s[slot - 1] : (slot === 2 && !(s && s.length) ? app.selectedOldProfile : -1);
-    if (v == null || !(v >= 0) || v === p1) return -1;
+    if (!(typeof v === 'number' && v >= 0 && v < n && v % 1 === 0) || v === p1) return -1;
     for (k = 1; s && k < slot - 1 && k < s.length; k++) if (s[k] === v) return -1;
     return v;
 }

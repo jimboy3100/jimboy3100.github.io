@@ -641,16 +641,19 @@ function lmMbShadowOn() {
 }
 function lmMbShadowColor(cell) {
     if (!cell || !lmMbShadowOn()) return null;
-    /* a main copy drawn for a unit's own cell (_lmOwnProxy) glows as that cell */
-    cell = cell._lmOwnProxy || cell;
+    /* a main copy drawn for a unit's own cell (_lmOwnProxy) glows as that cell. MB-R23 / MB-R35:
+     * a unit cell (and a proxy's) glows only with the one ownership read (_lmMbOwnLive, as the
+     * ring), so its owner below is that validated _lmOwner, never a unit guessed by number */
+    var px = cell._lmOwnProxy;
+    if (px && _lmMbOwnLive(px)) cell = px;
     var unit = cell.spectator > 0;
-    if (unit ? !cell.isPlayerCellMulti : !cell.isPlayerCell) return null;
+    if (unit ? !_lmMbOwnLive(cell) : !cell.isPlayerCell) return null;
     var app = window.application, pr = typeof profiles !== 'undefined' ? profiles : null;
     if (!app || !pr) return null;
     /* a unit's cell glows in its player's slot profile (mbSlots by slot, P2..P6), not by its
      * connection number (which grows past the slots with Full Map tiles) */
     var idx = !unit ? app.selectedProfile : (typeof lmMbProfileIdx === 'function' ?
-        lmMbProfileIdx(cell._lmOwner || (typeof getActiveSpect === 'function' && getActiveSpect(cell.spectator)) || {}) :
+        lmMbProfileIdx(cell._lmOwner) :
         (app.mbSlots && cell.spectator < app.mbSlots.length ? app.mbSlots[cell.spectator] : app.selectedOldProfile));
     var p = pr[idx];
     return (p && p.color) || null;

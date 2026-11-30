@@ -39,13 +39,27 @@ function cell(o) {
     return Object.assign({ id: nextId++, x: 1000, y: 1000, size: 100, targetSize: 100, color: '#ff0000', spectator: 0,
         isPlayerCell: false, isPlayerCellMulti: false, isVirus: false, isEjected: false, isFood: false, removed: false, invisible: false, _lmVX: 0, _lmVY: 0 }, o);
 }
+/* a unit as spect.js keeps it: its socket generation and its own ids (_lmOwnsId over a Set, as
+ * playerCellIDs keeps them); the ownership read (_lmMbOwnLive) asks them, and lmMbUnitValid */
+function unitOf(k) {
+    const ids = new Set();
+    return { player: true, number: k, connectionGeneration: 1, _lmIdSet: ids, _lmOwnsId: (id) => ids.has(id) };
+}
+const unitValidSrc = (() => { const a = src.indexOf('\nfunction lmMbUnitValid('); return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n}\n', a) + 3); })();
 function env(units) {
     const spects = [];
-    for (let k = 1; k <= (units || 1); k++) spects.push({ player: true, number: k });
+    for (let k = 1; k <= (units || 1); k++) spects.push(unitOf(k));
     const ctx = vm.createContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0, multiBoxPlayerExists: true, playerCellsMulti: [] }, spects },
         Number, Math, Map, Float64Array, Int32Array, Array });
-    vm.runInContext(code + '\n' + loop, ctx);
+    vm.runInContext(code + '\n' + unitValidSrc + '\n' + loop, ctx);
     return ctx;
+}
+/* the own cell c of the unit on its connection, as spect.js _lmAdoptOwn takes it: its owner, the
+ * owner's socket generation, its id one of the owner's own ids */
+function adopt(ctx, c) {
+    const u = ctx.window.spects.find((sp) => sp.number === c.spectator);
+    c._lmOwner = u; c._lmGen = u.connectionGeneration; u._lmIdSet.add(c.id);
+    return c;
 }
 /* every connection's fresh server view covers the cells: a look is shared only between copies
  * proven to be one cell (the same server name, in both views; lmMbShareLook) */
@@ -437,7 +451,7 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     LM.mapMinX = LM.mapMinY = -7071; LM.mapMaxX = LM.mapMaxY = 7071;
     const u = ctx.window.spects[1];
     u._lmFeedOk = () => false; u.transformReady = () => false; u._lmOwnCellVote = () => { };
-    const own = cell({ spectator: 2, isPlayerCellMulti: true, x: -5000, y: -900, color: '#123123', _lmSrvName: 'U2' });
+    const own = adopt(ctx, cell({ spectator: 2, isPlayerCellMulti: true, x: -5000, y: -900, color: '#123123', _lmSrvName: 'U2' }));
     const ownM = cell({ spectator: 0, x: 5000, y: -900, color: '#321321', _lmSrvName: 'U2' });
     const enemy = cell({ spectator: 0, x: 0, y: 3000, color: '#999999', _lmSrvName: 'E' });
     const enemy2 = cell({ spectator: 2, x: 0, y: -3000, color: '#888888', _lmSrvName: 'E2' });
@@ -772,7 +786,7 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
 {
     const ctx = env(1);
     const has = vm.runInContext('typeof lmMbOwnUnitCell', ctx) === 'function';
-    const own = cell({ spectator: 1, isPlayerCellMulti: true, isPlayerCell: true, _lmSrvName: 'me' });
+    const own = adopt(ctx, cell({ spectator: 1, isPlayerCellMulti: true, isPlayerCell: true, _lmSrvName: 'me' }));
     const mainCopy = cell({ spectator: 0, x: 1004, _lmSrvName: 'me' });
     const enemy = cell({ spectator: 0, x: 3000, _lmSrvName: 'me' });
     const unitEnemy = cell({ spectator: 1, x: 3003, _lmSrvName: 'me' });
@@ -784,7 +798,7 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     /* not hidden (e.g. the unit's connection not verified yet): found by its id on the unit */
     const LM = ctx.window.legendmod;
     const lone = cell({ spectator: 0, x: 5000 });
-    LM.indexedCells[vm.runInContext('lmUnitCellId(777, 1)', ctx)] = cell({ spectator: 1, isPlayerCellMulti: true });
+    LM.indexedCells[vm.runInContext('lmUnitCellId(777, 1)', ctx)] = adopt(ctx, cell({ id: vm.runInContext('lmUnitCellId(777, 1)', ctx), spectator: 1, isPlayerCellMulti: true }));
     check('kill check: a main copy not hidden, my unit\'s cell by its id on the unit', f(lone, 777) === true && f(lone, 778) === false);
     /* both kill sites of the eat handler use it */
     const eatA = src.indexOf("/* LMEvents 'kill'"), eatB = src.indexOf('* EXPANDING LAND CINEMATIC EAT EFFECTS', eatA);
@@ -796,16 +810,21 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
 /* "My custom colour" and the players' glow (multiBoxShadow), the rules both renderers use */
 {
     const fnSrc = (n) => { const a = src.indexOf('\nfunction ' + n + '('); return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n}\n', a) + 3); };
-    const names = ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmMbShadowOn', 'lmMbShadowColor', 'lmMbSlotOf', 'lmMbProfileIdx'];
+    const names = ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmMbShadowOn', 'lmMbShadowColor', 'lmMbSlotOf', 'lmMbProfileIdx', '_lmMbOwnLive', 'lmMbUnitValid'];
     const ok = names.every((n) => fnSrc(n));
+    /* the units, with their own cells as spect.js _lmAdoptOwn leaves them (the glow asks the ownership read) */
+    const gU1 = unitOf(1), gU17 = Object.assign(unitOf(17), { slotId: 3 }), gU18 = Object.assign(unitOf(18), { slotId: 2 });
+    const gOwn = (u, o) => { const c = cell(Object.assign({ spectator: u.number, isPlayerCell: true, isPlayerCellMulti: true, _lmOwner: u, _lmGen: u.connectionGeneration }, o)); u._lmIdSet.add(c.id); return c; };
     const LM = { play: true, playerCells: [], playerCellsMulti: [], gameMode: ':ffa' };
     const app = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [0, 1] };
-    const c = vm.createContext({ window: { legendmod: LM, application: app }, defaultmapsettings: { myCustomColor: true, multiBoxShadow: true },
+    /* (the player registry: the two slotted units are in their slots) */
+    const c = vm.createContext({ window: { legendmod: LM, application: app, spects: [gU1, gU17, gU18] }, lmMbPlayers: { isCurrent: (sp) => sp === gU17 || sp === gU18 },
+        defaultmapsettings: { myCustomColor: true, multiBoxShadow: true },
         ogarcopythelb: { color: '#123456' }, profiles: [{ nick: 'Me', color: '#aa0000' }, { nick: 'Me2', color: '#00bb00' }, { nick: 'Me3', color: '#0000cc' }] });
-    if (ok) vm.runInContext(names.map(fnSrc).join('\n'), c);
+    if (ok) vm.runInContext('var LM_MB_MAX_PLAYERS = 6;\n' + names.map(fnSrc).join('\n'), c);
     const F = (n) => (ok ? c[n] : () => undefined);
     const mainCell = cell({ isPlayerCell: true, targetNick: 'Me' });
-    const unitCell = cell({ spectator: 1, isPlayerCell: true, isPlayerCellMulti: true, targetNick: 'Me2' });
+    const unitCell = gOwn(gU1, { targetNick: 'Me2' });
     const enemyMe = cell({ targetNick: 'Me' }), enemyMe2 = cell({ spectator: 1, targetNick: 'Me2' });
     LM.playerCells = [mainCell]; LM.playerCellsMulti = [unitCell];
     check('own colour: main player and unit cells, not an enemy', F('lmOwnBodyColor')(mainCell) === '#123456' && F('lmOwnBodyColor')(unitCell) === '#123456' && F('lmOwnBodyColor')(enemyMe) === null);
@@ -818,11 +837,18 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     check('glow: enemies with my nicks do not glow', F('lmMbShadowColor')(enemyMe) === null && F('lmMbShadowColor')(enemyMe2) === null);
     /* slots, not connection numbers: P3 on connection 17 (Full Map tiles took 1-16) glows in P3's
      * profile, P2 on connection 18 in P2's */
-    const unit2 = cell({ spectator: 17, isPlayerCell: true, isPlayerCellMulti: true, _lmOwner: { number: 17, player: true, slotId: 3 } });
-    const unitP2 = cell({ spectator: 18, isPlayerCell: true, isPlayerCellMulti: true, _lmOwner: { number: 18, player: true, slotId: 2 } });
+    const unit2 = gOwn(gU17), unitP2 = gOwn(gU18);
     app.mbSlots = [0, 1, 2];
     check('glow: a third player in its own slot\'s colour, whatever its connection number',
         F('lmMbShadowColor')(unit2) === '#0000cc' && F('lmMbShadowColor')(unitP2) === '#00bb00', [F('lmMbShadowColor')(unit2), F('lmMbShadowColor')(unitP2)]);
+    /* MB-R23 / MB-R35: the glow asks the ring's ownership read: flags of an ownerless copy, a copy of
+     * an older socket of the owner or under an id no longer its own glow in no profile's colour (the
+     * glow took getActiveSpect(spectator) for an ownerless one); a main copy whose proxy fails it
+     * glows as itself (no guessed unit) */
+    const glowNo = [Object.assign({}, unit2, { _lmOwner: null }), Object.assign({}, unit2, { _lmGen: 0 }), Object.assign({}, unit2, { id: 1e9 })];
+    check('glow: ownerless, old-generation and not-own-id copies do not glow', glowNo.every((x) => F('lmMbShadowColor')(x) === null), glowNo.map((x) => F('lmMbShadowColor')(x)));
+    check('glow: a main copy standing for a valid own cell glows as it, one for an old-generation copy does not',
+        F('lmMbShadowColor')(cell({ _lmOwnProxy: unit2 })) === '#0000cc' && F('lmMbShadowColor')(cell({ _lmOwnProxy: glowNo[1] })) === null);
     LM.play = false; LM.playerCells = [];
     check('glow: main player dead, the unit still glows', F('lmMbShadowColor')(unitCell) === '#00bb00');
     LM.playerCellsMulti = [];

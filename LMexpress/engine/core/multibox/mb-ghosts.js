@@ -13,9 +13,19 @@ function lmRawCellId(id) {
  * (_lmMbTwin) or by the unit's copy stored under lmUnitCellId(raw id, unit number), as the
  * "Eaten by" check finds an eater.
  * MB-R23: only live evidence counts: a removed cell, a removed twin / proxy (_lmOwnProxy left on a
- * copy after its own cell went) or an own cell of a unit closed for good (_lmRemoved) is none. */
+ * copy after its own cell went) or an own cell of a unit closed for good (_lmRemoved) is none.
+ * MB-R23 / MB-R35: the one ownership read for a unit's own cell (rings, glow, "Eaten by"): the
+ * flags alone are no evidence. The owner (_lmOwner, set by spect.js _lmAdoptOwn) must be a valid
+ * unit of ours (lmMbUnitValid: in its slot, not removed), the cell of its current socket
+ * (spectator, _lmGen = the owner's connectionGeneration) under an id still its own (_lmOwnsId: a
+ * Set lookup; the ids are replaced at a death / flush). Ownerless, old-socket or old-life copies
+ * fail closed. Not steerability (no transformReady / active: a cell is adopted before either).
+ * Cheap tests first; nothing allocated (read per drawn cell). */
 function _lmMbOwnLive(c) {
-    return !!c && !c.removed && !!c.isPlayerCellMulti && !(c._lmOwner && c._lmOwner._lmRemoved);
+    if (!c || c.removed || !c.isPlayerCellMulti || c.isFood || c.isVirus || c.isEjected) return false;
+    var o = c._lmOwner;
+    return !!o && o.player === true && c.spectator === o.number && c._lmGen === o.connectionGeneration &&
+        typeof o._lmOwnsId === 'function' && o._lmOwnsId(c.id) && lmMbUnitValid(o);
 }
 function lmMbOwnUnitCell(cell, rawId) {
     if (!cell || cell.removed) return false;

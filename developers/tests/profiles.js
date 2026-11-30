@@ -355,6 +355,38 @@ tplIds.forEach(id => {
       check('    ... nothing assigned and the pair one profile: P2 none (not P1\'s)', c.lmMbProfileIdx(c.lmMbPlayers.get(2)) === -1);
     }
     {
+      /* MB-R10 (round 5): the read is strict: only a whole index of an existing profile counts, any
+       * other entry is unassigned (-1, the default look), never passed on as an index */
+      const c = mk(6, 6), a = c.application;
+      c.legendmod = {};
+      open(c, 5);
+      a.selectedProfile = 2; a.selectedOldProfile = 3; a.mbSlots = [2, 3, null, null, null, null];
+      check('MB-R10 strict: [2,3,null x4] before the allocator: P3..P6 unassigned (' + J(idxs(c)) + ')', J(idxs(c)) === '[2,3,-1,-1,-1,-1]');
+      a.ensureMbSlots();
+      check('    ... ensureMbSlots then gives them 0, 1, 4, 5 (' + J(idxs(c)) + ')', J(idxs(c)) === '[2,3,0,1,4,5]');
+      a.mbSlots = [2, 3, 99, 2.5, '5', 5];
+      check('MB-R10 strict: [2,3,99,2.5,"5",5] with six profiles: [2,3,-1,-1,-1,5] (' + J(idxs(c)) + ')', J(idxs(c)) === '[2,3,-1,-1,-1,5]');
+      a.mbSlots = [0, NaN, Infinity, -1, 1.5, 6];
+      check('MB-R10 strict: NaN, Infinity, negative, fraction, one past the last profile: unassigned (' + J(idxs(c)) + ')', J(idxs(c)) === '[0,-1,-1,-1,-1,-1]');
+      a.mbSlots = [NaN, 1]; a.selectedProfile = 0;
+      check('MB-R10 strict: an invalid P1 entry: P1 unassigned, P2 keeps its own (' + J(idxs(c).slice(0, 2)) + ')', J(idxs(c).slice(0, 2)) === '[-1,1]');
+      a.mbSlots = []; a.selectedProfile = 99; a.selectedOldProfile = 1;
+      check('MB-R10 strict: nothing assigned, a selected profile beyond the list: P1 unassigned, P2 the second selected (' + J(idxs(c).slice(0, 2)) + ')', J(idxs(c).slice(0, 2)) === '[-1,1]');
+      a.selectedProfile = 0;
+      a.mbSlots = [0, 1, 2, 3, 4, 5]; vm.runInContext('profiles.length = 4;', c);
+      check('MB-R10 strict: the profile list cut to 4: P5 / P6 unassigned until the allocator runs (' + J(idxs(c)) + ')', J(idxs(c)) === '[0,1,2,3,-1,-1]');
+      vm.runInContext('profiles.length = 0;', c);
+      check('MB-R10 strict: no profile at all: every player unassigned (' + J(idxs(c)) + ')', J(idxs(c)) === '[-1,-1,-1,-1,-1,-1]');
+      vm.runInContext('for (var i = 0; i < 6; i++) profiles.push({ nick: "p" + i, skinURL: "s" + i });', c);
+      check('MB-R10 strict: a Full Map tile / spectator (player false) plays no profile', c.lmMbProfileIdx({ player: false, number: 30 }) === -1);
+      check('MB-R10 strict: a slot past 6 or not whole plays none', c.lmMbProfileIdx({ player: true, slotId: 7 }) === -1 && c.lmMbProfileIdx({ player: true, slotId: 2.5 }) === -1);
+      check('MB-R10 strict: an assigned slot not open yet (the UI asks by slot, no registry) reads its profile', c.lmMbProfileIdx({ slotId: 4 }) === 3);
+      const app0 = c.application;
+      c.application = null;
+      check('MB-R10 strict: no application yet: P1 the first profile, a unit none', c.lmMbProfileIdx(c.legendmod) === 0 && c.lmMbProfileIdx({ slotId: 2 }) === -1);
+      c.application = app0;
+    }
+    {
       /* the maximum lowered (6 -> 4) with P5 / P6 open, then the profile count cut their profiles away */
       const c = mk(6, 14), a = c.application;
       c.legendmod = {};

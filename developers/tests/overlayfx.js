@@ -205,7 +205,7 @@ const lateSrc = block(src, lateA);
 const textClassSrc = block(src, src.indexOf('function irenderfromagario()'));
 const autoHideSrc = block(src, src.indexOf('setAutoHideCellInfo(t) {'));
 /* the multibox ring rule and the skin gate cell.draw uses (absent in older versions) */
-const ringSrc = ['lmMultiboxRingPlayer', 'lmMultiboxRing', 'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
+const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRing', 'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
     const i = src.indexOf('\nfunction ' + n + '(');
     return i < 0 ? '' : block(src, i + 1);
 }).join('\n') + '\n' + ['LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus'].map((n) => {
@@ -1332,7 +1332,10 @@ reset();
     r = frame(S1);
     check('later bigger cell over the glow: Canvas2D, reason mbShadow, equal', !r.gl && why() === 'mbShadow' && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
     /* two glowing players overlapping: both on the overlay, in the cell order */
-    const unit = makeCell({ x: 20, y: 10, size: 45, targetNick: 'unit', isPlayerCellMulti: true, spectator: 1 });
+    /* (the unit's own cell as spect.js _lmAdoptOwn leaves it: the glow asks the ownership read) */
+    const owner = { player: true, number: 1, connectionGeneration: 1, _lmOwnsId: () => true };
+    window.spects = [owner];
+    const unit = makeCell({ x: 20, y: 10, size: 45, targetNick: 'unit', isPlayerCellMulti: true, spectator: 1, _lmOwner: owner, _lmGen: 1 });
     scene([under, me, unit]);
     r = frame(S1);
     check('two glowing players overlapping: WebGL, equal', r.gl && r.shown && r.d.n === 0, 'gl ' + r.gl + ' (' + why() + ') ' + r.d.n + ' px');

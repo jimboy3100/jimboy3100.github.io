@@ -31,16 +31,26 @@ const fnOpt = n => main.indexOf('\nfunction ' + n + '(') < 0 ? '' : fn(n);
 const regAt = main.indexOf('\nvar lmMbPlayers = ');
 if (regAt < 0) throw new Error('missing lmMbPlayers');
 vm.runInContext(v('LM_MB_MAX_PLAYERS') + '\n' + main.slice(regAt + 1, main.indexOf('\n});\n', regAt) + 4) + '\n' +
-    ['lmMbUnitValid', 'lmMbAlive'].map(fn).join('\n') + '\n' + fnOpt('lmMbMainHeld'), ctx);
+    ['lmMbUnitValid', 'lmMbAlive', '_lmMbOwnLive'].map(fnOpt).join('\n') + '\n' + fnOpt('lmMbMainHeld'), ctx);
 vm.runInContext(['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map(v).join('\n') + '\n' +
     ['getActiveSpect', 'lmMbSlotOf', 'lmMultiboxRingPlayer', 'lmMultiboxControlledPlayer', 'lmMultiboxRing'].map(fn).join('\n'), ctx);
 const ring = c => ctx.lmMultiboxRing(c, c.size, 1);
 const reg = ctx.lmMbPlayers;
 /* units in their player slots, as addBox / lmMbPlayers.attach leave them */
 const seat = (...us) => { for (const u of us) { reg.slots[u.slotId] = u; reg.bySource.set(u.number, u); } reg._rebuild(); };
+/* an own cell as spect.js _lmAdoptOwn leaves it: an id the owner was given (its _lmOwnsId, a Set
+ * as playerCellIDs keeps it) on the owner's current socket (_lmGen = connectionGeneration); the
+ * ownership read (_lmMbOwnLive) checks them, the flags alone are no evidence (MB-R23 / MB-R35) */
+let _lmNextOwnId = 1;
+const ownOf = (c, id) => {
+    const u = c._lmOwner;
+    if (!u._lmOwnIdSet) { u._lmOwnIdSet = new Set(); u._lmOwnsId = (x) => u._lmOwnIdSet.has(x); if (u.connectionGeneration == null) u.connectionGeneration = 1; }
+    c.id = id != null ? id : _lmNextOwnId++; u._lmOwnIdSet.add(c.id); c._lmGen = u.connectionGeneration;
+    return c;
+};
 
 const main1 = { isPlayerCell: true, size: 100 }, main2 = { isPlayerCell: true, size: 50 };
-const unit1 = { spectator: 1, isPlayerCellMulti: true, size: 100, _lmOwner: U1 }, unit2 = { spectator: 1, isPlayerCellMulti: true, size: 40, _lmOwner: U1 };
+const unit1 = ownOf({ spectator: 1, isPlayerCellMulti: true, size: 100, _lmOwner: U1 }), unit2 = ownOf({ spectator: 1, isPlayerCellMulti: true, size: 40, _lmOwner: U1 });
 const enemy = { size: 100 }, seenByUnit = { spectator: 1, size: 100 };
 const all = [main1, main2, unit1, unit2, enemy, seenByUnit];
 const ringed = () => all.filter(c => ring(c)).map(c => all.indexOf(c)).join();
@@ -66,8 +76,8 @@ ctx.window.legendmod.multiBoxPlayerExists = true;
 {
     const u3 = { number: 18, player: true, slotId: 3 }, u4 = { number: 5, player: true, slotId: 4 }, u2 = { number: 1, player: true, slotId: 2 };
     ctx.spects.length = 0; ctx.spects.push(u2, u3, u4); seat(u2, u3, u4);
-    const c2 = { spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: u2 }, c3 = { spectator: 18, isPlayerCellMulti: true, size: 80, _lmOwner: u3 },
-        c4 = { spectator: 5, isPlayerCellMulti: true, size: 80, _lmOwner: u4 };
+    const c2 = ownOf({ spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: u2 }), c3 = ownOf({ spectator: 18, isPlayerCellMulti: true, size: 80, _lmOwner: u3 }),
+        c4 = ownOf({ spectator: 5, isPlayerCellMulti: true, size: 80, _lmOwner: u4 });
     const set = [main1, c2, c3, c4];
     const on = () => set.filter(c => ring(c)).map(c => set.indexOf(c)).join();
     check('four players: the cells say their slot (1, 2, 3, 4)', set.map(c => ctx.lmMultiboxRingPlayer(c)).join() === '1,2,3,4');
@@ -100,7 +110,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
 {
     const u2 = { number: 1, player: true, slotId: 2 }, u3 = { number: 18, player: true, slotId: 3 }, u4 = { number: 5, player: true, slotId: 4 };
     ctx.spects.length = 0; ctx.spects.push(u2, u3, u4); seat(u2, u3, u4);
-    const mk = (u, size) => ({ spectator: u.number, isPlayerCellMulti: true, size, _lmOwner: u, _webglRendered: true });
+    const mk = (u, size) => ownOf({ spectator: u.number, isPlayerCellMulti: true, size, _lmOwner: u, _webglRendered: true });
     const multi = [mk(u2, 80), mk(u3, 70), mk(u3, 65), mk(u4, 60)];
     const L3 = [[main1, main2], multi], radii = (k) => Array.from({ length: k }, (_, i) => data[i * 9 + 2]).join();
     let k;
@@ -139,7 +149,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     const u2 = { number: 1, player: true, slotId: 2 };
     ctx.spects.length = 0; ctx.spects.push(u2); seat(u2);
     ctx.window.multiboxPlayerEnabled = 1;
-    const own = { spectator: 1, isPlayerCell: true, isPlayerCellMulti: true, size: 80, _lmOwner: u2, invisible: true, _webglRendered: false };
+    const own = ownOf({ spectator: 1, isPlayerCell: true, isPlayerCellMulti: true, size: 80, _lmOwner: u2, invisible: true, _webglRendered: false });
     const proxy = { spectator: 0, size: 80, x: 10, y: 10, _lmOwnProxy: own, _webglRendered: true };
     const LM = ctx.window.legendmod;
     LM.playerCells = []; LM.playerCellsMulti = [own]; LM._lmMbProxyCells = [proxy];
@@ -177,11 +187,11 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     ctx.spects.length = 0; ctx.spects.push(u2, u3); seat(u2, u3);
     ctx.window.multiboxPlayerEnabled = 1;
     const ownerless = { spectator: 1, isPlayerCellMulti: true, size: 80 };
-    const own2 = { spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: u2 }, own3 = { spectator: 18, isPlayerCellMulti: true, size: 80, _lmOwner: u3 };
+    const own2 = ownOf({ spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: u2 }), own3 = ownOf({ spectator: 18, isPlayerCellMulti: true, size: 80, _lmOwner: u3 });
     check('ring: a multi cell without an owner is no player\'s (0, no ring), not P2', ctx.lmMultiboxRingPlayer(ownerless) === 0 && ring(ownerless) === null);
     check('ring: the owned P2 cell keeps its ring', ctx.lmMultiboxRingPlayer(own2) === 2 && !!ring(own2));
     const stale = { number: 1, player: true, slotId: 2 };
-    check('ring: an owner no longer in its slot (another unit there now) is none', ctx.lmMultiboxRingPlayer({ spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: stale }) === 0);
+    check('ring: an owner no longer in its slot (another unit there now) is none', ctx.lmMultiboxRingPlayer(ownOf({ spectator: 1, isPlayerCellMulti: true, size: 80, _lmOwner: stale })) === 0);
     u3._lmRemoved = true;
     check('ring: an owner closed for good (_lmRemoved) is none', ctx.lmMultiboxRingPlayer(own3) === 0);
     u3._lmRemoved = false;
@@ -201,7 +211,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     LM.indexedCells = {};
     const u = { number: 1, player: true, slotId: 2 };
     ctx.spects.length = 0; ctx.spects.push(u); seat(u);
-    const own = { spectator: 1, isPlayerCellMulti: true, _lmOwner: u };
+    const own = ownOf({ spectator: 1, isPlayerCellMulti: true, _lmOwner: u });
     check('own: a live own cell is mine', ctx.lmMbOwnUnitCell(own, 5) === true);
     own.removed = true;
     check('own: a removed own cell is not', ctx.lmMbOwnUnitCell(own, 5) === false);
@@ -214,12 +224,71 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     own.removed = false; u._lmRemoved = true;
     check('own: the cells of a unit closed for good are no evidence', ctx.lmMbOwnUnitCell(own, 5) === false && ctx.lmMbOwnUnitCell(proxy, 7) === false);
     u._lmRemoved = false;
-    const idCopy = { spectator: 1, isPlayerCellMulti: true, _lmOwner: u };
-    LM.indexedCells[ctx.lmUnitCellId(777, 1)] = idCopy;
+    const idCopy = ownOf({ spectator: 1, isPlayerCellMulti: true, _lmOwner: u }, ctx.lmUnitCellId(777, 1));
+    LM.indexedCells[idCopy.id] = idCopy;
     const lone = { spectator: 0 };
     check('own: a main copy found by its id on the unit is mine', ctx.lmMbOwnUnitCell(lone, 777) === true);
     idCopy.removed = true;
     check('own: ...not once that copy is removed', ctx.lmMbOwnUnitCell(lone, 777) === false);
+    ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
+}
+
+/* MB-R23 / MB-R35 (round 5): ONE ownership read (_lmMbOwnLive) for lmMbOwnUnitCell and the ring.
+ * The flags are no evidence on their own: the owner (_lmOwner) valid in its slot, the cell of its
+ * current socket (spectator, _lmGen = connectionGeneration) and an id still its own (_lmOwnsId, as
+ * spect.js _lmAdoptOwn takes it). Canvas2D (lmMultiboxRing) and WebGL (buildWebGLMultiboxRingData) agree. */
+{
+    const LM = ctx.window.legendmod;
+    LM.indexedCells = {};
+    const ids = new Set([100]);
+    const u = { player: true, number: 17, slotId: 2, connectionGeneration: 5, _lmOwnsId: (id) => ids.has(id) };
+    ctx.spects.length = 0; ctx.spects.push(u); seat(u);
+    ctx.window.multiboxPlayerEnabled = 17;
+    const own = { id: 100, spectator: 17, _lmGen: 5, isPlayerCell: true, isPlayerCellMulti: true, _lmOwner: u, size: 80, _webglRendered: true };
+    check('strict own: the current owned cell is mine', ctx.lmMbOwnUnitCell(own) === true);
+    check('strict own: ...and ringed in its slot (2)', ctx.lmMultiboxRingPlayer(own) === 2 && !!ring(own));
+    const wrong = { 'without an owner': { _lmOwner: null }, 'of an older socket generation': { _lmGen: 4 }, 'of another connection': { spectator: 18 },
+        'under an id not its own': { id: 999 }, 'removed': { removed: true }, 'a pellet': { isFood: true }, 'a virus': { isVirus: true }, 'ejected': { isEjected: true } };
+    for (const k in wrong) {
+        const c = Object.assign({}, own, wrong[k]);
+        check('strict own: a flagged cell ' + k + ' is no own cell and gets no ring', ctx.lmMbOwnUnitCell(c) === false && ctx.lmMultiboxRingPlayer(c) === 0 && ring(c) === null);
+    }
+    ids.clear();
+    check('strict own: after its death (own ids replaced) a cell left flagged is none', ctx.lmMbOwnUnitCell(own) === false && ctx.lmMultiboxRingPlayer(own) === 0);
+    ids.add(100);
+    u.connectionGeneration = 6;
+    check('strict own: the unit reconnected (new generation): the old socket\'s cell is none', ctx.lmMbOwnUnitCell(own) === false && ctx.lmMultiboxRingPlayer(own) === 0);
+    u.connectionGeneration = 5;
+    const again = Object.assign({}, u);
+    seat(again);
+    check('strict own: its slot taken by another unit with the same number: the old owner\'s cell is none', ctx.lmMbOwnUnitCell(own) === false && ctx.lmMultiboxRingPlayer(own) === 0);
+    seat(u);
+    const proxy = { spectator: 0, size: 80, _lmOwnProxy: own, _webglRendered: true }, twin = { spectator: 0, _lmMbTwin: own };
+    check('strict own: main copies for a valid own cell (proxy, twin) are mine, the proxy ringed as P2', ctx.lmMbOwnUnitCell(proxy) === true && ctx.lmMbOwnUnitCell(twin) === true && ctx.lmMultiboxRingPlayer(proxy) === 2);
+    own._lmGen = 4;
+    check('strict own: ...for an old-generation own cell the main copy stays as it is (no guessed slot)', ctx.lmMbOwnUnitCell(proxy) === false && ctx.lmMbOwnUnitCell(twin) === false && ctx.lmMultiboxRingPlayer(proxy) === 0);
+    own._lmGen = 5;
+    const cid = ctx.lmUnitCellId(777, 17), byId = Object.assign({}, own, { id: cid });
+    LM.indexedCells[cid] = byId;
+    check('strict own: a main copy found by its raw id on a flagged unit copy whose id is not the unit\'s own is not mine', ctx.lmMbOwnUnitCell({ spectator: 0 }, 777) === false);
+    ids.add(cid);
+    check('strict own: ...and is mine once that id is the unit\'s own', ctx.lmMbOwnUnitCell({ spectator: 0 }, 777) === true);
+    const tile = { player: false, number: 30, connectionGeneration: 1, _lmOwnsId: () => true };
+    ctx.spects.push(tile);
+    const tileCell = { id: 5, spectator: 30, _lmGen: 1, isPlayerCellMulti: true, _lmOwner: tile, size: 80 };
+    check('strict own: a Full Map tile\'s cell with accidental flags is no own cell, no ring', ctx.lmMbOwnUnitCell(tileCell) === false && ctx.lmMultiboxRingPlayer(tileCell) === 0);
+    const enemy = { id: 101, spectator: 17, _lmGen: 5, targetNick: 'same', size: 80 };
+    check('strict own: an enemy with the same nick seen by the unit is none', ctx.lmMbOwnUnitCell(enemy) === false && ctx.lmMultiboxRingPlayer(enemy) === 0);
+    const ids6 = new Set([200]), u6 = { player: true, number: 40, slotId: 6, connectionGeneration: 2, _lmOwnsId: (id) => ids6.has(id) };
+    ctx.spects.push(u6); seat(u6);
+    const own6 = { id: 200, spectator: 40, _lmGen: 2, isPlayerCellMulti: true, _lmOwner: u6, size: 70 };
+    check('strict own: P1 / P2 / P6', ctx.lmMultiboxRingPlayer({ isPlayerCell: true, size: 9 }) === 1 && ctx.lmMultiboxRingPlayer(own) === 2 && ctx.lmMultiboxRingPlayer(own6) === 6);
+    const stale = Object.assign({}, own, { _lmGen: 4, size: 77 });
+    const gl = new Float32Array(9 * 8);
+    const k = R.buildWebGLMultiboxRingData([[{ isPlayerCell: true, size: 9, _webglRendered: true }], [own, stale]], gl, 8);
+    check('strict own: WebGL rings the current own cell only, as Canvas2D', k === 1 && gl[2] === 80 && !!ring(own) && ring(stale) === null);
+    delete LM.indexedCells;
+    ctx.window.multiboxPlayerEnabled = null;
     ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
 }
 

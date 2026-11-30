@@ -13,16 +13,19 @@ var LM_MB_RING_SIZE = 6; /* the ring's width in % of the cell's radius */
  * carries _lmOwnProxy = that unit's cell. Without this, a reconciled proxy had no ring.
  * MB-R35: a unit cell is ringed only for a valid owner (lmMbUnitValid: a unit of ours, not closed
  * or removed, in its slot); isPlayerCellMulti without one (an ownerless or stale copy) is no
- * player's (0), never P2 by default. A removed proxy is not resolved. */
+ * player's (0), never P2 by default. A removed proxy is not resolved.
+ * MB-R23 / MB-R35: a unit cell (and a proxy's own cell) must pass the one ownership read
+ * (_lmMbOwnLive, mb-ghosts.js: valid owner, its socket's generation, an own id), so an old-
+ * generation copy of a valid owner gets no ring; an invalid proxy leaves the main copy as it is
+ * (no guessed slot). One read per cell (the proxy's own cell is not checked twice). */
 function lmMultiboxRingPlayer(cell) {
     if (!cell || cell.removed || cell.isFood || cell.isVirus || cell.isEjected) return 0;
-    /* resolve the canonical cell: the glow already does this (runtime-globals.js) */
+    /* resolve the canonical cell: the glow does this too (runtime-globals.js) */
     var px = cell._lmOwnProxy;
-    if (px && !px.removed) cell = px;
+    if (px && _lmMbOwnLive(px)) cell = px;
+    else if (cell.spectator > 0 && !_lmMbOwnLive(cell)) return 0;
     if (cell.spectator > 0) {
-        if (!cell.isPlayerCellMulti) return 0;
         var o = cell._lmOwner;
-        if (!o || !lmMbUnitValid(o)) return 0;
         return o.slotId >= 2 ? o.slotId : 2;
     }
     return cell.isPlayerCell ? 1 : 0;
