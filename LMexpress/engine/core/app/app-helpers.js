@@ -1,3 +1,4 @@
+// @ts-check
 /* app-helpers.js — Skin layer, text atlas, jelly index, and mass label budget helpers.
  * Extracted from LMexpress/engine/ogario.v4.js (L26106-L26533).
  */
@@ -33,8 +34,12 @@
      * 128 MB array was deleted and rebuilt (every skin uploaded again, the frame drawn by
      * Canvas2D during a 5 s cooldown), a repeating stall with more than 128 skins in a session.
      */
+    /**
+     * @param {number} max
+     * @returns {LmSkinLayers}
+     */
     function lmSkinLayersNew(max) {
-        var used = [], owner = [];
+        var /** @type {number[]} */ used = [], /** @type {unknown[]} */ owner = [];
         for (var i = 0; i < max; i++) {
             used.push(-1);
             owner.push(null);
@@ -42,6 +47,10 @@
         return { max: max, next: 0, used: used, owner: owner };
     }
     /* the layer the next upload may write (nothing changes until lmSkinLayerTake), or -1 */
+    /**
+     * @param {LmSkinLayers} st
+     * @param {number} frame
+     */
     function lmSkinLayerPick(st, frame) {
         if (st.next < st.max) return st.next;
         var best = -1, bestUse = frame - 1;
@@ -54,6 +63,12 @@
         return best;
     }
     /* after a successful upload: returns the previous owner, whose keys must be forgotten */
+    /**
+     * @param {LmSkinLayers} st
+     * @param {number} layer
+     * @param {unknown} owner
+     * @param {number} frame
+     */
     function lmSkinLayerTake(st, layer, owner, frame) {
         var old = st.owner[layer];
         st.owner[layer] = owner;
@@ -61,11 +76,20 @@
         if (layer >= st.next) st.next = layer + 1;
         return old;
     }
+    /**
+     * @param {LmSkinLayers | null | undefined} st
+     * @param {number} layer
+     * @param {number} frame
+     */
     function lmSkinLayerTouch(st, layer, frame) {
         if (st && layer >= 0 && layer < st.max && st.used[layer] < frame) st.used[layer] = frame;
     }
     /* the layers of a second texture array (_lmSkinBankAdd) after the first one's: free, handed
      * out in order */
+    /**
+     * @param {LmSkinLayers} st
+     * @param {number} extra
+     */
     function lmSkinLayersGrow(st, extra) {
         for (var i = 0; i < extra; i++) {
             st.used.push(-1);
@@ -80,12 +104,21 @@
      * (on screen), until the count and the byte estimate are both under 90% of their limits
      * (so the next few loads do not trim again). Nothing is dropped while both limits hold.
      */
+    /**
+     * @param {[string, number, number][]} entries [url, lastUse, bytes]
+     * @param {number} now
+     * @param {number} maxCount
+     * @param {number} maxBytes
+     * @param {number} minIdle
+     * @returns {string[]}
+     */
     function lmSkinCachePickEvict(entries, now, maxCount, maxBytes, minIdle) {
         var count = entries.length, bytes = 0, i;
         for (i = 0; i < count; i++) bytes += entries[i][2];
         if (count <= maxCount && bytes <= maxBytes) return [];
         var keepCount = Math.floor(maxCount * 0.9), keepBytes = maxBytes * 0.9;
         var order = entries.slice().sort(function (a, b) { return a[1] - b[1]; });
+        /** @type {string[]} */
         var out = [];
         for (i = 0; i < order.length; i++) {
             if (count <= keepCount && bytes <= keepBytes) break;
@@ -97,27 +130,37 @@
         return out;
     }
     /* decoded size of the images/canvases of one URL (an object stored under two keys counts once) */
+    /** @param {(HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | ImageBitmap | null | undefined)[]} objs */
     function lmSkinBytes(objs) {
-        var seen = [], bytes = 0;
+        var /** @type {object[]} */ seen = [], bytes = 0;
         for (var i = 0; i < objs.length; i++) {
             var o = objs[i];
             if (!o || seen.indexOf(o) >= 0) continue;
             seen.push(o);
-            var w = o.naturalWidth || o.videoWidth || o.width || 0;
-            var h = o.naturalHeight || o.videoHeight || o.height || 0;
+            /* each kind has only some of these sizes: the missing ones are undefined, as the || chain expects */
+            var w = /** @type {any} */ (o).naturalWidth || /** @type {any} */ (o).videoWidth || o.width || 0;
+            var h = /** @type {any} */ (o).naturalHeight || /** @type {any} */ (o).videoHeight || o.height || 0;
             if (w > 0 && h > 0) bytes += w * h * 4;
         }
         return bytes;
     }
     /* byte budget for decoded skins: from navigator.deviceMemory (GB) when the browser tells
      * it, else 384 MB (iOS Safari caps all canvases together at about that) */
+    /** @param {number} deviceMemory navigator.deviceMemory (undefined when the browser does not tell: undefined > 0 is false) */
     function lmSkinByteBudget(deviceMemory) {
         var mb = deviceMemory > 0 ? Math.max(256, Math.min(768, deviceMemory * 96)) : 384;
         return mb * 1048576;
     }
     /* skin download queue: tasks waiting to start beyond max are dropped, oldest normal ones
      * first (priority tasks are kept); returns the dropped tasks so they can be cancelled */
+    /**
+     * @template {{ prio?: unknown }} T
+     * @param {T[]} queue
+     * @param {number} max
+     * @returns {T[]}
+     */
     function lmSkinQueueTrim(queue, max) {
+        /** @type {T[]} */
         var dropped = [];
         for (var i = 0; queue.length > max && i < queue.length;) {
             if (queue[i] && queue[i].prio) {
@@ -135,6 +178,11 @@
      * from requestAnimationFrame now, a few per frame. Next job: the oldest one a draw asked for
      * in the last seenMs (on screen), the player's own skins (job.own: asked for by an own or
      * multibox unit cell) before the others, else the oldest one; -1 when there is none.
+     */
+    /**
+     * @param {LmSkinJob[]} jobs
+     * @param {number} now
+     * @param {number} seenMs
      */
     function lmSkinJobPick(jobs, now, seenMs) {
         var seen = -1;
@@ -155,6 +203,19 @@
      * one frame added up. A queue that comes second in a frame starts only when its next job is
      * expected to fit into what is left, unless it ran nothing in its previous frame
      * (lane.starved): every queue still moves at least every other frame. */
+    /**
+     * @template {LmSkinJob} J
+     * @param {J[]} jobs
+     * @param {number} budgetMs
+     * @param {number} avg
+     * @param {() => number} clock
+     * @param {number} now
+     * @param {number} seenMs
+     * @param {(job: J) => void} run
+     * @param {LmSkinSlack | null | undefined} slack
+     * @param {number | null | undefined} stamp
+     * @param {LmSkinLane | null | undefined} lane
+     */
     function lmSkinJobsRun(jobs, budgetMs, avg, clock, now, seenMs, run, slack, stamp, lane) {
         var t0 = clock(), n = 0, used = 0;
         if (slack) {
@@ -186,14 +247,22 @@
         return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
     }
     /* the skin work done so far in the current frame by both skin queues (lmSkinJobsRun) */
+    /** @returns {LmSkinSlack} */
     function lmSkinSlack() {
-        return lmSkinSlack.s || (lmSkinSlack.s = { stamp: null, used: 0 });
+        /* the object is kept on the function itself (lmSkinSlack.s) */
+        return /** @type {LmSkinSlackFn} */ (lmSkinSlack).s || (/** @type {LmSkinSlackFn} */ (lmSkinSlack).s = { stamp: null, used: 0 });
     }
     /*
      * WebGL jelly bodies are drawn as one indexed triangle list. Fan of one body: its centre vertex
      * followed by its n perimeter vertices; triangle i is (centre, point i, point i + 1), the last one
      * closing on point 0 - the same triangles, in the same order, as one TRIANGLE_FAN per body with
      * the first point repeated at the end. Writes 3n indices into out at at; returns the next at.
+     */
+    /**
+     * @param {Uint16Array | Uint32Array | number[]} out
+     * @param {number} at
+     * @param {number} center
+     * @param {number} n
      */
     function lmJellyFanIndices(out, at, center, n) {
         for (var i = 0; i < n; i++) {
@@ -206,6 +275,12 @@
     /* Stroke band of one body: inner and outer vertex of point i at base + 2i and base + 2i + 1; per
      * edge i -> i + 1 the triangles (inner i, outer i, outer i+1) and (inner i, outer i+1, inner i+1),
      * as the six vertices per edge written before. Writes 6n indices; returns the next at. */
+    /**
+     * @param {Uint16Array | Uint32Array | number[]} out
+     * @param {number} at
+     * @param {number} base
+     * @param {number} n
+     */
     function lmJellyBandIndices(out, at, base, n) {
         for (var i = 0; i < n; i++) {
             var i0 = base + 2 * i, i1 = base + (i + 1 === n ? 0 : 2 * i + 2);
@@ -226,12 +301,22 @@
      * up to 8 texels, so a mass texture can usually be drawn again in its place when its digits
      * change. Pages are filled lowest first, so the last ones empty out and can be given back.
      */
+    /**
+     * @param {number} w
+     * @param {number} h
+     * @param {number} maxPages
+     * @returns {LmTextAtlas}
+     */
     function lmTextAtlasNew(w, h, maxPages) {
         /* freed: slots given back so far (a label left without a slot tries again after one) */
         return { w: w, h: h, maxPages: maxPages, pages: [], freed: 0 };
     }
     /* layers to allocate for n pages: powers of two up to 16, then steps of about a quarter, so a
      * big atlas is grown (and copied) only a few times and holds at most a quarter more than it uses */
+    /**
+     * @param {number} n
+     * @param {number} max
+     */
     function lmTextAtlasStep(n, max) {
         var l = 1;
         while (l < n && l < 16) l *= 2;
@@ -240,6 +325,10 @@
     }
     /* pages that a given number of banks (texture arrays, one per sampler of the atlas program)
      * hold when the atlas grows by lmTextAtlasStep, one bank per step; at most max */
+    /**
+     * @param {number} max
+     * @param {number} banks
+     */
     function lmTextAtlasBankCap(max, banks) {
         var c = 0;
         for (var b = 0; b < banks && c < max; b++) c = lmTextAtlasStep(c + 1, max);
@@ -247,17 +336,30 @@
     }
     /* texture unit of bank b: bank 0 on unit 1 (where the single texture array was), the others
      * on 4 and up (units 2 and 3 hold the skin arrays) */
+    /** @param {number} b */
     function lmTextAtlasUnit(b) {
         return b ? 3 + b : 1;
     }
     /* pages the atlas may have: twice the text + mass byte budgets in w x h RGBA pages, within the
      * GPU's layer limit (it was also held to 16 pages: dense scenes filled them and every label
      * after that was drawn with its own texture and draw call) */
+    /**
+     * @param {number} budget
+     * @param {number} w
+     * @param {number} h
+     * @param {number} [maxLayers]
+     */
     function lmTextAtlasMaxPages(budget, w, h, maxLayers) {
         return Math.max(2, Math.min(maxLayers || 256, Math.ceil(2 * (budget + budget / 2) / (w * h * 4))));
     }
     /* a slot { page, x, y, cw, h, shelf } for a w x h label, or null (too big, or all pages full);
      * may add a page (at.pages.length grows: the caller makes the texture array bigger) */
+    /**
+     * @param {LmTextAtlas} at
+     * @param {number} w
+     * @param {number} h
+     * @returns {LmTextSlot | null}
+     */
     function lmTextAtlasAlloc(at, w, h) {
         if (!(w > 0 && h > 0) || w > at.w || h > at.h) return null;
         var cw = Math.min(at.w, Math.ceil(w / 8) * 8);
@@ -267,7 +369,7 @@
                 if (at.pages.length >= at.maxPages) return null;
                 at.pages.push({ top: 0, shelves: [] });
             }
-            var page = at.pages[p], best = null, bestF = -1, s, f, sh;
+            var page = at.pages[p], /** @type {LmTextShelf | null} */ best = null, bestF = -1, s, f, sh;
             /* the lowest fitting shelf with room */
             for (s = 0; s < page.shelves.length; s++) {
                 sh = page.shelves[s];
@@ -294,6 +396,10 @@
     }
     /* gives the slot's span back (merged with free neighbours); empty shelves at the top of their
      * page are removed, so the page's height can be used for any label again */
+    /**
+     * @param {LmTextAtlas} at
+     * @param {LmTextSlot} slot (one without a shelf returns at once)
+     */
     function lmTextAtlasFree(at, slot) {
         var sh = slot && slot.shelf;
         if (!sh || slot.freed) return;
@@ -307,10 +413,11 @@
         at.freed = (at.freed || 0) + 1;
         var page = at.pages[slot.page];
         while (page && page.shelves.length && !page.shelves[page.shelves.length - 1].used) {
-            page.top = page.shelves.pop().y;
+            page.top = /** @type {LmTextShelf} the loop checked shelves.length */ (page.shelves.pop()).y;
         }
     }
     /* pages up to the last one that holds a label */
+    /** @param {LmTextAtlas} at */
     function lmTextAtlasLayers(at) {
         for (var p = at.pages.length - 1; p >= 0; p--) if (at.pages[p].shelves.length) return p + 1;
         return 0;
@@ -320,6 +427,7 @@
      * size (up to 2048 x 512 RGBA = 4 MB each). Now also by bytes: from navigator.deviceMemory
      * (GB) when the browser tells it, else 32 MB.
      */
+    /** @param {number} deviceMemory navigator.deviceMemory (undefined when the browser does not tell: undefined > 0 is false) */
     function lmTextTexBudget(deviceMemory) {
         var mb = deviceMemory > 0 ? Math.max(16, Math.min(64, deviceMemory * 8)) : 32;
         return mb * 1048576;
@@ -328,12 +436,23 @@
      * (oldest first) until count <= maxCount and bytes <= maxBytes; never one drawn in keepFrame
      * or later (the current and previous frame: deleting those would only make them again in the
      * next frame), and at most limit keys (default all). Does not change the map. */
+    /**
+     * @template K
+     * @param {Map<K, { bytes?: number, frame: number }>} cache
+     * @param {number} bytes
+     * @param {number} maxCount
+     * @param {number} maxBytes
+     * @param {number} keepFrame
+     * @param {number} [limit]
+     * @returns {K[]}
+     */
     function lmTextCacheEvict(cache, bytes, maxCount, maxBytes, keepFrame, limit) {
-        var out = [], count = cache.size;
+        var /** @type {K[]} */ out = [], count = cache.size;
         if (count <= maxCount && bytes <= maxBytes) return out;
-        if (!(limit >= 0)) limit = Infinity;
+        /* undefined >= 0 is false: no limit */
+        if (!(/** @type {number} */ (limit) >= 0)) limit = Infinity;
         var it = cache.entries();
-        for (var r = it.next(); !r.done && out.length < limit && (count > maxCount || bytes > maxBytes); r = it.next()) {
+        for (var r = it.next(); !r.done && out.length < /** @type {number} set just above */ (limit) && (count > maxCount || bytes > maxBytes); r = it.next()) {
             if (r.value[1].frame >= keepFrame) break;
             out.push(r.value[0]);
             count--;
@@ -353,6 +472,18 @@
      * only, so the first cells in draw order cannot take it in every frame. The rest show their
      * previous value (a new cell: no mass) a frame or a few longer.
      */
+    /**
+     * @param {{ txt?: string, style?: string, due: number } | null | undefined} entry
+     * @param {string} text
+     * @param {string} style
+     * @param {number} now
+     * @param {number} spentMs
+     * @param {number} budgetMs
+     * @param {number} forced
+     * @param {number} maxForced
+     * @param {unknown} busy
+     * @returns {0 | 1 | 2}
+     */
     function lmMassTexDue(entry, text, style, now, spentMs, budgetMs, forced, maxForced, busy) {
         if (entry && entry.txt === text && entry.style === style) return 0;
         var urgent = !entry || entry.style !== style || now >= entry.due;
@@ -360,12 +491,23 @@
         return urgent && forced < maxForced ? 2 : 0;
     }
     /* next deadline of a mass texture redrawn at now: lagMs plus up to half of it (rnd 0..1) */
+    /**
+     * @param {number} now
+     * @param {number} lagMs
+     * @param {number} rnd
+     */
     function lmMassDue(now, lagMs, rnd) {
         return now + lagMs * (1 + 0.5 * rnd);
     }
     /* lag for that deadline: minLagMs, or while redraws wait (deferred in the last frame, drawn
      * of them per frame) about one round through all waiting cells, so the cells first in draw
      * order do not fall due again before the others had their turn; at most 2 s */
+    /**
+     * @param {number} deferred
+     * @param {number} drawn
+     * @param {number} frameMs
+     * @param {number} minLagMs
+     */
     function lmMassLag(deferred, drawn, frameMs, minLagMs) {
         return Math.min(2000, Math.max(minLagMs, deferred / Math.max(1, drawn) * frameMs));
     }
@@ -374,8 +516,19 @@
      * more than staleFrames, then, while the pool is over maxBytes, the least recently drawn ones
      * not drawn in keepFrame or later; at most limit. Does not change the pool.
      */
+    /**
+     * @template K
+     * @param {Map<K, { bytes?: number, frame: number }>} pool
+     * @param {number} bytes
+     * @param {number} maxBytes
+     * @param {number} frame
+     * @param {number} staleFrames
+     * @param {number} keepFrame
+     * @param {number} limit
+     * @returns {K[]}
+     */
     function lmMassPoolTrim(pool, bytes, maxBytes, frame, staleFrames, keepFrame, limit) {
-        var out = [], rest = [];
+        var /** @type {K[]} */ out = [], /** @type {[K, { bytes?: number, frame: number }][]} */ rest = [];
         pool.forEach(function (e, k) {
             if (out.length >= limit) return;
             if (frame - e.frame > staleFrames) {
@@ -402,19 +555,34 @@
      * dropped skin keeps its image in _skinMemoryCache and is queued again, without a download,
      * when it is asked for again.
      */
+    /**
+     * @template {LmSkinJob} J
+     * @param {J[]} jobs
+     * @param {number} now
+     * @param {number} seenMs
+     * @param {number} max
+     * @param {number} hardMax
+     * @param {number} frameMs
+     * @returns {J[]}
+     */
     function lmSkinJobDrop(jobs, now, seenMs, max, hardMax, frameMs) {
         var n = jobs.length - max;
         if (n <= 0) return [];
         var hard = hardMax >= max ? jobs.length - hardMax : 0;
-        var cand = [], recent = [];
+        var /** @type {[J, number][]} */ cand = [], /** @type {[J, number][]} */ recent = [];
         for (var i = 0; i < jobs.length; i++) {
             var j = jobs[i];
             var age = j.seen > 0 ? now - j.seen : Infinity;
             if (age >= seenMs) cand.push([j, i]);
             else if (hard > 0 && age >= frameMs) recent.push([j, i]);
         }
+        /**
+         * @param {[J, number]} a
+         * @param {[J, number]} b
+         */
         var bySeen = function (a, b) { return (a[0].seen || 0) - (b[0].seen || 0) || a[1] - b[1]; };
         cand.sort(bySeen);
+        /** @type {J[]} */
         var out = [];
         for (var k = 0; k < cand.length && out.length < n; k++) out.push(cand[k][0]);
         if (out.length < hard) {

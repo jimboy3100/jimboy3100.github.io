@@ -1,3 +1,4 @@
+// @ts-check
 /* lib-guard.js — Library guards, console ad filter, LMEvents bus & core engine object setup.
  * Extracted from LMexpress/engine/ogario.v4.js (L1-L224).
  */
@@ -11,7 +12,12 @@
     var $ = window.jQuery;
     var base = 'https://www.legendmod.ml/LMexpress/vendor/';
     var ver = window.OgVer ? '?v=' + window.OgVer : '';
+    /** @type {Record<string, ((ok: unknown) => void)[]>} file -> the callbacks waiting for it (ok truthy: loaded) */
     var loading = {};
+    /**
+     * @param {string} file
+     * @param {(ok: unknown) => void} done
+     */
     function load(file, done) {
         if (loading[file]) { loading[file].push(done); return; }
         loading[file] = [done];
@@ -21,19 +27,23 @@
         s.async = false;
         s.onload = s.onerror = function (e) {
             var list = loading[file] || [];
-            if (e && e.type === 'error') console.warn('[LM] Could not load ' + file);
-            list.forEach(function (f) { try { f(e && e.type === 'load'); } catch (er) { console.warn('[LM] ' + file + ':', er); } });
+            /* a <script> element's load and error handlers get an Event (the string form is window.onerror's) */
+            if (e && /** @type {Event} */ (e).type === 'error') console.warn('[LM] Could not load ' + file);
+            list.forEach(function (f) { try { f(e && /** @type {Event} */ (e).type === 'load'); } catch (er) { console.warn('[LM] ' + file + ':', er); } });
         };
         (document.head || document.documentElement).appendChild(s);
     }
     window._lmLibGuardLoad = load;
     if (!$ || !$.fn) return;
     /* jQuery plugins used while the mod starts: name -> file */
+    /** @type {Record<string, string>} */
     var plugins = { perfectScrollbar: 'perfect-scrollbar.jquery.min.js', colorpicker: 'bootstrap-colorpicker.min.js', rangeslider: 'rangeslider.min.js', tooltip: 'bootstrap-3.4.1.min.js', popover: 'bootstrap-3.4.1.min.js', modal: 'bootstrap-3.4.1.min.js' };
     Object.keys(plugins).forEach(function (name) {
         if (typeof $.fn[name] === 'function') return;
+        /** @type {[any, any[]][]} the jQuery collection (untyped library) and the arguments of each call */
         var calls = [];
         var ps = name === 'perfectScrollbar';
+        /** @this {any} the jQuery collection the plugin is called on (untyped library) */
         var stand = function () {
             calls.push([this, Array.prototype.slice.call(arguments)]);
             /* until the real scrollbar is there (or when it never comes) the box scrolls natively:
@@ -65,7 +75,9 @@
     });
     /* globals the mod uses at start */
     if (typeof window.toastr === 'undefined') {
+        /** @type {[string, any[]][]} toastr method and its arguments (untyped library) */
         var queued = [];
+        /** @type {Record<string, unknown>} */
         var t = {};
         ['info', 'success', 'warning', 'error'].forEach(function (m) { t[m] = function () { queued.push([m, Array.prototype.slice.call(arguments)]); return $(); }; });
         t.clear = t.remove = function () { };
@@ -83,6 +95,7 @@
     /* A click on a switch whose box is in a <label> (every Settings switch): Switchery sent a
      * change with the box's OLD value, then the label ticked the box and sent the real one, so
      * each click ran its setting twice, first backwards. The label's own change is the only one now. */
+    /** @param {any} Sw the Switchery constructor (untyped vendor library) */
     var fixSwitchery = function (Sw) {
         var p = Sw && Sw.prototype, orig = p && p.bindClick;
         if (typeof orig !== 'function' || orig._lmLabelFix) return;
@@ -95,7 +108,13 @@
     };
     fixSwitchery(window.Switchery);
     if (typeof window.Switchery === 'undefined') {
+        /** @type {[Element, unknown][]} */
         var made = [];
+        /**
+         * @this {any} the stand-in instance (Switchery is an untyped vendor library)
+         * @param {Element} el
+         * @param {unknown} opts
+         */
         var S = function (el, opts) { made.push([el, opts]); this.element = el; };
         S.prototype.setPosition = S.prototype.handleOnchange = S.prototype.disable = S.prototype.enable = function () { };
         S._lmStandIn = true;
@@ -112,9 +131,11 @@
 /* Suppress noisy ad-SDK console spam from agar.io's AdinPlay/prebid scripts */
 (function() {
     var _adFilter = /adinplay|prebid|properlib|ads\s*by|adserver|googletag|gpt\.js/i;
+    /** @type {('log' | 'warn' | 'info' | 'debug')[]} */
     var _methods = ['log', 'warn', 'info', 'debug'];
     for (var i = 0; i < _methods.length; i++) {
-        (function(method) {
+        (/** @param {'log' | 'warn' | 'info' | 'debug'} method */ function(method) {
+            /** @type {Function} the browser's console method */
             var _orig = console[method];
             if (!_orig) return;
             console[method] = function() {
@@ -133,6 +154,11 @@
 (function () {
     if (window.LMEvents && window.LMEvents._lm === 1) return;
     var L = Object.create(null), failed = typeof WeakSet === 'function' ? new WeakSet() : null;
+    /**
+     * @template T
+     * @param {T} o
+     * @returns {T}
+     */
     function freeze(o) {
         if (o && typeof o === 'object' && !Object.isFrozen(o)) {
             Object.freeze(o);
@@ -140,23 +166,40 @@
         }
         return o;
     }
+    /**
+     * @param {string} name
+     * @param {LmEventListener} fn
+     */
     function on(name, fn) {
         if (typeof name !== 'string' || typeof fn !== 'function') return ev;
         (L[name] || (L[name] = [])).push(fn);
         return ev;
     }
+    /**
+     * @param {string} name
+     * @param {LmEventListener} fn
+     */
     function off(name, fn) {
         var a = L[name];
         if (!a) return ev;
-        L[name] = a.filter(function (l) { return l !== fn && l._lmOrig !== fn; });
+        L[name] = a.filter(/** @param {LmEventListener} l */ function (l) { return l !== fn && l._lmOrig !== fn; });
         return ev;
     }
+    /**
+     * @param {string} name
+     * @param {LmEventListener} fn
+     */
     function once(name, fn) {
         if (typeof fn !== 'function') return ev;
+        /**
+         * @this {unknown}
+         * @param {LmEventData} d
+         */
         var w = function (d) { off(name, w); return fn.call(this, d); };
         w._lmOrig = fn;
         return on(name, w);
     }
+    /** @param {string} name */
     function _has(name) {
         var a = L[name];
         return !!(a && a.length);
@@ -167,6 +210,10 @@
         if (window.LMPractice && window.LMPractice.on) return 'practice';
         return window._lmEvReplayOn ? 'replay' : 'live';
     }
+    /**
+     * @param {string} name
+     * @param {LmEventData} data
+     */
     function emit(name, data) {
         var a = L[name];
         /* none from the packets Replay Studio handles again to rebuild (see lmReplayChatCut) */
@@ -197,6 +244,7 @@
         getContext: context,
         getServerType: function () { var o = lm(); return o ? String(o.serverType || '') : ''; },
         /* same path and limits as typing into the chat box; false when it was not sent */
+        /** @param {string | number | boolean | null | undefined} text what a user script passes (made a string) */
         sendChat: function (text) {
             var app = window.application, o = lm();
             text = String(text == null ? '' : text).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200);
@@ -214,6 +262,7 @@
                 return !!app.sendChatMessage(101, text) || sent99;
             } catch (e) { return sent99; }
         },
+        /** @param {string | number | boolean | null | undefined} text what a user script passes (made a string) */
         toast: function (text) {
             text = String(text == null ? '' : text).slice(0, 300);
             if (!text || typeof toastr === 'undefined') return;
@@ -226,15 +275,24 @@
     try { Object.defineProperty(window, 'LMEvents', { value: ev, writable: false, enumerable: true, configurable: false }); } catch (e) { window.LMEvents = ev; }
 })();
 
-var legendmod = window.legendmod = (window.legendmod && typeof window.legendmod === 'object') ? window.legendmod : {};
+/** @type {LmConnection} */
+var legendmod = window.legendmod = (window.legendmod && typeof window.legendmod === 'object') ? window.legendmod : /** @type {LmConnection} */ ({});
 if (window.ogario && window.ogario !== legendmod) {
     try { Object.assign(legendmod, window.ogario); } catch (e) { }
 }
+/** @type {LmConnection} */
 var ogario = window.ogario = legendmod;
-var application = window.application = window.application || {};
+/** @type {Window['application']} */
+var application = window.application = window.application || /** @type {Window['application']} */ ({});
+/* Settings, drawRender, hotkeysSetup, core: filled by many files of other areas, typed there; any
+ * keeps window.Settings ... what they were (the page's compatibility boundary) */
+/** @type {any} */
 var Settings = window.Settings = window.Settings || {};
+/** @type {any} */
 var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
+/** @type {any} */
 var hotkeysSetup = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || {};
+/** @type {any} */
 var core = window.core = window.core || {};
 window._lmMergeDescriptors = function (target, source) {
     if (!target || !source) return target;

@@ -1,3 +1,4 @@
+// @ts-check
 /* replay-runtime.js — Replay playback controller, seek/pause/bar, and timeline helpers.
  * Extracted from LMexpress/engine/ogario.v4.js (L93597-L93833).
  */
@@ -35,6 +36,10 @@ window.lmReplayResetWorld = lmReplayResetWorld;
  * (playingReplayRecord: packets handled). The times are the recording's own (the Studio's
  * sidecar times, or those of a recording made in this visit, ._lm.t). null outside a replay or
  * when the recording has no time for that packet: lmNativeServerNow then gives no server time. */
+/**
+ * @param {LmConnection | null | undefined} lm
+ * @returns {number | null}
+ */
 function lmReplayClockMs(lm) {
     if (!lm || typeof lm.ws !== 'string' || lm.ws.indexOf('imsolo.pro.replay') === -1) return null;
     var arr = lm.playingReplayServer && window.RecordedProtocol ? window.RecordedProtocol[lm.playingReplayServer] : null;
@@ -55,17 +60,23 @@ window.lmReplayClockMs = lmReplayClockMs;
  * its session (window._lmRpSess) and packet (window._lmRpAt); seeking back to packet from takes
  * the lines of that packet and later ones out of the chat box and the chat histories, so the chat
  * shows the lines up to the replayed moment, each once. */
+/**
+ * @param {unknown} sess the session (window._lmRpSess) the lines were stamped with
+ * @param {number} from
+ */
 function lmReplayChatCut(sess, from) {
+    /** @param {{ rp?: unknown, rpi: number } | null | undefined} e a chat history entry (rpi is there whenever rp is: e.rp === sess is checked first) */
     var mine = function (e) { return e && e.rp === sess && e.rpi >= from; };
     var app = window.application, cut = 0;
-    [app && app.chatHistory, app && app.commandHistory].forEach(function (h) {
+    [app && app.chatHistory, app && app.commandHistory].forEach(/** @param {{ rp?: unknown, rpi: number }[] | null | undefined} h */ function (h) {
         if (!h) return;
         for (var i = h.length - 1; i >= 0; i--) if (mine(h[i])) h.splice(i, 1);
     });
     var box = document.getElementById('chat-box'), kids = box && box.children;
     for (var k = kids ? kids.length - 1 : -1; k >= 0; k--) {
-        var el = kids[k];
-        if (el.getAttribute && el.getAttribute('data-lm-rp') === String(sess) && +el.getAttribute('data-lm-rpi') >= from) { box.removeChild(el); cut++; }
+        /* kids is set while k >= 0 (k starts at -1 without it), and kids are box's children */
+        var el = /** @type {HTMLCollection} */ (kids)[k];
+        if (el.getAttribute && el.getAttribute('data-lm-rp') === String(sess) && +/** @type {string} a line with data-lm-rp (checked first) has data-lm-rpi too */ (el.getAttribute('data-lm-rpi')) >= from) { /** @type {HTMLElement} */ (box).removeChild(el); cut++; }
     }
     if (cut && window.jQuery) { try { $('#chat-box').perfectScrollbar('update'); } catch (e) { } }
     return cut;
@@ -74,6 +85,11 @@ window.lmReplayChatCut = lmReplayChatCut;
 /* LMEvents 'replayStart' / 'replayStop': once per replay (seeking restarts the playback
  * without a new event); the data is built only while a script listens. start: the packet
  * the playback starts at (Replay Studio passes it). */
+/**
+ * @param {boolean} on
+ * @param {string} [reason]
+ * @param {number | string} [start]
+ */
 function _lmEvReplay(on, reason, start) {
     if (!!window._lmEvReplayOn === on) return;
     window._lmEvReplayOn = on;
@@ -81,7 +97,7 @@ function _lmEvReplay(on, reason, start) {
     if (!window.LMEvents._has(name)) return;
     if (on) {
         var rec = window.RecordedProtocol && window.legendmod && window.RecordedProtocol[window.legendmod.playingReplayServer];
-        window.LMEvents.emit(name, { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(start, 10) || 0) });
+        window.LMEvents.emit(name, { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(/** @type {string} parseInt makes a number a string itself */ (start), 10) || 0) });
     } else window.LMEvents.emit(name, { reason: String(reason || 'stopped') });
 }
 window._lmEvReplay = _lmEvReplay;
@@ -91,11 +107,18 @@ window._lmEvReplay = _lmEvReplay;
  * byte) and food/ejected cells broke them. New recordings store the type (._lm.p, written to
  * files and the Replay Studio library as the Studio data's p); for older ones it is guessed from
  * the key (that server's token, or the file name, which a renamed file fools). */
+/** @type {readonly LmServerType[]} */
 var LM_REPLAY_PROTOCOLS = Object.freeze(['agario', 'imsolo', 'agar2', 'garix', 'sigmally', 'senpa', 'deltio', 'expandingland', 'private']);
 window.LM_REPLAY_PROTOCOLS = LM_REPLAY_PROTOCOLS;
+/** @type {[LmServerType, string[]][]} */
 var LM_REPLAY_HOSTS = [['agario', ['agario', 'agar.io']], ['imsolo', ['imsolo.pro']], ['agar2', ['agar2.com']], ['garix', ['garix.io']],
     ['sigmally', ['sigmally.com']], ['senpa', ['senpa.io', 'mi.com']], ['deltio', ['delt.io']], ['expandingland', ['legendmod.ml', 'expanding.land']]];
 /* info.unsure: the key names none of the servers (the type is only the default) */
+/**
+ * @param {unknown} key
+ * @param {{ unsure?: boolean }} [info]
+ * @returns {LmServerType}
+ */
 function lmReplayGuessType(key, info) {
     var k = String(key == null ? '' : key).replace(/\.lm$/i, '').toLowerCase();
     for (var i = 0; i < LM_REPLAY_HOSTS.length; i++) {
@@ -105,14 +128,21 @@ function lmReplayGuessType(key, info) {
     return /[.:\/]/.test(k) ? 'private' : 'agario';
 }
 /* arr: the recording; the type stored with it (or chosen in Replay Studio) wins over the name */
+/**
+ * @param {unknown} key
+ * @param {any} arr a RecordedProtocol entry: an array of DataViews with expando fields (no contract yet)
+ * @param {{ unsure?: boolean }} [info]
+ * @returns {LmServerType}
+ */
 function lmReplaySourceType(key, arr, info) {
     var s = arr && arr._lmSide, m = arr && arr._lm;
     var p = s && s.p ? s.p : m && m.p;
     if (LM_REPLAY_PROTOCOLS.indexOf(p) !== -1) return p;
     return lmReplayGuessType(key, info);
 }
+/** @param {string} key */
 function lmReplayApplyType(key) {
-    var info = {}, t = lmReplaySourceType(key, window.RecordedProtocol && window.RecordedProtocol[key], info);
+    var info = /** @type {{ unsure?: boolean }} */ ({}), t = lmReplaySourceType(key, window.RecordedProtocol && window.RecordedProtocol[key], info);
     legendmod.serverType = t;
     legendmod.connectionIntegrity = t === 'agario' || t === 'deltio';
     if (info.unsure && typeof console.info === 'function') console.info('[Replays] The server is not saved in this replay and its name does not show it: read as ' + t + ' (Replay Studio can change it)');
@@ -122,6 +152,10 @@ window.lmReplayGuessType = lmReplayGuessType;
 window.lmReplayApplyType = lmReplayApplyType;
 /* The replay connection (token replay^<key>) is open: empty the world and let Replay Studio
  * (ogario/modules/replaystudio.js) play the recording. */
+/**
+ * @param {string} temp the replay key
+ * @param {number} [startAt]
+ */
 function playReplayLM(temp, startAt) {
     if (temp && window.RecordedProtocol[temp]) {
         window._lmReplayPaused = false;
@@ -153,6 +187,7 @@ function lmReplayNeedActive() {
 function lmReplayTogglePause() {
     if (lmReplayNeedActive()) window.LMReplayStudio.command('pause');
 }
+/** @param {number} delta */
 function lmReplaySeek(delta) {
     if (lmReplayNeedActive()) window.LMReplayStudio.command('seek', delta);
 }
@@ -161,6 +196,10 @@ window.lmReplaySeek = lmReplaySeek;
 /* Watch a recording from one packet on (Death recap step links): Replay Studio seeks when that
  * recording already plays, else joins it without adding the replay to the recent servers
  * list. False when the recording is gone. */
+/**
+ * @param {string} slot the replay key
+ * @param {number} packet
+ */
 function lmReplayWatchAt(slot, packet) {
     if (!slot || !window.RecordedProtocol || !window.RecordedProtocol[slot] || window.RecordedProtocol[slot].length < 12) return false;
     if (typeof window.lmReplayStudio !== 'function') return false;
@@ -191,7 +230,7 @@ function lmReplayBarTick() {
             e.stopPropagation();
             var s = window.legendmod && window.legendmod.playingReplayServer;
             if (!s || !window.RecordedProtocol || !window.RecordedProtocol[s]) return;
-            var r = bar.getBoundingClientRect();
+            var r = /** @type {HTMLElement} */ (bar).getBoundingClientRect();
             var f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
             var last = window.RecordedProtocol[s].length - 2;
             var cur = window.legendmod.playingReplayRecord || 0;
@@ -207,12 +246,18 @@ function lmReplayBarTick() {
     _lmSt = _lmSt && _lmSt.c ? _lmSt.c.stats : null;
     var _lmBb = _lmSt && _lmSt.h === 'c' && _lmSt.v === 'b' ? '40px' : '14px';
     if (bar.style.bottom !== _lmBb) bar.style.bottom = _lmBb;
-    bar.firstChild.style.width = (cur / total * 100).toFixed(1) + '%';
-    bar.lastChild.textContent = (window._lmReplayPaused ? '\u275A\u275A ' : '') + cur + ' / ' + total;
+    /* the two children set in the innerHTML above: the fill <div> and the text <span> */
+    /** @type {HTMLElement} */ (bar.firstChild).style.width = (cur / total * 100).toFixed(1) + '%';
+    /** @type {ChildNode} */ (bar.lastChild).textContent = (window._lmReplayPaused ? '\u275A\u275A ' : '') + cur + ' / ' + total;
 }
 setInterval(function () { try { lmReplayBarTick(); } catch (e) { } }, 250);
 
+/**
+ * @param {Record<string, unknown>[]} arr
+ * @param {string} key
+ */
 function findOcc(arr, key) {
+    /** @type {Record<string, any>[]} key value and its "occurrence" count (any: the count is ++'d) */
     let arr2 = [];
 
     arr.forEach((x) => {
@@ -232,6 +277,7 @@ function findOcc(arr, key) {
             // If not! Then create a new object initialize 
             // it with the present iteration key's value and 
             // set the occurrence to 1
+            /** @type {Record<string, any>} */
             let a = {}
             a[key] = x[key]
             a["occurrence"] = 1
@@ -248,8 +294,9 @@ function findOcc(arr, key) {
 
 /* Make stDev non-enumerable so for-in loops over arrays are not affected */
 Object.defineProperty(Array.prototype, 'stDev', {
+    /** @this {number[]} */
     value: function stDev() {
-        const average = data => data.reduce((sum, value) => sum + value) / data.length
+        const average = /** @param {number[]} data */ data => data.reduce((sum, value) => sum + value) / data.length
         return Math.sqrt(average(this.map(value => Math.pow(value - average(this), 2))))
     },
     writable: true,

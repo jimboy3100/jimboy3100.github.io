@@ -17,6 +17,7 @@
 /// <reference path="mergetimer.d.ts" />
 /// <reference path="config.d.ts" />
 /// <reference path="render.d.ts" />
+/// <reference path="app.d.ts" />
 /// <reference path="shop.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part); the page also keeps other UI fields on it (gameMode, user ...), so any other key stays any */
@@ -46,5 +47,3 @@ interface Window {
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
 declare function lmT(key: string, vars?: any): string;                   /* languages/lm-i18n.js */
-declare function _lmG1e(s: any): string;                                 /* engine/core/stats/history-badges.js */
-declare function _lmG1tag(tagKey: string, key: string, vars?: any): string; /* engine/core/stats/history-badges.js */
