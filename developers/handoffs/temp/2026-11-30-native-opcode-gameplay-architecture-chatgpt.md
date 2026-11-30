@@ -541,3 +541,95 @@ Published inspected commit 04054efbadd36aa8a6a72b5855bcbc8c1ee83b7a. Earlier rev
 All line numbers indicative of inspected revisions; verify before editing. Local older revision 5831d52f0 cross-check only. No production files were changed, no live captures, no proposed implementation tested. This is the complete technical handoff of the ten selected ideas, including the follow-up meticulous architecture review. Preserve all requirements; do not implement guesses as facts.
 
 END OF HANDOFF
+
+---
+
+## Response (2026-11-30, implementation session)
+
+Each idea was built in its own worktree, rebased onto the current master, tested, and pushed separately. Every listed commit is on origin/master. Checks after each landing: node --check, the area tests, typecheck.js (0 errors, 170 strict files at the end) and the globals/duplication/publicapi gates. Each agent also ran verify.js --changed (all ok). No live captures and no Chrome suites, except one glbatch run for Idea 05.
+
+### Status per idea
+| Idea | Status | Commits |
+|---|---|---|
+| 01 native identity | §2.1 done (wire ids kept). The rest is inactive until live evidence. | cab28da95 |
+| 02 temporal ghost attribution | Done | 7721912e1 |
+| 03 consumption reconciliation | Reproduced first. One real gap and three edge cases, fixed by the owner of mb-food-dedup.js. | b8c7acdfe (FX-eathold) |
+| 04 one merge-state owner | Done | 99b0b5bd9, 314e8a625, a1d4fa5b1 |
+| 05 motion-aware threat | Done | da8fefa11, 0158749a8, fa9877e72, 9df836575 |
+| 06 group-aware Full Map renewal | Done | 00ba5dbde |
+| 07 native party tracking | Inactive: needs live evidence | – |
+| 08 piece vs elimination | Audited. One real misuse fixed. Native events inactive. | b54b69c9c |
+| 09 physics calibration | §10.1 done with identical output. §10.2 not started (needs a measurement session). | 3ac178594 |
+| 10 unknown metadata research | Done | cab28da95 |
+
+### 04: MergeTimerController is the only merge-state writer
+- **Evidence:** `onWorldCommit(owner, ownCells, pop)` is called only after an accepted update: the main standard, Garix and Sigmally parsers at _lmLastWorldUpdate, and Spect.updateCells just before its only `return true`. `onSplitRequest` is called only when a send succeeded: main sendAction now returns a Boolean on every path (17, 28/26/27, Garix, Sigmally shuffle, Senpa 22 behind _senpaCanSend), and Spect.sendAction covers 17 and 26-28.
+- **Split rule:** a new own cell plus an own cell that lost more than 1/1.4 of its mass. Opcode 32 arriving after 16 is tolerated for 2 updates. Requests and in-update virus eats only label the cause (split / pop / unknown).
+- **What arms nothing:** spawn, reset, takeover, reappearance, a refused update, and the first baseline update.
+- **State and time:** state is per owner (main or each Spect), scoped to connection generation and _lmLife, in WeakMaps, with no interval. Live time is performance.now(); replay time is lmReplayClockMs, so pause freezes, a backward seek drops the state, and a missing time means unknown.
+- **Readers:** the rings (read-only, null means no ring), the seconds timer (cell-model drawMerge and the GL text) and the sound (beep once per newly armed split; 1500 ms cooldown, ready ≥ 2 and the server gate kept) all read one deadline per split.
+- **Removed:** the CellTimer 100 ms polling, the renderer writing splitTime, and _lmHHEnd/_lmHHDur/_lmHHPm.
+- **Kept:** window.playerCellsId as a projection while mergeTimer is on (outside userscripts may read it). The formula 29 + 8/300 × mass (from targetSize) is unchanged.
+- **Behaviour changes:** a feature switched on mid-life shows no countdown for existing pieces. Multibox units now also get the seconds timer.
+- **Tests:** mergetimer.js was rewritten (90+ checks: P1 and P2-P6 at the same time, focus swap, failed send, refused update, 32 before/after 16, split vs pop, merge then re-split, death/life/reconnect, id reuse, mid-life toggle, replay pause/seek/no time, private vs Practice, three readers agreeing). About 30 mutants, all caught.
+
+### 02: bounded temporal ghost tracking (mb-ghosts.js)
+- **When it updates:** once per accepted 69 list, inside lmGhostRowsList, never per frame. Per connection: 32 tracks × 4 samples in two swapped buffers, raw server coordinates (so a Rotate Map flip adds no motion).
+- **Gates:** same _connectSeq and replay epoch, time order, a gap no longer than 3 s, a movement envelope of 1000 + 0.6 u/ms × dt + radius, and mass growth up to ×4 + 250.
+- **Cost:** position error / envelope + 0.5 × |log mass change| + 0.1 × rank change.
+- **Solving:** independent groups up to 5×5 are searched exhaustively, with "unmatched" as an option. A link is kept only with a margin of at least 0.15 over every alternative; larger groups stay unresolved. Anchors come only from existing level-1/2 row evidence with a unique nick, are dropped on any conflict, and carry for at most 3 lists.
+- **Integration:** only inside lmGhostObsAtRow with near = true, after every existing path found nothing. It returns LM_OBS_NEAR with at = -1 (never RESOLVED, never clickable) and the current list's real mass and place. AMBIGUOUS, resolved rows and LB-R17 "~" rows win over it. Every near = false consumer is unchanged.
+- **Tests:** lbbots.js has 55 checks (swap, A→B→A, same nick, shorter board, tie, one-to-one, evidence wins, crossing players, stale, gap, replay reset, new connection, invalid list, Rotate Map, 32 cap). 20 mutants, all caught.
+- **Cost:** ghostbench, dense worst case: update p50 0.12-0.2 ms and p95 0.3-0.76 ms per list; about 2 µs per row read.
+
+### 05: motion-aware opponent threat
+- **Reuse:** the existing lmObsVelocity speeds and the compareCells loop; no second scan.
+- **New in mb-food-dedup.js** (lmObsVelocity unchanged): lmClosestApproach (returns d²), lmObsMotionConf and lmThrOwnConf.
+- **Horizon:** 120 ms, which is 3 server ticks; the existing capture has 99 % of packet ages within 119 ms.
+- **Trust:** 0, meaning the static verdict, for a non-finite speed, a sample 250 ms old or more (or in the future), a 10 % startSize/targetSize jump (split, virus or eat), or a speed above 3 × 2.2·r^-0.44 (split launch). Own pieces are held to the same rules. A new cell object (source or generation change) has no speed until its second packet. Rotate Map flips already transform velocities.
+- **lmDlThreatLevel:** uses the closest approach, which is never farther than the current distance, so a retreating enemy is never marked safer. It uses lmPhysicsRules constants and returns early with no trusted speed, so the static output is identical.
+- **Display:** intensity only. _lmThreatAlpha raises the alpha of drawOppRings and bubble rings for threatLevel ≥ 2. Position, radius and width are unchanged. Split ranges, merge rings, inputs, sendPosition, settings and UI are untouched.
+- **Bounds:** an L1 distance reject first, at most 192 ring judgments per frame, and the pooled records share one 7-field shape across all 4 growth paths.
+- **Cost, compareCells median ms/frame:** realistic 160 players 0.008 → 0.055; stress 2,016 cells 0.06-0.10 → 0.21; no speeds known: unchanged.
+- **Tests:** dlthreat (fuzz parity of 4,800 calls equal to the old function, approach/retreat, invalid cases, Rotate Map, own units/proxies, focus swap, bounded work, pool shape), renderbatch (WebGL instance alpha equals the Canvas2D stroke alpha) and overlayfx. 32 of 33 mutants caught; the survivor only affects speed.
+
+### 06: group-aware Full Map renewal (spect.js)
+- **Where it runs:** there is no shared Full Map tick, so the first _lmTileTick of each 100 ms round computes Spect._lmTileGroup once and every tile reads it. No new interval and no new stamps: it uses _lmWorldAt/_lmCamAt/_lmGhostTime.
+- **Silence:** a tile is silent when it has received packets before, nothing for LM_TILE_STALE_MS, and has no rejected-update run.
+- **Eligible tiles:** same arena, not players, not refused/captcha/failed/closed, socket open for more than 3 s.
+- **Correlated delay:** at least 2 tiles and at least half of them silent, plus 3 or more silent, or the main feed silent, or a page gap over 3 s. The renewal at the existing 10 s point is then held 10 s more and released one tile per second through the existing close/backoff/budget path; worst case about 34 s, never indefinite. An isolated stall renews as before.
+- **Unchanged:** _lmFresh, _lmCoverageOk, _lmTileStateNow, lmSrcContributes and every threshold. Coverage stays truthful (a held tile reads stalled).
+- **Kept from the multibox session:** FX-F1, MB-R27 and HP0. lmFullMapHealth().group reports the group state.
+- **Tests:** ingamespect (33) and spectcoords section 14. 10 mutations, 8 caught. The 2 that weren't are already covered by other guards.
+
+### 09: §10.1 physics rules in one place
+- **The rules:** lmPhysicsRules in runtime-globals.js (760 / 1520; single, quick-double, slow-double and triple reach).
+- **Readers:** drawSplitRange, drawDoubleSplitRange, triple split, the draw2Circles multipliers, lmDlThreatLevel (same expression order) and the cell-model special-skin waves.
+- **Deliberately left:** the split-guide cap of 700 (a different rule), the dominance ratios (user settings), autoplay and botcore, practice-sim and wave animation.
+- **Parity:** base vs branch byte-identical over 1024 render frames of both renderers × all switches × theme × Rotate Map, 9000 threat cases and 400 wave cases. overlayfx.js keeps a 256-frame, 1952-ring parity section.
+- **§10.2 not started.** It would hook MergeTimerController's confirmed split, read raw (pre-flip) target positions at the accepted commit, key samples by server family, invalidate on 33/reconnect/life/replay, and never sample Practice or Replay. It needs a measurement session before any constant changes.
+
+### 10 and §2.1: research inventory and wire ids
+- **Wire ids:** 53/54 rows in the main and Spect parsers carry wireId/hasWireId (a sent 0 counts). The own row keeps id 'isPlayer'. Rows without a wire id get none, and cut-board rollback is unchanged.
+- **Bug fixed in passing:** Spect turned raw 54 into 53 without skipping its 2-byte header, so unit and spectator boards were misread.
+- **lmProtocolAudit:** report() keeps every existing field and adds breakdown (type × role × mode, at most 192 rows plus overflow; hasOwnProperty field presence and nested record shapes) and research.
+  - 69 last byte, per role × playing × mode, per bit.
+  - Own player vs other ghosts, geometric, main only.
+  - Per rank-slot transitions between consecutive lists.
+  - 54 header vs entry count, own position and friend count, with a delta histogram including wrap.
+  - Counts only; no names, ids, positions or payloads.
+  - reset() raises an epoch, and async 102 results from before it are dropped (staleAsync). AP-23 guards are unchanged.
+
+### 03: reproduction (reported to the owner of mb-food-dedup.js)
+- **Handled already:** eats within 200 ms, 3/4/6 sources, Rotate Map flips, the eater's connection closing, own P1-P6 cells, and no recursive removeCell(true).
+- **Reproduced:** 2d (a same-tick hand-over plus eat let a third copy show and animate twice), S5 (reused id near a held copy), S6a (a feed gap cleared the hold) and S6d (draw-only mid-hold). Fixed by the multibox owner in b8c7acdfe (FX-eathold). S4/F4 (a first copy appearing after the eat) is weak position-only evidence and left to that owner.
+- **By design:** S1 (eats more than 200 ms apart) is the intended hold limit.
+
+### 08: audit result
+- **Real misuse fixed (b54b69c9c):** feeding your own multibox unit showed in the death recap as "ate".
+- **Fine as it is:** no consumer presents an eaten piece as a whole-player elimination; game-over stats, badges and match history use server totals. No eat is counted twice across sources, because only P1's parser emits presentation events.
+- **Not needed:** the CELL_CONSUMED / PLAYER_ELIMINATED split, since nothing would consume it.
+- **Owner's call:** the Replay Studio "Kill ×n" label counts pieces, and its translations vary.
+
+### Still pending on live evidence (unchanged policy)
+01 beyond §2.1, 07, the native side of 08 (protobuf 65, 61 died/ownerId, raw 179) and 09 §10.2 all wait for live captures. Collect them with the inventory while playing normally: `window._lmProtocolAuditEnabled = true; lmProtocolAudit.reset();`, play FFA, Experimental, Party, Teams and Battle Royale, then `lmProtocolAudit.report()`. report().breakdown and report().research now hold the evidence those ideas need.
