@@ -1,3 +1,4 @@
+// @ts-check
 /*  skin-shop-core.js — populateSkins + renderSkinPage
  *  Extracted from skinsAndDeals.js
  *  Module-scoped shared state: skinShopFiltered, skinShopLoadedPages,
@@ -8,12 +9,15 @@
     if (window._lmSkinShopCoreLoaded) return;
     window._lmSkinShopCoreLoaded = true;
 
-    var LM = window.LM || (window.LM = {});
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
     // ── Module-scoped shared state ──────────────────────────────────────
     var skinShopPage = 0;
     var skinShopPerPage = 60;
+    /** @type {LmShopSkinEntry[]} the skins the grid shows (filtered, sorted) */
     var skinShopFiltered = [];
     var skinShopLoadedPages = 1;
     var _populateSkinsRetries = 0;
@@ -21,26 +25,27 @@
     // ── Expose state for other modules (e.g. updatePaginationUI) ────────
     Object.defineProperty(LM.shop, '_skinShopFiltered', {
         get: function () { return skinShopFiltered; },
-        set: function (v) { skinShopFiltered = v; },
+        set: /** @param {LmShopSkinEntry[]} v */ function (v) { skinShopFiltered = v; },
         configurable: true
     });
     Object.defineProperty(LM.shop, '_skinShopLoadedPages', {
         get: function () { return skinShopLoadedPages; },
-        set: function (v) { skinShopLoadedPages = v; },
+        set: /** @param {number} v */ function (v) { skinShopLoadedPages = v; },
         configurable: true
     });
     Object.defineProperty(LM.shop, '_skinShopPerPage', {
         get: function () { return skinShopPerPage; },
-        set: function (v) { skinShopPerPage = v; },
+        set: /** @param {number} v */ function (v) { skinShopPerPage = v; },
         configurable: true
     });
     Object.defineProperty(LM.shop, '_skinShopPage', {
         get: function () { return skinShopPage; },
-        set: function (v) { skinShopPage = v; },
+        set: /** @param {number} v */ function (v) { skinShopPage = v; },
         configurable: true
     });
 
     // ── Helper bridges (LM.shop → window → fallback) ───────────────────
+    /** @param {string} name a member of LM.shop / window @param {Function} [fallback] @returns {Function} */
     function _resolve(name, fallback) {
         return (LM.shop && typeof LM.shop[name] === 'function')
             ? LM.shop[name]
@@ -50,32 +55,50 @@
     }
 
     function getOwnedSkinsMap()           { return _resolve('getOwnedSkinsMap')(); }
+    /** @param {LmShopSkinEntry | null | undefined} skin @param {LmOwnedSkinsMap | null} [map] @returns {boolean} */
     function isSkinOwned(skin, map)        { return _resolve('isSkinOwned')(skin, map); }
+    /** @param {unknown} id @returns {LmShopSkinEntry | null} */
     function findSkinInConfig(id)          { return _resolve('findSkinInConfig')(id); }
+    /** @param {unknown} id @param {unknown} img @returns {string} */
     function resolveSkinAssetUrl(id, img)  { return _resolve('resolveSkinAssetUrl')(id, img); }
+    /** @param {unknown} id @param {LmShopSkinEntry | null | undefined} skin @returns {LmSkinPurchaseInfo} */
     function getSkinPurchaseInfo(id, skin) { return _resolve('getSkinPurchaseInfo')(id, skin); }
+    /** @param {unknown} id @returns {LmSkinPrice | null} */
     function getSkinPrice(id)              { return _resolve('getSkinPrice')(id); }
+    /* the fallback has 5 of the 12 slots, so a slot may be missing */
+    /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
+    /** @param {HTMLButtonElement} btn @param {string} id @param {string} name @param {LmSkinPurchaseInfo} info */
     function setNewSkinPackButton(btn, id, name, info) { return _resolve('setNewSkinPackButton')(btn, id, name, info); }
+    /** @param {string} id */
     function buySkin(id)                   { return _resolve('buySkin')(id); }
+    /** @param {string} id @param {string} [img] */
     function equipSkin(id, img)            { return _resolve('equipSkin')(id, img); }
+    /** @param {string} id */
     function deleteCustomSkin(id)          { return _resolve('deleteCustomSkin')(id); }
+    /** @param {HTMLElement | null} grid */
     function observeSkinShopImages(grid)   { return _resolve('observeSkinShopImages')(grid); }
     function updatePaginationUI()          { return _resolve('updatePaginationUI')(); }
     function updateEquippedSkinUI()        { return _resolve('updateEquippedSkinUI')(); }
+    /** @param {LmShopSkinEntry[]} skins @param {number} [cap] @returns {LmShopSkinEntry[]} */
     function getNewestSkins(skins, cap)    { return _resolve('getNewestSkins')(skins, cap); }
+    /** @param {LmOwnedSkinsMap | null | undefined} m @returns {LmShopSkinEntry[]} */
     function getOwnedCustomSkinEntries(m)  { return _resolve('getOwnedCustomSkinEntries')(m); }
+    /** @param {LmShopSkinEntry[] | null | undefined} skins */
     function markSkinsAsSeen(skins)        { return _resolve('markSkinsAsSeen')(skins); }
 
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
+    /** @param {LmOfficialPromotion | null | undefined} promo @param {string} productId @returns {boolean} */
     function _lmPromoHasSkin(promo, productId) {
         var fn = (typeof window._lmPromoHasSkin === 'function') ? window._lmPromoHasSkin
                : (LM.shop && typeof LM.shop._lmPromoHasSkin === 'function') ? LM.shop._lmPromoHasSkin
                : function () { return false; };
         return fn(promo, productId);
     }
+    /* no module defines it (see shop-payment.js), so the fallback below runs: nothing happens */
+    /** @param {string} msg @param {string | null} amt @param {() => void} cb @param {string} [title] */
     function _showDealBuyConfirmationModal(msg, amt, cb, title) {
         var fn = (typeof window._showDealBuyConfirmationModal === 'function') ? window._showDealBuyConfirmationModal
                : (LM.shop && typeof LM.shop._showDealBuyConfirmationModal === 'function') ? LM.shop._showDealBuyConfirmationModal
@@ -111,6 +134,7 @@
          * global skinShopFiltered cache.
          */
         /* search ignores accents and case: "pokemon" finds "Pokémon" */
+        /** @param {string | null | undefined} s @returns {string} */
         function _lmSkinFold(s) {
             s = String(s || '');
             try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
@@ -150,6 +174,7 @@
 
             skinShopFiltered =
                 sourceSkins.filter(
+                    /** @param {LmShopSkinEntry} skin */
                     function (
                         skin
                     ) {
@@ -218,6 +243,7 @@
             return skinShopFiltered;
         }
 
+        /** @param {boolean} [resetPagination] false: keep the loaded pages */
         function applySkinFilters(resetPagination) {
             if (resetPagination !== false) {
                 skinShopLoadedPages = 1;
@@ -280,7 +306,7 @@
         }
 
         // Filter button handler
-        $('.skin-filter-btn').off('click').on('click', function() {
+        $('.skin-filter-btn').off('click').on('click', /** @this {HTMLElement} */ function() {
             var _ds = window.defaultSettings || {};
             $('.skin-filter-btn').removeClass('active').css({ background: 'rgba(255,255,255,0.1)', color: _ds.menuTextColor2 || '#8096a7', border: '1px solid ' + (_ds.menuPanelColor2 || '#002f52') });
             $(this).addClass('active').css({ background: _ds.btn1Color || '#018cf6', color: _ds.menuBtnTextColor || '#ffffff', border: 'none' });
@@ -319,15 +345,16 @@
             if (!g || g._lmMore) return;
             g._lmMore = true;
             g.addEventListener('scroll', function () {
-                var b = document.getElementById('skinLoadMore');
-                if (b && !b.disabled && $(b).is(':visible') && g.scrollTop + g.clientHeight >= g.scrollHeight - 150) $(b).trigger('click');
+                var b = /** @type {HTMLButtonElement | null} */ (document.getElementById('skinLoadMore'));
+                /* g: tested above, a var the listener does not see narrowed */
+                if (b && !b.disabled && $(b).is(':visible') && /** @type {HTMLElement} */ (g).scrollTop + /** @type {HTMLElement} */ (g).clientHeight >= /** @type {HTMLElement} */ (g).scrollHeight - 150) $(b).trigger('click');
             }, { passive: true });
         })();
 
         // Load more handler
         $('#skinLoadMore')
             .off('click.skinShop')
-            .on('click.skinShop', function(event) {
+            .on('click.skinShop', /** @this {HTMLButtonElement} @param {Event} event */ function(event) {
                 event.preventDefault();
                 event.stopPropagation();
                 event.stopImmediatePropagation();
@@ -376,7 +403,7 @@
             $('.skin-filter-btn[data-filter="new"]').html('&#x1F195; ' + (newCount > 0 ? _lmsdE('lmx.sd.newSkinsN', [newCount]) : _lmsdE('lmx.sd.newSkins')));
             var ownedSkinsObj = getOwnedSkinsMap();
             var ownedCount = 0;
-            skins.concat(getOwnedCustomSkinEntries(ownedSkinsObj)).forEach(function(s) {
+            skins.concat(getOwnedCustomSkinEntries(ownedSkinsObj)).forEach(/** @param {LmShopSkinEntry} s */ function(s) {
                 if (s.productId !== 'skin_empty' && isSkinOwned(s, ownedSkinsObj)) ownedCount++;
             });
             $('.skin-filter-btn[data-filter="owned"]').html('&#x2B50; ' + (ownedCount > 0 ? _lmsdE('lmx.sd.ownedSkinsN', [ownedCount]) : _lmsdE('lmx.sd.ownedSkins')));
@@ -399,6 +426,7 @@
     }
 
     // ── renderSkinPage ──────────────────────────────────────────────────
+    /** @param {boolean} [appendNextPage] true: add the next page, else rebuild the grid */
     function renderSkinPage(
         appendNextPage
     ) {
@@ -492,6 +520,8 @@
                     .skins
             ) || {};
 
+        /** @template {keyof HTMLElementTagNameMap} K
+         *  @param {K} tagName @param {string} [className] @param {unknown} [text] @returns {HTMLElementTagNameMap[K]} */
         function createElement(
             tagName,
             className,
@@ -518,6 +548,7 @@
             return element;
         }
 
+        /** @param {unknown} productId @returns {string} */
         function getDisplayName(
             productId
         ) {
@@ -552,6 +583,7 @@
                 );
         }
 
+        /** @param {unknown} cellColor a config cellColor (0xRRGGBB) @returns {string} */
         function getCellCssColor(
             cellColor
         ) {
@@ -905,6 +937,7 @@
 
                 image.addEventListener(
                     'error',
+                    /** @this {HTMLImageElement} */
                     function () {
                         /* one retry with a cache-buster (a CDN hiccup hid the image for good);
                          * the skin name stays visible under the picture either way */
@@ -981,7 +1014,7 @@
                             selectedProductId,
                             selectedImage
                         ) {
-                            return function (
+                            return /** @param {Event} event */ function (
                                 event
                             ) {
                                 event
@@ -1029,8 +1062,9 @@
                     deleteButton.style.flex =
                         '0.6';
 
-                    deleteButton.style.background =
-                        getShopTheme().b4;
+                    /* shop-theme.js loads before this file: the slot is set */
+                    deleteButton.style.background = /** @type {string} */ (
+                        getShopTheme().b4);
 
                     deleteButton.style.fontSize =
                         '9px';
@@ -1041,7 +1075,7 @@
                             function (
                                 selectedProductId
                             ) {
-                                return function (
+                                return /** @param {Event} event */ function (
                                     event
                                 ) {
                                     event
@@ -1116,7 +1150,7 @@
                         /* Attach the handler now: the grid may be rebuilt while the purchase
                          * is pending, and setSkinBuyButtonPending(false) only re-enables it. */
                         buyButton.addEventListener('click', (function (selectedProductId) {
-                            return function (event) {
+                            return /** @param {Event} event */ function (event) {
                                 event.preventDefault();
                                 event.stopPropagation();
                                 buySkin(selectedProductId);
@@ -1159,7 +1193,7 @@
                                 function (
                                     selectedProductId
                                 ) {
-                                    return function (
+                                    return /** @param {Event} event */ function (
                                         event
                                     ) {
                                         event
@@ -1222,7 +1256,7 @@
                             buyButton.style.background = '#ff9800';
                             buyButton.title = _lmsdT('lmx.sd.activeOfferTip');
                             buyButton.addEventListener('click', (function (cb) {
-                                return function (evt) {
+                                return /** @param {Event} evt */ function (evt) {
                                     evt.preventDefault();
                                     evt.stopPropagation();
                                     try { cb(); } catch (e) { console.warn('[SHOP] Promo callback error:', e); }
@@ -1269,15 +1303,16 @@
                         owned,
                         canPurchase
                     ) {
-                        return function (
+                        return /** @param {Event} event */ function (
                             event
                         ) {
+                            /* a click lands on an element (closest is tested) */
                             if (
                                 event.target &&
-                                typeof event.target
+                                typeof /** @type {Element} */ (event.target)
                                     .closest ===
                                     'function' &&
-                                event.target
+                                /** @type {Element} */ (event.target)
                                     .closest(
                                         'button'
                                     )

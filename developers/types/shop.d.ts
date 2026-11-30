@@ -97,7 +97,8 @@ interface LmGameConfiguration {
 }
 /* the skin entries the shop lists and checks (gameplay / shop rows, getOwnedCustomSkinEntries) */
 interface LmShopSkinEntry {
-    productId?: string; image?: string; skinType?: string; gameplayId?: LmGcField; cellColor?: LmGcField; [field: string]: unknown;
+    productId?: string; image?: string; skinType?: string; gameplayId?: LmGcField; cellColor?: LmGcField;
+    displayName?: LmGcField; [field: string]: unknown;
 }
 /* application.user.skins / legendmod.user.skins (server JSON): product id -> owned item */
 interface LmOwnedSkinItem { amount?: number; productId?: string; [field: string]: unknown; }
@@ -474,6 +475,8 @@ interface HTMLElement {
     _lmDealBuyBound?: boolean; _lmDealPriceBound?: boolean; _lmOfferBundleBound?: boolean;
     /* shop-uploader.js: the drop zone listeners are bound once */
     _lmUploadDropBound?: boolean;
+    /* skin-shop-core.js: the grid's scroll listener is bound once; a card image retried once */
+    _lmMore?: boolean; _lmRetried?: boolean;
 }
 /* shop-config-loader.js (window.LoadGameConfiguration) */
 declare function LoadGameConfiguration(): void;
