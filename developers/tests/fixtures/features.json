@@ -61,9 +61,13 @@
    "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/engine/core/replay/**"],
    "tests": ["replaystudio", "replayload", "replaymemory", "replayviews", "replaywindow", "replaydl"]
   },
+  "mergetimer": {
+   "paths": ["LMexpress/engine/mergetimer.js", "developers/types/mergetimer.d.ts", "developers/tests/mergetimer.js", "LMexpress/modules/hudhelpers.js"],
+   "tests": ["mergetimer", "hudhelpers"]
+  },
   "dyinglight": {
-   "paths": ["LMexpress/utils/dyinglight.js", "LMexpress/modules/dyinglight/**"],
-   "tests": ["dlfx", "dlreplay", "dlthreat", "dyinglightassets", "dyinglightdirector"],
+   "paths": ["LMexpress/utils/dyinglight.js", "LMexpress/modules/dyinglight/**", "LMexpress/assets/dyinglight/**", "LMexpress/assets/sounds/dyinglight/**", "LMexpress/assets/icons/dyinglight/**", "developers/tests/dyinglightassets.js"],
+   "tests": ["dlfx", "dlreplay", "dlthreat", "dyinglightassets", "dyinglightdirector", "overlayfx"],
    "chrome": ["dlphones"]
   },
   "mobile": {
