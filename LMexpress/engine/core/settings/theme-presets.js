@@ -4,7 +4,8 @@
  */
 window.playerCellsId = [];
 
-window.customskinsarray = [];
+/* core.registerSkin's skins by name: a map (a name such as "length" threw on an Array) */
+window.customskinsarray = Object.create(null);
 //window.counterCell=0;
 
 //window.customskinsname;

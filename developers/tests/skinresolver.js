@@ -515,7 +515,7 @@ const report = {};
         const e = require('./lib/skinres-env')(c, src);
         vm.runInContext(e.accessor + fn('LowerCase') +
             '\nvar _RE_CLAN_TAG = /^\\[.*?\\]\\s*|^\\u2104[^\\s]*\\s*/g;\nvar legendflags = ["usa"]; window.legendflags = legendflags; window.FreeSkins = [];' +
-            '\nvar RecordedArenasSpecifications = {};\nvar LM = { gameMode: ":ffa" };\nvar core = { registerSkin: function () { } };' +
+            '\nvar RecordedArenasSpecifications = {};\nvar LM = { gameMode: ":ffa" };\nvar core = { regs: 0, registerSkin: function () { this.regs++; } };' +
             '\nvar application = {' + [method('cacheCustomSkin'), method('_lmSkinSet'), method('flushSkinsMap')].join(',\n') +
             ', checkSkinURL: function (u) { return u; }, loadSkin: function () { }, customSkinsMap: Object.create(null), vanillaSkinKeys: Object.create(null), customSkinsCache: {} };' +
             '\nvar legendmod = {' + method('vanillaskins') + '};', c);
@@ -533,6 +533,11 @@ const report = {};
         check('  20 servers x 300 names: at most one server\'s names at a time (' + most + ')', most <= 301);
         play(12000);
         check('  12000 names on one server: never more than 5000 kept (' + most + ', ' + keys() + ' now)', most <= 5000 && keys() > 0 && keys() <= 5000);
+        /* a name skin (flag) of another player: cached as an agar.io skin by cacheCustomSkin only; through
+         * core.registerSkin every such name stayed in window.customskinsarray and the leaderboard handler
+         * cached the last one again as a custom skin */
+        V.vanillaskins('usa', null, '#ff0000');
+        check('  a flag name: stored as an agar.io skin, no core.registerSkin (' + c.core.regs + ' calls)', c.core.regs === 0 && !!A.customSkinsMap.usa && A.vanillaSkinKeys.usa === A.customSkinsMap.usa);
     }
 
     /* ---- nothing per call ---- */

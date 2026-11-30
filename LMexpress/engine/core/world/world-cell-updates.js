@@ -8,7 +8,6 @@
     var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
@@ -139,13 +138,18 @@
                             seen[playerKey] = application.customSkinsMap[y];
                             return;
                         }
+                        /* cacheCustomSkin stores and loads it (core.registerSkin cached it again, as a
+                         * custom skin, and kept every such name of every server in
+                         * window.customskinsarray; the leaderboard handler then cached the last of
+                         * them again as a custom skin, shown with agar.io skins off) */
+                        if (isAnimated && !application.customSkinsCache.hasOwnProperty(skinUrl)) {
+                            application.loadSkin(application.customSkinsCache, skinUrl, true);
+                        }
                         if (y) {
                             window.lastusednameforskin = y;
-                            core.registerSkin(y, null, skinUrl, isAnimated);
                             application.cacheCustomSkin(y, cellColor || '#000000', skinUrl, true);
                         }
                         if (playerKey && playerKey !== y) {
-                            core.registerSkin(playerKey, null, skinUrl, isAnimated);
                             application.cacheCustomSkin(playerKey, cellColor || '#000000', skinUrl, true);
                         }
                     } else if (g) {
