@@ -312,6 +312,18 @@
                 ctx.restore();
             }
         },
+        /* Whether some multibox unit has merge rings to draw: more than one own cell of its own
+         * (drawPostCellOverlays gives drawMergeProgressRings each unit's cells apart, lmUnitCellsInto;
+         * two units of one cell each are no split). renderFrame's _lmFgOn shows the overlay for it. */
+        /** @returns {boolean} */
+        _lmUnitSplit() {
+            if (typeof spects === 'undefined' || !spects) return false;
+            var own = this._lmOwnCells || (this._lmOwnCells = []);
+            for (var i = 0; i < spects.length; i++) {
+                if (spects[i] && spects[i].player === true && lmUnitCellsInto(spects[i].number, own).length > 1) return true;
+            }
+            return false;
+        },
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawMiscRings() {
             if (LM.play || LM.playerCellsMulti.length) {

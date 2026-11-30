@@ -1530,6 +1530,23 @@ check('context back: WebGL, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.
     split(); LM.playerCells = LM.playerCells.slice(0, 1); scene(LM.playerCells);
     ringCtx = []; r = frame(S1);
     check('  one own cell: no overlay', r.gl && !r.shown, 'shown ' + r.shown);
+    /* multibox (the main player dead): each unit's own cells apart (drawMergeProgressRings's rule per unit, _lmUnitSplit) */
+    const keepSp = globalThis.spects, keepGas = globalThis.getActiveSpect;
+    const ownOf = (n) => LM.playerCellsMulti.filter((c) => c.spectator === n);
+    globalThis.spects = [{ number: 2, player: true }, { number: 3, player: true }];
+    globalThis.getActiveSpect = (n) => (n === 2 || n === 3) ? { number: n, player: true, getOwnPlayerCells: () => ownOf(n) } : null;
+    const unitCell = (n, x) => Object.assign(makeCell({ x: x, y: 60, size: 40 }), { spectator: n, isPlayerCellMulti: true });
+    /* a list of one cell draws nothing (drawMergeProgressRings): only lists of more are counted */
+    R.drawMergeProgressRings = (c, cells) => { if (cells.length > 1) ringCtx.push(c === overlay.getContext() ? 'overlay' : c === main.getContext() ? 'main' : 'other'); };
+    LM.play = false; LM.playerCells = []; scene([makeCell({ x: 0, y: -60, size: 40 })]);
+    LM.playerCellsMulti = [unitCell(2, -60), unitCell(3, 60)];
+    ringCtx = []; r = frame(S1);
+    const oneEach = r.gl && !r.shown && ringCtx.length === 0;
+    LM.playerCellsMulti.push(unitCell(2, -20));
+    ringCtx = []; r = frame(S1);
+    check('  multibox, two units of one cell each: no overlay; one unit split: its rings on the shown overlay',
+        oneEach && r.gl && r.shown && ringCtx.join() === 'overlay', 'one each ' + oneEach + ' / shown ' + r.shown + ' ' + ringCtx.join());
+    LM.playerCellsMulti = []; globalThis.spects = keepSp; globalThis.getActiveSpect = keepGas;
     R.drawMergeProgressRings = keepRings;
     LM.playerCells = []; reset();
 }

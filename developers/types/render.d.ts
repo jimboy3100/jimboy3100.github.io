@@ -977,6 +977,8 @@ interface DrawRender {
     markSplitPrediction(owner: LmConnection | LmMbUnit): void;
     drawSplitVectorGuide(ctx: CanvasRenderingContext2D, playerCells: LmCell[]): void;
     drawMergeProgressRings(ctx: CanvasRenderingContext2D, playerCells: LmCell[]): void;
+    /* some multibox unit has more than one own cell (merge rings to draw) */
+    _lmUnitSplit(): boolean;
     drawMiscRings(): void;
     drawLineSplitGuide(ctx: CanvasRenderingContext2D): void;
     drawRMB(): void;
