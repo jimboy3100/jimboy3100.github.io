@@ -384,6 +384,37 @@ const sizeOf = m => Math.sqrt(m * 100);
   check('history: not recorded while playing', D.history().length === 2);
   LM.play = false;
 
+  /* P9: a board is diffed only against the previous board of the same watch and connection */
+  {
+    const lb = (...n) => lmListeners.leaderboard({ entries: n.map(nick => ({ nick })) });
+    const tk = () => D.ticker().map(e => e.nick + '>' + e.passed).join(',');
+    LM._connectSeq = 1;
+    lb('P', 'Q', 'R');
+    check('P9: a new connection drops the old history and ticker', D.history().length === 1 && D.ticker().length === 0);
+    lb('Q', 'P', 'R');
+    check('P9: continuous watch: a real rank change is a "passed" event', tk() === 'Q>P' && D.history().length === 2);
+    /* stop (seen by the loop, no board while playing), watch again on the same server */
+    LM.play = true; frame(16); LM.play = false;
+    lb('R', 'Q', 'P');
+    check('P9: stop/start on the same server: the first board is a baseline only (' + tk() + ')', tk() === 'Q>P');
+    check('P9: same server: the history of that server is kept', D.history().length === 3);
+    /* stop seen only by a board that arrives while playing */
+    LM.play = true; lb('P', 'Q', 'R'); LM.play = false;
+    lb('P', 'R', 'Q');
+    check('P9: stop seen by a board while playing: the next board is a baseline only (' + tk() + ')', tk() === 'Q>P');
+    /* watch, stop, another server (seq + 1), watch: different ranks */
+    LM.play = true; frame(16); LM._connectSeq = 2; LM.play = false;
+    lb('Q', 'R', 'P');
+    check('P9: new server after a stop: no "passed" events (' + tk() + ')', D.ticker().length === 0);
+    check('P9: new server: the history holds only the new board', D.history().length === 1 && D.history()[0].r.join() === 'Q,R,P');
+    /* another server while still watching (no stop in between) */
+    LM._connectSeq = 3;
+    lb('P', 'Q', 'R');
+    check('P9: new server while watching: baseline only, history not mixed', D.ticker().length === 0 && D.history().length === 1);
+    lb('Q', 'P', 'R');
+    check('P9: then a real change on the new server is an event', tk() === 'Q>P' && D.history().length === 2);
+  }
+
   /* nothing in view: the leaderboard #1 through its ghost cell (an opcode-69 list of the board A B,
    * no board since: lmGhostRowLevel 1) */
   LM.cells = []; LM.ghostCells = [{ x: 7000, y: 300, rawX: 7000, mass: 9000 }];
@@ -449,6 +480,15 @@ const sizeOf = m => Math.sqrt(m * 100);
   check('toast in Greek', toasts[toasts.length - 1] === T('dirOn', null, 'el'));
   D.toggleAuto();
   ctx.LMi18n.setLang('en');
+  /* P9: turned off and on again: boards were not seen meanwhile, the next one is a baseline */
+  {
+    lmListeners.leaderboard({ entries: [{ nick: 'K' }, { nick: 'L' }] });
+    const n0 = D.ticker().length;
+    D.disable(); D.setAuto(true);
+    lmListeners.leaderboard({ entries: [{ nick: 'L' }, { nick: 'K' }] });
+    check('P9: off and on again: the first board is a baseline only', D.ticker().length === n0);
+    D.setAuto(false);
+  }
   D.disable();
   check('runtime: turn off stops everything', D.enabled === false && !D.isAuto() && !lmListeners.leaderboard && D.camPoint(LM) === null && (listeners.pointermove || []).length === 0);
 }

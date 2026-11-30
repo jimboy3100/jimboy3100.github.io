@@ -539,7 +539,7 @@
         releasedUntil: 0,      /* manual override: the director leaves the camera alone until then */
         lastId: '', tr: null, out: { x: 0, y: 0 }, follow: { x: 0, y: 0 }, has: false, lastT: 0, lastHeld: 0,
         hold: null, holdAt: 0, zoomTr: null,
-        hist: [], ticker: [], lastSnap: null,
+        hist: [], ticker: [], lastSnap: null, lbSeq: 0,
         watchIdx: -1, picking: false, raf: 0
     };
 
@@ -818,8 +818,28 @@
 
     /* ═══ Leaderboard history ═══ */
 
+    /* A board is diffed only against the previous board of the same watch on the same connection.
+     * Out of watching() (playing, the menu) the next board is a new baseline; a new connection
+     * (_connectSeq: another server or a reconnect) also drops the history and ticker of the old
+     * one, so the first board there never reads as "X passed Y" against the old server's board.
+     * Called by onLeaderboard and the loop, which see every watching() change while enabled. */
+    function lbGate(LM, spec) {
+        var seq = (LM && +LM._connectSeq) || 0;
+        if (seq !== st.lbSeq) {
+            st.lbSeq = seq;
+            st.lastSnap = null;
+            if (st.hist.length || st.ticker.length) {
+                st.hist.length = 0; st.ticker.length = 0;
+                if (ui.open && ui.tab === 'history') ui.dirty = true;
+            }
+        }
+        if (!spec) st.lastSnap = null;
+    }
     function onLeaderboard(ev) {
-        if (!st.enabled || !watching(LMo())) return;
+        if (!st.enabled) return;
+        var LM = LMo(), spec = watching(LM);
+        lbGate(LM, spec);
+        if (!spec) return;
         var snap = lbSnapshot(ev && ev.entries);
         if (!snap.length) return;
         var prev = st.lastSnap, tm = Date.now();
@@ -859,6 +879,7 @@
         st.manual = null; st.has = false; st.lastId = ''; st.zoomTr = null; st.tr = null;
         st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
         hookLb(false);
+        st.lastSnap = null;    /* boards are not seen while off: the next one is a new baseline */
         if (listening) {
             listening = false;
             W.removeEventListener('pointermove', onPointerMove, { passive: true, capture: true });
@@ -876,6 +897,7 @@
         var LM = LMo(), tm = now();
         try {
             var spec = watching(LM);
+            lbGate(LM, spec);
             if (LM && spec) {
                 if (tm - st.lastScore >= 200) { st.lastScore = tm; scoreTick(LM, tm); }
                 if (st.zoomTr) zoomStep(LM, tm);
