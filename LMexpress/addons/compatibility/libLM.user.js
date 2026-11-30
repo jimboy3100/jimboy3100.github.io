@@ -4,7 +4,8 @@
 // @version      0.5
 // @description  client side handler of communication socket
 // @author       You
-// @match        https://jimboy3100.github.io/ogario/
+// @match        https://jimboy3100.github.io/play*
+// @match        https://www.legendmod.ml/play*
 // @grant        unsafeWindow
 // ==/UserScript==
 
