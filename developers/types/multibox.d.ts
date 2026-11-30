@@ -1,11 +1,13 @@
 /* Multibox players (core/multibox/mb-players.js, mb-camera-hud.js; application in core/app/).
  * A unit is a spect.js connection (player true); its other fields stay `any` (index signature).
- * Today's selection routes, as the code has them (no other writer):
+ * Selection (no other writer):
+ *  - lmMbPlayers.selectPlayer(target, why) is the one selection operation: the user's kinds
+ *    ('roster', 'switch', 'api', 'user') go to application._lmMbFocus (a dead unit chosen respawns
+ *    first and takes the focus at its spawn, lmMbPendingUnit); every other why is automatic and
+ *    never spawns (lmSetMbUnit). mbSelectPlayer / mbSelectAdjacent are its thin wrappers.
  *  - lmSetMbUnit is the only writer of window.multiboxPlayerEnabled (unit number, null: the main);
  *    it sets lmMbPlayers.activeSlot, bumps focusSeq on a real change and emits 'multiboxSwap'.
- *    Any focus change goes through it; it spawns nothing.
- *  - application._lmMbFocus(sp) is the user's selection (hotkeys, roster, manual respawn): a dead
- *    unit chosen respawns first and takes the focus at its spawn (lmMbPendingUnit).
+ *    It spawns nothing.
  *  - lmMbProfileIdx(p) only reads the profile a player plays (-1: unassigned);
  *    application.ensureMbSlots() is the allocator of application.mbSlots. */
 interface LmMbUnit {
@@ -19,7 +21,13 @@ interface LmMbUnit {
     connectionGeneration: ConnectionGeneration;
     socket: WebSocket | null;
     active: boolean;
+    /* its lifecycle state, written only by lmMbPlayers.unitTo (Spect._lmUnitSync where its flags change) */
+    _lmUnitState?: LmMbUnitState;
+    _lmUnitWhy?: string;
+    _lmUnitAt?: number;
 }
+/* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit) or an automatic change (never spawns) */
+type LmMbSelectWhy = 'roster' | 'switch' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | string;
 interface LmMbPlayers {
     readonly _lm: 1;
     /* index = slot (0 and 1 unused: P1 is window.legendmod) */
@@ -45,22 +53,36 @@ interface LmMbPlayers {
     attach(sp: LmMbUnit): boolean;
     release(slot: number, epoch: number): boolean;
     releaseAll(): LmMbUnit[];
-    /* LC, observe-only player lifecycle (core/multibox/README.md "Lifecycle"): the derived state
-     * of P1 / a unit / a spectator, read from the existing flags (writes nothing) */
+    /* the player lifecycle (core/multibox/README.md "Lifecycle"): the derived state of P1 / a unit /
+     * a spectator, read from the flags (writes nothing) */
     readonly ST: Readonly<Record<LmMbUnitStateName, LmMbUnitState>>;
     readonly stateNames: LmMbUnitStateName[];
     unitState(p: LmConnection | LmMbUnit | null | undefined, now?: number): LmMbUnitState;
     stateName(p: LmConnection | LmMbUnit | null | undefined): LmMbUnitStateName;
-    /* the planned transition table [from, why, to] (-1: any state) of a later _lmUnitTo */
+    /* the transition table [from, why, to] (-1: any state) of the writer unitTo */
     readonly unitTable: ReadonlyArray<[LmMbUnitState | -1, string, LmMbUnitState]>;
     unitStepOk(from: LmMbUnitState, why: string, to: LmMbUnitState): boolean;
+    /* the one writer of a unit's _lmUnitState: a step not in unitTable is counted (illegalSteps,
+     * lmCounters 'mbIllegalUnitStep', illegalLast) and applied; true when it changed */
+    unitTo(u: LmMbUnit, next: LmMbUnitState, why: string): boolean;
+    /* unitTo with the state the unit's flags give now (spect.js Spect._lmUnitSync) */
+    unitSync(u: LmMbUnit, why: string): boolean;
+    /* units in spects whose written state is not the derived one (0: none) */
+    stateDrift(): number;
+    illegalSteps: number;
+    illegalLast?: string;
+    /* the one selection operation: target a slot id (1 = P1), a player or null (P1) */
+    selectPlayer(target: number | LmConnection | LmMbUnit | null, why?: LmMbSelectWhy): boolean;
+    /* the why of the last selection and how many there were */
+    selectWhy: string;
+    selectCount: number;
     /* the forbidden combinations now (0: none); per kind in invCounts (index: invNames), the first in invFirst / invUnit */
     checkInvariants(now?: number): number;
     readonly invNames: string[];
     readonly invCounts: number[];
     invFirst: number;
     invUnit: number;
-    /* developer use, off by default: checkInvariants every ms (0 stops), lmCounters 'mbInvariantViolations' */
+    /* developer use, off by default: checkInvariants and stateDrift every ms (0 stops), lmCounters 'mbInvariantViolations' */
     watchInvariants(ms: number): boolean;
 }
 /* 0 NONE .. 14 STALLED, in the order of lmMbPlayers.stateNames */

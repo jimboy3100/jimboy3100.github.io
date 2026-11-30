@@ -864,11 +864,9 @@
             if (!sp || sp === window.legendmod) return false;
             return lmMbRemoveUnit(sp, 'removed');
         },
+        /* the roster chip: the user's choice through the one selection operation (lmMbPlayers.selectPlayer) */
         mbSelectPlayer(slot) {
-            slot = +slot || 1;
-            var sp = slot === 1 ? null : lmMbPlayers.get(slot);
-            if (slot !== 1 && !sp) return false;
-            return this._lmMbFocus(sp) !== false;
+            return lmMbPlayers.selectPlayer(+slot || 1, 'roster');
         },
         /* With two players the switch keys go P1 -> P2 -> P1 whatever their state, and a dead
          * target spawns again (as always). With more, the next living player in slot order (dead
@@ -892,10 +890,11 @@
                     if (lmMbAlive(i ? units[i - 1] : window.legendmod)) { next = i; break; }
                 }
             }
-            this._lmMbFocus(next ? units[next - 1] : null);
+            lmMbPlayers.selectPlayer(next ? units[next - 1] : null, 'switch');
             return true;
         },
-        /* The focus to a unit (sp) or to the main player (null); the one chosen spawns when dead.
+        /* The user's choice of lmMbPlayers.selectPlayer (its 'roster' / 'switch' / 'api' branch: call
+         * that, not this): the focus to a unit (sp) or to the main player (null); the one chosen spawns when dead.
          * A unit's profile skin is only loaded by its link (its own cells carry it): stored under
          * the profile's nick it replaced the main player's skin when both have that nick. Nothing
          * is written under a nick here, so the main player's skin is not registered again on a

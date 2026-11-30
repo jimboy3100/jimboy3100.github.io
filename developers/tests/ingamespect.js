@@ -2933,8 +2933,12 @@ function sec27() {
     const hello = (u) => { u.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer)); };
     const close = (u) => { if (u.socket) { u.socket.readyState = 3; u.socket.closed = true; u.socket.onclose(); } };
     const retry = (u) => { const rt = u.reconnectTimer && e.timers.get(u.reconnectTimer); if (rt) { e.timers.delete(u.reconnectTimer); rt.fn(); } };
-    const seen = [], broken = [];
-    const at = (why, u, fn) => { fn(); const n = R.checkInvariants(); seen.push(why + ' ' + R.stateName(u)); if (n) broken.push(why + ': ' + R.invNames[R.invFirst]); };
+    const seen = [], broken = [], drift = [], ill0 = R.illegalSteps || 0;
+    /* SM: the state the real code wrote (lmMbPlayers.unitTo) equals the one the flags give, for this unit and every unit in spects */
+    const at = (why, u, fn) => {
+        fn(); const n = R.checkInvariants(); seen.push(why + ' ' + R.stateName(u)); if (n) broken.push(why + ': ' + R.invNames[R.invFirst]);
+        if (R.stateDrift && (u._lmUnitState !== R.unitState(u) || R.stateDrift())) drift.push(why + ': written ' + R.stateNames[u._lmUnitState] + ', flags ' + R.stateName(u));
+    };
     const p2 = e.app.mbEnable();
     if (!p2) { check('27. LC: multibox start opened a unit', false); return; }
     p2.handleSendNick = () => true;
@@ -2962,6 +2966,8 @@ function sec27() {
     check('    ... after 8 drops it gave up: FAILED (' + seen[15] + '), the login free; P3 plays as guest (' + seen[18] + '), the removed P3 (' + seen[20] + ')',
         seen[15] === 'drop 9 FAILED' && c.MultiPending === null && /SPAWN_REQUESTED$/.test(seen[18] || '') && /REMOVED$/.test(seen[20] || ''), seen.slice(15).join(', '));
     check('    ... no lifecycle invariant broken after any of the ' + seen.length + ' steps (Full Map tiles beside the units included)', !broken.length, broken.join('; '));
+    check('    ... SM: the written state equals the derived one after every step, no illegal step counted (lmMbPlayers.unitTo)',
+        typeof R.unitTo === 'function' && !drift.length && (R.illegalSteps || 0) === ill0, drift.join('; ') + ' illegal ' + ((R.illegalSteps || 0) - ill0));
 }
 
 sec26().then(() => {

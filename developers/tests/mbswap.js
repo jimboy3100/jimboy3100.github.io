@@ -33,7 +33,7 @@ function block(src, start) {
 }
 /* LMEvents and (when present) lmSetMbUnit: from the LMEvents comment up to the version line */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
-const spectMethods = ['    terminate(reason) {', '    beforecalculation() {'].map((m) => block(sp, m));
+const spectMethods = ['    terminate(reason) {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));
 const appMethods = ['        multiboxchange() {', '        multiboxback() {', '        mbSelectAdjacent(dir) {', '        mbSelectPlayer(slot) {', '        _lmMbFocus(sp) {'].map((m) => block(v4, m)).filter(Boolean);
 if (a < 0 || b < 0 || spectMethods.some((m) => !m) || appMethods.length < 5) { console.log('FAIL code not found'); process.exit(1); }
 
@@ -480,7 +480,7 @@ for (const how of ['terminate', 'beforecalculation']) {
  * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
 {
     const names = ['respawn() {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {',
-        '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
+        '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (sp.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [])[0]);
     if (real.some((m) => !m) || consts.some((m) => !m)) check('spect.js respawn / _lmSpawn / _lmArmAutoResp found', false);
@@ -670,9 +670,23 @@ for (const how of ['terminate', 'beforecalculation']) {
         MB.populate(s); s.step(2);
         const c = s.ctx, app = c.application, R = c.lmMbPlayers;
         if (!R || typeof R.checkInvariants !== 'function') { check('LC: lmMbPlayers.checkInvariants found' + tag, false); continue; }
-        const broken = [];
+        const broken = [], drift = [], whys = new Set(), direct = new Set();
         let steps = 0;
-        const at = (why, fn) => { steps++; fn(); s.step(2); const n = R.checkInvariants(); if (n) broken.push(why + ': ' + R.invNames[R.invFirst] + ' (unit ' + R.invUnit + ')'); };
+        /* SM: every focus change goes through the one selection operation (lmMbPlayers.selectPlayer):
+         * lmSetMbUnit, its writer, is called outside it only by its own check (lmMbFocusCheck, a
+         * focus left on a unit gone) */
+        let inSel = 0;
+        const sel0 = R.selectPlayer, set0 = c.lmSetMbUnit;
+        if (sel0) R.selectPlayer = function (t, why) { inSel++; whys.add(why); try { return sel0.apply(this, arguments); } finally { inSel--; } };
+        c.lmSetMbUnit = function () {
+            if (!inSel) { const st = String(new Error().stack).split('\n').slice(2, 3).join('').trim().split(' ')[1]; direct.add(st); }
+            return set0.apply(this, arguments);
+        };
+        const at = (why, fn) => {
+            steps++; fn(); s.step(2); const n = R.checkInvariants(); if (n) broken.push(why + ': ' + R.invNames[R.invFirst] + ' (unit ' + R.invUnit + ')');
+            /* SM: the state written where the flags change (the scene's own life start and death as spect.js) equals the derived one */
+            if (R.stateDrift && R.stateDrift()) drift.push(why);
+        };
         for (let k = 1; k <= 5; k++) at('select P' + k, () => app.mbSelectPlayer(k));
         for (let k = 0; k < 6; k++) at('switch key ' + k, () => app.multiboxchange());
         at('adjacent +1', () => app.mbSelectAdjacent(1));
@@ -696,6 +710,43 @@ for (const how of ['terminate', 'beforecalculation']) {
             !broken.length, broken.join('; '));
         check('    ... states read from the flags: the dead P3 ' + dead3 + ', the living P3 ' + R.stateName(s.player(3).unit) + ', the removed P5 ' + gone + tag,
             (dead3 === 'LOBBY' || dead3 === 'DEAD_IDLE') && R.stateName(s.player(3).unit) === 'ALIVE' && gone === 'REMOVED' && R.stateName(c.legendmod) === 'LOBBY');
+        check('    ... SM: the written lifecycle state equals the derived one after every step' + tag, !!R.stateDrift && !drift.length, drift.join('; '));
+        const w = [...whys].sort().join(',');
+        check('    ... SM: every selection went through lmMbPlayers.selectPlayer (' + w + '); lmSetMbUnit outside it only from lmMbFocusCheck (' + [...direct].join(',') + ')' + tag,
+            !!sel0 && ['death', 'removed', 'roster', 'switch'].every((k) => whys.has(k)) && [...direct].every((d) => d === 'lmMbFocusCheck'));
+        R.selectPlayer = sel0; c.lmSetMbUnit = set0;
+    }
+}
+
+/* SM: the selection operation itself (lmMbPlayers.selectPlayer): a slot without a player refuses,
+ * slot 1 / null is P1, the user's choice of a dead unit asks its respawn (application._lmMbFocus)
+ * while an automatic one never spawns; mbSelectPlayer / mbSelectAdjacent are its 'roster' / 'switch' */
+{
+    const MB = require('./lib/mbplayers');
+    const s = MB.scene({ players: 3, v4: process.argv[2], sp: process.argv[3], app: true });
+    MB.populate(s); s.step(2);
+    const c = s.ctx, app = c.application, R = c.lmMbPlayers;
+    if (!R || typeof R.selectPlayer !== 'function') check('SM: lmMbPlayers.selectPlayer found', false);
+    else {
+        const p2 = s.player(2).unit, p3 = s.player(3).unit;
+        const none = R.selectPlayer(5, 'roster');
+        R.selectPlayer(2, 'roster'); s.step(2);
+        const f2 = s.focus(), why2 = R.selectWhy;
+        R.selectPlayer(null, 'api'); s.step(2);
+        const f1 = s.focus();
+        s.kill(3); s.step(1);
+        let r3 = 0; const rs = p3.respawn; p3.respawn = function () { r3++; return rs.apply(this, arguments); };
+        R.selectPlayer(p3, 'later'); s.step(1);
+        const autoSpawn = r3;
+        R.selectPlayer(3, 'roster'); s.step(1);
+        p3.respawn = rs;
+        check('SM selectPlayer: an empty slot refused (' + none + '), slot 2 by the roster (' + why2 + ') focuses P2, null focuses P1',
+            none === false && f2 === p2.number && why2 === 'roster' && f1 === 0);
+        check('    ... a dead P3: the automatic kind never spawns it (' + autoSpawn + '), the user\'s choice asks its respawn (' + r3 + ')', autoSpawn === 0 && r3 === 1);
+        const n0 = R.selectCount;
+        app.mbSelectPlayer(2); const k1 = R.selectWhy;
+        app.mbSelectAdjacent(1); const k2 = R.selectWhy;
+        check('    ... mbSelectPlayer and mbSelectAdjacent are its thin wrappers (' + k1 + ', ' + k2 + ')', k1 === 'roster' && k2 === 'switch' && R.selectCount === n0 + 2);
     }
 }
 

@@ -69,7 +69,7 @@ function load(o) {
     const compact = v4.slice(ca, cb).slice(0, v4.slice(ca, cb).lastIndexOf('/*'));
     const methods = ['getOwnPlayerCells() {', 'beforecalculation() {', 'terminate(reason) {', 'respawn() {', '_lmSpawnReady() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmPendBound() {', '_lmCancelAutoResp() {',
         '_lmSpawnOk(kind) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmManualPend() {', '_lmFocusDrop() {',
-        'calculatePlayerMassAndPosition(ownCells) {', 'recalculatePlayerMass(ownCells) {'].map((m) => need(block(sp, '    ' + m), 'spect.js ' + m));
+        '_lmUnitSync(why) {', '_lmFocusTo(target, why) {', 'calculatePlayerMassAndPosition(ownCells) {', 'recalculatePlayerMass(ownCells) {'].map((m) => need(block(sp, '    ' + m), 'spect.js ' + m));
     const deathSwitch = need(block(v4, "if ((defaultmapsettings.mbSwitchAfterDeath || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) && typeof spects !== 'undefined' && spects && spects.length > 0) {"), 'onPlayerDeath switch');
     const idx = ['    function lmIdxFilter(', '    function lmIdxClear('].map((m) => need(block(v4, m), m.trim()));
     const app = ['        multiboxchange() {', '        multiboxback() {', '        _lmMbStart() {', '        mbEnable() {', '        mbDisable() {', '        mbAddPlayer() {',
@@ -141,6 +141,8 @@ function scene(o) {
         const u = new ctx.Unit(id, true, r);
         ctx.spects.push(u);
         ctx.lmMbPlayers.attach(u);
+        /* its lifecycle state as spect.js would have written it while it connected (unitState) */
+        if (ctx.lmMbPlayers.unitState) u._lmUnitState = ctx.lmMbPlayers.unitState(u);
         s.players.push(Object.assign(addSource(id, u, i + 2, IDENT), { alive: true, lifeGeneration: 1 }));
     });
     tileIds.forEach((id, i) => {
@@ -179,7 +181,8 @@ function scene(o) {
             so.unit.playerCellIDs.push(c.id);
             so.unit.getOwnPlayerCells().push(c); /* spect.js: the unit's own-cell index (_lmAdoptOwn) */
             LM.playerCellsMulti.push(c);
-            if (!so.unit.active) so.unit.active = true; /* spect.js: its first own cell */
+            /* spect.js: its first own cell, a life (and its lifecycle step) */
+            if (!so.unit.active) { so.unit.active = true; so.unit._lmUnitSync('own cell'); }
         }
         return c;
     }
@@ -229,7 +232,8 @@ function scene(o) {
         if (!p || !p.alive) return;
         for (const e of ownOf(p)) s.gone(e);
         p.alive = false;
-        if (p.unit) { p.unit.playerCellIDs = []; if (p.unit._lmOwn) p.unit._lmOwn.length = 0; p.unit.terminate(); return; }
+        /* spect.js _lmOwnLost: terminate, then the lifecycle step its flags give */
+        if (p.unit) { p.unit.playerCellIDs = []; if (p.unit._lmOwn) p.unit._lmOwn.length = 0; p.unit.terminate(); p.unit._lmUnitSync('world update'); return; }
         LM.play = false;
         ctx.application.onPlayerDeath();
         /* the switch dropped the main socket's cells (it keeps adding none while a unit plays) */
@@ -263,6 +267,7 @@ function scene(o) {
         /* spect.js onclose: a dropped socket ends the life, no death */
         if (p.unit.active) p.unit.terminate('disconnect');
         p.alive = false;
+        p.unit._lmUnitSync('socket close');
         s.reobserve(p.src);
         if (!o2 || o2.respawn !== false) s.respawn(slot, own.length ? own : undefined, { background: true });
     };

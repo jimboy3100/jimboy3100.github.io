@@ -482,7 +482,7 @@ function lmMbRemoveUnit(sp, reason) {
     var err = null, done = false;
     try {
         if (live) sp.terminate(reason);
-        else if (+window.multiboxPlayerEnabled === +sp.number) lmSetMbUnit(lmMbFallbackUnit(sp, reason));
+        else if (+window.multiboxPlayerEnabled === +sp.number) lmMbPlayers.selectPlayer(getActiveSpect(lmMbFallbackUnit(sp, reason)), reason);
     } catch (e) { err = e; }
     try {
         try { if (typeof sp.closeConnection === 'function') sp.closeConnection(); } catch (e) { err = err || e; }
@@ -496,8 +496,10 @@ function lmMbRemoveUnit(sp, reason) {
     if (err) {
         console.error('[MB] Unit ' + sp.number + ': error while removing (removed anyway):', err);
         /* the focus move may be what threw: the removed unit keeps no focus (the main player) */
-        if (+window.multiboxPlayerEnabled === +sp.number) lmSetMbUnit(0);
+        if (+window.multiboxPlayerEnabled === +sp.number) lmMbPlayers.selectPlayer(null, reason);
     }
+    /* its lifecycle state (closeConnection wrote it; a removal undone above is written back) */
+    lmMbPlayers.unitSync(sp, 'remove');
     lmMbSyncExists();
     if (!live && reason !== 'disabled' && !lmMbLiving() && window.application && typeof window.application.showMenu === 'function') window.application.showMenu();
     lmMbPlayerEvent('playerRemoved', sp, reason);
@@ -517,18 +519,24 @@ function lmMbTokenSlot(sp) {
     return true;
 }
 window.lmMbTokenSlot = lmMbTokenSlot;
-/* LC: the player lifecycle, OBSERVE-ONLY (owner plan; the state machine itself is the next round).
- * lmMbPlayers.unitState(p) derives ONE state number from the flags the code already keeps (the
- * socket's readyState, connectionGeneration, active, _lmResetGen, _lmDeadIdle, _lmIdleReq,
- * _lmSpawnGen / _lmRecovered, the auto-respawn timer, MultiPending / _lmPendBound, _lmRemoved,
- * closedByUser, reconnectTimer, a tile's _lmTileState); P1 (window.legendmod) from LM._lmConnState and
- * LM.play. It writes nothing (no _lmTileStateNow, no lmMbFocused: both write), so nothing behaves
- * differently. checkInvariants() counts the combinations of those flags that must never be (the
- * INV_NAMES below, core/multibox/README.md), allocation-free; watchInvariants(ms) runs it on a timer
+/* The player lifecycle state machine (owner plan "explicit lifecycle state machines").
+ * lmMbPlayers.unitState(p) derives ONE state number from the flags the code keeps (the socket's
+ * readyState, connectionGeneration, active, _lmResetGen, _lmDeadIdle, _lmIdleReq, _lmSpawnGen /
+ * _lmRecovered, the auto-respawn timer, MultiPending / _lmPendBound, _lmRemoved, closedByUser,
+ * reconnectTimer, a tile's _lmTileState); P1 (window.legendmod) from LM._lmConnState and LM.play. It
+ * writes nothing (no _lmTileStateNow, no lmMbFocused: both write).
+ * Each unit (player true) also carries its written state, _lmUnitState, with one writer:
+ * lmMbPlayers.unitTo(u, next, why), as _lmConnTo of ws-client.js for the main connection: a step
+ * not in unitTable [from, why, to] (-1: any state) is counted (lmCounters 'mbIllegalUnitStep',
+ * lmMbPlayers.illegalSteps), warned once per pair in developer mode and still applied. spect.js calls
+ * it (Spect._lmUnitSync -> unitSync: the state its flags give now) right where those flags change,
+ * so the written state equals unitState(u) after every step (stateDrift() counts the units where it
+ * does not); the flags stay the source of every decision this round. Spectators and P1 have no
+ * written state (P1: the connection machine, _lmConnState).
+ * checkInvariants() counts the combinations of flags that must never be (INV below,
+ * core/multibox/README.md), allocation-free; watchInvariants(ms) runs it and stateDrift() on a timer
  * (developer use, off by default) and adds what it finds to lmCounters 'mbInvariantViolations'.
- * unitTable is the PLANNED transition table [from, why, to] (-1: any state) for a later single writer
- * _lmUnitTo(next, why), as _lmConnTable / _lmConnTo of ws-client.js: an illegal step counted and
- * still applied. Today unitStepOk only reads it (the tests check real transitions against it).
+ * selectPlayer(target, why) is the one selection operation (below).
  * Members of lmMbPlayers, no new global. */
 (function (reg) {
     /** @enum {number} unit lifecycle states (numbers on the hot side; names for debugging only) */
@@ -546,13 +554,14 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     /** @type {number[]} */
     var counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     var A = -1, S = ST;
-    /* the planned transitions: [from, why, to]; a step from a state to itself is always legal (no
+    /* the transitions of unitTo: [from, why, to]; a step from a state to itself is always legal (no
      * change). Events with no row ('world rejected', 'game over (old life)', 'game over (old
      * socket)') may change nothing: a malformed packet or an obsolete game over is no evidence about
      * a life (handoff 2026-11-30 sections 2-3). */
     /** @type {Array<[number, string, number]>} */
     var TABLE = [
-        [S.NONE, 'add', S.CONNECTING], [A, 'connect', S.CONNECTING],
+        /* connect() refused (a private room's ticket, a replay, Practice: Spect._lmNoUnitServer) */
+        [S.NONE, 'add', S.CONNECTING], [A, 'connect', S.CONNECTING], [A, 'connect', S.FAILED],
         /* a private server has no cipher / hello to wait for: open is ready (HANDSHAKE skipped) */
         [S.CONNECTING, 'socket open', S.HANDSHAKE], [S.CONNECTING, 'socket open', S.OBSERVING], [S.CONNECTING, 'socket open', S.LOBBY],
         [S.CONNECTING, 'socket open', S.DEAD_IDLE], [S.CONNECTING, 'socket open', S.RESPAWN_REQUESTED],
@@ -560,6 +569,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         [S.HANDSHAKE, 'hello', S.DEAD_IDLE], [S.HANDSHAKE, 'hello', S.RESPAWN_REQUESTED], [S.HANDSHAKE, 'hello', S.OBSERVING],
         [S.LOBBY, 'hello', S.SPAWN_REQUESTED], [S.LOBBY, 'hello', S.LOGIN_WAIT], [S.LOBBY, 'hello', S.DEAD_IDLE], [S.LOBBY, 'hello', S.RESPAWN_REQUESTED],
         [S.DEAD_IDLE, 'hello', S.RESPAWN_REQUESTED], [S.DEAD_IDLE, 'hello', S.LOGIN_WAIT], [S.RESPAWN_REQUESTED, 'hello', S.DEAD_IDLE],
+        /* a respawn asked for while connecting, then this socket's login popup (its answer spawns it) */
+        [S.RESPAWN_REQUESTED, 'hello', S.LOGIN_WAIT],
         [S.LOGIN_WAIT, 'login answer', S.SPAWN_REQUESTED], [S.LOGIN_WAIT, 'login answer', S.RESPAWN_REQUESTED], [S.LOGIN_WAIT, 'login answer', S.DEAD_IDLE],
         [S.LOGIN_WAIT, 'login end', S.SPAWN_REQUESTED], [S.LOGIN_WAIT, 'login end', S.RESPAWN_REQUESTED], [S.LOGIN_WAIT, 'login end', S.DEAD_IDLE],
         [S.LOGIN_WAIT, 'login end', S.LOBBY],
@@ -567,7 +578,10 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         [S.LOBBY, 'login answer', S.SPAWN_REQUESTED], [S.LOBBY, 'login answer', S.RESPAWN_REQUESTED], [S.LOBBY, 'login answer', S.DEAD_IDLE],
         [S.DEAD_IDLE, 'login answer', S.RESPAWN_REQUESTED],
         [S.LOBBY, 'respawn', S.SPAWN_REQUESTED], [S.LOBBY, 'game over', S.SPAWN_REQUESTED], [S.LOBBY, 'game over', S.DEAD_IDLE],
+        [S.LOBBY, 'auto-respawn', S.SPAWN_REQUESTED], [S.LOBBY, 'auto-respawn', S.RESPAWN_REQUESTED],
         [S.LOBBY, 'spawn sent', S.SPAWN_REQUESTED], [S.SPAWN_REQUESTED, 'own cell', S.ALIVE], [S.RESPAWN_REQUESTED, 'own cell', S.ALIVE],
+        /* a spawn of the socket's own (its hello, a login answer) went out under the open popup */
+        [S.LOGIN_WAIT, 'own cell', S.ALIVE],
         [S.LOBBY, 'own cell', S.ALIVE],
         [S.ALIVE, 'world reset', S.RESET_WAIT], [S.RESET_WAIT, 'cells back', S.ALIVE],
         [S.RESET_WAIT, 'world update', S.DEAD_IDLE], [S.RESET_WAIT, 'world update', S.RESPAWN_REQUESTED],
@@ -631,7 +645,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (!s) return p.closedByUser ? ST.REMOVED : p.reconnectTimer ? ST.RECONNECTING : ST.FAILED;
         if (s.readyState === 0) return ST.CONNECTING;
         if (!sockOpen(p)) return p.closedByUser ? ST.REMOVED : ST.RECONNECTING;
-        if (p.active === true) return ownCount(p) === 0 && p._lmResetGen && p._lmResetGen === gen ? ST.RESET_WAIT : ST.ALIVE;
+        /* a reset of this socket waits for its decision (_lmOwnLost clears _lmResetGen at the next
+         * accepted world update with own cells, or ends the life) */
+        if (p.active === true) return p._lmResetGen && p._lmResetGen === gen ? ST.RESET_WAIT : ST.ALIVE;
         if (typeof p._lmSpawnReady === 'function' ? !p._lmSpawnReady() : !p.connectionOpened) return ST.HANDSHAKE;
         if (window.MultiPending === p && (typeof p._lmPendBound !== 'function' || p._lmPendBound())) return ST.LOGIN_WAIT;
         /* a respawn asked for counts for its own connection attempt only (_lmIdleReq: this generation,
@@ -707,15 +723,90 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         }
         return false;
     }
+    /** @type {Object<string, boolean>} */
+    var stepWarned = {};
+    /** The one writer of a unit's _lmUnitState (players only): a step not in the table is counted
+     * (lmCounters 'mbIllegalUnitStep', illegalSteps) and still applied, as _lmConnTo. Returns
+     * whether it changed. Nothing allocated unless an illegal pair is warned once in developer mode.
+     * @param {any} u @param {number} next @param {string} why @returns {boolean} */
+    function unitTo(u, next, why) {
+        if (!u || u.player !== true) return false;
+        var from = u._lmUnitState === undefined ? ST.NONE : u._lmUnitState;
+        if (from === next) return false;
+        if (!unitStepOk(from, why, next)) {
+            reg.illegalSteps++;
+            if (window.lmCounters) window.lmCounters.inc('mbIllegalUnitStep');
+            var pair = NAMES[from] + ' > ' + NAMES[next] + ' (' + why + ')';
+            /* the last one, for "Copy debug info" and the tests */
+            reg.illegalLast = 'unit ' + u.number + ': ' + pair;
+            if (!stepWarned[pair] && (window._lmCountersStrict === true || (window.clientProfiler && typeof window.clientProfiler.isEnabled === 'function' && window.clientProfiler.isEnabled()))) {
+                stepWarned[pair] = true;
+                console.warn('[MB] unit ' + u.number + ' state ' + pair + ' is not in lmMbPlayers.unitTable');
+            }
+        }
+        u._lmUnitState = next;
+        u._lmUnitWhy = why;
+        u._lmUnitAt = Date.now();
+        return true;
+    }
+    /** The state the unit's flags give now, written (spect.js Spect._lmUnitSync, where they change)
+     * @param {any} u @param {string} why @returns {boolean} */
+    function unitSync(u, why) {
+        return u && u.player === true ? unitTo(u, unitState(u), why) : false;
+    }
+    /** Units whose written state is not the one their flags give (0: none); nothing allocated.
+     * A unit never written (made outside spect.js) is not counted. @returns {number} */
+    function stateDrift() {
+        var list = window.spects, n = 0, u;
+        for (var i = 0; list && i < list.length; i++) {
+            u = list[i];
+            if (u && u.player === true && u._lmUnitState !== undefined && u._lmUnitState !== unitState(u)) n++;
+        }
+        return n;
+    }
+    /* selectPlayer: the kinds of a user's choice (application._lmMbFocus: a dead player chosen
+     * spawns again); every other why is an automatic focus change (lmSetMbUnit: never a spawn) */
+    var USER_WHY = { user: true, roster: true, 'switch': true, api: true };
+    /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
+     * window.legendmod), or null (P1). why: 'roster' (the roster chip, mbSelectPlayer), 'switch'
+     * (Tab, middle click, the pad: mbSelectAdjacent), 'api' / 'user' (scripts): the user's choice,
+     * application._lmMbFocus (a dead unit chosen respawns; the choice may wait for its spawn or its
+     * place on the map). Any other why is automatic and never spawns: 'death' / 'lost' (the switch
+     * after a death), 'disconnect' / 'removed' (the camera fallback of a lost or removed unit),
+     * 'later' (a focus due once the unit's place is known or its spawn came), 'stop' (multibox
+     * ends): lmSetMbUnit, which stays the only writer of window.multiboxPlayerEnabled, activeSlot and
+     * focusSeq. Returns false for a slot without a player or a choice _lmMbFocus refused.
+     * @param {number|any} target @param {string=} why @returns {boolean} */
+    function selectPlayer(target, why) {
+        var lm = window.legendmod, p = null;
+        why = why || 'api';
+        if (typeof target === 'number') {
+            if (target !== 1) { p = reg.get(target); if (!p) return false; }
+        } else if (target && target !== lm) p = target;
+        reg.selectWhy = why;
+        reg.selectCount++;
+        if (USER_WHY[why] === true) {
+            var app = window.application;
+            return !!app && typeof app._lmMbFocus === 'function' && app._lmMbFocus(p) !== false;
+        }
+        /* the unit itself as the one that asks (lmSetMbUnit sp): a number given to another unit since takes nothing */
+        if (p) lmSetMbUnit(+p.number || 0, p);
+        else lmSetMbUnit(0);
+        return true;
+    }
     var watch = null, warned = [];
-    /** Developer use, off by default: checkInvariants every ms (at least 250; 0 stops), the
-     * violations added to lmCounters 'mbInvariantViolations', one warning per kind.
+    /** Developer use, off by default: checkInvariants and stateDrift every ms (at least 250; 0
+     * stops), what they find added to lmCounters 'mbInvariantViolations', one warning per kind.
      * @param {number} ms @returns {boolean} running */
     function watchInvariants(ms) {
         if (watch) { clearInterval(watch); watch = null; }
         ms = +ms || 0;
         if (ms > 0) watch = setInterval(function () {
-            var v = checkInvariants();
+            var d = stateDrift(), v = checkInvariants();
+            if (d) {
+                if (window.lmCounters) window.lmCounters.inc('mbInvariantViolations', d);
+                if (!warned[0]) { warned[0] = true; console.warn('[MB] ' + d + ' unit(s) with a written lifecycle state other than their flags give'); }
+            }
             if (!v) return;
             if (window.lmCounters) window.lmCounters.inc('mbInvariantViolations', v);
             if (!warned[reg.invFirst]) {
@@ -738,5 +829,12 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.unitStepOk = unitStepOk;
     reg.checkInvariants = checkInvariants;
     reg.watchInvariants = watchInvariants;
+    reg.illegalSteps = reg.illegalSteps || 0;
+    reg.unitTo = unitTo;
+    reg.unitSync = unitSync;
+    reg.stateDrift = stateDrift;
+    reg.selectWhy = reg.selectWhy || '';
+    reg.selectCount = reg.selectCount || 0;
+    reg.selectPlayer = selectPlayer;
 })(lmMbPlayers);
 window._lmCore_mb_players = true;

@@ -3716,7 +3716,7 @@
                     /* a living unit, never a spectator */
                     if (lmMbAlive(_lmMbU[_i])) {
                         /* multiboxPlayerEnabled is the unit number, not index + 1 (units can be spliced) */
-                        if (_lmMbU[_i] === _lmMbF || typeof lmMbCanSteer !== 'function' || lmMbCanSteer(_lmMbU[_i])) lmSetMbUnit(_lmMbU[_i].number);
+                        if (_lmMbU[_i] === _lmMbF || typeof lmMbCanSteer !== 'function' || lmMbCanSteer(_lmMbU[_i])) lmMbPlayers.selectPlayer(_lmMbU[_i], 'death');
                         else lmMbFocusLater(_lmMbU[_i]);
                         console.log('[MB] Main player died, auto-switched to spect ' + window.multiboxPlayerEnabled);
 

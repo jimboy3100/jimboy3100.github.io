@@ -5,10 +5,11 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 
 ## Owner
 
-- `mb-players.js`: the player registry `lmMbPlayers`, the focus (`lmSetMbUnit`), death scope, status,
-  the profile index of a player (`lmMbProfileIdx`).
-- `../app/app-core.js` `application._lmMbFocus` (user selection) and `../app/app-menu.js`
-  `application.ensureMbSlots` (profile allocator).
+- `mb-players.js`: the player registry `lmMbPlayers`, the selection operation
+  (`lmMbPlayers.selectPlayer`), the focus writer (`lmSetMbUnit`), the lifecycle state machine
+  (`unitState`, `unitTo`, `unitTable`), death scope, status, the profile index (`lmMbProfileIdx`).
+- `../app/app-core.js` `application._lmMbFocus` (the user branch of `selectPlayer`) and
+  `../app/app-menu.js` `application.ensureMbSlots` (profile allocator).
 - `mb-ghosts.js` (cell identity, source staleness, ghost cells), `mb-food-dedup.js` (frame hide step,
   food deduplication across connections, `lmSrcContributes`), `mb-camera-hud.js` (rings, play gate,
   camera boxes, `lmActiveUnit`).
@@ -26,8 +27,20 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - `lmSetMbUnit` is the ONLY writer of `window.multiboxPlayerEnabled`. It also sets
   `lmMbPlayers.activeSlot`, bumps `lmMbPlayers.focusSeq` (an action bound at a key press ends at any
   switch) and emits LMEvents `multiboxSwap` once per real change.
-- Two selection routes: `application._lmMbFocus` = user selection and manual respawn (a dead unit
-  chosen to spawn again); `lmSetMbUnit` = any focus change, no spawn.
+- One selection operation, `lmMbPlayers.selectPlayer(target, why)` (target: slot id 1-6, a player
+  object, or null for P1), with two explicit kinds by `why`:
+  - the user's choice, `'roster'` (roster chip: `application.mbSelectPlayer`), `'switch'` (Tab,
+    middle click, the pad: `application.mbSelectAdjacent`), `'api'` / `'user'` (scripts): goes to
+    `application._lmMbFocus`, which may ask a dead unit's respawn and lets the choice wait for its
+    spawn or its place on the map;
+  - automatic, never a spawn: `'death'` (a unit's or P1's death, the switch after it), `'lost'`
+    (the unit in focus has no life, beforecalculation), `'disconnect'` / `'removed'` (the camera
+    fallback of a lost or removed unit), `'later'` (a focus due once the unit's place is known or
+    its first spawn came: `lmMbFocusLater`, `_lmFocusWait`): `lmSetMbUnit`.
+  Not selections and calling `lmSetMbUnit` directly: its own check `lmMbFocusCheck` (a focus left
+  on a unit gone), and the resets to P1 when the session ends or P1 plays (server change and
+  multibox off in `economy-handlers.js`, `sendNick` in `ws-client.js`, Practice). `selectWhy` /
+  `selectCount` record the last selection.
 - The focus goes only to a valid unit of ours that is not offline (`lmMbUnitValid`, `lmMbStatus`);
   otherwise it falls back (`lmMbFallbackUnit`).
 - `lmMbProfileIdx` only reads and returns -1 for an unassigned slot (the player keeps the default look);
@@ -38,16 +51,26 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   no slot is renumbered. `lmMbPlayers.attach` refuses a unit that is not `player === true`.
 - Each connection has its own coordinate transform (`spect.js` "Coordinates" comment); a Full Map source
   contributes only from its first world update and not while stalled or dead (`lmSrcContributes`).
-- Player lifecycle: observe-only today (see "Lifecycle" below). The owner approved the state machine
-  for the next round; one canonical `selectPlayer` operation is still not decided. Today's selection
-  routes are the two above; do not add another.
+- Each unit's lifecycle state (`_lmUnitState`) has one writer, `lmMbPlayers.unitTo` (see
+  "Lifecycle" below); do not write it anywhere else.
 
-## Lifecycle (observe-only)
+## Lifecycle
 
-`lmMbPlayers.unitState(p)` (`mb-players.js`) derives one state number from the flags the code already
-keeps; it writes nothing, so nothing behaves differently. `lmMbPlayers.stateNames[n]` /
-`stateName(p)` are for debugging only. P1 is read from `LM._lmConnState` (ws-client.js) and `LM.play`;
-a Full Map tile or the in-game spectator (`player` false) never has a life.
+`lmMbPlayers.unitState(p)` (`mb-players.js`) derives one state number from the flags the code keeps;
+it writes nothing. Each unit (`player === true`) also carries its written state `_lmUnitState`
+(`_lmUnitWhy`, `_lmUnitAt`), with one writer, `lmMbPlayers.unitTo(u, next, why)`, built as the main
+connection's `_lmConnTo` (ws-client.js): a step not in `unitTable` is counted (`lmCounters`
+`mbIllegalUnitStep`, `lmMbPlayers.illegalSteps`, `illegalLast`), warned once per pair in developer
+mode and still applied. spect.js calls it through `Spect._lmUnitSync(why)` (= `unitSync`: the state
+the flags give now) right where those flags change: connect, onopen, the cipher key (241) and hello
+(242), onerror's close, onclose (also its give-up), closeConnection, `_lmPendLogin` / the reconnect's
+takeover / `_lmLoginEnd` / `lmMbLoginDone`, `_lmSpawn`, `_lmArmAutoResp` (and each run of its timer),
+`_lmFocusDrop`, `_lmWorldReset`, `_lmOwnLost` (cells back, a death), `_lm102` (a game over),
+`respawn`, the life start (`_lmAdoptOwn`); `lmMbRemoveUnit` after a removal. This round the flags
+stay the source of every decision, so the written state equals `unitState(u)` after every step
+(`lmMbPlayers.stateDrift()` counts the units where it does not). `stateNames[n]` / `stateName(p)` are
+for debugging. P1 has no written state (its connection machine `_lmConnState` and `LM.play`); a
+Full Map tile or the in-game spectator (`player` false) never has a life and is not written.
 
 | # | State | Unit (P2-P6) read from |
 |---|---|---|
@@ -58,7 +81,7 @@ a Full Map tile or the in-game spectator (`player` false) never has a life.
 | 4 | LOBBY | ready, no life pending or waiting (never lived, or dead without `_lmDeadIdle`) |
 | 5 | SPAWN_REQUESTED | first spawn went out on this socket (`_lmLife` 0, `_lmSpawnGen === connectionGeneration`) |
 | 6 | ALIVE | `active === true` |
-| 7 | RESET_WAIT | alive, no own cell, `_lmResetGen === connectionGeneration` (ClearAll 18 / ClearOwned 20) |
+| 7 | RESET_WAIT | alive, `_lmResetGen === connectionGeneration` (ClearAll 18 / ClearOwned 20; until the next accepted world update with own cells, or its death) |
 | 8 | DEAD_IDLE | dead after a life, `_lmDeadIdle`, nothing pending |
 | 9 | RESPAWN_REQUESTED | dead after a life: `_lmRecovered()`, an auto/manual respawn timer, or `_lmIdleReq` of this socket |
 | 10 | RECONNECTING | no socket (or closing) and `reconnectTimer`, not `closedByUser` |
@@ -69,8 +92,8 @@ a Full Map tile or the in-game spectator (`player` false) never has a life.
 
 Invariants: `lmMbPlayers.checkInvariants()` returns how many are broken now (0: none), per kind in
 `invCounts` (names `invNames`), the first in `invFirst` / `invUnit`; it allocates nothing.
-`lmMbPlayers.watchInvariants(ms)` runs it on a timer (developer use, off by default; 0 stops) and adds
-what it finds to `lmCounters` `mbInvariantViolations`.
+`lmMbPlayers.watchInvariants(ms)` runs it and `stateDrift()` on a timer (developer use, off by
+default; 0 stops) and adds what they find to `lmCounters` `mbInvariantViolations`.
 
 | Kind | Forbidden combination |
 |---|---|
@@ -91,30 +114,36 @@ rejected and a game over of an older life or socket change nothing (no row has t
 broken on 0e2bc9166 (handoff 2026-11-30 sections 2-3, P0-A / P0-B) and are closed by HP0 (46bc751dd):
 `mbdeath.js` section 10c (`LC_P0_OPEN` false) requires the step refused and no invariant broken.
 
-Planned transitions: `lmMbPlayers.unitTable`, rows `[from, why, to]` (-1: any state), the shape of
-ws-client.js `_lmConnTable`, for a later single writer `_lmUnitTo(next, why)` (an illegal step counted
-and still applied, as `_lmConnTo`). A step from a state to itself is always legal.
-`unitStepOk(from, why, to)` only reads it today. Main rows: `add` / `connect` -> CONNECTING;
-`socket open` -> HANDSHAKE (a private server: straight to LOBBY / DEAD_IDLE / RESPAWN_REQUESTED);
-`hello` -> LOBBY, SPAWN_REQUESTED, LOGIN_WAIT, DEAD_IDLE or RESPAWN_REQUESTED; `login answer` /
-`login end` out of LOGIN_WAIT; `own cell` SPAWN_REQUESTED / RESPAWN_REQUESTED -> ALIVE; ALIVE
+Transitions: `lmMbPlayers.unitTable`, rows `[from, why, to]` (-1: any state), the shape of
+ws-client.js `_lmConnTable`; `unitStepOk(from, why, to)` reads it. A step from a state to itself is
+always legal. Main rows: `connect` -> CONNECTING (refused: FAILED); `socket open` -> HANDSHAKE (a
+private server: straight to LOBBY / DEAD_IDLE / RESPAWN_REQUESTED); `hello` -> LOBBY,
+SPAWN_REQUESTED, LOGIN_WAIT, DEAD_IDLE or RESPAWN_REQUESTED; `login answer` / `login end` out of
+LOGIN_WAIT; `own cell` SPAWN_REQUESTED / RESPAWN_REQUESTED / LOGIN_WAIT -> ALIVE; ALIVE
 `world reset` -> RESET_WAIT, `cells back` -> ALIVE; ALIVE / RESET_WAIT `death`, `world update` or
-`game over` (same life) -> DEAD_IDLE / RESPAWN_REQUESTED; DEAD_IDLE `respawn`, `auto-respawn`,
-`game over` -> RESPAWN_REQUESTED; RESPAWN_REQUESTED `request refused` -> DEAD_IDLE; any
-`socket close` -> RECONNECTING / FAILED; RECONNECTING `retry timer` -> CONNECTING, `retries over` ->
-FAILED; any `remove` -> REMOVED. Not in the table (would be counted): a spawn nobody asked for
-(DEAD_IDLE -> ALIVE), any change on `world rejected`, `game over (old life)`, `game over (old socket)`.
+`game over` (same life) -> DEAD_IDLE / RESPAWN_REQUESTED; DEAD_IDLE / LOBBY `respawn`,
+`auto-respawn`, `game over` -> RESPAWN_REQUESTED (LOBBY: SPAWN_REQUESTED); RESPAWN_REQUESTED
+`request refused` -> DEAD_IDLE; any `socket close` -> RECONNECTING / FAILED; RECONNECTING
+`retry timer` -> CONNECTING, `retries over` -> FAILED; any `remove` -> REMOVED. Not in the table
+(counted): a spawn nobody asked for (DEAD_IDLE -> ALIVE), any change on `world rejected`,
+`game over (old life)`, `game over (old socket)`.
 
 Tests: `mbdeath.js` 10c (real spect.js: respawn / drop / ClearAll / ClearOwned scenarios, the P0
-reproductions), `mbswap.js` "LC" (the multibox scene: switches, deaths, respawn, reconnect, removal,
-Add Player, Full Map off / on), `ingamespect.js` 27 (real spect.js and multibox start: socket, login
-popup, give-up, guest unit, Full Map tiles, removal).
+reproductions; the written state equals the derived one after every step, no illegal step),
+`mbswap.js` "LC" / "SM" (the multibox scene: switches, deaths, respawn, reconnect, removal, Add
+Player, Full Map off / on; every selection through `selectPlayer`; the operation itself),
+`ingamespect.js` 27 (real spect.js and multibox start: socket, login popup, give-up, guest unit,
+Full Map tiles, removal; written equals derived, no illegal step).
 
 ## Entry points
 
-- `lmSetMbUnit(unit, sp)`, `application._lmMbFocus(sp)`, `lmActiveUnit(lite)`, `getActiveSpect(n)`.
+- `lmMbPlayers.selectPlayer(target, why)` (the selection), `application.mbSelectPlayer(slot)` /
+  `mbSelectAdjacent(dir)` (its wrappers), `lmSetMbUnit(unit, sp)` (the focus writer),
+  `application._lmMbFocus(sp)` (the user branch), `lmActiveUnit(lite)`, `getActiveSpect(n)`.
 - `lmMbPlayers.get(slot)`, `getBySource(n)`, `isCurrent(sp)`, `count()`, `reserve()`, `attach(sp)`,
   `release(slot, epoch)`.
+- Lifecycle: `lmMbPlayers.unitState(p)`, `stateName(p)`, `unitTo(u, next, why)`, `unitSync(u, why)`,
+  `unitTable`, `unitStepOk`, `stateDrift()`, `checkInvariants()`, `watchInvariants(ms)`.
 - `lmMbAlive(p)`, `lmMbStatus(p)` ('alive', 'dead', 'connecting', 'offline'), `lmDeathScope(unit)`.
 - `lmMbProfileIdx(p)`, `application.ensureMbSlots()`, `application.mbSlots`.
 - Events for scripts: `multiboxSwap`, `death` ([developers/LMEvents.md](../../../../developers/LMEvents.md)).

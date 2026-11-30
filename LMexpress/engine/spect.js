@@ -871,6 +871,7 @@ class Spect {
         if (this.player && Spect._lmNoUnitServer()) {
             console.warn('[SPECT] Unit ' + this.number + ': not connected (private room, replay or Practice)');
             if (window.MultiPending === this) this._lmLoginEnd(false);
+            this._lmUnitSync('connect');
             return;
         }
         this.resetConnectionState()
@@ -913,6 +914,7 @@ class Spect {
         socket.onclose = () => {
             if (this.socket === socket && this.connectionGeneration === generation) this.onclose(socket, generation);
         };
+        this._lmUnitSync('connect');
     }
 
     onopen() {
@@ -943,7 +945,7 @@ class Spect {
         }
         this.sendMessage(view);
         this.connectionOpened = true;
-
+        this._lmUnitSync('socket open');
 
     }
 
@@ -986,7 +988,11 @@ class Spect {
         this.socketErrorTimer = setTimeout(() => {
             this.socketErrorTimer = null;
             if (this.socket !== socket || this.connectionGeneration !== generation) return;
-            if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) socket.close()
+            if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) {
+                socket.close()
+                /* lifecycle: closing, its onclose follows */
+                this._lmUnitSync('socket close')
+            }
         }, 1000)
         console.log('error')
     }
@@ -1015,8 +1021,8 @@ class Spect {
         try {
             if (this.active) this.terminate('disconnect');
             else if (window.multiboxPlayerEnabled === this.number) {
-                if (typeof lmMbFallbackUnit === 'function') lmSetMbUnit(lmMbFallbackUnit(this, 'disconnect'));
-                else if (legendmod.play) lmSetMbUnit(0);
+                if (typeof lmMbFallbackUnit === 'function') this._lmFocusTo(lmMbFallbackUnit(this, 'disconnect'), 'disconnect');
+                else if (legendmod.play) this._lmFocusTo(0, 'disconnect');
             }
         } catch (e) { err = e; }
         try { if (this.player && typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerDisconnected', this, shouldReconnect ? 'reconnect' : ''); } catch (e) { err = err || e; }
@@ -1036,6 +1042,8 @@ class Spect {
             this._reconnectAttempts = (this._reconnectAttempts || 0) + 1;
             if (this._reconnectAttempts > 8) {
                 console.warn('[SPECT] Unit ' + this.number + ' gave up reconnecting after 8 attempts');
+                /* lifecycle: closed, no retry (a spectator's slow retry below is no player's) */
+                this._lmUnitSync('socket close');
                 /* its login popup still open: no socket of it will take the answer, and the wait kept
                  * window.MultiPending, so the main player's own next login went to multibox
                  * (ogario.v4.master.js) */
@@ -1062,6 +1070,8 @@ class Spect {
                 if (!this.closedByUser && this.connectionGeneration === generation) this.connect();
             }, reconnectDelay);
         }
+        /* lifecycle: closed, its reconnect on the way (or none) */
+        this._lmUnitSync('socket close');
     }
 
     /* MB-R40: every step runs also when an earlier one throws (a throw in clearAsyncState or
@@ -1091,6 +1101,8 @@ class Spect {
         try { this._lmDropLooks() } catch (e) { err = err || e; }
         try { this.resetConnectionState() } catch (e) { err = err || e; }
         this.closedByUser = true
+        /* lifecycle: closed for good (Remove Player, multibox off, a server change, a captcha) */
+        this._lmUnitSync('remove');
         if (err) throw err;
     }
 
@@ -1230,12 +1242,16 @@ class Spect {
     /* this socket and slot wait for the login popup of provider (MultiTokenReady takes its answer
      * only for them); _lmPendId names this request: the popup takes it when it opens (lmMbLoginReq) */
     _lmPendLogin(provider) {
+        var prev = window.MultiPending
         window.MultiPending = this
         this._lmPendId = (this._lmPendId || 0) + 1
         this._lmPendProv = provider || null
         this._lmPendGen = this.connectionGeneration
         this._lmPendEpoch = this.slotEpoch
         this._armMultiPendingTimeout()
+        /* lifecycle: this unit waits for its login; another one that waited does not any more */
+        if (prev && prev !== this && typeof prev._lmUnitSync === 'function') prev._lmUnitSync('login end')
+        this._lmUnitSync('hello')
     }
     /* the socket and slot that opened the login popup are still this unit's (no reconnect, no
      * removal, the slot not given to another unit since) */
@@ -1253,6 +1269,7 @@ class Spect {
         var bound = this._lmPendBound();
         /* a token that still comes for this popup is not sent (MultiTokenReady): it plays as guest */
         this._lmPendGen = -1;
+        this._lmUnitSync('login end');
         if (guest && bound) this._lmSpawn('hello');
         return true;
     }
@@ -1298,12 +1315,15 @@ class Spect {
         if (!this.player || this.active) return false;
         var now = Date.now(), ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
         if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
+        /* the event of this request in the lifecycle table (lmMbPlayers.unitTable) */
+        var why = kind === 'hello' ? 'hello' : kind === 'login' ? 'login answer' : kind === 'auto' ? 'auto-respawn' : 'respawn';
         /* a respawn asked for that lifted the dead wait is for its own connection attempt only
          * (respawn, _lmIdleReq): another socket's hello / login answer finds the unit dead again
          * (a drop and reconnect spawned a dead unit nobody asked for) */
         if ((kind === 'hello' || kind === 'login') && this._lmIdleReq && this._lmIdleReq !== this.connectionGeneration) {
             this._lmIdleReq = 0;
             this._lmDeadIdle = true;
+            this._lmUnitSync(why);
         }
         if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn === false) return false;
         if (!this._lmSpawnOk(kind)) return false;
@@ -1323,6 +1343,7 @@ class Spect {
          * first spawn of a unit that never lived (a socket's hello or login answer) recovers none. */
         this._lmAutoRespFor = (kind === 'hello' || kind === 'login') && !(this._lmLife > 0) ? undefined : this._lmLife || 0;
         this._lmAutoRespGen = this.connectionGeneration;
+        this._lmUnitSync(why);
         return true;
     }
     /* The unit's current death (dead after life _lmLife) already got a spawn request that went out
@@ -1365,9 +1386,19 @@ class Spect {
         if (!manual && this._lmManualPend()) return true;
         this._lmCancelAutoResp();
         var ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
-        if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && ms.mbAutoRespawn === false)) return false;
+        /* the lifecycle event: the player's respawn or the death's automatic one (lmMbPlayers.unitTable) */
+        var why = manual ? 'respawn' : 'auto-respawn';
+        if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && ms.mbAutoRespawn === false)) {
+            this._lmUnitSync(why);
+            return false;
+        }
         kind = manual ? 'manual' : 'auto';
         var sock = this.socket, gen = this.connectionGeneration, life = this._lmLife, epoch = this.slotEpoch, again = true, id = 0;
+        /* each run, then the state its end left (a spawn sent, waiting again, or refused) */
+        var tick = () => {
+            run();
+            this._lmUnitSync('request refused');
+        };
         var run = () => {
             /* obsolete: a timer cancelled or replaced since (its own id no longer armed), another
              * socket or slot, a new life */
@@ -1378,13 +1409,14 @@ class Spect {
             if (!this._lmSpawnOk(kind)) return;
             var wait = this._lmSpawnWait(Date.now());
             if (wait > 0) {
-                if (again) { again = false; id = this._lmAutoRespTimer = setTimeout(run, wait); return; }
+                if (again) { again = false; id = this._lmAutoRespTimer = setTimeout(tick, wait); return; }
             } else if (this._lmSpawn(kind)) return;
             /* the respawn asked for went nowhere: the focus it was to take ends with it */
             if (manual) this._lmFocusDrop();
         };
-        id = this._lmAutoRespTimer = setTimeout(run, Math.max(delay === undefined ? LM_MB_AUTORESP_FALLBACK_MS : delay, this._lmSpawnWait(Date.now())));
+        id = this._lmAutoRespTimer = setTimeout(tick, Math.max(delay === undefined ? LM_MB_AUTORESP_FALLBACK_MS : delay, this._lmSpawnWait(Date.now())));
         this._lmRespKind = kind;
+        this._lmUnitSync(why);
         return true;
     }
     _lmCancelAutoResp() {
@@ -1409,6 +1441,23 @@ class Spect {
             this._lmIdleReq = 0;
             this._lmDeadIdle = true;
         }
+        this._lmUnitSync('request refused');
+    }
+    /* The unit's lifecycle state (_lmUnitState) written as its flags now give it (lmMbPlayers.unitSync,
+     * the one writer, mb-players.js): called right where those flags change, why naming the event
+     * (lmMbPlayers.unitTable). A player only; nothing without the registry (an older page). */
+    _lmUnitSync(why) {
+        if (this.player === true && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.unitSync === 'function') lmMbPlayers.unitSync(this, why);
+    }
+    /* An automatic focus change of this unit's (its death, a lost socket, a focus due later): the
+     * selection operation (lmMbPlayers.selectPlayer, never a spawn) to target, a connection number
+     * (0: the main player) or a unit object (itself: a late call of a unit gone, its number given
+     * to a new one, takes nothing); lmSetMbUnit itself without the registry (an older page). */
+    _lmFocusTo(target, why) {
+        var obj = typeof target === 'object' && target ? target : null;
+        if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.selectPlayer === 'function') lmMbPlayers.selectPlayer(obj || (target ? getActiveSpect(target) : null), why);
+        else if (obj) lmSetMbUnit(obj.number, obj);
+        else lmSetMbUnit(target);
     }
     /* ClearAll (18) / ClearOwned (20) on this socket emptied the own cells of a living unit: a
      * world reset, not a death (it was: the next world update found no own cell, terminate
@@ -1417,6 +1466,7 @@ class Spect {
         if (!this.player || !this.active) return;
         this._lmResetGen = this.connectionGeneration;
         this._lmResetAt = Date.now();
+        this._lmUnitSync('world reset');
     }
     /* After a world update (opcode 16): a living unit with no own cell left is lost (its death),
      * except within LM_MB_RESET_MS of a world reset of this socket (_lmWorldReset), whose cells
@@ -1425,7 +1475,10 @@ class Spect {
     _lmOwnLost(force) {
         if (!this.player || !this.active) return false;
         if (this.getOwnPlayerCells().length !== 0) {
-            if (this._lmResetGen) this._lmResetGen = 0;
+            if (this._lmResetGen) {
+                this._lmResetGen = 0;
+                this._lmUnitSync('cells back');
+            }
             return false;
         }
         if (!force && this._lmResetGen && this._lmResetGen === this.connectionGeneration && Date.now() - this._lmResetAt < LM_MB_RESET_MS) return false;
@@ -1434,6 +1487,7 @@ class Spect {
         /* dead until a respawn: a reconnect does not bring it back with Background auto-respawn off (_lmSpawn) */
         this._lmDeadIdle = true;
         this.terminate();
+        this._lmUnitSync(force ? 'game over' : 'world update');
         this._lmArmAutoResp();
         return true;
     }
@@ -1487,7 +1541,10 @@ class Spect {
         /* the server ended this life: it waits dead (a reconnect does not bring it back with
          * Background auto-respawn off), unless the player asked for its respawn, which waits for
          * the 2 s limit */
-        if (type === 62 && !this._lmManualPend()) this._lmDeadIdle = true;
+        if (type === 62 && !this._lmManualPend()) {
+            this._lmDeadIdle = true;
+            this._lmUnitSync('game over');
+        }
         /* the spawn that went out ends the death's fallback (_lmSpawn) */
         if (this._lmSpawn(kind)) return true;
         /* a game over inside the 2 s limit: the death's one auto-respawn is kept, moved to the first
@@ -1507,6 +1564,7 @@ class Spect {
             this._lmPendGen !== this.connectionGeneration && !this.closedByUser) {
             this._lmPendGen = this.connectionGeneration;
             this._armMultiPendingTimeout();
+            this._lmUnitSync('hello');
         }
         /* once per socket: not after its token went out (sendAccessToken), while its own login
          * popup is open, or after its first spawn (_lmSpawn): a repeated hello or a late 103
@@ -2753,6 +2811,8 @@ class Spect {
                 const agarioReader = new Uint8Array(view.buffer, offset += 4);
                 this.clientKey = this.generateClientKey(this.ws, agarioReader);
                 if (this.integrity && !this.pingInterval) this.pingInterval = setInterval(() => this.sendPing(), 3000);
+                /* lifecycle: the cipher key (with the hello, the socket takes a spawn: _lmSpawnReady) */
+                this._lmUnitSync('hello');
                 break;
             case 242:
                 lmSpectTrace('[SPECT] case 242');
@@ -2782,6 +2842,8 @@ class Spect {
                          * before the login was answered, or while its new popup opened. */
                         this.getTheOppositeSocialToken()
                     }
+                    /* lifecycle: the hello read (its spawn or login wrote their own step) */
+                    this._lmUnitSync('hello')
                 } else {
                     this.sendSpectate();
                 }
@@ -3538,7 +3600,7 @@ class Spect {
                     }
                 }
             }
-            lmSetMbUnit(nextUnit);
+            this._lmFocusTo(nextUnit, reason);
         }
         // Check if any unit is still alive (main player or other units; a spectator is no player)
         var anyAlive = legendmod.play;
@@ -3592,6 +3654,8 @@ class Spect {
          * another socket's hello (_lmSpawn) sets the dead wait back */
         if (this._lmDeadIdle || this._lmIdleReq) this._lmIdleReq = this.connectionGeneration || -1;
         this._lmDeadIdle = false;
+        /* lifecycle: asked for (its request, refusal or new socket below write their own steps) */
+        this._lmUnitSync('respawn');
         if (this.isSocketOpen() && !this._lmSpawnReady()) {
             /* open, its handshake not done: its hello (242) spawns it (a spawn now was dropped
              * without a client key and held the hello's spawn back for 2 s) */
@@ -4169,8 +4233,8 @@ class Spect {
             }
             if (_lmFocusNow) {
                 /* this object (sp): a late call of a unit gone, its number given to a new one,
-                 * takes nothing (lmSetMbUnit) */
-                lmSetMbUnit(this.number, this);
+                 * takes nothing (lmSetMbUnit, through the selection operation) */
+                this._lmFocusTo(this, 'later');
                 /* the choice it waited for is done */
                 if (window.multiboxPlayerEnabled === this.number) this._lmWantFocusAt = 0;
                 /* The death menu's latch (terminate: the last player died; a dead unit chosen while
@@ -4209,7 +4273,7 @@ class Spect {
                     }
                 }
             }
-            lmSetMbUnit(nextUnit);
+            this._lmFocusTo(nextUnit, 'lost');
         }
         /* also without own cells: its numbers are 0 then (kept the last cells' until terminate) */
         this.calculatePlayerMassAndPosition(ownCells);
@@ -4357,6 +4421,8 @@ class Spect {
             this._lmDeadIdle = false
             /* the last death's auto-respawn fallback has nothing left to do */
             if (this._lmAutoRespTimer) this._lmCancelAutoResp()
+            /* lifecycle: its first own cell, a life */
+            this._lmUnitSync('own cell')
             /* its time alive starts with its first own cell (until terminate) */
             if (typeof lmTimeAlive === 'function') lmTimeAlive(this, 1)
             /* the grace of the unit in focus ends with its spawn; a unit chosen that waits to take
@@ -4565,6 +4631,8 @@ function lmMbLoginDone(req) {
     /* its socket or slot changed since (a reconnect, a removal): the wait ends, nothing sent */
     if (!req.unit._lmPendBound()) { req.unit._lmLoginEnd(false); return false; }
     window.MultiPending = null;
+    /* lifecycle: the login wait ends with the token sent (its login answer spawns it) */
+    req.unit._lmUnitSync('login end');
     MultiTokenReady(req.unit, true);
     return true;
 }

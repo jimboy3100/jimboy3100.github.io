@@ -635,7 +635,8 @@ tplIds.forEach(id => {
     const spBlk = (start) => { const i = spSrc.indexOf(start); if (i < 0) throw new Error('not found in spect.js: ' + start); for (let k = spSrc.indexOf('{', i), d = 0; k < spSrc.length; k++) { if (spSrc[k] === '{') d++; else if (spSrc[k] === '}' && !--d) return spSrc.slice(i, k + 1); } };
     const fns = ['function lmUnitProfileIdx(spect) {', 'function loadMultiCellSkin(spect) {', 'function lmPreloadUnitSkin(url) {'].map(spBlk).join('\n');
     const ms = ['_lmAdoptOwn(cell) {', '_lmRefreshProfileSkin() {', 'handleSendNick() {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
-      '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'].map((m) => spBlk('\n    ' + m).slice(1)).join('\n');
+      '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {',
+      '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'].map((m) => spBlk('\n    ' + m).slice(1)).join('\n');
     const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (spSrc.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [''])[0]).join('\n');
     const c = mk(6, 12), a = c.application, reg = c.lmMbPlayers, pend = [], timers = [];
     a.ensureMbSlots();

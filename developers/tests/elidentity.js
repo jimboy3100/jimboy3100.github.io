@@ -219,6 +219,8 @@ const aliveFn = block('function lmMbAlive(');
 if (!aliveFn) { console.log('FAIL lmMbAlive not found'); process.exit(1); }
 vm.runInContext(aliveFn + '\nthis.lmMbAlive = lmMbAlive;', g);
 g.lmSetMbUnit = (n) => { g.multiboxPlayerEnabled = n; };
+/* the selection operation's automatic kind (mb-players.js lmMbPlayers.selectPlayer: never a spawn, lmSetMbUnit) */
+g.lmMbPlayers = { selectPlayer: (p) => { g.lmSetMbUnit(p && p !== L ? p.number : 0); return true; } };
 g.getActiveSpect = (n) => (n && g.spects.find((x) => x && x.number === n && x.player !== false)) || null;
 /* the units in slot order (ogario.v4.js lmMbUnits; here the units of spects in their order) */
 g.lmMbUnits = () => g.spects.filter((x) => x && x.player === true);

@@ -45,7 +45,9 @@ const src = {
     history: block('function _lmMatchHistory(add) {'),
     hostOnly: block('function _lmHostOnly(u) {'),
     adopt: block('    _lmAdoptOwn(cell) {', 0, spx),
-    terminate: block('    terminate(reason) {', 0, spx)
+    terminate: block('    terminate(reason) {', 0, spx),
+    unitSync: block('    _lmUnitSync(why) {', 0, spx),
+    focusTo: block('    _lmFocusTo(target, why) {', 0, spx)
 };
 const missing = Object.keys(src).filter((k) => !src[k]);
 if (missing.length) { console.log('FAIL code not found: ' + missing.join(', ')); process.exit(1); }
@@ -194,7 +196,7 @@ LM.playerCellsMulti = []; LM.gameMode = ':ffa'; LM.ws = 'wss://srv.example:443/x
 ctx.$ = (sel) => ({ hide: noop, show: noop, text: () => (sel === '#gamemode option:selected' ? 'FFA' : ''), val: () => '' });
 vm.runInContext([src.session, src.bests, src.history, src.hostOnly, src.lifeEnd, 'function _lmMatchHistoryRefreshOpen() { }'].join('\n'), ctx);
 const Unit = vm.runInContext('(class Unit { constructor(n, slot) { this.number = n; this.slotId = slot; this.slotEpoch = 1; this.player = true; this.active = null; this.connectionGeneration = 1; this.playerCellIDs = []; this.playerMass = 0; this.playerScore = 0; }\n' +
-    'getOwnPlayerCells() { return this._lmOwn || (this._lmOwn = []); }\n_lmOwnsId() { return true; }\nsendCursor() { }\n' + src.adopt + '\n' + src.terminate + '\n})', ctx);
+    'getOwnPlayerCells() { return this._lmOwn || (this._lmOwn = []); }\n_lmOwnsId() { return true; }\nsendCursor() { }\n' + src.adopt + '\n' + src.terminate + '\n' + src.unitSync + '\n' + src.focusTo + '\n})', ctx);
 const unit = new Unit(18, 3);
 ctx.spects.push(unit);
 ctx.multiboxPlayerEnabled = 18;

@@ -60,7 +60,10 @@ if (!inactiveRule) { console.log('FAIL lmMbInactiveMoves not found'); process.ex
 /* 1. death of the main player: updateCells (all other servers) after onPlayerDeath's switch */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
 const respawn = ['    respawn() {', '    _lmSpawnReady() {', '    _lmSpawn(kind) {', '    _lmSpawnWait(now) {', '    _lmPendBound() {', '    _lmCancelAutoResp() {',
-    '    _lmSpawnOk(kind) {', '    _lmRecovered() {', '    _lmArmAutoResp(delay, kind) {', '    _lmManualPend() {', '    _lmFocusDrop() {'].map((m) => block(sp, m)).join('\n');
+    '    _lmSpawnOk(kind) {', '    _lmRecovered() {', '    _lmArmAutoResp(delay, kind) {', '    _lmManualPend() {', '    _lmFocusDrop() {',
+    '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m)).join('\n');
+/* the lifecycle write and the automatic focus change of the unit (spect.js), for the cut classes below */
+const unitSyncFns = ['    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m)).join('\n');
 const appMethods = ['        multiboxchange() {', '        multiboxswap() {'].map((m) => block(v4, m));
 const deathSwitch = block(v4, "if ((defaultmapsettings.mbSwitchAfterDeath || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) && typeof spects !== 'undefined' && spects && spects.length > 0) {");
 const k = v4.indexOf('ALL OTHER SERVERS');
@@ -419,7 +422,7 @@ function death(o) {
         vm.createContext(ctx);
         vm.runInContext(v4.slice(a, b), ctx);
         vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = []; this.openSecond = false; this.playerScore = 0; }\n' +
-            'getOwnPlayerCells() { return this.cells.slice(); }\n' + term + '\n' + before + '\n' + calc + '\n' + recalc + '\n}\n' +
+            'getOwnPlayerCells() { return this.cells.slice(); }\n' + term + '\n' + before + '\n' + calc + '\n' + recalc + '\n' + unitSyncFns + '\n}\n' +
             'var application = window.application = { showMenu() { window.menuShown++; }, hideMenu() { window.menuHidden++; } };\n' +
             'var defaultmapsettings = window.defaultmapsettings = { showStatsSTE: true, dominationRate: 4 / 3, dominatedRate: 3 / 4 };\n' +
             'var legendmod = window.legendmod = { play: ' + mainAlive + ', selectBiggestCell: false }, LM = legendmod;', ctx);
@@ -1794,7 +1797,7 @@ function death(o) {
         vm.createContext(ctx);
         vm.runInContext(v4.slice(a, b), ctx);
         vm.runInContext('window.Unit = class Unit { constructor(n, player) { this.number = n; this.player = player; this.active = true; this.cells = []; }\n' +
-            'getOwnPlayerCells() { return this.cells; }\ncalculatePlayerMassAndPosition() { }\n' + term + '\n' + before + '\n}\n' +
+            'getOwnPlayerCells() { return this.cells; }\ncalculatePlayerMassAndPosition() { }\n' + term + '\n' + before + '\n' + unitSyncFns + '\n}\n' +
             'var application = window.application = { showMenu() { window.menuShown++; }, hideMenu() { } };\n' +
             'var defaultmapsettings = window.defaultmapsettings = {};\n' +
             'var legendmod = window.legendmod = { play: false }, LM = legendmod;', ctx);
@@ -2362,7 +2365,7 @@ function death(o) {
     const ctx = {
         console: { log: noop, warn: noop, error: noop }, Date, Math, JSON, Object, Array, Map, Set, Number, String, Boolean, Infinity, NaN, isFinite,
         setInterval: () => 1, clearInterval: noop, setTimeout: () => 1, clearTimeout: noop, toastr: { warning: noop, error: noop },
-        WebSocket: { CONNECTING: 0, OPEN: 1 }, events: [],
+        WebSocket: { CONNECTING: 0, OPEN: 1 }, events: [], master: { clientVersion: 1, protocolVersion: 1 },
         /* real bytes: the world update preflight (lmWorldUpdateEnd) reads them */
         buffer: { Buffer: function (b) { return Buffer.from(b); } }
     };
@@ -2373,7 +2376,7 @@ function death(o) {
         'var defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false, mbSwitchAfterDeath: true };\n' +
         'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +
         'function lmMbPlayerEvent(type) { window.events.push(type); }\n' +
-        'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { } }; };\n' +
+        'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { }, send() { } }; };\n' +
         'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' + sp + '\nwindow.Spect = Spect;', ctx);
     const R = ctx.lmMbPlayers;
     check('LC: lmMbPlayers.unitState / checkInvariants / unitStepOk found (mb-players.js)',
@@ -2396,9 +2399,11 @@ function death(o) {
             ctx.lmSetMbUnit(0);
             return u;
         };
-        /* the steps of one scenario: each state change checked against the table, the invariants after each */
+        /* the steps of one scenario: each state change checked against the table, the invariants after
+         * each; the state the real code wrote (_lmUnitState, its one writer lmMbPlayers.unitTo) equals
+         * the one its flags give (unitState), and the writer counted no illegal step */
         const run = (title, body) => {
-            const bad = [], broken = [];
+            const bad = [], broken = [], drift = [], ill0 = R.illegalSteps;
             const step = (u, why, fn) => {
                 const s0 = R.unitState(u);
                 if (fn) fn();
@@ -2406,14 +2411,20 @@ function death(o) {
                 if (!R.unitStepOk(s0, why, s1)) bad.push(nm(s0) + ' -' + why + '-> ' + nm(s1));
                 const n = R.checkInvariants();
                 if (n) broken.push(why + ': ' + R.invNames[R.invFirst]);
+                if (u._lmUnitState !== s1 || R.stateDrift()) drift.push(why + ': written ' + nm(u._lmUnitState) + ', flags ' + nm(s1));
                 return s1;
             };
             const out = body(step);
             check('LC ' + title + ': invariants 0 after every step, every step in the planned table', !bad.length && !broken.length, bad.concat(broken).join('; '));
+            check('    ... SM: the written state equals the derived one after every step, no illegal step counted', !drift.length && R.illegalSteps === ill0,
+                drift.join('; ') + ' illegal ' + (R.illegalSteps - ill0) + ' ' + Object.keys(ctx.stepWarned || {}).join());
             return out;
         };
-        const dead = (u) => { u.active = false; u._lmHasSpawned = true; u._lmLife = 1; u._lmDeadIdle = true; u._lmLastSpawnReq = 0; };
-        const opened = (u) => { u.socket.readyState = 1; u.connectionOpened = true; };
+        /* fixture flags written by hand: the state they give is written as the code would have (the scenario starts there) */
+        const fix = (u) => { u._lmUnitState = R.unitState(u); };
+        const dead = (u) => { u.active = false; u._lmHasSpawned = true; u._lmLife = 1; u._lmDeadIdle = true; u._lmLastSpawnReq = 0; fix(u); };
+        /* the socket opens: the real onopen (its handshake, connectionOpened) */
+        const opened = (u) => { u.socket.readyState = 1; u.onopen(); };
         const close = (u) => { const s = u.socket, g = u.connectionGeneration; u.onclose(s, g); };
         run('MB-R12 respawn while the socket connects, its hello spawns it', (step) => {
             const u = mk();
@@ -2449,6 +2460,7 @@ function death(o) {
             u.updateCells = () => true; u.beforecalculation = noop;
             u.decompressMessage = () => ({ length: 1, readUInt8: () => 16 });
             ctx.lmSetMbUnit(1);
+            fix(u);
             return u;
         };
         const op = (u, code) => { const v = new DataView(new ArrayBuffer(1)); v.setUint8(0, code); u.handleMessage(v); };
@@ -2492,7 +2504,7 @@ function death(o) {
         {
             const u = alive();
             /* an agar.io socket of a living unit: its cipher key and hello came before its spawn */
-            u.integrity = true; u.clientKey = 7; u._lmHello = true;
+            u.integrity = true; u.clientKey = 7; u._lmHello = true; fix(u);
             delete u.updateCells;                  /* the real Spect.updateCells */
             op(u, 18); u._lmResetAt = Date.now() - 6000;
             const s0 = R.unitState(u), bad0 = u._lmBadUpdates || 0;
@@ -2501,7 +2513,8 @@ function death(o) {
             const tag = nm(s0) + ' -world rejected-> ' + nm(s1);
             if (LC_P0_OPEN.A) check('LC P0-A EXPECTED VIOLATION on this master (HP0 fixes it; then set LC_P0_OPEN.A = false): a rejected world update after the reset grace kills the unit (' + tag + ')',
                 rejected && !legal && s1 === R.ST.DEAD_IDLE, tag + ' rejected=' + rejected);
-            else check('LC P0-A: a rejected world update after the reset grace changes nothing (' + tag + '), invariants 0', rejected && legal && u.active === true && R.checkInvariants() === 0, tag + ' ' + R.invNames[R.invFirst]);
+            else check('LC P0-A: a rejected world update after the reset grace changes nothing (' + tag + '), invariants 0, written state ' + nm(u._lmUnitState),
+                rejected && legal && u.active === true && R.checkInvariants() === 0 && u._lmUnitState === s1, tag + ' ' + R.invNames[R.invFirst]);
         }
         /* P0-B (handoff section 3, MB-R33): a game over inflated late, read during an older life,
          * arrives while the current life is in its reset */
@@ -2514,7 +2527,8 @@ function death(o) {
             const s1 = R.unitState(u), legal = R.unitStepOk(s0, 'game over (old life)', s1), tag = nm(s0) + ' -game over (old life)-> ' + nm(s1);
             if (LC_P0_OPEN.B) check('LC P0-B EXPECTED VIOLATION on this master (HP0 fixes it; then set LC_P0_OPEN.B = false): an older life\'s game over kills the resetting life (' + tag + ')',
                 !legal && s1 === R.ST.DEAD_IDLE, tag);
-            else check('LC P0-B: an older life\'s game over during a reset changes nothing (' + tag + '), invariants 0', legal && u.active === true && R.checkInvariants() === 0, tag + ' ' + R.invNames[R.invFirst]);
+            else check('LC P0-B: an older life\'s game over during a reset changes nothing (' + tag + '), invariants 0, written state ' + nm(u._lmUnitState),
+                legal && u.active === true && R.checkInvariants() === 0 && u._lmUnitState === s1, tag + ' ' + R.invNames[R.invFirst]);
         }
     }
 }
