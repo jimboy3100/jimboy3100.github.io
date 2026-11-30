@@ -4,7 +4,8 @@
  * a clan tag; a Script command is sent as Legend.Mod&?player=..&?com=.. and the receiving side acts
  * on it (Team5 board image, NamePerm and Troll on Death after the toast's button, the troll also
  * without the Dying Light script's playSound); the admin row's disconnect buttons type their line
- * and a teammate gets the reconnect toast.
+ * and a teammate gets the reconnect toast. The menu buttons of boot/event-bindings.js: Tk&Pw / TkAll copy
+ * the password also after a join by token.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -27,22 +28,30 @@ const names = ['seticonfunction', 'setmessagecomfunction', 'setytfunction', 'set
     'msgcommand3f', 'msgcommand4f', 'msgcommand6f', 'dosendmsgcommand', 'settrolling', 'disconnect2min', 'disconnectnow',
     'dosendadmincommand', 'MsgCommands1', '_lmEscHtml'];
 const code = 'window.jQuery = window.$;\n' +
-    ['utils/_namespace.js', 'utils/html-escape.js', 'ui/panel-toggles.js', 'chat/chat-media.js', 'chat/chat-commands.js', 'ui/effects.js', 'admin/admin.js', 'chat/chat-embeds.js']
+    ['utils/_namespace.js', 'utils/html-escape.js', 'ui/panel-toggles.js', 'chat/chat-media.js', 'chat/chat-commands.js', 'ui/effects.js', 'admin/admin.js', 'chat/chat-embeds.js',
+        'server/snez-relay.js', 'boot/event-bindings.js']
         .map((f) => _lmReadSource(path.join(root, 'LMexpress', 'modules', f))).join('\n') +
     '\n' + fn(og, 'getParameterByName');
 
 /* fake jQuery: one state object per selector */
 const els = {};
 const node = (sel) => {
+    if (sel && typeof sel === 'object' && els[sel.sel] === sel) return sel; /* $(this) */
     if (els[sel]) return els[sel];
-    const e = els[sel] = { sel, shown: null, cssv: {}, v: '', handlers: [], length: 1, removed: false };
+    const e = els[sel] = { sel, shown: null, cssv: {}, v: '', handlers: [], length: 1, removed: false, attrs: {}, ev: {}, 0: { style: { setProperty() { } } } };
     e.show = () => { e.shown = true; return e; };
     e.hide = () => { e.shown = false; return e; };
     e.css = (k, v) => { if (typeof k === 'object') { Object.assign(e.cssv, k); return e; } if (v === undefined) return e.cssv[k]; e.cssv[k] = v; return e; };
     e.val = (v) => { if (v === undefined) return e.v; e.v = v; return e; };
-    e.click = (f) => { if (f) e.handlers.push(f); else e.handlers.forEach((h) => h()); return e; };
+    e.click = (f) => { if (f) e.handlers.push(f); else e.handlers.forEach((h) => h.call(e)); return e; };
     e.find = (s) => node(sel + ' ' + s);
-    e.attr = () => e; e.text = () => e; e.html = () => e; e.remove = () => { e.removed = true; };
+    e.attr = (k, v) => { if (v === undefined) return e.attrs[k]; e.attrs[k] = v; return e; };
+    e.text = () => e; e.html = () => e; e.remove = () => { e.removed = true; };
+    /* the other events of boot/event-bindings.js: bound by name, fired with no handler */
+    const ev = (n) => (f) => { if (typeof f === 'function') (e.ev[n] = e.ev[n] || []).push(f); else (e.ev[n] || []).forEach((h) => h.call(e, {})); return e; };
+    ['mouseenter', 'mouseleave', 'blur', 'keyup', 'focusout'].forEach((n) => { e[n] = ev(n); });
+    e.on = e.bind = (n, f) => ev(n.split('.')[0])(f);
+    e.off = e.tooltip = e.toggleClass = e.focus = e.select = e.filter = () => e; e.is = () => false;
     return e;
 };
 const toasts = [], sent = [], typed = [], audio = [];
@@ -64,6 +73,10 @@ const ctx = {
     playerMsg: '', commandMsg: '', otherMsg: '', LegendClanSymbol: '0',
     yt1url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', yt6url: 'https://www.youtube.com/watch?v=promo000001'
 };
+const copied = [];
+ctx.localStorage = { getItem: () => null, setItem() { } };
+ctx.copy = (t) => copied.push(t);
+ctx.copyToClipboardAll = () => copied.push(ctx.CopyTkPwLb2);
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(code, ctx);
@@ -146,6 +159,15 @@ check('a team line draws it with its toast', ctx.legendmod.drawCommander2 === tr
     check('...and its raw command line leaves the chat (as a team line)', ['Team5', 'NamePerm', 'dTroll2', 'HideAll', 'Hello'].every((com) => node('m8-' + com).removed));
     ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=NamePerm&?do=', 'Bob', node('m9'), true);
     check('a team line (trusted) still asks with its toast', toasts.length === t4 + 1 && /Bob/.test(toasts[t4].msg));
+}
+/* 8. boot/event-bindings.js: the copy buttons of the leaderboard menu */
+ctx.LM.boot.bindEvents();
+{
+    node('#server-token').v = 'abc123'; node('#clantag').v = 'p&w'; node('#region').v = 'EU-London';
+    ctx.realmode = null; ctx.region = null; copied.length = 0;   /* joined by token: adres(null, null, null) */
+    node('#copySIPandPass').click(); node('#copySIPPassLB').click(); node('#copySIPBtn').click();
+    check('joined by token: Tk&Pw and TkAll copy the token with the password, Token without it',
+        copied.join('|') === 'https://agar.io/?sip=abc123&pass=p%26w|https://agar.io/?sip=abc123&pass=p%26w|https://agar.io/?sip=abc123', copied.join('|'));
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);

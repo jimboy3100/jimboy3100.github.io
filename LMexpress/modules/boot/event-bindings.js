@@ -72,7 +72,7 @@
                     : 'https://agar.io/?sip=';
                 return base + token + passPart + '&r=' + $('#region').val() + '&m=' + window.realmode;
             }
-            return 'https://agar.io/?sip=' + token;
+            return 'https://agar.io/?sip=' + token + passPart;
         }
 
         $('#copySIPBtn').click(function () {
