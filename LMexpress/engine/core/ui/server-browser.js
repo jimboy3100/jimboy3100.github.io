@@ -1,3 +1,4 @@
+// @ts-check
 /* server-browser.js — Live private/official server browser and latency scanner.
  * Extracted from LMexpress/engine/ogario.v4.js (L92437-L93596).
  */
@@ -237,16 +238,12 @@
             length -= 4;
             index += 4;
         }
-        switch (length) {
-            case 3:
-                h ^= (string.charCodeAt(index + 2) & 255) << 16;
-            // falls through
-            case 2:
-                h ^= (string.charCodeAt(index + 1) & 255) << 8;
-            // falls through
-            case 1:
-                h ^= string.charCodeAt(index) & 255;
-                h = mul(h);
+        /* the 0-3 bytes left, in the reference's order (its switch from case 3 falls through to case 1) */
+        if (length >= 3) h ^= (string.charCodeAt(index + 2) & 255) << 16;
+        if (length >= 2) h ^= (string.charCodeAt(index + 1) & 255) << 8;
+        if (length >= 1) {
+            h ^= string.charCodeAt(index) & 255;
+            h = mul(h);
         }
         h ^= h >>> 13;
         h = mul(h);

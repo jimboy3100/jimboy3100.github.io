@@ -3,6 +3,8 @@
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/typecheck.tsbuildinfo",
     "target": "ES2020",
     "lib": [
       "ES2022",
@@ -41,6 +43,7 @@
     "../LMexpress/engine/core/settings/theme-presets.js",
     "../LMexpress/engine/core/stats/history-badges.js",
     "../LMexpress/engine/core/ui/gui-context-chat.js",
+    "../LMexpress/engine/core/ui/server-browser.js",
     "../LMexpress/engine/core/ui/team-panels.js",
     "../LMexpress/engine/master/master-client.js",
     "../LMexpress/engine/master/master-config.js",

@@ -1955,6 +1955,21 @@ async function browserBots() {
     let npm = null;
     try { npm = require(require.resolve('murmurhash-js', { paths: [botsDir] })).murmur2; } catch (e) { }
     check('botcore: murmur2 = murmurhash-js output' + (npm ? ' (npm package found too)' : ''), vectors.every(([s, h]) => core.murmur2(s, 255) === h && (!npm || npm(s, 255) === h && npm(s, 7) === core.murmur2(s, 7))));
+    // the server browser's own copy (ui/server-browser.js sbMurmur2, its tail without a fall-through
+    // switch) = botcore's on the vectors and on every tail length of seeded random strings and seeds
+    {
+        const sbSrc = extractFrom('function sbMurmur2(');
+        const sbMurmur2 = sbSrc && new Function('return (' + sbSrc + ')')();
+        let r = 7, same = !!sbMurmur2 && vectors.every(([s, h]) => sbMurmur2(s, 255) === h);
+        const rnd = () => (r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296;
+        for (let len = 0; same && len < 40; len++) for (let t = 0; same && t < 100; t++) {
+            let s = '';
+            for (let k = 0; k < len; k++) s += String.fromCharCode(rnd() < 0.8 ? rnd() * 128 : rnd() * 65536);
+            const seed = (rnd() * 4294967296) | 0;
+            same = sbMurmur2(s, seed) === core.murmur2(s, seed);
+        }
+        check('server browser: sbMurmur2 = botcore murmur2 (4000 random strings, every tail length)', same);
+    }
     check('botcore: no Node modules or Buffer in the shared core', !/require\(|Buffer\./.test(coreSrc.replace(/\/\/.*$/gm, '')));
     check('botcore: no orbit logic / bot positions / process.exit', !coreSrc.includes('distToPlayer') && !/\[9\]/.test(coreSrc) && !coreSrc.includes('process.exit'));
 

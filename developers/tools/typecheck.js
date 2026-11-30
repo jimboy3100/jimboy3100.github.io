@@ -15,6 +15,9 @@
  * The checker: developers/node_modules/typescript (cd developers && npm install, pinned in
  * developers/package.json), a typescript package Node finds from here, or the tsc command on the
  * PATH. Without one it says so after the quick checks and exits with their result.
+ * The check is incremental: tsc keeps what it learned (errors included) in
+ * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
+ * again only the files that changed and those that depend on them (a .d.ts change: most of them).
  *
  * To check one more plain JS file: add it to "files" in developers/tsconfig.check.json, start it with
  * // @ts-check, declare in developers/types/ the globals it uses by bare name, run this script and
