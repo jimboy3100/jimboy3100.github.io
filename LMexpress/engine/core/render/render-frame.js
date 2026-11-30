@@ -1596,6 +1596,13 @@
                         continue;
                     }
 
+                    /* every frame begins undecided (RESET PREVIOUS FRAME OWNERSHIP below): the
+                     * last frame's GL ownership is reset in this pass over the kept cells, not in
+                     * a second pass over the whole list (nothing before the GL scene reads it) */
+                    cell._webglRendered = false;
+                    if (cell._webglCellIdx !== undefined) cell._webglCellIdx = undefined;
+                    if (cell._webglZ !== undefined) cell._webglZ = undefined;
+
 
 
                     if (
@@ -1923,50 +1930,9 @@
                  *      GPU failure  -> _webglRendered = false
                  *
                  * Never let previous-frame ownership leak into this frame.
+                 * Done in the ACTIVE CELL COMPACTION pass above (_webglRendered,
+                 * _webglCellIdx and _webglZ of every cell kept in LM.cells).
                  */
-                for (
-                    var unifiedWebGLClearIndex = 0;
-                    unifiedWebGLClearIndex <
-                        LM.cells.length;
-                    unifiedWebGLClearIndex++
-                ) {
-                    var unifiedWebGLClearCell =
-                        LM.cells[
-                            unifiedWebGLClearIndex
-                        ];
-
-
-                    if (
-                        !unifiedWebGLClearCell
-                    ) {
-                        continue;
-                    }
-
-
-                    unifiedWebGLClearCell
-                        ._webglRendered =
-                        false;
-
-
-                    if (
-                        unifiedWebGLClearCell
-                            ._webglCellIdx !==
-                        undefined
-                    ) {
-                        unifiedWebGLClearCell
-                            ._webglCellIdx = undefined;
-                    }
-
-
-                    if (
-                        unifiedWebGLClearCell
-                            ._webglZ !==
-                        undefined
-                    ) {
-                        unifiedWebGLClearCell
-                            ._webglZ = undefined;
-                    }
-                }
 
 
                 /*
