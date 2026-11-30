@@ -59,7 +59,9 @@
                 try {
                     if (!xhttp) return;
                     if (xhttp.status === 404) {
+                        /* no list (deleted): nobody is banned, so a browser flagged before is let in again */
                         window.AgarBannedUIDsAdded = true;
+                        if (typeof onLoaded === "function") onLoaded();
                         return;
                     }
                     if (xhttp.status !== 200 || !xhttp.response) return;

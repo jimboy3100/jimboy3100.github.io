@@ -306,5 +306,21 @@ ctx.LM.boot.bindEvents();
     check('...the search box keeps the player\'s search, the search log is not cleared and gets no lookup line',
         node('#searchInput').v === 'MyFriend' && !logCleared && !err, node('#searchInput').v + ' / ' + logCleared + ' / ' + err);
 }
+/* 11. admin/ban-system.js: a browser flagged as banned is let in again once the list no longer holds
+ * the account, also when the list was deleted (HTTP 404: the page stayed blank) */
+for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, response: '' }]) {
+    const m = new Map([['bannedUID', 'true'], ['bannedUIDFor', '1111-2222']]);
+    let reloads = 0, cb = null;
+    const bc = { localStorage: { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) },
+        location: { reload: () => reloads++ }, document: { documentElement: {} }, toastr: { error: () => ({ css() { } }) },
+        _lmxT: (k) => k, PremiumUsers() { }, getSNEZ: (u, a, b, f) => { cb = f; }, agarioUID: '1111-2222', console: { log() { }, warn() { } } };
+    bc.window = bc;
+    vm.createContext(bc);
+    vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'admin', 'ban-system.js')), bc);
+    bc.UIDcontroller();
+    cb(resp);
+    check('unbanned (ban list HTTP ' + resp.status + '): the ban flag is cleared and the page reloads once',
+        !m.has('bannedUID') && !m.has('bannedUIDFor') && reloads === 1 && bc.AgarBannedUIDsAdded === true, JSON.stringify([...m]) + ' reloads ' + reloads);
+}
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);
