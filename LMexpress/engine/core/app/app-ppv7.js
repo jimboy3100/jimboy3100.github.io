@@ -14,10 +14,17 @@
         /* the team relay socket (application.socket); the game connection's connect, sendBuffer, handleMessage... are LM's (ws-client.js) */
         connect() {
             /* A socket to the same relay is still connecting: keep it (closing it lost the
-             * join state); its onopen sends the current party data. */
+             * join state); its onopen sends the current party data. A relay reconnect (the 60 s
+             * slow poll finding its previous attempt still connecting) keeps the game state, as
+             * below: flushData() ended play, emptied the skins map and its onopen sent no spawn. */
             var _lmTarget = this.publicIP;
             if (this.socket && this.socket.readyState === WebSocket.CONNECTING && this._lmRelayTarget === _lmTarget) {
-                this.flushData();
+                if (this._lmRelayReconnecting) {
+                    this._lmRelayReconnecting = false;
+                    this.flushPartyData();
+                } else {
+                    this.flushData();
+                }
                 this.setParty();
                 return;
             }

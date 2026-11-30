@@ -312,5 +312,48 @@ safe('teammate cap', () => {
         app._lmTeamRoom() === true && app.teamPlayers.length === 249 && !app.teamPlayers.some(p => p.id === 21) && app.teamPlayers.some(p => p.id === 31));
 });
 
+/* ---------- 8. relay slow poll: a tick that finds the previous attempt still connecting keeps the game ---------- */
+safe('relay slow poll', () => {
+    const conn = block(src.indexOf('\n        connect() {\n            /* A socket to the same relay') + 1);
+    if (!conn) { check('relay slow poll: an older source has no relay connect() (skipped)', true); return; }
+    const sockets = [], timers = [];
+    function FakeWS(url) { this.url = url; this.readyState = 0; sockets.push(this); }
+    FakeWS.CONNECTING = 0; FakeWS.OPEN = 1;
+    const ogario = { play: true, playerColor: '#ff0000' };
+    const ctx = {
+        console: { log() { } }, Math, WebSocket: FakeWS, ogario, consoleMsgLM: '',
+        setTimeout: (f, ms) => (timers.push({ f, ms }), timers.length), clearTimeout() { },
+        setInterval: (f, ms) => (timers.push({ f, ms, iv: true }), timers.length), clearInterval() { }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    const app = vm.runInContext('({' + conn + '})', ctx);
+    let flushed = 0, spawns = 0;
+    Object.assign(app, {
+        publicIP: 'wss://relay.example/', customSkinsMap: { Bob: 'x' },
+        closeConnection() { if (this.socket) this.socket.onclose = null; },
+        flushData() { flushed++; this.customSkinsMap = {}; ogario.play = false; ogario.playerColor = null; },
+        flushPartyData() { this.teamPlayers = []; }, setParty() { }, _lmResetSentPartyData() { }, sendPartyData() { },
+        createView: (n) => new DataView(new ArrayBuffer(n)), sendBuffer() { }, sendPlayerSpawn() { spawns++; }
+    });
+    app.connect();                              /* the join: a fresh start (flushData), then you play */
+    flushed = 0; ogario.play = true; ogario.playerColor = '#ff0000'; app.customSkinsMap = { Bob: 'x' };
+    /* 20 failed reconnects: the next drop starts the 60 s slow poll */
+    app._lmRelayRetries = 20;
+    sockets[0].readyState = 3; sockets[0].onclose({});
+    const poll = timers.find(t => t.iv && t.ms === 60000);
+    poll.f();                                   /* this tick's attempt to a dead host ... */
+    poll.f();                                   /* ... still connects at the next tick (TCP connect: 75-127 s) */
+    check('relay slow poll: a tick during a pending attempt keeps play, colour and skins (no flushData)',
+        flushed === 0 && ogario.play === true && ogario.playerColor === '#ff0000' && app.customSkinsMap.Bob === 'x' && sockets.length === 2 && !app._lmRelayReconnecting,
+        'flushData ' + flushed + ', play ' + ogario.play + ', sockets ' + sockets.length + ', reconnecting ' + app._lmRelayReconnecting);
+    sockets[1].readyState = 1; sockets[1].onopen();
+    check('relay slow poll: the reopened relay is told you are playing (spawn sent)', spawns === 1, 'spawns ' + spawns);
+    /* a join (not a reconnect) while the same relay still connects: a fresh start, as before */
+    sockets.push(app.socket = new FakeWS('wss://relay.example/'));
+    app.connect();
+    check('relay connect: a join while the relay still connects flushes as before', flushed === 1 && ogario.play === false, 'flushData ' + flushed);
+});
+
 console.log(failed ? 'RESULT: FAIL (' + failed + ')' : 'RESULT: PASS');
 process.exit(failed ? 1 : 0);
