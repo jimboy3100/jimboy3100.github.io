@@ -639,9 +639,10 @@ function lmFoldLegacySettings(s) {
         s.mergeRings = false;
         changed = true;
     }
-    /* the virus pop / eat sounds are part of the virus sound: either one on turns it on, once */
+    /* the virus pop / eat sounds are part of the virus sound: either one on turns it on, once
+     * (older saves kept "true" / "false" strings) */
     if (has('virusPopSound') || has('virusEatSound')) {
-        if (s.virusPopSound === true || s.virusEatSound === true) s.virusSound = true;
+        if (s.virusPopSound === true || s.virusPopSound === 'true' || s.virusEatSound === true || s.virusEatSound === 'true') s.virusSound = true;
         delete s.virusPopSound;
         delete s.virusEatSound;
         changed = true;
@@ -758,9 +759,12 @@ function lmEndPerfMode(s) {
     var bak = /** @type {any} */ (null), changed = false;
     try { bak = JSON.parse(window.localStorage.getItem('lmPerfBackup') || 'null'); } catch (e) { bak = null; }
     if (s && typeof s === 'object' && !Array.isArray(s)) {
-        if (s.performanceMode === true && bak && typeof bak === 'object' && !Array.isArray(bak)) {
+        /* older saves kept "true" / "false" strings */
+        if ((s.performanceMode === true || s.performanceMode === 'true') && bak && typeof bak === 'object' && !Array.isArray(bak)) {
             ['jellyPhisycs', 'videoSkins', 'highDPI', 'showBgSectors', 'animatedRainbowColor', 'borderGlow', 'suckAnimation', 'eatPulse', 'glAntialias'].forEach(function (k) {
-                if (Object.prototype.hasOwnProperty.call(bak, k) && typeof bak[k] === 'boolean') s[k] = bak[k];
+                if (!Object.prototype.hasOwnProperty.call(bak, k)) return;
+                var bv = bak[k] === 'true' ? true : bak[k] === 'false' ? false : bak[k];
+                if (typeof bv === 'boolean') s[k] = bv;
             });
         }
         ['performanceMode', 'adaptivePerf'].forEach(function (k) {

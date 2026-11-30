@@ -83,6 +83,8 @@ check('mass: load of an old save with Short mass off -> exact, save rewritten', 
   check('performance mode off in the save: a left-over copy changes nothing', S.jellyPhisycs === false && sv.jellyPhisycs === false && ctx.localStorage.getItem('lmPerfBackup') === null);
   sv = loadWith(Object.assign({}, D, { performanceMode: true, jellyPhisycs: false }));
   check('performance mode on without a copy (storage was full): the values stay as saved', S.jellyPhisycs === false && !('performanceMode' in sv));
+  sv = loadWith(Object.assign({}, D, { performanceMode: 'true', jellyPhisycs: false, videoSkins: true }), { jellyPhisycs: 'true', videoSkins: 'false' });
+  check('performance mode "true" (an older save keeps a string) with a copy of strings: the effects come back too', S.jellyPhisycs === true && S.videoSkins === false && sv.jellyPhisycs === true && !('performanceMode' in sv));
   ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, D, { shortMass: false, massFormat: 0 })));
   app.loadSettings();
 }

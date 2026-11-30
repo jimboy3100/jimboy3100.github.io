@@ -162,6 +162,8 @@ check('removed sound settings are no settings any more', ['virusPopSound', 'viru
 check('the leaderboard pass toast is a setting again, off by default', D.lbPassToast === false && V('lbPassToast', true) === true);
 const lfold = (o) => { ctx._f = o; vm.runInContext('lmFoldLegacySettings(_f)', ctx); return ctx._f; };
 check('fold: pop or eat sound on turns the virus sound on', lfold({ virusSound: false, virusPopSound: true }).virusSound === true && lfold({ virusEatSound: true }).virusSound === true);
+check('fold: old saved "true" / "false" strings: "true" turns the virus sound on, "false" leaves it', lfold({ virusSound: false, virusPopSound: 'true' }).virusSound === true &&
+  lfold({ virusEatSound: 'true' }).virusSound === true && J(lfold({ virusSound: false, virusPopSound: 'false', virusEatSound: 'false' })) === J({ virusSound: false }));
 check('fold: both off keep the virus sound as it was, the old keys go', J(lfold({ virusSound: false, virusPopSound: false, virusEatSound: false })) === J({ virusSound: false }) && J(lfold({ virusSound: true, virusPopSound: false })) === J({ virusSound: true }));
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { virusSound: false, virusPopSound: true, audioDucking: true, volNotifications: 0.2, lbPassToast: true })));
 app.loadSettings();
