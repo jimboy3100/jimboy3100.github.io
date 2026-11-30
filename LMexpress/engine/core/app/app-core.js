@@ -2333,7 +2333,17 @@
                 }
                 return;
             }
-            window.localStorage.setItem(name, JSON.stringify(option));
+            /* the other keys (profiles, the selected profile, ...): a full or blocked storage
+             * keeps the value for this session only; the player is told once, the caller
+             * (play, setProfile, loadProfiles) goes on */
+            try {
+                window.localStorage.setItem(name, JSON.stringify(option));
+            } catch (eS) {
+                if (!this._lmStorageFullShown) {
+                    this._lmStorageFullShown = true;
+                    try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
+                }
+            }
         },
         exportSettings() {
             /* Issue #12: if the minimap is enlarged via hotkey, export the original width.

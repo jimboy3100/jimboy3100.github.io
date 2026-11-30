@@ -184,6 +184,8 @@ interface LmApplication {
     /* option: the settings object to store under the localStorage key name ('ogarioSettings':
      * defaultmapsettings, which goes through lmSettingsCommit) */
     saveSettings(option: unknown, name: string): void;
+    /* the storage-full warning of a key other than 'ogarioSettings' was shown (once a session) */
+    _lmStorageFullShown?: boolean;
     /* a setting by its id (a script may pass any value: a known setting takes only one that fits) */
     setSettings(id: string, checked: unknown): void;
     /* opens the chat box, or sends what it holds */

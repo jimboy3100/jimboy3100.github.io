@@ -407,6 +407,13 @@ S.macroFeeding = 6;
 try { app.saveSettings(S, 'ogarioSettings'); } catch (e) { }
 ctx.localStorage.setItem = realSet;
 check('full again later: warned again', toasts.length === 2);
+/* M3: the other keys (profiles, the selected profile) on a full storage: no error for the caller
+ * (play, setProfile), one warning for the session */
+ctx.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+let threwOther = false;
+try { app.saveSettings(3, 'ogarioSelectedProfile'); app.saveSettings(4, 'ogarioSelectedOldProfile'); app.saveSettings([], 'ogarioPlayerProfiles'); } catch (e) { threwOther = true; }
+ctx.localStorage.setItem = realSet;
+check('a full storage, other keys: nothing thrown, warned once', !threwOther && toasts.length === 3);
 delete ctx.toastr; delete ctx.lmT;
 events.length = 0;
 const long = 'x'.repeat(800);
