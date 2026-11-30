@@ -1479,7 +1479,7 @@
                         if (defaultmapsettings.showTop5) {
                             //console.log(.top5.length);
                             //console.log(.teamPlayers.length);
-                            for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) e += this.top5[o].mass, o >= this['top5limit'] || (t += '<li><span class=\"cell-counter\" style=\"background-color: ' + this.top5[o].color + '\">' + (o + 1) + '</span>', defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.top5[o].id + '\" class=\"set-target ogicon-target\"></a> '), t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>', t += 					'<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>');
+                            for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) e += this.top5[o].mass, o >= this['top5limit'] || (t += '<li><span class=\"cell-counter\" style=\"background-color: ' + this.top5[o].color + '\">' + (o + 1) + '</span>', defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target\"></a> '), t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>', t += 					'<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>');
                             this['top5pos'].innerHTML = t, i.play && i.playerMass && (e += i.playerMass, s++), this.top5totalMass.textContent= this.shortMassFormat(e), this.top5totalPlayers.textContent= s;
                         }
                     },
@@ -1524,7 +1524,7 @@
                         e += this.top5[o].mass;
                         if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
                             t = t + '<li style=\"height: 16px;"\><span>' + (o + 1) + '. </span>';
-                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.top5[o].id + '\" class=\"set-target ogicon-target\"></a> ');
+                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target\"></a> ');
                             //
                             this.w = this.top5[o].x;
                             this.u = this.top5[o].y;
@@ -1615,7 +1615,7 @@
                             } else {
                                 teamboardImgSrc = isValidSkinUrl ? skinUrl : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
                             }
-                            t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + p.id + '" style="background-color: ' + p.color +
+                            t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + p.color +
                                 '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
                             // t = t + ('<div><img src=' + teamboardskin.src + 'class="player-skin" style="border: solid 3px' + this.top5[o].color + '">' + '</a><div style="margin-top: -30px; margin-left: 32px;">');
 

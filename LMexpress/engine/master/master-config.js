@@ -365,18 +365,28 @@ $("#potions").hide()
 }
 
 function fancyCount2(str){
-  const joiner = "\u{200D}";
-  const split = str.split(joiner);
-  let count = 0;
-
-  for(const s of split){
-    //removing the variation selectors
-    const num = Array.from(s.split(/[\ufe00-\ufe0f]/).join("")).length;
-    count += num;
+  /* visible characters: an emoji sequence (joined with U+200D, with variation selectors or skin
+     tones) counts as one. Dividing by the number of U+200D segments let a long nick padded with
+     joiners pass the 15-character limit. */
+  str = String(str == null ? '' : str);
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      let n = 0;
+      for (const _ of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)) n++;
+      return n;
+    }
+  } catch (e) { }
+  const cps = Array.from(str);
+  let count = 0, prevPict = false;
+  for (let i = 0; i < cps.length; i++) {
+    const c = cps[i], cp = c.codePointAt(0);
+    if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0x1f3fb && cp <= 0x1f3ff)) continue;
+    /* a pictograph joined to the previous one is part of the same emoji */
+    if (i > 0 && cps[i - 1].codePointAt(0) === 0x200d && prevPict) continue;
+    prevPict = cp >= 0x2000;
+    count++;
   }
-
-  //assuming the joiners are used appropriately
-  return count / split.length;
+  return count;
 }
 function ajaxrequestMaster(){            
 	$.ajax("//agar.io/mc/agario.js", {

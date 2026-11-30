@@ -262,7 +262,7 @@
                 this.chatMutedUserIDs.push(id);
                 /* relay players get a new id when they reconnect: remember the nick too */
                 if (User) (this._lmMutedNicks || (this._lmMutedNicks = new Set())).add(User);
-                this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', '<strong>' + this.escapeHTML(User) + '</strong>') + ' <button data-user-id=\"' + id + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>');
+                this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', '<strong>' + this.escapeHTML(User) + '</strong>') + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>');
             }
         },
         unmuteChatUser(id) {
@@ -372,7 +372,7 @@
                     var r = '';
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
                     var _lmIdTag = defaultmapsettings.chatShowId && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
-                    if (0 != plId && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + plId + '\" class=\"mute-user ogicon-user-minus\"></a> '), a = this.escapeHTML(a), 101 === caseof) {
+                    if (0 != plId && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), a = this.escapeHTML(a), 101 === caseof) {
 
                         /* pushed first: the chat-box path returns early, so bubbles never appeared */
                         this.chatHistory.push({
@@ -457,7 +457,7 @@
         displayUserList(users, activeUser, html, isMute, o) {
             var text = '';
             if (Object.keys(users).length) {
-                for (var user in text += '<ol class=\"user-list\">', users) users.hasOwnProperty(user) && (text += '<li><strong>' + this.escapeHTML(users[user]) + '</strong> <button data-user-id=\"' + user + '\" class=\"btn btn-xs ' + html + '\">' + isMute + '</button></li>');
+                for (var user in text += '<ol class=\"user-list\">', users) users.hasOwnProperty(user) && (text += '<li><strong>' + this.escapeHTML(users[user]) + '</strong> <button data-user-id=\"' + this.escapeHTML(user) + '\" class=\"btn btn-xs ' + html + '\">' + isMute + '</button></li>');
                 text += '</ol>';
             } else text += textLanguage.none;
             this._lmAskedToast(o, text, activeUser, {
