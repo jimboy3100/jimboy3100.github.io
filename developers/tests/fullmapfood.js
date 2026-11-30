@@ -5,7 +5,8 @@
  * Cases: one pellet seen by the main socket and 5 spectators is drawn once; two pellets close
  * together stay two; the same raw id on two connections is two pellets; the drawn copy goes and
  * another connection's copy is drawn at once; a pellet eaten by a cell the spectator does not
- * see is removed; a spectator disconnect removes only its own cells (from its index, not a scan
+ * see is removed; an eaten pellet is drawn from no other copy (section 4b); Rotate Map makes
+ * LM.food's box again (6h); a stale tile's last swept pellet stays out (14c3); a spectator disconnect removes only its own cells (from its index, not a scan
  * of the world); cells of an earlier socket are dropped; a spectator whose residual is corrected
  * has its pellets placed again; after an orientation flip (Rotate Map) every pellet is drawn once
  * where it now is, each pellet placed once for it; a main ClearAll or respawn flush keeps the other
@@ -222,6 +223,33 @@ reset();
     const body = LM.indexedCells[g.lmUnitCellId(400, 1)];
     sp.updateCells(packet([[999998, 400]], [], []), 0);
     check('eaten player cell without a local eater: removed from LM.cells', body.removed && !LM.cells.includes(body));
+}
+/* 4b. an eat record (removeCell(true)) of a pellet other connections see too: the pellet is gone from
+ *     the world, so no other copy of it is drawn in its place (before: the next copy was drawn at once
+ *     until that connection's own eat came, up to ~120 ms later), nor when such a copy gets a packet
+ *     again or the list is built again; their own eats remove them; a pellet in a reused cell is drawn */
+reset();
+{
+    const m = mainFood(10, 500, 500, hex(0x40a0f0));
+    const t1 = spect(1), t2 = spect(2);
+    t1.updateCells(packet([], [{ id: 77, x: 500, y: 500 }, { id: 78, x: 900, y: 900 }], []), 0);
+    t2.updateCells(packet([], [{ id: 55, x: 500, y: 500 }], []), 0);
+    const at500 = () => drawList().filter((c) => c.x === 500 && c.y === 500).length;
+    const before = at500();
+    m.removeCell(true);
+    const eaten = at500();
+    t1.updateCells(packet([], [{ id: 77, x: 500, y: 500 }], []), 0);
+    const resent = at500();
+    vm.runInContext('lmFoodRebuild()', g);
+    const rebuilt = at500();
+    check('main socket\'s eat of a pellet two tiles see: no tile copy drawn in its place (packet again, list built again)',
+        before === 1 && eaten === 0 && resent === 0 && rebuilt === 0, [before, eaten, resent, rebuilt].join());
+    t1.updateCells(packet([[999999, 77]], [], []), 0);
+    t2.updateCells(packet([[999999, 55]], [], []), 0);
+    t1.updateCells(packet([], [{ id: 79, x: 700, y: 300 }], []), 0);
+    const l = drawList();
+    check('  ... the tiles\' own eats remove their copies; the other pellet and a new one still drawn once each',
+        l.length === 2 && l.some((c) => c.x === 900) && l.some((c) => c.x === 700) && !LM.indexedCells[g.lmUnitCellId(77, 1)], l.map((c) => c.x + ',' + c.y).join(' '));
 }
 /* 5. a spectator disconnect removes only its own cells, from its own index */
 reset();
@@ -481,6 +509,34 @@ reset();
         list.map((c) => Math.round(c.x) + ',' + c.y + '/' + (c.spectator || 0)).join(' ') + ' | ' + pellets.map((c) => Math.round(c.x) + '~' + Math.round(c.targetX)).join(' '));
     check('  ... the main pellet moved with the map, still the drawn copy of its pellet', m.x === -1000 && list.includes(m));
     delete LM.translateX; delete LM.translateY; LM.vector = null; LM.vnr = 0; LM.mapOffsetFixed = false;
+}
+/* 6h. Rotate Map: LM.food's box (_lmFoodBox, the main server view calMinMax makes from it) is made
+ *     again where the pellets are now (kept, it grew from the pre-flip place: the main view spanned
+ *     both sides of the map, 7000 wide, and the hide step hid the Full Map cells between them) */
+reset();
+{
+    const a = src.indexOf('        calMinMax() {'), b = src.indexOf('        drawFood() {', a);
+    vm.runInContext('this.dr6h = { ' + src.slice(a, b).trim().replace(/,$/, '') + ' };', g);
+    Object.assign(LM, { _lmBorderCX: 0, _lmBorderCY: 0, _lmBorderKX: 1, _lmBorderKY: 1, mapOffsetX: 0, mapOffsetY: 0,
+        mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000, vector: [[0, 0], [1, 0]], vnr: 0 });
+    LM.translateX = (v) => LM.mapMaxX - (v - LM.mapMinX);
+    LM.translateY = (v) => v;
+    let id = 1;
+    for (let x = 2000; x <= 4000; x += 100) for (let y = -500; y <= 500; y += 100) mainFood(id++, x, y);
+    LM.viewXTrue = 3000; LM.viewYTrue = 0;
+    LM.camMinX = LM.camMinY = LM.camMaxX = LM.camMaxY = NaN;
+    g.dr6h.calMinMax();
+    const pre = [LM.srvViewMinX, LM.srvViewMaxX], rev = vm.runInContext('_lmFoodBox.rev', g);
+    g.flipper._retranslateAllOnFlip(false, false, [1, 0]);
+    LM.vnr = 1;
+    g.dr6h.calMinMax();
+    check('Rotate Map: the main server view is made from where the pellets are now (not grown from the pre-flip place), the GPU food copy made again',
+        pre[0] > 1900 && pre[1] < 4100 && LM.srvViewMinX < -4000 && LM.srvViewMaxX < -1900 && vm.runInContext('_lmFoodBox.rev', g) !== rev,
+        pre.join('..') + ' -> ' + LM.srvViewMinX + '..' + LM.srvViewMaxX);
+    delete LM.translateX; delete LM.translateY; LM.vector = null; LM.vnr = 0;
+    LM.viewXTrue = LM.viewYTrue = undefined;
+    Object.assign(LM, { srvViewMinX: NaN, srvViewMinY: NaN, srvViewMaxX: NaN, srvViewMaxY: NaN });
+    delete g.dr6h;
 }
 /* 6b. a spectator's named cells: the colour first seen for the nick (LM.cellcolors, shared with
  * the main connection), teammates only with a colour they sent, own cells the profile colour
@@ -1367,6 +1423,28 @@ reset();
     const st = vm.runInContext('_lmFood.stale.get(2) === true && _lmFood.feed.get(2) === true', g);
     check('    ... verified, no world update yet: its pellet listed (feeds), stale evidence (lmSrcContributes false), as the health says',
         n === 1 && st && g.lmSrcContributes(t, now) === false, n + ' ' + st);
+}
+/* 14c3. a stale tile's last listed pellet swept (a fresh main view shows it gone): the list goes off
+ *      but keeps each connection's feed and stale state (before, both were cleared: the next frame
+ *      put every pellet of the tile back, the swept one too, and once the main view moved on it was
+ *      drawn again from the frozen copy) */
+reset();
+{
+    const t = spect(2);
+    t.updateCells(packet([], [{ id: 1, x: 3000, y: 3000 }], []), 0);
+    const m = mainFood(13, 3001, 3000, hex(0x40a0f0));
+    Object.assign(LM, { integrity: true, srvViewMinX: 2500, srvViewMinY: 2500, srvViewMaxX: 3500, srvViewMaxY: 3500 });
+    LM._lmLastWorldUpdate = Date.now();
+    const before = drawList().length;
+    t._lmWorldAt = Date.now() - 500;
+    m.removeCell();
+    const swept = drawList().length + drawList().length;
+    Object.assign(LM, { srvViewMinX: 5500, srvViewMinY: 5500, srvViewMaxX: 6500, srvViewMaxY: 6500 });
+    const moved = drawList().length;
+    LM._lmLastWorldUpdate = 0;
+    Object.assign(LM, { integrity: undefined, srvViewMinX: NaN, srvViewMinY: NaN, srvViewMaxX: NaN, srvViewMaxY: NaN });
+    check('stale tile\'s last pellet swept: not drawn again when the main view moves on (the feed and stale state kept)',
+        before === 1 && swept === 0 && moved === 0, before + ' / ' + swept + ' / ' + moved);
 }
 /* 14d. a played unit stalled (no world update for LM_MB_STALL_MS; lmSrcStale never holds a played
  *     unit): a pellet eaten in the main view since (no main copy) is not drawn from its frozen copy,

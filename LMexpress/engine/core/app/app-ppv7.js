@@ -2579,6 +2579,14 @@
             for (var tj = 2; mbTrails && tj < mbTrails.length; tj++) if (mbTrails[tj]) flipTrail(mbTrails[tj].pts);
             /* 6. the reconciled food list: its pellets are placed again where they are now */
             if (typeof lmFoodReplaceAll === 'function') lmFoodReplaceAll();
+            /* and LM.food's box (calMinMax: the main server view) made again from where the pellets
+             * are now, as after the tab snap: kept, it only grew from the pre-flip place, the main
+             * view spanned both sides of the map and the hide step hid the Full Map cells between
+             * them (rev: the GPU food copy is made again too) */
+            if (typeof _lmFoodBox !== 'undefined') {
+                _lmFoodBox.ok = false;
+                _lmFoodBox.rev++;
+            }
         },
 
         /*

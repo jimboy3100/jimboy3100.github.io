@@ -1611,7 +1611,9 @@ var _lmFood = {
     /* the connections whose pellets are stale evidence (verified, not contributing: lmFoodFrame) */
     stale: new Map(),
     /* every pellet to be placed again at the next frame (lmFoodReplaceAll) */
-    replaceAll: false
+    replaceAll: false,
+    /* the other copies of a pellet just eaten (lmFoodRemove; reused, empty between calls) */
+    eat: []
 };
 /* LM.food's pellet box (calMinMax; ok while it is right) and a count of its changes (rev: the GPU
  * food copy is made again). Pellets do not move while listed: added, dropped, or the tab snap. */
@@ -2155,21 +2157,43 @@ function _lmFoodOff(keepFeed) {
 /* A pellet arrived (main socket: from indexedPush into LM.food; spect.js: its packets). */
 function lmFoodAdd(cell) {
     var F = _lmFood;
-    if (!cell || cell.removed || cell._lmFoodEnt) return;
+    /* a copy of a pellet another connection saw eaten joins no list again (lmFoodRemove) */
+    if (!cell || cell.removed || cell._lmFoodEnt || cell._lmFoodEaten) return;
     var src = _lmFoodSrcOf(cell);
     if (!F.on) {
         if (!(src > 0)) return; /* alone: LM.food is drawn as it is */
         F.on = true;
         var LM = window.legendmod, food = LM && LM.food;
-        for (var i = 0; food && i < food.length; i++) if (food[i] && !food[i].removed && !food[i]._lmFoodEnt) _lmFoodAttach(food[i]);
+        for (var i = 0; food && i < food.length; i++) if (food[i] && !food[i].removed && !food[i]._lmFoodEnt && !food[i]._lmFoodEaten) _lmFoodAttach(food[i]);
     }
     _lmFoodAttach(cell);
 }
-/* A pellet is gone from one connection (eaten, out of its view, its socket closed). */
-function lmFoodRemove(cell) {
-    if (!cell || !cell._lmFoodEnt) return;
-    _lmFoodDetach(cell);
-    if (_lmFood.on && _lmFood.spectObs <= 0) _lmFoodOff();
+/* A pellet is gone from one connection (eaten, out of its view, its socket closed). Eaten (an eat
+ * record, removeCell(true)): the pellet is gone from the world, so every other copy of it leaves the
+ * list too and joins none again (_lmFoodEaten) until it is removed itself; before, the next copy was
+ * drawn at once and the pellet popped up again until that connection's own eat came (up to ~120 ms,
+ * LM_MB_EAT_HOLD_MS), or for good from a stalled tile. Each copy leaves as it would on its own
+ * (_lmFoodDetach: the hidden ones first, mostly without a regroup; the drawn one last). The list goes
+ * off with its last spectator copy but keeps each connection's feed and stale state: cleared, the
+ * next frame put every pellet of every feeding connection back, a stale tile's swept ones too
+ * (_lmFoodStaleSweep), drawn again from the frozen copy once the fresh view moved on. */
+function lmFoodRemove(cell, eaten) {
+    var ent = cell && cell._lmFoodEnt;
+    if (!ent) return;
+    if (eaten && ent.obs.length > 1) {
+        var held = _lmFood.eat, i, c;
+        for (i = 0; i < ent.obs.length; i++) {
+            c = ent.obs[i];
+            if (c === cell) continue;
+            c._lmFoodEaten = true;
+            held.push(c);
+        }
+        for (i = 0; i < held.length; i++) if (held[i]._lmFoodEnt && held[i] !== held[i]._lmFoodEnt.rep) _lmFoodDetach(held[i]);
+        for (i = 0; i < held.length; i++) if (held[i]._lmFoodEnt) _lmFoodDetach(held[i]);
+        held.length = 0;
+    }
+    if (cell._lmFoodEnt) _lmFoodDetach(cell);
+    if (_lmFood.on && _lmFood.spectObs <= 0) _lmFoodOff(true);
 }
 /* A known pellet got a packet: grouped again if its place, size or hidden state changed. */
 function lmFoodTouch(cell) {
@@ -2230,7 +2254,8 @@ function lmFoodRebuild() {
         /* a stale connection's pellets a fresh view showed gone stay out (_lmFoodStaleSweep) */
         var stale = _lmFood.stale.get(src) === true;
         set.forEach(function (c) {
-            if (!c.isFood || c.removed || (stale && !c._lmFoodEnt)) return;
+            /* nor a copy of a pellet another connection saw eaten (lmFoodRemove) */
+            if (!c.isFood || c.removed || c._lmFoodEaten || (stale && !c._lmFoodEnt)) return;
             /* each pellet keeps its colour (Rainbow food) */
             if (c._lmFoodEnt) c._lmFoodCol = c._lmFoodEnt.color;
             keep.push(c);

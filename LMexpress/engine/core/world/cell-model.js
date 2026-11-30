@@ -389,7 +389,8 @@
         this._lmFoodEnt = this._lmObsSet = null;
         /* the food list's fields (_lmFoodAttach), there from the start: one object shape */
         this._lmFoodX = this._lmFoodY = this._lmFoodS = this._lmFoodSrcN = 0;
-        this._lmFoodInv = false;
+        /* _lmFoodEaten: another connection saw this pellet eaten (lmFoodRemove) */
+        this._lmFoodInv = this._lmFoodEaten = false;
         this._lmFoodCol = null;
         this._playerIdx = this._playerMultiIdx = this._removedIdx = -1;
         /* a multibox unit's own cell: its slot in that unit's own list and the unit (spect.js) */
@@ -557,6 +558,8 @@ window.ogarbasicassembly = ogarbasicassembly;
             /* a reused object starts outside every indexed list */
             this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;
             this._lmFoodEnt = this._lmObsSet = this._lmFoodCol = null;
+            /* a new pellet: not the old one another connection saw eaten (lmFoodRemove) */
+            this._lmFoodEaten = false;
             this._playerIdx = this._playerMultiIdx = this._removedIdx = -1;
             this._lmOwnIdx = -1;
             this._lmOwner = null;
@@ -1217,9 +1220,10 @@ window.ogarbasicassembly = ogarbasicassembly;
             /* a multibox unit's own cell leaves that unit's own index and ids (spect.js
              * _lmOwnDrop; nothing when spect.js took it out already) */
             if (this._lmOwner && typeof this._lmOwner._lmOwnDrop === 'function') this._lmOwner._lmOwnDrop(this);
-            /* the reconciled food list (another connection's copy is drawn from now on) and
+            /* the reconciled food list (another connection's copy is drawn from now on; not
+             * after an eat: the pellet is gone, its other copies leave the list with it) and
              * the per-connection index of spect.js cells */
-            if (this._lmFoodEnt && typeof lmFoodRemove === 'function') lmFoodRemove(this);
+            if (this._lmFoodEnt && typeof lmFoodRemove === 'function') lmFoodRemove(this, eaten);
             if (this._lmObsSet) lmObsUntrack(this);
 
             /* Main player's cells. */
