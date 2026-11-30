@@ -1978,9 +1978,9 @@
                     noSkins: ['customSkins', 'vanillaSkins', 'ownVanillaSkin']
                 };
                 /* option -> the server types it works on (checked against the code): the merge sound
-                 * needs agar.io's merge times (LM.integrity && !LM.isLegendWorld) */
-                var SRV_AGARIO = ['agario'];
-                var SRV = { hudMergeSound: SRV_AGARIO };
+                 * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
+                 * LM.integrity || LM.isLegendWorld) */
+                var SRV = { hudMergeSound: ['agario', 'expandingland'] };
                 /* server type (window.legendmod.serverType) -> its name; private servers: pkg.n56.protoPriv */
                 // i18n-ok: server proper names
                 var SRV_NAMES = { agario: 'agar.io', expandingland: 'Expanding Land', senpa: 'Senpa', garix: 'Garix', sigmally: 'Sigmally', imsolo: 'Imsolo', agar2: 'Agar2', deltio: 'delt.io', private: '' };

@@ -240,6 +240,19 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     nowT += MT.duration(200) * 1000; H.frame(R, g, LM);
     check('merge sound: plays once the cells can merge', sounds.length === 1 && sounds[0] === 'mergeReady');
     check('merge sound: no seconds drawn on the cells (old hudMergeCountdown value ignored)', drawn === 0);
+    /* Expanding Land / LegendWorld: the server merges by the same rule, so the sound plays there too;
+     * other servers (no agar.io host, not Expanding Land) stay silent */
+    const playOn = (lm) => {
+        const c1 = { x: 0, y: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
+        Object.assign(LM, lm, { playerCells: [c1] });
+        sounds.length = 0; nowT += 100000; H.frame(R, g, LM);
+        c1.size = c1.targetSize = Math.sqrt(20000);
+        LM.playerCells = [c1, { x: 50, y: 0, size: c1.size, targetSize: c1.size, isPlayerCell: true, isInView: () => true }];
+        nowT += 16; H.frame(R, g, LM);
+        nowT += MT.duration(200) * 1000 + 5000; H.frame(R, g, LM);
+        return sounds.length;
+    };
+    check('merge sound: plays on Expanding Land (same merge rule), not on another server', playOn({ integrity: false, isLegendWorld: true }) === 1 && playOn({ integrity: false, isLegendWorld: false }) === 0);
     s.hudMergeSound = false; delete s.hudMergeCountdown; delete ctx.application;
     nowT = 0;
 }

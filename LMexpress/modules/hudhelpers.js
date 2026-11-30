@@ -4,8 +4,9 @@
  * Each helper has its own option in the settings, all off by default:
  *   hudMoveDir         arrow from your cells' centre toward where they really move
  *                      (from their position over the last frames, not the mouse); also multibox units
- *   hudMergeSound      short sound when two of your cells can merge again (agar.io only: the
- *                      only place the merge timing is known; it is an estimate)
+ *   hudMergeSound      short sound when two of your cells can merge again (agar.io, an estimate,
+ *                      and Expanding Land / LegendWorld, whose server uses the same rule:
+ *                      server.c merge_seconds = 29 + 8/300 * mass)
  *   hudRelativeMass    other players' mass as a ratio to your biggest cell (1.75x, 0.40x, "=")
  *   hudEdgeTeammates   arrows at the screen edges toward teammates (positions the minimap gets)
  *                      and, with multibox, toward each of your other players (P1..P6) off the
@@ -268,7 +269,9 @@
     /* ───────────────────────── 2. merge sound ───────────────────────── */
 
     function mergeFrame(LM, now) {
-        var known = !!(LM.integrity && !LM.isLegendWorld);
+        /* agar.io (integrity: its official hosts) and Expanding Land / LegendWorld: the merge time
+         * of both is MergeTimerController.duration; other servers have their own rules */
+        var known = !!(LM.integrity || LM.isLegendWorld);
         var beepNow = false;
         for (var i = 0; i < MAX_OWNERS; i++) {
             var o = owners[i];
