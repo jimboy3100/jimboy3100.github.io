@@ -568,7 +568,9 @@ function embPassword() {
  * fired since Chrome 127): only the toast or command line that holds the text changes, not every
  * command line. MSGCOMMANDS / MSGNICK of the chat lines are set by chat-embeds.js (initEmbedObserver). */
 function appendLMhiFbPs() {
-    if (appendLMhiFbPs._obs || typeof MutationObserver !== 'function') return;
+    /* the observer is kept on the function: a second call adds no second one */
+    var self = /** @type {{ _obs?: MutationObserver }} the public function, typed () => void */ (/** @type {unknown} */ (appendLMhiFbPs));
+    if (self._obs || typeof MutationObserver !== 'function') return;
     if (!document.body) { document.addEventListener('DOMContentLoaded', appendLMhiFbPs); return; }
     var OLD = 'You are using an old version of OGARio by';
     /** @param {Element} el @param {string} sel @returns {Element[]} el itself and its descendants that match */
@@ -592,12 +594,12 @@ function appendLMhiFbPs() {
             if (text.includes(OLD) || text.includes('Welcome! You are connected to the OGARio by szymy server. Have a nice mass!')) c.textContent = Premadeletter0;
         });
     };
-    appendLMhiFbPs._obs = new MutationObserver(function (list) {
+    self._obs = new MutationObserver(function (list) {
         for (var i = 0; i < list.length; i++) {
             for (var n = list[i].addedNodes, k = 0; k < n.length; k++) if (n[k].nodeType === 1) seen(/** @type {Element} */ (n[k]));
         }
     });
-    appendLMhiFbPs._obs.observe(document.body, { childList: true, subtree: true });
+    self._obs.observe(document.body, { childList: true, subtree: true });
 }
 window.appendLMhiFbPs = appendLMhiFbPs;
 appendLMhiFbPs();
