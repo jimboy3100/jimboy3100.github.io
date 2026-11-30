@@ -4492,7 +4492,7 @@
                 var s = sp[i];
                 if (!s) continue;
                 if (!s.player) { keep.push(s); continue; }
-                if (s.player === true && s.active === true && !this.play) lifeEnd = true;
+                if (lmMbAlive(s) && !this.play) lifeEnd = true;
                 s._lmRemoved = true;
                 try { if (typeof s.closeConnection === 'function') s.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + s.number + ' failed:', e); }
                 gone.push(s);
