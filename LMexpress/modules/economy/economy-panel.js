@@ -782,7 +782,10 @@
                 } else if (ppStatus === 2) {
                     /* Actively brewing — live countdown */
                     pState = 'brewing';
-                    if (ppSecsLeft !== null && ppSecsLeft > 0) {
+                    if (ppSecsLeft !== null && ppSecsLeft >= 3600) {
+                        /* an hour or more (rare 7 h brew): the row timers' 6h 59m, not 419:59 */
+                        pTimer = window._formatLmEconomySeconds(ppSecsLeft);
+                    } else if (ppSecsLeft !== null && ppSecsLeft > 0) {
                         var bMin = Math.floor(ppSecsLeft / 60);
                         var bSec = ppSecsLeft % 60;
                         pTimer = (bMin < 10 ? '0' : '') + bMin + ':' +
