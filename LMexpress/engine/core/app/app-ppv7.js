@@ -476,13 +476,13 @@
                         );
                 }
 
-                var clientId;
-                var nick;
-                var customSkin;
-                var customColor;
-                var pSkin;
-                var pColor;
-                var accountId;
+                var clientId = undefined;
+                var nick = undefined;
+                var customSkin = undefined;
+                var customColor = undefined;
+                var pSkin = undefined;
+                var pColor = undefined;
+                var accountId = undefined;
 
                 if (flagsDownLevel & 1) {
                     if (!hasBytes(2)) {
@@ -550,9 +550,9 @@
                     offset += 4;
                 }
 
-                var posX;
-                var posY;
-                var mass;
+                var posX = undefined;
+                var posY = undefined;
+                var mass = undefined;
 
                 if (flagsTopLevel & 2) {
                     if (!hasBytes(8)) {
@@ -585,8 +585,8 @@
                     offset += 4;
                 }
 
-                var isAlive;
-                var quadrant;
+                var isAlive = undefined;
+                var quadrant = undefined;
 
                 if (flagsTopLevel & 4) {
                     if (!hasBytes(1)) {
