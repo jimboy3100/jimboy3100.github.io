@@ -390,5 +390,32 @@ const foodBox = (h, half) => { h.food = []; for (let x = -half; x <= half; x += 
     }
 }
 
+/* OVL-03: the minimap outline (drawSectors type false, minimap grid off; app-skins.js
+ * drawMiniMapSectors) is a rectangle of the given line width; it went through the world border's
+ * drawMapBorders, whose guard against a map under 1000 units drew nothing on the minimap */
+{
+    const ds = block('        drawSectors(ctx, mapOffset,');
+    if (!ds) check('drawSectors found', false);
+    else {
+        const g = { defaultmapsettings: { showMiniMapGrid: false }, defaultSettings: { miniMapFontWeight: '', miniMapFontFamily: '' } };
+        vm.createContext(g);
+        const R = vm.runInContext('({' + ds + '})', g);
+        let borders = 0;
+        R.drawMapBorders = () => { borders++; };
+        const rec = () => { const st = { rects: [], ctx: { beginPath() { }, moveTo() { }, lineTo() { }, stroke() { }, fillText() { }, strokeRect(...a) { st.rects.push(a.join(',') + ' lw ' + st.ctx.lineWidth + ' ' + st.ctx.strokeStyle); } } }; return st; };
+        const a = rec();
+        R.drawSectors(a.ctx, true, 5, 5, 0.5, 20, 199.5, 190.5, '#aabbcc', '#aabbcc', 1, false);
+        check('minimap outline: one rectangle around the minimap, line width 1, its colour; not the world border',
+            a.rects.join('|') === '0.5,20,199,170.5 lw 1 #aabbcc' && borders === 0, a.rects.join('|') + ' borders ' + borders);
+        const b = rec();
+        R.drawSectors(b.ctx, false, 5, 5, 0.5, 20, 199.5, 190.5, '#aabbcc', '#aabbcc', 1, false);
+        check('minimap outline: none without the map offset (as before)', b.rects.length === 0 && borders === 0, b.rects.join('|'));
+        g.defaultmapsettings.showMiniMapGrid = true;
+        const c = rec();
+        R.drawSectors(c.ctx, true, 5, 5, 0.5, 20, 199.5, 190.5, '#aabbcc', '#aabbcc', 1, false);
+        check('minimap grid on: the grid lines, no outline rectangle', c.rects.length === 0, c.rects.join('|'));
+    }
+}
+
 console.log(failed ? failed + ' check(s) failed' : 'all map border checks passed');
 process.exit(failed ? 1 : 0);

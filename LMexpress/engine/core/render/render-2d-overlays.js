@@ -1245,8 +1245,11 @@
                         ctx.lineTo(maxX + width / 2, length === y ? maxY : rePosY);
                     }
                     ctx.stroke();
-                } else {
-                    this.drawMapBorders(ctx, mapOffset, minX, minY, maxX, maxY, stroke, width);
+                } else if (mapOffset) {
+                    /* the minimap outline (type false, minimap grid off): a rectangle of the given
+                     * line width. drawMapBorders is the world border (OVL-03: its guard against a
+                     * map under 1000 units drew nothing on the ~200 px minimap). */
+                    ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
                 }
                 ctx.font = type ? defaultSettings.sectorsFontWeight + " " + defaultSettings.sectorsFontSize + "px " + defaultSettings.sectorsFontFamily : defaultSettings.miniMapFontWeight + " " + ~~(0.4 * posY) + "px " + defaultSettings.miniMapFontFamily;
                 ctx.textAlign = "center";
