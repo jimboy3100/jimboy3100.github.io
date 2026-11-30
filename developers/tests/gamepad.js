@@ -295,4 +295,9 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
    !!(r&&u&&l)&&ang(r)===0&&ang(u)===-90&&Math.abs(ang(l))===180);
   c.w.multiboxPlayerEnabled=0;const p1=at(0,-1);
   check('the same with P1 controlled: full up steers P1 up, around P1 on screen ((0 - 600) * 0.5 + 500 = 200; got '+(p1&&p1.join(','))+')',!!p1&&Math.round(Math.atan2(p1[1]-400,p1[0]-200)*180/Math.PI)===-90); }
+/* the Gamepad window lies above every window: it sets _lmEscTop before it is added (as the HUD editor
+ * and Discover), so a window under it leaves the Esc to it (winstack.js escFor; one Esc closed both) */
+{ const ui=_lmReadSource(_lmResolvePath('ogario/modules/gamepad-ui.js')).replace(/\r\n/g,'\n');
+  const o=ui.indexOf('\n    function open() {'),add=ui.indexOf('document.body.appendChild(modal);',o);
+  check('Gamepad window: _lmEscTop set on the window before it is added',o>0&&add>o&&/modal\._lmEscTop = true;/.test(ui.slice(o,add))); }
 console.log(fail?fail+' failed':'all gamepad checks passed');process.exit(fail?1:0);

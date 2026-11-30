@@ -386,6 +386,9 @@
             'background:var(--lm-w-bg,' + c.pc + ');border:1px solid ' + c.pc2 + ';border-top:3px solid ' + c.mc + ';border-radius:var(--lm-radius,6px);' +
             'box-shadow:0 8px 32px rgba(0,0,0,0.5);color:' + c.tc + ';font-family:inherit;font-size:var(--lm-w-fs,12px);overflow:hidden;text-align:left;');
         modal.id = 'lm-gp-modal';
+        /* above every window: the windows under it leave Esc to it (winstack.js escFor), as under
+         * the HUD editor and Discover (one Esc closed it and the window under it) */
+        modal._lmEscTop = true;
         modal.classList.add('lm-modal-container', 'lm-w');
         setDir(modal);
         var head = el('div', 'flex:none;display:flex;align-items:center;gap:8px;padding:var(--lm-w-hpad,6px 8px 6px 12px);border-bottom:1px solid ' + c.pc2 + ';background:var(--lm-w-head,linear-gradient(180deg,' + c.pc2 + ' 0%,' + c.pc + ' 100%));');
