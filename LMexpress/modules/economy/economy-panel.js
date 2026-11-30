@@ -310,11 +310,11 @@
         var hourlyTimerText;
 
 
-        /* Official: an event missing from the received list is available. */
+        /* Official: an event missing from the received list is available. No login yet
+         * (or a logout, which empties the state): the login always writes hourlyBonus. */
+        var noTimedEventLogin = !window._lmTimedEventState || !window._lmTimedEventState.hourlyBonus;
         if (
-            hourlySeconds ===
-            null &&
-            !window._lmTimedEventState
+            noTimedEventLogin
         ) {
             hourlyTimerText =
                 _lmUR('waitingServer');
@@ -366,9 +366,7 @@
 
         /* Official QuestsController: no dailyQuest event means a quest can start now. */
         if (
-            dailySeconds ===
-            null &&
-            !window._lmTimedEventState
+            noTimedEventLogin
         ) {
             dailyTimerText =
                 _lmUR('waitingServer');
