@@ -938,11 +938,16 @@
             if (sp) sp._lmFocusClaimed = false;
             /* the focus leaves the dead unit in focus: the grace of its respawn goes with it */
             var pf = f ? getActiveSpect(f) : null;
+            /* MB-R12: only respawn if auto-respawn is enabled (defaults to true). */
+            var _autoR = typeof defaultmapsettings !== 'undefined' && defaultmapsettings
+                ? defaultmapsettings.multiBoxAutoRespawn !== false : true;
             if (!sp) {
                 if (pf) pf._lmWantFocusAt = 0;
                 lmSetMbUnit(0);
-                /* a listener of the swap that chose another player meanwhile keeps its choice */
-                if (!legendmod.play && !window.multiboxPlayerEnabled) {
+                /* MB-R12: only respawn P1 if auto-respawn is enabled, not on
+                 * every player-selection action. A listener of the swap that
+                 * chose another player meanwhile keeps its choice. */
+                if (!legendmod.play && !window.multiboxPlayerEnabled && _autoR) {
                     play();
                 }
                 return true;
@@ -955,11 +960,12 @@
                 sp._lmWantFocusAt = Date.now();
                 if (sp.active !== true || sp.openSecond === false) sp._lmFocusOnSpawn = true;
                 else sp._lmFocusWait = 1;
-                if (sp.active !== true) sp.respawn();
+                /* MB-R12: only auto-respawn if the setting is enabled */
+                if (sp.active !== true && _autoR) sp.respawn();
                 return true;
             }
             if (pf && pf !== sp) pf._lmWantFocusAt = 0;
-            if (!sp.active) {
+            if (!sp.active && _autoR) {
                 sp.respawn();
             }
             lmSetMbUnit(sp.number, sp);

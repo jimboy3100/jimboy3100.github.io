@@ -1091,12 +1091,25 @@
             this.syncFromMbSlots();
             this.setProfile();
             /* MB-R06: re-apply the profile skin to the unit's existing cells
-             * so a mid-game profile change shows immediately. */
+             * so a mid-game profile change shows immediately. Refresh BOTH
+             * the target slot and any swapped slot (the holder). */
             if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers) {
-                var _unit = slot === 1 ? window.legendmod
-                    : (slot >= 2 && lmMbPlayers.slots[slot]) || null;
-                if (_unit && typeof _unit._lmRefreshProfileSkin === 'function') {
-                    _unit._lmRefreshProfileSkin();
+                var _refreshSlot = function (sl) {
+                    var _unit;
+                    if (sl === 1) {
+                        /* P1: window.legendmod is not a Spect — use spects[0]
+                         * (the main connection, which is a Spect instance). */
+                        _unit = typeof spects !== 'undefined' && spects && spects[0] ? spects[0] : null;
+                    } else {
+                        _unit = (sl >= 2 && lmMbPlayers.slots[sl]) || null;
+                    }
+                    if (_unit && typeof _unit._lmRefreshProfileSkin === 'function') {
+                        _unit._lmRefreshProfileSkin();
+                    }
+                };
+                _refreshSlot(slot);
+                if (holder !== -1 && holder !== slot - 1) {
+                    _refreshSlot(holder + 1);
                 }
             }
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
@@ -2316,7 +2329,10 @@
                         if (lmMbPlayers.ordered[u] && lmMbPlayers.ordered[u].slotId > maxSlot) maxSlot = lmMbPlayers.ordered[u].slotId;
                     }
                 }
-                maxSlot = Math.min(typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6, Math.max(2, maxSlot));
+                /* MB-R07: always show 6 profile buttons, independently of the
+                 * active playing capacity. Profile assignment is a configuration
+                 * action — it should not be limited by how many players are open. */
+                maxSlot = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
                 var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
                 var $menu = $('<div class="lm-mb-slot-menu"></div>');
                 for (var sl = 1; sl <= maxSlot; sl++) {

@@ -3731,8 +3731,9 @@ class Spect {
             if (isFood && !cell.removed) {
                 if (cell._lmFoodEnt) lmFoodTouch(cell);
                 /* only while this connection's transform is verified (lmFoodFrame adds its
-                 * pellets when it becomes so) */
-                else if (this._lmFeedOk()) lmFoodAdd(cell);
+                 * pellets when it becomes so) AND the connection is eligible for food
+                 * contribution (MB-R22: a dead player's pellets are from before its death). */
+                else if (this._lmFeedOk() && !(this.player === true && this.active === false)) lmFoodAdd(cell);
                 /* it feeds otherwise than the last frame saw and may change back before the next
                  * one (hidden tab, food hidden): the next frame looks at its pellets again */
                 if (typeof _lmFood !== 'undefined' && _lmFood.feed.has(this.number) && _lmFood.feed.get(this.number) !== !!this._lmFeedOk()) _lmFood.feed.delete(this.number);

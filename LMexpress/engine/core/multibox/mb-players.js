@@ -356,12 +356,21 @@ window.lmMbCapacity = lmMbCapacity;
 function lmMbProfileIdx(p) {
     var app = window.application, slot = lmMbSlotOf(p), s = app && app.mbSlots;
     if (s && s[slot - 1] != null) return s[slot - 1];
-    /* Only P1 and P2 have dedicated legacy fallbacks; P3–P6 get P1's profile
-     * rather than incorrectly inheriting P2's. */
+    /* Only P1 and P2 have dedicated legacy fallbacks; P3–P6 get a stable
+     * unique profile based on their slot number so they never implicitly
+     * borrow another player's skin or nickname. */
     if (!app) return 0;
     if (slot === 1) return app.selectedProfile;
     if (slot === 2) return app.selectedOldProfile;
-    return app.selectedProfile;
+    /* MB-R10: assign P3–P6 a unique profile that differs from P1 and P2.
+     * Cycle through available profiles starting from slot offset. */
+    var total = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
+    if (total <= 0) return 0;
+    var p1 = app.selectedProfile, p2 = app.selectedOldProfile;
+    var candidate = (slot - 1) % total;
+    if (candidate === p1 || candidate === p2) candidate = (candidate + 1) % total;
+    if (candidate === p1 || candidate === p2) candidate = (candidate + 1) % total;
+    return candidate;
 }
 window.lmMbProfileIdx = lmMbProfileIdx;
 /* legendmod.multiBoxPlayerExists: one writer, true while a unit (player) exists */

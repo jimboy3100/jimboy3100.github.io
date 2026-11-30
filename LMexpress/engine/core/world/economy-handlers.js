@@ -4199,19 +4199,26 @@
                 return;
             }
             if (mode === 'ingame') {
-                /* MB-R27: close any Full Map tiles that shouldn't be here in in-game mode
-                 * (a stale tile from a mode switch that didn't clean up) */
-                var _igCleaned = false;
+                /* MB-R27: close any Full Map tiles that shouldn't be here in in-game mode,
+                 * and enforce exactly one ordinary spectator (close extras). */
+                var _igCleaned = false, _igOrd = null;
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
                     if (s && !s.player && s.tile != null) {
                         if (typeof s.closeConnection === 'function') s.closeConnection();
                         sp[i] = null; _igCleaned = true;
+                    } else if (s && !s.player && s.tile == null) {
+                        if (_igOrd) {
+                            /* second ordinary spectator: close it */
+                            if (typeof s.closeConnection === 'function') s.closeConnection();
+                            sp[i] = null; _igCleaned = true;
+                        } else {
+                            _igOrd = s;
+                        }
                     }
                 }
                 if (_igCleaned) { sp = window.spects = sp.filter(Boolean); }
-                for (i = 0; i < sp.length; i++) if (sp[i] && !sp[i].player && sp[i].tile == null) return;
-                addSpectator();
+                if (!_igOrd) addSpectator();
                 return;
             }
             /* Full Map on and the player moved to Teams / Battle Royale, or the server has too many
@@ -4251,8 +4258,13 @@
                         continue;
                     }
                     have[s.tile] = true;
+                    open++;
+                } else if (!s.player) {
+                    /* MB-R27: ordinary spectators do not belong in Full Map mode.
+                     * Close them so they do not count against the tile limit. */
+                    if (typeof s.closeConnection === 'function') s.closeConnection();
+                    continue;
                 }
-                if (!s.player) open++;
                 keep.push(s);
             }
             if (keep.length !== sp.length) window.spects = keep;

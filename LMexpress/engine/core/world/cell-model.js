@@ -1731,6 +1731,9 @@ window.ogarbasicassembly = ogarbasicassembly;
             var key = app.customSkinsMap[this._lmFbKey];
             var img = key && app.customSkinsCache[key + "_cached4"];
             if (!img || img._failed || !(img.naturalWidth > 0 || img.width > 0)) return null;
+            /* MB-R02: a profile skin set by the owner prevents nick-based
+             * resolution from overwriting it (matches the Canvas2D main guard). */
+            if (this._lmProfileSkin && !this.skin) return null;
             return app.getCustomSkin(this.targetNick, this.color, this.skin) ? img : null;
         };
         /* The live chat line this cell shows as a bubble, or null. Only showChat (and
@@ -3580,7 +3583,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                     if (!_wasWebGL || _fgN) {
                         var _tc = _fgN || style;
                         if (_fgN) {
-                            node = lmSkinsShown() && !this.isEjected
+                            /* MB-R02: a profile skin set by the owner prevents nick-based
+                             * resolution from overwriting it (matches the Canvas2D main guard). */
+                            node = lmSkinsShown() && !this.isEjected && !(this._lmProfileSkin && !this.skin)
                                 ? application.getCustomSkin(this.targetNick, this.color, this.skin, false, !!(this.isPlayerCell || this.isPlayerCellMulti)) : null;
                         }
                         var _txtReady = false, _nickDone = false;
@@ -3624,8 +3629,10 @@ window.ogarbasicassembly = ogarbasicassembly;
                         var _mergeOn = !!(window.ExternalScripts && window.legendmod5.mergeTimer) && !drawRender._lmGlMerged(this);
                         /* the GL text pass drew the bubble (_lmGlMarks) */
                         if (_glMk) _chatCe = null;
+                        /* MB-R02: a profile skin set by the owner prevents nick-based
+                         * resolution from overwriting it (matches the Canvas2D main guard). */
                         var _lab = _mergeOn && !cellMoved ? this.lmLabels(y,
-                            (defaultmapsettings.hideTeammatesNames && lmSkinsShown() && !this.isEjected)
+                            (defaultmapsettings.hideTeammatesNames && lmSkinsShown() && !this.isEjected && !(this._lmProfileSkin && !this.skin))
                                 ? application.getCustomSkin(this.targetNick, this.color, this.skin, false, !!(this.isPlayerCell || this.isPlayerCellMulti)) : null) : 0;
                         if (!(_lab & 1)) _mergeOn = false;
                         if (_chatCe || _mergeOn) {
