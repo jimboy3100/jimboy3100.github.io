@@ -10,8 +10,9 @@ type LmBrand<T, Name extends string> = T & { readonly __lmBrand: Name };
 type CellId = LmBrand<number, 'CellId'>;
 
 /* A connection's number: 0 for the main client (window.legendmod), spect.number for a spect.js
- * connection (multibox unit, Full Map tile, in-game spectator). The same value is cell.spectator /
- * cell._lmSrc, the key of lmMbPlayers.bySource and window.multiboxPlayerEnabled (null: the main). */
+ * connection (multibox unit, Full Map tile, in-game spectator). The same value is cell._lmSrc
+ * (cell.spectator on a unit's cells), the key of lmMbPlayers.bySource and window.multiboxPlayerEnabled
+ * (null: the main). */
 type ConnectionId = LmBrand<number, 'ConnectionId'>;
 
 /* An index into the profiles list (map-settings.js `profiles`): application.selectedProfile,
