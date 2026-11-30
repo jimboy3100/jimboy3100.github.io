@@ -476,7 +476,7 @@ interface LmApplication {
     joinParty(): void;
     leaveParty(): void;
     closeParty(): void;
-    flushData(): void;
+    flushData(keepSkins?: boolean): void;
     _lmResetSentPartyData(): void;
     flushPartyData(): void;
     flushCells(): void;

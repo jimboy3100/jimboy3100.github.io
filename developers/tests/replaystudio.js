@@ -258,7 +258,9 @@ function driverEnv(packets, opts) {
   };
   env.connect = connect;
   g.$ = sel => ({ val(v) { if (v === undefined) return sel === '#server-token' ? token : ''; if (sel === '#server-token') token = v; }, trigger() { if (sel === '#server-join') g.setTimeout(() => connect(token), 5); }, hide() { }, text: () => '' });
-  g.application = { customSkinsMap: { bob: 'https://own.example/bob.png' }, flushData() { }, gameServerJoin(t) { token = t; g.setTimeout(() => connect(t), 5); } };
+  /* flushData as the game's (app-skins.js): without keepSkins the skins map goes to the latest live
+   * recording's game info and is emptied (flushSkinsMap) */
+  g.application = { customSkinsMap: { bob: 'https://own.example/bob.png' }, flushData(keepSkins) { if (keepSkins) return; const k = g.temporaryRecordedProtocol; if (k && g.RecordedArenasSpecifications[k]) g.RecordedArenasSpecifications[k].push(JSON.stringify(this.customSkinsMap)); this.customSkinsMap = Object.create(null); }, gameServerJoin(t) { token = t; g.setTimeout(() => connect(t), 5); } };
   const l = g.legendmod = {
     ws: 'wss://live.example:443', play: false, indexedCells: {}, cells: [], playerCells: [], playerCellIDs: [], food: [], viruses: [], removedCells: [], cellcolors: Object.create(null),
     mapMinX: -500, mapMaxX: 500, mapSize: 1000, _lmServerBorder: null, viewX: 77, scale: 1, leaderboard: [{ nick: 'live', id: 9 }], playerPosition: 3, isLegendWorld: !!opts.el,
@@ -512,6 +514,19 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     e.connect('wss://live.example:443');
     e.advance(100);
     check('change selection then close: joining a live server ends the replay once (' + e.log.join(' ') + ')', e.g._lmEvReplayOn === false && e.log.join() === 'replayStart,replayStop:left');
+  }
+  {
+    /* R1: a seek back resets the world but keeps the recording's skins, and the live recording's
+     * game info gets no entry */
+    const e = driverEnv();
+    e.g.temporaryRecordedProtocol = 'wss://live.example:443';
+    e.g.RecordedArenasSpecifications['wss://live.example:443'] = [1700000000000, ':ffa', 'EU', 'me'];
+    const k = e.add('wss://r1.example/1', small);
+    e.start(k, 0, true);
+    e.advance(400);
+    e.RS.drive.seek(2, false); e.advance(200);
+    e.RS.drive.seek(1, false); e.advance(200);
+    check("seek back: the recording's skins stay and the live recording's game info gets nothing", e.st().pos === 1 && e.g.application.customSkinsMap.bob === 'https://rec.example/bob.png' && e.g.RecordedArenasSpecifications['wss://live.example:443'].length === 4);
   }
   {
     /* paused replay -> a live server: everything is back at once (nothing ticks while paused) */

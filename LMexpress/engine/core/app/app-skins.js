@@ -2168,9 +2168,12 @@
             $('#party-token, .party-token').val('');
             $('.party-icon-back').click();
         },
-        flushData() {
+        /* keepSkins: a replay's world reset (lmReplayResetWorld) keeps the skins map: it holds the
+         * recording's skins (Replay Studio applySkins) and is not the live recording's to save */
+        /** @param {boolean} [keepSkins] */
+        flushData(keepSkins) {
             this.flushPartyData();
-            this.flushSkinsMap();
+            if (!keepSkins) this.flushSkinsMap();
             this.flushChatData();
             this.cancelTargeting();
             ogario.play = false;

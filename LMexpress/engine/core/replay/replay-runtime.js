@@ -6,7 +6,9 @@
 
 /* An empty world before a replay starts (also used by Replay Studio to seek back). */
 function lmReplayResetWorld() {
-    application.flushData()
+    /* the skins map stays: a seek back keeps the recording's skins, and the live recording's game
+     * info gets no entry (the server change before the replay saved and emptied it already) */
+    application.flushData(true)
     legendmod.indexedCells = {}
     legendmod.cells = []
     legendmod.removedCells = []
