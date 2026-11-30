@@ -401,6 +401,11 @@ for (const how of ['terminate', 'beforecalculation']) {
             vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
             (o.units || []).forEach((u) => ctx.spects.push(Object.assign({ player: true, active: true, socket: {}, playerCellIDs: [], respawn() { log.push('respawn ' + this.number); } }, u)));
             ctx.multiboxPlayerEnabled = o.focus || null;
+            if (o.room) {
+                ctx.application.ws = 'wss://el.example/el-room/ABCDEF?t=spent';
+                ctx._lmIsRoomUrl = (u) => typeof u === 'string' && u.indexOf('/el-room/') !== -1;
+                ctx._lmRoomOpen = (t) => { log.push('room ' + t); };
+            }
             ctx.application.quickResp();
             return { log: log.join(), units: ctx.spects.length, play: ctx.legendmod.play };
         };
@@ -412,6 +417,10 @@ for (const how of ['terminate', 'beforecalculation']) {
         check('quick respawn, the selected unit alive: nothing (no reconnect of everything)', r.log === '', r.log);
         r = run({ mainAlive: true, focus: null, units: [{ number: 2, player: false }] });
         check('quick respawn without units (a spectator only): reconnects as before', r.log === 'reconnect wss://x,tryResp' && r.play === false, r.log);
+        r = run({ mainAlive: false, focus: null, room: true });
+        check('quick respawn in a private room, dead: Play on the same connection (no reconnect with the spent ticket)', r.log === 'tryResp', r.log);
+        r = run({ mainAlive: true, focus: null, room: true });
+        check('quick respawn in a private room, alive: the room window (Rejoin), no reconnect', r.log === 'room rejoin' && r.play === true, r.log);
     }
 }
 /* decision 8: lmMbSteersLiving, the one test the death menus and the spectate click / tap ask (the

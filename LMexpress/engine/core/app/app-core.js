@@ -693,6 +693,19 @@
                     this.tryResp();
                     return;
                 }
+                /* private room: its single-use ticket is spent, a reconnect would drop the player.
+                 * Dead: Play on the same connection; alive: the room window asks for a new ticket
+                 * (as gameServerReconnect) */
+                if (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) {
+                    if (ogario.play) {
+                        if (typeof window._lmRoomOpen === 'function') window._lmRoomOpen('rejoin');
+                        return;
+                    }
+                    clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
+                    this.retryResp = 0;
+                    this.tryResp();
+                    return;
+                }
                 this.gameServerConnect(this.ws);
                 ogario.play = false;
                 clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
