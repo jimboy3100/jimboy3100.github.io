@@ -5,7 +5,8 @@
  * on it (Team5 board image, NamePerm and Troll on Death after the toast's button, the troll also
  * without the Dying Light script's playSound); the admin row's disconnect buttons type their line
  * and a teammate gets the reconnect toast. The menu buttons of boot/event-bindings.js: Tk&Pw / TkAll copy
- * the password also after a join by token; turning the shortcut bar off closes its rows, so one press reopens one.
+ * the password also after a join by token; turning the shortcut bar off closes its rows, so one press reopens one;
+ * a name search started twice keeps quiet about the first one's 8 s fallback.
  * node developers/tests/shortcutrows.js [LMexpress.js] [ogario.v4.js] */
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
@@ -178,6 +179,29 @@ ctx.LM.boot.bindEvents();
     sho.click(); ctx.setytfunction();               /* on again, one press on Youtube */
     check('...and after it is on again one press opens the row', shown() === '#yt-hud', shown());
     ctx.setytfunction();
+}
+/* 9. the player search: two quick searches (a double click, or paste then Enter) */
+{
+    const sockets = [], timers = [], handled = [];
+    function FakeWS(url) { this.url = url; this.readyState = 0; sockets.push(this); }
+    FakeWS.prototype.send = function () { }; FakeWS.prototype.close = function () { };
+    FakeWS.OPEN = 1;
+    ctx.WebSocket = FakeWS;
+    const runNow = ctx.setTimeout;
+    ctx.setTimeout = (f, ms) => { timers.push({ f, ms }); return timers.length; };
+    const fire8s = () => { timers.splice(0).filter((t) => t.ms === 8000).forEach((t) => t.f()); };
+    ctx.searchHandler = (q) => handled.push(q);
+    node('#searchInput').v = 'SomePlayer';
+    const t5 = toasts.length;
+    node('#searchBtn').click(); node('#searchBtn').click();
+    sockets[1].readyState = 1; sockets[1].onopen();     /* the second (current) search connects */
+    fire8s();
+    check('two quick searches: the 8 s fallback of the first stays quiet (no "server down", the player is not moved)',
+        toasts.length === t5 && handled.length === 0, toasts.slice(t5).map((t) => t.msg).join() + ' / ' + handled.join());
+    node('#searchBtn').click(); fire8s();                 /* a search server that does not answer */
+    check('...a search that never opens still warns and falls back to the server search',
+        toasts.length === t5 + 1 && toasts[t5].kind === 'warning' && handled.join() === 'SomePlayer', toasts.length - t5 + ' / ' + handled.join());
+    ctx.setTimeout = runNow;
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
 process.exit(failed ? 1 : 0);

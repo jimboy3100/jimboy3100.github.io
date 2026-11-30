@@ -128,7 +128,8 @@
                 var client = window.getSNEZServers();
                 var opened = false, fellBack = false;
                 var fallback = function () {
-                    if (opened || fellBack) return;
+                    /* a newer search replaced this client (snez-relay.js drops its onopen): that search reports */
+                    if (opened || fellBack || !client.isCurrent()) return;
                     fellBack = true;
                     if (window.toastr) toastr.warning(xT('lmx.ex.searchServerDown'));
                     if (q && typeof window.searchHandler === 'function') window.searchHandler(q);
