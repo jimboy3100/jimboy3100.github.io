@@ -68,22 +68,25 @@ const appMethods = ['        multiboxchange() {', '        multiboxswap() {'].ma
 const deathSwitch = block(v4, "if ((defaultmapsettings.mbSwitchAfterDeath || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) && typeof spects !== 'undefined' && spects && spects.length > 0) {");
 const k = v4.indexOf('ALL OTHER SERVERS');
 const ucElse = k < 0 ? null : block(v4, 'else {', k);
+const isElClient = block(v4, 'function _isExpandingLandClient(');
 const idxFilter = block(v4, '    function lmIdxFilter(');
 const spawnGap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
-if (a < 0 || b < 0 || !respawn || !spawnGap || appMethods.some((m) => !m) || !deathSwitch || !ucElse || !idxFilter) { console.log('FAIL code not found'); process.exit(1); }
+if (a < 0 || b < 0 || !respawn || !spawnGap || appMethods.some((m) => !m) || !deathSwitch || !ucElse || !idxFilter || !isElClient) { console.log('FAIL code not found'); process.exit(1); }
 function death(o) {
-    const ctx = { console: { log: noop, warn: noop }, toastr: {}, Date, menuShown: 0, menuHidden: 0, respawns: 0 };
+    const ctx = { console: { log: noop, warn: noop }, toastr: {}, Date, menuShown: 0, menuHidden: 0, respawns: 0, timers: [] };
     ctx.window = ctx;
+    ctx.setTimeout = (f, ms) => { ctx.timers.push({ f, ms }); return ctx.timers.length; };
     vm.createContext(ctx);
     vm.runInContext(v4.slice(a, b), ctx);
     vm.runInContext(spawnGap + '\nwindow.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.connectionOpened = true; }\n' +
         'isSocketOpen() { return true; }\nhandleSendNick() { window.respawns++; return true; }\n' + respawn + '\n}\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: true, mbAutoRespawn: false };\n' +
-        'var application = window.application = { hideMenu() { window.menuHidden++; }, showMenu() { window.menuShown++; }, mbSlots: [0, 1], selectedOldProfile: 0,\n' +
+        /* showMenu drops a call during the Expanding Land death UI lock (app-core.js) */
+        'var application = window.application = { hideMenu() { window.menuHidden++; }, showMenu() { if (_isExpandingLandClient(legendmod) && Number(window._elDeathUiLockedUntil) > Date.now()) window.menuDropped = (window.menuDropped || 0) + 1; else window.menuShown++; }, mbSlots: [0, 1], selectedOldProfile: 0,\n' +
         'onPlayerDeath() {\n' + deathSwitch + '\n},\n' + appMethods.join(',\n') + '};\n' +
         'function lmIdxClear(a) { return []; }\n' + idxFilter + '\n' +
         'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: true, playerCells: [], cells: [], food: [], viruses: [], removedCells: [], indexedCells: {} }, LM = legendmod;\n' +
-        'var profiles = [], ogarcopythelb = {}; function play() { legendmod.play = true; }\n' +
+        'var profiles = [], ogarcopythelb = {}; function play() { legendmod.play = true; }\n' + isElClient + '\n' +
         'window.mainDies = function () { legendmod.play = false; ' + ucElse.slice(4) + ' };', ctx);
     const u = new ctx.Unit(1); u.active = o.unitAlive;
     ctx.spects.length = 0; ctx.spects.push(u);
@@ -93,7 +96,9 @@ function death(o) {
     if (o.removed) { o.removed.forEach((c, i) => { c._removedIdx = i; }); ctx.legendmod.removedCells = o.removed; }
     /* o.holes: empty entries in the main connection's cell list and index */
     if (o.holes) { ctx.legendmod.cells = [null, { spectator: 1 }, { spectator: 0 }]; ctx.legendmod.indexedCells = { 5: null, 6: { spectator: 1 }, 7: { spectator: 0 } }; }
-    try { ctx.mainDies(); } catch (e) { ctx.threw = String(e && e.message || e); }
+    /* o.elLock: Expanding Land, the eat FX just set the 650 ms death UI lock (world-cell-updates.js) */
+    if (o.elLock) { ctx.legendmod.serverType = 'expandingland'; ctx.legendmod.isLegendWorld = true; ctx._elDeathUiLockedUntil = Date.now() + 650; }
+    try { ctx.mainDies.call(ctx.legendmod); } catch (e) { ctx.threw = String(e && e.message || e); }
     return ctx;
 }
 {
@@ -116,6 +121,22 @@ function death(o) {
     check('    ... main dies in the background (the living unit in focus): the focus stays on the unit, no menu, the dead main view flushed as with the setting on',
         offBg.menuShown === 0 && offBg.multiboxPlayerEnabled === 1 && offBg.mainPlayerDeadMbActive === true,
         'menu ' + offBg.menuShown + ' focus=' + offBg.multiboxPlayerEnabled + ' flushed=' + offBg.mainPlayerDeadMbActive);
+    /* EL2-2: Expanding Land, the unit dead (or connecting), the eat FX's death UI lock running:
+     * showMenu dropped the one call and the menu never came back; it waits for the lock's end */
+    const el = death({ unitAlive: false, elLock: true });
+    const elT = el.timers.slice();
+    el._elDeathUiLockedUntil = 0; /* the lock ran out */
+    elT.forEach((t) => t.f());
+    check('EL2-2: Expanding Land, main dies beside a dead unit during the death UI lock: the menu comes when the lock ends',
+        !el.threw && el.menuShown === 1 && !el.menuDropped && elT.length === 1 && elT[0].ms > 600 && elT[0].ms <= 670,
+        (el.threw || '') + ' menu ' + el.menuShown + ' dropped=' + el.menuDropped + ' timers=' + elT.map((t) => t.ms).join());
+    const elBack = death({ unitAlive: false, elLock: true });
+    elBack.legendmod.play = true; /* played again before the lock ended */
+    elBack._elDeathUiLockedUntil = 0;
+    elBack.timers.forEach((t) => t.f());
+    check('    ... played again before the lock ended: no menu', elBack.menuShown === 0 && !elBack.menuDropped, 'menu ' + elBack.menuShown);
+    const elNoLock = death({ unitAlive: false });
+    check('    ... no lock (other servers): the menu at once, no timer', elNoLock.menuShown === 1 && elNoLock.timers.length === 0, 'menu ' + elNoLock.menuShown);
     /* fading removed cells: the main connection's go, the unit's stay with their new slots
      * (the frame drops a hidden one only when its slot is right) */
     const rm = [{ spectator: 0 }, { spectator: 1 }, { spectator: 0 }, { spectator: 1 }];

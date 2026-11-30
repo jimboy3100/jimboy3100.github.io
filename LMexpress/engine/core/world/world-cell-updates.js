@@ -2527,11 +2527,23 @@
                      * still plays, whether onPlayerDeath gave it the focus ("Auto-switch focus after
                      * death" on) or the focus stayed on the dead main player (off; it opened the menu
                      * then). With no living unit this used to call multiboxswap, which hid the menu
-                     * and spawned the dead unit, also with "Background auto-respawn" off. */
+                     * and spawned the dead unit, also with "Background auto-respawn" off.
+                     * On Expanding Land beside a multibox unit (dead or connecting) the eat FX's
+                     * death UI lock (_elDeathUiLockedUntil) may still run: showMenu drops a call
+                     * then and nothing called it again, so the menu never came back. It waits for
+                     * the lock's end, unless the player or a unit plays again meanwhile. */
                     if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) {
-                        application.showMenu(
-                            300
-                        );
+                        var _lmDeadMain = this;
+                        var _lmUiLockLeft = _isExpandingLandClient(this) ? (Number(window._elDeathUiLockedUntil) || 0) - Date.now() : 0;
+                        if (_lmUiLockLeft > 0) {
+                            setTimeout(function () {
+                                if (!_lmDeadMain.play && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) application.showMenu(300);
+                            }, _lmUiLockLeft + 10);
+                        } else {
+                            application.showMenu(
+                                300
+                            );
+                        }
                     }
                 }
             }
