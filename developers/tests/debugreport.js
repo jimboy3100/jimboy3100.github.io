@@ -57,7 +57,7 @@ function page(opts) {
     p.ctx.lmCopyDebugInfo();
     check('copy: nothing works -> warning and the text in the console', p.toasts.length === 1 && p.toasts[0][0] === 'warning' && p.logs.length === 1 && p.logs[0].indexOf('Legend Mod build') === 0);
 
-    check('Settings link uses it', /"#lm-copy-debug", function \(ev\) \{\n[^}]*lmCopyDebugInfo\(\);/.test(main));
+    check('Settings link uses it', /"#lm-copy-debug", (?:\/\*\*[^*]*\*\/ )?function \(ev\) \{\r?\n[^}]*lmCopyDebugInfo\(\);/.test(main));
     console.log(fail ? fail + ' FAILED' : 'all debug report checks passed');
     process.exit(fail ? 1 : 0);
 })();

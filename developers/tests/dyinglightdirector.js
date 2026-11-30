@@ -11,7 +11,8 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const rd = f => _lmReadSource(f).replace(/\r\n/g, '\n');
 const main = rd('ogario/ogario.v4.js'), dl = rd('extras/dyinglight.js');
-const cutIn = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
+/* an end marker written as a block comment may now be a JSDoc comment (the checked engine files): '/* X' also finds '/** X' */
+const cutIn = (src, a, b) => { const i = src.indexOf(a); let j = src.indexOf(b, i + a.length); if (j < 0 && b.indexOf('/* ') >= 0) j = src.indexOf(b.replace('/* ', '/** '), i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 let fail = 0;
 const check = (n, c, why) => { console.log((c ? "ok   " : "FAIL ") + n + (c || why === undefined ? "" : " (" + why + ")")); if (!c) fail++; };
 

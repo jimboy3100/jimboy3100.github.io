@@ -154,7 +154,11 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
       const key = '$(document).on("click", "#top5-pos .set-target", ';
       const i = src.indexOf(key);
       chk('team list target click handler found', i >= 0);
-      const fsrc = src.slice(i + key.length, close(i + key.length));
+      /* the handler may start with its JSDoc (@this): skip it, the cut begins at `function` */
+      let at = i + key.length;
+      const doc = /^\/\*\*[\s\S]*?\*\/\s*/.exec(src.slice(at, at + 200));
+      if (doc) at += doc[0].length;
+      const fsrc = src.slice(at, close(at));
       const targets = [];
       const c2 = { app: { setTarget: id => targets.push(id) }, defaultmapsettings: { showTargeting: false }, parseInt,
           $: () => ({ attr: () => '777001' }) };
