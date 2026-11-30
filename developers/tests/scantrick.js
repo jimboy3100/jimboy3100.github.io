@@ -111,22 +111,67 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
   vm.createContext(mctx);
   vm.runInContext(winSrc, mctx);
   vm.runInContext('(function () { ' + canSrc + ' }).call(self_)', mctx);
+  /* the one emulated-mouse test, LMmobile.js lmIsEmulatedMouse (a fake clock for the 700 ms window) */
+  const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r/g, '');
+  const hi = mob.indexOf('    var _lmLastTouchAt = 0;'), hj = mob.indexOf('\n    };\n', mob.indexOf('window.lmIsEmulatedMouse = function'));
+  check('LMmobile.js: lmIsEmulatedMouse found', hi > 0 && hj > hi);
+  let now = 1e6;
+  const touch = {};
+  const hctx = { Date: { now: () => now }, window: { addEventListener: (t, f, o) => { touch[t] = !!(o && o.capture) && f; } } };
+  vm.createContext(hctx);
+  vm.runInContext(mob.slice(hi, hj + 7), hctx);
+  const emu = hctx.window.lmIsEmulatedMouse;
+  check('LMmobile.js: touchstart, touchend and touchcancel are tracked (capture)', ['touchstart', 'touchend', 'touchcancel'].every((t) => typeof touch[t] === 'function'));
+  mctx.window.lmIsEmulatedMouse = emu;
+  const fromTouch = { firesTouchEvents: true }, fromMouse = { firesTouchEvents: false };
   for (const [name, fn] of [['window capture listener', mctx.winMove], ['canvas.onmousemove', mctx.self_.canvas.onmousemove]]) {
     check(name + ': found', typeof fn === 'function');
     if (typeof fn !== 'function') continue;
     mctx.window.LM_IS_MOBILE = true;
     at(800, 300);
+    fn({ clientX: 10, clientY: 20, isTrusted: true, sourceCapabilities: fromTouch });
+    check(name + ': phone, a trusted mousemove from touch (emulated after a tap) leaves the cursor', LM.clientX === 800 && LM.clientY === 300);
+    now += 5000; touch.touchend();
     fn({ clientX: 10, clientY: 20, isTrusted: true });
-    check(name + ': phone, a trusted (emulated after a tap) mousemove leaves the cursor', LM.clientX === 800 && LM.clientY === 300);
-    fn({ clientX: 10, clientY: 20, isTrusted: false });
+    check(name + ': phone, no sourceCapabilities: a trusted mousemove within 700 ms of a touch leaves the cursor', LM.clientX === 800 && LM.clientY === 300);
+    fn({ clientX: 11, clientY: 21, isTrusted: true, sourceCapabilities: fromMouse });
+    check(name + ': phone, a real mouse (sourceCapabilities, not from touch) moves it even right after a touch', LM.clientX === 11 && LM.clientY === 21);
+    now += 800;
+    fn({ clientX: 12, clientY: 22, isTrusted: true });
+    check(name + ': phone, no sourceCapabilities: a trusted mousemove 800 ms after the last touch moves it (a mouse connected later)', LM.clientX === 12 && LM.clientY === 22);
+    fn({ clientX: 10, clientY: 20, isTrusted: false, sourceCapabilities: fromTouch });
     check(name + ': phone, an untrusted (joystick mouseAt) mousemove moves it', LM.clientX === 10 && LM.clientY === 20);
     mctx.window.LM_IS_MOBILE = false;
-    fn({ clientX: 30, clientY: 40, isTrusted: true });
+    fn({ clientX: 30, clientY: 40, isTrusted: true, sourceCapabilities: fromTouch });
     check(name + ': desktop, a real mousemove moves it', LM.clientX === 30 && LM.clientY === 40);
   }
+  /* window.onmousedown / onmouseup (input-handlers.js): only the MOUSE LEFT trigger of an emulated
+   * tap is skipped; a real mouse on a tablet runs it, and the mouseup release is never filtered */
   const md = cutN('    window.onmousedown = function (event) {', '    window.onmouseup = function (event) {');
-  check('window.onmousedown: a phone skips the MOUSE LEFT hotkey of an emulated (trusted) tap only',
-    /else if \(_lmCmd\) \{\s*(\/\*[\s\S]*?\*\/\s*)?if \(1 === event\.which && window\.LM_IS_MOBILE && event\.isTrusted\) return;/.test(md));
+  const mu = cutN('    window.onmouseup = function (event) {', "    window.addEventListener('mouseup', function (event) {");
+  const down = [], up = [];
+  const ictx = { window: { LM_IS_MOBILE: true, lmIsEmulatedMouse: emu, legendmod: null }, LM: { _lmSpecClickAt() {} },
+    _lmMouseHeld: {}, _lmMouseCmdHeld: {}, _lmIsHkField: () => false, _lmMouseCmd: (w) => w === 1 ? 'split' : '',
+    $: () => ({ is: () => false }), defaultmapsettings: {}, drawRender: {}, application: {},
+    _lmMouseCmdDown: (w, c) => { down.push(c); ictx._lmMouseCmdHeld[w] = c; },
+    hotkeysCommand: { split: { keyUp: () => up.push('split') } } };
+  vm.createContext(ictx);
+  vm.runInContext(md + mu, ictx);
+  const mev = (o) => Object.assign({ which: 1, target: {}, preventDefault() {} }, o);
+  now += 5000;
+  ictx.window.onmousedown(mev({ isTrusted: true, sourceCapabilities: fromTouch }));
+  check('window.onmousedown: phone, a tap\'s emulated click does not run the MOUSE LEFT hotkey', down.length === 0);
+  ictx.window.onmousedown(mev({ isTrusted: true, sourceCapabilities: fromMouse }));
+  check('window.onmousedown: real mouse on a tablet: the left-click hotkey works', down.join() === 'split');
+  touch.touchstart();
+  ictx.window.onmouseup(mev({ isTrusted: true }));
+  check('window.onmouseup: the release is never filtered (a real button held across a touch is released)', up.join() === 'split');
+  now += 800;
+  ictx.window.onmousedown(mev({ isTrusted: true }));
+  check('window.onmousedown: no sourceCapabilities, 800 ms after the last touch: the left-click hotkey works', down.length === 2);
+  ictx.window.LM_IS_MOBILE = false;
+  ictx.window.onmousedown(mev({ isTrusted: true, sourceCapabilities: fromTouch }));
+  check('window.onmousedown: desktop runs the left-click hotkey', down.length === 3);
   at(800, 300);
 }
 

@@ -3746,8 +3746,9 @@
                 function (e) {
                     /* phones (LMmobile.js, touch-only): the browser's emulated mousemove after a
                      * tap turned the cell toward the tapped minimap, leaderboard or button; the
-                     * joystick steers with its own (untrusted) mouseAt events */
-                    if (window.LM_IS_MOBILE && e.isTrusted) return;
+                     * joystick steers with its own (untrusted) mouseAt events; a real mouse still
+                     * moves it (LMmobile.js lmIsEmulatedMouse) */
+                    if (window.LM_IS_MOBILE && window.lmIsEmulatedMouse(e)) return;
                     app.clientX =
                         e.clientX;
 

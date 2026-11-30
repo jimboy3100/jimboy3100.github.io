@@ -176,9 +176,9 @@
 
             this.canvas.onmousemove =
                 function (event) {
-                    /* phones: only the joystick's own (untrusted) events move the cursor, not
-                     * the browser's emulated mousemove after a tap (see world-cell-updates.js) */
-                    if (window.LM_IS_MOBILE && event.isTrusted) return;
+                    /* phones: the browser's emulated mousemove after a tap does not move the
+                     * cursor (LMmobile.js lmIsEmulatedMouse); a real mouse and the joystick do */
+                    if (window.LM_IS_MOBILE && window.lmIsEmulatedMouse(event)) return;
                     LM.clientX =
                         event.clientX;
 

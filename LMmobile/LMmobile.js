@@ -26,6 +26,23 @@
     /* loaded twice: two sets of buttons, every tap split twice */
     if (window.LM_IS_MOBILE) return;
     window.LM_IS_MOBILE = true;
+    /* The browser's emulated (compatibility) mouse events after a tap are trusted like a real mouse.
+     * The one test of the mouse listeners (world-cell-updates.js, render-webgl-init.js,
+     * input-handlers.js): a trusted event whose source fires touch events, or, where the browser has
+     * no sourceCapabilities, one within 700 ms of a touch. A mouse or trackpad connected later still
+     * moves the cell; the joystick's own (untrusted) mouseAt events always pass. */
+    var _lmLastTouchAt = 0;
+    var _lmTouchSeen = function () { _lmLastTouchAt = Date.now(); };
+    window.addEventListener('touchstart', _lmTouchSeen, { capture: true, passive: true });
+    window.addEventListener('touchend', _lmTouchSeen, { capture: true, passive: true });
+    window.addEventListener('touchcancel', _lmTouchSeen, { capture: true, passive: true });
+    /** @param {MouseEvent} e @returns {boolean} */
+    window.lmIsEmulatedMouse = function (e) {
+        if (!e || !e.isTrusted) return false;
+        var sc = /** @type {{ sourceCapabilities?: { firesTouchEvents?: boolean } | null }} */ (/** @type {unknown} */ (e)).sourceCapabilities;
+        if (sc && typeof sc.firesTouchEvents === 'boolean') return sc.firesTouchEvents;
+        return Date.now() - _lmLastTouchAt < 700;
+    };
     /* drawRender.resizeCanvas gives phones their 2x backing store from this flag, but the canvas
      * was sized before the flag existed and stayed 1x until the first rotation, fullscreen or menu
      * resize. Apply it once as soon as the renderer is there (at most 15 s of polling). */
