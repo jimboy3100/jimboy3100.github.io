@@ -323,6 +323,11 @@ check('userscript: nothing of agar.io yet: early', timingOf([]) === 'early');
 check('userscript: an extension\'s inline script (createElement, so async): early', timingOf([el({ async: true })]) === 'early');
 check('userscript: an inline script put in <html> at document start: early', timingOf([el({}, 'html')]) === 'early');
 check('userscript: an ordered data: script, JSON data, a module: early', timingOf([el({ src: 'data:text/javascript,1' }), el({ type: 'application/ld+json' }), el({ type: 'module' })]) === 'early');
+/* agar.io's AdinPlay tag may already be downloading on a partial start: its interstitial (no ad unit, GPT's
+ * "defineOutOfPageSlot(undefined, 5)") is switched off in the takeover screen; an early start writes no script */
+const adOff = /<head><meta charset="utf-8"><script>try \{ if \(window\.aiptag\) window\.aiptag\.disableInterstitialAd = true;/;
+check('userscript: a partial start switches off AdinPlay\'s interstitial at the takeover', adOff.test(runUs('/', [el({})]).writes[0] || ''));
+check('userscript: an early start: no script in the takeover screen', !/<script/i.test(runUs('/', []).writes[0] || ''));
 
 /* one bootstrap: developers/loader/shared.js is in both loaders as developers/loader-build.js writes it */
 const loaderBuild = require(path.join(__dirname, '..', 'loader-build.js'));

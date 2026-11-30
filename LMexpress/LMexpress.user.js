@@ -259,8 +259,15 @@ var startedLate = timing !== 'early';
 /* ---- takeover: agar.io's page is replaced by a loading screen in the player's menu colours.
  * document.open() stops its parser and drops the rest of it with its scripts. Not window.stop(): it
  * marks the parser as aborted, and the browser then ignored the later write of the mode's page
- * (a white page). Nothing of agar.io is disabled: WebSocket, timers, fetch... stay as they are. ---- */
+ * (a white page). Nothing of agar.io is disabled: WebSocket, timers, fetch... stay as they are.
+ * One exception on a partial or late start: agar.io's head (window.aiptag, then the async AdinPlay tag) may
+ * already have started its ad SDK, which still runs after document.open(). Its automatic interstitial has
+ * no ad unit in AdinPlay's agar.io config ("agar-io_interstitial", no adserver id), so GPT logged
+ * "Invalid arguments: googletag.defineOutOfPageSlot(undefined, 5)" on the Legend page. Legend Mod shows no
+ * agar.io ads: aiptag.disableInterstitialAd, AdinPlay's own switch, is set in agar.io's world at the
+ * takeover, so a tag still downloading starts without it (an early start never has the tag). ---- */
 var themeBg = '#00243e', themeBar = '#01d9cc';
+var adGuard = startedLate ? '<script>try { if (window.aiptag) window.aiptag.disableInterstitialAd = true; } catch (e) { }</script>' : ''; /* i18n-ok: code */
 try {
     var savedTheme = JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}');
     if (/^#[0-9a-f]{3,8}$/i.test(savedTheme.menuPanelColor || '')) themeBg = savedTheme.menuPanelColor;
@@ -268,7 +275,7 @@ try {
 } catch (e) { }
 /* the same look as play.html's own loading screen (#lm-boot), which takes over from it */
 try {
-    writeDocument('<!DOCTYPE html><html ' + LMX_OWNER_ATTR + '="' + OWNER + '"><head><meta charset="utf-8">' +
+    writeDocument('<!DOCTYPE html><html ' + LMX_OWNER_ATTR + '="' + OWNER + '"><head><meta charset="utf-8">' + adGuard +
         '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Legend Mod</title></head>' +
         '<body style="margin:0;background:' + themeBg + ';"><div id="lmx-loading" style="position:fixed;left:0;top:0;right:0;bottom:0;' +
         'z-index:2147483000;background:' + themeBg + ';color:#fff;font:15px/1.5 Ubuntu,Arial,sans-serif;display:flex;' + /* i18n-ok: style */
