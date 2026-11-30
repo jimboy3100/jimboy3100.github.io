@@ -428,16 +428,32 @@ const v4 = readEngineCore(root);
     check('api.getContext', typeof E.api.getContext === 'function' && E.api.getContext() === 'live');
 })();
 
-/* every emit of the new events sits inside a _has() check of the same event */
+/* every emit of the new events sits inside a _has() check of the same event. Read without the
+ * comments (a comment naming an event or an emit does not count): the scanned code of
+ * lib/jsscan.js keeps the quotes of the strings, their text is taken back from the source */
+const v4nc = (function () {
+    const r = require('./lib/jsscan').scan(v4), c = r.code;
+    let out = '';
+    for (let i = 0; i < c.length; i++) {
+        const q = c[i];
+        if (q !== "'" && q !== '"' && q !== '`') { out += q; continue; }
+        const k = c.indexOf(q, i + 1);
+        if (k < 0) { out += c.slice(i); break; }
+        out += r.src.slice(i, k + 1); i = k;
+    }
+    return out;
+})();
 ['split', 'merge', 'gameModeChange', 'multiboxSwap', 'replayStart', 'replayStop', 'settingsChange'].forEach(function (name) {
     const re = new RegExp("LMEvents\\.emit\\('" + name + "'", 'g');
     const literal = []; let m;
-    while ((m = re.exec(v4))) literal.push(m.index);
-    /* the replay events are emitted through one helper by variable name */
-    const viaHelper = (name === 'replayStart' || name === 'replayStop') && /if \(!window\.LMEvents\._has\(name\)\) return;[\s\S]{0,400}window\.LMEvents\.emit\(name,/.test(v4) && v4.indexOf("'" + name + "'") !== -1;
+    while ((m = re.exec(v4nc))) literal.push(m.index);
+    /* the replay events are emitted through one helper by variable name: var name = ... 'replayStart' ...;
+     * if (!window.LMEvents._has(name)) return; ... window.LMEvents.emit(name, */
+    const helper = /var name = ([^;\n]*);\s*if \(!window\.LMEvents\._has\(name\)\) return;[\s\S]{0,400}window\.LMEvents\.emit\(name,/.exec(v4nc);
+    const viaHelper = (name === 'replayStart' || name === 'replayStop') && !!helper && helper[1].indexOf("'" + name + "'") !== -1;
     check(name + ': emitted', literal.length > 0 || viaHelper);
     const guarded = literal.every(function (i) {
-        const before = v4.slice(Math.max(0, i - 900), i);
+        const before = v4nc.slice(Math.max(0, i - 900), i);
         const lastHas = before.lastIndexOf("_has('" + name + "')");
         return lastHas !== -1 && !/\n {8}[a-zA-Z_]+\([^)]*\) \{/.test(before.slice(lastHas));
     });
