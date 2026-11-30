@@ -213,6 +213,11 @@
         window._skinShopBuilt = false;
         window._dealsShopBuilt = false;
 
+        /* a new modal has an empty upload canvas: drop an image encoded in the old one (another account's,
+         * after a logout or server switch) and any encoding still running, so Upload & Buy stays off */
+        window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
+        if (typeof LM.shop.setProcessedSkinBuffer === 'function') LM.shop.setProcessedSkinBuffer(null);
+
         try {
             if (!window.agarioUID) {
                 window.agarioUID = localStorage.getItem('agarioUID') || '';

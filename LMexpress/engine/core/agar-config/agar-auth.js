@@ -742,6 +742,13 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
 
         window._pendingShopTab = null;
 
+        /* the shop's encoded upload image (shop-auth-state.js) belonged to the old account: drop it and
+         * any encoding still running, or the next account's Upload & Buy sent it */
+        window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
+        if (window.LM && window.LM.shop && typeof window.LM.shop.setProcessedSkinBuffer === 'function') {
+            window.LM.shop.setProcessedSkinBuffer(null);
+        }
+
         [
             'lm-friends-modal',
             'lm-potion-selector-modal',

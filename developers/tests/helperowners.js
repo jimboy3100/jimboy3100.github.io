@@ -144,6 +144,18 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     check('shop: Activate uses the boost owner once, never application.activateBoost directly', used.length === 1 && used[0] === 'xp_boost_2x_1h' && direct.length === 0);
     shop.core = undefined; shop.application = undefined; shop.useConfiguredBoost = undefined;
 }
+/* a new shop modal (after a logout or server switch removed the old one) starts without the old upload
+ * image: Upload & Buy sent the previous account's encoded image from a blank canvas */
+{
+    shop.document.getElementById = () => null;
+    shop.LM.shop.setProcessedSkinBuffer(new Uint8Array(4));
+    shop._lmSkinEncodeJobId = 7; shop.toastr = { info() {}, error() {}, success() {}, warning() {} }; shop.agarioEncodedUID = '';
+    shop.SpecialDeals('upload');
+    check('shop: a new modal drops the old encoded upload image and its running encode', shop.LM.shop.getProcessedSkinBuffer() === null && shop._lmSkinEncodeJobId === 8);
+    const reset = /window\._clearAccountDomainRuntime = function[\s\S]*?\n    \};/.exec(rd('LMexpress/engine/core/agar-config/agar-auth.js'));
+    check('auth: the account-domain reset drops the encoded upload image too', !!reset && /_lmSkinEncodeJobId = \(window\._lmSkinEncodeJobId \|\| 0\) \+ 1/.test(reset[0]) &&
+        /setProcessedSkinBuffer\(null\)/.test(reset[0]));
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');
