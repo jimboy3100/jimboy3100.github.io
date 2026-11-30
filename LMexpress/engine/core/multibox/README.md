@@ -25,8 +25,10 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 ## Invariants
 
 - `lmSetMbUnit` is the ONLY writer of `window.multiboxPlayerEnabled`. It also sets
-  `lmMbPlayers.activeSlot`, bumps `lmMbPlayers.focusSeq` (an action bound at a key press ends at any
-  switch) and emits LMEvents `multiboxSwap` once per real change.
+  `lmMbPlayers.activeSlot` (read-only for everyone else: a getter over `_activeSlot`, which only
+  `lmSetMbUnit` writes; a write to `activeSlot` throws in strict code, is ignored otherwise), bumps
+  `lmMbPlayers.focusSeq` (an action bound at a key press ends at any switch) and emits LMEvents
+  `multiboxSwap` once per real change.
 - One selection operation, `lmMbPlayers.selectPlayer(target, why)` (target: slot id 1-6, a player
   object, or null for P1), with two explicit kinds by `why`:
   - the user's choice, `'roster'` (roster chip: `application.mbSelectPlayer`), `'switch'` (Tab,
@@ -36,11 +38,16 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   - automatic, never a spawn: `'death'` (a unit's or P1's death, the switch after it), `'lost'`
     (the unit in focus has no life, beforecalculation), `'disconnect'` / `'removed'` (the camera
     fallback of a lost or removed unit), `'later'` (a focus due once the unit's place is known or
-    its first spawn came: `lmMbFocusLater`, `_lmFocusWait`): `lmSetMbUnit`.
-  Not selections and calling `lmSetMbUnit` directly: its own check `lmMbFocusCheck` (a focus left
-  on a unit gone), and the resets to P1 when the session ends or P1 plays (server change and
-  multibox off in `economy-handlers.js`, `sendNick` in `ws-client.js`, Practice). `selectWhy` /
-  `selectCount` record the last selection.
+    its first spawn came: `lmMbFocusLater`, `_lmFocusWait`), and the resets to P1: `'stop'`
+    (multibox off, `LM._lmMbStop`), `'session'` (every unit closed with the connection: a server
+    change or a lost main connection, `LM.flushCellsData` / `flushSpecsData`), `'play'` (P1 plays,
+    `sendNick` in `ws-client.js`), `'practice'` (a Practice session starts); `'chosen'` is the focus
+    write that ends a user's choice (`application._lmMbFocus`), counted as part of that choice:
+    `lmSetMbUnit`.
+  Every focus change goes through it; the one direct call of `lmSetMbUnit` is its own check
+  `lmMbFocusCheck` (a focus left on a unit gone); a caller keeps `lmSetMbUnit` only as the `else`
+  of a page without the registry (`mbswap.js` "SM" checks both, at run time and in the source).
+  `selectWhy` / `selectCount` record the last selection.
 - The focus goes only to a valid unit of ours that is not offline (`lmMbUnitValid`, `lmMbStatus`);
   otherwise it falls back (`lmMbFallbackUnit`).
 - `lmMbProfileIdx` only reads and returns -1 for an unassigned slot (the player keeps the default look);

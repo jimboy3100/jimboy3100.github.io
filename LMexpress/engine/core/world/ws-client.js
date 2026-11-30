@@ -2607,7 +2607,7 @@
             }
         },
         sendNick(nick) {
-            lmSetMbUnit(0);
+            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'play'); else lmSetMbUnit(0);
             /* LW: Don't send spawn if already alive — flushCellsData clears
              * client view and causes cells to disappear even though server
              * ignores the join (cell_count > 0). */

@@ -934,7 +934,8 @@
             var pf = f ? getActiveSpect(f) : null;
             if (!sp) {
                 if (pf) pf._lmWantFocusAt = 0;
-                lmSetMbUnit(0);
+                /* the choice's focus write (automatic 'chosen': lmSetMbUnit; selectWhy stays the user's) */
+                lmMbPlayers.selectPlayer(null, 'chosen');
                 /* a listener of the swap that chose another player meanwhile keeps its choice */
                 if (!legendmod.play && !window.multiboxPlayerEnabled) {
                     play();
@@ -956,7 +957,7 @@
             if (!sp.active) {
                 sp.respawn();
             }
-            lmSetMbUnit(sp.number, sp);
+            lmMbPlayers.selectPlayer(sp, 'chosen');
             return true;
         },
         /* the switch keys: no unit yet (Full Map tiles do not count) starts multibox, else the

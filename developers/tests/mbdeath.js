@@ -2595,7 +2595,8 @@ function death(o) {
                 k(() => { u.socket = null; }, () => { u.socket = { readyState: 1, OPEN: 1, close() { } }; }),
                 k(() => { u._lmResetGen = u.connectionGeneration - 1; }, () => { u._lmResetGen = 0; }),
                 k(() => { u._lmRemoved = true; }, () => { u._lmRemoved = false; }),
-                k(() => { R.activeSlot = 3; }, () => { R.activeSlot = 2; }),
+                /* activeSlot is read-only (its getter over _activeSlot, written by lmSetMbUnit): the field itself bent */
+                k(() => { R._activeSlot = 3; }, () => { R._activeSlot = 2; }),
                 k(() => { u._lmWorldAt = Date.now(); u.getOwnPlayerCells().length = 0; }, () => { u._lmWorldAt = 0; u.getOwnPlayerCells().push({ id: 1, spectator: 1 }); }),
                 k(() => { u._lmSpawnGen = u.connectionGeneration + 5; }, () => { u._lmSpawnGen = 0; })
             ];

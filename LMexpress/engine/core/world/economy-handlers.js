@@ -4087,7 +4087,9 @@
                 if (typeof ogario !== 'undefined') ogario.mapOffsetFixed = false;
             }
             if (_connectionLevelFlush) {
-                lmSetMbUnit(0);
+                /* back to P1 through the selection operation (automatic, no spawn: lmSetMbUnit) */
+                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'session');
+                else lmSetMbUnit(0);
                 /* the Expanding Land spawn gate (onPlay) waits for opcode 32 of this connection:
                  * left on, it dropped the next connection's world updates for up to 3 s and its
                  * opcode 32 wiped that world */
@@ -4478,7 +4480,9 @@
             /* lmMbSyncExists: the one writer of multiBoxPlayerExists (no unit is left) */
             if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
             else { this.multiBoxPlayerExists = false; if (window.legendmod) window.legendmod.multiBoxPlayerExists = false; }
-            lmSetMbUnit(0);
+            /* back to P1 through the selection operation (automatic, no spawn: lmSetMbUnit) */
+            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'stop');
+            else lmSetMbUnit(0);
             /* Pause, permanent feed, the aim lock, the phone's held Feed: not taken over by P1 */
             if (lifeEnd && window.application && typeof window.application._lmLifeInputEnd === 'function') window.application._lmLifeInputEnd(true);
             for (var g = 0; g < gone.length; g++) if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerRemoved', gone[g], 'disabled');
@@ -4510,8 +4514,9 @@
             if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
             else { this.multiBoxPlayerExists = false; if (window.legendmod) window.legendmod.multiBoxPlayerExists = false; }
             /* every unit is closed: a focus left on one froze the main cell and camera
-             * (HUD "[MB 2/1]") */
-            lmSetMbUnit(0);
+             * (HUD "[MB 2/1]"); back to P1 through the selection operation (automatic: lmSetMbUnit) */
+            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'session');
+            else lmSetMbUnit(0);
             /* a server change or a lost main connection (flushCellsData of the main connection, which
              * also ends the main player's life and already gave it the focus) with multibox units:
              * every life of ours ended, so the Pause, permanent feed, aim lock and the phone's held

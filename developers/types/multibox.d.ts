@@ -5,9 +5,11 @@
  *  - lmMbPlayers.selectPlayer(target, why) is the one selection operation: the user's kinds
  *    ('roster', 'switch', 'api', 'user') go to application._lmMbFocus (a dead unit chosen respawns
  *    first and takes the focus at its spawn, lmMbPendingUnit); every other why is automatic and
- *    never spawns (lmSetMbUnit). mbSelectPlayer / mbSelectAdjacent are its thin wrappers.
+ *    never spawns (lmSetMbUnit). mbSelectPlayer / mbSelectAdjacent are its thin wrappers. Every
+ *    focus change goes through it but lmSetMbUnit's own check, lmMbFocusCheck.
  *  - lmSetMbUnit is the only writer of window.multiboxPlayerEnabled (unit number, null: the main);
- *    it sets lmMbPlayers.activeSlot, bumps focusSeq on a real change and emits 'multiboxSwap'.
+ *    it sets lmMbPlayers.activeSlot (read-only, a getter over _activeSlot), bumps focusSeq on a
+ *    real change and emits 'multiboxSwap'.
  *    It spawns nothing.
  *  - lmMbProfileIdx(p) only reads the profile a player plays (-1: unassigned);
  *    application.ensureMbSlots() is the allocator of application.mbSlots. */
@@ -76,7 +78,7 @@ interface LmMbUnit {
     _lmServerViewDisplay(out?: number[], anyAge?: boolean): number[] | null;
 }
 /* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit) or an automatic change (never spawns) */
-type LmMbSelectWhy = 'roster' | 'switch' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | string;
+type LmMbSelectWhy = 'roster' | 'switch' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | 'session' | 'play' | 'practice' | 'chosen' | string;
 interface LmMbPlayers {
     readonly _lm: 1;
     /* index = slot (0 and 1 unused: P1 is window.legendmod) */
@@ -86,8 +88,9 @@ interface LmMbPlayers {
     readonly bySource: Map<number, LmMbUnit>;
     /* the units in slot order; changes only in attach / release / releaseAll */
     readonly ordered: LmMbUnit[];
-    /* the slot of the player you control (written by lmSetMbUnit only) */
-    activeSlot: PlayerSlotId;
+    /* the slot of the player you control: a getter over _activeSlot, which only lmSetMbUnit writes */
+    readonly activeSlot: PlayerSlotId;
+    _activeSlot: PlayerSlotId;
     /* one more at each change of the player you control (lmSetMbUnit) */
     focusSeq: number;
     /* the slot whose unit logs in with the other provider's account, 0: none */

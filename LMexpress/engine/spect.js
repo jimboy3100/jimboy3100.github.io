@@ -2945,7 +2945,7 @@ class Spect {
                     } finally {
                         var closedIndex = spects.indexOf(this)
                         if (closedIndex !== -1) spects.splice(closedIndex, 1)
-                        if (window.multiboxPlayerEnabled === this.number) lmSetMbUnit(0)
+                        if (window.multiboxPlayerEnabled === this.number) this._lmFocusTo(0, 'removed')
                         if (typeof lmMbSyncExists === 'function') lmMbSyncExists()
                         else if (this.player && !spects.some(function (s) { return s && s.player; })) legendmod.multiBoxPlayerExists = false
                     }

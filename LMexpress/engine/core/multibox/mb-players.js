@@ -25,7 +25,10 @@ var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lm
     reserved: [0, 0, 0, 0, 0, 0, 0],
     bySource: new Map(),
     ordered: [],
-    activeSlot: 1,
+    /* the slot of the player you control (1: P1), read-only: lmSetMbUnit is the one writer (of
+     * _activeSlot), so no reader can move it apart from multiboxPlayerEnabled */
+    _activeSlot: 1,
+    get activeSlot() { return this._activeSlot; },
     /* one more at each change of the player you control (lmSetMbUnit): lmActiveUnit(true) carries
      * it, so an action bound at a press (window.core.act, a split macro) ends at any switch, also
      * at one away and back before its next step */
@@ -142,7 +145,7 @@ function lmSetMbUnit(unit, sp) {
     }
     window.multiboxPlayerEnabled = unit || null;
     var slot = unit ? lmMbSlotOf(getActiveSpect(unit) || {}) : 1;
-    if (reg) reg.activeSlot = slot;
+    if (reg) reg._activeSlot = slot;
     if (unit === prev) return;
     if (reg) reg.focusSeq = (+reg.focusSeq || 0) + 1;
     /* held input (a held feed, Pause, dance, Limit position, Scan Trick, a line split, the phone's
@@ -774,8 +777,13 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * place on the map). Any other why is automatic and never spawns: 'death' / 'lost' (the switch
      * after a death), 'disconnect' / 'removed' (the camera fallback of a lost or removed unit),
      * 'later' (a focus due once the unit's place is known or its spawn came), 'stop' (multibox
-     * ends): lmSetMbUnit, which stays the only writer of window.multiboxPlayerEnabled, activeSlot and
-     * focusSeq. Returns false for a slot without a player or a choice _lmMbFocus refused.
+     * ends: LM._lmMbStop), 'session' (every unit closed with the connection: a server change, a lost
+     * main connection, LM.flushCellsData / flushSpecsData), 'play' (P1 plays: sendNick), 'practice'
+     * (a Practice session starts), 'chosen' (the focus write that ends a user's choice, from
+     * application._lmMbFocus: part of that selection, so selectWhy / selectCount keep the user's
+     * why): lmSetMbUnit, which stays the only writer of window.multiboxPlayerEnabled, activeSlot and
+     * focusSeq. Every focus change goes through here but lmSetMbUnit's own check (lmMbFocusCheck).
+     * Returns false for a slot without a player or a choice _lmMbFocus refused.
      * @param {number|any} target @param {string=} why @returns {boolean} */
     function selectPlayer(target, why) {
         var lm = window.legendmod, p = null;
@@ -783,8 +791,10 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (typeof target === 'number') {
             if (target !== 1) { p = reg.get(target); if (!p) return false; }
         } else if (target && target !== lm) p = target;
-        reg.selectWhy = why;
-        reg.selectCount++;
+        if (why !== 'chosen') {
+            reg.selectWhy = why;
+            reg.selectCount++;
+        }
         if (USER_WHY[why] === true) {
             var app = window.application;
             return !!app && typeof app._lmMbFocus === 'function' && app._lmMbFocus(p) !== false;
@@ -836,5 +846,13 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.selectWhy = reg.selectWhy || '';
     reg.selectCount = reg.selectCount || 0;
     reg.selectPlayer = selectPlayer;
+    /* a registry kept from an older copy of this file (_lm 1) has activeSlot as a plain field: the
+     * read-only getter over _activeSlot, which lmSetMbUnit writes, replaces it */
+    var asd = Object.getOwnPropertyDescriptor(reg, 'activeSlot');
+    if (asd && !asd.get) {
+        reg._activeSlot = +asd.value || 1;
+        delete reg.activeSlot;
+        Object.defineProperty(reg, 'activeSlot', { get: function () { return this._activeSlot; }, enumerable: true, configurable: true });
+    }
 })(lmMbPlayers);
 window._lmCore_mb_players = true;

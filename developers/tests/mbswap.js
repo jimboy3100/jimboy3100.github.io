@@ -706,14 +706,21 @@ for (const how of ['terminate', 'beforecalculation']) {
         at('Add Player', () => app.mbAddPlayer());
         at('switch key after the add', () => app.multiboxchange());
         at('P2 removed (dead)', () => app.mbRemovePlayer(2));
-        check('LC multibox scene' + tag + ': no lifecycle invariant broken after any of the ' + steps + ' steps (switches, deaths, respawn, reconnect, removals, Add Player)',
-            !broken.length, broken.join('; '));
-        check('    ... states read from the flags: the dead P3 ' + dead3 + ', the living P3 ' + R.stateName(s.player(3).unit) + ', the removed P5 ' + gone + tag,
-            (dead3 === 'LOBBY' || dead3 === 'DEAD_IDLE') && R.stateName(s.player(3).unit) === 'ALIVE' && gone === 'REMOVED' && R.stateName(c.legendmod) === 'LOBBY');
+        const live3 = R.stateName(s.player(3).unit), p1st = R.stateName(c.legendmod);
+        /* the resets to P1 are selections too (automatic, no spawn): multibox off (LM._lmMbStop,
+         * 'stop') with a unit in focus, then a server change (LM.flushSpecsData, 'session') */
+        at('select P3 again', () => app.mbSelectPlayer(3));
+        at('multibox off (P3 in focus)', () => app.mbDisable());
+        at('server change', () => c.legendmod.flushSpecsData());
+        const back1 = s.focus() === 0 && R.activeSlot === 1;
+        check('LC multibox scene' + tag + ': no lifecycle invariant broken after any of the ' + steps + ' steps (switches, deaths, respawn, reconnect, removals, Add Player, multibox off, server change)',
+            !broken.length && back1, broken.join('; ') + ' focus=' + s.focus());
+        check('    ... states read from the flags: the dead P3 ' + dead3 + ', the living P3 ' + live3 + ', the removed P5 ' + gone + tag,
+            (dead3 === 'LOBBY' || dead3 === 'DEAD_IDLE') && live3 === 'ALIVE' && gone === 'REMOVED' && p1st === 'LOBBY');
         check('    ... SM: the written lifecycle state equals the derived one after every step' + tag, !!R.stateDrift && !drift.length, drift.join('; '));
         const w = [...whys].sort().join(',');
         check('    ... SM: every selection went through lmMbPlayers.selectPlayer (' + w + '); lmSetMbUnit outside it only from lmMbFocusCheck (' + [...direct].join(',') + ')' + tag,
-            !!sel0 && ['death', 'removed', 'roster', 'switch'].every((k) => whys.has(k)) && [...direct].every((d) => d === 'lmMbFocusCheck'));
+            !!sel0 && ['death', 'removed', 'roster', 'switch', 'stop', 'session'].every((k) => whys.has(k)) && [...direct].every((d) => d === 'lmMbFocusCheck'));
         R.selectPlayer = sel0; c.lmSetMbUnit = set0;
     }
 }
@@ -747,7 +754,39 @@ for (const how of ['terminate', 'beforecalculation']) {
         app.mbSelectPlayer(2); const k1 = R.selectWhy;
         app.mbSelectAdjacent(1); const k2 = R.selectWhy;
         check('    ... mbSelectPlayer and mbSelectAdjacent are its thin wrappers (' + k1 + ', ' + k2 + ')', k1 === 'roster' && k2 === 'switch' && R.selectCount === n0 + 2);
+        /* activeSlot is read-only: lmSetMbUnit is its one writer, a write anywhere else changes nothing */
+        R.selectPlayer(2, 'roster'); s.step(1);
+        const d = Object.getOwnPropertyDescriptor(R, 'activeSlot') || {}, slot0 = R.activeSlot;
+        let threw = false;
+        try { R.activeSlot = slot0 === 4 ? 5 : 4; } catch (e) { threw = true; }
+        const kept = R.activeSlot === slot0;
+        R.selectPlayer(null, 'stop');
+        check('    ... SM: lmMbPlayers.activeSlot is a getter without a setter (a write ' + (threw ? 'throws' : 'is ignored') + ', it stays ' + slot0 + '), the selection still moves it (' + R.activeSlot + ')',
+            typeof d.get === 'function' && !d.set && kept && slot0 === 2 && R.activeSlot === 1);
     }
+}
+
+/* SM: no direct lmSetMbUnit call is left outside the selection operation (the source of the engine
+ * core, spect.js and Practice): every focus change is lmMbPlayers.selectPlayer(target, why), except
+ * lmSetMbUnit's own check (lmMbFocusCheck), selectPlayer itself, and an `else` fallback for a page
+ * without the registry (a stand-in in a test). The runtime check above sees only the paths the
+ * scene runs; this one covers the rest (connection flush, sendNick, a unit's captcha close). */
+{
+    const pr = read(_lmResolvePath('LMexpress/modules/practice.js'));
+    const allowed = [block(v4, 'function lmMbFocusCheck('), block(v4, '    function selectPlayer(')];
+    const bad = [];
+    for (const [name, src] of [['engine core', v4], ['spect.js', sp], ['practice.js', pr]]) {
+        let at = 0;
+        for (const line of src.split('\n')) {
+            const t = line.trim(), pos = at;
+            at += line.length + 1;
+            if (t.indexOf('lmSetMbUnit(') < 0 || /^(\*|\/\*|\/\/)/.test(t) || /function lmSetMbUnit\(/.test(t) || /^else\b|\belse lmSetMbUnit\(/.test(t)) continue;
+            if (name === 'engine core' && allowed.some((b) => b && v4.indexOf(b) <= pos && pos < v4.indexOf(b) + b.length)) continue;
+            bad.push(name + ': ' + t.slice(0, 70));
+        }
+    }
+    check('SM: no direct lmSetMbUnit call outside lmMbPlayers.selectPlayer (but lmMbFocusCheck and a fallback without the registry)',
+        allowed.every(Boolean) && !bad.length, bad.join(' | '));
 }
 
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
