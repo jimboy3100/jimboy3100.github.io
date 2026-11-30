@@ -22,7 +22,10 @@
  *     and LMexpress.js's modules.
  * What counts as a need (conservative, so it is not noisy): window.X / window.LM.X used as an
  * object or called (window.X.y, window.X(...), window.X[...]), LM.X used so in a file that took LM
- * from window.LM, and a local alias taken without a fallback (var a = window.X;). Not counted:
+ * from window.LM, and a local alias taken without a fallback (var a = window.X; also the typed
+ * var a = /** @type {T} *\/ (window.X);). Definitions: window.X = and, as the globals check reads
+ * them (jsscan windowAssignments), W.X = through var W = window, window['X'] = and
+ * Object.defineProperty(window, 'X'), in the code run at load time. Not counted:
  * a use on a line that tests for it (typeof window.X, window.X &&, if (window.X ...), !window.X,
  * window.X ?), plain reads with a fallback (window.X || ...), and globals no scanned file defines
  * (jQuery, the language packs, browser APIs). A file that defines the global itself is fine.
@@ -35,7 +38,7 @@
  * node developers/tests/loadorder.js [--report] [--update]   (--report also prints every need and the graph) */
 'use strict';
 const fs = require('fs'), path = require('path');
-const { scan, loadTimeCode, fileScopeCode, topDeclarations } = require('./lib/jsscan');
+const { scan, loadTimeCode, fileScopeCode, topDeclarations, windowAssignments } = require('./lib/jsscan');
 const ROOT = path.join(__dirname, '..', '..');
 const BASE = path.join(__dirname, 'fixtures', 'loadorder-cycles.json');
 const args = new Set(process.argv.slice(2));
@@ -98,6 +101,9 @@ for (const f of files) {
     const lmAlias = new RegExp('\\b(?:var|let|const)\\s+LM\\s*=\\s*(?:window\\.LM\\b|\\(?\\s*window\\.LM\\s*=)').test(r.code);
     if (lmAlias) for (const m of load.matchAll(new RegExp('(?:^|[^.\\w$])LM\\.(' + ID + ')\\s*=(?!=)', 'g'))) defs.add('LM.' + m[1]);
     for (const d of topDeclarations(top)) defs.add(d.name);
+    /* W.X = through a local alias of window (var W = window), window['X'] =, Object.defineProperty(window, 'X'):
+     * the scan of the globals check, on the load-time code */
+    for (const a of windowAssignments({ src: r.src, code: load, fns: r.fns })) defs.add(a.name);
     const needs = [];
     const lines = load.split('\n');
     const guarded = (lineText, name) => {
@@ -115,7 +121,11 @@ for (const f of files) {
             push(m[1], 'window.' + m[1] + m[2]);
         }
         if (lmAlias) for (const m of text.matchAll(new RegExp('(?:^|[^.\\w$])LM\\.(' + ID + ')\\s*(\\.(?!\\.)|\\(|\\[)', 'g'))) push('LM.' + m[1], 'LM.' + m[1] + m[2]);
-        for (const m of text.matchAll(new RegExp('\\b(?:var|let|const)\\s+' + ID + '\\s*=\\s*window\\.(' + ID + ')\\s*[;,]', 'g'))) push(m[1], 'alias of window.' + m[1]);
+        /* var a = window.X; and the typed form var a = /** @type {T} *\/ (window.X); (comments are blanked in the code) */
+        for (const m of text.matchAll(new RegExp('\\b(?:var|let|const)\\s+' + ID + '\\s*=\\s*(?:window\\.(' + ID + ')|\\(\\s*window\\.(' + ID + ')\\s*\\))\\s*[;,]', 'g'))) {
+            const name = m[1] || m[2];
+            push(name, 'alias of window.' + name);
+        }
     });
     info.set(f, { defs, needs });
 }
