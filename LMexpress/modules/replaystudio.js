@@ -850,10 +850,13 @@
         var list = window.LM_REPLAY_PROTOCOLS;
         return !!(l && list && !inReplay() && typeof l.serverType === 'string' && list.indexOf(l.serverType) === -1);
     }
+    /* the replay connection plays this recording: playReplayLM set playingReplayServer from the joined
+     * token (a live server joined clears it, replayfunctions); the Join box is not read, typing in it
+     * during a replay changes nothing until Join */
     /** @param {string} key */
     function inReplayOf(key) {
         var l = LM();
-        return inReplay() && l.playingReplayServer === key && String($('#server-token').val() || '').indexOf('replay^' + key) !== -1;
+        return inReplay() && l.playingReplayServer === key;
     }
     /* the recording the Studio shows: times, samples, bookmarks, checkpoints */
     /* code that runs only while a recording is shown (a playback session, after open()) casts it

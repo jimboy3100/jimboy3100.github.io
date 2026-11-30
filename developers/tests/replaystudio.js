@@ -572,6 +572,19 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
       .then(() => check('library: the IndexedDB connection is kept, opened again after onclose, a silent close and onversionchange (' + steps.join() + ')', steps.join() === '1,1,2,3,4')));
   }
   {
+    /* RP-5: typing another address in the Join box while a replay plays (not joined) keeps it playing
+     * (the session follows the replay connection, not the box) */
+    const e = driverEnv();
+    const list = []; for (let i = 0; i < 200; i++) list.push(pk(4, 1, i % 200));
+    list.unshift(pk(1, 1, 5, 5));
+    const k = e.add('wss://rp5.example/1', list);
+    e.start(k, 0, true); e.advance(1000);
+    const before = e.st().pos;
+    e.g.$('#server-token').val('live-arena-abc'); e.advance(1000);
+    const st = e.st();
+    check('replay: typing in the server box keeps the replay playing (' + before + ' -> ' + st.pos + ')', st.driving && st.playing && st.pos > before && e.log.indexOf('replayStop:stopped') === -1);
+  }
+  {
     /* R3: the replay bar seeks to the packet clicked (command seekTo), also while a seek still runs */
     const e = driverEnv(null, { costMs: 4 });
     const k = e.add('wss://r3.example/1', big);
