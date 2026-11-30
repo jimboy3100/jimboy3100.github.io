@@ -2295,7 +2295,9 @@
                     //console.log("recreateWS case 2:" + text);
                 }
             }
-            else if (!text && /^[a-z0-9]{5,}$/.test(token)) {
+            /* an arena token is base36 of the packed region + IP, at most 7 characters (below 36^7,
+             * createServerToken pads it to 7): a longer bare name ('localhost') is a host below */
+            else if (!text && /^[a-z0-9]{5,7}$/.test(token)) {
                 // text = 'wss://live-arena-' + token + '.agar.io:443'
                 const parts = fromLong(parseInt(token, 36));
                 const server = parts.slice(1, 5).join('-');

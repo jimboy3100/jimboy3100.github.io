@@ -124,5 +124,34 @@ check('fewer than 5 names: not judged', !ctx.sbSameArena(['a', 'b', 'c'], 1, ['a
         started.length === 4 && entries.every((e) => !e.open && !e.queued && !e.active) && pctx.sbProbe.active === 0 &&
         pctx.sbProbe.queue.length === 0 && pctx.sbProbe.cancels.size === 0);
 }
+/* the server token in the URL and the box (createServerToken / recreateWS): an arena token is
+ * base36 of the packed region + IP, at most 7 characters; a longer bare name such as 'localhost'
+ * was decoded as one and joined a random arena */
+{
+    const method = (name) => {
+        const i = src.indexOf('        ' + name + '(');
+        if (i < 0) throw Error(name + ' not found');
+        let d = 0;
+        for (let k = src.indexOf('{', i); k < src.length; k++) {
+            if (src[k] === '{') d++;
+            else if (src[k] === '}' && !--d) return src.slice(i + 8, k + 1);
+        }
+    };
+    const a = src.indexOf('const ranges'), b = src.indexOf('];', src.indexOf('const awsRegions')) + 2;
+    const tctx = { window: {}, $: () => ({ val() { } }) };
+    vm.createContext(tctx);
+    vm.runInContext(src.slice(a, b) + '\nvar app = { serverToken: "", ' + method('recreateWS') + ',\n' + method('createServerToken') + '\n};', tctx);
+    const app = vm.runInContext('app', tctx);
+    const arena = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-200-7-41';
+    app.ws = arena; app.serverToken = 'same'; app.serverArena = '';
+    /* only the token (the server-change half needs the page) */
+    app.flushData = app.flushCells = () => { }; tctx.window.LMEvents = { _has: () => false };
+    app.createServerToken();
+    const tok = app.serverToken;
+    check('an arena URL gives a 7-character token that opens the same arena (' + tok + ')', /^[a-z0-9]{7}$/.test(tok) && app.recreateWS(tok) === arena);
+    check('localhost: the local server on port 8080, not an arena', app.recreateWS('localhost') === 'ws://localhost:8080');
+    check('localhost:3000 and 127.0.0.1:8080: ws:// as typed', app.recreateWS('localhost:3000') === 'ws://localhost:3000' && app.recreateWS('127.0.0.1:8080') === 'ws://127.0.0.1:8080');
+    check('a bare host name longer than a token: that host, not an arena', app.recreateWS('myserver') === 'wss://myserver');
+}
 console.log(failed ? failed + ' check(s) failed' : 'all server list checks passed');
 process.exit(failed ? 1 : 0);
