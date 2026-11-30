@@ -385,6 +385,26 @@ tplIds.forEach(id => {
       fma.ensureMbSlots();
       check('    ... Full Map on (four passive tiles), Multibox off: the six controls unchanged, no tile taken for a player, none opened (' + fm.cfg() + ')',
         fm0 === 'P1:p0 P2:p1 P3:p2 P4:-~ P5:-~ P6:-~' && fm.cfg() === fm0 && fm.lmMbPlayers.count() === n0 && J(fma.mbSlots) === '[0,1,2]');
+      /* the nick or skin typed into the menu (saveProfileFields, on every input / change of the
+       * fields): the controls show it at once; a save that changes neither redraws nothing */
+      const ed = tagged(2), eda = ed.application;
+      eda.saveProfileFields = vm.runInContext('({' + blk('        saveProfileFields() {') + '})', ed).saveProfileFields;
+      eda.checkSkinURL = (s) => s;
+      vm.runInContext('var fields = window.fields = { "#nick": "p0", "#clantag": "", "#skin": "s0", "#color": "#123456" }, _lm$ = $;\n' +
+        '$ = function (sel) { return sel in fields ? { length: 1, val: function () { return fields[sel]; } } : _lm$(sel); };', ed);
+      eda.ensureMbSlots();
+      let draws = 0;
+      const upd = eda.updateProfileSlotTags;
+      eda.updateProfileSlotTags = function () { draws++; return upd.apply(this, arguments); };
+      eda.saveProfileFields();
+      const same = draws;
+      ed.fields['#nick'] = 'Renamed'; eda.saveProfileFields();
+      const named = ed.cfg();
+      ed.fields['#skin'] = 'https://s.example/new.png'; eda.saveProfileFields();
+      const pic = ed.box().children[0].children.filter((x) => /lm-mb-slot-img/.test(x.className))[0].style.backgroundImage;
+      ed.fields['#color'] = '#654321'; eda.saveProfileFields();
+      check('GP-13 slot controls: P1\'s nick and skin typed in the menu: shown at once (' + named + ', ' + pic + '); a save that changes neither (or only the colour, not shown) redraws nothing (' + draws + ' redraws)',
+        same === 0 && named === 'P1:Renamed P2:p1 P3:-~ P4:-~ P5:-~ P6:-~' && pic === 'url("https://s.example/new.png")' && draws === 2);
     }
     /* only P1 plays (P1 controlled): a click gives P1 that profile; a slot that had it takes P1's
      * (assignMbSlot, the one rule of clicks and keys, MB-R08) */

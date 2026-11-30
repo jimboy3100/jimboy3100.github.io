@@ -3960,11 +3960,15 @@
             var tag = $('#clantag').val();
             var skin = $('#skin').val();
             var color = $('#color').val();
+            var was = profile.nick + '>' + profile.skinURL;
             if (typeof nick === 'string') profile.nick = nick;
             if (typeof tag === 'string') profile.clanTag = tag.trim();
             if (typeof skin === 'string') profile.skinURL = this.checkSkinURL(skin.trim());
             if (typeof color === 'string' && 7 === color.length) profile.color = color;
             this.saveSettings(profiles, 'ogarioPlayerProfiles');
+            /* GP-13: the P1..P6 slot controls show the nick and skin (and every list names the
+             * profiles): drawn again only when one of those two changed, not on every save */
+            if (was !== profile.nick + '>' + profile.skinURL && typeof this.updateProfileSlotTags === 'function') this.updateProfileSlotTags();
         },
         /* Expanding Land: send clan tag to game server via opcode 203 (0xCB),
          * [203][UTF-8 tag bytes][0x00]; server stores it in player->clan_tag.
