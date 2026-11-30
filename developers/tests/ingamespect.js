@@ -2136,10 +2136,10 @@ async function sec26() {
     check('    ... with its cipher: sent once, marked as sent', p3.accessTokenSent === true && p3.socket.sent === sent + 1);
     check('26c. through all of it the guest P3 never sent a token', p3.tokens.length === 0);
     /* 26e. the auto-respawn fallback: P3's own death on its socket (the real opcode 16 death check; its
-     * world update itself stubbed) waits LM_MB_AUTORESP_FALLBACK_MS for the game over (102 type 62),
+     * world update itself stubbed as a whole one applied: true, MB-R38) waits LM_MB_AUTORESP_FALLBACK_MS for the game over (102 type 62),
      * then auto-respawns once by itself */
     c.buffer = { Buffer: function (ab) { return Buffer.from(ab); } };
-    p3.updateCells = () => { };
+    p3.updateCells = () => true;
     const fb = () => [...e.timers.entries()].filter(([, t]) => t.ms === 1500);
     const live = (u) => { u.active = true; u._lmLife = (u._lmLife || 0) + 1; u._lmHasSpawned = true; };
     const die = (u) => { later(3000); u.handleMessage(raw(16)); };
@@ -2184,7 +2184,7 @@ async function sec26() {
      * ms allowed). */
     c.master.context = null;
     const r = e.app.mbAddPlayer();
-    r.updateCells = () => { };
+    r.updateCells = () => true;
     r.out = 0;
     const rSend = r.sendMessage;
     r.sendMessage = function (v) { const spawn = v.byteLength > 1 && v.getUint8(0) === 0; const ok = rSend.call(this, v); if (spawn && ok === true) this.out++; return ok; };
@@ -2310,7 +2310,7 @@ async function sec26() {
     c.legendmod.play = true; c.multiboxPlayerEnabled = null;
     const mk = () => {
         const u = e.app.mbAddPlayer();
-        u.updateCells = () => { };
+        u.updateCells = () => true;
         u.out = 0;
         const send = u.sendMessage;
         u.sendMessage = function (v) { const spawn = v.byteLength > 1 && v.getUint8(0) === 0; const ok = send.call(this, v); if (spawn && ok === true) this.out++; return ok; };
@@ -2526,7 +2526,7 @@ async function sec26() {
         /* a private server (no cipher): the border is its first spawn */
         c.legendmod.integrity = false;
         const pv = e.app.mbAddPlayer();
-        pv.updateCells = () => { }; pv.out = 0;
+        pv.updateCells = () => true; pv.out = 0;
         const pvSend = pv.sendMessage;
         pv.sendMessage = function (v) { const spawn = v.byteLength > 1 && v.getUint8(0) === 0; const ok = pvSend.call(this, v); if (spawn && ok === true) this.out++; return ok; };
         pv.socket.readyState = 1; pv.socket.onopen();

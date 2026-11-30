@@ -1016,6 +1016,35 @@ reset();
         sp.onmessage({ data: msg(16, packet([], [{ id: 100, x: 1020, y: 1000, size: 60, name: 'alice', food: false }], [])) });
         check('playing unit: its next whole update goes on', mine.targetX === 1020 && sp._lmBadRun === 0 && ended === 0);
     }
+    /* MB-R38 (P0-A), the real parser: a living unit whose world reset (ClearAll / ClearOwned) left
+     * it without own cells past the reset grace; cut updates (opcode 16, an opcode 255 block cut
+     * short) are no evidence of its death (it was: terminate, the dead wait, the auto-respawn).
+     * A whole update in a DataView that starts inside its ArrayBuffer (byteOffset 3) is read from
+     * that start: applied, and with no own cell in it, that is the death. */
+    {
+        reset();
+        LM.cellcolors = {};
+        const sp = spect(1);
+        Object.assign(sp, { player: true, active: true, playerCellIDs: [], _lmAnchors: [], _lmResetGen: 1, _lmResetAt: Date.now() - 6000, _lmWorldAt: 5 });
+        let ended = 0, arms = 0, calc = 0;
+        sp.terminate = function () { ended++; this.active = false; };
+        sp._lmArmAutoResp = () => { arms++; };
+        sp.beforecalculation = () => { calc++; };
+        sp.onmessage({ data: msg(16, P.slice(0, 35)) });
+        const inner = Buffer.concat([Buffer.from([16]), P]);
+        const ext = []; for (let n = inner.length - 15; ; n -= 255) { if (n >= 255) ext.push(255); else { ext.push(n); break; } }
+        const h = Buffer.alloc(5); h[0] = 255; h.writeUInt32LE(inner.length, 1);
+        sp.handleMessage(new DataView(ab(Buffer.concat([h, Buffer.from([0xF0]), Buffer.from(ext), inner.slice(0, 40)]))));
+        check('MB-R38 living unit without own cells past the reset grace, a cut opcode 16 and a cut opcode 255 block: no death, no auto-respawn, no recalculation, _lmWorldAt kept, counted',
+            ended === 0 && arms === 0 && calc === 0 && sp.active === true && sp._lmWorldAt === 5 && sp._lmBadUpdates === 2,
+            [ended, arms, calc, sp.active, sp._lmWorldAt, sp._lmBadUpdates].join());
+        const whole = Buffer.concat([Buffer.from([9, 9, 9, 16]), packet([], [{ id: 103, x: 1500, y: 1500, size: 60, name: 'dave', food: false }], [])]);
+        const wab = ab(whole);
+        sp.handleMessage(new DataView(wab, 3, wab.byteLength - 3));
+        const d = LM.indexedCells[g.lmUnitCellId(103, 1)];
+        check('    ... a whole update in a DataView at byteOffset 3: read from its start (applied, _lmWorldAt stamped), no own cell in it: its death',
+            d && d.targetX === 1500 && sp._lmWorldAt > 5 && ended === 1 && calc === 1, [!!d, sp._lmWorldAt > 5, ended, calc].join());
+    }
     /* an in-game spectator in free spectate: bad updates renew its socket; nothing is dropped or
      * reset locally before the close event (it keeps following the cursor until then) */
     {

@@ -2120,7 +2120,8 @@ function death(o) {
         const u = mk(); u.connect(); opened(u);
         u.active = true; u._lmHasSpawned = true; u._lmLife = 1;
         u.getOwnPlayerCells().push({ id: 1, spectator: 1 });
-        u.updateCells = noop; u.beforecalculation = noop;
+        /* a whole world update (updateCells: true once applied; false refused, MB-R38) */
+        u.updateCells = () => true; u.beforecalculation = noop;
         u.decompressMessage = () => ({ length: 1, readUInt8: () => 16 });
         u.terms = [];
         const t = u.terminate; u.terminate = function (r) { this.terms.push(r || 'death'); return t.call(this, r); };
@@ -2148,6 +2149,58 @@ function death(o) {
         const r = alive();
         op(r, 18); op(r, 16); r._lm102(62);
         check('    ... a game over while a reset left it without own cells: its death', r.terms.join() === 'death' && r.active === false, r.terms.join());
+    }
+    /* MB-R38 (P0-A): a world update the parser refused (updateCells false: cut short; an opcode 255
+     * block that throws, decodes to nothing, or holds an unknown inner opcode) is no evidence of a
+     * death: past the reset grace, without own cells, the unit lives on until a whole update; a
+     * whole border recalculates, a cut one does not */
+    {
+        const u = alive();
+        op(u, 18);
+        u._lmResetAt = Date.now() - 6000;
+        u.updateCells = () => false;
+        let calc = 0, arms = 0;
+        u.beforecalculation = () => { calc++; };
+        u._lmArmAutoResp = () => { arms++; };
+        u._lmWorldAt = 5;
+        op(u, 16); op(u, 255);
+        u.decompressMessage = () => { throw new Error('bad block'); }; op(u, 255);
+        u.decompressMessage = () => ({ length: 0, readUInt8: () => 16 }); op(u, 255);
+        u.decompressMessage = () => ({ length: 1, readUInt8: () => 99 }); op(u, 255);
+        u.decompressMessage = () => ({ length: 10, readUInt8: () => 64, readDoubleLE: () => 0 }); op(u, 255);
+        check('MB-R38 refused world updates past the reset grace (opcode 16, 255, a block that throws / decodes to nothing / unknown inner opcode / cut border): no death, no auto-respawn, no recalculation, _lmWorldAt kept',
+            u.active === true && u.terms.length === 0 && arms === 0 && calc === 0 && u._lmWorldAt === 5 && ctx.events.indexOf('playerDied') < 0,
+            [u.active, u.terms.join(), arms, calc, u._lmWorldAt].join(' | '));
+        u.mapOffsetFixed = true;
+        u.decompressMessage = () => ({ length: 33, readUInt8: () => 64, readDoubleLE: () => 0 }); op(u, 255);
+        check('    ... a whole border (255 -> 64): recalculated once, still alive', calc === 1 && u.active === true && u.terms.length === 0, calc + ' ' + u.terms.join());
+        u.decompressMessage = () => ({ length: 1, readUInt8: () => 16 });
+        u.updateCells = () => true;
+        op(u, 255);
+        check('    ... then a whole world update with no own cell: its death', u.terms.join() === 'death' && u.active === false && calc === 2, u.terms.join() + ' ' + calc);
+    }
+    /* MB-R33 (P0-B): a compressed game over of an earlier life, inflated while the current life's
+     * world reset left it without own cells, does not end the current life (it was checked only
+     * after the reset branch had killed it); one of the current life still does, once */
+    {
+        const u = alive();
+        op(u, 18);
+        u._lmLife = 2;
+        let arms = 0;
+        u._lmArmAutoResp = () => { arms++; };
+        const idle = u._lmDeadIdle;
+        u._lm102(62, { life: 1, active: true });
+        check('MB-R33 a game over of an earlier life during the current life\'s reset: no death, no dead wait, no auto-respawn',
+            u.active === true && u.terms.length === 0 && u._lmDeadIdle === idle && arms === 0, [u.active, u.terms.join(), u._lmDeadIdle, arms].join(' | '));
+        u._lm102(62, { life: 2, active: true });
+        u._lm102(62, { life: 2, active: true });
+        check('    ... one of the current life: its death, once (a repeated one ends nothing more)', u.terms.join() === 'death' && u.active === false, u.terms.join());
+        /* a reset of an earlier socket of this unit is no authority on this one */
+        const s = alive();
+        op(s, 18);
+        s.connectionGeneration++;
+        s._lm102(62, { life: 1, active: true });
+        check('    ... a reset left by an earlier generation: a game over read while it lived ends nothing', s.active === true && s.terms.length === 0, s.terms.join());
     }
 }
 

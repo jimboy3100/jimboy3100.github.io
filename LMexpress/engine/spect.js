@@ -1460,8 +1460,14 @@ class Spect {
      * leaves them as they are. */
     _lm102(type, at) {
         /* a game over while a world reset left the living unit without own cells: its death (the
-         * world updates waited for its cells, _lmOwnLost), then this game over as for any death */
-        if (type === 62 && this._lmResetGen && this._lmOwnLost(true)) at = null;
+         * world updates waited for its cells, _lmOwnLost), then this game over as for any death.
+         * MB-R33: one of an earlier life (inflated late) ends nothing, before any change; only a
+         * reset of this socket's generation is that authority (a same-life one read while it
+         * lived still ends this reset's life; outside a reset the at.active guard below holds). */
+        if (type === 62) {
+            if (at && at.life !== (this._lmLife || 0)) return false;
+            if (this._lmResetGen && this._lmResetGen === this.connectionGeneration && this._lmOwnLost(true)) at = null;
+        }
         if (type === 11) this._lmLoginAnswered = true;
         /* disconnect (20) after this socket's token and before its login answer: the server refused
          * that token (invalid, expired). The cached one (the other provider's, never the main
@@ -2777,15 +2783,20 @@ class Spect {
                 break;
             case 255:
                 //this.constantrecalculation2()
-                this.handleSubmessage(view);
-                this.beforecalculation() //render calculations i put them here to avoid another interval
+                /* MB-R38: a block refused (it does not decode, decodes to nothing, an unknown or cut
+                 * inner packet, a cut world update) moves no life on: no recalculation, no death */
+                if (this.handleSubmessage(view) === true) this.beforecalculation() //render calculations i put them here to avoid another interval
                 break;
             case 16: //specific private servers
                 //console.log('[SPECT] case 16');
-                this.updateCells(new window.buffer.Buffer(view.buffer), offset);
-                //jimboy3100
-                this._lmOwnLost(false);
-                this.beforecalculation()
+                /* the message as this view holds it (its byteOffset / byteLength: the bundled Buffer
+                 * wraps that part of the ArrayBuffer, no copy). MB-R38: only a whole update applied
+                 * (updateCells true) is evidence of a death; a refused one leaves the life as it is. */
+                if (this.updateCells(new window.buffer.Buffer(view.buffer, view.byteOffset, view.byteLength), offset) === true) {
+                    //jimboy3100
+                    this._lmOwnLost(false);
+                    this.beforecalculation()
+                }
                 break;
             case 64: //specific private servers
                 /* setMapOffset keeps the first usable (on agar.io: full-map) border;
@@ -2793,7 +2804,7 @@ class Spect {
                 /* a cut border set some of the four sides, then threw */
                 if (view.byteLength < offset + 32) { this._lmDecodeError('opcode 64: ' + view.byteLength + ' bytes'); break; }
                 if (!this.mapOffsetFixed) {
-                    const message = new window.buffer.Buffer(view.buffer);
+                    const message = new window.buffer.Buffer(view.buffer, view.byteOffset, view.byteLength);
                     this.viewMinX = message.readDoubleLE(offset);
                     offset += 8;
                     this.viewMinY = message.readDoubleLE(offset);
@@ -3602,13 +3613,13 @@ class Spect {
              * is a world update lost like a cut one (agar.io sends its updates as opcode 255) */
             this._lmDecodeError(error);
             this._lmBadWorldUpdate();
-            return;
+            return false;
         }
 
         if (!message || message.length < 1) {
             this._lmDecodeError('empty decompressed packet');
             this._lmBadWorldUpdate();
-            return;
+            return false;
         }
 
         let offset = 0;
@@ -3617,13 +3628,14 @@ class Spect {
         if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);
         switch (innerOpcode) {
             case 16:
-                this.updateCells(message, offset);
+                /* MB-R38: a refused update (cut short, counted once by updateCells) is no death */
+                if (this.updateCells(message, offset) !== true) return false;
                 //jimboy3100
                 this._lmOwnLost(false);
-                break;
+                return true;
             case 64:
                 /* see the other case 64: the first usable border wins */
-                if (message.length < offset + 32) { this._lmDecodeError('opcode 64: ' + message.length + ' bytes'); break; }
+                if (message.length < offset + 32) { this._lmDecodeError('opcode 64: ' + message.length + ' bytes'); return false; }
                 if (!this.mapOffsetFixed) {
                     this.viewMinX = (message.readDoubleLE(offset));
                     offset += 8;
@@ -3635,15 +3647,17 @@ class Spect {
                     this.setMapOffset(this.viewMinX, this.viewMinY, this.viewMaxX, this.viewMaxY);
                 } //
                 //this.timer=Date.now();
-                break;
+                /* a whole border: recalculated as before (it may end a calibration / focus hold) */
+                return true;
             default:
                 console.log('[SPECT] Unknown sub opcode:', message.readUInt8(0));
-                break;
+                return false;
         }
     }
 
+    /* true once a whole world update is applied; false when refused (cut short: nothing changed,
+     * counted, MB-R38: no evidence of a death for the caller). A parser fault still throws. */
     updateCells(view, offset) {
-        if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket(); /* the multibox search index is built again (ogario.v4.js _lmMbGridFor) */
         let cell;
         let length;
         let id;
@@ -3669,8 +3683,10 @@ class Spect {
          * Garix: as before). */
         if (lmSpectAgarLayout(this.integrity) && lmWorldUpdateEnd(view, offset) < 0) {
             this._lmBadWorldUpdate();
-            return;
+            return false;
         }
+        /* a world packet applied: the multibox search index is built again (ogario.v4.js _lmMbGridFor) */
+        if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
         this.time = Date.now();
         this.removePlayerCell = false;
         /* this connection's cells by the raw id it sent (no unit id string per record) */
@@ -4060,6 +4076,7 @@ class Spect {
         /* a whole world update arrived (Full Map coverage reads it) */
         this._lmWorldAt = Date.now();
         this._lmBadRun = 0;
+        return true;
     }
 
     /* A world update that could not be used (cut short, or an opcode 255 block that does not
