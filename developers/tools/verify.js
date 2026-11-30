@@ -8,8 +8,9 @@
  *                                                                in the working tree or new), always with the
  *                                                                architecture checks, plus every quick test
  *                                                                whose source names a changed file (its
- *                                                                basename) and a changed quick test itself;
- *                                                                changed files no test covers are listed
+ *                                                                basename), a changed quick test itself and,
+ *                                                                when a file was deleted or renamed,
+ *                                                                repo-integrity; changed files no test covers are listed
  *                                                                ("no feature tests selected")
  *   node developers/tools/verify.js --list                       the features and their tests
  *   --chrome   also the feature's headless Chrome tests (never without it)
@@ -51,7 +52,7 @@ let pick = names;
 const unknown = pick.filter((n) => !features[n]);
 if (unknown.length) { console.log('unknown feature: ' + unknown.join(', ') + ' (node developers/tools/verify.js --list)'); process.exit(1); }
 const loose = [];
-/* quick tests picked by --changed outside the features: the ones naming a changed file, a changed test */
+/* quick tests picked by --changed outside the features: the ones naming a changed file, a changed test, repo-integrity */
 const extra = [];
 if (flag('--changed')) {
     const changed = changedFiles(ROOT, base);
@@ -76,6 +77,7 @@ if (flag('--changed')) {
         return quick.filter((t) => re.test(sources.get(t)));
     };
     const addExtra = (t) => { if (extra.indexOf(t) === -1) extra.push(t); };
+    let gone = 0;
     for (const p of changed) {
         let any = false;
         for (const m of match) {
@@ -88,8 +90,11 @@ if (flag('--changed')) {
         /* a hub most tests name (source-paths, ogario.v4.js: a name, not a read of that file) keeps to its feature's set */
         if (any && named.length > HUB) console.log(named.length + ' quick tests name ' + p + ': its feature tests stand for them (node developers/tools/verify.js <feature>)');
         else for (const t of named) { addExtra(t); any = true; }
+        if (!fs.existsSync(path.join(ROOT, p))) { gone++; any = true; }
         if (!any) loose.push(p);
     }
+    /* a deleted (or renamed: deleted + new) file may still be loaded by a page or another repository */
+    if (gone) { addExtra('repo-integrity'); console.log(gone + ' changed file(s) deleted or renamed: repo-integrity checks that nothing refers to them'); }
     const found = [...hit];
     hit.add(ALWAYS);
     const since = changed.fallback ? 'HEAD (no merge base with ' + base + ': commits of this branch not counted)' : base + ' (merge base ' + String(changed.from).slice(0, 9) + ')';

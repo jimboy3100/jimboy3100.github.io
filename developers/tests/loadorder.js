@@ -8,7 +8,8 @@
  * developers/tests/fixtures/loadorder-cycles.json: a new cycle, or a cycle with a file its baseline
  * cycle does not have, fails; a cycle that shrank or broke is printed as an improvement (then lower
  * the baseline: --update, which never raises it; a cycle that has to grow goes into the fixture by
- * hand, with the reason in the commit).
+ * hand, with the reason in the commit). A script play.html loads or a module a loader lists that is
+ * not in the repository (deleted, renamed, misspelt) fails as well.
  *
  * What counts as "sure to be earlier":
  *   - play.html <script> tags (no async/defer) run in their order;
@@ -49,17 +50,20 @@ const ALLOW = {
 const occ = [];   /* { file, before: Set, via } */
 const add = (file, before, via) => { const o = { file, before: new Set(before), via }; occ.push(o); return o; };
 const LOCAL = /^https:\/\/www\.legendmod\.ml\/([^?#]+)/;
+/* a script play.html or a loader lists that is not in the repository (a deleted or misspelt file): a failure */
+const missing = [];
+const there = (f, via) => fs.existsSync(path.join(ROOT, f)) || !missing.push(f + ' (' + via + ')');
 const html = rd('play.html').replace(/<!--[\s\S]*?-->/g, '');
 const tags = [...html.matchAll(/<script\b([^>]*?)\bsrc\s*=\s*(['"])(.*?)\2[^>]*>/gi)]
     .filter((m) => !/\s(async|defer)\b/i.test(m[1]))
-    .map((m) => (LOCAL.exec(m[3]) || [])[1]).filter((p) => p && fs.existsSync(path.join(ROOT, p)));
+    .map((m) => (LOCAL.exec(m[3]) || [])[1]).filter((p) => p && there(p, 'play.html'));
 const page = [];
 for (const f of tags) page.push(add(f, page.map((o) => o.file), 'play.html'));
 const at = (f) => page.find((o) => o.file === f);
 function ordered(loader, list, via) {
     const out = [];
     for (const f of list) {
-        if (!fs.existsSync(path.join(ROOT, f))) continue;
+        if (!there(f, via)) continue;
         const o = add(f, [...loader.before, loader.file, ...out.map((x) => x.file)], via);
         out.push(o);
     }
@@ -69,7 +73,7 @@ const lmx = at('LMexpress/LMexpress.js');
 const lmxList = [...rd('LMexpress/LMexpress.js').matchAll(/^\s+'([a-z0-9]+\/[a-z0-9_-]+\.js)',?\s*$/gm)].map((m) => 'LMexpress/modules/' + m[1]);
 const lmxMods = lmx ? ordered(lmx, lmxList, 'LMexpress.js') : [];
 const fl = at('LMexpress/engine/core/loader/feature-loaders.js');
-const feats = fl ? [...rd(fl.file).matchAll(/L\.load\(\s*'[\w]+'\s*,\s*'https:\/\/www\.legendmod\.ml\/([^'?]+)/g)].map((m) => add(m[1], [...fl.before, fl.file], 'feature-loaders.js')) : [];
+const feats = fl ? [...rd(fl.file).matchAll(/L\.load\(\s*'[\w]+'\s*,\s*'https:\/\/www\.legendmod\.ml\/([^'?]+)/g)].filter((m) => there(m[1], 'feature-loaders.js')).map((m) => add(m[1], [...fl.before, fl.file], 'feature-loaders.js')) : [];
 const ext = feats.find((o) => o.file === 'LMexpress/lm_extended_ui.js');
 const extList = [...rd('LMexpress/lm_extended_ui.js').matchAll(/'(modules\/[a-z0-9/_-]+\.js)'/g)].map((m) => 'LMexpress/' + m[1]);
 if (ext) ordered(ext, extList, 'lm_extended_ui.js');
@@ -162,6 +166,7 @@ const needCount = [...info.values()].reduce((a, x) => a + x.needs.length, 0);
 console.log('load model: ' + page.length + ' play.html scripts, ' + lmxMods.length + ' LMexpress.js modules, ' + feats.length + ' features, ' + extList.length + ' lm_extended_ui.js modules, ' + sdList.length + ' skinsAndDeals.js modules; ' +
     files.length + ' files scanned, ' + definers.size + ' globals defined, ' + needCount + ' load-time needs (' + (Date.now() - t0) + ' ms)');
 check('the module lists were read (LMexpress.js, feature-loaders.js, lm_extended_ui.js, skinsAndDeals.js)', page.length > 40 && lmxMods.length > 20 && feats.length > 10 && extList.length > 10 && sdList.length > 10);
+check('every script play.html loads and every module a loader lists is in the repository (' + missing.length + ' missing)', missing.length === 0, missing.join('\n       '));
 check('no file needs a global at load time before a file that defines it is sure to have run (' + problems.length + ')', problems.length === 0, problems.join('\n       '));
 if (allowed.length) console.log('allowed (' + allowed.length + '):\n       ' + allowed.join('\n       '));
 console.log('load-time dependency cycles: ' + (cycles.length ? cycles.map((c) => c.join(' <-> ')).join('; ') : 'none'));
