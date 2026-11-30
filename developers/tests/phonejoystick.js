@@ -76,20 +76,23 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
 // landing together still pinch, a late second finger while steering is still no pinch
 {
   const src = cutIn('        var chatDismissId =', '        /* ═══════════════════════════════════════════════════════\n         *  HAPTIC FEEDBACK');
-  const make = () => {
+  /* zone: a joystick zone of the control editor ({l, t, r, b}), none by default */
+  const make = (zone) => {
     const L = {}, log = []; let now = 0;
     const canvas = { addEventListener(t, f) { (L[t] = L[t] || []).push(f); } };
     const c = { console, Math, Object, JSON, isFinite, Date: { now: () => now }, setTimeout: () => 0, clearTimeout() {},
       innerWidth: 800, innerHeight: 400, canvas, addEventListener() {},
       document: { getElementById: id => (id === 'overlays' ? { style: { display: 'none' }, offsetParent: null, offsetHeight: 0, addEventListener() {} } : null) },
       prefs: { jsSensitivity: 300, swipeSplit: false, targetMode: false, fixedJoystick: false, stopOnRelease: false, jsResponseCurve: 'linear', jsSize: 1 },
-      chatOn: false, chatClose() {}, joyZone: null, inJoyZone: () => true, jShow() {}, jHide() {}, cellPt: { x: 0, y: 0 },
+      chatOn: false, chatClose() {}, joyZone: zone || null, jShow() {}, jHide() {}, cellPt: { x: 0, y: 0 },
       mouseAt: () => log.push('move'), mouseAtCell() {}, wheel: () => log.push('zoom'),
       tById(list, id) { if (id === null) return null; for (const t of list) if (t.identifier === id) return t; return null; },
       dist: (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
       zP: { classList: { add() {}, remove() {} }, textContent: '' }, zT: null, T: k => k };
     c.window = c;
     vm.createContext(c);
+    /* the real inJoyZone (control editor hooks), outside the cut */
+    vm.runInContext(cutIn('        function inJoyZone(x, y) {', '        function layoutRefresh() {'), c);
     vm.runInContext(src + '\nthis._st = function () { return { jId: jId, pOn: pOn }; };', c);
     const fire = (type, changed, target) => {
       const e = { type, changedTouches: changed, targetTouches: target, touches: target, cancelable: true, target: canvas,
@@ -129,6 +132,34 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
     h.at(550); A = h.T(1, 100, 360); h.log.length = 0; h.fire('touchmove', [A], [A, B]);
     const s = h.st();
     check('a late second finger while steering is no pinch, the thumb keeps steering', s.jId === 1 && !s.pOn && h.log.join() === 'move', JSON.stringify(s) + ' ' + h.log.join());
+  }
+  /* a joystick zone set in the control editor: the left 300 px */
+  const zone = { l: 0, t: 0, r: 300, b: 400 };
+  { /* a slow pinch outside the zone (second finger 400 ms later): neither finger steers, it zooms */
+    const h = make(zone); const A = h.T(1, 500, 200); let B = h.T(2, 650, 200);
+    h.at(0); h.fire('touchstart', [A], [A]);
+    h.at(400); h.fire('touchstart', [B], [A, B]);
+    h.at(450); B = h.T(2, 720, 200); h.log.length = 0; h.fire('touchmove', [B], [A, B]);
+    const s = h.st();
+    check('joystick zone: a slow pinch outside it zooms', s.pOn && s.jId === null && h.log.join() === 'zoom', JSON.stringify(s) + ' ' + h.log.join());
+  }
+  { /* a thumb put back inside the zone next to a finger resting outside it steers */
+    const h = make(zone); let A = h.T(1, 100, 300); const B = h.T(2, 700, 300);
+    h.at(0); h.fire('touchstart', [A], [A]);
+    h.at(500); h.fire('touchstart', [B], [A, B]);
+    h.at(1000); h.fire('touchend', [A], [B]);
+    h.at(1200); A = h.T(1, 100, 300); h.fire('touchstart', [A], [B, A]);
+    h.at(1250); A = h.T(1, 160, 300); h.log.length = 0; h.fire('touchmove', [A], [B, A]);
+    const s = h.st();
+    check('joystick zone: a thumb put back inside it next to a resting finger steers (no zoom)', s.jId === 1 && !s.pOn && h.log.join() === 'move', JSON.stringify(s) + ' ' + h.log.join());
+  }
+  { /* a late second finger while the thumb steers inside the zone */
+    const h = make(zone); let A = h.T(1, 100, 300); const B = h.T(2, 700, 300);
+    h.at(0); h.fire('touchstart', [A], [A]);
+    h.at(500); h.fire('touchstart', [B], [A, B]);
+    h.at(550); A = h.T(1, 100, 360); h.log.length = 0; h.fire('touchmove', [A], [A, B]);
+    const s = h.st();
+    check('joystick zone: a late second finger while steering is no pinch', s.jId === 1 && !s.pOn && h.log.join() === 'move', JSON.stringify(s) + ' ' + h.log.join());
   }
 }
 

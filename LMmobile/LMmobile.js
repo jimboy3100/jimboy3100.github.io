@@ -1725,9 +1725,11 @@
             if (e.targetTouches.length === 2) {
                 /* A second finger that only missed the Split button stopped the steering.
                  * Pinch only when both fingers came down together (within 200 ms): the finger
-                 * already down, steering or resting (a thumb put back next to a resting finger zoomed) */
+                 * already down, steering or resting (a thumb put back next to a resting finger zoomed).
+                 * Only when a finger steers or the other one could have (inside the control editor's
+                 * joystick zone; no zone: anywhere): two fingers outside the zone never steer, a slow pinch zooms */
                 var pOther = e.targetTouches[0].identifier === e.changedTouches[0].identifier ? e.targetTouches[1] : e.targetTouches[0];
-                if (Date.now() - (downAt[pOther.identifier] || 0) > 200) return;
+                if ((jId !== null || inJoyZone(pOther.clientX, pOther.clientY)) && Date.now() - (downAt[pOther.identifier] || 0) > 200) return;
                 /* one of them is the finger that closed the chat box */
                 if (chatDismissId !== null && tById(e.targetTouches, chatDismissId)) return;
                 pOn = true;
