@@ -7,6 +7,7 @@
  *   LM.viruses: spect.js lists a virus once, so its range ring was gone)
  * - a connection flush ends the Expanding Land spawn gate (it dropped the new connection's updates)
  * - an update cut short is dropped whole (its own-cell eat too); the next whole one ends the life
+ * - the Expanding Land resync's ClearAll keeps a living player's own cell ids (R14-1)
  * node developers/tests/mainflush.js [ogario.v4.js] */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -220,12 +221,12 @@ for (const [what, n] of [['a cell record', 1 + 2 + 8 + 6], ['the remove list', n
     const resyncSrc = cut('        sendResyncRequest() {\n', '        flushSkinsMap() {');
     const isElSrc = cut('function _isExpandingLandClient(', '\n}\n');
     check('(EL2-1 sources: onPlay spawn gate, sendResyncRequest, _isExpandingLandClient)', !!gateSrc && !!resyncSrc && !!isElSrc);
-    const run = (setup) => {
+    const run = (setup, late) => {
         const L = client(), g = L.g;
         const timers = [], sent = [];
         g.setTimeout = (fn) => { timers.push(fn); return 5000 + timers.length; };
         vm.runInContext(isElSrc + '\n}\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
-        g.application = Object.assign(vm.runInContext('({' + resyncSrc + '})', g), { teamPlayers: [], customSkinsMap: {}, deaths: 0 });
+        g.application = Object.assign(vm.runInContext('({' + resyncSrc + '})', g), { teamPlayers: [], customSkinsMap: {}, deaths: 0, hideMenu() { }, onPlayerSpawn() { }, onPlayerDeath() { } });
         g.lmFoodRebuild = undefined;
         Object.assign(L, {
             ws: 'wss://ffa.legendmod.ml:8080', socket: { id: 1 }, isSocketOpen: () => true,
@@ -241,6 +242,7 @@ for (const [what, n] of [['a cell record', 1 + 2 + 8 + 6], ['the remove list', n
         view(); /* the refused join: the re-sent view falls under the gate (dropped) */
         if (setup) setup(L);
         timers.forEach((f) => f()); /* the 3 s timer */
+        if (late) late(L); /* what arrives before the resync's answer */
         /* what the server answers a resync: ClearAll, then every cell added again */
         if (sent.includes(206)) { L.handleMessage(dv([18])); view(); }
         return { L, sent };
@@ -257,6 +259,34 @@ for (const [what, n] of [['a cell record', 1 + 2 + 8 + 6], ['the remove list', n
     check('EL2-1: no resync when the gate already ended (spawn or connection flush)', d.sent.length === 0, d.sent);
     const e = run((L) => { L.serverType = 'agar'; L.isLegendWorld = false; });
     check('EL2-1: no resync off Expanding Land (opcode 206 is Expanding Land only)', e.sent.length === 0, e.sent);
+    /* R14-1: the resync's ClearAll (opcode 18) on a living player keeps the own cell ids: the
+     * server adds the same cells again with the same ids and sends opcode 32 only at a spawn or
+     * split (dropped, the re-added own cell was a stranger's and its death never ended the life) */
+    const me = { id: 50, x: 0, y: 0, size: 40, color: [1, 2, 3], name: 'Me' };
+    const ownAfter = (L) => L.play === true && L.playerCellIDs.join() === '50' && L.playerCells.length === 1 && L.playerCells[0] === L.indexedCells[50] && L.indexedCells[50].isPlayerCell === true;
+    /* a slow phone: opcode 32 comes after the 3 s timer asked for the resync; its answer (ClearAll,
+     * every cell again) comes after it */
+    const late = run(null, (L) => { L.handleMessage(dv([32, 50, 0, 0, 0])); feed(L, [], [me], []); });
+    feed(late.L, [], [me], []); /* the own cell is added again too */
+    check('R14-1: opcode 32 later than the gate timer, then the resync (ClearAll, every cell again): the own cell stays own', late.sent.join() === '206' && ownAfter(late.L),
+        { sent: late.sent, play: late.L.play, ids: late.L.playerCellIDs, own: late.L.playerCells.map(c => c.id) });
+    feed(late.L, [[11, 50]], [], []);
+    check('R14-1: ...and its death ends the life', late.L.play === false && late.L.g.userBots.isAlive === false, { play: late.L.play });
+    /* the tab return's resync (render-2d-overlays.js) while alive */
+    const T = client();
+    T.play = true; T.playerCellIDs = [50];
+    feed(T, [], [me, { id: 11, x: 100, y: 200, size: 120, color: [200, 50, 50], name: 'Bot' }], []);
+    T.handleMessage(dv([18]));
+    feed(T, [], [me, { id: 11, x: 100, y: 200, size: 120, color: [200, 50, 50], name: 'Bot' }], []);
+    check('R14-1: the tab return resync while alive keeps the own cell', ownAfter(T), { ids: T.playerCellIDs, own: T.playerCells.map(c => c.id) });
+    /* dead, or off Expanding Land, the ClearAll keeps no own id */
+    const D = client();
+    D.playerCellIDs = [50];
+    D.handleMessage(dv([18]));
+    const A = client();
+    A.serverType = 'agar'; A.isLegendWorld = false; A.play = true; A.playerCellIDs = [50];
+    A.handleMessage(dv([18]));
+    check('R14-1: a ClearAll while dead, or off Expanding Land, keeps no own id', D.playerCellIDs.length === 0 && A.playerCellIDs.length === 0, [D.playerCellIDs, A.playerCellIDs]);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all main flush checks passed');

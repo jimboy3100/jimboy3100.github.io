@@ -181,7 +181,18 @@
                      * dynamic map geometry.  During tab-resync we remain on the same
                      * Expanding Land connection, so preserve the current border.
                      */
-                    this.flushCellsData(LM.isLegendWorld === true);
+                    /* Expanding Land sends ClearAll on a live connection only for a resync (opcode
+                     * 206: the tab return, the spawn gate timer) and adds the same cells again with
+                     * the same ids; it sends opcode 32 only at a spawn or split, so the own cell ids
+                     * of a living player stay (dropped, the re-added own cell became a stranger's:
+                     * no own look, mass or camera, and its death never ended the life) */
+                    var _lmEl18 = LM.isLegendWorld === true;
+                    var _lmOwn18 = _lmEl18 && this.play && this.playerCellIDs ? this.playerCellIDs.slice() : null;
+                    this.flushCellsData(_lmEl18);
+                    if (_lmOwn18 && _lmOwn18.length) {
+                        this.playerCellIDs = _lmOwn18;
+                        if (this._playerCellIDSet) for (var _lmO18 = 0; _lmO18 < _lmOwn18.length; _lmO18++) this._playerCellIDSet.add(_lmOwn18[_lmO18]);
+                    }
                     /* the server forgets what it sent us too: every cell is added again */
                     if (this._lmCellIdentity) this._lmCellIdentity.clear();
                     break;
