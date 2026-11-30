@@ -242,7 +242,7 @@
          * lastSuccessfulWorldUpdate, as ms ago). Read on demand: "Copy debug info" and
          * printClientProfile() show report(). */
         counters: (function () {
-            var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions'];
+            var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations'];
             var v = Object.create(null), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;
             function snapshot() {

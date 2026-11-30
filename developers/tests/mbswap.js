@@ -656,5 +656,48 @@ for (const how of ['terminate', 'beforecalculation']) {
     }
 }
 
+/* LC: the observe-only player lifecycle (mb-players.js lmMbPlayers.unitState / checkInvariants) on
+ * the multibox scene of the real code (developers/tests/lib/mbplayers.js, the player calls of
+ * application): five players, Full Map off and on; the switch keys, the roster's choice, deaths,
+ * a respawn chosen, a dropped socket and its reconnect, a removal and Add Player again. After every
+ * step no invariant is broken (one unit per slot, the focus on a unit of ours that is not removed
+ * or offline, activeSlot naming it, nothing of a removed unit left). Nothing changes what the code does. */
+{
+    const MB = require('./lib/mbplayers');
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 5, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx, app = c.application, R = c.lmMbPlayers;
+        if (!R || typeof R.checkInvariants !== 'function') { check('LC: lmMbPlayers.checkInvariants found' + tag, false); continue; }
+        const broken = [];
+        let steps = 0;
+        const at = (why, fn) => { steps++; fn(); s.step(2); const n = R.checkInvariants(); if (n) broken.push(why + ': ' + R.invNames[R.invFirst] + ' (unit ' + R.invUnit + ')'); };
+        for (let k = 1; k <= 5; k++) at('select P' + k, () => app.mbSelectPlayer(k));
+        for (let k = 0; k < 6; k++) at('switch key ' + k, () => app.multiboxchange());
+        at('adjacent +1', () => app.mbSelectAdjacent(1));
+        at('adjacent -1', () => app.mbSelectAdjacent(-1));
+        at('select P3', () => app.mbSelectPlayer(3));
+        at('P3 dies (in focus)', () => s.kill(3));
+        at('P2 dies', () => s.kill(2));
+        const dead3 = c.lmMbPlayers.stateName(s.player(3).unit);
+        at('P3 chosen: respawn', () => app.mbSelectPlayer(3));
+        at('P3 spawns', () => s.respawn(3, null, { background: true }));
+        at('P1 dies', () => s.kill(1));
+        at('P4 drops and reconnects', () => s.reconnect(4));
+        const p5 = s.player(5).unit;
+        at('select P5', () => app.mbSelectPlayer(5));
+        at('P5 removed (in focus)', () => app.mbRemovePlayer(5));
+        const gone = R.stateName(p5);
+        at('Add Player', () => app.mbAddPlayer());
+        at('switch key after the add', () => app.multiboxchange());
+        at('P2 removed (dead)', () => app.mbRemovePlayer(2));
+        check('LC multibox scene' + tag + ': no lifecycle invariant broken after any of the ' + steps + ' steps (switches, deaths, respawn, reconnect, removals, Add Player)',
+            !broken.length, broken.join('; '));
+        check('    ... states read from the flags: the dead P3 ' + dead3 + ', the living P3 ' + R.stateName(s.player(3).unit) + ', the removed P5 ' + gone + tag,
+            (dead3 === 'LOBBY' || dead3 === 'DEAD_IDLE') && R.stateName(s.player(3).unit) === 'ALIVE' && gone === 'REMOVED' && R.stateName(c.legendmod) === 'LOBBY');
+    }
+}
+
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

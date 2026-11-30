@@ -45,7 +45,28 @@ interface LmMbPlayers {
     attach(sp: LmMbUnit): boolean;
     release(slot: number, epoch: number): boolean;
     releaseAll(): LmMbUnit[];
+    /* LC, observe-only player lifecycle (core/multibox/README.md "Lifecycle"): the derived state
+     * of P1 / a unit / a spectator, read from the existing flags (writes nothing) */
+    readonly ST: Readonly<Record<LmMbUnitStateName, LmMbUnitState>>;
+    readonly stateNames: LmMbUnitStateName[];
+    unitState(p: LmConnection | LmMbUnit | null | undefined, now?: number): LmMbUnitState;
+    stateName(p: LmConnection | LmMbUnit | null | undefined): LmMbUnitStateName;
+    /* the planned transition table [from, why, to] (-1: any state) of a later _lmUnitTo */
+    readonly unitTable: ReadonlyArray<[LmMbUnitState | -1, string, LmMbUnitState]>;
+    unitStepOk(from: LmMbUnitState, why: string, to: LmMbUnitState): boolean;
+    /* the forbidden combinations now (0: none); per kind in invCounts (index: invNames), the first in invFirst / invUnit */
+    checkInvariants(now?: number): number;
+    readonly invNames: string[];
+    readonly invCounts: number[];
+    invFirst: number;
+    invUnit: number;
+    /* developer use, off by default: checkInvariants every ms (0 stops), lmCounters 'mbInvariantViolations' */
+    watchInvariants(ms: number): boolean;
 }
+/* 0 NONE .. 14 STALLED, in the order of lmMbPlayers.stateNames */
+type LmMbUnitState = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+type LmMbUnitStateName = 'NONE' | 'CONNECTING' | 'HANDSHAKE' | 'LOGIN_WAIT' | 'LOBBY' | 'SPAWN_REQUESTED' | 'ALIVE' | 'RESET_WAIT' |
+    'DEAD_IDLE' | 'RESPAWN_REQUESTED' | 'RECONNECTING' | 'FAILED' | 'REMOVED' | 'OBSERVING' | 'STALLED';
 /* lmActiveUnit(true): the player actions go to, with the facts bound at a press */
 interface LmActiveUnitLite {
     target: LmConnection | LmMbUnit | null;

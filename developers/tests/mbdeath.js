@@ -2348,6 +2348,176 @@ function death(o) {
     }
 }
 
+/* 10c. LC: the observe-only player lifecycle (mb-players.js lmMbPlayers.unitState / checkInvariants /
+ * unitStepOk) over the real spect.js, on the section 10 scenarios (a respawn while the socket
+ * connects, a drop before its hello, a refused request, ClearAll / ClearOwned and the death after the
+ * cells came back, Background auto-respawn off and on): no invariant broken after any step (count 0)
+ * and every state change in the planned transition table. Nothing here changes what the code does.
+ * P0: the two reproductions of the handoff 2026-11-30 (section 2, a rejected world update after the
+ * reset grace; section 3, a game over of an older life during a reset) make a step the table forbids
+ * on this master. LC_P0_OPEN says they are still open: their checks EXPECT that illegal step. When the
+ * HP0 fix is merged set both to false: the same checks then require the unit to stay as it was. */
+{
+    const LC_P0_OPEN = { A: true, B: true };
+    const ctx = {
+        console: { log: noop, warn: noop, error: noop }, Date, Math, JSON, Object, Array, Map, Set, Number, String, Boolean, Infinity, NaN, isFinite,
+        setInterval: () => 1, clearInterval: noop, setTimeout: () => 1, clearTimeout: noop, toastr: { warning: noop, error: noop },
+        WebSocket: { CONNECTING: 0, OPEN: 1 }, events: [],
+        /* real bytes: the world update preflight (lmWorldUpdateEnd) reads them */
+        buffer: { Buffer: function (b) { return Buffer.from(b); } }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext('var legendmod = window.legendmod = { play: false, ws: "wss://x", multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
+        'var defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false, mbSwitchAfterDeath: true };\n' +
+        'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +
+        'function lmMbPlayerEvent(type) { window.events.push(type); }\n' +
+        'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { } }; };\n' +
+        'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' + sp + '\nwindow.Spect = Spect;', ctx);
+    const R = ctx.lmMbPlayers;
+    check('LC: lmMbPlayers.unitState / checkInvariants / unitStepOk found (mb-players.js)',
+        R && typeof R.unitState === 'function' && typeof R.checkInvariants === 'function' && typeof R.unitStepOk === 'function');
+    if (R && typeof R.unitState === 'function') {
+        const nm = (st) => R.stateNames[st];
+        /* a unit in slot 2 of the registry, as addBox makes it (the registry emptied first) */
+        const mk = () => {
+            R.releaseAll();
+            ctx.spects.length = 0;
+            const r = R.reserve();
+            const u = Object.create(ctx.Spect.prototype);
+            u.number = 1; u.player = true; u.socket = null; u.connectionGeneration = 1; u.integrity = false;
+            u.slotId = r.slotId; u.slotEpoch = r.slotEpoch;
+            u.resetConnectionState();
+            u.nicks = 0; u.sendOk = true;
+            u.handleSendNick = function () { if (this.sendOk) this.nicks++; return this.sendOk; };
+            ctx.spects.push(u);
+            R.attach(u);
+            ctx.lmSetMbUnit(0);
+            return u;
+        };
+        /* the steps of one scenario: each state change checked against the table, the invariants after each */
+        const run = (title, body) => {
+            const bad = [], broken = [];
+            const step = (u, why, fn) => {
+                const s0 = R.unitState(u);
+                if (fn) fn();
+                const s1 = R.unitState(u);
+                if (!R.unitStepOk(s0, why, s1)) bad.push(nm(s0) + ' -' + why + '-> ' + nm(s1));
+                const n = R.checkInvariants();
+                if (n) broken.push(why + ': ' + R.invNames[R.invFirst]);
+                return s1;
+            };
+            const out = body(step);
+            check('LC ' + title + ': invariants 0 after every step, every step in the planned table', !bad.length && !broken.length, bad.concat(broken).join('; '));
+            return out;
+        };
+        const dead = (u) => { u.active = false; u._lmHasSpawned = true; u._lmLife = 1; u._lmDeadIdle = true; u._lmLastSpawnReq = 0; };
+        const opened = (u) => { u.socket.readyState = 1; u.connectionOpened = true; };
+        const close = (u) => { const s = u.socket, g = u.connectionGeneration; u.onclose(s, g); };
+        run('MB-R12 respawn while the socket connects, its hello spawns it', (step) => {
+            const u = mk();
+            step(u, 'connect', () => u.connect()); dead(u);
+            step(u, 'respawn', () => u.respawn());
+            step(u, 'socket open', () => opened(u));
+            const s = step(u, 'hello', () => u._lmSpawn('hello'));
+            check('    ... states: RESPAWN_REQUESTED after its hello\'s spawn', nm(s) === 'RESPAWN_REQUESTED' && u.nicks === 1, nm(s));
+        });
+        run('MB-R12 respawn while connecting, a drop before its hello, the reconnect\'s hello', (step) => {
+            const u = mk();
+            step(u, 'connect', () => u.connect()); dead(u);
+            step(u, 'respawn', () => u.respawn());
+            const r = step(u, 'socket close', () => close(u));
+            step(u, 'retry timer', () => u.connect());
+            step(u, 'socket open', () => opened(u));
+            const s = step(u, 'hello', () => u._lmSpawn('hello'));
+            check('    ... states: RECONNECTING after the drop, DEAD_IDLE after the reconnect\'s hello', nm(r) === 'RECONNECTING' && nm(s) === 'DEAD_IDLE' && u.nicks === 0, nm(r) + ' ' + nm(s));
+        });
+        run('MB-R12 a respawn whose request went nowhere', (step) => {
+            const u = mk();
+            step(u, 'connect', () => u.connect()); dead(u); opened(u);
+            u.sendOk = false;
+            const s = step(u, 'respawn', () => u.respawn());
+            check('    ... state: DEAD_IDLE (the dead wait back)', nm(s) === 'DEAD_IDLE', nm(s));
+        });
+        /* a living unit with one own cell, its socket open (section 10's MB-R33 fixture) */
+        const alive = () => {
+            const u = mk(); u.connect(); opened(u);
+            u.active = true; u._lmHasSpawned = true; u._lmLife = 1;
+            u.getOwnPlayerCells().push({ id: 1, spectator: 1 });
+            u.updateCells = noop; u.beforecalculation = noop;
+            u.decompressMessage = () => ({ length: 1, readUInt8: () => 16 });
+            ctx.lmSetMbUnit(1);
+            return u;
+        };
+        const op = (u, code) => { const v = new DataView(new ArrayBuffer(1)); v.setUint8(0, code); u.handleMessage(v); };
+        for (const auto of [false, true]) for (const [name, code] of [['ClearAll (18)', 18], ['ClearOwned (20)', 20]]) {
+            ctx.defaultmapsettings.mbAutoRespawn = auto;
+            run('MB-R33 ' + name + ', world updates, its cells back, then its death (Background auto-respawn ' + (auto ? 'on' : 'off') + ')', (step) => {
+                const u = alive();
+                const r = step(u, 'world reset', () => op(u, code));
+                step(u, 'world update', () => op(u, 16));
+                step(u, 'world update', () => op(u, 255));
+                const b = step(u, 'cells back', () => { u.getOwnPlayerCells().push({ id: 2, spectator: 1 }); op(u, 16); });
+                const d = step(u, 'world update', () => { u.getOwnPlayerCells().length = 0; op(u, 16); });
+                check('    ... states: RESET_WAIT, ALIVE, then ' + (auto ? 'RESPAWN_REQUESTED' : 'DEAD_IDLE'),
+                    nm(r) === 'RESET_WAIT' && nm(b) === 'ALIVE' && nm(d) === (auto ? 'RESPAWN_REQUESTED' : 'DEAD_IDLE'), [r, b, d].map(nm).join(' '));
+            });
+        }
+        ctx.defaultmapsettings.mbAutoRespawn = false;
+        run('MB-R33 a game over of the same life during a reset: its death', (step) => {
+            const u = alive();
+            step(u, 'world reset', () => op(u, 18));
+            const s = step(u, 'game over', () => u._lm102(62, { life: 1, active: true }));
+            check('    ... state: DEAD_IDLE', nm(s) === 'DEAD_IDLE', nm(s));
+        });
+        /* the invariants see a broken combination (each kind once, on a copy of a sound state) */
+        {
+            const u = alive();
+            const k = (f, undo) => { f(); const n = R.checkInvariants(), w = R.invNames[R.invFirst]; undo(); return n ? w : ''; };
+            const seen = [
+                k(() => { u.socket = null; }, () => { u.socket = { readyState: 1, OPEN: 1, close() { } }; }),
+                k(() => { u._lmResetGen = u.connectionGeneration - 1; }, () => { u._lmResetGen = 0; }),
+                k(() => { u._lmRemoved = true; }, () => { u._lmRemoved = false; }),
+                k(() => { R.activeSlot = 3; }, () => { R.activeSlot = 2; }),
+                k(() => { u._lmWorldAt = Date.now(); u.getOwnPlayerCells().length = 0; }, () => { u._lmWorldAt = 0; u.getOwnPlayerCells().push({ id: 1, spectator: 1 }); }),
+                k(() => { u._lmSpawnGen = u.connectionGeneration + 5; }, () => { u._lmSpawnGen = 0; })
+            ];
+            check('LC: the checker counts a broken combination (aliveNoSocket, staleReset, removedHolds, focusInvalid, aliveNoCells, genAhead)',
+                seen.join() === 'aliveNoSocket,staleReset,removedHolds,focusInvalid,aliveNoCells,genAhead' && R.checkInvariants() === 0, seen.join());
+        }
+        /* P0-A (handoff section 2, MB-R38): the reset grace over, a world update the real parser
+         * rejects (cut short: lmWorldUpdateEnd < 0, _lmBadWorldUpdate) is no evidence of a death */
+        {
+            const u = alive();
+            /* an agar.io socket of a living unit: its cipher key and hello came before its spawn */
+            u.integrity = true; u.clientKey = 7; u._lmHello = true;
+            delete u.updateCells;                  /* the real Spect.updateCells */
+            op(u, 18); u._lmResetAt = Date.now() - 6000;
+            const s0 = R.unitState(u), bad0 = u._lmBadUpdates || 0;
+            u.onmessage({ data: Uint8Array.of(16, 1).buffer });
+            const s1 = R.unitState(u), legal = R.unitStepOk(s0, 'world rejected', s1), rejected = (u._lmBadUpdates || 0) === bad0 + 1;
+            const tag = nm(s0) + ' -world rejected-> ' + nm(s1);
+            if (LC_P0_OPEN.A) check('LC P0-A EXPECTED VIOLATION on this master (HP0 fixes it; then set LC_P0_OPEN.A = false): a rejected world update after the reset grace kills the unit (' + tag + ')',
+                rejected && !legal && s1 === R.ST.DEAD_IDLE, tag + ' rejected=' + rejected);
+            else check('LC P0-A: a rejected world update after the reset grace changes nothing (' + tag + ')', rejected && legal && u.active === true, tag);
+        }
+        /* P0-B (handoff section 3, MB-R33): a game over inflated late, read during an older life,
+         * arrives while the current life is in its reset */
+        {
+            const u = alive();
+            u._lmLife = 2;
+            op(u, 18);
+            const s0 = R.unitState(u);
+            u._lm102(62, { life: 1, active: true });
+            const s1 = R.unitState(u), legal = R.unitStepOk(s0, 'game over (old life)', s1), tag = nm(s0) + ' -game over (old life)-> ' + nm(s1);
+            if (LC_P0_OPEN.B) check('LC P0-B EXPECTED VIOLATION on this master (HP0 fixes it; then set LC_P0_OPEN.B = false): an older life\'s game over kills the resetting life (' + tag + ')',
+                !legal && s1 === R.ST.DEAD_IDLE, tag);
+            else check('LC P0-B: an older life\'s game over during a reset changes nothing (' + tag + ')', legal && u.active === true, tag);
+        }
+    }
+}
+
 /* The Game Over card (opcode 62 -> showSessionStats) when the main player dies while a unit still
  * plays: the mouse goes through it to the unit (its close button stays clickable) and it closes
  * after 3 s; with no unit alive it takes the mouse and stays 12 s as before. The real

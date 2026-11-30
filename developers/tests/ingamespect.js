@@ -2916,8 +2916,57 @@ function sec26h() {
     }
 }
 
+/* 27. LC: the observe-only player lifecycle (mb-players.js lmMbPlayers.unitState / checkInvariants)
+ * with the real spect.js and multibox start: a unit's socket from its opening to its login popup, a
+ * drop while that popup is open and the reconnect that takes it over, the give-up after 8 drops
+ * (offline, the login free again), a second unit that plays as guest, Full Map on beside them, a
+ * removal and Full Map off. The derived states follow the code and no invariant is broken after any
+ * step. Nothing here changes what the code does. */
+function sec27() {
+    const e = realEnv(), c = e.ctx, R = c.lmMbPlayers;
+    if (!R || typeof R.checkInvariants !== 'function') { check('27. LC: lmMbPlayers.checkInvariants found', false); return; }
+    Object.assign(c, { ogarcopythelb: {}, core: null, play: () => { } });
+    vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
+    c.defaultmapsettings.multiboxAmount = 3; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+    Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
+    const open = (u) => { u.socket.readyState = 1; u.socket.onopen(); u.protocolKey = 5; u.clientKey = 7; };
+    const hello = (u) => { u.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer)); };
+    const close = (u) => { if (u.socket) { u.socket.readyState = 3; u.socket.closed = true; u.socket.onclose(); } };
+    const retry = (u) => { const rt = u.reconnectTimer && e.timers.get(u.reconnectTimer); if (rt) { e.timers.delete(u.reconnectTimer); rt.fn(); } };
+    const seen = [], broken = [];
+    const at = (why, u, fn) => { fn(); const n = R.checkInvariants(); seen.push(why + ' ' + R.stateName(u)); if (n) broken.push(why + ': ' + R.invNames[R.invFirst]); };
+    const p2 = e.app.mbEnable();
+    if (!p2) { check('27. LC: multibox start opened a unit', false); return; }
+    p2.handleSendNick = () => true;
+    at('open', p2, () => { });
+    at('socket open', p2, () => open(p2));
+    at('hello', p2, () => hello(p2));
+    at('drop', p2, () => close(p2));
+    at('retry', p2, () => retry(p2));
+    at('socket open', p2, () => open(p2));
+    at('hello', p2, () => hello(p2));
+    for (let i = 0; i < 9; i++) at('drop ' + (i + 1), p2, () => { close(p2); retry(p2); });
+    const p3 = e.app.mbAddPlayer();
+    if (p3) {
+        p3.handleSendNick = () => true;
+        at('P3 open', p3, () => { });
+        at('P3 socket open', p3, () => open(p3));
+        at('P3 hello', p3, () => hello(p3));
+        at('Full Map on', p3, () => { e.app.setShowFullSpectator(); e.fullOf().forEach(e.handshake); });
+        at('P3 removed', p3, () => e.app.mbRemovePlayer(p3.slotId));
+        at('Full Map off', p3, () => e.app.setShowFullSpectator());
+    }
+    const want = ['open CONNECTING', 'socket open HANDSHAKE', 'hello LOGIN_WAIT', 'drop RECONNECTING', 'retry CONNECTING', 'socket open HANDSHAKE', 'hello LOGIN_WAIT'];
+    check('27. LC a unit\'s socket and login with the real spect.js: the derived states (' + seen.slice(0, 7).join(', ') + ')',
+        want.every((w, i) => seen[i] === w), seen.slice(0, 7).join(', '));
+    check('    ... after 8 drops it gave up: FAILED (' + seen[15] + '), the login free; P3 plays as guest (' + seen[18] + '), the removed P3 (' + seen[20] + ')',
+        seen[15] === 'drop 9 FAILED' && c.MultiPending === null && /SPAWN_REQUESTED$/.test(seen[18] || '') && /REMOVED$/.test(seen[20] || ''), seen.slice(15).join(', '));
+    check('    ... no lifecycle invariant broken after any of the ' + seen.length + ' steps (Full Map tiles beside the units included)', !broken.length, broken.join('; '));
+}
+
 sec26().then(() => {
     sec26h();
+    sec27();
     console.log(failed ? 'FAILED ' + failed : 'all ingamespect checks passed');
     process.exit(failed ? 1 : 0);
 }, (err) => { console.error(err && err.stack || err); process.exit(1); });

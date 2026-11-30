@@ -38,8 +38,77 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   no slot is renumbered. `lmMbPlayers.attach` refuses a unit that is not `player === true`.
 - Each connection has its own coordinate transform (`spect.js` "Coordinates" comment); a Full Map source
   contributes only from its first world update and not while stalled or dead (`lmSrcContributes`).
-- Not decided (the owner's call): a player lifecycle state machine and one canonical
-  `selectPlayer` operation. Today's routes are the two above; do not add another.
+- Player lifecycle: observe-only today (see "Lifecycle" below). The owner approved the state machine
+  for the next round; one canonical `selectPlayer` operation is still not decided. Today's selection
+  routes are the two above; do not add another.
+
+## Lifecycle (observe-only)
+
+`lmMbPlayers.unitState(p)` (`mb-players.js`) derives one state number from the flags the code already
+keeps; it writes nothing, so nothing behaves differently. `lmMbPlayers.stateNames[n]` /
+`stateName(p)` are for debugging only. P1 is read from `LM._lmConnState` (ws-client.js) and `LM.play`;
+a Full Map tile or the in-game spectator (`player` false) never has a life.
+
+| # | State | Unit (P2-P6) read from |
+|---|---|---|
+| 0 | NONE | no object (P1: connection idle, not playing) |
+| 1 | CONNECTING | `socket.readyState` 0 |
+| 2 | HANDSHAKE | open, `_lmSpawnReady()` false (agar.io: no client key or hello 242 yet) |
+| 3 | LOGIN_WAIT | `window.MultiPending === unit && _lmPendBound()` |
+| 4 | LOBBY | ready, no life pending or waiting (never lived, or dead without `_lmDeadIdle`) |
+| 5 | SPAWN_REQUESTED | first spawn went out on this socket (`_lmLife` 0, `_lmSpawnGen === connectionGeneration`) |
+| 6 | ALIVE | `active === true` |
+| 7 | RESET_WAIT | alive, no own cell, `_lmResetGen === connectionGeneration` (ClearAll 18 / ClearOwned 20) |
+| 8 | DEAD_IDLE | dead after a life, `_lmDeadIdle`, nothing pending |
+| 9 | RESPAWN_REQUESTED | dead after a life: `_lmRecovered()`, an auto/manual respawn timer, or `_lmIdleReq` of this socket |
+| 10 | RECONNECTING | no socket (or closing) and `reconnectTimer`, not `closedByUser` |
+| 11 | FAILED | no socket, no timer (gave up after 8, not opened: private room / replay); tile `failed` / `refused` / `captcha` |
+| 12 | REMOVED | `_lmRemoved`, or `closedByUser` without a socket |
+| 13 | OBSERVING | spectator open and past its handshake |
+| 14 | STALLED | spectator open, no fresh view for `LM_TILE_STALE_MS` |
+
+Invariants: `lmMbPlayers.checkInvariants()` returns how many are broken now (0: none), per kind in
+`invCounts` (names `invNames`), the first in `invFirst` / `invUnit`; it allocates nothing.
+`lmMbPlayers.watchInvariants(ms)` runs it on a timer (developer use, off by default; 0 stops) and adds
+what it finds to `lmCounters` `mbInvariantViolations`.
+
+| Kind | Forbidden combination |
+|---|---|
+| deadIdleSpawnSent | dead, `_lmDeadIdle`, and a spawn request for this death already went out (`_lmRecovered()`) |
+| removedHolds | a `_lmRemoved` unit still in `spects` (so still holding its socket, timers or slot) |
+| slotMismatch | a slot's unit with another `slotId`, not a player, also reserved, not under its source in `bySource`, not in `ordered` or `spects`, in two slots; `ordered` / `bySource` sizes not the slot count |
+| focusInvalid | the focus on a spectator, a REMOVED or FAILED unit, or `activeSlot` not naming the focused slot (1 without focus) |
+| loginOrphan | `MultiPending` a unit removed, closed, without socket and reconnect, or not in `spects` |
+| aliveNoCells | alive without own cells after an accepted world update (`_lmWorldAt`) outside the 5 s reset grace |
+| staleReset | alive with `_lmResetGen` of another socket |
+| aliveNoSocket | alive without a socket, or closed by the user |
+| autoRespAlive | alive with the death's auto / manual respawn timer armed |
+| genAhead | `_lmSpawnGen`, `_lmAutoRespGen`, `_lmIdleReq` or `_lmPendGen` newer than `connectionGeneration` |
+| tokenSlotEmpty | `tokenSlot` naming an empty slot |
+
+Event invariants (checked against the transition table, not a state): a world update the parser
+rejected and a game over of an older life or socket change nothing (no row has them). On master
+0e2bc9166 both are broken (handoff 2026-11-30 sections 2-3, P0-A / P0-B): `mbdeath.js` section 10c
+expects that illegal step until the HP0 fix is merged (`LC_P0_OPEN`).
+
+Planned transitions: `lmMbPlayers.unitTable`, rows `[from, why, to]` (-1: any state), the shape of
+ws-client.js `_lmConnTable`, for a later single writer `_lmUnitTo(next, why)` (an illegal step counted
+and still applied, as `_lmConnTo`). A step from a state to itself is always legal.
+`unitStepOk(from, why, to)` only reads it today. Main rows: `add` / `connect` -> CONNECTING;
+`socket open` -> HANDSHAKE (a private server: straight to LOBBY / DEAD_IDLE / RESPAWN_REQUESTED);
+`hello` -> LOBBY, SPAWN_REQUESTED, LOGIN_WAIT, DEAD_IDLE or RESPAWN_REQUESTED; `login answer` /
+`login end` out of LOGIN_WAIT; `own cell` SPAWN_REQUESTED / RESPAWN_REQUESTED -> ALIVE; ALIVE
+`world reset` -> RESET_WAIT, `cells back` -> ALIVE; ALIVE / RESET_WAIT `death`, `world update` or
+`game over` (same life) -> DEAD_IDLE / RESPAWN_REQUESTED; DEAD_IDLE `respawn`, `auto-respawn`,
+`game over` -> RESPAWN_REQUESTED; RESPAWN_REQUESTED `request refused` -> DEAD_IDLE; any
+`socket close` -> RECONNECTING / FAILED; RECONNECTING `retry timer` -> CONNECTING, `retries over` ->
+FAILED; any `remove` -> REMOVED. Not in the table (would be counted): a spawn nobody asked for
+(DEAD_IDLE -> ALIVE), any change on `world rejected`, `game over (old life)`, `game over (old socket)`.
+
+Tests: `mbdeath.js` 10c (real spect.js: respawn / drop / ClearAll / ClearOwned scenarios, the P0
+reproductions), `mbswap.js` "LC" (the multibox scene: switches, deaths, respawn, reconnect, removal,
+Add Player, Full Map off / on), `ingamespect.js` 27 (real spect.js and multibox start: socket, login
+popup, give-up, guest unit, Full Map tiles, removal).
 
 ## Entry points
 
